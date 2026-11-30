@@ -242,9 +242,49 @@ describe('Trades cache-first rendering', () => {
     expect(explicitRefresh).toContain('if (showCashActivity && cashflowHistoryReady)');
     expect(explicitRefresh).toContain("requestClosedHistorySync('refresh', true)");
     expect(explicitRefresh).toContain('setCashflowSyncReady(false)');
+    expect(explicitRefresh).toContain('runForegroundCashflowRefresh(true)');
     expect(source).toContain("dispatchBrokerExecutionHistory({ type: 'failure' });");
     expect(source).toContain("brokerExecutionHistory.status === 'refreshing'");
     expect(source).toContain("brokerExecutionHistory.status === 'stale'");
+  });
+
+  it('tracks explicit Cash Activity cashflow progress independently from TradeNet history', () => {
+    const source = readSource();
+    const foregroundRefresh = source.slice(
+      source.indexOf('const runForegroundCashflowRefresh'),
+      source.indexOf('// Initial Trades hydration')
+    );
+    const initialHydration = source.slice(
+      source.indexOf('// Initial Trades hydration'),
+      source.indexOf('// Allocation-input changes')
+    );
+
+    expect(source).toContain('const [cashflowRefreshPending, setCashflowRefreshPending] = useState(false);');
+    expect(foregroundRefresh).toContain("requestClosedHistorySync('refresh', forceRefresh)");
+    expect(foregroundRefresh).toContain('.catch(() => reportClosedHistorySync(false))');
+    expect(foregroundRefresh).toContain('setCashflowRefreshPending(false)');
+    expect(initialHydration).not.toContain('setCashflowRefreshPending(true)');
+    expect(source).toContain('const showCashflowRefreshIndicator = useDelayedActivityVisibility(cashflowRefreshPending, {');
+    expect(source).toContain("cashflowRefreshPending ? 'Refreshing'");
+    expect(source).toContain('visible={showCashflowRefreshIndicator}');
+    expect(source).toContain("translateText('Refreshing cashflows…', getAppLanguage())");
+    expect(source).toContain('disabled={brokerTradesRefreshing || cashflowRefreshPending}');
+  });
+
+  it('exposes the Trades view selector as an accessible button group, not an incomplete tab widget', () => {
+    const source = readSource();
+    expect(source).toContain("role=\"group\" aria-label={translateText('Trades workspace views', getAppLanguage())}");
+    expect(source).toContain('aria-pressed={!showCashActivity}');
+    expect(source).toContain('aria-pressed={showCashActivity}');
+    expect(source).not.toContain('role="tablist"');
+    expect(source).not.toContain('role="tab"');
+  });
+
+  it('localizes the initial Trades loading state', () => {
+    const source = readSource();
+    expect(source).toContain("title={translateText('Preparing trades', getAppLanguage())}");
+    expect(source).toContain("message={translateText('Restoring saved trade history and loading the latest Freedom activity…', getAppLanguage())}");
+    expect(source).not.toContain('<DeskLoading title="Preparing trades"');
   });
 
   it('does not replace existing broker history with an incremental page and keeps a full cashflow baseline', () => {
