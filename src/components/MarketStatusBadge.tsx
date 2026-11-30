@@ -355,7 +355,7 @@ export function MarketStatusBadge({ isAdmin }: { isAdmin: boolean }) {
         ? 'text-sky-200'
         : tone === 'overnight'
           ? 'text-violet-200'
-            : tone === 'closed'
+          : tone === 'closed'
             ? 'text-slate-300'
             : 'text-slate-500';
   const dotToneClass = tone === 'open'
@@ -366,9 +366,10 @@ export function MarketStatusBadge({ isAdmin }: { isAdmin: boolean }) {
         ? 'bg-sky-300 ring-sky-300/20'
         : tone === 'overnight'
           ? 'bg-violet-300 ring-violet-300/20'
-            : tone === 'closed'
+          : tone === 'closed'
             ? 'bg-slate-400 ring-slate-400/20'
             : 'bg-slate-600 ring-slate-600/20';
+
   const updatedAt = snapshot
     ? new Date(snapshot.updatedAt).toLocaleTimeString(getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US', {
       hour: '2-digit',
