@@ -12,7 +12,7 @@ The existing phases remain:
 - Regular session: 09:30 ET to the regular close (normally 16:00 ET).
 - Postmarket: regular close to four hours later (normally 20:00 ET; existing early-close handling is preserved).
 
-Starting **Sunday, December 6, 2026 at 21:00 ET**, the fallback additionally recognizes an overnight phase from **21:00 ET to 04:00 ET**. The normal 20:00–21:00 ET maintenance pause remains closed. The overnight phase starts only when the following calendar date is a U.S.-equity trading date; the 00:00–04:00 segment belongs to that current trading date. This prevents an overnight session from being assumed for a holiday trade date. A later 21:00 start can open the following valid trading date after a full-market holiday.
+The December 6 start is the published Nasdaq rollout date and remains subject to exchange operational/regulatory readiness. Starting **Sunday, December 6, 2026 at 21:00 ET**, the fallback additionally recognizes an overnight phase from **21:00 ET to 04:00 ET**. The normal 20:00–21:00 ET maintenance pause remains closed. The overnight phase starts only when the following calendar date is a U.S.-equity trading date; the 00:00–04:00 segment belongs to that current trading date. This prevents an overnight session from being assumed for a holiday trade date. A later 21:00 start can open the following valid trading date after a full-market holiday.
 
 The resolver uses the IANA `America/New_York` timezone through `Intl.DateTimeFormat`, so exchange-local Eastern Standard Time and Eastern Daylight Time are respected independently of the user's device timezone.
 
