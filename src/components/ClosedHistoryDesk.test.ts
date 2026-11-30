@@ -280,11 +280,14 @@ describe('Trades cache-first rendering', () => {
     expect(source).not.toContain('role="tab"');
   });
 
-  it('localizes the initial Trades loading state', () => {
+  it('localizes the initial Trades loading state before and after the desk chunk loads', () => {
     const source = readSource();
+    const app = readAppSource();
     expect(source).toContain("title={translateText('Preparing trades', getAppLanguage())}");
     expect(source).toContain("message={translateText('Restoring saved trade history and loading the latest Freedom activity…', getAppLanguage())}");
     expect(source).not.toContain('<DeskLoading title="Preparing trades"');
+    expect(app).toContain("title={translateText('Preparing trades', getAppLanguage())}");
+    expect(app).toContain("message={translateText('Restoring saved trades and broker activity…', getAppLanguage())}");
   });
 
   it('does not replace existing broker history with an incremental page and keeps a full cashflow baseline', () => {
