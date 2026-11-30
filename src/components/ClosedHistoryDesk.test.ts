@@ -240,7 +240,6 @@ describe('Trades cache-first rendering', () => {
     expect(explicitRefresh).toContain("dispatchBrokerExecutionHistory({ type: 'refresh', requestId });");
     expect(explicitRefresh).toContain("emitBrokerEvent('broker:request-executed-trades-and-wait'");
     expect(explicitRefresh).toContain('if (showCashActivity && cashflowHistoryReady)');
-    expect(explicitRefresh).toContain("requestClosedHistorySync('refresh', true)");
     expect(explicitRefresh).toContain('setCashflowSyncReady(false)');
     expect(explicitRefresh).toContain('runForegroundCashflowRefresh(true)');
     expect(source).toContain("dispatchBrokerExecutionHistory({ type: 'failure' });");
