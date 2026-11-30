@@ -47,9 +47,9 @@ Cloud workspace checkpoints read the current canonical state without committing 
 
 ## Shared operation feedback
 
-The global Cloud indicator and the Trades foreground TradeNet refresh use the same presentation-only `OperationActivityIndicator`. Their state owners remain separate: cloud workspace sync is sourced from cloud sync status, while the Trades indicator is sourced only from the matching broker execution-history refresh request. Cashflow reconciliation, fee recalculation and quiet cloud-history hydration do not drive the Trades spinner.
+The global Cloud indicator, the foreground TradeNet execution-history refresh, and the explicit Cash Activity cashflow backfill use the shared presentation-only `OperationActivityIndicator` and delayed-visibility policy. Their state owners remain independent: Cloud follows cloud workspace sync, TradeNet follows the matching execution-history request ID, and Cash Activity follows its own foreground backfill promise. Background cloud checkpoints, cashflow hydration, and fee recalculation do not activate either Trades foreground indicator.
 
-Both workspace indicators use the shared 700 ms appearance delay and 650 ms minimum visible duration. The lower-level delayed-visibility controller retains its 400 ms default for other callers. The shared component does not schedule, coalesce or perform synchronization work.
+All three indicators use the shared 700 ms appearance delay and 650 ms minimum visible duration. The lower-level delayed-visibility controller retains its 400 ms default for other callers. The shared component does not schedule, coalesce or perform synchronization work.
 
 The explicit Cash Activity **Refresh history** action owns a separate foreground cashflow-backfill indicator and an immediate **Refreshing** status. It remains visible independently of the TradeNet execution-history request, so a faster execution refresh cannot make an unfinished paginated cashflow backfill appear idle. The automatic initial cashflow reconciliation and background recalculation remain quiet; they do not activate this foreground indicator.
 
