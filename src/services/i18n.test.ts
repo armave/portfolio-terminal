@@ -1332,7 +1332,9 @@ describe('Trades UX localization parity', () => {
       'Net P&L unavailable because required trade or cost-basis data is incomplete.',
       'Closed History synchronization failed. Check the activity log and retry.',
       'Closed History refresh could not be confirmed. Your saved history is still available; check the activity log and retry.',
-      'Risk data quality','Current','Provisional estimate','Incomplete','Unavailable','Refreshing history…'
+      'Risk data quality','Current','Provisional estimate','Incomplete','Unavailable','Refreshing history…',
+      'Refreshing','Refreshing cashflows…','Preparing trades',
+      'Restoring saved trade history and loading the latest Freedom activity…'
     ];
     for (const english of copy) {
       expect(RU_TRANSLATIONS[english], english).toBeTruthy();
