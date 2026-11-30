@@ -128,7 +128,7 @@ export function resolveEffectiveMarketStatus(
   const age = Number.isFinite(updatedAt) ? now.getTime() - Number(updatedAt) : Number.POSITIVE_INFINITY;
   if (normalized && age >= -MARKET_STATUS_FUTURE_TOLERANCE_MS && age <= MARKET_STATUS_MAX_AGE_MS) {
     // Preserve genuinely mixed exchange reports, but do not let a fresh CLOSED
-    // flag hide a calendar-confirmed premarket or regular session.
+    // flag hide a calendar-confirmed live phase, including the overnight session.
     if (normalized === 'MIXED') return normalized;
     return reconcileMarketStatusWithCalendar(normalized, now) ?? getCalendarMarketStatus(now);
   }
@@ -212,7 +212,9 @@ export function getMarketStatusCountdownParts(
       ? 'Opens in {time}'
       : normalized === 'POSTMARKET'
         ? 'Session ends in {time}'
-        : 'Closes in {time}';
+        : normalized === 'OVERNIGHT'
+          ? 'Session ends in {time}'
+          : 'Closes in {time}';
   return { label: translateText(template).replace('{time}', ''), time };
 }
 
