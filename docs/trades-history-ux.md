@@ -51,6 +51,8 @@ The global Cloud indicator and the Trades foreground TradeNet refresh use the sa
 
 Both workspace indicators use the shared 700 ms appearance delay and 650 ms minimum visible duration. The lower-level delayed-visibility controller retains its 400 ms default for other callers. The shared component does not schedule, coalesce or perform synchronization work.
 
+The explicit Cash Activity **Refresh history** action owns a separate foreground cashflow-backfill indicator and an immediate **Refreshing** status. It remains visible independently of the TradeNet execution-history request, so a faster execution refresh cannot make an unfinished paginated cashflow backfill appear idle. The automatic initial cashflow reconciliation and background recalculation remain quiet; they do not activate this foreground indicator.
+
 
 ## Cash Activity workspace
 
