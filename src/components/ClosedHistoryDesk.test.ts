@@ -195,7 +195,7 @@ describe('Trades cache-first rendering', () => {
     const retryEnd = source.indexOf('const retryCloudHistoryMigration =', retryStart);
     const retry = source.slice(retryStart, retryEnd);
     expect(retry).toContain('cashflowSyncStarted.current = true');
-    expect(retry).toContain("requestClosedHistorySync('refresh')");
+    expect(retry).toContain('runForegroundCashflowRefresh()');
     expect(retry).toContain('setCashflowSyncReady(false)');
     expect(source).toContain('onClick={retryCashflowSync}');
     expect(source).toContain("translateText('Retry cashflow sync')");
