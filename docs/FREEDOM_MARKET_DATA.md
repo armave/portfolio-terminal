@@ -157,7 +157,7 @@ The account-stream sanitizer excludes recognized non-USD rows as before. A row w
 
 ## Local 23/5 calendar fallback
 
-Starting Sunday, December 6, 2026 at 21:00 New York time, the client-side US-equities fallback calendar recognizes an `OVERNIGHT` phase from 21:00 to 04:00 ET on eligible Sunday-through-Thursday nights. The 21:00 start is enabled only when the following calendar date is a US-equity trading date; the 00:00-04:00 portion belongs to that current trading date. This preserves full-market holiday closures. The 20:00-21:00 ET maintenance pause remains closed. Existing 04:00 premarket, 09:30 regular open, regular close, and postmarket rules remain in place, including the current early-close handling.
+The December 6 date follows the published Nasdaq rollout schedule and is subject to exchange operational/regulatory readiness. Starting Sunday, December 6, 2026 at 21:00 New York time, the client-side US-equities fallback calendar recognizes an `OVERNIGHT` phase from 21:00 to 04:00 ET on eligible Sunday-through-Thursday nights. The 21:00 start is enabled only when the following calendar date is a US-equity trading date; the 00:00-04:00 portion belongs to that current trading date. This preserves full-market holiday closures. The 20:00-21:00 ET maintenance pause remains closed. Existing 04:00 premarket, 09:30 regular open, regular close, and postmarket rules remain in place, including the current early-close handling.
 
 The overnight phase has a distinct status and countdown, and its session identity uses the associated trading date. Market-data requests are not treated as closed-session requests during this phase, so the existing closed-hours deduplication gate does not suppress overnight refreshes.
 
