@@ -1682,7 +1682,4 @@ export const RU_TRANSLATIONS: Record<string, string> = {
   "Net P&L unavailable because required trade or cost-basis data is incomplete.": "Чистая прибыль/убыток недоступна: данные сделки или себестоимости неполны.",
   'Refreshing': 'Обновляется',
   'Refreshing cashflows…': 'Обновление денежных потоков…',
-  'Preparing trades': 'Подготовка истории сделок',
-  'Restoring saved trade history and loading the latest Freedom activity…': 'Восстановление сохранённой истории сделок и загрузка последних данных Freedom…',
-  'Restoring saved trades and broker activity…': 'Восстановление сохранённых сделок и операций брокера…',
 };
