@@ -1,6 +1,10 @@
 import { isUsEquityTradingDay } from '../domain/tradingCalendar';
 
-export type UsEquityMarketSession = 'PRE' | 'REGULAR' | 'POST' | 'CLOSED';
+export type UsEquityMarketSession = 'PRE' | 'REGULAR' | 'POST' | 'OVERNIGHT' | 'CLOSED';
+
+const OVERNIGHT_SESSION_START_DATE = '2026-12-06';
+const OVERNIGHT_START_MINUTES = 21 * 60;
+const OVERNIGHT_END_MINUTES = 4 * 60;
 
 function newYorkParts(date: Date) {
   const parts = new Intl.DateTimeFormat('en-US', {
@@ -22,6 +26,28 @@ function newYorkParts(date: Date) {
     hour: Number(value('hour')),
     minute: Number(value('minute'))
   };
+}
+
+function marketDateKey(date: Date): string {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+function addCalendarDays(date: Date, days: number): Date {
+  const result = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  result.setDate(result.getDate() + days);
+  return result;
+}
+
+function isOvernightSessionEnabled(sessionStartDate: Date): boolean {
+  return marketDateKey(sessionStartDate) >= OVERNIGHT_SESSION_START_DATE;
+}
+
+function getNextTradingDateAfter(date: Date): Date {
+  let candidate = addCalendarDays(date, 1);
+  while (!isUsEquityTradingDay(candidate)) {
+    candidate = addCalendarDays(candidate, 1);
+  }
+  return candidate;
 }
 
 function getDateAtNewYorkTime(year: number, month: number, day: number, minutesAfterMidnight: number): Date {
@@ -68,18 +94,44 @@ function isEarlyCloseDay(year: number, month: number, day: number): boolean {
   return false;
 }
 
-/** Resolve US equity hours in New York time, independent of the user's timezone. */
+/**
+ * Resolve the broad US-equities fallback session in New York time.
+ * Starting December 6, 2026, the overnight phase is 21:00-04:00 ET on
+ * eligible Sunday-through-Thursday nights and belongs to the following
+ * trading date. The one-hour 20:00-21:00 ET pause remains closed.
+ */
 export function getUsEquityMarketSession(date = new Date()): UsEquityMarketSession {
   const parts = newYorkParts(date);
   const localDate = new Date(parts.year, parts.month - 1, parts.day);
+  const minutes = parts.hour * 60 + parts.minute;
+
+  // The after-midnight portion belongs to the same valid trade date.
+  if (
+    minutes < OVERNIGHT_END_MINUTES &&
+    isUsEquityTradingDay(localDate) &&
+    isOvernightSessionEnabled(addCalendarDays(localDate, -1))
+  ) {
+    return 'OVERNIGHT';
+  }
+
+  // The evening session starts on the calendar date before its trade date,
+  // including Sunday evenings and evenings immediately after a full-market holiday.
+  if (
+    minutes >= OVERNIGHT_START_MINUTES &&
+    isUsEquityTradingDay(addCalendarDays(localDate, 1)) &&
+    isOvernightSessionEnabled(localDate)
+  ) {
+    return 'OVERNIGHT';
+  }
+
   if (!isUsEquityTradingDay(localDate)) return 'CLOSED';
 
-  const minutes = parts.hour * 60 + parts.minute;
   const regularClose = getRegularCloseMinutes(parts.year, parts.month, parts.day);
   const postClose = regularClose + 4 * 60;
   if (minutes >= 4 * 60 && minutes < 9 * 60 + 30) return 'PRE';
   if (minutes >= 9 * 60 + 30 && minutes < regularClose) return 'REGULAR';
   if (minutes >= regularClose && minutes < postClose) return 'POST';
+
   return 'CLOSED';
 }
 
@@ -87,21 +139,54 @@ export function getUsEquityMarketSession(date = new Date()): UsEquityMarketSessi
 export function getUsEquityNextTransitionAt(session: UsEquityMarketSession, date = new Date()): Date {
   const parts = newYorkParts(date);
   const localDate = new Date(parts.year, parts.month - 1, parts.day);
+  const minutes = parts.hour * 60 + parts.minute;
 
   if (session === 'CLOSED') {
-    const minutes = parts.hour * 60 + parts.minute;
-    let nextTradingDate = localDate;
-    if (!isUsEquityTradingDay(localDate) || minutes >= 4 * 60) {
-      nextTradingDate = new Date(localDate);
-      do {
-        nextTradingDate.setDate(nextTradingDate.getDate() + 1);
-      } while (!isUsEquityTradingDay(nextTradingDate));
+    // Retain the old 04:00 premarket before the rollout starts.
+    if (isUsEquityTradingDay(localDate) && minutes < OVERNIGHT_END_MINUTES) {
+      return getDateAtNewYorkTime(parts.year, parts.month, parts.day, OVERNIGHT_END_MINUTES);
     }
+
+    const nextTradingDate = getNextTradingDateAfter(localDate);
+    const overnightStartDate = addCalendarDays(nextTradingDate, -1);
+    if (isOvernightSessionEnabled(overnightStartDate)) {
+      const nextOvernightStart = getDateAtNewYorkTime(
+        overnightStartDate.getFullYear(),
+        overnightStartDate.getMonth() + 1,
+        overnightStartDate.getDate(),
+        OVERNIGHT_START_MINUTES
+      );
+      // A caller may supply CLOSED while the calendar is already in the
+      // overnight phase. Never return a transition that is in the past.
+      if (nextOvernightStart.getTime() > date.getTime()) return nextOvernightStart;
+
+      const followingTradingDate = getNextTradingDateAfter(nextTradingDate);
+      const followingStartDate = addCalendarDays(followingTradingDate, -1);
+      return getDateAtNewYorkTime(
+        followingStartDate.getFullYear(),
+        followingStartDate.getMonth() + 1,
+        followingStartDate.getDate(),
+        OVERNIGHT_START_MINUTES
+      );
+    }
+
     return getDateAtNewYorkTime(
       nextTradingDate.getFullYear(),
       nextTradingDate.getMonth() + 1,
       nextTradingDate.getDate(),
-      4 * 60
+      OVERNIGHT_END_MINUTES
+    );
+  }
+
+  if (session === 'OVERNIGHT') {
+    const tradeDate = minutes >= OVERNIGHT_START_MINUTES
+      ? addCalendarDays(localDate, 1)
+      : localDate;
+    return getDateAtNewYorkTime(
+      tradeDate.getFullYear(),
+      tradeDate.getMonth() + 1,
+      tradeDate.getDate(),
+      OVERNIGHT_END_MINUTES
     );
   }
 
@@ -114,29 +199,23 @@ export function getUsEquityNextTransitionAt(session: UsEquityMarketSession, date
   return getDateAtNewYorkTime(parts.year, parts.month, parts.day, transitionMinutes);
 }
 
-
-function marketDateKey(date: Date): string {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-}
-
 /** Stable identity for a market session, including one continuous closed interval. */
 export function getUsEquityMarketSessionKey(date = new Date()): string {
   const parts = newYorkParts(date);
   const localDate = new Date(parts.year, parts.month - 1, parts.day);
+  const minutes = parts.hour * 60 + parts.minute;
   const session = getUsEquityMarketSession(date);
+
+  if (session === 'OVERNIGHT') {
+    const tradeDate = minutes >= OVERNIGHT_START_MINUTES
+      ? addCalendarDays(localDate, 1)
+      : localDate;
+    return `${marketDateKey(tradeDate)}:OVERNIGHT`;
+  }
   if (session !== 'CLOSED') return `${marketDateKey(localDate)}:${session}`;
 
-  const minutes = parts.hour * 60 + parts.minute;
-  let nextSessionDate = new Date(localDate);
-  // Before 04:00 ET on a trading day, today's premarket is the next session.
-  // Otherwise, associate closed hours with the next actual trading date.
-  if (!(isUsEquityTradingDay(localDate) && minutes < 4 * 60)) {
-    nextSessionDate.setDate(nextSessionDate.getDate() + 1);
-    let attempts = 0;
-    while (!isUsEquityTradingDay(nextSessionDate) && attempts < 14) {
-      nextSessionDate.setDate(nextSessionDate.getDate() + 1);
-      attempts += 1;
-    }
-  }
+  const nextSessionDate = isUsEquityTradingDay(localDate) && minutes < OVERNIGHT_END_MINUTES
+    ? localDate
+    : getNextTradingDateAfter(localDate);
   return `${marketDateKey(nextSessionDate)}:CLOSED`;
 }
