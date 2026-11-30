@@ -660,6 +660,9 @@ describe('app localization', () => {
     expect(translateText('Pre-market session', 'ru')).toBe('Предторговая сессия');
     expect(translateText('Regular session', 'ru')).toBe('Основная сессия');
     expect(translateText('After-hours trading', 'ru')).toBe('Торги после закрытия');
+    expect(translateText('Overnight', 'ru')).toBe('Ночная сессия');
+    expect(translateText('Overnight trading session', 'ru')).toBe('Ночная торговая сессия');
+    expect(translateText('Overnight session in {time}', 'ru')).toBe('До ночной сессии: {time}');
     expect(translateText('Mixed status', 'ru')).toBe('Разные статусы бирж');
     expect(translateText('Exchanges differ', 'ru')).toBe('Биржи: разные статусы');
     expect(translateText('Status unavailable', 'ru')).toBe('Статус недоступен');
