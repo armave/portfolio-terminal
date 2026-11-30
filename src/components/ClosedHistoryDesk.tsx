@@ -269,6 +269,7 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
   const [cloudHistoryRetrying, setCloudHistoryRetrying] = useState(false);
   const [cashflowHistoryReady, setCashflowHistoryReady] = useState(false);
   const [cashflowSyncReady, setCashflowSyncReady] = useState(false);
+  const [cashflowRefreshPending, setCashflowRefreshPending] = useState(false);
   const [guestUsers, setGuestUsers] = useState<AuthUser[]>([]);
   const lastRecalculationKey = useRef('');
   const workspaceHydrated = useRef(false);
@@ -301,7 +302,7 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
       cashflowSyncStarted.current = true;
       setCashflowSyncMessage('');
       setCashflowSyncReady(false);
-      void requestClosedHistorySync('refresh', true).then(reportClosedHistorySync);
+      runForegroundCashflowRefresh(true);
     }
   };
   useEffect(() => addBrokerEventListener('broker:executed-trades-refresh-complete', (refresh) => {
@@ -394,6 +395,19 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
     setCashflowSyncReady(true);
   };
 
+  // Explicit cashflow refreshes own their progress independently from the
+  // TradeNet execution-history request. Background hydration remains quiet.
+  const runForegroundCashflowRefresh = (forceRefresh = false) => {
+    if (!isSessionCurrent()) return;
+    setCashflowRefreshPending(true);
+    void requestClosedHistorySync('refresh', forceRefresh)
+      .then(reportClosedHistorySync)
+      .catch(() => reportClosedHistorySync(false))
+      .finally(() => {
+        if (isSessionCurrent()) setCashflowRefreshPending(false);
+      });
+  };
+
   // Initial Trades hydration calls the same service used by the scheduler
   // and Manual Sync; no cashflow fetching or persistence remains in this desk.
   useEffect(() => {
@@ -442,7 +456,7 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
     cashflowSyncStarted.current = true;
     setCashflowSyncMessage('');
     setCashflowSyncReady(false);
-    void requestClosedHistorySync('refresh').then(reportClosedHistorySync);
+    runForegroundCashflowRefresh();
   };
 
   const retryCloudHistoryMigration = async () => {
@@ -642,12 +656,18 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
     showDelayMs: WORKSPACE_ACTIVITY_INDICATOR_SHOW_DELAY_MS,
     minimumVisibleMs: 650
   });
+  const showCashflowRefreshIndicator = useDelayedActivityVisibility(cashflowRefreshPending, {
+    showDelayMs: WORKSPACE_ACTIVITY_INDICATOR_SHOW_DELAY_MS,
+    minimumVisibleMs: 650
+  });
   const locale = getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US';
   const lastBrokerRefreshText = lastBrokerRefreshAt
     ? new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(lastBrokerRefreshAt))
     : translateText('No provider refresh confirmed yet', getAppLanguage());
   const brokerHistoryStatus = brokerTradesError ? 'Stale' : lastBrokerRefreshAt ? 'Updated' : brokerTrades.length > 0 ? 'Cached' : 'Not loaded';
-  const cashflowStatus = cashflowSyncMessage ? 'Needs attention' : cashflowHistoryReady && cashflowSyncReady ? 'Complete' : 'Pending';
+  const cashflowStatus = cashflowSyncMessage ? 'Needs attention'
+    : cashflowRefreshPending ? 'Refreshing'
+      : cashflowHistoryReady && cashflowSyncReady ? 'Complete' : 'Pending';
 
   // Only block the desk when there is nothing cached or app-owned to display.
   // Cloud reconciliation and fee refreshes continue independently in the background.
@@ -672,21 +692,28 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
                 tone="purple"
                 size="inline"
               />
+              <OperationActivityIndicator
+                visible={showCashflowRefreshIndicator}
+                label={translateText('Refreshing cashflows…', getAppLanguage())}
+                ariaLabel={translateText('Refreshing cashflows…', getAppLanguage())}
+                tone="cyan"
+                size="inline"
+              />
             </div>
-            <button type="button" onClick={retryBrokerTrades} disabled={brokerTradesRefreshing}
+            <button type="button" onClick={retryBrokerTrades} disabled={brokerTradesRefreshing || cashflowRefreshPending}
               class="inline-flex min-h-10 items-center justify-center gap-2 rounded border border-slate-700 px-3 font-semibold text-slate-200 transition hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-400 disabled:cursor-not-allowed disabled:opacity-50"
               aria-label={translateText('Refresh history', getAppLanguage())}>{translateText('Refresh history', getAppLanguage())}</button>
           </div>
         )}
       />
 
-      <div class="flex flex-wrap gap-2" role="tablist" aria-label={translateText('Trades workspace views', getAppLanguage())}>
-        <button type="button" role="tab" aria-selected={!showCashActivity} onClick={() => setTradesWorkspaceTab('closed')}
+      <div class="flex flex-wrap gap-2" role="group" aria-label={translateText('Trades workspace views', getAppLanguage())}>
+        <button type="button" aria-pressed={!showCashActivity} onClick={() => setTradesWorkspaceTab('closed')}
           class={'min-h-10 rounded border px-3 text-xs font-semibold ' + (!showCashActivity ? 'border-purple-600/70 bg-purple-950/30 text-purple-200' : 'border-slate-700 text-slate-400 hover:text-slate-200')}>
           {translateText('Closed trades', getAppLanguage())}
         </button>
         {canViewCashActivity && (
-        <button type="button" role="tab" aria-selected={showCashActivity} onClick={() => setTradesWorkspaceTab('cash')}
+        <button type="button" aria-pressed={showCashActivity} onClick={() => setTradesWorkspaceTab('cash')}
           class={'min-h-10 rounded border px-3 text-xs font-semibold ' + (showCashActivity ? 'border-cyan-700/70 bg-cyan-950/30 text-cyan-200' : 'border-slate-700 text-slate-400 hover:text-slate-200')}>
           {translateText('Cash Activity', getAppLanguage())}
         </button>
@@ -695,7 +722,11 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
       {!showCashActivity ? (
         <>
           {brokerTradesLoading && brokerTrades.length === 0 && appTrades.length === 0 && (
-            <DeskLoading title="Preparing trades" message="Restoring saved trade history and loading the latest Freedom activity…" accent="purple" />
+            <DeskLoading
+              title={translateText('Preparing trades', getAppLanguage())}
+              message={translateText('Restoring saved trade history and loading the latest Freedom activity…', getAppLanguage())}
+              accent="purple"
+            />
           )}
       <div class="rounded-lg border border-slate-800 bg-slate-950/30 px-3 py-2">
         <button

@@ -647,7 +647,11 @@ export function App({ onSaveGatewaySecret }: AppProps) {
           class={"standard-desk-container desk-view-transition min-w-0 " + (permissions.canViewClosedHistory && activeDeskView === "CLOSED_HISTORY" ? "" : "hidden")}
         >
           {permissions.canViewClosedHistory && shouldRenderClosedHistory
-            ? <div class="desk-content-reveal"><Suspense fallback={<DeskLoading title="Preparing trades" message="Restoring saved trades and broker activity…" accent="purple" />}>
+            ? <div class="desk-content-reveal"><Suspense fallback={<DeskLoading
+              title={translateText('Preparing trades', getAppLanguage())}
+              message={translateText('Restoring saved trades and broker activity…', getAppLanguage())}
+              accent="purple"
+            />}>
               <ClosedHistoryDesk
                 key={`closed-history-${accountSession?.identity ?? 'none'}-${accountSession?.generation ?? -1}`}
                 accountId={currentUser?.id || ''}
