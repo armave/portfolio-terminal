@@ -48,14 +48,14 @@ export function resolveCloudSyncLabel(
 ): string {
   if (tone === 'success') return translateText('Saved', language);
   if (tone === 'conflict') return translateText('Conflict', language);
-  if (tone === 'pending') {
-    const isPending = String(cloudStatus.status || '').toLowerCase() === 'pending';
+  const cloudState = String(cloudStatus.status || '').toLowerCase();
+  if (tone === 'pending' || (tone === 'neutral' && ['syncing', 'pending'].includes(cloudState))) {
+    const isPending = cloudState === 'pending';
     return translateText(isPending ? 'Pending' : 'Syncing…', language);
   }
   if (tone === 'warning') return translateText('Setup needed', language);
   if (tone === 'error') return translateText('Failed', language);
 
-  const cloudState = String(cloudStatus.status || '').toLowerCase();
   const cloudText = String(cloudStatus.text || '').toLowerCase();
   if (cloudState === 'online' || cloudText.includes('connected')) {
     return translateText('Connected', language);
