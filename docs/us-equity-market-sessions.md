@@ -14,6 +14,8 @@ The existing phases remain:
 
 The December 6 start is the published Nasdaq rollout date and remains subject to exchange operational/regulatory readiness. Starting **Sunday, December 6, 2026 at 21:00 ET**, the fallback additionally recognizes an overnight phase from **21:00 ET to 04:00 ET**. The normal 20:00–21:00 ET maintenance pause remains closed. The overnight phase starts only when the following calendar date is a U.S.-equity trading date; the 00:00–04:00 segment belongs to that current trading date. This prevents an overnight session from being assumed for a holiday trade date. A later 21:00 start can open the following valid trading date after a full-market holiday.
 
+Nasdaq's November 20, 2026 Equity Trader Alert #2026-72 specifies a 03:55 ET end for the Nasdaq Stock Market Night Session, while Nasdaq's market-data readiness notice describes the direct overnight feed window through 04:00 ET. This app currently exposes a broad U.S.-equities session, not a per-symbol venue schedule; it uses 04:00 ET as the shared overnight boundary where the existing premarket phase begins, and does not represent Nasdaq's venue-specific five-minute handoff separately. Do not treat this broad status as a guarantee of Nasdaq order eligibility in those final five minutes. The same broad model does not claim that Nasdaq Texas, PSX, or Nasdaq options share the 23/5 schedule.
+
 The resolver uses the IANA `America/New_York` timezone through `Intl.DateTimeFormat`, so exchange-local Eastern Standard Time and Eastern Daylight Time are respected independently of the user's device timezone.
 
 ## Session identity and request gating
@@ -31,5 +33,7 @@ The TradeNet `markets` event remains the provider source. Schedule values `o`, `
 ## External schedule references
 
 - [Nasdaq 23/5 Trading Information Hub](https://www.nasdaq.com/23-5-trading)
+- [Nasdaq Equity Trader Alert #2026-72 — Global Trading Hours Schedule (November 20, 2026)](https://www.nasdaqtrader.com/TraderNews.aspx?id=ETA2026-72)
+- [Nasdaq Data News #2026-8 — Direct 9:00 PM to 4:00 AM Market Data Access (September 24, 2026)](https://www.nasdaqtrader.com/TraderNews.aspx?id=DN2026-8)
 - [Nasdaq Explains: What is 23/5 Trading?](https://www.nasdaq.com/newsroom/nasdaq-explains-what-is-23-5-trading)
 - [Federal Register notice describing the overnight session and one-hour pause](https://www.govinfo.gov/content/pkg/FR-2026-11-30/pdf/2026-24293.pdf)
