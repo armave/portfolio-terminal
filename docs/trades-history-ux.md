@@ -47,7 +47,7 @@ Cloud workspace checkpoints read the current canonical state without committing 
 
 ## Shared operation feedback
 
-The global Cloud indicator, the foreground TradeNet execution-history refresh, and the explicit Cash Activity cashflow backfill use the shared presentation-only `OperationActivityIndicator` and delayed-visibility policy. Their state owners remain independent: Cloud follows cloud workspace sync, TradeNet follows the matching execution-history request ID, and Cash Activity follows its own foreground backfill promise. Background cloud checkpoints, cashflow hydration, and fee recalculation do not activate either Trades foreground indicator.
+The global Cloud indicator, the foreground TradeNet execution-history refresh, and the explicit Cash Activity cashflow backfill use the shared presentation-only `OperationActivityIndicator` and delayed-visibility policy. Their state owners remain independent: Cloud follows cloud workspace sync, TradeNet follows the matching execution-history request ID, and Cash Activity follows its own foreground backfill promise. Background cloud checkpoints, cashflow hydration, and fee recalculation do not activate either Trades foreground indicator. During the Cloud indicator's 700 ms spinner debounce, its accessible/status label still reports **Syncing** or **Pending**, never **Offline** for an in-flight request.
 
 All three indicators use the shared 700 ms appearance delay and 650 ms minimum visible duration. The lower-level delayed-visibility controller retains its 400 ms default for other callers. The shared component does not schedule, coalesce or perform synchronization work.
 
