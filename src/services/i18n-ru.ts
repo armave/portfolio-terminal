@@ -1680,4 +1680,8 @@ export const RU_TRANSLATIONS: Record<string, string> = {
   "Unknown or incomplete trade results are excluded from the net P&L total and win rate.": "Сделки с неизвестным или неполным результатом не включаются в общую чистую прибыль/убыток и долю прибыльных сделок.",
   "Known fees and commissions are a lower bound; missing commission inputs may increase actual costs.": "Известные комиссии и сборы являются нижней оценкой; отсутствующие данные о комиссиях могут увеличить фактические расходы.",
   "Net P&L unavailable because required trade or cost-basis data is incomplete.": "Чистая прибыль/убыток недоступна: данные сделки или себестоимости неполны.",
+  'Refreshing': 'Обновляется',
+  'Refreshing cashflows…': 'Обновление денежных потоков…',
+  'Preparing trades': 'Подготовка истории сделок',
+  'Restoring saved trade history and loading the latest Freedom activity…': 'Восстановление сохранённой истории сделок и загрузка последних данных Freedom…',
 };
