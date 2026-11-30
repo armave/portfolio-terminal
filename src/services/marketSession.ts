@@ -114,15 +114,8 @@ export function getUsEquityMarketSession(date = new Date()): UsEquityMarketSessi
     return 'OVERNIGHT';
   }
 
-  if (!isUsEquityTradingDay(localDate)) return 'CLOSED';
-
-  const regularClose = getRegularCloseMinutes(parts.year, parts.month, parts.day);
-  const postClose = regularClose + 4 * 60;
-  if (minutes >= 4 * 60 && minutes < 9 * 60 + 30) return 'PRE';
-  if (minutes >= 9 * 60 + 30 && minutes < regularClose) return 'REGULAR';
-  if (minutes >= regularClose && minutes < postClose) return 'POST';
-
-  // Only open into the next trading date; a holiday/weekend trade date stays closed.
+  // The evening session starts on the calendar date before its trade date,
+  // including Sunday evenings and evenings immediately after a full-market holiday.
   if (
     minutes >= OVERNIGHT_START_MINUTES &&
     isUsEquityTradingDay(addCalendarDays(localDate, 1)) &&
@@ -130,6 +123,14 @@ export function getUsEquityMarketSession(date = new Date()): UsEquityMarketSessi
   ) {
     return 'OVERNIGHT';
   }
+
+  if (!isUsEquityTradingDay(localDate)) return 'CLOSED';
+
+  const regularClose = getRegularCloseMinutes(parts.year, parts.month, parts.day);
+  const postClose = regularClose + 4 * 60;
+  if (minutes >= 4 * 60 && minutes < 9 * 60 + 30) return 'PRE';
+  if (minutes >= 9 * 60 + 30 && minutes < regularClose) return 'REGULAR';
+  if (minutes >= regularClose && minutes < postClose) return 'POST';
 
   return 'CLOSED';
 }
@@ -195,7 +196,7 @@ export function getUsEquityNextTransitionAt(session: UsEquityMarketSession, date
     : session === 'REGULAR'
       ? regularClose
       : regularClose + 4 * 60;
-  return getDateAtNewYorkTime(parts.year, parts.month + 1, parts.day, transitionMinutes);
+  return getDateAtNewYorkTime(parts.year, parts.month, parts.day, transitionMinutes);
 }
 
 /** Stable identity for a market session, including one continuous closed interval. */
