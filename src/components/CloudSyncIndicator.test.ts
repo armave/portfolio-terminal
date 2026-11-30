@@ -109,6 +109,13 @@ describe('resolveCloudSyncDisplayTone', () => {
     expect(resolveCloudSyncDisplayTone('success', true)).toBe('pending');
   });
 
+  it('does not label an in-flight cloud request Offline while its spinner is debounced', () => {
+    expect(resolveCloudSyncDisplayTone('pending', false)).toBe('neutral');
+    expect(resolveCloudSyncLabel(status('syncing', 'WRITING...'), 'neutral', 'en')).toBe('Syncing…');
+    expect(resolveCloudSyncLabel(status('pending'), 'neutral', 'en')).toBe('Pending');
+    expect(resolveCloudSyncLabel(status('syncing', 'WRITING...'), 'neutral', 'ru')).toBe('Синхронизация…');
+  });
+
   it('does not delay warning, error, or conflict states', () => {
     expect(resolveCloudSyncDisplayTone('warning', true)).toBe('warning');
     expect(resolveCloudSyncDisplayTone('error', true)).toBe('error');
