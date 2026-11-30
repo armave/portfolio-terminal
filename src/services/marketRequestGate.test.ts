@@ -15,11 +15,33 @@ describe('US equity market session', () => {
     expect(getUsEquityMarketSession(new Date('2026-10-30T00:00:00.000Z'))).toBe('CLOSED');
   });
 
+  it('activates the overnight phase at 21:00 ET on December 6, 2026 and keeps the daily pause closed', () => {
+    expect(getUsEquityMarketSession(new Date('2026-12-07T01:59:00.000Z'))).toBe('CLOSED');
+    expect(getUsEquityMarketSession(new Date('2026-12-07T02:00:00.000Z'))).toBe('OVERNIGHT');
+    expect(getUsEquityMarketSession(new Date('2026-12-07T08:59:00.000Z'))).toBe('OVERNIGHT');
+    expect(getUsEquityMarketSession(new Date('2026-12-07T09:00:00.000Z'))).toBe('PRE');
+    expect(getUsEquityMarketSession(new Date('2026-12-08T01:00:00.000Z'))).toBe('CLOSED');
+    expect(getUsEquityMarketSession(new Date('2026-12-08T02:00:00.000Z'))).toBe('OVERNIGHT');
+    expect(getUsEquityMarketSession(new Date('2026-12-12T02:00:00.000Z'))).toBe('CLOSED');
+  });
+
+  it('does not start an overnight session for a holiday trade date, but resumes for the next valid date', () => {
+    expect(getUsEquityMarketSession(new Date('2027-01-18T02:00:00.000Z'))).toBe('CLOSED');
+    expect(getUsEquityMarketSession(new Date('2027-01-19T02:00:00.000Z'))).toBe('OVERNIGHT');
+  });
+
   it('recognizes full holidays and recognized early closes', () => {
     expect(getUsEquityMarketSession(new Date('2026-11-26T16:00:00.000Z'))).toBe('CLOSED');
     expect(getUsEquityMarketSession(new Date('2026-11-27T18:00:00.000Z'))).toBe('POST');
     expect(getUsEquityMarketSession(new Date('2026-11-27T22:30:00.000Z'))).toBe('CLOSED');
     expect(getUsEquityMarketSession(new Date('2027-07-02T18:00:00.000Z'))).toBe('POST');
+  });
+
+  it('assigns the overnight phase to the following trading date', () => {
+    expect(getUsEquityMarketSessionKey(new Date('2026-12-07T02:00:00.000Z'))).toBe('2026-12-07:OVERNIGHT');
+    expect(getUsEquityMarketSessionKey(new Date('2026-12-07T08:00:00.000Z'))).toBe('2026-12-07:OVERNIGHT');
+    expect(getUsEquityMarketSessionKey(new Date('2026-12-07T09:00:00.000Z'))).toBe('2026-12-07:PRE');
+    expect(getUsEquityMarketSessionKey(new Date('2026-12-08T01:30:00.000Z'))).toBe('2026-12-08:CLOSED');
   });
 
   it('uses one closed-session identity from Friday night through the next premarket', () => {
@@ -32,6 +54,14 @@ describe('US equity market session', () => {
   it('calculates the next phase transition in New York time across normal and early-close sessions', () => {
     expect(getUsEquityNextTransitionAt('CLOSED', new Date('2026-11-02T07:00:00.000Z')))
       .toEqual(new Date('2026-11-02T09:00:00.000Z'));
+    expect(getUsEquityNextTransitionAt('CLOSED', new Date('2026-12-07T01:30:00.000Z')))
+      .toEqual(new Date('2026-12-07T02:00:00.000Z'));
+    expect(getUsEquityNextTransitionAt('OVERNIGHT', new Date('2026-12-07T03:00:00.000Z')))
+      .toEqual(new Date('2026-12-07T09:00:00.000Z'));
+    expect(getUsEquityNextTransitionAt('CLOSED', new Date('2026-12-13T19:00:00.000Z')))
+      .toEqual(new Date('2026-12-14T02:00:00.000Z'));
+    expect(getUsEquityNextTransitionAt('CLOSED', new Date('2027-01-18T01:00:00.000Z')))
+      .toEqual(new Date('2027-01-19T02:00:00.000Z'));
     expect(getUsEquityNextTransitionAt('PRE', new Date('2026-11-02T13:00:00.000Z')))
       .toEqual(new Date('2026-11-02T14:30:00.000Z'));
     expect(getUsEquityNextTransitionAt('PRE', new Date('2026-10-30T12:00:00.000Z')))
@@ -112,8 +142,8 @@ describe('successful market request deduplication while closed', () => {
     expect(request).toHaveBeenCalledTimes(2);
   });
 
-  it('never restricts premarket, regular or postmarket requests', async () => {
-    let session: 'PRE' | 'REGULAR' | 'POST' = 'PRE';
+  it('never restricts premarket, regular, postmarket or overnight requests', async () => {
+    let session: 'PRE' | 'REGULAR' | 'POST' | 'OVERNIGHT' = 'PRE';
     const gate = createMarketRequestGate({ getSession: () => session });
     const request = vi.fn(async () => ({ price: 100 }));
     await gate('quote:AAPL', request);
@@ -122,6 +152,8 @@ describe('successful market request deduplication while closed', () => {
     await gate('quote:AAPL', request);
     session = 'POST';
     await gate('quote:AAPL', request);
-    expect(request).toHaveBeenCalledTimes(4);
+    session = 'OVERNIGHT';
+    await gate('quote:AAPL', request);
+    expect(request).toHaveBeenCalledTimes(5);
   });
 });
