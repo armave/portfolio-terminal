@@ -171,6 +171,38 @@ function parseAmount(value: unknown): number | null {
 }
 
 /**
+ * A valid signed sum takes precedence over debit/credit aliases. Without it,
+ * simultaneous non-zero debit and credit fields are conflicting evidence.
+ */
+export function hasConflictingCashflowDirectionEvidence(raw: Record<string, string> | undefined): boolean {
+  if (!raw || parseAmount(pickValue(raw, ['sum'])) !== null) return false;
+  const debit = parseAmount(pickValue(raw, ['debit', 'withdrawal', 'expense', 'outflow']));
+  const credit = parseAmount(pickValue(raw, ['credit', 'deposit', 'income', 'inflow']));
+  return debit !== null && debit !== 0 && credit !== null && credit !== 0;
+}
+
+/**
+ * Verify that a broker cashflow carries enough source evidence to interpret
+ * its cash direction. Generic amount aliases do not establish debit vs credit.
+ */
+export function hasExplicitSignedCashflowAmount(raw: Record<string, string> | undefined): boolean {
+  if (!raw) return false;
+  if (parseAmount(pickValue(raw, ['sum'])) !== null) return true;
+
+  // The normalizer checks generic amount aliases before debit/credit fallbacks.
+  // Do not attach a debit/credit sign to a value sourced from another field.
+  const genericAmount = parseAmount(pickValue(raw, [
+    'amount', 'value', 'cashflow', 'cashflow_amount', 'operation_amount',
+    'transaction_amount', 'net_amount', 'amt', 'total'
+  ]));
+  if (genericAmount !== null || hasConflictingCashflowDirectionEvidence(raw)) return false;
+
+  const debit = parseAmount(pickValue(raw, ['debit', 'withdrawal', 'expense', 'outflow']));
+  const credit = parseAmount(pickValue(raw, ['credit', 'deposit', 'income', 'inflow']));
+  return (debit !== null && debit !== 0) || credit !== null;
+}
+
+/**
  * Normalize broker cashflows into the row shape already consumed by Closed
  * History. Unknown response shapes and malformed non-empty payloads fail closed.
  */

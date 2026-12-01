@@ -3,6 +3,8 @@ import {
   isFreedomCashflowRow,
   parseFreedomCashflowDate,
   getFreedomCashflowRefreshStartDate,
+  hasConflictingCashflowDirectionEvidence,
+  hasExplicitSignedCashflowAmount,
   mergeFreedomCashflowRows,
   normalizeFreedomCashflowRows,
   normalizeSavedFreedomCashflows,
@@ -208,6 +210,32 @@ describe("Freedom cashflow normalization", () => {
     });
 
     expect(rows.map(row => row.amount)).toEqual([-7.5, 125]);
+  });
+});
+
+describe("Freedom cashflow signed-cash evidence", () => {
+  it("accepts a valid signed sum, including an explicit zero", () => {
+    expect(hasExplicitSignedCashflowAmount({ sum: "-5.25" })).toBe(true);
+    expect(hasExplicitSignedCashflowAmount({ sum: "0" })).toBe(true);
+  });
+
+  it("accepts an unambiguous debit or credit but not a generic amount", () => {
+    expect(hasExplicitSignedCashflowAmount({ debit: "8.50" })).toBe(true);
+    expect(hasExplicitSignedCashflowAmount({ credit: "12.50" })).toBe(true);
+    expect(hasExplicitSignedCashflowAmount({ amount: "-8.50" })).toBe(false);
+    expect(hasExplicitSignedCashflowAmount({ debit: "8.50", amount: "-8.50" })).toBe(false);
+    expect(hasExplicitSignedCashflowAmount({ sum: "invalid", amount: "-8.50" })).toBe(false);
+    expect(hasExplicitSignedCashflowAmount({ sum: "invalid", debit: "8.50" })).toBe(true);
+  });
+
+  it("rejects conflicting debit and credit direction evidence", () => {
+    expect(hasExplicitSignedCashflowAmount({ debit: "8.00", credit: "3.00" })).toBe(false);
+    expect(hasConflictingCashflowDirectionEvidence({ debit: "8.00", credit: "3.00" })).toBe(true);
+    expect(hasConflictingCashflowDirectionEvidence({ sum: "-2.00", debit: "8.00", credit: "3.00" })).toBe(false);
+    expect(hasExplicitSignedCashflowAmount({ debit: "8.00", credit: "0" })).toBe(true);
+    expect(hasExplicitSignedCashflowAmount({ withdrawal: "8.00" })).toBe(true);
+    expect(hasExplicitSignedCashflowAmount({ inflow: "8.00" })).toBe(true);
+    expect(hasExplicitSignedCashflowAmount(undefined)).toBe(false);
   });
 });
 
