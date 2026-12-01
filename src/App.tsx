@@ -14,7 +14,6 @@ import { TableScrollRegion } from './components/TableScrollRegion';
 import { EmptyStatePanel } from './components/EmptyStatePanel';
 import type { MarginIntelligenceState } from './features/ai/marginIntelligenceState';
 import type { AuthUser } from './services/api';
-import { startFreedomAccountStreamForSession } from '../app';
 import { portfolioStore, useActiveView, usePortfolioSelector } from './store/portfolioStore';
 import { getAccountPermissions } from './domain/accountPermissions';
 import { addToast, useToasts } from './ui/notificationStore';
@@ -80,9 +79,10 @@ const MarketDepthModal = lazy(() =>
 
 interface AppProps {
   onSaveGatewaySecret: (secret: string) => Promise<boolean>;
+  onStartFreedomAccountStream: (sessionKey: string) => Promise<boolean>;
 }
 
-export function App({ onSaveGatewaySecret }: AppProps) {
+export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppProps) {
   const [authOpen, setAuthOpen] = useState(false);
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
   const [previewReturnBusy, setPreviewReturnBusy] = useState(false);
@@ -351,7 +351,7 @@ export function App({ onSaveGatewaySecret }: AppProps) {
     if (!session) return;
 
     const brokerDataRuntime = createPortfolioBrokerDataRuntime({
-      startAccountStream: (sessionKey) => startFreedomAccountStreamForSession(sessionKey),
+      startAccountStream: onStartFreedomAccountStream,
       getAccountId: () => currentUser?.id || '',
       isSessionCurrent: (requestedSession) => brokerSessionIdentityRef.current.isCurrent(requestedSession),
       getCurrentBrokerExecutions: () => portfolioStore.getState().brokerExecutedTrades || [],
