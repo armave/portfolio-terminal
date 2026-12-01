@@ -666,6 +666,17 @@ describe('portfolio broker data runtime', () => {
     }
   });
 
+  it('injects the account stream runtime from the browser composition root', () => {
+    const appSource = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
+    const shellSource = readFileSync(new URL('../PwaShell.tsx', import.meta.url), 'utf8');
+    const entrySource = readFileSync(new URL('../main.ts', import.meta.url), 'utf8');
+
+    expect(appSource).not.toContain("from '../app'");
+    expect(appSource).toContain('startAccountStream: onStartFreedomAccountStream');
+    expect(shellSource).toContain('onStartFreedomAccountStream={onStartFreedomAccountStream}');
+    expect(entrySource).toContain('onStartFreedomAccountStream: startFreedomAccountStreamForSession');
+  });
+
   it('keeps App broker runtime composition on the safe diagnostic boundary', () => {
     const appSource = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
     expect(appSource).toContain("logError: (_message, error) => logSafeDiagnostic('error', 'broker-data', error)");

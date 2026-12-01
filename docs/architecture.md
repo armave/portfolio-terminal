@@ -5,7 +5,9 @@
 
 ## Runtime composition
 
-- `src/main.ts` is the browser entry point and mounts the Preact application in `src/App.tsx`.
+- `src/main.ts` is the browser bootstrap and composition root. It mounts `src/PwaShell.tsx` and injects runtime capabilities exported by root `app.ts` through typed props.
+- `src/PwaShell.tsx` owns the app-wide PWA controls and forwards explicit runtime callbacks to `src/App.tsx`.
+- `src/App.tsx` owns the Preact application UI. It consumes runtime capabilities through props and typed event/service boundaries; it must not import the root `app.ts` composition module.
 - Root `app.ts` remains the runtime composition/orchestration layer for startup, authentication, navigation, broker and quote refresh, portfolio synchronization, and application workflows. Its size alone is not a reason to remove or rewrite it.
 - `src/domain/` owns deterministic portfolio calculations, selectors, normalization, and calendar logic.
 - `src/store/` owns canonical portfolio state and validated state transitions.
