@@ -85,7 +85,12 @@ describe('Cash Activity read-only ledger', () => {
   it('shows signed broker-reported amounts without inventing classified cash impact', () => {
     const source = readSource();
     expect(source).toContain('reportedAmount: amount');
-    expect(source).toContain('hasProviderSignedSum\n        ? amount');
+    expect(source).toContain('hasExplicitSignedCashAmount\n        ? amount');
+    expect(source).toContain('hasExplicitSignedCashflowAmount(raw)');
+    expect(source).toContain('hasConflictingCashflowDirectionEvidence(raw)');
+    expect(source).toContain("classification.category === 'trade' || classification.category === 'transfer'");
+    expect(source).toContain('cashDirectionUnverified');
+    expect(source).toContain('row.signedCash === null');
     expect(source).toContain("translateText('Broker-reported amount'");
     expect(source).toContain("row.quality === 'unclassified'");
     expect(source).toContain("row.identityQuality === 'provider'");

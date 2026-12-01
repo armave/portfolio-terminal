@@ -3,7 +3,11 @@ import { usePortfolioSelector } from '../store/portfolioStore';
 import type { PortfolioState } from '../types/portfolio';
 import type { CashflowCategory, PortfolioTransactionEvent } from '../types/portfolioTransaction';
 import { classifyCashflow, hasKnownCashflowDirection, normalizeClassifiedCashflowAmount } from '../domain/cashflowClassification';
-import { parseFreedomCashflowDate } from '../domain/freedomCashflows';
+import {
+  hasConflictingCashflowDirectionEvidence,
+  hasExplicitSignedCashflowAmount,
+  parseFreedomCashflowDate
+} from '../domain/freedomCashflows';
 import { getAppLanguage, translateText } from '../services/i18n';
 import { formatUSD } from '../utils/formatters';
 import { TablePagination } from './TablePagination';
@@ -126,7 +130,7 @@ function qualityLabel(row: CashActivityRow): string {
     if (row.identityQuality === 'fallback') return 'Provisional source identity';
     if (!row.currency) return 'Missing currency · provisional';
     if (row.timestamp === null) return 'Missing date · provisional';
-    if (!hasKnownCashflowDirection(row.category) && row.category !== 'order_reservation')
+    if (row.signedCash === null || (!hasKnownCashflowDirection(row.category) && row.category !== 'order_reservation'))
       return 'Cash impact unavailable · provisional';
     return 'Provisional record';
   }
@@ -155,14 +159,18 @@ function buildLedgerRows(snapshot: CashActivitySnapshot): CashActivityRow[] {
       : undefined;
     const parsedDate = parseFreedomCashflowDate(row.date);
     const rowTimestamp = parsedDate?.timestamp ?? null;
-    const hasProviderSignedSum = typeof raw.sum === 'string' && raw.sum.trim() !== '';
+    const hasExplicitSignedCashAmount = hasExplicitSignedCashflowAmount(raw);
+    const cashDirectionUnverified = hasConflictingCashflowDirectionEvidence(raw) ||
+      ((classification.category === 'trade' || classification.category === 'transfer') &&
+        !hasExplicitSignedCashAmount);
     const fallbackIdentity = row.identityQuality === 'fallback' || /^freedom-\d{4}-\d{2}-\d{2}\|/i.test(row.id);
     const providerReference = !fallbackIdentity && row.id.startsWith('freedom-')
       ? row.id.slice('freedom-'.length)
       : undefined;
-    const signedCash = amount === null || !classification.classified || !hasKnownCashflowDirection(classification.category)
+    const signedCash = amount === null || !classification.classified ||
+      !hasKnownCashflowDirection(classification.category) || cashDirectionUnverified
       ? null
-      : hasProviderSignedSum
+      : hasExplicitSignedCashAmount
         ? amount
         : normalizeClassifiedCashflowAmount(classification.category, amount, classificationText);
     rows.push({
@@ -181,7 +189,7 @@ function buildLedgerRows(snapshot: CashActivitySnapshot): CashActivityRow[] {
       quality: !classification.classified
         ? 'unclassified'
         : (!hasKnownCashflowDirection(classification.category) && classification.category !== 'order_reservation') ||
-            fallbackIdentity || !rowCurrency || rowTimestamp === null
+            fallbackIdentity || !rowCurrency || rowTimestamp === null || cashDirectionUnverified
           ? 'provisional'
           : 'verified'
     });
