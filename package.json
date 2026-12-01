@@ -33,18 +33,18 @@
   "devDependencies": {
     "@preact/preset-vite": "^2.10.6",
     "@types/crypto-js": "^4.2.2",
-    "@types/node": "^26.6.6",
+    "@types/node": "^26.6.11",
     "autoprefixer": "^10.7.0",
     "postcss": "^8.5.33",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2",
     "vite": "8.3.8",
     "vite-plugin-pwa": "^2.0.0",
-    "vitest": "^5.1.1",
+    "vitest": "^5.1.2",
     "workbox-precaching": "7.4.1",
     "workbox-routing": "7.4.1",
-    "@vitest/coverage-v8": "5.1.1",
-    "oxlint": "1.94.0",
+    "@vitest/coverage-v8": "5.1.2",
+    "oxlint": "1.95.0",
     "picomatch": "file:vendor/picomatch-v4"
   },
   "dependencies": {
