@@ -179,7 +179,7 @@ Keys are configured in Settings:
 
 ## Architecture & Codebase
 
-The app uses **Preact, TypeScript, Vite, Tailwind CSS, and Vitest**. The browser entry point is `src/main.ts`, which loads the root `app.ts` runtime; the Cloudflare Worker is deployed separately from `worker.js` and `state-store.js`.
+The app uses **Preact, TypeScript, Vite, Tailwind CSS, and Vitest**. The browser entry point `src/main.ts` is the composition root: it wires runtime capabilities from root `app.ts` through `src/PwaShell.tsx` into `src/App.tsx`. The UI layer does not import the root runtime directly. The Cloudflare Worker is deployed separately from `worker.js` and `state-store.js`.
 
 ```text
 portfolio-terminal/
@@ -196,7 +196,8 @@ portfolio-terminal/
 │   ├── ui/                # Board rendering and notifications
 │   ├── utils/             # Formatting and relative-time helpers
 │   ├── App.tsx            # Main Preact application
-│   └── main.ts            # Browser entry point
+│   ├── PwaShell.tsx       # PWA shell and runtime dependency wiring
+│   └── main.ts            # Browser composition entry point
 ├── app.ts                 # Runtime orchestration and event wiring
 ├── worker.js              # Cloudflare Worker API boundary
 ├── state-store.js         # Durable Object cloud-state storage
