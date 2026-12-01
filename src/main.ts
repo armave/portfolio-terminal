@@ -1,7 +1,7 @@
 import '../style.css';
 import { h, render } from 'preact';
 import { PwaShell } from './PwaShell';
-import { handleSaveGatewaySecret, initApp } from '../app';
+import { handleSaveGatewaySecret, initApp, startFreedomAccountStreamForSession } from '../app';
 import { pullCloudState, pushCloudState } from './services/api';
 import { registerSW } from 'virtual:pwa-register';
 import { addUiEventListener, emitUiEvent } from './ui/uiEventBus';
@@ -255,7 +255,10 @@ if (typeof window !== 'undefined') {
 function mountPreactApplication() {
   const root = document.getElementById('root');
   if (!root) throw new Error('Missing #root mount element');
-  render(h(PwaShell, { onSaveGatewaySecret: handleSaveGatewaySecret }), root);
+  render(h(PwaShell, {
+    onSaveGatewaySecret: handleSaveGatewaySecret,
+    onStartFreedomAccountStream: startFreedomAccountStreamForSession
+  }), root);
 }
 
 async function bootstrapApplication() {
