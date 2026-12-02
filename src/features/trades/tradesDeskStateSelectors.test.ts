@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PortfolioState } from '../../types/portfolio';
+import { subscribeToPortfolioSelector } from '../../store/portfolioSubscriptions';
 import {
   areBrokerReconciliationPortfolioSelectionsEqual,
   areTradesDeskPortfolioSelectionsEqual,
@@ -63,6 +64,45 @@ describe('Trades desk portfolio subscriptions', () => {
     }));
 
     expect(areTradesDeskPortfolioSelectionsEqual(first, changed)).toBe(false);
+  });
+
+  it('suppresses quote-only store notifications but publishes the latest selection on real history changes', () => {
+    let currentState = makePortfolioState();
+    const listeners = new Set<(state: PortfolioState) => void>();
+    const store = {
+      getState: () => currentState,
+      subscribe: (listener: (state: PortfolioState) => void) => {
+        listeners.add(listener);
+        return () => { listeners.delete(listener); };
+      }
+    };
+    const observed: ReturnType<typeof selectTradesDeskPortfolioState>[] = [];
+    const unsubscribe = subscribeToPortfolioSelector(
+      selectTradesDeskPortfolioState,
+      (selection) => observed.push(selection),
+      store,
+      areTradesDeskPortfolioSelectionsEqual
+    );
+
+    expect(observed).toHaveLength(1);
+    const brokerExecutions = currentState.brokerExecutedTrades;
+    currentState = makePortfolioState({
+      brokerExecutedTrades: brokerExecutions,
+      positions: { MSFT: { ticker: 'MSFT', shares: 6, currentPrice: 450 } }
+    });
+    listeners.forEach(listener => listener(currentState));
+    expect(observed).toHaveLength(1);
+
+    currentState = makePortfolioState({
+      brokerExecutedTrades: brokerExecutions,
+      positions: { MSFT: { ticker: 'MSFT', shares: 6, currentPrice: 450 } },
+      closedTrades: [{ id: 'closed-1' }] as unknown as PortfolioState['closedTrades']
+    });
+    listeners.forEach(listener => listener(currentState));
+    expect(observed).toHaveLength(2);
+    expect(observed[1].positionsForAllocation).toBe(currentState.positions);
+
+    unsubscribe();
   });
 });
 
