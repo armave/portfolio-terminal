@@ -83,7 +83,7 @@ describe('app localization', () => {
       'Saved execution history is available, but no provider refresh is confirmed.',
       'No provider refresh has been confirmed yet.', 'Last confirmed save',
       'The last confirmed cloud save is retained after a sync error.',
-      'No confirmed cloud save yet.', 'Broker reconciliation',
+      'No confirmed cloud save yet.', 'Cloud sync conflict — recovery required', 'Broker reconciliation',
       'Compare broker executions, cashflows and quote evidence with app journal records. The review is read-only.',
       'Review broker activity', 'Reconcile broker activity', 'Hide reconciliation', 'Open reconciliation'
     ];

@@ -1,6 +1,5 @@
 /** Russian static UI copy. Dynamic values are translated by i18n.ts. */
 export const RU_TRANSLATIONS: Record<string, string> = {
-  'Reconcile broker activity': 'Сверить активность брокера',
   "Portfolio health": "Состояние портфеля",
   "Source connectivity and confirmed update times. Quote quality and cloud synchronization are reported separately.": "Подключение к источникам и подтверждённое время обновления. Качество котировок и синхронизация облака показываются отдельно.",
   "TradeNet account stream": "Поток счёта TradeNet",
@@ -25,6 +24,7 @@ export const RU_TRANSLATIONS: Record<string, string> = {
   "No confirmed cloud save yet.": "Подтверждённого сохранения в облако пока нет.",
   "Compare broker executions, cashflows and quote evidence with app journal records. The review is read-only.": "Сопоставьте исполнения, денежные потоки и котировки брокера с записями журнала приложения. Сверка доступна только для просмотра.",
   "Review broker activity": "Проверить операции брокера",
+  "Reconcile broker activity": "Сверить активность брокера",
   "Hide reconciliation": "Скрыть сверку",
   "Open reconciliation": "Открыть сверку",
   "Preparing portfolio health": "Подготовка состояния портфеля",

@@ -791,8 +791,6 @@ function pullCloudAndRewriteLocal(
     }
     : { ...state, ...compatibleCloudState };
   if (currentAccountRole === 'guest') {
-    // The shared snapshot may contain the admin's last-opened desk. Guest login
-    // always starts on Balance instead of inheriting that shared navigation state.
     mergedState.activeView = 'CASH_CUSHION';
   } else if (!cloudAuthoritative && !parsedState?.activeView && currentView) {
     mergedState.activeView = currentView;
