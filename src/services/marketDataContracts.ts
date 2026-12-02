@@ -1,4 +1,5 @@
 import { instrumentAliasRegistry } from './instrumentAliasRegistry';
+import { resolveExchangeSession } from './exchangeCalendar';
 /**
  * Provider-neutral market-data contracts.
  *
@@ -77,6 +78,18 @@ function normalizeTimestamp(value: unknown): number | null {
 function utcDateOnlyFromTimestamp(timestamp: number): string | null {
   const date = new Date(timestamp);
   return Number.isFinite(date.getTime()) ? date.toISOString().slice(0, 10) : null;
+}
+
+/** Resolve an observation instant to its listing venue's local date when the exchange calendar is known. */
+function exchangeDateOnlyFromTimestamp(timestamp: number, exchange: unknown): string | null {
+  const normalizedExchange = normalizeToken(exchange);
+  if (!normalizedExchange || !Number.isFinite(timestamp)) return null;
+  try {
+    const localDate = resolveExchangeSession({ exchange: normalizedExchange, at: timestamp }).localDate;
+    return localDate || null;
+  } catch {
+    return null;
+  }
 }
 
 function normalizeAssetType(value: unknown): MarketAssetType {
@@ -284,15 +297,21 @@ export function normalizeMarketQuoteObservation(
     issues.push('Provider observation timestamp is later than receipt time; freshness remains unknown.');
   }
 
-  // Alias validity is anchored to the provider's observation date, never receipt time or local time.
-  const identityAsOf = observedAt === null ? null : utcDateOnlyFromTimestamp(observedAt);
-  const identity = normalizeInstrumentIdentity({
+  // Alias validity is anchored to the provider's observation date in the listing
+  // exchange's local calendar, never receipt time, browser time or the user's timezone.
+  const identityInput: InstrumentIdentityInput = {
     symbol: input.symbol,
     exchange: input.exchange,
     assetType: input.assetType,
-    quoteCurrency: input.currency,
-    ...(identityAsOf ? { asOf: identityAsOf } : {})
-  });
+    quoteCurrency: input.currency
+  };
+  const baseIdentity = normalizeInstrumentIdentity(identityInput);
+  const identityAsOf = observedAt === null
+    ? null
+    : exchangeDateOnlyFromTimestamp(observedAt, baseIdentity.instrument?.exchange);
+  const identity = identityAsOf
+    ? normalizeInstrumentIdentity({ ...identityInput, asOf: identityAsOf })
+    : baseIdentity;
   issues.push(...identity.issues);
 
   if (!Number.isFinite(price) || price <= 0 || !provider || receivedAt === null ||
