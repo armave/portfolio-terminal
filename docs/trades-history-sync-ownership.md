@@ -15,6 +15,14 @@ The administrator Closed History workflow now uses one app-owned synchronization
 
 The shared coordinator is deliberately not another financial store. `PortfolioStore` remains the only canonical portfolio-state owner, and `PortfolioState.positions` remains canonical. Cash Activity reads the same store: available USD cash remains `cashCushion.freeCash`, and signed `balance` remains the margin-debt source.
 
+## Trades render subscriptions
+
+The main Closed History desk subscribes only to the execution snapshot, cashflows, closed trades, tranche/allocation metadata and the active-position input required before broker execution history exists. Once canonical broker executions are present, selector equality ignores position-reference changes because those positions no longer affect the fee-allocation input key. The selector still carries the latest canonical position snapshot for compatibility, but quote-only position updates do not re-render the closed-history desk.
+
+The Cash Activity ledger retains its own scoped selector. Broker reconciliation is loaded on demand and mounts a separate selector for positions, cash holdings, broker account/quote snapshots, transaction-journal events, cashflows and legacy closed trades only while the reconciliation panel is open. The read-only reconciliation view continues to receive canonical portfolio evidence; it no longer makes the closed-history list subscribe to those high-frequency or panel-only fields while hidden.
+
+These are presentation subscription boundaries only. `PortfolioState.positions` remains canonical, the pre-execution fallback still uses positions as its fee-allocation input, and no accounting formula, persisted data, broker request, role permission or synchronization contract changes.
+
 ## Operation semantics
 
 The runtime accepts two modes:
