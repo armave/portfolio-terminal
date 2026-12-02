@@ -279,7 +279,7 @@ export function normalizeMarketQuoteObservation(
   if (input.observedAt !== undefined && input.observedAt !== null && observedAt === null) {
     issues.push('Provider observation timestamp is invalid; freshness remains unknown.');
   }
-  if (observedAt !== null && observedAt > receivedAt + maxFutureSkewMs) {
+  if (observedAt !== null && receivedAt !== null && observedAt > receivedAt + maxFutureSkewMs) {
     observedAt = null;
     issues.push('Provider observation timestamp is later than receipt time; freshness remains unknown.');
   }
