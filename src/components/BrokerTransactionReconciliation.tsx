@@ -1,4 +1,9 @@
 import { useState } from 'preact/hooks';
+import { usePortfolioSelector } from '../store/portfolioStore';
+import {
+  areBrokerReconciliationPortfolioSelectionsEqual,
+  selectBrokerReconciliationPortfolioState
+} from '../features/trades/tradesDeskStateSelectors';
 import type { BrokerCashflow, BrokerExecution } from '../types/broker';
 import type { CashStockHolding, ClosedTrade, PositionRecord } from '../types/portfolio';
 import type { PortfolioTransactionEvent } from '../types/portfolioTransaction';
@@ -924,5 +929,77 @@ export function BrokerTransactionReconciliation({
       <p class="border-t border-slate-800 pt-2 text-slate-500">{translateBrokerReconciliationCopy('Unmatched records remain provisional until transaction journal coverage is complete. Resolution and writeback are not available in this read-only review.')}</p>
       {onRecordReview && <p class="text-slate-500">{translateBrokerReconciliationCopy('Record a review note only; corrections and writeback remain unavailable.')}</p>}
     </div>
+  );
+}
+
+
+export interface BrokerTransactionReconciliationPanelProps {
+  executions: readonly BrokerExecution[];
+  executionStatus: ReconciliationFeedStatus;
+  cashflowStatus: ReconciliationFeedStatus;
+  onRecordReview?: RecordBrokerReconciliationReview;
+}
+
+/**
+ * Mounted only while the on-demand reconciliation panel is open. Keeping its
+ * live portfolio subscription here prevents quote/account/journal churn from
+ * re-rendering the main Trades history view when reconciliation is closed.
+ */
+export function BrokerTransactionReconciliationPanel({
+  executions,
+  executionStatus,
+  cashflowStatus,
+  onRecordReview
+}: BrokerTransactionReconciliationPanelProps) {
+  const state = usePortfolioSelector(
+    selectBrokerReconciliationPortfolioState,
+    areBrokerReconciliationPortfolioSelectionsEqual
+  );
+  const cashflows = (state.cashflows || []).map(row => ({ ...row, raw: row.raw || {} }));
+  const cashHoldings = state.cashCushion?.holdings || [];
+  const positions = state.positions || {};
+  const appQuotes = [
+    ...Object.values(positions).map(position => ({
+      ticker: position.ticker,
+      price: position.currentPrice,
+      quoteSource: position.quoteSource,
+      quoteUpdatedAt: position.quoteUpdatedAt,
+      quoteDetails: position.quoteDetails
+    })),
+    ...cashHoldings.map(holding => ({
+      ticker: holding.ticker,
+      price: holding.currentPrice,
+      quoteSource: holding.quoteSource,
+      quoteUpdatedAt: holding.quoteUpdatedAt,
+      quoteDetails: holding.quoteDetails
+    }))
+  ];
+  const brokerQuoteSnapshot = state.brokerAccountInfo ? {
+    loaded: state.brokerAccountInfo.loaded,
+    positions: state.brokerAccountInfo.positions || [],
+    provider: state.brokerAccountInfo.provider,
+    source: state.brokerAccountInfo.source,
+    quality: state.brokerAccountInfo.quality ?? state.brokerAccountInfo.snapshotQuality ?? 'unknown',
+    status: state.brokerAccountInfo.status,
+    observedAt: state.brokerAccountInfo.observedAt,
+    receivedAt: state.brokerAccountInfo.receivedAt,
+    warnings: state.brokerAccountInfo.warnings || []
+  } : null;
+
+  return (
+    <BrokerTransactionReconciliation
+      executions={executions}
+      cashflows={cashflows}
+      appEvents={state.transactionEvents || []}
+      executionStatus={executionStatus}
+      cashflowStatus={cashflowStatus}
+      appHistoryStatus="partial"
+      legacyClosedTrades={state.closedTrades || []}
+      positions={positions}
+      cashHoldings={cashHoldings}
+      appQuotes={appQuotes}
+      brokerQuoteSnapshot={brokerQuoteSnapshot}
+      onRecordReview={onRecordReview}
+    />
   );
 }
