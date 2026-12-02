@@ -503,7 +503,7 @@ describe('startup cloud pull local-edit protection', () => {
     expect(fixture.getRevision()).toBe(0);
   });
 
-  it('adopts the validated cloud snapshot over local financial edits made during startup', async () => {
+  it('adopts the validated cloud snapshot over local financial edits during authoritative startup', async () => {
     const remote = {
       positions: { AAPL: { ticker: 'AAPL', shares: 8 } },
       balance: 600,
@@ -530,7 +530,6 @@ describe('startup cloud pull local-edit protection', () => {
     }, 2));
 
     const result = await pull;
-
     expect(result).toMatchObject({
       positions: { AAPL: { ticker: 'AAPL', shares: 8 } },
       balance: 600,
@@ -792,7 +791,7 @@ describe('background cloud conflict reconciliation', () => {
     }));
   });
 
-  it('adopts the newest cloud snapshot after a 409 instead of merging local financial edits back', async () => {
+  it('adopts the newest cloud snapshot after a 409 without merging local financial edits back', async () => {
     let applied: Record<string, unknown> | undefined;
     let appliedAsAuthoritative = false;
     const remote = {
@@ -827,7 +826,6 @@ describe('background cloud conflict reconciliation', () => {
     await runtime.pullCloudState(options);
     statuses.length = 0;
     expect(await runtime.pushCloudState(options.getState(), options)).toBe(true);
-
     expect(appliedAsAuthoritative).toBe(true);
     expect(applied).toMatchObject({
       positions: { AAPL: { ticker: 'AAPL', shares: 8 } },
@@ -874,16 +872,12 @@ describe('background cloud conflict reconciliation', () => {
     statuses.length = 0;
     expect(counts().revision).toBe(1);
     expect(await runtime.pushCloudState(options.getState(), options)).toBe(false);
-
     expect(counts()).toMatchObject({ getCount: 2, postCount: 1, revision: 1 });
     expect(posted).toHaveLength(1);
     expect(statuses).toEqual(['conflict']);
     expect(getCloudSyncDiagnostics()[0]).toMatchObject({
-      operation: 'reconcile',
-      outcome: 'conflict',
-      reason: 'local-apply-rejected',
-      expectedRevision: 1,
-      observedRevision: 2
+      operation: 'reconcile', outcome: 'conflict', reason: 'local-apply-rejected',
+      expectedRevision: 1, observedRevision: 2
     });
   });
 

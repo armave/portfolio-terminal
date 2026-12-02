@@ -228,8 +228,6 @@ async function fetchAllTradeNetCashflows(env, fromDate) {
     return { ...firstPage, [collectionKey]: cashflowRows, total: cashflowRows.length };
 }
 
-
-
 function formatTradeNetHistoryDate(timestamp) {
     const date = new Date(timestamp);
     if (!Number.isFinite(date.getTime())) {

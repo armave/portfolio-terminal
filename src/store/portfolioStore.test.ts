@@ -3017,7 +3017,7 @@ describe('confirmed cloud snapshot replacement', () => {
     expect(store.getState().balance).toBe(previousBalance);
   });
 
-  it('replaces a conflicting local journal with the authoritative cloud journal', () => {
+  it('replaces a conflicting local journal with an authoritative cloud journal', () => {
     const store = new PortfolioStore();
     const localEvent = createPortfolioTransactionEvent({
       type: 'portfolio.reset',

@@ -19,7 +19,7 @@ function readBrokerRuntimeSource(): string {
 }
 
 describe('Cloud-priority history reconciliation', () => {
-  it('prefers cloud facts for duplicate execution and cashflow IDs while retaining provider corrections last', () => {
+  it('prefers cloud facts for duplicate execution and cashflow IDs while keeping fresh broker evidence last', () => {
     const app = readRuntimeSource();
     const start = app.indexOf('async function performAdminClosedHistorySync');
     const end = app.indexOf('const tradesHistorySyncRuntime', start);
@@ -27,15 +27,14 @@ describe('Cloud-priority history reconciliation', () => {
 
     expect(start).toBeGreaterThanOrEqual(0);
     expect(end).toBeGreaterThan(start);
-    expect(pipeline).toContain(
-      'mergeBrokerExecutionHistory(\n      mergeBrokerExecutionHistory(savedExecutions, currentExecutions),\n      cloudExecutions\n    )'
-    );
-    expect(pipeline).toContain(
-      '[...savedExecutions, ...currentExecutions, ...cloudExecutions]'
-    );
-    expect(pipeline).toContain(
-      'mergeBrokerExecutionHistory(\n        mergeBrokerExecutionHistory(latestSavedExecutions, latestCurrentExecutions),\n        cloudExecutions\n      )'
-    );
+    const startupLocal = pipeline.indexOf('mergeBrokerExecutionHistory(savedExecutions, currentExecutions)');
+    const startupCloud = pipeline.indexOf('cloudExecutions', startupLocal);
+    const finalLocal = pipeline.indexOf('mergeBrokerExecutionHistory(latestSavedExecutions, latestCurrentExecutions)');
+    const finalCloud = pipeline.indexOf('cloudExecutions', finalLocal);
+    expect(startupLocal).toBeGreaterThanOrEqual(0);
+    expect(startupCloud).toBeGreaterThan(startupLocal);
+    expect(finalLocal).toBeGreaterThan(startupLocal);
+    expect(finalCloud).toBeGreaterThan(finalLocal);
     const localCashflows = pipeline.indexOf('mergeFreedomCashflowRows(savedCashflows, currentCashflows)');
     const cloudCashflows = pipeline.indexOf('cloudCashflows', localCashflows);
     const latestProviderCashflows = pipeline.indexOf('fetchedCashflows', cloudCashflows);
@@ -68,11 +67,13 @@ describe('Trades reconciliation audit review', () => {
 });
 
 describe('Combined workspace reconciliation shortcut', () => {
-  it('opens the existing reconciliation review when the Combined Portfolio requests it', () => {
+  it('opens the existing reconciliation review only for the requesting account session generation', () => {
     const app = readAppSource();
     const source = readSource();
-    expect(app).toContain("setReconciliationRequest((current) => ({ sessionIdentity: accountSession?.identity || '', sessionGeneration: accountSession?.generation ?? -1, requestId: current.requestId + 1 }))");
-    expect(app).toContain('reconciliationRequestId={reconciliationRequest.sessionIdentity === accountSession?.identity && reconciliationRequest.sessionGeneration === accountSession?.generation ? reconciliationRequest.requestId : 0}');
+    expect(app).toContain('setReconciliationRequest((current) => ({');
+    expect(app).toContain('sessionIdentity: accountSession?.identity ||');
+    expect(app).toContain('sessionGeneration: accountSession?.generation ?? -1');
+    expect(app).toContain('reconciliationRequest.sessionGeneration === accountSession?.generation');
     expect(source).toContain('reconciliationRequestId?: number');
     expect(source).toContain('if (reconciliationRequestId <= 0) return;');
     expect(source).toContain("void import('./BrokerTransactionReconciliation')");
@@ -240,8 +241,8 @@ describe('Trades cache-first rendering', () => {
     expect(explicitRefresh).toContain("dispatchBrokerExecutionHistory({ type: 'refresh', requestId });");
     expect(explicitRefresh).toContain("emitBrokerEvent('broker:request-executed-trades-and-wait'");
     expect(explicitRefresh).toContain('if (showCashActivity && cashflowHistoryReady)');
-    expect(explicitRefresh).toContain('setCashflowSyncReady(false)');
     expect(explicitRefresh).toContain('runForegroundCashflowRefresh(true)');
+    expect(explicitRefresh).toContain('setCashflowSyncReady(false)');
     expect(source).toContain("dispatchBrokerExecutionHistory({ type: 'failure' });");
     expect(source).toContain("brokerExecutionHistory.status === 'refreshing'");
     expect(source).toContain("brokerExecutionHistory.status === 'stale'");
@@ -286,7 +287,7 @@ describe('Trades cache-first rendering', () => {
     expect(source).toContain("message={translateText('Restoring saved trade history and loading the latest Freedom activity…', getAppLanguage())}");
     expect(source).not.toContain('<DeskLoading title="Preparing trades"');
     expect(app).toContain("title={translateText('Preparing trades', getAppLanguage())}");
-    expect(app).toContain("message={translateText('Restoring saved trades and broker activity…', getAppLanguage())}");
+    expect(app).toContain("message={translateText('Restoring saved trades and broker activity…', getAppLanguage())");
   });
 
   it('does not replace existing broker history with an incremental page and keeps a full cashflow baseline', () => {

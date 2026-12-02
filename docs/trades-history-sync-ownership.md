@@ -52,10 +52,10 @@ The coordinator generates an operation ID and tracks status, start/completion ti
 8. A late result from a different session generation cannot update the active session's synchronization status or store.
 9. Valid empty provider snapshots remain valid inputs. Missing, malformed, incomplete, or unavailable financial observations are not coerced into zero values.
 
-## Validation and remaining release evidence
+## Validation and release status
 
 Vitest covers coordinator coalescing for identical inputs, queued refreshes for changed fill/allocation snapshots, cache-only recalculation, account-generation changes, diagnostic redaction, and request-owned reducer settlement. Source-level Trades tests assert the application entry points share one owner, the desk has no independent history write path, and English/Russian copy remains paired.
 
 The exact PR head must still pass the repository's GitHub Actions gates: typecheck, full Vitest, production build, dead-code/dependency/security checks, financial regression where path filters apply, production browser smoke, and Operations Browser Journey. A passing mocked browser journey is not live authenticated TradeNet proof. Live broker lifecycle/reconnect validation and the separate PT-17 authenticated performance/observability acceptance gates remain distinct.
 
-No Worker deployment is required by this client-only change. The PR targets `dev`; production promotion to `main` remains a separate, validated release step that preserves `main`'s production-only ancestry.
+No Worker deployment was required by this client-only change. The optimization first landed on `dev` in PR #769, then was promoted to production `main` by the focused release PR #772 on 2026-12-02. Main merge SHA `eb54ad2f1ec8713d1e3bf8311e5c8e28f03dd9af` was validated and deployed by [Pull Request CI #46860697424](https://github.com/armave/portfolio-terminal/actions/runs/46860697424); the same-commit [Security & Workflow Validation #46860697504](https://github.com/armave/portfolio-terminal/actions/runs/46860697504) passed. The Pages workflow verified artifact provenance against the exact source SHA, required successful security validation for that same SHA, published the staged artifact, and passed the post-publication HTTP smoke check. No Worker source changed, so no Cloudflare Worker deployment was expected. Automated browser journeys use deterministic fixtures and do not establish live TradeNet connectivity or real-user latency.
