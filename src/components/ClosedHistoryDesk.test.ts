@@ -310,7 +310,7 @@ describe('Trades cache-first rendering', () => {
   });
 
   it('passes app-owned legacy closed sales to the read-only broker matcher', () => {
-    const source = readSource();
+    const source = readFileSync(new URL('./BrokerTransactionReconciliation.tsx', import.meta.url), 'utf8');
     expect(source).toContain('legacyClosedTrades={state.closedTrades || []}');
   });
 
