@@ -432,3 +432,155 @@ describe('out-of-order market observations', () => {
   });
 
 });
+
+
+describe('effective-dated instrument identity through market-data ingestion', () => {
+  it('resolves quote aliases using the provider observation date, not receipt time', () => {
+    const receivedAt = Date.parse('2022-06-10T12:00:00.000Z');
+    const beforeChange = normalizeMarketQuoteObservation({
+      symbol: 'FB',
+      exchange: 'NASDAQ',
+      assetType: 'EQUITY',
+      currency: 'USD',
+      price: 190,
+      provider: 'test',
+      observedAt: '2022-06-08T20:00:00.000Z',
+      receivedAt,
+      delayClass: 'LIVE'
+    }, { now: receivedAt });
+    const afterChange = normalizeMarketQuoteObservation({
+      symbol: 'META',
+      exchange: 'NASDAQ',
+      assetType: 'EQUITY',
+      currency: 'USD',
+      price: 190,
+      provider: 'test',
+      observedAt: '2022-06-09T20:00:00.000Z',
+      receivedAt,
+      delayClass: 'LIVE'
+    }, { now: receivedAt });
+
+    expect(beforeChange.observation?.instrument).toMatchObject({
+      id: 'CUSIP:30303M102',
+      symbol: 'FB',
+      aliases: ['META']
+    });
+    expect(afterChange.observation?.instrument).toMatchObject({
+      id: 'CUSIP:30303M102',
+      symbol: 'META',
+      aliases: ['FB']
+    });
+  });
+
+  it('uses the exchange-local effective date when a quote timestamp crosses UTC midnight', () => {
+    const receivedAt = Date.parse('2022-06-09T00:10:00.000Z');
+    const result = normalizeMarketQuoteObservation({
+      symbol: 'FB',
+      exchange: 'NASDAQ',
+      assetType: 'EQUITY',
+      currency: 'USD',
+      price: 190,
+      provider: 'test',
+      observedAt: '2022-06-09T00:00:00.000Z',
+      receivedAt,
+      delayClass: 'LIVE'
+    }, { now: receivedAt });
+
+    // 00:00 UTC on June 9 was still June 8 in New York, before the ticker change.
+    expect(result.observation?.instrument).toMatchObject({
+      id: 'CUSIP:30303M102',
+      symbol: 'FB',
+      aliases: ['META']
+    });
+  });
+
+  it('does not infer an alias date from receipt time when quote observation time is missing', () => {
+    const receivedAt = Date.parse('2026-12-02T10:00:00.000Z');
+    const result = normalizeMarketQuoteObservation({
+      symbol: 'FB',
+      exchange: 'NASDAQ',
+      assetType: 'EQUITY',
+      currency: 'USD',
+      price: 190,
+      provider: 'test',
+      receivedAt,
+      delayClass: 'unknown'
+    }, { now: receivedAt });
+
+    expect(result.observation?.instrument).toMatchObject({
+      id: 'EQUITY:NASDAQ:FB',
+      symbol: 'FB',
+      aliases: []
+    });
+    expect(result.observation?.freshness).toBe('unknown');
+  });
+
+  it('resolves one stable instrument identity for a historical series spanning a ticker change', () => {
+    const receivedAt = Date.parse('2026-12-02T10:00:00.000Z');
+    const result = normalizeMarketHistoryResponse({
+      symbol: 'META',
+      exchange: 'NASDAQ',
+      assetType: 'EQUITY',
+      currency: 'USD',
+      provider: 'test',
+      receivedAt,
+      interval: '1D',
+      points: [
+        { timestamp: '2022-06-08T20:00:00.000Z', close: 189 },
+        { timestamp: '2022-06-09T20:00:00.000Z', close: 190 }
+      ]
+    });
+
+    expect(result.instrument).toMatchObject({
+      id: 'CUSIP:30303M102',
+      symbol: 'META',
+      aliases: ['FB']
+    });
+    expect(result.points).toEqual([
+      { timestamp: Date.parse('2022-06-08T20:00:00.000Z'), price: 189 },
+      { timestamp: Date.parse('2022-06-09T20:00:00.000Z'), price: 190 }
+    ]);
+  });
+
+  it('resolves the symbol active during a historical-only range when the provider is queried by a newer alias', () => {
+    const receivedAt = Date.parse('2026-12-02T10:00:00.000Z');
+    const result = normalizeMarketHistoryResponse({
+      symbol: 'META',
+      exchange: 'NASDAQ',
+      assetType: 'EQUITY',
+      currency: 'USD',
+      provider: 'test',
+      receivedAt,
+      interval: '1D',
+      points: [{ timestamp: '2022-06-08T20:00:00.000Z', close: 189 }]
+    });
+
+    expect(result.instrument).toMatchObject({
+      id: 'CUSIP:30303M102',
+      symbol: 'FB',
+      aliases: ['META']
+    });
+    expect(result.points).toHaveLength(1);
+  });
+
+  it('does not resolve a history alias when there is no valid source observation date', () => {
+    const receivedAt = Date.parse('2026-12-02T10:00:00.000Z');
+    const result = normalizeMarketHistoryResponse({
+      symbol: 'META',
+      exchange: 'NASDAQ',
+      assetType: 'EQUITY',
+      currency: 'USD',
+      provider: 'test',
+      receivedAt,
+      interval: '1D',
+      points: [{ timestamp: 'invalid', close: 189 }]
+    });
+
+    expect(result.instrument).toMatchObject({
+      id: 'EQUITY:NASDAQ:META',
+      symbol: 'META',
+      aliases: []
+    });
+    expect(result.quality).toBe('unavailable');
+  });
+});
