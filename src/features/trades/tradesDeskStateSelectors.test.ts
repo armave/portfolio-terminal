@@ -85,10 +85,9 @@ describe('Trades desk portfolio subscriptions', () => {
     );
 
     expect(observed).toHaveLength(1);
-    const brokerExecutions = currentState.brokerExecutedTrades;
     currentState = {
       ...currentState,
-      positions: { MSFT: { ticker: 'MSFT', shares: 6, currentPrice: 450 } }
+      positions: { MSFT: { ticker: 'MSFT', shares: 6, currentPrice: 450, pt: 0, commBuy: 0 } }
     };
     listeners.forEach(listener => listener(currentState));
     expect(observed).toHaveLength(1);
