@@ -1,4 +1,5 @@
 import { instrumentAliasRegistry } from './instrumentAliasRegistry';
+import { resolveExchangeSession } from './exchangeCalendar';
 /**
  * Provider-neutral market-data contracts.
  *
@@ -22,6 +23,8 @@ export interface InstrumentIdentityInput {
   providerSymbols?: Readonly<Record<string, unknown>>;
   /** Optional historical effective date for auditable ticker-alias resolution. */
   asOf?: unknown;
+  /** Resolve any registered alias to the symbol active on asOf (historical series only). */
+  historicalSeries?: boolean;
 }
 
 export interface InstrumentIdentity {
@@ -71,6 +74,24 @@ function normalizeTimestamp(value: unknown): number | null {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
 }
 
+/** Convert a verified source timestamp to its UTC calendar date without guessing on invalid dates. */
+function utcDateOnlyFromTimestamp(timestamp: number): string | null {
+  const date = new Date(timestamp);
+  return Number.isFinite(date.getTime()) ? date.toISOString().slice(0, 10) : null;
+}
+
+/** Resolve an observation instant to its listing venue's local date when the exchange calendar is known. */
+function exchangeDateOnlyFromTimestamp(timestamp: number, exchange: unknown): string | null {
+  const normalizedExchange = normalizeToken(exchange);
+  if (!normalizedExchange || !Number.isFinite(timestamp)) return null;
+  try {
+    const localDate = resolveExchangeSession({ exchange: normalizedExchange, at: timestamp }).localDate;
+    return localDate || null;
+  } catch {
+    return null;
+  }
+}
+
 function normalizeAssetType(value: unknown): MarketAssetType {
   const token = normalizeToken(value);
   return token && ASSET_TYPES.has(token as MarketAssetType)
@@ -117,7 +138,9 @@ export function normalizeInstrumentIdentity(input: InstrumentIdentityInput): Ins
   // Historical alias resolution is explicitly opt-in: transactions without an
   // effective date keep their stored ticker, and no persisted history is rewritten.
   const effectiveAlias = exchange && typeof input.asOf === 'string'
-    ? instrumentAliasRegistry.resolve(sourceSymbol, exchange, input.asOf)
+    ? input.historicalSeries === true
+      ? instrumentAliasRegistry.resolveCurrentSymbol(sourceSymbol, exchange, input.asOf)
+      : instrumentAliasRegistry.resolve(sourceSymbol, exchange, input.asOf)
     : null;
   const symbol = effectiveAlias?.historicalSymbol ?? sourceSymbol;
 
@@ -261,29 +284,39 @@ export function normalizeMarketQuoteObservation(
   if (!provider) issues.push('Quote provider is missing.');
   if (receivedAt === null) issues.push('Quote receipt timestamp is missing or invalid.');
 
-  const identity = normalizeInstrumentIdentity({
-    symbol: input.symbol,
-    exchange: input.exchange,
-    assetType: input.assetType,
-    quoteCurrency: input.currency
-  });
-  issues.push(...identity.issues);
-
   if (receivedAt !== null && receivedAt > now + maxFutureSkewMs) {
     issues.push('Quote receipt timestamp is in the future; observation was rejected.');
-  }
-  if (!Number.isFinite(price) || price <= 0 || !provider || receivedAt === null ||
-      receivedAt > now + maxFutureSkewMs || !identity.instrument) {
-    return { observation: null, issues };
   }
 
   let observedAt = normalizeTimestamp(input.observedAt);
   if (input.observedAt !== undefined && input.observedAt !== null && observedAt === null) {
     issues.push('Provider observation timestamp is invalid; freshness remains unknown.');
   }
-  if (observedAt !== null && observedAt > receivedAt + maxFutureSkewMs) {
+  if (observedAt !== null && receivedAt !== null && observedAt > receivedAt + maxFutureSkewMs) {
     observedAt = null;
     issues.push('Provider observation timestamp is later than receipt time; freshness remains unknown.');
+  }
+
+  // Alias validity is anchored to the provider's observation date in the listing
+  // exchange's local calendar, never receipt time, browser time or the user's timezone.
+  const identityInput: InstrumentIdentityInput = {
+    symbol: input.symbol,
+    exchange: input.exchange,
+    assetType: input.assetType,
+    quoteCurrency: input.currency
+  };
+  const baseIdentity = normalizeInstrumentIdentity(identityInput);
+  const identityAsOf = observedAt === null
+    ? null
+    : exchangeDateOnlyFromTimestamp(observedAt, baseIdentity.instrument?.exchange);
+  const identity = identityAsOf
+    ? normalizeInstrumentIdentity({ ...identityInput, asOf: identityAsOf })
+    : baseIdentity;
+  issues.push(...identity.issues);
+
+  if (!Number.isFinite(price) || price <= 0 || !provider || receivedAt === null ||
+      receivedAt > now + maxFutureSkewMs || !identity.instrument) {
+    return { observation: null, issues };
   }
 
   const delayClass = normalizeDelayClass(input.delayClass);
@@ -653,11 +686,17 @@ export function normalizeMarketHistoryResponse(
   options: { maxPoints?: number } = {}
 ): MarketHistoryResult {
   const history = normalizeMarketHistoryPoints(input.points, options);
+  // The latest valid source point anchors the identity date for the series.
+  // Receipt time and the browser clock are not evidence of ticker validity.
+  const identityAsOf = history.observedAt === null
+    ? null
+    : utcDateOnlyFromTimestamp(history.observedAt);
   const identity = normalizeInstrumentIdentity({
     symbol: input.symbol,
     exchange: input.exchange,
     assetType: input.assetType,
-    quoteCurrency: input.currency
+    quoteCurrency: input.currency,
+    ...(identityAsOf ? { asOf: identityAsOf, historicalSeries: true } : {})
   });
   const provider = normalizeToken(input.provider);
   const receivedAt = normalizeTimestamp(input.receivedAt);
