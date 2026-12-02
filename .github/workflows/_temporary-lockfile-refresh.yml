@@ -1,0 +1,72 @@
+name: Temporary dependency lockfile refresh
+
+on:
+  push:
+    branches:
+      - chore/dev-dependency-audit-fixes-2026-12-02
+    paths:
+      - package.json
+
+permissions:
+  contents: write
+
+concurrency:
+  group: dependency-lock-refresh-chore-dev-dependency-audit-fixes
+  cancel-in-progress: false
+
+jobs:
+  refresh-lockfile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out dependency branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: true
+
+      - name: Set up the repository Node.js toolchain
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+
+      - name: Regenerate the lockfile using npm
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund --no-progress
+
+      - name: Verify only the lockfile changed and patched versions resolved
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --exit-code -- package.json
+          git diff --exit-code -- .github/workflows/_temporary-lockfile-refresh.yml
+          node --input-type=module <<'NODE'
+          import { readFileSync } from 'node:fs';
+          const packageJson = JSON.parse(readFileSync('package.json', 'utf8'));
+          const lock = JSON.parse(readFileSync('package-lock.json', 'utf8'));
+          const expected = { glob: '14.0.6', minimatch: '11.0.8', terser: '5.51.3' };
+          for (const [name, version] of Object.entries(expected)) {
+            if (packageJson.overrides[name] !== version) throw new Error(`Unexpected ${name} override`);
+            const resolved = lock.packages[`node_modules/${name}`]?.version;
+            if (resolved !== version) throw new Error(`Unexpected ${name} lock resolution: ${resolved}`);
+          }
+          if (lock.packages['node_modules/vite-plugin-pwa']?.version !== '2.0.0') {
+            throw new Error('vite-plugin-pwa unexpectedly changed');
+          }
+          console.log(JSON.stringify({ node: process.version, resolved: expected, vitePluginPwa: '2.0.0' }, null, 2));
+          NODE
+          git diff --check
+          changed_files="$(git status --short)"
+          printf '%s\n' "$changed_files"
+          if [[ "$changed_files" != " M package-lock.json" ]]; then
+            echo 'Unexpected worktree changes; refusing to commit.' >&2
+            exit 1
+          fi
+
+      - name: Commit regenerated package lock
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add package-lock.json
+          git commit -m 'fix(deps): update patched build-tool dependencies'
+          git push origin HEAD:chore/dev-dependency-audit-fixes-2026-12-02
