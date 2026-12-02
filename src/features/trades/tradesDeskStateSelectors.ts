@@ -21,7 +21,7 @@ export function selectTradesDeskPortfolioState(state: PortfolioState): TradesDes
   const hasBrokerExecutions = Array.isArray(state.brokerExecutedTrades) && state.brokerExecutedTrades.length > 0;
   return {
     brokerExecutedTrades: state.brokerExecutedTrades,
-    positionsForAllocation: hasBrokerExecutions ? null : state.positions,
+    positionsForAllocation: state.positions,
     cashflows: state.cashflows,
     closedTrades: state.closedTrades,
     activeTrancheTypes: state.activeTrancheTypes,
@@ -36,8 +36,10 @@ export function areTradesDeskPortfolioSelectionsEqual(
   previous: TradesDeskPortfolioSelection,
   next: TradesDeskPortfolioSelection
 ): boolean {
+  const brokerExecutionsAreAuthoritative = Boolean(previous.brokerExecutedTrades?.length) &&
+    Boolean(next.brokerExecutedTrades?.length);
   return previous.brokerExecutedTrades === next.brokerExecutedTrades &&
-    previous.positionsForAllocation === next.positionsForAllocation &&
+    (brokerExecutionsAreAuthoritative || previous.positionsForAllocation === next.positionsForAllocation) &&
     previous.cashflows === next.cashflows &&
     previous.closedTrades === next.closedTrades &&
     previous.activeTrancheTypes === next.activeTrancheTypes &&

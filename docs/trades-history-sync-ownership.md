@@ -17,7 +17,7 @@ The shared coordinator is deliberately not another financial store. `PortfolioSt
 
 ## Trades render subscriptions
 
-The main Closed History desk subscribes only to the execution snapshot, cashflows, closed trades, tranche/allocation metadata and the active-position input required before broker execution history exists. Once canonical broker executions are present, the selector omits live positions from its selected snapshot because those positions no longer feed the fee allocator. Quote-only position updates therefore do not re-render the closed-history desk.
+The main Closed History desk subscribes only to the execution snapshot, cashflows, closed trades, tranche/allocation metadata and the active-position input required before broker execution history exists. Once canonical broker executions are present, selector equality ignores position-reference changes because those positions no longer affect the fee-allocation input key. The selector still carries the latest canonical position snapshot for compatibility, but quote-only position updates do not re-render the closed-history desk.
 
 The Cash Activity ledger retains its own scoped selector. Broker reconciliation is loaded on demand and mounts a separate selector for positions, cash holdings, broker account/quote snapshots, transaction-journal events, cashflows and legacy closed trades only while the reconciliation panel is open. The read-only reconciliation view continues to receive canonical portfolio evidence; it no longer makes the closed-history list subscribe to those high-frequency or panel-only fields while hidden.
 

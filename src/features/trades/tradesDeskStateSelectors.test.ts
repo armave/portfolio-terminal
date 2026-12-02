@@ -30,13 +30,14 @@ describe('Trades desk portfolio subscriptions', () => {
     const initialState = makePortfolioState();
     const initial = selectTradesDeskPortfolioState(initialState);
     const updated = selectTradesDeskPortfolioState(makePortfolioState({
+      brokerExecutedTrades: initialState.brokerExecutedTrades,
       positions: { MSFT: { ticker: 'MSFT', shares: 4, currentPrice: 420 } },
       cashCushion: { holdings: [{ ticker: 'NVDA', shares: 2 }] } as unknown as PortfolioState['cashCushion'],
       brokerAccountInfo: { loaded: true, positions: [] } as unknown as PortfolioState['brokerAccountInfo'],
       transactionEvents: [{ id: 'journal-update' }] as unknown as PortfolioState['transactionEvents']
     }));
 
-    expect(initial.positionsForAllocation).toBeNull();
+    expect(initial.positionsForAllocation).toBe(initialState.positions);
     expect(areTradesDeskPortfolioSelectionsEqual(initial, updated)).toBe(true);
   });
 

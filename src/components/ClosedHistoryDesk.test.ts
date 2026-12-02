@@ -445,15 +445,16 @@ describe('Trades subscription isolation', () => {
 
 describe('Trades broker quote reconciliation wiring', () => {
   it('passes current app quote provenance and broker snapshot metadata to the read-only review', () => {
-    const source = readSource();
+    const source = readFileSync(new URL('./BrokerTransactionReconciliation.tsx', import.meta.url), 'utf8');
+    expect(source).toContain('const state = usePortfolioSelector(');
     expect(source).toContain('positions: state.positions');
-    expect(source).toContain('cashCushion: state.cashCushion');
-    expect(source).toContain('brokerAccountInfo: state.brokerAccountInfo');
-    expect(source).toContain('appQuotes={[');
+    expect(source).toContain('state.cashCushion?.holdings');
+    expect(source).toContain('state.brokerAccountInfo');
+    expect(source).toContain('const appQuotes = [');
     expect(source).toContain('price: holding.currentPrice,');
     expect(source).not.toContain('price: holding.currentPrice ?? holding.price,');
-    expect(source).toContain('brokerQuoteSnapshot={state.brokerAccountInfo ? {');
-    expect(source).toContain('quality ?? state.brokerAccountInfo.snapshotQuality');
+    expect(source).toContain('const brokerQuoteSnapshot = state.brokerAccountInfo ? {');
+    expect(source).toContain('quality: state.brokerAccountInfo.quality ?? state.brokerAccountInfo.snapshotQuality');
   });
 });
 
