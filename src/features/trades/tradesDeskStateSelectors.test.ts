@@ -7,7 +7,7 @@ import {
   selectTradesDeskPortfolioState
 } from './tradesDeskStateSelectors';
 
-function makePortfolioState(overrides: Partial<PortfolioState> = {}): PortfolioState {
+function makePortfolioState(overrides: Record<string, unknown> = {}): PortfolioState {
   return {
     brokerExecutedTrades: [{ id: 'execution-1' }],
     positions: { AAPL: { ticker: 'AAPL', shares: 10, currentPrice: 100 } },
