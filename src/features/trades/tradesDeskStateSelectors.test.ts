@@ -86,18 +86,17 @@ describe('Trades desk portfolio subscriptions', () => {
 
     expect(observed).toHaveLength(1);
     const brokerExecutions = currentState.brokerExecutedTrades;
-    currentState = makePortfolioState({
-      brokerExecutedTrades: brokerExecutions,
+    currentState = {
+      ...currentState,
       positions: { MSFT: { ticker: 'MSFT', shares: 6, currentPrice: 450 } }
-    });
+    };
     listeners.forEach(listener => listener(currentState));
     expect(observed).toHaveLength(1);
 
-    currentState = makePortfolioState({
-      brokerExecutedTrades: brokerExecutions,
-      positions: { MSFT: { ticker: 'MSFT', shares: 6, currentPrice: 450 } },
+    currentState = {
+      ...currentState,
       closedTrades: [{ id: 'closed-1' }] as unknown as PortfolioState['closedTrades']
-    });
+    };
     listeners.forEach(listener => listener(currentState));
     expect(observed).toHaveLength(2);
     expect(observed[1].positionsForAllocation).toBe(currentState.positions);
