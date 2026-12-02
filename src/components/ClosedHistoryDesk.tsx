@@ -20,8 +20,8 @@ import { DeskPageHeader } from './DeskPageHeader';
 import { sliceTablePage, useTablePagination } from '../ui/useTablePagination';
 import { brokerExecutionHistoryReducer, createBrokerExecutionHistoryState } from '../domain/brokerExecutionHistoryState';
 import { getExecutionReconciliationFeedStatus } from '../domain/brokerTransactionReconciliation';
-import type { PortfolioState } from '../types/portfolio';
 import { buildClosedHistoryRows, filterClosedHistoryRows, sortClosedHistoryRows, summarizeClosedHistoryRows } from '../features/trades/closedHistoryRows';
+import { areTradesDeskPortfolioSelectionsEqual, selectTradesDeskPortfolioState } from '../features/trades/tradesDeskStateSelectors';
 import type {
   ClosedHistoryDateRange,
   ClosedHistoryFundingFilter,
@@ -35,41 +35,6 @@ import { CashActivityLedger } from './CashActivityLedger';
 const brokerAdapter = brokerAdapterRegistry.get('freedom-tradenet');
 const normalizeBrokerExecutions = (value: unknown): FreedomExecutedTrade[] =>
   brokerAdapter.normalizeExecutions(value).data;
-
-function selectTradesPortfolioState(state: PortfolioState) {
-  return {
-    brokerExecutedTrades: state.brokerExecutedTrades,
-    positions: state.positions,
-    cashCushion: state.cashCushion,
-    brokerAccountInfo: state.brokerAccountInfo,
-    cashflows: state.cashflows,
-    transactionEvents: state.transactionEvents,
-    closedTrades: state.closedTrades,
-    activeTrancheTypes: state.activeTrancheTypes,
-    activeTrancheMixes: state.activeTrancheMixes,
-    activeTrancheGuestAssignments: state.activeTrancheGuestAssignments,
-    activeTrancheGuestAssignmentDetails: state.activeTrancheGuestAssignmentDetails,
-    closedTradeAllocations: state.closedTradeAllocations
-  };
-}
-
-function areTradesPortfolioStatesEqual(
-  previous: ReturnType<typeof selectTradesPortfolioState>,
-  next: ReturnType<typeof selectTradesPortfolioState>
-): boolean {
-  return previous.brokerExecutedTrades === next.brokerExecutedTrades &&
-    previous.positions === next.positions &&
-    previous.cashCushion === next.cashCushion &&
-    previous.brokerAccountInfo === next.brokerAccountInfo &&
-    previous.cashflows === next.cashflows &&
-    previous.transactionEvents === next.transactionEvents &&
-    previous.closedTrades === next.closedTrades &&
-    previous.activeTrancheTypes === next.activeTrancheTypes &&
-    previous.activeTrancheMixes === next.activeTrancheMixes &&
-    previous.activeTrancheGuestAssignments === next.activeTrancheGuestAssignments &&
-    previous.activeTrancheGuestAssignmentDetails === next.activeTrancheGuestAssignmentDetails &&
-    previous.closedTradeAllocations === next.closedTradeAllocations;
-}
 
 /** Restore the local execution snapshot synchronously before the first Trades render. */
 function loadInitialBrokerExecutions(): FreedomExecutedTrade[] {
@@ -229,13 +194,13 @@ function ClosedTradeAllocationControls({
 }
 
 export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSessionCurrent = () => true, isWorkspaceSyncReady, reconciliationRequestId = 0 }: { accountId: string; canViewCashActivity?: boolean; isSessionCurrent?: () => boolean; isWorkspaceSyncReady: boolean; reconciliationRequestId?: number }) {
-  const state = usePortfolioSelector(selectTradesPortfolioState, areTradesPortfolioStatesEqual);
   const [brokerExecutionHistory, dispatchBrokerExecutionHistory] = useReducer(
     brokerExecutionHistoryReducer<FreedomExecutedTrade>,
     undefined,
     () => createBrokerExecutionHistoryState(loadInitialBrokerExecutions(), [], true)
   );
   const brokerTrades = brokerExecutionHistory.trades;
+  const state = usePortfolioSelector(selectTradesDeskPortfolioState, areTradesDeskPortfolioSelectionsEqual);
   const brokerTradesLoading = brokerExecutionHistory.status === 'loading';
   const brokerTradesRefreshing = brokerExecutionHistory.status === 'refreshing';
   const brokerTradesError = brokerExecutionHistory.status === 'stale' ||
@@ -247,13 +212,13 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
   const [tradesWorkspaceTab, setTradesWorkspaceTab] = useState<'closed' | 'cash'>('closed');
   const showCashActivity = canViewCashActivity && tradesWorkspaceTab === 'cash';
   const [BrokerReconciliationView, setBrokerReconciliationView] = useState<
-    typeof import('./BrokerTransactionReconciliation').BrokerTransactionReconciliation | null
+    typeof import('./BrokerTransactionReconciliation').BrokerTransactionReconciliationPanel | null
   >(null);
   const openBrokerReconciliation = async () => {
     setBrokerReconciliationOpen(true);
     if (BrokerReconciliationView) return;
     void import('./BrokerTransactionReconciliation')
-      .then(module => setBrokerReconciliationView(() => module.BrokerTransactionReconciliation))
+      .then(module => setBrokerReconciliationView(() => module.BrokerTransactionReconciliationPanel))
       .catch(() => setBrokerReconciliationOpen(false));
   };
   useEffect(() => {
@@ -261,7 +226,7 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
     setBrokerReconciliationOpen(true);
     if (BrokerReconciliationView) return;
     void import('./BrokerTransactionReconciliation')
-      .then(module => setBrokerReconciliationView(() => module.BrokerTransactionReconciliation))
+      .then(module => setBrokerReconciliationView(() => module.BrokerTransactionReconciliationPanel))
       .catch(() => setBrokerReconciliationOpen(false));
   }, [reconciliationRequestId]);
   const [cashflowSyncMessage, setCashflowSyncMessage] = useState('');
@@ -349,7 +314,7 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
       {
         trancheTypes: state.activeTrancheTypes || {},
         trancheMixes: state.activeTrancheMixes || {},
-        openAppPositions: state.positions || {}
+        openAppPositions: state.positionsForAllocation || {}
       }
     ),
     [
@@ -360,7 +325,7 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
       state.activeTrancheMixes,
       // Broker executions supersede open app positions as the fee allocator's
       // exposure source. Ignore quote-only position replacement in that case.
-      allocationBrokerExecutions.length > 0 ? null : state.positions
+      allocationBrokerExecutions.length > 0 ? null : state.positionsForAllocation
     ]
   );
 
@@ -746,45 +711,12 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
           <div class="mt-3">
             <BrokerReconciliationView
               executions={brokerTrades}
-              cashflows={(state.cashflows || []).map(row => ({ ...row, raw: row.raw || {} }))}
-              appEvents={state.transactionEvents || []}
               executionStatus={getExecutionReconciliationFeedStatus(brokerExecutionHistory.status)}
               cashflowStatus={cashflowHistoryReady && cashflowSyncReady ? 'complete' : 'partial'}
-              appHistoryStatus="partial"
-              legacyClosedTrades={state.closedTrades || []}
-              positions={state.positions || {}}
-              cashHoldings={state.cashCushion?.holdings || []}
               onRecordReview={(section, findingId, findingType, subject, reason) =>
                 isSessionCurrent() &&
                 portfolioStore.recordReconciliationReview(section, findingId, findingType, subject, reason)
               }
-              appQuotes={[
-                ...Object.values(state.positions || {}).map(position => ({
-                  ticker: position.ticker,
-                  price: position.currentPrice,
-                  quoteSource: position.quoteSource,
-                  quoteUpdatedAt: position.quoteUpdatedAt,
-                  quoteDetails: position.quoteDetails
-                })),
-                ...(state.cashCushion?.holdings || []).map(holding => ({
-                  ticker: holding.ticker,
-                  price: holding.currentPrice,
-                  quoteSource: holding.quoteSource,
-                  quoteUpdatedAt: holding.quoteUpdatedAt,
-                  quoteDetails: holding.quoteDetails
-                }))
-              ]}
-              brokerQuoteSnapshot={state.brokerAccountInfo ? {
-                loaded: state.brokerAccountInfo.loaded,
-                positions: state.brokerAccountInfo.positions || [],
-                provider: state.brokerAccountInfo.provider,
-                source: state.brokerAccountInfo.source,
-                quality: state.brokerAccountInfo.quality ?? state.brokerAccountInfo.snapshotQuality ?? 'unknown',
-                status: state.brokerAccountInfo.status,
-                observedAt: state.brokerAccountInfo.observedAt,
-                receivedAt: state.brokerAccountInfo.receivedAt,
-                warnings: state.brokerAccountInfo.warnings || []
-              } : null}
             />
           </div>
         )}

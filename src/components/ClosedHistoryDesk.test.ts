@@ -104,7 +104,7 @@ describe('Trades cache-first rendering', () => {
 
   it('subscribes only to state used by Trades and memoizes derived history rows', () => {
     const source = readSource();
-    expect(source).toContain('usePortfolioSelector(selectTradesPortfolioState, areTradesPortfolioStatesEqual)');
+    expect(source).toContain('usePortfolioSelector(selectTradesDeskPortfolioState, areTradesDeskPortfolioSelectionsEqual)');
     expect(source).not.toContain('usePortfolio()');
     expect(source).toContain('const trades = useMemo(');
     expect(source).toContain('buildClosedHistoryRows({');
@@ -171,7 +171,7 @@ describe('Trades cache-first rendering', () => {
     expect(memo).toContain('state.closedTrades,');
     expect(memo).toContain('state.activeTrancheTypes,');
     expect(memo).toContain('state.activeTrancheMixes,');
-    expect(memo).toContain('allocationBrokerExecutions.length > 0 ? null : state.positions');
+    expect(memo).toContain('allocationBrokerExecutions.length > 0 ? null : state.positionsForAllocation');
   });
 
   it('ignores shared-sync completion after the requesting Trades effect is disposed', () => {
@@ -310,7 +310,7 @@ describe('Trades cache-first rendering', () => {
   });
 
   it('passes app-owned legacy closed sales to the read-only broker matcher', () => {
-    const source = readSource();
+    const source = readFileSync(new URL('./BrokerTransactionReconciliation.tsx', import.meta.url), 'utf8');
     expect(source).toContain('legacyClosedTrades={state.closedTrades || []}');
   });
 
@@ -427,17 +427,37 @@ describe('Trades history UX', () => {
   });
 });
 
+describe('Trades subscription isolation', () => {
+  it('keeps hidden reconciliation state out of the main Trades subscription', () => {
+    const source = readSource();
+    const reconciliation = readFileSync(new URL('./BrokerTransactionReconciliation.tsx', import.meta.url), 'utf8');
+    const selectors = readFileSync(new URL('../features/trades/tradesDeskStateSelectors.ts', import.meta.url), 'utf8');
+
+    expect(source).toContain('module.BrokerTransactionReconciliationPanel');
+    expect(source).not.toContain('state.cashCushion');
+    expect(source).not.toContain('state.brokerAccountInfo');
+    expect(source).not.toContain('state.transactionEvents');
+    expect(reconciliation).toContain('usePortfolioSelector(');
+    expect(reconciliation).toContain('selectBrokerReconciliationPortfolioState');
+    expect(selectors).toContain('positionsForAllocation: state.positions');
+    expect(selectors).toContain('brokerExecutionsAreAuthoritative');
+  });
+});
+
 describe('Trades broker quote reconciliation wiring', () => {
   it('passes current app quote provenance and broker snapshot metadata to the read-only review', () => {
-    const source = readSource();
-    expect(source).toContain('positions: state.positions');
-    expect(source).toContain('cashCushion: state.cashCushion');
-    expect(source).toContain('brokerAccountInfo: state.brokerAccountInfo');
-    expect(source).toContain('appQuotes={[');
+    const source = readFileSync(new URL('./BrokerTransactionReconciliation.tsx', import.meta.url), 'utf8');
+    const selectors = readFileSync(new URL('../features/trades/tradesDeskStateSelectors.ts', import.meta.url), 'utf8');
+    expect(source).toContain('const state = usePortfolioSelector(');
+    expect(source).toContain('const positions = state.positions || {};');
+    expect(selectors).toContain('positions: state.positions');
+    expect(source).toContain('state.cashCushion?.holdings');
+    expect(source).toContain('state.brokerAccountInfo');
+    expect(source).toContain('const appQuotes = [');
     expect(source).toContain('price: holding.currentPrice,');
     expect(source).not.toContain('price: holding.currentPrice ?? holding.price,');
-    expect(source).toContain('brokerQuoteSnapshot={state.brokerAccountInfo ? {');
-    expect(source).toContain('quality ?? state.brokerAccountInfo.snapshotQuality');
+    expect(source).toContain('const brokerQuoteSnapshot = state.brokerAccountInfo ? {');
+    expect(source).toContain('quality: state.brokerAccountInfo.quality ?? state.brokerAccountInfo.snapshotQuality');
   });
 });
 
@@ -718,10 +738,10 @@ describe('closed history summary model', () => {
 
 describe('Trades lot and closed-history parity wiring', () => {
   it('passes canonical position lots, cash-holding lots and closed history to the read-only parity report', () => {
-    const source = readSource();
+    const source = readFileSync(new URL('./BrokerTransactionReconciliation.tsx', import.meta.url), 'utf8');
     expect(source).toContain('legacyClosedTrades={state.closedTrades || []}');
-    expect(source).toContain('positions={state.positions || {}}');
-    expect(source).toContain('cashHoldings={state.cashCushion?.holdings || []}');
+    expect(source).toContain('positions={positions}');
+    expect(source).toContain('cashHoldings={cashHoldings}');
   });
 });
 
