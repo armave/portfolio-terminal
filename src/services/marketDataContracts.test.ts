@@ -472,6 +472,28 @@ describe('effective-dated instrument identity through market-data ingestion', ()
     });
   });
 
+  it('uses the exchange-local effective date when a quote timestamp crosses UTC midnight', () => {
+    const receivedAt = Date.parse('2022-06-09T00:10:00.000Z');
+    const result = normalizeMarketQuoteObservation({
+      symbol: 'FB',
+      exchange: 'NASDAQ',
+      assetType: 'EQUITY',
+      currency: 'USD',
+      price: 190,
+      provider: 'test',
+      observedAt: '2022-06-09T00:00:00.000Z',
+      receivedAt,
+      delayClass: 'LIVE'
+    }, { now: receivedAt });
+
+    // 00:00 UTC on June 9 was still June 8 in New York, before the ticker change.
+    expect(result.observation?.instrument).toMatchObject({
+      id: 'CUSIP:30303M102',
+      symbol: 'FB',
+      aliases: ['META']
+    });
+  });
+
   it('does not infer an alias date from receipt time when quote observation time is missing', () => {
     const receivedAt = Date.parse('2026-12-02T10:00:00.000Z');
     const result = normalizeMarketQuoteObservation({
