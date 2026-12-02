@@ -2,7 +2,7 @@ import type { PortfolioState } from '../../types/portfolio';
 
 export interface TradesDeskPortfolioSelection {
   brokerExecutedTrades: PortfolioState['brokerExecutedTrades'];
-  /** Positions are an allocator input only before broker executions exist. */
+  /** Current positions snapshot; equality treats it as an input only before broker executions exist. */
   positionsForAllocation: PortfolioState['positions'] | null;
   cashflows: PortfolioState['cashflows'];
   closedTrades: PortfolioState['closedTrades'];
@@ -18,7 +18,6 @@ export interface TradesDeskPortfolioSelection {
  * are authoritative, live position/quote updates are not an input to this view.
  */
 export function selectTradesDeskPortfolioState(state: PortfolioState): TradesDeskPortfolioSelection {
-  const hasBrokerExecutions = Array.isArray(state.brokerExecutedTrades) && state.brokerExecutedTrades.length > 0;
   return {
     brokerExecutedTrades: state.brokerExecutedTrades,
     positionsForAllocation: state.positions,

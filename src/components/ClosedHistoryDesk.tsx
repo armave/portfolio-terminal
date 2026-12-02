@@ -314,7 +314,7 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
       {
         trancheTypes: state.activeTrancheTypes || {},
         trancheMixes: state.activeTrancheMixes || {},
-        openAppPositions: allocationBrokerExecutions.length > 0 ? {} : state.positionsForAllocation || {}
+        openAppPositions: state.positionsForAllocation || {}
       }
     ),
     [

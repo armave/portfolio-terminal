@@ -439,15 +439,18 @@ describe('Trades subscription isolation', () => {
     expect(source).not.toContain('state.transactionEvents');
     expect(reconciliation).toContain('usePortfolioSelector(');
     expect(reconciliation).toContain('selectBrokerReconciliationPortfolioState');
-    expect(selectors).toContain('positionsForAllocation: hasBrokerExecutions ? null : state.positions');
+    expect(selectors).toContain('positionsForAllocation: state.positions');
+    expect(selectors).toContain('brokerExecutionsAreAuthoritative');
   });
 });
 
 describe('Trades broker quote reconciliation wiring', () => {
   it('passes current app quote provenance and broker snapshot metadata to the read-only review', () => {
     const source = readFileSync(new URL('./BrokerTransactionReconciliation.tsx', import.meta.url), 'utf8');
+    const selectors = readFileSync(new URL('../features/trades/tradesDeskStateSelectors.ts', import.meta.url), 'utf8');
     expect(source).toContain('const state = usePortfolioSelector(');
-    expect(source).toContain('positions: state.positions');
+    expect(source).toContain('const positions = state.positions || {};');
+    expect(selectors).toContain('positions: state.positions');
     expect(source).toContain('state.cashCushion?.holdings');
     expect(source).toContain('state.brokerAccountInfo');
     expect(source).toContain('const appQuotes = [');
