@@ -53,12 +53,12 @@ afterEach(() => {
 });
 
 describe('safe automatic PWA update activation', () => {
-  it('waits for startup settlement even when the tab is already idle', async () => {
+  it('applies an initialization update as soon as startup settles without the idle delay', async () => {
     vi.useFakeTimers();
     const test = createTestEnvironment();
-    test.runtime.markUpdateAvailable();
+    test.runtime.markUpdateAvailable({ immediate: true });
 
-    await vi.advanceTimersByTimeAsync(PWA_SAFE_UPDATE_IDLE_MS * 2);
+    await vi.advanceTimersByTimeAsync(1_000);
     expect(test.probe).not.toHaveBeenCalled();
     expect(test.activate).not.toHaveBeenCalled();
 
@@ -90,7 +90,7 @@ describe('safe automatic PWA update activation', () => {
     const test = createTestEnvironment();
     test.setBlocked(true);
     test.runtime.markStartupReady();
-    test.runtime.markUpdateAvailable();
+    test.runtime.markUpdateAvailable({ immediate: true });
 
     await vi.advanceTimersByTimeAsync(PWA_SAFE_UPDATE_IDLE_MS * 2);
     expect(test.probe).not.toHaveBeenCalled();
@@ -107,7 +107,7 @@ describe('safe automatic PWA update activation', () => {
     const test = createTestEnvironment();
     test.setOnlyClient(false);
     test.runtime.markStartupReady();
-    test.runtime.markUpdateAvailable();
+    test.runtime.markUpdateAvailable({ immediate: true });
 
     await vi.advanceTimersByTimeAsync(PWA_SAFE_UPDATE_IDLE_MS);
     expect(test.probe).toHaveBeenCalled();
@@ -124,7 +124,7 @@ describe('safe automatic PWA update activation', () => {
     const test = createTestEnvironment();
     test.setVisible(false);
     test.runtime.markStartupReady();
-    test.runtime.markUpdateAvailable();
+    test.runtime.markUpdateAvailable({ immediate: true });
 
     await vi.advanceTimersByTimeAsync(PWA_SAFE_UPDATE_IDLE_MS * 2);
     expect(test.probe).not.toHaveBeenCalled();
@@ -137,7 +137,7 @@ describe('safe automatic PWA update activation', () => {
     test.runtime.dispose();
   });
 
-  it('cancels activation when activity occurs during the asynchronous single-tab probe', async () => {
+  it('cancels an immediate startup activation when activity occurs during the asynchronous single-tab probe', async () => {
     vi.useFakeTimers();
     const test = createTestEnvironment();
     let resolveProbe: ((value: boolean) => void) | undefined;
@@ -145,9 +145,9 @@ describe('safe automatic PWA update activation', () => {
       .mockImplementationOnce(() => new Promise<boolean>((resolve) => { resolveProbe = resolve; }))
       .mockResolvedValue(true);
     test.runtime.markStartupReady();
-    test.runtime.markUpdateAvailable();
+    test.runtime.markUpdateAvailable({ immediate: true });
 
-    await vi.advanceTimersByTimeAsync(PWA_SAFE_UPDATE_IDLE_MS);
+    await flushPromises();
     expect(test.probe).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(PWA_SAFE_UPDATE_RECHECK_MS);
     expect(test.probe).toHaveBeenCalledTimes(1);
@@ -156,7 +156,7 @@ describe('safe automatic PWA update activation', () => {
     await flushPromises();
     expect(test.activate).not.toHaveBeenCalled();
 
-    await vi.advanceTimersByTimeAsync(PWA_SAFE_UPDATE_IDLE_MS);
+    await vi.advanceTimersByTimeAsync(PWA_SAFE_UPDATE_RECHECK_MS);
     expect(test.activate).toHaveBeenCalledTimes(1);
     test.runtime.dispose();
   });

@@ -18,7 +18,7 @@ export interface PwaSafeUpdateEnvironment {
 }
 
 export interface PwaSafeUpdateRuntime {
-  markUpdateAvailable: () => void;
+  markUpdateAvailable: (options?: { immediate?: boolean }) => void;
   markStartupReady: () => void;
   dispose: () => void;
 }
@@ -33,11 +33,13 @@ export function createPwaSafeUpdateRuntime(
   environment: PwaSafeUpdateEnvironment
 ): PwaSafeUpdateRuntime {
   let updateAvailable = false;
+  let applyImmediately = false;
   let startupReady = false;
   let applying = false;
   let applied = false;
   let disposed = false;
   let lastActivityAt = environment.now();
+  let activityRevision = 0;
   let recheckHandle: IntervalHandle | null = null;
 
   const canApply = (): boolean => {
@@ -45,7 +47,7 @@ export function createPwaSafeUpdateRuntime(
     try {
       return environment.isVisible() &&
         !environment.isInteractionBlocked() &&
-        environment.now() - lastActivityAt >= PWA_SAFE_UPDATE_IDLE_MS;
+        (applyImmediately || environment.now() - lastActivityAt >= PWA_SAFE_UPDATE_IDLE_MS);
     } catch {
       return false;
     }
@@ -54,11 +56,16 @@ export function createPwaSafeUpdateRuntime(
   const tryApply = async (): Promise<void> => {
     if (applying || !canApply()) return;
     applying = true;
+    const activityRevisionAtProbeStart = activityRevision;
     try {
       const isOnlyClient = await environment.isOnlyAppClient();
       // Recheck after the asynchronous worker-client probe. A pointer/key event,
       // newly opened dialog, hidden tab, or cloud write must cancel this attempt.
-      if (!isOnlyClient || !canApply()) return;
+      if (
+        !isOnlyClient ||
+        activityRevision !== activityRevisionAtProbeStart ||
+        !canApply()
+      ) return;
       if (await environment.activate()) {
         applied = true;
         if (recheckHandle !== null) environment.clearInterval(recheckHandle);
@@ -72,6 +79,7 @@ export function createPwaSafeUpdateRuntime(
   };
 
   const handleActivity = (): void => {
+    activityRevision += 1;
     lastActivityAt = environment.now();
   };
 
@@ -90,9 +98,10 @@ export function createPwaSafeUpdateRuntime(
   environment.addVisibilityChangeListener(handleVisibilityChange);
 
   return {
-    markUpdateAvailable: () => {
+    markUpdateAvailable: (options) => {
       if (disposed || applied) return;
       updateAvailable = true;
+      if (options?.immediate === true) applyImmediately = true;
       ensureRecheck();
       void tryApply();
     },
