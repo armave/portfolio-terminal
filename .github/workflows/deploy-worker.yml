@@ -11,6 +11,7 @@ on:
       - 'tenant-key-service.js'
       - 'src/services/freedomMarketDepth.js'
       - 'wrangler.jsonc'
+      - '.github/workflows/deploy-worker.yml'
   workflow_dispatch:
 
 permissions:
@@ -109,11 +110,15 @@ jobs:
           response="$(curl --fail --silent --show-error \
             --retry 8 --retry-delay 5 --retry-connrefused --max-time 15 \
             "https://trading-proxy.armenavetisyan-sa.workers.dev/health")"
-          jq -e --arg sha "$EXPECTED_SHA" '
+          if ! jq -e --arg sha "$EXPECTED_SHA" '
             .ok == true and
             .service == "trading-proxy" and
             .deploymentSha == $sha
-          ' <<< "$response" > /dev/null
+          ' <<< "$response" > /dev/null; then
+            echo "::error::Worker health response did not match the expected commit SHA."
+            echo "$response" | jq '{ok, service, deploymentSha}' || true
+            exit 1
+          fi
           echo "$response" | jq '{ok, service, deploymentSha}'
 
       - name: Publish exact-ref deployment evidence
