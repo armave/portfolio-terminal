@@ -670,16 +670,19 @@ describe('Balance and active-tranche localization', () => {
       'Market value minus average purchase value'
     ];
     for (const item of copy) {
-      expect(deskSource).toContain("translateText('" + item.replace(/'/g, "\\'") + "'");
+      expect(deskSource).toContain(item);
       expect(translateText(item, 'ru'), item).not.toBe(item);
     }
+    expect(deskSource).toContain("translateText(brokerExecutionHistory.status === 'stale' ?");
+    expect(deskSource).toContain("translateText(!isAdmin && !guestUserId ?");
+    expect(deskSource).toContain("translateText(executedTrades.length ?");
     expect(deskSource).toContain("translateText(type === 'mix' && mixExpanded ? 'Hide cash and margin quantities'");
     expect(deskSource).toContain("title={translateText(type === 'mix' && mixExpanded ? 'Hide cash and margin quantities' : 'Edit cash and margin quantities'");
     expect(deskSource).toContain("translateText('{count} active purchase operations · same-ticker purchases within 5 minutes are grouped'");
   });
 });
 
-describe('guest My Stocks presentation', () =>
+describe('guest My Stocks presentation', () => {
   const deskSource = readFileSync(new URL('./CashCushionDesk.tsx', import.meta.url), 'utf8');
 
   it('hides the overview for zero or one stock and keeps the guest stock cards visible', () => {
