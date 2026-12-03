@@ -2,6 +2,14 @@ export const MAX_FREEDOM_MARKET_DEPTH_LEVELS_PER_SIDE = 1000;
 const MAX_BOOK_POSITIONS = MAX_FREEDOM_MARKET_DEPTH_LEVELS_PER_SIDE * 2;
 const MAX_UPDATE_ROWS = MAX_BOOK_POSITIONS;
 
+export class FreedomMarketDepthOutOfSyncError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "FreedomMarketDepthOutOfSyncError";
+    this.code = "BOOK_OUT_OF_SYNC";
+  }
+}
+
 function isRecord(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
@@ -37,6 +45,29 @@ export function createFreedomMarketDepthBook(requestedSymbol) {
   let initialRejectedInsertionCount;
   let initialBidInsertionCount;
   let initialAskInsertionCount;
+
+  // TradeNet sends n=0 as a complete replacement snapshot, including after a resubscription.
+  const reset = () => {
+    levels.clear();
+    maxPosition = -1;
+    updateCount = 0;
+    sequence = undefined;
+    reportedDepth = undefined;
+    providerFeedLevel = 1;
+    minStep = undefined;
+    stepPrice = undefined;
+    deletionsApplied = 0;
+    insertionsApplied = 0;
+    rowUpdatesApplied = 0;
+    recentUpdates.length = 0;
+    initialSequence = undefined;
+    initialReportedDepth = undefined;
+    initialRawInsertionCount = undefined;
+    initialAcceptedInsertionCount = undefined;
+    initialRejectedInsertionCount = undefined;
+    initialBidInsertionCount = undefined;
+    initialAskInsertionCount = undefined;
+  };
 
   // Tradernet payloads can encode numeric fields as JSON numbers or numeric strings.
   const finiteNumber = value => {
@@ -168,8 +199,9 @@ export function createFreedomMarketDepthBook(requestedSymbol) {
         throw new Error("TradeNet market-depth update did not match the requested symbol.");
       }
 
-      // Current DomInfoBlock uses m; accept legacy n as well.
+      // Current DomInfoBlock uses m; accept legacy n as well. n/m=0 always replaces the book.
       const updateSequence = normalizePosition(update.m ?? update.n);
+      if (updateSequence === 0 && updateCount > 0) reset();
       const updateDepth = normalizePosition(update.cnt);
       const nextProviderFeedLevel = update.level === undefined ? 1 : normalizeProviderFeedLevel(update.level);
       if (nextProviderFeedLevel === null) {
@@ -215,11 +247,9 @@ export function createFreedomMarketDepthBook(requestedSymbol) {
       });
       if (recentUpdates.length > 12) recentUpdates.shift();
 
-      // m is the current per-ticker ordinal; n is accepted for legacy payloads. A gap means deltas were missed and the book is unsafe.
-      if (updateSequence !== null) {
-        if (sequence !== undefined && updateSequence !== sequence + 1) {
-          throw new Error("TradeNet Market Depth sequence gap detected; a fresh snapshot is required.");
-        }
+      // m is the current per-ticker ordinal; n is accepted for legacy payloads. A gap means deltas were missed.
+      if (updateSequence !== null && sequence !== undefined && updateSequence !== sequence + 1) {
+        throw new FreedomMarketDepthOutOfSyncError("TradeNet Market Depth sequence gap detected; a fresh snapshot is required.");
       }
 
       updateCount += 1;
@@ -231,32 +261,29 @@ export function createFreedomMarketDepthBook(requestedSymbol) {
       if (nextMinStep !== null && nextMinStep > 0) minStep = nextMinStep;
       if (nextStepPrice !== null && nextStepPrice > 0) stepPrice = nextStepPrice;
 
-      // TradeNet specifies del -> ins -> upd. Delete from highest k downward.
-      deletions.sort((left, right) => right.position - left.position);
+      // TradeNet requires each operation array to be applied in the exact order received.
+      // Row indices refer to the current list after each preceding operation in that array.
       for (const row of deletions) {
         if (row.position >= MAX_BOOK_POSITIONS) continue;
         const existing = levels.get(row.position);
         if (!existing) {
-          throw new Error("TradeNet Market Depth deletion referenced a missing book position.");
+          throw new FreedomMarketDepthOutOfSyncError("TradeNet Market Depth deletion referenced a missing book position.");
         }
         if (row.side && existing.side !== row.side) {
-          throw new Error(describePositionConflict("deletion", update, row, existing));
+          throw new FreedomMarketDepthOutOfSyncError(describePositionConflict("deletion", update, row, existing));
+        }
+        if (row.price !== undefined && existing.price !== row.price) {
+          throw new FreedomMarketDepthOutOfSyncError("TradeNet Market Depth deletion price did not match the local book.");
         }
         deleteAt(row.position);
         deletionsApplied += 1;
       }
 
-      // Insert from lowest k upward; each insert shifts all later positions.
-      insertions.sort((left, right) => left.position - right.position);
-      for (let index = 1; index < insertions.length; index += 1) {
-        if (insertions[index - 1].position === insertions[index].position) {
-          throw new Error("TradeNet Market Depth update contained duplicate insertion positions.");
-        }
-      }
+      // Preserve provider order. Multiple insertions at the same position are valid sequential inserts.
       for (const row of insertions) {
         if (row.position >= MAX_BOOK_POSITIONS) continue;
         if (row.position > maxPosition + 1) {
-          throw new Error("TradeNet Market Depth insertion referenced a missing book position.");
+          throw new FreedomMarketDepthOutOfSyncError("TradeNet Market Depth insertion referenced a missing book position.");
         }
         for (let position = maxPosition; position >= row.position; position -= 1) {
           const displaced = levels.get(position);
@@ -273,19 +300,30 @@ export function createFreedomMarketDepthBook(requestedSymbol) {
         insertionsApplied += 1;
       }
 
-      // Updates replace the row at global k and must match its existing side.
+      // Updates replace rows after all deletes and inserts and must still match local position/price.
       for (const row of rowUpdates) {
         if (row.position >= MAX_BOOK_POSITIONS) continue;
         const existing = levels.get(row.position);
         if (!existing) {
-          throw new Error("TradeNet Market Depth update referenced a missing book position.");
+          throw new FreedomMarketDepthOutOfSyncError("TradeNet Market Depth update referenced a missing book position.");
         }
         if (existing.side !== row.side) {
-          throw new Error(describePositionConflict("update", update, row, existing));
+          throw new FreedomMarketDepthOutOfSyncError(describePositionConflict("update", update, row, existing));
+        }
+        if (existing.price !== row.price) {
+          throw new FreedomMarketDepthOutOfSyncError("TradeNet Market Depth update price did not match the local book.");
         }
         levels.set(row.position, row);
         rowUpdatesApplied += 1;
       }
+
+      // cnt is the number of rows after this update has been applied.
+      if (updateDepth !== null && updateDepth !== levels.size) {
+        throw new FreedomMarketDepthOutOfSyncError(
+          `TradeNet Market Depth row count mismatch (cnt=${updateDepth}, local=${levels.size}).`
+        );
+      }
+      if (updateDepth !== null) reportedDepth = updateDepth;
 
       // Commit the ordinal only after the entire delta was applied successfully.
       if (updateSequence !== null) sequence = updateSequence;

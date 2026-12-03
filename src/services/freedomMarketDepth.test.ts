@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   createFreedomMarketDepthBook,
+  FreedomMarketDepthOutOfSyncError,
   groupFreedomMarketDepthByPrice,
   MAX_FREEDOM_MARKET_DEPTH_LEVELS_PER_SIDE,
   sanitizeFreedomMarketDepth
@@ -376,7 +377,7 @@ describe('TradeNet Market Depth accumulator', () => {
         { position: 3, price: 100.1, quantity: 12 },
         { position: 4, price: 99.6, quantity: 16 },
         { position: 5, price: 99, quantity: 20 },
-        { position: 6, price: 97, quantity: 40 }
+        { position: 6, price: 98, quantity: 30 }
       ]
     });
   });
@@ -458,6 +459,144 @@ describe('TradeNet Market Depth accumulator', () => {
       { position: 0, price: 101, quantity: 7 },
       { position: 1, price: 101.5, quantity: 2 }
     ]);
+  });
+
+
+  it('applies deletes and repeated-position inserts in the exact provider order', () => {
+    const book = createFreedomMarketDepthBook('AAPL.US');
+    book.apply({
+      i: 'AAPL.US',
+      n: 0,
+      cnt: 4,
+      ins: [
+        { k: 0, p: 102, q: 1, s: 'S' },
+        { k: 1, p: 101, q: 1, s: 'S' },
+        { k: 2, p: 100, q: 1, s: 'B' },
+        { k: 3, p: 99, q: 1, s: 'B' }
+      ]
+    });
+
+    book.apply({
+      i: 'AAPL.US',
+      n: 1,
+      cnt: 2,
+      del: [{ k: 1, p: 101 }, { k: 2, p: 99 }]
+    });
+    expect(book.snapshot()).toMatchObject({
+      sequence: 1,
+      providerLevelCount: 2,
+      asks: [{ position: 0, price: 102, quantity: 1 }],
+      bids: [{ position: 1, price: 100, quantity: 1 }]
+    });
+
+    book.apply({
+      i: 'AAPL.US',
+      n: 2,
+      cnt: 4,
+      ins: [
+        { k: 1, p: 100.25, q: 2, s: 'B' },
+        { k: 1, p: 100.5, q: 3, s: 'B' }
+      ]
+    });
+    expect(book.snapshot()).toMatchObject({
+      sequence: 2,
+      providerLevelCount: 4,
+      bids: [
+        { position: 1, price: 100.5, quantity: 3 },
+        { position: 2, price: 100.25, quantity: 2 },
+        { position: 3, price: 100, quantity: 1 }
+      ]
+    });
+  });
+
+  it('rejects deletion/update price mismatches and provider cnt inconsistencies as out-of-sync', () => {
+    const deletionBook = createFreedomMarketDepthBook('AAPL.US');
+    deletionBook.apply({
+      i: 'AAPL.US',
+      n: 0,
+      cnt: 2,
+      ins: [
+        { k: 0, p: 101, q: 1, s: 'S' },
+        { k: 1, p: 100, q: 1, s: 'B' }
+      ]
+    });
+
+    let deletionError;
+    try {
+      deletionBook.apply({ i: 'AAPL.US', n: 1, cnt: 1, del: [{ k: 1, p: 99 }] });
+    } catch (error) {
+      deletionError = error;
+    }
+    expect(deletionError).toBeInstanceOf(FreedomMarketDepthOutOfSyncError);
+    expect(deletionError.code).toBe('BOOK_OUT_OF_SYNC');
+
+    const updateBook = createFreedomMarketDepthBook('AAPL.US');
+    updateBook.apply({
+      i: 'AAPL.US',
+      n: 0,
+      cnt: 2,
+      ins: [
+        { k: 0, p: 101, q: 1, s: 'S' },
+        { k: 1, p: 100, q: 1, s: 'B' }
+      ]
+    });
+    expect(() => updateBook.apply({
+      i: 'AAPL.US',
+      n: 1,
+      cnt: 2,
+      upd: [{ k: 1, p: 99.5, q: 2, s: 'B' }]
+    })).toThrow(FreedomMarketDepthOutOfSyncError);
+
+    const countBook = createFreedomMarketDepthBook('AAPL.US');
+    expect(() => countBook.apply({
+      i: 'AAPL.US',
+      n: 0,
+      cnt: 3,
+      ins: [
+        { k: 0, p: 101, q: 1, s: 'S' },
+        { k: 1, p: 100, q: 1, s: 'B' }
+      ]
+    })).toThrow(/row count mismatch/);
+  });
+
+  it('replaces the previous book when TradeNet sends a new n=0 snapshot', () => {
+    const book = createFreedomMarketDepthBook('AAPL.US');
+    book.apply({
+      i: 'AAPL.US',
+      n: 0,
+      cnt: 2,
+      ins: [
+        { k: 0, p: 101, q: 1, s: 'S' },
+        { k: 1, p: 100, q: 1, s: 'B' }
+      ]
+    });
+    book.apply({
+      i: 'AAPL.US',
+      n: 1,
+      cnt: 3,
+      ins: [{ k: 1, p: 100.5, q: 2, s: 'B' }]
+    });
+    expect(book.snapshot().providerLevelCount).toBe(3);
+
+    book.apply({
+      i: 'AAPL.US',
+      n: 0,
+      cnt: 2,
+      ins: [
+        { k: 0, p: 102, q: 3, s: 'S' },
+        { k: 1, p: 101, q: 4, s: 'B' }
+      ]
+    });
+    expect(book.snapshot()).toMatchObject({
+      sequence: 0,
+      updateCount: 1,
+      reportedDepth: 2,
+      initialSequence: 0,
+      initialRawInsertionCount: 2,
+      providerLevelCount: 2,
+      asks: [{ position: 0, price: 102, quantity: 3 }],
+      bids: [{ position: 1, price: 101, quantity: 4 }]
+    });
   });
 
   it('keeps sanitized output free of raw broker and account fields', () => {

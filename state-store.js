@@ -35,6 +35,32 @@ const FREEDOM_DEPTH_STREAM_HANDSHAKE_TIMEOUT_MS = 10_000;
 const FREEDOM_DEPTH_STREAM_MAX_SESSIONS = 4;
 const FREEDOM_DEPTH_STREAM_MAX_MESSAGE_BYTES = 256 * 1024;
 const FREEDOM_DEPTH_STREAM_MAX_PENDING_UPDATES = 20;
+const FREEDOM_DEPTH_STREAM_MAX_RESYNC_ATTEMPTS = 3;
+
+function hasFreedomMarketDepthSnapshot(payload, requestedSymbol) {
+  const symbol = String(requestedSymbol || "").trim().toUpperCase();
+  let found = false;
+  const visit = value => {
+    if (found || value === null || typeof value !== "object") return;
+    if (Array.isArray(value)) {
+      for (const item of value) visit(item);
+      return;
+    }
+    if (Array.isArray(value.dom)) {
+      visit(value.dom);
+      return;
+    }
+    const responseSymbol = typeof value.i === "string"
+      ? value.i.trim().toUpperCase()
+      : symbol;
+    const sequence = Number(value.m ?? value.n);
+    if (responseSymbol === symbol && Number.isSafeInteger(sequence) && sequence === 0) {
+      found = true;
+    }
+  };
+  visit(payload);
+  return found;
+}
 // SQLite-backed Durable Object rows are smaller than the Worker request limit.
 // Keep each encrypted state/history chunk comfortably below the row ceiling.
 const CLOUD_RECORD_MAX_BYTES = 20 * 1024 * 1024;
@@ -884,6 +910,8 @@ export class PortfolioStateDO {
       waiter: null,
       pendingUpdates: [],
       book: createFreedomMarketDepthBook(claims.symbol),
+      resyncAttempts: 0,
+      resyncing: false,
       lastUpdatedAt: 0
     };
     this.freedomDepthStreams.set(streamId, session);
@@ -1038,6 +1066,10 @@ export class PortfolioStateDO {
       }
       return;
     }
+    // During recovery, ignore trailing deltas from the old local book. TradeNet documents
+    // that a repeat orderBook subscription produces a replacement n=0 snapshot.
+    if (session.resyncing && !hasFreedomMarketDepthSnapshot(packet[1], session.symbol)) return;
+    if (session.resyncing) session.resyncing = false;
     this.processFreedomMarketDepthUpdate(session, packet[1]);
   }
 
@@ -1045,17 +1077,53 @@ export class PortfolioStateDO {
     try {
       const applied = session.book.apply(payload);
       if (applied === 0) return;
+      const snapshot = session.book.snapshot();
+      if (snapshot.initialSequence === 0) {
+        session.resyncAttempts = 0;
+        session.resyncing = false;
+      }
       session.lastActivityAt = Date.now();
       session.lastUpdatedAt = session.lastActivityAt;
       this.sendFreedomMarketDepthSnapshot(session);
     } catch (error) {
-      const message = error instanceof Error
+      let message = error instanceof Error
         ? error.message
         : "TradeNet Market Depth update could not be processed.";
+
+      if (error?.code === "BOOK_OUT_OF_SYNC" && session.upstream?.readyState === 1) {
+        session.resyncAttempts = (session.resyncAttempts || 0) + 1;
+        if (session.resyncAttempts <= FREEDOM_DEPTH_STREAM_MAX_RESYNC_ATTEMPTS) {
+          session.book = createFreedomMarketDepthBook(session.symbol);
+          session.resyncing = true;
+          session.lastActivityAt = Date.now();
+          this.sendFreedomMarketDepthResyncing(session);
+          try {
+            session.upstream.send(JSON.stringify(["orderBook", [session.symbol]]));
+            return;
+          } catch {
+            message = "TradeNet Market Depth resubscription failed.";
+          }
+        } else {
+          message = `TradeNet Market Depth remained out of sync after ${FREEDOM_DEPTH_STREAM_MAX_RESYNC_ATTEMPTS} resubscription attempts: ${message}`;
+        }
+      }
+
       this.sendFreedomMarketDepthError(session, message);
       // Preserve the actionable reason in the browser close event as well;
       // otherwise the generic close reason masks the provider/validation error.
       this.closeFreedomMarketDepthSession(session.streamId, message.slice(0, 120));
+    }
+  }
+
+  sendFreedomMarketDepthResyncing(session) {
+    if (!session.client || session.client.readyState !== 1) return;
+    try {
+      session.client.send(JSON.stringify({
+        type: "resyncing",
+        symbol: session.symbol
+      }));
+    } catch {
+      this.closeFreedomMarketDepthSession(session.streamId, "Market Depth client disconnected");
     }
   }
 

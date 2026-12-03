@@ -6405,3 +6405,150 @@ describe("server diagnostic log redaction", () => {
     expect(stateStoreSource).toContain('logServerDiagnostic("warn", "session_cleanup_deferred", error)');
   });
 });
+
+
+describe('TradeNet Market Depth protocol recovery', () => {
+  it('resubscribes for a replacement snapshot when a delta sequence is out of sync', () => {
+    const upstream = { readyState: 1, send: vi.fn() };
+    const session = {
+      streamId: 'depth-test-stream',
+      symbol: 'AAPL.US',
+      upstream,
+      book: createFreedomMarketDepthBook('AAPL.US'),
+      resyncAttempts: 0,
+      resyncing: false,
+      lastActivityAt: 0,
+      lastUpdatedAt: 0
+    };
+    session.book.apply({
+      i: 'AAPL.US',
+      n: 0,
+      cnt: 2,
+      ins: [
+        { k: 0, p: 101, q: 1, s: 'S' },
+        { k: 1, p: 100, q: 1, s: 'B' }
+      ]
+    });
+    const instance = {
+      sendFreedomMarketDepthError: vi.fn(),
+      sendFreedomMarketDepthResyncing: vi.fn(),
+      closeFreedomMarketDepthSession: vi.fn(),
+      sendFreedomMarketDepthSnapshot: vi.fn()
+    };
+
+    PortfolioStateDO.prototype.processFreedomMarketDepthUpdate.call(instance, session, {
+      i: 'AAPL.US',
+      n: 2,
+      cnt: 2,
+      upd: [{ k: 1, p: 100, q: 2, s: 'B' }]
+    });
+
+    expect(upstream.send).toHaveBeenCalledWith(JSON.stringify(['orderBook', ['AAPL.US']]));
+    expect(instance.sendFreedomMarketDepthResyncing).toHaveBeenCalledOnce();
+    expect(session.resyncing).toBe(true);
+    expect(session.resyncAttempts).toBe(1);
+    expect(session.book.updateCount).toBe(0);
+    expect(instance.sendFreedomMarketDepthError).not.toHaveBeenCalled();
+    expect(instance.closeFreedomMarketDepthSession).not.toHaveBeenCalled();
+
+    PortfolioStateDO.prototype.processFreedomMarketDepthUpdate.call(instance, session, {
+      i: 'AAPL.US',
+      n: 0,
+      cnt: 2,
+      ins: [
+        { k: 0, p: 102, q: 3, s: 'S' },
+        { k: 1, p: 101, q: 4, s: 'B' }
+      ]
+    });
+    expect(session.book.snapshot()).toMatchObject({
+      sequence: 0,
+      providerLevelCount: 2,
+      initialSequence: 0
+    });
+    expect(session.resyncing).toBe(false);
+    expect(session.resyncAttempts).toBe(0);
+    expect(instance.sendFreedomMarketDepthSnapshot).toHaveBeenCalledOnce();
+  });
+
+  it('ignores stale incremental deltas while waiting for a replacement n=0 snapshot', async () => {
+    const upstream = { readyState: 1 };
+    const session = {
+      streamId: 'depth-test-stream',
+      symbol: 'AAPL.US',
+      upstream,
+      ready: true,
+      resyncing: true,
+      pendingUpdates: []
+    };
+    const instance = {
+      freedomDepthStreams: new Map([[session.streamId, session]]),
+      processFreedomMarketDepthUpdate: vi.fn(),
+      sendFreedomMarketDepthError: vi.fn(),
+      closeFreedomMarketDepthSession: vi.fn()
+    };
+
+    await PortfolioStateDO.prototype.handleFreedomMarketDepthUpstreamMessage.call(
+      instance, session, upstream,
+      JSON.stringify(['b', { i: 'AAPL.US', n: 1, cnt: 2, upd: [{ k: 1, p: 100, q: 2, s: 'B' }] }]),
+      'test-sid'
+    );
+    expect(instance.processFreedomMarketDepthUpdate).not.toHaveBeenCalled();
+
+    const snapshot = {
+      i: 'AAPL.US',
+      n: 0,
+      cnt: 2,
+      ins: [
+        { k: 0, p: 102, q: 3, s: 'S' },
+        { k: 1, p: 101, q: 4, s: 'B' }
+      ]
+    };
+    await PortfolioStateDO.prototype.handleFreedomMarketDepthUpstreamMessage.call(
+      instance, session, upstream, JSON.stringify(['b', snapshot]), 'test-sid'
+    );
+    expect(instance.processFreedomMarketDepthUpdate).toHaveBeenCalledWith(session, snapshot);
+    expect(session.resyncing).toBe(false);
+  });
+
+  it('closes rather than resubscribing forever when the bounded recovery budget is exhausted', () => {
+    const upstream = { readyState: 1, send: vi.fn() };
+    const session = {
+      streamId: 'depth-test-stream',
+      symbol: 'AAPL.US',
+      upstream,
+      book: createFreedomMarketDepthBook('AAPL.US'),
+      resyncAttempts: 0,
+      resyncing: false
+    };
+    const instance = {
+      sendFreedomMarketDepthError: vi.fn(),
+      sendFreedomMarketDepthResyncing: vi.fn(),
+      closeFreedomMarketDepthSession: vi.fn(),
+      sendFreedomMarketDepthSnapshot: vi.fn()
+    };
+
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      session.book = createFreedomMarketDepthBook('AAPL.US');
+      session.book.apply({
+        i: 'AAPL.US',
+        n: 0,
+        cnt: 2,
+        ins: [
+          { k: 0, p: 101, q: 1, s: 'S' },
+          { k: 1, p: 100, q: 1, s: 'B' }
+        ]
+      });
+      session.resyncing = false;
+      PortfolioStateDO.prototype.processFreedomMarketDepthUpdate.call(instance, session, {
+        i: 'AAPL.US',
+        n: 2,
+        cnt: 2,
+        upd: [{ k: 1, p: 100, q: 2, s: 'B' }]
+      });
+    }
+
+    expect(upstream.send).toHaveBeenCalledTimes(3);
+    expect(instance.sendFreedomMarketDepthError).toHaveBeenCalledOnce();
+    expect(instance.closeFreedomMarketDepthSession).toHaveBeenCalledOnce();
+  });
+});
