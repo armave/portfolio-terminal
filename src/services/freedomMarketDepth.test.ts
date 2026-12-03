@@ -38,9 +38,15 @@ describe('TradeNet Market Depth accumulator', () => {
       dom: [{
         n: 1,
         i: 'GOOGL.US',
-        del: [{ k: 9, p: 291.29, q: 19, s: 'S' }],
-        ins: [{ k: 0, p: 291.21, q: 25, s: 'S' }],
-        upd: [{ k: 10, p: 291.11, q: 28, s: 'B' }],
+        del: [
+          { k: 9, p: 291.29, s: 'S' },
+          { k: 9, p: 291.1, s: 'B' }
+        ],
+        ins: [
+          { k: 0, p: 291.21, q: 25, s: 'S' },
+          { k: 10, p: 291.11, q: 25, s: 'B' }
+        ],
+        upd: [{ k: 11, p: 291.09, q: 28, s: 'B' }],
         cnt: 20
       }]
     })).toBe(1);
@@ -146,9 +152,15 @@ describe('TradeNet Market Depth accumulator', () => {
       i: 'GOOGL.US',
       n: '1',
       cnt: '4',
-      del: [{ k: '1', s: -1 }],
-      ins: [{ k: '1', p: '101.20', q: '14', s: false }],
-      upd: [{ k: '2', p: '100.95', q: '15', s: 1 }]
+      del: [
+        { k: '1', p: '101.00', s: -1 },
+        { k: '1', p: '100.90', s: 1 }
+      ],
+      ins: [
+        { k: '1', p: '101.20', q: '14', s: false },
+        { k: '2', p: '100.95', q: '15', s: 1 }
+      ],
+      upd: [{ k: '3', p: '100.80', q: '14', s: true }]
     });
 
     expect(book.snapshot()).toMatchObject({
@@ -159,7 +171,7 @@ describe('TradeNet Market Depth accumulator', () => {
       providerAskRowCount: 2,
       bids: [
         { position: 2, price: 100.95, quantity: 15 },
-        { position: 3, price: 100.8, quantity: 13 }
+        { position: 3, price: 100.8, quantity: 14 }
       ],
       asks: [
         { position: 0, price: 101.1, quantity: 10 },
@@ -167,7 +179,6 @@ describe('TradeNet Market Depth accumulator', () => {
       ]
     });
   });
-
 
   it('uses m as the current DomInfoBlock sequence counter', () => {
     const book = createFreedomMarketDepthBook('GOOGL.US');
@@ -292,7 +303,7 @@ describe('TradeNet Market Depth accumulator', () => {
     const book = createFreedomMarketDepthBook('AAPL.US');
     book.apply({
       i: 'AAPL.US',
-      n: 1,
+      n: 0,
       cnt: 6,
       ins: [
         { k: 0, p: 101, q: 11, s: 'S' },
@@ -303,22 +314,29 @@ describe('TradeNet Market Depth accumulator', () => {
         { k: 5, p: 98, q: 30, s: 'B' }
       ]
     });
-    book.apply({ i: 'AAPL.US', n: 2, ins: [{ k: 0, p: 100.5, q: 12, s: 'S' }] });
+    book.apply({
+      i: 'AAPL.US', n: 1, cnt: 7,
+      ins: [{ k: 0, p: 100.5, q: 12, s: 'S' }]
+    });
     book.apply({
       i: 'AAPL.US',
-      n: 3,
-      del: [{ k: 2, s: 'S' }],
-      upd: [{ k: 3, p: 100.25, q: 13, s: 'B' }]
+      n: 2,
+      cnt: 6,
+      del: [
+        { k: 2, p: 102, s: 'S' },
+        { k: 3, p: 100, s: 'B' }
+      ],
+      ins: [{ k: 3, p: 100.25, q: 13, s: 'B' }]
     });
 
     const snapshot = book.snapshot();
     expect(snapshot).toMatchObject({
-      sequence: 3,
+      sequence: 2,
       reportedDepth: 6,
       updateCount: 3,
-      insertionsApplied: 7,
-      rowUpdatesApplied: 1,
-      deletionsApplied: 1,
+      insertionsApplied: 8,
+      rowUpdatesApplied: 0,
+      deletionsApplied: 2,
       asks: [
         { position: 0, price: 100.5, quantity: 12 },
         { position: 1, price: 101, quantity: 11 },
@@ -337,7 +355,8 @@ describe('TradeNet Market Depth accumulator', () => {
     const book = createFreedomMarketDepthBook('AAPL.US');
     book.apply({
       i: 'AAPL.US',
-      n: 1,
+      n: 0,
+      cnt: 7,
       ins: [
         { k: 0, p: 101, q: 11, s: 'S' },
         { k: 1, p: 102, q: 22, s: 'S' },
@@ -350,21 +369,27 @@ describe('TradeNet Market Depth accumulator', () => {
     });
     book.apply({
       i: 'AAPL.US',
-      n: 2,
-      del: [{ k: 1, s: 'S' }, { k: 5, s: 'B' }],
+      n: 1,
+      cnt: 7,
+      del: [
+        { k: 1, p: 102, s: 'S' },
+        { k: 4, p: 98, s: 'B' }
+      ],
       ins: [
         { k: 0, p: 100.75, q: 8, s: 'S' },
         { k: 4, p: 99.5, q: 15, s: 'B' }
       ],
       upd: [
-        { k: 3, p: 100.1, q: 12, s: 'B' },
-        { k: 4, p: 99.6, q: 16, s: 'B' }
+        { k: 3, p: 100, q: 12, s: 'B' },
+        { k: 4, p: 99.5, q: 16, s: 'B' }
       ]
     });
 
     expect(book.snapshot()).toMatchObject({
-      sequence: 2,
+      sequence: 1,
       updateCount: 2,
+      reportedDepth: 7,
+      providerLevelCount: 7,
       insertionsApplied: 9,
       rowUpdatesApplied: 2,
       deletionsApplied: 2,
@@ -374,10 +399,10 @@ describe('TradeNet Market Depth accumulator', () => {
         { position: 2, price: 103, quantity: 33 }
       ],
       bids: [
-        { position: 3, price: 100.1, quantity: 12 },
-        { position: 4, price: 99.6, quantity: 16 },
+        { position: 3, price: 100, quantity: 12 },
+        { position: 4, price: 99.5, quantity: 16 },
         { position: 5, price: 99, quantity: 20 },
-        { position: 6, price: 98, quantity: 30 }
+        { position: 6, price: 97, quantity: 40 }
       ]
     });
   });

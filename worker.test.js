@@ -866,12 +866,16 @@ describe('Freedom authenticated portfolio and market WebSocket event diagnostics
       },
       {
         i: 'AAPL.US', n: 2, cnt: 3,
-        ins: [{ k: 1, p: 205.6, q: 7, s: 'B' }],
+        del: [{ k: 1, p: 205.5, s: 'B' }],
+        ins: [
+          { k: 1, p: 205.6, q: 7, s: 'B' },
+          { k: 2, p: 205.55, q: 4, s: 'B' }
+        ],
         upd: [{ k: 2, p: 205.55, q: 5, s: 'B' }]
       },
       {
         i: 'AAPL.US', n: 3, cnt: 2,
-        del: [{ k: 2, s: 'B' }]
+        del: [{ k: 2, p: 205.55, s: 'B' }]
       }
     ];
     const { response, socket } = await runEventDiagnostic(
@@ -888,9 +892,9 @@ describe('Freedom authenticated portfolio and market WebSocket event diagnostics
         sequence: 3,
         reportedDepth: 2,
         updateCount: 3,
-        insertionsApplied: 3,
+        insertionsApplied: 4,
         rowUpdatesApplied: 1,
-        deletionsApplied: 1,
+        deletionsApplied: 2,
         captureDurationMs: 8000,
         bids: [{ position: 1, price: 205.6, quantity: 7 }],
         asks: [{ position: 0, price: 205.75, quantity: 4 }]
@@ -1086,7 +1090,7 @@ describe('Freedom Market Depth snapshot', () => {
         { k: 0, p: 202.75, q: 8, s: 'S', owner_login: 'private-login' },
         { k: 1, p: 202.5, q: 12, s: 'B' }
       ],
-      upd: [{ k: 1, p: 202.6, q: 14, s: 'B', account_id: 'private-account' }],
+      upd: [{ k: 1, p: 202.5, q: 14, s: 'B', account_id: 'private-account' }],
       account: 'private-value'
     }, 'AAPL.US');
 
@@ -1111,7 +1115,7 @@ describe('Freedom Market Depth snapshot', () => {
       insertionsApplied: 2,
       rowUpdatesApplied: 1,
       deletionsApplied: 0,
-      bids: [{ position: 1, price: 202.6, quantity: 14 }],
+      bids: [{ position: 1, price: 202.5, quantity: 14 }],
       asks: [{ position: 0, price: 202.75, quantity: 8 }]
     });
     expect(JSON.stringify(result)).not.toMatch(/private-login|private-account|private-value/);
@@ -1142,6 +1146,7 @@ describe('Freedom Market Depth snapshot', () => {
       {
         i: 'AAPL.US',
         n: 0,
+        cnt: 2,
         ins: [
           { k: 0, p: 101, q: 10, s: 'S' },
           { k: 1, p: 100, q: 20, s: 'B' }
@@ -1150,16 +1155,18 @@ describe('Freedom Market Depth snapshot', () => {
       {
         i: 'AAPL.US',
         n: 1,
-        del: [{ k: 0 }],
+        cnt: 2,
+        del: [{ k: 0, p: 101 }],
         ins: [{ k: 0, p: 101.5, q: 12, s: 'S' }],
-        upd: [{ k: 1, p: 100.1, q: 25, s: 'B' }]
+        upd: [{ k: 1, p: 100, q: 25, s: 'B' }]
       },
       {
         i: 'AAPL.US',
         n: 2,
+        cnt: 2,
         del: [0],
         ins: [{ k: 0, p: 102, q: 13, s: 'S' }],
-        upd: [{ k: 1, p: 100.2, q: 26, s: 'B' }]
+        upd: [{ k: 1, p: 100, q: 26, s: 'B' }]
       }
     ], 'AAPL.US');
 
@@ -1167,7 +1174,7 @@ describe('Freedom Market Depth snapshot', () => {
       sequence: 2,
       deletionsApplied: 2,
       asks: [{ position: 0, price: 102, quantity: 13 }],
-      bids: [{ position: 1, price: 100.2, quantity: 26 }]
+      bids: [{ position: 1, price: 100, quantity: 26 }]
     });
   });
 
@@ -1183,7 +1190,7 @@ describe('Freedom Market Depth snapshot', () => {
   it('accumulates inserts, updates, and deletes across the shared bid/ask position space', () => {
     const result = sanitizeFreedomMarketDepth([
       {
-        i: 'AAPL.US', n: 1, cnt: 4,
+        i: 'AAPL.US', n: 0, cnt: 4,
         ins: [
           { k: 0, p: 101, q: 11, s: 'S' },
           { k: 1, p: 102, q: 22, s: 'S' },
@@ -1192,20 +1199,20 @@ describe('Freedom Market Depth snapshot', () => {
         ]
       },
       {
-        i: 'AAPL.US', n: 2, cnt: 5,
+        i: 'AAPL.US', n: 1, cnt: 5,
         ins: [{ k: 0, p: 100.5, q: 8, s: 'S' }],
-        upd: [{ k: 3, p: 100.25, q: 14, s: 'B' }]
+        upd: [{ k: 3, p: 100, q: 14, s: 'B' }]
       },
       {
-        i: 'AAPL.US', n: 3, cnt: 4,
-        del: [{ k: 2, s: 'S' }],
-        upd: [{ k: 2, p: 100.3, q: 15, s: 'B' }]
+        i: 'AAPL.US', n: 2, cnt: 4,
+        del: [{ k: 2, p: 102, s: 'S' }],
+        upd: [{ k: 2, p: 100, q: 15, s: 'B' }]
       }
     ], 'AAPL.US', 8000);
 
     expect(result).toMatchObject({
       symbol: 'AAPL.US',
-      sequence: 3,
+      sequence: 2,
       reportedDepth: 4,
       updateCount: 3,
       insertionsApplied: 5,
@@ -1217,11 +1224,12 @@ describe('Freedom Market Depth snapshot', () => {
         { position: 1, price: 101, quantity: 11 }
       ],
       bids: [
-        { position: 2, price: 100.3, quantity: 15 },
+        { position: 2, price: 100, quantity: 15 },
         { position: 3, price: 99, quantity: 20 }
       ]
     });
   });
+
 });
 
 describe('normalizeMarketState', () => {
@@ -4939,7 +4947,7 @@ describe('Durable Object administrator Market Depth live stream', () => {
           callback({ data: JSON.stringify(['b', {
             i: 'GOOGL.US',
             n: 1,
-            cnt: 2,
+            cnt: 3,
             ins: [
               { k: 0, p: 287.79, q: 20, s: 'S', account_id: 'private-account' },
               { k: 1, p: 287.72, q: 10, s: 'B', owner_login: 'private-login' },
