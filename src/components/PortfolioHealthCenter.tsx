@@ -227,7 +227,7 @@ export function PortfolioHealthCenter({
           status={streamStatus}
           detail={streamDetail}
           tone={streamState === 'live' ? 'current' : streamState === 'waiting' || streamState === 'connecting' ? 'pending' : 'attention'}
-          actionLabel={streamState !== 'live' ? translateText('Open Balance', language) : undefined}
+          actionLabel={streamState !== 'live' ? translateText('Check account stream', language) : undefined}
           onAction={streamState !== 'live' ? onOpenBalance : undefined}
         />
         <HealthItem

@@ -21,7 +21,7 @@ describe('app localization', () => {
     const copy = [
       'Cloud', 'Sync', 'Sync portfolio', 'Sync completed', 'Sync completed with issues',
       'Needs attention', '{count} sources need attention', 'Review the affected source below to see what needs attention.',
-      'Open Balance', 'Open Trades', 'Review holdings', 'Open Settings',
+      'Open Balance', 'Check account stream', 'Open Trades', 'Review holdings', 'Open Settings',
       'Filters', '{count} active filters', 'No active filters', 'Active filters', 'Search',
       'Preparing market insights', 'Loading market data panels…', 'Preparing balance',
       'Preparing performance', 'Loading portfolio performance…', 'total records',

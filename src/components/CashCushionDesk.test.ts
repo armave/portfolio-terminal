@@ -673,7 +673,7 @@ describe('Balance and active-tranche localization', () => {
       expect(deskSource).toContain(item);
       expect(translateText(item, 'ru'), item).not.toBe(item);
     }
-    expect(deskSource).toContain("translateText(brokerExecutionHistory.status === 'stale' ?");
+    expect(deskSource).toContain("translateText(brokerExecutionHistory.status === 'stale'");
     expect(deskSource).toContain("translateText(!isAdmin && !guestUserId ?");
     expect(deskSource).toContain("translateText(executedTrades.length ?");
     expect(deskSource).toContain("translateText(type === 'mix' && mixExpanded ? 'Hide cash and margin quantities'");

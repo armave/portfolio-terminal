@@ -35,12 +35,12 @@ describe('Stage 10 accessibility wiring', () => {
   });
 
 
-  it('keeps the cloud indicator visually limited to its status dot and KV label', () => {
+  it('keeps the cloud indicator visually compact and exposes the plain-language state and saved age', () => {
     const source = readSource('../components/CloudSyncIndicator.tsx');
     expect(source).toContain('<span class="cloud-sync-indicator__dot" aria-hidden="true" />');
-    expect(source).toContain('<span class="cloud-sync-indicator__primary">KV</span>');
-    expect(source).not.toContain('cloud-sync-indicator__state');
-    expect(source).not.toMatch(/class="cloud-sync-indicator__time"/);
+    expect(source).toContain("translateText('Cloud', language)");
+    expect(source).toContain('class="cloud-sync-indicator__state">{statusLabel}');
+    expect(source).toContain('class="cloud-sync-indicator__time">{relativeTime}');
     expect(source).toContain('aria-label={accessibleText}');
   });
 
@@ -155,10 +155,10 @@ describe('Stage 10 accessibility wiring', () => {
     const emptyState = readSource('../components/EmptyStatePanel.tsx');
     const externalLinks = readSource('../components/BoardExternalLinks.tsx');
 
-    for (const source of [emptyState, externalLinks]) {
-      expect(source).toContain('min-h-11');
-      expect(source).toContain('focus-visible:ring-2');
-    }
+    expect(emptyState).toContain('min-h-11');
+    expect(emptyState).toContain('focus-visible:outline-2');
+    expect(externalLinks).toContain('min-h-11');
+    expect(externalLinks).toContain('focus-visible:ring-2');
     expect(auth).toContain('focus-visible:ring-2');
     expect(externalLinks).toContain('inline-flex min-h-11 min-w-11 items-center justify-center');
   });
