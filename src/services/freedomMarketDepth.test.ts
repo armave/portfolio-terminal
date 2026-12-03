@@ -528,7 +528,7 @@ describe('TradeNet Market Depth accumulator', () => {
       deletionError = error;
     }
     expect(deletionError).toBeInstanceOf(FreedomMarketDepthOutOfSyncError);
-    expect(deletionError.code).toBe('BOOK_OUT_OF_SYNC');
+    expect((deletionError as { code?: string }).code).toBe('BOOK_OUT_OF_SYNC');
 
     const updateBook = createFreedomMarketDepthBook('AAPL.US');
     updateBook.apply({
