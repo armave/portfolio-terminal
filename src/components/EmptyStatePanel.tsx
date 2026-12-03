@@ -52,7 +52,7 @@ export function EmptyStatePanel({
           onClick={() => emitUiEvent('portfolio:set-active-view', { view: 'BALANCE' })}
           class="min-h-11 rounded border border-cyan-800 bg-cyan-950/40 px-3 py-2 text-xs font-bold text-cyan-200 transition hover:bg-cyan-900/50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300"
         >
-          {translateText('Open Balance', language)}
+          {translateText('Review account holdings', language)}
         </button>
         <button
           type="button"

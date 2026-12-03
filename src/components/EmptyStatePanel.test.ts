@@ -23,8 +23,9 @@ describe('Combined workspace empty-state guidance', () => {
   it('routes users to Balance and keeps backup import as a separate action', () => {
     expect(source).toContain("emitUiEvent('portfolio:set-active-view', { view: 'BALANCE' })");
     expect(source).toContain("emitUiEvent('settings:backup-import-request')");
-    expect(source).toContain("translateText('Open Balance', language)");
+    expect(source).toContain("translateText('Review account holdings', language)");
     expect(source).toContain("translateText('Import Backup', language)");
+    expect(translateText('Review account holdings', 'ru')).not.toBe('Review account holdings');
   });
 
   it('provides Russian copy for every new empty-state message', () => {
@@ -38,7 +39,7 @@ describe('Combined workspace empty-state guidance', () => {
       'The first broker snapshot could not be loaded. No holdings are confirmed yet; open Balance to review status and retry.',
       'No active positions yet',
       'No active Margin or cash-funded holdings appear in the latest accepted snapshot. You can review Balance or restore a saved backup.',
-      'Open Balance'
+      'Review account holdings'
     ]) expect(translateText(label, 'ru'), label).not.toBe(label);
   });
 });

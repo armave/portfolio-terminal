@@ -1717,4 +1717,5 @@ export const RU_TRANSLATIONS: Record<string, string> = {
   "Preparing performance": "Подготовка показателей доходности",
   "Loading portfolio performance…": "Загрузка показателей доходности портфеля…",
   "total records": "всего записей",
+  "Review account holdings": "Проверить активы счёта",
 };
