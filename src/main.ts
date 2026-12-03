@@ -17,6 +17,7 @@ import {
 
 let startupOverlayDismissed = false;
 let initialWorkspaceSyncSettled = false;
+let initialServiceWorkerUpdateCheckSettled = false;
 let registeredServiceWorker: ServiceWorkerRegistration | null = null;
 let applyStagedServiceWorkerUpdate: ((reloadPage?: boolean) => Promise<void>) | null = null;
 
@@ -79,6 +80,16 @@ function markPwaUpdateStartupReadyIfSettled(): void {
   }
 }
 
+function markPwaUpdateAvailable(): void {
+  const detectedDuringInitialization =
+    !initialServiceWorkerUpdateCheckSettled ||
+    !startupOverlayDismissed ||
+    !initialWorkspaceSyncSettled;
+
+  pwaUpdateRuntime.markUpdateAvailable();
+  pwaSafeUpdateRuntime.markUpdateAvailable({ immediate: detectedDuringInitialization });
+}
+
 let serviceWorkerReloadRequested = false;
 if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
   // A first controller acquisition is normal PWA installation and can happen
@@ -103,8 +114,7 @@ if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
 applyStagedServiceWorkerUpdate = registerSW({
   immediate: true,
   onNeedRefresh: () => {
-    pwaUpdateRuntime.markUpdateAvailable();
-    pwaSafeUpdateRuntime.markUpdateAvailable();
+    markPwaUpdateAvailable();
   },
   onNeedReload: () => {
     // The guarded controllerchange listener above owns the single page reload.
@@ -116,15 +126,22 @@ applyStagedServiceWorkerUpdate = registerSW({
     }
     registeredServiceWorker = registration;
     if (registration.waiting) {
-      pwaUpdateRuntime.markUpdateAvailable();
-      pwaSafeUpdateRuntime.markUpdateAvailable();
+      markPwaUpdateAvailable();
     }
-    // Check after registration and every 30 minutes while the page is visible.
-    // Returning to a visible tab catches up if the interval elapsed in the background.
-    pwaUpdateRuntime.start(() => registration.update().catch((error) => {
-      logSafeDiagnostic('warn', 'startup', error);
-      throw error;
-    }));
+    // The first registration update is part of initialization. A waiting worker
+    // found by this check is tagged for immediate application after safe startup.
+    // Later 30-minute checks keep the normal idle requirement.
+    pwaUpdateRuntime.start(async () => {
+      try {
+        await registration.update();
+      } catch (error) {
+        logSafeDiagnostic('warn', 'startup', error);
+        throw error;
+      } finally {
+        if (registration.waiting) markPwaUpdateAvailable();
+        initialServiceWorkerUpdateCheckSettled = true;
+      }
+    });
   },
   onRegisterError: (error) => {
     pwaUpdateRuntime.markError();
