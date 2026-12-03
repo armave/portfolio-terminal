@@ -41,7 +41,7 @@ export function createPwaSafeUpdateRuntime(
   let recheckHandle: IntervalHandle | null = null;
 
   const canApply = (): boolean => {
-    if (!updateAvailable || !startupReady || applying || applied || disposed) return false;
+    if (!updateAvailable || !startupReady || applied || disposed) return false;
     try {
       return environment.isVisible() &&
         !environment.isInteractionBlocked() &&
@@ -52,7 +52,7 @@ export function createPwaSafeUpdateRuntime(
   };
 
   const tryApply = async (): Promise<void> => {
-    if (!canApply()) return;
+    if (applying || !canApply()) return;
     applying = true;
     try {
       const isOnlyClient = await environment.isOnlyAppClient();

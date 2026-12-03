@@ -149,6 +149,8 @@ describe('safe automatic PWA update activation', () => {
 
     await vi.advanceTimersByTimeAsync(PWA_SAFE_UPDATE_IDLE_MS);
     expect(test.probe).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(PWA_SAFE_UPDATE_RECHECK_MS);
+    expect(test.probe).toHaveBeenCalledTimes(1);
     test.activity();
     resolveProbe?.(true);
     await flushPromises();
