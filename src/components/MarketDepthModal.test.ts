@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { getMarketDepthDisplayState, isShallowMarketDepthSnapshot, normalizeMarketDepthSnapshot, summarizeMarketDepth } from './MarketDepthModal';
+import { getMarketDepthDisplayState, isShallowMarketDepthSnapshot, normalizeMarketDepthSnapshot, selectMarketDepthLadderLevels, summarizeMarketDepth } from './MarketDepthModal';
 import { groupFreedomMarketDepthByPrice } from '../services/freedomMarketDepth.js';
 
 const response = {
@@ -9,6 +9,7 @@ const response = {
   data: {
     symbol: 'AAPL.US',
     sequence: 12,
+    providerFeedLevel: 3,
     reportedDepth: 4,
     updateCount: 3,
     insertionsApplied: 2,
@@ -41,6 +42,7 @@ describe('Market Depth response normalization', () => {
     expect(normalizeMarketDepthSnapshot(response, ' aapl ')).toMatchObject({
       symbol: 'AAPL.US',
       sequence: 12,
+      providerFeedLevel: 3,
       reportedDepth: 4,
       providerLevelCount: 4,
       providerBidRowCount: 2,
@@ -53,6 +55,18 @@ describe('Market Depth response normalization', () => {
       asks: response.data.asks,
       updatedAt: response.updatedAt
     });
+  });
+
+  it('defaults missing feed-level metadata to one and rejects malformed values', () => {
+    expect(normalizeMarketDepthSnapshot({
+      ...response,
+      data: { ...response.data, providerFeedLevel: undefined }
+    }, 'AAPL').providerFeedLevel).toBe(1);
+
+    expect(() => normalizeMarketDepthSnapshot({
+      ...response,
+      data: { ...response.data, providerFeedLevel: 1.5 }
+    }, 'AAPL')).toThrow('incomplete Market Depth snapshot');
   });
 
   it('rejects missing, zero and invalid timestamps instead of presenting an unverified update as fresh', () => {
@@ -83,6 +97,23 @@ describe('Market Depth live-only display policy', () => {
     expect(getMarketDepthDisplayState('connected', snapshot)).toBe('live');
     expect(getMarketDepthDisplayState('disconnected', snapshot)).toBe('disconnected');
     expect(getMarketDepthDisplayState('error', snapshot)).toBe('error');
+  });
+});
+
+describe('Market Depth ladder selection', () => {
+  it('selects the requested display rows without mutating or truncating the underlying book', () => {
+    const levels = Array.from({ length: 55 }, (_, position) => ({
+      position,
+      price: 200 - position,
+      quantity: position + 1
+    }));
+
+    expect(selectMarketDepthLadderLevels(levels, 5)).toEqual(levels.slice(0, 5));
+    expect(selectMarketDepthLadderLevels(levels, 10)).toEqual(levels.slice(0, 10));
+    expect(selectMarketDepthLadderLevels(levels, 20)).toEqual(levels.slice(0, 20));
+    expect(selectMarketDepthLadderLevels(levels, 50)).toEqual(levels.slice(0, 50));
+    expect(selectMarketDepthLadderLevels(levels, 'all')).toEqual(levels);
+    expect(levels).toHaveLength(55);
   });
 });
 
@@ -210,6 +241,11 @@ describe('Market Depth modal wiring', () => {
     expect(modalSource).toContain('max-h-80 overflow-y-auto');
     expect(modalSource).not.toContain('sortLevels(');
     expect(modalSource).toContain('maxDisplayedBid');
+    expect(modalSource).toContain('selectMarketDepthLadderLevels');
+    expect(modalSource).toContain("Ladder rows per side");
+    expect(modalSource).toContain("TradeNet feed level");
+    expect(modalSource).toContain("min-h-11 min-w-12");
+    expect(modalSource).toContain("focus-visible:outline-2");
     expect(appSource).toContain('if (permissions.isAdmin) setMarketDepthTicker');
     expect(appSource).toContain('{permissions.isAdmin && marketDepthTicker');
     expect(appSource).toContain('setMarketDepthTicker(null)');
