@@ -485,8 +485,8 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
 
   if (isAdmin && balanceSync.status === 'loading' && !balanceSync.hasSnapshot) {
     return <DeskLoading
-      title="Preparing balance"
-      message="Loading the latest broker account snapshot…"
+      title={translateText('Preparing balance', getAppLanguage())}
+      message={translateText('Loading the latest broker account snapshot…', getAppLanguage())}
       accent="cyan"
     />;
   }
@@ -552,16 +552,16 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
           class="flex flex-col gap-2 rounded-lg border border-amber-800/60 bg-amber-950/20 px-3 py-2 text-xs text-amber-200 sm:flex-row sm:items-center sm:justify-between"
         >
           <span>
-            {brokerExecutionHistory.status === 'stale'
+            {translateText(brokerExecutionHistory.status === 'stale'
               ? 'TradeNet refresh failed. Showing saved history, which may be out of date.'
-              : 'Unable to load TradeNet history. Please retry.'}
+              : 'Unable to load TradeNet history. Please retry.', getAppLanguage())}
           </span>
           <button
             type="button"
             onClick={retryExecutedTrades}
-            aria-label="Retry TradeNet history"
+            aria-label={translateText('Retry TradeNet history', getAppLanguage())}
             class="self-start inline-flex min-h-11 min-w-11 items-center justify-center rounded border border-amber-700/70 px-2.5 py-1.5 font-semibold text-amber-100 transition hover:bg-amber-900/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300 sm:self-auto"
-          >Retry</button>
+          >{translateText('Retry', getAppLanguage())}</button>
         </div>
       )}
 
@@ -574,7 +574,7 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
 
       <div class="space-y-2">
         {guestUserId ? (
-          <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-2" aria-label="Your active stock cards">
+          <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-2" aria-label={translateText('Your active stock cards', getAppLanguage())}>
             {guestHoldings.length === 0 ? (
               <div class="col-span-full rounded-lg border border-dashed border-slate-700 p-6 text-center text-sm text-slate-400" role={guestSyncStatus.status === 'error' ? 'alert' : 'status'} aria-live="polite">
                 {!state.guestPortfolioSnapshot ? (
@@ -636,7 +636,7 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
                       <div>
                         <p class="instrument-target-label">{translateText('Current market value', getAppLanguage())}</p>
                         <p class="mt-1 text-2xl font-black tabular-nums text-white">{marketValue !== null ? formatUSD(marketValue) : '—'}</p>
-                        {!hasMarketPrice && <p class="mt-1 text-[10px] leading-relaxed text-amber-300" role="status">Market quote unavailable. Market value and unrealized P/L will appear when a valid quote is received.</p>}
+                        {!hasMarketPrice && <p class="mt-1 text-[10px] leading-relaxed text-amber-300" role="status">{translateText('Market quote unavailable. Market value and unrealized P/L will appear when a valid quote is received.', getAppLanguage())}</p>}
                         {renderDailyQuoteSubtext(holding.quoteDetails)}
                         <p class="mt-1 text-[9px] text-slate-500">{formatQuoteMetadata(holding, refreshIntervalMs)}</p>
                       </div>
@@ -682,10 +682,10 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
                     })()}
                   </div>
                   <div class="guest-stock-metrics-grid mt-3 grid grid-cols-2 gap-2.5 border-t border-slate-800 pt-3">
-                    <div><p class="text-[10px] text-slate-500">Total shares</p><p class="mt-1 font-mono text-lg font-bold text-slate-200">{shares.toLocaleString(getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US', { maximumFractionDigits: 3 })}</p></div>
-                    <div><p class="text-[10px] text-slate-500">Price · share</p><p class="mt-1 font-mono text-sm font-bold text-emerald-300">{price !== null ? formatUSD(price) : '—'}</p></div>
-                    <div><p class="text-[10px] text-slate-500">Avg. entry</p><p class="mt-1 font-mono text-sm text-slate-300">{hasCost ? formatUSD(averagePrice) : '—'}</p></div>
-                    <div><p class="text-[10px] text-slate-500">Unrealized P/L</p><p class={`mt-1 font-mono text-sm font-bold ${pnl === null ? 'text-slate-500' : pnl >= 0 ? 'text-emerald-300' : 'text-rose-300'}`}>{pnl === null ? '—' : `${pnl >= 0 ? '+' : '−'}${formatUSD(Math.abs(pnl))}`}{pnlPercent !== null ? <span class="block text-[10px] font-normal">{pnlPercent >= 0 ? '+' : ''}{pnlPercent.toFixed(2)}%</span> : null}</p></div>
+                    <div><p class="text-[10px] text-slate-500">{translateText('Total shares', getAppLanguage())}</p><p class="mt-1 font-mono text-lg font-bold text-slate-200">{shares.toLocaleString(getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US', { maximumFractionDigits: 3 })}</p></div>
+                    <div><p class="text-[10px] text-slate-500">{translateText('Price · share', getAppLanguage())}</p><p class="mt-1 font-mono text-sm font-bold text-emerald-300">{price !== null ? formatUSD(price) : '—'}</p></div>
+                    <div><p class="text-[10px] text-slate-500">{translateText('Avg. entry', getAppLanguage())}</p><p class="mt-1 font-mono text-sm text-slate-300">{hasCost ? formatUSD(averagePrice) : '—'}</p></div>
+                    <div><p class="text-[10px] text-slate-500">{translateText('Unrealized P/L', getAppLanguage())}</p><p class={`mt-1 font-mono text-sm font-bold ${pnl === null ? 'text-slate-500' : pnl >= 0 ? 'text-emerald-300' : 'text-rose-300'}`}>{pnl === null ? '—' : `${pnl >= 0 ? '+' : '−'}${formatUSD(Math.abs(pnl))}`}{pnlPercent !== null ? <span class="block text-[10px] font-normal">{pnlPercent >= 0 ? '+' : ''}{pnlPercent.toFixed(2)}%</span> : null}</p></div>
                   </div>
                   <div class="mt-3 border-t border-slate-800 pt-2">
                     {relatedTranches.length === 0 ? (
@@ -700,7 +700,7 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
                           {relatedTranches.map((tranche) => {
                             const trancheDate = tranche.purchasedAt !== null
                               ? new Date(tranche.purchasedAt).toLocaleDateString(getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US')
-                              : 'Date unavailable';
+                              : translateText('Date unavailable', getAppLanguage());
                             return (
                               <div key={tranche.id} class="rounded-lg border border-slate-800/80 bg-slate-900/60 p-2.5">
                                 <div class="flex flex-wrap items-center justify-between gap-2">
@@ -723,26 +723,26 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
           </div>
         ) : (
           <>
-            <TableScrollRegion label="Cash-funded stock holdings" className="table-scroll-wrapper">
+            <TableScrollRegion label={translateText('Cash-funded stock holdings', getAppLanguage())} className="table-scroll-wrapper">
               <table class="cash-holdings-table w-full min-w-[960px] table-fixed text-left text-xs border-collapse">
-                <caption class="sr-only">Cash-funded stock holdings</caption>
+                <caption class="sr-only">{translateText('Cash-funded stock holdings', getAppLanguage())}</caption>
                 <thead>
                   <tr class="border-b border-slate-800 text-slate-400 font-medium">
-                    <th scope="col" class="w-[12%] py-2 px-2">Ticker</th>
-                    <th scope="col" class="w-[9%] py-2 px-2 text-right whitespace-nowrap">Q</th>
-                    <th scope="col" class="w-[12%] py-2 px-2 text-right whitespace-nowrap">Mkt</th>
-                    <th scope="col" class="w-[12%] py-2 px-2 text-right whitespace-nowrap">Avg B.</th>
-                    <th scope="col" class="w-[16%] py-2 px-2 text-right whitespace-nowrap">Avg Val.</th>
-                    <th scope="col" class="w-[16%] py-2 px-2 text-right whitespace-nowrap">Mkt Val.</th>
-                    <th scope="col" class="w-[13%] py-2 px-2 text-right whitespace-nowrap">P/L</th>
-                    <th scope="col" class="w-[10%] py-2 px-2 text-right whitespace-nowrap">Eq. Alloc</th>
+                    <th scope="col" class="w-[12%] py-2 px-2">{translateText('Ticker', getAppLanguage())}</th>
+                    <th scope="col" class="w-[9%] py-2 px-2 text-right whitespace-nowrap">{translateText('Qty', getAppLanguage())}</th>
+                    <th scope="col" class="w-[12%] py-2 px-2 text-right whitespace-nowrap">{translateText('Market', getAppLanguage())}</th>
+                    <th scope="col" class="w-[12%] py-2 px-2 text-right whitespace-nowrap">{translateText('Avg. Entry', getAppLanguage())}</th>
+                    <th scope="col" class="w-[16%] py-2 px-2 text-right whitespace-nowrap">{translateText('Avg. Value', getAppLanguage())}</th>
+                    <th scope="col" class="w-[16%] py-2 px-2 text-right whitespace-nowrap">{translateText('Market Value', getAppLanguage())}</th>
+                    <th scope="col" class="w-[13%] py-2 px-2 text-right whitespace-nowrap">{translateText('P/L', getAppLanguage())}</th>
+                    <th scope="col" class="w-[10%] py-2 px-2 text-right whitespace-nowrap">{translateText('Allocation', getAppLanguage())}</th>
                   </tr>
                 </thead>
                 <tbody id="cashStocksTableBody" class="cash-holdings-body divide-y divide-slate-800/60 font-mono">
                   {displayHoldingRows.length === 0 ? (
                     <tr class="cash-holding-empty-row">
                       <td colSpan={8} class="py-3 text-center text-slate-500 italic">
-                        {!isAdmin && !guestUserId ? 'Verifying account access…' : guestUserId ? 'No active cash-funded stocks are linked to your account.' : 'No broker-reported cash holdings available.'}
+                        {translateText(!isAdmin && !guestUserId ? 'Verifying account access…' : guestUserId ? 'No active cash-funded stocks are linked to your account.' : 'No broker-reported cash holdings available.', getAppLanguage())}
                       </td>
                     </tr>
                   ) : (
@@ -794,15 +794,15 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
 
                       return (
                         <tr key={row.key} class="cash-holding-row hover:bg-slate-900/40">
-                          <td data-label="Ticker" class="py-2 px-3 text-cyan-300 font-bold">
+                          <td data-label={translateText('Ticker', getAppLanguage())} class="py-2 px-3 text-cyan-300 font-bold">
                             <div class="inline-flex flex-wrap items-center gap-1.5">
                               <span>{h.ticker}</span>
                               <span
                                 data-sentiment={direction}
                                 title={
                                   direction === 'unknown'
-                                    ? 'The selected data source did not provide a sentiment signal.'
-                                    : 'A directional marker based only on the provider values shown in this section.'
+                                    ? translateText('The selected data source did not provide a sentiment signal.', getAppLanguage())
+                                    : translateText('A directional marker based only on the provider values shown in this section.', getAppLanguage())
                                 }
                                 class={`inline-flex items-center rounded-full border px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide ${BADGE_STYLES[direction] || BADGE_STYLES.unknown
                                   }`}
@@ -812,33 +812,33 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
                               <QuoteVolumeBadge volumeValue={h.quoteDetails?.volumeValue} currency={h.quoteDetails?.currency} lastTradeTime={h.quoteDetails?.lastTradeTime} serverTime={h.quoteDetails?.serverTime} isAdmin={isAdmin} />
                               {isAdmin && marketDepthAvailable && <button
                                 type="button"
-                                title={`View live market depth for ${h.ticker}`}
-                                aria-label={`Market Depth for ${h.ticker}`}
+                                title={translateText('View live market depth for {ticker}', getAppLanguage()).replace('{ticker}', h.ticker)}
+                                aria-label={translateText('Market Depth for {ticker}', getAppLanguage()).replace('{ticker}', h.ticker)}
                                 onClick={() => emitUiEvent('market:depth-request', { ticker: h.ticker })}
                                 class="rounded border border-emerald-800/70 px-1.5 py-0.5 text-[9px] font-bold text-emerald-300 hover:bg-emerald-950/40"
-                              >Depth</button>}
+                              >{translateText('Depth', getAppLanguage())}</button>}
                             </div>
                           </td>
-                          <td data-label="Shares" class="py-2 px-3 text-right text-slate-200 tabular-nums w-20 whitespace-nowrap">
+                          <td data-label={translateText('Shares', getAppLanguage())} class="py-2 px-3 text-right text-slate-200 tabular-nums w-20 whitespace-nowrap">
                             {shares.toLocaleString(getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US', { maximumFractionDigits: 3 })}
                           </td>
-                          <td data-label="Market price" class="py-2 px-3 text-right text-emerald-400 font-semibold tabular-nums whitespace-nowrap">
+                          <td data-label={translateText('Market price', getAppLanguage())} class="py-2 px-3 text-right text-emerald-400 font-semibold tabular-nums whitespace-nowrap">
                             <span>{price !== null ? formatUSD(price) : '—'}</span>
                             {renderDailyQuoteSubtext(h.quoteDetails)}
                             <span class="mt-0.5 block text-[9px] font-normal text-slate-500">
                               {quoteMeta}
                             </span>
                           </td>
-                          <td data-label="Average entry" class="py-2 px-3 text-right text-slate-200 font-semibold tabular-nums whitespace-nowrap">
+                          <td data-label={translateText('Average entry', getAppLanguage())} class="py-2 px-3 text-right text-slate-200 font-semibold tabular-nums whitespace-nowrap">
                             {hasAveragePrice ? formatUSD(averagePrice) : '—'}
                           </td>
-                          <td data-label="Average value" class="py-2 px-3 text-right text-slate-200 font-semibold tabular-nums whitespace-nowrap">
+                          <td data-label={translateText('Average value', getAppLanguage())} class="py-2 px-3 text-right text-slate-200 font-semibold tabular-nums whitespace-nowrap">
                             {averageValue !== null ? formatUSD(averageValue) : '—'}
                           </td>
-                          <td data-label="Market value" class="py-2 px-3 text-right text-white font-semibold tabular-nums whitespace-nowrap">
+                          <td data-label={translateText('Market value', getAppLanguage())} class="py-2 px-3 text-right text-white font-semibold tabular-nums whitespace-nowrap">
                             {val !== null ? formatUSD(val) : '—'}
                           </td>
-                          <td data-label="Unrealized P/L" class="py-2 px-3 text-right font-semibold tabular-nums whitespace-nowrap">
+                          <td data-label={translateText('Unrealized P/L', getAppLanguage())} class="py-2 px-3 text-right font-semibold tabular-nums whitespace-nowrap">
                             {hasMarketComparison ? (
                               <span
                                 class={
@@ -848,7 +848,7 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
                                       ? 'text-rose-400'
                                       : 'text-slate-400'
                                 }
-                                title="Market value minus average purchase value"
+                                title={translateText('Market value minus average purchase value', getAppLanguage())}
                               >
                                 {totalDifference! > 0 ? '+' : totalDifference! < 0 ? '−' : ''}
                                 {formatUSD(Math.abs(totalDifference!))}
@@ -861,7 +861,7 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
                               <span class="text-slate-500">—</span>
                             )}
                           </td>
-                          <td data-label="Allocation" class="py-2 px-3 text-right text-slate-300 tabular-nums">
+                          <td data-label={translateText('Allocation', getAppLanguage())} class="py-2 px-3 text-right text-slate-300 tabular-nums">
                             {allocation !== null ? allocation.toFixed(1) + '%' : '—'}
                           </td>
                         </tr>
@@ -872,13 +872,13 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
                 <tfoot id="cashStocksTableFooter" class="cash-holdings-footer border-t border-slate-700 font-mono">
                   {holdings.length > 0 && (
                     <tr>
-                      <td data-label="Summary" class="py-2 px-3 text-slate-300 font-bold" colSpan={6}>
+                      <td data-label={translateText('Summary', getAppLanguage())} class="py-2 px-3 text-slate-300 font-bold" colSpan={6}>
                         {holdings.length} holding{holdings.length === 1 ? '' : 's'} · {translateText('Priced market value', getAppLanguage())}
                       </td>
-                      <td data-label="Priced market value" class="py-2 px-3 text-right text-white font-bold">
+                      <td data-label={translateText('Priced market value', getAppLanguage())} class="py-2 px-3 text-right text-white font-bold">
                         {pricedHoldingCount > 0 ? (unpricedHoldingCount > 0 ? '≥' : '') + formatUSD(stocksTotal) : '—'}
                       </td>
-                      <td data-label="Allocation" class="py-2 px-3 text-right text-slate-300 font-bold">
+                      <td data-label={translateText('Allocation', getAppLanguage())} class="py-2 px-3 text-right text-slate-300 font-bold">
                         {unpricedHoldingCount === 0 && stocksTotal > 0 ? '100.0%' : '—'}
                       </td>
                     </tr>
@@ -1003,15 +1003,15 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
         {showActiveTranches && <section class="rounded-lg border border-slate-800 bg-slate-950/40 p-3 space-y-2" id="activeTranches" aria-labelledby="activeTranchesHeading">
           <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
             <div>
-              <h2 id="activeTranchesHeading" class="text-sm font-black uppercase tracking-wide text-cyan-300">Active Tranches ({activeTranches.length})</h2>
-              <p class="mt-0.5 text-[10px] text-slate-500">Open purchases from Freedom trade history · new operations default to Margin</p>
+              <h2 id="activeTranchesHeading" class="text-sm font-black uppercase tracking-wide text-cyan-300">{translateText('Active Tranches', getAppLanguage())} ({activeTranches.length})</h2>
+              <p class="mt-0.5 text-[10px] text-slate-500">{translateText('Open purchases from Freedom trade history · new operations default to Margin', getAppLanguage())}</p>
             </div>
             <div class="flex items-center gap-2">
               <span class={`text-[10px] font-bold uppercase tracking-wide ${state.brokerAccountInfo?.status === 'stale' ? 'text-amber-400' : state.brokerAccountInfo?.loaded ? 'text-emerald-400' : 'text-slate-500'}`}>
-                {state.brokerAccountInfo?.status === 'stale' ? 'Broker data stale' : executedTrades.length ? 'Trades synced' : 'Waiting for trade history'}
+                {translateText(state.brokerAccountInfo?.status === 'stale' ? 'Broker data stale' : executedTrades.length ? 'Trades synced' : 'Waiting for trade history', getAppLanguage())}
               </span>
               <button type="button" aria-expanded={activeTranchesExpanded} aria-controls="activeTranchesTable" onClick={() => setActiveTranchesExpanded((expanded) => !expanded)} class="inline-flex min-h-11 min-w-11 items-center justify-center rounded border border-slate-700 px-2 py-1 text-[10px] font-bold text-cyan-300 hover:bg-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400">
-                {activeTranchesExpanded ? 'Collapse' : 'Expand'}
+                {translateText(activeTranchesExpanded ? 'Collapse' : 'Expand', getAppLanguage())}
               </button>
             </div>
           </div>
@@ -1023,18 +1023,18 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
             >
               <span>
                 {guestDirectory.status === 'refreshing'
-                  ? 'Refreshing guest accounts…'
+                  ? translateText('Refreshing guest accounts…', getAppLanguage())
                   : guestDirectory.users.length > 0
-                    ? 'Guest account refresh failed. Existing assignments are still shown.'
-                    : 'Could not load guest accounts. Retry to restore guest assignments.'}
+                    ? translateText('Guest account refresh failed. Existing assignments are still shown.', getAppLanguage())
+                    : translateText('Could not load guest accounts. Retry to restore guest assignments.', getAppLanguage())}
               </span>
               <button
                 type="button"
                 disabled={guestDirectory.status === 'refreshing'}
                 onClick={retryGuestUsers}
-                aria-label="Retry guest account list"
+                aria-label={translateText('Retry guest account list', getAppLanguage())}
                 class="self-start inline-flex min-h-11 min-w-11 items-center justify-center rounded border border-amber-700/70 px-2.5 py-1.5 font-semibold text-amber-100 transition hover:bg-amber-900/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300 disabled:cursor-wait disabled:opacity-60 sm:self-auto"
-              >{guestDirectory.status === 'refreshing' ? 'Retrying…' : 'Retry'}</button>
+              >{translateText(guestDirectory.status === 'refreshing' ? 'Retrying…' : 'Retry', getAppLanguage())}</button>
             </div>
           )}
           <div
@@ -1043,24 +1043,24 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
             aria-hidden={!activeTranchesExpanded}
           >
             <div class="expandable-motion__inner">
-              <TableScrollRegion label="Active tranches and guest assignments" className="table-scroll-wrapper" tabIndex={activeTranchesExpanded ? 0 : -1}>
+              <TableScrollRegion label={translateText('Active tranches and guest assignments', getAppLanguage())} className="table-scroll-wrapper" tabIndex={activeTranchesExpanded ? 0 : -1}>
                 <table id="activeTranchesTable" class="active-tranches-table w-full min-w-[900px] text-left text-xs border-collapse">
-                  <caption class="sr-only">Active tranches and guest assignments</caption>
+                  <caption class="sr-only">{translateText('Active tranches and guest assignments', getAppLanguage())}</caption>
                   <thead class="active-tranches-head">
                     <tr class="border-b border-slate-800 text-slate-500">
-                      <th scope="col" class="py-2 px-2">Ticker</th>
-                      <th scope="col" class="py-2 px-2">Purchase date</th>
-                      <th scope="col" class="py-2 px-2 text-right">Shares</th>
-                      <th scope="col" class="py-2 px-2 text-right">Avg. Cost</th>
-                      <th scope="col" class="py-2 px-2 text-right">Value</th>
-                      <th scope="col" class="py-2 px-2 text-center">Operation</th>
-                      <th scope="col" class="py-2 px-2 text-center">Guest · cash shares</th>
+                      <th scope="col" class="py-2 px-2">{translateText('Ticker', getAppLanguage())}</th>
+                      <th scope="col" class="py-2 px-2">{translateText('Purchase date', getAppLanguage())}</th>
+                      <th scope="col" class="py-2 px-2 text-right">{translateText('Shares', getAppLanguage())}</th>
+                      <th scope="col" class="py-2 px-2 text-right">{translateText('Avg. Cost', getAppLanguage())}</th>
+                      <th scope="col" class="py-2 px-2 text-right">{translateText('Value', getAppLanguage())}</th>
+                      <th scope="col" class="py-2 px-2 text-center">{translateText('Operation', getAppLanguage())}</th>
+                      <th scope="col" class="py-2 px-2 text-center">{translateText('Guest · cash shares', getAppLanguage())}</th>
                     </tr>
                   </thead>
                   <tbody id="activeTranchesTableBody" class="active-tranches-body divide-y divide-slate-800/60 font-mono">
                     {activeTranches.length === 0 ? (
                       <tr class="active-tranche-empty-row"><td colSpan={7} class="py-4 px-2 text-center font-sans text-slate-500 italic">
-                        {executedTrades.length ? 'No active purchase operations.' : 'Active purchase operations will appear after Freedom trade history loads.'}
+                        {translateText(executedTrades.length ? 'No active purchase operations.' : 'Active purchase operations will appear after Freedom trade history loads.', getAppLanguage())}
                       </td></tr>
                     ) : visibleActiveTranches.map((tranche) => {
                       const type = getActiveTrancheType(activeTrancheTypes, tranche.id, tranche.ticker, state.portfolioSettings?.defaultActiveTrancheType);
@@ -1160,19 +1160,19 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
                       };
                       return (
                         <tr key={tranche.id} class="active-tranche-row hover:bg-slate-900/50">
-                          <td data-label="Ticker" class="py-2 px-2 font-bold text-cyan-300">{tranche.ticker}</td>
-                          <td data-label="Purchase date" class="py-2 px-2 text-slate-400 tabular-nums whitespace-nowrap">{tranche.purchasedAt !== null ? new Date(tranche.purchasedAt).toLocaleString(undefined, { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }) : '—'}</td>
-                          <td data-label="Shares" class="py-2 px-2 text-right text-slate-200 tabular-nums">{tranche.quantity.toLocaleString('en-US', { maximumFractionDigits: 4 })}</td>
+                          <td data-label={translateText('Ticker', getAppLanguage())} class="py-2 px-2 font-bold text-cyan-300">{tranche.ticker}</td>
+                          <td data-label={translateText('Purchase date', getAppLanguage())} class="py-2 px-2 text-slate-400 tabular-nums whitespace-nowrap">{tranche.purchasedAt !== null ? new Date(tranche.purchasedAt).toLocaleString(undefined, { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }) : '—'}</td>
+                          <td data-label={translateText('Shares', getAppLanguage())} class="py-2 px-2 text-right text-slate-200 tabular-nums">{tranche.quantity.toLocaleString('en-US', { maximumFractionDigits: 4 })}</td>
                           <td data-label="Average cost" class="py-2 px-2 text-right text-slate-300 tabular-nums">{tranche.averagePrice !== null ? formatUSD(tranche.averagePrice) : '—'}</td>
-                          <td data-label="Market value" class="py-2 px-2 text-right text-slate-200 tabular-nums">{tranche.marketValue !== null ? formatUSD(tranche.marketValue) : '—'}</td>
-                          <td data-label="Operation" class="py-2 px-2 text-center">
+                          <td data-label={translateText('Market value', getAppLanguage())} class="py-2 px-2 text-right text-slate-200 tabular-nums">{tranche.marketValue !== null ? formatUSD(tranche.marketValue) : '—'}</td>
+                          <td data-label={translateText('Operation', getAppLanguage())} class="py-2 px-2 text-center">
                             <div class="inline-flex rounded-md border border-slate-700 p-0.5" role="group" aria-label={translateText('Operation type', getAppLanguage()) + ': ' + tranche.ticker}>
                               <button type="button" aria-pressed={type === 'cash'} onClick={() => setActiveTrancheType(tranche.id, 'cash')}
-                                class={type === 'cash' ? 'inline-flex min-h-11 min-w-11 items-center justify-center rounded px-2 py-1 text-[10px] font-bold transition bg-cyan-950 text-cyan-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400' : 'inline-flex min-h-11 min-w-11 items-center justify-center rounded px-2 py-1 text-[10px] font-bold transition text-slate-500 hover:text-slate-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400'}>Cash</button>
+                                class={type === 'cash' ? 'inline-flex min-h-11 min-w-11 items-center justify-center rounded px-2 py-1 text-[10px] font-bold transition bg-cyan-950 text-cyan-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400' : 'inline-flex min-h-11 min-w-11 items-center justify-center rounded px-2 py-1 text-[10px] font-bold transition text-slate-500 hover:text-slate-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400'}>{translateText('Cash', getAppLanguage())}</button>
                               <button type="button" aria-pressed={type === 'margin'} onClick={() => setActiveTrancheType(tranche.id, 'margin')}
-                                class={type === 'margin' ? 'inline-flex min-h-11 min-w-11 items-center justify-center rounded px-2 py-1 text-[10px] font-bold transition bg-amber-950 text-amber-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-400' : 'inline-flex min-h-11 min-w-11 items-center justify-center rounded px-2 py-1 text-[10px] font-bold transition text-slate-500 hover:text-slate-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-400'}>Margin</button>
-                              <button type="button" aria-pressed={type === 'mix'} aria-expanded={type === 'mix' && mixExpanded} title={type === 'mix' && mixExpanded ? 'Hide cash and margin quantities' : 'Edit cash and margin quantities'} onClick={selectMix}
-                                class={type === 'mix' ? 'inline-flex min-h-11 min-w-11 items-center justify-center rounded px-2 py-1 text-[10px] font-bold transition bg-violet-950 text-violet-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-400' : 'inline-flex min-h-11 min-w-11 items-center justify-center rounded px-2 py-1 text-[10px] font-bold transition text-slate-500 hover:text-slate-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-400'}>Mix <span aria-hidden="true">{type === 'mix' && mixExpanded ? '−' : '+'}</span></button>
+                                class={type === 'margin' ? 'inline-flex min-h-11 min-w-11 items-center justify-center rounded px-2 py-1 text-[10px] font-bold transition bg-amber-950 text-amber-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-400' : 'inline-flex min-h-11 min-w-11 items-center justify-center rounded px-2 py-1 text-[10px] font-bold transition text-slate-500 hover:text-slate-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-400'}>{translateText('Margin', getAppLanguage())}</button>
+                              <button type="button" aria-pressed={type === 'mix'} aria-expanded={type === 'mix' && mixExpanded} title={translateText(type === 'mix' && mixExpanded ? 'Hide cash and margin quantities' : 'Edit cash and margin quantities', getAppLanguage())} onClick={selectMix}
+                                class={type === 'mix' ? 'inline-flex min-h-11 min-w-11 items-center justify-center rounded px-2 py-1 text-[10px] font-bold transition bg-violet-950 text-violet-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-400' : 'inline-flex min-h-11 min-w-11 items-center justify-center rounded px-2 py-1 text-[10px] font-bold transition text-slate-500 hover:text-slate-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-400'}>{translateText('Mix', getAppLanguage())} <span aria-hidden="true">{type === 'mix' && mixExpanded ? '−' : '+'}</span></button>
                             </div>
                             <div
                               aria-hidden={!(type === 'mix' && mixExpanded)}
@@ -1234,7 +1234,7 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
                               </div>
                             </div>
                           </td>
-                          <td data-label="Guest assignment" class="py-2 px-2 text-center">
+                          <td data-label={translateText('Guest assignment', getAppLanguage())} class="py-2 px-2 text-center">
                             {cashQuantity > 0 ? (
                               <div class="flex flex-col items-center gap-1">
                                 <select
@@ -1246,21 +1246,21 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
                                   })}
                                   class="max-w-[11rem] rounded border border-slate-700 bg-slate-950 px-2 py-1 text-[10px] text-slate-200"
                                 >
-                                  <option value="">Unassigned</option>
+                                  <option value="">{translateText('Unassigned', getAppLanguage())}</option>
                                   {assignedGuestId && !guestUsers.some((user) => user.id === assignedGuestId) && (
-                                    <option value={assignedGuestId}>Guest unavailable</option>
+                                    <option value={assignedGuestId}>{translateText('Guest unavailable', getAppLanguage())}</option>
                                   )}
                                   {guestUsers.map((user) => <option key={user.id} value={user.id}>{user.name}</option>)}
                                 </select>
                                 <span class="text-[9px] tabular-nums text-slate-500">
-                                  {cashQuantity.toLocaleString('en-US', { maximumFractionDigits: 4 })} cash shares
+                                  {cashQuantity.toLocaleString('en-US', { maximumFractionDigits: 4 })} {translateText('cash shares', getAppLanguage())}
                                 </span>
                                 {!guestUsersLoading && guestUsers.length === 0 && !guestDirectory.error && (
-                                  <span class="text-[9px] text-slate-500">No guest accounts</span>
+                                  <span class="text-[9px] text-slate-500">{translateText('No guest accounts', getAppLanguage())}</span>
                                 )}
                               </div>
                             ) : (
-                              <span class="text-[10px] text-slate-600">No cash allocation</span>
+                              <span class="text-[10px] text-slate-600">{translateText('No cash allocation', getAppLanguage())}</span>
                             )}
                           </td>
                         </tr>
@@ -1268,7 +1268,7 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
                     })}
                   </tbody>
                   {activeTranches.length > 0 && <tfoot class="border-t border-slate-700"><tr>
-                    <td colSpan={7} class="px-2 py-2 text-[10px] text-slate-500">{activeTranches.length} active purchase operation{activeTranches.length === 1 ? '' : 's'} · same-ticker purchases within 5 minutes are grouped</td>
+                    <td colSpan={7} class="px-2 py-2 text-[10px] text-slate-500">{translateText('{count} active purchase operations · same-ticker purchases within 5 minutes are grouped', getAppLanguage()).replace('{count}', String(activeTranches.length))}</td>
                   </tr></tfoot>}
                 </table>
               </TableScrollRegion>

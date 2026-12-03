@@ -164,7 +164,8 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
   const cloudStatus = useCloudStatus();
   const cloudSyncStatus = useCloudSyncStatus();
   const canManuallySyncWorkspace = currentUser?.role === 'admin' || currentUser?.role === 'guest';
-  const hasWorkspaceCloudConflict = permissions.isAdmin && cloudSyncStatus.status === 'conflict';
+  const hasWorkspaceCloudConflict = permissions.isAdmin &&
+    (cloudSyncStatus.status === 'conflict' || cloudStatus.status === 'conflict');
   const [workspaceManualSync, setWorkspaceManualSync] = useState<{
     identity: string;
     generation: number;
@@ -670,7 +671,7 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
                   aria-label={translateText('Market insights', getAppLanguage())}
                 >
                   {activeDeskView === 'COMBINED' || !['CASH_CUSHION', 'BALANCE', 'CLOSED_HISTORY', 'GUEST_HISTORY', 'SETTINGS'].includes(activeDeskView) ? (
-                    <Suspense fallback={<DeskLoading title="Preparing market insights" message="Loading market data panels…" accent="cyan" />}>
+                    <Suspense fallback={<DeskLoading title={translateText('Preparing market insights', getAppLanguage())} message={translateText('Loading market data panels…', getAppLanguage())} accent="cyan" />}>
                       <MarketInsightsPanel />
                     </Suspense>
                   ) : null}
@@ -683,7 +684,7 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
           {/* Cash Cushion Management Panel */}
           <div id="cashCushionContainer" class={"standard-desk-container desk-view-transition space-y-3 " + (["CASH_CUSHION", "BALANCE"].includes(activeDeskView) ? "" : "hidden")}>
             {shouldRenderCashCushion
-              ? <div class="desk-content-reveal"><Suspense fallback={<DeskLoading title="Preparing balance" message="Loading holdings and account allocations…" accent="cyan" />}>
+              ? <div class="desk-content-reveal"><Suspense fallback={<DeskLoading title={translateText('Preparing balance', getAppLanguage())} message={translateText('Loading holdings and account allocations…', getAppLanguage())} accent="cyan" />}>
                 <CashCushionDesk
                   key={`balance-${accountSession?.identity ?? 'none'}-${accountSession?.generation ?? -1}`}
                   showActiveTranches={permissions.canViewActiveTranches}
@@ -691,7 +692,7 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
                   guestUserId={currentUser?.role === 'guest' ? currentUser.id : undefined}
                 />
               </Suspense></div>
-              : <DeskLoading title="Preparing balance" message="Loading holdings and account allocations…" accent="cyan" />}
+              : <DeskLoading title={translateText('Preparing balance', getAppLanguage())} message={translateText('Loading holdings and account allocations…', getAppLanguage())} accent="cyan" />}
           </div>
 
           {/* Guest-only assignment history is a standalone destination, separate from Balance. */}
@@ -700,13 +701,13 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
             class={`standard-desk-container desk-view-transition text-center md:text-left min-w-0 ${activeDeskView === 'GUEST_HISTORY' ? '' : 'hidden'}`}
           >
             {hasOpenedGuestHistory
-              ? <div class="desk-content-reveal"><Suspense fallback={<DeskLoading title="Preparing lots" message="Loading your assigned tranche history…" accent="purple" />}>
+              ? <div class="desk-content-reveal"><Suspense fallback={<DeskLoading title={translateText('Preparing lots', getAppLanguage())} message={translateText('Loading your assigned tranche history…', getAppLanguage())} accent="purple" />}>
                 <GuestTrancheHistory
                   records={guestHistorySnapshot.guestTrancheLedger}
                   activeTranches={guestHistorySnapshot.guestPortfolioSnapshot?.tranches || []}
                 />
               </Suspense></div>
-              : <DeskLoading title="Preparing lots" message="Loading your assigned tranche history…" accent="purple" />}
+              : <DeskLoading title={translateText('Preparing lots', getAppLanguage())} message={translateText('Loading your assigned tranche history…', getAppLanguage())} accent="purple" />}
           </div>}
 
           {/* Desk-specific content stays within the responsive portfolio workspace. */}
@@ -739,10 +740,10 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
         {/* Settings */}
         <div id="settings" class={"standard-desk-container min-w-0 " + (activeDeskView === "SETTINGS" ? "" : "hidden")}>
           {shouldRenderSettings
-            ? <div class="desk-content-reveal"><Suspense fallback={<DeskLoading title="Preparing settings" message="Loading account access and preferences…" accent="blue" />}>
+            ? <div class="desk-content-reveal"><Suspense fallback={<DeskLoading title={translateText('Preparing settings', getAppLanguage())} message={translateText('Loading account access and preferences…', getAppLanguage())} accent="blue" />}>
               <SettingsDesk currentUser={currentUser} />
             </Suspense></div>
-            : <DeskLoading title="Preparing settings" message="Loading account access and preferences…" accent="blue" />}
+            : <DeskLoading title={translateText('Preparing settings', getAppLanguage())} message={translateText('Loading account access and preferences…', getAppLanguage())} accent="blue" />}
         </div>
 
       </main>

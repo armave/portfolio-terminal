@@ -642,7 +642,33 @@ describe('guest holding card compact presentation', () => {
 });
 
 
-describe('guest My Stocks presentation', () => {
+describe('Balance and active-tranche localization', () => {
+  const deskSource = readFileSync(new URL('./CashCushionDesk.tsx', import.meta.url), 'utf8');
+
+  it('routes Balance empty, broker failure and active-assignment labels through the locale system', () => {
+    const copy = [
+      'Unable to load TradeNet history. Please retry.',
+      'TradeNet refresh failed. Showing saved history, which may be out of date.',
+      'Market quote unavailable. Market value and unrealized P/L will appear when a valid quote is received.',
+      'Verifying account access…',
+      'No active cash-funded stocks are linked to your account.',
+      'No broker-reported cash holdings available.',
+      'Active Tranches',
+      'Open purchases from Freedom trade history · new operations default to Margin',
+      'Guest account refresh failed. Existing assignments are still shown.',
+      'No active purchase operations.',
+      'Active purchase operations will appear after Freedom trade history loads.',
+      'No guest accounts',
+      'No cash allocation'
+    ];
+    for (const item of copy) {
+      expect(deskSource).toContain("translateText(" + JSON.stringify(item));
+      expect(translateText(item, 'ru'), item).not.toBe(item);
+    }
+  });
+});
+
+describe('guest My Stocks presentation', () =>
   const deskSource = readFileSync(new URL('./CashCushionDesk.tsx', import.meta.url), 'utf8');
 
   it('hides the overview for zero or one stock and keeps the guest stock cards visible', () => {

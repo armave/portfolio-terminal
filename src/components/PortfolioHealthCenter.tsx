@@ -195,7 +195,8 @@ export function PortfolioHealthCenter({
         ? translateText('Last confirmed save', language) + ': ' + lastCloudSyncRelative
         : translateText('No confirmed cloud save yet.', language);
   const attentionCount = [
-    quoteState === 'attention',
+    quoteState === 'attention' || quoteState === 'delayed',
+    streamState === 'fallback',
     tradeState !== 'confirmed',
     cloudTone === 'conflict' || cloudTone === 'error' || cloudTone === 'warning'
   ].filter(Boolean).length;
