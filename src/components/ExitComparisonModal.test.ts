@@ -42,6 +42,12 @@ describe('Compare Exits modal presentation', () => {
     expect(formatExitComparisonDate('2026-11-23', 'en')).toBe('Nov 23, 2026');
   });
 
+  it('discloses that broker capacity is not part of the exit estimate', () => {
+    expect(source).toContain("import { BrokerScenarioCapacityNotice } from './BrokerScenarioCapacityNotice';");
+    expect(source).toContain('<BrokerScenarioCapacityNotice />');
+    expect(source).toContain('previewExitComparison(ticker, scenarios)');
+  });
+
   it('does not synthesize historical fee components for old saved comparisons', () => {
     expect(source).toContain('savedFallback && !hasFeeBreakdown');
     expect(source).toContain("translateText('Fee breakdown is unavailable for this older saved estimate. Recalculate to see the component costs.', language)");

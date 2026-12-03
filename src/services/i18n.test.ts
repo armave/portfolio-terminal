@@ -44,6 +44,16 @@ describe('app localization', () => {
     }
   });
 
+  it('localizes the broker-capacity disclosure in Russian', () => {
+    for (const copy of [
+      'Broker capacity notice',
+      'Broker capacity not verified',
+      'Broker account buying power and instrument buy/sell quantity limits are not connected to this preview. Results remain app-side estimates; no broker order is placed.'
+    ]) {
+      expect(translateText(copy, 'ru'), copy).not.toBe(copy);
+    }
+  });
+
   it('localizes the read-only Cash Activity ledger in Russian', () => {
     const cashActivityCopy = [
       'Cash Activity', 'Trades workspace views', 'Closed trades', 'Period',

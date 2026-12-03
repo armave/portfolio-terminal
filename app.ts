@@ -763,6 +763,8 @@ function pullCloudAndRewriteLocal(
   cloudAuthoritative = false
 ) {
   const currentView = state.activeView;
+  // A legacy cloud snapshot is migrated against cloud defaults and its own
+  // closed trades, never against positions retained only on this device.
   const migrationFallback: Partial<PortfolioState> = cloudAuthoritative
     ? {
       ...createBlankPortfolioState(),
@@ -779,6 +781,8 @@ function pullCloudAndRewriteLocal(
     ? {
       ...createBlankPortfolioState(),
       ...compatibleCloudState,
+      // These values are intentionally excluded from /api/state. Keep them on
+      // their separate device/Closed History storage paths during snapshot adoption.
       gatewaySecret: state.gatewaySecret,
       marginBalance: (state as unknown as Record<string, unknown>).marginBalance,
       brokerExecutedTrades: state.brokerExecutedTrades,
@@ -861,6 +865,8 @@ async function syncCloudState(mode = 'push', pullOptions: { protectLocalEditsDur
     onLocalChangesPreserved: () => { startupCloudWriteGate.deferWrite(); },
     pullCloudAndRewriteLocal,
     applyAutoReconciledState: (parsedState, cloudAuthoritative = false) => {
+      // A validated newer cloud revision replaces local financial state without
+      // merging journals. Normal background merges retain their existing path.
       const migrationFallback: Partial<PortfolioState> = cloudAuthoritative
         ? {
           ...createBlankPortfolioState(),
@@ -877,6 +883,8 @@ async function syncCloudState(mode = 'push', pullOptions: { protectLocalEditsDur
         ? {
           ...createBlankPortfolioState(),
           ...compatibleCloudState,
+          // These values are intentionally excluded from /api/state. Keep them on
+          // their separate device/Closed History storage paths during snapshot adoption.
           gatewaySecret: state.gatewaySecret,
           marginBalance: (state as unknown as Record<string, unknown>).marginBalance,
           brokerExecutedTrades: state.brokerExecutedTrades,
@@ -1632,6 +1640,8 @@ async function performAdminClosedHistorySync(mode: TradesHistorySyncMode, source
     const cloudExecutions = freedomBrokerAdapter.normalizeExecutions(cloudHistory?.brokerExecutedTrades || [], { source: 'cache' }).data;
     const savedExecutions = freedomBrokerAdapter.normalizeExecutions(savedAtStart.brokerExecutedTrades, { source: 'cache' }).data;
     const currentExecutions = freedomBrokerAdapter.normalizeExecutions(currentAtStart.brokerExecutedTrades || [], { source: 'cache' }).data;
+    // Keep device-only rows, but let duplicate stable IDs from authenticated
+    // cloud history override local sidecar copies during startup reconciliation.
     const baselineExecutions = mergeBrokerExecutionHistory(
       mergeBrokerExecutionHistory(savedExecutions, currentExecutions),
       cloudExecutions
@@ -1698,6 +1708,8 @@ async function performAdminClosedHistorySync(mode: TradesHistorySyncMode, source
     const cloudCashflows = normalizeSavedFreedomCashflows(cloudHistory?.cashflows || []);
     const savedCashflows = normalizeSavedFreedomCashflows(saved.cashflows);
     const currentCashflows = normalizeSavedFreedomCashflows(current.cashflows || []);
+    // The authenticated cloud copy wins duplicate IDs over either local cache.
+    // A fresh broker response is newest provider evidence and remains last.
     const mergedCashflows = mergeFreedomCashflowRows(
       mergeFreedomCashflowRows(
         mergeFreedomCashflowRows(savedCashflows, currentCashflows),

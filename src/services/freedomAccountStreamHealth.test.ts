@@ -117,7 +117,9 @@ describe('Freedom account stream health', () => {
     expect(getFreedomAccountStreamHealth(session).portfolioReceived).toBe(true);
     expect(getFreedomAccountStreamHealth(session).ordersReceived).toBe(false);
     markFreedomAccountStreamSnapshot(session, 'orders');
+    expect(getFreedomAccountStreamHealth(session).connectionStatus).toBe('connected');
     expect(getFreedomAccountStreamHealth(session).connected).toBe(true);
+    expect(getFreedomAccountStreamHealth(session).portfolioReceived).toBe(true);
     expect(getFreedomAccountStreamHealth(session).ordersReceived).toBe(true);
     expect(getFreedomAccountStreamHealth('admin:account-2').connected).toBe(false);
     expect(notifications).toContain(session);

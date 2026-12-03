@@ -551,6 +551,7 @@ async function pullCloudState(
         if (handlers.cloudAuthoritative === true) {
           pullCloudAndRewriteLocal(stateToPersist, handlers.replaceLocalState === true, true);
         } else {
+          // Preserve the established callback arity for manual/non-authoritative pulls.
           pullCloudAndRewriteLocal(stateToPersist, handlers.replaceLocalState === true);
         }
       } catch (applicationError) {
@@ -727,12 +728,16 @@ async function tryAutoReconcileCloudConflict(
 
     const remoteFingerprint = cloudStateFingerprint(remoteState);
     if (handlers.cloudAuthoritative === true) {
+      // A 409 means the server has a newer accepted revision. Adopt that exact
+      // validated snapshot instead of merging stale device financial state back.
       const applied = applyReconciledState(remoteState, true);
       if (applied === false || !isCurrentSession()) {
         return fail('local-apply-rejected', response.status, latestRevision);
       }
-      // Do not trust the newer revision until the canonical local commit succeeded.
+      // Trust the new server revision only after the canonical local commit has
+      // accepted the cloud snapshot and the authenticated session is still current.
       revisionCoordinator.recordPulledRevision(latestRevision);
+
       cloudStateBaseSnapshots.set(secret, remoteState);
       cloudStatePushFingerprints.set(secret, remoteFingerprint);
       if (cloudStateConflictSecret === secret) cloudStateConflictSecret = null;

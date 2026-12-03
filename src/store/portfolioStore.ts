@@ -1231,10 +1231,11 @@ export class PortfolioStore {
   }
 
   /**
-   * Adopt a complete authenticated cloud snapshot after decryption, schema
-   * validation and revision acceptance. Unlike importState(), this replaces
-   * conflicting same-account financial journals with the accepted cloud copy.
-   * The storage boundary queues the previous scoped snapshot for recovery.
+   * Adopt a complete, authenticated and validated cloud snapshot as authoritative.
+   * This replaces the device snapshot and journals exactly as supplied: it does not
+   * merge local event IDs or synthesize financial reconciliation events from stale
+   * device state. The normal persistence boundary retains the previous scoped
+   * snapshot into the account-scoped last-known-good recovery queue as the new state is committed.
    */
   public replaceFromAuthoritativeCloudSnapshot(newState: PortfolioState): boolean {
     if (!hasValidPortfolioImportShape(newState) ||

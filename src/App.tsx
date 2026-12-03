@@ -530,11 +530,7 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
                     onOpenTrades={() => emitUiEvent('portfolio:set-active-view', { view: 'CLOSED_HISTORY' })}
                     onOpenSettings={() => emitUiEvent('portfolio:set-active-view', { view: 'SETTINGS' })}
                     onOpenReconciliation={() => {
-                      setReconciliationRequest((current) => ({
-                        sessionIdentity: accountSession?.identity || '',
-                        sessionGeneration: accountSession?.generation ?? -1,
-                        requestId: current.requestId + 1
-                      }));
+                      setReconciliationRequest((current) => ({ sessionIdentity: accountSession?.identity || '', sessionGeneration: accountSession?.generation ?? -1, requestId: current.requestId + 1 }));
                       emitUiEvent('portfolio:set-active-view', { view: 'CLOSED_HISTORY' });
                     }}
                   />

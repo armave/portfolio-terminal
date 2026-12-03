@@ -10,6 +10,7 @@ import { formatUSD } from '../utils/formatters';
 import { getAppLanguage, translateText } from '../services/i18n';
 import { useDialogFocus } from '../ui/dialogFocus';
 import { ModalFrame } from './ModalFrame';
+import { BrokerScenarioCapacityNotice } from './BrokerScenarioCapacityNotice';
 import { TablePagination } from './TablePagination';
 import { sliceTablePage, useTablePagination } from '../ui/useTablePagination';
 
@@ -284,6 +285,8 @@ export function BuyMoreModal({ initialTicker, storageKey, onClose }: BuyMoreModa
             </>
           )}
         </section>
+
+        {position && <BrokerScenarioCapacityNotice />}
 
         {position && <section class="grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label={translateText('Current position', language)}>
           {[
