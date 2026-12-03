@@ -436,7 +436,7 @@ The generic API-key signer and current endpoint path match the published API-key
 ### Still blocked on authoritative provider evidence
 
 - The exact `getTradingLimits` HTTP method, request parameters, response fields, units and lot semantics remain unverified. No request, probe, route or inferred field mapping is added.
-- The complete `getOPQ` response mapping for account currency, margin, collateral and account-level buying power remains unverified.
+- The current public `getOPQ` reference documents `OPQ.homeCurrency` (home currency for margin values and portfolio value), `OPQ.correctedMargin`, `OPQ.portfolioValue`, `OPQ.npr1` (portfolio value minus initial margin; a negative value means no new positions may be opened), and `OPQ.npr2` (portfolio value minus minimum margin; a negative value indicates a margin call). It also documents `OPQ.ps.acc[].curr`, `currval` and `s` as cash currency, its rate to home currency, and free cash. `OPQ.init_margin` is the account's margin-trading level, not a monetary buying-power amount. These public semantics improve the field inventory, but a sanitized authenticated snapshot and app-level mapping/freshness validation are still required before any field can drive a scenario cap; none of these fields is a per-instrument maximum quantity.
 - Live hydration and enforcement in Buy More and Compare Exits remain incomplete. A local planning floor cannot satisfy this requirement.
 - The next integration step requires an authoritative endpoint-specific contract or sanitized authenticated fixture, followed by field-level validation, freshness handling, account scoping and focused Worker/client tests before any broker value can influence a scenario.
 
