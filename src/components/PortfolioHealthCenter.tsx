@@ -43,17 +43,28 @@ function healthToneClass(tone: HealthTone): string {
   }
 }
 
-function HealthItem({ title, status, detail, tone }: {
+function HealthItem({ title, status, detail, tone, actionLabel, onAction }: {
   title: string;
   status: string;
   detail: string;
   tone: HealthTone;
+  actionLabel?: string;
+  onAction?: () => void;
 }) {
   return (
     <article class="min-w-0 rounded-lg border border-slate-800 bg-slate-950/50 p-3">
       <h3 class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">{title}</h3>
       <p class={'mt-1 text-sm font-semibold ' + healthToneClass(tone)}>{status}</p>
       <p class="mt-1 break-words text-[11px] leading-5 text-slate-400">{detail}</p>
+      {actionLabel && onAction && (
+        <button
+          type="button"
+          onClick={onAction}
+          class="mt-2 inline-flex min-h-9 items-center self-start rounded border border-slate-700 px-2.5 py-1.5 text-[10px] font-semibold text-cyan-200 transition hover:border-cyan-700 hover:bg-cyan-950/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300"
+        >
+          {actionLabel}
+        </button>
+      )}
     </article>
   );
 }
@@ -62,11 +73,17 @@ export function PortfolioHealthCenter({
   accountId,
   cloudStatus,
   cloudSyncStatus,
+  onOpenBalance,
+  onOpenTrades,
+  onOpenSettings,
   onOpenReconciliation
 }: {
   accountId: string;
   cloudStatus: CloudStatus;
   cloudSyncStatus: CloudStatus;
+  onOpenBalance: () => void;
+  onOpenTrades: () => void;
+  onOpenSettings: () => void;
   onOpenReconciliation: () => void;
 }) {
   const language = getAppLanguage();
@@ -177,6 +194,11 @@ export function PortfolioHealthCenter({
       : lastCloudSyncRelative
         ? translateText('Last confirmed save', language) + ': ' + lastCloudSyncRelative
         : translateText('No confirmed cloud save yet.', language);
+  const attentionCount = [
+    quoteState === 'attention',
+    tradeState !== 'confirmed',
+    cloudTone === 'conflict' || cloudTone === 'error' || cloudTone === 'warning'
+  ].filter(Boolean).length;
 
   return (
     <section class="space-y-3 rounded-xl border border-slate-800 bg-slate-900/30 p-3 sm:p-4" aria-labelledby="portfolioHealthTitle" data-portfolio-health-center="true">
@@ -188,30 +210,48 @@ export function PortfolioHealthCenter({
           </p>
         </div>
       </div>
+      {attentionCount > 0 && (
+        <div class="flex flex-wrap items-center gap-2 rounded-lg border border-amber-800/60 bg-amber-950/20 px-3 py-2" role="status" aria-live="polite">
+          <strong class="text-xs text-amber-200">
+            {translateText('Needs attention', language)} · {translateText('{count} sources need attention', language).replace('{count}', String(attentionCount))}
+          </strong>
+          <span class="text-[11px] text-slate-400">
+            {translateText('Review the affected source below to see what needs attention.', language)}
+          </span>
+        </div>
+      )}
       <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
         <HealthItem
           title={translateText('TradeNet account stream', language)}
           status={streamStatus}
           detail={streamDetail}
           tone={streamState === 'live' ? 'current' : streamState === 'waiting' || streamState === 'connecting' ? 'pending' : 'attention'}
+          actionLabel={streamState !== 'live' ? translateText('Open Balance', language) : undefined}
+          onAction={streamState !== 'live' ? onOpenBalance : undefined}
         />
         <HealthItem
           title={translateText('Market quotes', language)}
           status={quoteStatus}
           detail={quoteDetail}
           tone={quoteState === 'current' ? 'current' : quoteState === 'delayed' ? 'delayed' : quoteState === 'attention' ? 'attention' : 'neutral'}
+          actionLabel={quoteState !== 'current' ? translateText('Review holdings', language) : undefined}
+          onAction={quoteState !== 'current' ? onOpenBalance : undefined}
         />
         <HealthItem
           title={translateText('Trade history', language)}
           status={tradeStatus}
           detail={tradeDetail}
           tone={tradeState === 'confirmed' ? 'current' : tradeState === 'cached' ? 'neutral' : 'attention'}
+          actionLabel={tradeState !== 'confirmed' ? translateText('Open Trades', language) : undefined}
+          onAction={tradeState !== 'confirmed' ? onOpenTrades : undefined}
         />
         <HealthItem
           title={translateText('Cloud portfolio', language)}
           status={cloudLabel}
           detail={cloudDetail}
           tone={cloudVisualTone}
+          actionLabel={cloudTone === 'conflict' || cloudTone === 'error' || cloudTone === 'warning' ? translateText('Open Settings', language) : undefined}
+          onAction={cloudTone === 'conflict' || cloudTone === 'error' || cloudTone === 'warning' ? onOpenSettings : undefined}
         />
       </div>
       <div class="flex flex-col gap-2 border-t border-slate-800 pt-3 sm:flex-row sm:items-center sm:justify-between">
