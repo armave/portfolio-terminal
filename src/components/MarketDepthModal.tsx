@@ -18,6 +18,8 @@ export interface MarketDepthLevel {
 export interface MarketDepthSnapshot {
   symbol: string;
   sequence?: number;
+  /** TradeNet's feed-level metadata; not a client-selected row count. */
+  providerFeedLevel: number;
   reportedDepth?: number;
   minStep?: number;
   stepPrice?: number;
@@ -45,6 +47,13 @@ interface MarketDepthModalProps {
   ticker: string;
   sessionKey: string;
   onClose: () => void;
+}
+
+export type MarketDepthLadderLimit = 5 | 10 | 20 | 50 | 'all';
+
+/** Select ladder rows for display only; the received book remains unchanged. */
+export function selectMarketDepthLadderLevels(levels: MarketDepthLevel[], limit: MarketDepthLadderLimit): MarketDepthLevel[] {
+  return limit === 'all' ? levels.slice() : levels.slice(0, limit);
 }
 
 export interface MarketDepthSummary {
@@ -101,7 +110,9 @@ export function normalizeMarketDepthSnapshot(value: unknown, ticker: string): Ma
   }
   const data = isRecord(value.data) ? value.data : value;
   const expectedSymbol = expectedDepthSymbol(ticker);
+  const providerFeedLevel = data.providerFeedLevel === undefined ? 1 : data.providerFeedLevel;
   if (data.symbol !== expectedSymbol ||
+      !Number.isSafeInteger(providerFeedLevel) || (providerFeedLevel as number) < 1 ||
       !Array.isArray(data.bids) || !data.bids.every(isMarketDepthLevel) ||
       !Array.isArray(data.asks) || !data.asks.every(isMarketDepthLevel) ||
       typeof value.updatedAt !== 'number' || !Number.isFinite(value.updatedAt) || value.updatedAt <= 0) {
@@ -110,6 +121,7 @@ export function normalizeMarketDepthSnapshot(value: unknown, ticker: string): Ma
 
   return {
     symbol: data.symbol,
+    providerFeedLevel: providerFeedLevel as number,
     ...(Number.isSafeInteger(data.sequence) ? { sequence: data.sequence as number } : {}),
     ...(Number.isSafeInteger(data.reportedDepth) ? { reportedDepth: data.reportedDepth as number } : {}),
     ...(typeof data.minStep === 'number' && Number.isFinite(data.minStep) ? { minStep: data.minStep } : {}),
@@ -175,15 +187,16 @@ function formatDepthNumber(value: number): string {
   return value.toLocaleString(undefined, { maximumFractionDigits: 8 });
 }
 
-function MarketDepthSide({ side, levels, maxQuantity }: {
+function MarketDepthSide({ side, levels, displayLimit, maxQuantity }: {
   side: 'bids' | 'asks';
   levels: MarketDepthLevel[];
+  displayLimit: MarketDepthLadderLimit;
   maxQuantity: number;
 }) {
   const isBid = side === 'bids';
   let cumulativeQuantity = 0;
   // Provider position order is converted to price order by groupFreedomMarketDepthByPrice.
-  const rows = levels.slice(0, 5).map((level) => {
+  const rows = selectMarketDepthLadderLevels(levels, displayLimit).map((level) => {
     cumulativeQuantity += level.quantity;
     return {
       ...level,
@@ -197,7 +210,7 @@ function MarketDepthSide({ side, levels, maxQuantity }: {
       <span>{depthText(isBid ? 'Buyers · bids' : 'Sellers · asks')}</span>
       <span class="text-[10px] font-normal text-slate-500">{levels.length} {depthText('levels')}</span>
     </h3>
-    {rows.length ? <ol class="space-y-1 p-2">
+    {rows.length ? <ol class="max-h-80 space-y-1 overflow-y-auto p-2">
       {rows.map((level) => <li key={level.position} class="relative isolate grid grid-cols-[minmax(4.5rem,1fr)_minmax(4rem,auto)_minmax(4rem,1fr)] items-center gap-2 overflow-hidden rounded px-2 py-1.5 text-[11px] tabular-nums">
         <span class={`absolute inset-y-0 ${isBid ? 'right-1/2 rounded-l bg-emerald-500/10' : 'left-1/2 rounded-r bg-rose-500/10'}`} style={{ width: `${level.barWidth / 2}%` }} aria-hidden="true" />
         <span class={`relative ${isBid ? 'text-right text-emerald-200' : 'text-right text-slate-400'}`}>{formatDepthNumber(level.price)}</span>
@@ -211,6 +224,7 @@ function MarketDepthSide({ side, levels, maxQuantity }: {
 export function MarketDepthModal({ ticker, sessionKey, onClose }: MarketDepthModalProps) {
   const [snapshot, setSnapshot] = useState<MarketDepthSnapshot | null>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [ladderLimit, setLadderLimit] = useState<MarketDepthLadderLimit>(5);
   const snapshotPublisherRef = useRef<LatestFramePublisher<MarketDepthSnapshot> | null>(null);
   if (!snapshotPublisherRef.current) {
     snapshotPublisherRef.current = createLatestFramePublisher(setSnapshot);
@@ -298,13 +312,11 @@ export function MarketDepthModal({ ticker, sessionKey, onClose }: MarketDepthMod
   const asksPagination = useTablePagination('market-depth-asks', liveSnapshot?.asks.length ?? 0, 10);
   const summary = liveSnapshot ? summarizeMarketDepth(liveSnapshot) : null;
   const levelCount = liveSnapshot ? liveSnapshot.bids.length + liveSnapshot.asks.length : 0;
-  // Scale the ladder against the same top-five levels that are actually drawn.
-  const maxDisplayedBid = liveSnapshot?.bids
-    .slice(0, 5)
-    .reduce((max, level) => Math.max(max, level.quantity), 0) ?? 0;
-  const maxDisplayedAsk = liveSnapshot?.asks
-    .slice(0, 5)
-    .reduce((max, level) => Math.max(max, level.quantity), 0) ?? 0;
+  const ladderBids = liveSnapshot ? selectMarketDepthLadderLevels(liveSnapshot.bids, ladderLimit) : [];
+  const ladderAsks = liveSnapshot ? selectMarketDepthLadderLevels(liveSnapshot.asks, ladderLimit) : [];
+  // Scale bars to the selected ladder rows, without changing full-book summaries or data.
+  const maxDisplayedBid = ladderBids.reduce((max, level) => Math.max(max, level.quantity), 0);
+  const maxDisplayedAsk = ladderAsks.reduce((max, level) => Math.max(max, level.quantity), 0);
   const maxQuantity = Math.max(maxDisplayedBid, maxDisplayedAsk);
   const hasLevels = Boolean(liveSnapshot && levelCount > 0);
   const hasShallowBook = Boolean(liveSnapshot && isShallowMarketDepthSnapshot(liveSnapshot));
@@ -358,7 +370,7 @@ export function MarketDepthModal({ ticker, sessionKey, onClose }: MarketDepthMod
             {depthText('TradeNet returned only one bid price and one ask price in this snapshot. This view combines orders at identical prices and displays every distinct price level received. Contact Freedom Broker to check whether deeper market-data access is available for this symbol.')}
           </p>}
           <div class="mb-3 flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-500">
-            <span>{liveSnapshot.symbol} · {depthText('Last depth update')} {new Date(liveSnapshot.updatedAt).toLocaleTimeString(getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US')}</span>
+            <span>{liveSnapshot.symbol} · {depthText('Last depth update')} {new Date(liveSnapshot.updatedAt).toLocaleTimeString(getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US')} · {depthText('TradeNet feed level')}: {liveSnapshot.providerFeedLevel}</span>
             <span>
               {liveSnapshot.bids.length} {depthText('bid prices')} / {liveSnapshot.asks.length} {depthText('ask prices')}
               {liveSnapshot.updateCount !== undefined ? ` · ${liveSnapshot.updateCount} updates` : ''}
@@ -400,11 +412,38 @@ export function MarketDepthModal({ ticker, sessionKey, onClose }: MarketDepthMod
           {hasLevels ? <section aria-label={depthText('Proportional market depth ladder')} class="mb-4">
             <div class="mb-2 flex flex-wrap items-end justify-between gap-2">
               <div><h3 class="text-sm font-bold text-slate-100">{depthText('Price-grouped liquidity ladder')}</h3><p class="text-[10px] text-slate-500">{depthText('Quantities at identical prices are combined · bars scale to the largest displayed price level')}</p></div>
-              {summary.midpoint !== null && <span class="rounded-full border border-slate-700 bg-slate-900 px-2.5 py-1 text-[10px] font-mono text-slate-300">{depthText('Mid')} {formatDepthNumber(summary.midpoint)}</span>}
+              <div class="flex flex-wrap items-center gap-2">
+                {summary.midpoint !== null && <span class="rounded-full border border-slate-700 bg-slate-900 px-2.5 py-1 text-[10px] font-mono text-slate-300">{depthText('Mid')} {formatDepthNumber(summary.midpoint)}</span>}
+                <label class="flex items-center gap-2 text-[10px] text-slate-400">
+                  <span>{depthText('Ladder rows per side')}</span>
+                  <select
+                    aria-label={depthText('Ladder rows per side')}
+                    value={String(ladderLimit)}
+                    onChange={(event: Event) => {
+                      const value = (event.currentTarget as HTMLSelectElement).value;
+                      if (value === 'all') {
+                        setLadderLimit('all');
+                      } else {
+                        const parsed = Number(value);
+                        if (parsed === 5 || parsed === 10 || parsed === 20 || parsed === 50) {
+                          setLadderLimit(parsed);
+                        }
+                      }
+                    }}
+                    class="min-h-11 min-w-12 rounded-md border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-slate-200 focus:border-emerald-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400"
+                  >
+                    <option value="5">5</option>
+                    <option value="10">10</option>
+                    <option value="20">20</option>
+                    <option value="50">50</option>
+                    <option value="all">{depthText('All')}</option>
+                  </select>
+                </label>
+              </div>
             </div>
             <div class="grid gap-3 md:grid-cols-2">
-              <MarketDepthSide side="bids" levels={liveSnapshot.bids} maxQuantity={maxQuantity} />
-              <MarketDepthSide side="asks" levels={liveSnapshot.asks} maxQuantity={maxQuantity} />
+              <MarketDepthSide side="bids" levels={liveSnapshot.bids} displayLimit={ladderLimit} maxQuantity={maxQuantity} />
+              <MarketDepthSide side="asks" levels={liveSnapshot.asks} displayLimit={ladderLimit} maxQuantity={maxQuantity} />
             </div>
           </section> : <div class="mb-4 rounded-xl border border-amber-900/60 bg-amber-950/20 p-4 text-sm text-amber-200" role="status">
             {depthText('No price levels were received for this symbol. TradeNet may not provide depth for every instrument or market session.')}
@@ -464,6 +503,8 @@ export function MarketDepthModal({ ticker, sessionKey, onClose }: MarketDepthMod
           <p class="mt-3 text-[10px] leading-relaxed text-slate-500">
             {depthText('Displayed size is the quantity visible in this live book, not total exchange liquidity. Rows at identical prices are combined.')}
             {' '}{depthText('Visible levels:')} {liveSnapshot.bids.length} {depthText('bid')} / {liveSnapshot.asks.length} {depthText('ask')}.
+            {` ${depthText('TradeNet feed level:')} ${liveSnapshot.providerFeedLevel}.`}
+            {' '}{depthText('Feed level is provider metadata; the subscription does not request a specific number of rows.')}
             {liveSnapshot.reportedDepth !== undefined ? ` ${depthText('TradeNet reported book depth:')} ${liveSnapshot.reportedDepth} (${depthText('total positions in the combined book')}).` : ''}
             {liveSnapshot.providerLevelCount !== undefined
               ? ` ${depthText('Current provider rows:')} ${liveSnapshot.providerLevelCount} (${liveSnapshot.providerBidRowCount ?? 0} ${depthText('bid')} / ${liveSnapshot.providerAskRowCount ?? 0} ${depthText('ask')}).`
