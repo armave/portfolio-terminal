@@ -459,15 +459,15 @@ export function CashActivityLedger() {
                 {translateText('Clear filters', getAppLanguage())}
               </button>
             </div>
-            {activeFilterLabels.length > 0 && (
-              <div class="history-filter-chip-list" aria-label={translateText('Active filters', getAppLanguage())}>
-                {activeFilterLabels.map((label, index) => (
-                  <span key={index} class="history-filter-chip">{label}</span>
-                ))}
-              </div>
-            )}
           </div>
         </details>
+        {activeFilterLabels.length > 0 && (
+          <div class="history-filter-chip-list" aria-label={translateText('Active filters', getAppLanguage())}>
+            {activeFilterLabels.map((label, index) => (
+              <span key={index} class="history-filter-chip">{label}</span>
+            ))}
+          </div>
+        )}
 
         <div class="mt-3 flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-500">
           <span>{filteredRows.length} {translateText('records match filters', getAppLanguage())} · {rows.length} {translateText('total records', getAppLanguage())}</span>

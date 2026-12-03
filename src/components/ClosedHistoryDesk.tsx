@@ -829,15 +829,15 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
                 )}
               </div>
             </div>
-            {activeTradeFilterLabels.length > 0 && (
-              <div class="history-filter-chip-list" aria-label={translateText('Active filters', getAppLanguage())}>
-                {activeTradeFilterLabels.map((label, index) => (
-                  <span key={index} class="history-filter-chip">{label}</span>
-                ))}
-              </div>
-            )}
           </div>
         </details>
+        {activeTradeFilterLabels.length > 0 && (
+          <div class="history-filter-chip-list" aria-label={translateText('Active filters', getAppLanguage())}>
+            {activeTradeFilterLabels.map((label, index) => (
+              <span key={index} class="history-filter-chip">{label}</span>
+            ))}
+          </div>
+        )}
       </section>
 
       <div class="grid grid-cols-2 gap-2 lg:grid-cols-4 text-center" aria-label={translateText('Closed trade performance summary', getAppLanguage())}>
