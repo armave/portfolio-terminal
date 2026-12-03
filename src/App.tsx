@@ -430,7 +430,7 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
             </div>
             <div class="workspace-header-status" role="group" aria-label={translateText('Market and sync status', getAppLanguage())}>
               <MarketStatusBadge isAdmin={permissions.isAdmin} />
-              {permissions.canViewKvStatus && <CloudSyncIndicator cloudStatus={cloudStatus} cloudSyncStatus={cloudSyncStatus} />}
+              {permissions.canViewKvStatus && <CloudSyncIndicator compact={permissions.isAdmin} cloudStatus={cloudStatus} cloudSyncStatus={cloudSyncStatus} />}
             </div>
           </div>
         </div>
