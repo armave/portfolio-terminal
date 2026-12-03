@@ -31,27 +31,30 @@ The reconnect banner is not a synchronization command. Existing role-specific re
 
 The app checks for a new service-worker version immediately after registration and then every 30 minutes while the page is visible. Returning to a visible tab triggers a catch-up check when at least 30 minutes have elapsed since the previous attempt. Settings → Diagnostics & Maintenance shows the latest update-check state and timestamp, and offers a safe Check now action.
 
-Update detection only stages a waiting worker. The app does not activate it during ordinary startup or immediately when a new version is detected. With `registerType: 'prompt'`, the waiting worker remains staged until either all older app tabs are closed and the browser activates it naturally, or the user explicitly refreshes the page. On a refresh, the new page waits until the startup overlay is dismissed and the initial workspace decision has settled: authenticated admin/guest cloud reconciliation must finish, while the unauthenticated sign-in/setup screen is immediately eligible because no authenticated cloud pull is pending. It then asks the waiting worker how many open clients belong to the app scope and activates the update only when it is the sole app tab. If other app tabs are open, the update stays staged; close those tabs and refresh again. This avoids forcing a reload across another active workspace while still letting a single-tab refresh install the new shell without requiring a separate close-and-relaunch. First controller acquisition does not force a reload.
+Update detection stages a waiting worker; it does not activate it immediately. The app automatically applies a detected update once the startup overlay is dismissed and the initial workspace decision/reconciliation has settled, the tab is visible, at least 30 seconds have passed without user activity, no editable control or open dialog is active, and no cloud write is pending. Before activation, it asks the waiting worker to count all open clients in the app scope and proceeds only when this is the sole open Portfolio Terminal tab. While an update is waiting, the app rechecks these conditions every 10 seconds. If another app tab is open, the update remains staged; when the other tabs close, the remaining visible tab applies the update at the next safe check without requiring a manual refresh. A hidden tab retries when it becomes visible.
 
-An update-check failure after successful service-worker registration is shown as a check failure, not as proof that the app is out of date; the runtime retries on the next interval. If registration itself fails, Settings explains that reopening the app is required to retry registration. Check now performs another detection attempt only when a registration is available; it never forces a reload or activates a waiting worker.
+The worker-client probe, client-count response, or activation must all succeed; missing, malformed, or timed-out responses fail closed and leave the update staged for another attempt. User activity during the asynchronous client probe cancels that activation attempt. The first service-worker controller acquisition does not force a reload. When a replacement worker takes control, the existing single controllerchange handler reloads the page once so it uses the new static shell.
+
+An update-check failure after successful service-worker registration is shown as a check failure, not as proof that the app is out of date; the runtime retries on the next interval. If registration itself fails, Settings explains that reopening the app is required to retry registration. Check now performs another detection attempt only when a registration is available; it never forces activation by itself.
 
 Startup cache repair removes only the app-scoped service worker and Workbox precache and preserves account data.
 
-Do not switch back to unconditional `autoUpdate` activation or clear localStorage/IndexedDB as part of PWA repair.
+Do not switch back to unconditional autoUpdate activation or clear localStorage/IndexedDB as part of PWA repair.
 
 ## Validation
 
 `npm run test:pwa` runs the production build through Vite preview with Playwright service workers enabled. It verifies the generated manifest and icon URLs, the Apple touch icon, exact app scope, an active app-scoped service-worker registration, one Workbox precache containing the app document/entry-script/stylesheet, exclusion of API URLs from that precache, and a cold offline navigation that displays the offline status.
 
-The existing unit suite separately tests install-event capture, user-initiated prompting, refresh-navigation detection, fail-closed multi-tab update checks, the service-worker client-count message, iOS detection, reconnect verification, failed service checks, retry, and stale connectivity-probe races. Existing browser performance and Operations journeys remain isolated from service-worker caching to preserve reproducible measurements.
+The existing unit suite separately tests install-event capture, user-initiated prompting, idle-gated automatic update activation, user-activity and dialog/cloud-write blocking, fail-closed multi-tab client checks, visibility retries, the service-worker client-count message, iOS detection, reconnect verification, failed service checks, retry, and stale connectivity-probe races. Existing browser performance and Operations journeys remain isolated from service-worker caching to preserve reproducible measurements.
 
 ## Manual release verification
 
 After exact-head GitHub Actions pass, verify on real devices:
 - Android Chrome: install prompt, accepted install, standalone launch and relaunch.
-- Android Chrome and desktop Chrome/Edge: stage an update, refresh with one app tab open, and verify that the new shell activates only after authenticated startup is ready.
-- Multi-tab update safety: leave a second Portfolio Terminal tab open, refresh the first tab, and verify that neither tab is forced to reload; close the second tab, refresh again, and verify that the waiting worker activates and the refreshed tab reloads once.
-- Confirm an ordinary app launch and background update detection do not activate a waiting worker without a page refresh or the normal all-tabs-closed lifecycle.
+- Android Chrome and desktop Chrome/Edge: stage an update with one app tab open, finish startup, remain idle for 30 seconds, and verify that the new shell activates and reloads once without a manual refresh.
+- Multi-tab update safety: leave a second Portfolio Terminal tab open and verify that the update remains staged; close the second tab and verify that the remaining tab activates the update automatically at the next safe check.
+- While an editable control, modal/dialog, or cloud write is active, verify the update remains staged; after the interaction ends and the tab is idle, verify automatic activation.
+- Confirm hidden tabs do not activate an update and that a visible tab retries safely when foregrounded.
 - iPhone/iPad Safari: Add to Home Screen guidance, touch icon, standalone launch and status-bar appearance.
 - Offline restart: cached shell opens, authenticated data remains unavailable until identity is verified online.
 - Reconnection: banner remains while the application status endpoint is unavailable and clears only after a successful status response.

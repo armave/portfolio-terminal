@@ -66,7 +66,7 @@ export function PwaUpdateStatus() {
         </p>
         {snapshot.status === 'update_waiting' && (
           <p class="mt-1 text-[11px] text-amber-200/80">
-            {translateText('Close other Portfolio Terminal tabs, then refresh this page to install the update.', language)}
+            {translateText('The app installs this update automatically after 30 seconds without activity, when no dialog, active edit, or cloud write is running and this is the only open Portfolio Terminal tab.', language)}
           </p>
         )}
         {snapshot.status === 'error' && (

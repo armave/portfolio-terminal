@@ -20,6 +20,7 @@ describe('app localization', () => {
   it('localizes new workspace actions, source-card actions, mobile filters and lazy loading in Russian', () => {
     const copy = [
       'Cloud', 'Sync', 'Sync portfolio', 'Sync completed', 'Sync completed with issues',
+      'The app installs this update automatically after 30 seconds without activity, when no dialog, active edit, or cloud write is running and this is the only open Portfolio Terminal tab.',
       'Needs attention', '{count} sources need attention', 'Review the affected source below to see what needs attention.',
       'Open Balance', 'Check account stream', 'Open Trades', 'Review holdings', 'Open Settings',
       'Filters', '{count} active filters', 'No active filters', 'Active filters', 'Search',

@@ -19,7 +19,19 @@ import {
 
 beforeEach(() => setAppLanguage('en'));
 
+const workspaceStyles = readFileSync(new URL('../../style.css', import.meta.url), 'utf8');
+
 describe('US-equities market status presentation', () => {
+  it('centers the market status row across the full workspace width', () => {
+    const controlsRule = workspaceStyles.match(/\.workspace-header-controls\s*\{([^}]*)\}/s)?.[1] ?? '';
+    const statusRule = workspaceStyles.match(/\.workspace-header-status\s*\{([^}]*)\}/s)?.[1] ?? '';
+
+    expect(controlsRule).toContain('grid-template-columns: minmax(0, 1fr);');
+    expect(statusRule).toContain('max-width: none;');
+    expect(statusRule).toContain('width: 100%;');
+    expect(statusRule).toContain('justify-content: center;');
+  });
+
 
   it('ignores a market-status response started before an authentication transition', () => {
     const requestGeneration = 4;

@@ -7,60 +7,75 @@ import { registerSW } from 'virtual:pwa-register';
 import { addUiEventListener, emitUiEvent } from './ui/uiEventBus';
 import { createStartupRecoveryWatchdog } from './services/startupRecoveryWatchdog';
 import { pwaUpdateRuntime } from './services/pwaUpdateRuntime';
-import { isOnlyOpenAppClient, isPageRefreshNavigation } from './services/pwaRefreshUpdate';
+import { createPwaSafeUpdateRuntime } from './services/pwaSafeUpdateRuntime';
+import { isOnlyOpenAppClient } from './services/pwaRefreshUpdate';
 import { logSafeDiagnostic } from './services/safeDiagnostics';
 import {
   consumeAutomaticRepairAttemptMarker,
   repairCurrentBrowserAppCache
 } from './services/browserProfileRepairRuntime';
 
-const pageNavigation = typeof performance === 'undefined'
-  ? undefined
-  : performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
-const pageWasRefreshed = isPageRefreshNavigation(pageNavigation?.type);
 let startupOverlayDismissed = false;
 let initialWorkspaceSyncSettled = false;
 let registeredServiceWorker: ServiceWorkerRegistration | null = null;
 let applyStagedServiceWorkerUpdate: ((reloadPage?: boolean) => Promise<void>) | null = null;
-let refreshUpdateActivationInFlight = false;
 
-async function applyWaitingUpdateAfterRefresh(): Promise<void> {
-  const registration = registeredServiceWorker;
-  const waitingWorker = registration?.waiting;
-  if (
-    !pageWasRefreshed ||
-    !startupOverlayDismissed ||
-    !initialWorkspaceSyncSettled ||
-    refreshUpdateActivationInFlight ||
-    !registration ||
-    !waitingWorker ||
-    !navigator.serviceWorker.controller ||
-    !applyStagedServiceWorkerUpdate
-  ) return;
+const pwaActivityEvents = ['pointerdown', 'keydown', 'touchstart', 'wheel', 'input', 'change'] as const;
+const pwaSafeUpdateRuntime = createPwaSafeUpdateRuntime({
+  setInterval: (callback, delayMs) => globalThis.setInterval(callback, delayMs),
+  clearInterval: (handle) => globalThis.clearInterval(handle),
+  now: () => Date.now(),
+  isVisible: () => document.visibilityState === 'visible',
+  isInteractionBlocked: () => {
+    const activeElement = document.activeElement;
+    if (activeElement instanceof HTMLElement && activeElement.matches(
+      'input:not([readonly]):not([disabled]), textarea:not([readonly]):not([disabled]), select:not([disabled]), [contenteditable]:not([contenteditable="false"]), [role="textbox"]'
+    )) return true;
 
-  refreshUpdateActivationInFlight = true;
-  try {
-    // The waiting worker counts all open clients in this app's scope. Only
-    // activate after an explicit page refresh when this is the sole app tab.
-    // Older tabs may not know this protocol, so the count is owned by the SW.
-    const isOnlyOpenTab = await isOnlyOpenAppClient(waitingWorker);
+    const hasOpenDialog = Array.from(document.querySelectorAll<HTMLElement>('[role="dialog"], dialog[open]'))
+      .some((dialog) => dialog.getClientRects().length > 0 && window.getComputedStyle(dialog).visibility !== 'hidden');
+    if (hasOpenDialog) return true;
+
+    // A pending cloud write must finish before an automatic page replacement.
+    return document.querySelector('.cloud-sync-indicator--pending') !== null;
+  },
+  isOnlyAppClient: async () => {
+    const registration = registeredServiceWorker;
+    const waitingWorker = registration?.waiting;
+    if (!registration || !waitingWorker || !navigator.serviceWorker.controller) return false;
+    const isOnlyClient = await isOnlyOpenAppClient(waitingWorker);
+    return isOnlyClient &&
+      registration.waiting === waitingWorker &&
+      registeredServiceWorker === registration;
+  },
+  activate: async () => {
+    const registration = registeredServiceWorker;
     if (
-      !isOnlyOpenTab ||
-      registration.waiting !== waitingWorker ||
-      registeredServiceWorker !== registration
-    ) {
-      if (!isOnlyOpenTab) {
-        console.info('[PWA]: Update remains staged because another Portfolio Terminal tab is still open. Close the other tab and refresh again to apply it.');
-      }
-      return;
-    }
+      !registration?.waiting ||
+      !navigator.serviceWorker.controller ||
+      !applyStagedServiceWorkerUpdate
+    ) return false;
     await applyStagedServiceWorkerUpdate();
-  } catch (error) {
-    // Fail closed: keep the worker waiting and let the ordinary close/reopen
-    // lifecycle apply it later rather than forcing activation after a failed probe.
-    logSafeDiagnostic('warn', 'startup', error);
-  } finally {
-    refreshUpdateActivationInFlight = false;
+    return true;
+  },
+  addActivityListener: (listener) => {
+    pwaActivityEvents.forEach((eventType) => document.addEventListener(eventType, listener, {
+      capture: true,
+      passive: true
+    }));
+    document.addEventListener('scroll', listener, { capture: true, passive: true });
+  },
+  removeActivityListener: (listener) => {
+    pwaActivityEvents.forEach((eventType) => document.removeEventListener(eventType, listener, true));
+    document.removeEventListener('scroll', listener, true);
+  },
+  addVisibilityChangeListener: (listener) => document.addEventListener('visibilitychange', listener),
+  removeVisibilityChangeListener: (listener) => document.removeEventListener('visibilitychange', listener)
+});
+
+function markPwaUpdateStartupReadyIfSettled(): void {
+  if (startupOverlayDismissed && initialWorkspaceSyncSettled) {
+    pwaSafeUpdateRuntime.markStartupReady();
   }
 }
 
@@ -89,9 +104,7 @@ applyStagedServiceWorkerUpdate = registerSW({
   immediate: true,
   onNeedRefresh: () => {
     pwaUpdateRuntime.markUpdateAvailable();
-    // Normal update detection only stages the worker. A refreshed page may
-    // apply it after startup if no other tab uses this app scope.
-    void applyWaitingUpdateAfterRefresh();
+    pwaSafeUpdateRuntime.markUpdateAvailable();
   },
   onNeedReload: () => {
     // The guarded controllerchange listener above owns the single page reload.
@@ -104,7 +117,7 @@ applyStagedServiceWorkerUpdate = registerSW({
     registeredServiceWorker = registration;
     if (registration.waiting) {
       pwaUpdateRuntime.markUpdateAvailable();
-      void applyWaitingUpdateAfterRefresh();
+      pwaSafeUpdateRuntime.markUpdateAvailable();
     }
     // Check after registration and every 30 minutes while the page is visible.
     // Returning to a visible tab catches up if the interval elapsed in the background.
@@ -157,11 +170,11 @@ addUiEventListener('app:startup-state', (event) => {
 addUiEventListener('app:startup-overlay-dismissed', () => {
   clearStartupWatchdog();
   startupOverlayDismissed = true;
-  void applyWaitingUpdateAfterRefresh();
+  markPwaUpdateStartupReadyIfSettled();
 });
 addUiEventListener('app:initial-workspace-sync-settled', () => {
   initialWorkspaceSyncSettled = true;
-  void applyWaitingUpdateAfterRefresh();
+  markPwaUpdateStartupReadyIfSettled();
 });
 
 /**

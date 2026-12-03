@@ -91,10 +91,12 @@ export function formatExactSyncTimestamp(
 
 export function CloudSyncIndicator({
   cloudStatus,
-  cloudSyncStatus
+  cloudSyncStatus,
+  compact = false
 }: {
   cloudStatus: CloudStatus;
   cloudSyncStatus: CloudStatus;
+  compact?: boolean;
 }) {
   const language = getAppLanguage();
   const tone = resolveCloudSyncTone(cloudStatus, cloudSyncStatus);
@@ -133,7 +135,7 @@ export function CloudSyncIndicator({
   return (
     <div
       id="cloudStatus"
-      class={`workspace-header-sync cloud-sync-indicator cloud-sync-indicator--${displayTone}${detailsOpen ? ' cloud-sync-indicator--details-open' : ''}`}
+      class={`workspace-header-sync cloud-sync-indicator cloud-sync-indicator--${displayTone}${compact ? ' cloud-sync-indicator--compact' : ''}${detailsOpen ? ' cloud-sync-indicator--details-open' : ''}`}
     >
       <button
         type="button"
