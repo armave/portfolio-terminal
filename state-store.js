@@ -1120,7 +1120,9 @@ export class PortfolioStateDO {
     try {
       session.client.send(JSON.stringify({
         type: "resyncing",
-        symbol: session.symbol
+        symbol: session.symbol,
+        attempt: session.resyncAttempts,
+        maxAttempts: FREEDOM_DEPTH_STREAM_MAX_RESYNC_ATTEMPTS
       }));
     } catch {
       this.closeFreedomMarketDepthSession(session.streamId, "Market Depth client disconnected");
