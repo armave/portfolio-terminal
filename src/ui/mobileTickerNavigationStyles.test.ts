@@ -51,7 +51,7 @@ describe('mobile footer workspace navigation', () => {
     const chipListRule = stylesheet.match(/\.history-filter-chip-list\s*\{([^}]*)\}/)?.[1] ?? '';
     const manualSyncMobileRule = stylesheet.match(/@media \(max-width:767px\)\s*\{\s*\.workspace-manual-sync\s*\{([^}]*)\}/)?.[1] ?? '';
     expect(chipListRule).toMatch(/flex-wrap:\s*wrap;/);
-    expect(manualSyncMobileRule).toMatch(/flex-wrap:\\s*wrap;/);
+    expect(manualSyncMobileRule).toMatch(/flex-wrap:\s*wrap;/);
   });
 
   it('keeps a long administrator ticker list independently horizontally scrollable', () => {
