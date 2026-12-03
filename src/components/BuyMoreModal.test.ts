@@ -22,6 +22,15 @@ describe('Buy More blocked preview presentation', () => {
 });
 
 
+describe('Buy More broker-capacity disclosure', () => {
+  it('shows the shared notice without changing scenario calculations', () => {
+    const source = readFileSync(new URL('./BuyMoreModal.tsx', import.meta.url), 'utf8');
+    expect(source).toContain("import { BrokerScenarioCapacityNotice } from './BrokerScenarioCapacityNotice';");
+    expect(source).toContain('<BrokerScenarioCapacityNotice />');
+    expect(source).toContain('previewBuyMoreScenario(ticker, shares, purchasePrice, projectionPrice)');
+  });
+});
+
 describe('Buy More table amount formatting', () => {
   it('groups positive and negative balance amounts in English', () => {
     expect(formatBuyMoreTableAmount('-$22363.64', 'en')).toBe('-$22,363.64');
