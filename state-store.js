@@ -58,7 +58,10 @@ function hasFreedomMarketDepthSnapshot(payload, requestedSymbol) {
         (typeof rawSequence !== "number" && typeof rawSequence !== "string") ||
         (typeof rawSequence === "string" && rawSequence.trim() === "")) return;
     const sequence = Number(rawSequence);
-    if (responseSymbol === symbol && Number.isSafeInteger(sequence) && sequence === 0) {
+    const hasFullSnapshotRows = Array.isArray(value.ins) &&
+      Array.isArray(value.del) && Array.isArray(value.upd);
+    if (responseSymbol === symbol && Number.isSafeInteger(sequence) &&
+        sequence === 0 && hasFullSnapshotRows) {
       found = true;
     }
   };

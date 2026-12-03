@@ -39,14 +39,14 @@ describe('TradeNet Market Depth accumulator', () => {
         n: 1,
         i: 'GOOGL.US',
         del: [
-          { k: 9, p: 291.29, s: 'S' },
-          { k: 9, p: 291.1, s: 'B' }
+          { k: 9, p: initialRows[9].p, s: 'S' },
+          { k: 9, p: initialRows[10].p, s: 'B' }
         ],
         ins: [
           { k: 0, p: 291.21, q: 25, s: 'S' },
           { k: 10, p: 291.11, q: 25, s: 'B' }
         ],
-        upd: [{ k: 11, p: 291.09, q: 28, s: 'B' }],
+        upd: [{ k: 11, p: initialRows[11].p, q: 28, s: 'B' }],
         cnt: 20
       }]
     })).toBe(1);
