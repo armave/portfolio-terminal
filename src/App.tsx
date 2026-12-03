@@ -163,41 +163,6 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
   const analystConsensus = useAnalystConsensus();
   const cloudStatus = useCloudStatus();
   const cloudSyncStatus = useCloudSyncStatus();
-  const canManuallySyncWorkspace = currentUser?.role === 'admin' || currentUser?.role === 'guest';
-  const hasWorkspaceCloudConflict = permissions.isAdmin &&
-    (cloudSyncStatus.status === 'conflict' || cloudStatus.status === 'conflict');
-  const [workspaceManualSync, setWorkspaceManualSync] = useState<{
-    identity: string;
-    generation: number;
-    pending: boolean;
-    success: boolean | null;
-  } | null>(null);
-  const currentWorkspaceManualSync = accountSession &&
-    workspaceManualSync?.identity === accountSession.identity &&
-    workspaceManualSync.generation === accountSession.generation
-    ? workspaceManualSync
-    : null;
-  const requestWorkspaceSync = useCallback(() => {
-    const requestSession = accountSession;
-    if (!requestSession || !canManuallySyncWorkspace || currentWorkspaceManualSync?.pending || hasWorkspaceCloudConflict) return;
-    const requestIdentity = {
-      identity: requestSession.identity,
-      generation: requestSession.generation
-    };
-    setWorkspaceManualSync({ ...requestIdentity, pending: true, success: null });
-    emitUiEvent('portfolio:sync-request', {
-      resolve: (result) => {
-        if (!brokerSessionIdentityRef.current.isCurrent(requestSession)) return;
-        setWorkspaceManualSync({ ...requestIdentity, pending: false, success: result.success });
-      }
-    });
-  }, [
-    accountSession?.identity,
-    accountSession?.generation,
-    canManuallySyncWorkspace,
-    currentWorkspaceManualSync?.pending,
-    hasWorkspaceCloudConflict
-  ]);
   const toasts = useToasts();
   const [startupState, setStartupState] = useState({ visible: true, failed: false, readyRequested: false });
   const [workspaceSyncReady, setWorkspaceSyncReady] = useState(false);
@@ -466,28 +431,6 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
             <div class="workspace-header-status" role="group" aria-label={translateText('Market and sync status', getAppLanguage())}>
               <MarketStatusBadge isAdmin={permissions.isAdmin} />
               {permissions.canViewKvStatus && <CloudSyncIndicator cloudStatus={cloudStatus} cloudSyncStatus={cloudSyncStatus} />}
-              {canManuallySyncWorkspace && (
-                <div class="workspace-manual-sync">
-                  <button
-                    type="button"
-                    onClick={requestWorkspaceSync}
-                    disabled={currentWorkspaceManualSync?.pending === true || hasWorkspaceCloudConflict}
-                    aria-busy={currentWorkspaceManualSync?.pending === true}
-                    aria-label={translateText('Sync portfolio', getAppLanguage())}
-                    title={translateText(hasWorkspaceCloudConflict ? 'Resolve the cloud conflict before syncing' : 'Sync portfolio', getAppLanguage())}
-                    class="workspace-manual-sync__button"
-                  >
-                    {currentWorkspaceManualSync?.pending
-                      ? translateText('Syncing…', getAppLanguage())
-                      : translateText('Sync', getAppLanguage())}
-                  </button>
-                  {currentWorkspaceManualSync && !currentWorkspaceManualSync.pending && currentWorkspaceManualSync.success !== null && (
-                    <span class="workspace-manual-sync__result" role="status" aria-live="polite">
-                      {translateText(currentWorkspaceManualSync.success ? 'Sync completed' : 'Sync completed with issues', getAppLanguage())}
-                    </span>
-                  )}
-                </div>
-              )}
             </div>
           </div>
         </div>
