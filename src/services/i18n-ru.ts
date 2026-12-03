@@ -1714,4 +1714,7 @@ export const RU_TRANSLATIONS: Record<string, string> = {
   "Preparing market insights": "Подготовка обзора рынка",
   "Loading market data panels…": "Загрузка блоков рыночных данных…",
   "The first broker snapshot could not be loaded. No holdings are confirmed yet; open Balance to review status and retry.": "Не удалось загрузить первый снимок данных брокера. Подтверждённых активов пока нет; откройте «Баланс», чтобы проверить статус и повторить попытку.",
+  "Preparing performance": "Подготовка показателей доходности",
+  "Loading portfolio performance…": "Загрузка показателей доходности портфеля…",
+  "total records": "всего записей",
 };

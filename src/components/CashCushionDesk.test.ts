@@ -670,7 +670,7 @@ describe('Balance and active-tranche localization', () => {
       'Market value minus average purchase value'
     ];
     for (const item of copy) {
-      expect(deskSource).toContain("translateText(" + JSON.stringify(item));
+      expect(deskSource).toContain("translateText('" + item.replace(/'/g, "\\'") + "'");
       expect(translateText(item, 'ru'), item).not.toBe(item);
     }
     expect(deskSource).toContain("translateText(type === 'mix' && mixExpanded ? 'Hide cash and margin quantities'");

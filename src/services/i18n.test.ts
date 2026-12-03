@@ -24,6 +24,7 @@ describe('app localization', () => {
       'Open Balance', 'Open Trades', 'Review holdings', 'Open Settings',
       'Filters', '{count} active filters', 'No active filters', 'Active filters', 'Search',
       'Preparing market insights', 'Loading market data panels…', 'Preparing balance',
+      'Preparing performance', 'Loading portfolio performance…', 'total records',
       'Loading holdings and account allocations…', 'Preparing lots', 'Loading your assigned tranche history…',
       'Preparing settings', 'Loading account access and preferences…'
     ];
