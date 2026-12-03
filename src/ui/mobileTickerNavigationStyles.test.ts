@@ -9,7 +9,7 @@ describe('shared workspace navigation visual system', () => {
   it('uses one standardized button surface and keeps status in a separate header region', () => {
     expect(stylesheet).toContain('.workspace-header-controls {');
     expect(stylesheet).toContain('grid-template-columns: minmax(250px, 1fr) max-content;');
-    const statusRule = stylesheet.match(/\\.workspace-header-status\\s*\\{([^}]*)\\}/)?.[1] ?? '';
+    const statusRule = stylesheet.match(/\.workspace-header-status\s*\{([^}]*)\}/)?.[1] ?? '';
     expect(statusRule).toContain('max-width: none;');
     expect(statusRule).toContain('flex-wrap: nowrap;');
     expect(stylesheet).toContain('.workspace-header-destinations {');
@@ -48,9 +48,9 @@ describe('mobile footer workspace navigation', () => {
     expect(stylesheet).toContain('.history-filter-chip-list');
     expect(stylesheet).toContain('.history-filter-chip');
     expect(stylesheet).toContain('.workspace-manual-sync__button');
-    const chipListRule = stylesheet.match(/\\.history-filter-chip-list\\s*\\{([^}]*)\\}/)?.[1] ?? '';
-    const manualSyncMobileRule = stylesheet.match(/@media \\(max-width:767px\\)\\s*\\{\\s*\\.workspace-manual-sync\\s*\\{([^}]*)\\}/)?.[1] ?? '';
-    expect(chipListRule).toMatch(/flex-wrap:\\s*wrap;/);
+    const chipListRule = stylesheet.match(/\.history-filter-chip-list\s*\{([^}]*)\}/)?.[1] ?? '';
+    const manualSyncMobileRule = stylesheet.match(/@media \(max-width:767px\)\s*\{\s*\.workspace-manual-sync\s*\{([^}]*)\}/)?.[1] ?? '';
+    expect(chipListRule).toMatch(/flex-wrap:\s*wrap;/);
     expect(manualSyncMobileRule).toMatch(/flex-wrap:\\s*wrap;/);
   });
 
