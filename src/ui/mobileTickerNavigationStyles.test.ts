@@ -44,6 +44,8 @@ describe('mobile footer workspace navigation', () => {
     expect(stylesheet).toContain('.history-filter-chip-list');
     expect(stylesheet).toContain('.history-filter-chip');
     expect(stylesheet).toContain('.workspace-manual-sync__button');
+    expect(stylesheet).toContain('max-width: 24rem;');
+    expect(stylesheet).toContain('flex-wrap: wrap;');
   });
 
   it('keeps a long administrator ticker list independently horizontally scrollable', () => {

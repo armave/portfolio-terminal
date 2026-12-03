@@ -4888,11 +4888,13 @@ table tbody tr:hover {
 
 .workspace-header-status {
   display: flex;
+  max-width: 24rem;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: 0.5rem;
   min-width: 0;
-  flex: 0 0 auto;
+  flex: 0 1 auto;
 }
 
 #tickerTabs {
