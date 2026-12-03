@@ -30,6 +30,7 @@ describe('Cash Activity read-only ledger', () => {
     expect(source).toContain('open={filtersExpanded}');
     expect(source).toContain("window.matchMedia('(min-width: 640px)').matches");
     expect(source).toContain('activeFilterLabels.map((label, index)');
+    expect(source).toContain("qualityFilter !== 'all' ? translateText(({ verified: 'Verified', provisional: 'Provisional', unclassified: 'Unclassified' } as const)[qualityFilter as 'verified' | 'provisional' | 'unclassified'], getAppLanguage())");
     expect(source).toContain("translateText('{count} active filters'");
   });
 

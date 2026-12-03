@@ -292,7 +292,7 @@ export function CashActivityLedger() {
     categoryFilter !== 'all' ? categoryLabel(categoryFilter as CashflowCategory) : '',
     periodFilter !== 'all' ? translateText(({ '30': 'Last 30 days', '90': 'Last 90 days', year: 'This year' } as const)[periodFilter as '30' | '90' | 'year'], getAppLanguage()) : '',
     sourceFilter !== 'all' ? translateText(sourceFilter, getAppLanguage()) : '',
-    qualityFilter !== 'all' ? translateText(qualityFilter, getAppLanguage()) : ''
+    qualityFilter !== 'all' ? translateText(({ verified: 'Verified', provisional: 'Provisional', unclassified: 'Unclassified' } as const)[qualityFilter as 'verified' | 'provisional' | 'unclassified'], getAppLanguage()) : ''
   ].filter(Boolean);
   const hasActiveFilters = activeFilterLabels.length > 0;
   const [filtersExpanded, setFiltersExpanded] = useState(() =>

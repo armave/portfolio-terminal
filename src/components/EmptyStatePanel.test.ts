@@ -9,6 +9,8 @@ describe('Combined workspace empty-state guidance', () => {
     expect(source).toContain('hasCashHoldings');
     expect(source).toContain('brokerSnapshotLoaded');
     expect(source).toContain("brokerSnapshotStatus === 'stale' || brokerSnapshotStatus === 'error'");
+    expect(source).toContain("role={snapshotNeedsAttention ? 'alert' : 'status'}");
+    expect(source).toContain("aria-live={snapshotNeedsAttention ? 'assertive' : 'polite'}");
     for (const label of [
       'No active Margin positions',
       'Waiting for the first broker snapshot',

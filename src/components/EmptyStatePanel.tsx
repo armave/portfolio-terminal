@@ -32,7 +32,12 @@ export function EmptyStatePanel({
         : 'No active Margin or cash-funded holdings appear in the latest accepted snapshot. You can review Balance or restore a saved backup.';
 
   return (
-    <section class="flex flex-col gap-3 rounded-lg" aria-labelledby="emptyPortfolioTitle" role="status">
+    <section
+      class="flex flex-col gap-3 rounded-lg"
+      aria-labelledby="emptyPortfolioTitle"
+      role={snapshotNeedsAttention ? 'alert' : 'status'}
+      aria-live={snapshotNeedsAttention ? 'assertive' : 'polite'}
+    >
       <div>
         <h1 id="emptyPortfolioTitle" class="text-lg font-black tracking-wide text-slate-100">
           {translateText(title, language)}
