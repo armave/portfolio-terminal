@@ -8,7 +8,8 @@ const mobileRules = stylesheet.slice(stylesheet.lastIndexOf('/* Mobile navigatio
 describe('shared workspace navigation visual system', () => {
   it('uses one standardized button surface and keeps status in a separate header region', () => {
     expect(stylesheet).toContain('.workspace-header-controls {');
-    expect(stylesheet).toContain('grid-template-columns: minmax(200px, 1fr) minmax(0, 24rem);');
+    expect(stylesheet).toContain('grid-template-columns: minmax(250px, 1fr) minmax(0, 18rem);');
+    expect(stylesheet).toContain('max-width: 18rem;');
     expect(stylesheet).toContain('.workspace-header-destinations {');
     expect(stylesheet).toContain('.workspace-header-status {');
     expect(stylesheet).toContain('.workspace-nav-button {');
