@@ -1062,7 +1062,11 @@ export class PortfolioStateDO {
       session.ready = true;
       session.waiter?.resolve();
       const pendingUpdates = session.pendingUpdates.splice(0);
-      for (const payload of pendingUpdates) this.processFreedomMarketDepthUpdate(session, payload);
+      for (const payload of pendingUpdates) {
+        if (session.resyncing && !hasFreedomMarketDepthSnapshot(payload, session.symbol)) continue;
+        if (session.resyncing) session.resyncing = false;
+        this.processFreedomMarketDepthUpdate(session, payload);
+      }
       return;
     }
     if (eventName === "error") {

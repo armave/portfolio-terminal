@@ -6544,6 +6544,48 @@ describe('TradeNet Market Depth protocol recovery', () => {
     expect(session.resyncing).toBe(false);
   });
 
+  it('filters buffered stale deltas before accepting a replacement snapshot after production handshake', async () => {
+    const socket = { readyState: 1 };
+    const staleDelta = {
+      i: 'AAPL.US', n: 1, cnt: 2,
+      upd: [{ k: 1, p: 100, q: 5, s: 'B' }]
+    };
+    const replacement = {
+      i: 'AAPL.US', n: 0, cnt: 2,
+      del: [],
+      ins: [
+        { k: 0, p: 102, q: 3, s: 'S' },
+        { k: 1, p: 101, q: 4, s: 'B' }
+      ],
+      upd: []
+    };
+    const session = {
+      streamId: 'depth-buffered-resync',
+      symbol: 'AAPL.US',
+      upstream: socket,
+      ready: false,
+      resyncing: true,
+      pendingUpdates: [staleDelta, { ...replacement, cnt: undefined }, replacement],
+      waiter: { resolve: vi.fn(), reject: vi.fn() }
+    };
+    const instance = {
+      freedomDepthStreams: new Map([[session.streamId, session]]),
+      processFreedomMarketDepthUpdate: vi.fn()
+    };
+
+    await PortfolioStateDO.prototype.handleFreedomMarketDepthUpstreamMessage.call(
+      instance, session, socket,
+      JSON.stringify(['userData', { isDemo: false, real: true, mode: 'prod' }]),
+      'test-sid'
+    );
+
+    expect(session.ready).toBe(true);
+    expect(session.resyncing).toBe(false);
+    expect(session.waiter.resolve).toHaveBeenCalledOnce();
+    expect(instance.processFreedomMarketDepthUpdate).toHaveBeenCalledOnce();
+    expect(instance.processFreedomMarketDepthUpdate).toHaveBeenCalledWith(session, replacement);
+  });
+
   it('closes rather than resubscribing forever when the bounded recovery budget is exhausted', () => {
     const upstream = { readyState: 1, send: vi.fn() };
     const session = {
