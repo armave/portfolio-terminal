@@ -287,8 +287,18 @@ export function CashActivityLedger() {
   }, [rows, search, categoryFilter, periodFilter, sourceFilter, qualityFilter]);
   const pagination = useTablePagination('cash-activity', filteredRows.length, 10);
   const visibleRows = sliceTablePage(filteredRows, pagination.currentPage, pagination.pageSize);
-  const hasActiveFilters = Boolean(search.trim()) || categoryFilter !== 'all' ||
-    periodFilter !== 'all' || sourceFilter !== 'all' || qualityFilter !== 'all';
+  const activeFilterLabels = [
+    search.trim() ? translateText('Search', getAppLanguage()) + ': ' + search.trim() : '',
+    categoryFilter !== 'all' ? categoryLabel(categoryFilter as CashflowCategory) : '',
+    periodFilter !== 'all' ? translateText(({ '30': 'Last 30 days', '90': 'Last 90 days', year: 'This year' } as const)[periodFilter as '30' | '90' | 'year'], getAppLanguage()) : '',
+    sourceFilter !== 'all' ? translateText(sourceFilter, getAppLanguage()) : '',
+    qualityFilter !== 'all' ? translateText(qualityFilter, getAppLanguage()) : ''
+  ].filter(Boolean);
+  const hasActiveFilters = activeFilterLabels.length > 0;
+  const [filtersExpanded, setFiltersExpanded] = useState(() =>
+    typeof window === 'undefined' || typeof window.matchMedia !== 'function' ||
+    window.matchMedia('(min-width: 640px)').matches
+  );
   const clearFilters = () => {
     setSearch('');
     setCategoryFilter('all');
@@ -384,59 +394,80 @@ export function CashActivityLedger() {
       </div>
 
       <div class="rounded-lg border border-slate-800 bg-slate-950/40 p-3">
-        <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
-          <label class="flex min-w-0 flex-col gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-            {translateText('Search activity', getAppLanguage())}
-            <input value={search} onInput={event => { setSearch((event.currentTarget as HTMLInputElement).value); pagination.setPage(1); }}
-              placeholder={translateText('Search description, source, ID or type', getAppLanguage())}
-              class="min-h-10 rounded border border-slate-700 bg-slate-950 px-2.5 text-xs font-normal normal-case tracking-normal text-slate-100" />
-          </label>
-          <label class="flex min-w-0 flex-col gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-            {translateText('Category', getAppLanguage())}
-            <select value={categoryFilter} onChange={event => { setCategoryFilter((event.currentTarget as HTMLSelectElement).value); pagination.setPage(1); }}
-              class="min-h-10 rounded border border-slate-700 bg-slate-950 px-2.5 text-xs font-normal normal-case tracking-normal text-slate-100">
-              <option value="all">{translateText('All categories', getAppLanguage())}</option>
-              {Array.from(new Set(rows.map(row => row.category))).sort().map(category =>
-                <option value={category}>{categoryLabel(category)}</option>
-              )}
-            </select>
-          </label>
-          <label class="flex min-w-0 flex-col gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-            {translateText('Period', getAppLanguage())}
-            <select value={periodFilter} onChange={event => { setPeriodFilter((event.currentTarget as HTMLSelectElement).value); pagination.setPage(1); }}
-              class="min-h-10 rounded border border-slate-700 bg-slate-950 px-2.5 text-xs font-normal normal-case tracking-normal text-slate-100">
-              <option value="all">{translateText('All time', getAppLanguage())}</option>
-              <option value="30">{translateText('Last 30 days', getAppLanguage())}</option>
-              <option value="90">{translateText('Last 90 days', getAppLanguage())}</option>
-              <option value="year">{translateText('This year', getAppLanguage())}</option>
-            </select>
-          </label>
-          <label class="flex min-w-0 flex-col gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-            {translateText('Source', getAppLanguage())}
-            <select value={sourceFilter} onChange={event => { setSourceFilter((event.currentTarget as HTMLSelectElement).value); pagination.setPage(1); }}
-              class="min-h-10 rounded border border-slate-700 bg-slate-950 px-2.5 text-xs font-normal normal-case tracking-normal text-slate-100">
-              <option value="all">{translateText('All sources', getAppLanguage())}</option>
-              <option value="TradeNet">TradeNet</option>
-              <option value="App">App</option>
-            </select>
-          </label>
-          <label class="flex min-w-0 flex-col gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-            {translateText('Data quality', getAppLanguage())}
-            <select value={qualityFilter} onChange={event => { setQualityFilter((event.currentTarget as HTMLSelectElement).value); pagination.setPage(1); }}
-              class="min-h-10 rounded border border-slate-700 bg-slate-950 px-2.5 text-xs font-normal normal-case tracking-normal text-slate-100">
-              <option value="all">{translateText('All qualities', getAppLanguage())}</option>
-              <option value="verified">{translateText('Verified', getAppLanguage())}</option>
-              <option value="provisional">{translateText('Provisional', getAppLanguage())}</option>
-              <option value="unclassified">{translateText('Unclassified', getAppLanguage())}</option>
-            </select>
-          </label>
-        </div>
-        <div class="mt-2 flex justify-end">
-          <button type="button" disabled={!hasActiveFilters} onClick={clearFilters}
-            class="min-h-8 rounded border border-slate-700 px-3 text-[10px] font-semibold text-slate-400 hover:text-slate-200 disabled:cursor-not-allowed disabled:opacity-40">
-            {translateText('Clear filters', getAppLanguage())}
-          </button>
-        </div>
+        <details
+          class="history-filter-disclosure"
+          open={filtersExpanded}
+          onToggle={(event) => setFiltersExpanded((event.currentTarget as HTMLDetailsElement).open)}
+        >
+          <summary class="history-filter-disclosure__summary">
+            <span>{translateText('Filters', getAppLanguage())}</span>
+            <span>{activeFilterLabels.length
+              ? translateText('{count} active filters', getAppLanguage()).replace('{count}', String(activeFilterLabels.length))
+              : translateText('No active filters', getAppLanguage())}</span>
+          </summary>
+          <div class="history-filter-disclosure__content">
+            <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
+              <label class="flex min-w-0 flex-col gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                {translateText('Search activity', getAppLanguage())}
+                <input value={search} onInput={event => { setSearch((event.currentTarget as HTMLInputElement).value); pagination.setPage(1); }}
+                  placeholder={translateText('Search description, source, ID or type', getAppLanguage())}
+                  class="min-h-10 rounded border border-slate-700 bg-slate-950 px-2.5 text-xs font-normal normal-case tracking-normal text-slate-100" />
+              </label>
+              <label class="flex min-w-0 flex-col gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                {translateText('Category', getAppLanguage())}
+                <select value={categoryFilter} onChange={event => { setCategoryFilter((event.currentTarget as HTMLSelectElement).value); pagination.setPage(1); }}
+                  class="min-h-10 rounded border border-slate-700 bg-slate-950 px-2.5 text-xs font-normal normal-case tracking-normal text-slate-100">
+                  <option value="all">{translateText('All categories', getAppLanguage())}</option>
+                  {Array.from(new Set(rows.map(row => row.category))).sort().map(category =>
+                    <option value={category}>{categoryLabel(category)}</option>
+                  )}
+                </select>
+              </label>
+              <label class="flex min-w-0 flex-col gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                {translateText('Period', getAppLanguage())}
+                <select value={periodFilter} onChange={event => { setPeriodFilter((event.currentTarget as HTMLSelectElement).value); pagination.setPage(1); }}
+                  class="min-h-10 rounded border border-slate-700 bg-slate-950 px-2.5 text-xs font-normal normal-case tracking-normal text-slate-100">
+                  <option value="all">{translateText('All time', getAppLanguage())}</option>
+                  <option value="30">{translateText('Last 30 days', getAppLanguage())}</option>
+                  <option value="90">{translateText('Last 90 days', getAppLanguage())}</option>
+                  <option value="year">{translateText('This year', getAppLanguage())}</option>
+                </select>
+              </label>
+              <label class="flex min-w-0 flex-col gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                {translateText('Source', getAppLanguage())}
+                <select value={sourceFilter} onChange={event => { setSourceFilter((event.currentTarget as HTMLSelectElement).value); pagination.setPage(1); }}
+                  class="min-h-10 rounded border border-slate-700 bg-slate-950 px-2.5 text-xs font-normal normal-case tracking-normal text-slate-100">
+                  <option value="all">{translateText('All sources', getAppLanguage())}</option>
+                  <option value="TradeNet">TradeNet</option>
+                  <option value="App">App</option>
+                </select>
+              </label>
+              <label class="flex min-w-0 flex-col gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                {translateText('Data quality', getAppLanguage())}
+                <select value={qualityFilter} onChange={event => { setQualityFilter((event.currentTarget as HTMLSelectElement).value); pagination.setPage(1); }}
+                  class="min-h-10 rounded border border-slate-700 bg-slate-950 px-2.5 text-xs font-normal normal-case tracking-normal text-slate-100">
+                  <option value="all">{translateText('All qualities', getAppLanguage())}</option>
+                  <option value="verified">{translateText('Verified', getAppLanguage())}</option>
+                  <option value="provisional">{translateText('Provisional', getAppLanguage())}</option>
+                  <option value="unclassified">{translateText('Unclassified', getAppLanguage())}</option>
+                </select>
+              </label>
+            </div>
+            <div class="mt-2 flex justify-end">
+              <button type="button" disabled={!hasActiveFilters} onClick={clearFilters}
+                class="min-h-8 rounded border border-slate-700 px-3 text-[10px] font-semibold text-slate-400 hover:text-slate-200 disabled:cursor-not-allowed disabled:opacity-40">
+                {translateText('Clear filters', getAppLanguage())}
+              </button>
+            </div>
+            {activeFilterLabels.length > 0 && (
+              <div class="history-filter-chip-list" aria-label={translateText('Active filters', getAppLanguage())}>
+                {activeFilterLabels.map((label, index) => (
+                  <span key={index} class="history-filter-chip">{label}</span>
+                ))}
+              </div>
+            )}
+          </div>
+        </details>
 
         <div class="mt-3 flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-500">
           <span>{filteredRows.length} {translateText('records match filters', getAppLanguage())} · {rows.length} {translateText('total records', getAppLanguage())}</span>

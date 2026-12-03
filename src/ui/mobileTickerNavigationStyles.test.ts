@@ -39,6 +39,13 @@ describe('mobile footer workspace navigation', () => {
     expect(mobileRules).toContain('gap: 0.08rem;');
   });
 
+  it('styles the shared filter disclosure and active filter chips for narrow screens', () => {
+    expect(stylesheet).toContain('.history-filter-disclosure__summary');
+    expect(stylesheet).toContain('.history-filter-chip-list');
+    expect(stylesheet).toContain('.history-filter-chip');
+    expect(stylesheet).toContain('.workspace-manual-sync__button');
+  });
+
   it('keeps a long administrator ticker list independently horizontally scrollable', () => {
     expect(mobileRules).toMatch(/#tickerTabs\s*>\s*\.workspace-nav-ticker-list\s*\{[^}]*display:\s*flex;[^}]*flex:\s*1 1 0;[^}]*overflow-x:\s*auto;/s);
     expect(mobileRules).toContain('scroll-snap-type: x proximity;');

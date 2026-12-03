@@ -24,6 +24,15 @@ describe('Cash Activity read-only ledger', () => {
     expect(source).toContain('<TablePagination');
   });
 
+  it('keeps Cash Activity filters collapsible on narrow screens and preserves active filter context', () => {
+    const source = readSource();
+    expect(source).toContain('history-filter-disclosure');
+    expect(source).toContain('open={filtersExpanded}');
+    expect(source).toContain("window.matchMedia('(min-width: 640px)').matches");
+    expect(source).toContain('activeFilterLabels.map((label, index)');
+    expect(source).toContain("translateText('{count} active filters'");
+  });
+
   it('renders trade settlements as signed cash legs and order holds as non-settled reservations', () => {
     const source = readSource();
     expect(source).toContain("trade: 'Trade settlement'");

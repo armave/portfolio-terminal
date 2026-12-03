@@ -594,9 +594,16 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
     () => summarizeClosedHistoryRows(filteredTrades),
     [filteredTrades]
   );
-  const hasActiveTradeFilters = Boolean(
-    tradeSearchQuery.trim() || dateRange !== 'all' || performanceFilter !== 'all' ||
-    fundingFilter !== 'all'
+  const activeTradeFilterLabels = [
+    tradeSearchQuery.trim() ? translateText('Search', getAppLanguage()) + ': ' + tradeSearchQuery.trim() : '',
+    dateRange !== 'all' ? translateText(({ '7d': 'Last 7 days', '30d': 'Last 30 days', '90d': 'Last 90 days', year: 'This year' } as const)[dateRange], getAppLanguage()) : '',
+    performanceFilter !== 'all' ? translateText(({ profitable: 'Profitable', losing: 'Losing', breakeven: 'Breakeven', unknown: 'Unknown P&L' } as const)[performanceFilter], getAppLanguage()) : '',
+    fundingFilter !== 'all' ? translateText(({ cash: 'Cash', margin: 'Margin', mix: 'Mix' } as const)[fundingFilter], getAppLanguage()) : ''
+  ].filter(Boolean);
+  const hasActiveTradeFilters = activeTradeFilterLabels.length > 0;
+  const [filtersExpanded, setFiltersExpanded] = useState(() =>
+    typeof window === 'undefined' || typeof window.matchMedia !== 'function' ||
+    window.matchMedia('(min-width: 640px)').matches
   );
   const clearTradeFilters = () => {
     setTradeSearchQuery('');
@@ -754,62 +761,83 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
       )}
 
       <section class="rounded-lg border border-slate-800 bg-slate-950/30 px-3 py-3" aria-label={translateText('Trade history filters', getAppLanguage())}>
-        <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-5">
-          <label class="flex min-w-0 flex-col gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-            {translateText('Search ticker', getAppLanguage())}
-            <input id="closedHistorySearch" type="search" value={tradeSearchQuery} onInput={(event) => { setTradeSearchQuery((event.currentTarget as HTMLInputElement).value); pagination.setPage(1); }} placeholder={translateText('Search ticker or symbol', getAppLanguage())} class="min-h-10 w-full rounded border border-slate-700 bg-slate-950 px-2.5 text-xs font-normal normal-case tracking-normal text-slate-100 placeholder:text-slate-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-400" />
-          </label>
-          <label class="flex min-w-0 flex-col gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-            {translateText('Date range', getAppLanguage())}
-            <select id="closedHistoryDateRange" value={dateRange} onChange={(event) => { setDateRange((event.currentTarget as HTMLSelectElement).value as ClosedHistoryDateRange); pagination.setPage(1); }} class="min-h-10 w-full rounded border border-slate-700 bg-slate-950 px-2.5 text-xs font-normal normal-case tracking-normal text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-400">
-              <option value="all">{translateText('All time', getAppLanguage())}</option>
-              <option value="7d">{translateText('Last 7 days', getAppLanguage())}</option>
-              <option value="30d">{translateText('Last 30 days', getAppLanguage())}</option>
-              <option value="90d">{translateText('Last 90 days', getAppLanguage())}</option>
-              <option value="year">{translateText('This year', getAppLanguage())}</option>
-            </select>
-          </label>
-          <label class="flex min-w-0 flex-col gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-            {translateText('Performance', getAppLanguage())}
-            <select id="closedHistoryPerformance" value={performanceFilter} onChange={(event) => { setPerformanceFilter((event.currentTarget as HTMLSelectElement).value as ClosedHistoryPerformanceFilter); pagination.setPage(1); }} class="min-h-10 w-full rounded border border-slate-700 bg-slate-950 px-2.5 text-xs font-normal normal-case tracking-normal text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-400">
-              <option value="all">{translateText('All performance', getAppLanguage())}</option>
-              <option value="profitable">{translateText('Profitable', getAppLanguage())}</option>
-              <option value="losing">{translateText('Losing', getAppLanguage())}</option>
-              <option value="breakeven">{translateText('Breakeven', getAppLanguage())}</option>
-              <option value="unknown">{translateText('Unknown P&L', getAppLanguage())}</option>
-            </select>
-          </label>
-          <label class="flex min-w-0 flex-col gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-            {translateText('Funding', getAppLanguage())}
-            <select id="closedHistoryFunding" value={fundingFilter} onChange={(event) => { setFundingFilter((event.currentTarget as HTMLSelectElement).value as ClosedHistoryFundingFilter); pagination.setPage(1); }} class="min-h-10 w-full rounded border border-slate-700 bg-slate-950 px-2.5 text-xs font-normal normal-case tracking-normal text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-400">
-              <option value="all">{translateText('All funding', getAppLanguage())}</option>
-              <option value="cash">{translateText('Cash', getAppLanguage())}</option>
-              <option value="margin">{translateText('Margin', getAppLanguage())}</option>
-              <option value="mix">{translateText('Mix', getAppLanguage())}</option>
-            </select>
-          </label>
-          <label class="flex min-w-0 flex-col gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-            {translateText('Sort by', getAppLanguage())}
-            <select id="closedHistorySort" value={sortOrder} onChange={(event) => { setSortOrder((event.currentTarget as HTMLSelectElement).value as ClosedHistorySortOrder); pagination.setPage(1); }} class="min-h-10 w-full rounded border border-slate-700 bg-slate-950 px-2.5 text-xs font-normal normal-case tracking-normal text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-400">
-              <option value="newest">{translateText('Newest first', getAppLanguage())}</option>
-              <option value="oldest">{translateText('Oldest first', getAppLanguage())}</option>
-              <option value="profit-high">{translateText('Highest net P&L', getAppLanguage())}</option>
-              <option value="profit-low">{translateText('Lowest net P&L', getAppLanguage())}</option>
-              <option value="largest">{translateText('Largest position', getAppLanguage())}</option>
-            </select>
-          </label>
-        </div>
-        <div class="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <p class="text-slate-400">{translateText('Summary reflects current filters', getAppLanguage())}</p>
-          <div class="flex items-center gap-3">
-            <span class="font-mono tabular-nums text-slate-300">{filteredTrades.length} / {trades.length} {translateText('records', getAppLanguage())}</span>
-            {hasActiveTradeFilters && (
-              <button type="button" onClick={clearTradeFilters} class="min-h-9 rounded border border-slate-700 px-3 font-semibold text-slate-300 transition hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-400">
-                {translateText('Clear filters', getAppLanguage())}
-              </button>
+        <details
+          class="history-filter-disclosure"
+          open={filtersExpanded}
+          onToggle={(event) => setFiltersExpanded((event.currentTarget as HTMLDetailsElement).open)}
+        >
+          <summary class="history-filter-disclosure__summary">
+            <span>{translateText('Filters', getAppLanguage())}</span>
+            <span>{activeTradeFilterLabels.length
+              ? translateText('{count} active filters', getAppLanguage()).replace('{count}', String(activeTradeFilterLabels.length))
+              : translateText('No active filters', getAppLanguage())}</span>
+          </summary>
+          <div class="history-filter-disclosure__content">
+            <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-5">
+              <label class="flex min-w-0 flex-col gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                {translateText('Search ticker', getAppLanguage())}
+                <input id="closedHistorySearch" type="search" value={tradeSearchQuery} onInput={(event) => { setTradeSearchQuery((event.currentTarget as HTMLInputElement).value); pagination.setPage(1); }} placeholder={translateText('Search ticker or symbol', getAppLanguage())} class="min-h-10 w-full rounded border border-slate-700 bg-slate-950 px-2.5 text-xs font-normal normal-case tracking-normal text-slate-100 placeholder:text-slate-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-400" />
+              </label>
+              <label class="flex min-w-0 flex-col gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                {translateText('Date range', getAppLanguage())}
+                <select id="closedHistoryDateRange" value={dateRange} onChange={(event) => { setDateRange((event.currentTarget as HTMLSelectElement).value as ClosedHistoryDateRange); pagination.setPage(1); }} class="min-h-10 w-full rounded border border-slate-700 bg-slate-950 px-2.5 text-xs font-normal normal-case tracking-normal text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-400">
+                  <option value="all">{translateText('All time', getAppLanguage())}</option>
+                  <option value="7d">{translateText('Last 7 days', getAppLanguage())}</option>
+                  <option value="30d">{translateText('Last 30 days', getAppLanguage())}</option>
+                  <option value="90d">{translateText('Last 90 days', getAppLanguage())}</option>
+                  <option value="year">{translateText('This year', getAppLanguage())}</option>
+                </select>
+              </label>
+              <label class="flex min-w-0 flex-col gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                {translateText('Performance', getAppLanguage())}
+                <select id="closedHistoryPerformance" value={performanceFilter} onChange={(event) => { setPerformanceFilter((event.currentTarget as HTMLSelectElement).value as ClosedHistoryPerformanceFilter); pagination.setPage(1); }} class="min-h-10 w-full rounded border border-slate-700 bg-slate-950 px-2.5 text-xs font-normal normal-case tracking-normal text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-400">
+                  <option value="all">{translateText('All performance', getAppLanguage())}</option>
+                  <option value="profitable">{translateText('Profitable', getAppLanguage())}</option>
+                  <option value="losing">{translateText('Losing', getAppLanguage())}</option>
+                  <option value="breakeven">{translateText('Breakeven', getAppLanguage())}</option>
+                  <option value="unknown">{translateText('Unknown P&L', getAppLanguage())}</option>
+                </select>
+              </label>
+              <label class="flex min-w-0 flex-col gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                {translateText('Funding', getAppLanguage())}
+                <select id="closedHistoryFunding" value={fundingFilter} onChange={(event) => { setFundingFilter((event.currentTarget as HTMLSelectElement).value as ClosedHistoryFundingFilter); pagination.setPage(1); }} class="min-h-10 w-full rounded border border-slate-700 bg-slate-950 px-2.5 text-xs font-normal normal-case tracking-normal text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-400">
+                  <option value="all">{translateText('All funding', getAppLanguage())}</option>
+                  <option value="cash">{translateText('Cash', getAppLanguage())}</option>
+                  <option value="margin">{translateText('Margin', getAppLanguage())}</option>
+                  <option value="mix">{translateText('Mix', getAppLanguage())}</option>
+                </select>
+              </label>
+              <label class="flex min-w-0 flex-col gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                {translateText('Sort by', getAppLanguage())}
+                <select id="closedHistorySort" value={sortOrder} onChange={(event) => { setSortOrder((event.currentTarget as HTMLSelectElement).value as ClosedHistorySortOrder); pagination.setPage(1); }} class="min-h-10 w-full rounded border border-slate-700 bg-slate-950 px-2.5 py-2 text-xs font-normal normal-case tracking-normal text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-400">
+                  <option value="newest">{translateText('Newest first', getAppLanguage())}</option>
+                  <option value="oldest">{translateText('Oldest first', getAppLanguage())}</option>
+                  <option value="profit-high">{translateText('Highest net P&L', getAppLanguage())}</option>
+                  <option value="profit-low">{translateText('Lowest net P&L', getAppLanguage())}</option>
+                  <option value="largest">{translateText('Largest position', getAppLanguage())}</option>
+                </select>
+              </label>
+            </div>
+            <div class="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <p class="text-slate-400">{translateText('Summary reflects current filters', getAppLanguage())}</p>
+              <div class="flex items-center gap-3">
+                <span class="font-mono tabular-nums text-slate-300">{filteredTrades.length} / {trades.length} {translateText('records', getAppLanguage())}</span>
+                {hasActiveTradeFilters && (
+                  <button type="button" onClick={clearTradeFilters} class="min-h-9 rounded border border-slate-700 px-3 font-semibold text-slate-300 transition hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-400">
+                    {translateText('Clear filters', getAppLanguage())}
+                  </button>
+                )}
+              </div>
+            </div>
+            {activeTradeFilterLabels.length > 0 && (
+              <div class="history-filter-chip-list" aria-label={translateText('Active filters', getAppLanguage())}>
+                {activeTradeFilterLabels.map((label, index) => (
+                  <span key={index} class="history-filter-chip">{label}</span>
+                ))}
+              </div>
             )}
           </div>
-        </div>
+        </details>
       </section>
 
       <div class="grid grid-cols-2 gap-2 lg:grid-cols-4 text-center" aria-label={translateText('Closed trade performance summary', getAppLanguage())}>
