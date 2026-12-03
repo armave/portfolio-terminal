@@ -8,6 +8,8 @@ const mobileRules = stylesheet.slice(stylesheet.lastIndexOf('/* Mobile navigatio
 describe('shared workspace navigation visual system', () => {
   it('uses one standardized button surface and keeps status in a separate header region', () => {
     expect(stylesheet).toContain('.workspace-header-controls {');
+    expect(stylesheet).toContain('grid-template-columns: minmax(250px, 1fr) minmax(0, 18rem);');
+    expect(stylesheet).toContain('max-width: 18rem;');
     expect(stylesheet).toContain('.workspace-header-destinations {');
     expect(stylesheet).toContain('.workspace-header-status {');
     expect(stylesheet).toContain('.workspace-nav-button {');
@@ -37,6 +39,15 @@ describe('mobile footer workspace navigation', () => {
   it('stacks the administrator Margin prefix above its ticker symbol on mobile', () => {
     expect(mobileRules).toMatch(/\.workspace-nav-button--ticker \.workspace-nav-button__label\s*\{[^}]*flex-direction:\s*column;/s);
     expect(mobileRules).toContain('gap: 0.08rem;');
+  });
+
+  it('styles the shared filter disclosure and active filter chips for narrow screens', () => {
+    expect(stylesheet).toContain('.history-filter-disclosure__summary');
+    expect(stylesheet).toContain('.history-filter-chip-list');
+    expect(stylesheet).toContain('.history-filter-chip');
+    expect(stylesheet).toContain('.workspace-manual-sync__button');
+    expect(stylesheet).toContain('max-width: 18rem;');
+    expect(stylesheet).toContain('flex-wrap: wrap;');
   });
 
   it('keeps a long administrator ticker list independently horizontally scrollable', () => {

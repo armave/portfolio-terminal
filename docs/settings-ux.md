@@ -49,3 +49,8 @@ Copy must continue to distinguish application planning guardrails from broker-re
 - Browser validation should cover admin and guest Settings at desktop and mobile widths, sticky nav/anchor offsets, keyboard operation, manual sync partial failure, conflict recovery, role-change confirmation, backup import preview, and the existing reset confirmation.
 
 No financial, broker, cloud-persistence, or Worker behavior is changed by this UX work.
+
+
+## Workspace-level manual sync
+
+The primary workspace header exposes the existing role-specific manual portfolio sync action to administrators and guests. It emits the existing 'portfolio:sync-request' event handled by the shared portfolio-sync runtime; it does not call broker/cloud services directly or introduce a second coordinator. The control prevents repeated clicks while its request is pending, scopes completion feedback to the active account-session identity/generation, and remains disabled during an administrator cloud conflict. Settings remains the detailed location for cadence, source outcomes and recovery; the header action is a shortcut to the same operation, not a replacement for diagnostics.

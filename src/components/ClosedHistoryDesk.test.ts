@@ -764,6 +764,15 @@ describe('Trades freshness, sorting and transparency UX', () => {
     expect(source).toContain('summarizeClosedHistoryRows(filteredTrades)');
     expect(source).toContain('id="closedHistorySort"');
   });
+  it('keeps filters compact on mobile, shows active chips and expands by default on desktop', () => {
+    const source = readSource();
+    expect(source).toContain('history-filter-disclosure');
+    expect(source).toContain('open={filtersExpanded}');
+    expect(source).toContain("window.matchMedia('(min-width: 640px)').matches");
+    expect(source).toContain('activeTradeFilterLabels.map((label, index)');
+    expect(source).toContain("translateText('{count} active filters'");
+    expect(source).toContain("translateText('Clear filters'");
+  });
   it('explains incomplete net P&L and lower-bound cost totals', () => {
     const source = readSource();
     expect(source).toContain('Unknown or incomplete trade results are excluded from the net P&L total and win rate.');

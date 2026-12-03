@@ -43,5 +43,10 @@ describe('Portfolio Health Center', () => {
     expect(source).toContain('resolveCloudSyncTone(cloudStatus, cloudSyncStatus)');
     expect(source).toContain('summarizeQuoteFreshness(quoteHoldings, now, refreshIntervalMs)');
     expect(source).toContain('window.setInterval(() => setNow(Date.now()), 30_000)');
+    expect(source).toContain('attentionCount');
+    expect(source).toContain("actionLabel={streamState !== 'live' ? translateText('Check account stream', language) : undefined}");
+    expect(source).toContain("actionLabel={tradeState !== 'confirmed' ? translateText('Open Trades', language) : undefined}");
+    expect(source).toContain("actionLabel={quoteState === 'attention' || quoteState === 'delayed' ? translateText('Review holdings', language) : undefined}");
+    expect(source).toContain("actionLabel={cloudTone === 'conflict' || cloudTone === 'error' || cloudTone === 'warning' ? translateText('Open Settings', language) : undefined}");
   });
 });
