@@ -128,6 +128,7 @@ describe('compact administrator cloud status', () => {
     expect(indicatorSource).toContain('compact?: boolean;');
     expect(indicatorSource).toContain("compact ? ' cloud-sync-indicator--compact' : ''");
     expect(indicatorSource).toContain('aria-label={accessibleText}');
+    expect(indicatorSource).toContain("data-cloud-sync-pending={tone === 'pending' ? 'true' : 'false'}");
     expect(stylesheet).toContain('.cloud-sync-indicator--compact .cloud-sync-indicator__primary');
     expect(stylesheet).toContain('.cloud-sync-indicator--compact .cloud-sync-indicator__time');
     expect(stylesheet).toContain('min-height: 1.9rem;');

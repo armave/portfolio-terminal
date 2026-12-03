@@ -36,8 +36,8 @@ const pwaSafeUpdateRuntime = createPwaSafeUpdateRuntime({
       .some((dialog) => dialog.getClientRects().length > 0 && window.getComputedStyle(dialog).visibility !== 'hidden');
     if (hasOpenDialog) return true;
 
-    // A pending cloud write must finish before an automatic page replacement.
-    return document.querySelector('.cloud-sync-indicator--pending') !== null;
+    // Read the raw sync state, not the delayed visual spinner class.
+    return document.querySelector('[data-cloud-sync-pending="true"]') !== null;
   },
   isOnlyAppClient: async () => {
     const registration = registeredServiceWorker;

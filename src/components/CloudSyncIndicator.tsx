@@ -136,6 +136,7 @@ export function CloudSyncIndicator({
     <div
       id="cloudStatus"
       class={`workspace-header-sync cloud-sync-indicator cloud-sync-indicator--${displayTone}${compact ? ' cloud-sync-indicator--compact' : ''}${detailsOpen ? ' cloud-sync-indicator--details-open' : ''}`}
+      data-cloud-sync-pending={tone === 'pending' ? 'true' : 'false'}
     >
       <button
         type="button"

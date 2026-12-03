@@ -16,7 +16,7 @@ describe('PWA update registration policy', () => {
     expect(entry).toContain('initialWorkspaceSyncSettled');
     expect(entry).toContain('pwaSafeUpdateRuntime.markStartupReady()');
     expect(entry).toContain('isOnlyOpenAppClient(waitingWorker)');
-    expect(entry).toContain('.cloud-sync-indicator--pending');
+    expect(entry).toContain('[data-cloud-sync-pending="true"]');
     expect(entry).toContain('window.location.reload()');
     expect(entry).not.toContain('isPageRefreshNavigation');
     expect(entry).not.toContain('applyWaitingUpdateAfterRefresh');
