@@ -4874,7 +4874,7 @@ table tbody tr:hover {
 /* Shared cross-role workspace navigation and status system. */
 .workspace-header-controls {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: minmax(250px, 1fr) minmax(0, 18rem);
   align-items: center;
   gap: 0.625rem 1rem;
   min-width: 0;
@@ -4888,11 +4888,10 @@ table tbody tr:hover {
 
 .workspace-header-status {
   display: flex;
-  max-width: none;
-  width: 100%;
+  max-width: 18rem;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-end;
   gap: 0.5rem;
   min-width: 0;
   flex: 0 1 auto;
@@ -5083,6 +5082,7 @@ table tbody tr:hover {
   }
 
   .workspace-header-status {
+    max-width: none;
     justify-content: center;
     width: 100%;
   }
