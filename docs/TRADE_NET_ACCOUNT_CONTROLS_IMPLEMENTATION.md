@@ -311,7 +311,7 @@ For market schedules, the Worker now preserves `n`, `n2`, `s`, `o`, `c`, `dt` an
 - Parsing `o`, `c`, and `dt` into precise exchange timestamps only after their units/timezone semantics are verified.
 - Bounded 429/transient backoff, SID/rememberMe cache reconciliation, and authenticated live TradeNet account verification.
 
-Keep the PR in draft until live, verified account/instrument limits drive Buy/Exit scenario quantities and the remaining acceptance criteria pass.
+Keep the integrated broker-capacity feature work in draft until live, verified account/instrument limits drive Buy/Exit scenario quantities and the remaining acceptance criteria pass. A separate disclosure-only UI/documentation PR may merge independently, provided it does not consume unverified broker values or imply live enforcement.
 
 ## 15. Reference material
 
