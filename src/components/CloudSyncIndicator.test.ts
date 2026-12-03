@@ -123,6 +123,21 @@ describe('resolveCloudSyncDisplayTone', () => {
   });
 });
 
+describe('compact administrator cloud status', () => {
+  it('hides redundant visible label and relative time while preserving the accessible detail', () => {
+    expect(indicatorSource).toContain('compact?: boolean;');
+    expect(indicatorSource).toContain("compact ? ' cloud-sync-indicator--compact' : ''");
+    expect(indicatorSource).toContain('aria-label={accessibleText}');
+    expect(indicatorSource).toContain("data-cloud-sync-pending={tone === 'pending' ? 'true' : 'false'}");
+    expect(stylesheet).toContain('.cloud-sync-indicator--compact .cloud-sync-indicator__primary');
+    expect(stylesheet).toContain('.cloud-sync-indicator--compact .cloud-sync-indicator__time');
+    expect(stylesheet).toContain('min-height: 1.9rem;');
+
+    const appSource = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
+    expect(appSource).toContain('<CloudSyncIndicator compact={permissions.isAdmin}');
+  });
+});
+
 describe('cloud sync indicator workspace language', () => {
   it('uses clear cloud terminology and shows state plus last-confirmed age in the header', () => {
     expect(indicatorSource).toContain("translateText('Cloud', language)");
