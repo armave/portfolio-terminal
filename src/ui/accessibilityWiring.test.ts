@@ -25,9 +25,9 @@ describe('Stage 10 accessibility wiring', () => {
     expect(settings).toContain("emitUiEvent('portfolio:sync-request'");
     expect(app).toContain("aria-label={translateText('Workspace navigation', getAppLanguage())}");
     expect(app).toContain('class="workspace-header-controls"');
-    expect(app).toContain("emitUiEvent('portfolio:sync-request'");
-    expect(app).toContain('workspace-manual-sync__button');
-    expect(app).toContain('aria-busy={currentWorkspaceManualSync?.pending === true}');
+    expect(app).not.toContain("emitUiEvent('portfolio:sync-request'");
+    expect(app).not.toContain('workspace-manual-sync__button');
+    expect(app).not.toContain('currentWorkspaceManualSync');
     expect(app).toContain('class="workspace-header-destinations"');
     expect(app).toContain('class="workspace-header-status" role="group"');
     expect(app).toContain('id="tickerTabs" role="group"');

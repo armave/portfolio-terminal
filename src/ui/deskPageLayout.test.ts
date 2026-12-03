@@ -64,22 +64,27 @@ describe('standard non-Margin page layout', () => {
     expect(styles).toMatch(/@media\s*\(max-width:\s*639px\)\s*\{\s*\.desk-page-header__trailing\s*\{[^}]*width:\s*100%;/s);
   });
 
-  it('hides page title and subtitle visually on mobile while retaining the semantic heading', () => {
+  it('keeps page titles and descriptions visible and centered on mobile', () => {
     expect(headerSource).toContain('<h1 id={titleId} class="desk-page-header__title');
-    expect(styles).toContain('@media (max-width: 767px)');
-    expect(styles).toContain('.desk-page-header__copy');
-    expect(styles).toContain('clip: rect(0, 0, 0, 0)');
-    expect(styles).toContain('clip-path: inset(50%)');
-    expect(styles).toContain('width: auto;');
+    expect(styles).toMatch(/@media\s*\(max-width:\s*767px\)\s*\{[^}]*\.desk-page-header\s*\{[^}]*justify-content:\s*center;/s);
+    expect(styles).toMatch(/\.desk-page-header__copy\s*\{[^}]*position:\s*static;[^}]*width:\s*100%;/s);
+    expect(styles).toMatch(/\.desk-page-header__title\s*\{[^}]*justify-content:\s*center;/s);
+    expect(styles).toMatch(/\.desk-page-header__description\s*\{[^}]*text-align:\s*center;/s);
+    expect(styles).toMatch(/\.desk-page-header__trailing\s*\{[^}]*justify-content:\s*center;/s);
   });
 
-  it('keeps mobile Settings compact without a flow-reserving hidden header', () => {
+  it('keeps the Settings heading visible and centered without a desk-specific hiding override', () => {
     expect(settingsSource).toContain('class="settings-desk min-w-0"');
     expect(settingsSource).not.toContain('settings-desk min-w-0 space-y-4');
-    expect(styles).toContain('@media (max-width: 767px)');
-    expect(compactStyles(styles)).toContain('#settingsDesk>.desk-page-header{');
-    expect(styles).toContain('position: absolute;');
     expect(styles).toContain('gap: 0.7rem;');
+    expect(compactStyles(styles)).not.toContain('#settingsDesk>.desk-page-header{position:absolute;');
+  });
+
+  it('keeps manual refresh in Settings instead of the shared workspace header for every role', () => {
+    expect(appSource).not.toContain('workspace-manual-sync');
+    expect(appSource).not.toContain('portfolio:sync-request');
+    expect(settingsSource).toContain('portfolio:sync-request');
+    expect(settingsSource).toContain('handleManualPortfolioSync');
   });
 
   it('increases key Settings and volume-badge text and control sizing on mobile', () => {
