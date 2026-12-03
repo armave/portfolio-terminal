@@ -46,7 +46,7 @@ describe('TradeNet Market Depth accumulator', () => {
           { k: 0, p: 291.21, q: 25, s: 'S' },
           { k: 10, p: 291.11, q: 25, s: 'B' }
         ],
-        upd: [{ k: 11, p: initialRows[11].p, q: 28, s: 'B' }],
+        upd: [{ k: 10, p: 291.11, q: 28, s: 'B' }],
         cnt: 20
       }]
     })).toBe(1);
