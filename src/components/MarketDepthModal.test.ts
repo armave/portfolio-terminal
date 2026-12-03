@@ -244,6 +244,8 @@ describe('Market Depth modal wiring', () => {
     expect(modalSource).toContain('selectMarketDepthLadderLevels');
     expect(modalSource).toContain("Ladder rows per side");
     expect(modalSource).toContain("TradeNet feed level");
+    expect(modalSource).toContain("min-h-11 min-w-12");
+    expect(modalSource).toContain("focus-visible:outline-2");
     expect(appSource).toContain('if (permissions.isAdmin) setMarketDepthTicker');
     expect(appSource).toContain('{permissions.isAdmin && marketDepthTicker');
     expect(appSource).toContain('setMarketDepthTicker(null)');

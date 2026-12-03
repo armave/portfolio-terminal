@@ -430,7 +430,7 @@ export function MarketDepthModal({ ticker, sessionKey, onClose }: MarketDepthMod
                         }
                       }
                     }}
-                    class="rounded-md border border-slate-700 bg-slate-900 px-2 py-1.5 text-xs text-slate-200 focus:border-emerald-500 focus:outline-none"
+                    class="min-h-11 min-w-12 rounded-md border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-slate-200 focus:border-emerald-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400"
                   >
                     <option value="5">5</option>
                     <option value="10">10</option>
