@@ -6500,6 +6500,11 @@ describe('TradeNet Market Depth protocol recovery', () => {
       JSON.stringify(['b', { i: 'AAPL.US', n: 1, cnt: 2, upd: [{ k: 1, p: 100, q: 2, s: 'B' }] }]),
       'test-sid'
     );
+    await PortfolioStateDO.prototype.handleFreedomMarketDepthUpstreamMessage.call(
+      instance, session, upstream,
+      JSON.stringify(['b', { i: 'AAPL.US', n: null, cnt: 2, ins: [] }]),
+      'test-sid'
+    );
     expect(instance.processFreedomMarketDepthUpdate).not.toHaveBeenCalled();
 
     const snapshot = {

@@ -53,7 +53,11 @@ function hasFreedomMarketDepthSnapshot(payload, requestedSymbol) {
     const responseSymbol = typeof value.i === "string"
       ? value.i.trim().toUpperCase()
       : symbol;
-    const sequence = Number(value.m ?? value.n);
+    const rawSequence = value.m ?? value.n;
+    if (rawSequence === undefined || rawSequence === null ||
+        (typeof rawSequence !== "number" && typeof rawSequence !== "string") ||
+        (typeof rawSequence === "string" && rawSequence.trim() === "")) return;
+    const sequence = Number(rawSequence);
     if (responseSymbol === symbol && Number.isSafeInteger(sequence) && sequence === 0) {
       found = true;
     }
