@@ -118,6 +118,17 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
   );
   const activeDeskView = useActiveView();
   const hasMarginPositions = usePortfolioSelector((state) => Object.keys(state.positions || {}).length > 0);
+  const emptyStateContext = usePortfolioSelector(
+    (state) => ({
+      hasCashHoldings: (state.cashCushion?.holdings || []).some((holding) => Number(holding.shares) > 0),
+      brokerSnapshotLoaded: state.brokerAccountInfo?.loaded === true,
+      brokerSnapshotStatus: state.brokerAccountInfo?.status || ''
+    }),
+    (previous, next) =>
+      previous.hasCashHoldings === next.hasCashHoldings &&
+      previous.brokerSnapshotLoaded === next.brokerSnapshotLoaded &&
+      previous.brokerSnapshotStatus === next.brokerSnapshotStatus
+  );
   const scenarioRefreshIntervalMs = useQuoteRefreshInterval(
     DEFAULT_ADMIN_REFRESH_INTERVAL_MS,
     currentUser?.role === 'guest' ? 'guest' : 'admin'
@@ -152,6 +163,40 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
   const analystConsensus = useAnalystConsensus();
   const cloudStatus = useCloudStatus();
   const cloudSyncStatus = useCloudSyncStatus();
+  const canManuallySyncWorkspace = currentUser?.role === 'admin' || currentUser?.role === 'guest';
+  const hasWorkspaceCloudConflict = permissions.isAdmin && cloudSyncStatus.status === 'conflict';
+  const [workspaceManualSync, setWorkspaceManualSync] = useState<{
+    identity: string;
+    generation: number;
+    pending: boolean;
+    success: boolean | null;
+  } | null>(null);
+  const currentWorkspaceManualSync = accountSession &&
+    workspaceManualSync?.identity === accountSession.identity &&
+    workspaceManualSync.generation === accountSession.generation
+    ? workspaceManualSync
+    : null;
+  const requestWorkspaceSync = useCallback(() => {
+    const requestSession = accountSession;
+    if (!requestSession || !canManuallySyncWorkspace || currentWorkspaceManualSync?.pending || hasWorkspaceCloudConflict) return;
+    const requestIdentity = {
+      identity: requestSession.identity,
+      generation: requestSession.generation
+    };
+    setWorkspaceManualSync({ ...requestIdentity, pending: true, success: null });
+    emitUiEvent('portfolio:sync-request', {
+      resolve: (result) => {
+        if (!brokerSessionIdentityRef.current.isCurrent(requestSession)) return;
+        setWorkspaceManualSync({ ...requestIdentity, pending: false, success: result.success });
+      }
+    });
+  }, [
+    accountSession?.identity,
+    accountSession?.generation,
+    canManuallySyncWorkspace,
+    currentWorkspaceManualSync?.pending,
+    hasWorkspaceCloudConflict
+  ]);
   const toasts = useToasts();
   const [startupState, setStartupState] = useState({ visible: true, failed: false, readyRequested: false });
   const [workspaceSyncReady, setWorkspaceSyncReady] = useState(false);
@@ -420,6 +465,28 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
             <div class="workspace-header-status" role="group" aria-label={translateText('Market and sync status', getAppLanguage())}>
               <MarketStatusBadge isAdmin={permissions.isAdmin} />
               {permissions.canViewKvStatus && <CloudSyncIndicator cloudStatus={cloudStatus} cloudSyncStatus={cloudSyncStatus} />}
+              {canManuallySyncWorkspace && (
+                <div class="workspace-manual-sync">
+                  <button
+                    type="button"
+                    onClick={requestWorkspaceSync}
+                    disabled={currentWorkspaceManualSync?.pending === true || hasWorkspaceCloudConflict}
+                    aria-busy={currentWorkspaceManualSync?.pending === true}
+                    aria-label={translateText('Sync portfolio', getAppLanguage())}
+                    title={translateText(hasWorkspaceCloudConflict ? 'Resolve the cloud conflict before syncing' : 'Sync portfolio', getAppLanguage())}
+                    class="workspace-manual-sync__button"
+                  >
+                    {currentWorkspaceManualSync?.pending
+                      ? translateText('Syncing…', getAppLanguage())
+                      : translateText('Sync', getAppLanguage())}
+                  </button>
+                  {currentWorkspaceManualSync && !currentWorkspaceManualSync.pending && currentWorkspaceManualSync.success !== null && (
+                    <span class="workspace-manual-sync__result" role="status" aria-live="polite">
+                      {translateText(currentWorkspaceManualSync.success ? 'Sync completed' : 'Sync completed with issues', getAppLanguage())}
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -433,7 +500,13 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
               <div
                 id="emptyStatePanel"
                 class={"border border-dashed border-slate-700 bg-slate-900/40 rounded-lg p-4 " + (emptyStateVisible ? "" : "hidden")}
-              >{emptyStateVisible && <EmptyStatePanel />}</div>
+              >{emptyStateVisible && (
+                <EmptyStatePanel
+                  hasCashHoldings={emptyStateContext.hasCashHoldings}
+                  brokerSnapshotLoaded={emptyStateContext.brokerSnapshotLoaded}
+                  brokerSnapshotStatus={emptyStateContext.brokerSnapshotStatus}
+                />
+              )}</div>
 
               <div
                 id="boardTitleRow"
@@ -509,6 +582,9 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
                     accountId={currentUser?.id || ''}
                     cloudStatus={cloudStatus}
                     cloudSyncStatus={cloudSyncStatus}
+                    onOpenBalance={() => emitUiEvent('portfolio:set-active-view', { view: 'BALANCE' })}
+                    onOpenTrades={() => emitUiEvent('portfolio:set-active-view', { view: 'CLOSED_HISTORY' })}
+                    onOpenSettings={() => emitUiEvent('portfolio:set-active-view', { view: 'SETTINGS' })}
                     onOpenReconciliation={() => {
                       setReconciliationRequest((current) => ({ sessionIdentity: accountSession?.identity || '', sessionGeneration: accountSession?.generation ?? -1, requestId: current.requestId + 1 }));
                       emitUiEvent('portfolio:set-active-view', { view: 'CLOSED_HISTORY' });
