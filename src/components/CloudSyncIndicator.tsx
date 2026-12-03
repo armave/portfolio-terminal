@@ -146,7 +146,9 @@ export function CloudSyncIndicator({
         {displayTone === 'pending'
           ? <OperationActivityIndicator visible label={statusLabel} size="compact" tone="cyan" announce={false} />
           : <span class="cloud-sync-indicator__dot" aria-hidden="true" />}
-        <span class="cloud-sync-indicator__primary">KV</span>
+        <span class="cloud-sync-indicator__primary">{translateText('Cloud', language)}</span>
+        <span class="cloud-sync-indicator__state">{statusLabel}</span>
+        {relativeTime && <span class="cloud-sync-indicator__time">{relativeTime}</span>}
       </button>
       {detailsText && (
         <span id="cloudStatusExactTime" class="cloud-sync-indicator__timestamp" role="tooltip">

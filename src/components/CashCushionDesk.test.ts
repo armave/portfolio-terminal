@@ -642,6 +642,46 @@ describe('guest holding card compact presentation', () => {
 });
 
 
+describe('Balance and active-tranche localization', () => {
+  const deskSource = readFileSync(new URL('./CashCushionDesk.tsx', import.meta.url), 'utf8');
+
+  it('routes Balance empty, broker failure and active-assignment labels through the locale system', () => {
+    const copy = [
+      'Unable to load TradeNet history. Please retry.',
+      'TradeNet refresh failed. Showing saved history, which may be out of date.',
+      'Market quote unavailable. Market value and unrealized P/L will appear when a valid quote is received.',
+      'Verifying account access…',
+      'No active cash-funded stocks are linked to your account.',
+      'No broker-reported cash holdings available.',
+      'Active Tranches',
+      'Open purchases from Freedom trade history · new operations default to Margin',
+      'Guest account refresh failed. Existing assignments are still shown.',
+      'No active purchase operations.',
+      'Active purchase operations will appear after Freedom trade history loads.',
+      'No guest accounts',
+      'No cash allocation',
+      'Cash',
+      'Margin',
+      'Mix',
+      'Unassigned',
+      'Guest unavailable',
+      'cash shares',
+      'Active tranches and guest assignments',
+      'Market value minus average purchase value'
+    ];
+    for (const item of copy) {
+      expect(deskSource).toContain(item);
+      expect(translateText(item, 'ru'), item).not.toBe(item);
+    }
+    expect(deskSource).toContain("translateText(brokerExecutionHistory.status === 'stale'");
+    expect(deskSource).toContain("translateText(!isAdmin && !guestUserId ?");
+    expect(deskSource).toContain("translateText(executedTrades.length ?");
+    expect(deskSource).toContain("translateText(type === 'mix' && mixExpanded ? 'Hide cash and margin quantities'");
+    expect(deskSource).toContain("title={translateText(type === 'mix' && mixExpanded ? 'Hide cash and margin quantities' : 'Edit cash and margin quantities'");
+    expect(deskSource).toContain("translateText('{count} active purchase operations · same-ticker purchases within 5 minutes are grouped'");
+  });
+});
+
 describe('guest My Stocks presentation', () => {
   const deskSource = readFileSync(new URL('./CashCushionDesk.tsx', import.meta.url), 'utf8');
 

@@ -17,6 +17,20 @@ describe('app localization', () => {
         .toEqual(placeholders(english));
     }
   });
+  it('localizes new workspace actions, source-card actions, mobile filters and lazy loading in Russian', () => {
+    const copy = [
+      'Cloud', 'Sync', 'Sync portfolio', 'Sync completed', 'Sync completed with issues',
+      'Needs attention', '{count} sources need attention', 'Review the affected source below to see what needs attention.',
+      'Open Balance', 'Check account stream', 'Open Trades', 'Review holdings', 'Open Settings',
+      'Filters', '{count} active filters', 'No active filters', 'Active filters', 'Search',
+      'Preparing market insights', 'Loading market data panels…', 'Preparing balance',
+      'Preparing performance', 'Loading portfolio performance…', 'total records',
+      'Loading holdings and account allocations…', 'Preparing lots', 'Loading your assigned tranche history…',
+      'Preparing settings', 'Loading account access and preferences…'
+    ];
+    for (const item of copy) expect(translateText(item, 'ru'), item).not.toBe(item);
+  });
+
   it('localizes grouped Settings navigation labels in Russian', () => {
     const settingsNavigationLabels = [
       'Workspace',
@@ -272,6 +286,10 @@ describe('app localization', () => {
   it('localizes Trades search, filters and mobile-history controls in Russian', () => {
     const tradesHistoryCopy = [
       'Trade history filters',
+      'Filters',
+      '{count} active filters',
+      'No active filters',
+      'Active filters',
       'Search ticker',
       'Search ticker or symbol',
       'Date range',

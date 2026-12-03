@@ -36,3 +36,12 @@ All new user-facing text is localized in English and Russian. The implementation
 ## Company news quantity
 
 The Market Insights News tab defaults to showing 3 articles. Users can select a visible count from 3 through 10. This is a presentation-only limit applied to the loaded response; it does not change provider requests, cached data, or refresh behavior.
+
+
+## Actionable health and workspace entry points
+
+The Portfolio Health Center keeps stream readiness, quote freshness, execution-history confirmation and cloud synchronization as separate source signals. When a source needs attention, its card offers a direct route to the existing Balance, Trades or Settings workflow; the read-only **Review broker activity** action remains the entry to reconciliation. A compact attention summary counts affected sources without combining them into a misleading overall connectivity state.
+
+The workspace header offers the existing role-scoped **Sync** operation to administrators and guests. It uses the shared manual-sync event owner, prevents duplicate clicks while that request is pending, and does not enable the action during an administrator cloud-revision conflict. The Cloud indicator uses plain-language state labels and shows the age of the last confirmed save.
+
+The Combined empty state distinguishes cash-only holdings, a not-yet-loaded first broker snapshot, a failed/stale refresh and a confirmed empty accepted snapshot. Balance and backup import remain separate actions. Missing or unconfirmed broker data is not treated as an empty portfolio.

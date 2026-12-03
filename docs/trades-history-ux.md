@@ -63,3 +63,8 @@ The header remains linked to the existing broker-history/cashflow synchronizatio
 The ledger is read-only and supports search across descriptions/source IDs, category, period, source and data-quality filters. Current available USD cash and margin debt are account-state figures; verified USD inflows, outflows and net movement are calculated from all rows matching the current filters, independently of table pagination. Provisional, unclassified and non-USD rows remain visible but are excluded from verified USD flow totals. Historical rows created by the retired manual-entry command remain visible as provisional app records and are not rewritten or replayed. Margin interest remains distinct from cash movement and is labelled as debt-only when its cash delta is zero.
 
 English and Russian copy is routed through the existing localization dictionaries. The ledger uses the shared keyboard-scrollable table region and page-size/pagination controls so large histories do not render every row at once. Narrow screens retain the full record columns in a horizontally scrollable table; the filter controls and account/history summaries adapt to the viewport.
+
+
+## Responsive history filters
+
+Closed trades retains all existing search, date, performance, funding and sort controls. On narrow screens the controls are grouped in a collapsible filter disclosure; desktop begins expanded. The active-filter count and chips remain visible when the mobile disclosure is collapsed, and Clear filters resets the same existing filter state and pagination. Filtered record counts and the financial summary continue to use the filtered rows rather than the visible page.

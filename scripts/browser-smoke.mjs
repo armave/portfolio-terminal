@@ -1312,7 +1312,7 @@ async function assertManyTickerNavigation(page) {
   });
 
   if (desktopMeasurements.stripWidth < 200 || desktopMeasurements.clientWidth < 200) {
-    throw new Error('The desktop ticker strip does not receive usable width.');
+    throw new Error('The desktop ticker strip does not receive usable width: ' + JSON.stringify(desktopMeasurements));
   }
   if (desktopMeasurements.scrollWidth <= desktopMeasurements.clientWidth + 20) {
     throw new Error('A long desktop ticker list did not become independently scrollable.');
