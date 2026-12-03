@@ -18,6 +18,7 @@ import { formatUSD, formatUSDDisplayValue, getQuoteFreshness } from '../utils/fo
 import { getAppLanguage, translateText } from '../services/i18n';
 import { useDialogFocus } from '../ui/dialogFocus';
 import { ModalFrame } from './ModalFrame';
+import { BrokerScenarioCapacityNotice } from './BrokerScenarioCapacityNotice';
 
 interface ExitComparisonModalProps {
   initialTicker?: string;
@@ -429,6 +430,8 @@ export function ExitComparisonModal({ initialTicker, storageKey, onClose }: Exit
               <button type="button" onClick={resetPeriods} class="min-h-[44px] rounded-lg border border-slate-700 px-3 text-[11px] font-semibold text-slate-300 hover:border-slate-500 hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400">{translateText('Reset defaults', language)}</button>
             </div>
           </div>
+
+          {position && <BrokerScenarioCapacityNotice />}
 
           {tickers.length === 0 ? (
             <div class="rounded-xl border border-amber-800/50 bg-amber-950/20 p-4 text-sm text-amber-200">
