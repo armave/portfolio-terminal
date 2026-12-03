@@ -53,7 +53,7 @@ afterEach(() => {
 });
 
 describe('safe automatic PWA update activation', () => {
-  it('waits for settled startup and 30 seconds without user activity', async () => {
+  it('waits for startup settlement even when the tab is already idle', async () => {
     vi.useFakeTimers();
     const test = createTestEnvironment();
     test.runtime.markUpdateAvailable();
@@ -63,6 +63,19 @@ describe('safe automatic PWA update activation', () => {
     expect(test.activate).not.toHaveBeenCalled();
 
     test.runtime.markStartupReady();
+    await flushPromises();
+    expect(test.probe).toHaveBeenCalledTimes(1);
+    expect(test.activate).toHaveBeenCalledTimes(1);
+    test.runtime.dispose();
+  });
+
+  it('waits for 30 seconds without user activity after startup is ready', async () => {
+    vi.useFakeTimers();
+    const test = createTestEnvironment();
+    test.runtime.markStartupReady();
+    test.runtime.markUpdateAvailable();
+    test.activity();
+
     await vi.advanceTimersByTimeAsync(PWA_SAFE_UPDATE_IDLE_MS - 1);
     expect(test.probe).not.toHaveBeenCalled();
 
