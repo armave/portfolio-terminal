@@ -4874,7 +4874,7 @@ table tbody tr:hover {
 /* Shared cross-role workspace navigation and status system. */
 .workspace-header-controls {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(200px, 1fr) minmax(0, 24rem);
   align-items: center;
   gap: 0.625rem 1rem;
   min-width: 0;
