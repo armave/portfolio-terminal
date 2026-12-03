@@ -236,6 +236,76 @@ describe('modal-scoped TradeNet Market Depth stream runtime', () => {
     expect(createSocket).not.toHaveBeenCalled();
   });
 
+  it('clears the stale book on a resync frame and returns to live after a replacement snapshot', async () => {
+    const socket = new FakeSocket();
+    const onDepth = vi.fn();
+    const onStatus = vi.fn();
+    const runtime = createFreedomMarketDepthStreamRuntime({
+      createTicket: async () => ({ ticket: 'r'.repeat(64), symbol: 'AAPL.US' }),
+      buildSocketUrl: ticket => 'wss://worker.test/?ticket=' + ticket,
+      createSocket: () => socket,
+      onDepth,
+      onStatus
+    });
+
+    const connecting = runtime.start('AAPL', 'admin:account-1');
+    await Promise.resolve();
+    socket.open();
+    socket.receive({ type: 'ready', symbol: 'AAPL.US' });
+    await expect(connecting).resolves.toBe(true);
+
+    const initial = { bids: [{ position: 1, price: 100, quantity: 4 }], asks: [{ position: 0, price: 101, quantity: 3 }] };
+    socket.receive({ type: 'depth', symbol: 'AAPL.US', data: initial, updatedAt: 123 });
+    expect(onDepth).toHaveBeenCalledTimes(1);
+    expect(runtime.isConnected()).toBe(true);
+
+    socket.receive({ type: 'resyncing', symbol: 'AAPL.US', attempt: 1, maxAttempts: 3 });
+    expect(onStatus).toHaveBeenLastCalledWith('connecting');
+    expect(runtime.isConnected()).toBe(false);
+    expect(onDepth).toHaveBeenCalledTimes(1);
+
+    const replacement = { bids: [{ position: 1, price: 100.5, quantity: 5 }], asks: [{ position: 0, price: 101.5, quantity: 6 }] };
+    socket.receive({ type: 'depth', symbol: 'AAPL.US', data: replacement, updatedAt: 456 });
+    expect(onStatus).toHaveBeenLastCalledWith('connected');
+    expect(onDepth).toHaveBeenLastCalledWith('AAPL.US', replacement, 456, 'admin:account-1');
+    expect(runtime.isConnected()).toBe(true);
+
+    runtime.stop();
+  });
+
+  it('fails recovery when a replacement snapshot does not arrive within the depth timeout', async () => {
+    vi.useFakeTimers();
+    const socket = new FakeSocket();
+    const onStatus = vi.fn();
+    const runtime = createFreedomMarketDepthStreamRuntime({
+      createTicket: async () => ({ ticket: 's'.repeat(64), symbol: 'AAPL.US' }),
+      buildSocketUrl: ticket => 'wss://worker.test/?ticket=' + ticket,
+      createSocket: () => socket,
+      onDepth: vi.fn(),
+      onStatus,
+      firstDepthTimeoutMs: 1_000
+    });
+
+    const connecting = runtime.start('AAPL', 'admin:account-1');
+    await Promise.resolve();
+    socket.open();
+    socket.receive({ type: 'ready', symbol: 'AAPL.US' });
+    await expect(connecting).resolves.toBe(true);
+    socket.receive({
+      type: 'depth',
+      symbol: 'AAPL.US',
+      data: { bids: [{ position: 1, price: 100, quantity: 2 }], asks: [{ position: 0, price: 101, quantity: 3 }] },
+      updatedAt: 123
+    });
+    socket.receive({ type: 'resyncing', symbol: 'AAPL.US', attempt: 1, maxAttempts: 3 });
+
+    await vi.advanceTimersByTimeAsync(1_000);
+
+    expect(onStatus).toHaveBeenLastCalledWith('error', 'No live Market Depth data is available.');
+    expect(socket.closeCalls).toContainEqual([4000, 'Market Depth resynchronization timeout']);
+    expect(runtime.isConnected()).toBe(false);
+  });
+
   it('rejects an unexpected ticker from the Worker before reporting a connection', async () => {
     const socket = new FakeSocket();
     const onStatus = vi.fn();
