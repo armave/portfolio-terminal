@@ -101,3 +101,8 @@ Tests cover shared classification and sign normalization, ambiguous-margin fail-
 - The GitHub Pages staging job verified the build artifact's embedded commit and source run ID, then required successful security validation for the same `main` SHA. Pages deployment and its post-publish HTTP smoke both passed. The exact deployment run is [45387805304](https://github.com/armave/portfolio-terminal/actions/runs/45387805304); the published URL is [armave.github.io/portfolio-terminal](https://armave.github.io/portfolio-terminal/).
 
 These checks establish the deployed application artifact and deterministic regression coverage, not live broker connectivity or live Market Depth behavior.
+
+
+## Responsive filter presentation
+
+Cash Activity retains search, category, period, source and data-quality filters. On narrow screens the controls are grouped in a collapsible disclosure, while desktop begins expanded. Active-filter count and chips remain visible when the disclosure is collapsed. Clear filters resets the existing filters and pagination; verified USD totals still use every matching row rather than the current page.

@@ -123,6 +123,15 @@ describe('resolveCloudSyncDisplayTone', () => {
   });
 });
 
+describe('cloud sync indicator workspace language', () => {
+  it('uses clear cloud terminology and shows state plus last-confirmed age in the header', () => {
+    expect(indicatorSource).toContain("translateText('Cloud', language)");
+    expect(indicatorSource).toContain('class="cloud-sync-indicator__state">{statusLabel}');
+    expect(indicatorSource).toContain('class="cloud-sync-indicator__time">{relativeTime}');
+    expect(indicatorSource).not.toContain('>KV</span>');
+  });
+});
+
 describe('cloud sync indicator motion', () => {
   it('keeps the pending dot steady and transitions only its status color', () => {
     const baseDotRule = stylesheet.match(/\.cloud-sync-indicator__dot\s*\{([^}]*)\}/s)?.[1] ?? '';

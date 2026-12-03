@@ -118,6 +118,17 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
   );
   const activeDeskView = useActiveView();
   const hasMarginPositions = usePortfolioSelector((state) => Object.keys(state.positions || {}).length > 0);
+  const emptyStateContext = usePortfolioSelector(
+    (state) => ({
+      hasCashHoldings: (state.cashCushion?.holdings || []).some((holding) => Number(holding.shares) > 0),
+      brokerSnapshotLoaded: state.brokerAccountInfo?.loaded === true,
+      brokerSnapshotStatus: state.brokerAccountInfo?.status || ''
+    }),
+    (previous, next) =>
+      previous.hasCashHoldings === next.hasCashHoldings &&
+      previous.brokerSnapshotLoaded === next.brokerSnapshotLoaded &&
+      previous.brokerSnapshotStatus === next.brokerSnapshotStatus
+  );
   const scenarioRefreshIntervalMs = useQuoteRefreshInterval(
     DEFAULT_ADMIN_REFRESH_INTERVAL_MS,
     currentUser?.role === 'guest' ? 'guest' : 'admin'
@@ -152,6 +163,41 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
   const analystConsensus = useAnalystConsensus();
   const cloudStatus = useCloudStatus();
   const cloudSyncStatus = useCloudSyncStatus();
+  const canManuallySyncWorkspace = currentUser?.role === 'admin' || currentUser?.role === 'guest';
+  const hasWorkspaceCloudConflict = permissions.isAdmin &&
+    (cloudSyncStatus.status === 'conflict' || cloudStatus.status === 'conflict');
+  const [workspaceManualSync, setWorkspaceManualSync] = useState<{
+    identity: string;
+    generation: number;
+    pending: boolean;
+    success: boolean | null;
+  } | null>(null);
+  const currentWorkspaceManualSync = accountSession &&
+    workspaceManualSync?.identity === accountSession.identity &&
+    workspaceManualSync.generation === accountSession.generation
+    ? workspaceManualSync
+    : null;
+  const requestWorkspaceSync = useCallback(() => {
+    const requestSession = accountSession;
+    if (!requestSession || !canManuallySyncWorkspace || currentWorkspaceManualSync?.pending || hasWorkspaceCloudConflict) return;
+    const requestIdentity = {
+      identity: requestSession.identity,
+      generation: requestSession.generation
+    };
+    setWorkspaceManualSync({ ...requestIdentity, pending: true, success: null });
+    emitUiEvent('portfolio:sync-request', {
+      resolve: (result) => {
+        if (!brokerSessionIdentityRef.current.isCurrent(requestSession)) return;
+        setWorkspaceManualSync({ ...requestIdentity, pending: false, success: result.success });
+      }
+    });
+  }, [
+    accountSession?.identity,
+    accountSession?.generation,
+    canManuallySyncWorkspace,
+    currentWorkspaceManualSync?.pending,
+    hasWorkspaceCloudConflict
+  ]);
   const toasts = useToasts();
   const [startupState, setStartupState] = useState({ visible: true, failed: false, readyRequested: false });
   const [workspaceSyncReady, setWorkspaceSyncReady] = useState(false);
@@ -420,6 +466,28 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
             <div class="workspace-header-status" role="group" aria-label={translateText('Market and sync status', getAppLanguage())}>
               <MarketStatusBadge isAdmin={permissions.isAdmin} />
               {permissions.canViewKvStatus && <CloudSyncIndicator cloudStatus={cloudStatus} cloudSyncStatus={cloudSyncStatus} />}
+              {canManuallySyncWorkspace && (
+                <div class="workspace-manual-sync">
+                  <button
+                    type="button"
+                    onClick={requestWorkspaceSync}
+                    disabled={currentWorkspaceManualSync?.pending === true || hasWorkspaceCloudConflict}
+                    aria-busy={currentWorkspaceManualSync?.pending === true}
+                    aria-label={translateText('Sync portfolio', getAppLanguage())}
+                    title={translateText(hasWorkspaceCloudConflict ? 'Resolve the cloud conflict before syncing' : 'Sync portfolio', getAppLanguage())}
+                    class="workspace-manual-sync__button"
+                  >
+                    {currentWorkspaceManualSync?.pending
+                      ? translateText('Syncing…', getAppLanguage())
+                      : translateText('Sync', getAppLanguage())}
+                  </button>
+                  {currentWorkspaceManualSync && !currentWorkspaceManualSync.pending && currentWorkspaceManualSync.success !== null && (
+                    <span class="workspace-manual-sync__result" role="status" aria-live="polite">
+                      {translateText(currentWorkspaceManualSync.success ? 'Sync completed' : 'Sync completed with issues', getAppLanguage())}
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -433,7 +501,13 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
               <div
                 id="emptyStatePanel"
                 class={"border border-dashed border-slate-700 bg-slate-900/40 rounded-lg p-4 " + (emptyStateVisible ? "" : "hidden")}
-              >{emptyStateVisible && <EmptyStatePanel />}</div>
+              >{emptyStateVisible && (
+                <EmptyStatePanel
+                  hasCashHoldings={emptyStateContext.hasCashHoldings}
+                  brokerSnapshotLoaded={emptyStateContext.brokerSnapshotLoaded}
+                  brokerSnapshotStatus={emptyStateContext.brokerSnapshotStatus}
+                />
+              )}</div>
 
               <div
                 id="boardTitleRow"
@@ -509,6 +583,9 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
                     accountId={currentUser?.id || ''}
                     cloudStatus={cloudStatus}
                     cloudSyncStatus={cloudSyncStatus}
+                    onOpenBalance={() => emitUiEvent('portfolio:set-active-view', { view: 'BALANCE' })}
+                    onOpenTrades={() => emitUiEvent('portfolio:set-active-view', { view: 'CLOSED_HISTORY' })}
+                    onOpenSettings={() => emitUiEvent('portfolio:set-active-view', { view: 'SETTINGS' })}
                     onOpenReconciliation={() => {
                       setReconciliationRequest((current) => ({
                         sessionIdentity: accountSession?.identity || '',
@@ -598,7 +675,7 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
                   aria-label={translateText('Market insights', getAppLanguage())}
                 >
                   {activeDeskView === 'COMBINED' || !['CASH_CUSHION', 'BALANCE', 'CLOSED_HISTORY', 'GUEST_HISTORY', 'SETTINGS'].includes(activeDeskView) ? (
-                    <Suspense fallback={<DeskLoading title="Preparing market insights" message="Loading market data panels…" accent="cyan" />}>
+                    <Suspense fallback={<DeskLoading title={translateText('Preparing market insights', getAppLanguage())} message={translateText('Loading market data panels…', getAppLanguage())} accent="cyan" />}>
                       <MarketInsightsPanel />
                     </Suspense>
                   ) : null}
@@ -611,7 +688,7 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
           {/* Cash Cushion Management Panel */}
           <div id="cashCushionContainer" class={"standard-desk-container desk-view-transition space-y-3 " + (["CASH_CUSHION", "BALANCE"].includes(activeDeskView) ? "" : "hidden")}>
             {shouldRenderCashCushion
-              ? <div class="desk-content-reveal"><Suspense fallback={<DeskLoading title="Preparing balance" message="Loading holdings and account allocations…" accent="cyan" />}>
+              ? <div class="desk-content-reveal"><Suspense fallback={<DeskLoading title={translateText('Preparing balance', getAppLanguage())} message={translateText('Loading holdings and account allocations…', getAppLanguage())} accent="cyan" />}>
                 <CashCushionDesk
                   key={`balance-${accountSession?.identity ?? 'none'}-${accountSession?.generation ?? -1}`}
                   showActiveTranches={permissions.canViewActiveTranches}
@@ -619,7 +696,7 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
                   guestUserId={currentUser?.role === 'guest' ? currentUser.id : undefined}
                 />
               </Suspense></div>
-              : <DeskLoading title="Preparing balance" message="Loading holdings and account allocations…" accent="cyan" />}
+              : <DeskLoading title={translateText('Preparing balance', getAppLanguage())} message={translateText('Loading holdings and account allocations…', getAppLanguage())} accent="cyan" />}
           </div>
 
           {/* Guest-only assignment history is a standalone destination, separate from Balance. */}
@@ -628,13 +705,13 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
             class={`standard-desk-container desk-view-transition text-center md:text-left min-w-0 ${activeDeskView === 'GUEST_HISTORY' ? '' : 'hidden'}`}
           >
             {hasOpenedGuestHistory
-              ? <div class="desk-content-reveal"><Suspense fallback={<DeskLoading title="Preparing lots" message="Loading your assigned tranche history…" accent="purple" />}>
+              ? <div class="desk-content-reveal"><Suspense fallback={<DeskLoading title={translateText('Preparing lots', getAppLanguage())} message={translateText('Loading your assigned tranche history…', getAppLanguage())} accent="purple" />}>
                 <GuestTrancheHistory
                   records={guestHistorySnapshot.guestTrancheLedger}
                   activeTranches={guestHistorySnapshot.guestPortfolioSnapshot?.tranches || []}
                 />
               </Suspense></div>
-              : <DeskLoading title="Preparing lots" message="Loading your assigned tranche history…" accent="purple" />}
+              : <DeskLoading title={translateText('Preparing lots', getAppLanguage())} message={translateText('Loading your assigned tranche history…', getAppLanguage())} accent="purple" />}
           </div>}
 
           {/* Desk-specific content stays within the responsive portfolio workspace. */}
@@ -667,10 +744,10 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
         {/* Settings */}
         <div id="settings" class={"standard-desk-container min-w-0 " + (activeDeskView === "SETTINGS" ? "" : "hidden")}>
           {shouldRenderSettings
-            ? <div class="desk-content-reveal"><Suspense fallback={<DeskLoading title="Preparing settings" message="Loading account access and preferences…" accent="blue" />}>
+            ? <div class="desk-content-reveal"><Suspense fallback={<DeskLoading title={translateText('Preparing settings', getAppLanguage())} message={translateText('Loading account access and preferences…', getAppLanguage())} accent="blue" />}>
               <SettingsDesk currentUser={currentUser} />
             </Suspense></div>
-            : <DeskLoading title="Preparing settings" message="Loading account access and preferences…" accent="blue" />}
+            : <DeskLoading title={translateText('Preparing settings', getAppLanguage())} message={translateText('Loading account access and preferences…', getAppLanguage())} accent="blue" />}
         </div>
 
       </main>
