@@ -866,12 +866,16 @@ describe('Freedom authenticated portfolio and market WebSocket event diagnostics
       },
       {
         i: 'AAPL.US', n: 2, cnt: 3,
-        ins: [{ k: 1, p: 205.6, q: 7, s: 'B' }],
+        del: [{ k: 1, p: 205.5, s: 'B' }],
+        ins: [
+          { k: 1, p: 205.6, q: 7, s: 'B' },
+          { k: 2, p: 205.55, q: 4, s: 'B' }
+        ],
         upd: [{ k: 2, p: 205.55, q: 5, s: 'B' }]
       },
       {
         i: 'AAPL.US', n: 3, cnt: 2,
-        del: [{ k: 2, s: 'B' }]
+        del: [{ k: 2, p: 205.55, s: 'B' }]
       }
     ];
     const { response, socket } = await runEventDiagnostic(
@@ -888,9 +892,9 @@ describe('Freedom authenticated portfolio and market WebSocket event diagnostics
         sequence: 3,
         reportedDepth: 2,
         updateCount: 3,
-        insertionsApplied: 3,
+        insertionsApplied: 4,
         rowUpdatesApplied: 1,
-        deletionsApplied: 1,
+        deletionsApplied: 2,
         captureDurationMs: 8000,
         bids: [{ position: 1, price: 205.6, quantity: 7 }],
         asks: [{ position: 0, price: 205.75, quantity: 4 }]
@@ -1079,13 +1083,14 @@ describe('Freedom Market Depth snapshot', () => {
       i: 'AAPL.US',
       n: 17,
       cnt: 2,
+      level: 3,
       min_step: 0.01,
       step_price: 0.01,
       ins: [
         { k: 0, p: 202.75, q: 8, s: 'S', owner_login: 'private-login' },
         { k: 1, p: 202.5, q: 12, s: 'B' }
       ],
-      upd: [{ k: 1, p: 202.6, q: 14, s: 'B', account_id: 'private-account' }],
+      upd: [{ k: 1, p: 202.5, q: 14, s: 'B', account_id: 'private-account' }],
       account: 'private-value'
     }, 'AAPL.US');
 
@@ -1093,6 +1098,7 @@ describe('Freedom Market Depth snapshot', () => {
       symbol: 'AAPL.US',
       sequence: 17,
       reportedDepth: 2,
+      providerFeedLevel: 3,
       minStep: 0.01,
       stepPrice: 0.01,
       providerLevelCount: 2,
@@ -1109,11 +1115,30 @@ describe('Freedom Market Depth snapshot', () => {
       insertionsApplied: 2,
       rowUpdatesApplied: 1,
       deletionsApplied: 0,
-      bids: [{ position: 1, price: 202.6, quantity: 14 }],
+      bids: [{ position: 1, price: 202.5, quantity: 14 }],
       asks: [{ position: 0, price: 202.75, quantity: 8 }]
     });
     expect(JSON.stringify(result)).not.toMatch(/private-login|private-account|private-value/);
     expect(() => sanitizeFreedomMarketDepth({ i: 'MSFT.US', ins: [] }, 'AAPL.US')).toThrow(/requested symbol/);
+  });
+
+  it('defaults a missing TradeNet feed level to one without changing the received book rows', () => {
+    const result = sanitizeFreedomMarketDepth({
+      i: 'AAPL.US',
+      ins: [{ k: 0, p: 100, q: 5, s: 'B' }]
+    }, 'AAPL.US');
+
+    expect(result).toMatchObject({
+      providerFeedLevel: 1,
+      providerLevelCount: 1,
+      bids: [{ position: 0, price: 100, quantity: 5 }],
+      asks: []
+    });
+    expect(() => sanitizeFreedomMarketDepth({
+      i: 'AAPL.US',
+      level: 1.25,
+      ins: []
+    }, 'AAPL.US')).toThrow(/feed level was invalid/);
   });
 
   it('preserves position-only and numeric delete rows while sanitizing broker depth updates', () => {
@@ -1121,6 +1146,7 @@ describe('Freedom Market Depth snapshot', () => {
       {
         i: 'AAPL.US',
         n: 0,
+        cnt: 2,
         ins: [
           { k: 0, p: 101, q: 10, s: 'S' },
           { k: 1, p: 100, q: 20, s: 'B' }
@@ -1129,16 +1155,18 @@ describe('Freedom Market Depth snapshot', () => {
       {
         i: 'AAPL.US',
         n: 1,
-        del: [{ k: 0 }],
+        cnt: 2,
+        del: [{ k: 0, p: 101 }],
         ins: [{ k: 0, p: 101.5, q: 12, s: 'S' }],
-        upd: [{ k: 1, p: 100.1, q: 25, s: 'B' }]
+        upd: [{ k: 1, p: 100, q: 25, s: 'B' }]
       },
       {
         i: 'AAPL.US',
         n: 2,
+        cnt: 2,
         del: [0],
         ins: [{ k: 0, p: 102, q: 13, s: 'S' }],
-        upd: [{ k: 1, p: 100.2, q: 26, s: 'B' }]
+        upd: [{ k: 1, p: 100, q: 26, s: 'B' }]
       }
     ], 'AAPL.US');
 
@@ -1146,7 +1174,7 @@ describe('Freedom Market Depth snapshot', () => {
       sequence: 2,
       deletionsApplied: 2,
       asks: [{ position: 0, price: 102, quantity: 13 }],
-      bids: [{ position: 1, price: 100.2, quantity: 26 }]
+      bids: [{ position: 1, price: 100, quantity: 26 }]
     });
   });
 
@@ -1162,7 +1190,7 @@ describe('Freedom Market Depth snapshot', () => {
   it('accumulates inserts, updates, and deletes across the shared bid/ask position space', () => {
     const result = sanitizeFreedomMarketDepth([
       {
-        i: 'AAPL.US', n: 1, cnt: 4,
+        i: 'AAPL.US', n: 0, cnt: 4,
         ins: [
           { k: 0, p: 101, q: 11, s: 'S' },
           { k: 1, p: 102, q: 22, s: 'S' },
@@ -1171,20 +1199,20 @@ describe('Freedom Market Depth snapshot', () => {
         ]
       },
       {
-        i: 'AAPL.US', n: 2, cnt: 5,
+        i: 'AAPL.US', n: 1, cnt: 5,
         ins: [{ k: 0, p: 100.5, q: 8, s: 'S' }],
-        upd: [{ k: 3, p: 100.25, q: 14, s: 'B' }]
+        upd: [{ k: 3, p: 100, q: 14, s: 'B' }]
       },
       {
-        i: 'AAPL.US', n: 3, cnt: 4,
-        del: [{ k: 2, s: 'S' }],
-        upd: [{ k: 2, p: 100.3, q: 15, s: 'B' }]
+        i: 'AAPL.US', n: 2, cnt: 4,
+        del: [{ k: 2, p: 102, s: 'S' }],
+        upd: [{ k: 2, p: 100, q: 15, s: 'B' }]
       }
     ], 'AAPL.US', 8000);
 
     expect(result).toMatchObject({
       symbol: 'AAPL.US',
-      sequence: 3,
+      sequence: 2,
       reportedDepth: 4,
       updateCount: 3,
       insertionsApplied: 5,
@@ -1196,11 +1224,12 @@ describe('Freedom Market Depth snapshot', () => {
         { position: 1, price: 101, quantity: 11 }
       ],
       bids: [
-        { position: 2, price: 100.3, quantity: 15 },
+        { position: 2, price: 100, quantity: 15 },
         { position: 3, price: 99, quantity: 20 }
       ]
     });
   });
+
 });
 
 describe('normalizeMarketState', () => {
@@ -4918,7 +4947,7 @@ describe('Durable Object administrator Market Depth live stream', () => {
           callback({ data: JSON.stringify(['b', {
             i: 'GOOGL.US',
             n: 1,
-            cnt: 2,
+            cnt: 3,
             ins: [
               { k: 0, p: 287.79, q: 20, s: 'S', account_id: 'private-account' },
               { k: 1, p: 287.72, q: 10, s: 'B', owner_login: 'private-login' },
@@ -6382,5 +6411,220 @@ describe("server diagnostic log redaction", () => {
     expect(stateStoreSource).not.toContain('error instanceof Error ? error.message : "unknown error"');
     expect(workerSource).toContain('logServerDiagnostic("error", "tradenet_quote_stream_failed", error)');
     expect(stateStoreSource).toContain('logServerDiagnostic("warn", "session_cleanup_deferred", error)');
+  });
+});
+
+
+describe('TradeNet Market Depth protocol recovery', () => {
+  it('resubscribes for a replacement snapshot when a delta sequence is out of sync', () => {
+    const upstream = { readyState: 1, send: vi.fn() };
+    const session = {
+      streamId: 'depth-test-stream',
+      symbol: 'AAPL.US',
+      upstream,
+      book: createFreedomMarketDepthBook('AAPL.US'),
+      resyncAttempts: 0,
+      resyncing: false,
+      lastActivityAt: 0,
+      lastUpdatedAt: 0
+    };
+    session.book.apply({
+      i: 'AAPL.US',
+      n: 0,
+      cnt: 2,
+      ins: [
+        { k: 0, p: 101, q: 1, s: 'S' },
+        { k: 1, p: 100, q: 1, s: 'B' }
+      ]
+    });
+    const instance = {
+      sendFreedomMarketDepthError: vi.fn(),
+      sendFreedomMarketDepthResyncing: vi.fn(),
+      closeFreedomMarketDepthSession: vi.fn(),
+      sendFreedomMarketDepthSnapshot: vi.fn()
+    };
+
+    PortfolioStateDO.prototype.processFreedomMarketDepthUpdate.call(instance, session, {
+      i: 'AAPL.US',
+      n: 2,
+      cnt: 2,
+      upd: [{ k: 1, p: 100, q: 2, s: 'B' }]
+    });
+
+    expect(upstream.send).toHaveBeenCalledWith(JSON.stringify(['orderBook', ['AAPL.US']]));
+    expect(instance.sendFreedomMarketDepthResyncing).toHaveBeenCalledOnce();
+    expect(session.resyncing).toBe(true);
+    expect(session.resyncAttempts).toBe(1);
+    expect(session.book.updateCount).toBe(0);
+    expect(instance.sendFreedomMarketDepthError).not.toHaveBeenCalled();
+    expect(instance.closeFreedomMarketDepthSession).not.toHaveBeenCalled();
+
+    PortfolioStateDO.prototype.processFreedomMarketDepthUpdate.call(instance, session, {
+      i: 'AAPL.US',
+      n: 0,
+      cnt: 2,
+      ins: [
+        { k: 0, p: 102, q: 3, s: 'S' },
+        { k: 1, p: 101, q: 4, s: 'B' }
+      ]
+    });
+    expect(session.book.snapshot()).toMatchObject({
+      sequence: 0,
+      providerLevelCount: 2,
+      initialSequence: 0
+    });
+    expect(session.resyncing).toBe(false);
+    expect(session.resyncAttempts).toBe(0);
+    expect(instance.sendFreedomMarketDepthSnapshot).toHaveBeenCalledOnce();
+  });
+
+  it('ignores stale incremental deltas while waiting for a replacement n=0 snapshot', async () => {
+    const upstream = { readyState: 1 };
+    const session = {
+      streamId: 'depth-test-stream',
+      symbol: 'AAPL.US',
+      upstream,
+      ready: true,
+      resyncing: true,
+      pendingUpdates: []
+    };
+    const instance = {
+      freedomDepthStreams: new Map([[session.streamId, session]]),
+      processFreedomMarketDepthUpdate: vi.fn(),
+      sendFreedomMarketDepthError: vi.fn(),
+      closeFreedomMarketDepthSession: vi.fn()
+    };
+
+    await PortfolioStateDO.prototype.handleFreedomMarketDepthUpstreamMessage.call(
+      instance, session, upstream,
+      JSON.stringify(['b', { i: 'AAPL.US', n: 1, cnt: 2, upd: [{ k: 1, p: 100, q: 2, s: 'B' }] }]),
+      'test-sid'
+    );
+    await PortfolioStateDO.prototype.handleFreedomMarketDepthUpstreamMessage.call(
+      instance, session, upstream,
+      JSON.stringify(['b', { i: 'AAPL.US', n: null, cnt: 2, ins: [] }]),
+      'test-sid'
+    );
+    await PortfolioStateDO.prototype.handleFreedomMarketDepthUpstreamMessage.call(
+      instance, session, upstream,
+      JSON.stringify(['b', { i: 'AAPL.US', n: 0, cnt: 0, ins: [] }]),
+      'test-sid'
+    );
+    await PortfolioStateDO.prototype.handleFreedomMarketDepthUpstreamMessage.call(
+      instance, session, upstream,
+      JSON.stringify(['b', {
+        i: 'AAPL.US', n: 0, ins: [], del: [], upd: []
+      }]),
+      'test-sid'
+    );
+    await PortfolioStateDO.prototype.handleFreedomMarketDepthUpstreamMessage.call(
+      instance, session, upstream,
+      JSON.stringify(['b', {
+        i: 'AAPL.US', n: 0, cnt: -1, ins: [], del: [], upd: []
+      }]),
+      'test-sid'
+    );
+    expect(instance.processFreedomMarketDepthUpdate).not.toHaveBeenCalled();
+
+    const snapshot = {
+      i: 'AAPL.US',
+      n: 0,
+      cnt: 2,
+      del: [],
+      ins: [
+        { k: 0, p: 102, q: 3, s: 'S' },
+        { k: 1, p: 101, q: 4, s: 'B' }
+      ],
+      upd: []
+    };
+    await PortfolioStateDO.prototype.handleFreedomMarketDepthUpstreamMessage.call(
+      instance, session, upstream, JSON.stringify(['b', snapshot]), 'test-sid'
+    );
+    expect(instance.processFreedomMarketDepthUpdate).toHaveBeenCalledWith(session, snapshot);
+    expect(session.resyncing).toBe(false);
+  });
+
+  it('filters buffered stale deltas before accepting a replacement snapshot after production handshake', async () => {
+    const socket = { readyState: 1 };
+    const staleDelta = {
+      i: 'AAPL.US', n: 1, cnt: 2,
+      upd: [{ k: 1, p: 100, q: 5, s: 'B' }]
+    };
+    const replacement = {
+      i: 'AAPL.US', n: 0, cnt: 2,
+      del: [],
+      ins: [
+        { k: 0, p: 102, q: 3, s: 'S' },
+        { k: 1, p: 101, q: 4, s: 'B' }
+      ],
+      upd: []
+    };
+    const session = {
+      streamId: 'depth-buffered-resync',
+      symbol: 'AAPL.US',
+      upstream: socket,
+      ready: false,
+      resyncing: true,
+      pendingUpdates: [staleDelta, { ...replacement, cnt: undefined }, replacement],
+      waiter: { resolve: vi.fn(), reject: vi.fn() }
+    };
+    const instance = {
+      freedomDepthStreams: new Map([[session.streamId, session]]),
+      processFreedomMarketDepthUpdate: vi.fn()
+    };
+
+    await PortfolioStateDO.prototype.handleFreedomMarketDepthUpstreamMessage.call(
+      instance, session, socket,
+      JSON.stringify(['userData', { isDemo: false, real: true, mode: 'prod' }]),
+      'test-sid'
+    );
+
+    expect(session.ready).toBe(true);
+    expect(session.resyncing).toBe(false);
+    expect(session.waiter.resolve).toHaveBeenCalledOnce();
+    expect(instance.processFreedomMarketDepthUpdate).toHaveBeenCalledOnce();
+    expect(instance.processFreedomMarketDepthUpdate).toHaveBeenCalledWith(session, replacement);
+  });
+
+  it('closes rather than resubscribing forever when the bounded recovery budget is exhausted', () => {
+    const upstream = { readyState: 1, send: vi.fn() };
+    const session = {
+      streamId: 'depth-test-stream',
+      symbol: 'AAPL.US',
+      upstream,
+      book: createFreedomMarketDepthBook('AAPL.US'),
+      resyncAttempts: 0,
+      resyncing: false
+    };
+    const instance = {
+      sendFreedomMarketDepthError: vi.fn(),
+      sendFreedomMarketDepthResyncing: vi.fn(),
+      closeFreedomMarketDepthSession: vi.fn(),
+      sendFreedomMarketDepthSnapshot: vi.fn()
+    };
+
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      session.book = createFreedomMarketDepthBook('AAPL.US');
+      session.book.apply({
+        i: 'AAPL.US',
+        n: 0,
+        cnt: 2,
+        ins: [
+          { k: 0, p: 101, q: 1, s: 'S' },
+          { k: 1, p: 100, q: 1, s: 'B' }
+        ]
+      });
+      session.resyncing = false;
+      PortfolioStateDO.prototype.processFreedomMarketDepthUpdate.call(instance, session, {
+        i: 'AAPL.US',
+        n: 2,
+        cnt: 2,
+        upd: [{ k: 1, p: 100, q: 2, s: 'B' }]
+      });
+    }
+
+    expect(upstream.send).toHaveBeenCalledTimes(3);
+    expect(instance.sendFreedomMarketDepthError).toHaveBeenCalledOnce();
+    expect(instance.closeFreedomMarketDepthSession).toHaveBeenCalledOnce();
   });
 });
