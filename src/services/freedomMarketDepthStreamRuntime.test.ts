@@ -260,13 +260,13 @@ describe('modal-scoped TradeNet Market Depth stream runtime', () => {
     expect(runtime.isConnected()).toBe(true);
 
     socket.receive({ type: 'resyncing', symbol: 'AAPL.US', attempt: 1, maxAttempts: 3 });
-    expect(onStatus).toHaveBeenLastCalledWith('connecting');
+    expect(onStatus).toHaveBeenLastCalledWith('connecting', undefined);
     expect(runtime.isConnected()).toBe(false);
     expect(onDepth).toHaveBeenCalledTimes(1);
 
     const replacement = { bids: [{ position: 1, price: 100.5, quantity: 5 }], asks: [{ position: 0, price: 101.5, quantity: 6 }] };
     socket.receive({ type: 'depth', symbol: 'AAPL.US', data: replacement, updatedAt: 456 });
-    expect(onStatus).toHaveBeenLastCalledWith('connected');
+    expect(onStatus).toHaveBeenLastCalledWith('connected', undefined);
     expect(onDepth).toHaveBeenLastCalledWith('AAPL.US', replacement, 456, 'admin:account-1');
     expect(runtime.isConnected()).toBe(true);
 
