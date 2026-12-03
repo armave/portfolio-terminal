@@ -65,6 +65,47 @@ describe('TradeNet Market Depth accumulator', () => {
     expect(snapshot.asks).toHaveLength(10);
   });
 
+  it('preserves TradeNet feed level separately from combined order-book row depth', () => {
+    const book = createFreedomMarketDepthBook('AAPL.US');
+    book.apply({
+      i: 'AAPL.US',
+      n: 0,
+      level: 3,
+      cnt: 2,
+      ins: [
+        { k: 0, p: 101, q: 5, s: 'S' },
+        { k: 1, p: 100, q: 7, s: 'B' }
+      ]
+    });
+
+    expect(book.snapshot()).toMatchObject({
+      providerFeedLevel: 3,
+      reportedDepth: 2,
+      providerLevelCount: 2
+    });
+
+    // TradeNet documents that an omitted level means level 1, including later updates.
+    book.apply({
+      i: 'AAPL.US',
+      n: 1,
+      upd: [{ k: 1, p: 100, q: 8, s: 'B' }]
+    });
+    expect(book.snapshot()).toMatchObject({
+      providerFeedLevel: 1,
+      reportedDepth: 2,
+      providerLevelCount: 2
+    });
+  });
+
+  it('rejects malformed TradeNet feed-level metadata', () => {
+    const book = createFreedomMarketDepthBook('AAPL.US');
+    expect(() => book.apply({
+      i: 'AAPL.US',
+      level: 1.5,
+      ins: []
+    })).toThrow(/feed level was invalid/);
+  });
+
   it('accepts numeric-string positions/prices/quantities and numeric or boolean side markers', () => {
     const book = createFreedomMarketDepthBook('GOOGL.US');
     book.apply({

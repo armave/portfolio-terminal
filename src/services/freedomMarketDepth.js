@@ -21,6 +21,8 @@ export function createFreedomMarketDepthBook(requestedSymbol) {
   let updateCount = 0;
   let sequence;
   let reportedDepth;
+  // TradeNet documents a missing `level` as feed level 1.
+  let providerFeedLevel = 1;
   let minStep;
   let stepPrice;
   let deletionsApplied = 0;
@@ -46,6 +48,10 @@ export function createFreedomMarketDepthBook(requestedSymbol) {
   const normalizePosition = value => {
     const position = finiteNumber(value);
     return Number.isSafeInteger(position) && position >= 0 ? position : null;
+  };
+  const normalizeProviderFeedLevel = value => {
+    const level = finiteNumber(value);
+    return Number.isSafeInteger(level) && level >= 1 ? level : null;
   };
   const normalizeSide = value => {
     if (typeof value === "boolean") return value ? "B" : "S";
@@ -165,6 +171,10 @@ export function createFreedomMarketDepthBook(requestedSymbol) {
       // Current DomInfoBlock uses m; accept legacy n as well.
       const updateSequence = normalizePosition(update.m ?? update.n);
       const updateDepth = normalizePosition(update.cnt);
+      const nextProviderFeedLevel = update.level === undefined ? 1 : normalizeProviderFeedLevel(update.level);
+      if (nextProviderFeedLevel === null) {
+        throw new Error("TradeNet Market Depth feed level was invalid.");
+      }
       const rawDeletions = rows(update.del);
       const deletions = rawDeletions.map(normalizeDeletion);
       if (deletions.some(row => row === null)) {
@@ -215,6 +225,7 @@ export function createFreedomMarketDepthBook(requestedSymbol) {
       updateCount += 1;
       applied += 1;
       if (updateDepth !== null) reportedDepth = updateDepth;
+      providerFeedLevel = nextProviderFeedLevel;
       const nextMinStep = finiteNumber(update.min_step);
       const nextStepPrice = finiteNumber(update.step_price);
       if (nextMinStep !== null && nextMinStep > 0) minStep = nextMinStep;
@@ -303,6 +314,7 @@ export function createFreedomMarketDepthBook(requestedSymbol) {
       symbol,
       ...(Number.isSafeInteger(sequence) ? { sequence } : {}),
       ...(Number.isSafeInteger(reportedDepth) && reportedDepth >= 0 ? { reportedDepth } : {}),
+      providerFeedLevel,
       ...(Number.isFinite(minStep) && minStep > 0 ? { minStep } : {}),
       ...(Number.isFinite(stepPrice) && stepPrice > 0 ? { stepPrice } : {}),
       providerLevelCount: bids.length + asks.length,

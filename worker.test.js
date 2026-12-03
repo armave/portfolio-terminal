@@ -1079,6 +1079,7 @@ describe('Freedom Market Depth snapshot', () => {
       i: 'AAPL.US',
       n: 17,
       cnt: 2,
+      level: 3,
       min_step: 0.01,
       step_price: 0.01,
       ins: [
@@ -1093,6 +1094,7 @@ describe('Freedom Market Depth snapshot', () => {
       symbol: 'AAPL.US',
       sequence: 17,
       reportedDepth: 2,
+      providerFeedLevel: 3,
       minStep: 0.01,
       stepPrice: 0.01,
       providerLevelCount: 2,
@@ -1114,6 +1116,25 @@ describe('Freedom Market Depth snapshot', () => {
     });
     expect(JSON.stringify(result)).not.toMatch(/private-login|private-account|private-value/);
     expect(() => sanitizeFreedomMarketDepth({ i: 'MSFT.US', ins: [] }, 'AAPL.US')).toThrow(/requested symbol/);
+  });
+
+  it('defaults a missing TradeNet feed level to one without changing the received book rows', () => {
+    const result = sanitizeFreedomMarketDepth({
+      i: 'AAPL.US',
+      ins: [{ k: 0, p: 100, q: 5, s: 'B' }]
+    }, 'AAPL.US');
+
+    expect(result).toMatchObject({
+      providerFeedLevel: 1,
+      providerLevelCount: 1,
+      bids: [{ position: 0, price: 100, quantity: 5 }],
+      asks: []
+    });
+    expect(() => sanitizeFreedomMarketDepth({
+      i: 'AAPL.US',
+      level: 1.25,
+      ins: []
+    }, 'AAPL.US')).toThrow(/feed level was invalid/);
   });
 
   it('preserves position-only and numeric delete rows while sanitizing broker depth updates', () => {
