@@ -2,16 +2,20 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 describe('PWA update registration policy', () => {
-  it('automatically applies detected updates only after safe startup and single-tab idle checks', () => {
+  it('applies initialization updates immediately after safe startup while preserving later idle checks', () => {
     const entry = readFileSync(new URL('../main.ts', import.meta.url), 'utf8');
     const handler = entry.match(/onNeedRefresh: \(\) => \{([\s\S]*?)\n  \},\n  onNeedReload:/)?.[1];
+    const availabilityHelper = entry.match(/function markPwaUpdateAvailable\(\): void \{([\s\S]*?)\n\}/)?.[1];
     const viteConfig = readFileSync(new URL('../../vite.config.ts', import.meta.url), 'utf8');
     const serviceWorker = readFileSync(new URL('../sw.ts', import.meta.url), 'utf8');
     const runtime = readFileSync(new URL('./pwaSafeUpdateRuntime.ts', import.meta.url), 'utf8');
 
-    expect(handler).toBeDefined();
-    expect(handler).toContain('pwaUpdateRuntime.markUpdateAvailable()');
-    expect(handler).toContain('pwaSafeUpdateRuntime.markUpdateAvailable()');
+    expect(handler).toContain('markPwaUpdateAvailable()');
+    expect(availabilityHelper).toContain('!initialServiceWorkerUpdateCheckSettled');
+    expect(availabilityHelper).toContain('!startupOverlayDismissed');
+    expect(availabilityHelper).toContain('!initialWorkspaceSyncSettled');
+    expect(availabilityHelper).toContain('immediate: detectedDuringInitialization');
+    expect(entry).toContain('initialServiceWorkerUpdateCheckSettled = true');
     expect(entry).toContain('startupOverlayDismissed');
     expect(entry).toContain('initialWorkspaceSyncSettled');
     expect(entry).toContain('pwaSafeUpdateRuntime.markStartupReady()');
@@ -22,6 +26,8 @@ describe('PWA update registration policy', () => {
     expect(entry).not.toContain('applyWaitingUpdateAfterRefresh');
     expect(runtime).toContain('PWA_SAFE_UPDATE_IDLE_MS = 30_000');
     expect(runtime).toContain('PWA_SAFE_UPDATE_RECHECK_MS = 10_000');
+    expect(runtime).toContain('options?.immediate === true');
+    expect(runtime).toContain('activityRevision !== activityRevisionAtProbeStart');
     expect(runtime).toContain('environment.isOnlyAppClient()');
     expect(runtime).toContain('!canApply()');
 
