@@ -16,17 +16,19 @@ export function EmptyStatePanel({
   const snapshotNeedsAttention = brokerSnapshotStatus === 'stale' || brokerSnapshotStatus === 'error';
   const title = hasCashHoldings
     ? 'No active Margin positions'
-    : !brokerSnapshotLoaded
-      ? 'Waiting for the first broker snapshot'
-      : snapshotNeedsAttention
-        ? 'Broker refresh needs attention'
+    : snapshotNeedsAttention
+      ? 'Broker refresh needs attention'
+      : !brokerSnapshotLoaded
+        ? 'Waiting for the first broker snapshot'
         : 'No active positions yet';
   const description = hasCashHoldings
     ? 'There are no active Margin positions. Your cash-funded holdings remain available in Balance.'
-    : !brokerSnapshotLoaded
-      ? 'No Margin positions are confirmed yet. Check Balance for broker loading and data status.'
-      : snapshotNeedsAttention
+    : snapshotNeedsAttention
+      ? brokerSnapshotLoaded
         ? 'The latest broker refresh failed. Your saved snapshot is still available; open Balance to review status and retry.'
+        : 'The first broker snapshot could not be loaded. No holdings are confirmed yet; open Balance to review status and retry.'
+      : !brokerSnapshotLoaded
+        ? 'No Margin positions are confirmed yet. Check Balance for broker loading and data status.'
         : 'No active Margin or cash-funded holdings appear in the latest accepted snapshot. You can review Balance or restore a saved backup.';
 
   return (

@@ -13,6 +13,7 @@ describe('Combined workspace empty-state guidance', () => {
       'No active Margin positions',
       'Waiting for the first broker snapshot',
       'Broker refresh needs attention',
+      'The first broker snapshot could not be loaded. No holdings are confirmed yet; open Balance to review status and retry.',
       'No active positions yet'
     ]) expect(source).toContain(label);
   });
@@ -32,6 +33,7 @@ describe('Combined workspace empty-state guidance', () => {
       'There are no active Margin positions. Your cash-funded holdings remain available in Balance.',
       'Broker refresh needs attention',
       'The latest broker refresh failed. Your saved snapshot is still available; open Balance to review status and retry.',
+      'The first broker snapshot could not be loaded. No holdings are confirmed yet; open Balance to review status and retry.',
       'No active positions yet',
       'No active Margin or cash-funded holdings appear in the latest accepted snapshot. You can review Balance or restore a saved backup.',
       'Open Balance'

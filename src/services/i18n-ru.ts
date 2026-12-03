@@ -1713,5 +1713,5 @@ export const RU_TRANSLATIONS: Record<string, string> = {
   "{count} active purchase operations · same-ticker purchases within 5 minutes are grouped": "Активных операций покупки: {count} · покупки одного тикера в пределах 5 минут объединяются",
   "Preparing market insights": "Подготовка обзора рынка",
   "Loading market data panels…": "Загрузка блоков рыночных данных…",
-,
+  "The first broker snapshot could not be loaded. No holdings are confirmed yet; open Balance to review status and retry.": "Не удалось загрузить первый снимок данных брокера. Подтверждённых активов пока нет; откройте «Баланс», чтобы проверить статус и повторить попытку.",
 };

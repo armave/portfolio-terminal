@@ -235,8 +235,8 @@ export function PortfolioHealthCenter({
           status={quoteStatus}
           detail={quoteDetail}
           tone={quoteState === 'current' ? 'current' : quoteState === 'delayed' ? 'delayed' : quoteState === 'attention' ? 'attention' : 'neutral'}
-          actionLabel={quoteState !== 'current' ? translateText('Review holdings', language) : undefined}
-          onAction={quoteState !== 'current' ? onOpenBalance : undefined}
+          actionLabel={quoteState === 'attention' || quoteState === 'delayed' ? translateText('Review holdings', language) : undefined}
+          onAction={quoteState === 'attention' || quoteState === 'delayed' ? onOpenBalance : undefined}
         />
         <HealthItem
           title={translateText('Trade history', language)}
