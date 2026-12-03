@@ -40,14 +40,14 @@ describe('US-equities market status presentation', () => {
   it('keeps market status and cloud sync indicators together on one horizontal row', () => {
     const sharedLayoutStart = workspaceStyles.indexOf('/* Shared cross-role workspace navigation and status system. */');
     const sharedLayout = sharedLayoutStart >= 0 ? workspaceStyles.slice(sharedLayoutStart) : '';
-    const controlsRule = sharedLayout.match(/\\.workspace-header-controls\\s*\\{([^}]*)\\}/s)?.[1] ?? '';
-    const statusRules = [...sharedLayout.matchAll(/\\.workspace-header-status\\s*\\{([^}]*)\\}/gs)]
+    const controlsRule = sharedLayout.match(/\.workspace-header-controls\s*\{([^}]*)\}/s)?.[1] ?? '';
+    const statusRules = [...sharedLayout.matchAll(/\.workspace-header-status\s*\{([^}]*)\}/gs)]
       .map((match) => match[1]);
 
     expect(controlsRule).toContain('max-content');
     expect(statusRules.length).toBeGreaterThan(0);
     expect(statusRules[0]).toContain('flex-wrap: nowrap;');
-    expect(statusRules.every((rule) => !/flex-wrap:\\s*wrap;/.test(rule))).toBe(true);
+    expect(statusRules.every((rule) => !/flex-wrap:\s*wrap;/.test(rule))).toBe(true);
   });
 
 
