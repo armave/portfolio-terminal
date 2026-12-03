@@ -311,7 +311,7 @@ For market schedules, the Worker now preserves `n`, `n2`, `s`, `o`, `c`, `dt` an
 - Parsing `o`, `c`, and `dt` into precise exchange timestamps only after their units/timezone semantics are verified.
 - Bounded 429/transient backoff, SID/rememberMe cache reconciliation, and authenticated live TradeNet account verification.
 
-Keep the PR in draft until live, verified account/instrument limits drive Buy/Exit scenario quantities and the remaining acceptance criteria pass.
+Keep the integrated broker-capacity feature work in draft until live, verified account/instrument limits drive Buy/Exit scenario quantities and the remaining acceptance criteria pass. A separate disclosure-only UI/documentation PR may merge independently, provided it does not consume unverified broker values or imply live enforcement.
 
 ## 15. Reference material
 
@@ -422,3 +422,22 @@ Therefore:
 - If the broker account is being accessed through an asset-manager key, verify the account selector and granted client-access scope separately; for the current user's own account, omit client-account selectors.
 
 The generic API-key signer and current endpoint path match the published API-key POST specification. The repeated HTTP 400 should not be “fixed” by changing HMAC construction or blindly reverting to API V2; resolve the command-specific request contract first.
+
+
+## 19. Current scenario-disclosure assessment — 2026-12-03
+
+### Verified implementation state
+
+- The pure Buy/long-Exit quantity-cap resolver and its unit tests are present. It intersects verified broker quantities with local and held-position caps, rounds down by a supplied lot size, preserves a broker-reported zero as a hard zero, and fails closed when a broker limit is stale, malformed or unavailable.
+- The production Buy More and Compare Exits modal callers do not supply live `brokerLimits` to the scenario calculator. The optional domain capability therefore does not establish live broker capacity in either panel.
+- This client change adds an explicit disclosure to both panels: broker account buying power and instrument buy/sell quantity caps are not connected to the preview. Existing app-side scenario calculations, planning assumptions, stored preferences and portfolio state are unchanged.
+- A boolean instrument/account tradability signal cannot substitute for `getTradingLimits`: a trade-allowed flag does not establish a maximum buy or sell quantity, account notional capacity, currency, lot size or buying power. It must not be presented as any of those values.
+
+### Still blocked on authoritative provider evidence
+
+- The exact `getTradingLimits` HTTP method, request parameters, response fields, units and lot semantics remain unverified. No request, probe, route or inferred field mapping is added.
+- The current public `getOPQ` reference documents `OPQ.homeCurrency` (home currency for margin values and portfolio value), `OPQ.correctedMargin`, `OPQ.portfolioValue`, `OPQ.npr1` (portfolio value minus initial margin; a negative value means no new positions may be opened), and `OPQ.npr2` (portfolio value minus minimum margin; a negative value indicates a margin call). It also documents `OPQ.ps.acc[].curr`, `currval` and `s` as cash currency, its rate to home currency, and free cash. `OPQ.init_margin` is the account's margin-trading level, not a monetary buying-power amount. These public semantics improve the field inventory, but a sanitized authenticated snapshot and app-level mapping/freshness validation are still required before any field can drive a scenario cap; none of these fields is a per-instrument maximum quantity.
+- Live hydration and enforcement in Buy More and Compare Exits remain incomplete. A local planning floor cannot satisfy this requirement.
+- The next integration step requires an authoritative endpoint-specific contract or sanitized authenticated fixture, followed by field-level validation, freshness handling, account scoping and focused Worker/client tests before any broker value can influence a scenario.
+
+This disclosure is a safety/UX completion, not completion of the TradeNet account-risk-controls feature. Acceptance criteria requiring verified account or instrument capacity and live Buy/Exit quantity enforcement remain open. No order submission, balance mutation, accounting formula change, position mutation or persistence-schema change is included.
