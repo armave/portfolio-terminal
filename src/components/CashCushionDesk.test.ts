@@ -659,12 +659,25 @@ describe('Balance and active-tranche localization', () => {
       'No active purchase operations.',
       'Active purchase operations will appear after Freedom trade history loads.',
       'No guest accounts',
-      'No cash allocation'
+      'No cash allocation',
+      'Hide cash and margin quantities',
+      'Edit cash and margin quantities',
+      'Cash',
+      'Margin',
+      'Mix',
+      'Unassigned',
+      'Guest unavailable',
+      'cash shares',
+      'Active tranches and guest assignments',
+      'Market value minus average purchase value',
+      'Broker reported a negative position quantity; its long/short sign convention is unverified.'
     ];
     for (const item of copy) {
       expect(deskSource).toContain("translateText(" + JSON.stringify(item));
       expect(translateText(item, 'ru'), item).not.toBe(item);
     }
+    expect(deskSource).toContain("translateText(type === 'mix' && mixExpanded ? 'Hide cash and margin quantities'");
+    expect(deskSource).toContain("translateText('{count} active purchase operations · same-ticker purchases within 5 minutes are grouped'");
   });
 });
 

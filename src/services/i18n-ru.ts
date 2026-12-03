@@ -1713,4 +1713,5 @@ export const RU_TRANSLATIONS: Record<string, string> = {
   "{count} active purchase operations · same-ticker purchases within 5 minutes are grouped": "Активных операций покупки: {count} · покупки одного тикера в пределах 5 минут объединяются",
   "Preparing market insights": "Подготовка обзора рынка",
   "Loading market data panels…": "Загрузка блоков рыночных данных…",
+,
 };

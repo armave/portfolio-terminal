@@ -527,7 +527,7 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
           <span>{balanceSync.hasSnapshot
             ? translateText('Balance refresh failed. Showing the last saved broker snapshot.', getAppLanguage())
             : translateText('Unable to load the broker balance. Please retry.', getAppLanguage())}</span>
-          <button type="button" onClick={retryBalance} aria-label={translateText('Retry balance refresh', getAppLanguage())} class="self-start inline-flex min-h-11 min-w-11 items-center justify-center rounded border border-amber-700/70 px-2.5 py-1.5 font-semibold text-amber-100 transition hover:bg-amber-900/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300 sm:self-auto">Retry</button>
+          <button type="button" onClick={retryBalance} aria-label={translateText('Retry balance refresh', getAppLanguage())} class="self-start inline-flex min-h-11 min-w-11 items-center justify-center rounded border border-amber-700/70 px-2.5 py-1.5 font-semibold text-amber-100 transition hover:bg-amber-900/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300 sm:self-auto">{translateText('Retry', getAppLanguage())}</button>
         </div>
       )}
 

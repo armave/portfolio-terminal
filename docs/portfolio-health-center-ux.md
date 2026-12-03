@@ -30,3 +30,8 @@ The **Review broker activity** action opens Trades and expands its existing reco
 ## Validation
 
 Vitest covers quote-state qualification, the requirement for both private stream channels, cached-versus-provider-confirmed history, stream health notifications, reconciliation shortcut routing and English/Russian parity. Exact-head GitHub Actions remains the authoritative typecheck, full test, build, browser and security validation.
+
+
+## Actionable source cards
+
+The source cards now provide direct routes to Balance for stream/quote follow-up, Trades for unconfirmed execution history, and Settings for cloud conflict/error recovery. The compact **Needs attention** count includes delayed or incomplete quote freshness, REST-fallback stream status, unconfirmed history and cloud conflict/error states. It remains a count of separate source signals, not an aggregate connectivity verdict. The existing **Review broker activity** action still opens the read-only reconciliation panel.
