@@ -51,6 +51,6 @@ Copy must continue to distinguish application planning guardrails from broker-re
 No financial, broker, cloud-persistence, or Worker behavior is changed by this UX work.
 
 
-## Workspace-level manual sync
+## Manual refresh entry point
 
-The primary workspace header exposes the existing role-specific manual portfolio sync action to administrators and guests. It emits the existing 'portfolio:sync-request' event handled by the shared portfolio-sync runtime; it does not call broker/cloud services directly or introduce a second coordinator. The control prevents repeated clicks while its request is pending, scopes completion feedback to the active account-session identity/generation, and remains disabled during an administrator cloud conflict. Settings remains the detailed location for cadence, source outcomes and recovery; the header action is a shortcut to the same operation, not a replacement for diagnostics.
+Manual Sync remains available in **Settings → Data & Synchronization** for administrators and guests. It invokes the existing role-scoped synchronization owner. The workspace header is reserved for market and cloud status; removing the duplicate header action does not change automatic refresh cadence, source boundaries, or the Settings diagnostics and recovery workflows.
