@@ -113,7 +113,7 @@ describe('Cash Activity read-only ledger', () => {
     expect(source).toContain('cashDirectionUnverified');
     expect(source).toContain('row.signedCash === null');
     expect(source).toContain("translateText('Broker-reported amount'");
-    expect(source).toContain("row.quality === 'unclassified'");
+    expect(readViewSummarySource()).toContain("if (row.quality === 'unclassified') unclassifiedCount += 1;");
     expect(source).toContain("row.identityQuality === 'provider'");
     expect(source).toContain("translateText('Data quality details:'");
     expect(source).toContain("translateText('unclassified operations'");
@@ -127,7 +127,7 @@ describe('Cash Activity read-only ledger', () => {
     expect(source).toContain("if (row.timestamp === null) return 'Missing date · provisional';");
     expect(source).toContain("return 'Provisional record';");
     expect(readViewSummarySource()).toContain("if (row.quality === 'provisional') provisionalCount += 1;");
-    expect(source).toContain("row.quality === 'verified' && row.currency === 'USD'");
+    expect(readViewSummarySource().replace(/\s+/g, ' ')).toContain("row.quality === 'verified' && row.currency === 'USD'");
   });
 
   it('uses eligible verified USD rows only and shows coverage before interpreting totals', () => {
@@ -149,7 +149,7 @@ describe('Cash Activity read-only ledger', () => {
     expect(source).toContain("event.source === 'manual-cash-activity'");
     expect(source).toContain("quality: event.source === 'manual-cash-activity'");
     expect(source).toContain("'Historical manual entry · unverified'");
-    expect(source).toContain("row.quality !== 'verified'");
+    expect(readViewSummarySource()).toContain("row.quality !== 'verified'");
     expect(source).toContain("'margin.adjustment'");
     expect(source).toContain('signedDebt');
   });
