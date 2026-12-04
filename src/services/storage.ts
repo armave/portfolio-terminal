@@ -1032,8 +1032,8 @@ async function activatePortfolioStorageScopeNow(
     const legacyFallback = storage.getItem(STORAGE_KEY_LEGACY_STATE);
     const hasLegacyPayload = legacyCurrent !== null || legacyRecovery !== null || legacyFallback !== null;
     const hasValidLegacySnapshot = Boolean(
-      parseJsonRecord(legacyCurrent) ||
-      parseJsonRecord(legacyRecovery) ||
+      parsePortfolioStateSnapshot(legacyCurrent) ||
+      parsePortfolioStateSnapshot(legacyRecovery) ||
       parseJsonRecord(legacyFallback)
     );
     if (!targetStateIsValid && !indexedTargetStateReadFailed && hasLegacyPayload && !hasValidLegacySnapshot) {
