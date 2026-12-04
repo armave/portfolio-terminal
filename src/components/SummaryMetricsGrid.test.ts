@@ -3,6 +3,13 @@ import { describe, expect, it } from 'vitest';
 import { getHeaderBreakevenValue, getMarginTrancheQuantity, getMarginTrancheQuantities, getUsableMarketPrice, shouldShowMarketDepthControls } from './SummaryMetricsGrid';
 
 describe('Margin risk confidence and scope disclosures', () => {
+  it('does not collapse malformed cash or signed balance in single-ticker risk allocations', () => {
+    const source = readFileSync(new URL('./SummaryMetricsGrid.tsx', import.meta.url), 'utf8');
+    expect(source).toContain('if (!isValidFreeCashInput(freeCashInput)) return Number.NaN;');
+    expect(source).toContain('const signedAccountBalance = isValidSignedAccountBalance(state.balance)');
+    expect(source).not.toContain('Math.max(0, Number(state.cashCushion?.freeCash) || 0)');
+    expect(source).not.toContain('Math.max(0, -(Number(state.balance) || 0))');
+  });
   it('uses one strict financial-input and broker-freshness policy across both portfolio views', () => {
     const source = readFileSync(new URL('./SummaryMetricsGrid.tsx', import.meta.url), 'utf8');
     expect(source.split('isBrokerAccountBalanceProvisional(')).toHaveLength(3);

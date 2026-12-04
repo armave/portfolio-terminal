@@ -45,7 +45,11 @@ import {
 } from './src/services/portfolioAutoRefresh';
 import { getMarketInsightsTicker, getPortfolioNetSaleProceeds, getPortfolioProjectionTickers, isCurrentMarketInsightsTicker } from './src/domain/portfolioSelectors';
 import { DEFAULT_PORTFOLIO_SETTINGS, normalizePortfolioSettings } from './src/domain/portfolioSettings';
-import { getPositiveMarketPrice } from './src/domain/portfolioValuation';
+import {
+  getPositiveMarketPrice,
+  isValidFreeCashInput,
+  isValidSignedAccountBalance
+} from './src/domain/portfolioValuation';
 import { commitPortfolioBackupImport } from './src/services/backupImport';
 import { buildPortfolioBackupFilename, createPortfolioBackupBlob, validatePortfolioBackupFileSize } from './src/services/portfolioBackupFile';
 import { getLatestRolloverTimestamp, getRolloverTimestampForLocalDate, getZonedDateParts, shiftCalendarDate } from './src/domain/rolloverCalendar';
@@ -1153,8 +1157,15 @@ function updateCombinedBreakeven() {
   const result = netSaleProceeds === null
     ? { status: 'unavailable' as const }
     : calculatePostSaleBalanceFloorHorizon({
-      signedBalance: Number(state.balance),
-      freeCash: Number(state.cashCushion?.freeCash ?? state.cashBalance),
+      signedBalance: isValidSignedAccountBalance(state.balance)
+        ? Number(state.balance)
+        : Number.NaN,
+      freeCash: (() => {
+        const rawFreeCash = state.cashCushion?.freeCash === undefined
+          ? state.cashBalance
+          : state.cashCushion.freeCash;
+        return isValidFreeCashInput(rawFreeCash) ? Number(rawFreeCash ?? 0) : Number.NaN;
+      })(),
       netSaleProceeds,
       minimumRemainingBalanceUsd: state.portfolioSettings?.breakevenMinimumRemainingBalanceUsd ??
         DEFAULT_PORTFOLIO_SETTINGS.breakevenMinimumRemainingBalanceUsd

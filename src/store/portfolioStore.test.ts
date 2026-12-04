@@ -147,9 +147,16 @@ describe('portfolio financial input integrity', () => {
       cashCushion: { freeCash: 'N/A', holdings: [] }
     } as unknown as Record<string, unknown>)).toBe(true);
 
-    const restored = new PortfolioStore().getState();
+    const store = new PortfolioStore();
+    const restored = store.getState();
     expect(restored.balance).toBe('N/A');
     expect(restored.cashCushion.freeCash).toBe('N/A');
+    expect(store.setFreeCash(25)).toBe(false);
+    expect(store.setCashBalance(25)).toBe(false);
+    expect(store.setMarginDebt(25)).toBe(false);
+    expect(store.accrueMarginInterest(100, 1, false, 1_800_000_000_000)).toBe(false);
+    expect(store.getState().balance).toBe('N/A');
+    expect(store.getState().cashCushion.freeCash).toBe('N/A');
   });
 });
 

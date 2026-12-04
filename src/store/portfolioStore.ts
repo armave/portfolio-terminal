@@ -772,7 +772,11 @@ export class PortfolioStore {
       lastRolloverTimestamp: saved?.lastRolloverTimestamp,
       lastUpdated: saved?.lastUpdated || Date.now(),
       gatewaySecret: saved?.gatewaySecret,
-      cashBalance: saved?.cashBalance === undefined ? defaults.cashBalance : saved.cashBalance as number,
+      cashBalance: saved?.cashBalance !== undefined
+        ? saved.cashBalance as number
+        : saved?.cashCushion?.freeCash !== undefined
+          ? saved.cashCushion.freeCash as number
+          : defaults.cashBalance,
       holdings: Array.isArray(saved?.holdings) ? saved!.holdings : [],
       cashStocks: Array.isArray(saved?.cashStocks) ? saved!.cashStocks : [],
       apiKeys: saved?.apiKeys || {},
@@ -1503,6 +1507,7 @@ export class PortfolioStore {
     };
 
     return this.updateFinancialMutation(mutationContext, (state) => {
+      if (!isValidSignedAccountBalance(state.balance)) return null;
       const nextState = {
         ...state,
         balance: compoundedDebt > 0 ? -compoundedDebt : 0,
@@ -1538,6 +1543,7 @@ export class PortfolioStore {
       source: context?.source ?? 'manual-cash-adjustment',
       actor: context?.actor ?? { type: 'user' }
     }, (state) => {
+      if (!isValidFreeCashInput(state.cashCushion?.freeCash)) return null;
       const previousCash = Math.max(0, Number(state.cashCushion?.freeCash) || 0);
       return {
         state: {
@@ -1568,6 +1574,8 @@ export class PortfolioStore {
       source: context?.source ?? 'manual-cash-adjustment',
       actor: context?.actor ?? { type: 'user' }
     }, (state) => {
+      if (!isValidFreeCashInput(state.cashCushion?.freeCash) ||
+          !isValidSignedAccountBalance(state.balance)) return null;
       const previousCash = Math.max(0, Number(state.cashCushion?.freeCash) || 0);
       const previousDebt = Math.abs(Number(state.balance) || 0);
       const freeCash = Math.max(0, num);
@@ -1606,6 +1614,7 @@ export class PortfolioStore {
       source: context?.source ?? 'manual-margin-adjustment',
       actor: context?.actor ?? { type: 'user' }
     }, (state) => {
+      if (!isValidSignedAccountBalance(state.balance)) return null;
       const previousDebt = Math.abs(Number(state.balance) || 0);
       return {
         state: {
@@ -1822,6 +1831,8 @@ export class PortfolioStore {
       source: context?.source ?? 'manual',
       actor: context?.actor ?? { type: 'user' }
     }, (state) => {
+      if (!isValidSignedAccountBalance(state.balance) ||
+          !isValidFreeCashInput(state.cashCushion?.freeCash)) return null;
       const totalVal = shares * price;
 
       // Extract broker commission rules with safe fallbacks.
@@ -2063,6 +2074,8 @@ export class PortfolioStore {
     let result: { ticker: string; sharesSold: number; remainingShares: number; netProceeds: number; debtRepaid: number; cashSurplus: number } | null = null;
 
     const committed = this.updateFinancialMutation(options.transactionContext, (state) => {
+      if (!isValidSignedAccountBalance(state.balance) ||
+          !isValidFreeCashInput(state.cashCushion?.freeCash)) return null;
       const positions = { ...(state.positions || {}) };
       const pos = positions[clean];
       if (!pos || !Number.isFinite(pos.shares) || pos.shares <= 0) return null;
@@ -2686,6 +2699,8 @@ export class PortfolioStore {
     let result: { ticker: string; sharesSold: number; remainingShares: number; netProceeds: number; debtRepaid: number; cashSurplus: number } | null = null;
 
     const committed = this.updateFinancialMutation(transactionContext, (state) => {
+      if (!isValidSignedAccountBalance(state.balance) ||
+          !isValidFreeCashInput(state.cashCushion?.freeCash)) return null;
       const holdings = [...(state.cashCushion?.holdings || [])];
       const holdingIndex = holdings.findIndex(
         (holding) => holding.ticker.trim().toUpperCase() === clean

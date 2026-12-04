@@ -57,7 +57,11 @@ export function shouldShowMarketDepthControls(date = new Date()): boolean {
 }
 
 function getCashCushionValueFromState(state: BoardState): number {
-  const freeCash = Number(state.cashCushion?.freeCash) || 0;
+  const freeCashInput = state.cashCushion?.freeCash === undefined
+    ? state.cashBalance
+    : state.cashCushion.freeCash;
+  if (!isValidFreeCashInput(freeCashInput)) return Number.NaN;
+  const freeCash = Number(freeCashInput ?? 0);
   return freeCash + (state.cashCushion?.holdings || []).reduce((sum, holding) => {
     const shares = Number(holding.shares);
     const price = getUsableMarketPrice(holding.currentPrice) ?? getUsableMarketPrice(holding.price);
@@ -630,8 +634,8 @@ function SummaryMetricsGridView({ isAdmin }: { isAdmin: boolean }) {
         : tickers.flatMap((t) => state.positions![t]?.tranches || []);
     const openMarginCharged = calculateMarginInterest(tranchesForCombined, {
       dailyRate,
-      marginDebt: Math.abs(Number(state.balance) || 0),
-      totalDebt: Math.abs(Number(state.balance) || 0)
+      marginDebt: isValidSignedAccountBalance(state.balance) ? Math.abs(Number(state.balance)) : Number.NaN,
+      totalDebt: isValidSignedAccountBalance(state.balance) ? Math.abs(Number(state.balance)) : Number.NaN
     });
     totalMarginCharged += openMarginCharged;
 
@@ -643,7 +647,9 @@ function SummaryMetricsGridView({ isAdmin }: { isAdmin: boolean }) {
     const unrealizedPct = totalUnrealized !== null && totalInvested > 0
       ? (totalUnrealized / totalInvested) * 100
       : Number.NaN;
-    const totalDebt = Math.max(0, -(Number(state.balance) || 0));
+    const totalDebt = isValidSignedAccountBalance(state.balance)
+      ? Math.max(0, -Number(state.balance))
+      : Number.NaN;
     const dailyAccrual = totalDebt * dailyRate;
 
     const tranchesText =
@@ -1021,10 +1027,22 @@ function SummaryMetricsGridView({ isAdmin }: { isAdmin: boolean }) {
   const portfolioInvested = getTotalPortfolioInvested(state);
   const weight = portfolioInvested > 0 ? totalInvested / portfolioInvested : 0;
 
-  const totalAccountDebt = Math.max(0, -(Number(state.balance) || 0));
+  const signedAccountBalance = isValidSignedAccountBalance(state.balance)
+    ? Number(state.balance)
+    : Number.NaN;
+  const freeCashInput = state.cashCushion?.freeCash === undefined
+    ? state.cashBalance
+    : state.cashCushion.freeCash;
+  const totalAccountDebt = Number.isFinite(signedAccountBalance)
+    ? Math.max(0, -signedAccountBalance)
+    : Number.NaN;
   const allocatedDebt = totalAccountDebt * weight;
-  const freeCashBalance = Math.max(0, Number(state.cashCushion?.freeCash) || 0);
-  const brokerCashBalance = Math.max(0, Number(state.balance) || 0);
+  const freeCashBalance = isValidFreeCashInput(freeCashInput)
+    ? Math.max(0, Number(freeCashInput ?? 0))
+    : Number.NaN;
+  const brokerCashBalance = Number.isFinite(signedAccountBalance)
+    ? Math.max(0, signedAccountBalance)
+    : Number.NaN;
   const cashHoldingsMarketValue = Math.max(0, getCashCushionValueFromState(state) - freeCashBalance);
   const allocatedCashBalance = (freeCashBalance + brokerCashBalance) * weight;
   const allocatedCashHoldingsValue = cashHoldingsMarketValue * weight;
