@@ -407,6 +407,63 @@ describe("legacy TradeNet trade cash-direction evidence", () => {
 
   it("accepts a stable legacy buy/sell row only when its source amount sign agrees with the trade side", () => {
     expect(hasLegacyTradeCashDirectionEvidence(buy)).toBe(true);
+    expect(hasLegacyTradeCashDirectionEvidence({
+      ...buy,
+      identityQuality: undefined,
+      id: 'freedom-trade-712609052'
+    })).toBe(true);
+    expect(hasLegacyTradeCashDirectionEvidence({
+      ...buy,
+      identityQuality: undefined,
+      id: 'trade-712609052'
+    })).toBe(true);
+    // The normalizer stores numeric broker operation IDs as freedom-{id}.
+    // This is accepted only when it exactly equals the trade reference.
+    expect(hasLegacyTradeCashDirectionEvidence({
+      ...buy,
+      identityQuality: undefined,
+      id: 'freedom-712609052'
+    })).toBe(true);
+    expect(hasLegacyTradeCashDirectionEvidence({
+      ...buy,
+      identityQuality: undefined,
+      id: '712609052'
+    })).toBe(true);
+    expect(hasLegacyTradeCashDirectionEvidence({
+      ...buy,
+      identityQuality: undefined,
+      id: 'freedom-999999999'
+    })).toBe(false);
+    expect(hasLegacyTradeCashDirectionEvidence({
+      ...buy,
+      identityQuality: undefined,
+      id: 'freedom-trade-712663259'
+    })).toBe(false);
+    expect(hasLegacyTradeCashDirectionEvidence({
+      ...buy,
+      identityQuality: undefined,
+      id: 'freedom-2026-10-29|trade|...'
+    })).toBe(false);
+    expect(hasLegacyTradeCashDirectionEvidence({
+      ...buy,
+      identityQuality: undefined,
+      id: 'freedom-trade-712609052#duplicate-2'
+    })).toBe(false);
+    expect(hasLegacyTradeCashDirectionEvidence({
+      ...buy,
+      identityQuality: undefined,
+      id: 'freedom-legacy-712609052'
+    })).toBe(false);
+    expect(hasLegacyTradeCashDirectionEvidence({
+      ...buy,
+      identityQuality: undefined,
+      id: 'legacy-trade-712609052'
+    })).toBe(false);
+    expect(hasLegacyTradeCashDirectionEvidence({
+      ...buy,
+      identityQuality: 'fallback',
+      id: 'freedom-trade-712609052'
+    })).toBe(false);
     expect(hasLegacyTradeCashDirectionEvidence({ ...buy, raw: undefined })).toBe(true);
     expect(hasLegacyTradeCashDirectionEvidence({
       ...buy,
@@ -414,6 +471,27 @@ describe("legacy TradeNet trade cash-direction evidence", () => {
       description: "Sell 3 META.US (trade #712663259)",
       amount: 1896,
       raw: { amount: "1896.00" }
+    })).toBe(true);
+  });
+
+  it("accepts a legacy label embedded in the saved description with a recognised provider trade code", () => {
+    expect(hasLegacyTradeCashDirectionEvidence({
+      type: "Trade settlement",
+      description: "TRADE-712609052-USD — Buy 10 GOOGL.US (trade #712609052)",
+      amount: -2820,
+      currency: "USD",
+      identityQuality: "provider",
+      id: "freedom-712609052",
+      raw: { amount: "-2820.00", type_code: "trade", type_code_name: "Trade settlement" }
+    })).toBe(true);
+    expect(hasLegacyTradeCashDirectionEvidence({
+      type: "Trade settlement",
+      description: "TRADE-712609052-USD — Sell 3 GOOGL.US (trade #712609052)",
+      amount: 2820,
+      currency: "USD",
+      identityQuality: "provider",
+      id: "freedom-712609052",
+      raw: { amount: "2820.00", type_code: "otc_trade" }
     })).toBe(true);
   });
 
@@ -444,7 +522,11 @@ describe("legacy TradeNet trade cash-direction evidence", () => {
     })).toBe(false);
     expect(hasLegacyTradeCashDirectionEvidence({
       ...buy,
-      raw: { amount: "-2820.00", type_code: "trade" }
+      raw: { amount: "-2820.00", type_code: "transfer" }
+    })).toBe(false);
+    expect(hasLegacyTradeCashDirectionEvidence({
+      ...buy,
+      raw: { amount: "-2820.00", type_code: "trade_cancellation" }
     })).toBe(false);
     expect(hasLegacyTradeCashDirectionEvidence({
       ...buy,
