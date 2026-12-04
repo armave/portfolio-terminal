@@ -50,6 +50,27 @@ describe('on-demand application code splitting', () => {
     expect(vite).toContain("return 'broker-reconciliation-ui';");
   });
 
+  it('loads quote reconciliation findings separately from the activity reconciliation UI', () => {
+    const reconciliation = readSource('../components/BrokerTransactionReconciliation.tsx');
+    const quoteReview = readSource('../components/BrokerQuoteReconciliationReview.tsx');
+    expect(reconciliation).toContain("import('./BrokerQuoteReconciliationReview')");
+    expect(reconciliation).toContain('<LazyBrokerQuoteReconciliationReview');
+    expect(quoteReview).toContain('export function BrokerQuoteReconciliationReview');
+  });
+
+  it('keeps reconciliation localization in a separate cacheable copy chunk', () => {
+    const vite = readSource('../../vite.config.ts');
+    const reconciliation = readSource('../components/BrokerTransactionReconciliation.tsx');
+    expect(vite).toContain("return 'broker-reconciliation-copy';");
+    expect(reconciliation).toContain('BROKER_RECONCILIATION_RU_COPY');
+  });
+
+  it('loads legacy CryptoJS only for legacy payload migration', () => {
+    const security = readSource('../services/cloudStateSecurity.ts');
+    expect(security).toContain("await import('crypto-js')");
+    expect(security).not.toMatch(/import\s+(?:CryptoJS|[^'\n]*from\s+'crypto-js')/);
+  });
+
   it('keeps logout on the statically injected API dependency behind the session runtime', () => {
     const appRuntime = readSource('../../app.ts');
     const sessionRuntime = readSource('../services/portfolioSessionRuntime.ts');

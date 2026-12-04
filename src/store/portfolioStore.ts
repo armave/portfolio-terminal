@@ -2374,6 +2374,7 @@ export class PortfolioStore {
       );
       const incomingSourceTimestamp = Number(quote.quoteDetails?.sourceTimestamp) || 0;
 
+
       // Request start time is the primary ordering signal. The sequence only
       // breaks ties for requests started in the same millisecond; it can reset
       // across page loads and must never make a later request look older.
@@ -2411,6 +2412,24 @@ export class PortfolioStore {
         position &&
         quote.requestStartedAt !== undefined &&
         Number(position.lastTradeAt || 0) > quote.requestStartedAt
+      ) {
+        return latestState;
+      }
+
+      if (
+        quote.quoteDetails === undefined &&
+        quote.quoteSource &&
+        ((position && position.currentPrice === price && position.quoteSource === quote.quoteSource) ||
+          cashHoldings.some((holding) =>
+            holding.ticker.toUpperCase() === clean &&
+            (holding.currentPrice ?? holding.price) === price &&
+            holding.quoteSource === quote.quoteSource
+          ) ||
+          cashStocks.some((holding) =>
+            holding.ticker.toUpperCase() === clean &&
+            holding.currentPrice === price &&
+            (holding as { quoteSource?: string }).quoteSource === quote.quoteSource
+          ))
       ) {
         return latestState;
       }

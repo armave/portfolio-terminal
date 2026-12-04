@@ -182,6 +182,9 @@ export default defineConfig({
           if (id.endsWith('/src/components/BrokerTransactionReconciliation.tsx')) {
             return 'broker-reconciliation-ui';
           }
+          if (id.endsWith('/src/features/trades/brokerReconciliationCopy.ts')) {
+            return 'broker-reconciliation-copy';
+          }
           return undefined;
         }
       }
