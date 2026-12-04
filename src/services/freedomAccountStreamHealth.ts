@@ -69,7 +69,9 @@ export function setFreedomAccountStreamStatus(
     state.connectionStatus = 'connected';
     state.connected = true;
     state.everConnected = true;
-    state.recoveryPending = false;
+    // Authentication/handshake is not a complete account snapshot. Keep one
+    // bounded catch-up available until both validated channels arrive.
+    state.recoveryPending = !(state.portfolioReceived && state.ordersReceived);
     notifyHealthListeners();
     return;
   }
@@ -81,8 +83,13 @@ export function setFreedomAccountStreamStatus(
   }
 
   if (status === 'reconnecting') {
-    // Upstream recovery notices arrive over the still-open browser socket.
+    // The browser socket may still answer pings while the broker upstream is
+    // unavailable. Treat this as a data-channel outage and open one catch-up.
+    if (state.connected && state.everConnected) state.recoveryPending = true;
     state.connectionStatus = 'reconnecting';
+    state.connected = false;
+    state.portfolioReceived = false;
+    state.ordersReceived = false;
     notifyHealthListeners();
     return;
   }
@@ -112,6 +119,9 @@ export function markFreedomAccountStreamSnapshot(
   } else {
     state.ordersReceived = true;
     state.ordersRevision += 1;
+  }
+  if (state.portfolioReceived && state.ordersReceived) {
+    state.recoveryPending = false;
   }
   notifyHealthListeners();
 }
@@ -143,7 +153,7 @@ export function isFreedomAccountStreamHealthy(sessionKey: string): boolean {
   );
 }
 
-/** A connected browser stream is authoritative even while its upstream recovers. */
+/** Browser transport connectivity only; data health additionally requires both validated channel snapshots. */
 export function isFreedomAccountStreamConnected(sessionKey: string): boolean {
   return Boolean(sessionKey && state.sessionKey === sessionKey && state.connected);
 }
@@ -159,12 +169,16 @@ export type FreedomAccountRefreshMode = 'inactive' | 'live' | 'recover' | 'fallb
 
 /**
  * Resolve the admin's supplemental broker-data policy once per scheduled
- * checkpoint. REST is only eligible while the persistent browser socket is down.
+ * checkpoint. A broker reconnect gets one catch-up; an initial connection that
+ * has never succeeded continues using the bounded REST fallback cadence.
  */
 export function resolveFreedomAccountRefreshMode(sessionKey: string): FreedomAccountRefreshMode {
   if (!sessionKey) return 'inactive';
-  if (isFreedomAccountStreamConnected(sessionKey)) return 'live';
+  if (isFreedomAccountStreamHealthy(sessionKey)) return 'live';
   if (consumeFreedomAccountStreamRecovery(sessionKey)) return 'recover';
+  // A production handshake without both validated channel snapshots is not
+  // live. After the one catch-up, suppress repeated requests until it recovers.
+  if (state.sessionKey === sessionKey && state.everConnected) return 'inactive';
   return 'fallback';
 }
 
