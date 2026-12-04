@@ -1,4 +1,5 @@
 import { logSafeDiagnostic } from './safeDiagnostics';
+// Keep snapshots written by the newer compact-state format readable during rollback.
 import { decodePortfolioStateSnapshotJson } from './portfolioStateStorageCodec.js';
 import type { BrokerAssumptions } from '../types/portfolio';
 import {
