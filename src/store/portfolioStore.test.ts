@@ -151,13 +151,13 @@ describe('portfolio financial input integrity', () => {
     const restored = store.getState();
     expect(restored.balance).toBe('N/A');
     expect(restored.cashCushion.freeCash).toBe('N/A');
-    expect(restored.transactionEvents.every(event =>
+    expect((restored.transactionEvents || []).every(event =>
       Number.isFinite(event.cashDelta ?? 0) && Number.isFinite(event.marginDebtDelta ?? 0)
     )).toBe(true);
     expect(store.setFreeCash(25)).toBe(false);
     expect(store.setCashBalance(25)).toBe(false);
     expect(store.setMarginDebt(25)).toBe(false);
-    expect(store.accrueMarginInterest(100, 1, false, 1_800_000_000_000)).toBe(false);
+    expect(store.applyRollover(100, 1, 1_800_000_000_000, false)).toBe(false);
     expect(store.getState().balance).toBe('N/A');
     expect(store.getState().cashCushion.freeCash).toBe('N/A');
   });

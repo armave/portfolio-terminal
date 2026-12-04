@@ -163,6 +163,9 @@ describe('getPortfolioValuationReliability', () => {
       loaded: true, status: 'current', quality: 'complete', hasCurrentUsdBalance: true
     })).toBe(false);
     expect(isBrokerAccountBalanceProvisional({
+      loaded: true, status: 'current', quality: 'empty', hasCurrentUsdBalance: true
+    })).toBe(true);
+    expect(isBrokerAccountBalanceProvisional({
       loaded: true, hasCurrentUsdBalance: true
     })).toBe(true);
     expect(isBrokerAccountBalanceProvisional({

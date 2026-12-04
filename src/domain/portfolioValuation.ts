@@ -101,7 +101,7 @@ export function isValidFreeCashInput(value: unknown): boolean {
 export function isBrokerAccountBalanceProvisional(input: {
   loaded?: boolean;
   status?: 'current' | 'stale' | 'unavailable';
-  quality?: 'complete' | 'partial' | 'unknown';
+  quality?: 'complete' | 'partial' | 'empty' | 'unknown';
   hasCurrentUsdBalance: boolean;
 }): boolean {
   return input.loaded !== true ||

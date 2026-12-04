@@ -265,7 +265,7 @@ export const TickerTabs = memo(function TickerTabs({
 
 type BalanceBadgeSnapshot = Pick<
   PortfolioState,
-  'positions' | 'balance' | 'cashCushion' | 'guestPortfolioSnapshot'
+  'positions' | 'balance' | 'cashCushion' | 'guestPortfolioSnapshot' | 'brokerAccountInfo'
 >;
 
 function selectBalanceBadgeSnapshot(state: PortfolioState): BalanceBadgeSnapshot {
@@ -273,7 +273,8 @@ function selectBalanceBadgeSnapshot(state: PortfolioState): BalanceBadgeSnapshot
     positions: state.positions,
     balance: state.balance,
     cashCushion: state.cashCushion,
-    guestPortfolioSnapshot: state.guestPortfolioSnapshot
+    guestPortfolioSnapshot: state.guestPortfolioSnapshot,
+    brokerAccountInfo: state.brokerAccountInfo
   };
 }
 
@@ -281,7 +282,8 @@ function areBalanceBadgeSnapshotsEqual(previous: BalanceBadgeSnapshot, next: Bal
   return previous.positions === next.positions &&
     previous.balance === next.balance &&
     previous.cashCushion === next.cashCushion &&
-    previous.guestPortfolioSnapshot === next.guestPortfolioSnapshot;
+    previous.guestPortfolioSnapshot === next.guestPortfolioSnapshot &&
+    previous.brokerAccountInfo === next.brokerAccountInfo;
 }
 
 function selectPositionTickers(state: PortfolioState): string[] {
