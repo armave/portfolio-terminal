@@ -162,6 +162,12 @@ describe('getPortfolioValuationReliability', () => {
     expect(isBrokerAccountBalanceProvisional({
       loaded: true, status: 'current', quality: 'complete', hasCurrentUsdBalance: true
     })).toBe(false);
+    expect(isBrokerAccountBalanceProvisional({
+      loaded: true, hasCurrentUsdBalance: true
+    })).toBe(true);
+    expect(isBrokerAccountBalanceProvisional({
+      loaded: true, status: 'current', hasCurrentUsdBalance: true
+    })).toBe(true);
   });
 
   it('classifies a retained stale broker balance as provisional', () => {

@@ -5,7 +5,7 @@ describe('portfolio methodology reference', () => {
   it('uses unique stable section identifiers and contains meaningful guidance', () => {
     const ids = PORTFOLIO_METHODOLOGY_SECTIONS.map(section => section.id);
     expect(new Set(ids).size).toBe(ids.length);
-    expect(PORTFOLIO_METHODOLOGY_SECTIONS).toHaveLength(7);
+    expect(PORTFOLIO_METHODOLOGY_SECTIONS).toHaveLength(8);
 
     for (const section of PORTFOLIO_METHODOLOGY_SECTIONS) {
       expect(section.title.trim()).not.toBe('');

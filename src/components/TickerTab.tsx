@@ -342,13 +342,16 @@ const BalanceEquityBadge = memo(function BalanceEquityBadge({
   const hasPricedPortfolioHoldings = portfolioValuation.pricedHoldings > 0;
   const hasUnpricedGuestHoldings = guestHoldings.some((holding) => getGuestHoldingValuation(holding).currentPrice === null);
   const hasPricedGuestHoldings = guestHoldings.some((holding) => getGuestHoldingValuation(holding).currentPrice !== null);
-  const equityBadgeText = formatPortfolioEquityBadge({
+  const formattedEquityBadgeText = formatPortfolioEquityBadge({
     equity: displayedEquity,
     locale: getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US',
     hasUnpricedHoldings: isAdmin ? hasUnpricedPortfolioHoldings : hasUnpricedGuestHoldings,
     hasPricedHoldings: isAdmin ? hasPricedPortfolioHoldings : hasPricedGuestHoldings,
     empty: !isAdmin && Boolean(userId) && guestHoldings.length === 0
   });
+  const equityBadgeText = brokerBalanceIsProvisional && formattedEquityBadgeText !== '—'
+    ? '≈' + formattedEquityBadgeText
+    : formattedEquityBadgeText;
   const hasPartialEquity = isAdmin
     ? hasUnpricedPortfolioHoldings || hasIncompletePortfolioCash
     : hasUnpricedGuestHoldings;

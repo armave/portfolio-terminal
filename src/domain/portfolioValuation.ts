@@ -105,10 +105,8 @@ export function isBrokerAccountBalanceProvisional(input: {
   hasCurrentUsdBalance: boolean;
 }): boolean {
   return input.loaded !== true ||
-    input.status === 'stale' ||
-    input.status === 'unavailable' ||
-    input.quality === 'partial' ||
-    input.quality === 'unknown' ||
+    input.status !== 'current' ||
+    input.quality !== 'complete' ||
     !input.hasCurrentUsdBalance;
 }
 
