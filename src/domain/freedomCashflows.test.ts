@@ -436,6 +436,10 @@ describe("legacy TradeNet trade cash-direction evidence", () => {
     })).toBe(false);
     expect(hasLegacyTradeCashDirectionEvidence({
       ...buy,
+      raw: { amount: "-2820.00", sum: "" }
+    })).toBe(false);
+    expect(hasLegacyTradeCashDirectionEvidence({
+      ...buy,
       raw: { amount: "-2820.00", debit: "2820.00" }
     })).toBe(false);
     expect(hasLegacyTradeCashDirectionEvidence({
