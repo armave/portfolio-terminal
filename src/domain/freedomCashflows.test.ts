@@ -474,6 +474,27 @@ describe("legacy TradeNet trade cash-direction evidence", () => {
     })).toBe(true);
   });
 
+  it("accepts a legacy label embedded in the saved description with a recognised provider trade code", () => {
+    expect(hasLegacyTradeCashDirectionEvidence({
+      type: "Trade settlement",
+      description: "TRADE-712609052-USD — Buy 10 GOOGL.US (trade #712609052)",
+      amount: -2820,
+      currency: "USD",
+      identityQuality: "provider",
+      id: "freedom-712609052",
+      raw: { amount: "-2820.00", type_code: "trade", type_code_name: "Trade settlement" }
+    })).toBe(true);
+    expect(hasLegacyTradeCashDirectionEvidence({
+      type: "Trade settlement",
+      description: "TRADE-712609052-USD — Sell 3 GOOGL.US (trade #712609052)",
+      amount: 2820,
+      currency: "USD",
+      identityQuality: "provider",
+      id: "freedom-712609052",
+      raw: { amount: "2820.00", type_code: "otc_trade" }
+    })).toBe(true);
+  });
+
   it("rejects mismatched, unsigned, ambiguous or non-provider legacy rows", () => {
     expect(hasLegacyTradeCashDirectionEvidence({ ...buy, amount: 2820 })).toBe(false);
     expect(hasLegacyTradeCashDirectionEvidence({ ...buy, amount: 0 })).toBe(false);
@@ -501,7 +522,11 @@ describe("legacy TradeNet trade cash-direction evidence", () => {
     })).toBe(false);
     expect(hasLegacyTradeCashDirectionEvidence({
       ...buy,
-      raw: { amount: "-2820.00", type_code: "trade" }
+      raw: { amount: "-2820.00", type_code: "transfer" }
+    })).toBe(false);
+    expect(hasLegacyTradeCashDirectionEvidence({
+      ...buy,
+      raw: { amount: "-2820.00", type_code: "trade_cancellation" }
     })).toBe(false);
     expect(hasLegacyTradeCashDirectionEvidence({
       ...buy,
