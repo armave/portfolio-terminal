@@ -94,8 +94,7 @@ describe('Cash Activity read-only ledger', () => {
     expect(source).toContain("timeZone: 'UTC'");
     expect(source).toContain("{ dateStyle: 'short', timeZone: 'UTC' }");
     expect(source).toContain("{ dateStyle: 'short', timeStyle: 'short' }");
-    expect(source).toContain('const periodStartDate = startAt === null ? null : new Date(startAt)');
-    expect(source).toContain('row.dateOnly && periodStartDate');
+    expect(source).toContain('filterAndSummarizeCashActivityRows(rows, {');
   });
 
   it('shows signed broker-reported amounts without inventing classified cash impact', () => {
@@ -126,7 +125,6 @@ describe('Cash Activity read-only ledger', () => {
     expect(source).toContain("return 'Provisional record';");
     expect(source).toContain('filterAndSummarizeCashActivityRows(rows, {');
     expect(source).toContain('provisionalCount');
-    expect(source).toContain("row.quality === 'verified' && row.currency === 'USD'");
   });
 
   it('uses eligible verified USD rows only and shows coverage before interpreting totals', () => {
@@ -148,7 +146,7 @@ describe('Cash Activity read-only ledger', () => {
     expect(source).toContain("event.source === 'manual-cash-activity'");
     expect(source).toContain("quality: event.source === 'manual-cash-activity'");
     expect(source).toContain("'Historical manual entry · unverified'");
-    expect(source).toContain("row.quality !== 'verified'");
+    expect(source).toContain('filterAndSummarizeCashActivityRows(rows, {');
     expect(source).toContain("'margin.adjustment'");
     expect(source).toContain('signedDebt');
   });
