@@ -58,7 +58,7 @@ export async function requestTradeNet(env: TradeNetWorkerEnv, command: TradeNetR
 
     const data = await response.json().catch(() => null);
     if (!data || typeof data !== "object" || Array.isArray(data)) {
-        if (!response.ok) throw new Error(`TradeNet returned HTTP ${response.status}.`);
+        if (!response.ok) throw Object.assign(new Error(`TradeNet returned HTTP ${response.status}.`), { status: response.status, headers: response.headers });
         throw new Error("TradeNet returned a non-JSON response.");
     }
 
@@ -75,7 +75,7 @@ export async function requestTradeNet(env: TradeNetWorkerEnv, command: TradeNetR
         : null;
 
     if (!response.ok) {
-        throw new Error(`TradeNet returned HTTP ${response.status}${safeProviderMessage ? `: ${safeProviderMessage}` : ""}.`);
+        throw Object.assign(new Error(`TradeNet returned HTTP ${response.status}${safeProviderMessage ? `: ${safeProviderMessage}` : ""}.`), { status: response.status, headers: response.headers });
     }
     if (errorValue) {
         throw new Error(`TradeNet API error: ${safeProviderMessage || "Provider rejected the request."}`);
