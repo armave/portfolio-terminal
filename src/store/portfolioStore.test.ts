@@ -2548,7 +2548,10 @@ describe('atomic portfolio-store persistence', () => {
       } as unknown as PortfolioState['brokerAccountInfo']
     })).toBe(true);
 
-    const persisted = sharedTestStorage.get('margin_portfolio_state_dynamic_v2');
+    const persistedEntry = Array.from(sharedTestStorage.entries()).find(([key]) =>
+      key.startsWith('margin_portfolio_state_dynamic_v2')
+    );
+    const persisted = persistedEntry?.[1];
     expect(persisted?.startsWith('pt-state-lzss-v1:')).toBe(true);
     expect((persisted?.length ?? Infinity) * 2).toBeLessThan(sharedLocalStorageQuotaBytes);
     expect(store.getState().brokerAccountInfo?.balances).toHaveLength(20_000);
