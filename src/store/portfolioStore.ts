@@ -1146,7 +1146,8 @@ export class PortfolioStore {
       if (previous) return previous.requestFingerprint === context.requestFingerprint;
     }
 
-    return this.update((state) => {
+    let preparationRejected = false;
+    const committed = this.update((state) => {
       const existingEvents = Array.isArray(state.transactionEvents) ? state.transactionEvents : [];
       // Re-check inside the commit boundary. This also protects synchronous
       // re-entrancy from a subscriber or command dispatcher.
@@ -1155,7 +1156,11 @@ export class PortfolioStore {
       }
 
       const prepared = prepare(state);
-      if (!prepared || prepared.state === state) return state;
+      if (!prepared) {
+        preparationRejected = true;
+        return state;
+      }
+      if (prepared.state === state) return state;
 
       const event = createPortfolioTransactionEvent(prepared.event, {
         ...context,
@@ -1169,6 +1174,7 @@ export class PortfolioStore {
         transactionEvents: appended.events
       };
     }, persist);
+    return committed && !preparationRejected;
   }
 
   private findAppliedTransaction(context?: PortfolioTransactionContext): PortfolioTransactionEvent | undefined {
