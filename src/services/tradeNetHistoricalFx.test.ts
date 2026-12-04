@@ -1,8 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  normalizeHistoricalFxRateBatch,
-  normalizeTradeNetHistoricalFxResponse
-} from './tradeNetHistoricalFx';
+import { normalizeTradeNetHistoricalFxResponse } from './tradeNetHistoricalFx';
 
 const request = {
   baseCurrency: 'USD',
@@ -81,19 +78,5 @@ describe('TradeNet historical FX date-only contract', () => {
     expect(normalizeTradeNetHistoricalFxResponse({ rates: {} }, { ...request, requestedDate: '2026-02-30' }, receivedAt)).toBeNull();
   });
 
-  it('revalidates a worker batch against the exact pair, date, source and receipt time', () => {
-    const batch = normalizeTradeNetHistoricalFxResponse({
-      rates: { EUR: 0.92, AMD: 390 },
-      details: {
-        EUR: { rate: 0.92, date: '2026-12-03', sources: ['ECB'], sourceTitles: ['European Central Bank'] },
-        AMD: { rate: 390, date: '2026-12-02', sources: ['CBR'], sourceTitles: ['Central Bank of Russia'] }
-      }
-    }, request, receivedAt);
-    expect(normalizeHistoricalFxRateBatch(batch, request, receivedAt + 1)).toMatchObject({
-      quality: 'complete',
-      rates: [{ quoteCurrency: 'EUR', rate: 0.92 }, { quoteCurrency: 'AMD', carriedForward: true }]
-    });
-    expect(normalizeHistoricalFxRateBatch(batch, { ...request, currencies: ['EUR', 'RUB'] }, receivedAt + 1)).toBeNull();
-    expect(normalizeHistoricalFxRateBatch(batch, request, receivedAt + 120_000)).toBeNull();
-  });
+
 });

@@ -3945,16 +3945,24 @@ export class PortfolioStateDO {
         const expiresAt = now + ttlMs;
         await transaction.put(cacheStorageKey, { value: body.value, expiresAt });
         const storedIndex = await transaction.get(HISTORICAL_FX_CACHE_INDEX_KEY);
-        const index = Array.isArray(storedIndex)
-          ? storedIndex.filter((entry) => entry && typeof entry.key === "string" &&
-              Number.isSafeInteger(entry.expiresAt) && entry.expiresAt > now && entry.key !== body.key)
-          : [];
-        while (index.length >= HISTORICAL_FX_CACHE_MAX_ENTRIES) {
-          const removed = index.shift();
+        const activeIndex = [];
+        if (Array.isArray(storedIndex)) {
+          for (const entry of storedIndex) {
+            if (!entry || typeof entry.key !== "string" ||
+                !Number.isSafeInteger(entry.expiresAt)) continue;
+            if (entry.expiresAt <= now || entry.key === body.key) {
+              await transaction.delete(HISTORICAL_FX_CACHE_PREFIX + entry.key);
+            } else {
+              activeIndex.push(entry);
+            }
+          }
+        }
+        while (activeIndex.length >= HISTORICAL_FX_CACHE_MAX_ENTRIES) {
+          const removed = activeIndex.shift();
           if (removed?.key) await transaction.delete(HISTORICAL_FX_CACHE_PREFIX + removed.key);
         }
-        index.push({ key: body.key, expiresAt });
-        await transaction.put(HISTORICAL_FX_CACHE_INDEX_KEY, index);
+        activeIndex.push({ key: body.key, expiresAt });
+        await transaction.put(HISTORICAL_FX_CACHE_INDEX_KEY, activeIndex);
       });
       return authJson({ ok: true });
     }

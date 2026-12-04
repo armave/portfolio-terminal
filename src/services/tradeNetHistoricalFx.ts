@@ -1,16 +1,16 @@
-export const TRADE_NET_HISTORICAL_FX_PROVIDER = 'TRADENET' as const;
+const TRADE_NET_HISTORICAL_FX_PROVIDER = 'TRADENET' as const;
 
-export type HistoricalFxQuality = 'complete' | 'partial' | 'unavailable';
-export type HistoricalFxFreshness = 'same-date' | 'carried-forward' | 'unavailable' | 'unknown';
+type HistoricalFxQuality = 'complete' | 'partial' | 'unavailable';
+type HistoricalFxFreshness = 'same-date' | 'carried-forward' | 'unavailable' | 'unknown';
 
-export interface HistoricalFxRateRequest {
+interface HistoricalFxRateRequest {
   baseCurrency: string;
   currencies: readonly string[];
   requestedDate: string;
   source?: string | null;
 }
 
-export interface HistoricalFxRate {
+interface HistoricalFxRate {
   baseCurrency: string;
   quoteCurrency: string;
   direction: 'BASE_TO_QUOTE';
@@ -27,7 +27,7 @@ export interface HistoricalFxRate {
   issues: string[];
 }
 
-export interface HistoricalFxRateBatch {
+interface HistoricalFxRateBatch {
   provider: typeof TRADE_NET_HISTORICAL_FX_PROVIDER;
   baseCurrency: string;
   requestedDate: string;
@@ -255,100 +255,6 @@ export function normalizeTradeNetHistoricalFxResponse(
     requestedDate,
     requestedSource,
     receivedAt,
-    rates,
-    quality: deriveBatchQuality(rates, batchIssues),
-    issues: batchIssues
-  };
-}
-
-/**
- * Revalidates a Worker batch at the browser boundary, including the original
- * request's exact currencies, pair direction, date, source and receipt time.
- */
-export function normalizeHistoricalFxRateBatch(
-  raw: unknown,
-  request: HistoricalFxRateRequest,
-  now = Date.now()
-): HistoricalFxRateBatch | null {
-  const normalizedRequest = normalizeRequest(request);
-  if (!normalizedRequest || !isRecord(raw)) return null;
-  const { baseCurrency, currencies, requestedDate, requestedSource } = normalizedRequest;
-  const receivedAt = raw.receivedAt;
-  if (!Number.isSafeInteger(receivedAt) || (receivedAt as number) <= 0 ||
-      (receivedAt as number) > now + 60_000 ||
-      raw.provider !== TRADE_NET_HISTORICAL_FX_PROVIDER ||
-      raw.baseCurrency !== baseCurrency || raw.requestedDate !== requestedDate ||
-      (raw.requestedSource ?? null) !== requestedSource ||
-      !Array.isArray(raw.rates) || raw.rates.length !== currencies.length) {
-    return null;
-  }
-
-  const batchIssues = normalizeStringArray(raw.issues, 40, 240);
-  const rates: HistoricalFxRate[] = [];
-  for (let index = 0; index < currencies.length; index += 1) {
-    const value = raw.rates[index];
-    const quoteCurrency = currencies[index];
-    if (!isRecord(value) || value.baseCurrency !== baseCurrency ||
-        value.quoteCurrency !== quoteCurrency || value.direction !== 'BASE_TO_QUOTE' ||
-        value.requestedDate !== requestedDate || value.receivedAt !== receivedAt) {
-      return null;
-    }
-
-    let effectiveDate = value.effectiveDate === null ? null : normalizeDateOnly(value.effectiveDate);
-    const dateValid = value.effectiveDate === null ||
-      (effectiveDate !== null && effectiveDate <= requestedDate);
-    const numericRate = value.rate === null
-      ? null
-      : typeof value.rate === 'number' && Number.isFinite(value.rate) && value.rate > 0
-        ? value.rate
-        : null;
-    const sources = normalizeStringArray(value.sources, 4, 24)
-      .map((source) => source.toUpperCase())
-      .filter((source) => /^[A-Z0-9_-]{1,24}$/.test(source));
-    const sourceTitles = normalizeStringArray(value.sourceTitles, 4, 160);
-    const sourceValid = sources.length > 0 && sourceTitles.length === sources.length;
-    const issues = normalizeStringArray(value.issues, 20, 240);
-    const isAvailable = numericRate !== null && value.status === 'available';
-    const quality: HistoricalFxQuality = isAvailable
-      ? dateValid && effectiveDate !== null && sourceValid &&
-          (!requestedSource || sources.includes(requestedSource))
-        ? 'complete'
-        : 'partial'
-      : value.status === 'unavailable' && value.quality === 'unavailable' && value.rate === null
-        ? 'unavailable'
-        : 'partial';
-
-    if (!dateValid) {
-      effectiveDate = null;
-      issues.push('The Worker returned an invalid or future effective date.');
-    }
-    if (isAvailable && !sourceValid) issues.push('The Worker returned incomplete source provenance.');
-    const rate = dateValid ? numericRate : null;
-    const carriedForward = dateValid && effectiveDate ? effectiveDate < requestedDate : null;
-    rates.push({
-      baseCurrency,
-      quoteCurrency,
-      direction: 'BASE_TO_QUOTE',
-      requestedDate,
-      effectiveDate,
-      rate,
-      sources,
-      sourceTitles,
-      receivedAt: receivedAt as number,
-      status: rate !== null && isAvailable ? 'available' : 'unavailable',
-      quality,
-      freshness: deriveFreshness(effectiveDate, requestedDate, quality),
-      carriedForward,
-      issues
-    });
-  }
-
-  return {
-    provider: TRADE_NET_HISTORICAL_FX_PROVIDER,
-    baseCurrency,
-    requestedDate,
-    requestedSource,
-    receivedAt: receivedAt as number,
     rates,
     quality: deriveBatchQuality(rates, batchIssues),
     issues: batchIssues
