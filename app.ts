@@ -771,6 +771,7 @@ async function pullCloudAndRewriteLocal(
   cloudAuthoritative = false,
   isCurrentSession: () => boolean = () => true
 ): Promise<void> {
+  if (!isCurrentSession()) return;
   const currentView = state.activeView;
   // A legacy cloud snapshot is migrated against cloud defaults and its own
   // closed trades, never against positions retained only on this device.
@@ -804,10 +805,11 @@ async function pullCloudAndRewriteLocal(
   } else if (!cloudAuthoritative && !parsedState?.activeView && currentView) {
     mergedState.activeView = currentView;
   }
-  const applied = cloudAuthoritative
-    ? await portfolioStore.replaceFromAuthoritativeCloudSnapshotWithRecovery(mergedState, isCurrentSession)
-    : replaceLocalState
-      ? portfolioStore.replaceFromConfirmedCloudPull(mergedState)
+  if (!isCurrentSession()) return;
+  const applied = replaceLocalState
+    ? portfolioStore.replaceFromConfirmedCloudPull(mergedState)
+    : cloudAuthoritative
+      ? await portfolioStore.replaceFromAuthoritativeCloudSnapshotWithRecovery(mergedState, isCurrentSession)
       : portfolioStore.importState(mergedState);
   if (!isCurrentSession()) return;
   if (!applied) {
