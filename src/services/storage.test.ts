@@ -458,7 +458,8 @@ describe('storage service', () => {
       expect(encoded).toMatch(/^pt-state-lzss-v1:/);
       storageMap.set('margin_portfolio_state_dynamic_v2', encoded);
 
-      const loaded = loadSavedState({ activeView: 'COMBINED', balance: 0 });
+      const fallback: Record<string, any> = { activeView: 'COMBINED', balance: 0 };
+      const loaded = loadSavedState(fallback);
 
       expect(loaded.activeView).toBe('GOOGL');
       expect(loaded.balance).toBe(-325);
