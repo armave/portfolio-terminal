@@ -1,4 +1,4 @@
-export const TRADE_NET_HISTORICAL_FX_PROVIDER = 'TRADENET' as const;
+const TRADE_NET_HISTORICAL_FX_PROVIDER = 'TRADENET' as const;
 
 export type HistoricalFxQuality = 'complete' | 'partial' | 'unavailable';
 export type HistoricalFxFreshness = 'same-date' | 'carried-forward' | 'unavailable' | 'unknown';
