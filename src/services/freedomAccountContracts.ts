@@ -243,10 +243,10 @@ export function normalizeFreedomPortfolio(response: unknown): FreedomPortfolioSn
       currency: 'USD',
       amount,
       ...(exchangeRate === null ? {} : { exchangeRate }),
-      forecastIn: numberOrNull(row.forecast_in) ?? 0,
-      forecastOut: numberOrNull(row.forecast_out) ?? 0,
-      t2In: numberOrNull(row.t2_in) ?? 0,
-      t2Out: numberOrNull(row.t2_out) ?? 0
+      forecastIn: numberOrNull(row.forecast_in),
+      forecastOut: numberOrNull(row.forecast_out),
+      t2In: numberOrNull(row.t2_in),
+      t2Out: numberOrNull(row.t2_out)
     };
   });
 

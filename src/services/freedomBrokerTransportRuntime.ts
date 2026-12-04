@@ -27,10 +27,18 @@ export function createFreedomBrokerTransportRuntime(
 ): FreedomBrokerTransportRuntime {
   const now = dependencies.now || Date.now;
   const FREEDOM_CASHFLOW_CACHE_TTL_MS = 5 * 60 * 1000;
+  const STREAM_SNAPSHOT_SUCCESS_TTL_MS = 45_000;
+  const STREAM_SNAPSHOT_FAILURE_COOLDOWN_MS = 5_000;
+  const MAX_STREAM_SNAPSHOT_CACHE_ENTRIES = 64;
   let freedomCashflowCache: { secret: string; fromDate?: string; expiresAt: number; data: unknown } | null = null;
   let freedomCashflowRequest: { secret: string; fromDate?: string; promise: Promise<unknown> } | null = null;
   let streamScopeSecret = dependencies.getActiveGatewaySecret().trim();
-  const streamSnapshotRequests = new Map<string, Promise<unknown>>();
+  interface StreamSnapshotCacheEntry {
+    promise: Promise<unknown>;
+    pending: boolean;
+    expiresAt: number;
+  }
+  const streamSnapshotRequests = new Map<string, StreamSnapshotCacheEntry>();
 
   const syncStreamSnapshotScope = (): string => {
     const secret = dependencies.getActiveGatewaySecret().trim();
@@ -46,37 +54,68 @@ export function createFreedomBrokerTransportRuntime(
     streamScopeSecret = dependencies.getActiveGatewaySecret().trim();
   };
 
+  const runCachedStreamSnapshot = (
+    key: string,
+    request: () => Promise<unknown>,
+    operation: string
+  ): Promise<unknown> => {
+    syncStreamSnapshotScope();
+    const cached = streamSnapshotRequests.get(key);
+    if (cached && (cached.pending || cached.expiresAt > now())) {
+      dependencies.recordMetric?.('stream_snapshot_cache_hit', { operation });
+      return cached.promise;
+    }
+
+    const entry: StreamSnapshotCacheEntry = {
+      promise: Promise.resolve(undefined),
+      pending: true,
+      expiresAt: Number.POSITIVE_INFINITY
+    };
+    let requested: Promise<unknown>;
+    try {
+      requested = request();
+    } catch (error) {
+      requested = Promise.reject(error);
+    }
+    const pending = Promise.resolve(requested).then(
+      (data) => {
+        entry.pending = false;
+        entry.expiresAt = now() + STREAM_SNAPSHOT_SUCCESS_TTL_MS;
+        return data;
+      },
+      (error: unknown) => {
+        entry.pending = false;
+        entry.expiresAt = now() + STREAM_SNAPSHOT_FAILURE_COOLDOWN_MS;
+        throw error;
+      }
+    );
+    entry.promise = pending;
+    streamSnapshotRequests.set(key, entry);
+    while (streamSnapshotRequests.size > MAX_STREAM_SNAPSHOT_CACHE_ENTRIES) {
+      const oldestKey = streamSnapshotRequests.keys().next().value;
+      if (oldestKey === undefined) break;
+      streamSnapshotRequests.delete(oldestKey);
+    }
+    return pending;
+  };
+
   const runStreamSnapshotOnce = (
     key: string,
     requestSnapshot: () => Promise<unknown>,
     requestRest: () => Promise<unknown>,
     operation: string
-  ): Promise<unknown> => {
-    syncStreamSnapshotScope();
-    const cached = streamSnapshotRequests.get(key);
-    if (cached) {
-      dependencies.recordMetric?.('stream_snapshot_cache_hit', { operation });
-      return cached;
+  ): Promise<unknown> => runCachedStreamSnapshot(key, async () => {
+    try {
+      return await requestSnapshot();
+    } catch {
+      dependencies.recordMetric?.('provider_fallback', {
+        operation,
+        from: 'websocket_snapshot',
+        to: 'rest'
+      });
+      return requestRest();
     }
-
-    // The first load is the only attempt for this app session. Cache the final
-    // outcome (WebSocket snapshot OR one REST recovery request), not merely the
-    // in-flight promise, so scheduler ticks never repeat backup REST traffic.
-    const request = (async () => {
-      try {
-        return await requestSnapshot();
-      } catch {
-        dependencies.recordMetric?.('provider_fallback', {
-          operation,
-          from: 'websocket_snapshot',
-          to: 'rest'
-        });
-        return requestRest();
-      }
-    })();
-    streamSnapshotRequests.set(key, request);
-    return request;
-  };
+  }, operation);
 
   const fetchFreedomTradeNetQuoteStreamOnce = (symbol: string, fetchOptions: RequestInit = {}): Promise<unknown | null> => {
     const normalized = symbol.trim().toUpperCase();
@@ -85,20 +124,15 @@ export function createFreedomBrokerTransportRuntime(
     if (!/^[A-Z0-9.^=-]{1,32}$/.test(ticker)) {
       return Promise.reject(new Error('Enter one valid TradeNet ticker symbol.'));
     }
-    const key = `quote:${ticker}`;
-    syncStreamSnapshotScope();
-    const cached = streamSnapshotRequests.get(key);
-    if (cached) {
-      dependencies.recordMetric?.('stream_snapshot_cache_hit', { operation: 'freedom_quote' });
-      return cached;
-    }
-    const request = dependencies.proxyFetch(
-      'freedom-quote-stream',
-      { symbol: ticker },
-      { ...fetchOptions, cache: 'no-store' }
+    return runCachedStreamSnapshot(
+      `quote:${ticker}`,
+      () => dependencies.proxyFetch(
+        'freedom-quote-stream',
+        { symbol: ticker },
+        { ...fetchOptions, cache: 'no-store' }
+      ),
+      'freedom_quote'
     );
-    streamSnapshotRequests.set(key, request);
-    return request;
   };
 
   const fetchFreedomTradeNetPositions = (): Promise<unknown> =>

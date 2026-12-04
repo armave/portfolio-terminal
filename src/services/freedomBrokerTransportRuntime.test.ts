@@ -257,16 +257,43 @@ describe('Freedom broker transport runtime', () => {
     });
   });
 
-  it('does not retry a failed first q snapshot on the next quote refresh', async () => {
-    const proxyFetch = vi.fn().mockRejectedValueOnce(new Error('429 rate limited'));
+  it('coalesces a failed q snapshot during cooldown and retries after the negative-cache window', async () => {
+    let now = 1_000;
+    const proxyFetch = vi.fn()
+      .mockRejectedValueOnce(new Error('429 rate limited'))
+      .mockResolvedValueOnce({ ok: true, symbol: 'AAPL.US' });
     const runtime = createFreedomBrokerTransportRuntime({
       proxyFetch: proxyFetch as never,
-      getActiveGatewaySecret: () => 'token-A'
+      getActiveGatewaySecret: () => 'token-A',
+      now: () => now
     });
 
     await expect(runtime.fetchFreedomTradeNetQuoteStreamOnce('AAPL')).rejects.toThrow('429 rate limited');
     await expect(runtime.fetchFreedomTradeNetQuoteStreamOnce('AAPL')).rejects.toThrow('429 rate limited');
     expect(proxyFetch).toHaveBeenCalledTimes(1);
+
+    now += 5_001;
+    await expect(runtime.fetchFreedomTradeNetQuoteStreamOnce('AAPL')).resolves.toEqual({ ok: true, symbol: 'AAPL.US' });
+    expect(proxyFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('expires successful one-shot account snapshots and allows a bounded refresh', async () => {
+    let now = 1_000;
+    let version = 0;
+    const { runtime, proxyFetch } = createRuntime({
+      now: () => now,
+      resolve: (action) => action === 'freedom-portfolio-snapshot'
+        ? { ok: true, source: 'authenticated_websocket', data: { result: { ps: { loaded: true, acc: [], pos: [] } } }, version: ++version }
+        : undefined
+    });
+
+    await runtime.fetchFreedomTradeNetPositions();
+    await runtime.fetchFreedomTradeNetPositions();
+    expect(proxyFetch).toHaveBeenCalledTimes(1);
+
+    now += 45_001;
+    await runtime.fetchFreedomTradeNetPositions();
+    expect(proxyFetch).toHaveBeenCalledTimes(2);
   });
 
   it('resets one-shot stream guards when the credential changes or request caches are cleared', async () => {

@@ -8,7 +8,7 @@ describe('market-data retry policy', () => {
       .mockRejectedValueOnce(Object.assign(new Error('rate limited'), { status: 429 }))
       .mockResolvedValue('ok');
     const sleep = vi.fn(async (_delayMs: number) => undefined);
-    await expect(retryMarketDataRequest(request, { attempts: 3, baseDelayMs: 100, maxDelayMs: 500, sleep }))
+    await expect(retryMarketDataRequest(request, { attempts: 3, baseDelayMs: 100, maxDelayMs: 500, sleep, random: () => 1 }))
       .resolves.toBe('ok');
     expect(request).toHaveBeenCalledTimes(3);
     expect(sleep.mock.calls.map(call => call[0])).toEqual([100, 200]);
@@ -43,10 +43,39 @@ describe('market-data retry policy', () => {
       attempts: Number.NaN,
       baseDelayMs: Number.NaN,
       maxDelayMs: Number.POSITIVE_INFINITY,
-      sleep
+      sleep,
+      random: () => 1
     })).resolves.toBe('ok');
     expect(request).toHaveBeenCalledTimes(2);
     expect(sleep).toHaveBeenCalledWith(250);
+  });
+
+  it('honors a provider Retry-After header for seconds and HTTP-date forms', async () => {
+    const secondsRequest = vi.fn()
+      .mockRejectedValueOnce(Object.assign(new Error('rate limited'), {
+        status: 429,
+        headers: new Headers({ 'Retry-After': '12' })
+      }))
+      .mockResolvedValue('ok');
+    const secondsSleep = vi.fn(async (_delayMs: number) => undefined);
+    await expect(retryMarketDataRequest(secondsRequest, {
+      attempts: 2, baseDelayMs: 100, maxDelayMs: 500,
+      sleep: secondsSleep, random: () => 0, now: () => 1_000
+    })).resolves.toBe('ok');
+    expect(secondsSleep).toHaveBeenCalledWith(12_000);
+
+    const dateRequest = vi.fn()
+      .mockRejectedValueOnce(Object.assign(new Error('rate limited'), {
+        status: 429,
+        headers: new Headers({ 'Retry-After': new Date(9_000).toUTCString() })
+      }))
+      .mockResolvedValue('ok');
+    const dateSleep = vi.fn(async (_delayMs: number) => undefined);
+    await expect(retryMarketDataRequest(dateRequest, {
+      attempts: 2, baseDelayMs: 100, maxDelayMs: 500,
+      sleep: dateSleep, random: () => 0, now: () => 1_000
+    })).resolves.toBe('ok');
+    expect(dateSleep.mock.calls[0][0]).toBeGreaterThanOrEqual(7_000);
   });
 
   it('supports provider-specific retry classification', async () => {

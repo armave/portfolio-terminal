@@ -1552,7 +1552,7 @@ async function performRefreshAllLivePrices(force = false): Promise<boolean> {
       return true;
     }
 
-    if (quoteStreamRuntime.isConnected()) return true;
+    if (quoteStreamRuntime.isConnected() && !force) return true;
 
     // Start the persistent quote socket in the background. The initial
     // one-time REST quote batch below supplies prices while the socket opens
@@ -1562,7 +1562,7 @@ async function performRefreshAllLivePrices(force = false): Promise<boolean> {
       (streamError) => logSafeDiagnostic('warn', 'broker-stream', streamError)
     );
 
-    const refreshResult = await refreshTrackedQuotes(tickersArray, Date.now(), recordTrackedPrice, force);
+    const refreshResult = await refreshTrackedQuotes(tickersArray, Date.now(), recordTrackedPrice, force, sessionKey);
     if (refreshResult.skipped) return true;
     if (refreshResult.updatedCount > 0) {
       state = portfolioStore.getState();
