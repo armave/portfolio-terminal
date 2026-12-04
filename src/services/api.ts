@@ -208,7 +208,8 @@ const INTERACTIVE_READ_ACTIONS = new Set([
   'freedom-news',
   'freedom-market-depth',
   'freedom-market-depth-stream-ticket',
-  'freedom-market-status'
+  'freedom-market-status',
+  'freedom-fx-rates'
 ]);
 
 const readRequestScheduler = createRequestScheduler({ concurrency: 4, maxQueued: 128 });
