@@ -1,6 +1,6 @@
 import type { BrokerQuoteReconciliationReport } from '../domain/brokerQuoteReconciliation';
 
-export type QuoteReviewControl = (
+type QuoteReviewControl = (
   section: 'quote',
   findingId: string,
   findingType: string,
