@@ -55,6 +55,7 @@ import {
 import {
   loadSavedState,
   saveState,
+  saveAuthoritativeCloudPortfolioSnapshot,
   loadBrokerRules,
   getQuoteRefreshInterval
 } from '../services/storage';
@@ -698,6 +699,8 @@ function mergeLiveQuoteDetails(
 export class PortfolioStore {
   private state: PortfolioState;
   private readonly committedSnapshots = new WeakSet<PortfolioState>();
+  private authoritativeCloudSnapshotCommitInFlight = false;
+  private authoritativeCloudSnapshotCommitGuard: (() => boolean) | null = null;
   private listeners: Set<(state: PortfolioState, source: PortfolioStoreChangeSource) => void> = new Set();
   private activeViewListeners: Set<(view: string) => void> = new Set();
   private persistenceErrorListeners: Set<(message: string) => void> = new Set();
@@ -1027,6 +1030,13 @@ export class PortfolioStore {
     source: PortfolioStoreChangeSource = 'durable',
     persistenceOptions?: PortfolioSnapshotOptions
   ): boolean {
+    // While an IndexedDB-backed authoritative adoption is committing, reject
+    // same-session local mutations instead of silently overwriting them after
+    // the asynchronous recovery transaction completes. Account switches are
+    // still allowed once the captured session guard becomes stale.
+    if (this.authoritativeCloudSnapshotCommitInFlight &&
+        this.authoritativeCloudSnapshotCommitGuard?.()) return false;
+
     const next = updater(this.state);
 
     // A returned current-state reference is an intentional no-op, not a failed save.
@@ -1287,6 +1297,62 @@ export class PortfolioStore {
           newState.cashflows || []
         )) return false;
     return this.update(() => ({ ...newState }), true, 'derived');
+  }
+
+  /**
+   * Adopt a validated cloud snapshot with an IndexedDB-backed recovery path.
+   * The existing synchronous commit remains the fast path. If localStorage
+   * rejects it (for example, because the browser quota is exhausted), IndexedDB
+   * must atomically store the cloud snapshot and the previous local snapshot
+   * before the new state is published or its cloud revision is accepted.
+   */
+  public async replaceFromAuthoritativeCloudSnapshotWithRecovery(
+    newState: PortfolioState,
+    isCurrentSession: () => boolean = () => true
+  ): Promise<boolean> {
+    if (!hasValidPortfolioImportShape(newState) ||
+        !hasValidClosedHistoryFeeAuditHistory(
+          newState.transactionEvents || [],
+          newState.closedTrades || [],
+          newState.cashflows || []
+        )) return false;
+
+    const previousState = this.state;
+    const candidate = this.normalizeState({
+      ...newState,
+      lastUpdated: Date.now()
+    });
+    if ((!Object.is(candidate.balance, previousState.balance) &&
+        !isValidSignedAccountBalance(candidate.balance)) ||
+        (!Object.is(candidate.cashCushion, previousState.cashCushion) &&
+          (!isRecord(candidate.cashCushion) || !isValidFreeCashInput(candidate.cashCushion.freeCash))) ||
+        (!Object.is(candidate.cashCushion?.freeCash, previousState.cashCushion?.freeCash) &&
+          !isValidFreeCashInput(candidate.cashCushion?.freeCash))) {
+      return false;
+    }
+    if (!isCurrentSession()) return false;
+
+    let saved = saveState(candidate);
+    if (!saved) {
+      this.authoritativeCloudSnapshotCommitInFlight = true;
+      this.authoritativeCloudSnapshotCommitGuard = isCurrentSession;
+      try {
+        saved = await saveAuthoritativeCloudPortfolioSnapshot(candidate, previousState);
+      } finally {
+        this.authoritativeCloudSnapshotCommitInFlight = false;
+        this.authoritativeCloudSnapshotCommitGuard = null;
+      }
+    }
+    if (!saved || !isCurrentSession() || this.state !== previousState) {
+      if (isCurrentSession()) this.notifyPersistenceFailure();
+      return false;
+    }
+
+    this.state = candidate;
+    this.committedSnapshots.add(candidate);
+    this.notify('derived');
+    if (this.state.activeView !== previousState.activeView) this.notifyActiveView();
+    return true;
   }
 
   public importState(newState: Partial<PortfolioState>): boolean {
