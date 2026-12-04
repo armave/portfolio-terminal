@@ -1490,7 +1490,7 @@ export function loadSavedState<T extends Record<string, any>>(fallback: T): T {
       if (!parsed) {
         if (key === canonicalKey) {
           try {
-            JSON.parse(raw);
+            JSON.parse(decodePortfolioStateSnapshotJson(raw));
           } catch (err) {
             logSafeDiagnostic('warn', 'browser-storage', err);
           }
