@@ -92,6 +92,26 @@ function finiteCashHoldingNumber(value: unknown): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
+/**
+ * Validate a pending cash / borrowed-share split before it can be saved.
+ * This rejects incomplete allocations instead of silently deriving or clamping either side.
+ */
+export function validateActiveTrancheMixDraft(
+  cashValue: unknown,
+  marginValue: unknown,
+  totalQuantity: unknown
+): ActiveTrancheMix | null {
+  const cash = finiteCashHoldingNumber(cashValue);
+  const margin = finiteCashHoldingNumber(marginValue);
+  const total = finiteCashHoldingNumber(totalQuantity);
+  if (cash === null || margin === null || total === null || total <= 0) return null;
+  if (cash < 0 || margin < 0 || cash > total || margin > total) return null;
+  const precisionScale = Math.max(1, Math.abs(total), Math.abs(cash), Math.abs(margin));
+  const tolerance = Number.EPSILON * precisionScale * 8;
+  if (Math.abs(cash + margin - total) > tolerance) return null;
+  return { cash, margin };
+}
+
 function finiteCashHoldingProduct(left: number, right: number): number | null {
   const product = left * right;
   return Number.isFinite(product) ? product : null;
