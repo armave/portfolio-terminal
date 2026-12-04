@@ -840,7 +840,6 @@ async function tryAutoReconcileCloudConflict(
  * portfolio sync never transfers the large historical arrays.
  */
 const CLOSED_HISTORY_MIGRATION_KEY = 'closed_history_cloud_migrated_v1';
-const CLOUD_HISTORY_PULL_CACHE_TTL_MS = 3_000;
 
 // History has an independent Durable Object revision from portfolio state. Share
 // concurrent reads and serialize writes, coalescing structurally identical snapshots.
@@ -849,27 +848,11 @@ type CloudHistorySnapshot = { history: CloudHistory | null; revision: number; re
 let lastSyncedHistoryFingerprint: string | undefined;
 let cloudHistoryPushQueue: Promise<void> = Promise.resolve();
 let cloudHistoryPulls = new Map<string, Promise<CloudHistorySnapshot>>();
-const cloudHistorySnapshotCache = new Map<string, {
-  snapshot: CloudHistorySnapshot;
-  cachedAt: number;
-}>();
+const cloudHistorySnapshotCache = new Map<string, CloudHistorySnapshot>();
 
 function rememberCloudHistorySnapshot(secret: string, snapshot: CloudHistorySnapshot): void {
   const current = cloudHistorySnapshotCache.get(secret);
-  if (!current || snapshot.revision >= current.snapshot.revision) {
-    cloudHistorySnapshotCache.set(secret, { snapshot, cachedAt: now() });
-  }
-}
-
-function getRecentCloudHistorySnapshot(secret: string): CloudHistorySnapshot | null {
-  const cached = cloudHistorySnapshotCache.get(secret);
-  if (!cached) return null;
-  const ageMs = now() - cached.cachedAt;
-  if (ageMs < 0 || ageMs > CLOUD_HISTORY_PULL_CACHE_TTL_MS) {
-    cloudHistorySnapshotCache.delete(secret);
-    return null;
-  }
-  return cached.snapshot;
+  if (!current || snapshot.revision >= current.revision) cloudHistorySnapshotCache.set(secret, snapshot);
 }
 
 function enqueueCloudHistoryWrite(
@@ -965,7 +948,7 @@ async function pullCloudHistory(
   // Return the saved snapshot from memory instead of re-reading or posting the
   // same local rows back to the record that was just created.
   await cloudHistoryPushQueue;
-  const latest = cloudHistorySnapshotCache.get(secret)?.snapshot;
+  const latest = cloudHistorySnapshotCache.get(secret);
   return latest && latest.revision > snapshot.revision ? latest.history : snapshot.history;
 }
 
@@ -976,9 +959,6 @@ function pullCloudHistorySnapshot(
   const existing = cloudHistoryPulls.get(secret);
   if (existing) return existing;
   const isCurrentSession = options.isCurrentSession || (() => true);
-  if (!isCurrentSession()) return Promise.resolve({ history: null, revision: 0 });
-  const recentSnapshot = getRecentCloudHistorySnapshot(secret);
-  if (recentSnapshot) return Promise.resolve(recentSnapshot);
   const request = (async () => {
     const snapshot = await performPullCloudHistory(secret, isCurrentSession);
     if (!isCurrentSession()) return snapshot;
