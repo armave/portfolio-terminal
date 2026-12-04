@@ -4,6 +4,7 @@ import {
   saveState,
   savePortfolioSnapshot,
   savePortfolioStateSnapshot,
+  saveAuthoritativeCloudPortfolioSnapshot,
   loadSavedState,
   loadSavedHistory,
   saveSavedHistory,
@@ -427,6 +428,169 @@ describe('storage service', () => {
       expect(saved).not.toHaveProperty('brokerExecutedTrades');
       expect(saved).not.toHaveProperty('cashflows');
     });
+  });
+
+  it('adopts an authoritative cloud snapshot through account-scoped IndexedDB after localStorage quota failure', async () => {
+    const databases = new Map<string, Map<string, unknown>>();
+    const previousLocal = {
+      balance: -175,
+      lastUpdated: 100,
+      positions: { AAPL: { ticker: 'AAPL', shares: 4 } }
+    };
+    const olderRecovery = {
+      balance: -125,
+      lastUpdated: 50,
+      positions: { AAPL: { ticker: 'AAPL', shares: 3 } }
+    };
+    const cloudSnapshot = {
+      balance: -260,
+      lastUpdated: 90,
+      positions: { MSFT: { ticker: 'MSFT', shares: 8 } },
+      gatewaySecret: 'must-not-persist',
+      brokerExecutedTrades: [{ id: 'history-stays-separate' }],
+      cashflows: [{ id: 'cashflow-stays-separate' }]
+    };
+    storageMap.set('margin_portfolio_state_dynamic_v2', JSON.stringify(previousLocal));
+    storageMap.set('margin_portfolio_state_dynamic_v2_recovery_v1', JSON.stringify(olderRecovery));
+    databases.set('portfolio-terminal-history-cache', new Map([
+      ['portfolio-state-v1', {
+        balance: -190,
+        lastUpdated: 150,
+        positions: { AAPL: { ticker: 'AAPL', shares: 5 } }
+      }]
+    ]));
+
+    const databaseFor = (name: string): IDBDatabase => {
+      let records = databases.get(name);
+      if (!records) {
+        records = new Map<string, unknown>();
+        databases.set(name, records);
+      }
+      return {
+        objectStoreNames: { contains: () => true },
+        transaction: (_storeName: string, mode: IDBTransactionMode) => {
+          const transaction: {
+            oncomplete: ((event: Event) => void) | null;
+            onerror: ((event: Event) => void) | null;
+            onabort: ((event: Event) => void) | null;
+            abort: ReturnType<typeof vi.fn>;
+            objectStore?: () => unknown;
+          } = {
+            oncomplete: null,
+            onerror: null,
+            onabort: null,
+            abort: vi.fn()
+          };
+          let readsRemaining = mode === 'readonly' ? 2 : 1;
+          const store = {
+            get: (key: string) => {
+              const request: {
+                result?: unknown;
+                onsuccess: ((event: Event) => void) | null;
+                onerror: ((event: Event) => void) | null;
+              } = { result: undefined, onsuccess: null, onerror: null };
+              queueMicrotask(() => {
+                request.result = records?.get(key);
+                request.onsuccess?.call(request, new Event('success'));
+                readsRemaining -= 1;
+                if (readsRemaining === 0) {
+                  queueMicrotask(() => transaction.oncomplete?.call(transaction, new Event('complete')));
+                }
+              });
+              return request as unknown as IDBRequest<unknown>;
+            },
+            put: (value: unknown, key: string) => {
+              records?.set(key, JSON.parse(JSON.stringify(value)));
+              return {} as IDBRequest<unknown>;
+            }
+          };
+          transaction.objectStore = () => store;
+          return transaction as unknown as IDBTransaction;
+        },
+        close: vi.fn()
+      } as unknown as IDBDatabase;
+    };
+
+    vi.stubGlobal('indexedDB', {
+      open: vi.fn((name: string) => {
+        const request = {
+          result: databaseFor(name),
+          error: null,
+          onupgradeneeded: null,
+          onsuccess: null as ((event: Event) => void) | null,
+          onerror: null,
+          onblocked: null
+        } as unknown as IDBOpenDBRequest;
+        queueMicrotask(() => request.onsuccess?.call(request, new Event('success')));
+        return request;
+      })
+    } as unknown as IDBFactory);
+    localStorageMock.setItem.mockImplementation(() => {
+      throw new Error('Quota exceeded');
+    });
+
+    try {
+      expect(await saveAuthoritativeCloudPortfolioSnapshot(cloudSnapshot, previousLocal)).toBe(true);
+
+      const committed = databases.get('portfolio-terminal-history-cache')?.get('portfolio-state-v1') as Record<string, unknown>;
+      const recovery = databases.get('portfolio-terminal-history-cache')?.get('portfolio-state-v1:last-known-good') as Record<string, unknown>;
+      expect(committed).toMatchObject({
+        balance: -260,
+        positions: { MSFT: { shares: 8 } }
+      });
+      expect(committed.lastUpdated).toBeGreaterThan(150);
+      expect(committed).not.toHaveProperty('gatewaySecret');
+      expect(committed).not.toHaveProperty('brokerExecutedTrades');
+      expect(committed).not.toHaveProperty('cashflows');
+      expect(recovery).toMatchObject({
+        balance: -190,
+        positions: { AAPL: { shares: 5 } },
+        lastUpdated: 150
+      });
+      expect(storageMap.has('margin_portfolio_state_dynamic_v2_recovery_v1')).toBe(false);
+      expect(loadSavedState({})).toMatchObject({
+        balance: -260,
+        positions: { MSFT: { shares: 8 } }
+      });
+
+      // The next account scope cannot read this administrator's IndexedDB row.
+      localStorageMock.setItem.mockImplementation((key: string, value: string) => {
+        storageMap.set(key, String(value));
+      });
+      await activatePortfolioStorageScope('guest:cloud-recovery-reload');
+      expect(loadSavedState({})).not.toMatchObject({ balance: -260 });
+      await activatePortfolioStorageScope('legacy');
+      expect(loadSavedState({})).toMatchObject({
+        balance: -260,
+        positions: { MSFT: { shares: 8 } }
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('does not report cloud snapshot adoption when IndexedDB cannot commit', async () => {
+    const previousLocal = {
+      balance: -175,
+      lastUpdated: 100,
+      positions: { AAPL: { ticker: 'AAPL', shares: 4 } }
+    };
+    const cloudSnapshot = {
+      balance: -260,
+      lastUpdated: 200,
+      positions: { MSFT: { ticker: 'MSFT', shares: 8 } }
+    };
+    const previousRaw = JSON.stringify(previousLocal);
+    storageMap.set('margin_portfolio_state_dynamic_v2', previousRaw);
+    vi.stubGlobal('indexedDB', undefined);
+
+    try {
+      await expect(saveAuthoritativeCloudPortfolioSnapshot(cloudSnapshot, previousLocal)).resolves.toBe(false);
+      expect(storageMap.get('margin_portfolio_state_dynamic_v2')).toBe(previousRaw);
+      expect(loadSavedState({})).toMatchObject(previousLocal);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   describe('loadSavedState', () => {
