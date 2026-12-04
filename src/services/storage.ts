@@ -1535,7 +1535,7 @@ export async function saveAuthoritativeCloudPortfolioSnapshot<TState extends obj
 
     // The durable current and last-known-good records now exist together.
     // Update the runtime cache before best-effort localStorage mirroring.
-    (state as TState & Record<string, unknown>)['lastUpdated'] = savedAt;
+    (state as unknown as Record<string, unknown>)['lastUpdated'] = savedAt;
     portfolioStateSnapshotCacheByScope.set(scope, nextSnapshot);
 
     if (storage) {
