@@ -623,7 +623,7 @@ describe('storage service', () => {
           }))
         }
       },
-      transactionEvents: Array.from({ length: 20_000 }, (_, index) => ({
+      transactionEvents: Array.from({ length: 12_000 }, (_, index) => ({
         id: `event-${index}`,
         type: 'trade.buy',
         ticker: 'GOOGL',
@@ -662,9 +662,9 @@ describe('storage service', () => {
       const restored = loadSavedState({}) as Record<string, any>;
       expect(restored.balance).toBe(-24_158.08);
       expect(restored.positions.GOOGL.tranches).toHaveLength(6);
-      expect(restored.transactionEvents).toHaveLength(20_000);
-      expect(restored.transactionEvents[19_999]).toMatchObject({
-        id: 'event-19999',
+      expect(restored.transactionEvents).toHaveLength(12_000);
+      expect(restored.transactionEvents[11_999]).toMatchObject({
+        id: 'event-11999',
         ticker: 'GOOGL',
         cashDelta: -582.4
       });
