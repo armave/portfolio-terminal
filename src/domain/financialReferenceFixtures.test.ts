@@ -43,6 +43,7 @@ describe('PT-01 independent financial reference fixtures', () => {
 
     expect(actual).toEqual({
       accountBalanceAvailable: true,
+      freeCashAvailable: true,
       cashBalance: 250,
       marginDebt: 1_200,
       marginHoldingsValue: 1_050,

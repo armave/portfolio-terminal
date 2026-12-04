@@ -614,12 +614,16 @@ const portfolioEquitySyncRuntime = createPortfolioEquitySyncRuntime({
     listener(nextStoreState, source);
   }),
   getState: () => portfolioStore.getState(),
-  calculateEquity: (nextStoreState) => calculatePortfolioValuation({
-    signedAccountBalance: nextStoreState.balance,
-    freeCash: nextStoreState.cashCushion?.freeCash,
-    marginPositions: Object.values(nextStoreState.positions || {}),
-    cashHoldings: nextStoreState.cashCushion?.holdings || []
-  }).equity,
+  calculateEquity: (nextStoreState) => {
+    const valuation = calculatePortfolioValuation({
+      signedAccountBalance: nextStoreState.balance,
+      freeCash: nextStoreState.cashCushion?.freeCash,
+      marginPositions: Object.values(nextStoreState.positions || {}),
+      cashHoldings: nextStoreState.cashCushion?.holdings || []
+    });
+    return valuation.accountBalanceAvailable && valuation.freeCashAvailable &&
+      valuation.unpricedHoldings === 0 ? valuation.equity : Number.NaN;
+  },
   setDerivedEquity: (equity, updatedAt, persist) => {
     portfolioStore.setDerivedState({
       portfolioEquity: equity,

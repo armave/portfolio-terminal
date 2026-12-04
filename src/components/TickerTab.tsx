@@ -2,7 +2,11 @@ import { memo } from 'preact/compat';
 import { useEffect, useRef } from 'preact/hooks';
 import { getWorkspaceNavigationViews, isMarginDeskView, resolveTabNavigationIndex, shouldRefreshQuotesOnNavigation } from '../ui/tabNavigation';
 import { useActiveView, usePortfolioSelector } from '../store/portfolioStore';
-import { calculatePortfolioValuation } from '../domain/portfolioValuation';
+import {
+  calculatePortfolioValuation,
+  isBrokerAccountBalanceProvisional,
+  isValidSignedAccountBalance
+} from '../domain/portfolioValuation';
 import { emitBrokerEvent } from '../services/brokerEventBus';
 import { emitUiEvent } from '../ui/uiEventBus';
 import { calculateGuestPersonalEquity, getGuestAssignedCashHoldings, getGuestHoldingValuation } from '../domain/guestPortfolio';
@@ -318,7 +322,22 @@ const BalanceEquityBadge = memo(function BalanceEquityBadge({
     })
     : [];
   const guestEquity = calculateGuestPersonalEquity(guestHoldings);
-  const displayedEquity = isAdmin ? portfolioValuation.equity : guestEquity;
+  const hasIncompletePortfolioCash = isAdmin &&
+    (!portfolioValuation.accountBalanceAvailable || !portfolioValuation.freeCashAvailable);
+  const hasCurrentBrokerUsdBalance = state.brokerAccountInfo?.loaded === true &&
+    Array.isArray(state.brokerAccountInfo.balances) &&
+    state.brokerAccountInfo.balances.some(balance =>
+      String(balance.currency ?? '').toUpperCase() === 'USD' && isValidSignedAccountBalance(balance.amount)
+    );
+  const brokerBalanceIsProvisional = isAdmin && isBrokerAccountBalanceProvisional({
+    loaded: state.brokerAccountInfo?.loaded,
+    status: state.brokerAccountInfo?.status,
+    quality: state.brokerAccountInfo?.quality,
+    hasCurrentUsdBalance: hasCurrentBrokerUsdBalance
+  });
+  const displayedEquity = isAdmin
+    ? hasIncompletePortfolioCash ? Number.NaN : portfolioValuation.equity
+    : guestEquity;
   const hasUnpricedPortfolioHoldings = portfolioValuation.unpricedHoldings > 0;
   const hasPricedPortfolioHoldings = portfolioValuation.pricedHoldings > 0;
   const hasUnpricedGuestHoldings = guestHoldings.some((holding) => getGuestHoldingValuation(holding).currentPrice === null);
@@ -330,13 +349,19 @@ const BalanceEquityBadge = memo(function BalanceEquityBadge({
     hasPricedHoldings: isAdmin ? hasPricedPortfolioHoldings : hasPricedGuestHoldings,
     empty: !isAdmin && Boolean(userId) && guestHoldings.length === 0
   });
-  const hasPartialEquity = isAdmin ? hasUnpricedPortfolioHoldings : hasUnpricedGuestHoldings;
+  const hasPartialEquity = isAdmin
+    ? hasUnpricedPortfolioHoldings || hasIncompletePortfolioCash
+    : hasUnpricedGuestHoldings;
   const equityBadgeTitle = translateText(
-    hasPartialEquity
-      ? 'Partial value: holdings without a valid market quote are excluded.'
-      : isAdmin
-        ? 'Current portfolio equity from available market quotes and broker cash balance.'
-        : 'Current market value of your assigned cash-funded stocks.',
+    hasIncompletePortfolioCash
+      ? 'Account balance or free cash unavailable'
+      : brokerBalanceIsProvisional
+        ? 'Portfolio equity uses a broker balance that is stale, unavailable, or not yet verified as current.'
+        : hasPartialEquity
+          ? 'Partial value: holdings without a valid market quote are excluded.'
+          : isAdmin
+            ? 'Current portfolio equity from available market quotes and broker cash balance.'
+            : 'Current market value of your assigned cash-funded stocks.',
     getAppLanguage()
   );
 

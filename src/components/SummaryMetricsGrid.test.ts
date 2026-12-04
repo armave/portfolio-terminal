@@ -3,6 +3,15 @@ import { describe, expect, it } from 'vitest';
 import { getHeaderBreakevenValue, getMarginTrancheQuantity, getMarginTrancheQuantities, getUsableMarketPrice, shouldShowMarketDepthControls } from './SummaryMetricsGrid';
 
 describe('Margin risk confidence and scope disclosures', () => {
+  it('uses one strict financial-input and broker-freshness policy across both portfolio views', () => {
+    const source = readFileSync(new URL('./SummaryMetricsGrid.tsx', import.meta.url), 'utf8');
+    expect(source.match(/isBrokerAccountBalanceProvisional\\(/g)).toHaveLength(2);
+    expect(source).toContain('freeCashAvailable: valuation.freeCashAvailable');
+    expect(source).toContain('    freeCashAvailable,');
+    expect(source).toContain('isValidSignedAccountBalance(state.balance)');
+    expect(source).toContain('isValidFreeCashInput(state.cashCushion?.freeCash)');
+    expect(source).toContain(\"translateText('Account balance or free cash unavailable'\");
+  });
   it('keeps provisional risk styling while avoiding redundant status and period labels', () => {
     const source = readFileSync(new URL('./SummaryMetricsGrid.tsx', import.meta.url), 'utf8');
     expect(source).toContain("const isProvisionalEstimate = risk.status === 'provisional' || valuationStatus === 'provisional';");

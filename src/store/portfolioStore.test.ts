@@ -21,7 +21,8 @@ import {
   activatePortfolioStorageScope,
   clearPortfolioStateRecoveryPersistence,
   clearSavedHistoryPersistence,
-  flushSavedHistoryPersistence
+  flushSavedHistoryPersistence,
+  saveState
 } from '../services/storage';
 
 const sharedTestStorage = new Map<string, string>();
@@ -123,6 +124,34 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+
+describe('portfolio financial input integrity', () => {
+  it('rejects malformed balance/free-cash imports and updates atomically', () => {
+    const store = new PortfolioStore();
+    const before = store.getState();
+
+    expect(store.importState({ balance: 'N/A' as unknown as number })).toBe(false);
+    expect(store.importState({
+      cashCushion: { freeCash: 'N/A', holdings: [] } as unknown as PortfolioState['cashCushion']
+    })).toBe(false);
+    expect(store.setState({ balance: 'N/A' as unknown as number })).toBe(false);
+    expect(store.setState({
+      cashCushion: { freeCash: -1, holdings: [] }
+    })).toBe(false);
+    expect(store.getState()).toBe(before);
+  });
+
+  it('preserves malformed persisted balance and free cash as unavailable instead of normalizing them to zero', () => {
+    expect(saveState({
+      balance: 'N/A',
+      cashCushion: { freeCash: 'N/A', holdings: [] }
+    } as unknown as Record<string, unknown>)).toBe(true);
+
+    const restored = new PortfolioStore().getState();
+    expect(restored.balance).toBe('N/A');
+    expect(restored.cashCushion.freeCash).toBe('N/A');
+  });
+});
 
 describe('portfolio selector subscriptions', () => {
   it('replays selected values and ignores unrelated portfolio and quote updates', () => {

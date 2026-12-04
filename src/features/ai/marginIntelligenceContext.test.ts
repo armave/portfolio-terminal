@@ -16,6 +16,23 @@ describe('margin review portfolio context', () => {
     expect(result.portfolioContext.asOf).toBe(new Date(now).toISOString());
   });
 
+  it('marks malformed free cash incomplete and withholds account equity from the AI context', () => {
+    const snapshot = createBlankPortfolioState(now);
+    snapshot.balance = 100;
+    snapshot.cashCushion = {
+      freeCash: 'not-available' as unknown as number,
+      holdings: []
+    };
+
+    const result = buildMarginReviewContext(snapshot, null, now, 60_000);
+    expect(result.portfolioContext.account.valuation).toMatchObject({
+      accountBalanceAvailable: true,
+      freeCashAvailable: false,
+      equity: null,
+      reliability: 'incomplete'
+    });
+  });
+
   it('builds position-specific valuation and share-reconciliation evidence', () => {
     const snapshot = createBlankPortfolioState(now);
     snapshot.balance = 1_000;

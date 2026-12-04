@@ -773,6 +773,8 @@ export const RU_TRANSLATIONS: Record<string, string> = {
   "Margin risk estimate unavailable until every holding has a valid market quote.": "Оценка маржинального риска недоступна, пока для всех активов не получены корректные рыночные котировки.",
   "Margin risk estimate unavailable until the account balance and every holding can be valued.": "Оценка маржинального риска недоступна, пока не удастся оценить денежный баланс и все активы.",
   "Account balance unavailable": "Баланс счёта недоступен",
+  "Account balance or free cash unavailable": "Баланс счёта или свободные средства недоступны",
+  "Portfolio equity uses a broker balance that is stale, unavailable, or not yet verified as current.": "Капитал портфеля рассчитан по балансу брокера, который устарел, недоступен или ещё не подтверждён как актуальный.",
   "Source unavailable": "Источник недоступен",
   "Time unknown": "Время неизвестно",
   "Publication time unavailable": "Время публикации недоступно",

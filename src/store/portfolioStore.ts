@@ -60,6 +60,7 @@ import {
 } from '../services/storage';
 import type { PortfolioSnapshotOptions } from '../services/storage';
 import { calculateCommission, normalizePortfolioTranche, resolveCommissionConfig } from '../domain/portfolio';
+import { isValidFreeCashInput, isValidSignedAccountBalance } from '../domain/portfolioValuation';
 import { validateSaleCostBasisTranches } from '../domain/saleCostBasis';
 import { allocateFifoSaleTranches, buildSaleLotJournalAllocations, calculateSaleAccounting, calculateSaleCommission, createClosedTradeRecord, resolveClosedTradeTimestamp, settleSaleProceeds } from '../domain/portfolioTransactions';
 import { createBlankPortfolioState } from './portfolioDefaults';
@@ -478,6 +479,8 @@ function isPerformanceValuationSnapshot(value: unknown): value is PortfolioPerfo
  */
 function hasValidPortfolioImportShape(value: unknown): boolean {
   if (!isRecord(value)) return false;
+  if (Object.hasOwn(value, 'balance') && value.balance !== undefined &&
+      !isValidSignedAccountBalance(value.balance)) return false;
 
   const requiredArrayFields = ['closedTrades'] as const;
   for (const field of requiredArrayFields) {
@@ -545,6 +548,10 @@ function hasValidPortfolioImportShape(value: unknown): boolean {
     if (!isRecord(value.cashCushion)) return false;
     if (Object.prototype.hasOwnProperty.call(value.cashCushion, 'holdings') &&
         value.cashCushion.holdings !== undefined && !Array.isArray(value.cashCushion.holdings)) {
+      return false;
+    }
+    if (Object.prototype.hasOwnProperty.call(value.cashCushion, 'freeCash') &&
+        value.cashCushion.freeCash !== undefined && !isValidFreeCashInput(value.cashCushion.freeCash)) {
       return false;
     }
   }
@@ -741,8 +748,12 @@ export class PortfolioStore {
         Array.isArray(saved.brokerAccountInfo.positions)
         ? saved.brokerAccountInfo
         : undefined,
-      cashCushion: saved?.cashCushion || { freeCash: 0, holdings: [] },
-      balance: Number.isFinite(Number(saved?.balance)) ? Number(saved?.balance) : 0,
+      cashCushion: saved?.cashCushion === undefined
+        ? { freeCash: 0, holdings: [] }
+        : saved.cashCushion as PortfolioState['cashCushion'],
+      // Preserve explicitly malformed persisted values so valuation can mark
+      // them unavailable; do not turn a broken balance into a plausible zero.
+      balance: saved?.balance === undefined ? defaults.balance : saved.balance as number,
       realizedMarginCharged: Number.isFinite(Number(saved?.realizedMarginCharged))
         ? Number(saved?.realizedMarginCharged)
         : 0,
@@ -761,7 +772,7 @@ export class PortfolioStore {
       lastRolloverTimestamp: saved?.lastRolloverTimestamp,
       lastUpdated: saved?.lastUpdated || Date.now(),
       gatewaySecret: saved?.gatewaySecret,
-      cashBalance: Number(saved?.cashBalance ?? saved?.cashCushion?.freeCash) || 0,
+      cashBalance: saved?.cashBalance === undefined ? defaults.cashBalance : saved.cashBalance as number,
       holdings: Array.isArray(saved?.holdings) ? saved!.holdings : [],
       cashStocks: Array.isArray(saved?.cashStocks) ? saved!.cashStocks : [],
       apiKeys: saved?.apiKeys || {},
@@ -818,9 +829,12 @@ export class PortfolioStore {
       : { ...sourcePositions };
     const holdings = buildHoldingsProjection(positions, legacyHoldings);
 
+    const cashCushionWasProvided = raw.cashCushion !== undefined;
     const cashCushion = raw.cashCushion && typeof raw.cashCushion === 'object' && !Array.isArray(raw.cashCushion)
       ? raw.cashCushion
-      : { freeCash: 0, holdings: [] };
+      : cashCushionWasProvided
+        ? { freeCash: null, holdings: [] }
+        : { freeCash: 0, holdings: [] };
     const assignmentDetails = raw.activeTrancheGuestAssignmentDetails &&
       typeof raw.activeTrancheGuestAssignmentDetails === 'object' && !Array.isArray(raw.activeTrancheGuestAssignmentDetails)
       ? raw.activeTrancheGuestAssignmentDetails
@@ -828,8 +842,12 @@ export class PortfolioStore {
     const guestTrancheLedger = Array.isArray(raw.guestTrancheLedger)
       ? raw.guestTrancheLedger.filter((record) => record && typeof record === 'object' && !Array.isArray(record))
       : [];
-    const rawFreeCash = Number(cashCushion.freeCash ?? raw.cashBalance);
-    const freeCash = Number.isFinite(rawFreeCash) ? Math.max(0, rawFreeCash) : 0;
+    const rawFreeCash = Object.hasOwn(cashCushion, 'freeCash') && cashCushion.freeCash !== undefined
+      ? cashCushion.freeCash
+      : raw.cashBalance;
+    const freeCash = rawFreeCash === undefined
+      ? 0
+      : isValidFreeCashInput(rawFreeCash) ? Number(rawFreeCash) : rawFreeCash;
     const cashHoldings = Array.isArray(cashCushion.holdings)
       ? cashCushion.holdings.filter((holding) =>
           holding && typeof holding === 'object' && !Array.isArray(holding) &&
@@ -876,9 +894,9 @@ export class PortfolioStore {
         : {},
       activeTrancheGuestAssignmentDetails: assignmentDetails,
       guestTrancheLedger,
-      cashBalance: freeCash,
+      cashBalance: freeCash as number,
       cashCushion: {
-        freeCash,
+        freeCash: freeCash as PortfolioState['cashCushion']['freeCash'],
         holdings: cashHoldings
       }
     };
@@ -1006,6 +1024,15 @@ export class PortfolioStore {
     if (next === this.state) return true;
 
     const previousState = this.state;
+    // Reject malformed financial edits without disturbing the active snapshot.
+    // An already-corrupt persisted value may remain visible as unavailable, but
+    // unrelated updates must not silently rewrite it to zero.
+    if (!Object.is(next.balance, previousState.balance) &&
+        !isValidSignedAccountBalance(next.balance)) return false;
+    if (!Object.is(next.cashCushion, previousState.cashCushion) &&
+        (!isRecord(next.cashCushion) || !isValidFreeCashInput(next.cashCushion.freeCash))) return false;
+    if (!Object.is(next.cashCushion?.freeCash, previousState.cashCushion?.freeCash) &&
+        !isValidFreeCashInput(next.cashCushion?.freeCash)) return false;
     const candidate = this.normalizeState({
       ...next,
       lastUpdated: Date.now()

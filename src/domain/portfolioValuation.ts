@@ -21,6 +21,8 @@ export interface PortfolioValuationInput {
 export interface PortfolioValuation {
   /** False when the signed account balance is missing or invalid. */
   accountBalanceAvailable: boolean;
+  /** False when free cash is explicitly malformed or negative. */
+  freeCashAvailable: boolean;
   cashBalance: number;
   marginDebt: number;
   marginHoldingsValue: number;
@@ -73,6 +75,8 @@ export type PortfolioValuationReliability = 'current' | 'provisional' | 'incompl
 
 export interface PortfolioValuationReliabilityInput {
   accountBalanceAvailable: boolean;
+  /** False when an explicitly supplied free-cash amount is invalid. */
+  freeCashAvailable?: boolean;
   accountBalanceStale?: boolean;
   unpricedHoldings: number;
   staleQuotes: number;
@@ -81,11 +85,38 @@ export interface PortfolioValuationReliabilityInput {
   unavailableQuotes: number;
 }
 
+/** Check a signed account balance without coercing blanks, booleans or null to zero. */
+export function isValidSignedAccountBalance(value: unknown): boolean {
+  return finiteNumber(value) !== null;
+}
+
+/** Missing free cash remains a legacy-compatible omission; explicit values must be finite and non-negative. */
+export function isValidFreeCashInput(value: unknown): boolean {
+  if (value === undefined) return true;
+  const parsed = finiteNumber(value);
+  return parsed !== null && parsed >= 0;
+}
+
+/** A missing/unloaded or explicitly unavailable broker snapshot cannot be labelled current. */
+export function isBrokerAccountBalanceProvisional(input: {
+  loaded?: boolean;
+  status?: 'current' | 'stale' | 'unavailable';
+  quality?: 'complete' | 'partial' | 'unknown';
+  hasCurrentUsdBalance: boolean;
+}): boolean {
+  return input.loaded !== true ||
+    input.status === 'stale' ||
+    input.status === 'unavailable' ||
+    input.quality === 'partial' ||
+    input.quality === 'unknown' ||
+    !input.hasCurrentUsdBalance;
+}
+
 /** Classify valuation confidence separately from its numeric estimate. */
 export function getPortfolioValuationReliability(
   input: PortfolioValuationReliabilityInput
 ): PortfolioValuationReliability {
-  if (!input.accountBalanceAvailable || input.unpricedHoldings > 0) return 'incomplete';
+  if (!input.accountBalanceAvailable || input.freeCashAvailable === false || input.unpricedHoldings > 0) return 'incomplete';
   if (
     input.accountBalanceStale ||
     input.staleQuotes > 0 ||
@@ -100,7 +131,11 @@ export function calculatePortfolioValuation(input: PortfolioValuationInput): Por
   const parsedSignedBalance = finiteNumber(input.signedAccountBalance);
   const accountBalanceAvailable = parsedSignedBalance !== null;
   const signedBalance = parsedSignedBalance ?? 0;
-  const freeCashValue = finiteNumber(input.freeCash) ?? 0;
+  const parsedFreeCash = finiteNumber(input.freeCash);
+  const freeCashAvailable = isValidFreeCashInput(input.freeCash);
+  // Invalid free cash has a numeric fallback for compatibility only; callers
+  // must use freeCashAvailable/reliability before presenting it as real cash.
+  const freeCashValue = freeCashAvailable ? parsedFreeCash ?? 0 : 0;
   const cashBalance = Math.max(0, signedBalance) + Math.max(0, freeCashValue);
   const marginDebt = Math.max(0, -signedBalance);
 
@@ -123,6 +158,7 @@ export function calculatePortfolioValuation(input: PortfolioValuationInput): Por
   const totalHoldingsValue = marginHoldingsValue + cashHoldingsValue;
   return {
     accountBalanceAvailable,
+    freeCashAvailable,
     cashBalance,
     marginDebt,
     marginHoldingsValue,

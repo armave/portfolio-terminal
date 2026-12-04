@@ -18,7 +18,10 @@ import {
 } from '../domain/portfolio';
 import {
   calculatePortfolioValuation,
-  getPortfolioValuationReliability
+  getPortfolioValuationReliability,
+  isBrokerAccountBalanceProvisional,
+  isValidFreeCashInput,
+  isValidSignedAccountBalance
 } from '../domain/portfolioValuation';
 import {
   ACCOUNT_EQUITY_HEALTH_REFERENCE,
@@ -706,13 +709,17 @@ function SummaryMetricsGridView({ isAdmin }: { isAdmin: boolean }) {
       Array.isArray(state.brokerAccountInfo.balances) &&
       state.brokerAccountInfo.balances.some((balance) =>
         String(balance.currency ?? '').toUpperCase() === 'USD' &&
-        balance.amount !== null && balance.amount !== undefined && Number.isFinite(Number(balance.amount))
+        isValidSignedAccountBalance(balance.amount)
       );
-    const brokerBalanceIsStale = state.brokerAccountInfo?.status === 'stale' ||
-      state.brokerAccountInfo?.quality === 'partial' ||
-      (state.brokerAccountInfo?.loaded === true && !hasCurrentBrokerUsdBalance);
+    const brokerBalanceIsStale = isBrokerAccountBalanceProvisional({
+      loaded: state.brokerAccountInfo?.loaded,
+      status: state.brokerAccountInfo?.status,
+      quality: state.brokerAccountInfo?.quality,
+      hasCurrentUsdBalance: hasCurrentBrokerUsdBalance
+    });
     const valuationStatus = getPortfolioValuationReliability({
       accountBalanceAvailable: valuation.accountBalanceAvailable,
+      freeCashAvailable: valuation.freeCashAvailable,
       accountBalanceStale: brokerBalanceIsStale,
       unpricedHoldings: valuation.unpricedHoldings,
       staleQuotes: valuationQuoteSummary.stale,
@@ -722,12 +729,13 @@ function SummaryMetricsGridView({ isAdmin }: { isAdmin: boolean }) {
     });
     const totalAccountEquity = valuation.equity;
     const totalAccountAssets = valuation.totalHoldingsValue + valuation.cashBalance;
-    const equityPct = valuation.accountBalanceAvailable && totalAccountAssets > 0
+    const equityInputsAvailable = valuation.accountBalanceAvailable && valuation.freeCashAvailable;
+    const equityPct = equityInputsAvailable && totalAccountAssets > 0
       ? (totalAccountEquity / totalAccountAssets) * 100
       : Number.NaN;
-    const equityText = valuation.accountBalanceAvailable
+    const equityText = equityInputsAvailable
       ? formatUSD(totalAccountEquity) + ' (' + (Number.isFinite(equityPct) ? equityPct.toFixed(2) + '%' : 'N/A') + ')'
-      : translateText('Account balance unavailable', getAppLanguage());
+      : translateText('Account balance or free cash unavailable', getAppLanguage());
 
     const riskObservationValues: unknown[] = [
       state.brokerAccountInfo?.observedAt,
@@ -1089,19 +1097,23 @@ function SummaryMetricsGridView({ isAdmin }: { isAdmin: boolean }) {
     Date.now(),
     refreshIntervalMs
   );
-  const accountBalanceAvailable = state.balance !== null && state.balance !== undefined &&
-    Number.isFinite(Number(state.balance));
+  const accountBalanceAvailable = isValidSignedAccountBalance(state.balance);
+  const freeCashAvailable = isValidFreeCashInput(state.cashCushion?.freeCash);
   const hasCurrentBrokerUsdBalance = state.brokerAccountInfo?.loaded === true &&
     Array.isArray(state.brokerAccountInfo.balances) &&
     state.brokerAccountInfo.balances.some((balance) =>
       String(balance.currency ?? '').toUpperCase() === 'USD' &&
-      balance.amount !== null && balance.amount !== undefined &&
-      Number.isFinite(Number(balance.amount))
+      isValidSignedAccountBalance(balance.amount)
     );
-  const brokerBalanceIsStale = state.brokerAccountInfo?.status === 'stale' ||
-    (state.brokerAccountInfo?.loaded === true && !hasCurrentBrokerUsdBalance);
+  const brokerBalanceIsStale = isBrokerAccountBalanceProvisional({
+    loaded: state.brokerAccountInfo?.loaded,
+    status: state.brokerAccountInfo?.status,
+    quality: state.brokerAccountInfo?.quality,
+    hasCurrentUsdBalance: hasCurrentBrokerUsdBalance
+  });
   const positionValuationStatus = getPortfolioValuationReliability({
     accountBalanceAvailable,
+    freeCashAvailable,
     accountBalanceStale: brokerBalanceIsStale,
     unpricedHoldings: positionUnpricedHoldingCount,
     staleQuotes: positionQuoteSummary.stale,
@@ -1112,12 +1124,13 @@ function SummaryMetricsGridView({ isAdmin }: { isAdmin: boolean }) {
   const allocatedLongExposure = currentMktVal + allocatedCashHoldingsValue;
   const positionAssets = allocatedLongExposure + allocatedCashBalance;
   const positionEquity = positionAssets - allocatedDebt;
-  const equityPct = accountBalanceAvailable && positionAssets > 0
+  const equityInputsAvailable = accountBalanceAvailable && freeCashAvailable;
+  const equityPct = equityInputsAvailable && positionAssets > 0
     ? (positionEquity / positionAssets) * 100
     : Number.NaN;
-  const equityText = accountBalanceAvailable
+  const equityText = equityInputsAvailable
     ? `${formatUSD(positionEquity)} (${Number.isFinite(equityPct) ? equityPct.toFixed(2) + "%" : "N/A"})`
-    : translateText('Account balance unavailable', getAppLanguage());
+    : translateText('Account balance or free cash unavailable', getAppLanguage());
 
   const riskObservationValues: unknown[] = [
     state.brokerAccountInfo?.observedAt,
