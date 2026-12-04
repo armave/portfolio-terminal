@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from 'playwright';
 import { buildPerformanceEnvironmentMetadata, parsePerformanceSampleCount, summarizePerformanceViewport } from './browser-performance-baseline-metrics.mjs';
+import { resolvePerformanceAcceptancePolicy, validatePerformanceAcceptanceReport } from './performanceAcceptance.mjs';
 
 const host = '127.0.0.1';
 const port = Number(process.env.PERFORMANCE_BASELINE_PORT || 4175);
@@ -13,6 +14,7 @@ const workerOrigin = 'https://trading-proxy.armenavetisyan-sa.workers.dev';
 const outputPath = 'artifacts/browser-performance-baseline.json';
 const buildOutputPath = process.env.PERFORMANCE_BUILD_OUTPUT_PATH || 'dist';
 const runsPerViewport = parsePerformanceSampleCount(process.env.PERFORMANCE_BASELINE_RUNS, 3);
+const acceptancePolicy = resolvePerformanceAcceptancePolicy(process.env);
 const viewports = [
   { name: 'desktop', width: 1440, height: 900 },
   { name: 'mobile', width: 390, height: 844 }
@@ -197,8 +199,17 @@ try {
     statistics: Object.fromEntries(Object.entries(results).map(([name, samples]) => [name, summarizePerformanceViewport(samples)])),
     viewports: results
   };
+  const acceptance = validatePerformanceAcceptanceReport(report, acceptancePolicy);
+  report.acceptance = {
+    ...acceptancePolicy,
+    accepted: acceptance.accepted,
+    failures: acceptance.failures
+  };
   await mkdir('artifacts', { recursive: true });
   await writeFile(outputPath, JSON.stringify(report, null, 2) + '\n', 'utf8');
+  if (!acceptance.accepted) {
+    throw new Error(`Performance acceptance failed: ${acceptance.failures.join('; ')}`);
+  }
   console.log(`Browser performance baseline written to ${outputPath}`);
   for (const [name, samples] of Object.entries(results)) {
     const statistics = summarizePerformanceViewport(samples);

@@ -31,6 +31,8 @@ describe('browser security source boundaries', () => {
     expect(index).toContain("frame-ancestors 'none'");
     expect(index).toContain('https://trading-proxy.armenavetisyan-sa.workers.dev');
     expect(index).toContain('wss://trading-proxy.armenavetisyan-sa.workers.dev');
+    expect(index).not.toContain("connect-src https:");
+    expect(index).not.toContain("script-src https:");
   });
 
   it('keeps raw HTML insertion APIs out of production application source', () => {
