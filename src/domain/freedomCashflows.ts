@@ -216,33 +216,58 @@ export interface LegacyTradeCashDirectionInput {
   amount: number | null;
   currency?: string;
   identityQuality?: 'provider' | 'fallback';
+  /** Saved normalized ID, when available, for pre-marker provider rows. */
+  id?: unknown;
   raw?: Record<string, string>;
 }
 
 export function hasLegacyTradeCashDirectionEvidence(input: LegacyTradeCashDirectionInput): boolean {
+  // Older snapshots can store the provider trade label in the description
+  // while the normalized type is a display name such as "Trade settlement".
+  const typeText = stringifyRawValue(input.type).trim();
+  const description = stringifyRawValue(input.description).trim();
+  const typeLabel = typeText.match(/^TRADE-([0-9]+)-([A-Z]{3})$/i);
+  const descriptionLabel = description.match(/^TRADE-([0-9]+)-([A-Z]{3})\s+[—–]\s+(.+)$/i);
+  if (typeLabel && descriptionLabel &&
+    (typeLabel[1] !== descriptionLabel[1] ||
+      typeLabel[2].toUpperCase() !== descriptionLabel[2].toUpperCase())) return false;
+  const legacyLabel = typeLabel || descriptionLabel;
+  if (!legacyLabel) return false;
+  const tradeIdFromLabel = legacyLabel[1];
+  const tradeDescription = descriptionLabel ? descriptionLabel[3].trim() : description;
+  const savedId = stringifyRawValue(input.id).trim().toLowerCase();
+  const matchingSavedId = [
+    tradeIdFromLabel,
+    'trade-' + tradeIdFromLabel,
+    'freedom-' + tradeIdFromLabel,
+    'freedom-trade-' + tradeIdFromLabel
+  ].some(candidate => savedId === candidate);
+  const providerIdentity = input.identityQuality === 'provider' ||
+    (input.identityQuality === undefined && matchingSavedId);
   if (
-    input.identityQuality !== 'provider' ||
+    !providerIdentity ||
+    input.identityQuality === 'fallback' ||
     typeof input.amount !== 'number' ||
     !Number.isFinite(input.amount) ||
     input.amount === 0
   ) return false;
 
-  const legacyLabel = stringifyRawValue(input.type).trim().match(/^TRADE-([0-9]+)-([A-Z]{3})$/i);
-  if (!legacyLabel) return false;
-
   const currency = stringifyRawValue(input.currency).trim().toUpperCase();
   if (!/^[A-Z]{3}$/.test(currency) || currency !== legacyLabel[2].toUpperCase()) return false;
 
-  const description = stringifyRawValue(input.description).trim();
-  const side = description.match(/^(buy|sell)(?:[ \t]+|$)/i);
+  const side = tradeDescription.match(/^(buy|sell)(?:[ \t]+|$)/i);
   if (!side) return false;
-  const tradeReferences = [...description.matchAll(/trade[ \t]*#[ \t]*([0-9]+)/gi)];
-  if (tradeReferences.length !== 1 || tradeReferences[0][1] !== legacyLabel[1]) return false;
+  const tradeReferences = [...tradeDescription.matchAll(/trade[ \t]*#[ \t]*([0-9]+)/gi)];
+  if (tradeReferences.length !== 1 || tradeReferences[0][1] !== tradeIdFromLabel) return false;
 
   const raw = input.raw || {};
-  // If modern provider type or signed-direction evidence exists (even if
-  // malformed), this legacy compatibility rule must not override it.
-  if (pickValue(raw, ['type_code', 'typeCode', 'type_code_name', 'typeCodeName']) !== undefined) return false;
+  // Only recognised trade settlement codes may use this fallback.
+  const rawTypeCode = pickValue(raw, ['type_code', 'typeCode']);
+  if (rawTypeCode !== undefined &&
+    !['trade', 'dvp', 'otc_trade'].includes(stringifyRawValue(rawTypeCode).trim().toLowerCase())) return false;
+
+  // Any explicit signed-direction field, including blank/malformed evidence,
+  // takes precedence over this legacy description-based compatibility path.
   const directionFields = [
     'sum', 'debit', 'withdrawal', 'expense', 'outflow',
     'credit', 'deposit', 'income', 'inflow'
