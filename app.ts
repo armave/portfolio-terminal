@@ -1552,11 +1552,11 @@ async function performRefreshAllLivePrices(force = false): Promise<boolean> {
       return true;
     }
 
-    if (quoteStreamRuntime.isConnected() && !force) return true;
 
-    // Start the persistent quote socket in the background. The initial
-    // one-time REST quote batch below supplies prices while the socket opens
-    // or reconnects; later q messages take over without blocking startup.
+    // Re-enter the idempotent start path on every quote refresh so changed
+    // ticker sets are reconciled even while the browser socket answers pings.
+    // A PONG proves transport liveness, not fresh q data for every symbol.
+    // The bounded REST snapshot below remains the per-symbol freshness backstop.
     launchBackgroundTask(
       () => quoteStreamRuntime.start(tickersArray, sessionKey),
       (streamError) => logSafeDiagnostic('warn', 'broker-stream', streamError)
@@ -1568,14 +1568,14 @@ async function performRefreshAllLivePrices(force = false): Promise<boolean> {
       state = portfolioStore.getState();
       saveState(state);
       renderBoard();
-      logAppMessage('[System]: Initial market quote snapshot refreshed ' + refreshResult.updatedCount + ' assets; the live socket is connecting in the background.');
+      logAppMessage('[System]: Market quote snapshot refreshed ' + refreshResult.updatedCount + ' assets; live q updates remain enabled.');
       return true;
     }
-    logAppMessage('[Warning]: The live quote socket is connecting; the initial REST quote snapshot returned no usable prices.');
+    logAppMessage('[Warning]: The market quote snapshot returned no usable prices; the last-known-good ticker prices are retained.');
     return false;
   } catch (err: any) {
     logSafeDiagnostic('error', 'market-data', err);
-    logAppMessage('[Error]: Initial quote snapshot failed.');
+    logAppMessage('[Error]: Market quote snapshot failed.');
     return false;
   }
 }
