@@ -407,6 +407,7 @@ describe("legacy TradeNet trade cash-direction evidence", () => {
 
   it("accepts a stable legacy buy/sell row only when its source amount sign agrees with the trade side", () => {
     expect(hasLegacyTradeCashDirectionEvidence(buy)).toBe(true);
+    expect(hasLegacyTradeCashDirectionEvidence({ ...buy, raw: undefined })).toBe(true);
     expect(hasLegacyTradeCashDirectionEvidence({
       ...buy,
       type: "TRADE-712663259-USD",
