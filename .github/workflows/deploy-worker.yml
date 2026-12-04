@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+    # Rollback commits must still pass through this exact-SHA production deploy gate.
     paths:
       - 'worker.js'
       - 'src/services/freedomTradeNet.ts'
