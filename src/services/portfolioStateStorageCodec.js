@@ -14,7 +14,8 @@ const BASE64_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz012
  *
  * The prefix is versioned so a future codec can coexist with this reader.
  */
-export function encodePortfolioStateSnapshotJson(json: string): string {
+/** @param {string} json @returns {string} */
+export function encodePortfolioStateSnapshotJson(json) {
   if (typeof json !== 'string' || json.length < PORTFOLIO_STATE_COMPRESSION_THRESHOLD_BYTES ||
       typeof TextEncoder === 'undefined') return json;
 
@@ -35,19 +36,98 @@ export function encodePortfolioStateSnapshotJson(json: string): string {
 
 /**
  * Decodes both current compressed snapshots and legacy plain JSON values.
- * JSON parsing and schema validation remain the caller's responsibility.
+ * This function is self-contained so browser smoke tooling can inject the
+ * exact decoder used by the application into its page context.
+ *
+ * @param {string} raw
+ * @returns {string}
  */
-export function decodePortfolioStateSnapshotJson(raw: string): string {
-  if (!raw.startsWith(PORTFOLIO_STATE_COMPRESSION_PREFIX)) return raw;
+export function decodePortfolioStateSnapshotJson(raw) {
+  const prefix = 'pt-state-lzss-v1:';
+  const maxDecompressedBytes = 32 * 1024 * 1024;
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  if (!raw.startsWith(prefix)) return raw;
   if (typeof TextDecoder === 'undefined') throw new Error('Portfolio snapshot decoding is unavailable.');
 
-  const encoded = raw.slice(PORTFOLIO_STATE_COMPRESSION_PREFIX.length);
-  const packed = decodeBase64(encoded);
-  const decompressed = decompressLzss(packed);
-  return new TextDecoder('utf-8', { fatal: true }).decode(decompressed);
+  const value = raw.slice(prefix.length);
+  const decodeBase64 = (encoded) => {
+    if (!encoded || encoded.length % 4 !== 0) throw new Error('Compressed portfolio snapshot has invalid base64.');
+    const lookup = new Int16Array(128);
+    lookup.fill(-1);
+    for (let index = 0; index < alphabet.length; index += 1) {
+      lookup[alphabet.charCodeAt(index)] = index;
+    }
+
+    const padding = encoded.endsWith('==') ? 2 : encoded.endsWith('=') ? 1 : 0;
+    const output = new Uint8Array((encoded.length / 4) * 3 - padding);
+    let target = 0;
+    for (let index = 0; index < encoded.length; index += 4) {
+      const ca = encoded.charCodeAt(index);
+      const cb = encoded.charCodeAt(index + 1);
+      const cc = encoded.charCodeAt(index + 2);
+      const cd = encoded.charCodeAt(index + 3);
+      const a = ca < 128 ? lookup[ca] : -1;
+      const b = cb < 128 ? lookup[cb] : -1;
+      const c = cc === 61 ? 0 : cc < 128 ? lookup[cc] : -1;
+      const d = cd === 61 ? 0 : cd < 128 ? lookup[cd] : -1;
+      if (a < 0 || b < 0 || c < 0 || d < 0 ||
+          (cc === 61 && (cd !== 61 || index + 4 !== encoded.length)) ||
+          (cd === 61 && index + 4 !== encoded.length)) {
+        throw new Error('Compressed portfolio snapshot has invalid base64.');
+      }
+      const bits = (a << 18) | (b << 12) | (c << 6) | d;
+      if (target < output.length) output[target++] = (bits >> 16) & 0xff;
+      if (target < output.length) output[target++] = (bits >> 8) & 0xff;
+      if (target < output.length) output[target++] = bits & 0xff;
+    }
+    return output;
+  };
+
+  const decompressLzss = (input) => {
+    if (input.length < 5) throw new Error('Compressed portfolio snapshot is truncated.');
+    const expectedLength = (input[0] * 0x1000000) +
+      (input[1] << 16) + (input[2] << 8) + input[3];
+    if (!Number.isSafeInteger(expectedLength) || expectedLength <= 0 ||
+        expectedLength > maxDecompressedBytes) {
+      throw new Error('Compressed portfolio snapshot has an invalid size.');
+    }
+
+    const output = new Uint8Array(expectedLength);
+    let source = 4;
+    let target = 0;
+    while (source < input.length && target < expectedLength) {
+      const flags = input[source++];
+      for (let bit = 0; bit < 8 && target < expectedLength; bit += 1) {
+        if (flags & (1 << bit)) {
+          if (source >= input.length) throw new Error('Compressed portfolio snapshot is truncated.');
+          output[target++] = input[source++];
+          continue;
+        }
+
+        if (source + 1 >= input.length) throw new Error('Compressed portfolio reference is truncated.');
+        const first = input[source++];
+        const second = input[source++];
+        const distance = (first << 4) | (second >> 4);
+        const length = (second & 0x0f) + 3;
+        if (distance < 1 || distance > target || target + length > expectedLength) {
+          throw new Error('Compressed portfolio snapshot contains an invalid reference.');
+        }
+        for (let offset = 0; offset < length; offset += 1) {
+          output[target] = output[target - distance];
+          target += 1;
+        }
+      }
+    }
+    if (target !== expectedLength || source !== input.length) {
+      throw new Error('Compressed portfolio snapshot length does not match its header.');
+    }
+    return output;
+  };
+
+  return new TextDecoder('utf-8', { fatal: true }).decode(decompressLzss(decodeBase64(value)));
 }
 
-function compressLzss(input: Uint8Array): Uint8Array {
+function compressLzss(input) {
   // A literal-only stream is the worst case: one flag byte per eight input
   // bytes, plus the four-byte decompressed-length header.
   const output = new Uint8Array(input.length + Math.ceil(input.length / 8) + 4);
@@ -66,7 +146,7 @@ function compressLzss(input: Uint8Array): Uint8Array {
   let source = 0;
   let target = 4;
 
-  const addPosition = (position: number): void => {
+  const addPosition = (position) => {
     if (position + 2 >= input.length) return;
     const hash = ((input[position] << 8) ^ (input[position + 1] << 4) ^ input[position + 2]) & 0xffff;
     const slot = position % previous.length;
@@ -130,57 +210,8 @@ function compressLzss(input: Uint8Array): Uint8Array {
   return output.subarray(0, target);
 }
 
-function decompressLzss(input: Uint8Array): Uint8Array {
-  if (input.length < 5) throw new Error('Compressed portfolio snapshot is truncated.');
-
-  const expectedLength = (input[0] * 0x1000000) +
-    (input[1] << 16) +
-    (input[2] << 8) +
-    input[3];
-  if (!Number.isSafeInteger(expectedLength) ||
-      expectedLength <= 0 ||
-      expectedLength > MAX_PORTFOLIO_STATE_DECOMPRESSED_BYTES) {
-    throw new Error('Compressed portfolio snapshot has an invalid size.');
-  }
-
-  const output = new Uint8Array(expectedLength);
-  let source = 4;
-  let target = 0;
-
-  while (source < input.length && target < expectedLength) {
-    const flags = input[source++];
-    for (let bit = 0; bit < 8 && target < expectedLength; bit += 1) {
-      if (flags & (1 << bit)) {
-        if (source >= input.length) throw new Error('Compressed portfolio snapshot is truncated.');
-        output[target++] = input[source++];
-        continue;
-      }
-
-      if (source + 1 >= input.length) throw new Error('Compressed portfolio reference is truncated.');
-      const first = input[source++];
-      const second = input[source++];
-      const distance = (first << 4) | (second >> 4);
-      const length = (second & 0x0f) + LZSS_MIN_MATCH;
-      if (distance < 1 || distance > target || target + length > expectedLength) {
-        throw new Error('Compressed portfolio snapshot contains an invalid reference.');
-      }
-
-      // Byte-by-byte copy intentionally supports overlapping LZSS references.
-      for (let offset = 0; offset < length; offset += 1) {
-        output[target] = output[target - distance];
-        target += 1;
-      }
-    }
-  }
-
-  if (target !== expectedLength || source !== input.length) {
-    throw new Error('Compressed portfolio snapshot length does not match its header.');
-  }
-  return output;
-}
-
-function encodeBase64(bytes: Uint8Array): string {
-  const chunks: string[] = [];
+function encodeBase64(bytes) {
+  const chunks = [];
   let chunk = '';
 
   for (let index = 0; index < bytes.length; index += 3) {
@@ -203,41 +234,4 @@ function encodeBase64(bytes: Uint8Array): string {
 
   if (chunk) chunks.push(chunk);
   return chunks.join('');
-}
-
-function decodeBase64(value: string): Uint8Array {
-  if (!value || value.length % 4 !== 0) throw new Error('Compressed portfolio snapshot has invalid base64.');
-
-  const lookup = new Int16Array(128);
-  lookup.fill(-1);
-  for (let index = 0; index < BASE64_ALPHABET.length; index += 1) {
-    lookup[BASE64_ALPHABET.charCodeAt(index)] = index;
-  }
-
-  const padding = value.endsWith('==') ? 2 : value.endsWith('=') ? 1 : 0;
-  const output = new Uint8Array((value.length / 4) * 3 - padding);
-  let target = 0;
-
-  for (let index = 0; index < value.length; index += 4) {
-    const charA = value.charCodeAt(index);
-    const charB = value.charCodeAt(index + 1);
-    const charC = value.charCodeAt(index + 2);
-    const charD = value.charCodeAt(index + 3);
-    const a = charA < 128 ? lookup[charA] : -1;
-    const b = charB < 128 ? lookup[charB] : -1;
-    const c = charC === 61 ? 0 : charC < 128 ? lookup[charC] : -1;
-    const d = charD === 61 ? 0 : charD < 128 ? lookup[charD] : -1;
-    if (a < 0 || b < 0 || c < 0 || d < 0 ||
-        (charC === 61 && (charD !== 61 || index + 4 !== value.length)) ||
-        (charD === 61 && index + 4 !== value.length)) {
-      throw new Error('Compressed portfolio snapshot has invalid base64.');
-    }
-
-    const bits = (a << 18) | (b << 12) | (c << 6) | d;
-    if (target < output.length) output[target++] = (bits >> 16) & 0xff;
-    if (target < output.length) output[target++] = (bits >> 8) & 0xff;
-    if (target < output.length) output[target++] = bits & 0xff;
-  }
-
-  return output;
 }

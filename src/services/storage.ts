@@ -2,7 +2,7 @@ import { logSafeDiagnostic } from './safeDiagnostics';
 import {
   decodePortfolioStateSnapshotJson,
   encodePortfolioStateSnapshotJson
-} from './portfolioStateStorageCodec';
+} from './portfolioStateStorageCodec.js';
 import type { BrokerAssumptions } from '../types/portfolio';
 import {
   DEFAULT_ADMIN_REFRESH_INTERVAL_MS,
