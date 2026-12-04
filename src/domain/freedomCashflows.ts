@@ -231,7 +231,11 @@ export function hasLegacyTradeCashDirectionEvidence(input: LegacyTradeCashDirect
   const savedId = stringifyRawValue(input.id).trim();
   const providerIdentity = input.identityQuality === 'provider' ||
     (input.identityQuality === undefined && Boolean(
-      tradeIdFromLabel && new RegExp('^(?:freedom-)?trade-' + tradeIdFromLabel + '
+      tradeIdFromLabel && (
+        savedId.toLowerCase() === `trade-${tradeIdFromLabel}` ||
+        savedId.toLowerCase() === `freedom-trade-${tradeIdFromLabel}`
+      )
+    ));
   if (
     !providerIdentity ||
     input.identityQuality === 'fallback' ||
