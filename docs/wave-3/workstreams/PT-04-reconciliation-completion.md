@@ -1,10 +1,9 @@
 # Wave 3 PT-04 — Full broker reconciliation and reviewed discrepancy workflows
 
-**Tracking issue:** [#688 — PT-04 transaction-level broker reconciliation and discrepancy review](https://github.com/armave/portfolio-terminal/issues/688) (replacement for deleted tracker #567).
-**Completed narrow prerequisite:** [#537 — Keep unclassified broker cashflows out of adjustment matching](https://github.com/armave/portfolio-terminal/issues/537) is closed and covers only unknown-category exclusion.  
-**Merged foundation:** PR #358  
-**Dedicated branch:** feat/wave3-pt04-reconciliation-completion  
-**Target:** dev client/domain PR; Worker-only changes follow the direct-to-main policy.
+**Status:** Accepted; owner-confirmed manual completion on 2026-11-23. Discrepancy proposals remain review guidance only; any financial writeback requires a separately supported explicit PT-02 command and audited confirmation. See the [combined acceptance record](../combined-acceptance-2026-11-23.md).
+**Completed tracker:** [#688 — PT-04 transaction-level broker reconciliation and discrepancy review](https://github.com/armave/portfolio-terminal/issues/688).
+**Completed narrow prerequisite:** [#537 — Keep unclassified broker cashflows out of adjustment matching](https://github.com/armave/portfolio-terminal/issues/537) is closed and covers only unknown-category exclusion.
+**Merged foundation:** PR #358
 
 ## Objective
 
