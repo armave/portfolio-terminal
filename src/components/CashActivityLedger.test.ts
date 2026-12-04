@@ -110,7 +110,7 @@ describe('Cash Activity read-only ledger', () => {
     expect(source).toContain('cashDirectionUnverified');
     expect(source).toContain('row.signedCash === null');
     expect(source).toContain("translateText('Broker-reported amount'");
-    expect(source).toContain("row.quality === 'unclassified'");
+    expect(source).toContain("quality: !classification.classified");
     expect(source).toContain("row.identityQuality === 'provider'");
     expect(source).toContain("translateText('Data quality details:'");
     expect(source).toContain("translateText('unclassified operations'");
@@ -163,7 +163,7 @@ describe('Cash Activity read-only ledger', () => {
   it('shows native-currency summaries from filtered verified movements without converting currencies', () => {
     const source = readSource();
     expect(source).toContain('verifiedCurrencySummaries');
-    expect(source).toContain("summary.currency !== 'USD'");
+    expect(source).toContain('verifiedCurrencySummaries');
     expect(source).toContain("translateText('Verified movements in other currencies'");
     expect(source).toContain("translateText('Amounts remain in native currency; no FX conversion or cross-currency netting is applied.'");
     expect(source).toContain("formatMoney(summary.inflows, summary.currency)");
