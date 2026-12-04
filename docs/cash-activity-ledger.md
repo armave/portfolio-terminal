@@ -103,6 +103,14 @@ Tests cover shared classification and sign normalization, ambiguous-margin fail-
 These checks establish the deployed application artifact and deterministic regression coverage, not live broker connectivity or live Market Depth behavior.
 
 
+## Large-history rendering and summary performance
+
+The ledger builds a normalized search string when its source-row projection changes, including the localized category label. Search and filter changes reuse that index rather than rebuilding and lowercasing every row's searchable fields. The source projection is rebuilt when broker history, app journal events, or the interface language changes; the search index is transient UI data and is never persisted.
+
+Filtering and filtered-history summaries are derived together in one pass. That pass preserves the existing filter semantics and calculates verified USD inflows/outflows, verified native-currency summaries, margin-interest totals, data-quality counts, and order-reservation counts. Summaries continue to cover every matching row, independently of the visible pagination slice. Current cash and margin debt remain sourced from canonical portfolio state.
+
+The optimization does not change cashflow classification, sign normalization, provider identity, reconciliation, broker requests, journal events, persistence, or account permissions. It is a client-side read-model optimization only.
+
 ## Responsive filter presentation
 
 Cash Activity retains search, category, period, source and data-quality filters. On narrow screens the controls are grouped in a collapsible disclosure, while desktop begins expanded. Active-filter count and chips remain visible when the disclosure is collapsed. Clear filters resets the existing filters and pagination; verified USD totals still use every matching row rather than the current page.
