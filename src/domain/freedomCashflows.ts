@@ -488,47 +488,6 @@ export function mergeFreedomCashflowRows(
   incoming.forEach(mergeRow);
   return merged;
 }
-  if (
-    !providerIdentity ||
-    input.identityQuality === 'fallback' ||
-    typeof input.amount !== 'number' ||
-    !Number.isFinite(input.amount) ||
-    input.amount === 0
-  ) return false;
-
-  const legacyLabel = stringifyRawValue(input.type).trim().match(/^TRADE-([0-9]+)-([A-Z]{3})$/i);
-  if (!legacyLabel) return false;
-
-  const currency = stringifyRawValue(input.currency).trim().toUpperCase();
-  if (!/^[A-Z]{3}$/.test(currency) || currency !== legacyLabel[2].toUpperCase()) return false;
-
-  const description = stringifyRawValue(input.description).trim();
-  const side = description.match(/^(buy|sell)(?:[ \t]+|$)/i);
-  if (!side) return false;
-  const tradeReferences = [...description.matchAll(/trade[ \t]*#[ \t]*([0-9]+)/gi)];
-  if (tradeReferences.length !== 1 || tradeReferences[0][1] !== legacyLabel[1]) return false;
-
-  const raw = input.raw || {};
-  // If modern provider type or signed-direction evidence exists (even if
-  // malformed), this legacy compatibility rule must not override it.
-  if (pickValue(raw, ['type_code', 'typeCode', 'type_code_name', 'typeCodeName']) !== undefined) return false;
-  const directionFields = [
-    'sum', 'debit', 'withdrawal', 'expense', 'outflow',
-    'credit', 'deposit', 'income', 'inflow'
-  ];
-  const normalizedDirectionFields = new Set(directionFields.map(normalizeKey));
-  if (Object.keys(raw).some(key => normalizedDirectionFields.has(normalizeKey(key)))) return false;
-
-  const genericAmount = pickValue(raw, [
-    'amount', 'value', 'cashflow', 'cashflow_amount', 'operation_amount',
-    'transaction_amount', 'net_amount', 'amt', 'total'
-  ]);
-  if (genericAmount !== undefined && parseAmount(genericAmount) !== input.amount) return false;
-
-  return side[1].toLowerCase() === 'buy'
-    ? input.amount < 0
-    : input.amount > 0;
-}
 
 /**
  * Normalize broker cashflows into the row shape already consumed by Closed
