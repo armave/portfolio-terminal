@@ -2006,6 +2006,19 @@ summary:focus-visible {
   min-width: 56.25rem;
 }
 
+.active-tranches-table .active-tranche-allocation-row td {
+  padding: 0.75rem 1rem;
+  background: rgba(15, 23, 42, 0.52);
+}
+
+.active-tranches-table .active-tranche-allocation-row section {
+  max-width: 100%;
+}
+
+.active-tranches-table .funding-choice-group button {
+  min-height: 2.75rem;
+}
+
 @media (max-width: 767px) {
   #mainTerminalView {
     padding: 0.875rem;
@@ -2168,15 +2181,31 @@ summary:focus-visible {
     grid-column: 1 / -1;
   }
 
-  .active-tranches-table .active-tranche-row td:nth-child(6)>.inline-flex {
-    width: 100%;
+  .active-tranches-table .active-tranche-row td:nth-child(6) .funding-summary {
     align-self: stretch;
-    justify-content: center;
   }
 
-  .active-tranches-table .active-tranche-row td:nth-child(6)>.inline-flex button {
-    flex: 1 1 0;
-    min-height: 40px;
+  .active-tranches-table .active-tranche-allocation-row {
+    display: block;
+    overflow: hidden;
+    border: 1px solid rgba(100, 116, 139, 0.24);
+    border-radius: 0.75rem;
+    background: rgba(15, 23, 42, 0.72);
+  }
+
+  .active-tranches-table .active-tranche-allocation-row td {
+    display: block;
+    width: 100%;
+    padding: 0.75rem !important;
+    border: 0;
+  }
+
+  .active-tranches-table .active-tranche-allocation-row .funding-choice-group {
+    width: 100%;
+  }
+
+  .active-tranches-table .active-tranche-allocation-row .funding-choice-group button {
+    min-height: 44px;
   }
 
   .active-tranches-table .active-tranche-row td:nth-child(7) select {
