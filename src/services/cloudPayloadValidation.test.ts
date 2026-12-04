@@ -21,6 +21,28 @@ describe('cloud portfolio payload validation', () => {
     })).not.toThrow();
   });
 
+  it('accepts signed negative account balances and finite non-negative free cash', () => {
+    expect(() => assertValidCloudPortfolioPayload({
+      balance: '-250.50',
+      cashCushion: { freeCash: '0.00', holdings: [] }
+    })).not.toThrow();
+  });
+
+  it.each([
+    { balance: null },
+    { balance: '' },
+    { balance: 'N/A' },
+    { balance: true },
+    { balance: Number.POSITIVE_INFINITY },
+    { cashCushion: { freeCash: null, holdings: [] } },
+    { cashCushion: { freeCash: '', holdings: [] } },
+    { cashCushion: { freeCash: 'NaN', holdings: [] } },
+    { cashCushion: { freeCash: true, holdings: [] } },
+    { cashCushion: { freeCash: -1, holdings: [] } }
+  ])('rejects explicitly malformed financial amounts before cloud adoption: %j', (payload) => {
+    expect(() => assertValidCloudPortfolioPayload(payload)).toThrow('Invalid cloud portfolio');
+  });
+
   it('accepts valid transaction journals and rejects malformed journal rows', () => {
     const event = createPortfolioTransactionEvent({
       type: 'trade.buy',
