@@ -177,6 +177,7 @@ function buildLedgerRows(snapshot: CashActivitySnapshot): CashActivityRow[] {
         amount,
         currency: rowCurrency,
         identityQuality,
+        id: row.id,
         raw
       });
     const cashDirectionUnverified = hasConflictingCashflowDirectionEvidence(raw) ||
