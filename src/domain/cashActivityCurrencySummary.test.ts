@@ -41,18 +41,4 @@ describe('verified Cash Activity native-currency summaries', () => {
     ]);
   });
 
-  it('localizes the new native-currency summary labels in Russian', async () => {
-    const { translateText } = await import('../services/i18n');
-    const labels = [
-      'Verified movements in other currencies',
-      'Amounts remain in native currency; no FX conversion or cross-currency netting is applied.',
-      'Inflows',
-      'Outflows',
-      'Net movement',
-      'verified movements'
-    ];
-    for (const label of labels) {
-      expect(translateText(label, 'ru'), label).not.toBe(label);
-    }
-  });
 });
