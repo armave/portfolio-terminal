@@ -186,8 +186,7 @@ const SCHEDULED_READ_ACTIONS = new Set([
   'freedom-quote-stream-ticket',
   'freedom-market-depth',
   'freedom-market-depth-stream-ticket',
-  'freedom-market-status',
-  'freedom-fx-rates'
+  'freedom-market-status'
 ]);
 
 const CRITICAL_READ_ACTIONS = new Set([

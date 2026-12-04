@@ -3,7 +3,7 @@ import {
   normalizeHistoricalFxRateBatch,
   type HistoricalFxRateBatch,
   type HistoricalFxRateRequest
-} from './tradeNetHistoricalFx';
+} from './historicalFxRateContracts';
 
 function normalizedRequest(request: HistoricalFxRateRequest): HistoricalFxRateRequest {
   const baseCurrency = typeof request.baseCurrency === 'string'
@@ -18,7 +18,6 @@ function normalizedRequest(request: HistoricalFxRateRequest): HistoricalFxRateRe
   const source = request.source == null || request.source === ''
     ? undefined
     : String(request.source).trim().toUpperCase();
-
   const date = new Date(requestedDate + 'T00:00:00.000Z');
   const validDate = /^\d{4}-\d{2}-\d{2}$/.test(requestedDate) &&
     Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === requestedDate;
@@ -32,11 +31,7 @@ function normalizedRequest(request: HistoricalFxRateRequest): HistoricalFxRateRe
   return { baseCurrency, currencies, requestedDate, ...(source ? { source } : {}) };
 }
 
-/**
- * Fetches official daily TradeNet reference rates through the authenticated
- * Worker. This is a date-only research contract and must not be used as an
- * intraday FxRate or to consolidate portfolio/accounting values.
- */
+/** Read-only daily reference adapter. Never converts or consolidates portfolio values. */
 export async function fetchTradeNetHistoricalFxRates(
   request: HistoricalFxRateRequest,
   options: { signal?: AbortSignal } = {}
@@ -50,15 +45,9 @@ export async function fetchTradeNetHistoricalFxRates(
   }, options.signal ? { signal: options.signal } : {});
 
   if (payload?.ok !== true || payload.provider !== 'Freedom TradeNet') {
-    throw new Error(
-      typeof payload?.error === 'string'
-        ? payload.error
-        : 'TradeNet returned an invalid historical FX response.'
-    );
+    throw new Error(typeof payload?.error === 'string' ? payload.error : 'TradeNet returned an invalid historical FX response.');
   }
   const batch = normalizeHistoricalFxRateBatch(payload.data, normalized);
-  if (!batch) {
-    throw new Error('TradeNet historical FX response did not match the requested pair, date, or provenance contract.');
-  }
+  if (!batch) throw new Error('TradeNet historical FX response did not match the requested pair, date, or provenance contract.');
   return batch;
 }
