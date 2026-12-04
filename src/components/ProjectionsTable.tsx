@@ -15,6 +15,7 @@ import { useActiveView, usePortfolio } from '../store/portfolioStore';
 import { getPortfolioNetSaleProceeds, getPortfolioProjectionInputs, getPortfolioProjectionTickers } from '../domain/portfolioSelectors';
 import { getAppLanguage, translateText } from '../services/i18n';
 import { normalizePortfolioSettings } from '../domain/portfolioSettings';
+import { isValidFreeCashInput, isValidSignedAccountBalance } from '../domain/portfolioValuation';
 
 function ProjectionsTableView() {
   const state = usePortfolio();
@@ -29,9 +30,15 @@ function ProjectionsTableView() {
     liquidatedTickers
   );
   const portfolioSettings = normalizePortfolioSettings(state.portfolioSettings);
-  const freeCashInput = state.cashCushion?.freeCash ?? state.cashBalance;
-  const freeCash = Number(freeCashInput);
-  const signedBalance = Number(state.balance);
+  const freeCashInput = state.cashCushion?.freeCash === undefined
+    ? state.cashBalance
+    : state.cashCushion.freeCash;
+  const freeCash = isValidFreeCashInput(freeCashInput)
+    ? Number(freeCashInput ?? 0)
+    : Number.NaN;
+  const signedBalance = isValidSignedAccountBalance(state.balance)
+    ? Number(state.balance)
+    : Number.NaN;
   const hasProjection = debtToUse > 0 || gross > 0;
   const balanceFloorHorizon = hasProjection && netSaleProceeds !== null
     ? calculatePostSaleBalanceFloorHorizon({

@@ -45,7 +45,11 @@ import {
 } from './src/services/portfolioAutoRefresh';
 import { getMarketInsightsTicker, getPortfolioNetSaleProceeds, getPortfolioProjectionTickers, isCurrentMarketInsightsTicker } from './src/domain/portfolioSelectors';
 import { DEFAULT_PORTFOLIO_SETTINGS, normalizePortfolioSettings } from './src/domain/portfolioSettings';
-import { getPositiveMarketPrice } from './src/domain/portfolioValuation';
+import {
+  getPositiveMarketPrice,
+  isValidFreeCashInput,
+  isValidSignedAccountBalance
+} from './src/domain/portfolioValuation';
 import { commitPortfolioBackupImport } from './src/services/backupImport';
 import { buildPortfolioBackupFilename, createPortfolioBackupBlob, validatePortfolioBackupFileSize } from './src/services/portfolioBackupFile';
 import { getLatestRolloverTimestamp, getRolloverTimestampForLocalDate, getZonedDateParts, shiftCalendarDate } from './src/domain/rolloverCalendar';
@@ -614,12 +618,16 @@ const portfolioEquitySyncRuntime = createPortfolioEquitySyncRuntime({
     listener(nextStoreState, source);
   }),
   getState: () => portfolioStore.getState(),
-  calculateEquity: (nextStoreState) => calculatePortfolioValuation({
-    signedAccountBalance: nextStoreState.balance,
-    freeCash: nextStoreState.cashCushion?.freeCash,
-    marginPositions: Object.values(nextStoreState.positions || {}),
-    cashHoldings: nextStoreState.cashCushion?.holdings || []
-  }).equity,
+  calculateEquity: (nextStoreState) => {
+    const valuation = calculatePortfolioValuation({
+      signedAccountBalance: nextStoreState.balance,
+      freeCash: nextStoreState.cashCushion?.freeCash,
+      marginPositions: Object.values(nextStoreState.positions || {}),
+      cashHoldings: nextStoreState.cashCushion?.holdings || []
+    });
+    return valuation.accountBalanceAvailable && valuation.freeCashAvailable &&
+      valuation.unpricedHoldings === 0 ? valuation.equity : Number.NaN;
+  },
   setDerivedEquity: (equity, updatedAt, persist) => {
     portfolioStore.setDerivedState({
       portfolioEquity: equity,
@@ -1149,8 +1157,15 @@ function updateCombinedBreakeven() {
   const result = netSaleProceeds === null
     ? { status: 'unavailable' as const }
     : calculatePostSaleBalanceFloorHorizon({
-      signedBalance: Number(state.balance),
-      freeCash: Number(state.cashCushion?.freeCash ?? state.cashBalance),
+      signedBalance: isValidSignedAccountBalance(state.balance)
+        ? Number(state.balance)
+        : Number.NaN,
+      freeCash: (() => {
+        const rawFreeCash = state.cashCushion?.freeCash === undefined
+          ? state.cashBalance
+          : state.cashCushion.freeCash;
+        return isValidFreeCashInput(rawFreeCash) ? Number(rawFreeCash ?? 0) : Number.NaN;
+      })(),
       netSaleProceeds,
       minimumRemainingBalanceUsd: state.portfolioSettings?.breakevenMinimumRemainingBalanceUsd ??
         DEFAULT_PORTFOLIO_SETTINGS.breakevenMinimumRemainingBalanceUsd

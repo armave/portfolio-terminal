@@ -21,7 +21,8 @@ import {
   activatePortfolioStorageScope,
   clearPortfolioStateRecoveryPersistence,
   clearSavedHistoryPersistence,
-  flushSavedHistoryPersistence
+  flushSavedHistoryPersistence,
+  saveState
 } from '../services/storage';
 
 const sharedTestStorage = new Map<string, string>();
@@ -123,6 +124,44 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+
+describe('portfolio financial input integrity', () => {
+  it('rejects malformed balance/free-cash imports and updates atomically', () => {
+    const store = new PortfolioStore();
+    const before = store.getState();
+
+    expect(store.importState({ balance: 'N/A' as unknown as number })).toBe(false);
+    expect(store.importState({
+      cashCushion: { freeCash: 'N/A', holdings: [] } as unknown as PortfolioState['cashCushion']
+    })).toBe(false);
+    expect(store.setState({ balance: 'N/A' as unknown as number })).toBe(false);
+    expect(store.setState({
+      cashCushion: { freeCash: -1, holdings: [] }
+    })).toBe(false);
+    expect(store.getState()).toBe(before);
+  });
+
+  it('preserves malformed persisted balance and free cash as unavailable instead of normalizing them to zero', () => {
+    expect(saveState({
+      balance: 'N/A',
+      cashCushion: { freeCash: 'N/A', holdings: [] }
+    } as unknown as Record<string, unknown>)).toBe(true);
+
+    const store = new PortfolioStore();
+    const restored = store.getState();
+    expect(restored.balance).toBe('N/A');
+    expect(restored.cashCushion.freeCash).toBe('N/A');
+    expect((restored.transactionEvents || []).every(event =>
+      Number.isFinite(event.cashDelta ?? 0) && Number.isFinite(event.marginDebtDelta ?? 0)
+    )).toBe(true);
+    expect(store.setFreeCash(25)).toBe(false);
+    expect(store.setCashBalance(25)).toBe(false);
+    expect(store.setMarginDebt(25)).toBe(false);
+    expect(store.applyRollover(100, 1, 1_800_000_000_000, false)).toBe(false);
+    expect(store.getState().balance).toBe('N/A');
+    expect(store.getState().cashCushion.freeCash).toBe('N/A');
+  });
+});
 
 describe('portfolio selector subscriptions', () => {
   it('replays selected values and ignores unrelated portfolio and quote updates', () => {
@@ -713,7 +752,7 @@ describe('canonical trade lifecycle and persistence', () => {
     expect(state.cashCushion.freeCash).toBe(1250);
   });
 
-  it('normalizes malformed persisted position and cash-holding records safely', () => {
+  it('preserves malformed persisted cash inputs while filtering malformed position and cash-holding rows', () => {
     vi.stubGlobal('localStorage', localStorageMock);
     stored.set('margin_portfolio_state_dynamic_v2', JSON.stringify({
       positions: {
@@ -743,7 +782,7 @@ describe('canonical trade lifecycle and persistence', () => {
 
     const state = new PortfolioStore().getState();
 
-    expect(state.balance).toBe(0);
+    expect(state.balance).toBe('Infinity');
     expect(state.realizedMarginCharged).toBe(0);
     expect(state.positions.AAPL).toBeUndefined();
     expect(state.positions.MSFT).toBeUndefined();
@@ -756,7 +795,7 @@ describe('canonical trade lifecycle and persistence', () => {
       tranches: []
     });
     expect(state.holdings.map((holding) => holding.ticker)).toEqual(['NVDA']);
-    expect(state.cashCushion.freeCash).toBe(0);
+    expect(state.cashCushion.freeCash).toBe('invalid');
     expect(state.cashCushion.holdings).toEqual([
       expect.objectContaining({ ticker: 'AMD', shares: 1 })
     ]);

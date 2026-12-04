@@ -5,7 +5,7 @@ describe('portfolio methodology reference', () => {
   it('uses unique stable section identifiers and contains meaningful guidance', () => {
     const ids = PORTFOLIO_METHODOLOGY_SECTIONS.map(section => section.id);
     expect(new Set(ids).size).toBe(ids.length);
-    expect(PORTFOLIO_METHODOLOGY_SECTIONS).toHaveLength(7);
+    expect(PORTFOLIO_METHODOLOGY_SECTIONS).toHaveLength(8);
 
     for (const section of PORTFOLIO_METHODOLOGY_SECTIONS) {
       expect(section.title.trim()).not.toBe('');
@@ -28,7 +28,8 @@ describe('portfolio methodology reference', () => {
     expect(copy).toContain('not live broker risk indicators');
     expect(copy).toContain('Observation time');
     expect(copy).toContain('no currency or FX conversion contract');
-    expect(copy).toContain('time-weighted and money-weighted return');
+    expect(copy).toContain('time-weighted return (TWR)');
+    expect(copy).toContain('money-weighted return (MWR)');
   });
 
   it('keeps all methodology copy localized in Russian without bloating the global startup dictionary', () => {

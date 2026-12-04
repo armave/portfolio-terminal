@@ -18,6 +18,26 @@ function validateOptionalRecord(record: JsonRecord, key: string, label: string):
   }
 }
 
+function validateOptionalFinancialAmount(
+  record: JsonRecord,
+  key: string,
+  label: string,
+  nonNegative = false
+): void {
+  if (!Object.prototype.hasOwnProperty.call(record, key) || record[key] === undefined) return;
+  const raw = record[key];
+  if (
+    (typeof raw !== 'number' && typeof raw !== 'string') ||
+    (typeof raw === 'string' && raw.trim() === '')
+  ) {
+    throw new Error(`Invalid cloud portfolio: ${label} must be a finite ${nonNegative ? 'non-negative ' : ''}number.`);
+  }
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed) || (nonNegative && parsed < 0)) {
+    throw new Error(`Invalid cloud portfolio: ${label} must be a finite ${nonNegative ? 'non-negative ' : ''}number.`);
+  }
+}
+
 /**
  * Validate persisted container shapes before a decrypted cloud snapshot can
  * replace the local portfolio. Fields remain optional for older snapshots;
@@ -28,6 +48,7 @@ export function assertValidCloudPortfolioPayload(value: unknown): asserts value 
     throw new Error('Invalid cloud portfolio: the snapshot must be an object.');
   }
 
+  validateOptionalFinancialAmount(value, 'balance', 'signed account balance');
   validateOptionalArray(value, 'holdings', 'holdings');
   validateOptionalArray(value, 'closedTrades', 'closed trades');
   validateOptionalArray(value, 'brokerExecutedTrades', 'broker executions');
@@ -59,12 +80,7 @@ export function assertValidCloudPortfolioPayload(value: unknown): asserts value 
       throw new Error('Invalid cloud portfolio: cash cushion must be an object.');
     }
     validateOptionalArray(value.cashCushion, 'holdings', 'cash cushion holdings');
-    if (Object.prototype.hasOwnProperty.call(value.cashCushion, 'freeCash')) {
-      const freeCash = value.cashCushion.freeCash;
-      if (freeCash !== null && typeof freeCash !== 'string' && typeof freeCash !== 'number') {
-        throw new Error('Invalid cloud portfolio: free cash must be a number or numeric string.');
-      }
-    }
+    validateOptionalFinancialAmount(value.cashCushion, 'freeCash', 'free cash', true);
   }
 
   if (value.brokerAccountInfo !== undefined) {

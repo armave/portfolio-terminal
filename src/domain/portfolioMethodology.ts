@@ -21,16 +21,16 @@ export const PORTFOLIO_METHODOLOGY_SECTIONS: readonly PortfolioMethodologySectio
       'Positive account cash and positive free cash are added. Margin debt is subtracted from cash and holdings to calculate equity.',
       'A holding market value is its positive quantity multiplied by a valid positive market price. Cash holdings may use the saved price as a fallback when the current price is unavailable.'
     ],
-    note: 'The valuation function returns availability and unpriced-holding counts as well as numeric values. A numeric fallback must not be presented as complete equity when required inputs are missing.'
+    note: 'The valuation function returns account-balance and free-cash availability as well as unpriced-holding counts. A numeric fallback must not be presented as complete equity when required inputs are missing.'
   },
   {
     id: 'reliability',
     title: 'Current, provisional, and incomplete values',
     description: 'The reliability label describes input quality separately from the numeric estimate.',
     points: [
-      'Current means the account balance is available, every positive-quantity holding has a usable price, and no required source is stale, delayed, unknown, or unavailable.',
-      'Provisional means a finite estimate can be calculated, but at least one source is stale, delayed, has an unknown observation time, or is otherwise not fully current.',
-      'Incomplete takes precedence when the account balance is unavailable or any positive-quantity holding cannot be priced.'
+      'Current means the broker account snapshot is loaded and current with complete USD balance quality, the account balance is available, every positive-quantity holding has a usable price, and no required source is stale, delayed, unknown, or unavailable.',
+      'Provisional means a finite estimate can be calculated, but the broker snapshot is missing, not loaded/current, or not complete, or at least one quote source is stale, delayed, has an unknown observation time, or is otherwise not fully current.',
+      'Incomplete takes precedence when the signed account balance or an explicitly supplied free-cash amount is invalid, or any positive-quantity holding cannot be priced.'
     ],
     note: 'A recently received quote is not necessarily a recently observed market price. Observation time and receipt time are different facts.'
   },
@@ -79,15 +79,28 @@ export const PORTFOLIO_METHODOLOGY_SECTIONS: readonly PortfolioMethodologySectio
     note: 'Unknown, delayed, stale, missing, and unavailable data are distinct states. A numeric price alone does not prove that a quote is current.'
   },
   {
+    id: 'performance',
+    title: 'Cash-flow-adjusted portfolio performance',
+    description: 'The Performance panel combines accepted daily valuation snapshots with transaction-journal flows and normalized cashflow history when coverage is complete.',
+    points: [
+      'Time-weighted return links Modified Dietz subperiod returns between accepted observations. It is flow-adjusted, but it is an approximation when valuations around each individual cash flow are unavailable; it is not exact subperiod TWR.',
+      'Money-weighted return uses an ACT/365 XIRR calculation and is shown only when the dated investor cash-flow series produces a unique root.',
+      'At least two compatible daily valuation observations and continuous complete cashflow-history coverage are required. Missing, ambiguous, mixed-currency, or incomplete inputs make the report unavailable rather than zero.',
+      'The report also presents monthly performance, latest-period attribution, and income/cost summaries. Dividends, fees, commissions, and financing already represented in valuations are explanatory totals and are not added to returns a second time.',
+      'Historical FX conversion and a production benchmark provider are not enabled. Synthetic CI fixtures do not prove live broker-verified performance.'
+    ],
+    note: 'The report can be provisional when accepted observations or flows are provisional. Do not describe linked Modified Dietz as exact subperiod TWR.'
+  },
+  {
     id: 'limitations',
     title: 'Current methodology limitations',
     description: 'Some portfolio-wide capabilities require additional contracts and are not part of the verified current valuation baseline.',
     points: [
       'The current portfolio valuation API has no currency or FX conversion contract. Do not add values denominated in different currencies or invent an exchange rate.',
       'Historical FX requires an explicit base currency, pair direction, provider, observation timestamp, and stale-rate policy before consolidated multi-currency valuation is valid.',
-      'Full portfolio time-weighted and money-weighted return methodology is being developed in Wave 2. Current gross P&L must not be described as a cash-flow-adjusted or annualized portfolio return.'
+      'Portfolio return reporting is implemented with linked Modified Dietz time-weighted return (TWR) and ACT/365 XIRR money-weighted return (MWR). Linked Modified Dietz is an approximation, not exact subperiod TWR.'
     ],
-    note: 'These limitations will change only when the relevant performance and market-data contracts are implemented, reviewed, and validated.'
+    note: 'Historical FX conversion and a production benchmark source remain disabled until their data contracts are implemented, reviewed, and validated.'
   }
 ] as const;
 
@@ -101,12 +114,12 @@ export const PORTFOLIO_METHODOLOGY_RU: Readonly<Record<string, string>> = {
   "A positive signed account balance is cash; a negative signed account balance represents margin debt.": "Положительный знаковый баланс счёта означает денежные средства; отрицательный баланс отражает маржинальный долг.",
   "Positive account cash and positive free cash are added. Margin debt is subtracted from cash and holdings to calculate equity.": "Положительный денежный баланс счёта и положительные свободные средства складываются. Для расчёта капитала маржинальный долг вычитается из денежных средств и стоимости активов.",
   "A holding market value is its positive quantity multiplied by a valid positive market price. Cash holdings may use the saved price as a fallback when the current price is unavailable.": "Рыночная стоимость актива равна положительному количеству, умноженному на действительную положительную рыночную цену. Для денежных активов сохранённая цена может использоваться, если текущая котировка недоступна.",
-  "The valuation function returns availability and unpriced-holding counts as well as numeric values. A numeric fallback must not be presented as complete equity when required inputs are missing.": "Функция оценки возвращает не только числовые значения, но и доступность баланса и количество активов без котировки. Числовую резервную величину нельзя считать полным капиталом, если обязательные данные отсутствуют.",
+  "The valuation function returns account-balance and free-cash availability as well as unpriced-holding counts. A numeric fallback must not be presented as complete equity when required inputs are missing.": "Функция оценки возвращает не только числовые значения, но и доступность баланса счёта и свободных средств, а также количество активов без котировки. Числовую резервную величину нельзя считать полным капиталом, если обязательные данные отсутствуют.",
   "Current, provisional, and incomplete values": "Текущие, предварительные и неполные значения",
   "The reliability label describes input quality separately from the numeric estimate.": "Статус надёжности описывает качество входных данных отдельно от числовой оценки.",
-  "Current means the account balance is available, every positive-quantity holding has a usable price, and no required source is stale, delayed, unknown, or unavailable.": "Статус «Текущий» означает, что баланс счёта доступен, для каждого актива с положительным количеством есть пригодная цена, а все обязательные источники актуальны и доступны.",
-  "Provisional means a finite estimate can be calculated, but at least one source is stale, delayed, has an unknown observation time, or is otherwise not fully current.": "Статус «Предварительный» означает, что числовую оценку рассчитать можно, но хотя бы один источник устарел, задержан, не имеет известного времени наблюдения или не является полностью актуальным.",
-  "Incomplete takes precedence when the account balance is unavailable or any positive-quantity holding cannot be priced.": "Статус «Неполный» имеет приоритет, если баланс счёта недоступен или для любого актива с положительным количеством нельзя получить цену.",
+  "Current means the broker account snapshot is loaded and current with complete USD balance quality, the account balance is available, every positive-quantity holding has a usable price, and no required source is stale, delayed, unknown, or unavailable.": "Статус «Текущий» означает, что снимок брокерского счёта загружен, помечен как актуальный и имеет полное качество данных по балансу в USD; баланс доступен, для каждого актива с положительным количеством есть пригодная цена, а обязательные источники не устарели, не задержаны и доступны.",
+  "Provisional means a finite estimate can be calculated, but the broker snapshot is missing, not loaded/current, or not complete, or at least one quote source is stale, delayed, has an unknown observation time, or is otherwise not fully current.": "Статус «Предварительный» означает, что числовую оценку рассчитать можно, но снимок брокера отсутствует, не загружен, не помечен как актуальный или имеет неполное качество либо хотя бы один источник котировок устарел, задержан, не имеет известного времени наблюдения или не является полностью актуальным.",
+  "Incomplete takes precedence when the signed account balance or an explicitly supplied free-cash amount is invalid, or any positive-quantity holding cannot be priced.": "Статус «Неполный» имеет приоритет, если знаковый баланс счёта или явно заданная сумма свободных средств некорректны либо для актива с положительным количеством нельзя получить цену.",
   "A recently received quote is not necessarily a recently observed market price. Observation time and receipt time are different facts.": "Недавно полученная котировка не обязательно отражает недавнее наблюдение рынка. Время наблюдения и время получения — разные данные.",
   "Unrealized P&L versus target projections": "Нереализованный результат и целевые прогнозы",
   "Current unrealized P&L and a target-price projection answer different questions and must remain separate.": "Текущий нереализованный финансовый результат и прогноз по целевой цене отвечают на разные вопросы и должны отображаться отдельно.",
@@ -132,12 +145,20 @@ export const PORTFOLIO_METHODOLOGY_RU: Readonly<Record<string, string>> = {
   "A partial or malformed broker snapshot must not replace the last accepted account snapshot; the last-known-good data is retained and marked stale.": "Неполный или некорректный снимок брокера не должен заменять последний принятый снимок счёта; последние достоверные данные сохраняются и помечаются как устаревшие.",
   "Quote observation time is the provider timestamp when available. Receipt time records when this application received the quote and must not be used as a substitute for observation time.": "Время наблюдения котировки — это временная метка поставщика, если она доступна. Время получения фиксирует момент поступления котировки в приложение и не заменяет время наблюдения.",
   "Unknown, delayed, stale, missing, and unavailable data are distinct states. A numeric price alone does not prove that a quote is current.": "Неизвестные, задержанные, устаревшие, отсутствующие и недоступные данные — разные состояния. Само наличие числовой цены не доказывает актуальность котировки.",
+  "Cash-flow-adjusted portfolio performance": "Доходность портфеля с учётом денежных потоков",
+  "The Performance panel combines accepted daily valuation snapshots with transaction-journal flows and normalized cashflow history when coverage is complete.": "Раздел доходности объединяет принятые ежедневные снимки оценки портфеля, движения из журнала операций и нормализованную историю денежных потоков при полном покрытии истории.",
+  "Time-weighted return links Modified Dietz subperiod returns between accepted observations. It is flow-adjusted, but it is an approximation when valuations around each individual cash flow are unavailable; it is not exact subperiod TWR.": "Доходность, взвешенная по времени, связывает доходности по методу Модифицированного Дитца между принятыми наблюдениями. Она учитывает денежные потоки, но является приближённой, если нет оценок непосредственно до и после каждого потока; это не точная субпериодная TWR.",
+  "Money-weighted return uses an ACT/365 XIRR calculation and is shown only when the dated investor cash-flow series produces a unique root.": "Доходность, взвешенная по денежным потокам, рассчитывается через XIRR по ACT/365 и отображается только при наличии единственного корня для датированного ряда денежных потоков инвестора.",
+  "At least two compatible daily valuation observations and continuous complete cashflow-history coverage are required. Missing, ambiguous, mixed-currency, or incomplete inputs make the report unavailable rather than zero.": "Необходимы как минимум два совместимых ежедневных наблюдения оценки и непрерывное полное покрытие истории денежных потоков. Отсутствующие, неоднозначные, мультивалютные или неполные входные данные делают отчёт недоступным, а не нулевым.",
+  "The report also presents monthly performance, latest-period attribution, and income/cost summaries. Dividends, fees, commissions, and financing already represented in valuations are explanatory totals and are not added to returns a second time.": "Отчёт также показывает месячную доходность, атрибуцию последнего периода и сводку доходов и расходов. Дивиденды, сборы, комиссии и финансирование, уже отражённые в оценках, являются поясняющими суммами и не прибавляются к доходности повторно.",
+  "Historical FX conversion and a production benchmark provider are not enabled. Synthetic CI fixtures do not prove live broker-verified performance.": "Историческая валютная конвертация и промышленный источник бенчмарка не подключены. Синтетические фикстуры CI не подтверждают доходность, проверенную в реальном брокерском счёте.",
+  "The report can be provisional when accepted observations or flows are provisional. Do not describe linked Modified Dietz as exact subperiod TWR.": "Отчёт может иметь предварительный статус, если принятые наблюдения или денежные потоки предварительные. Связанный метод Модифицированного Дитца нельзя называть точной субпериодной TWR.",
   "Current methodology limitations": "Текущие ограничения методики",
   "Some portfolio-wide capabilities require additional contracts and are not part of the verified current valuation baseline.": "Для некоторых общепортфельных возможностей нужны дополнительные контракты; они пока не входят в проверенную базовую методику оценки.",
   "The current portfolio valuation API has no currency or FX conversion contract. Do not add values denominated in different currencies or invent an exchange rate.": "В текущем API оценки портфеля нет контракта валютной конвертации или обменного курса. Не складывайте значения в разных валютах и не придумывайте курс.",
   "Historical FX requires an explicit base currency, pair direction, provider, observation timestamp, and stale-rate policy before consolidated multi-currency valuation is valid.": "Для корректной сводной оценки в нескольких валютах нужны базовая валюта, направление валютной пары, поставщик, время наблюдения и правила использования устаревшего курса.",
-  "Full portfolio time-weighted and money-weighted return methodology is being developed in Wave 2. Current gross P&L must not be described as a cash-flow-adjusted or annualized portfolio return.": "Полная методика доходности портфеля, взвешенной по времени и по денежным потокам, разрабатывается в Wave 2. Текущий валовой финансовый результат нельзя описывать как доходность с учётом денежных потоков или годовую доходность.",
-  "These limitations will change only when the relevant performance and market-data contracts are implemented, reviewed, and validated.": "Эти ограничения изменятся только после реализации, проверки и подтверждения соответствующих контрактов аналитики доходности и рыночных данных.",
+  "Portfolio return reporting is implemented with linked Modified Dietz time-weighted return (TWR) and ACT/365 XIRR money-weighted return (MWR). Linked Modified Dietz is an approximation, not exact subperiod TWR.": "Расчёт доходности портфеля реализован с помощью связанного метода Модифицированного Дитца для доходности, взвешенной по времени (TWR), и XIRR по ACT/365 для доходности, взвешенной по денежным потокам (MWR). Связанный метод Модифицированного Дитца является приближённым, а не точной субпериодной TWR.",
+  "Historical FX conversion and a production benchmark source remain disabled until their data contracts are implemented, reviewed, and validated.": "Историческая валютная конвертация и промышленный источник бенчмарка останутся отключёнными до реализации, проверки и подтверждения соответствующих контрактов данных.",
 };
 
 export function translatePortfolioMethodology(copy: string, language: string): string {

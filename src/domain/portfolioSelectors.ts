@@ -1,5 +1,5 @@
 import type { BoardState, BrokerAssumptions, PositionRecord } from '../types/portfolio';
-import { getPositiveMarketPrice } from './portfolioValuation';
+import { getPositiveMarketPrice, isValidFreeCashInput } from './portfolioValuation';
 import { calculateSaleCommission } from './portfolioTransactions';
 import {
   calculateCommission,
@@ -108,7 +108,11 @@ export function getPortfolioNetSaleProceeds(
 /** Returns free cash plus the current market value of cash-cushion holdings. */
 export function getCashCushionTotal(state?: BoardState | null): number {
   if (!state?.cashCushion) return 0;
-  const cashVal = Number(state.cashCushion.freeCash) || 0;
+  const freeCashInput = state.cashCushion.freeCash === undefined
+    ? state.cashBalance
+    : state.cashCushion.freeCash;
+  if (!isValidFreeCashInput(freeCashInput)) return Number.NaN;
+  const cashVal = Number(freeCashInput ?? 0);
   const stocksVal = (state.cashCushion.holdings || []).reduce((sum, holding) => {
     const price = getPositiveMarketPrice(holding.currentPrice, holding.price) ?? 0;
     const shares = Number(holding.shares);
