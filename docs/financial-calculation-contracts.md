@@ -30,6 +30,8 @@ This document characterizes the behavior observed in the current code. It is not
 3. Never treat a compatibility projection as a second source of truth.
 4. Preserve the difference between missing, invalid, zero, stale, delayed, unknown, and unavailable values.
 5. Treat imported user data as untrusted input; validate before replacing the current portfolio.
+6. The signed account balance must be a finite number (negative values remain valid margin debt). When supplied, `cashCushion.freeCash` must be a finite non-negative number. Numeric strings remain accepted for legacy compatibility; explicit null, booleans, blanks, non-finite values, malformed strings, and negative free cash are rejected at backup/cloud/store replacement boundaries. An omitted legacy field remains distinct from an explicitly invalid value.
+7. If a persisted local snapshot already contains malformed balance/free-cash data, startup preserves the raw value so valuation can mark it unavailable; it does not rewrite that input to zero. A changed invalid financial value is rejected by the store without replacing the active snapshot.
 
 ## 2. Portfolio valuation contract
 
@@ -52,15 +54,15 @@ For finite signed balance (B) and finite free cash (F):
 
 Price selection is the first finite positive price. Margin holdings use `currentPrice`; cash holdings prefer `currentPrice` and fall back to `price`. Invalid, missing, zero, and negative prices are not invented. Positive-quantity holdings with no valid price are counted as unpriced.
 
-The function returns finite numeric fallback values, but also returns `accountBalanceAvailable`, `pricedHoldings`, and `unpricedHoldings`. Callers must use the reliability classification before presenting the fallback as a complete value.
+The function returns finite numeric fallback values, but also returns `accountBalanceAvailable`, `freeCashAvailable`, `pricedHoldings`, and `unpricedHoldings`. An omitted legacy free-cash field remains compatible; an explicitly supplied malformed or negative free-cash amount sets `freeCashAvailable=false`. Callers must use the reliability classification before presenting the fallback as a complete value.
 
 ### Reliability contract
 
 **Source:** `getPortfolioValuationReliability` in `src/domain/portfolioValuation.ts`
 
-- `incomplete`: account balance is unavailable/invalid or one or more positive-quantity holdings are unpriced.
-- `provisional`: otherwise complete inputs have a stale account balance or stale, delayed, unknown-timestamp, or unavailable quote observations.
-- `current`: account balance is available, all holdings are priced, and none of the stale/delayed/unknown/unavailable indicators is present.
+- `incomplete`: signed account balance is unavailable/invalid, an explicitly supplied free-cash amount is invalid, or one or more positive-quantity holdings are unpriced.
+- `provisional`: otherwise complete inputs use a broker snapshot that is not loaded/current (including explicit `unavailable` status or partial/unknown quality), or have stale, delayed, unknown-timestamp, or unavailable quote observations.
+- `current`: account balance is available, free-cash input is valid, all holdings are priced, and no required source is stale, delayed, unknown, or unavailable.
 
 Precedence matters: `incomplete` wins over `provisional`.
 

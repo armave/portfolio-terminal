@@ -5,7 +5,11 @@ import { calculateAccruedFees, calculateCommission, calculateMarginInterest, cal
 import { calculateSaleAccounting, calculateSaleCommission } from '../../domain/portfolioTransactions';
 import { validateSaleCostBasisTranches } from '../../domain/saleCostBasis';
 import { getUsEquityTradingProjectionDates } from '../../domain/tradingCalendar';
-import { calculatePortfolioValuation } from '../../domain/portfolioValuation';
+import {
+  calculatePortfolioValuation,
+  isValidFreeCashInput,
+  isValidSignedAccountBalance
+} from '../../domain/portfolioValuation';
 import { calculatePositionMetrics, getTotalPortfolioInvested } from '../../domain/portfolioSelectors';
 import type { ScenarioModalData } from './scenarioContracts';
 import {
@@ -132,12 +136,16 @@ export class ScenarioCalculator {
     );
     const costBasis = validatedCostBasis.totalCostBasis;
     const buyCommission = validatedCostBasis.aggregateBuyCommission;
-    const signedBalance = Number(state.balance ?? 0);
+    const signedBalance = isValidSignedAccountBalance(state.balance)
+      ? Number(state.balance)
+      : Number.NaN;
     if (!Number.isFinite(signedBalance)) throw new Error('The account margin balance is unavailable for this estimate.');
     const debt = Math.max(0, -signedBalance);
-    const rawFreeCash = Number(state.cashCushion?.freeCash ?? state.cashBalance ?? 0);
-    if (!Number.isFinite(rawFreeCash) || rawFreeCash < 0) throw new Error('The available cash balance is invalid.');
-    const startingCash = rawFreeCash;
+    const rawFreeCash = state.cashCushion?.freeCash === undefined
+      ? state.cashBalance
+      : state.cashCushion.freeCash;
+    if (!isValidFreeCashInput(rawFreeCash)) throw new Error('The available cash balance is invalid.');
+    const startingCash = Number(rawFreeCash ?? 0);
     if (!Number.isFinite(rules.dailyRate) || rules.dailyRate < 0) {
       throw new Error('The broker margin rate is invalid. Review broker assumptions before comparing exits.');
     }
@@ -267,10 +275,16 @@ export class ScenarioCalculator {
     const purchaseValue = qty * price;
     const purchaseFee = calculateCommission(qty, purchaseValue, rules);
     const totalOutlay = purchaseValue + purchaseFee;
-    const balance = Number(state.balance);
-    const freeCashInput = state.cashCushion?.freeCash ?? state.cashBalance;
-    const freeCash = Number(freeCashInput);
-    if (!Number.isFinite(balance) || !Number.isFinite(freeCash) || freeCash < 0) {
+    const balance = isValidSignedAccountBalance(state.balance)
+      ? Number(state.balance)
+      : Number.NaN;
+    const freeCashInput = state.cashCushion?.freeCash === undefined
+      ? state.cashBalance
+      : state.cashCushion.freeCash;
+    const freeCash = isValidFreeCashInput(freeCashInput)
+      ? Number(freeCashInput ?? 0)
+      : Number.NaN;
+    if (!Number.isFinite(balance) || !Number.isFinite(freeCash)) {
       throw new Error('Buy scenario blocked: account cash and margin inputs are incomplete or invalid. Refresh the portfolio and review broker assumptions before comparing.');
     }
     if (!Number.isFinite(rules.dailyRate) || rules.dailyRate < 0 ||
