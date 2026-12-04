@@ -226,7 +226,7 @@ export function hasLegacyTradeCashDirectionEvidence(input: LegacyTradeCashDirect
   // TradeNet operation ID in the normalized Freedom ID is still stable source
   // identity; date-derived synthetic IDs are explicitly not eligible.
   const providerIdentity = input.identityQuality === 'provider' ||
-    (input.identityQuality === undefined && /^freedom-[a-z0-9][a-z0-9_-]*[0-9]+$/i.test(stringifyRawValue(input.id).trim()));
+    (input.identityQuality === undefined && /^freedom-trade-[0-9]+$/i.test(stringifyRawValue(input.id).trim()));
   if (
     !providerIdentity ||
     input.identityQuality === 'fallback' ||
