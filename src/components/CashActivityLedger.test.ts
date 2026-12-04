@@ -16,10 +16,12 @@ describe('Cash Activity read-only ledger', () => {
     expect(source).toContain('<details class="mt-1 text-[11px] text-slate-500">');
     expect(source).toContain('<div class="hidden sm:block">');
     expect(source).toContain('<TableScrollRegion');
-    expect(source).toContain('<table class="min-w-[68rem] w-full border-collapse text-left text-xs">');
+    expect(source).toContain('<table class="min-w-[62rem] w-full border-collapse text-left text-xs">');
     expect(source).toContain('<thead');
     expect(source).toContain('<tbody id="cashActivityTable"');
     expect(source).toContain('visibleRows.map(row => {');
+    const desktopTable = source.slice(source.indexOf('<div class="hidden sm:block">'), source.indexOf('<TablePagination'));
+    expect(desktopTable).not.toContain("translateText('Currency', getAppLanguage())");
     expect(source).toContain('<tr key={row.id}');
     expect(source).toContain('<TablePagination');
   });
@@ -88,6 +90,8 @@ describe('Cash Activity read-only ledger', () => {
     expect(source).toContain('dateOnly: parsedDate?.dateOnly ?? false');
     expect(source).toContain('formatDate(row.timestamp, row.dateOnly)');
     expect(source).toContain("timeZone: 'UTC'");
+    expect(source).toContain("{ dateStyle: 'short', timeZone: 'UTC' }");
+    expect(source).toContain("{ dateStyle: 'short', timeStyle: 'short' }");
     expect(source).toContain('const periodStartDate = startAt === null ? null : new Date(startAt)');
     expect(source).toContain('row.dateOnly && periodStartDate');
   });
@@ -95,8 +99,10 @@ describe('Cash Activity read-only ledger', () => {
   it('shows signed broker-reported amounts without inventing classified cash impact', () => {
     const source = readSource();
     expect(source).toContain('reportedAmount: amount');
-    expect(source).toContain('hasExplicitSignedCashAmount\n        ? amount');
+    expect(source).toContain('hasExplicitSignedCashAmount || hasLegacyTradeSignedCashEvidence\n        ? amount');
     expect(source).toContain('hasExplicitSignedCashflowAmount(raw)');
+    expect(source).toContain('hasLegacyTradeCashDirectionEvidence({');
+    expect(source).toContain("row.identityQuality === 'provider'");
     expect(source).toContain('hasConflictingCashflowDirectionEvidence(raw)');
     expect(source).toContain("classification.category === 'trade' || classification.category === 'transfer'");
     expect(source).toContain('cashDirectionUnverified');
