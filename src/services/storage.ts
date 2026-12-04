@@ -1467,7 +1467,7 @@ export function saveState<TState extends object>(
  */
 export async function saveAuthoritativeCloudPortfolioSnapshot<TState extends object>(
   state: TState,
-  previousState: TState
+  previousState: object
 ): Promise<boolean> {
   if (!state || typeof state !== 'object' || Array.isArray(state) ||
       !previousState || typeof previousState !== 'object' || Array.isArray(previousState)) {
@@ -1535,7 +1535,7 @@ export async function saveAuthoritativeCloudPortfolioSnapshot<TState extends obj
 
     // The durable current and last-known-good records now exist together.
     // Update the runtime cache before best-effort localStorage mirroring.
-    (state as TState & Record<string, unknown>).lastUpdated = savedAt;
+    (state as TState & Record<string, unknown>)['lastUpdated'] = savedAt;
     portfolioStateSnapshotCacheByScope.set(scope, nextSnapshot);
 
     if (storage) {
