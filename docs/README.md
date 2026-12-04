@@ -14,12 +14,14 @@ This directory contains maintained product and engineering references, current o
 
 - [Account sessions](account-sessions.md) — server-enforced session expiry, per-account session cap, and revocation behavior.
 - [Portfolio planning settings](portfolio-settings.md) — admin-managed app guardrails, defaults, scope, and validation boundaries.
-- [Cash Activity ledger](cash-activity-ledger.md) — read-only broker cashflow review, evidence-only imports, filtered verified USD summaries, and reconciliation/performance rules.
+- [Cash Activity ledger](cash-activity-ledger.md) — read-only broker cashflow review, evidence-only imports, single-pass full-filter summaries, verified native-currency reporting, and reconciliation/performance rules.
+- [Balance holdings and purchase-lot UX](balance-holdings-ux.md) — holdings summary semantics, open purchase-lot layout, explicit funding allocation editing, responsive behavior, and accounting boundaries.
 - [Role-based portfolio synchronization](ROLE_SYNC_POLICY.md) — role-specific refresh policy and data visibility.
 - [Settings information architecture and safety UX](settings-ux.md) — role-aware navigation, synchronization-status semantics, backup/recovery separation, and financial-setting presentation.
-- [Session-scoped browser storage](session-scoped-browser-storage.md) — local storage namespaces, authenticated workspace transitions, account-scoped IndexedDB recovery/migration, compact large-snapshot encoding, and recovery of current, recovery, and legacy portfolio snapshots and history.
+- [Session-scoped browser storage](session-scoped-browser-storage.md) — local storage namespaces, authenticated workspace transitions, account-scoped IndexedDB recovery/migration, compact large-snapshot encoding, and recovery of current, recovery, and legacy portfolio snapshots and history, including durable cloud-authoritative recovery after localStorage write failures.
 - [Progressive Web App](pwa.md) — install metadata, safe app-shell caching, offline limitations, reconnect checks and production smoke coverage.
 - [Freedom TradeNet market-data integration](FREEDOM_MARKET_DATA.md) — Worker-backed read-only quote, market-status, order, and depth paths.
+- [REST and Socket transport reliability](rest-socket-transport-reliability.md) — Bounded request retries, account-scoped snapshot recovery, provider cooldowns, and upstream stream health.
 - [U.S. equity market sessions](us-equity-market-sessions.md) — New York-time session phases, the December 6, 2026 23/5 transition, holiday treatment, and the boundary between intraday status and financial projection dates.
 - [TradeNet account risk controls](TRADE_NET_ACCOUNT_CONTROLS_IMPLEMENTATION.md) — read-only account/instrument-constraint specification, including the distinction between app-side scenario estimates and currently unverified broker buying power/quantity caps.
 - [REST and socket request audit](request-optimization-audit-2026-11-12.md) — request families and startup/refresh behavior.

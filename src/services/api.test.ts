@@ -76,6 +76,24 @@ async function encryptV2Fixture(value: unknown, secret: string): Promise<string>
 
 
 
+describe('proxy HTTP error metadata', () => {
+  it('preserves status and Retry-After headers for bounded provider retries', async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({
+      error: 'provider temporarily rate limited'
+    }), {
+      status: 429,
+      headers: { 'Content-Type': 'application/json', 'Retry-After': '9' }
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const error = await proxyFetch('provider-quote', { symbol: 'AAPL', provider: 'finnhub' })
+      .catch(value => value);
+    expect(error).toMatchObject({ status: 429, headers: expect.any(Headers) });
+    expect(error.headers.get('Retry-After')).toBe('9');
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+});
+
 describe('authenticated read request deduplication', () => {
   it('reuses the user returned by initial session validation', async () => {
     const user = { id: 'admin-1', name: 'Admin', role: 'admin', createdAt: '2026-01-01T00:00:00.000Z' };
@@ -1097,12 +1115,17 @@ describe('Gateway Secret validation', () => {
     await expect((await import('./api')).validateGatewaySecret('wrong-secret')).resolves.toBe(false);
   });
 
-  it('fails safely on server errors and network failures', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 500 }));
-    await expect((await import('./api')).validateGatewaySecret('valid-secret')).resolves.toBe(false);
+  it('distinguishes unavailable validation from an invalid credential', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: false,
+      status: 500,
+      json: async () => ({ error: 'gateway unavailable' })
+    }));
+    await expect((await import('./api')).validateGatewaySecret('valid-secret'))
+      .rejects.toThrow('gateway unavailable');
 
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
-    await expect((await import('./api')).validateGatewaySecret('valid-secret')).resolves.toBe(false);
+    await expect((await import('./api')).validateGatewaySecret('valid-secret')).rejects.toThrow('offline');
   });
 
   it('does not make a request for an empty secret', async () => {

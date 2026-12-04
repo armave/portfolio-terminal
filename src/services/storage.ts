@@ -1458,6 +1458,114 @@ export function saveState<TState extends object>(
   }
   return true;
 }
+
+/**
+ * Durable fallback for an authenticated, schema-validated cloud snapshot when
+ * the synchronous localStorage commit fails. The account-scoped IndexedDB
+ * transaction promotes the cloud snapshot and preserves the newest available
+ * local snapshot as last-known-good before this function reports success.
+ *
+ * localStorage remains a best-effort mirror. Startup already hydrates its
+ * in-memory snapshot cache from these same IndexedDB rows, so a quota failure
+ * while refreshing the mirror does not make the accepted cloud snapshot vanish
+ * on reload. No record is removed until both IndexedDB rows have committed.
+ */
+export async function saveAuthoritativeCloudPortfolioSnapshot<TState extends object>(
+  state: TState,
+  previousState: object
+): Promise<boolean> {
+  if (!state || typeof state !== 'object' || Array.isArray(state) ||
+      !previousState || typeof previousState !== 'object' || Array.isArray(previousState)) {
+    return false;
+  }
+
+  const scope = activePortfolioStorageScope;
+  const toStoredSnapshot = (value: object): Record<string, unknown> | null => {
+    try {
+      const snapshot: Record<string, unknown> = { ...value };
+      delete snapshot.gatewaySecret;
+      delete snapshot.brokerExecutedTrades;
+      delete snapshot.cashflows;
+      return parseJsonRecord(JSON.stringify(snapshot));
+    } catch (error) {
+      logSafeDiagnostic('error', 'browser-storage', error);
+      return null;
+    }
+  };
+
+  try {
+    // Drain an older queued mirror first, then inspect every existing source.
+    // The store-provided snapshot is included even if localStorage reads fail.
+    await flushPortfolioStateRecoveryScope(scope);
+
+    const storage = getBrowserStorage();
+    let localCurrent: Record<string, unknown> | null = null;
+    let localRecovery: Record<string, unknown> | null = null;
+    try {
+      localCurrent = parseJsonRecord(storage?.getItem(scopedStorageKey(STORAGE_KEY_STATE, scope)) ?? null);
+      localRecovery = parseJsonRecord(storage?.getItem(scopedStorageKey(STORAGE_KEY_STATE_RECOVERY, scope)) ?? null);
+    } catch (error) {
+      logSafeDiagnostic('warn', 'browser-storage', error);
+    }
+
+    const indexed = await readPortfolioStateRecoveryRecordsFromIndexedDB(scope);
+    const previousCandidate = toStoredSnapshot(previousState);
+    const previousSnapshot = selectNewestPortfolioStateSnapshots([
+      previousCandidate,
+      localCurrent,
+      indexed.current,
+      localRecovery,
+      indexed.recovery,
+      portfolioStateSnapshotCacheByScope.get(scope) ?? null
+    ]).current;
+    const nextSnapshot = toStoredSnapshot(state);
+    if (!previousSnapshot || !nextSnapshot) return false;
+
+    // A monotonically newer local checkpoint makes the IndexedDB row win the
+    // normal startup snapshot selection even when the device clock moved back.
+    const priorTimes = [previousSnapshot.lastUpdated, nextSnapshot.lastUpdated]
+      .map(Number)
+      .filter((value) => Number.isSafeInteger(value) && value > 0 && value < Number.MAX_SAFE_INTEGER);
+    const savedAt = Math.max(Date.now(), ...priorTimes.map((value) => value + 1));
+    if (!Number.isSafeInteger(savedAt)) return false;
+    nextSnapshot.lastUpdated = savedAt;
+
+    const resetRecovery = isExplicitPortfolioReset(nextSnapshot);
+    await writePortfolioStateRecoveryRecordsToIndexedDB(
+      nextSnapshot,
+      resetRecovery ? nextSnapshot : previousSnapshot,
+      scope,
+      resetRecovery
+    );
+
+    // The durable current and last-known-good records now exist together.
+    // Update the runtime cache before best-effort localStorage mirroring.
+    (state as unknown as Record<string, unknown>)['lastUpdated'] = savedAt;
+    portfolioStateSnapshotCacheByScope.set(scope, nextSnapshot);
+
+    if (storage) {
+      try {
+        // This duplicate is redundant only after the IndexedDB transaction above
+        // committed both rows. Removing it can reclaim the quota that blocked
+        // the original synchronous save.
+        storage.removeItem(scopedStorageKey(STORAGE_KEY_STATE_RECOVERY, scope));
+      } catch (error) {
+        logSafeDiagnostic('warn', 'browser-storage', error);
+      }
+      try {
+        storage.setItem(scopedStorageKey(STORAGE_KEY_STATE, scope), JSON.stringify(nextSnapshot));
+      } catch (error) {
+        // IndexedDB is already authoritative and startup can hydrate from it.
+        logSafeDiagnostic('warn', 'browser-storage', error);
+      }
+    }
+    return true;
+  } catch (error) {
+    logSafeDiagnostic('error', 'browser-storage', error);
+    return false;
+  }
+}
+
 /**
  * Loads application state from localStorage, merging it with the supplied
  * fallback. This service is deliberately UI-agnostic: it never reads or mutates

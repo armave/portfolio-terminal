@@ -55,11 +55,13 @@ import {
 import {
   loadSavedState,
   saveState,
+  saveAuthoritativeCloudPortfolioSnapshot,
   loadBrokerRules,
   getQuoteRefreshInterval
 } from '../services/storage';
 import type { PortfolioSnapshotOptions } from '../services/storage';
 import { calculateCommission, normalizePortfolioTranche, resolveCommissionConfig } from '../domain/portfolio';
+import { isValidFreeCashInput, isValidSignedAccountBalance } from '../domain/portfolioValuation';
 import { validateSaleCostBasisTranches } from '../domain/saleCostBasis';
 import { allocateFifoSaleTranches, buildSaleLotJournalAllocations, calculateSaleAccounting, calculateSaleCommission, createClosedTradeRecord, resolveClosedTradeTimestamp, settleSaleProceeds } from '../domain/portfolioTransactions';
 import { createBlankPortfolioState } from './portfolioDefaults';
@@ -478,6 +480,8 @@ function isPerformanceValuationSnapshot(value: unknown): value is PortfolioPerfo
  */
 function hasValidPortfolioImportShape(value: unknown): boolean {
   if (!isRecord(value)) return false;
+  if (Object.hasOwn(value, 'balance') && value.balance !== undefined &&
+      !isValidSignedAccountBalance(value.balance)) return false;
 
   const requiredArrayFields = ['closedTrades'] as const;
   for (const field of requiredArrayFields) {
@@ -545,6 +549,10 @@ function hasValidPortfolioImportShape(value: unknown): boolean {
     if (!isRecord(value.cashCushion)) return false;
     if (Object.prototype.hasOwnProperty.call(value.cashCushion, 'holdings') &&
         value.cashCushion.holdings !== undefined && !Array.isArray(value.cashCushion.holdings)) {
+      return false;
+    }
+    if (Object.prototype.hasOwnProperty.call(value.cashCushion, 'freeCash') &&
+        value.cashCushion.freeCash !== undefined && !isValidFreeCashInput(value.cashCushion.freeCash)) {
       return false;
     }
   }
@@ -691,6 +699,8 @@ function mergeLiveQuoteDetails(
 export class PortfolioStore {
   private state: PortfolioState;
   private readonly committedSnapshots = new WeakSet<PortfolioState>();
+  private authoritativeCloudSnapshotCommitInFlight = false;
+  private authoritativeCloudSnapshotCommitGuard: (() => boolean) | null = null;
   private listeners: Set<(state: PortfolioState, source: PortfolioStoreChangeSource) => void> = new Set();
   private activeViewListeners: Set<(view: string) => void> = new Set();
   private persistenceErrorListeners: Set<(message: string) => void> = new Set();
@@ -741,8 +751,12 @@ export class PortfolioStore {
         Array.isArray(saved.brokerAccountInfo.positions)
         ? saved.brokerAccountInfo
         : undefined,
-      cashCushion: saved?.cashCushion || { freeCash: 0, holdings: [] },
-      balance: Number.isFinite(Number(saved?.balance)) ? Number(saved?.balance) : 0,
+      cashCushion: saved?.cashCushion === undefined
+        ? { freeCash: 0, holdings: [] }
+        : saved.cashCushion as PortfolioState['cashCushion'],
+      // Preserve explicitly malformed persisted values so valuation can mark
+      // them unavailable; do not turn a broken balance into a plausible zero.
+      balance: saved?.balance === undefined ? defaults.balance : saved.balance as number,
       realizedMarginCharged: Number.isFinite(Number(saved?.realizedMarginCharged))
         ? Number(saved?.realizedMarginCharged)
         : 0,
@@ -761,7 +775,11 @@ export class PortfolioStore {
       lastRolloverTimestamp: saved?.lastRolloverTimestamp,
       lastUpdated: saved?.lastUpdated || Date.now(),
       gatewaySecret: saved?.gatewaySecret,
-      cashBalance: Number(saved?.cashBalance ?? saved?.cashCushion?.freeCash) || 0,
+      cashBalance: saved?.cashBalance !== undefined
+        ? saved.cashBalance as number
+        : saved?.cashCushion?.freeCash !== undefined
+          ? saved.cashCushion.freeCash as number
+          : defaults.cashBalance,
       holdings: Array.isArray(saved?.holdings) ? saved!.holdings : [],
       cashStocks: Array.isArray(saved?.cashStocks) ? saved!.cashStocks : [],
       apiKeys: saved?.apiKeys || {},
@@ -818,9 +836,12 @@ export class PortfolioStore {
       : { ...sourcePositions };
     const holdings = buildHoldingsProjection(positions, legacyHoldings);
 
+    const cashCushionWasProvided = raw.cashCushion !== undefined;
     const cashCushion = raw.cashCushion && typeof raw.cashCushion === 'object' && !Array.isArray(raw.cashCushion)
       ? raw.cashCushion
-      : { freeCash: 0, holdings: [] };
+      : cashCushionWasProvided
+        ? { freeCash: null, holdings: [] }
+        : { freeCash: 0, holdings: [] };
     const assignmentDetails = raw.activeTrancheGuestAssignmentDetails &&
       typeof raw.activeTrancheGuestAssignmentDetails === 'object' && !Array.isArray(raw.activeTrancheGuestAssignmentDetails)
       ? raw.activeTrancheGuestAssignmentDetails
@@ -828,8 +849,12 @@ export class PortfolioStore {
     const guestTrancheLedger = Array.isArray(raw.guestTrancheLedger)
       ? raw.guestTrancheLedger.filter((record) => record && typeof record === 'object' && !Array.isArray(record))
       : [];
-    const rawFreeCash = Number(cashCushion.freeCash ?? raw.cashBalance);
-    const freeCash = Number.isFinite(rawFreeCash) ? Math.max(0, rawFreeCash) : 0;
+    const rawFreeCash = Object.hasOwn(cashCushion, 'freeCash') && cashCushion.freeCash !== undefined
+      ? cashCushion.freeCash
+      : raw.cashBalance;
+    const freeCash = rawFreeCash === undefined
+      ? 0
+      : isValidFreeCashInput(rawFreeCash) ? Number(rawFreeCash) : rawFreeCash;
     const cashHoldings = Array.isArray(cashCushion.holdings)
       ? cashCushion.holdings.filter((holding) =>
           holding && typeof holding === 'object' && !Array.isArray(holding) &&
@@ -876,9 +901,9 @@ export class PortfolioStore {
         : {},
       activeTrancheGuestAssignmentDetails: assignmentDetails,
       guestTrancheLedger,
-      cashBalance: freeCash,
+      cashBalance: freeCash as number,
       cashCushion: {
-        freeCash,
+        freeCash: freeCash as PortfolioState['cashCushion']['freeCash'],
         holdings: cashHoldings
       }
     };
@@ -901,6 +926,11 @@ export class PortfolioStore {
     const parity = verifyPortfolioTransactionParity(transactionEvents, normalized);
     if (!parity.matches) {
       for (const discrepancy of parity.discrepancies) {
+        // An invalid canonical cash/balance input is not a numeric correction.
+        // Keep the source value unavailable and skip inventing a NaN journal delta.
+        if (![discrepancy.replayed, discrepancy.canonical, discrepancy.delta].every(Number.isFinite)) {
+          continue;
+        }
         const event = createPortfolioTransactionEvent({
           type: 'portfolio.reconciliation',
           effectiveAt: Date.now(),
@@ -1000,12 +1030,28 @@ export class PortfolioStore {
     source: PortfolioStoreChangeSource = 'durable',
     persistenceOptions?: PortfolioSnapshotOptions
   ): boolean {
+    // While an IndexedDB-backed authoritative adoption is committing, reject
+    // same-session local mutations instead of silently overwriting them after
+    // the asynchronous recovery transaction completes. Account switches are
+    // still allowed once the captured session guard becomes stale.
+    if (this.authoritativeCloudSnapshotCommitInFlight &&
+        this.authoritativeCloudSnapshotCommitGuard?.()) return false;
+
     const next = updater(this.state);
 
     // A returned current-state reference is an intentional no-op, not a failed save.
     if (next === this.state) return true;
 
     const previousState = this.state;
+    // Reject malformed financial edits without disturbing the active snapshot.
+    // An already-corrupt persisted value may remain visible as unavailable, but
+    // unrelated updates must not silently rewrite it to zero.
+    if (!Object.is(next.balance, previousState.balance) &&
+        !isValidSignedAccountBalance(next.balance)) return false;
+    if (!Object.is(next.cashCushion, previousState.cashCushion) &&
+        (!isRecord(next.cashCushion) || !isValidFreeCashInput(next.cashCushion.freeCash))) return false;
+    if (!Object.is(next.cashCushion?.freeCash, previousState.cashCushion?.freeCash) &&
+        !isValidFreeCashInput(next.cashCushion?.freeCash)) return false;
     const candidate = this.normalizeState({
       ...next,
       lastUpdated: Date.now()
@@ -1110,7 +1156,8 @@ export class PortfolioStore {
       if (previous) return previous.requestFingerprint === context.requestFingerprint;
     }
 
-    return this.update((state) => {
+    let preparationRejected = false;
+    const committed = this.update((state) => {
       const existingEvents = Array.isArray(state.transactionEvents) ? state.transactionEvents : [];
       // Re-check inside the commit boundary. This also protects synchronous
       // re-entrancy from a subscriber or command dispatcher.
@@ -1119,7 +1166,11 @@ export class PortfolioStore {
       }
 
       const prepared = prepare(state);
-      if (!prepared || prepared.state === state) return state;
+      if (!prepared) {
+        preparationRejected = true;
+        return state;
+      }
+      if (prepared.state === state) return state;
 
       const event = createPortfolioTransactionEvent(prepared.event, {
         ...context,
@@ -1133,6 +1184,7 @@ export class PortfolioStore {
         transactionEvents: appended.events
       };
     }, persist);
+    return committed && !preparationRejected;
   }
 
   private findAppliedTransaction(context?: PortfolioTransactionContext): PortfolioTransactionEvent | undefined {
@@ -1245,6 +1297,62 @@ export class PortfolioStore {
           newState.cashflows || []
         )) return false;
     return this.update(() => ({ ...newState }), true, 'derived');
+  }
+
+  /**
+   * Adopt a validated cloud snapshot with an IndexedDB-backed recovery path.
+   * The existing synchronous commit remains the fast path. If localStorage
+   * rejects it (for example, because the browser quota is exhausted), IndexedDB
+   * must atomically store the cloud snapshot and the previous local snapshot
+   * before the new state is published or its cloud revision is accepted.
+   */
+  public async replaceFromAuthoritativeCloudSnapshotWithRecovery(
+    newState: PortfolioState,
+    isCurrentSession: () => boolean = () => true
+  ): Promise<boolean> {
+    if (!hasValidPortfolioImportShape(newState) ||
+        !hasValidClosedHistoryFeeAuditHistory(
+          newState.transactionEvents || [],
+          newState.closedTrades || [],
+          newState.cashflows || []
+        )) return false;
+
+    const previousState = this.state;
+    const candidate = this.normalizeState({
+      ...newState,
+      lastUpdated: Date.now()
+    });
+    if ((!Object.is(candidate.balance, previousState.balance) &&
+        !isValidSignedAccountBalance(candidate.balance)) ||
+        (!Object.is(candidate.cashCushion, previousState.cashCushion) &&
+          (!isRecord(candidate.cashCushion) || !isValidFreeCashInput(candidate.cashCushion.freeCash))) ||
+        (!Object.is(candidate.cashCushion?.freeCash, previousState.cashCushion?.freeCash) &&
+          !isValidFreeCashInput(candidate.cashCushion?.freeCash))) {
+      return false;
+    }
+    if (!isCurrentSession()) return false;
+
+    let saved = saveState(candidate);
+    if (!saved) {
+      this.authoritativeCloudSnapshotCommitInFlight = true;
+      this.authoritativeCloudSnapshotCommitGuard = isCurrentSession;
+      try {
+        saved = await saveAuthoritativeCloudPortfolioSnapshot(candidate, previousState);
+      } finally {
+        this.authoritativeCloudSnapshotCommitInFlight = false;
+        this.authoritativeCloudSnapshotCommitGuard = null;
+      }
+    }
+    if (!saved || !isCurrentSession() || this.state !== previousState) {
+      if (isCurrentSession()) this.notifyPersistenceFailure();
+      return false;
+    }
+
+    this.state = candidate;
+    this.committedSnapshots.add(candidate);
+    this.notify('derived');
+    if (this.state.activeView !== previousState.activeView) this.notifyActiveView();
+    return true;
   }
 
   public importState(newState: Partial<PortfolioState>): boolean {
@@ -1476,6 +1584,7 @@ export class PortfolioStore {
     };
 
     return this.updateFinancialMutation(mutationContext, (state) => {
+      if (!isValidSignedAccountBalance(state.balance)) return null;
       const nextState = {
         ...state,
         balance: compoundedDebt > 0 ? -compoundedDebt : 0,
@@ -1511,6 +1620,7 @@ export class PortfolioStore {
       source: context?.source ?? 'manual-cash-adjustment',
       actor: context?.actor ?? { type: 'user' }
     }, (state) => {
+      if (!isValidFreeCashInput(state.cashCushion?.freeCash)) return null;
       const previousCash = Math.max(0, Number(state.cashCushion?.freeCash) || 0);
       return {
         state: {
@@ -1541,6 +1651,8 @@ export class PortfolioStore {
       source: context?.source ?? 'manual-cash-adjustment',
       actor: context?.actor ?? { type: 'user' }
     }, (state) => {
+      if (!isValidFreeCashInput(state.cashCushion?.freeCash) ||
+          !isValidSignedAccountBalance(state.balance)) return null;
       const previousCash = Math.max(0, Number(state.cashCushion?.freeCash) || 0);
       const previousDebt = Math.abs(Number(state.balance) || 0);
       const freeCash = Math.max(0, num);
@@ -1579,6 +1691,7 @@ export class PortfolioStore {
       source: context?.source ?? 'manual-margin-adjustment',
       actor: context?.actor ?? { type: 'user' }
     }, (state) => {
+      if (!isValidSignedAccountBalance(state.balance)) return null;
       const previousDebt = Math.abs(Number(state.balance) || 0);
       return {
         state: {
@@ -1795,6 +1908,8 @@ export class PortfolioStore {
       source: context?.source ?? 'manual',
       actor: context?.actor ?? { type: 'user' }
     }, (state) => {
+      if (!isValidSignedAccountBalance(state.balance) ||
+          !isValidFreeCashInput(state.cashCushion?.freeCash)) return null;
       const totalVal = shares * price;
 
       // Extract broker commission rules with safe fallbacks.
@@ -2036,6 +2151,8 @@ export class PortfolioStore {
     let result: { ticker: string; sharesSold: number; remainingShares: number; netProceeds: number; debtRepaid: number; cashSurplus: number } | null = null;
 
     const committed = this.updateFinancialMutation(options.transactionContext, (state) => {
+      if (!isValidSignedAccountBalance(state.balance) ||
+          !isValidFreeCashInput(state.cashCushion?.freeCash)) return null;
       const positions = { ...(state.positions || {}) };
       const pos = positions[clean];
       if (!pos || !Number.isFinite(pos.shares) || pos.shares <= 0) return null;
@@ -2659,6 +2776,8 @@ export class PortfolioStore {
     let result: { ticker: string; sharesSold: number; remainingShares: number; netProceeds: number; debtRepaid: number; cashSurplus: number } | null = null;
 
     const committed = this.updateFinancialMutation(transactionContext, (state) => {
+      if (!isValidSignedAccountBalance(state.balance) ||
+          !isValidFreeCashInput(state.cashCushion?.freeCash)) return null;
       const holdings = [...(state.cashCushion?.holdings || [])];
       const holdingIndex = holdings.findIndex(
         (holding) => holding.ticker.trim().toUpperCase() === clean

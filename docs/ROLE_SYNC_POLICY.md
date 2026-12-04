@@ -6,7 +6,7 @@ For the administrator workspace, startup reads and validates the authenticated s
 
 ## Administrator account
 
-- Live market quotes and the encrypted shared portfolio snapshot follow the selected interval. The default is 60 seconds. Live quote ticks may refresh the current daily-performance observation in the local portfolio, but do not trigger an individual cloud write for every tick; the latest observation is included in the next scheduled workspace checkpoint. Durable portfolio edits and Manual Sync retain their existing cloud-write behavior.
+- Live market quotes and the encrypted shared portfolio snapshot follow the selected interval. The default is 60 seconds. Live quote ticks may refresh the current daily-performance observation in the local portfolio, but do not trigger an individual cloud write for every tick; the latest observation is included in the next scheduled workspace checkpoint. Durable portfolio edits and Manual Sync retain their existing cloud-write behavior. State checkpoints are session-scoped and single-flight: overlapping triggers join the active write and collapse into one pending follow-up that reads the latest canonical `PortfolioStore` snapshot. A foreground Manual Sync keeps its progress indication when it joins a quiet scheduled write.
 - The private TradeNet portfolio and orders streams are the primary source for broker balances, positions, executed trades, and active orders.
 - The private stream is considered healthy only after both portfolio and orders channels have delivered validated snapshots for the current administrator session.
 - While both channels are healthy, recurring REST snapshots are suppressed. If either stream has not delivered its first valid snapshot or is disconnected, account/balance/position, executed-trade, and active-order REST snapshots run on the 60-second supplemental cadence. A recovered stream receives one catch-up after a missed update window.
@@ -38,3 +38,10 @@ Cash Activity is a read-only ledger rendered only in the administrator Trades de
 ## Visibility and account isolation
 
 The scheduler pauses while the document is hidden and performs a fresh role-scoped sync when the app becomes visible again. Changing account role replaces the previous role's timers. Session guards prevent late broker, cashflow, or guest responses from being applied to a different account. Automatic and manual operations use the same role-specific source boundaries.
+
+
+## Upstream account-stream recovery
+
+The browser WebSocket heartbeat measures only the browser-to-Worker connection. It does not prove that the TradeNet upstream account feed is delivering fresh portfolio or order events. When the Durable Object reports `reconnecting`, the account-stream health state is marked unavailable, both channel snapshot flags are cleared, and one REST catch-up is allowed for that outage. Repeated reconnect notices do not reopen the catch-up window. Once that single recovery attempt is consumed, scheduled REST snapshots are suppressed until the upstream stream reconnects; an initial stream that has never connected continues to use the bounded REST fallback cadence.
+
+A reconnect is considered live again only after the server confirms the authenticated production upstream session. The validated portfolio and orders events then rebuild the two channel snapshots. Revisions remain monotonic across reconnects so a late REST response cannot overwrite a newer live event.

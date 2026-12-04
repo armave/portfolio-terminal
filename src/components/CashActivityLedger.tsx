@@ -10,6 +10,7 @@ import {
 } from '../domain/freedomCashflows';
 import { getAppLanguage, translateText } from '../services/i18n';
 import { formatUSD } from '../utils/formatters';
+import { filterAndSummarizeCashActivityRows, type CashActivityViewSummaryRow } from '../domain/cashActivityViewSummary';
 import { TablePagination } from './TablePagination';
 import { TableScrollRegion } from './TableScrollRegion';
 import { sliceTablePage, useTablePagination } from '../ui/useTablePagination';
@@ -21,24 +22,19 @@ interface CashActivitySnapshot {
   balance: PortfolioState['balance'];
 }
 
-interface CashActivityRow {
+interface CashActivityRow extends CashActivityViewSummaryRow {
   id: string;
-  timestamp: number | null;
   dateOnly?: boolean;
   category: CashflowCategory;
   description: string;
-  amount: number | null;
   reportedAmount?: number | null;
-  currency?: string;
-  signedCash: number | null;
-  signedDebt?: number | null;
   providerReference?: string;
   identityQuality?: 'provider' | 'fallback' | 'app';
   source: 'TradeNet' | 'App';
-  quality: 'verified' | 'provisional' | 'unclassified';
-  debtOnly?: boolean;
   legacyManual?: boolean;
 }
+
+type SearchableCashActivityRow = CashActivityRow & { searchText: string };
 
 const selectCashActivity = (state: PortfolioState): CashActivitySnapshot => ({
   cashflows: state.cashflows,
@@ -139,7 +135,7 @@ function qualityLabel(row: CashActivityRow): string {
     : 'Unclassified · provisional ID';
 }
 
-function buildLedgerRows(snapshot: CashActivitySnapshot): CashActivityRow[] {
+function buildLedgerRows(snapshot: CashActivitySnapshot): SearchableCashActivityRow[] {
   const rows: CashActivityRow[] = [];
   for (const row of snapshot.cashflows || []) {
     const raw = row.raw || {};
@@ -241,13 +237,21 @@ function buildLedgerRows(snapshot: CashActivitySnapshot): CashActivityRow[] {
   return rows.sort((left, right) =>
     (right.timestamp ?? Number.NEGATIVE_INFINITY) - (left.timestamp ?? Number.NEGATIVE_INFINITY) ||
     left.id.localeCompare(right.id)
-  );
+  ).map((row) => ({
+    ...row,
+    searchText: [
+      row.id, row.description, categoryLabel(row.category), row.currency || '',
+      row.source, row.quality, row.providerReference || '',
+      row.legacyManual ? 'historical manual entry' : ''
+    ].join(' ').toLowerCase()
+  }));
 }
 
 export function CashActivityLedger() {
   const snapshot = usePortfolioSelector(selectCashActivity, equalSnapshot);
+  const language = getAppLanguage();
   const rows = useMemo(() => buildLedgerRows(snapshot), [
-    snapshot.cashflows, snapshot.transactionEvents
+    snapshot.cashflows, snapshot.transactionEvents, language
   ]);
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('all');
@@ -255,7 +259,7 @@ export function CashActivityLedger() {
   const [sourceFilter, setSourceFilter] = useState('all');
   const [qualityFilter, setQualityFilter] = useState('all');
 
-  const filteredRows = useMemo(() => {
+  const filteredView = useMemo(() => {
     const now = Date.now();
     const startAt = periodFilter === '30'
       ? now - 30 * 86_400_000
@@ -266,7 +270,8 @@ export function CashActivityLedger() {
           : null;
     const periodStartDate = startAt === null ? null : new Date(startAt);
     const query = search.trim().toLowerCase();
-    return rows.filter(row => {
+
+    return filterAndSummarizeCashActivityRows(rows, (row) => {
       if (categoryFilter !== 'all' && row.category !== categoryFilter) return false;
       if (sourceFilter !== 'all' && row.source !== sourceFilter) return false;
       if (qualityFilter !== 'all' && row.quality !== qualityFilter) return false;
@@ -277,14 +282,10 @@ export function CashActivityLedger() {
           : startAt;
         if (row.timestamp < rowPeriodStart) return false;
       }
-      const searchableText = [
-        row.id, row.description, categoryLabel(row.category), row.currency || '',
-        row.source, row.quality, row.providerReference || '', row.legacyManual ? 'historical manual entry' : ''
-      ].join(' ').toLowerCase();
-      if (query && !searchableText.includes(query)) return false;
-      return true;
+      return !query || row.searchText.includes(query);
     });
   }, [rows, search, categoryFilter, periodFilter, sourceFilter, qualityFilter]);
+  const { filteredRows, summary } = filteredView;
   const pagination = useTablePagination('cash-activity', filteredRows.length, 10);
   const visibleRows = sliceTablePage(filteredRows, pagination.currentPage, pagination.pageSize);
   const activeFilterLabels = [
@@ -308,31 +309,23 @@ export function CashActivityLedger() {
     pagination.setPage(1);
   };
 
-  const usdRows = filteredRows.filter(row =>
-    row.quality === 'verified' && row.currency === 'USD' && !row.debtOnly &&
-    row.amount !== null && row.timestamp !== null && row.signedCash !== null
-  );
-  const knownInflows = usdRows.reduce((sum, row) => sum + Math.max(0, row.signedCash!), 0);
-  const knownOutflows = usdRows.reduce((sum, row) => sum + Math.max(0, -row.signedCash!), 0);
-  const marginInterestRows = filteredRows.filter(row =>
-    row.quality === 'verified' && row.category === 'margin_interest' && row.currency === 'USD' &&
-    row.amount !== null && row.timestamp !== null &&
-    (row.debtOnly ? row.signedDebt !== null && row.signedDebt !== undefined : row.signedCash !== null)
-  );
-  const marginInterest = marginInterestRows.reduce((sum, row) =>
-    sum + (row.debtOnly ? row.amount! : -row.signedCash!), 0);
-  const otherCurrencyCount = filteredRows.filter(row => row.currency && row.currency !== 'USD').length;
-  const excludedCount = filteredRows.filter(row =>
-    row.quality !== 'verified' || row.amount === null || !row.currency || row.timestamp === null ||
-      (row.debtOnly ? row.signedDebt === null || row.signedDebt === undefined : row.signedCash === null)
-  ).length;
-  const unclassifiedCount = filteredRows.filter(row => row.quality === 'unclassified').length;
-  const provisionalCount = filteredRows.filter(row => row.quality === 'provisional').length;
-  const missingAmountCount = filteredRows.filter(row => row.amount === null).length;
-  const missingDateCount = filteredRows.filter(row => row.timestamp === null).length;
-  const missingCurrencyCount = filteredRows.filter(row => !row.currency).length;
-  const orderReservationCount = filteredRows.filter(row => row.category === 'order_reservation').length;
-  const hasVerifiedUsdCashActivity = usdRows.length > 0;
+  const {
+    usdMovementCount,
+    usdInflows: knownInflows,
+    usdOutflows: knownOutflows,
+    verifiedCurrencySummaries: allVerifiedCurrencySummaries,
+    marginInterest,
+    otherCurrencyCount,
+    excludedCount,
+    unclassifiedCount,
+    provisionalCount,
+    missingAmountCount,
+    missingDateCount,
+    missingCurrencyCount,
+    orderReservationCount
+  } = summary;
+  const verifiedCurrencySummaries = allVerifiedCurrencySummaries.filter(summary => summary.currency !== 'USD');
+  const hasVerifiedUsdCashActivity = usdMovementCount > 0;
   const netUsdMovement = knownInflows - knownOutflows;
   const netMovementTone = netUsdMovement > 0
     ? 'text-emerald-300'
@@ -366,8 +359,57 @@ export function CashActivityLedger() {
         </div>
       </div>
 
+      {verifiedCurrencySummaries.length > 0 && (
+        <section
+          class="rounded-lg border border-slate-800 bg-slate-950/40 p-3"
+          aria-label={translateText('Verified movements in other currencies', getAppLanguage())}
+        >
+          <div>
+            <h3 class="text-[10px] font-semibold uppercase tracking-wide text-slate-300">
+              {translateText('Verified movements in other currencies', getAppLanguage())}
+            </h3>
+            <p class="mt-1 text-[10px] text-slate-500">
+              {translateText('Amounts remain in native currency; no FX conversion or cross-currency netting is applied.', getAppLanguage())}
+            </p>
+          </div>
+          <div class="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
+            {verifiedCurrencySummaries.map(summary => {
+              const netTone = summary.netMovement > 0
+                ? 'text-emerald-300'
+                : summary.netMovement < 0 ? 'text-rose-300' : 'text-slate-100';
+              return (
+                <article key={summary.currency} class="rounded-md border border-slate-800 bg-slate-950/60 p-3">
+                  <div class="flex items-baseline justify-between gap-2">
+                    <h4 class="text-xs font-semibold text-slate-200">{summary.currency}</h4>
+                    <span class="text-[10px] text-slate-500">
+                      {summary.count} {translateText('verified movements', getAppLanguage())}
+                    </span>
+                  </div>
+                  <div class="mt-2 grid grid-cols-3 gap-2 text-[10px]">
+                    <div class="min-w-0">
+                      <p class="text-slate-500">{translateText('Inflows', getAppLanguage())}</p>
+                      <p class="mt-1 break-words font-mono tabular-nums text-slate-200">{formatMoney(summary.inflows, summary.currency)}</p>
+                    </div>
+                    <div class="min-w-0">
+                      <p class="text-slate-500">{translateText('Outflows', getAppLanguage())}</p>
+                      <p class="mt-1 break-words font-mono tabular-nums text-slate-200">{formatMoney(summary.outflows, summary.currency)}</p>
+                    </div>
+                    <div class="min-w-0">
+                      <p class="text-slate-500">{translateText('Net movement', getAppLanguage())}</p>
+                      <p class={'mt-1 break-words font-mono font-semibold tabular-nums ' + netTone}>
+                        {signedAmountText(summary.netMovement, summary.currency)}
+                      </p>
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-[10px] text-slate-500">
-        <span>{usdRows.length} {translateText('verified USD cash movements included in totals.', getAppLanguage())}</span>
+        <span>{usdMovementCount} {translateText('verified USD cash movements included in totals.', getAppLanguage())}</span>
         {excludedCount > 0 && (
           <span role="status" class="text-amber-300">
             {excludedCount} {translateText('records are excluded from verified USD totals because their classification, amount, currency, date or source identity is incomplete or unverified, or because they are not settled cash movements.', getAppLanguage())}

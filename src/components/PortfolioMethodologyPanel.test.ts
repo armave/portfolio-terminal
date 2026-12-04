@@ -12,7 +12,7 @@ describe('PortfolioMethodologyPanel', () => {
     expect(source).toContain('focus-visible:outline');
     expect(source).toContain('data-methodology-section={section.id}');
     expect(PORTFOLIO_METHODOLOGY_SECTIONS.map(section => section.id)).toEqual([
-      'valuation', 'reliability', 'unrealized', 'commission', 'financing', 'provenance', 'limitations'
+      'valuation', 'reliability', 'unrealized', 'commission', 'financing', 'provenance', 'performance', 'limitations'
     ]);
   });
 

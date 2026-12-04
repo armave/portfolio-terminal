@@ -114,7 +114,7 @@ export function buildMarginReviewContext(
     cashHoldings
   });
   const grossAssets = valuation.totalHoldingsValue + valuation.cashBalance;
-  const equityPct = valuation.accountBalanceAvailable && grossAssets > 0
+  const equityPct = valuation.accountBalanceAvailable && valuation.freeCashAvailable && grossAssets > 0
     ? valuation.equity / grossAssets * 100
     : null;
   const assumptions = snapshot.brokerAssumptions;
@@ -127,7 +127,8 @@ export function buildMarginReviewContext(
   const riskFreshness = riskQuoteStatuses.includes('stale') ? 'stale'
     : riskQuoteStatuses.includes('delayed') ? 'delayed'
       : quotesProvisional ? 'unknown' : 'fresh';
-  const valuationReliability = !valuation.accountBalanceAvailable || valuation.unpricedHoldings > 0
+  const valuationReliability = !valuation.accountBalanceAvailable ||
+    !valuation.freeCashAvailable || valuation.unpricedHoldings > 0
     ? 'incomplete'
     : brokerSnapshotStatus !== 'current' || quotesProvisional ? 'provisional' : 'current';
   const riskObservationValues: unknown[] = [
@@ -169,8 +170,9 @@ export function buildMarginReviewContext(
     brokerAssumptions: assumptions || null,
     valuation: {
       accountBalanceAvailable: valuation.accountBalanceAvailable,
-      equity: valuation.accountBalanceAvailable ? valuation.equity : null,
-      grossAssets: valuation.accountBalanceAvailable ? grossAssets : null,
+      freeCashAvailable: valuation.freeCashAvailable,
+      equity: valuation.accountBalanceAvailable && valuation.freeCashAvailable ? valuation.equity : null,
+      grossAssets: valuation.accountBalanceAvailable && valuation.freeCashAvailable ? grossAssets : null,
       equityPct,
       marginDebt: valuation.marginDebt,
       marginHoldingsValue: valuation.marginHoldingsValue,

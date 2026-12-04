@@ -113,6 +113,8 @@ describe('portfolio broker data runtime', () => {
   it('starts one account socket before parallel startup broker reads', async () => {
     const startAccountStream = vi.fn(async (sessionKey: string) => {
       setFreedomAccountStreamStatus(sessionKey, 'connected');
+      markFreedomAccountStreamSnapshot(sessionKey, 'portfolio');
+      markFreedomAccountStreamSnapshot(sessionKey, 'orders');
       return true;
     });
     const fixture = createFixture({ startAccountStream });
@@ -129,6 +131,23 @@ describe('portfolio broker data runtime', () => {
     expect(fixture.dependencies.fetchAccountInfo).not.toHaveBeenCalled();
     expect(fixture.dependencies.fetchExecutedTrades).not.toHaveBeenCalled();
     expect(fixture.dependencies.fetchActiveOrders).not.toHaveBeenCalled();
+  });
+
+  it('uses REST until a connected account socket has delivered the required channel snapshots', async () => {
+    const startAccountStream = vi.fn(async (sessionKey: string) => {
+      setFreedomAccountStreamStatus(sessionKey, 'connected');
+      return true;
+    });
+    const fixture = createFixture({ startAccountStream });
+
+    await expect(Promise.all([
+      fixture.runtime.loadFreedomAccount(fixture.session),
+      fixture.runtime.loadActiveOrders(fixture.session)
+    ])).resolves.toEqual([true, true]);
+
+    expect(startAccountStream).toHaveBeenCalledOnce();
+    expect(fixture.dependencies.fetchAccountInfo).toHaveBeenCalledOnce();
+    expect(fixture.dependencies.fetchActiveOrders).toHaveBeenCalledOnce();
   });
 
   it('falls back to broker REST when the persistent account socket cannot connect', async () => {
@@ -181,6 +200,8 @@ describe('portfolio broker data runtime', () => {
     const fixture = createFixture();
     fixture.setSaved([cached]);
     setFreedomAccountStreamStatus(fixture.session.identity, 'connected');
+    markFreedomAccountStreamSnapshot(fixture.session.identity, 'portfolio');
+    markFreedomAccountStreamSnapshot(fixture.session.identity, 'orders');
 
     await expect(fixture.runtime.refreshExecutedTrades(fixture.session, 'background')).resolves.toBe(true);
 
@@ -376,7 +397,7 @@ describe('portfolio broker data runtime', () => {
     ]);
   });
 
-  it('skips all broker REST backups while the persistent account socket is connected', async () => {
+  it('uses a bounded REST catch-up when the upstream reconnects behind an open browser socket', async () => {
     const fixture = createFixture();
     const cachedTrade = trade('cached-sell');
     fixture.setSaved([cachedTrade]);
@@ -389,13 +410,11 @@ describe('portfolio broker data runtime', () => {
       fixture.runtime.loadActiveOrders(fixture.session)
     ])).resolves.toEqual([true, true, true]);
 
-    expect(fixture.dependencies.fetchAccountInfo).not.toHaveBeenCalled();
-    expect(fixture.dependencies.fetchExecutedTrades).not.toHaveBeenCalled();
-    expect(fixture.dependencies.fetchActiveOrders).not.toHaveBeenCalled();
-    expect(fixture.dependencies.restoreGatewaySecret).not.toHaveBeenCalled();
-    expect(fixture.events).toEqual([
-      { type: 'broker:executed-trades', payload: [cachedTrade] }
-    ]);
+    expect(fixture.dependencies.fetchAccountInfo).toHaveBeenCalledOnce();
+    expect(fixture.dependencies.fetchExecutedTrades).toHaveBeenCalledOnce();
+    expect(fixture.dependencies.fetchActiveOrders).toHaveBeenCalledOnce();
+    expect(fixture.dependencies.restoreGatewaySecret).toHaveBeenCalledTimes(3);
+    expect(fixture.events).toContainEqual({ type: 'broker:executed-trades', payload: [cachedTrade] });
   });
 
   it('discards a portfolio snapshot that resolves after a newer live portfolio event', async () => {
@@ -714,6 +733,8 @@ describe('execution-history provider refresh confirmation', () => {
     const fixture = createFixture();
     fixture.setSaved([cached]);
     setFreedomAccountStreamStatus(fixture.session.identity, 'connected');
+    markFreedomAccountStreamSnapshot(fixture.session.identity, 'portfolio');
+    markFreedomAccountStreamSnapshot(fixture.session.identity, 'orders');
     await expect(fixture.runtime.loadExecutedTrades(fixture.session, 'background')).resolves.toBe(true);
     expect(fixture.events.some((event) => event.type === 'broker:executed-trades-refresh-complete')).toBe(false);
   });

@@ -86,6 +86,15 @@ describe('capturePortfolioPerformanceValuation', () => {
     expect(result?.quality).toBe('provisional');
   });
 
+  it('refuses malformed or negative free cash instead of capturing a zero-cash valuation', () => {
+    expect(capturePortfolioPerformanceValuation(makeState({
+      cashCushion: { freeCash: 'N/A', holdings: [] } as unknown as PortfolioState['cashCushion']
+    }), BASE, true)).toBeNull();
+    expect(capturePortfolioPerformanceValuation(makeState({
+      cashCushion: { freeCash: -1, holdings: [] }
+    }), BASE, true)).toBeNull();
+  });
+
   it('refuses mixed currencies, missing broker balances and unpriced holdings', () => {
     expect(capturePortfolioPerformanceValuation(makeState({
       brokerAccountInfo: { ...makeState().brokerAccountInfo!, balances: [
