@@ -424,6 +424,16 @@ describe("legacy TradeNet trade cash-direction evidence", () => {
     })).toBe(false);
     expect(hasLegacyTradeCashDirectionEvidence({
       ...buy,
+      identityQuality: undefined,
+      id: 'freedom-legacy-712609052'
+    })).toBe(false);
+    expect(hasLegacyTradeCashDirectionEvidence({
+      ...buy,
+      identityQuality: undefined,
+      id: 'legacy-trade-712609052'
+    })).toBe(false);
+    expect(hasLegacyTradeCashDirectionEvidence({
+      ...buy,
       identityQuality: 'fallback',
       id: 'freedom-trade-712609052'
     })).toBe(false);
