@@ -216,12 +216,20 @@ export interface LegacyTradeCashDirectionInput {
   amount: number | null;
   currency?: string;
   identityQuality?: 'provider' | 'fallback';
+  /** Saved normalized ID, when available, for pre-marker provider rows. */
+  id?: unknown;
   raw?: Record<string, string>;
 }
 
 export function hasLegacyTradeCashDirectionEvidence(input: LegacyTradeCashDirectionInput): boolean {
+  // Earlier portfolio snapshots did not persist identityQuality. A numeric
+  // TradeNet operation ID in the normalized Freedom ID is still stable source
+  // identity; date-derived synthetic IDs are explicitly not eligible.
+  const providerIdentity = input.identityQuality === 'provider' ||
+    (input.identityQuality === undefined && /^freedom-[a-z0-9][a-z0-9_-]*[0-9]+$/i.test(stringifyRawValue(input.id).trim()));
   if (
-    input.identityQuality !== 'provider' ||
+    !providerIdentity ||
+    input.identityQuality === 'fallback' ||
     typeof input.amount !== 'number' ||
     !Number.isFinite(input.amount) ||
     input.amount === 0
