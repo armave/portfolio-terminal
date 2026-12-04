@@ -106,3 +106,9 @@ These checks establish the deployed application artifact and deterministic regre
 ## Responsive filter presentation
 
 Cash Activity retains search, category, period, source and data-quality filters. On narrow screens the controls are grouped in a collapsible disclosure, while desktop begins expanded. Active-filter count and chips remain visible when the disclosure is collapsed. Clear filters resets the existing filters and pagination; verified USD totals still use every matching row rather than the current page.
+
+## Large-history filtering and summary efficiency
+
+The ledger builds a normalized search projection alongside each source-row view model. It includes the existing description, source identity, currency, quality, and localized category label; it is rebuilt only when broker/app history or the interface language changes. Search input changes therefore do not repeatedly concatenate and lowercase every history row.
+
+Filtering and full-filter summary aggregation share one pass over the projected rows. USD movements, native-currency summaries, margin interest, excluded evidence, and data-quality counts are derived together. Pagination remains a presentation-only slice after this calculation, so totals continue to include every matching row rather than only the visible page. The optimization does not change row classification, signed-amount eligibility, cash/debt state, FX behavior, persistence, or accounting.
