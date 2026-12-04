@@ -33,9 +33,9 @@ interface CashActivityRow extends CashActivityViewSummaryRow {
   identityQuality?: 'provider' | 'fallback' | 'app';
   source: 'TradeNet' | 'App';
   legacyManual?: boolean;
-  /** Pre-normalized search fields, rebuilt only when source rows or language change. */
-  searchText: string;
 }
+
+type SearchableCashActivityRow = CashActivityRow & { searchText: string };
 
 const selectCashActivity = (state: PortfolioState): CashActivitySnapshot => ({
   cashflows: state.cashflows,
@@ -136,7 +136,7 @@ function qualityLabel(row: CashActivityRow): string {
     : 'Unclassified · provisional ID';
 }
 
-function buildLedgerRows(snapshot: CashActivitySnapshot): CashActivityRow[] {
+function buildLedgerRows(snapshot: CashActivitySnapshot): SearchableCashActivityRow[] {
   const rows: CashActivityRow[] = [];
   for (const row of snapshot.cashflows || []) {
     const raw = row.raw || {};
