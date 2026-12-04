@@ -227,16 +227,16 @@ export function hasLegacyTradeCashDirectionEvidence(input: LegacyTradeCashDirect
     input.amount === 0
   ) return false;
 
-  const legacyLabel = stringifyRawValue(input.type).trim().match(/^TRADE-(\\d+)-([A-Z]{3})$/i);
+  const legacyLabel = stringifyRawValue(input.type).trim().match(/^TRADE-([0-9]+)-([A-Z]{3})$/i);
   if (!legacyLabel) return false;
 
   const currency = stringifyRawValue(input.currency).trim().toUpperCase();
   if (!/^[A-Z]{3}$/.test(currency) || currency !== legacyLabel[2].toUpperCase()) return false;
 
   const description = stringifyRawValue(input.description).trim();
-  const side = description.match(/^(buy|sell)\\b/i);
+  const side = description.match(/^(buy|sell)(?:[ \t]+|$)/i);
   if (!side) return false;
-  const tradeReferences = [...description.matchAll(/\\btrade\\s*#\\s*(\\d+)\\b/gi)];
+  const tradeReferences = [...description.matchAll(/trade[ \t]*#[ \t]*([0-9]+)/gi)];
   if (tradeReferences.length !== 1 || tradeReferences[0][1] !== legacyLabel[1]) return false;
 
   const raw = input.raw || {};
