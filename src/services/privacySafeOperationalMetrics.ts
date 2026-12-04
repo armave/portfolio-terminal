@@ -1,7 +1,7 @@
-﻿export type PrivacySafeMetricCategory = 'cloud-sync' | 'provider' | 'reconciliation' | 'pwa' | 'runtime';
-export type PrivacySafeMetricOutcome = 'success' | 'conflict' | 'error' | 'timeout';
+﻿type PrivacySafeMetricCategory = 'cloud-sync' | 'provider' | 'reconciliation' | 'pwa' | 'runtime';
+type PrivacySafeMetricOutcome = 'success' | 'conflict' | 'error' | 'timeout';
 
-export interface PrivacySafeMetric {
+interface PrivacySafeMetric {
   timestamp: number;
   category: PrivacySafeMetricCategory;
   outcome: PrivacySafeMetricOutcome;
