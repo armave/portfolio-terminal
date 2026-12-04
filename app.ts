@@ -27,7 +27,6 @@ import { createQuoteRefreshCoordinator } from './src/services/quoteRefreshCoordi
 import { launchBackgroundTask } from './src/services/launchBackgroundTask';
 import { bindPortfolioSyncRuntime } from './src/services/portfolioSyncRuntime';
 import { createCloudStatePushCoordinator } from './src/services/cloudStatePushCoordinator';
-import { createCloudStatePushCoordinator } from './src/services/cloudStatePushCoordinator';
 import { createPortfolioBrokerRefreshRuntime } from './src/services/portfolioBrokerRefreshRuntime';
 import { createPortfolioStartupLifecycleRuntime } from './src/services/portfolioStartupLifecycleRuntime';
 import { repairCurrentBrowserAppCache } from './src/services/browserProfileRepairRuntime';
@@ -608,7 +607,6 @@ async function pullGuestPortfolioSnapshot(): Promise<boolean> {
 
 const startupCloudWriteGate = createStartupCloudWriteGate();
 let activeCloudStateWrite: Promise<boolean> | null = null;
-const cloudStatePushCoordinator = createCloudStatePushCoordinator();
 const cloudStatePushCoordinator = createCloudStatePushCoordinator();
 // The refresh timer is configured before workspace hydration. Keep every scheduled
 // quote/broker/history refresh idle until the authenticated startup pull has settled.

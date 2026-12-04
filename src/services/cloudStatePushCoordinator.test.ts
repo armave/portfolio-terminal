@@ -87,8 +87,10 @@ describe('cloud state push coordinator', () => {
   it('runs a pending latest pass after a rejected attempt', async () => {
     const coordinator = createCloudStatePushCoordinator();
     const started = deferred<void>();
+    const release = deferred<void>();
     const rejected = vi.fn(async () => {
       started.resolve();
+      await release.promise;
       throw new Error('temporary failure');
     });
     const retry = vi.fn(async () => true);
@@ -96,6 +98,7 @@ describe('cloud state push coordinator', () => {
     const request = coordinator.run('admin:account:1', rejected);
     await started.promise;
     coordinator.run('admin:account:1', retry);
+    release.resolve();
 
     await expect(request).resolves.toBe(true);
     expect(retry).toHaveBeenCalledTimes(1);
