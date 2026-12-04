@@ -1507,7 +1507,11 @@ try {
   await assertVisibleControlsHaveNames(page, 'Balance desk before expanding tranches');
   await assertResponsiveSurface(page, '#cashCushionContainer', 'Balance desk');
   await captureUxReviewScreenshots(page, 'admin-balance');
-  if (process.env.UX_EXPECT_NEW_HEADER === 'false') {
+  const activeTranchesPanel = page.locator('#activeTranchesPanel');
+  const activeTranchesAlreadyExpanded = await activeTranchesPanel.evaluate((panel) =>
+    panel.classList.contains('is-expanded')
+  );
+  if (!activeTranchesAlreadyExpanded) {
     await page.locator('#activeTranches').getByRole('button', { name: 'Expand' }).click();
   }
   await page.waitForFunction(() => {
@@ -1527,10 +1531,9 @@ try {
   // News against a second operation explicitly classified as Margin.
   const msftRow = page.locator('#activeTranchesTable .active-tranche-row').filter({ hasText: 'MSFT' });
   await msftRow.waitFor({ state: 'visible', timeout: 20_000 });
-  if (process.env.UX_EXPECT_NEW_HEADER === 'false') {
-    await msftRow.getByRole('button', { name: 'Margin', exact: true }).click();
-  } else {
-    await msftRow.getByRole('button', { name: 'Edit allocation', exact: true }).click();
+  const msftAllocationEditorButton = msftRow.getByRole('button', { name: 'Edit allocation', exact: true });
+  if (await msftAllocationEditorButton.count()) {
+    await msftAllocationEditorButton.click();
     const msftAllocationEditor = page.locator('#activeTranchesTable .active-tranche-allocation-row').filter({ hasText: 'MSFT' });
     await msftAllocationEditor.waitFor({ state: 'visible', timeout: 10_000 });
     await msftAllocationEditor.getByRole('button', { name: 'Margin', exact: true }).click();
@@ -1545,6 +1548,8 @@ try {
         .find((item) => item.querySelector('[data-label="Ticker"]')?.textContent?.trim() === 'MSFT');
       return /Margin/.test(row?.querySelector('.funding-summary')?.textContent || '');
     }, null, { timeout: 10_000 });
+  } else {
+    await msftRow.getByRole('button', { name: 'Margin', exact: true }).click();
   }
   const marginTickerTab = page.locator('#tickerTabs [aria-label="Margin: MSFT"]');
   await marginTickerTab.waitFor({ state: 'visible', timeout: 20_000 });
@@ -1628,8 +1633,11 @@ try {
   await page.locator('#cashCushionContainer').waitFor({ state: 'visible', timeout: 20_000 });
   const aaplRow = page.locator('#activeTranchesTable .active-tranche-row').filter({ hasText: 'AAPL' });
   await aaplRow.waitFor({ state: 'visible', timeout: 20_000 });
-  if (process.env.UX_EXPECT_NEW_HEADER === 'false') {
-    // The before-checkout build still uses the prior inline funding controls.
+  const aaplAllocationEditorButton = aaplRow.getByRole('button', { name: 'Edit allocation', exact: true });
+  if (!(await aaplAllocationEditorButton.count())) {
+    // Older builds expose inline funding controls; newer builds use the
+    // explicit allocation editor. Detect the rendered contract, not the
+    // comparison-stage label, because the base may already contain this UX.
     const marginTypeButton = aaplRow.locator('button[aria-pressed="true"]').filter({ hasText: 'Margin' });
     await marginTypeButton.waitFor({ state: 'visible', timeout: 20_000 });
     if (await aaplRow.locator('select').count() !== 0) {
