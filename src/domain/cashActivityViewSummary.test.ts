@@ -3,14 +3,23 @@ import { summarizeVerifiedCashMovementsByCurrency } from './cashActivityCurrency
 import { filterAndSummarizeCashActivityRows, type CashActivityViewSummaryRow } from './cashActivityViewSummary';
 
 function row(overrides: Partial<CashActivityViewSummaryRow> & Pick<CashActivityViewSummaryRow, 'category'>): CashActivityViewSummaryRow {
-  return {
+  const defaults: CashActivityViewSummaryRow = {
     category: overrides.category,
     currency: 'USD',
     quality: 'verified',
     amount: 10,
     timestamp: 1,
-    signedCash: 10,
-    ...overrides
+    signedCash: 10
+  };
+  return {
+    ...defaults,
+    ...overrides,
+    category: overrides.category,
+    currency: Object.prototype.hasOwnProperty.call(overrides, 'currency') ? overrides.currency : defaults.currency,
+    quality: overrides.quality ?? defaults.quality,
+    amount: overrides.amount === undefined ? defaults.amount : overrides.amount,
+    timestamp: overrides.timestamp === undefined ? defaults.timestamp : overrides.timestamp,
+    signedCash: overrides.signedCash === undefined ? defaults.signedCash : overrides.signedCash
   };
 }
 
