@@ -29,6 +29,8 @@ describe('margin review portfolio context', () => {
       accountBalanceAvailable: true,
       freeCashAvailable: false,
       equity: null,
+      equityPct: null,
+      grossAssets: null,
       reliability: 'incomplete'
     });
   });

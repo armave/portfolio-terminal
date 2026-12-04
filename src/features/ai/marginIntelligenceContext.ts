@@ -114,7 +114,7 @@ export function buildMarginReviewContext(
     cashHoldings
   });
   const grossAssets = valuation.totalHoldingsValue + valuation.cashBalance;
-  const equityPct = valuation.accountBalanceAvailable && grossAssets > 0
+  const equityPct = valuation.accountBalanceAvailable && valuation.freeCashAvailable && grossAssets > 0
     ? valuation.equity / grossAssets * 100
     : null;
   const assumptions = snapshot.brokerAssumptions;
