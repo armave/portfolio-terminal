@@ -44,6 +44,7 @@ export interface CashActivityLedgerSummary<T extends CashActivityLedgerSummaryRo
   missingCurrencyCount: number;
   orderReservationCount: number;
   hasVerifiedUsdCashActivity: boolean;
+  verifiedUsdCount: number;
 }
 
 /**
@@ -189,6 +190,7 @@ export function filterAndSummarizeCashActivityRows<T extends CashActivityLedgerS
     missingDateCount,
     missingCurrencyCount,
     orderReservationCount,
-    hasVerifiedUsdCashActivity: verifiedUsdCount > 0
+    hasVerifiedUsdCashActivity: verifiedUsdCount > 0,
+    verifiedUsdCount
   };
 }
