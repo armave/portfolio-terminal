@@ -2535,6 +2535,32 @@ describe('atomic portfolio-store persistence', () => {
     });
   });
 
+  it('does not publish an authoritative cloud snapshot when localStorage and IndexedDB recovery both fail', async () => {
+    const store = new PortfolioStore();
+    const previous = store.getState();
+    const persistenceError = vi.fn();
+    store.subscribePersistenceErrors(persistenceError);
+    vi.stubGlobal('indexedDB', undefined);
+    storageMock.setItem.mockImplementation(() => {
+      throw new Error('quota exceeded');
+    });
+
+    try {
+      const cloudSnapshot = {
+        ...previous,
+        balance: -625,
+        activeView: 'AAPL'
+      };
+      await expect(store.replaceFromAuthoritativeCloudSnapshotWithRecovery(cloudSnapshot)).resolves.toBe(false);
+      expect(store.getState()).toBe(previous);
+      expect(store.getState().balance).toBe(previous.balance);
+      expect(persistenceError).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+
   it('retains the previous snapshot and suppresses subscribers when the state write fails', () => {
     const store = new PortfolioStore();
     store.setState({ balance: -100 }, false);
