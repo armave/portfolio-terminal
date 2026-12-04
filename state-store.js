@@ -1266,6 +1266,9 @@ export class PortfolioStateDO {
     this.freedomAccountUpstreamReady = false;
     this.freedomAccountOrdersById.clear();
     this.freedomAccountOrdersSnapshotReceived = false;
+    // Old cached events remain available to already-connected clients' stores,
+    // but must not be replayed as current data to a new client after reconnect.
+    this.freedomAccountLastByEvent.clear();
     this.freedomAccountPendingEvents = [];
 
     const handshake = new Promise((resolve, reject) => {
@@ -1358,16 +1361,16 @@ export class PortfolioStateDO {
       if (String(row.curr ?? row.base_currency ?? "").trim().toUpperCase() !== "USD") {
         return { curr: "" };
       }
-      const amount = numberOrNull(row.s) ?? numberOrNull(row.currval);
+      const amount = numberOrNull(row.s);
       if (amount === null) throw new Error("TradeNet account stream contains a USD balance without a valid amount.");
       return {
         curr: "USD",
         s: amount,
         currval: numberOrNull(row.currval),
-        forecast_in: numberOrNull(row.forecast_in) ?? 0,
-        forecast_out: numberOrNull(row.forecast_out) ?? 0,
-        t2_in: numberOrNull(row.t2_in) ?? 0,
-        t2_out: numberOrNull(row.t2_out) ?? 0
+        forecast_in: numberOrNull(row.forecast_in),
+        forecast_out: numberOrNull(row.forecast_out),
+        t2_in: numberOrNull(row.t2_in),
+        t2_out: numberOrNull(row.t2_out)
       };
     });
     const pos = usdRows(source.pos).map((row) => {
@@ -1528,23 +1531,39 @@ export class PortfolioStateDO {
 
   processFreedomAccountEvent(eventName, payload) {
     const receivedAt = Date.now();
-    if (eventName === "portfolio") {
-      const data = this.sanitizeFreedomPortfolioStreamPayload(payload);
-      if (!data) return;
-      const message = { type: "portfolio", data, receivedAt };
-      this.freedomAccountLastByEvent.set("portfolio", message);
-      for (const client of this.getFreedomAccountClients()) {
-        try { client.send(JSON.stringify(message)); } catch { /* disconnected client */ }
+    try {
+      if (eventName === "portfolio") {
+        const data = this.sanitizeFreedomPortfolioStreamPayload(payload);
+        if (!data) return;
+        const message = { type: "portfolio", data, receivedAt };
+        this.freedomAccountLastByEvent.set("portfolio", message);
+        for (const client of this.getFreedomAccountClients()) {
+          try { client.send(JSON.stringify(message)); } catch { /* disconnected client */ }
+        }
+        return;
       }
-      return;
-    }
-    if (eventName === "orders") {
-      const data = this.sanitizeFreedomOrderStreamPayload(payload);
-      if (!data) return;
-      const message = { type: "orders", data, receivedAt };
-      this.freedomAccountLastByEvent.set("orders", message);
-      for (const client of this.getFreedomAccountClients()) {
-        try { client.send(JSON.stringify(message)); } catch { /* disconnected client */ }
+      if (eventName === "orders") {
+        const data = this.sanitizeFreedomOrderStreamPayload(payload);
+        if (!data) return;
+        const message = { type: "orders", data, receivedAt };
+        this.freedomAccountLastByEvent.set("orders", message);
+        for (const client of this.getFreedomAccountClients()) {
+          try { client.send(JSON.stringify(message)); } catch { /* disconnected client */ }
+        }
+      }
+    } catch {
+      // A malformed financial snapshot must not escape as an unhandled message
+      // task, replace last-known-good data, or leave the client marked current.
+      logServerDiagnostic("warn", "tradenet_account_stream_failed");
+      this.broadcastFreedomAccountStatus("reconnecting");
+      // Keep the last validated portfolio/orders snapshots available while a
+      // fresh upstream production session is established.
+      const socket = this.freedomAccountUpstream;
+      this.freedomAccountUpstream = null;
+      this.freedomAccountUpstreamReady = false;
+      this.freedomAccountPendingEvents = [];
+      if (socket) {
+        try { socket.close(1000, "Invalid TradeNet account snapshot"); } catch { /* ignore */ }
       }
     }
   }
