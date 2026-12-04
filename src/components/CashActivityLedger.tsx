@@ -166,7 +166,9 @@ function buildLedgerRows(snapshot: CashActivitySnapshot): CashActivityRow[] {
     const providerReference = !fallbackIdentity && row.id.startsWith('freedom-')
       ? row.id.slice('freedom-'.length)
       : undefined;
-    const identityQuality = fallbackIdentity ? 'fallback' : providerReference ? 'provider' : undefined;
+    const identityQuality = fallbackIdentity
+      ? 'fallback'
+      : (row.identityQuality === 'provider' || Boolean(providerReference)) ? 'provider' : undefined;
     const hasLegacyTradeSignedCashEvidence = classification.category === 'trade' &&
       !hasExplicitSignedCashAmount &&
       hasLegacyTradeCashDirectionEvidence({
