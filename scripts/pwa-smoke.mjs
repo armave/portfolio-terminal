@@ -7,6 +7,7 @@ const host = '127.0.0.1';
 const port = Number(process.env.PWA_SMOKE_PORT || 4175);
 const appUrl = `http://${host}:${port}/portfolio-terminal/`;
 const expectedScope = new URL('/portfolio-terminal/', appUrl).href;
+const expectedScopePath = new URL(expectedScope).pathname;
 const server = spawn(
   process.execPath,
   ['node_modules/vite/bin/vite.js', 'preview', '--host', host, '--port', String(port), '--strictPort'],
@@ -54,6 +55,38 @@ try {
     manifest.icons.some((icon) => icon.sizes === '512x512' && String(icon.purpose || '').includes('maskable')),
     'manifest must include a 512px maskable icon'
   );
+
+  const expectedShortcuts = [
+    { intent: 'overview', name: 'Portfolio Overview', shortName: 'Portfolio' },
+    { intent: 'balance', name: 'Balance', shortName: 'Balance' },
+    { intent: 'activity', name: 'History', shortName: 'History' },
+    { intent: 'settings', name: 'Settings', shortName: 'Settings' }
+  ];
+  assert.ok(Array.isArray(manifest.shortcuts), 'manifest must declare app-launch shortcuts');
+  assert.deepEqual(
+    manifest.shortcuts.map((shortcut) => shortcut.url),
+    expectedShortcuts.map(({ intent }) => `/portfolio-terminal/?pt-shortcut=${intent}`),
+    'manifest shortcuts must expose the supported role-aware destinations in a stable order'
+  );
+
+  for (const expected of expectedShortcuts) {
+    const shortcut = manifest.shortcuts.find((candidate) =>
+      new URL(candidate.url, manifestUrl).searchParams.get('pt-shortcut') === expected.intent
+    );
+    assert.ok(shortcut, `manifest must include the ${expected.intent} shortcut`);
+    assert.equal(shortcut.name, expected.name, `shortcut name must be stable: ${expected.intent}`);
+    assert.equal(shortcut.short_name, expected.shortName, `shortcut short name must be stable: ${expected.intent}`);
+    const shortcutUrl = new URL(shortcut.url, manifestUrl);
+    assert.equal(shortcutUrl.origin, new URL(appUrl).origin, 'shortcut must stay on the application origin');
+    assert.equal(shortcutUrl.pathname, expectedScopePath, 'shortcut must stay inside the application scope');
+    assert.ok(Array.isArray(shortcut.icons) && shortcut.icons.length > 0, 'each shortcut must declare an icon');
+    for (const icon of shortcut.icons) {
+      const iconUrl = new URL(icon.src, manifestUrl);
+      assert.ok(iconUrl.pathname.startsWith(expectedScopePath), 'shortcut icon must stay inside the application scope');
+      const response = await fetch(iconUrl);
+      assert.equal(response.status, 200, `shortcut icon must load: ${iconUrl.pathname}`);
+    }
+  }
 
   for (const icon of manifest.icons) {
     const iconUrl = new URL(icon.src, manifestUrl);
