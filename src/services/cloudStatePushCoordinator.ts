@@ -45,8 +45,15 @@ export function createCloudStatePushCoordinator() {
     };
 
     const request = Promise.resolve().then(async () => {
-      let nextOperation: CloudStatePushOperation | null = operation;
-      let nextAnnounceProgress = announceProgress;
+      // If another trigger arrived before this microtask dispatched the
+      // first operation, skip the superseded callback and start from the latest.
+      const initialFollowUp = active.pendingOperation;
+      let nextOperation: CloudStatePushOperation | null = initialFollowUp || operation;
+      let nextAnnounceProgress = initialFollowUp
+        ? active.pendingAnnounceProgress || announceProgress
+        : announceProgress;
+      active.pendingOperation = null;
+      active.pendingAnnounceProgress = false;
       let result = false;
       let lastError: unknown;
       let lastAttemptFailed = false;

@@ -8,6 +8,21 @@ function deferred<T>() {
 }
 
 describe('cloud state push coordinator', () => {
+  it('uses the latest operation when triggers arrive before the first dispatch', async () => {
+    const coordinator = createCloudStatePushCoordinator();
+    const superseded = vi.fn(async () => true);
+    const latest = vi.fn(async ({ announceProgress }: { announceProgress: boolean }) => announceProgress);
+
+    const request = coordinator.run('admin:account:1', superseded, false);
+    const joined = coordinator.run('admin:account:1', latest, true);
+
+    expect(joined).toBe(request);
+    await expect(request).resolves.toBe(true);
+    expect(superseded).not.toHaveBeenCalled();
+    expect(latest).toHaveBeenCalledTimes(1);
+    expect(latest).toHaveBeenCalledWith({ announceProgress: true });
+  });
+
   it('coalesces a burst into one trailing pass using the latest operation', async () => {
     const coordinator = createCloudStatePushCoordinator();
     const firstStarted = deferred<void>();
