@@ -1633,8 +1633,11 @@ try {
   await page.locator('#cashCushionContainer').waitFor({ state: 'visible', timeout: 20_000 });
   const aaplRow = page.locator('#activeTranchesTable .active-tranche-row').filter({ hasText: 'AAPL' });
   await aaplRow.waitFor({ state: 'visible', timeout: 20_000 });
-  if (process.env.UX_EXPECT_NEW_HEADER === 'false') {
-    // The before-checkout build still uses the prior inline funding controls.
+  const aaplAllocationEditorButton = aaplRow.getByRole('button', { name: 'Edit allocation', exact: true });
+  if (!(await aaplAllocationEditorButton.count())) {
+    // Older builds expose inline funding controls; newer builds use the
+    // explicit allocation editor. Detect the rendered contract, not the
+    // comparison-stage label, because the base may already contain this UX.
     const marginTypeButton = aaplRow.locator('button[aria-pressed="true"]').filter({ hasText: 'Margin' });
     await marginTypeButton.waitFor({ state: 'visible', timeout: 20_000 });
     if (await aaplRow.locator('select').count() !== 0) {
