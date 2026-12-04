@@ -1980,7 +1980,54 @@ try {
   ));
   // Confirm the shared authentication dialog traps keyboard focus at its boundaries.
   await page.locator('#authUserName').focus();
-  await page.waitForFunction(() => document.activeElement?.id === 'authUserName', null, { timeout: 2_000 });
+  try {
+    await page.waitForFunction(() => document.activeElement?.id === 'authUserName', null, { timeout: 2_000 });
+  } catch (error) {
+    const focusDiagnostics = await page.evaluate(() => {
+      const input = document.querySelector('#authUserName');
+      const dialog = document.querySelector('.auth-card');
+      const describe = (element) => {
+        if (!(element instanceof HTMLElement)) return null;
+        const style = getComputedStyle(element);
+        const rect = element.getBoundingClientRect();
+        return {
+          tag: element.tagName,
+          id: element.id || null,
+          className: typeof element.className === 'string' ? element.className : '',
+          disabled: 'disabled' in element ? Boolean(element.disabled) : false,
+          inert: element.inert,
+          hidden: element.hidden,
+          ariaHidden: element.getAttribute('aria-hidden'),
+          tabIndex: element.tabIndex,
+          display: style.display,
+          visibility: style.visibility,
+          opacity: style.opacity,
+          rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height }
+        };
+      };
+      const ancestors = [];
+      let current = input;
+      while (current && ancestors.length < 12) {
+        ancestors.push(describe(current));
+        current = current.parentElement;
+      }
+      return {
+        documentHasFocus: document.hasFocus(),
+        activeElement: describe(document.activeElement),
+        input: describe(input),
+        inputConnected: Boolean(input?.isConnected),
+        dialog: describe(dialog),
+        dialogBusy: dialog?.getAttribute('aria-busy') || null,
+        ancestors,
+        focusableIds: dialog
+          ? Array.from(dialog.querySelectorAll('a[href], area[href], button:not(:disabled), input:not(:disabled):not([type="hidden"]), select:not(:disabled), textarea:not(:disabled), iframe, object, embed, [contenteditable="true"], [tabindex]:not([tabindex="-1"])'))
+            .filter(element => element.tabIndex >= 0 && element.getClientRects().length > 0 && !element.closest('[hidden], [inert], [aria-hidden="true"]'))
+            .map(element => ({ id: element.id || null, tag: element.tagName, disabled: 'disabled' in element ? Boolean(element.disabled) : false }))
+          : []
+      };
+    });
+    throw new Error('Auth username focus failed: ' + JSON.stringify(focusDiagnostics), { cause: error });
+  }
   await page.keyboard.press('Shift+Tab');
   const reverseTabFocus = await page.evaluate(() => {
     const active = document.activeElement;
