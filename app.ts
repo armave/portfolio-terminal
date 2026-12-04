@@ -26,6 +26,8 @@ import { refreshTrackedQuotes } from './src/services/quotePolling';
 import { createQuoteRefreshCoordinator } from './src/services/quoteRefreshCoordinator';
 import { launchBackgroundTask } from './src/services/launchBackgroundTask';
 import { bindPortfolioSyncRuntime } from './src/services/portfolioSyncRuntime';
+import { createCloudStatePushCoordinator } from './src/services/cloudStatePushCoordinator';
+import { createCloudStatePushCoordinator } from './src/services/cloudStatePushCoordinator';
 import { createPortfolioBrokerRefreshRuntime } from './src/services/portfolioBrokerRefreshRuntime';
 import { createPortfolioStartupLifecycleRuntime } from './src/services/portfolioStartupLifecycleRuntime';
 import { repairCurrentBrowserAppCache } from './src/services/browserProfileRepairRuntime';
@@ -606,6 +608,8 @@ async function pullGuestPortfolioSnapshot(): Promise<boolean> {
 
 const startupCloudWriteGate = createStartupCloudWriteGate();
 let activeCloudStateWrite: Promise<boolean> | null = null;
+const cloudStatePushCoordinator = createCloudStatePushCoordinator();
+const cloudStatePushCoordinator = createCloudStatePushCoordinator();
 // The refresh timer is configured before workspace hydration. Keep every scheduled
 // quote/broker/history refresh idle until the authenticated startup pull has settled.
 let initialWorkspaceSyncSettled = false;
@@ -728,10 +732,19 @@ async function pushStateToCloud(forceImmediate = false, announceProgress = false
   // timestamp-only PortfolioStore mutation or notify every portfolio subscriber.
   state = portfolioStore.getState();
 
+  const requestSession = currentAccountSessionGuard.capture();
+  if (!requestSession) return false;
+  const sessionKey = `${requestSession.identity}:${requestSession.generation}`;
+
   const doPush = async (): Promise<boolean> => {
-    const request = (async (): Promise<boolean> => {
+    const request = cloudStatePushCoordinator.run(sessionKey, async ({ announceProgress: reportProgress }) => {
+      // A debounced or coalesced callback may outlive the session that requested
+      // it. Never dispatch it into a different authenticated workspace.
+      if (!currentAccountSessionGuard.isCurrent(requestSession)) return false;
+      state = portfolioStore.getState();
+
       try {
-        const ok = await syncCloudState('push', { announceProgress });
+        const ok = await syncCloudState('push', { announceProgress: reportProgress });
         if (ok) {
           setCloudStatus('synced', 'UPDATED');
           return true;
@@ -739,12 +752,13 @@ async function pushStateToCloud(forceImmediate = false, announceProgress = false
 
         setCloudStatus('error', 'FAIL');
         return false;
-      } catch (err: any) {
-        logAppMessage(`[KV Cloud Sync Error]: ${err.message}`);
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err);
+        logAppMessage(`[KV Cloud Sync Error]: ${message}`);
         setCloudStatus('error', 'FAIL');
         return false;
       }
-    })();
+    }, announceProgress);
     activeCloudStateWrite = request;
     try {
       return await request;
