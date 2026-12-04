@@ -232,7 +232,9 @@ export function hasLegacyTradeCashDirectionEvidence(input: LegacyTradeCashDirect
   const providerIdentity = input.identityQuality === 'provider' ||
     (input.identityQuality === undefined && Boolean(
       tradeIdFromLabel && (
+        savedId.toLowerCase() === tradeIdFromLabel ||
         savedId.toLowerCase() === `trade-${tradeIdFromLabel}` ||
+        savedId.toLowerCase() === `freedom-${tradeIdFromLabel}` ||
         savedId.toLowerCase() === `freedom-trade-${tradeIdFromLabel}`
       )
     ));
