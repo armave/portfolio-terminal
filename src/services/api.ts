@@ -165,10 +165,12 @@ export interface ProxyFetchOptions extends RequestInit {
 }
 
 const proxyReadRequests = new Map<string, Promise<any>>();
-const COALESCED_READ_ACTIONS = new Set(['', 'quote', 'provider-quote', 'news', 'stocktwits', 'freedom-quote', 'provider-history', 'market-events', 'market-calendar']);
+const COALESCED_READ_ACTIONS = new Set(['', 'quote', 'provider-quote', 'news', 'stocktwits', 'freedom-market-status',
+  'freedom-fx-rates', 'market-events', 'market-calendar']);
 const MARKET_DATA_ACTIONS = new Set([
   '', 'quote', 'provider-quote', 'news', 'stocktwits',
-  'freedom-quote', 'freedom-news', 'freedom-history', 'provider-history', 'market-events', 'market-calendar'
+  'freedom-market-status',
+  'freedom-fx-rates', 'freedom-history', 'provider-history', 'market-events', 'market-calendar'
 ]);
 
 // Only read-only broker / market-data actions enter the priority queue.
@@ -207,7 +209,8 @@ const INTERACTIVE_READ_ACTIONS = new Set([
   'freedom-news',
   'freedom-market-depth',
   'freedom-market-depth-stream-ticket',
-  'freedom-market-status'
+  'freedom-market-status',
+  'freedom-fx-rates'
 ]);
 
 const readRequestScheduler = createRequestScheduler({ concurrency: 4, maxQueued: 128 });
