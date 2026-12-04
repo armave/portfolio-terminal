@@ -85,7 +85,7 @@ describe('Cash Activity read-only ledger', () => {
     expect(source).not.toContain("translateText('Filtered verified inflows · USD'");
     expect(source).not.toContain("translateText('Filtered verified outflows · USD'");
     expect(source).toContain('Math.max(0, -snapshot.balance)');
-    expect(readViewSummarySource()).toContain("row.quality === 'verified' && row.currency === 'USD' && !row.debtOnly");
+    expect(readViewSummarySource().replace(/\\s+/g, ' ')).toContain("row.quality === 'verified' && row.currency === 'USD' && !row.debtOnly");
   });
 
   it('uses the shared broker date parser and preserves date-only display precision', () => {
