@@ -1506,13 +1506,20 @@ try {
   await page.locator('#activeTranches').waitFor({ state: 'visible', timeout: 20_000 });
   await assertVisibleControlsHaveNames(page, 'Balance desk before expanding tranches');
   await assertResponsiveSurface(page, '#cashCushionContainer', 'Balance desk');
-  await page.locator('#activeTranches').getByRole('button', { name: 'Expand' }).click();
+  await captureUxReviewScreenshots(page, 'admin-balance');
+  if (process.env.UX_EXPECT_NEW_HEADER === 'false') {
+    await page.locator('#activeTranches').getByRole('button', { name: 'Expand' }).click();
+  }
   await page.waitForFunction(() => {
     const panel = document.querySelector('#activeTranchesPanel');
     if (!panel?.classList.contains('is-expanded')) return false;
     const bounds = panel.getBoundingClientRect();
     return bounds.height > 100 && Number(getComputedStyle(panel).opacity) >= 0.99;
   }, null, { timeout: 10_000 });
+  if (process.env.UX_EXPECT_NEW_HEADER !== 'false' &&
+      await page.locator('#activeTranches').getByRole('button', { name: 'Collapse' }).count() !== 1) {
+    throw new Error('Open purchase lots should be expanded by default in the Balance desk.');
+  }
   await page.locator('#activeTranchesTable .active-tranche-row').first().waitFor({ state: 'visible', timeout: 20_000 });
   await assertVisibleControlsHaveNames(page, 'Expanded Balance tranche table');
 
@@ -1520,7 +1527,25 @@ try {
   // News against a second operation explicitly classified as Margin.
   const msftRow = page.locator('#activeTranchesTable .active-tranche-row').filter({ hasText: 'MSFT' });
   await msftRow.waitFor({ state: 'visible', timeout: 20_000 });
-  await msftRow.getByRole('button', { name: 'Margin' }).click();
+  if (process.env.UX_EXPECT_NEW_HEADER === 'false') {
+    await msftRow.getByRole('button', { name: 'Margin', exact: true }).click();
+  } else {
+    await msftRow.getByRole('button', { name: 'Edit allocation', exact: true }).click();
+    const msftAllocationEditor = page.locator('#activeTranchesTable .active-tranche-allocation-row').filter({ hasText: 'MSFT' });
+    await msftAllocationEditor.waitFor({ state: 'visible', timeout: 10_000 });
+    await msftAllocationEditor.getByRole('button', { name: 'Margin', exact: true }).click();
+    const saveMsftAllocation = msftAllocationEditor.getByRole('button', { name: 'Save allocation', exact: true });
+    if (!(await saveMsftAllocation.isEnabled())) {
+      throw new Error('A complete Margin purchase-lot allocation should be ready to save.');
+    }
+    await saveMsftAllocation.click();
+    await msftAllocationEditor.waitFor({ state: 'detached', timeout: 10_000 });
+    await page.waitForFunction(() => {
+      const row = Array.from(document.querySelectorAll('#activeTranchesTable .active-tranche-row'))
+        .find((item) => item.querySelector('[data-label="Ticker"]')?.textContent?.trim() === 'MSFT');
+      return /Margin/.test(row?.querySelector('.funding-summary')?.textContent || '');
+    }, null, { timeout: 10_000 });
+  }
   const marginTickerTab = page.locator('#tickerTabs [aria-label="Margin: MSFT"]');
   await marginTickerTab.waitFor({ state: 'visible', timeout: 20_000 });
   await marginTickerTab.click();
@@ -1602,42 +1627,111 @@ try {
   await page.getByRole('button', { name: /balance/i }).click();
   await page.locator('#cashCushionContainer').waitFor({ state: 'visible', timeout: 20_000 });
   const aaplRow = page.locator('#activeTranchesTable .active-tranche-row').filter({ hasText: 'AAPL' });
-  const marginTypeButton = aaplRow.locator('button[aria-pressed="true"]').filter({ hasText: 'Margin' });
-  await marginTypeButton.waitFor({ state: 'visible', timeout: 20_000 });
-  if (await aaplRow.locator('select').count() !== 0) {
-    throw new Error('A new unclassified AAPL tranche must default to Margin and must not expose a cash-funded guest assignment.');
+  await aaplRow.waitFor({ state: 'visible', timeout: 20_000 });
+  if (process.env.UX_EXPECT_NEW_HEADER === 'false') {
+    // The before-checkout build still uses the prior inline funding controls.
+    const marginTypeButton = aaplRow.locator('button[aria-pressed="true"]').filter({ hasText: 'Margin' });
+    await marginTypeButton.waitFor({ state: 'visible', timeout: 20_000 });
+    if (await aaplRow.locator('select').count() !== 0) {
+      throw new Error('A new unclassified AAPL tranche must default to Margin and must not expose a cash-funded guest assignment.');
+    }
+    await aaplRow.getByRole('button', { name: 'Mix', exact: true }).click();
+    const cashSharesInput = aaplRow.locator('input[aria-label^="Cash shares:"]');
+    const marginSharesInput = aaplRow.locator('input[aria-label^="Margin shares:"]');
+    await cashSharesInput.waitFor({ state: 'visible', timeout: 10_000 });
+    await marginSharesInput.waitFor({ state: 'visible', timeout: 10_000 });
+    const trancheTotal = Number((await aaplRow.locator('[data-label="Shares"]').textContent() || '').replace(/,/g, ''));
+    if (!Number.isFinite(trancheTotal) || trancheTotal <= 0) {
+      throw new Error('The AAPL test tranche must have a positive total share quantity.');
+    }
+    const cashEdit = Number((trancheTotal * 0.35).toFixed(4));
+    await cashSharesInput.fill(String(cashEdit));
+    await page.waitForFunction(({ expectedMargin }) => {
+      const row = Array.from(document.querySelectorAll('#activeTranchesTable .active-tranche-row'))
+        .find((item) => item.querySelector('[data-label="Ticker"]')?.textContent?.trim() === 'AAPL');
+      const input = row?.querySelector('input[aria-label^="Margin shares:"]');
+      return Boolean(input && Math.abs(Number(input.value) - expectedMargin) < 1e-8);
+    }, { expectedMargin: trancheTotal - cashEdit }, { timeout: 10_000 });
+    const marginEdit = Number((trancheTotal * 0.2).toFixed(4));
+    await marginSharesInput.fill(String(marginEdit));
+    await page.waitForFunction(({ expectedCash, expectedMargin }) => {
+      const row = Array.from(document.querySelectorAll('#activeTranchesTable .active-tranche-row'))
+        .find((item) => item.querySelector('[data-label="Ticker"]')?.textContent?.trim() === 'AAPL');
+      const cash = row?.querySelector('input[aria-label^="Cash shares:"]');
+      const margin = row?.querySelector('input[aria-label^="Margin shares:"]');
+      return Boolean(cash && margin &&
+        Math.abs(Number(cash.value) - expectedCash) < 1e-8 &&
+        Math.abs(Number(margin.value) - expectedMargin) < 1e-8);
+    }, { expectedCash: trancheTotal - marginEdit, expectedMargin: marginEdit }, { timeout: 10_000 });
+    await aaplRow.getByRole('button', { name: 'Cash', exact: true }).click();
+  } else {
+    await page.waitForFunction(() => {
+      const row = Array.from(document.querySelectorAll('#activeTranchesTable .active-tranche-row'))
+        .find((item) => item.querySelector('[data-label="Ticker"]')?.textContent?.trim() === 'AAPL');
+      return Boolean(row && /Margin/.test(row.querySelector('.funding-summary')?.textContent || ''));
+    }, null, { timeout: 20_000 });
+    if (await aaplRow.locator('select').count() !== 0) {
+      throw new Error('A new unclassified AAPL tranche must default to Margin and must not expose a cash-funded guest assignment.');
+    }
+    const trancheTotal = Number((await aaplRow.locator('[data-label="Shares"]').textContent() || '').replace(/,/g, ''));
+    if (!Number.isFinite(trancheTotal) || trancheTotal <= 0) {
+      throw new Error('The AAPL test tranche must have a positive total share quantity.');
+    }
+
+    // Open the explicit funding editor. An incomplete split must be rejected;
+    // a complete split is saved before switching the lot to Cash.
+    await aaplRow.getByRole('button', { name: 'Edit allocation', exact: true }).click();
+    const allocationEditor = page.locator('#activeTranchesTable .active-tranche-allocation-row').filter({ hasText: 'AAPL' });
+    await allocationEditor.waitFor({ state: 'visible', timeout: 10_000 });
+    await allocationEditor.getByRole('button', { name: 'Split', exact: true }).click();
+    const cashSharesInput = allocationEditor.locator('input[aria-label^="Cash shares:"]');
+    const marginSharesInput = allocationEditor.locator('input[aria-label^="Margin shares:"]');
+    await cashSharesInput.waitFor({ state: 'visible', timeout: 10_000 });
+    await marginSharesInput.waitFor({ state: 'visible', timeout: 10_000 });
+    const cashEdit = Number((trancheTotal * 0.35).toFixed(4));
+    const marginEdit = trancheTotal - cashEdit;
+    const saveAllocation = allocationEditor.getByRole('button', { name: 'Save allocation', exact: true });
+    await cashSharesInput.fill(String(cashEdit));
+    if (await saveAllocation.isEnabled()) {
+      throw new Error('An incomplete cash/margin split must not be savable.');
+    }
+    await marginSharesInput.fill(String(marginEdit));
+    const splitValues = {
+      cash: Number(await cashSharesInput.inputValue()),
+      margin: Number(await marginSharesInput.inputValue())
+    };
+    if (Math.abs(splitValues.cash - cashEdit) > 1e-8 ||
+        Math.abs(splitValues.margin - marginEdit) > 1e-8 ||
+        Math.abs(splitValues.cash + splitValues.margin - trancheTotal) > 1e-8 ||
+        !(await saveAllocation.isEnabled())) {
+      throw new Error('The explicit Split editor must validate and allow a complete allocation before saving: ' + JSON.stringify({
+        splitValues, trancheTotal, saveEnabled: await saveAllocation.isEnabled()
+      }));
+    }
+    await saveAllocation.click();
+    await allocationEditor.waitFor({ state: 'detached', timeout: 10_000 });
+    await page.waitForFunction(() => {
+      const row = Array.from(document.querySelectorAll('#activeTranchesTable .active-tranche-row'))
+        .find((item) => item.querySelector('[data-label="Ticker"]')?.textContent?.trim() === 'AAPL');
+      return /Split/.test(row?.querySelector('.funding-summary')?.textContent || '');
+    }, null, { timeout: 10_000 });
+
+    await aaplRow.getByRole('button', { name: 'Edit allocation', exact: true }).click();
+    const cashAllocationEditor = page.locator('#activeTranchesTable .active-tranche-allocation-row').filter({ hasText: 'AAPL' });
+    await cashAllocationEditor.waitFor({ state: 'visible', timeout: 10_000 });
+    await cashAllocationEditor.getByRole('button', { name: 'Cash', exact: true }).click();
+    const saveCashAllocation = cashAllocationEditor.getByRole('button', { name: 'Save allocation', exact: true });
+    if (!(await saveCashAllocation.isEnabled())) {
+      throw new Error('A complete Cash purchase-lot allocation should be ready to save.');
+    }
+    await saveCashAllocation.click();
+    await cashAllocationEditor.waitFor({ state: 'detached', timeout: 10_000 });
+    await page.waitForFunction(() => {
+      const row = Array.from(document.querySelectorAll('#activeTranchesTable .active-tranche-row'))
+        .find((item) => item.querySelector('[data-label="Ticker"]')?.textContent?.trim() === 'AAPL');
+      return /Cash/.test(row?.querySelector('.funding-summary')?.textContent || '');
+    }, null, { timeout: 10_000 });
   }
-  await aaplRow.getByRole('button', { name: 'Mix', exact: true }).click();
-  const cashSharesInput = aaplRow.locator('input[aria-label^="Cash shares:"]');
-  const marginSharesInput = aaplRow.locator('input[aria-label^="Margin shares:"]');
-  await cashSharesInput.waitFor({ state: 'visible', timeout: 10_000 });
-  await marginSharesInput.waitFor({ state: 'visible', timeout: 10_000 });
-  const trancheTotal = Number((await aaplRow.locator('[data-label="Shares"]').textContent() || '').replace(/,/g, ''));
-  if (!Number.isFinite(trancheTotal) || trancheTotal <= 0) {
-    throw new Error('The AAPL test tranche must have a positive total share quantity.');
-  }
-  const cashEdit = Number((trancheTotal * 0.35).toFixed(4));
-  await cashSharesInput.fill(String(cashEdit));
-  await page.waitForFunction(({ expectedMargin }) => {
-    const row = Array.from(document.querySelectorAll('#activeTranchesTable .active-tranche-row'))
-      .find((item) => item.querySelector('[data-label="Ticker"]')?.textContent?.trim() === 'AAPL');
-    const input = row?.querySelector('input[aria-label^="Margin shares:"]');
-    return Boolean(input && Math.abs(Number(input.value) - expectedMargin) < 1e-8);
-  }, { expectedMargin: trancheTotal - cashEdit }, { timeout: 10_000 });
-  const marginEdit = Number((trancheTotal * 0.2).toFixed(4));
-  await marginSharesInput.fill(String(marginEdit));
-  await page.waitForFunction(({ expectedCash, expectedMargin }) => {
-    const row = Array.from(document.querySelectorAll('#activeTranchesTable .active-tranche-row'))
-      .find((item) => item.querySelector('[data-label="Ticker"]')?.textContent?.trim() === 'AAPL');
-    const cash = row?.querySelector('input[aria-label^="Cash shares:"]');
-    const margin = row?.querySelector('input[aria-label^="Margin shares:"]');
-    return Boolean(cash && margin &&
-      Math.abs(Number(cash.value) - expectedCash) < 1e-8 &&
-      Math.abs(Number(margin.value) - expectedMargin) < 1e-8);
-  }, { expectedCash: trancheTotal - marginEdit, expectedMargin: marginEdit }, { timeout: 10_000 });
-  // Guest assignment is cash-funded: switch from Mix to Cash only after verifying
-  // that both Mix sub-inputs recalculate the complementary quantity live.
-  await aaplRow.getByRole('button', { name: 'Cash', exact: true }).click();
   const guestAssignment = aaplRow.locator('select').first();
   await guestAssignment.waitFor({ state: 'visible', timeout: 20_000 });
   await waitForCondition(
