@@ -127,8 +127,8 @@ export function createMarketDataTransportRuntime(dependencies: MarketDataTranspo
           ),
           {
             attempts: 2,
-            baseDelayMs: 250,
-            maxDelayMs: 1_000,
+            baseDelayMs: 1_000,
+            maxDelayMs: 5_000,
             ...(dependencies.sleep ? { sleep: dependencies.sleep } : {})
           }
         );
@@ -276,8 +276,8 @@ export function createMarketDataTransportRuntime(dependencies: MarketDataTranspo
       ),
       {
         attempts: 2,
-        baseDelayMs: 250,
-        maxDelayMs: 1_000,
+        baseDelayMs: 1_000,
+        maxDelayMs: 5_000,
         ...(dependencies.sleep ? { sleep: dependencies.sleep } : {})
       }
     );
