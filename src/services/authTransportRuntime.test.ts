@@ -74,6 +74,24 @@ describe('auth transport runtime', () => {
       .rejects.toThrow('network is temporarily unavailable');
   });
 
+  it('distinguishes rejected credentials from an unavailable validation endpoint', async () => {
+    const unauthorized = createRuntime(vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ error: 'expired' }), { status: 401 })
+    ) as unknown as typeof fetch).runtime;
+    await expect(unauthorized.validateGatewaySecret('expired')).resolves.toBe(false);
+
+    const unavailable = createRuntime(vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ error: 'temporarily unavailable' }), { status: 503 })
+    ) as unknown as typeof fetch).runtime;
+    await expect(unavailable.validateGatewaySecret('valid-secret')).rejects.toThrow('temporarily unavailable');
+
+    const networkFailure = createRuntime(vi.fn().mockRejectedValue(
+      new TypeError('network is temporarily unavailable')
+    ) as unknown as typeof fetch).runtime;
+    await expect(networkFailure.validateGatewaySecret('valid-secret'))
+      .rejects.toThrow('network is temporarily unavailable');
+  });
+
   it('returns false for invalid sessions and empty tokens without network access', async () => {
     const fetchImpl = vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: 'expired' }), { status: 401 })) as unknown as typeof fetch;
     const { runtime } = createRuntime(fetchImpl, '');
@@ -87,7 +105,8 @@ describe('auth transport runtime', () => {
     const fetchImpl = vi.fn().mockResolvedValue(new Response(JSON.stringify({ ok: true }), { status: 200 })) as unknown as typeof fetch;
     const { runtime } = createRuntime(fetchImpl);
 
-    await expect(runtime.validateGatewaySecret('session-token')).resolves.toBe(false);
+    await expect(runtime.validateGatewaySecret('session-token'))
+      .rejects.toThrow('authenticated user response was invalid');
     await expect(runtime.getCurrentUser()).rejects.toThrow('authenticated user response was invalid');
     expect(fetchImpl).toHaveBeenCalledTimes(2);
   });
@@ -250,7 +269,7 @@ describe('auth transport runtime', () => {
     const { runtime } = createRuntime(fetchImpl);
 
     try {
-      await expect(runtime.validateGatewaySecret('session-token')).resolves.toBe(false);
+      await expect(runtime.validateGatewaySecret('session-token')).rejects.toBe(sentinel);
       const output = warnSpy.mock.calls.flat().join(' ');
       expect(output).toContain('"category":"auth"');
       expect(output).toContain('"errorClass":"type-error"');
