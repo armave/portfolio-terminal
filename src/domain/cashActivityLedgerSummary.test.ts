@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { filterAndSummarizeCashActivityRows } from './cashActivityLedgerSummary';
+import {
+  filterAndSummarizeCashActivityRows,
+  type CashActivityLedgerSummaryRow
+} from './cashActivityLedgerSummary';
 
-type Row = Parameters<typeof filterAndSummarizeCashActivityRows>[0][number];
+type Row = CashActivityLedgerSummaryRow;
 
 function row(overrides: Partial<Row> & Pick<Row, 'id'>): Row {
   return {
@@ -104,4 +107,27 @@ describe('Cash Activity single-pass filtering and summaries', () => {
       { currency: 'GBP', inflows: 0, outflows: 0, netMovement: 0, count: 1 }
     ]);
   });
+  it('preserves date-only period boundaries while retaining timestamp precision for timed rows', () => {
+    const now = Date.UTC(2027, 0, 15, 12);
+    const rows = [
+      row({ id: 'date-only-start', timestamp: Date.UTC(2026, 11, 16), dateOnly: true }),
+      row({ id: 'timed-before-cutoff', timestamp: Date.UTC(2026, 11, 16, 11) }),
+      row({ id: 'timed-after-cutoff', timestamp: Date.UTC(2026, 11, 16, 13) })
+    ];
+
+    const result = filterAndSummarizeCashActivityRows(rows, {
+      search: '',
+      categoryFilter: 'all',
+      periodFilter: '30',
+      sourceFilter: 'all',
+      qualityFilter: 'all',
+      now
+    });
+
+    expect(result.filteredRows.map(item => item.id)).toEqual([
+      'date-only-start',
+      'timed-after-cutoff'
+    ]);
+  });
+
 });
