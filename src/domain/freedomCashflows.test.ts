@@ -5,6 +5,7 @@ import {
   getFreedomCashflowRefreshStartDate,
   hasConflictingCashflowDirectionEvidence,
   hasExplicitSignedCashflowAmount,
+  hasLegacyTradeCashDirectionEvidence,
   mergeFreedomCashflowRows,
   normalizeFreedomCashflowRows,
   normalizeSavedFreedomCashflows,
