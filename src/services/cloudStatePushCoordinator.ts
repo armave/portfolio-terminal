@@ -1,4 +1,4 @@
-export interface CloudStatePushOperationOptions {
+interface CloudStatePushOperationOptions {
   announceProgress: boolean;
 }
 
