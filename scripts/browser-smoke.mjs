@@ -430,6 +430,12 @@ async function waitForAuthOverlay(page, open) {
     open,
     { timeout: 20_000 }
   );
+  if (!open) {
+    // The auth modal can close before the initial authenticated workspace has
+    // finished hydrating. Match the Operations journey and wait for startup
+    // readiness before making assertions about role-scoped requests.
+    await page.locator('.startup-loading').waitFor({ state: 'detached', timeout: 20_000 });
+  }
 }
 
 async function submitAuth(page, { name, password, bootstrapSecret }) {
