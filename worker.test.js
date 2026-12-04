@@ -6785,7 +6785,19 @@ describe('TradeNet historical FX reference action', () => {
     ), {
       FREEDOM_PUBLIC_KEY: 'test-public-key',
       FREEDOM_PRIVATE_KEY: 'test-private-key',
-      PORTFOLIO_STATE_DO: { idFromName: () => 'portfolio_state', get: () => ({ fetch: async () => { throw new Error('DO offline'); } }) }
+      PORTFOLIO_STATE_DO: {
+        idFromName: () => 'portfolio_state',
+        get: () => ({
+          fetch: async (request) => {
+            if (new URL(request.url).pathname === '/api/auth/verify') {
+              return new Response(JSON.stringify({ user: { id: 'fx-test-admin', role: 'admin' } }), {
+                status: 200, headers: { 'Content-Type': 'application/json' }
+              });
+            }
+            throw new Error('DO offline');
+          }
+        })
+      }
     });
     expect(response.status).toBe(503);
     expect(fetchMock).not.toHaveBeenCalled();
