@@ -1,4 +1,5 @@
 import { requestTradeNet } from "./src/services/freedomTradeNet.js";
+import { normalizeTradeNetHistoricalFxResponse } from "./src/services/tradeNetHistoricalFx.js";
 import { sanitizeFreedomMarketDepth } from "./src/services/freedomMarketDepth.js";
 import { logServerDiagnostic } from "./safeServerDiagnostics.js";
 // Keep the live stream and one-shot diagnostic on the same global-position book model.
@@ -1815,10 +1816,10 @@ export default {
             }
         }
 
-        if (action && !["state", "history", "news", "gemini", "provider-quote", "provider-history", "market-events", "market-calendar", "stocktwits", "freedom-test", "freedom-positions", "freedom-trades", "freedom-quote", "freedom-news", "freedom-history", "freedom-cashflows", "freedom-orders", "freedom-orders-stream", "freedom-market-depth", "freedom-event-stream", "freedom-portfolio-snapshot", "freedom-quote-stream", "freedom-quote-stream-ticket", "freedom-account-stream-ticket", "freedom-market-depth-stream-ticket", "freedom-market-status", "quote"].includes(action)) {
+        if (action && !["state", "history", "news", "gemini", "provider-quote", "provider-history", "market-events", "market-calendar", "stocktwits", "freedom-test", "freedom-positions", "freedom-trades", "freedom-quote", "freedom-news", "freedom-history", "freedom-cashflows", "freedom-orders", "freedom-orders-stream", "freedom-market-depth", "freedom-event-stream", "freedom-portfolio-snapshot", "freedom-quote-stream", "freedom-quote-stream-ticket", "freedom-account-stream-ticket", "freedom-market-depth-stream-ticket", "freedom-market-status", "freedom-fx-rates", "quote"].includes(action)) {
             return jsonError("Unsupported action.", 400, corsHeaders);
         }
-        const getOnlyActions = new Set(["news", "provider-quote", "provider-history", "market-events", "market-calendar", "stocktwits", "freedom-test", "freedom-positions", "freedom-trades", "freedom-quote", "freedom-news", "freedom-history", "freedom-cashflows", "freedom-orders", "freedom-orders-stream", "freedom-market-depth", "freedom-event-stream", "freedom-portfolio-snapshot", "freedom-quote-stream", "freedom-quote-stream-ticket", "freedom-account-stream-ticket", "freedom-market-depth-stream-ticket", "freedom-market-status", "quote"]);
+        const getOnlyActions = new Set(["news", "provider-quote", "provider-history", "market-events", "market-calendar", "stocktwits", "freedom-test", "freedom-positions", "freedom-trades", "freedom-quote", "freedom-news", "freedom-history", "freedom-cashflows", "freedom-orders", "freedom-orders-stream", "freedom-market-depth", "freedom-event-stream", "freedom-portfolio-snapshot", "freedom-quote-stream", "freedom-quote-stream-ticket", "freedom-account-stream-ticket", "freedom-market-depth-stream-ticket", "freedom-market-status", "freedom-fx-rates", "quote"]);
         if (getOnlyActions.has(action) && request.method !== "GET") {
             return jsonError("This action only supports GET.", 405, corsHeaders);
         }
@@ -1961,6 +1962,125 @@ export default {
         }
 
         try {
+            // Read-only dated FX reference rates. The singleton Durable Object
+            // caches completed responses and reserves the global upstream quota
+            // before each call, so Worker isolates cannot exceed four calls/minute.
+            if (action === "freedom-fx-rates") {
+                const baseCurrency = (incomingUrl.searchParams.get("baseCurrency") || "").trim().toUpperCase();
+                const currencies = (incomingUrl.searchParams.get("currencies") || "")
+                    .split(",").map(value => value.trim().toUpperCase());
+                const requestedDate = incomingUrl.searchParams.get("date") || "";
+                const sourceParam = incomingUrl.searchParams.get("source");
+                const requestedSource = sourceParam === null ? null : sourceParam.trim().toUpperCase();
+                if (!/^[A-Z]{3}$/.test(baseCurrency) ||
+                    currencies.length < 1 || currencies.length > 20 ||
+                    currencies.some(currency => !/^[A-Z]{3}$/.test(currency) || currency === baseCurrency) ||
+                    new Set(currencies).size !== currencies.length ||
+                    !isValidDateOnly(requestedDate) ||
+                    (requestedSource !== null && !/^[A-Z0-9_-]{1,24}$/.test(requestedSource))) {
+                    return jsonError("Provide a valid base currency, 1–20 distinct quote currencies, an exact YYYY-MM-DD date, and a supported optional source code.", 400, corsHeaders);
+                }
+                if (!env.FREEDOM_PUBLIC_KEY || !env.FREEDOM_PRIVATE_KEY) {
+                    return jsonError("Freedom market-data credentials are not configured in the Worker.", 503, corsHeaders);
+                }
+                if (!env.PORTFOLIO_STATE_DO) {
+                    return jsonError("The shared historical FX rate limiter is unavailable.", 503, corsHeaders);
+                }
+
+                const requestContract = {
+                    baseCurrency,
+                    currencies,
+                    requestedDate,
+                    source: requestedSource
+                };
+                const requestDigest = await crypto.subtle.digest(
+                    "SHA-256",
+                    new TextEncoder().encode(JSON.stringify(requestContract))
+                );
+                const cacheKey = Array.from(new Uint8Array(requestDigest))
+                    .map(byte => byte.toString(16).padStart(2, "0")).join("");
+                const fxStub = env.PORTFOLIO_STATE_DO.get(env.PORTFOLIO_STATE_DO.idFromName("portfolio_state"));
+                let prepareResponse;
+                try {
+                    prepareResponse = await fxStub.fetch(new Request(
+                        "https://portfolio-state.internal/internal/historical-fx-cache",
+                        {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ mode: "prepare", key: cacheKey })
+                        }
+                    ));
+                } catch (error) {
+                    logServerDiagnostic("error", "historical_fx_cache_reservation_failed", error);
+                    return jsonError("Historical FX rate protection is temporarily unavailable.", 503, corsHeaders);
+                }
+                const prepared = await prepareResponse.json().catch(() => null);
+                if (!prepareResponse.ok || !prepared || typeof prepared.status !== "string") {
+                    return jsonError("Historical FX rate protection is temporarily unavailable.", 503, corsHeaders);
+                }
+                if (prepared.status === "cached" && prepared.value) {
+                    return new Response(JSON.stringify({
+                        ok: true, provider: "Freedom TradeNet", cached: true, data: prepared.value
+                    }), { headers: { ...corsHeaders, "Cache-Control": "no-store" } });
+                }
+                if (prepared.status === "limited") {
+                    const retryAfter = Number.isSafeInteger(prepared.retryAfterSeconds)
+                        ? Math.max(1, prepared.retryAfterSeconds)
+                        : 60;
+                    return jsonError("TradeNet's historical FX request limit has been reached. Retry after the indicated interval.", 429, {
+                        ...corsHeaders,
+                        "Cache-Control": "no-store",
+                        "Retry-After": String(retryAfter)
+                    });
+                }
+                if (prepared.status !== "reserved") {
+                    return jsonError("Historical FX rate protection returned an invalid reservation.", 503, corsHeaders);
+                }
+
+                try {
+                    const params = {
+                        base_currency: baseCurrency,
+                        currencies,
+                        date: requestedDate,
+                        ...(requestedSource ? { source: requestedSource } : {})
+                    };
+                    const upstream = await requestTradeNet(env, "getCrossRatesForDate", params);
+                    const data = normalizeTradeNetHistoricalFxResponse(upstream, requestContract, Date.now());
+                    if (!data) {
+                        return jsonError("TradeNet returned an unsupported historical FX response.", 502, corsHeaders);
+                    }
+                    const ttlMs = data.quality === "complete" ? 3_600_000 : data.quality === "unavailable" ? 180_000 : 60_000;
+                    try {
+                        const cacheResponse = await fxStub.fetch(new Request(
+                            "https://portfolio-state.internal/internal/historical-fx-cache",
+                            {
+                                method: "POST",
+                                headers: { "Content-Type": "application/json" },
+                                body: JSON.stringify({ mode: "store", key: cacheKey, value: data, ttlMs })
+                            }
+                        ));
+                        if (!cacheResponse.ok) {
+                            logServerDiagnostic("warn", "historical_fx_cache_store_failed", new Error("Durable FX cache write failed."));
+                        }
+                    } catch (error) {
+                        // Reservation already consumed the upstream quota; returning
+                        // this validated response is safe even if caching failed.
+                        logServerDiagnostic("warn", "historical_fx_cache_store_failed", error);
+                    }
+                    return new Response(JSON.stringify({
+                        ok: true, provider: "Freedom TradeNet", cached: false, data
+                    }), { headers: { ...corsHeaders, "Cache-Control": "no-store" } });
+                } catch (error) {
+                    const status = Number(error?.status);
+                    const safeStatus = status === 401 || status === 403 || status === 429 ? status : 502;
+                    return jsonError(
+                        error instanceof Error ? error.message : "TradeNet historical FX request failed.",
+                        safeStatus,
+                        { ...corsHeaders, "Cache-Control": "no-store" }
+                    );
+                }
+            }
+
             // Read-only Freedom TradeNet connectivity probe. Never accepts a command from the client.
             if (action === "freedom-test") {
                 if (request.method !== "GET") {
