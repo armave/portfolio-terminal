@@ -27,6 +27,12 @@ Make instrument identity and provider data trustworthy across ticker changes, hi
 - Keep market provider data separate from app-owned accounting facts.
 - Worker-only changes are separate direct-to-main deployment commits; client integration stays in the dev PR.
 
+## Dated historical FX reference — implementation state
+
+The Worker-side read-only TradeNet cross-rate route, shared Durable Object quota/cache, and separate date-only normalizer are implemented on `main`. The client service adapter is delivered in this PR against `dev`. Each quote retains exact base/quote direction, requested date, actual effective date, source provenance, receipt time and quality. `N/A`/null stays unavailable; incomplete or conflicting rows remain partial/withheld. No daily date is coerced into an intraday observation timestamp.
+
+Portfolio conversion and multi-currency performance aggregation remain deliberately **not implemented**. Live authorized provider QA and an appropriately bounded historical backfill source remain release gates.
+
 ## Acceptance criteria
 
 - Historical instrument identity can be resolved for an effective date without rewriting source transactions.
