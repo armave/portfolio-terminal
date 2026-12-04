@@ -6,9 +6,9 @@ import {
 
 type Row = CashActivityLedgerSummaryRow;
 
-function row(overrides: Partial<Row> & Pick<Row, 'id'>): Row {
+function row({ id, ...overrides }: Partial<Row> & Pick<Row, 'id'>): Row {
   return {
-    id: overrides.id,
+    id,
     timestamp: 1_800_000_000_000,
     category: 'deposit',
     amount: 100,
