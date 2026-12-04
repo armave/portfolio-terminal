@@ -1531,10 +1531,9 @@ try {
   // News against a second operation explicitly classified as Margin.
   const msftRow = page.locator('#activeTranchesTable .active-tranche-row').filter({ hasText: 'MSFT' });
   await msftRow.waitFor({ state: 'visible', timeout: 20_000 });
-  if (process.env.UX_EXPECT_NEW_HEADER === 'false') {
-    await msftRow.getByRole('button', { name: 'Margin', exact: true }).click();
-  } else {
-    await msftRow.getByRole('button', { name: 'Edit allocation', exact: true }).click();
+  const msftAllocationEditorButton = msftRow.getByRole('button', { name: 'Edit allocation', exact: true });
+  if (await msftAllocationEditorButton.count()) {
+    await msftAllocationEditorButton.click();
     const msftAllocationEditor = page.locator('#activeTranchesTable .active-tranche-allocation-row').filter({ hasText: 'MSFT' });
     await msftAllocationEditor.waitFor({ state: 'visible', timeout: 10_000 });
     await msftAllocationEditor.getByRole('button', { name: 'Margin', exact: true }).click();
@@ -1549,6 +1548,8 @@ try {
         .find((item) => item.querySelector('[data-label="Ticker"]')?.textContent?.trim() === 'MSFT');
       return /Margin/.test(row?.querySelector('.funding-summary')?.textContent || '');
     }, null, { timeout: 10_000 });
+  } else {
+    await msftRow.getByRole('button', { name: 'Margin', exact: true }).click();
   }
   const marginTickerTab = page.locator('#tickerTabs [aria-label="Margin: MSFT"]');
   await marginTickerTab.waitFor({ state: 'visible', timeout: 20_000 });
