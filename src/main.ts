@@ -21,7 +21,7 @@ let initialServiceWorkerUpdateCheckSettled = false;
 let registeredServiceWorker: ServiceWorkerRegistration | null = null;
 let applyStagedServiceWorkerUpdate: ((reloadPage?: boolean) => Promise<void>) | null = null;
 
-const pwaActivityEvents = ['pointerdown', 'keydown', 'touchstart', 'wheel', 'input', 'change'] as const;
+const pwaActivityEvents = ['pointerdown', 'pointermove', 'keydown', 'touchstart', 'wheel', 'input', 'change'] as const;
 const pwaSafeUpdateRuntime = createPwaSafeUpdateRuntime({
   setInterval: (callback, delayMs) => globalThis.setInterval(callback, delayMs),
   clearInterval: (handle) => globalThis.clearInterval(handle),

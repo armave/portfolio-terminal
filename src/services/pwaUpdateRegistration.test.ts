@@ -9,6 +9,7 @@ describe('PWA update registration policy', () => {
     const viteConfig = readFileSync(new URL('../../vite.config.ts', import.meta.url), 'utf8');
     const serviceWorker = readFileSync(new URL('../sw.ts', import.meta.url), 'utf8');
     const runtime = readFileSync(new URL('./pwaSafeUpdateRuntime.ts', import.meta.url), 'utf8');
+    const updateStatus = readFileSync(new URL('../components/PwaUpdateStatus.tsx', import.meta.url), 'utf8');
 
     expect(handler).toContain('markPwaUpdateAvailable()');
     expect(availabilityHelper).toContain('!initialServiceWorkerUpdateCheckSettled');
@@ -22,6 +23,9 @@ describe('PWA update registration policy', () => {
     expect(entry).toContain('isOnlyOpenAppClient(waitingWorker)');
     expect(entry).toContain('[data-cloud-sync-pending="true"]');
     expect(entry).toContain('window.location.reload()');
+    expect(entry).toContain("'pointermove'");
+    expect(updateStatus).toContain('snapshot.lastCheckedAt !== null');
+    expect(updateStatus).toContain('Updates detected after startup also wait for 30 seconds without activity.');
     expect(entry).not.toContain('isPageRefreshNavigation');
     expect(entry).not.toContain('applyWaitingUpdateAfterRefresh');
     expect(runtime).toContain('PWA_SAFE_UPDATE_IDLE_MS = 30_000');
