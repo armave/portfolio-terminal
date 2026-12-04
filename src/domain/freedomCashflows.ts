@@ -247,7 +247,8 @@ export function hasLegacyTradeCashDirectionEvidence(input: LegacyTradeCashDirect
     'sum', 'debit', 'withdrawal', 'expense', 'outflow',
     'credit', 'deposit', 'income', 'inflow'
   ];
-  if (directionFields.some(field => pickValue(raw, [field]) !== undefined)) return false;
+  const normalizedDirectionFields = new Set(directionFields.map(normalizeKey));
+  if (Object.keys(raw).some(key => normalizedDirectionFields.has(normalizeKey(key)))) return false;
 
   const genericAmount = pickValue(raw, [
     'amount', 'value', 'cashflow', 'cashflow_amount', 'operation_amount',
