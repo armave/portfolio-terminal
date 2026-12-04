@@ -44,6 +44,12 @@ describe('on-demand application code splitting', () => {
     expect(app.match(/<Suspense fallback=\{null\}>/g)?.length ?? 0).toBeGreaterThanOrEqual(components.length);
   });
 
+  it('separates reconciliation domain logic from its lazy review UI', () => {
+    const vite = readSource('../../vite.config.ts');
+    expect(vite).toContain("return 'broker-reconciliation-domain';");
+    expect(vite).toContain("return 'broker-reconciliation-ui';");
+  });
+
   it('keeps logout on the statically injected API dependency behind the session runtime', () => {
     const appRuntime = readSource('../../app.ts');
     const sessionRuntime = readSource('../services/portfolioSessionRuntime.ts');

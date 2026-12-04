@@ -29,6 +29,7 @@ import { bindPortfolioSyncRuntime } from './src/services/portfolioSyncRuntime';
 import { createCloudStatePushCoordinator } from './src/services/cloudStatePushCoordinator';
 import { createPortfolioBrokerRefreshRuntime } from './src/services/portfolioBrokerRefreshRuntime';
 import { createPortfolioStartupLifecycleRuntime } from './src/services/portfolioStartupLifecycleRuntime';
+import { resetPortfolioRuntime } from './src/services/portfolioResetRuntime';
 import { repairCurrentBrowserAppCache } from './src/services/browserProfileRepairRuntime';
 import { createPortfolioEquitySyncRuntime } from './src/services/portfolioEquitySyncRuntime';
 import { createTradesHistorySyncRuntime, type TradesHistorySyncMode, type TradesHistorySyncSource } from './src/services/tradesHistorySyncRuntime';
@@ -141,6 +142,7 @@ import { createGuestPortfolioAssignmentRuntime } from './src/services/guestPortf
 import { createSessionIdentityGuard } from './src/utils/sessionIdentityGuard';
 import type { BrokerAssumptions, PortfolioState, QuoteDetails } from './src/types/portfolio';
 import { addToast } from './src/ui/notificationStore';
+import { privacySafeOperationalMetrics } from './src/services/privacySafeOperationalMetrics';
 
 // ==========================================
 const freedomBrokerAdapter = brokerAdapterRegistry.get('freedom-tradenet');
@@ -853,6 +855,7 @@ function releaseStartupCloudWrites(): void {
 }
 
 async function syncCloudState(mode = 'push', pullOptions: { protectLocalEditsDuringPull?: boolean; replaceLocalState?: boolean; announceProgress?: boolean; cloudAuthoritative?: boolean } = {}) {
+  const operationStartedAt = Date.now();
   if (currentAccountRole === 'guest') {
     if (mode === 'pull') return pullGuestPortfolioSnapshot();
     return false;
@@ -949,6 +952,7 @@ async function syncCloudState(mode = 'push', pullOptions: { protectLocalEditsDur
         : conflict
           ? { text: 'Cloud sync conflict — recovery required', status: 'conflict' }
           : { text: 'Sync failed', status: 'error' });
+      privacySafeOperationalMetrics.record('cloud-sync', synced ? 'success' : conflict ? 'conflict' : 'error', Date.now() - operationStartedAt);
     }
     });
   } catch (error) {
@@ -979,69 +983,22 @@ async function resetToBlankState(): Promise<void> {
     getGatewaySecret() === resetSecret;
   if (!isResetSessionCurrent()) return;
 
-  if (!confirm(translateText("Reset the terminal to a blank slate? This clears saved portfolio and history data locally and in KV cloud. It does not delete TradeNet records held by the broker; those read-only records may reappear when broker history is refreshed."))) {
-    return;
-  }
-  if (!isResetSessionCurrent()) return;
-
-  const previousState = portfolioStore.getState();
-  let previousDeviceActiveView: string | null = null;
-  try {
-    previousDeviceActiveView = localStorage.getItem('portfolio_active_view');
-  } catch {
-    // The snapshot helper will report unavailable storage if it cannot commit.
-  }
-  // Defer the store's ordinary save so the blank portfolio, explicit empty
-  // history sidecar, and device-local active-view preference can be committed
-  // together. If any write fails, restore the previous in-memory snapshot.
-  portfolioStore.resetToBlankState(Date.now(), false);
-  state = portfolioStore.getState();
-  const localSnapshotSaved = await savePortfolioSnapshot(
-    state,
-    { brokerExecutedTrades: [], cashflows: [] },
-    { deviceActiveView: 'COMBINED' }
-  );
-
-  if (!localSnapshotSaved) {
-    try {
-      if (previousDeviceActiveView === null) localStorage.removeItem('portfolio_active_view');
-      else localStorage.setItem('portfolio_active_view', previousDeviceActiveView);
-    } catch (error) {
-      logSafeDiagnostic('error', 'browser-storage', error);
-    }
-    portfolioStore.restoreInMemorySnapshot(previousState);
-    state = portfolioStore.getState();
-    renderBoard();
-    showToast(
-      "Portfolio reset was cancelled because the complete local snapshot could not be saved. Your previous portfolio and history have been retained.",
-      "error"
-    );
-    logAppMessage("[System]: Portfolio reset cancelled; local storage could not commit the portfolio and history together.");
-    return;
-  }
-
-  // Only enqueue remote writes after the complete local reset is durable.
-  pushStateToGist(true, true);
-  renderBoard();
-  logAppMessage("[System]: Portfolio reset to a clean blank slate.");
-
-  try {
-    const historyCleared = await clearCloudHistory(resetSecret, { isCurrentSession: isResetSessionCurrent });
-    if (!isResetSessionCurrent()) return;
-    if (!historyCleared) {
-      throw new Error("The cloud history reset was not confirmed. Verify cloud access and retry.");
-    }
-    logAppMessage("[System]: Closed trade history cleared from KV cloud.");
-  } catch (error) {
-    if (!isResetSessionCurrent()) return;
-    const detail = error instanceof Error ? error.message : "Unknown cloud history error.";
-    logSafeDiagnostic('error', 'cloud-sync', error);
-    showToast(
-      "The portfolio was reset locally, but cloud closed history could not be cleared. Restore cloud access and retry the reset.",
-      "error"
-    );
-    logAppMessage(`[KV Cloud Error]: Closed history reset failed: ${detail}`);
-  }
+  await resetPortfolioRuntime({
+    isSessionCurrent: isResetSessionCurrent,
+    confirmReset: () => confirm(translateText("Reset the terminal to a blank slate? This clears saved portfolio and history data locally and in KV cloud. It does not delete TradeNet records held by the broker; those read-only records may reappear when broker history is refreshed.")),
+    getPreviousState: () => portfolioStore.getState(),
+    resetStore: (now) => { portfolioStore.resetToBlankState(now, false); state = portfolioStore.getState(); return state; },
+    saveLocalSnapshot: (resetState) => savePortfolioSnapshot(resetState, { brokerExecutedTrades: [], cashflows: [] }, { deviceActiveView: 'COMBINED' }),
+    getPreviousDeviceActiveView: () => { try { return localStorage.getItem('portfolio_active_view'); } catch { return null; } },
+    restoreDeviceActiveView: (previousView) => { try { if (previousView === null) localStorage.removeItem('portfolio_active_view'); else localStorage.setItem('portfolio_active_view', previousView); } catch (error) { logSafeDiagnostic('error', 'browser-storage', error); } },
+    restorePreviousState: (previousState) => { portfolioStore.restoreInMemorySnapshot(previousState); state = portfolioStore.getState(); },
+    queueCloudSnapshotPush: () => pushStateToGist(true, true),
+    clearCloudHistory: () => clearCloudHistory(resetSecret, { isCurrentSession: isResetSessionCurrent }),
+    renderBoard,
+    showToast,
+    logDiagnostic: (level, category, error) => logSafeDiagnostic(level, category, error),
+    logMessage: logAppMessage
+  });
 }
 
 function getDailyRate() {

@@ -2592,7 +2592,7 @@ export class PortfolioStateDO {
         if (removed.error) return authJson({ error: removed.error }, removed.status);
         await this.revokeUserSessions(id);
         await this.ctx.storage.delete("guest-portfolio:" + id);
-        return authJson({ success: true });
+        return authJson({ success: true, deletedSurfaces: ["account", "sessions", "guest-projection"] });
       }
     }
     return authJson({ error: "Unsupported authentication endpoint." }, 404);
