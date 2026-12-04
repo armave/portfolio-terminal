@@ -151,4 +151,17 @@ describe('Cash Activity read-only ledger', () => {
     expect(source).toContain("translateText('Debt only'");
     expect(source).toContain("translateText('Cash / debt impact'");
   });
+  
+  it('shows native-currency summaries from filtered verified movements without converting currencies', () => {
+    const source = readSource();
+    expect(source).toContain('summarizeVerifiedCashMovementsByCurrency(filteredRows)');
+    expect(source).toContain("summary.currency !== 'USD'");
+    expect(source).toContain("translateText('Verified movements in other currencies'");
+    expect(source).toContain("translateText('Amounts remain in native currency; no FX conversion or cross-currency netting is applied.'");
+    expect(source).toContain("formatMoney(summary.inflows, summary.currency)");
+    expect(source).toContain("formatMoney(summary.outflows, summary.currency)");
+    expect(source).toContain("signedAmountText(summary.netMovement, summary.currency)");
+    expect(source).toContain('verifiedCurrencySummaries.map(summary =>');
+  });
+
 });
