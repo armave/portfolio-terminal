@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 describe('PWA update registration policy', () => {
   it('gates app startup on initialization updates while preserving later idle checks', () => {
-    const entry = readFileSync(new URL('../main.ts', import.meta.url), 'utf8');
+    const entry = readFileSync(new URL('../main.ts', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
     const handler = entry.match(/onNeedRefresh: \(\) => \{([\s\S]*?)\n  \},\n  onNeedReload:/)?.[1];
     const availabilityHelper = entry.match(/function markPwaUpdateAvailable\(\): void \{([\s\S]*?)\n\}/)?.[1];
     const viteConfig = readFileSync(new URL('../../vite.config.ts', import.meta.url), 'utf8');

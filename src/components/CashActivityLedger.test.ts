@@ -103,7 +103,8 @@ describe('Cash Activity read-only ledger', () => {
   it('shows signed broker-reported amounts without inventing classified cash impact', () => {
     const source = readSource();
     expect(source).toContain('reportedAmount: amount');
-    expect(source).toContain('hasExplicitSignedCashAmount || hasLegacyTradeSignedCashEvidence\n        ? amount');
+    expect(source).toContain('hasExplicitSignedCashAmount || hasLegacyTradeSignedCashEvidence');
+    expect(source).toContain(': normalizeClassifiedCashflowAmount(classification.category, amount, classificationText)');
     expect(source).toContain('hasExplicitSignedCashflowAmount(raw)');
     expect(source).toContain('hasLegacyTradeCashDirectionEvidence({');
     expect(source).toContain("row.identityQuality === 'provider'");
@@ -137,7 +138,8 @@ describe('Cash Activity read-only ledger', () => {
     expect(source).not.toContain('{historyAmount(knownInflows');
     expect(source).not.toContain('{historyAmount(knownOutflows');
     expect(source).toContain('hasVerifiedUsdCashActivity ? currencyAmount(value, sign) :');
-    expect(readViewSummarySource()).toContain('row.amount !== null &&\n      row.timestamp !== null &&\n      row.signedCash !== null');
+    expect(readViewSummarySource().replace(/\s+/g, ' '))
+      .toContain("row.quality === 'verified' && row.currency === 'USD' && !row.debtOnly");
     expect(source).toContain("translateText('verified USD cash movements included in totals.'");
     expect(source).toContain("translateText('records are excluded from verified USD totals");
     expect(source).toContain("translateText('order reservations / releases'");

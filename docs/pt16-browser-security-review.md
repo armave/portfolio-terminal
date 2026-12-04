@@ -124,3 +124,4 @@ This is a partial mitigation, not a complete hosting-header rollout:
 - The policy does not remove `style-src 'unsafe-inline'` until startup-critical CSS and runtime Preact style attributes are migrated or covered by a nonce/hash design.
 - External URL navigation remains governed by source-boundary validators and safe anchor attributes.
 - The production artifact and browser journeys must remain green under the policy before any future stricter revision.
+- A response-header CSP, including `frame-ancestors`, requires an approved static-host header mechanism. GitHub Pages deployment settings remain the external blocker.

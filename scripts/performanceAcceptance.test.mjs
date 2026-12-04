@@ -5,7 +5,9 @@ describe('performance acceptance policy', () => {
   it('keeps routine baseline runs informational', () => {
     expect(resolvePerformanceAcceptancePolicy({})).toEqual({
       requireDefendedBaseline: false,
-      minimumSamplesPerViewport: null
+      minimumSamplesPerViewport: null,
+      maximumAuthShellP95Ms: null,
+      maximumFirstContentfulPaintP95Ms: null
     });
   });
 
@@ -24,5 +26,22 @@ describe('performance acceptance policy', () => {
       viewports: { desktop: Array(10).fill({}), mobile: Array(10).fill({}) }
     }, policy);
     expect(result).toEqual({ accepted: true, failures: [] });
+  });
+
+  it('rejects defended samples above the documented p95 budgets', () => {
+    const policy = resolvePerformanceAcceptancePolicy({ PERFORMANCE_REQUIRE_DEFENDED_BASELINE: '1' });
+    const samples = Array(10).fill({});
+    const result = validatePerformanceAcceptanceReport({
+      viewports: { desktop: samples, mobile: samples },
+      statistics: {
+        desktop: { authShellReadyMs: { p95: 2200 }, firstContentfulPaintMs: { p95: 1300 } },
+        mobile: { authShellReadyMs: { p95: 1800 }, firstContentfulPaintMs: { p95: 900 } }
+      }
+    }, policy);
+    expect(result.accepted).toBe(false);
+    expect(result.failures).toEqual([
+      'desktop auth-shell p95 2200ms exceeds 2000ms',
+      'desktop FCP p95 1300ms exceeds 1200ms'
+    ]);
   });
 });

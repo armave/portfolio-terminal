@@ -1,7 +1,8 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { setAppLanguage } from '../services/i18n';
 import { QuoteVolumeBadge } from './QuoteVolumeBadge';
 
+beforeEach(() => setAppLanguage('en'));
 afterEach(() => setAppLanguage('en'));
 
 describe('QuoteVolumeBadge', () => {
