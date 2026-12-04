@@ -1574,7 +1574,7 @@ export const RU_TRANSLATIONS: Record<string, string> = {
   'Automatically checks every 30 minutes': 'Автоматическая проверка каждые 30 минут',
   'Last checked': 'Последняя проверка',
   'Not checked yet': 'Проверка ещё не выполнялась',
-  'The app applies this update automatically when it is safe: startup has settled, no dialog, active edit, or cloud write is running, and this is the only open Portfolio Terminal tab. Updates detected after startup also wait for 30 seconds without activity.': 'Приложение установит обновление автоматически после 30 секунд бездействия, когда нет открытого диалога, активного редактирования или записи в облако и эта вкладка единственная с Portfolio Terminal.',
+  'The app applies this update automatically when it is safe: startup has settled, no dialog, active edit, or cloud write is running, and this is the only open Portfolio Terminal tab. Updates detected after startup also wait for 30 seconds without activity.': 'Приложение установит обновление автоматически, когда это будет безопасно: запуск завершён, нет открытого диалога, активного редактирования или записи в облако, а эта вкладка — единственная с Portfolio Terminal. Обновления, обнаруженные после запуска, также ожидают 30 секунд бездействия.',
   'The app will retry automatically. You can also check again now.': 'Приложение повторит проверку автоматически. Вы также можете проверить сейчас.',
   'Check now': 'Проверить сейчас',
   'Open the app again to retry update detection.': 'Откройте приложение снова, чтобы повторить проверку обновлений.',
