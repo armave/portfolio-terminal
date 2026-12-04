@@ -9,7 +9,7 @@ const request = {
   currencies: ['EUR', 'AMD'],
   requestedDate: '2026-12-03'
 };
-const receivedAt = Date.parse('2026-12-04T08:00:00.000Z');
+const receivedAt = Date.parse('2026-12-03T08:00:00.000Z');
 
 describe('TradeNet historical FX date-only contract', () => {
   it('preserves pair direction, per-currency provenance and actual effective dates', () => {
@@ -90,6 +90,6 @@ describe('TradeNet historical FX date-only contract', () => {
       rates: [{ quoteCurrency: 'EUR', rate: 0.92 }, { quoteCurrency: 'AMD', carriedForward: true }]
     });
     expect(normalizeHistoricalFxRateBatch(batch, { ...request, currencies: ['EUR', 'RUB'] }, receivedAt + 1)).toBeNull();
-    expect(normalizeHistoricalFxRateBatch(batch, request, receivedAt + 120_000)).toBeNull();
+    expect(normalizeHistoricalFxRateBatch(batch, request, receivedAt - 120_000)).toBeNull();
   });
 });

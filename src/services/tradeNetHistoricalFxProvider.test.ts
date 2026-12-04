@@ -12,7 +12,7 @@ const request = {
   requestedDate: '2026-12-03',
   source: 'ECB'
 };
-const receivedAt = Date.parse('2026-12-04T08:00:00.000Z');
+const receivedAt = Date.parse('2026-12-03T08:00:00.000Z');
 
 function createBatch() {
   return normalizeTradeNetHistoricalFxResponse({
