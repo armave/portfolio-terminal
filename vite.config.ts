@@ -115,6 +115,32 @@ export default defineConfig({
             type: 'image/svg+xml',
             purpose: 'any maskable'
           }
+        ],
+        shortcuts: [
+          {
+            name: 'Portfolio Overview',
+            short_name: 'Portfolio',
+            url: '/portfolio-terminal/?pt-shortcut=overview',
+            icons: [{ src: 'pwa-192.png', sizes: '192x192', type: 'image/png' }]
+          },
+          {
+            name: 'Balance',
+            short_name: 'Balance',
+            url: '/portfolio-terminal/?pt-shortcut=balance',
+            icons: [{ src: 'pwa-192.png', sizes: '192x192', type: 'image/png' }]
+          },
+          {
+            name: 'History',
+            short_name: 'History',
+            url: '/portfolio-terminal/?pt-shortcut=activity',
+            icons: [{ src: 'pwa-192.png', sizes: '192x192', type: 'image/png' }]
+          },
+          {
+            name: 'Settings',
+            short_name: 'Settings',
+            url: '/portfolio-terminal/?pt-shortcut=settings',
+            icons: [{ src: 'pwa-192.png', sizes: '192x192', type: 'image/png' }]
+          }
         ]
       },
     })

@@ -29,6 +29,11 @@ import { logSafeDiagnostic } from './services/safeDiagnostics';
 import { createSessionIdentityGuard } from './utils/sessionIdentityGuard';
 import { createMarginIntelligenceRuntime } from './features/ai/marginIntelligenceRuntime';
 import { resolveActivePageRootId, watchPageRenderReadiness } from './services/pageRenderReadiness';
+import {
+  readPwaShortcutIntent,
+  resolvePwaShortcutView,
+  stripPwaShortcutIntentFromUrl
+} from './services/pwaShortcutNavigation';
 
 
 const MemoTickerTabs = memo(TickerTabs);
@@ -85,6 +90,9 @@ interface AppProps {
 export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppProps) {
   const [authOpen, setAuthOpen] = useState(false);
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
+  const pendingPwaShortcutRef = useRef(
+    typeof window === 'undefined' ? null : readPwaShortcutIntent(window.location.search)
+  );
   const [previewReturnBusy, setPreviewReturnBusy] = useState(false);
   const [, setLanguageRevision] = useState(0);
   const [workspaceDisclosurePreferences, setWorkspaceDisclosurePreferences] = useState<WorkspaceDisclosurePreferences>(
@@ -326,6 +334,22 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
       (previousUser?.id !== currentUser.id || previousUser?.role !== 'guest')) {
       emitUiEvent('portfolio:set-active-view', { view: 'BALANCE' });
     }
+  }, [currentUser?.id, currentUser?.role]);
+
+  useEffect(() => {
+    const intent = pendingPwaShortcutRef.current;
+    if (!currentUser || !intent || typeof window === 'undefined') return;
+
+    const view = resolvePwaShortcutView(intent, currentUser.role);
+    pendingPwaShortcutRef.current = null;
+    if (!view) return;
+
+    emitUiEvent('portfolio:set-active-view', { view });
+    window.history.replaceState(
+      window.history.state,
+      '',
+      stripPwaShortcutIntentFromUrl(window.location.href)
+    );
   }, [currentUser?.id, currentUser?.role]);
 
   useEffect(() => {
