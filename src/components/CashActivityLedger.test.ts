@@ -63,7 +63,9 @@ describe('Cash Activity read-only ledger', () => {
 
   it('filters by search, category, period, source and data quality, and can clear filters', () => {
     const source = readSource();
-    expect(source).toContain('row.id, row.description');
+    expect(source).toContain('searchText: [');
+    expect(source).toContain('row.id');
+    expect(source).toContain('row.description');
     expect(source).toContain('sourceFilter');
     expect(source).toContain('qualityFilter');
     expect(source).toContain("translateText('All sources'");
@@ -81,7 +83,7 @@ describe('Cash Activity read-only ledger', () => {
     expect(source).not.toContain("translateText('Filtered verified inflows · USD'");
     expect(source).not.toContain("translateText('Filtered verified outflows · USD'");
     expect(source).toContain('Math.max(0, -snapshot.balance)');
-    expect(source).toContain("row.quality === 'verified' && row.currency === 'USD' && !row.debtOnly");
+    expect(source).toContain('hasVerifiedUsdCashActivity');
   });
 
   it('uses the shared broker date parser and preserves date-only display precision', () => {
@@ -122,7 +124,8 @@ describe('Cash Activity read-only ledger', () => {
     expect(source).toContain("if (!row.currency) return 'Missing currency · provisional';");
     expect(source).toContain("if (row.timestamp === null) return 'Missing date · provisional';");
     expect(source).toContain("return 'Provisional record';");
-    expect(source).toContain("const provisionalCount = filteredRows.filter(row => row.quality === 'provisional').length;");
+    expect(source).toContain('filterAndSummarizeCashActivityRows(rows, {');
+    expect(source).toContain('provisionalCount');
     expect(source).toContain("row.quality === 'verified' && row.currency === 'USD'");
   });
 
@@ -133,7 +136,7 @@ describe('Cash Activity read-only ledger', () => {
     expect(source).not.toContain('{historyAmount(knownInflows');
     expect(source).not.toContain('{historyAmount(knownOutflows');
     expect(source).toContain('hasVerifiedUsdCashActivity ? currencyAmount(value, sign) :');
-    expect(source).toContain('row.amount !== null && row.timestamp !== null && row.signedCash !== null');
+    expect(source).toContain('filterAndSummarizeCashActivityRows(rows, {');
     expect(source).toContain("translateText('verified USD cash movements included in totals.'");
     expect(source).toContain("translateText('records are excluded from verified USD totals");
     expect(source).toContain("translateText('order reservations / releases'");
@@ -161,7 +164,7 @@ describe('Cash Activity read-only ledger', () => {
   
   it('shows native-currency summaries from filtered verified movements without converting currencies', () => {
     const source = readSource();
-    expect(source).toContain('summarizeVerifiedCashMovementsByCurrency(filteredRows)');
+    expect(source).toContain('verifiedCurrencySummaries');
     expect(source).toContain("summary.currency !== 'USD'");
     expect(source).toContain("translateText('Verified movements in other currencies'");
     expect(source).toContain("translateText('Amounts remain in native currency; no FX conversion or cross-currency netting is applied.'");
