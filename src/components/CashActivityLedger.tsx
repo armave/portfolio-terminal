@@ -310,8 +310,14 @@ export function CashActivityLedger() {
     missingDateCount,
     missingCurrencyCount,
     orderReservationCount,
-    hasVerifiedUsdCashActivity
+    hasVerifiedUsdCashActivity,
+    verifiedUsdCount
   } = ledgerSummary;
+  const netUsdMovement = knownInflows - knownOutflows;
+  const netMovementTone = netUsdMovement > 0
+    ? 'text-emerald-300'
+    : netUsdMovement < 0 ? 'text-rose-300' : 'text-slate-100';
+  const netMovementSign = netUsdMovement > 0 ? '+' : netUsdMovement < 0 ? '−' : '';
   const pagination = useTablePagination('cash-activity', filteredRows.length, 10);
   const visibleRows = sliceTablePage(filteredRows, pagination.currentPage, pagination.pageSize);
   const activeFilterLabels = [
@@ -413,7 +419,7 @@ export function CashActivityLedger() {
       )}
 
       <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-[10px] text-slate-500">
-        <span>{usdRows.length} {translateText('verified USD cash movements included in totals.', getAppLanguage())}</span>
+        <span>{verifiedUsdCount} {translateText('verified USD cash movements included in totals.', getAppLanguage())}</span>
         {excludedCount > 0 && (
           <span role="status" class="text-amber-300">
             {excludedCount} {translateText('records are excluded from verified USD totals because their classification, amount, currency, date or source identity is incomplete or unverified, or because they are not settled cash movements.', getAppLanguage())}
