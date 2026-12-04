@@ -2449,6 +2449,7 @@ describe('canonical trade lifecycle and persistence', () => {
 
 describe('atomic portfolio-store persistence', () => {
   const values = new Map<string, string>();
+  let storageQuotaBytes = Number.POSITIVE_INFINITY;
   const storageMock = {
     getItem: vi.fn((key: string) => values.get(key) ?? null),
     setItem: vi.fn((key: string, value: string) => { values.set(key, String(value)); }),
@@ -2457,10 +2458,19 @@ describe('atomic portfolio-store persistence', () => {
 
   beforeEach(() => {
     values.clear();
+    storageQuotaBytes = Number.POSITIVE_INFINITY;
     storageMock.getItem.mockClear();
     storageMock.setItem.mockClear();
     storageMock.removeItem.mockClear();
-    storageMock.setItem.mockImplementation((key, value) => { values.set(key, String(value)); });
+    storageMock.setItem.mockImplementation((key, value) => {
+      const next = new Map(values);
+      next.set(key, String(value));
+      const usedBytes = Array.from(next.values()).reduce((total, item) => total + item.length * 2, 0);
+      if (usedBytes > storageQuotaBytes) {
+        throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+      }
+      values.set(key, String(value));
+    });
     vi.stubGlobal('localStorage', storageMock);
   });
 
@@ -2517,6 +2527,36 @@ describe('atomic portfolio-store persistence', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it('imports a large backup through the same store boundary within a 5 MiB mobile storage quota', () => {
+    const store = new PortfolioStore();
+    storageQuotaBytes = 5 * 1024 * 1024;
+    const brokerBalances = Array.from({ length: 20_000 }, (_, index) => ({
+      currency: 'USD',
+      balanceType: 'cash',
+      amount: 12_345.67 + index,
+      source: 'synthetic-backup-test',
+      note: 'Repeated provider account-balance evidence retained with the imported snapshot.'
+    }));
+
+    expect(store.importState({
+      brokerAccountInfo: {
+        loaded: true,
+        balances: brokerBalances,
+        positions: []
+      } as unknown as PortfolioState['brokerAccountInfo']
+    })).toBe(true);
+
+    const persisted = values.get('margin_portfolio_state_dynamic_v2');
+    expect(persisted?.startsWith('pt-state-lzss-v1:')).toBe(true);
+    expect((persisted?.length ?? Infinity) * 2).toBeLessThan(storageQuotaBytes);
+    expect(store.getState().brokerAccountInfo?.balances).toHaveLength(20_000);
+    expect(store.getState().brokerAccountInfo?.balances[19_999]).toMatchObject({
+      currency: 'USD',
+      amount: 32_344.67,
+      source: 'synthetic-backup-test'
+    });
   });
 
   it('retains the previous snapshot and suppresses subscribers when the state write fails', () => {
