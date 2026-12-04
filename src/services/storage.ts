@@ -1,6 +1,9 @@
 import { logSafeDiagnostic } from './safeDiagnostics';
 // Keep snapshots written by the newer compact-state format readable during rollback.
-import { decodePortfolioStateSnapshotJson } from './portfolioStateStorageCodec.js';
+import {
+  decodePortfolioStateSnapshotJson,
+  encodePortfolioStateSnapshotJson
+} from './portfolioStateStorageCodec.js';
 import type { BrokerAssumptions } from '../types/portfolio';
 import {
   DEFAULT_ADMIN_REFRESH_INTERVAL_MS,
@@ -412,7 +415,7 @@ function schedulePortfolioStateRecoveryWrite(scope: string): void {
           if (pending.recovery) {
             getBrowserStorage()?.setItem(
               scopedStorageKey(STORAGE_KEY_STATE_RECOVERY, scope),
-              JSON.stringify(pending.recovery)
+              encodePortfolioStateSnapshotJson(JSON.stringify(pending.recovery))
             );
           }
         } catch {
@@ -599,7 +602,7 @@ export function initializePortfolioStateRecoveryStorage(
       try {
         const rawCurrent = parseJsonRecord(storage.getItem(canonicalKey));
         const newest = selectNewestPortfolioStateSnapshots([rawCurrent, current]).current;
-        if (newest && newest !== rawCurrent) storage.setItem(canonicalKey, JSON.stringify(newest));
+        if (newest && newest !== rawCurrent) storage.setItem(canonicalKey, encodePortfolioStateSnapshotJson(JSON.stringify(newest)));
       } catch (error) {
         // The validated IndexedDB snapshot and in-memory cache remain available
         // if one active localStorage snapshot still cannot be written.
@@ -1268,7 +1271,7 @@ function persistPortfolioSnapshot(
     delete persistedState.gatewaySecret;
     delete persistedState.brokerExecutedTrades;
     delete persistedState.cashflows;
-    persistedStateJson = JSON.stringify(persistedState);
+    persistedStateJson = encodePortfolioStateSnapshotJson(JSON.stringify(persistedState));
     nextComparable = JSON.stringify(persistedState, (key, value) =>
       key === 'lastUpdated' ? undefined : value
     );
@@ -1505,7 +1508,7 @@ export function loadSavedState<T extends Record<string, any>>(fallback: T): T {
           // Repair only after comparing the local candidate with the latest
           // same-scope snapshot cached from IndexedDB. A stale local recovery
           // row must never replace a newer account snapshot.
-          storage.setItem(canonicalKey, JSON.stringify(newest));
+          storage.setItem(canonicalKey, encodePortfolioStateSnapshotJson(JSON.stringify(newest)));
           if (key !== canonicalKey) {
             console.warn('Recovered the local portfolio snapshot from the newest scoped recovery record.');
           }
