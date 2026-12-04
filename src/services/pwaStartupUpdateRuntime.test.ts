@@ -69,9 +69,17 @@ describe('PWA startup update gate', () => {
 
     expect(test.waitForInitialCheck).toHaveBeenCalledWith(PWA_STARTUP_UPDATE_CHECK_TIMEOUT_MS);
     expect(test.isOnlyAppClient).not.toHaveBeenCalled();
-    check.resolve();
+    check.resolve(undefined);
     await expect(result).resolves.toBe(true);
     expect(test.isOnlyAppClient).toHaveBeenCalledWith(test.worker);
+    expect(test.activateWaitingUpdate).toHaveBeenCalledTimes(1);
+  });
+
+  it('can apply an already-waiting update when the initial check reaches its timeout', async () => {
+    const test = createEnvironment();
+    test.waitForInitialCheck.mockResolvedValue(false);
+
+    await expect(preparePwaStartupUpdate(test.environment)).resolves.toBe(true);
     expect(test.activateWaitingUpdate).toHaveBeenCalledTimes(1);
   });
 
