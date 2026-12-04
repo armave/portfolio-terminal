@@ -593,6 +593,88 @@ describe('storage service', () => {
     }
   });
 
+  it('persists and reloads a large transaction journal inside a 5 MiB localStorage quota', async () => {
+    const originalSetItem = localStorageMock.setItem.getMockImplementation();
+    const quotaBytes = 5 * 1024 * 1024;
+    localStorageMock.setItem.mockImplementation((key: string, value: string) => {
+      const next = new Map(storageMap);
+      next.set(key, String(value));
+      const usedBytes = Array.from(next.values()).reduce((total, item) => total + item.length * 2, 0);
+      if (usedBytes > quotaBytes) {
+        throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+      }
+      storageMap.set(key, String(value));
+    });
+    vi.stubGlobal('indexedDB', undefined);
+
+    const firstSnapshot = {
+      activeView: 'COMBINED',
+      balance: -24_159.08,
+      positions: {
+        GOOGL: {
+          ticker: 'GOOGL',
+          shares: 74,
+          tranches: Array.from({ length: 6 }, (_, index) => ({
+            id: `tranche-${index}`,
+            qty: 10 + index,
+            price: 291.2 + index,
+            date: '2026-11-16',
+            buyCommission: 1.5
+          }))
+        }
+      },
+      transactionEvents: Array.from({ length: 20_000 }, (_, index) => ({
+        id: `event-${index}`,
+        type: 'trade.buy',
+        ticker: 'GOOGL',
+        effectiveAt: 1_760_000_000_000 + index,
+        quantity: 2,
+        positionQuantityDelta: 2,
+        cashDelta: -582.4,
+        unitPrice: 291.2,
+        grossAmount: 582.4,
+        fees: 1.5,
+        source: 'portfolio-terminal',
+        actor: { type: 'user', id: 'admin' },
+        metadata: { note: 'Repeated transaction journal event with stable field names for quota regression.' }
+      }))
+    };
+
+    try {
+      expect(saveState(firstSnapshot)).toBe(true);
+      const currentKey = 'margin_portfolio_state_dynamic_v2';
+      const recoveryKey = 'margin_portfolio_state_dynamic_v2_recovery_v1';
+      const firstRaw = storageMap.get(currentKey);
+      expect(firstRaw?.startsWith('pt-state-lzss-v1:')).toBe(true);
+      expect((firstRaw?.length ?? Infinity) * 2).toBeLessThan(quotaBytes);
+
+      const secondSnapshot = { ...firstSnapshot, balance: -24_158.08 };
+      expect(saveState(secondSnapshot)).toBe(true);
+      expect(await flushPortfolioStateRecoveryPersistence()).toBe(false);
+
+      const currentRaw = storageMap.get(currentKey);
+      const recoveryRaw = storageMap.get(recoveryKey);
+      expect(currentRaw?.startsWith('pt-state-lzss-v1:')).toBe(true);
+      expect(recoveryRaw?.startsWith('pt-state-lzss-v1:')).toBe(true);
+      expect(Array.from(storageMap.values()).reduce((total, item) => total + item.length * 2, 0))
+        .toBeLessThan(quotaBytes);
+
+      const restored = loadSavedState({}) as Record<string, any>;
+      expect(restored.balance).toBe(-24_158.08);
+      expect(restored.positions.GOOGL.tranches).toHaveLength(6);
+      expect(restored.transactionEvents).toHaveLength(20_000);
+      expect(restored.transactionEvents[19_999]).toMatchObject({
+        id: 'event-19999',
+        ticker: 'GOOGL',
+        cashDelta: -582.4
+      });
+    } finally {
+      localStorageMock.setItem.mockImplementation(originalSetItem || ((key: string, value: string) => {
+        storageMap.set(key, String(value));
+      }));
+    }
+  });
+
   describe('loadSavedState', () => {
     it('handles missing payload gracefully and returns fallback state', () => {
       const fallback = { activeView: 'COMBINED', balance: 0 };

@@ -26,9 +26,18 @@ import {
 } from '../services/storage';
 
 const sharedTestStorage = new Map<string, string>();
+let sharedLocalStorageQuotaBytes = Number.POSITIVE_INFINITY;
 const sharedLocalStorage = {
   getItem: (key: string) => sharedTestStorage.get(key) ?? null,
-  setItem: (key: string, value: string) => { sharedTestStorage.set(key, String(value)); },
+  setItem: (key: string, value: string) => {
+    const next = new Map(sharedTestStorage);
+    next.set(key, String(value));
+    const usedBytes = Array.from(next.values()).reduce((total, item) => total + item.length * 2, 0);
+    if (usedBytes > sharedLocalStorageQuotaBytes) {
+      throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+    }
+    sharedTestStorage.set(key, String(value));
+  },
   removeItem: (key: string) => { sharedTestStorage.delete(key); }
 };
 
@@ -121,6 +130,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  sharedLocalStorageQuotaBytes = Number.POSITIVE_INFINITY;
   vi.unstubAllGlobals();
 });
 
@@ -2517,6 +2527,36 @@ describe('atomic portfolio-store persistence', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it('imports a large backup through the same store boundary within a 5 MiB mobile storage quota', () => {
+    const store = new PortfolioStore();
+    sharedLocalStorageQuotaBytes = 5 * 1024 * 1024;
+    const brokerBalances = Array.from({ length: 20_000 }, (_, index) => ({
+      currency: 'USD',
+      balanceType: 'cash',
+      amount: 12_345.67 + index,
+      source: 'synthetic-backup-test',
+      note: 'Repeated provider account-balance evidence retained with the imported snapshot.'
+    }));
+
+    expect(store.importState({
+      brokerAccountInfo: {
+        loaded: true,
+        balances: brokerBalances,
+        positions: []
+      } as unknown as PortfolioState['brokerAccountInfo']
+    })).toBe(true);
+
+    const persisted = sharedTestStorage.get('margin_portfolio_state_dynamic_v2');
+    expect(persisted?.startsWith('pt-state-lzss-v1:')).toBe(true);
+    expect((persisted?.length ?? Infinity) * 2).toBeLessThan(sharedLocalStorageQuotaBytes);
+    expect(store.getState().brokerAccountInfo?.balances).toHaveLength(20_000);
+    expect(store.getState().brokerAccountInfo?.balances[19_999]).toMatchObject({
+      currency: 'USD',
+      amount: 32_344.67,
+      source: 'synthetic-backup-test'
+    });
   });
 
   it('retains the previous snapshot and suppresses subscribers when the state write fails', () => {
