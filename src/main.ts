@@ -140,6 +140,10 @@ applyStagedServiceWorkerUpdate = registerSW({
     registeredServiceWorker = registration;
     if (registration.waiting) {
       markPwaUpdateAvailable();
+      // A worker already waiting is a completed initial discovery; do not
+      // wait for pwaUpdateRuntime's check, which is correctly suppressed while
+      // an update is already staged.
+      markInitialServiceWorkerUpdateCheckSettled();
     }
     // The first registration update is part of initialization. A waiting worker
     // found by this check is tagged for immediate application after safe startup.
