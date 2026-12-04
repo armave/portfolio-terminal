@@ -12,7 +12,9 @@ Keep the current shared Worker/Durable Object transport architecture, preserve l
 - Manual refresh bypasses success/failure outcome guards and requests a new REST snapshot even when the managed socket is connected.
 - In-flight requests for the same session/ticker coalesce; different account sessions never share snapshot cache entries.
 - Each ticker is isolated so one failed provider does not abort the rest of a bounded quote batch.
-- A socket-connected status alone is not freshness evidence; the Worker must keep sending validated q updates.
+- A browser PONG only proves that the browser-to-Worker socket is responsive; it does not prove that every subscribed ticker has received a recent q observation.
+- Each scheduled quote refresh re-enters the idempotent stream-start path. An unchanged account/ticker set reuses its socket, while additions, removals, or an account switch replace the subscription.
+- Scheduled refreshes continue to run the bounded per-session/ticker REST snapshot guard even while the socket remains open. Successful snapshots are suppressed for up to 60 seconds and failed snapshots for 30 seconds, preventing a provider request on every short scheduler tick while still providing a freshness catch-up. Manual refresh bypasses those guards.
 
 ## Broker snapshot policy
 
