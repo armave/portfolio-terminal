@@ -206,63 +206,6 @@ describe('Freedom quote stream app adapter', () => {
     expect(sockets.every((socket) => socket.readyState === 3)).toBe(true);
   });
 
-  it('reconciles changed ticker sets within the same account session and reuses an unchanged socket', async () => {
-    const sockets: FakeSocket[] = [];
-    const createTicket = vi.fn(async (tickers: string[]) => ({
-      ticket: String(createTicket.mock.calls.length + tickers.length).padStart(64, '0')
-    }));
-    const runtime = createFreedomQuoteStreamAppRuntime({
-      createTicket,
-      buildSocketUrl: (ticket) => `wss://worker.test/?ticket=${ticket}`,
-      createSocket: () => {
-        const socket = new FakeSocket();
-        sockets.push(socket);
-        return socket;
-      },
-      getCurrentSessionKey: () => 'admin:account-4',
-      nextRequestSequence: () => 1,
-      recordQuote: vi.fn().mockReturnValue(true),
-      renderAfterUpdate: vi.fn()
-    });
-
-    const first = runtime.start(['AAPL'], 'admin:account-4');
-    await Promise.resolve();
-    expect(createTicket).toHaveBeenCalledWith(['AAPL']);
-    sockets[0].open();
-    sockets[0].receive({ type: 'ready' });
-    await expect(first).resolves.toBe(true);
-
-    // A normal scheduled pass may call start while the socket is healthy.
-    // It must reuse the existing stream for an identical session/ticker set.
-    await expect(runtime.start(['AAPL'], 'admin:account-4')).resolves.toBe(true);
-    expect(createTicket).toHaveBeenCalledTimes(1);
-    expect(sockets).toHaveLength(1);
-    expect(sockets[0].readyState).toBe(1);
-
-    // Adding or removing an instrument must replace the subscription even
-    // though the account session itself has not changed.
-    const expanded = runtime.start(['AAPL', 'GOOGL'], 'admin:account-4');
-    await Promise.resolve();
-    expect(sockets[0].readyState).toBe(3);
-    expect(createTicket).toHaveBeenNthCalledWith(2, ['AAPL', 'GOOGL']);
-    sockets[1].open();
-    sockets[1].receive({ type: 'ready' });
-    await expect(expanded).resolves.toBe(true);
-    expect(runtime.isSubscribed('GOOGL')).toBe(true);
-
-    const contracted = runtime.start(['GOOGL'], 'admin:account-4');
-    await Promise.resolve();
-    expect(sockets[1].readyState).toBe(3);
-    expect(createTicket).toHaveBeenNthCalledWith(3, ['GOOGL']);
-    sockets[2].open();
-    sockets[2].receive({ type: 'ready' });
-    await expect(contracted).resolves.toBe(true);
-    expect(runtime.isSubscribed('GOOGL')).toBe(true);
-    expect(runtime.isSubscribed('AAPL')).toBe(false);
-
-    runtime.stop();
-  });
-
   it('does not render a quote rejected by the canonical portfolio store', async () => {
     const recordQuote = vi.fn().mockReturnValue(false);
     const renderAfterUpdate = vi.fn();

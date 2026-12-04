@@ -125,17 +125,6 @@ describe('portfolio selectors', () => {
     expect(getCashCushionTotal(state)).toBe(2500 + 4200 + 300 + 300 + 400 + 0 + 0);
   });
 
-  it('does not convert explicitly malformed free cash into a zero collateral input', () => {
-    const state = {
-      cashCushion: {
-        freeCash: null,
-        holdings: [{ ticker: 'AAPL', shares: 2, price: 100, currentPrice: 100 }]
-      }
-    } as unknown as BoardState;
-
-    expect(getCashCushionTotal(state)).toBe(Number.NaN);
-  });
-
   it('does not let invalid share quantities affect collateral value', () => {
     const state = {
       cashCushion: {

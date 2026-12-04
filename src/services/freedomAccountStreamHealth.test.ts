@@ -61,7 +61,7 @@ describe('Freedom account stream health', () => {
     expect(consumeFreedomAccountStreamRecovery(session)).toBe(false);
   });
 
-  it('opens a single REST catch-up when the broker upstream reconnects behind an open browser socket', () => {
+  it('suppresses REST as soon as the persistent browser socket is connected', () => {
     const session = 'admin:account-1';
     expect(resolveFreedomAccountRefreshMode(session)).toBe('fallback');
 
@@ -69,27 +69,15 @@ describe('Freedom account stream health', () => {
     expect(resolveFreedomAccountRefreshMode(session)).toBe('fallback');
 
     setFreedomAccountStreamStatus(session, 'connected');
-    expect(resolveFreedomAccountRefreshMode(session)).toBe('recover');
+    expect(resolveFreedomAccountRefreshMode(session)).toBe('live');
     markFreedomAccountStreamSnapshot(session, 'portfolio');
-    expect(resolveFreedomAccountRefreshMode(session)).toBe('inactive');
+    expect(resolveFreedomAccountRefreshMode(session)).toBe('live');
 
     markFreedomAccountStreamSnapshot(session, 'orders');
     expect(resolveFreedomAccountRefreshMode(session)).toBe('live');
 
     setFreedomAccountStreamStatus(session, 'reconnecting');
-    expect(getFreedomAccountStreamHealth(session)).toMatchObject({
-      connected: false,
-      connectionStatus: 'reconnecting',
-      portfolioReceived: false,
-      ordersReceived: false
-    });
-    expect(resolveFreedomAccountRefreshMode(session)).toBe('recover');
-    expect(resolveFreedomAccountRefreshMode(session)).toBe('inactive');
-
-    // Duplicate upstream reconnect notices during the same outage do not
-    // reopen the catch-up window or reclassify the browser socket as live.
-    setFreedomAccountStreamStatus(session, 'reconnecting');
-    expect(resolveFreedomAccountRefreshMode(session)).toBe('inactive');
+    expect(resolveFreedomAccountRefreshMode(session)).toBe('live');
   });
 
   it('allows one broker catch-up while disconnected and drops it if the socket recovers first', () => {
@@ -100,27 +88,17 @@ describe('Freedom account stream health', () => {
     setFreedomAccountStreamStatus(session, 'disconnected');
 
     expect(resolveFreedomAccountRefreshMode(session)).toBe('recover');
-    expect(resolveFreedomAccountRefreshMode(session)).toBe('inactive');
+    expect(resolveFreedomAccountRefreshMode(session)).toBe('fallback');
 
     setFreedomAccountStreamStatus(session, 'connected');
-    expect(resolveFreedomAccountRefreshMode(session)).toBe('recover');
-    markFreedomAccountStreamSnapshot(session, 'portfolio');
-    markFreedomAccountStreamSnapshot(session, 'orders');
     expect(resolveFreedomAccountRefreshMode(session)).toBe('live');
   });
 
-  it('waits for both validated channel snapshots after the persistent socket reconnects', () => {
+  it('does not run a recovery catch-up after the persistent socket reconnects first', () => {
     const session = 'admin:account-1';
     setFreedomAccountStreamStatus(session, 'connected');
-    markFreedomAccountStreamSnapshot(session, 'portfolio');
-    markFreedomAccountStreamSnapshot(session, 'orders');
     setFreedomAccountStreamStatus(session, 'disconnected');
     setFreedomAccountStreamStatus(session, 'connected');
-
-    expect(resolveFreedomAccountRefreshMode(session)).toBe('recover');
-    markFreedomAccountStreamSnapshot(session, 'portfolio');
-    expect(resolveFreedomAccountRefreshMode(session)).toBe('inactive');
-    markFreedomAccountStreamSnapshot(session, 'orders');
     expect(resolveFreedomAccountRefreshMode(session)).toBe('live');
   });
 

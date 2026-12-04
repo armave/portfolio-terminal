@@ -111,12 +111,11 @@ export function capturePortfolioPerformanceValuation(
     marginPositions: positions,
     cashHoldings
   });
-  if (!valuation.accountBalanceAvailable || !valuation.freeCashAvailable ||
-      valuation.unpricedHoldings > 0 || !Number.isFinite(valuation.equity)) return null;
+  if (!valuation.accountBalanceAvailable || valuation.unpricedHoldings > 0 ||
+      !Number.isFinite(valuation.equity)) return null;
 
   const reliability = getPortfolioValuationReliability({
     accountBalanceAvailable: valuation.accountBalanceAvailable,
-    freeCashAvailable: valuation.freeCashAvailable,
     accountBalanceStale: account.status !== 'current' ||
       account.quality !== 'complete' ||
       !Number.isFinite(account.observedAt),

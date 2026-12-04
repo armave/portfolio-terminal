@@ -96,32 +96,10 @@ describe('normalizeFreedomPortfolio', () => {
       currency: 'USD',
       amount: 0,
       exchangeRate: 1.25,
-      forecastIn: null,
-      forecastOut: null,
-      t2In: null,
-      t2Out: null
-    }]);
-  });
-
-  it('preserves explicitly reported zero settlement amounts and keeps malformed or absent values unknown', () => {
-    const snapshot = normalizeFreedomPortfolio({
-      data: { result: { ps: {
-        loaded: true,
-        acc: [{
-          curr: 'USD', s: 0,
-          forecast_in: 0, forecast_out: '0', t2_in: 'invalid'
-        }],
-        pos: []
-      } } }
-    });
-
-    expect(snapshot.balances).toEqual([{
-      currency: 'USD',
-      amount: 0,
       forecastIn: 0,
       forecastOut: 0,
-      t2In: null,
-      t2Out: null
+      t2In: 0,
+      t2Out: 0
     }]);
   });
 

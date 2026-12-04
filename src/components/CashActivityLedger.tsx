@@ -6,12 +6,10 @@ import { classifyCashflow, hasKnownCashflowDirection, normalizeClassifiedCashflo
 import {
   hasConflictingCashflowDirectionEvidence,
   hasExplicitSignedCashflowAmount,
-  hasLegacyTradeCashDirectionEvidence,
   parseFreedomCashflowDate
 } from '../domain/freedomCashflows';
 import { getAppLanguage, translateText } from '../services/i18n';
 import { formatUSD } from '../utils/formatters';
-import { filterAndSummarizeCashActivityRows, type CashActivityViewSummaryRow } from '../domain/cashActivityViewSummary';
 import { TablePagination } from './TablePagination';
 import { TableScrollRegion } from './TableScrollRegion';
 import { sliceTablePage, useTablePagination } from '../ui/useTablePagination';
@@ -23,19 +21,24 @@ interface CashActivitySnapshot {
   balance: PortfolioState['balance'];
 }
 
-interface CashActivityRow extends CashActivityViewSummaryRow {
+interface CashActivityRow {
   id: string;
+  timestamp: number | null;
   dateOnly?: boolean;
   category: CashflowCategory;
   description: string;
+  amount: number | null;
   reportedAmount?: number | null;
+  currency?: string;
+  signedCash: number | null;
+  signedDebt?: number | null;
   providerReference?: string;
   identityQuality?: 'provider' | 'fallback' | 'app';
   source: 'TradeNet' | 'App';
+  quality: 'verified' | 'provisional' | 'unclassified';
+  debtOnly?: boolean;
   legacyManual?: boolean;
 }
-
-type SearchableCashActivityRow = CashActivityRow & { searchText: string };
 
 const selectCashActivity = (state: PortfolioState): CashActivitySnapshot => ({
   cashflows: state.cashflows,
@@ -103,8 +106,8 @@ function formatDate(timestamp: number | null, dateOnly = false): string {
   if (timestamp === null) return '—';
   const locale = getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US';
   const options: Intl.DateTimeFormatOptions = dateOnly
-    ? { dateStyle: 'short', timeZone: 'UTC' }
-    : { dateStyle: 'short', timeStyle: 'short' };
+    ? { dateStyle: 'medium', timeZone: 'UTC' }
+    : { dateStyle: 'medium', timeStyle: 'short' };
   return new Intl.DateTimeFormat(locale, options).format(timestamp);
 }
 
@@ -136,7 +139,7 @@ function qualityLabel(row: CashActivityRow): string {
     : 'Unclassified · provisional ID';
 }
 
-function buildLedgerRows(snapshot: CashActivitySnapshot): SearchableCashActivityRow[] {
+function buildLedgerRows(snapshot: CashActivitySnapshot): CashActivityRow[] {
   const rows: CashActivityRow[] = [];
   for (const row of snapshot.cashflows || []) {
     const raw = row.raw || {};
@@ -157,31 +160,17 @@ function buildLedgerRows(snapshot: CashActivitySnapshot): SearchableCashActivity
     const parsedDate = parseFreedomCashflowDate(row.date);
     const rowTimestamp = parsedDate?.timestamp ?? null;
     const hasExplicitSignedCashAmount = hasExplicitSignedCashflowAmount(raw);
+    const cashDirectionUnverified = hasConflictingCashflowDirectionEvidence(raw) ||
+      ((classification.category === 'trade' || classification.category === 'transfer') &&
+        !hasExplicitSignedCashAmount);
     const fallbackIdentity = row.identityQuality === 'fallback' || /^freedom-\d{4}-\d{2}-\d{2}\|/i.test(row.id);
     const providerReference = !fallbackIdentity && row.id.startsWith('freedom-')
       ? row.id.slice('freedom-'.length)
       : undefined;
-    const identityQuality = fallbackIdentity
-      ? 'fallback'
-      : (row.identityQuality === 'provider' || Boolean(providerReference)) ? 'provider' : undefined;
-    const hasLegacyTradeSignedCashEvidence = classification.category === 'trade' &&
-      !hasExplicitSignedCashAmount &&
-      hasLegacyTradeCashDirectionEvidence({
-        type: row.type,
-        description: row.description,
-        amount,
-        currency: rowCurrency,
-        identityQuality,
-        id: row.id,
-        raw
-      });
-    const cashDirectionUnverified = hasConflictingCashflowDirectionEvidence(raw) ||
-      ((classification.category === 'trade' || classification.category === 'transfer') &&
-        !hasExplicitSignedCashAmount && !hasLegacyTradeSignedCashEvidence);
     const signedCash = amount === null || !classification.classified ||
       !hasKnownCashflowDirection(classification.category) || cashDirectionUnverified
       ? null
-      : hasExplicitSignedCashAmount || hasLegacyTradeSignedCashEvidence
+      : hasExplicitSignedCashAmount
         ? amount
         : normalizeClassifiedCashflowAmount(classification.category, amount, classificationText);
     rows.push({
@@ -252,21 +241,13 @@ function buildLedgerRows(snapshot: CashActivitySnapshot): SearchableCashActivity
   return rows.sort((left, right) =>
     (right.timestamp ?? Number.NEGATIVE_INFINITY) - (left.timestamp ?? Number.NEGATIVE_INFINITY) ||
     left.id.localeCompare(right.id)
-  ).map((row) => ({
-    ...row,
-    searchText: [
-      row.id, row.description, categoryLabel(row.category), row.currency || '',
-      row.source, row.quality, row.providerReference || '',
-      row.legacyManual ? 'historical manual entry' : ''
-    ].join(' ').toLowerCase()
-  }));
+  );
 }
 
 export function CashActivityLedger() {
   const snapshot = usePortfolioSelector(selectCashActivity, equalSnapshot);
-  const language = getAppLanguage();
   const rows = useMemo(() => buildLedgerRows(snapshot), [
-    snapshot.cashflows, snapshot.transactionEvents, language
+    snapshot.cashflows, snapshot.transactionEvents
   ]);
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('all');
@@ -274,7 +255,7 @@ export function CashActivityLedger() {
   const [sourceFilter, setSourceFilter] = useState('all');
   const [qualityFilter, setQualityFilter] = useState('all');
 
-  const filteredView = useMemo(() => {
+  const filteredRows = useMemo(() => {
     const now = Date.now();
     const startAt = periodFilter === '30'
       ? now - 30 * 86_400_000
@@ -285,8 +266,7 @@ export function CashActivityLedger() {
           : null;
     const periodStartDate = startAt === null ? null : new Date(startAt);
     const query = search.trim().toLowerCase();
-
-    return filterAndSummarizeCashActivityRows(rows, (row) => {
+    return rows.filter(row => {
       if (categoryFilter !== 'all' && row.category !== categoryFilter) return false;
       if (sourceFilter !== 'all' && row.source !== sourceFilter) return false;
       if (qualityFilter !== 'all' && row.quality !== qualityFilter) return false;
@@ -297,10 +277,14 @@ export function CashActivityLedger() {
           : startAt;
         if (row.timestamp < rowPeriodStart) return false;
       }
-      return !query || row.searchText.includes(query);
+      const searchableText = [
+        row.id, row.description, categoryLabel(row.category), row.currency || '',
+        row.source, row.quality, row.providerReference || '', row.legacyManual ? 'historical manual entry' : ''
+      ].join(' ').toLowerCase();
+      if (query && !searchableText.includes(query)) return false;
+      return true;
     });
   }, [rows, search, categoryFilter, periodFilter, sourceFilter, qualityFilter]);
-  const { filteredRows, summary } = filteredView;
   const pagination = useTablePagination('cash-activity', filteredRows.length, 10);
   const visibleRows = sliceTablePage(filteredRows, pagination.currentPage, pagination.pageSize);
   const activeFilterLabels = [
@@ -324,23 +308,31 @@ export function CashActivityLedger() {
     pagination.setPage(1);
   };
 
-  const {
-    usdMovementCount,
-    usdInflows: knownInflows,
-    usdOutflows: knownOutflows,
-    verifiedCurrencySummaries: allVerifiedCurrencySummaries,
-    marginInterest,
-    otherCurrencyCount,
-    excludedCount,
-    unclassifiedCount,
-    provisionalCount,
-    missingAmountCount,
-    missingDateCount,
-    missingCurrencyCount,
-    orderReservationCount
-  } = summary;
-  const verifiedCurrencySummaries = allVerifiedCurrencySummaries.filter(summary => summary.currency !== 'USD');
-  const hasVerifiedUsdCashActivity = usdMovementCount > 0;
+  const usdRows = filteredRows.filter(row =>
+    row.quality === 'verified' && row.currency === 'USD' && !row.debtOnly &&
+    row.amount !== null && row.timestamp !== null && row.signedCash !== null
+  );
+  const knownInflows = usdRows.reduce((sum, row) => sum + Math.max(0, row.signedCash!), 0);
+  const knownOutflows = usdRows.reduce((sum, row) => sum + Math.max(0, -row.signedCash!), 0);
+  const marginInterestRows = filteredRows.filter(row =>
+    row.quality === 'verified' && row.category === 'margin_interest' && row.currency === 'USD' &&
+    row.amount !== null && row.timestamp !== null &&
+    (row.debtOnly ? row.signedDebt !== null && row.signedDebt !== undefined : row.signedCash !== null)
+  );
+  const marginInterest = marginInterestRows.reduce((sum, row) =>
+    sum + (row.debtOnly ? row.amount! : -row.signedCash!), 0);
+  const otherCurrencyCount = filteredRows.filter(row => row.currency && row.currency !== 'USD').length;
+  const excludedCount = filteredRows.filter(row =>
+    row.quality !== 'verified' || row.amount === null || !row.currency || row.timestamp === null ||
+      (row.debtOnly ? row.signedDebt === null || row.signedDebt === undefined : row.signedCash === null)
+  ).length;
+  const unclassifiedCount = filteredRows.filter(row => row.quality === 'unclassified').length;
+  const provisionalCount = filteredRows.filter(row => row.quality === 'provisional').length;
+  const missingAmountCount = filteredRows.filter(row => row.amount === null).length;
+  const missingDateCount = filteredRows.filter(row => row.timestamp === null).length;
+  const missingCurrencyCount = filteredRows.filter(row => !row.currency).length;
+  const orderReservationCount = filteredRows.filter(row => row.category === 'order_reservation').length;
+  const hasVerifiedUsdCashActivity = usdRows.length > 0;
   const netUsdMovement = knownInflows - knownOutflows;
   const netMovementTone = netUsdMovement > 0
     ? 'text-emerald-300'
@@ -374,57 +366,8 @@ export function CashActivityLedger() {
         </div>
       </div>
 
-      {verifiedCurrencySummaries.length > 0 && (
-        <section
-          class="rounded-lg border border-slate-800 bg-slate-950/40 p-3"
-          aria-label={translateText('Verified movements in other currencies', getAppLanguage())}
-        >
-          <div>
-            <h3 class="text-[10px] font-semibold uppercase tracking-wide text-slate-300">
-              {translateText('Verified movements in other currencies', getAppLanguage())}
-            </h3>
-            <p class="mt-1 text-[10px] text-slate-500">
-              {translateText('Amounts remain in native currency; no FX conversion or cross-currency netting is applied.', getAppLanguage())}
-            </p>
-          </div>
-          <div class="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
-            {verifiedCurrencySummaries.map(summary => {
-              const netTone = summary.netMovement > 0
-                ? 'text-emerald-300'
-                : summary.netMovement < 0 ? 'text-rose-300' : 'text-slate-100';
-              return (
-                <article key={summary.currency} class="rounded-md border border-slate-800 bg-slate-950/60 p-3">
-                  <div class="flex items-baseline justify-between gap-2">
-                    <h4 class="text-xs font-semibold text-slate-200">{summary.currency}</h4>
-                    <span class="text-[10px] text-slate-500">
-                      {summary.count} {translateText('verified movements', getAppLanguage())}
-                    </span>
-                  </div>
-                  <div class="mt-2 grid grid-cols-3 gap-2 text-[10px]">
-                    <div class="min-w-0">
-                      <p class="text-slate-500">{translateText('Inflows', getAppLanguage())}</p>
-                      <p class="mt-1 break-words font-mono tabular-nums text-slate-200">{formatMoney(summary.inflows, summary.currency)}</p>
-                    </div>
-                    <div class="min-w-0">
-                      <p class="text-slate-500">{translateText('Outflows', getAppLanguage())}</p>
-                      <p class="mt-1 break-words font-mono tabular-nums text-slate-200">{formatMoney(summary.outflows, summary.currency)}</p>
-                    </div>
-                    <div class="min-w-0">
-                      <p class="text-slate-500">{translateText('Net movement', getAppLanguage())}</p>
-                      <p class={'mt-1 break-words font-mono font-semibold tabular-nums ' + netTone}>
-                        {signedAmountText(summary.netMovement, summary.currency)}
-                      </p>
-                    </div>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-        </section>
-      )}
-
       <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-[10px] text-slate-500">
-        <span>{usdMovementCount} {translateText('verified USD cash movements included in totals.', getAppLanguage())}</span>
+        <span>{usdRows.length} {translateText('verified USD cash movements included in totals.', getAppLanguage())}</span>
         {excludedCount > 0 && (
           <span role="status" class="text-amber-300">
             {excludedCount} {translateText('records are excluded from verified USD totals because their classification, amount, currency, date or source identity is incomplete or unverified, or because they are not settled cash movements.', getAppLanguage())}
@@ -588,13 +531,14 @@ export function CashActivityLedger() {
                 label={translateText('Cash activity records', getAppLanguage())}
                 className="mt-3"
               >
-                <table class="min-w-[62rem] w-full border-collapse text-left text-xs">
+                <table class="min-w-[68rem] w-full border-collapse text-left text-xs">
                 <thead class="bg-slate-900/80 text-[10px] uppercase tracking-wide text-slate-400">
                   <tr>
                     <th scope="col" class="whitespace-nowrap px-3 py-2.5 font-semibold">{translateText('Activity date', getAppLanguage())}</th>
                     <th scope="col" class="whitespace-nowrap px-3 py-2.5 font-semibold">{translateText('Category', getAppLanguage())}</th>
                     <th scope="col" class="px-3 py-2.5 font-semibold">{translateText('Description', getAppLanguage())}</th>
                     <th scope="col" class="whitespace-nowrap px-3 py-2.5 font-semibold">{translateText('Source / quality', getAppLanguage())}</th>
+                    <th scope="col" class="whitespace-nowrap px-3 py-2.5 font-semibold">{translateText('Currency', getAppLanguage())}</th>
                     <th scope="col" class="whitespace-nowrap px-3 py-2.5 text-right font-semibold">{translateText('Broker-reported amount', getAppLanguage())}</th>
                     <th scope="col" class="whitespace-nowrap px-3 py-2.5 text-right font-semibold">{translateText('Cash / debt impact', getAppLanguage())}</th>
                   </tr>
@@ -618,6 +562,10 @@ export function CashActivityLedger() {
                           <p class="mt-1 text-[10px] text-slate-500">{translateText(qualityLabel(row), getAppLanguage())}</p>
                           {row.providerReference && <p class="mt-1 break-all font-mono text-[10px] text-slate-500">{row.providerReference}</p>}
                         </td>
+                        <td class="whitespace-nowrap px-3 py-3 text-slate-400">
+                          {row.currency || '—'}
+                          {row.debtOnly && <p class="mt-1 text-[10px] text-slate-500">{translateText('Debt only', getAppLanguage())}</p>}
+                        </td>
                         <td class="whitespace-nowrap px-3 py-3 text-right font-mono text-sm font-semibold tabular-nums text-slate-200">
                           {row.reportedAmount === undefined ? '—' : signedAmountText(row.reportedAmount, row.currency)}
                         </td>
@@ -626,7 +574,6 @@ export function CashActivityLedger() {
                           {row.category === 'order_reservation' && (
                             <p class="mt-1 text-left text-[10px] font-sans font-normal text-slate-500">{translateText('Reservation only · no settled cash impact', getAppLanguage())}</p>
                           )}
-                          {row.debtOnly && <p class="mt-1 text-left text-[10px] font-sans font-normal text-slate-500">{translateText('Debt only', getAppLanguage())}</p>}
                         </td>
                       </tr>
                     );

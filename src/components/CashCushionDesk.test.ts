@@ -10,7 +10,6 @@ import {
   getCashHoldingMarketPrice,
   shouldShowCashHoldingMarketDepth,
   summarizeCashHoldings,
-  validateActiveTrancheMixDraft,
   buildCashHoldingDisplayGroups
 } from '../features/cash/cashCushionModel';
 import { mergeBrokerExecutionHistory } from '../domain/closedHistoryFees';
@@ -20,9 +19,8 @@ import { translateText } from '../services/i18n';
 describe('active tranche operation accessibility', () => {
   const deskSource = readFileSync(new URL('./CashCushionDesk.tsx', import.meta.url), 'utf8');
 
-  it('keeps funding choices touch-sized and keyboard visible inside the allocation editor', () => {
-    expect(deskSource).toContain('funding-choice-group');
-    expect(deskSource).toContain('inline-flex min-h-11 min-w-11 flex-1');
+  it('keeps Cash, Margin and Mix choices at least 44px with visible focus styling', () => {
+    expect(deskSource.match(/inline-flex min-h-11 min-w-11 items-center justify-center rounded px-2 py-1 text-\[10px\] font-bold transition/g)).toHaveLength(6);
     expect(deskSource).toContain('focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400');
     expect(deskSource).toContain('focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-400');
     expect(deskSource).toContain('focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-400');
@@ -36,16 +34,15 @@ describe('active tranche operation accessibility', () => {
   it('keeps tranche retry and disclosure actions touch-sized', () => {
     expect(deskSource).toContain('inline-flex min-h-11 min-w-11 items-center justify-center rounded border border-slate-700 px-2 py-1');
     expect(deskSource).toContain('inline-flex min-h-11 min-w-11 items-center justify-center rounded border border-amber-700/70');
-    expect(deskSource).toContain('aria-controls="activeTranchesPanel"');
-    expect(deskSource).toContain('aria-expanded={activeTranchesExpanded}');
+    expect(deskSource).toContain("aria-expanded={activeTranchesExpanded}");
   });
 
-  it('preserves configured funding defaults without presenting them as a page instruction', () => {
+  it('defaults new active-tranche operations to Margin and preserves explicit saved types', () => {
     expect(deskSource).toContain('getActiveTrancheType(activeTrancheTypes, tranche.id, tranche.ticker, state.portfolioSettings?.defaultActiveTrancheType)');
-    expect(deskSource).not.toContain('new operations default to Margin');
+    expect(deskSource).toContain('new operations default to Margin');
   });
 
-  it('localizes dynamic funding editor accessible names without translating ticker values', () => {
+  it('localizes dynamic active-tranche accessible names without translating ticker values', () => {
     expect(deskSource).toContain("translateText('Operation type', getAppLanguage()) + ': ' + tranche.ticker");
     expect(deskSource).toContain("translateText('Cash shares', getAppLanguage()) + ': ' + tranche.ticker");
     expect(deskSource).toContain("translateText('Margin shares', getAppLanguage()) + ': ' + tranche.ticker");
@@ -55,61 +52,32 @@ describe('active tranche operation accessibility', () => {
     expect(translateText('Margin shares', 'ru') + ': GOOGL').toBe('Маржинальные акции: GOOGL');
     expect(translateText('Guest assignment', 'ru') + ': GOOGL').toBe('Назначение гостю: GOOGL');
   });
-
-  it('keeps margin out of the holdings summary metrics', () => {
-    const summaryStart = deskSource.indexOf("aria-label={translateText('Holdings summary'");
-    const summaryEnd = deskSource.indexOf('<div class="space-y-2">', summaryStart);
-    expect(summaryStart).toBeGreaterThanOrEqual(0);
-    expect(summaryEnd).toBeGreaterThan(summaryStart);
-    expect(deskSource.slice(summaryStart, summaryEnd)).not.toMatch(/margin/i);
-    expect(deskSource.slice(summaryStart, summaryEnd)).toContain("translateText('Cash holdings market value'");
-    expect(deskSource.slice(summaryStart, summaryEnd)).toContain("translateText('Open purchase lots'");
-  });
 });
 
-describe('cash / borrowed split editor', () => {
+describe('cash/margin mix inputs', () => {
   const deskSource = readFileSync(new URL('./CashCushionDesk.tsx', import.meta.url), 'utf8');
 
-  it('keeps share split drafts local until the explicit Save action', () => {
-    expect(deskSource).toContain('value={draft.cash}');
-    expect(deskSource).toContain('value={draft.margin}');
-    expect(deskSource).toContain('validateActiveTrancheMixDraft(draft.cash, draft.margin, tranche.quantity)');
-    expect(deskSource).toContain('onClick={save}');
-    expect(deskSource).toContain("translateText('Save allocation', getAppLanguage())");
-    expect(deskSource).toContain("translateText('Cancel', getAppLanguage())");
-    expect(deskSource).not.toContain('onBlur={(event) => commitMixInput');
-    expect(deskSource).toContain('current.quantity !== tranche.quantity');
-  });
-
-  it('renders a dedicated editor instead of controls in every purchase lot row', () => {
-    expect(deskSource).toContain("translateText(editing ? 'Close editor' : 'Edit allocation', getAppLanguage())");
-    expect(deskSource).toContain('active-tranche-allocation-row');
-    expect(deskSource).toContain("translateText('Funding allocation', getAppLanguage())");
-    expect(deskSource).toContain('disabled={!canSave}');
-  });
-});
-
-describe('split allocation validation', () => {
-  it('accepts complete share splits and preserves fractional shares', () => {
-    expect(validateActiveTrancheMixDraft('2', '18', 20)).toEqual({ cash: 2, margin: 18 });
-    expect(validateActiveTrancheMixDraft('0.25', '0.75', 1)).toEqual({ cash: 0.25, margin: 0.75 });
-    expect(validateActiveTrancheMixDraft('0.1', '0.2', 0.3)).toEqual({ cash: 0.1, margin: 0.2 });
-  });
-
-  it('rejects incomplete, malformed, negative, and oversized allocations', () => {
-    for (const [cash, margin, total] of [
-      ['', '20', 20],
-      ['2', '', 20],
-      ['2', '17', 20],
-      ['-1', '21', 20],
-      ['21', '0', 20],
-      ['not-a-number', '20', 20],
-      ['2', Number.NaN, 20],
-      ['0', '0', 0],
-      ['1000000000000', '1', 1000000000000]
-    ] as const) {
-      expect(validateActiveTrancheMixDraft(cash, margin, total)).toBeNull();
-    }
+  it('keeps normalized split values and retains in-progress edits across rerenders', () => {
+    expect(deskSource).toContain('value={cashInputValue}');
+    expect(deskSource).toContain('value={marginInputValue}');
+    expect(deskSource).toContain("mixInputDraft.quantity === tranche.quantity");
+    expect(deskSource).toContain("mixInputDraft.baseCash === mix.cash");
+    expect(deskSource).toContain("mixInputDraft.baseMargin === mix.margin");
+    expect(deskSource).toContain("delete next[tranche.id]");
+    expect(deskSource.match(/const value = \(inputEvent\.currentTarget as HTMLInputElement\)\.value;/g)).toHaveLength(2);
+    expect(deskSource).toContain("const updateMixInputDraft = (value: string, editedSide: 'cash' | 'margin')");
+    expect(deskSource).toContain("const baseMix = previousIsCurrent");
+    expect(deskSource).toContain("previous.cash, margin: previous.margin");
+    expect(deskSource).toContain('const nextMix = resolveActiveTrancheMixEdit(');
+    expect(deskSource).toContain('editedSide,\n                            tranche.quantity,\n                            baseMix');
+    expect(deskSource).toContain("baseCash: previousIsCurrent ? previous.baseCash : mix.cash");
+    expect(deskSource).toContain("baseMargin: previousIsCurrent ? previous.baseMargin : mix.margin");
+    expect(deskSource).toContain("currentMixInputDraft.editedSide === 'cash'");
+    expect(deskSource).toContain("currentMixInputDraft.editedSide === 'margin'");
+    expect(deskSource).toContain("nextEditor?.getAttribute('data-mix-editor-tranche') === tranche.id");
+    expect(deskSource).toContain("data-mix-editor-tranche={tranche.id}");
+    expect(deskSource).not.toContain('defaultValue={mix.cash}');
+    expect(deskSource).not.toContain('defaultValue={mix.margin}');
   });
 });
 
@@ -674,10 +642,10 @@ describe('guest holding card compact presentation', () => {
 });
 
 
-describe('Balance and purchase-lot localization', () => {
+describe('Balance and active-tranche localization', () => {
   const deskSource = readFileSync(new URL('./CashCushionDesk.tsx', import.meta.url), 'utf8');
 
-  it('routes holdings metrics, purchase-lot states, and funding editor copy through the locale system', () => {
+  it('routes Balance empty, broker failure and active-assignment labels through the locale system', () => {
     const copy = [
       'Unable to load TradeNet history. Please retry.',
       'TradeNet refresh failed. Showing saved history, which may be out of date.',
@@ -685,46 +653,20 @@ describe('Balance and purchase-lot localization', () => {
       'Verifying account access…',
       'No active cash-funded stocks are linked to your account.',
       'No broker-reported cash holdings available.',
-      'Holdings',
-      'Holdings summary',
-      'Cash holdings market value',
-      'Cash holdings',
-      'No cash holdings are currently tracked.',
-      'Priced holdings only; some quotes are unavailable.',
-      'Based on priced cash holdings.',
-      'Holdings data is unavailable.',
-      'Last saved broker holdings; latest refresh failed.',
-      'Tracked holding records',
-      'Open purchase lots',
-      'Individual purchase records from Freedom trade history. Review funding and guest assignments here.',
-      'Last saved trade history; latest refresh failed.',
-      'Loading purchase history…',
-      'Purchase history is unavailable.',
-      'From individual purchase records.',
-      'No open purchase lots.',
-      'Open purchase lots will appear after Freedom trade history loads.',
+      'Active Tranches',
+      'Open purchases from Freedom trade history · new operations default to Margin',
       'Guest account refresh failed. Existing assignments are still shown.',
+      'No active purchase operations.',
+      'Active purchase operations will appear after Freedom trade history loads.',
       'No guest accounts',
       'No cash allocation',
       'Cash',
       'Margin',
-      'Split',
+      'Mix',
       'Unassigned',
       'Guest unavailable',
       'cash shares',
-      'Funding',
-      'Guest assignment',
-      'Open purchase lots and funding allocations',
-      'Funding allocation',
-      'Funding type',
-      'Edit allocation',
-      'Close editor',
-      'Save allocation',
-      'Choose how this purchase lot is funded. Its share allocations must equal the lot quantity.',
-      'Cash and margin shares must add up to {count}.',
-      'Purchase lot quantity changed. Close and reopen this editor.',
-      'Funding allocation changed. Close and reopen this editor before saving.',
-      'All {count} shares will be assigned to {type}.',
+      'Active tranches and guest assignments',
       'Market value minus average purchase value'
     ];
     for (const item of copy) {
@@ -734,10 +676,9 @@ describe('Balance and purchase-lot localization', () => {
     expect(deskSource).toContain("translateText(brokerExecutionHistory.status === 'stale'");
     expect(deskSource).toContain("translateText(!isAdmin && !guestUserId ?");
     expect(deskSource).toContain("translateText(executedTrades.length ?");
-    expect(deskSource).toContain("translateText(editing ? 'Close editor' : 'Edit allocation'");
-    expect(deskSource).toContain('allocationChanged');
-    expect(deskSource).toContain('balanceSync.hasSnapshot ? holdings.length.toLocaleString');
-    expect(deskSource).toContain("translateText('Holdings data is unavailable.'");
+    expect(deskSource).toContain("translateText(type === 'mix' && mixExpanded ? 'Hide cash and margin quantities'");
+    expect(deskSource).toContain("title={translateText(type === 'mix' && mixExpanded ? 'Hide cash and margin quantities' : 'Edit cash and margin quantities'");
+    expect(deskSource).toContain("translateText('{count} active purchase operations · same-ticker purchases within 5 minutes are grouped'");
   });
 });
 

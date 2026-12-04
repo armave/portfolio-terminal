@@ -1030,20 +1030,6 @@ describe('sanitizeFreedomPositions', () => {
     expect(JSON.stringify(result)).not.toContain('secret:');
   });
 
-  it('does not substitute the account exchange rate for a missing available-funds amount', () => {
-    const payload = {
-      data: { result: { ps: {
-        loaded: true,
-        acc: [{ curr: 'USD', currval: 1.25 }],
-        pos: []
-      } } }
-    };
-
-    expect(() => sanitizeFreedomPositions(payload)).toThrow('without a valid balance amount');
-    expect(() => PortfolioStateDO.prototype.sanitizeFreedomPortfolioStreamPayload.call({}, payload))
-      .toThrow('without a valid amount');
-  });
-
   it('preserves signed short quantities and the documented position margin/instrument metadata', () => {
     const result = sanitizeFreedomPositions({
       data: { result: { ps: {
@@ -1942,7 +1928,7 @@ describe('provider-quote proxy validation', () => {
   it('preserves an upstream rate-limit status instead of reporting a successful quote', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(
       JSON.stringify({ error: 'rate limit exceeded' }),
-      { status: 429, headers: { 'Content-Type': 'application/json', 'Retry-After': '7' } }
+      { status: 429, headers: { 'Content-Type': 'application/json' } }
     )));
 
     const response = await worker.fetch(
@@ -1951,30 +1937,7 @@ describe('provider-quote proxy validation', () => {
     );
 
     expect(response.status).toBe(429);
-    expect(response.headers.get('Retry-After')).toBe('7');
     expect(await response.json()).toEqual({ error: 'rate limit exceeded' });
-  });
-
-  it('keeps symbol-specific failures scoped to one ticker and returns cooldown hints', async () => {
-    const fetchMock = vi.fn()
-      .mockResolvedValueOnce(new Response(JSON.stringify({ error: 'unsupported instrument' }), {
-        status: 400, headers: { 'Content-Type': 'application/json' }
-      }))
-      .mockResolvedValueOnce(new Response(JSON.stringify({ price: 123.45 }), {
-        status: 200, headers: { 'Content-Type': 'application/json' }
-      }));
-    vi.stubGlobal('fetch', fetchMock);
-    const env = { GATEWAY_SECRET: 'test-secret', TWELVE_KEY: 'provider-key' };
-
-    const first = await worker.fetch(request('provider=twelvedata&symbol=PT-SCOPE-BAD'), env);
-    const sameSymbolRetry = await worker.fetch(request('provider=twelvedata&symbol=PT-SCOPE-BAD'), env);
-    const otherSymbol = await worker.fetch(request('provider=twelvedata&symbol=PT-SCOPE-GOOD'), env);
-
-    expect(first.status).toBe(400);
-    expect(sameSymbolRetry.status).toBe(429);
-    expect(Number(sameSymbolRetry.headers.get('Retry-After'))).toBeGreaterThan(0);
-    expect(otherSymbol.status).toBe(200);
-    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it('rejects a missing provider key before making an upstream request', async () => {
@@ -2085,28 +2048,6 @@ describe('PortfolioStateDO TradeNet portfolio stream sanitization', () => {
     });
   }
 
-  it('fails closed on a malformed upstream portfolio event without publishing or retaining it', () => {
-    const store = makeStore();
-    const upstream = { close: vi.fn() };
-    store.freedomAccountUpstream = upstream;
-    store.freedomAccountUpstreamReady = true;
-    store.getFreedomAccountClients = () => [];
-    const previous = { type: 'portfolio', data: { lastKnownGood: true }, receivedAt: 100 };
-    store.freedomAccountLastByEvent.set('portfolio', previous);
-    const status = vi.spyOn(store, 'broadcastFreedomAccountStatus').mockImplementation(() => {});
-
-    expect(() => store.processFreedomAccountEvent('portfolio', {
-      loaded: true,
-      acc: [{ curr: 'USD', currval: 1.25 }],
-      pos: []
-    })).not.toThrow();
-
-    expect(store.freedomAccountLastByEvent.get('portfolio')).toBe(previous);
-    expect(status).toHaveBeenCalledWith('reconnecting');
-    expect(upstream.close).toHaveBeenCalledWith(1000, 'Invalid TradeNet account snapshot');
-    expect(store.freedomAccountUpstream).toBeNull();
-  });
-
   it('accepts a valid empty account and positions snapshot', () => {
     const store = makeStore();
     expect(store.sanitizeFreedomPortfolioStreamPayload({
@@ -2164,7 +2105,7 @@ describe('PortfolioStateDO TradeNet portfolio stream sanitization', () => {
     expect(result).toEqual({
       data: { result: { ps: {
         loaded: true,
-        acc: [{ curr: 'USD', s: 100, currval: null, forecast_in: null, forecast_out: null, t2_in: null, t2_out: null }, { curr: '' }, { curr: '' }],
+        acc: [{ curr: 'USD', s: 100, currval: null, forecast_in: 0, forecast_out: 0, t2_in: 0, t2_out: 0 }, { curr: '' }, { curr: '' }],
         pos: [{ i: 'AAPL.US', name: 'AAPL.US', q: 2, curr: 'USD', mkt_price: null, market_value: null,
           bal_price_a: null, profit_close: null, acc_pos_id: null, instr_id: null, issue_nb: null,
           t: null, k: null, go: null, vm: null }, { curr: '' }]
@@ -6685,180 +6626,5 @@ describe('TradeNet Market Depth protocol recovery', () => {
     expect(upstream.send).toHaveBeenCalledTimes(3);
     expect(instance.sendFreedomMarketDepthError).toHaveBeenCalledOnce();
     expect(instance.closeFreedomMarketDepthSession).toHaveBeenCalledOnce();
-  });
-});
-
-
-describe('TradeNet historical FX reference action', () => {
-  afterEach(() => vi.unstubAllGlobals());
-
-  function createWorkerHarness(role = 'guest') {
-    const values = new Map();
-    const storage = {
-      get: async (key) => values.get(key),
-      put: async (key, value) => values.set(key, value),
-      delete: async (key) => values.delete(key),
-      transaction: async (callback) => callback({
-        get: async (key) => values.get(key),
-        put: async (key, value) => values.set(key, value),
-        delete: async (key) => values.delete(key)
-      })
-    };
-    const store = new PortfolioStateDO({ storage }, {});
-    const stateStub = {
-      fetch: async (request) => {
-        const pathname = new URL(request.url).pathname;
-        if (pathname === '/api/auth/verify') {
-          return new Response(JSON.stringify({ user: { id: 'fx-market-data-user', role } }), {
-            status: 200,
-            headers: { 'Content-Type': 'application/json' }
-          });
-        }
-        return store.fetch(request);
-      }
-    };
-    const namespace = {
-      idFromName: vi.fn((name) => name),
-      get: vi.fn(() => stateStub)
-    };
-    return {
-      env: {
-        PORTFOLIO_STATE_DO: namespace,
-        FREEDOM_PUBLIC_KEY: 'test-public-key',
-        FREEDOM_PRIVATE_KEY: 'test-private-key'
-      },
-      namespace
-    };
-  }
-
-  it('returns a sanitized date-only batch, serves cache hits, and enforces the shared 4/minute quota', async () => {
-    const fetchMock = vi.fn(async (_url, init) => {
-      const params = JSON.parse(init.body);
-      const rates = {};
-      const details = {};
-      for (const currency of params.currencies) {
-        const available = currency !== 'AMD';
-        rates[currency] = available ? '0.92' : null;
-        details[currency] = {
-          rate: available ? 0.92 : null,
-          date: params.date,
-          sources: ['ECB'],
-          sourceTitles: ['European Central Bank']
-        };
-      }
-      return new Response(JSON.stringify({
-        rates,
-        details,
-        accountId: 'must-not-be-returned',
-        privateKey: 'must-not-be-returned'
-      }), { status: 200, headers: { 'Content-Type': 'application/json' } });
-    });
-    vi.stubGlobal('fetch', fetchMock);
-    const harness = createWorkerHarness('guest');
-
-    const get = (date, currencies = 'EUR') => worker.fetch(new Request(
-      'https://worker.test/?action=freedom-fx-rates&baseCurrency=USD' +
-      '&currencies=' + encodeURIComponent(currencies) + '&date=' + date,
-      { headers: { 'X-App-Auth': 'guest-session' } }
-    ), harness.env);
-
-    const firstResponse = await get('2026-12-03', 'EUR,AMD');
-    expect(firstResponse.status).toBe(200);
-    expect(firstResponse.headers.get('Cache-Control')).toBe('no-store');
-    const first = await firstResponse.json();
-    expect(first).toMatchObject({
-      ok: true,
-      provider: 'Freedom TradeNet',
-      cached: false,
-      data: {
-        provider: 'TRADENET',
-        baseCurrency: 'USD',
-        requestedDate: '2026-12-03',
-        quality: 'partial',
-        rates: [
-          {
-            quoteCurrency: 'EUR',
-            direction: 'BASE_TO_QUOTE',
-            rate: 0.92,
-            effectiveDate: '2026-12-03',
-            sources: ['ECB'],
-            quality: 'complete',
-            freshness: 'same-date'
-          },
-          {
-            quoteCurrency: 'AMD',
-            rate: null,
-            status: 'unavailable',
-            quality: 'unavailable',
-            freshness: 'unavailable'
-          }
-        ]
-      }
-    });
-    expect(JSON.stringify(first)).not.toContain('must-not-be-returned');
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(fetchMock.mock.calls[0][0]).toBe('https://tradernet.com/api/getCrossRatesForDate');
-    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
-      base_currency: 'USD',
-      currencies: ['EUR', 'AMD'],
-      date: '2026-12-03'
-    });
-
-    const cachedResponse = await get('2026-12-03', 'EUR,AMD');
-    expect(cachedResponse.status).toBe(200);
-    await expect(cachedResponse.json()).resolves.toMatchObject({ cached: true });
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-
-    expect((await get('2026-12-02')).status).toBe(200);
-    expect((await get('2026-12-01')).status).toBe(200);
-    expect((await get('2026-11-30')).status).toBe(200);
-    const limited = await get('2026-11-29');
-    expect(limited.status).toBe(429);
-    expect(Number(limited.headers.get('Retry-After'))).toBeGreaterThan(0);
-    expect(fetchMock).toHaveBeenCalledTimes(4);
-    expect(harness.namespace.idFromName).toHaveBeenCalledWith('portfolio_state');
-  });
-
-  it('rejects malformed dates, repeated/base currencies and unsafe source selectors before provider access', async () => {
-    const fetchMock = vi.fn();
-    vi.stubGlobal('fetch', fetchMock);
-    const harness = createWorkerHarness('admin');
-    const get = (query) => worker.fetch(new Request(
-      'https://worker.test/?action=freedom-fx-rates&' + query,
-      { headers: { 'X-App-Auth': 'admin-session' } }
-    ), harness.env);
-
-    expect((await get('baseCurrency=USD&currencies=EUR&date=2026-02-30')).status).toBe(400);
-    expect((await get('baseCurrency=USD&currencies=USD&date=2026-12-03')).status).toBe(400);
-    expect((await get('baseCurrency=USD&currencies=EUR%2CEUR&date=2026-12-03')).status).toBe(400);
-    expect((await get('baseCurrency=USD&currencies=EUR&date=2026-12-03&source=ECB%26DROP')).status).toBe(400);
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
-
-  it('fails closed when the shared Durable Object quota/cache boundary is unavailable', async () => {
-    const fetchMock = vi.fn();
-    vi.stubGlobal('fetch', fetchMock);
-    const response = await worker.fetch(new Request(
-      'https://worker.test/?action=freedom-fx-rates&baseCurrency=USD&currencies=EUR&date=2026-12-03',
-      { headers: { 'X-App-Auth': 'session' } }
-    ), {
-      FREEDOM_PUBLIC_KEY: 'test-public-key',
-      FREEDOM_PRIVATE_KEY: 'test-private-key',
-      PORTFOLIO_STATE_DO: {
-        idFromName: () => 'portfolio_state',
-        get: () => ({
-          fetch: async (request) => {
-            if (new URL(request.url).pathname === '/api/auth/verify') {
-              return new Response(JSON.stringify({ user: { id: 'fx-test-admin', role: 'admin' } }), {
-                status: 200, headers: { 'Content-Type': 'application/json' }
-              });
-            }
-            throw new Error('DO offline');
-          }
-        })
-      }
-    });
-    expect(response.status).toBe(503);
-    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

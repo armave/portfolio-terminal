@@ -11,7 +11,6 @@ import {
   type PortfolioCorporateActionLotAdjustment
 } from '../types/portfolioTransaction';
 import { classifyCashflow, normalizeClassifiedCashflowAmount } from './cashflowClassification';
-import { isValidFreeCashInput, isValidSignedAccountBalance } from './portfolioValuation';
 
 const EVENT_TYPES = new Set<PortfolioTransactionEventType>([
   'trade.buy',
@@ -676,9 +675,7 @@ export function verifyPortfolioTransactionParity(
   const r = replayPortfolioTransactionJournal(events);
   const discrepancies: PortfolioTransactionParityResult['discrepancies'] = [];
   const compare = (field: PortfolioTransactionParityResult['discrepancies'][number]['field'], ticker: string | undefined, replayed: number, value: number) => {
-    if (!Number.isFinite(replayed) || !Number.isFinite(value) || Math.abs(replayed - value) > tolerance) {
-      discrepancies.push({ field, ...(ticker ? { ticker } : {}), replayed, canonical: value, delta: value - replayed });
-    }
+    if (Math.abs(replayed - value) > tolerance) discrepancies.push({ field, ...(ticker ? { ticker } : {}), replayed, canonical: value, delta: value - replayed });
   };
   const p = canonical.positions || {};
   for (const t of new Set([...Object.keys(r.positions), ...Object.keys(p)])) compare('position', t, r.positions[t] || 0, Number(p[t]?.shares) || 0);
@@ -688,17 +685,8 @@ export function verifyPortfolioTransactionParity(
     h[t] = (h[t] || 0) + (Number(row.shares) || 0);
   }
   for (const t of new Set([...Object.keys(r.cashHoldings), ...Object.keys(h)])) compare('cash-holding', t, r.cashHoldings[t] || 0, h[t] || 0);
-  const rawFreeCash = canonical.cashCushion?.freeCash;
-  const canonicalFreeCash = rawFreeCash === undefined
-    ? 0
-    : isValidFreeCashInput(rawFreeCash) ? Number(rawFreeCash) : Number.NaN;
-  const rawSignedBalance = canonical.balance;
-  const canonicalSignedBalance = rawSignedBalance === undefined
-    ? 0
-    : isValidSignedAccountBalance(rawSignedBalance) ? Number(rawSignedBalance) : Number.NaN;
-  compare('free-cash', undefined, r.freeCash, canonicalFreeCash);
-  compare('margin-debt', undefined, r.marginDebt,
-    Number.isFinite(canonicalSignedBalance) ? Math.abs(canonicalSignedBalance) : Number.NaN);
+  compare('free-cash', undefined, r.freeCash, Math.max(0, Number(canonical.cashCushion?.freeCash) || 0));
+  compare('margin-debt', undefined, r.marginDebt, Math.abs(Number(canonical.balance) || 0));
   compare('realized-margin-charged', undefined, r.realizedMarginCharged, Number(canonical.realizedMarginCharged) || 0);
   return { matches: !discrepancies.length, discrepancies };
 }

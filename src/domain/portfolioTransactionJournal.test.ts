@@ -1139,16 +1139,6 @@ describe('transaction journal replay and parity', () => {
     })).toEqual({ matches: true, discrepancies: [] });
   });
 
-  it('marks malformed canonical cash and signed-balance inputs as parity failures', () => {
-    const result = verifyPortfolioTransactionParity([], {
-      positions: {},
-      cashCushion: { freeCash: null as unknown as number, holdings: [] },
-      balance: 'N/A'
-    });
-    expect(result.matches).toBe(false);
-    expect(result.discrepancies.map(item => item.field)).toEqual(['free-cash', 'margin-debt']);
-  });
-
   it('reconciles legacy state differences without classifying them as executions', () => {
     const events = [createPortfolioTransactionEvent({
       type: 'portfolio.reconciliation',

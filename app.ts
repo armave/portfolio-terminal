@@ -26,7 +26,6 @@ import { refreshTrackedQuotes } from './src/services/quotePolling';
 import { createQuoteRefreshCoordinator } from './src/services/quoteRefreshCoordinator';
 import { launchBackgroundTask } from './src/services/launchBackgroundTask';
 import { bindPortfolioSyncRuntime } from './src/services/portfolioSyncRuntime';
-import { createCloudStatePushCoordinator } from './src/services/cloudStatePushCoordinator';
 import { createPortfolioBrokerRefreshRuntime } from './src/services/portfolioBrokerRefreshRuntime';
 import { createPortfolioStartupLifecycleRuntime } from './src/services/portfolioStartupLifecycleRuntime';
 import { repairCurrentBrowserAppCache } from './src/services/browserProfileRepairRuntime';
@@ -46,11 +45,7 @@ import {
 } from './src/services/portfolioAutoRefresh';
 import { getMarketInsightsTicker, getPortfolioNetSaleProceeds, getPortfolioProjectionTickers, isCurrentMarketInsightsTicker } from './src/domain/portfolioSelectors';
 import { DEFAULT_PORTFOLIO_SETTINGS, normalizePortfolioSettings } from './src/domain/portfolioSettings';
-import {
-  getPositiveMarketPrice,
-  isValidFreeCashInput,
-  isValidSignedAccountBalance
-} from './src/domain/portfolioValuation';
+import { getPositiveMarketPrice } from './src/domain/portfolioValuation';
 import { commitPortfolioBackupImport } from './src/services/backupImport';
 import { buildPortfolioBackupFilename, createPortfolioBackupBlob, validatePortfolioBackupFileSize } from './src/services/portfolioBackupFile';
 import { getLatestRolloverTimestamp, getRolloverTimestampForLocalDate, getZonedDateParts, shiftCalendarDate } from './src/domain/rolloverCalendar';
@@ -607,7 +602,6 @@ async function pullGuestPortfolioSnapshot(): Promise<boolean> {
 
 const startupCloudWriteGate = createStartupCloudWriteGate();
 let activeCloudStateWrite: Promise<boolean> | null = null;
-const cloudStatePushCoordinator = createCloudStatePushCoordinator();
 // The refresh timer is configured before workspace hydration. Keep every scheduled
 // quote/broker/history refresh idle until the authenticated startup pull has settled.
 let initialWorkspaceSyncSettled = false;
@@ -620,16 +614,12 @@ const portfolioEquitySyncRuntime = createPortfolioEquitySyncRuntime({
     listener(nextStoreState, source);
   }),
   getState: () => portfolioStore.getState(),
-  calculateEquity: (nextStoreState) => {
-    const valuation = calculatePortfolioValuation({
-      signedAccountBalance: nextStoreState.balance,
-      freeCash: nextStoreState.cashCushion?.freeCash,
-      marginPositions: Object.values(nextStoreState.positions || {}),
-      cashHoldings: nextStoreState.cashCushion?.holdings || []
-    });
-    return valuation.accountBalanceAvailable && valuation.freeCashAvailable &&
-      valuation.unpricedHoldings === 0 ? valuation.equity : Number.NaN;
-  },
+  calculateEquity: (nextStoreState) => calculatePortfolioValuation({
+    signedAccountBalance: nextStoreState.balance,
+    freeCash: nextStoreState.cashCushion?.freeCash,
+    marginPositions: Object.values(nextStoreState.positions || {}),
+    cashHoldings: nextStoreState.cashCushion?.holdings || []
+  }).equity,
   setDerivedEquity: (equity, updatedAt, persist) => {
     portfolioStore.setDerivedState({
       portfolioEquity: equity,
@@ -730,19 +720,10 @@ async function pushStateToCloud(forceImmediate = false, announceProgress = false
   // timestamp-only PortfolioStore mutation or notify every portfolio subscriber.
   state = portfolioStore.getState();
 
-  const requestSession = currentAccountSessionGuard.capture();
-  if (!requestSession) return false;
-  const sessionKey = `${requestSession.identity}:${requestSession.generation}`;
-
   const doPush = async (): Promise<boolean> => {
-    const request = cloudStatePushCoordinator.run(sessionKey, async ({ announceProgress: reportProgress }) => {
-      // A debounced or coalesced callback may outlive the session that requested
-      // it. Never dispatch it into a different authenticated workspace.
-      if (!currentAccountSessionGuard.isCurrent(requestSession)) return false;
-      state = portfolioStore.getState();
-
+    const request = (async (): Promise<boolean> => {
       try {
-        const ok = await syncCloudState('push', { announceProgress: reportProgress });
+        const ok = await syncCloudState('push', { announceProgress });
         if (ok) {
           setCloudStatus('synced', 'UPDATED');
           return true;
@@ -750,13 +731,12 @@ async function pushStateToCloud(forceImmediate = false, announceProgress = false
 
         setCloudStatus('error', 'FAIL');
         return false;
-      } catch (err: unknown) {
-        const message = err instanceof Error ? err.message : String(err);
-        logAppMessage(`[KV Cloud Sync Error]: ${message}`);
+      } catch (err: any) {
+        logAppMessage(`[KV Cloud Sync Error]: ${err.message}`);
         setCloudStatus('error', 'FAIL');
         return false;
       }
-    }, announceProgress);
+    })();
     activeCloudStateWrite = request;
     try {
       return await request;
@@ -777,13 +757,11 @@ async function pushStateToCloud(forceImmediate = false, announceProgress = false
 
 const pushStateToGist = pushStateToCloud;
 
-async function pullCloudAndRewriteLocal(
+function pullCloudAndRewriteLocal(
   parsedState: Record<string, unknown>,
   replaceLocalState = false,
-  cloudAuthoritative = false,
-  isCurrentSession: () => boolean = () => true
-): Promise<void> {
-  if (!isCurrentSession()) return;
+  cloudAuthoritative = false
+) {
   const currentView = state.activeView;
   // A legacy cloud snapshot is migrated against cloud defaults and its own
   // closed trades, never against positions retained only on this device.
@@ -817,13 +795,11 @@ async function pullCloudAndRewriteLocal(
   } else if (!cloudAuthoritative && !parsedState?.activeView && currentView) {
     mergedState.activeView = currentView;
   }
-  if (!isCurrentSession()) return;
   const applied = replaceLocalState
     ? portfolioStore.replaceFromConfirmedCloudPull(mergedState)
     : cloudAuthoritative
-      ? await portfolioStore.replaceFromAuthoritativeCloudSnapshotWithRecovery(mergedState, isCurrentSession)
+      ? portfolioStore.replaceFromAuthoritativeCloudSnapshot(mergedState)
       : portfolioStore.importState(mergedState);
-  if (!isCurrentSession()) return;
   if (!applied) {
     const message = replaceLocalState
       ? 'Cloud snapshot could not be applied to this device. The local portfolio was preserved.'
@@ -888,7 +864,7 @@ async function syncCloudState(mode = 'push', pullOptions: { protectLocalEditsDur
     cloudAuthoritative: pullOptions.cloudAuthoritative !== false,
     onLocalChangesPreserved: () => { startupCloudWriteGate.deferWrite(); },
     pullCloudAndRewriteLocal,
-    applyAutoReconciledState: async (parsedState, cloudAuthoritative = false) => {
+    applyAutoReconciledState: (parsedState, cloudAuthoritative = false) => {
       // A validated newer cloud revision replaces local financial state without
       // merging journals. Normal background merges retain their existing path.
       const migrationFallback: Partial<PortfolioState> = cloudAuthoritative
@@ -917,10 +893,7 @@ async function syncCloudState(mode = 'push', pullOptions: { protectLocalEditsDur
         }
         : { ...state, ...compatibleCloudState };
       const applied = cloudAuthoritative
-        ? await portfolioStore.replaceFromAuthoritativeCloudSnapshotWithRecovery(
-          mergedState,
-          () => requestSession !== null && currentAccountSessionGuard.isCurrent(requestSession)
-        )
+        ? portfolioStore.replaceFromAuthoritativeCloudSnapshot(mergedState)
         : portfolioStore.importState(loadSavedState(mergedState));
       if (!applied) return false;
       state = portfolioStore.getState();
@@ -1176,15 +1149,8 @@ function updateCombinedBreakeven() {
   const result = netSaleProceeds === null
     ? { status: 'unavailable' as const }
     : calculatePostSaleBalanceFloorHorizon({
-      signedBalance: isValidSignedAccountBalance(state.balance)
-        ? Number(state.balance)
-        : Number.NaN,
-      freeCash: (() => {
-        const rawFreeCash = state.cashCushion?.freeCash === undefined
-          ? state.cashBalance
-          : state.cashCushion.freeCash;
-        return isValidFreeCashInput(rawFreeCash) ? Number(rawFreeCash ?? 0) : Number.NaN;
-      })(),
+      signedBalance: Number(state.balance),
+      freeCash: Number(state.cashCushion?.freeCash ?? state.cashBalance),
       netSaleProceeds,
       minimumRemainingBalanceUsd: state.portfolioSettings?.breakevenMinimumRemainingBalanceUsd ??
         DEFAULT_PORTFOLIO_SETTINGS.breakevenMinimumRemainingBalanceUsd
@@ -1552,30 +1518,30 @@ async function performRefreshAllLivePrices(force = false): Promise<boolean> {
       return true;
     }
 
+    if (quoteStreamRuntime.isConnected()) return true;
 
-    // Re-enter the idempotent start path on every quote refresh so changed
-    // ticker sets are reconciled even while the browser socket answers pings.
-    // A PONG proves transport liveness, not fresh q data for every symbol.
-    // The bounded REST snapshot below remains the per-symbol freshness backstop.
+    // Start the persistent quote socket in the background. The initial
+    // one-time REST quote batch below supplies prices while the socket opens
+    // or reconnects; later q messages take over without blocking startup.
     launchBackgroundTask(
       () => quoteStreamRuntime.start(tickersArray, sessionKey),
       (streamError) => logSafeDiagnostic('warn', 'broker-stream', streamError)
     );
 
-    const refreshResult = await refreshTrackedQuotes(tickersArray, Date.now(), recordTrackedPrice, force, sessionKey);
+    const refreshResult = await refreshTrackedQuotes(tickersArray, Date.now(), recordTrackedPrice, force);
     if (refreshResult.skipped) return true;
     if (refreshResult.updatedCount > 0) {
       state = portfolioStore.getState();
       saveState(state);
       renderBoard();
-      logAppMessage('[System]: Market quote snapshot refreshed ' + refreshResult.updatedCount + ' assets; live q updates remain enabled.');
+      logAppMessage('[System]: Initial market quote snapshot refreshed ' + refreshResult.updatedCount + ' assets; the live socket is connecting in the background.');
       return true;
     }
-    logAppMessage('[Warning]: The market quote snapshot returned no usable prices; the last-known-good ticker prices are retained.');
+    logAppMessage('[Warning]: The live quote socket is connecting; the initial REST quote snapshot returned no usable prices.');
     return false;
   } catch (err: any) {
     logSafeDiagnostic('error', 'market-data', err);
-    logAppMessage('[Error]: Market quote snapshot failed.');
+    logAppMessage('[Error]: Initial quote snapshot failed.');
     return false;
   }
 }

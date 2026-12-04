@@ -345,12 +345,9 @@ describe('Stage 10 accessibility wiring', () => {
 
 
 describe('position integrity valuation guard wiring', () => {
-  it('uses the shared broker-snapshot freshness policy for the margin-risk valuation gate', () => {
+  it('marks a partial broker snapshot as stale for the margin-risk valuation gate', () => {
     const source = readSource('../components/SummaryMetricsGrid.tsx');
-    const valuation = readSource('../domain/portfolioValuation.ts');
-    expect(source).toContain('isBrokerAccountBalanceProvisional({');
+    expect(source).toContain("state.brokerAccountInfo?.quality === 'partial'");
     expect(source).toContain('accountBalanceStale: brokerBalanceIsStale');
-    expect(valuation).toContain("input.quality !== 'complete'");
-    expect(valuation).toContain("input.status !== 'current'");
   });
 });

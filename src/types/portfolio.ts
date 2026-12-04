@@ -343,7 +343,7 @@ export interface PortfolioState {
   guestTrancheLedger?: GuestTrancheLedgerRecord[];
   brokerAccountInfo?: {
     loaded: boolean;
-    balances: Array<{ currency: string; amount: number; forecastIn: number | null; forecastOut: number | null; t2In: number | null; t2Out: number | null }>;
+    balances: Array<{ currency: string; amount: number; forecastIn: number; forecastOut: number; t2In: number; t2Out: number }>;
     positions: BrokerPosition[];
     /** Position rows that were retained as broker evidence but not applied to long-only ledgers. */
     positionIntegrityIssues?: BrokerPositionIntegrityIssue[];

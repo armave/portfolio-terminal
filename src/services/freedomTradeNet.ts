@@ -7,13 +7,13 @@ interface TradeNetWorkerEnv {
     FREEDOM_PRIVATE_KEY?: string;
 }
 
-export type TradeNetReadCommand = "getPositionJson" | "getOPQ" | "getTradingLimits" | "getTradesHistory" | "getStockQuotesJson" | "getNews" | "getHloc" | "getUserCashFlows" | "getNotifyOrderJson" | "getCrossRatesForDate";
+export type TradeNetReadCommand = "getPositionJson" | "getOPQ" | "getTradingLimits" | "getTradesHistory" | "getStockQuotesJson" | "getNews" | "getHloc" | "getUserCashFlows" | "getNotifyOrderJson";
 
 export async function requestTradeNet(env: TradeNetWorkerEnv, command: TradeNetReadCommand = "getPositionJson", paramsOverride?: Record<string, unknown>): Promise<Record<string, unknown>> {
     if (!env.FREEDOM_PUBLIC_KEY || !env.FREEDOM_PRIVATE_KEY) {
         throw new Error("Freedom API secrets are missing from this Worker environment.");
     }
-    if (!["getPositionJson", "getOPQ", "getTradingLimits", "getTradesHistory", "getStockQuotesJson", "getNews", "getHloc", "getUserCashFlows", "getNotifyOrderJson", "getCrossRatesForDate"].includes(command)) {
+    if (!["getPositionJson", "getOPQ", "getTradingLimits", "getTradesHistory", "getStockQuotesJson", "getNews", "getHloc", "getUserCashFlows", "getNotifyOrderJson"].includes(command)) {
         throw new Error("Unsupported read-only TradeNet command.");
     }
 
@@ -58,7 +58,7 @@ export async function requestTradeNet(env: TradeNetWorkerEnv, command: TradeNetR
 
     const data = await response.json().catch(() => null);
     if (!data || typeof data !== "object" || Array.isArray(data)) {
-        if (!response.ok) throw Object.assign(new Error(`TradeNet returned HTTP ${response.status}.`), { status: response.status, headers: response.headers });
+        if (!response.ok) throw new Error(`TradeNet returned HTTP ${response.status}.`);
         throw new Error("TradeNet returned a non-JSON response.");
     }
 
@@ -75,7 +75,7 @@ export async function requestTradeNet(env: TradeNetWorkerEnv, command: TradeNetR
         : null;
 
     if (!response.ok) {
-        throw Object.assign(new Error(`TradeNet returned HTTP ${response.status}${safeProviderMessage ? `: ${safeProviderMessage}` : ""}.`), { status: response.status, headers: response.headers });
+        throw new Error(`TradeNet returned HTTP ${response.status}${safeProviderMessage ? `: ${safeProviderMessage}` : ""}.`);
     }
     if (errorValue) {
         throw new Error(`TradeNet API error: ${safeProviderMessage || "Provider rejected the request."}`);

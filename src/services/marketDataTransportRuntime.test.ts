@@ -57,9 +57,7 @@ describe('market data transport runtime', () => {
       symbol: 'AAPL', price: { current: 100 }, cacheStatus: 'network'
     });
     expect(proxyFetch).toHaveBeenCalledTimes(2);
-    const [retryDelay] = sleep.mock.calls[0];
-    expect(retryDelay).toBeGreaterThanOrEqual(500);
-    expect(retryDelay).toBeLessThanOrEqual(1_000);
+    expect(sleep).toHaveBeenCalledWith(250);
   });
 
   it('serves a bounded last-known-good quote when a refresh fails', async () => {
@@ -134,9 +132,7 @@ describe('market data transport runtime', () => {
 
     await expect(runtime.fetchYahooQuoteData('AAPL')).rejects.toThrow('Market data provider request timed out.');
     expect(proxyFetch).toHaveBeenCalledTimes(2);
-    const [retryDelay] = sleep.mock.calls[0];
-    expect(retryDelay).toBeGreaterThanOrEqual(500);
-    expect(retryDelay).toBeLessThanOrEqual(1_000);
+    expect(sleep).toHaveBeenCalledWith(250);
     expect((proxyFetch.mock.calls[0][2] as RequestInit).signal).toBeInstanceOf(AbortSignal);
   });
 
@@ -199,9 +195,7 @@ describe('market data transport runtime', () => {
       price: 101.5, previousClose: 100
     });
     expect(proxyFetch).toHaveBeenCalledTimes(2);
-    const [retryDelay] = sleep.mock.calls[0];
-    expect(retryDelay).toBeGreaterThanOrEqual(500);
-    expect(retryDelay).toBeLessThanOrEqual(1_000);
+    expect(sleep).toHaveBeenCalledWith(250);
   });
 
   it('rejects invalid fallback quote prices and empty symbols', async () => {

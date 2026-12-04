@@ -291,25 +291,6 @@ describe('portfolio domain', () => {
     expect(normalized.balance).toBe(-100);
   });
 
-  it('rejects explicitly malformed signed balance and free cash before normalization', () => {
-    for (const balance of [null, '', 'N/A', true, Number.NaN, Number.POSITIVE_INFINITY]) {
-      expect(() => normalizePortfolioState({ balance }, 10_000)).toThrow('Invalid balance in portfolio state');
-    }
-    for (const freeCash of [null, '', 'N/A', true, Number.NaN, Number.POSITIVE_INFINITY, -1]) {
-      expect(() => normalizePortfolioState({ cashCushion: { freeCash, holdings: [] } }, 10_000))
-        .toThrow('Invalid free cash in portfolio state');
-    }
-    expect(normalizePortfolioState({ balance: '-250.50', cashCushion: { freeCash: '0', holdings: [] } }, 10_000))
-      .toMatchObject({ balance: -250.5, cashCushion: { freeCash: 0 } });
-  });
-
-  it('rejects explicitly malformed financial amounts in backup files', () => {
-    expect(() => normalizePortfolioBackup({ balance: 'N/A' }, 10_000))
-      .toThrow('Invalid balance in portfolio backup');
-    expect(() => normalizePortfolioBackup({ cashCushion: { freeCash: -1, holdings: [] } }, 10_000))
-      .toThrow('Invalid free cash in portfolio backup');
-  });
-
   it('rejects non-object imported state', () => {
     expect(() => normalizePortfolioState([])).toThrow('Portfolio state must be an object.');
   });

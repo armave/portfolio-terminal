@@ -161,29 +161,24 @@ export function createAuthTransportRuntime(dependencies: AuthTransportRuntimeDep
         },
         cache: "no-store"
       }, async (response) => {
-        if (response.status === 401 || response.status === 403) {
-          if (currentUserCache?.token === cleanSecret) currentUserCache = null;
+        if (!response.ok) {
+          currentUserCache = null;
           return false;
         }
         const payload = typeof response.json === "function"
           ? await response.json().catch(() => null)
           : null;
-        if (!response.ok) {
-          throw Object.assign(
-            new Error(payload?.error || `Account session validation failed (HTTP ${response.status}).`),
-            { status: response.status }
-          );
-        }
         const user = normalizeAuthUser(payload?.user);
-        if (!user) throw new Error("The authenticated user response was invalid.");
+        if (!user) {
+          currentUserCache = null;
+          return false;
+        }
         rememberCurrentUser(cleanSecret, user);
         return true;
       }, DEFAULT_REQUEST_TIMEOUT_MS);
     } catch (error) {
-      // An unavailable gateway is not evidence that a saved credential is
-      // invalid. Let startup retain the credential and surface a retryable error.
       warn("Account session validation failed:", error);
-      throw error instanceof Error ? error : new Error("Account session validation failed.");
+      return false;
     }
   };
 

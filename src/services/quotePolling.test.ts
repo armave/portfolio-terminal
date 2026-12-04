@@ -76,7 +76,9 @@ describe('refreshTrackedQuotes', () => {
     expect(fetchLivePriceFromProviders).toHaveBeenCalledTimes(4);
 
     releases.get('AAPL')!(quoteResult(100, 765, 'AAPL'));
-    await vi.waitFor(() => expect(fetchLivePriceFromProviders).toHaveBeenCalledTimes(5));
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(fetchLivePriceFromProviders).toHaveBeenCalledTimes(5);
 
     for (const [index, ticker] of tickers.entries()) {
       if (ticker !== 'AAPL') releases.get(ticker)!(quoteResult(100 + index, 765, ticker));
@@ -130,57 +132,23 @@ describe('refreshTrackedQuotes', () => {
     expect(record).not.toHaveBeenCalled();
   });
 
-  it('does not let a manual refresh inherit an in-flight automatic bootstrap request', async () => {
-    let resolveInitial!: (value: ReturnType<typeof quoteResult>) => void;
-    vi.mocked(fetchLivePriceFromProviders)
-      .mockImplementationOnce(() => new Promise((resolve) => {
-        resolveInitial = (value) => resolve(value as never);
-      }) as never)
-      .mockImplementationOnce(async (ticker, requestStartedAt = 0) =>
-        quoteResult(205, requestStartedAt, ticker) as never
-      );
-    const record = vi.fn().mockReturnValue(true);
-
-    const scheduled = refreshTrackedQuotes(['AAPL'], 100, record, false, 'admin:1');
-    await Promise.resolve();
-    const manual = refreshTrackedQuotes(['AAPL'], 200, record, true, 'admin:1');
-    expect(fetchLivePriceFromProviders).toHaveBeenCalledTimes(1);
-
-    resolveInitial(quoteResult(200, 100, 'AAPL'));
-    await expect(Promise.all([scheduled, manual])).resolves.toEqual([
-      { updatedCount: 1, skipped: false },
-      { updatedCount: 1, skipped: false }
-    ]);
-    expect(fetchLivePriceFromProviders).toHaveBeenCalledTimes(2);
-    expect(fetchLivePriceFromProviders).toHaveBeenNthCalledWith(
-      2, 'AAPL', 200, true, { preferRestSnapshot: true }
-    );
-  });
-
-  it('suppresses successful scheduled snapshots briefly but lets manual refresh bypass the guard', async () => {
-    vi.mocked(fetchLivePriceFromProviders).mockImplementation(async (ticker, requestStartedAt = 0) =>
-      quoteResult(180, requestStartedAt, ticker) as never
+  it('does not repeat any provider or REST backup request on subsequent scheduled refreshes', async () => {
+    vi.mocked(fetchLivePriceFromProviders).mockImplementation(async (_ticker, requestStartedAt = 0) =>
+      quoteResult(180, requestStartedAt, 'AAPL') as never
     );
     const record = vi.fn().mockReturnValue(true);
-    let now = 1_000;
 
-    await expect(refreshTrackedQuotes(['AAPL', 'MSFT'], 1000, record, false, 'admin:1', () => now))
+    await expect(refreshTrackedQuotes(['AAPL', 'MSFT'], 1000, record))
       .resolves.toEqual({ updatedCount: 2, skipped: false });
-    await expect(refreshTrackedQuotes(['AAPL', 'MSFT'], 2000, record, false, 'admin:1', () => now))
+    const firstLoadRequestCount = vi.mocked(fetchLivePriceFromProviders).mock.calls.length;
+
+    await expect(refreshTrackedQuotes(['AAPL', 'MSFT'], 2000, record))
+      .resolves.toEqual({ updatedCount: 0, skipped: true });
+    await expect(refreshTrackedQuotes(['MSFT', 'AAPL'], 3000, record, true))
       .resolves.toEqual({ updatedCount: 0, skipped: true });
 
-    await expect(refreshTrackedQuotes(['MSFT', 'AAPL'], 3000, record, true, 'admin:1', () => now))
-      .resolves.toEqual({ updatedCount: 2, skipped: false });
-    expect(fetchLivePriceFromProviders).toHaveBeenCalledTimes(4);
-    expect(fetchLivePriceFromProviders).toHaveBeenNthCalledWith(
-      3, 'MSFT', 3000, true, { preferRestSnapshot: true }
-    );
-    expect(record).toHaveBeenCalledTimes(4);
-
-    now += 60_001;
-    await expect(refreshTrackedQuotes(['AAPL'], 4000, record, false, 'admin:1', () => now))
-      .resolves.toEqual({ updatedCount: 1, skipped: false });
-    expect(fetchLivePriceFromProviders).toHaveBeenCalledTimes(5);
+    expect(vi.mocked(fetchLivePriceFromProviders)).toHaveBeenCalledTimes(firstLoadRequestCount);
+    expect(record).toHaveBeenCalledTimes(2);
   });
 
   it('only requests newly added tickers after the initial load', async () => {
@@ -197,37 +165,18 @@ describe('refreshTrackedQuotes', () => {
       .toEqual(['AAPL', 'MSFT', 'NVDA']);
   });
 
-  it('retries a failed snapshot after its cooldown instead of caching the rejection for the page lifetime', async () => {
-    vi.mocked(fetchLivePriceFromProviders)
-      .mockRejectedValueOnce(new Error('429 rate limited'))
-      .mockResolvedValueOnce(quoteResult(190, 31_101, 'AAPL') as never);
-    const record = vi.fn().mockReturnValue(true);
-    let now = 1_000;
+  it('does not retry a failed first quote-provider attempt on later scheduler ticks', async () => {
+    vi.mocked(fetchLivePriceFromProviders).mockRejectedValue(new Error('429 rate limited'));
 
-    await expect(refreshTrackedQuotes(['AAPL'], 100, record, false, 'admin:1', () => now))
-      .resolves.toEqual({ updatedCount: 0, skipped: false });
-    await expect(refreshTrackedQuotes(['AAPL'], 200, record, false, 'admin:1', () => now))
+    await expect(refreshTrackedQuotes(['AAPL'], 100, vi.fn())).rejects.toThrow('429 rate limited');
+    await expect(refreshTrackedQuotes(['AAPL'], 200, vi.fn()))
       .resolves.toEqual({ updatedCount: 0, skipped: true });
-    now += 30_001;
-    await expect(refreshTrackedQuotes(['AAPL'], 31_101, record, false, 'admin:1', () => now))
-      .resolves.toEqual({ updatedCount: 1, skipped: false });
-    expect(fetchLivePriceFromProviders).toHaveBeenCalledTimes(2);
-    expect(record).toHaveBeenCalledOnce();
+
+    expect(fetchLivePriceFromProviders).toHaveBeenCalledTimes(1);
   });
 
-  it('isolates per-symbol failures and account-session quote guards', async () => {
-    vi.mocked(fetchLivePriceFromProviders).mockImplementation(async (ticker, requestStartedAt = 0) => {
-      if (ticker === 'BAD') throw new Error('Network unavailable');
-      return quoteResult(200, requestStartedAt, ticker) as never;
-    });
-    const record = vi.fn().mockReturnValue(true);
-
-    await expect(refreshTrackedQuotes(['BAD', 'GOOD'], 100, record, false, 'admin:1'))
-      .resolves.toEqual({ updatedCount: 1, skipped: false });
-    await expect(refreshTrackedQuotes(['GOOD'], 200, record, false, 'admin:2'))
-      .resolves.toEqual({ updatedCount: 1, skipped: false });
-    await expect(refreshTrackedQuotes(['GOOD'], 300, record, false, 'admin:1'))
-      .resolves.toEqual({ updatedCount: 0, skipped: true });
-    expect(fetchLivePriceFromProviders).toHaveBeenCalledTimes(3);
+  it('propagates an unexpected provider error to the caller', async () => {
+    vi.mocked(fetchLivePriceFromProviders).mockRejectedValue(new Error('Network unavailable'));
+    await expect(refreshTrackedQuotes(['TSLA'], 100, vi.fn())).rejects.toThrow('Network unavailable');
   });
 });

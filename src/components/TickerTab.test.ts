@@ -30,11 +30,6 @@ describe('standardized workspace navigation controls', () => {
     expect(tickerTabSource).toContain("translateText('History', getAppLanguage())");
   });
 
-  it('marks an unverified broker balance as approximate in the equity badge', () => {
-    expect(tickerTabSource).toContain("const equityBadgeText = brokerBalanceIsProvisional && formattedEquityBadgeText !== '—'");
-    expect(tickerTabSource).toContain("? '≈' + formattedEquityBadgeText");
-  });
-
   it('preserves selected, pressed, focus and touch feedback in the mobile navigation dock', () => {
     expect(stylesheet).toContain('.workspace-nav-button[aria-pressed="true"]');
     expect(stylesheet).toContain('.workspace-nav-button:active');

@@ -9,7 +9,6 @@ import { createStartupRecoveryWatchdog } from './services/startupRecoveryWatchdo
 import { pwaUpdateRuntime } from './services/pwaUpdateRuntime';
 import { createPwaSafeUpdateRuntime } from './services/pwaSafeUpdateRuntime';
 import { isOnlyOpenAppClient } from './services/pwaRefreshUpdate';
-import { preparePwaStartupUpdate, waitForPwaStartupUpdateCheck } from './services/pwaStartupUpdateRuntime';
 import { logSafeDiagnostic } from './services/safeDiagnostics';
 import {
   consumeAutomaticRepairAttemptMarker,
@@ -19,20 +18,10 @@ import {
 let startupOverlayDismissed = false;
 let initialWorkspaceSyncSettled = false;
 let initialServiceWorkerUpdateCheckSettled = false;
-let resolveInitialServiceWorkerUpdateCheck: () => void = () => undefined;
-const initialServiceWorkerUpdateCheck = new Promise<void>((resolve) => {
-  resolveInitialServiceWorkerUpdateCheck = resolve;
-});
 let registeredServiceWorker: ServiceWorkerRegistration | null = null;
 let applyStagedServiceWorkerUpdate: ((reloadPage?: boolean) => Promise<void>) | null = null;
 
-function markInitialServiceWorkerUpdateCheckSettled(): void {
-  if (initialServiceWorkerUpdateCheckSettled) return;
-  initialServiceWorkerUpdateCheckSettled = true;
-  resolveInitialServiceWorkerUpdateCheck();
-}
-
-const pwaActivityEvents = ['pointerdown', 'pointermove', 'keydown', 'touchstart', 'wheel', 'input', 'change'] as const;
+const pwaActivityEvents = ['pointerdown', 'keydown', 'touchstart', 'wheel', 'input', 'change'] as const;
 const pwaSafeUpdateRuntime = createPwaSafeUpdateRuntime({
   setInterval: (callback, delayMs) => globalThis.setInterval(callback, delayMs),
   clearInterval: (handle) => globalThis.clearInterval(handle),
@@ -120,7 +109,6 @@ if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
 
 if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
   pwaUpdateRuntime.markUnsupported();
-  markInitialServiceWorkerUpdateCheckSettled();
 }
 
 applyStagedServiceWorkerUpdate = registerSW({
@@ -134,19 +122,14 @@ applyStagedServiceWorkerUpdate = registerSW({
   onRegisteredSW: (_serviceWorkerUrl, registration) => {
     if (!registration) {
       pwaUpdateRuntime.markUnsupported();
-      markInitialServiceWorkerUpdateCheckSettled();
       return;
     }
     registeredServiceWorker = registration;
     if (registration.waiting) {
       markPwaUpdateAvailable();
-      // A worker already waiting is a completed initial discovery; do not
-      // wait for pwaUpdateRuntime's check, which is correctly suppressed while
-      // an update is already staged.
-      markInitialServiceWorkerUpdateCheckSettled();
     }
-    // The first registration update check gates app initialization. If it
-    // discovers a waiting worker, the startup gate can apply it before initApp.
+    // The first registration update is part of initialization. A waiting worker
+    // found by this check is tagged for immediate application after safe startup.
     // Later 30-minute checks keep the normal idle requirement.
     pwaUpdateRuntime.start(async () => {
       try {
@@ -156,14 +139,13 @@ applyStagedServiceWorkerUpdate = registerSW({
         throw error;
       } finally {
         if (registration.waiting) markPwaUpdateAvailable();
-        markInitialServiceWorkerUpdateCheckSettled();
+        initialServiceWorkerUpdateCheckSettled = true;
       }
     });
   },
   onRegisterError: (error) => {
     pwaUpdateRuntime.markError();
     logSafeDiagnostic('warn', 'startup', error);
-    markInitialServiceWorkerUpdateCheckSettled();
   }
 });
 
@@ -309,49 +291,14 @@ function mountPreactApplication() {
   }), root);
 }
 
-async function startApplicationAfterPwaUpdateCheck(): Promise<void> {
-  const updateActivationRequested = await preparePwaStartupUpdate<ServiceWorker>({
-    waitForInitialCheck: (timeoutMs) =>
-      waitForPwaStartupUpdateCheck(initialServiceWorkerUpdateCheck, timeoutMs),
-    isVisible: () => document.visibilityState === 'visible',
-    hasController: () => Boolean(navigator.serviceWorker?.controller),
-    getWaitingWorker: () => registeredServiceWorker?.waiting ?? null,
-    isWaitingWorkerCurrent: (waitingWorker) =>
-      registeredServiceWorker?.waiting === waitingWorker,
-    isOnlyAppClient: (waitingWorker) => isOnlyOpenAppClient(waitingWorker),
-    activateWaitingUpdate: async () => {
-      if (
-        !registeredServiceWorker?.waiting ||
-        !navigator.serviceWorker?.controller ||
-        !applyStagedServiceWorkerUpdate
-      ) {
-        throw new Error('The waiting service-worker update is no longer available.');
-      }
-      await applyStagedServiceWorkerUpdate();
-    },
-    onError: (error) => logSafeDiagnostic('warn', 'startup', error)
-  });
-
-  // Activating the replacement worker triggers the existing controllerchange
-  // reload. Do not initialize the old application while that navigation starts.
-  if (updateActivationRequested) return;
-  initApp();
-}
-
 async function bootstrapApplication() {
   // Mount the recovery-capable shell first. A blocked profile database must not
   // prevent the app from rendering its retry/repair controls.
   mountPreactApplication();
   armStartupWatchdog();
 
-  // Give the startup overlay a paint, then wait for the bounded initial
-  // service-worker check before auth, workspace hydration, or app startup runs.
-  // App effects also get time to register their runtime event subscriptions.
-  window.requestAnimationFrame(() => {
-    window.requestAnimationFrame(() => {
-      void startApplicationAfterPwaUpdateCheck();
-    });
-  });
+  // Let App effects register their runtime event subscriptions before startup emits events.
+  window.requestAnimationFrame(() => { void initApp(); });
 }
 
 if (document.readyState === 'loading') {

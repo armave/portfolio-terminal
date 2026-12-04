@@ -426,53 +426,6 @@ describe('startup cloud pull local-edit protection', () => {
     };
   }
 
-  it('waits for an asynchronous authoritative local commit before accepting the cloud revision', async () => {
-    const remote = {
-      positions: { AAPL: { ticker: 'AAPL', shares: 8 } },
-      balance: 600,
-      activeView: 'MSFT',
-      selectedTicker: 'MSFT',
-      lastRolloverTimestamp: 100,
-      lastUpdated: 200
-    };
-    const fixture = createRuntime(remote);
-    let releaseCommit!: () => void;
-    let markCommitStarted!: () => void;
-    const commitStarted = new Promise<void>((resolve) => { markCommitStarted = resolve; });
-    const commitGate = new Promise<void>((resolve) => { releaseCommit = resolve; });
-    const options = {
-      ...fixture.options,
-      cloudAuthoritative: true,
-      pullCloudAndRewriteLocal: async (value: Record<string, unknown>) => {
-        markCommitStarted();
-        await commitGate;
-        fixture.applied.push(value);
-      }
-    };
-
-    const pull = fixture.runtime.pullCloudState(options);
-    await fixture.fetchStarted;
-    fixture.resolveFetch(response(200, {
-      encryptedPayload: `aesgcm:v2:${encodeURIComponent(JSON.stringify(remote))}:nonce`
-    }, 2));
-
-    await commitStarted;
-    expect(fixture.getRevision()).toBe(0);
-    expect(fixture.statuses).toEqual([]);
-    expect(fixture.applied).toHaveLength(0);
-
-    releaseCommit();
-    await pull;
-
-    expect(fixture.getRevision()).toBe(2);
-    expect(fixture.applied).toHaveLength(1);
-    expect(fixture.applied[0]).toMatchObject({
-      positions: { AAPL: { shares: 8 } },
-      balance: 600
-    });
-    expect(fixture.statuses).toEqual(['synced']);
-  });
-
   it('preserves financial edits made locally while the initial cloud pull is pending', async () => {
     const remote = {
       positions: { AAPL: { ticker: 'AAPL', shares: 10 } },

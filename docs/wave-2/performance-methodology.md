@@ -123,23 +123,18 @@ Mixed currencies are rejected. No current FX rate is substituted for historical 
 
 The engine never interprets an absent/malformed value as zero. Callers must provide a valid observation or an explicit quality state.
 
-## 9. Current app integration and remaining boundaries
+## 9. Integration boundaries and known omissions
 
-The deterministic engine is integrated with persisted portfolio evidence:
+This initial implementation is a pure domain calculation foundation. It does not yet:
+- read portfolio persistence or the future PT-02 transaction ledger;
+- ingest real valuation history from PT-04/TradeNet or PT-07 market providers;
+- derive position/account attribution buckets from actual trades, holdings, cash, or liabilities;
+- connect the pure benchmark-comparison function to a production benchmark data provider;
+- provide dashboard UI or reports;
+- perform historical FX conversion.
 
-- `src/domain/portfolioPerformanceCapture.ts` calculates account-currency equity from the accepted broker account snapshot, canonical positions, cash holdings, and quote metadata. It captures at most one valuation observation per UTC day and upgrades a same-day provisional observation when the required evidence becomes complete.
-- Capture requires a loaded account with one unambiguous USD balance, compatible USD holdings/quotes, finite signed balance, valid free cash, and priced positive-quantity holdings. The daily observation records source/quality timestamps and whether a complete broker cashflow-history baseline was verified.
-- `src/domain/portfolioPerformanceIntegration.ts` adapts `performanceValuations`, `transactionEvents`, and normalized `cashflows` into the calculation engine. The `PortfolioPerformancePanel` displays the linked Modified Dietz TWR, ACT/365 XIRR MWR, monthly series, separate income/cost summary, and latest-period attribution when their input contracts permit.
-- At least two compatible valuation observations are required. The report also requires a complete cashflow-history baseline and continuous complete coverage for every observation used after that baseline. Mixed currencies, missing or ambiguous source facts, and incomplete coverage make the relevant report unavailable rather than zero.
+These are intentional integration gates while the other Wave 2 streams run in parallel. Until those contracts land, the calculation APIs are exercised with typed observations and independent known-answer fixtures only. No production/live broker performance result is claimed.
 
-Remaining boundaries:
-
-- Linked Modified Dietz is a flow-adjusted approximation between accepted observations; it is not exact subperiod TWR. Exact subperiod TWR requires reliable pre-flow/post-flow valuations around each external cash flow.
-- MWR uses ACT/365 XIRR and is reported only when the dated investor cash-flow series has exactly one sign change/root.
-- Position attribution is available for the latest captured period when the transaction journal and valuation buckets reconcile. The engine does not infer missing cost basis or unobserved source movements.
-- The benchmark-comparison function remains a pure calculation; no production benchmark provider is connected to the report.
-- Historical FX conversion remains disabled. Mixed currencies are rejected, and no current FX rate is substituted for a historical valuation.
-- The implementation and synthetic browser fixtures do not constitute live end-to-end verification of a production TradeNet account or a production investment-performance result. That operational acceptance remains separate from code/CI correctness.
 
 ## 10. Authenticated desktop/mobile performance baseline (#689)
 

@@ -2,7 +2,7 @@
 
 ## Scope
 
-This integration adds read-only Freedom TradeNet quote, news, and daily-history proxy actions. The persistent authenticated q WebSocket is the primary low-latency quote update path. The browser keeps the scheduled REST quote snapshot/catch-up active even while the socket answers pings: a PONG confirms transport liveness, not a recent q observation for every ticker. Successful REST snapshots are bounded by the account-session/ticker cache (up to 60 seconds), failed snapshots by a 30-second cooldown, and explicit manual refresh bypasses both. Each scheduled pass also re-enters the idempotent stream-start path so ticker additions/removals are reconciled without reopening an unchanged socket. Yahoo is requested only if both Freedom quote paths are unavailable, followed by Finnhub/Twelve Data. Company news tries Freedom first and falls back to the existing Finnhub news endpoint. Existing fundamentals, earnings, and analyst-target sections are unchanged.
+This integration adds read-only Freedom TradeNet quote, news, and daily-history proxy actions. The authenticated q WebSocket snapshot is the primary quote source. The matching Freedom REST quote is requested only if q fails; Yahoo is requested only if both Freedom quote paths fail, followed by Finnhub/Twelve Data. Company news tries Freedom first and falls back to the existing Finnhub news endpoint. Existing fundamentals, earnings, and analyst-target sections are unchanged.
 
 The Worker provider cache shares only completed response data and cooldown timestamps. It must not store or return an in-flight provider Promise from a module-global map: Cloudflare binds asynchronous work to the incoming request, so a concurrent request can otherwise await a Promise whose originating request has ended and fail with a request-lifetime 500. Simultaneous cache misses may therefore produce separate read-only provider calls; after a result completes, later requests still benefit from the existing short-lived response cache.
 
@@ -164,31 +164,3 @@ The December 6 date follows the published Nasdaq rollout schedule and is subject
 The overnight phase has a distinct status and countdown, and its session identity uses the associated trading date. Market-data requests are not treated as closed-session requests during this phase, so the existing closed-hours deduplication gate does not suppress overnight refreshes.
 
 This is a broad US-equities calendar fallback for market-status presentation and request gating, not a venue-specific order-eligibility guarantee. Nasdaq's November 20, 2026 Equity Trader Alert #2026-72 specifies a 03:55 ET trading cut-off for the Nasdaq Stock Market Night Session, while its direct market-data readiness notice describes the 21:00-04:00 ET overnight feed window. The app does not map each holding to its listing venue and therefore keeps a shared 04:00 ET boundary, where its existing premarket phase begins; the badge does not promise that Nasdaq itself accepts orders during 03:55-04:00 ET. The broker's raw schedule fields `o`, `c`, and `dt` remain unparsed until their units and timezone semantics are verified. Provider `MIXED` remains distinct. The date-only financial projection calendar in `src/domain/tradingCalendar.ts` is not changed by this intraday schedule update. The published Nasdaq schedule also excludes Nasdaq Texas, PSX, and Nasdaq options from this 23/5 extension; the local fallback does not currently apply a per-venue filter.
-
-
-## Dated historical FX reference rates
-
-The Worker exposes the read-only `freedom-fx-rates` action for TradeNet's dated cross-rate reference data. The client service `fetchTradeNetHistoricalFxRates` accepts one ISO-4217 base currency, 1–20 distinct quote currencies, an exact `YYYY-MM-DD` requested date, and an optional source code. Quote currencies are batched into one upstream request.
-
-The returned `HistoricalFxRateBatch` is deliberately separate from the intraday `FxRate` contract. Each quote preserves `BASE_TO_QUOTE` direction, requested date, the provider's actual per-currency effective date, source codes/titles, and receipt timestamp. Effective dates remain date-only; they are never converted to midnight timestamps. Per-currency `N/A`/null rates stay null and unavailable. Malformed, conflicting, missing-provenance, or future-effective observations are marked partial or withheld rather than replaced with zero.
-
-The singleton `PortfolioStateDO` maintains the shared rolling limit of four upstream requests per 60 seconds and a bounded cache (maximum 100 entries). Complete batches are cached for up to one hour, partial batches for one minute, and fully unavailable batches for three minutes. Cache hits do not consume the upstream quota. The Worker fails closed when the shared limiter/cache boundary is unavailable. Only normalized, allowlisted fields are returned to the browser; API credentials and unrecognized upstream fields never leave the Worker.
-
-This adapter is research/reference data only. It does not populate `FxRate`, invert pairs, infer intraday observation times, alter `PortfolioState.positions`, or feed portfolio value, cashflow, TWR, XIRR, performance, or accounting calculations. Portfolio-level FX conversion remains disabled pending authorized live provider QA, verified source/effective-date semantics, and an appropriate historical-series/bulk retrieval strategy. Mocked CI is not evidence of live provider availability.
-
-
-## REST snapshot recovery and provider backoff
-
-The browser quote snapshot guard is keyed by authenticated account session and ticker. Successful REST bootstrap results are retained for at most 60 seconds while the persistent q stream owns live updates; failed or malformed results use a 30-second cooldown and become eligible for a later attempt. An explicit/manual quote refresh bypasses these outcome guards. Concurrent requests for the same account/ticker still share one in-flight request, and one ticker failure does not discard other successful results in the same batch.
-
-The broker one-shot portfolio, orders and quote snapshots retain in-flight deduplication, then cache successful outcomes for 45 seconds and failed outcomes for five seconds. The cache is credential-scoped and bounded. A failed WebSocket snapshot may still use the existing REST fallback; a failed REST fallback is eligible for retry after its negative-cache cooldown instead of remaining a rejected Promise for the full browser session.
-
-The Worker provider cache separates symbol-scoped failures from provider-wide failures. Instrument-specific validation/data errors cool down only the affected provider/symbol key; authentication, throttling, network and upstream server failures use the provider-wide breaker. When an upstream response supplies `Retry-After`, the Worker forwards a bounded hint and the client retry helper honors it before making another attempt. Retry delays are bounded exponential backoff with jitter.
-
-## Account balance and settlement field semantics
-
-TradeNet `s` is the available-funds amount and `currval` is a separate account-currency exchange-rate field. The Worker and client adapters require a valid `s` value; `currval` is never substituted for missing available funds. Forecast and settlement fields (`forecast_in`, `forecast_out`, `t2_in`, `t2_out`) preserve explicit numeric zeroes, while missing or malformed values remain unknown (`null`) through REST, WebSocket and TypeScript contracts. Consumers must not interpret unknown values as confirmed zero cashflows.
-
-## Credential validation availability
-
-Session validation returns an invalid result only for an actual unauthorized/forbidden response (HTTP 401/403). Network failures, timeouts, malformed successful responses and other HTTP failures are surfaced as validation-unavailable errors. Startup must preserve the saved credential in those cases and offer retry rather than treating a temporary Worker/provider outage as credential revocation.

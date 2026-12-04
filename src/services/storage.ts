@@ -1,8 +1,5 @@
 import { logSafeDiagnostic } from './safeDiagnostics';
-import {
-  decodePortfolioStateSnapshotJson,
-  encodePortfolioStateSnapshotJson
-} from './portfolioStateStorageCodec.js';
+import { decodePortfolioStateSnapshotJson } from './portfolioStateStorageCodec.js';
 import type { BrokerAssumptions } from '../types/portfolio';
 import {
   DEFAULT_ADMIN_REFRESH_INTERVAL_MS,
@@ -141,22 +138,11 @@ function isExplicitPortfolioReset(state: Record<string, unknown>): boolean {
 function parseJsonRecord(raw: string | null): Record<string, unknown> | null {
   if (!raw) return null;
   try {
-    const value: unknown = JSON.parse(raw);
+    const value: unknown = JSON.parse(decodePortfolioStateSnapshotJson(raw));
     return value !== null && typeof value === 'object' && !Array.isArray(value)
       ? value as Record<string, unknown>
       : null;
   } catch {
-    return null;
-  }
-}
-
-/** Read both legacy plain JSON and the versioned compact localStorage snapshot. */
-function parsePortfolioStateSnapshot(raw: string | null): Record<string, unknown> | null {
-  if (!raw) return null;
-  try {
-    return parseJsonRecord(decodePortfolioStateSnapshotJson(raw));
-  } catch (error) {
-    logSafeDiagnostic('warn', 'browser-storage', error);
     return null;
   }
 }
@@ -237,7 +223,7 @@ function readLegacySavedHistorySnapshot(
     try {
       const legacyRaw = storage.getItem(key);
       if (!legacyRaw) continue;
-      const history = normalizeHistorySnapshot(parsePortfolioStateSnapshot(legacyRaw));
+      const history = normalizeHistorySnapshot(JSON.parse(legacyRaw));
       if (history) return history;
     } catch {
       // Continue to the next legacy snapshot if one is malformed.
@@ -425,7 +411,7 @@ function schedulePortfolioStateRecoveryWrite(scope: string): void {
           if (pending.recovery) {
             getBrowserStorage()?.setItem(
               scopedStorageKey(STORAGE_KEY_STATE_RECOVERY, scope),
-              encodePortfolioStateSnapshotJson(JSON.stringify(pending.recovery))
+              JSON.stringify(pending.recovery)
             );
           }
         } catch {
@@ -530,11 +516,11 @@ export function initializePortfolioStateRecoveryStorage(
     const migrateLegacy = options.migrateLegacy === true && scope === 'owner';
     if (storage) {
       try {
-        localCurrent = parsePortfolioStateSnapshot(storage.getItem(canonicalKey));
-        localRecovery = parsePortfolioStateSnapshot(storage.getItem(recoveryKey));
+        localCurrent = parseJsonRecord(storage.getItem(canonicalKey));
+        localRecovery = parseJsonRecord(storage.getItem(recoveryKey));
         if (migrateLegacy) {
-          legacyCurrent = parsePortfolioStateSnapshot(storage.getItem(STORAGE_KEY_STATE));
-          legacyRecovery = parsePortfolioStateSnapshot(storage.getItem(STORAGE_KEY_STATE_RECOVERY));
+          legacyCurrent = parseJsonRecord(storage.getItem(STORAGE_KEY_STATE));
+          legacyRecovery = parseJsonRecord(storage.getItem(STORAGE_KEY_STATE_RECOVERY));
           legacyFallback = parseJsonRecord(storage.getItem(STORAGE_KEY_LEGACY_STATE));
         }
       } catch (error) {
@@ -610,7 +596,7 @@ export function initializePortfolioStateRecoveryStorage(
         logSafeDiagnostic('warn', 'browser-storage', error);
       }
       try {
-        const rawCurrent = parsePortfolioStateSnapshot(storage.getItem(canonicalKey));
+        const rawCurrent = parseJsonRecord(storage.getItem(canonicalKey));
         const newest = selectNewestPortfolioStateSnapshots([rawCurrent, current]).current;
         if (newest && newest !== rawCurrent) storage.setItem(canonicalKey, JSON.stringify(newest));
       } catch (error) {
@@ -1022,8 +1008,8 @@ async function activatePortfolioStorageScopeNow(
       indexedTargetStateReadFailed = true;
     }
     const targetStateIsValid = Boolean(
-      parsePortfolioStateSnapshot(storage.getItem(scopedStorageKey(STORAGE_KEY_STATE, nextScope))) ||
-      parsePortfolioStateSnapshot(storage.getItem(scopedStorageKey(STORAGE_KEY_STATE_RECOVERY, nextScope))) ||
+      parseJsonRecord(storage.getItem(scopedStorageKey(STORAGE_KEY_STATE, nextScope))) ||
+      parseJsonRecord(storage.getItem(scopedStorageKey(STORAGE_KEY_STATE_RECOVERY, nextScope))) ||
       indexedTargetState?.current ||
       indexedTargetState?.recovery
     );
@@ -1032,8 +1018,8 @@ async function activatePortfolioStorageScopeNow(
     const legacyFallback = storage.getItem(STORAGE_KEY_LEGACY_STATE);
     const hasLegacyPayload = legacyCurrent !== null || legacyRecovery !== null || legacyFallback !== null;
     const hasValidLegacySnapshot = Boolean(
-      parsePortfolioStateSnapshot(legacyCurrent) ||
-      parsePortfolioStateSnapshot(legacyRecovery) ||
+      parseJsonRecord(legacyCurrent) ||
+      parseJsonRecord(legacyRecovery) ||
       parseJsonRecord(legacyFallback)
     );
     if (!targetStateIsValid && !indexedTargetStateReadFailed && hasLegacyPayload && !hasValidLegacySnapshot) {
@@ -1258,10 +1244,8 @@ interface PortfolioSnapshotPersistResult {
 }
 
 /**
- * Persists the compact portfolio snapshot and small device preferences.
+ * Persists only the compact portfolio snapshot and small device preferences.
  * Large closed-history collections are stored independently in IndexedDB.
- * Large portfolio JSON is synchronously compressed only when it reduces
- * localStorage usage; readers remain compatible with existing plain JSON.
  * If a later localStorage key fails, earlier compact writes are rolled back.
  */
 function persistPortfolioSnapshot(
@@ -1283,7 +1267,7 @@ function persistPortfolioSnapshot(
     delete persistedState.gatewaySecret;
     delete persistedState.brokerExecutedTrades;
     delete persistedState.cashflows;
-    persistedStateJson = encodePortfolioStateSnapshotJson(JSON.stringify(persistedState));
+    persistedStateJson = JSON.stringify(persistedState);
     nextComparable = JSON.stringify(persistedState, (key, value) =>
       key === 'lastUpdated' ? undefined : value
     );
@@ -1344,9 +1328,9 @@ function persistPortfolioSnapshot(
   }
   const stateChanged = previousComparable !== nextComparable;
 
-  const previousStateSnapshot = parsePortfolioStateSnapshot(previousRaw ?? null) ??
+  const previousStateSnapshot = parseJsonRecord(previousRaw ?? null) ??
     portfolioStateSnapshotCacheByScope.get(scope) ?? null;
-  const nextStateSnapshot = parsePortfolioStateSnapshot(persistedStateJson);
+  const nextStateSnapshot = parseJsonRecord(persistedStateJson);
   if (!nextStateSnapshot) return { success: false, stateChanged: false, savedAt: null };
 
   const attemptedKeys: string[] = [];
@@ -1470,117 +1454,6 @@ export function saveState<TState extends object>(
   }
   return true;
 }
-
-/**
- * Durable fallback for an authenticated, schema-validated cloud snapshot when
- * the synchronous localStorage commit fails. The account-scoped IndexedDB
- * transaction promotes the cloud snapshot and preserves the newest available
- * local snapshot as last-known-good before this function reports success.
- *
- * localStorage remains a best-effort mirror. Startup already hydrates its
- * in-memory snapshot cache from these same IndexedDB rows, so a quota failure
- * while refreshing the mirror does not make the accepted cloud snapshot vanish
- * on reload. No record is removed until both IndexedDB rows have committed.
- */
-export async function saveAuthoritativeCloudPortfolioSnapshot<TState extends object>(
-  state: TState,
-  previousState: object
-): Promise<boolean> {
-  if (!state || typeof state !== 'object' || Array.isArray(state) ||
-      !previousState || typeof previousState !== 'object' || Array.isArray(previousState)) {
-    return false;
-  }
-
-  const scope = activePortfolioStorageScope;
-  const toStoredSnapshot = (value: object): Record<string, unknown> | null => {
-    try {
-      const snapshot: Record<string, unknown> = { ...value };
-      delete snapshot.gatewaySecret;
-      delete snapshot.brokerExecutedTrades;
-      delete snapshot.cashflows;
-      return parseJsonRecord(JSON.stringify(snapshot));
-    } catch (error) {
-      logSafeDiagnostic('error', 'browser-storage', error);
-      return null;
-    }
-  };
-
-  try {
-    // Drain an older queued mirror first, then inspect every existing source.
-    // The store-provided snapshot is included even if localStorage reads fail.
-    await flushPortfolioStateRecoveryScope(scope);
-
-    const storage = getBrowserStorage();
-    let localCurrent: Record<string, unknown> | null = null;
-    let localRecovery: Record<string, unknown> | null = null;
-    try {
-      localCurrent = parsePortfolioStateSnapshot(storage?.getItem(scopedStorageKey(STORAGE_KEY_STATE, scope)) ?? null);
-      localRecovery = parsePortfolioStateSnapshot(storage?.getItem(scopedStorageKey(STORAGE_KEY_STATE_RECOVERY, scope)) ?? null);
-    } catch (error) {
-      logSafeDiagnostic('warn', 'browser-storage', error);
-    }
-
-    const indexed = await readPortfolioStateRecoveryRecordsFromIndexedDB(scope);
-    const previousCandidate = toStoredSnapshot(previousState);
-    const previousSnapshot = selectNewestPortfolioStateSnapshots([
-      previousCandidate,
-      localCurrent,
-      indexed.current,
-      localRecovery,
-      indexed.recovery,
-      portfolioStateSnapshotCacheByScope.get(scope) ?? null
-    ]).current;
-    const nextSnapshot = toStoredSnapshot(state);
-    if (!previousSnapshot || !nextSnapshot) return false;
-
-    // A monotonically newer local checkpoint makes the IndexedDB row win the
-    // normal startup snapshot selection even when the device clock moved back.
-    const priorTimes = [previousSnapshot.lastUpdated, nextSnapshot.lastUpdated]
-      .map(Number)
-      .filter((value) => Number.isSafeInteger(value) && value > 0 && value < Number.MAX_SAFE_INTEGER);
-    const savedAt = Math.max(Date.now(), ...priorTimes.map((value) => value + 1));
-    if (!Number.isSafeInteger(savedAt)) return false;
-    nextSnapshot.lastUpdated = savedAt;
-
-    const resetRecovery = isExplicitPortfolioReset(nextSnapshot);
-    await writePortfolioStateRecoveryRecordsToIndexedDB(
-      nextSnapshot,
-      resetRecovery ? nextSnapshot : previousSnapshot,
-      scope,
-      resetRecovery
-    );
-
-    // The durable current and last-known-good records now exist together.
-    // Update the runtime cache before best-effort localStorage mirroring.
-    (state as unknown as Record<string, unknown>)['lastUpdated'] = savedAt;
-    portfolioStateSnapshotCacheByScope.set(scope, nextSnapshot);
-
-    if (storage) {
-      try {
-        // This duplicate is redundant only after the IndexedDB transaction above
-        // committed both rows. Removing it can reclaim the quota that blocked
-        // the original synchronous save.
-        storage.removeItem(scopedStorageKey(STORAGE_KEY_STATE_RECOVERY, scope));
-      } catch (error) {
-        logSafeDiagnostic('warn', 'browser-storage', error);
-      }
-      try {
-        storage.setItem(
-          scopedStorageKey(STORAGE_KEY_STATE, scope),
-          encodePortfolioStateSnapshotJson(JSON.stringify(nextSnapshot))
-        );
-      } catch (error) {
-        // IndexedDB is already authoritative and startup can hydrate from it.
-        logSafeDiagnostic('warn', 'browser-storage', error);
-      }
-    }
-    return true;
-  } catch (error) {
-    logSafeDiagnostic('error', 'browser-storage', error);
-    return false;
-  }
-}
-
 /**
  * Loads application state from localStorage, merging it with the supplied
  * fallback. This service is deliberately UI-agnostic: it never reads or mutates
@@ -1612,7 +1485,7 @@ export function loadSavedState<T extends Record<string, any>>(fallback: T): T {
       }
       if (!raw || !raw.trim()) continue;
 
-      const parsed = parsePortfolioStateSnapshot(raw);
+      const parsed = parseJsonRecord(raw);
       if (!parsed) {
         if (key === canonicalKey) {
           try {
@@ -1631,7 +1504,7 @@ export function loadSavedState<T extends Record<string, any>>(fallback: T): T {
           // Repair only after comparing the local candidate with the latest
           // same-scope snapshot cached from IndexedDB. A stale local recovery
           // row must never replace a newer account snapshot.
-          storage.setItem(canonicalKey, encodePortfolioStateSnapshotJson(JSON.stringify(newest)));
+          storage.setItem(canonicalKey, JSON.stringify(newest));
           if (key !== canonicalKey) {
             console.warn('Recovered the local portfolio snapshot from the newest scoped recovery record.');
           }

@@ -78,10 +78,10 @@ export interface BrokerCashBalance {
   amount: number;
   /** Provider account-currency exchange rate, when supplied separately from available funds. */
   exchangeRate?: number | null;
-  forecastIn: number | null;
-  forecastOut: number | null;
-  t2In: number | null;
-  t2Out: number | null;
+  forecastIn: number;
+  forecastOut: number;
+  t2In: number;
+  t2Out: number;
 }
 
 export interface BrokerPosition {

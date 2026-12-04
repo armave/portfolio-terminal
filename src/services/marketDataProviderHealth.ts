@@ -2,8 +2,6 @@ type ProviderHealthStatus = 'unknown' | 'healthy' | 'degraded' | 'unavailable';
 
 export interface ProviderHealthSnapshot {
   providerId: string;
-  /** Optional ticker scope: one symbol's failures must not disable unrelated instruments. */
-  scopeKey?: string;
   status: ProviderHealthStatus;
   successes: number;
   failures: number;
@@ -14,8 +12,6 @@ export interface ProviderHealthSnapshot {
 }
 
 interface ProviderState {
-  providerId: string;
-  scopeKey: string;
   successes: number;
   failures: number;
   consecutiveFailures: number;
@@ -34,38 +30,30 @@ export function createMarketDataProviderHealth(options: {
   const cooldownMs = Math.max(0, Math.floor(options.cooldownMs ?? 30_000));
   const states = new Map<string, ProviderState>();
   const normalizeId = (value: string) => value.trim().toUpperCase();
-  const normalizeScope = (value?: string) => typeof value === 'string' ? value.trim().toUpperCase() : '';
-  const stateFor = (providerId: string, scopeKey?: string): ProviderState => {
+
+  const stateFor = (providerId: string): ProviderState => {
     const id = normalizeId(providerId);
     if (!id) throw new Error('A provider ID is required.');
-    const scope = normalizeScope(scopeKey);
-    const key = JSON.stringify([id, scope]);
-    let state = states.get(key);
+    let state = states.get(id);
     if (!state) {
       state = {
-        providerId: id,
-        scopeKey: scope,
-        successes: 0,
-        failures: 0,
-        consecutiveFailures: 0,
-        lastSuccessAt: null,
-        lastFailureAt: null,
-        retryAfter: null
+        successes: 0, failures: 0, consecutiveFailures: 0,
+        lastSuccessAt: null, lastFailureAt: null, retryAfter: null
       };
-      states.set(key, state);
+      states.set(id, state);
     }
     return state;
   };
 
-  const snapshot = (state: ProviderState, at: number): ProviderHealthSnapshot => {
+  const getSnapshot = (providerId: string, at = now()): ProviderHealthSnapshot => {
+    const state = stateFor(providerId);
     const status: ProviderHealthStatus = state.successes === 0 && state.failures === 0
       ? 'unknown'
       : state.retryAfter !== null && at < state.retryAfter
         ? 'unavailable'
         : state.consecutiveFailures > 0 ? 'degraded' : 'healthy';
     return {
-      providerId: state.providerId,
-      ...(state.scopeKey ? { scopeKey: state.scopeKey } : {}),
+      providerId: normalizeId(providerId),
       status,
       successes: state.successes,
       failures: state.failures,
@@ -76,45 +64,34 @@ export function createMarketDataProviderHealth(options: {
     };
   };
 
-  const getSnapshot = (providerId: string, at = now(), scopeKey?: string): ProviderHealthSnapshot =>
-    snapshot(stateFor(providerId, scopeKey), at);
-
   return {
-    recordSuccess(providerId: string, at = now(), scopeKey?: string): ProviderHealthSnapshot {
-      const state = stateFor(providerId, scopeKey);
+    recordSuccess(providerId: string, at = now()): ProviderHealthSnapshot {
+      const state = stateFor(providerId);
       state.successes += 1;
       state.consecutiveFailures = 0;
       state.lastSuccessAt = at;
       state.retryAfter = null;
-      return snapshot(state, at);
+      return getSnapshot(providerId, at);
     },
-    recordFailure(providerId: string, at = now(), scopeKey?: string): ProviderHealthSnapshot {
-      const state = stateFor(providerId, scopeKey);
+    recordFailure(providerId: string, at = now()): ProviderHealthSnapshot {
+      const state = stateFor(providerId);
       state.failures += 1;
       state.consecutiveFailures += 1;
       state.lastFailureAt = at;
       state.retryAfter = state.consecutiveFailures >= threshold ? at + cooldownMs : null;
-      return snapshot(state, at);
+      return getSnapshot(providerId, at);
     },
-    canAttempt(providerId: string, at = now(), scopeKey?: string): boolean {
-      const retryAfter = stateFor(providerId, scopeKey).retryAfter;
+    canAttempt(providerId: string, at = now()): boolean {
+      const retryAfter = stateFor(providerId).retryAfter;
       return retryAfter === null || at >= retryAfter;
     },
     getSnapshot,
     list(at = now()): ProviderHealthSnapshot[] {
-      return [...states.values()]
-        .sort((a, b) => a.providerId.localeCompare(b.providerId) || a.scopeKey.localeCompare(b.scopeKey))
-        .map((state) => snapshot(state, at));
+      return [...states.keys()].sort().map(providerId => getSnapshot(providerId, at));
     },
     reset(providerId?: string): void {
-      if (!providerId) {
-        states.clear();
-        return;
-      }
-      const id = normalizeId(providerId);
-      for (const [key, state] of states) {
-        if (state.providerId === id) states.delete(key);
-      }
+      if (providerId) states.delete(normalizeId(providerId));
+      else states.clear();
     }
   };
 }

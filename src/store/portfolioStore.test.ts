@@ -21,8 +21,7 @@ import {
   activatePortfolioStorageScope,
   clearPortfolioStateRecoveryPersistence,
   clearSavedHistoryPersistence,
-  flushSavedHistoryPersistence,
-  saveState
+  flushSavedHistoryPersistence
 } from '../services/storage';
 
 const sharedTestStorage = new Map<string, string>();
@@ -124,44 +123,6 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-
-describe('portfolio financial input integrity', () => {
-  it('rejects malformed balance/free-cash imports and updates atomically', () => {
-    const store = new PortfolioStore();
-    const before = store.getState();
-
-    expect(store.importState({ balance: 'N/A' as unknown as number })).toBe(false);
-    expect(store.importState({
-      cashCushion: { freeCash: 'N/A', holdings: [] } as unknown as PortfolioState['cashCushion']
-    })).toBe(false);
-    expect(store.setState({ balance: 'N/A' as unknown as number })).toBe(false);
-    expect(store.setState({
-      cashCushion: { freeCash: -1, holdings: [] }
-    })).toBe(false);
-    expect(store.getState()).toBe(before);
-  });
-
-  it('preserves malformed persisted balance and free cash as unavailable instead of normalizing them to zero', () => {
-    expect(saveState({
-      balance: 'N/A',
-      cashCushion: { freeCash: 'N/A', holdings: [] }
-    } as unknown as Record<string, unknown>)).toBe(true);
-
-    const store = new PortfolioStore();
-    const restored = store.getState();
-    expect(restored.balance).toBe('N/A');
-    expect(restored.cashCushion.freeCash).toBe('N/A');
-    expect((restored.transactionEvents || []).every(event =>
-      Number.isFinite(event.cashDelta ?? 0) && Number.isFinite(event.marginDebtDelta ?? 0)
-    )).toBe(true);
-    expect(store.setFreeCash(25)).toBe(false);
-    expect(store.setCashBalance(25)).toBe(false);
-    expect(store.setMarginDebt(25)).toBe(false);
-    expect(store.applyRollover(100, 1, 1_800_000_000_000, false)).toBe(false);
-    expect(store.getState().balance).toBe('N/A');
-    expect(store.getState().cashCushion.freeCash).toBe('N/A');
-  });
-});
 
 describe('portfolio selector subscriptions', () => {
   it('replays selected values and ignores unrelated portfolio and quote updates', () => {
@@ -752,7 +713,7 @@ describe('canonical trade lifecycle and persistence', () => {
     expect(state.cashCushion.freeCash).toBe(1250);
   });
 
-  it('preserves malformed persisted cash inputs while filtering malformed position and cash-holding rows', () => {
+  it('normalizes malformed persisted position and cash-holding records safely', () => {
     vi.stubGlobal('localStorage', localStorageMock);
     stored.set('margin_portfolio_state_dynamic_v2', JSON.stringify({
       positions: {
@@ -782,7 +743,7 @@ describe('canonical trade lifecycle and persistence', () => {
 
     const state = new PortfolioStore().getState();
 
-    expect(state.balance).toBe('Infinity');
+    expect(state.balance).toBe(0);
     expect(state.realizedMarginCharged).toBe(0);
     expect(state.positions.AAPL).toBeUndefined();
     expect(state.positions.MSFT).toBeUndefined();
@@ -795,7 +756,7 @@ describe('canonical trade lifecycle and persistence', () => {
       tranches: []
     });
     expect(state.holdings.map((holding) => holding.ticker)).toEqual(['NVDA']);
-    expect(state.cashCushion.freeCash).toBe('invalid');
+    expect(state.cashCushion.freeCash).toBe(0);
     expect(state.cashCushion.holdings).toEqual([
       expect.objectContaining({ ticker: 'AMD', shares: 1 })
     ]);
@@ -2449,7 +2410,6 @@ describe('canonical trade lifecycle and persistence', () => {
 
 describe('atomic portfolio-store persistence', () => {
   const values = new Map<string, string>();
-  let storageQuotaBytes = Number.POSITIVE_INFINITY;
   const storageMock = {
     getItem: vi.fn((key: string) => values.get(key) ?? null),
     setItem: vi.fn((key: string, value: string) => { values.set(key, String(value)); }),
@@ -2458,19 +2418,10 @@ describe('atomic portfolio-store persistence', () => {
 
   beforeEach(() => {
     values.clear();
-    storageQuotaBytes = Number.POSITIVE_INFINITY;
     storageMock.getItem.mockClear();
     storageMock.setItem.mockClear();
     storageMock.removeItem.mockClear();
-    storageMock.setItem.mockImplementation((key, value) => {
-      const next = new Map(values);
-      next.set(key, String(value));
-      const usedBytes = Array.from(next.values()).reduce((total, item) => total + item.length * 2, 0);
-      if (usedBytes > storageQuotaBytes) {
-        throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
-      }
-      values.set(key, String(value));
-    });
+    storageMock.setItem.mockImplementation((key, value) => { values.set(key, String(value)); });
     vi.stubGlobal('localStorage', storageMock);
   });
 
@@ -2502,61 +2453,6 @@ describe('atomic portfolio-store persistence', () => {
     expect(store.getState().balance).toBe(-100);
     expect(values.get('margin_portfolio_state_dynamic_v2')).toBe(previousSnapshot);
     expect(listener).not.toHaveBeenCalled();
-  });
-
-  it('does not publish an authoritative cloud snapshot when localStorage and IndexedDB recovery both fail', async () => {
-    const store = new PortfolioStore();
-    const previous = store.getState();
-    const persistenceError = vi.fn();
-    store.subscribePersistenceErrors(persistenceError);
-    vi.stubGlobal('indexedDB', undefined);
-    storageMock.setItem.mockImplementation(() => {
-      throw new Error('quota exceeded');
-    });
-
-    try {
-      const cloudSnapshot = {
-        ...previous,
-        balance: -625,
-        activeView: 'AAPL'
-      };
-      await expect(store.replaceFromAuthoritativeCloudSnapshotWithRecovery(cloudSnapshot)).resolves.toBe(false);
-      expect(store.getState()).toBe(previous);
-      expect(store.getState().balance).toBe(previous.balance);
-      expect(persistenceError).toHaveBeenCalledTimes(1);
-    } finally {
-      vi.unstubAllGlobals();
-    }
-  });
-
-  it('imports a large backup through the same store boundary within a 5 MiB mobile storage quota', () => {
-    const store = new PortfolioStore();
-    storageQuotaBytes = 5 * 1024 * 1024;
-    const brokerBalances = Array.from({ length: 20_000 }, (_, index) => ({
-      currency: 'USD',
-      balanceType: 'cash',
-      amount: 12_345.67 + index,
-      source: 'synthetic-backup-test',
-      note: 'Repeated provider account-balance evidence retained with the imported snapshot.'
-    }));
-
-    expect(store.importState({
-      brokerAccountInfo: {
-        loaded: true,
-        balances: brokerBalances,
-        positions: []
-      } as unknown as PortfolioState['brokerAccountInfo']
-    })).toBe(true);
-
-    const persisted = values.get('margin_portfolio_state_dynamic_v2');
-    expect(persisted?.startsWith('pt-state-lzss-v1:')).toBe(true);
-    expect((persisted?.length ?? Infinity) * 2).toBeLessThan(storageQuotaBytes);
-    expect(store.getState().brokerAccountInfo?.balances).toHaveLength(20_000);
-    expect(store.getState().brokerAccountInfo?.balances[19_999]).toMatchObject({
-      currency: 'USD',
-      amount: 32_344.67,
-      source: 'synthetic-backup-test'
-    });
   });
 
   it('retains the previous snapshot and suppresses subscribers when the state write fails', () => {

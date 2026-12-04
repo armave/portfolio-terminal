@@ -5,10 +5,6 @@ function readSource(): string {
   return readFileSync(new URL('./CashActivityLedger.tsx', import.meta.url), 'utf8');
 }
 
-function readViewSummarySource(): string {
-  return readFileSync(new URL('../domain/cashActivityViewSummary.ts', import.meta.url), 'utf8');
-}
-
 describe('Cash Activity read-only ledger', () => {
   it('uses stacked mobile cards and retains the desktop semantic table and pagination', () => {
     const source = readSource();
@@ -20,12 +16,10 @@ describe('Cash Activity read-only ledger', () => {
     expect(source).toContain('<details class="mt-1 text-[11px] text-slate-500">');
     expect(source).toContain('<div class="hidden sm:block">');
     expect(source).toContain('<TableScrollRegion');
-    expect(source).toContain('<table class="min-w-[62rem] w-full border-collapse text-left text-xs">');
+    expect(source).toContain('<table class="min-w-[68rem] w-full border-collapse text-left text-xs">');
     expect(source).toContain('<thead');
     expect(source).toContain('<tbody id="cashActivityTable"');
     expect(source).toContain('visibleRows.map(row => {');
-    const desktopTable = source.slice(source.indexOf('<div class="hidden sm:block">'), source.indexOf('<TablePagination'));
-    expect(desktopTable).not.toContain("translateText('Currency', getAppLanguage())");
     expect(source).toContain('<tr key={row.id}');
     expect(source).toContain('<TablePagination');
   });
@@ -85,7 +79,7 @@ describe('Cash Activity read-only ledger', () => {
     expect(source).not.toContain("translateText('Filtered verified inflows · USD'");
     expect(source).not.toContain("translateText('Filtered verified outflows · USD'");
     expect(source).toContain('Math.max(0, -snapshot.balance)');
-    expect(readViewSummarySource().replace(/\s+/g, ' ')).toContain("row.quality === 'verified' && row.currency === 'USD' && !row.debtOnly");
+    expect(source).toContain("row.quality === 'verified' && row.currency === 'USD' && !row.debtOnly");
   });
 
   it('uses the shared broker date parser and preserves date-only display precision', () => {
@@ -94,8 +88,6 @@ describe('Cash Activity read-only ledger', () => {
     expect(source).toContain('dateOnly: parsedDate?.dateOnly ?? false');
     expect(source).toContain('formatDate(row.timestamp, row.dateOnly)');
     expect(source).toContain("timeZone: 'UTC'");
-    expect(source).toContain("{ dateStyle: 'short', timeZone: 'UTC' }");
-    expect(source).toContain("{ dateStyle: 'short', timeStyle: 'short' }");
     expect(source).toContain('const periodStartDate = startAt === null ? null : new Date(startAt)');
     expect(source).toContain('row.dateOnly && periodStartDate');
   });
@@ -103,17 +95,14 @@ describe('Cash Activity read-only ledger', () => {
   it('shows signed broker-reported amounts without inventing classified cash impact', () => {
     const source = readSource();
     expect(source).toContain('reportedAmount: amount');
-    expect(source).toContain('hasExplicitSignedCashAmount || hasLegacyTradeSignedCashEvidence\n        ? amount');
+    expect(source).toContain('hasExplicitSignedCashAmount\n        ? amount');
     expect(source).toContain('hasExplicitSignedCashflowAmount(raw)');
-    expect(source).toContain('hasLegacyTradeCashDirectionEvidence({');
-    expect(source).toContain("row.identityQuality === 'provider'");
-    expect(source).toContain('id: row.id');
     expect(source).toContain('hasConflictingCashflowDirectionEvidence(raw)');
     expect(source).toContain("classification.category === 'trade' || classification.category === 'transfer'");
     expect(source).toContain('cashDirectionUnverified');
     expect(source).toContain('row.signedCash === null');
     expect(source).toContain("translateText('Broker-reported amount'");
-    expect(readViewSummarySource()).toContain("if (row.quality === 'unclassified') unclassifiedCount += 1;");
+    expect(source).toContain("row.quality === 'unclassified'");
     expect(source).toContain("row.identityQuality === 'provider'");
     expect(source).toContain("translateText('Data quality details:'");
     expect(source).toContain("translateText('unclassified operations'");
@@ -126,8 +115,8 @@ describe('Cash Activity read-only ledger', () => {
     expect(source).toContain("if (!row.currency) return 'Missing currency · provisional';");
     expect(source).toContain("if (row.timestamp === null) return 'Missing date · provisional';");
     expect(source).toContain("return 'Provisional record';");
-    expect(readViewSummarySource()).toContain("if (row.quality === 'provisional') provisionalCount += 1;");
-    expect(readViewSummarySource().replace(/\s+/g, ' ')).toContain("row.quality === 'verified' && row.currency === 'USD'");
+    expect(source).toContain("const provisionalCount = filteredRows.filter(row => row.quality === 'provisional').length;");
+    expect(source).toContain("row.quality === 'verified' && row.currency === 'USD'");
   });
 
   it('uses eligible verified USD rows only and shows coverage before interpreting totals', () => {
@@ -137,7 +126,7 @@ describe('Cash Activity read-only ledger', () => {
     expect(source).not.toContain('{historyAmount(knownInflows');
     expect(source).not.toContain('{historyAmount(knownOutflows');
     expect(source).toContain('hasVerifiedUsdCashActivity ? currencyAmount(value, sign) :');
-    expect(readViewSummarySource()).toContain('row.amount !== null &&\n      row.timestamp !== null &&\n      row.signedCash !== null');
+    expect(source).toContain('row.amount !== null && row.timestamp !== null && row.signedCash !== null');
     expect(source).toContain("translateText('verified USD cash movements included in totals.'");
     expect(source).toContain("translateText('records are excluded from verified USD totals");
     expect(source).toContain("translateText('order reservations / releases'");
@@ -149,7 +138,7 @@ describe('Cash Activity read-only ledger', () => {
     expect(source).toContain("event.source === 'manual-cash-activity'");
     expect(source).toContain("quality: event.source === 'manual-cash-activity'");
     expect(source).toContain("'Historical manual entry · unverified'");
-    expect(readViewSummarySource()).toContain("row.quality !== 'verified'");
+    expect(source).toContain("row.quality !== 'verified'");
     expect(source).toContain("'margin.adjustment'");
     expect(source).toContain('signedDebt');
   });
@@ -162,40 +151,4 @@ describe('Cash Activity read-only ledger', () => {
     expect(source).toContain("translateText('Debt only'");
     expect(source).toContain("translateText('Cash / debt impact'");
   });
-  
-  it('shows native-currency summaries from filtered verified movements without converting currencies', () => {
-    const source = readSource();
-    expect(readViewSummarySource()).toContain('accumulateVerifiedCashMovementCurrencySummary(currencyAccumulator, row)');
-    expect(source).toContain("summary.currency !== 'USD'");
-    expect(source).toContain("translateText('Verified movements in other currencies'");
-    expect(source).toContain("translateText('Amounts remain in native currency; no FX conversion or cross-currency netting is applied.'");
-    expect(source).toContain("formatMoney(summary.inflows, summary.currency)");
-    expect(source).toContain("formatMoney(summary.outflows, summary.currency)");
-    expect(source).toContain("signedAmountText(summary.netMovement, summary.currency)");
-    expect(source).toContain("allVerifiedCurrencySummaries.filter(summary => summary.currency !== 'USD')");
-    expect(source).toContain('verifiedCurrencySummaries.map(summary =>');
-  });
-
-describe('Cash Activity large-history projection optimization', () => {
-  it('precomputes normalized search text with the localized row projection', () => {
-    const source = readSource();
-    expect(source).toContain('searchText: [');
-    expect(source).toContain('categoryLabel(row.category)');
-    expect(source).toContain('row.searchText.includes(query)');
-    expect(source).toContain('snapshot.cashflows, snapshot.transactionEvents, language');
-  });
-
-  it('filters and aggregates matching history in one pass, independently of table pagination', () => {
-    const source = readSource();
-    const summary = readViewSummarySource();
-    expect(source).toContain('filterAndSummarizeCashActivityRows(rows, (row) =>');
-    expect(source).toContain("useTablePagination('cash-activity', filteredRows.length, 10)");
-    expect(source).not.toContain('filteredRows.filter(');
-    expect(summary).toContain('for (const row of rows)');
-    expect(summary).toContain('if (!includeRow(row)) continue;');
-    expect(summary).toContain('filteredRows.push(row);');
-    expect(summary).toContain('accumulateVerifiedCashMovementCurrencySummary(currencyAccumulator, row)');
-  });
-});
-
 });

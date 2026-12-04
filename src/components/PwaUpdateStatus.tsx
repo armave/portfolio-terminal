@@ -59,14 +59,14 @@ export function PwaUpdateStatus() {
             {translateText('Automatically checks every 30 minutes', language)}
           </p>
         )}
-        {snapshot.lastCheckedAt !== null && (
-          <p class="mt-0.5 text-[11px] text-slate-500">
-            {translateText('Last checked', language) + ': ' + formatLastChecked(snapshot.lastCheckedAt, language)}
-          </p>
-        )}
+        <p class="mt-0.5 text-[11px] text-slate-500">
+          {snapshot.lastCheckedAt === null
+            ? translateText('Not checked yet', language)
+            : translateText('Last checked', language) + ': ' + formatLastChecked(snapshot.lastCheckedAt, language)}
+        </p>
         {snapshot.status === 'update_waiting' && (
           <p class="mt-1 text-[11px] text-amber-200/80">
-            {translateText('The app applies this update automatically when it is safe: startup has settled, no dialog, active edit, or cloud write is running, and this is the only open Portfolio Terminal tab. Updates detected after startup also wait for 30 seconds without activity.', language)}
+            {translateText('The app installs this update automatically after 30 seconds without activity, when no dialog, active edit, or cloud write is running and this is the only open Portfolio Terminal tab.', language)}
           </p>
         )}
         {snapshot.status === 'error' && (

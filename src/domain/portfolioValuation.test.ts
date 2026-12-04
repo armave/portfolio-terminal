@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   calculatePortfolioValuation,
   getPortfolioValuationReliability,
-  isBrokerAccountBalanceProvisional,
   getPositiveMarketPrice
 } from './portfolioValuation';
 
@@ -28,7 +27,6 @@ describe('calculatePortfolioValuation', () => {
 
     expect(result).toEqual({
       accountBalanceAvailable: true,
-      freeCashAvailable: true,
       cashBalance: 250,
       marginDebt: 1200,
       marginHoldingsValue: 1050,
@@ -81,34 +79,6 @@ describe('calculatePortfolioValuation', () => {
     expect(result.unpricedHoldings).toBe(1);
   });
 
-  it.each([null, '', '   ', 'N/A', true, Number.NaN, Number.POSITIVE_INFINITY, -1])(
-    'marks explicitly invalid free cash %j unavailable instead of treating it as cash',
-    (freeCash) => {
-      const result = calculatePortfolioValuation({
-        signedAccountBalance: 100,
-        freeCash,
-        marginPositions: [],
-        cashHoldings: []
-      });
-      expect(result.freeCashAvailable).toBe(false);
-      expect(getPortfolioValuationReliability({
-        accountBalanceAvailable: result.accountBalanceAvailable,
-        freeCashAvailable: result.freeCashAvailable,
-        unpricedHoldings: result.unpricedHoldings,
-        staleQuotes: 0,
-        delayedQuotes: 0,
-        unknownQuotes: 0,
-        unavailableQuotes: 0
-      })).toBe('incomplete');
-    }
-  );
-
-  it('keeps an omitted legacy free-cash field distinct from an explicitly malformed value', () => {
-    expect(calculatePortfolioValuation({ signedAccountBalance: 10 }).freeCashAvailable).toBe(true);
-    expect(calculatePortfolioValuation({ signedAccountBalance: 10, freeCash: '0' }).freeCashAvailable).toBe(true);
-    expect(calculatePortfolioValuation({ signedAccountBalance: 10, freeCash: null }).freeCashAvailable).toBe(false);
-  });
-
   it('marks a missing account balance unavailable while retaining a finite calculation fallback', () => {
     const result = calculatePortfolioValuation({
       signedAccountBalance: undefined,
@@ -130,7 +100,7 @@ describe('calculatePortfolioValuation', () => {
       cashHoldings: [{ shares: 2, currentPrice: '   ', price: false }]
     });
     expect(result).toEqual({
-      accountBalanceAvailable: false, freeCashAvailable: false, cashBalance: 0, marginDebt: 0,
+      accountBalanceAvailable: false, cashBalance: 0, marginDebt: 0,
       marginHoldingsValue: 0, cashHoldingsValue: 0, totalHoldingsValue: 0,
       equity: 0, pricedHoldings: 0, unpricedHoldings: 2
     });
@@ -151,28 +121,6 @@ describe('getPortfolioValuationReliability', () => {
     expect(getPortfolioValuationReliability(current)).toBe('current');
   });
 
-  it('classifies missing, stale and unavailable broker snapshots as provisional', () => {
-    expect(isBrokerAccountBalanceProvisional({ hasCurrentUsdBalance: false })).toBe(true);
-    expect(isBrokerAccountBalanceProvisional({
-      loaded: true, status: 'unavailable', quality: 'complete', hasCurrentUsdBalance: true
-    })).toBe(true);
-    expect(isBrokerAccountBalanceProvisional({
-      loaded: true, status: 'current', quality: 'partial', hasCurrentUsdBalance: true
-    })).toBe(true);
-    expect(isBrokerAccountBalanceProvisional({
-      loaded: true, status: 'current', quality: 'complete', hasCurrentUsdBalance: true
-    })).toBe(false);
-    expect(isBrokerAccountBalanceProvisional({
-      loaded: true, status: 'current', quality: 'empty', hasCurrentUsdBalance: true
-    })).toBe(true);
-    expect(isBrokerAccountBalanceProvisional({
-      loaded: true, hasCurrentUsdBalance: true
-    })).toBe(true);
-    expect(isBrokerAccountBalanceProvisional({
-      loaded: true, status: 'current', hasCurrentUsdBalance: true
-    })).toBe(true);
-  });
-
   it('classifies a retained stale broker balance as provisional', () => {
     expect(getPortfolioValuationReliability({ ...current, accountBalanceStale: true })).toBe('provisional');
   });
@@ -188,7 +136,6 @@ describe('getPortfolioValuationReliability', () => {
 
   it('classifies missing balances or unpriced holdings as incomplete', () => {
     expect(getPortfolioValuationReliability({ ...current, accountBalanceAvailable: false })).toBe('incomplete');
-    expect(getPortfolioValuationReliability({ ...current, freeCashAvailable: false })).toBe('incomplete');
     expect(getPortfolioValuationReliability({ ...current, unpricedHoldings: 1, staleQuotes: 1 })).toBe('incomplete');
   });
 });

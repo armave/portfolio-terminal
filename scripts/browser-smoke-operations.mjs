@@ -2,8 +2,6 @@ import { spawn } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
-import { decodePortfolioStateSnapshotJson } from '../src/services/portfolioStateStorageCodec.js';
-
 import { arch, cpus, platform, release } from 'node:os';
 import { buildPerformanceEnvironmentMetadata, parsePerformanceSampleCount, summarizePerformanceViewport } from './browser-performance-baseline-metrics.mjs';
 import { buildAuthenticatedPortfolioFixture } from './authenticated-portfolio-fixture.mjs';
@@ -12,11 +10,6 @@ const host = '127.0.0.1';
 const port = Number(process.env.OPERATIONS_SMOKE_PORT || 4174);
 const appUrl = `http://${host}:${port}/portfolio-terminal/`;
 const workerOrigin = 'https://trading-proxy.armenavetisyan-sa.workers.dev';
-async function installPortfolioStateSnapshotDecoder(page) {
-  await page.addInitScript({
-    content: `window.__decodePortfolioStateSnapshotJson = ${decodePortfolioStateSnapshotJson.toString()};`
-  });
-}
 const server = spawn(
   process.execPath,
   ['node_modules/vite/bin/vite.js', 'preview', '--host', host, '--port', String(port), '--strictPort'],
@@ -735,7 +728,7 @@ async function seedSyntheticPortfolio(page) {
     // Authenticated administrator snapshots now live in the owner namespace.
     const key = 'margin_portfolio_state_dynamic_v2::owner';
     const previous = localStorage.getItem(key);
-    const state = previous ? JSON.parse(window.__decodePortfolioStateSnapshotJson(previous)) : {};
+    const state = previous ? JSON.parse(previous) : {};
     const now = Date.now();
     const today = new Date(now).toISOString().slice(0, 10);
     state.positions = {
@@ -764,7 +757,7 @@ async function seedSyntheticPortfolio(page) {
   await page.waitForFunction(() => {
     try {
       const raw = localStorage.getItem('margin_portfolio_state_dynamic_v2::owner');
-      const saved = raw ? JSON.parse(window.__decodePortfolioStateSnapshotJson(raw)) : null;
+      const saved = raw ? JSON.parse(raw) : null;
       return Number(saved?.positions?.AAPL?.shares) >= 5;
     } catch {
       return false;
@@ -780,7 +773,7 @@ async function seedAuthenticatedPerformancePortfolio(page, fixture, worker) {
   await page.evaluate(async (seed) => {
     const key = 'margin_portfolio_state_dynamic_v2::owner';
     const previous = localStorage.getItem(key);
-    const state = previous ? JSON.parse(window.__decodePortfolioStateSnapshotJson(previous)) : {};
+    const state = previous ? JSON.parse(previous) : {};
     state.positions = seed.positions;
     state.transactionEvents = seed.transactionEvents;
     state.closedTrades = seed.closedTrades;
@@ -844,7 +837,7 @@ async function seedAuthenticatedPerformancePortfolio(page, fixture, worker) {
   const readPersistedFixtureCounts = (fixtureEventIds) => {
     try {
       const raw = localStorage.getItem('margin_portfolio_state_dynamic_v2::owner');
-      const saved = raw ? JSON.parse(window.__decodePortfolioStateSnapshotJson(raw)) : null;
+      const saved = raw ? JSON.parse(raw) : null;
       const positions = Object.values(saved?.positions || {});
       const transactionEvents = Array.isArray(saved?.transactionEvents) ? saved.transactionEvents : [];
       const eventCounts = new Map();
@@ -873,7 +866,7 @@ async function seedAuthenticatedPerformancePortfolio(page, fixture, worker) {
     await page.waitForFunction(({ summary, fixtureEventIds }) => {
       try {
         const raw = localStorage.getItem('margin_portfolio_state_dynamic_v2::owner');
-        const saved = raw ? JSON.parse(window.__decodePortfolioStateSnapshotJson(raw)) : null;
+        const saved = raw ? JSON.parse(raw) : null;
         const positions = Object.values(saved?.positions || {});
         const tranches = positions.reduce((sum, position) =>
           sum + (Array.isArray(position?.tranches) ? position.tranches.length : 0), 0);
@@ -942,7 +935,6 @@ async function captureAuthenticatedPortfolioPerformance(browser) {
         serviceWorkers: 'block'
       });
       const page = await context.newPage();
-      await installPortfolioStateSnapshotDecoder(page);
       const pageErrors = [];
       page.on('pageerror', (error) => pageErrors.push(error.message));
       const fixture = buildAuthenticatedPortfolioFixture(Date.now());
@@ -1005,7 +997,7 @@ async function captureAuthenticatedPortfolioPerformance(browser) {
         const expectedFixtureEventIds = fixture.transactionEvents.map((event) => event.id);
         const persistedFixture = await page.evaluate((fixtureEventIds) => {
           const raw = localStorage.getItem('margin_portfolio_state_dynamic_v2::owner');
-          const saved = raw ? JSON.parse(window.__decodePortfolioStateSnapshotJson(raw)) : null;
+          const saved = raw ? JSON.parse(raw) : null;
           const positions = Object.values(saved?.positions || {});
           const transactionEvents = Array.isArray(saved?.transactionEvents) ? saved.transactionEvents : [];
           const eventCounts = new Map();
@@ -1156,7 +1148,6 @@ try {
   await waitForPreview();
   browser = await chromium.launch({ headless: true });
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
-  await installPortfolioStateSnapshotDecoder(page);
   const pageErrors = [];
   page.on('pageerror', (error) => pageErrors.push(error.message));
   const worker = await mockWorkerApi(page);

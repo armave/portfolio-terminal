@@ -669,25 +669,6 @@ function finiteNumber(value: unknown, fallback: number): number {
   return Number.isFinite(number) ? number : fallback;
 }
 
-function validateOptionalPortfolioAmount(
-  record: Record<string, unknown>,
-  field: string,
-  label: string,
-  nonNegative = false,
-  source: 'state' | 'backup' = 'state'
-): void {
-  if (!Object.hasOwn(record, field) || record[field] === undefined) return;
-  const raw = record[field];
-  const invalidType = (typeof raw !== 'number' && typeof raw !== 'string') ||
-    (typeof raw === 'string' && raw.trim() === '');
-  const parsed = invalidType ? Number.NaN : Number(raw);
-  if (!Number.isFinite(parsed) || (nonNegative && parsed < 0)) {
-    throw new Error(
-      `Invalid ${label} in portfolio ${source}: expected a finite ${nonNegative ? 'non-negative ' : ''}number.`
-    );
-  }
-}
-
 function optionalFiniteNumber(value: unknown): number | undefined {
   if (value === undefined || value === null || value === '') return undefined;
   const number = Number(value);
@@ -749,13 +730,6 @@ export function createBlankState(now = Date.now()): LegacyPortfolioState {
 
 export function normalizePortfolioState(candidate: unknown, now = Date.now()): LegacyPortfolioState {
   if (!isRecord(candidate)) throw new Error('Portfolio state must be an object.');
-  validateOptionalPortfolioAmount(candidate, 'balance', 'balance');
-  if (Object.hasOwn(candidate, 'cashCushion') && candidate.cashCushion !== undefined && !isRecord(candidate.cashCushion)) {
-    throw new Error('Invalid cash cushion in portfolio state: expected an object.');
-  }
-  if (isRecord(candidate.cashCushion)) {
-    validateOptionalPortfolioAmount(candidate.cashCushion, 'freeCash', 'free cash', true);
-  }
 
   // Never let imported or legacy state inject runtime credentials. These are
   // managed separately from portfolio data and must not survive normalization.
@@ -921,10 +895,6 @@ export function normalizePortfolioBackup(candidate: unknown, now = Date.now()): 
   }
   if (Object.hasOwn(candidate, 'cashCushion') && !isRecord(candidate.cashCushion)) {
     throw new Error('Invalid cashCushion in portfolio backup: expected an object.');
-  }
-  validateOptionalPortfolioAmount(candidate, 'balance', 'balance', false, 'backup');
-  if (isRecord(candidate.cashCushion)) {
-    validateOptionalPortfolioAmount(candidate.cashCushion, 'freeCash', 'free cash', true, 'backup');
   }
   if (Object.hasOwn(candidate, 'closedTrades')) {
     if (!Array.isArray(candidate.closedTrades)) {

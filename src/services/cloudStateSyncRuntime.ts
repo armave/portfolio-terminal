@@ -142,12 +142,7 @@ export interface SyncOptions {
   state?: CloudStateInput;
   secret?: string;
   /** Apply and persist a validated pull; this callback is the local commit boundary. */
-  pullCloudAndRewriteLocal?: (
-    state: CloudStateRecord,
-    replaceLocalState?: boolean,
-    cloudAuthoritative?: boolean,
-    isCurrentSession?: () => boolean
-  ) => void | Promise<void>;
+  pullCloudAndRewriteLocal?: (state: CloudStateRecord, replaceLocalState?: boolean, cloudAuthoritative?: boolean) => void;
   /** Set only for a user-confirmed Settings pull after the backup warning. */
   replaceLocalState?: boolean;
   getState?: () => CloudStateInput;
@@ -160,10 +155,7 @@ export interface SyncOptions {
   allowCloudWrites?: boolean;
   onEncryptionMigrationFailure?: (error: Error) => void;
   /** Apply a validated background reconciliation without changing the visible desk. */
-  applyAutoReconciledState?: (
-    state: CloudStateRecord,
-    cloudAuthoritative?: boolean
-  ) => boolean | void | Promise<boolean | void>;
+  applyAutoReconciledState?: (state: CloudStateRecord, cloudAuthoritative?: boolean) => boolean | void;
   /** Prefer the latest validated cloud snapshot over local state on startup and revision conflicts. */
   cloudAuthoritative?: boolean;
   /** Protect edits made locally while an asynchronous pull is in flight. */
@@ -196,10 +188,7 @@ export interface CloudHistoryPushOptions {
   force?: boolean;
 }
 export interface CloudStateSyncRuntime {
-  pullCloudState: (
-    options?: SyncOptions | ((state: CloudStateRecord) => void | Promise<void>),
-    reportResult?: (success: boolean) => void
-  ) => Promise<CloudStateRecord>;
+  pullCloudState: (options?: SyncOptions | ((state: CloudStateRecord) => void), reportResult?: (success: boolean) => void) => Promise<CloudStateRecord>;
   pushCloudState: (state?: CloudStateInput, options?: SyncOptions) => Promise<boolean>;
   syncCloudState: (mode?: string, options?: SyncOptions) => Promise<boolean>;
   pushCloudHistory: (history: { brokerExecutedTrades?: unknown[]; cashflows?: unknown[] }, secret?: string, knownRevision?: number, options?: CloudHistoryPushOptions) => Promise<boolean>;
@@ -560,15 +549,10 @@ async function pullCloudState(
     if (typeof pullCloudAndRewriteLocal === 'function') {
       try {
         if (handlers.cloudAuthoritative === true) {
-          await pullCloudAndRewriteLocal(
-            stateToPersist,
-            handlers.replaceLocalState === true,
-            true,
-            isCurrentSession
-          );
+          pullCloudAndRewriteLocal(stateToPersist, handlers.replaceLocalState === true, true);
         } else {
           // Preserve the established callback arity for manual/non-authoritative pulls.
-          await pullCloudAndRewriteLocal(stateToPersist, handlers.replaceLocalState === true);
+          pullCloudAndRewriteLocal(stateToPersist, handlers.replaceLocalState === true);
         }
       } catch (applicationError) {
         recordCloudSyncDiagnostic({
@@ -746,7 +730,7 @@ async function tryAutoReconcileCloudConflict(
     if (handlers.cloudAuthoritative === true) {
       // A 409 means the server has a newer accepted revision. Adopt that exact
       // validated snapshot instead of merging stale device financial state back.
-      const applied = await applyReconciledState(remoteState, true);
+      const applied = applyReconciledState(remoteState, true);
       if (applied === false || !isCurrentSession()) {
         return fail('local-apply-rejected', response.status, latestRevision);
       }
@@ -795,7 +779,7 @@ async function tryAutoReconcileCloudConflict(
     // Advance the pull generation before importing state: store subscribers may
     // enqueue another save during import and must capture the refreshed revision.
     revisionCoordinator.recordPulledRevision(latestRevision);
-    const applied = await applyReconciledState(merged);
+    const applied = applyReconciledState(merged);
     if (applied === false || !isCurrentSession()) {
       return fail('local-apply-rejected', response.status, latestRevision);
     }

@@ -464,10 +464,10 @@ describe('fetchLivePriceFromProviders', () => {
 
     await fetchLivePriceFromProviders('AAPL');
 
-    expect(marketDataProviderHealth.getSnapshot('FREEDOM_WEBSOCKET', Date.now(), 'AAPL')).toMatchObject({
+    expect(marketDataProviderHealth.getSnapshot('FREEDOM_WEBSOCKET')).toMatchObject({
       failures: 1, successes: 0, status: 'degraded'
     });
-    expect(marketDataProviderHealth.getSnapshot('YAHOO', Date.now(), 'AAPL')).toMatchObject({
+    expect(marketDataProviderHealth.getSnapshot('YAHOO')).toMatchObject({
       failures: 1, successes: 0, status: 'degraded'
     });
   });
@@ -504,10 +504,10 @@ describe('fetchLivePriceFromProviders', () => {
     });
     const result = await fetchLivePriceFromProviders('AAPL');
     expect(result.sourceName).toBe('Freedom TradeNet');
-    expect(marketDataProviderHealth.getSnapshot('FREEDOM_WEBSOCKET', Date.now(), 'AAPL')).toMatchObject({
+    expect(marketDataProviderHealth.getSnapshot('FREEDOM_WEBSOCKET')).toMatchObject({
       status: 'degraded', failures: 1, consecutiveFailures: 1
     });
-    expect(marketDataProviderHealth.getSnapshot('FREEDOM_REST', Date.now(), 'AAPL')).toMatchObject({
+    expect(marketDataProviderHealth.getSnapshot('FREEDOM_REST')).toMatchObject({
       status: 'healthy', successes: 1
     });
   });

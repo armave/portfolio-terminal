@@ -187,6 +187,12 @@ export function createPortfolioBrokerDataRuntime(
 
   const loadFreedomAccount = async (session: SessionIdentityToken): Promise<boolean> => {
     if (!dependencies.isSessionCurrent(session)) return false;
+    if (isFreedomAccountStreamConnected(session.identity)) {
+      if (hasFreedomAccountStreamSnapshot(session.identity, 'portfolio')) {
+        emit('broker:account-info-refresh-complete');
+      }
+      return true;
+    }
     if (hasFreedomAccountStreamSnapshot(session.identity, 'portfolio')) {
       // The account stream already applied a current snapshot. Notify mounted
       // desks waiting for the request lifecycle even though no new payload or
@@ -204,6 +210,12 @@ export function createPortfolioBrokerDataRuntime(
     const request = (async () => {
       await ensureAccountStream(session);
       if (!dependencies.isSessionCurrent(session)) return false;
+      if (isFreedomAccountStreamConnected(session.identity)) {
+        if (hasFreedomAccountStreamSnapshot(session.identity, 'portfolio')) {
+          emit('broker:account-info-refresh-complete');
+        }
+        return true;
+      }
       if (hasFreedomAccountStreamSnapshot(session.identity, 'portfolio')) {
         emit('broker:account-info-refresh-complete');
         return true;
@@ -211,8 +223,17 @@ export function createPortfolioBrokerDataRuntime(
       const secret = await restoreSecret();
       if (!secret.trim()) throw new Error('Gateway Secret is not available.');
       if (!dependencies.isSessionCurrent(session)) return false;
+      if (isFreedomAccountStreamConnected(session.identity)) {
+        emit('broker:account-info-refresh-complete');
+        return true;
+      }
+
       const response = await fetchAccountInfo();
       if (!dependencies.isSessionCurrent(session)) return false;
+      if (isFreedomAccountStreamConnected(session.identity)) {
+        emit('broker:account-info-refresh-complete');
+        return true;
+      }
       // A valid live event that arrived during the request is newer than this
       // one-shot snapshot, even if the stream disconnects before the request ends.
       if (
@@ -286,7 +307,7 @@ export function createPortfolioBrokerDataRuntime(
       emit('broker:executed-trades', cachedExecutions);
       return true;
     };
-    if (hasCompleteBaseline && hasFreedomAccountStreamSnapshot(session.identity, 'orders') && !forceProviderRefresh) return publishCachedExecutions();
+    if (hasCompleteBaseline && isFreedomAccountStreamConnected(session.identity) && !forceProviderRefresh) return publishCachedExecutions();
     const sessionRequestKey = getSessionIdentityRequestKey(session);
     // A foreground desk read must not inherit an already-queued background
     // incremental read for the same completed baseline. Keep initial full
@@ -308,7 +329,7 @@ export function createPortfolioBrokerDataRuntime(
           emit('broker:executed-trades-error');
           return false;
         }
-        if (hasCompleteBaseline && hasFreedomAccountStreamSnapshot(session.identity, 'orders') && !forceProviderRefresh) return publishCachedExecutions();
+        if (hasCompleteBaseline && isFreedomAccountStreamConnected(session.identity) && !forceProviderRefresh) return publishCachedExecutions();
 
         const savedExecutions = loadSavedBrokerExecutions();
         const currentExecutions = dependencies.getCurrentBrokerExecutions();
@@ -414,6 +435,7 @@ export function createPortfolioBrokerDataRuntime(
     if (!dependencies.isSessionCurrent(session)) return false;
     await ensureAccountStream(session);
     if (!dependencies.isSessionCurrent(session)) return false;
+    if (isFreedomAccountStreamConnected(session.identity)) return true;
     if (hasFreedomAccountStreamSnapshot(session.identity, 'orders')) return true;
     const requestKey = getSessionIdentityRequestKey(session);
     const existing = activeOrdersRequests.get(requestKey);
@@ -423,7 +445,7 @@ export function createPortfolioBrokerDataRuntime(
     let succeeded = false;
     let orderStreamFills: FreedomExecutedTrade[] = [];
     const fetchActiveOrdersAndCaptureFills = async (): Promise<unknown> => {
-      if (hasFreedomAccountStreamSnapshot(session.identity, 'orders')) return { streamConnected: true };
+      if (isFreedomAccountStreamConnected(session.identity)) return { streamConnected: true };
       const response = await fetchActiveOrders();
       if (dependencies.isSessionCurrent(session)) {
         orderStreamFills = normalizeOrderFills(response);
@@ -439,7 +461,7 @@ export function createPortfolioBrokerDataRuntime(
         onSuccess: (orders) => {
           if (!dependencies.isSessionCurrent(session)) return;
           succeeded = true;
-          if (hasFreedomAccountStreamSnapshot(session.identity, 'orders')) return;
+          if (isFreedomAccountStreamConnected(session.identity)) return;
           // Do not replay a cached one-shot snapshot after a newer live orders
           // event has already updated the canonical order and fill stores.
           if (

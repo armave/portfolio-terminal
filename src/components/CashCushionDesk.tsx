@@ -3,7 +3,7 @@ import { portfolioStore, usePortfolioSelector } from '../store/portfolioStore';
 import { formatUSD, formatQuoteMetadata } from '../utils/formatters';
 import { sentimentLabel, SentimentDirection, calculateTargetUpsidePercent } from '../features/quotes/sentiment';
 import type { ActiveTrancheMix, ActiveTrancheType, QuoteDetails } from '../types/portfolio';
-import { getActiveTrancheType, getActiveTranchesFromTrades, normalizeActiveTrancheMix, FreedomExecutedTradeLike } from '../domain/freedomPortfolio';
+import { getActiveTrancheType, getActiveTranchesFromTrades, normalizeActiveTrancheMix, resolveActiveTrancheMixEdit, FreedomExecutedTradeLike } from '../domain/freedomPortfolio';
 import { addBrokerEventListener, emitBrokerEvent } from '../services/brokerEventBus';
 import { useQuoteRefreshInterval } from '../ui/useQuoteRefreshInterval';
 import { DEFAULT_ADMIN_REFRESH_INTERVAL_MS, DEFAULT_GUEST_REFRESH_INTERVAL_MS } from '../services/portfolioAutoRefresh';
@@ -30,8 +30,7 @@ import {
   getReversibleBalanceAdjustmentEvents,
   selectCashCushionPortfolioState,
   shouldShowCashHoldingMarketDepth,
-  summarizeCashHoldings,
-  validateActiveTrancheMixDraft
+  summarizeCashHoldings
 } from '../features/cash/cashCushionModel';
 import { DeskLoading } from './DeskLoading';
 import { TableScrollRegion } from './TableScrollRegion';
@@ -57,14 +56,14 @@ type GuestAnalystTarget = {
   analystCount?: number;
 };
 
-type ActiveTrancheAllocationDraft = {
-  type: ActiveTrancheType;
-  cash: string;
-  margin: string;
+type MixInputDraft = {
+  value: string;
+  editedSide: 'cash' | 'margin';
   quantity: number;
-  baseType: ActiveTrancheType;
   baseCash: number;
   baseMargin: number;
+  cash: number;
+  margin: number;
 };
 
 function renderDailyQuoteSubtext(details?: QuoteDetails | null) {
@@ -176,9 +175,9 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
     dispatchBrokerExecutionHistory({ type: 'refresh' });
     emitBrokerEvent('broker:request-executed-trades', { priority: 'interactive' });
   };
-  const [expandedAllocationTranches, setExpandedAllocationTranches] = useState<Set<string>>(() => new Set());
-  // Keep allocation edits local until the user explicitly saves them.
-  const [allocationDrafts, setAllocationDrafts] = useState<Record<string, ActiveTrancheAllocationDraft>>({});
+  const [expandedMixTranches, setExpandedMixTranches] = useState<Set<string>>(() => new Set());
+  // Preserve raw split-field input while the portfolio store rerenders.
+  const [mixInputDrafts, setMixInputDrafts] = useState<Record<string, MixInputDraft>>({});
   const [guestDirectory, dispatchGuestDirectory] = useReducer(
     guestDirectoryReducer<AuthUser>,
     undefined,
@@ -413,7 +412,7 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
     });
   };
 
-  const [activeTranchesExpanded, setActiveTranchesExpanded] = useState(true);
+  const [activeTranchesExpanded, setActiveTranchesExpanded] = useState(false);
 
   const positionIntegrityIssues = state.brokerAccountInfo?.positionIntegrityIssues?.length
     ? state.brokerAccountInfo.positionIntegrityIssues
@@ -507,7 +506,7 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
         }
       `}</style>
       <DeskPageHeader
-        title={translateText(guestUserId ? 'MY STOCKS' : isAdmin ? 'Holdings' : 'BALANCE', getAppLanguage())}
+        title={translateText(guestUserId ? 'MY STOCKS' : isAdmin ? 'CASH & NON-MARGIN HOLDINGS' : 'BALANCE', getAppLanguage())}
         trailing={balanceRefreshing && (
           <span role="status" aria-label={translateText('Refreshing balance…', getAppLanguage())} title={translateText('Refreshing balance…', getAppLanguage())} class="inline-flex items-center gap-1.5 text-[10px] font-semibold text-cyan-300">
             <svg viewBox="0 0 24 24" aria-hidden="true" class="h-3.5 w-3.5 animate-spin">
@@ -571,58 +570,6 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
           <span class="font-semibold">{translateText('Unpriced holdings', getAppLanguage())}: {unpricedHoldingCount}</span>
           <span>{translateText('Their market value and allocation are unavailable until a valid quote is received.', getAppLanguage())}</span>
         </div>
-      )}
-
-      {isAdmin && (
-        <section aria-label={translateText('Holdings summary', getAppLanguage())} class="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
-          <article class="min-w-0 rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2.5">
-            <p class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">{translateText('Cash holdings market value', getAppLanguage())}</p>
-            <p class="mt-1 text-xl font-black tabular-nums text-white">
-              {holdings.length > 0 && pricedHoldingCount > 0
-                ? (unpricedHoldingCount > 0 ? '≥' : '') + formatUSD(stocksTotal)
-                : '—'}
-            </p>
-            <p class="mt-0.5 text-[10px] text-slate-500">
-              {holdings.length === 0
-                ? translateText('No cash holdings are currently tracked.', getAppLanguage())
-                : unpricedHoldingCount > 0
-                  ? translateText('Priced holdings only; some quotes are unavailable.', getAppLanguage())
-                  : !balanceSync.hasSnapshot
-                  ? translateText('Holdings data is unavailable.', getAppLanguage())
-                  : translateText('Based on priced cash holdings.', getAppLanguage())}
-            </p>
-          </article>
-          <article class="min-w-0 rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2.5">
-            <p class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">{translateText('Cash holdings', getAppLanguage())}</p>
-            <p class="mt-1 text-xl font-black tabular-nums text-white">{balanceSync.hasSnapshot ? holdings.length.toLocaleString(getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US') : '—'}</p>
-            <p class="mt-0.5 text-[10px] text-slate-500">
-              {balanceSync.status === 'stale'
-                ? translateText('Last saved broker holdings; latest refresh failed.', getAppLanguage())
-                : balanceSync.hasSnapshot
-                  ? translateText('Tracked holding records', getAppLanguage())
-                  : translateText('Holdings data is unavailable.', getAppLanguage())}
-            </p>
-          </article>
-          {showActiveTranches && (
-            <article class="min-w-0 rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2.5">
-              <p class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">{translateText('Open purchase lots', getAppLanguage())}</p>
-              <p class="mt-1 text-xl font-black tabular-nums text-white">
-                {brokerExecutionHistory.status === 'loading' || (brokerExecutionHistory.status === 'error' && executedTrades.length === 0)
-                  ? '—'
-                  : activeTranches.length.toLocaleString(getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US')}
-              </p>
-              <p class="mt-0.5 text-[10px] text-slate-500">
-                {brokerExecutionHistory.status === 'stale'
-                  ? translateText('Last saved trade history; latest refresh failed.', getAppLanguage())
-                  : brokerExecutionHistory.status === 'loading'
-                    ? translateText('Loading purchase history…', getAppLanguage())
-                    : brokerExecutionHistory.status === 'error'
-                      ? translateText('Purchase history is unavailable.', getAppLanguage())
-                      : translateText('From individual purchase records.', getAppLanguage())}
-              </p>
-            </article>
-          )}
-        </section>
       )}
 
       <div class="space-y-2">
@@ -1056,14 +1003,14 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
         {showActiveTranches && <section class="rounded-lg border border-slate-800 bg-slate-950/40 p-3 space-y-2" id="activeTranches" aria-labelledby="activeTranchesHeading">
           <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
             <div>
-              <h2 id="activeTranchesHeading" class="text-sm font-black uppercase tracking-wide text-cyan-300">{translateText('Open purchase lots', getAppLanguage())} ({activeTranches.length})</h2>
-              <p class="mt-0.5 text-[10px] text-slate-500">{translateText('Individual purchase records from Freedom trade history. Review funding and guest assignments here.', getAppLanguage())}</p>
+              <h2 id="activeTranchesHeading" class="text-sm font-black uppercase tracking-wide text-cyan-300">{translateText('Active Tranches', getAppLanguage())} ({activeTranches.length})</h2>
+              <p class="mt-0.5 text-[10px] text-slate-500">{translateText('Open purchases from Freedom trade history · new operations default to Margin', getAppLanguage())}</p>
             </div>
             <div class="flex items-center gap-2">
               <span class={`text-[10px] font-bold uppercase tracking-wide ${state.brokerAccountInfo?.status === 'stale' ? 'text-amber-400' : state.brokerAccountInfo?.loaded ? 'text-emerald-400' : 'text-slate-500'}`}>
                 {translateText(state.brokerAccountInfo?.status === 'stale' ? 'Broker data stale' : executedTrades.length ? 'Trades synced' : 'Waiting for trade history', getAppLanguage())}
               </span>
-              <button type="button" aria-expanded={activeTranchesExpanded} aria-controls="activeTranchesPanel" onClick={() => setActiveTranchesExpanded((expanded) => !expanded)} class="inline-flex min-h-11 min-w-11 items-center justify-center rounded border border-slate-700 px-2 py-1 text-[10px] font-bold text-cyan-300 hover:bg-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400">
+              <button type="button" aria-expanded={activeTranchesExpanded} aria-controls="activeTranchesTable" onClick={() => setActiveTranchesExpanded((expanded) => !expanded)} class="inline-flex min-h-11 min-w-11 items-center justify-center rounded border border-slate-700 px-2 py-1 text-[10px] font-bold text-cyan-300 hover:bg-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400">
                 {translateText(activeTranchesExpanded ? 'Collapse' : 'Expand', getAppLanguage())}
               </button>
             </div>
@@ -1096,201 +1043,237 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
             aria-hidden={!activeTranchesExpanded}
           >
             <div class="expandable-motion__inner">
-              <TableScrollRegion label={translateText('Open purchase lots and funding allocations', getAppLanguage())} className="table-scroll-wrapper" tabIndex={activeTranchesExpanded ? 0 : -1}>
+              <TableScrollRegion label={translateText('Active tranches and guest assignments', getAppLanguage())} className="table-scroll-wrapper" tabIndex={activeTranchesExpanded ? 0 : -1}>
                 <table id="activeTranchesTable" class="active-tranches-table w-full min-w-[900px] text-left text-xs border-collapse">
-                  <caption class="sr-only">{translateText('Open purchase lots and funding allocations', getAppLanguage())}</caption>
+                  <caption class="sr-only">{translateText('Active tranches and guest assignments', getAppLanguage())}</caption>
                   <thead class="active-tranches-head">
                     <tr class="border-b border-slate-800 text-slate-500">
                       <th scope="col" class="py-2 px-2">{translateText('Ticker', getAppLanguage())}</th>
                       <th scope="col" class="py-2 px-2">{translateText('Purchase date', getAppLanguage())}</th>
                       <th scope="col" class="py-2 px-2 text-right">{translateText('Shares', getAppLanguage())}</th>
                       <th scope="col" class="py-2 px-2 text-right">{translateText('Avg. Cost', getAppLanguage())}</th>
-                      <th scope="col" class="py-2 px-2 text-right">{translateText('Market value', getAppLanguage())}</th>
-                      <th scope="col" class="py-2 px-2 text-center">{translateText('Funding', getAppLanguage())}</th>
-                      <th scope="col" class="py-2 px-2 text-center">{translateText('Guest assignment', getAppLanguage())}</th>
+                      <th scope="col" class="py-2 px-2 text-right">{translateText('Value', getAppLanguage())}</th>
+                      <th scope="col" class="py-2 px-2 text-center">{translateText('Operation', getAppLanguage())}</th>
+                      <th scope="col" class="py-2 px-2 text-center">{translateText('Guest · cash shares', getAppLanguage())}</th>
                     </tr>
                   </thead>
                   <tbody id="activeTranchesTableBody" class="active-tranches-body divide-y divide-slate-800/60 font-mono">
                     {activeTranches.length === 0 ? (
                       <tr class="active-tranche-empty-row"><td colSpan={7} class="py-4 px-2 text-center font-sans text-slate-500 italic">
-                        {translateText(executedTrades.length ? 'No open purchase lots.' : 'Open purchase lots will appear after Freedom trade history loads.', getAppLanguage())}
+                        {translateText(executedTrades.length ? 'No active purchase operations.' : 'Active purchase operations will appear after Freedom trade history loads.', getAppLanguage())}
                       </td></tr>
-                    ) : visibleActiveTranches.flatMap((tranche) => {
+                    ) : visibleActiveTranches.map((tranche) => {
                       const type = getActiveTrancheType(activeTrancheTypes, tranche.id, tranche.ticker, state.portfolioSettings?.defaultActiveTrancheType);
-                      const mix = normalizeActiveTrancheMix(tranche.quantity, activeTrancheMixes[tranche.id] || activeTrancheMixes[tranche.ticker]);
+                      const mix = normalizeActiveTrancheMix(
+                        tranche.quantity,
+                        activeTrancheMixes[tranche.id] || activeTrancheMixes[tranche.ticker]
+                      );
                       const cashQuantity = getAssignableActiveTrancheCashQuantity(type, tranche.quantity, mix);
                       const assignedGuestId = activeTrancheGuestAssignments[tranche.id] || '';
-                      const draft = allocationDrafts[tranche.id];
-                      const editing = expandedAllocationTranches.has(tranche.id) && Boolean(draft);
-                      const locale = getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US';
-                      const qty = (value: number) => value.toLocaleString(locale, { maximumFractionDigits: 4 });
-                      const initialDraft: ActiveTrancheAllocationDraft = {
-                        type,
-                        cash: String(type === 'cash' ? tranche.quantity : type === 'mix' ? mix.cash : 0),
-                        margin: String(type === 'margin' ? tranche.quantity : type === 'mix' ? mix.margin : 0),
-                        quantity: tranche.quantity,
-                        baseType: type,
-                        baseCash: mix.cash,
-                        baseMargin: mix.margin
+                      const mixInputDraft = mixInputDrafts[tranche.id];
+                      const currentMixInputDraft = mixInputDraft &&
+                        mixInputDraft.quantity === tranche.quantity &&
+                        mixInputDraft.baseCash === mix.cash &&
+                        mixInputDraft.baseMargin === mix.margin
+                        ? mixInputDraft : null;
+                      // One draft follows the whole Cash/Margin editor. Switching fields
+                      // keeps the current preview; each edited side derives the remainder.
+                      const cashInputValue = currentMixInputDraft
+                        ? currentMixInputDraft.editedSide === 'cash'
+                          ? currentMixInputDraft.value
+                          : currentMixInputDraft.cash
+                        : mix.cash;
+                      const marginInputValue = currentMixInputDraft
+                        ? currentMixInputDraft.editedSide === 'margin'
+                          ? currentMixInputDraft.value
+                          : currentMixInputDraft.margin
+                        : mix.margin;
+                      const updateMixInputDraft = (value: string, editedSide: 'cash' | 'margin') => {
+                        setMixInputDrafts((current) => {
+                          const previous = current[tranche.id];
+                          const previousIsCurrent = previous &&
+                            previous.quantity === tranche.quantity &&
+                            previous.baseCash === mix.cash &&
+                            previous.baseMargin === mix.margin;
+                          const baseMix = previousIsCurrent
+                            ? { cash: previous.cash, margin: previous.margin }
+                            : mix;
+                          const nextMix = resolveActiveTrancheMixEdit(
+                            value,
+                            editedSide,
+                            tranche.quantity,
+                            baseMix
+                          );
+                          return {
+                            ...current,
+                            [tranche.id]: {
+                              value,
+                              editedSide,
+                              quantity: tranche.quantity,
+                              baseCash: previousIsCurrent ? previous.baseCash : mix.cash,
+                              baseMargin: previousIsCurrent ? previous.baseMargin : mix.margin,
+                              ...nextMix
+                            }
+                          };
+                        });
                       };
-                      const openEditor = () => {
-                        setAllocationDrafts((current) => ({ ...current, [tranche.id]: initialDraft }));
-                        setExpandedAllocationTranches(new Set([tranche.id]));
-                      };
-                      const closeEditor = () => {
-                        setAllocationDrafts((current) => {
+                      const commitMixInput = (
+                        value: string,
+                        editedSide: 'cash' | 'margin',
+                        relatedTarget: EventTarget | null
+                      ) => {
+                        const nextElement = relatedTarget as HTMLElement | null;
+                        const nextEditor = nextElement && typeof nextElement.closest === 'function'
+                          ? nextElement.closest('[data-mix-editor-tranche]')
+                          : null;
+                        if (nextEditor?.getAttribute('data-mix-editor-tranche') === tranche.id) return;
+
+                        const allocation = currentMixInputDraft
+                          ? { cash: currentMixInputDraft.cash, margin: currentMixInputDraft.margin }
+                          : resolveActiveTrancheMixEdit(value, editedSide, tranche.quantity, mix);
+                        setActiveTrancheType(tranche.id, 'mix', allocation);
+                        setMixInputDrafts((current) => {
                           const next = { ...current };
                           delete next[tranche.id];
                           return next;
                         });
-                        setExpandedAllocationTranches((current) => {
-                          const next = new Set(current);
-                          next.delete(tranche.id);
-                          return next;
-                        });
                       };
-                      const chooseType = (nextType: ActiveTrancheType) => setAllocationDrafts((current) => {
-                        const base = current[tranche.id] || initialDraft;
-                        return { ...current, [tranche.id]: {
-                          ...base,
-                          type: nextType,
-                          cash: nextType === 'cash' ? String(tranche.quantity) : nextType === 'margin' ? '0' : base.cash,
-                          margin: nextType === 'margin' ? String(tranche.quantity) : nextType === 'cash' ? '0' : base.margin
-                        } };
-                      });
-                      const validMix = draft?.type === 'mix'
-                        ? validateActiveTrancheMixDraft(draft.cash, draft.margin, tranche.quantity)
-                        : null;
-                      const allocationChanged = Boolean(draft && (
-                        draft.baseType !== type ||
-                        draft.baseCash !== mix.cash ||
-                        draft.baseMargin !== mix.margin
-                      ));
-                      const error = draft && draft.quantity !== tranche.quantity
-                        ? translateText('Purchase lot quantity changed. Close and reopen this editor.', getAppLanguage())
-                        : allocationChanged
-                          ? translateText('Funding allocation changed. Close and reopen this editor before saving.', getAppLanguage())
-                          : draft?.type === 'mix' && !validMix
-                            ? translateText('Cash and margin shares must add up to {count}.', getAppLanguage()).replace('{count}', qty(tranche.quantity))
-                            : null;
-                      const canSave = Boolean(draft && draft.quantity === tranche.quantity && !allocationChanged && (draft.type !== 'mix' || validMix));
-                      const save = () => {
-                        const current = allocationDrafts[tranche.id];
-                        if (!current || current.quantity !== tranche.quantity ||
-                          current.baseType !== type || current.baseCash !== mix.cash || current.baseMargin !== mix.margin) return;
-                        if (current.type === 'mix') {
-                          const value = validateActiveTrancheMixDraft(current.cash, current.margin, tranche.quantity);
-                          if (!value) return;
-                          setActiveTrancheType(tranche.id, 'mix', value);
-                        } else {
-                          setActiveTrancheType(tranche.id, current.type);
+                      const mixExpanded = expandedMixTranches.has(tranche.id);
+                      const selectMix = () => {
+                        if (type === 'mix') {
+                          setExpandedMixTranches((current) => {
+                            const next = new Set(current);
+                            if (next.has(tranche.id)) next.delete(tranche.id);
+                            else next.add(tranche.id);
+                            return next;
+                          });
+                          return;
                         }
-                        closeEditor();
+                        setActiveTrancheType(
+                          tranche.id,
+                          'mix',
+                          type === 'margin'
+                            ? { cash: 0, margin: tranche.quantity }
+                            : { cash: tranche.quantity, margin: 0 }
+                        );
+                        setExpandedMixTranches((current) => new Set(current).add(tranche.id));
                       };
-                      const fundingText = type === 'cash'
-                        ? translateText('Cash · {count} shares', getAppLanguage()).replace('{count}', qty(tranche.quantity))
-                        : type === 'margin'
-                          ? translateText('Margin · {count} shares', getAppLanguage()).replace('{count}', qty(tranche.quantity))
-                          : translateText('Split · {cash} cash / {margin} margin', getAppLanguage()).replace('{cash}', qty(mix.cash)).replace('{margin}', qty(mix.margin));
-                      const tone = type === 'cash' ? 'border-cyan-800/70 bg-cyan-950/40 text-cyan-300'
-                        : type === 'margin' ? 'border-amber-800/70 bg-amber-950/40 text-amber-300'
-                          : 'border-violet-800/70 bg-violet-950/40 text-violet-300';
-                      const editorId = 'funding-allocation-editor-' + tranche.id;
-                      return [
+                      return (
                         <tr key={tranche.id} class="active-tranche-row hover:bg-slate-900/50">
                           <td data-label={translateText('Ticker', getAppLanguage())} class="py-2 px-2 font-bold text-cyan-300">{tranche.ticker}</td>
-                          <td data-label={translateText('Purchase date', getAppLanguage())} class="py-2 px-2 text-slate-400 tabular-nums whitespace-nowrap">{tranche.purchasedAt !== null ? new Date(tranche.purchasedAt).toLocaleString(locale, { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }) : '—'}</td>
-                          <td data-label={translateText('Shares', getAppLanguage())} class="py-2 px-2 text-right text-slate-200 tabular-nums">{qty(tranche.quantity)}</td>
-                          <td data-label={translateText('Avg. Cost', getAppLanguage())} class="py-2 px-2 text-right text-slate-300 tabular-nums">{tranche.averagePrice !== null ? formatUSD(tranche.averagePrice) : '—'}</td>
+                          <td data-label={translateText('Purchase date', getAppLanguage())} class="py-2 px-2 text-slate-400 tabular-nums whitespace-nowrap">{tranche.purchasedAt !== null ? new Date(tranche.purchasedAt).toLocaleString(undefined, { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }) : '—'}</td>
+                          <td data-label={translateText('Shares', getAppLanguage())} class="py-2 px-2 text-right text-slate-200 tabular-nums">{tranche.quantity.toLocaleString('en-US', { maximumFractionDigits: 4 })}</td>
+                          <td data-label="Average cost" class="py-2 px-2 text-right text-slate-300 tabular-nums">{tranche.averagePrice !== null ? formatUSD(tranche.averagePrice) : '—'}</td>
                           <td data-label={translateText('Market value', getAppLanguage())} class="py-2 px-2 text-right text-slate-200 tabular-nums">{tranche.marketValue !== null ? formatUSD(tranche.marketValue) : '—'}</td>
-                          <td data-label={translateText('Funding', getAppLanguage())} class="py-2 px-2 text-center">
-                            <div class="flex flex-col items-center gap-1.5">
-                              <span class={'funding-summary max-w-full rounded-full border px-2 py-1 text-[9px] font-bold ' + tone}>{fundingText}</span>
-                              <button type="button" aria-expanded={editing} aria-controls={editorId} onClick={editing ? closeEditor : openEditor}
-                                class="inline-flex min-h-11 items-center justify-center rounded border border-slate-700 px-2.5 py-1 text-[10px] font-semibold text-cyan-300 hover:bg-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400">
-                                {translateText(editing ? 'Close editor' : 'Edit allocation', getAppLanguage())}
-                              </button>
+                          <td data-label={translateText('Operation', getAppLanguage())} class="py-2 px-2 text-center">
+                            <div class="inline-flex rounded-md border border-slate-700 p-0.5" role="group" aria-label={translateText('Operation type', getAppLanguage()) + ': ' + tranche.ticker}>
+                              <button type="button" aria-pressed={type === 'cash'} onClick={() => setActiveTrancheType(tranche.id, 'cash')}
+                                class={type === 'cash' ? 'inline-flex min-h-11 min-w-11 items-center justify-center rounded px-2 py-1 text-[10px] font-bold transition bg-cyan-950 text-cyan-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400' : 'inline-flex min-h-11 min-w-11 items-center justify-center rounded px-2 py-1 text-[10px] font-bold transition text-slate-500 hover:text-slate-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400'}>{translateText('Cash', getAppLanguage())}</button>
+                              <button type="button" aria-pressed={type === 'margin'} onClick={() => setActiveTrancheType(tranche.id, 'margin')}
+                                class={type === 'margin' ? 'inline-flex min-h-11 min-w-11 items-center justify-center rounded px-2 py-1 text-[10px] font-bold transition bg-amber-950 text-amber-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-400' : 'inline-flex min-h-11 min-w-11 items-center justify-center rounded px-2 py-1 text-[10px] font-bold transition text-slate-500 hover:text-slate-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-400'}>{translateText('Margin', getAppLanguage())}</button>
+                              <button type="button" aria-pressed={type === 'mix'} aria-expanded={type === 'mix' && mixExpanded} title={translateText(type === 'mix' && mixExpanded ? 'Hide cash and margin quantities' : 'Edit cash and margin quantities', getAppLanguage())} onClick={selectMix}
+                                class={type === 'mix' ? 'inline-flex min-h-11 min-w-11 items-center justify-center rounded px-2 py-1 text-[10px] font-bold transition bg-violet-950 text-violet-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-400' : 'inline-flex min-h-11 min-w-11 items-center justify-center rounded px-2 py-1 text-[10px] font-bold transition text-slate-500 hover:text-slate-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-400'}>{translateText('Mix', getAppLanguage())} <span aria-hidden="true">{type === 'mix' && mixExpanded ? '−' : '+'}</span></button>
+                            </div>
+                            <div
+                              aria-hidden={!(type === 'mix' && mixExpanded)}
+                              class={`overflow-hidden motion-reduce:!transition-none ${type === 'mix' && mixExpanded ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
+                              style={{
+                                maxHeight: type === 'mix' && mixExpanded ? '5rem' : '0px',
+                                marginTop: type === 'mix' && mixExpanded ? '0.5rem' : '0px',
+                                transition: 'max-height 280ms cubic-bezier(0.22, 1, 0.36, 1), margin-top 280ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease',
+                                willChange: 'max-height, opacity, margin-top'
+                              }}
+                            >
+                              <div>
+                                {type === 'mix' && (
+                                  <div data-mix-editor-tranche={tranche.id} class="flex items-center justify-center gap-2 rounded-md border border-slate-800 bg-slate-950/70 p-2 font-sans">
+                                    <label class="inline-flex items-center gap-1 text-[9px] font-semibold text-cyan-300">
+                                      Cash
+                                      <input
+                                        aria-label={translateText('Cash shares', getAppLanguage()) + ': ' + tranche.ticker}
+                                        type="number"
+                                        min="0"
+                                        max={tranche.quantity}
+                                        step="any"
+                                        value={cashInputValue}
+                                        onInput={(inputEvent) => {
+                                          const value = (inputEvent.currentTarget as HTMLInputElement).value;
+                                          updateMixInputDraft(value, 'cash');
+                                        }}
+                                        onBlur={(event) => commitMixInput(
+                                          (event.currentTarget as HTMLInputElement).value,
+                                          'cash',
+                                          event.relatedTarget
+                                        )}
+                                        class="min-h-11 w-[4.25rem] rounded border border-slate-700 bg-slate-950 px-1 py-1 text-right text-[10px] text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400"
+                                      />
+                                    </label>
+                                    <label class="inline-flex items-center gap-1 text-[9px] font-semibold text-amber-300">
+                                      Margin
+                                      <input
+                                        aria-label={translateText('Margin shares', getAppLanguage()) + ': ' + tranche.ticker}
+                                        type="number"
+                                        min="0"
+                                        max={tranche.quantity}
+                                        step="any"
+                                        value={marginInputValue}
+                                        onInput={(inputEvent) => {
+                                          const value = (inputEvent.currentTarget as HTMLInputElement).value;
+                                          updateMixInputDraft(value, 'margin');
+                                        }}
+                                        onBlur={(event) => commitMixInput(
+                                          (event.currentTarget as HTMLInputElement).value,
+                                          'margin',
+                                          event.relatedTarget
+                                        )}
+                                        class="min-h-11 w-[4.25rem] rounded border border-slate-700 bg-slate-950 px-1 py-1 text-right text-[10px] text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-400"
+                                      />
+                                    </label>
+                                  </div>
+                                )}
+                              </div>
                             </div>
                           </td>
                           <td data-label={translateText('Guest assignment', getAppLanguage())} class="py-2 px-2 text-center">
                             {cashQuantity > 0 ? (
                               <div class="flex flex-col items-center gap-1">
-                                <select aria-label={translateText('Guest assignment', getAppLanguage()) + ': ' + tranche.ticker} value={assignedGuestId}
-                                  onChange={(event) => emitBrokerEvent('broker:assign-active-tranche-guest', { trancheId: tranche.id, guestId: (event.currentTarget as HTMLSelectElement).value })}
-                                  class="max-w-[11rem] rounded border border-slate-700 bg-slate-950 px-2 py-1 text-[10px] text-slate-200">
+                                <select
+                                  aria-label={translateText('Guest assignment', getAppLanguage()) + ': ' + tranche.ticker}
+                                  value={assignedGuestId}
+                                  onChange={(event) => emitBrokerEvent('broker:assign-active-tranche-guest', {
+                                    trancheId: tranche.id,
+                                    guestId: (event.currentTarget as HTMLSelectElement).value
+                                  })}
+                                  class="max-w-[11rem] rounded border border-slate-700 bg-slate-950 px-2 py-1 text-[10px] text-slate-200"
+                                >
                                   <option value="">{translateText('Unassigned', getAppLanguage())}</option>
-                                  {assignedGuestId && !guestUsers.some((user) => user.id === assignedGuestId) && <option value={assignedGuestId}>{translateText('Guest unavailable', getAppLanguage())}</option>}
+                                  {assignedGuestId && !guestUsers.some((user) => user.id === assignedGuestId) && (
+                                    <option value={assignedGuestId}>{translateText('Guest unavailable', getAppLanguage())}</option>
+                                  )}
                                   {guestUsers.map((user) => <option key={user.id} value={user.id}>{user.name}</option>)}
                                 </select>
-                                <span class="text-[9px] tabular-nums text-slate-500">{qty(cashQuantity)} {translateText('cash shares', getAppLanguage())}</span>
-                                {!guestUsersLoading && guestUsers.length === 0 && !guestDirectory.error && <span class="text-[9px] text-slate-500">{translateText('No guest accounts', getAppLanguage())}</span>}
+                                <span class="text-[9px] tabular-nums text-slate-500">
+                                  {cashQuantity.toLocaleString('en-US', { maximumFractionDigits: 4 })} {translateText('cash shares', getAppLanguage())}
+                                </span>
+                                {!guestUsersLoading && guestUsers.length === 0 && !guestDirectory.error && (
+                                  <span class="text-[9px] text-slate-500">{translateText('No guest accounts', getAppLanguage())}</span>
+                                )}
                               </div>
-                            ) : <span class="text-[10px] text-slate-600">{translateText('No cash allocation', getAppLanguage())}</span>}
+                            ) : (
+                              <span class="text-[10px] text-slate-600">{translateText('No cash allocation', getAppLanguage())}</span>
+                            )}
                           </td>
-                        </tr>,
-                        ...(editing && draft ? [
-                          <tr key={'allocation-' + tranche.id} class="active-tranche-allocation-row">
-                            <td colSpan={7} class="px-3 py-3">
-                              <section id={editorId} data-allocation-editor={tranche.id} class="rounded-lg border border-slate-700/80 bg-slate-900/70 p-3">
-                                <div class="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between">
-                                  <div>
-                                    <h3 class="text-xs font-bold text-slate-100">{translateText('Funding allocation', getAppLanguage())} · {tranche.ticker}</h3>
-                                    <p class="mt-1 text-[10px] text-slate-400">{translateText('Choose how this purchase lot is funded. Its share allocations must equal the lot quantity.', getAppLanguage())}</p>
-                                  </div>
-                                  <span class="text-[10px] font-semibold tabular-nums text-slate-300">{qty(tranche.quantity)} {translateText('total shares', getAppLanguage())}</span>
-                                </div>
-                                <div class="mt-3 grid grid-cols-1 items-end gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_auto]">
-                                  <div class="space-y-1">
-                                    <p class="text-[9px] font-semibold uppercase tracking-wider text-slate-500">{translateText('Funding type', getAppLanguage())}</p>
-                                    <div class="funding-choice-group inline-flex w-full rounded-md border border-slate-700 p-0.5" role="group" aria-label={translateText('Operation type', getAppLanguage()) + ': ' + tranche.ticker}>
-                                      <button type="button" aria-pressed={draft.type === 'cash'} onClick={() => chooseType('cash')} class={'inline-flex min-h-11 min-w-11 flex-1 items-center justify-center rounded px-2 py-1 text-[10px] font-bold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400 ' + (draft.type === 'cash' ? 'bg-cyan-950 text-cyan-300' : 'text-slate-500 hover:text-slate-300')}>{translateText('Cash', getAppLanguage())}</button>
-                                      <button type="button" aria-pressed={draft.type === 'margin'} onClick={() => chooseType('margin')} class={'inline-flex min-h-11 min-w-11 flex-1 items-center justify-center rounded px-2 py-1 text-[10px] font-bold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-400 ' + (draft.type === 'margin' ? 'bg-amber-950 text-amber-300' : 'text-slate-500 hover:text-slate-300')}>{translateText('Margin', getAppLanguage())}</button>
-                                      <button type="button" aria-pressed={draft.type === 'mix'} onClick={() => chooseType('mix')} class={'inline-flex min-h-11 min-w-11 flex-1 items-center justify-center rounded px-2 py-1 text-[10px] font-bold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-400 ' + (draft.type === 'mix' ? 'bg-violet-950 text-violet-300' : 'text-slate-500 hover:text-slate-300')}>{translateText('Split', getAppLanguage())}</button>
-                                    </div>
-                                  </div>
-                                  {draft.type === 'mix' ? (
-                                    <div class="grid grid-cols-2 gap-2">
-                                      <label class="space-y-1 text-[10px] font-semibold text-cyan-300">
-                                        <span>{translateText('Cash shares', getAppLanguage())}</span>
-                                        <input aria-label={translateText('Cash shares', getAppLanguage()) + ': ' + tranche.ticker} type="number" inputMode="decimal" min="0" max={tranche.quantity} step="any" value={draft.cash}
-                                          onInput={(event) => setAllocationDrafts((current) => ({ ...current, [tranche.id]: { ...(current[tranche.id] || draft), cash: (event.currentTarget as HTMLInputElement).value } }))}
-                                          class="min-h-11 w-full rounded border border-slate-700 bg-slate-950 px-2 py-2 text-right text-xs text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400" />
-                                      </label>
-                                      <label class="space-y-1 text-[10px] font-semibold text-amber-300">
-                                        <span>{translateText('Margin shares', getAppLanguage())}</span>
-                                        <input aria-label={translateText('Margin shares', getAppLanguage()) + ': ' + tranche.ticker} type="number" inputMode="decimal" min="0" max={tranche.quantity} step="any" value={draft.margin}
-                                          onInput={(event) => setAllocationDrafts((current) => ({ ...current, [tranche.id]: { ...(current[tranche.id] || draft), margin: (event.currentTarget as HTMLInputElement).value } }))}
-                                          class="min-h-11 w-full rounded border border-slate-700 bg-slate-950 px-2 py-2 text-right text-xs text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-400" />
-                                      </label>
-                                      <p class="col-span-2 text-right text-[9px] tabular-nums text-slate-400">{translateText('Total', getAppLanguage())}: {validMix ? qty(validMix.cash + validMix.margin) : '—'} / {qty(tranche.quantity)} {translateText('total shares', getAppLanguage())}</p>
-                                    </div>
-                                  ) : (
-                                    <p class="rounded-md border border-slate-800 bg-slate-950/60 px-3 py-3 text-[10px] text-slate-300 sm:min-h-11">
-                                      {translateText('All {count} shares will be assigned to {type}.', getAppLanguage()).replace('{count}', qty(tranche.quantity)).replace('{type}', translateText(draft.type === 'cash' ? 'Cash' : 'Margin', getAppLanguage()))}
-                                    </p>
-                                  )}
-                                  <div class="flex items-center justify-end gap-2 sm:flex-col">
-                                    <button type="button" disabled={!canSave} onClick={save}
-                                      class="inline-flex min-h-11 min-w-20 items-center justify-center rounded bg-blue-600 px-3 py-2 text-xs font-bold text-white hover:bg-blue-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-300 disabled:cursor-not-allowed disabled:opacity-40">{translateText('Save allocation', getAppLanguage())}</button>
-                                    <button type="button" onClick={closeEditor}
-                                      class="inline-flex min-h-11 min-w-20 items-center justify-center rounded border border-slate-600 px-3 py-2 text-xs font-semibold text-slate-300 hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-slate-300">{translateText('Cancel', getAppLanguage())}</button>
-                                  </div>
-                                </div>
-                                {error && <p role="status" aria-live="polite" class="mt-2 text-[10px] font-semibold text-amber-300">{error}</p>}
-                              </section>
-                            </td>
-                          </tr>
-                        ] : [])
-                      ];
+                        </tr>
+                      );
                     })}
                   </tbody>
                   {activeTranches.length > 0 && <tfoot class="border-t border-slate-700"><tr>
-                    <td colSpan={7} class="px-2 py-2 text-[10px] text-slate-500">{translateText('{count} open purchase lots · same-ticker purchases within 5 minutes are grouped', getAppLanguage()).replace('{count}', String(activeTranches.length))}</td>
+                    <td colSpan={7} class="px-2 py-2 text-[10px] text-slate-500">{translateText('{count} active purchase operations · same-ticker purchases within 5 minutes are grouped', getAppLanguage()).replace('{count}', String(activeTranches.length))}</td>
                   </tr></tfoot>}
                 </table>
               </TableScrollRegion>
               <TablePagination
-                tableLabel={translateText('Open purchase lots and funding allocations', getAppLanguage())}
+                tableLabel={translateText('Active tranches and guest assignments', getAppLanguage())}
                 page={activeTranchePagination.currentPage}
                 pageCount={activeTranchePagination.pageCount}
                 pageSize={activeTranchePagination.pageSize}
