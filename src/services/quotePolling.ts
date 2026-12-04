@@ -11,62 +11,131 @@ export type RecordTrackedPrice = (
 ) => boolean;
 
 const QUOTE_REFRESH_CONCURRENCY = 4;
+const QUOTE_SNAPSHOT_SUCCESS_TTL_MS = 60_000;
+const QUOTE_SNAPSHOT_FAILURE_COOLDOWN_MS = 30_000;
+const MAX_QUOTE_SNAPSHOT_ENTRIES = 1_000;
 
-// Automated quote refresh is a load-time snapshot, not a polling fallback.
-// Keep the first provider outcome (success or failure) scoped to this page load.
-const attemptedQuoteSnapshots = new Set<string>();
+interface QuoteSnapshotCacheEntry {
+  outcome: 'success' | 'failure';
+  expiresAt: number;
+}
+
+type QuoteProviderResult = Awaited<ReturnType<typeof fetchLivePriceFromProviders>> | null;
+
+// Snapshot suppression is scoped to both account session and ticker. Failed
+// attempts cool down briefly rather than becoming permanent page-lifetime misses.
+const quoteSnapshotCache = new Map<string, QuoteSnapshotCacheEntry>();
+const quoteSnapshotRequests = new Map<string, {
+  promise: Promise<QuoteProviderResult>;
+  force: boolean;
+}>();
 
 export interface TrackedQuoteRefreshResult {
   updatedCount: number;
   skipped: boolean;
 }
 
-/** Reset the load-time guards when the application explicitly starts a new data session. */
+/** Reset quote snapshot guards when the application explicitly clears request caches. */
 export function clearTrackedQuoteSnapshotCache(): void {
-  attemptedQuoteSnapshots.clear();
+  quoteSnapshotCache.clear();
+  quoteSnapshotRequests.clear();
 }
 
 /**
- * Fetch one provider-comparison snapshot per ticker during this app page load.
- * Later scheduler ticks are deliberate no-ops: they must not keep issuing quote
- * REST fallbacks after the initial WebSocket attempt has completed or failed.
- * A bounded worker pool limits concurrent first-load requests for large portfolios.
+ * Fetch bounded REST bootstrap snapshots. Successful outcomes briefly suppress
+ * redundant scheduled reads while the persistent q stream owns live updates.
+ * Failed/malformed outcomes become eligible again after a bounded cooldown.
+ * Explicit refresh bypasses both cache outcomes and still coalesces in-flight
+ * work for the same authenticated session and ticker.
  */
 export async function refreshTrackedQuotes(
   tickers: string[],
   requestStartedAt: number,
   recordTrackedPrice: RecordTrackedPrice,
-  force = false
+  force = false,
+  sessionKey = '',
+  now: () => number = Date.now
 ): Promise<TrackedQuoteRefreshResult> {
   const requestedTickers = [...new Set(
     tickers.map((ticker) => ticker.trim().toUpperCase()).filter(Boolean)
   )];
   if (requestedTickers.length === 0) return { updatedCount: 0, skipped: true };
 
-  const tickersToFetch = requestedTickers.filter((ticker) => !attemptedQuoteSnapshots.has(ticker));
+  const timestamp = now();
+  const tickersToFetch = requestedTickers.filter((ticker) => {
+    const key = JSON.stringify([sessionKey, ticker]);
+    const cached = quoteSnapshotCache.get(key);
+    return force || !cached || cached.expiresAt <= timestamp;
+  });
   if (tickersToFetch.length === 0) return { updatedCount: 0, skipped: true };
 
-  // Mark before dispatch so overlapping scheduler/visibility triggers cannot
-  // start another REST provider-comparison batch while the first is in flight.
-  tickersToFetch.forEach((ticker) => attemptedQuoteSnapshots.add(ticker));
-  const results = new Array<Awaited<ReturnType<typeof fetchLivePriceFromProviders>> | null>(
-    tickersToFetch.length
-  );
+  const results = new Array<QuoteProviderResult>(tickersToFetch.length);
   let nextIndex = 0;
   const workerCount = Math.min(QUOTE_REFRESH_CONCURRENCY, tickersToFetch.length);
+
+  const fetchOne = async (ticker: string): Promise<QuoteProviderResult> => {
+    const key = JSON.stringify([sessionKey, ticker]);
+    const existing = quoteSnapshotRequests.get(key);
+    if (existing) {
+      // A foreground/manual refresh must not inherit an older automatic
+      // bootstrap request. Wait for the weaker request to settle, then start
+      // (or coalesce with) the stronger fresh request.
+      if (!force || existing.force) return existing.promise;
+      await existing.promise;
+      return fetchOne(ticker);
+    }
+
+    let request!: Promise<QuoteProviderResult>;
+    request = (async () => {
+      try {
+        // A managed persistent q stream owns live updates; this is one REST
+        // bootstrap snapshot, not a second one-shot WebSocket subscription.
+        const result = await fetchLivePriceFromProviders(
+          ticker,
+          requestStartedAt,
+          force,
+          { preferRestSnapshot: true }
+        );
+        if (result && result.price !== null && Number.isFinite(result.price) && result.price > 0) {
+          quoteSnapshotCache.set(key, {
+            outcome: 'success',
+            expiresAt: now() + QUOTE_SNAPSHOT_SUCCESS_TTL_MS
+          });
+          return result;
+        }
+      } catch {
+        // An individual ticker/provider failure must not discard valid results
+        // for other symbols in this same bounded batch.
+      }
+
+      quoteSnapshotCache.set(key, {
+        outcome: 'failure',
+        expiresAt: now() + QUOTE_SNAPSHOT_FAILURE_COOLDOWN_MS
+      });
+      return null;
+    })();
+    const entry = { promise: request, force };
+    quoteSnapshotRequests.set(key, entry);
+    try {
+      return await request;
+    } finally {
+      if (quoteSnapshotRequests.get(key) === entry) quoteSnapshotRequests.delete(key);
+    }
+  };
 
   await Promise.all(Array.from({ length: workerCount }, async () => {
     while (nextIndex < tickersToFetch.length) {
       const index = nextIndex++;
-      const ticker = tickersToFetch[index];
-      // The app starts one persistent TradeNet q socket for this ticker set.
-      // Keep the bootstrap snapshot on REST so it does not create another upstream
-      // WebSocket subscription for the same symbol while the live socket connects.
-      results[index] = force
-        ? await fetchLivePriceFromProviders(ticker, requestStartedAt, true, { preferRestSnapshot: true })
-        : await fetchLivePriceFromProviders(ticker, requestStartedAt, false, { preferRestSnapshot: true });
+      results[index] = await fetchOne(tickersToFetch[index]);
     }
   }));
+
+  // Bound retained outcomes when a watchlist is changed repeatedly.
+  while (quoteSnapshotCache.size > MAX_QUOTE_SNAPSHOT_ENTRIES) {
+    const oldestKey = quoteSnapshotCache.keys().next().value;
+    if (oldestKey === undefined) break;
+    quoteSnapshotCache.delete(oldestKey);
+  }
 
   let updatedCount = 0;
   for (let index = 0; index < tickersToFetch.length; index++) {

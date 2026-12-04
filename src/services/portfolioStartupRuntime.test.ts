@@ -10,6 +10,7 @@ interface FixtureOptions {
   credentialValid?: boolean;
   setupRequired?: boolean;
   startupError?: Error;
+  validationError?: Error;
 }
 
 function createFixture(options: FixtureOptions = {}) {
@@ -22,7 +23,10 @@ function createFixture(options: FixtureOptions = {}) {
       calls.push('restore');
       return options.secret ?? '';
     }),
-    validateGatewaySecret: vi.fn(async () => options.credentialValid ?? false),
+    validateGatewaySecret: vi.fn(async () => {
+      if (options.validationError) throw options.validationError;
+      return options.credentialValid ?? false;
+    }),
     getAuthStatus: vi.fn(async () => ({ setupRequired: options.setupRequired ?? false })),
     clearSavedGatewaySecret: vi.fn(() => calls.push('clear-secret')),
     persistGatewaySecret: vi.fn(async () => { calls.push('persist-secret'); return true; }),
@@ -63,6 +67,22 @@ describe('portfolio startup runtime', () => {
     expect(fixture.isInitialized()).toBe(true);
     expect(fixture.dependencies.onUnauthenticatedStartupSettled).not.toHaveBeenCalled();
     expect(fixture.dependencies.onStartupFailure).not.toHaveBeenCalled();
+  });
+
+  it('retains a saved credential when the validation service is unavailable', async () => {
+    const fixture = createFixture({
+      secret: 'valid-secret',
+      validationError: new TypeError('gateway temporarily unavailable')
+    });
+
+    await fixture.runtime.initApp();
+
+    expect(fixture.dependencies.clearSavedGatewaySecret).not.toHaveBeenCalled();
+    expect(fixture.dependencies.persistGatewaySecret).not.toHaveBeenCalled();
+    expect(fixture.dependencies.getAuthStatus).not.toHaveBeenCalled();
+    expect(fixture.dependencies.onStartupFailure).toHaveBeenCalledWith(
+      expect.objectContaining({ message: 'gateway temporarily unavailable' })
+    );
   });
 
   it('clears an invalid saved credential after auth setup is complete', async () => {

@@ -348,7 +348,10 @@ async function performProxyFetch(
       const errorMessage = typeof data === 'object' && data !== null
         ? (data.error || data.message || `HTTP ${res.status}`)
         : `HTTP ${res.status}`;
-      throw new Error(errorMessage);
+      throw Object.assign(new Error(errorMessage), {
+        status: res.status,
+        headers: res.headers
+      });
     }
     return data;
   }, timeoutMs);
