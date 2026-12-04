@@ -6,6 +6,7 @@ import { classifyCashflow, hasKnownCashflowDirection, normalizeClassifiedCashflo
 import {
   hasConflictingCashflowDirectionEvidence,
   hasExplicitSignedCashflowAmount,
+  hasLegacyTradeCashDirectionEvidence,
   parseFreedomCashflowDate
 } from '../domain/freedomCashflows';
 import { getAppLanguage, translateText } from '../services/i18n';
@@ -107,8 +108,8 @@ function formatDate(timestamp: number | null, dateOnly = false): string {
   if (timestamp === null) return '—';
   const locale = getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US';
   const options: Intl.DateTimeFormatOptions = dateOnly
-    ? { dateStyle: 'medium', timeZone: 'UTC' }
-    : { dateStyle: 'medium', timeStyle: 'short' };
+    ? { dateStyle: 'short', timeZone: 'UTC' }
+    : { dateStyle: 'short', timeStyle: 'short' };
   return new Intl.DateTimeFormat(locale, options).format(timestamp);
 }
 
@@ -161,17 +162,28 @@ function buildLedgerRows(snapshot: CashActivitySnapshot): CashActivityRow[] {
     const parsedDate = parseFreedomCashflowDate(row.date);
     const rowTimestamp = parsedDate?.timestamp ?? null;
     const hasExplicitSignedCashAmount = hasExplicitSignedCashflowAmount(raw);
-    const cashDirectionUnverified = hasConflictingCashflowDirectionEvidence(raw) ||
-      ((classification.category === 'trade' || classification.category === 'transfer') &&
-        !hasExplicitSignedCashAmount);
     const fallbackIdentity = row.identityQuality === 'fallback' || /^freedom-\d{4}-\d{2}-\d{2}\|/i.test(row.id);
     const providerReference = !fallbackIdentity && row.id.startsWith('freedom-')
       ? row.id.slice('freedom-'.length)
       : undefined;
+    const identityQuality = fallbackIdentity ? 'fallback' : providerReference ? 'provider' : undefined;
+    const hasLegacyTradeSignedCashEvidence = classification.category === 'trade' &&
+      !hasExplicitSignedCashAmount &&
+      hasLegacyTradeCashDirectionEvidence({
+        type: row.type,
+        description: row.description,
+        amount,
+        currency: rowCurrency,
+        identityQuality,
+        raw
+      });
+    const cashDirectionUnverified = hasConflictingCashflowDirectionEvidence(raw) ||
+      ((classification.category === 'trade' || classification.category === 'transfer') &&
+        !hasExplicitSignedCashAmount && !hasLegacyTradeSignedCashEvidence);
     const signedCash = amount === null || !classification.classified ||
       !hasKnownCashflowDirection(classification.category) || cashDirectionUnverified
       ? null
-      : hasExplicitSignedCashAmount
+      : hasExplicitSignedCashAmount || hasLegacyTradeSignedCashEvidence
         ? amount
         : normalizeClassifiedCashflowAmount(classification.category, amount, classificationText);
     rows.push({
@@ -585,14 +597,13 @@ export function CashActivityLedger() {
                 label={translateText('Cash activity records', getAppLanguage())}
                 className="mt-3"
               >
-                <table class="min-w-[68rem] w-full border-collapse text-left text-xs">
+                <table class="min-w-[62rem] w-full border-collapse text-left text-xs">
                 <thead class="bg-slate-900/80 text-[10px] uppercase tracking-wide text-slate-400">
                   <tr>
                     <th scope="col" class="whitespace-nowrap px-3 py-2.5 font-semibold">{translateText('Activity date', getAppLanguage())}</th>
                     <th scope="col" class="whitespace-nowrap px-3 py-2.5 font-semibold">{translateText('Category', getAppLanguage())}</th>
                     <th scope="col" class="px-3 py-2.5 font-semibold">{translateText('Description', getAppLanguage())}</th>
                     <th scope="col" class="whitespace-nowrap px-3 py-2.5 font-semibold">{translateText('Source / quality', getAppLanguage())}</th>
-                    <th scope="col" class="whitespace-nowrap px-3 py-2.5 font-semibold">{translateText('Currency', getAppLanguage())}</th>
                     <th scope="col" class="whitespace-nowrap px-3 py-2.5 text-right font-semibold">{translateText('Broker-reported amount', getAppLanguage())}</th>
                     <th scope="col" class="whitespace-nowrap px-3 py-2.5 text-right font-semibold">{translateText('Cash / debt impact', getAppLanguage())}</th>
                   </tr>
@@ -616,10 +627,6 @@ export function CashActivityLedger() {
                           <p class="mt-1 text-[10px] text-slate-500">{translateText(qualityLabel(row), getAppLanguage())}</p>
                           {row.providerReference && <p class="mt-1 break-all font-mono text-[10px] text-slate-500">{row.providerReference}</p>}
                         </td>
-                        <td class="whitespace-nowrap px-3 py-3 text-slate-400">
-                          {row.currency || '—'}
-                          {row.debtOnly && <p class="mt-1 text-[10px] text-slate-500">{translateText('Debt only', getAppLanguage())}</p>}
-                        </td>
                         <td class="whitespace-nowrap px-3 py-3 text-right font-mono text-sm font-semibold tabular-nums text-slate-200">
                           {row.reportedAmount === undefined ? '—' : signedAmountText(row.reportedAmount, row.currency)}
                         </td>
@@ -628,6 +635,7 @@ export function CashActivityLedger() {
                           {row.category === 'order_reservation' && (
                             <p class="mt-1 text-left text-[10px] font-sans font-normal text-slate-500">{translateText('Reservation only · no settled cash impact', getAppLanguage())}</p>
                           )}
+                          {row.debtOnly && <p class="mt-1 text-left text-[10px] font-sans font-normal text-slate-500">{translateText('Debt only', getAppLanguage())}</p>}
                         </td>
                       </tr>
                     );
