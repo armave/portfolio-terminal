@@ -172,7 +172,7 @@ describe('Cash Activity read-only ledger', () => {
     expect(source).toContain("formatMoney(summary.inflows, summary.currency)");
     expect(source).toContain("formatMoney(summary.outflows, summary.currency)");
     expect(source).toContain("signedAmountText(summary.netMovement, summary.currency)");
-    expect(source).toContain("summary.verifiedCurrencySummaries.filter(summary => summary.currency !== 'USD')");
+    expect(source).toContain("allVerifiedCurrencySummaries.filter(summary => summary.currency !== 'USD')");
     expect(source).toContain('verifiedCurrencySummaries.map(summary =>');
   });
 
