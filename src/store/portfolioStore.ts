@@ -923,6 +923,11 @@ export class PortfolioStore {
     const parity = verifyPortfolioTransactionParity(transactionEvents, normalized);
     if (!parity.matches) {
       for (const discrepancy of parity.discrepancies) {
+        // An invalid canonical cash/balance input is not a numeric correction.
+        // Keep the source value unavailable and skip inventing a NaN journal delta.
+        if (![discrepancy.replayed, discrepancy.canonical, discrepancy.delta].every(Number.isFinite)) {
+          continue;
+        }
         const event = createPortfolioTransactionEvent({
           type: 'portfolio.reconciliation',
           effectiveAt: Date.now(),
