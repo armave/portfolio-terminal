@@ -1,7 +1,7 @@
 const TRADE_NET_HISTORICAL_FX_PROVIDER = 'TRADENET' as const;
 
-export type HistoricalFxQuality = 'complete' | 'partial' | 'unavailable';
-export type HistoricalFxFreshness = 'same-date' | 'carried-forward' | 'unavailable' | 'unknown';
+type HistoricalFxQuality = 'complete' | 'partial' | 'unavailable';
+type HistoricalFxFreshness = 'same-date' | 'carried-forward' | 'unavailable' | 'unknown';
 
 export interface HistoricalFxRateRequest {
   baseCurrency: string;
@@ -10,7 +10,7 @@ export interface HistoricalFxRateRequest {
   source?: string | null;
 }
 
-export interface HistoricalFxRate {
+interface HistoricalFxRate {
   baseCurrency: string;
   quoteCurrency: string;
   direction: 'BASE_TO_QUOTE';
