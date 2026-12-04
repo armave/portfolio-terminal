@@ -407,6 +407,26 @@ describe("legacy TradeNet trade cash-direction evidence", () => {
 
   it("accepts a stable legacy buy/sell row only when its source amount sign agrees with the trade side", () => {
     expect(hasLegacyTradeCashDirectionEvidence(buy)).toBe(true);
+    expect(hasLegacyTradeCashDirectionEvidence({
+      ...buy,
+      identityQuality: undefined,
+      id: 'freedom-trade-712609052'
+    })).toBe(true);
+    expect(hasLegacyTradeCashDirectionEvidence({
+      ...buy,
+      identityQuality: undefined,
+      id: 'freedom-2026-10-29|trade|...'
+    })).toBe(false);
+    expect(hasLegacyTradeCashDirectionEvidence({
+      ...buy,
+      identityQuality: undefined,
+      id: 'freedom-trade-712609052#duplicate-2'
+    })).toBe(false);
+    expect(hasLegacyTradeCashDirectionEvidence({
+      ...buy,
+      identityQuality: 'fallback',
+      id: 'freedom-trade-712609052'
+    })).toBe(false);
     expect(hasLegacyTradeCashDirectionEvidence({ ...buy, raw: undefined })).toBe(true);
     expect(hasLegacyTradeCashDirectionEvidence({
       ...buy,
