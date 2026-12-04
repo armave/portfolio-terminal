@@ -16,7 +16,7 @@ This directory contains maintained product and engineering references, current o
 - [Cash Activity ledger](cash-activity-ledger.md) — read-only broker cashflow review, evidence-only imports, filtered USD totals, separate verified native-currency summaries, and reconciliation/performance rules.
 - [Role-based portfolio synchronization](ROLE_SYNC_POLICY.md) — role-specific refresh policy and data visibility.
 - [Settings information architecture and safety UX](settings-ux.md) — role-aware navigation, synchronization-status semantics, backup/recovery separation, and financial-setting presentation.
-- [Session-scoped browser storage](session-scoped-browser-storage.md) — local storage namespaces, authenticated workspace transitions, and account-scoped IndexedDB recovery/migration for current, recovery, and legacy portfolio snapshots and history.
+- [Session-scoped browser storage](session-scoped-browser-storage.md) — local storage namespaces, authenticated workspace transitions, and account-scoped IndexedDB recovery/migration for current, recovery, and legacy portfolio snapshots and history, including durable cloud-authoritative recovery after localStorage write failures.
 - [Progressive Web App](pwa.md) — install metadata, role-aware home-screen shortcuts, safe app-shell caching, offline limitations, reconnect checks and production smoke coverage.
 - [Freedom TradeNet market-data integration](FREEDOM_MARKET_DATA.md) — Worker-backed read-only quote, market-status, order, depth, and date-only FX reference paths.
 - [U.S. equity market sessions](us-equity-market-sessions.md) — New York-time session phases, the December 6, 2026 23/5 transition, holiday treatment, and the boundary between intraday status and financial projection dates.

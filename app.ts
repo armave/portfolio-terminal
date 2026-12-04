@@ -765,11 +765,12 @@ async function pushStateToCloud(forceImmediate = false, announceProgress = false
 
 const pushStateToGist = pushStateToCloud;
 
-function pullCloudAndRewriteLocal(
+async function pullCloudAndRewriteLocal(
   parsedState: Record<string, unknown>,
   replaceLocalState = false,
-  cloudAuthoritative = false
-) {
+  cloudAuthoritative = false,
+  isCurrentSession: () => boolean = () => true
+): Promise<void> {
   const currentView = state.activeView;
   // A legacy cloud snapshot is migrated against cloud defaults and its own
   // closed trades, never against positions retained only on this device.
@@ -803,11 +804,12 @@ function pullCloudAndRewriteLocal(
   } else if (!cloudAuthoritative && !parsedState?.activeView && currentView) {
     mergedState.activeView = currentView;
   }
-  const applied = replaceLocalState
-    ? portfolioStore.replaceFromConfirmedCloudPull(mergedState)
-    : cloudAuthoritative
-      ? portfolioStore.replaceFromAuthoritativeCloudSnapshot(mergedState)
+  const applied = cloudAuthoritative
+    ? await portfolioStore.replaceFromAuthoritativeCloudSnapshotWithRecovery(mergedState, isCurrentSession)
+    : replaceLocalState
+      ? portfolioStore.replaceFromConfirmedCloudPull(mergedState)
       : portfolioStore.importState(mergedState);
+  if (!isCurrentSession()) return;
   if (!applied) {
     const message = replaceLocalState
       ? 'Cloud snapshot could not be applied to this device. The local portfolio was preserved.'
@@ -872,7 +874,7 @@ async function syncCloudState(mode = 'push', pullOptions: { protectLocalEditsDur
     cloudAuthoritative: pullOptions.cloudAuthoritative !== false,
     onLocalChangesPreserved: () => { startupCloudWriteGate.deferWrite(); },
     pullCloudAndRewriteLocal,
-    applyAutoReconciledState: (parsedState, cloudAuthoritative = false) => {
+    applyAutoReconciledState: async (parsedState, cloudAuthoritative = false) => {
       // A validated newer cloud revision replaces local financial state without
       // merging journals. Normal background merges retain their existing path.
       const migrationFallback: Partial<PortfolioState> = cloudAuthoritative
@@ -901,7 +903,10 @@ async function syncCloudState(mode = 'push', pullOptions: { protectLocalEditsDur
         }
         : { ...state, ...compatibleCloudState };
       const applied = cloudAuthoritative
-        ? portfolioStore.replaceFromAuthoritativeCloudSnapshot(mergedState)
+        ? await portfolioStore.replaceFromAuthoritativeCloudSnapshotWithRecovery(
+          mergedState,
+          () => requestSession !== null && currentAccountSessionGuard.isCurrent(requestSession)
+        )
         : portfolioStore.importState(loadSavedState(mergedState));
       if (!applied) return false;
       state = portfolioStore.getState();
