@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 describe('PWA update registration policy', () => {
-  it('applies initialization updates immediately after safe startup while preserving later idle checks', () => {
+  it('gates app startup on initialization updates while preserving later idle checks', () => {
     const entry = readFileSync(new URL('../main.ts', import.meta.url), 'utf8');
     const handler = entry.match(/onNeedRefresh: \(\) => \{([\s\S]*?)\n  \},\n  onNeedReload:/)?.[1];
     const availabilityHelper = entry.match(/function markPwaUpdateAvailable\(\): void \{([\s\S]*?)\n\}/)?.[1];
