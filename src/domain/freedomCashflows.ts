@@ -488,8 +488,6 @@ export function mergeFreedomCashflowRows(
   incoming.forEach(mergeRow);
   return merged;
 }
-, 'i').test(savedId)
-    ));
   if (
     !providerIdentity ||
     input.identityQuality === 'fallback' ||
