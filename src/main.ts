@@ -145,8 +145,8 @@ applyStagedServiceWorkerUpdate = registerSW({
       // an update is already staged.
       markInitialServiceWorkerUpdateCheckSettled();
     }
-    // The first registration update is part of initialization. A waiting worker
-    // found by this check is tagged for immediate application after safe startup.
+    // The first registration update check gates app initialization. If it
+    // discovers a waiting worker, the startup gate can apply it before initApp.
     // Later 30-minute checks keep the normal idle requirement.
     pwaUpdateRuntime.start(async () => {
       try {
