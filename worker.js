@@ -12,6 +12,7 @@ const PROVIDER_CACHE_TTL_MS = { yahoo_quote: 8_000, freedom_quote: 5_000, finnhu
 const PROVIDER_COOLDOWN_MS = { yahoo_quote: 3_000, freedom_quote: 10_000, finnhub: 5_000, twelvedata: 5_000, finnhub_history: 15_000, finnhub_events: 15_000, finnhub_calendar: 30_000, finnhub_market_status: 5_000 };
 const providerResponseCache = new Map();
 const providerCooldowns = new Map();
+const providerSymbolCooldowns = new Map();
 
 const SAFE_PROVIDER_METRIC_NAMES = new Set(["cache_hit", "provider_cooldown", "provider_request", "provider_failure"]);
 const SAFE_PROVIDER_METRIC_PROVIDERS = new Set(["freedom_quote", "finnhub", "twelvedata", "finnhub_history", "finnhub_calendar", "finnhub_market_status", "finnhub_events", "yahoo_quote"]);
@@ -29,6 +30,31 @@ function providerMetric(metric, fields = {}) {
     console.info(JSON.stringify(entry));
 }
 
+function providerRetryAfterMs(error, fallbackMs) {
+    const raw = error?.headers?.get?.("Retry-After");
+    if (typeof raw === "string" && raw.trim()) {
+        const seconds = Number(raw);
+        const parsed = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(raw) - Date.now();
+        if (Number.isFinite(parsed)) return Math.max(1000, Math.min(60_000, parsed));
+    }
+    const supplied = Number(error?.retryAfterMs);
+    if (Number.isFinite(supplied) && supplied > 0) return Math.max(1000, Math.min(60_000, supplied));
+    return Math.max(1000, Math.min(60_000, fallbackMs));
+}
+
+function isProviderWideFailure(error) {
+    const status = Number(error?.status);
+    return status === 401 || status === 403 || status === 408 || status === 425 ||
+        status === 429 || status >= 500 || error instanceof TypeError;
+}
+
+function providerCooldownError(provider, retryAfterMs) {
+    return Object.assign(
+        new Error(`${provider} provider temporarily cooling down after an upstream failure.`),
+        { status: 429, retryAfterSeconds: Math.max(1, Math.ceil(retryAfterMs / 1000)) }
+    );
+}
+
 async function withProviderCache(provider, key, fetcher) {
     const cacheKey = `${provider}:${key}`;
     const now = Date.now();
@@ -37,30 +63,46 @@ async function withProviderCache(provider, key, fetcher) {
         providerMetric("cache_hit", { provider });
         return cached.value;
     }
-    const cooldownUntil = providerCooldowns.get(provider) || 0;
+
+    const providerCooldownUntil = providerCooldowns.get(provider) || 0;
+    const symbolCooldownUntil = providerSymbolCooldowns.get(cacheKey) || 0;
+    const cooldownUntil = Math.max(providerCooldownUntil, symbolCooldownUntil);
     if (cooldownUntil > now) {
         providerMetric("provider_cooldown", { provider });
-        throw new Error(`${provider} provider temporarily cooling down after an upstream failure.`);
+        throw providerCooldownError(provider, cooldownUntil - now);
     }
 
     // Cloudflare ties asynchronous work to the incoming request. Keep provider
-    // promises request-local: a module-global in-flight map can make another
-    // request await a promise whose owner has already ended, producing a 500.
-    // Only completed provider data and cooldown timestamps are safe to share
-    // across requests. Concurrent cache misses may issue independent read-only
-    // provider calls; subsequent requests use the completed-result cache.
+    // promises request-local; only completed results and cooldown timestamps
+    // are shared. A symbol-specific failure must not block unrelated tickers.
     const startedAt = now;
     try {
         const value = await fetcher();
-        providerResponseCache.set(cacheKey, { value, expiresAt: Date.now() + (PROVIDER_CACHE_TTL_MS[provider] || 5_000) });
+        providerResponseCache.set(cacheKey, {
+            value,
+            expiresAt: Date.now() + (PROVIDER_CACHE_TTL_MS[provider] || 5_000)
+        });
         if (providerResponseCache.size > 500) {
             providerResponseCache.delete(providerResponseCache.keys().next().value);
         }
         providerCooldowns.delete(provider);
+        providerSymbolCooldowns.delete(cacheKey);
         providerMetric("provider_request", { provider, durationMs: Date.now() - startedAt, success: true });
         return value;
     } catch (error) {
-        providerCooldowns.set(provider, Date.now() + (PROVIDER_COOLDOWN_MS[provider] || 5_000));
+        const cooldownMs = providerRetryAfterMs(error, PROVIDER_COOLDOWN_MS[provider] || 5_000);
+        const expiresAt = Date.now() + cooldownMs;
+        if (isProviderWideFailure(error)) {
+            providerCooldowns.set(provider, expiresAt);
+        } else {
+            providerSymbolCooldowns.set(cacheKey, expiresAt);
+            if (providerSymbolCooldowns.size > 500) {
+                providerSymbolCooldowns.delete(providerSymbolCooldowns.keys().next().value);
+            }
+        }
+        if (error && typeof error === "object") {
+            error.retryAfterSeconds = Math.max(1, Math.ceil(cooldownMs / 1000));
+        }
         providerMetric("provider_failure", { provider, durationMs: Date.now() - startedAt });
         throw error;
     }
@@ -1439,7 +1481,7 @@ export function sanitizeFreedomPositions(response) {
     );
 
     const acc = usdRows(ps.acc).map(row => {
-        const amount = numberOrNull(row.s) ?? numberOrNull(row.currval);
+        const amount = numberOrNull(row.s);
         if (amount === null) {
             throw new Error("TradeNet returned a USD account row without a valid balance amount.");
         }
@@ -1447,10 +1489,10 @@ export function sanitizeFreedomPositions(response) {
             curr: "USD",
             s: amount,
             currval: numberOrNull(row.currval),
-            forecast_in: numberOrNull(row.forecast_in) ?? 0,
-            forecast_out: numberOrNull(row.forecast_out) ?? 0,
-            t2_in: numberOrNull(row.t2_in) ?? 0,
-            t2_out: numberOrNull(row.t2_out) ?? 0
+            forecast_in: numberOrNull(row.forecast_in),
+            forecast_out: numberOrNull(row.forecast_out),
+            t2_in: numberOrNull(row.t2_in),
+            t2_out: numberOrNull(row.t2_out)
         };
     });
 
@@ -2517,6 +2559,15 @@ export default {
                     // deployments/accounts. Keep the news UI usable via the existing
                     // Finnhub provider, but do not mask quote/history errors.
                     const message = error instanceof Error ? error.message : "";
+                    if (action === "freedom-quote") {
+                        const status = Number(error?.status);
+                        const safeStatus = [400, 401, 403, 408, 425, 429, 500, 502, 503, 504].includes(status) ? status : 502;
+                        const headers = { ...corsHeaders };
+                        if (Number.isFinite(Number(error?.retryAfterSeconds)) && Number(error.retryAfterSeconds) > 0) {
+                            headers["Retry-After"] = String(Math.min(60, Math.ceil(Number(error.retryAfterSeconds))));
+                        }
+                        return jsonError(message || "Freedom TradeNet quote is temporarily unavailable.", safeStatus, headers);
+                    }
                     if (action !== "freedom-news" || !message.includes("HTTP 404")) throw error;
                     const finnhubKey = env.FINNHUB_KEY || env.FINNHUB_API_KEY;
                     if (!finnhubKey) {
@@ -2849,14 +2900,21 @@ export default {
                     const data = await withProviderCache(cacheProvider, symbol, async () => {
                         const res = await fetchWithTimeout(endpoint);
                         const payload = await res.json().catch(() => null);
-                        if (!res.ok) throw Object.assign(new Error(payload?.error || `${providerName} returned HTTP ${res.status}.`), { status: res.status });
+                        if (!res.ok) throw Object.assign(new Error(payload?.error || `${providerName} returned HTTP ${res.status}.`), {
+                            status: res.status,
+                            headers: res.headers
+                        });
                         if (!payload || typeof payload !== "object") throw new Error(`${providerName} returned an invalid response.`);
                         return payload;
                     });
                     return new Response(JSON.stringify(data), { headers: corsHeaders });
                 } catch (error) {
                     const status = Number.isInteger(error?.status) && error.status >= 400 && error.status <= 599 ? error.status : 502;
-                    return jsonError(error instanceof Error ? error.message : `${providerName} quote failed.`, status, corsHeaders);
+                    const headers = { ...corsHeaders };
+                    if (Number.isFinite(Number(error?.retryAfterSeconds)) && Number(error.retryAfterSeconds) > 0) {
+                        headers["Retry-After"] = String(Math.min(60, Math.ceil(Number(error.retryAfterSeconds))));
+                    }
+                    return jsonError(error instanceof Error ? error.message : `${providerName} quote failed.`, status, headers);
                 }
             }
 
