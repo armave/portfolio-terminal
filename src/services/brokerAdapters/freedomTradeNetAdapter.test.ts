@@ -138,7 +138,7 @@ describe('Freedom TradeNet broker adapter', () => {
 
     expect(snapshot.quality).toBe('partial');
     expect(snapshot.receivedAt).toBe(789);
-    expect(snapshot.data.balances).toEqual([{ currency: 'USD', amount: 125.5, forecastIn: 0, forecastOut: 0, t2In: 0, t2Out: 0 }]);
+    expect(snapshot.data.balances).toEqual([{ currency: 'USD', amount: 125.5, forecastIn: null, forecastOut: null, t2In: null, t2Out: null }]);
     expect(snapshot.data.positions).toMatchObject([{ ticker: 'AAPL.US', quantity: 2 }]);
     expect(snapshot.warnings).toEqual(expect.arrayContaining([
       'TradeNet USD balance row without a valid amount was excluded.',
@@ -183,7 +183,7 @@ describe('Freedom TradeNet broker adapter', () => {
     expect(snapshot.source).toBe('websocket');
     expect(snapshot.receivedAt).toBe(1_800_000_000_000);
     expect(snapshot.data.balances).toEqual([{
-      currency: 'USD', amount: 100, forecastIn: 0, forecastOut: 0, t2In: 0, t2Out: 0
+      currency: 'USD', amount: 100, forecastIn: null, forecastOut: null, t2In: null, t2Out: null
     }]);
     expect(snapshot.data.positions).toMatchObject([{ ticker: 'AAPL.US', quantity: 2 }]);
     expect(snapshot.warnings).toEqual(expect.arrayContaining([

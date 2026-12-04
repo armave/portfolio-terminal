@@ -28,6 +28,17 @@ describe('market provider health',()=>{
   expect(health.getSnapshot('YAHOO').status).toBe('degraded');
  });
 
+ it('keeps symbol-specific failures isolated while preserving provider-level defaults',()=> {
+  const health = createMarketDataProviderHealth({ failureThreshold: 2, cooldownMs: 5000, now: () => 1000 });
+  health.recordFailure('YAHOO', 1000, 'AAPL');
+  health.recordFailure('YAHOO', 1000, 'AAPL');
+  expect(health.canAttempt('YAHOO', 1001, 'AAPL')).toBe(false);
+  expect(health.canAttempt('YAHOO', 1001, 'MSFT')).toBe(true);
+  expect(health.getSnapshot('YAHOO', 1001, 'AAPL')).toMatchObject({
+    scopeKey: 'AAPL',
+    status: 'unavailable'
+  });
+ });
  it('normalizes and resets provider IDs',()=>{
   const health=createMarketDataProviderHealth();health.recordFailure(' yahoo ');
   expect(health.list()[0].providerId).toBe('YAHOO');health.reset('YAHOO');expect(health.list()).toEqual([]);
