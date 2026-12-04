@@ -1030,6 +1030,20 @@ describe('sanitizeFreedomPositions', () => {
     expect(JSON.stringify(result)).not.toContain('secret:');
   });
 
+  it('does not substitute the account exchange rate for a missing available-funds amount', () => {
+    const payload = {
+      data: { result: { ps: {
+        loaded: true,
+        acc: [{ curr: 'USD', currval: 1.25 }],
+        pos: []
+      } } }
+    };
+
+    expect(() => sanitizeFreedomPositions(payload)).toThrow('without a valid balance amount');
+    expect(() => PortfolioStateDO.prototype.sanitizeFreedomPortfolioStreamPayload.call({}, payload))
+      .toThrow('without a valid amount');
+  });
+
   it('preserves signed short quantities and the documented position margin/instrument metadata', () => {
     const result = sanitizeFreedomPositions({
       data: { result: { ps: {
@@ -1928,7 +1942,7 @@ describe('provider-quote proxy validation', () => {
   it('preserves an upstream rate-limit status instead of reporting a successful quote', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(
       JSON.stringify({ error: 'rate limit exceeded' }),
-      { status: 429, headers: { 'Content-Type': 'application/json' } }
+      { status: 429, headers: { 'Content-Type': 'application/json', 'Retry-After': '7' } }
     )));
 
     const response = await worker.fetch(
@@ -1937,7 +1951,30 @@ describe('provider-quote proxy validation', () => {
     );
 
     expect(response.status).toBe(429);
+    expect(response.headers.get('Retry-After')).toBe('7');
     expect(await response.json()).toEqual({ error: 'rate limit exceeded' });
+  });
+
+  it('keeps symbol-specific failures scoped to one ticker and returns cooldown hints', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ error: 'unsupported instrument' }), {
+        status: 400, headers: { 'Content-Type': 'application/json' }
+      }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ price: 123.45 }), {
+        status: 200, headers: { 'Content-Type': 'application/json' }
+      }));
+    vi.stubGlobal('fetch', fetchMock);
+    const env = { GATEWAY_SECRET: 'test-secret', TWELVE_KEY: 'provider-key' };
+
+    const first = await worker.fetch(request('provider=twelvedata&symbol=PT-SCOPE-BAD'), env);
+    const sameSymbolRetry = await worker.fetch(request('provider=twelvedata&symbol=PT-SCOPE-BAD'), env);
+    const otherSymbol = await worker.fetch(request('provider=twelvedata&symbol=PT-SCOPE-GOOD'), env);
+
+    expect(first.status).toBe(400);
+    expect(sameSymbolRetry.status).toBe(429);
+    expect(Number(sameSymbolRetry.headers.get('Retry-After'))).toBeGreaterThan(0);
+    expect(otherSymbol.status).toBe(200);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it('rejects a missing provider key before making an upstream request', async () => {
@@ -2048,6 +2085,28 @@ describe('PortfolioStateDO TradeNet portfolio stream sanitization', () => {
     });
   }
 
+  it('fails closed on a malformed upstream portfolio event without publishing or retaining it', () => {
+    const store = makeStore();
+    const upstream = { close: vi.fn() };
+    store.freedomAccountUpstream = upstream;
+    store.freedomAccountUpstreamReady = true;
+    store.getFreedomAccountClients = () => [];
+    const previous = { type: 'portfolio', data: { lastKnownGood: true }, receivedAt: 100 };
+    store.freedomAccountLastByEvent.set('portfolio', previous);
+    const status = vi.spyOn(store, 'broadcastFreedomAccountStatus').mockImplementation(() => {});
+
+    expect(() => store.processFreedomAccountEvent('portfolio', {
+      loaded: true,
+      acc: [{ curr: 'USD', currval: 1.25 }],
+      pos: []
+    })).not.toThrow();
+
+    expect(store.freedomAccountLastByEvent.get('portfolio')).toBe(previous);
+    expect(status).toHaveBeenCalledWith('reconnecting');
+    expect(upstream.close).toHaveBeenCalledWith(1000, 'Invalid TradeNet account snapshot');
+    expect(store.freedomAccountUpstream).toBeNull();
+  });
+
   it('accepts a valid empty account and positions snapshot', () => {
     const store = makeStore();
     expect(store.sanitizeFreedomPortfolioStreamPayload({
@@ -2105,7 +2164,7 @@ describe('PortfolioStateDO TradeNet portfolio stream sanitization', () => {
     expect(result).toEqual({
       data: { result: { ps: {
         loaded: true,
-        acc: [{ curr: 'USD', s: 100, currval: null, forecast_in: 0, forecast_out: 0, t2_in: 0, t2_out: 0 }, { curr: '' }, { curr: '' }],
+        acc: [{ curr: 'USD', s: 100, currval: null, forecast_in: null, forecast_out: null, t2_in: null, t2_out: null }, { curr: '' }, { curr: '' }],
         pos: [{ i: 'AAPL.US', name: 'AAPL.US', q: 2, curr: 'USD', mkt_price: null, market_value: null,
           bal_price_a: null, profit_close: null, acc_pos_id: null, instr_id: null, issue_nb: null,
           t: null, k: null, go: null, vm: null }, { curr: '' }]
