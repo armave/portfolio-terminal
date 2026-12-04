@@ -38,3 +38,10 @@ Cash Activity is a read-only ledger rendered only in the administrator Trades de
 ## Visibility and account isolation
 
 The scheduler pauses while the document is hidden and performs a fresh role-scoped sync when the app becomes visible again. Changing account role replaces the previous role's timers. Session guards prevent late broker, cashflow, or guest responses from being applied to a different account. Automatic and manual operations use the same role-specific source boundaries.
+
+
+## Upstream account-stream recovery
+
+The browser WebSocket heartbeat measures only the browser-to-Worker connection. It does not prove that the TradeNet upstream account feed is delivering fresh portfolio or order events. When the Durable Object reports `reconnecting`, the account-stream health state is marked unavailable, both channel snapshot flags are cleared, and one REST catch-up is allowed for that outage. Repeated reconnect notices do not reopen the catch-up window. Once that single recovery attempt is consumed, scheduled REST snapshots are suppressed until the upstream stream reconnects; an initial stream that has never connected continues to use the bounded REST fallback cadence.
+
+A reconnect is considered live again only after the server confirms the authenticated production upstream session. The validated portfolio and orders events then rebuild the two channel snapshots. Revisions remain monotonic across reconnects so a late REST response cannot overwrite a newer live event.
