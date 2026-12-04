@@ -202,6 +202,64 @@ export function hasExplicitSignedCashflowAmount(raw: Record<string, string> | un
   return (debit !== null && debit !== 0) || credit !== null;
 }
 
+
+
+/**
+ * Recover signed direction for legacy saved TradeNet trade rows that predate
+ * raw signed-sum persistence. The stable legacy label, matching trade
+ * reference, provider identity, native currency and already-signed amount
+ * must all agree. No direction is inferred from an unsigned amount.
+ */
+export interface LegacyTradeCashDirectionInput {
+  type: unknown;
+  description: unknown;
+  amount: number | null;
+  currency?: string;
+  identityQuality?: 'provider' | 'fallback';
+  raw?: Record<string, string>;
+}
+
+export function hasLegacyTradeCashDirectionEvidence(input: LegacyTradeCashDirectionInput): boolean {
+  if (
+    input.identityQuality !== 'provider' ||
+    typeof input.amount !== 'number' ||
+    !Number.isFinite(input.amount) ||
+    input.amount === 0
+  ) return false;
+
+  const legacyLabel = stringifyRawValue(input.type).trim().match(/^TRADE-(\\d+)-([A-Z]{3})$/i);
+  if (!legacyLabel) return false;
+
+  const currency = stringifyRawValue(input.currency).trim().toUpperCase();
+  if (!/^[A-Z]{3}$/.test(currency) || currency !== legacyLabel[2].toUpperCase()) return false;
+
+  const description = stringifyRawValue(input.description).trim();
+  const side = description.match(/^(buy|sell)\\b/i);
+  if (!side) return false;
+  const tradeReferences = [...description.matchAll(/\\btrade\\s*#\\s*(\\d+)\\b/gi)];
+  if (tradeReferences.length !== 1 || tradeReferences[0][1] !== legacyLabel[1]) return false;
+
+  const raw = input.raw || {};
+  // If modern provider type or signed-direction evidence exists (even if
+  // malformed), this legacy compatibility rule must not override it.
+  if (pickValue(raw, ['type_code', 'typeCode', 'type_code_name', 'typeCodeName']) !== undefined) return false;
+  const directionFields = [
+    'sum', 'debit', 'withdrawal', 'expense', 'outflow',
+    'credit', 'deposit', 'income', 'inflow'
+  ];
+  if (directionFields.some(field => pickValue(raw, [field]) !== undefined)) return false;
+
+  const genericAmount = pickValue(raw, [
+    'amount', 'value', 'cashflow', 'cashflow_amount', 'operation_amount',
+    'transaction_amount', 'net_amount', 'amt', 'total'
+  ]);
+  if (genericAmount !== undefined && parseAmount(genericAmount) !== input.amount) return false;
+
+  return side[1].toLowerCase() === 'buy'
+    ? input.amount < 0
+    : input.amount > 0;
+}
+
 /**
  * Normalize broker cashflows into the row shape already consumed by Closed
  * History. Unknown response shapes and malformed non-empty payloads fail closed.
