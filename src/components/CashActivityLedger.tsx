@@ -11,7 +11,7 @@ import {
 } from '../domain/freedomCashflows';
 import { getAppLanguage, translateText } from '../services/i18n';
 import { formatUSD } from '../utils/formatters';
-import { summarizeVerifiedCashMovementsByCurrency } from '../domain/cashActivityCurrencySummary';
+import { filterAndSummarizeCashActivityRows } from '../domain/cashActivityLedgerSummary';
 import { TablePagination } from './TablePagination';
 import { TableScrollRegion } from './TableScrollRegion';
 import { sliceTablePage, useTablePagination } from '../ui/useTablePagination';
@@ -40,6 +40,7 @@ interface CashActivityRow {
   quality: 'verified' | 'provisional' | 'unclassified';
   debtOnly?: boolean;
   legacyManual?: boolean;
+  searchText: string;
 }
 
 const selectCashActivity = (state: PortfolioState): CashActivitySnapshot => ({
@@ -257,13 +258,26 @@ function buildLedgerRows(snapshot: CashActivitySnapshot): CashActivityRow[] {
   return rows.sort((left, right) =>
     (right.timestamp ?? Number.NEGATIVE_INFINITY) - (left.timestamp ?? Number.NEGATIVE_INFINITY) ||
     left.id.localeCompare(right.id)
-  );
+  ).map(row => ({
+    ...row,
+    searchText: [
+      row.id,
+      row.description,
+      categoryLabel(row.category),
+      row.currency || '',
+      row.source,
+      row.quality,
+      row.providerReference || '',
+      row.legacyManual ? 'historical manual entry' : ''
+    ].join(' ').toLowerCase()
+  }));
 }
 
 export function CashActivityLedger() {
   const snapshot = usePortfolioSelector(selectCashActivity, equalSnapshot);
+  const language = getAppLanguage();
   const rows = useMemo(() => buildLedgerRows(snapshot), [
-    snapshot.cashflows, snapshot.transactionEvents
+    snapshot.cashflows, snapshot.transactionEvents, language
   ]);
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('all');
@@ -271,36 +285,30 @@ export function CashActivityLedger() {
   const [sourceFilter, setSourceFilter] = useState('all');
   const [qualityFilter, setQualityFilter] = useState('all');
 
-  const filteredRows = useMemo(() => {
-    const now = Date.now();
-    const startAt = periodFilter === '30'
-      ? now - 30 * 86_400_000
-      : periodFilter === '90'
-        ? now - 90 * 86_400_000
-        : periodFilter === 'year'
-          ? new Date(new Date().getFullYear(), 0, 1).getTime()
-          : null;
-    const periodStartDate = startAt === null ? null : new Date(startAt);
-    const query = search.trim().toLowerCase();
-    return rows.filter(row => {
-      if (categoryFilter !== 'all' && row.category !== categoryFilter) return false;
-      if (sourceFilter !== 'all' && row.source !== sourceFilter) return false;
-      if (qualityFilter !== 'all' && row.quality !== qualityFilter) return false;
-      if (startAt !== null) {
-        if (row.timestamp === null) return false;
-        const rowPeriodStart = row.dateOnly && periodStartDate
-          ? Date.UTC(periodStartDate.getFullYear(), periodStartDate.getMonth(), periodStartDate.getDate())
-          : startAt;
-        if (row.timestamp < rowPeriodStart) return false;
-      }
-      const searchableText = [
-        row.id, row.description, categoryLabel(row.category), row.currency || '',
-        row.source, row.quality, row.providerReference || '', row.legacyManual ? 'historical manual entry' : ''
-      ].join(' ').toLowerCase();
-      if (query && !searchableText.includes(query)) return false;
-      return true;
-    });
-  }, [rows, search, categoryFilter, periodFilter, sourceFilter, qualityFilter]);
+  const ledgerSummary = useMemo(() => filterAndSummarizeCashActivityRows(rows, {
+    search,
+    categoryFilter,
+    periodFilter,
+    sourceFilter,
+    qualityFilter,
+    now: Date.now()
+  }), [rows, search, categoryFilter, periodFilter, sourceFilter, qualityFilter]);
+  const {
+    filteredRows,
+    knownInflows,
+    knownOutflows,
+    verifiedCurrencySummaries,
+    marginInterest,
+    otherCurrencyCount,
+    excludedCount,
+    unclassifiedCount,
+    provisionalCount,
+    missingAmountCount,
+    missingDateCount,
+    missingCurrencyCount,
+    orderReservationCount,
+    hasVerifiedUsdCashActivity
+  } = ledgerSummary;
   const pagination = useTablePagination('cash-activity', filteredRows.length, 10);
   const visibleRows = sliceTablePage(filteredRows, pagination.currentPage, pagination.pageSize);
   const activeFilterLabels = [
@@ -324,40 +332,6 @@ export function CashActivityLedger() {
     pagination.setPage(1);
   };
 
-  const usdRows = filteredRows.filter(row =>
-    row.quality === 'verified' && row.currency === 'USD' && !row.debtOnly &&
-    row.amount !== null && row.timestamp !== null && row.signedCash !== null
-  );
-  const knownInflows = usdRows.reduce((sum, row) => sum + Math.max(0, row.signedCash!), 0);
-  const knownOutflows = usdRows.reduce((sum, row) => sum + Math.max(0, -row.signedCash!), 0);
-  const verifiedCurrencySummaries = useMemo(() =>
-    summarizeVerifiedCashMovementsByCurrency(filteredRows).filter(summary => summary.currency !== 'USD'),
-    [filteredRows]
-  );
-  const marginInterestRows = filteredRows.filter(row =>
-    row.quality === 'verified' && row.category === 'margin_interest' && row.currency === 'USD' &&
-    row.amount !== null && row.timestamp !== null &&
-    (row.debtOnly ? row.signedDebt !== null && row.signedDebt !== undefined : row.signedCash !== null)
-  );
-  const marginInterest = marginInterestRows.reduce((sum, row) =>
-    sum + (row.debtOnly ? row.amount! : -row.signedCash!), 0);
-  const otherCurrencyCount = filteredRows.filter(row => row.currency && row.currency !== 'USD').length;
-  const excludedCount = filteredRows.filter(row =>
-    row.quality !== 'verified' || row.amount === null || !row.currency || row.timestamp === null ||
-      (row.debtOnly ? row.signedDebt === null || row.signedDebt === undefined : row.signedCash === null)
-  ).length;
-  const unclassifiedCount = filteredRows.filter(row => row.quality === 'unclassified').length;
-  const provisionalCount = filteredRows.filter(row => row.quality === 'provisional').length;
-  const missingAmountCount = filteredRows.filter(row => row.amount === null).length;
-  const missingDateCount = filteredRows.filter(row => row.timestamp === null).length;
-  const missingCurrencyCount = filteredRows.filter(row => !row.currency).length;
-  const orderReservationCount = filteredRows.filter(row => row.category === 'order_reservation').length;
-  const hasVerifiedUsdCashActivity = usdRows.length > 0;
-  const netUsdMovement = knownInflows - knownOutflows;
-  const netMovementTone = netUsdMovement > 0
-    ? 'text-emerald-300'
-    : netUsdMovement < 0 ? 'text-rose-300' : 'text-slate-100';
-  const netMovementSign = netUsdMovement > 0 ? '+' : netUsdMovement < 0 ? '−' : '';
   const currentCash = typeof snapshot.cashCushion?.freeCash === 'number' &&
     Number.isFinite(snapshot.cashCushion.freeCash) ? snapshot.cashCushion.freeCash : null;
   const currentDebt = typeof snapshot.balance === 'number' && Number.isFinite(snapshot.balance)
