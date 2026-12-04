@@ -7,6 +7,7 @@ const host = '127.0.0.1';
 const port = Number(process.env.PWA_SMOKE_PORT || 4175);
 const appUrl = `http://${host}:${port}/portfolio-terminal/`;
 const expectedScope = new URL('/portfolio-terminal/', appUrl).href;
+const expectedScopePath = new URL(expectedScope).pathname;
 const server = spawn(
   process.execPath,
   ['node_modules/vite/bin/vite.js', 'preview', '--host', host, '--port', String(port), '--strictPort'],
@@ -77,11 +78,11 @@ try {
     assert.equal(shortcut.short_name, expected.shortName, `shortcut short name must be stable: ${expected.intent}`);
     const shortcutUrl = new URL(shortcut.url, manifestUrl);
     assert.equal(shortcutUrl.origin, new URL(appUrl).origin, 'shortcut must stay on the application origin');
-    assert.equal(shortcutUrl.pathname, expectedScope.pathname, 'shortcut must stay inside the application scope');
+    assert.equal(shortcutUrl.pathname, expectedScopePath, 'shortcut must stay inside the application scope');
     assert.ok(Array.isArray(shortcut.icons) && shortcut.icons.length > 0, 'each shortcut must declare an icon');
     for (const icon of shortcut.icons) {
       const iconUrl = new URL(icon.src, manifestUrl);
-      assert.ok(iconUrl.pathname.startsWith(expectedScope.pathname), 'shortcut icon must stay inside the application scope');
+      assert.ok(iconUrl.pathname.startsWith(expectedScopePath), 'shortcut icon must stay inside the application scope');
       const response = await fetch(iconUrl);
       assert.equal(response.status, 200, `shortcut icon must load: ${iconUrl.pathname}`);
     }
