@@ -10,6 +10,9 @@ describe('PWA update registration policy', () => {
     const serviceWorker = readFileSync(new URL('../sw.ts', import.meta.url), 'utf8');
     const runtime = readFileSync(new URL('./pwaSafeUpdateRuntime.ts', import.meta.url), 'utf8');
     const updateStatus = readFileSync(new URL('../components/PwaUpdateStatus.tsx', import.meta.url), 'utf8');
+    const startupUpdateRuntime = readFileSync(new URL('./pwaStartupUpdateRuntime.ts', import.meta.url), 'utf8');
+    const startupUpdateTest = readFileSync(new URL('./pwaStartupUpdateRuntime.test.ts', import.meta.url), 'utf8');
+    const startupGate = entry.match(/async function startApplicationAfterPwaUpdateCheck\(\): Promise<void> \{([\\s\\S]*?)\n\}/)?.[1];
 
     expect(handler).toContain('markPwaUpdateAvailable()');
     expect(availabilityHelper).toContain('!initialServiceWorkerUpdateCheckSettled');
@@ -17,6 +20,19 @@ describe('PWA update registration policy', () => {
     expect(availabilityHelper).toContain('!initialWorkspaceSyncSettled');
     expect(availabilityHelper).toContain('immediate: detectedDuringInitialization');
     expect(entry).toContain('initialServiceWorkerUpdateCheckSettled = true');
+    expect(entry).toContain('markInitialServiceWorkerUpdateCheckSettled();');
+    expect(entry).toContain('waitForPwaStartupUpdateCheck(initialServiceWorkerUpdateCheck, timeoutMs)');
+    expect(entry).toContain('window.requestAnimationFrame(() => {');
+    expect(entry).toContain('preparePwaStartupUpdate<ServiceWorker>');
+    expect(startupGate).toBeDefined();
+    expect(startupGate!.indexOf('await preparePwaStartupUpdate')).toBeLessThan(startupGate!.indexOf('initApp();'));
+    expect(startupGate).toContain('if (updateActivationRequested) return;');
+    expect(startupUpdateRuntime).toContain('PWA_STARTUP_UPDATE_CHECK_TIMEOUT_MS = 3_000');
+    expect(startupUpdateRuntime).toContain('environment.isOnlyAppClient(waitingWorker)');
+    expect(startupUpdateRuntime).toContain('environment.isWaitingWorkerCurrent(waitingWorker)');
+    expect(startupUpdateRuntime).toContain('environment.activateWaitingUpdate()');
+    expect(startupUpdateTest).toContain('continues startup when another app tab is open');
+    expect(startupUpdateTest).toContain('fails closed when the waiting worker changes during the client probe');
     expect(entry).toContain('startupOverlayDismissed');
     expect(entry).toContain('initialWorkspaceSyncSettled');
     expect(entry).toContain('pwaSafeUpdateRuntime.markStartupReady()');
