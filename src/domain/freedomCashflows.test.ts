@@ -417,10 +417,22 @@ describe("legacy TradeNet trade cash-direction evidence", () => {
       identityQuality: undefined,
       id: 'trade-712609052'
     })).toBe(true);
+    // The normalizer stores numeric broker operation IDs as freedom-{id}.
+    // This is accepted only when it exactly equals the trade reference.
     expect(hasLegacyTradeCashDirectionEvidence({
       ...buy,
       identityQuality: undefined,
       id: 'freedom-712609052'
+    })).toBe(true);
+    expect(hasLegacyTradeCashDirectionEvidence({
+      ...buy,
+      identityQuality: undefined,
+      id: '712609052'
+    })).toBe(true);
+    expect(hasLegacyTradeCashDirectionEvidence({
+      ...buy,
+      identityQuality: undefined,
+      id: 'freedom-999999999'
     })).toBe(false);
     expect(hasLegacyTradeCashDirectionEvidence({
       ...buy,
