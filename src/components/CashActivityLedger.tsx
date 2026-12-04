@@ -40,6 +40,9 @@ interface CashActivityRow {
   quality: 'verified' | 'provisional' | 'unclassified';
   debtOnly?: boolean;
   legacyManual?: boolean;
+}
+
+interface IndexedCashActivityRow extends CashActivityRow {
   searchText: string;
 }
 
@@ -142,7 +145,7 @@ function qualityLabel(row: CashActivityRow): string {
     : 'Unclassified · provisional ID';
 }
 
-function buildLedgerRows(snapshot: CashActivitySnapshot): CashActivityRow[] {
+function buildLedgerRows(snapshot: CashActivitySnapshot): IndexedCashActivityRow[] {
   const rows: CashActivityRow[] = [];
   for (const row of snapshot.cashflows || []) {
     const raw = row.raw || {};
