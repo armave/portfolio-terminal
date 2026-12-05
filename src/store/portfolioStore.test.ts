@@ -1915,6 +1915,49 @@ describe('canonical trade lifecycle and persistence', () => {
     expect(listener).toHaveBeenCalledOnce();
   });
 
+  it('does not suppress an exact duplicate position quote while a guest projection is stale', () => {
+    vi.stubGlobal('localStorage', localStorageMock);
+    const store = new PortfolioStore();
+    store.buyStock('AAPL', 2, 100, '2026-10-15');
+    const requestAt = Date.now() + 1_000;
+
+    expect(store.updateLiveQuote('AAPL', {
+      price: 110,
+      quoteSource: 'Yahoo',
+      quoteUpdatedAt: requestAt,
+      requestStartedAt: requestAt,
+      requestSequence: 1
+    })).toBe(true);
+
+    store.setState({
+      guestPortfolioSnapshot: {
+        updatedAt: requestAt,
+        tranches: [{
+          id: 'guest-aapl',
+          ticker: 'AAPL',
+          name: 'Apple',
+          quantity: 5,
+          marketPrice: 100,
+          averagePrice: 95,
+          marketValue: 500,
+          purchasedAt: requestAt
+        }]
+      }
+    });
+
+    expect(store.updateLiveQuote('AAPL', {
+      price: 110,
+      quoteSource: 'Yahoo',
+      quoteUpdatedAt: requestAt,
+      requestStartedAt: requestAt,
+      requestSequence: 1
+    })).toBe(true);
+    expect(store.getState().guestPortfolioSnapshot?.tranches[0]).toMatchObject({
+      marketPrice: 110,
+      marketValue: 550
+    });
+  });
+
   it('keeps the newest quote request for positions and cash holdings when responses finish out of order', () => {
     vi.stubGlobal('localStorage', localStorageMock);
     const store = new PortfolioStore();
