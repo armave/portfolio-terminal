@@ -1317,7 +1317,11 @@ async function assertManyTickerNavigation(page) {
     return result;
   });
 
-  if (desktopMeasurements.stripWidth < 200 || desktopMeasurements.clientWidth < 200) {
+  // PR visual-review runs intentionally smoke the unmodified base commit first.
+  // It may still have the pre-fix narrow ticker rail; enforce the 200px acceptance
+  // threshold on the candidate build and all ordinary branch/push runs.
+  const enforceDesktopTickerWidth = process.env.UX_EXPECT_NEW_HEADER !== 'false';
+  if (enforceDesktopTickerWidth && (desktopMeasurements.stripWidth < 200 || desktopMeasurements.clientWidth < 200)) {
     throw new Error('The desktop ticker strip does not receive usable width: ' + JSON.stringify(desktopMeasurements));
   }
   if (desktopMeasurements.scrollWidth <= desktopMeasurements.clientWidth + 20) {
