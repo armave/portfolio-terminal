@@ -36,7 +36,7 @@ Candidate policy principles (not yet an enforceable policy):
 - Define `connect-src` from measured endpoints, not guessed provider names.
 - Re-run browser journeys for authentication, portfolio sync, market data, Gemini, Gist and WebSocket-backed features after each policy change.
 
-No policy should be activated until a host-compatible rollout, violation review and rollback method are demonstrated.
+The active meta policy remains a bounded interim mitigation only. Do not enable a stricter response-header policy or claim complete CSP coverage until a host-compatible rollout, violation review and rollback method are demonstrated.
 
 ## 3. XSS and untrusted-content surfaces
 
