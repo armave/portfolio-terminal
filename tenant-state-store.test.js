@@ -175,6 +175,33 @@ describe("PortfolioTenantDO encrypted state boundary", () => {
     expect(await storage.get(revisionKey)).toBe(4);
   });
 
+  it("rejects a write that becomes stale before its storage transaction", async () => {
+    const storage = new MemoryStorage();
+    const key = "tenant-state:v1:tenant-123456:workspace-123456:portfolio-123456";
+    const revisionKey = "tenant-state-revision:v1:tenant-123456:workspace-123456:portfolio-123456";
+    const originalEnvelope = makeEnvelope();
+    const concurrentEnvelope = { ...makeEnvelope(), keyVersion: 2 };
+    await storage.put(key, originalEnvelope);
+    await storage.put(revisionKey, 4);
+    const store = new PortfolioTenantDO({ storage }, { TENANT_INTERNAL_AUTH_SECRET: SECRET });
+    const transaction = storage.transaction.bind(storage);
+    storage.transaction = async (callback) => transaction(async (tx) => {
+      await tx.put(key, concurrentEnvelope);
+      await tx.put(revisionKey, 5);
+      return callback(tx);
+    });
+
+    const response = await signedRequest(store, {
+      method: "PUT",
+      body: { envelope: makeEnvelope() },
+      revision: 4
+    });
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ currentRevision: 5 });
+    expect(await storage.get(key)).toEqual(concurrentEnvelope);
+    expect(await storage.get(revisionKey)).toBe(5);
+  });
+
   it("fails closed for orphaned or malformed revisions", async () => {
     const storage = new MemoryStorage();
     const revisionKey = "tenant-state-revision:v1:tenant-123456:workspace-123456:portfolio-123456";

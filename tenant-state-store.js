@@ -158,41 +158,62 @@ export class PortfolioTenantDO {
         return jsonResponse({ error: "Tenant state must be an authenticated AES-256-GCM envelope." }, 400);
       }
 
-      const currentEnvelope = await this.ctx.storage.get(stateKey(record));
-      const storedRevision = await this.ctx.storage.get(revisionKey(record));
-      let currentRevision = 0;
-      if (currentEnvelope === undefined) {
-        if (storedRevision !== undefined && storedRevision !== 0) {
-          return jsonResponse({ error: "Tenant state revision exists without an encrypted envelope; recovery is required." }, 503);
-        }
-      } else {
-        if (!isEncryptedTenantEnvelope(currentEnvelope) ||
-            !Number.isSafeInteger(storedRevision) || storedRevision < 1) {
-          return jsonResponse({ error: "Existing tenant state is not a valid encrypted envelope; recovery is required." }, 503);
-        }
-        currentRevision = storedRevision;
-      }
-
       const expectedRevision = exactIfMatchRevision(request.headers.get("If-Match"));
       if (expectedRevision === null) {
         return jsonResponse({ error: "Tenant state If-Match revision is invalid." }, 400);
       }
-      if (expectedRevision !== currentRevision) {
-        return jsonResponse({ error: "Tenant state revision conflict.", currentRevision }, 409, {
-          ETag: `"${currentRevision}"`
-        });
-      }
-      if (currentRevision >= Number.MAX_SAFE_INTEGER) {
-        return jsonResponse({ error: "Tenant state revision is exhausted; recovery is required." }, 503);
-      }
+      const result = await this.ctx.storage.transaction(async (transaction) => {
+        const currentEnvelope = await transaction.get(stateKey(record));
+        const storedRevision = await transaction.get(revisionKey(record));
+        let currentRevision = 0;
+        if (currentEnvelope === undefined) {
+          if (storedRevision !== undefined && storedRevision !== 0) {
+            return {
+              status: 503,
+              error: "Tenant state revision exists without an encrypted envelope; recovery is required."
+            };
+          }
+        } else {
+          if (!isEncryptedTenantEnvelope(currentEnvelope) ||
+              !Number.isSafeInteger(storedRevision) || storedRevision < 1) {
+            return {
+              status: 503,
+              error: "Existing tenant state is not a valid encrypted envelope; recovery is required."
+            };
+          }
+          currentRevision = storedRevision;
+        }
 
-      const nextRevision = currentRevision + 1;
-      await this.ctx.storage.transaction(async (transaction) => {
+        if (expectedRevision !== currentRevision) {
+          return {
+            status: 409,
+            error: "Tenant state revision conflict.",
+            currentRevision
+          };
+        }
+        if (currentRevision >= Number.MAX_SAFE_INTEGER) {
+          return {
+            status: 503,
+            error: "Tenant state revision is exhausted; recovery is required."
+          };
+        }
+
+        const nextRevision = currentRevision + 1;
         await transaction.put(stateKey(record), body.envelope);
         await transaction.put(revisionKey(record), nextRevision);
+        return { status: 200, revision: nextRevision };
       });
-      return jsonResponse({ success: true, revision: nextRevision }, 200, {
-        ETag: `"${nextRevision}"`
+      if (result.status !== 200) {
+        const payload = result.currentRevision === undefined
+          ? { error: result.error }
+          : { error: result.error, currentRevision: result.currentRevision };
+        const headers = result.status === 409
+          ? { ETag: `"${result.currentRevision}"` }
+          : {};
+        return jsonResponse(payload, result.status, headers);
+      }
+      return jsonResponse({ success: true, revision: result.revision }, 200, {
+        ETag: `"${result.revision}"`
       });
     }
 
