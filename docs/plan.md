@@ -140,4 +140,4 @@ Do not implement in the next implementation pass:
 - Silent reconstruction of unsupported journal/lot histories.
 - Silent use of stale or incomplete broker observations as present facts.
 - A framework rewrite or microservice split.
-- Wholesale promotion of the `dev` tenant prototype to `main`.
+- Activation or product rollout of independent tenant financial writes before PT-02/PT-05 authorization, KMS, migration, recovery and adversarial-isolation gates are independently accepted. The hardened tenant storage boundary may be deployed while `financialDataEnabled` remains false.
