@@ -23,7 +23,7 @@ const workspaceStyles = readFileSync(new URL('../../style.css', import.meta.url)
 
 describe('US-equities market status presentation', () => {
   it('centers the market status row across the full mobile workspace width', () => {
-    const tabletStart = workspaceStyles.indexOf('@media (max-width: 1023px)');
+    const tabletStart = workspaceStyles.indexOf('@media (max-width: 1100px)');
     const mobileStart = workspaceStyles.indexOf('@media (max-width: 768px)', tabletStart);
     const tabletRules = tabletStart >= 0 && mobileStart > tabletStart
       ? workspaceStyles.slice(tabletStart, mobileStart)
