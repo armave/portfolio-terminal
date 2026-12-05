@@ -66,6 +66,7 @@ describe('on-demand application code splitting', () => {
   it('keeps reconciliation localization in a separate cacheable copy chunk', () => {
     const vite = readSource('../../vite.config.ts');
     const reconciliation = readSource('../components/BrokerTransactionReconciliation.tsx');
+    expect(vite).toContain("return 'broker-reconciliation-domain';");
     expect(vite).toContain("return 'broker-reconciliation-copy';");
     expect(reconciliation).toContain('BROKER_RECONCILIATION_RU_COPY');
   });
