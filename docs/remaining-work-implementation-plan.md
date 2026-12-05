@@ -3,7 +3,7 @@
 **Status updated:** 2026-12-05  
 **Production baseline (`main`):** `037b64d5779a3d7d25116211e53befc6dc1c5ded`  
 **Development baseline (`dev`):** `8120c0033738620ea9c5f18865ebb22da7a1d753`  
-**Branch relationship:** `dev` is 44 commits ahead of `main`; `main` is the merge base. No open PRs or open issues were returned by the repository search at this review.
+**Branch relationship:** `dev` is 44 commits ahead of `main`; `main` is the merge base. No open issues were returned by repository search. Before this documentation reconciliation PR #861 was opened, no other open PRs were returned.
 
 This register replaces the older issue-by-issue pending checklist. It distinguishes owner-confirmed completed work from production-verified implementation and from design/approval gates that remain open. It does not authorize financial-state migration, tenant financial writes, key changes, or broader data retention/deletion behavior.
 
