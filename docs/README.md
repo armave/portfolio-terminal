@@ -8,7 +8,7 @@ This directory contains maintained product and engineering references, current o
 - [Architecture overview and invariants](architecture.md) — runtime composition, state ownership, and engineering boundaries.
 - [Architecture review — 2026-11-14](architecture-review-2026-11-14.md) — a dated code-informed review and its prioritized findings; treat it as a review snapshot, not a security certification.
 - [Financial calculation contracts](financial-calculation-contracts.md) — observed financial semantics and compatibility constraints. Update this before changing formulas.
-- [Multi-portfolio tenancy architecture](multi-portfolio-tenancy-architecture.md) — proposed ownership and isolation design; dev contains an unpromoted tenant-DO/route prototype, not a production independent-tenant capability.
+- [Multi-portfolio tenancy architecture](multi-portfolio-tenancy-architecture.md) — proposed ownership and isolation design; the dev tenant-state route/DO prototype remains fail-closed and unpromoted, not a production independent-tenant capability.
 
 ## Accounts, broker integrations, and UI patterns
 
@@ -38,11 +38,9 @@ This directory contains maintained product and engineering references, current o
 
 - [Picomatch ReDoS backport](ci/picomatch-redos-backport.md) — temporary, source-attributed v2/v4 backports, dependency resolution, regression evidence and retirement conditions.
 - [Tenant KMS operations](tenant-kms-operations.md) — AWS KMS / IAM Roles Anywhere setup, Worker secret configuration, key provisioning and operational gates.
-
 - [PT-16 tenant-key lifecycle ADR](pt16-tenant-key-lifecycle-adr.md) — proposed DEK/KEK ownership, versioned envelopes, unwrap boundary and rotation/recovery state machine.
 - [PT-16 data lifecycle inventory](pt16-data-lifecycle-inventory.md) — observed financial-data storage surfaces and proposed retention/export/deletion controls.
 - [PT-16 browser security review](pt16-browser-security-review.md) — GitHub Pages CSP boundary, XSS surfaces and credential-exposure test plan.
-
 - [PT-16 security and data-lifecycle threat model](security-threat-model-pt-16.md) — observed controls and residual risks; not a penetration test.
 - [Reliability, performance, observability, and release gates](reliability-release-gates.md) — exact-head CI, authenticated synthetic portfolio/Trades performance evidence, and operational limits.
 - [CI coverage baseline — 2026-11-17](ci/coverage-baseline-2026-11-17.md) — measured V8 coverage, selected financial/store/Worker modules, and aggregate regression floors.
@@ -50,19 +48,18 @@ This directory contains maintained product and engineering references, current o
 
 ## Delivery workstreams
 
-- [Remaining work implementation plan](remaining-work-implementation-plan.md) — dependency-ordered active issue map and delivery plan for PT-02, PT-04, PT-05, PT-16 and PT-17, including replacement links for retired trackers and manual approval/production-verification gates.
-
+- [Remaining work and promotion gate register](remaining-work-implementation-plan.md) — current production/development baseline, owner-confirmed PT-02–PT-04/performance acceptance, dev-only tenant-storage boundary, and remaining PT-05/PT-16/PT-17 approval gates.
 - [Wave 2 delivery record](wave-2/README.md) — completed foundation streams and their integration history.
 - [Wave 2 performance methodology](wave-2/performance-methodology.md) — deterministic performance-calculation input and quality contract.
 - [Wave 2.5 transparency slice](wave-2.5/README.md) — investor-facing explanations of existing calculations and data quality.
 - [Wave 3 roadmap and implementation model](wave-3/README.md) — current ownership, transaction-trust, and integrated-intelligence workstreams.
 - [Wave 3 current-state audit](wave-3/current-state-audit.md) — code-informed baseline for the active Wave 3 work.
-- [Combined PT-02/PT-03/PT-04/PT-17 acceptance record](wave-3/combined-acceptance-2026-11-23.md) — implementation evidence and explicit external acceptance gates for issues #685–#689.
+- [Combined PT-02/PT-03/PT-04/PT-17 acceptance record](wave-3/combined-acceptance-2026-11-23.md) — owner-confirmed manual acceptance for #685–#689, with the absence of independent artifact links recorded explicitly.
 - The [Wave 3 workstreams](wave-3/workstreams/) contain the detailed PT-02, PT-04, PT-05, PT-06, and PT-07 contracts and acceptance gates.
 
 ## Documentation maintenance
 
-- Keep implementation claims synchronized with code and tests. The source and exact-head CI results take precedence when a document disagrees with the repository.
+- Keep implementation claims synchronized with code and tests. The source and exact-head CI results take precedence when a document disagrees.
 - Mark proposed, partial, and implemented work distinctly. Do not describe a design or mock-based test as deployed or production-verified behavior.
 - Keep durable contracts, operational policies, and active cross-PR workstreams here.
 - Track temporary audit findings and completed PR checklists in the relevant issue or pull request. Remove branch-specific plans and completed snapshots after their actionable content has been incorporated into maintained references or issues.
