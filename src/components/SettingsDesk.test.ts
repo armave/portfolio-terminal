@@ -368,9 +368,14 @@ describe('Settings synchronization and recovery experience', () => {
     expect(source).toContain('isUserEditDirty(user, editValues[user.id])');
     expect(source).toContain('settings-user-dirty');
   });
-  it('requires an account-scoped deletion confirmation that distinguishes guest and administrator data', () => {
-    expect(source).toContain('Their read-only guest projection and assignment history will be removed.');
-    expect(source).toContain('Their administrator sessions will be revoked. The shared owner portfolio is not deleted.');
+  it('requires an account-scoped deletion confirmation and reports the server-confirmed cleanup scope', () => {
+    expect(source).toContain('Their server-side guest projection and assignment history will be deleted if present.');
+    expect(source).toContain('Their sessions and tenant memberships will be revoked.');
+    expect(source).toContain('A separate tenant owner account cannot be deleted until the tenant is transferred or archived.');
+    expect(source).toContain('Local copies and external backups on other devices are not remotely erased.');
+    expect(source).toContain('result.deletedSurfaces.includes');
+    expect(source).toContain('result.revokedSurfaces.includes');
+    expect(source).toContain('role="status"');
     expect(source).toContain('This action cannot be undone.');
   });
   it('groups portfolio and broker assumptions without changing persisted field identifiers', () => {
