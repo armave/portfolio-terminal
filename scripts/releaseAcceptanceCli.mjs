@@ -15,7 +15,7 @@ if (!evidencePath) {
     const manifest = JSON.parse(await readFile(evidencePath, 'utf8'));
     const result = validateReleaseAcceptance(manifest, candidateSha);
     if (!result.accepted) {
-      console.error(\`Release acceptance incomplete:\n- \${result.failures.join('\n- ')}\`);
+      console.error('Release acceptance incomplete:\n- ' + result.failures.join('\n- '));
       process.exitCode = 1;
     } else {
       console.log('Release acceptance evidence is complete for the exact candidate commit.');
