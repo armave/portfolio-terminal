@@ -14,6 +14,7 @@ on:
       - 'src/services/tradeNetHistoricalFx.ts'
       - 'src/services/tradeNetHistoricalFx.test.ts'
       - 'worker.test.js'
+      - 'user-auth.test.js'
       - 'wrangler.jsonc'
       - '.github/workflows/deploy-worker.yml'
   workflow_dispatch:
