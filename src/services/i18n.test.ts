@@ -774,9 +774,9 @@ describe('app localization', () => {
 
   it('localizes account-deletion data scope and irreversibility warnings', () => {
     expect(translateText('Their read-only guest projection and assignment history will be removed.', 'ru'))
-      .toBe('Только чтение гостевого проекции и история назначений будут удалены.');
+      .toBe('Проекция гостевого аккаунта только для чтения и история назначений будут удалены.');
     expect(translateText('Their administrator sessions will be revoked. The shared owner portfolio is not deleted.', 'ru'))
-      .toBe('Сеансы администратора будут отозваны. Общее рабочее пространство владельца не удаляется.');
+      .toBe('Сеансы этой учётной записи администратора будут отозваны. Общий портфель владельца не удаляется.');
     expect(translateText('This action cannot be undone.', 'ru'))
       .toBe('Это действие нельзя отменить.');
   });
