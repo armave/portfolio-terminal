@@ -51,8 +51,11 @@ function isEncryptedTenantEnvelope(value) {
 
 function exactIfMatchRevision(value) {
   if (value === null || value === undefined) return 0;
-  if (!/^(?:0|[1-9]\d{0,15})$/.test(value)) return null;
-  const revision = Number(value);
+  const normalized = value.startsWith('"') && value.endsWith('"')
+    ? value.slice(1, -1)
+    : value;
+  if (!/^(?:0|[1-9]\d{0,15})$/.test(normalized)) return null;
+  const revision = Number(normalized);
   return Number.isSafeInteger(revision) ? revision : null;
 }
 
