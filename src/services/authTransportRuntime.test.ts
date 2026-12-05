@@ -262,6 +262,60 @@ describe('auth transport runtime', () => {
     expect(init.body).toBe('{}');
   });
 
+  it('accepts only complete, allowlisted account deletion and revocation results', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      success: true,
+      deletedSurfaces: ['account', 'guest-projection'],
+      revokedSurfaces: ['sessions', 'tenant-memberships']
+    }), { status: 200 })) as unknown as typeof fetch;
+    const { runtime } = createRuntime(fetchImpl);
+
+    await expect(runtime.deleteUser('guest-1')).resolves.toEqual({
+      deletedSurfaces: ['account', 'guest-projection'],
+      revokedSurfaces: ['sessions', 'tenant-memberships']
+    });
+    const [, init] = (fetchImpl as unknown as ReturnType<typeof vi.fn>).mock.calls[0];
+    expect(JSON.parse(init.body)).toEqual({ action: 'delete', id: 'guest-1' });
+  });
+
+  it('rejects incomplete, false-success or unexpected account deletion results', async () => {
+    const invalidPayloads = [
+      {
+        success: false,
+        deletedSurfaces: ['account'],
+        revokedSurfaces: ['sessions']
+      },
+      {
+        success: true,
+        deletedSurfaces: ['account', 'secret-private-data'],
+        revokedSurfaces: ['sessions']
+      },
+      {
+        success: true,
+        deletedSurfaces: ['account'],
+        revokedSurfaces: ['secret-private-data']
+      },
+      {
+        success: true,
+        deletedSurfaces: ['account'],
+        revokedSurfaces: []
+      },
+      {
+        success: true,
+        deletedSurfaces: ['account', 'account'],
+        revokedSurfaces: ['sessions']
+      }
+    ];
+
+    for (const payload of invalidPayloads) {
+      const fetchImpl = vi.fn().mockResolvedValue(new Response(JSON.stringify(payload), { status: 200 })) as unknown as typeof fetch;
+      const { runtime } = createRuntime(fetchImpl);
+      await expect(runtime.deleteUser('guest-1')).rejects.toThrow(
+        'The account deletion response was invalid. Refresh the account list before retrying.'
+      );
+    }
+  });
+
   it('logs session-validation failures through the safe diagnostic allowlist', async () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const sentinel = new TypeError('https://worker.example/api/auth/me?token=diagnostic-secret');
