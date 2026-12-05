@@ -1,143 +1,140 @@
-# Portfolio Terminal Audit Plan
+# Portfolio Terminal audit and prioritized improvement plan
 
-## Audit conclusion
+- **Reviewed:** 2026-12-05
+- **Code baseline:** `dev` at `b35597ffaeb9a6fb4246377736ea4ead58ffef7e`
+- **Review type:** Code-informed product, architecture, security, and delivery audit. This is not a penetration test or production configuration audit.
 
-The app is a robust modular monolith with a strong deterministic financial core and unusually broad automated coverage. The highest-risk work is not a visual rewrite or framework migration. It is completing the integrity, authorization, security, observability and release gates already identified in the repository, while reducing a small number of high-risk hotspots that make future changes less reliable.
+## Executive assessment
 
-Baseline verification in this audit:
-- TypeScript typecheck passed.
-- Oxlint passed.
-- All 241 test files passed, with 3,172 tests passing.
-- Production build passed.
-- Source complexity audit found 22 source files over 750 lines and substantial repeated CSS structure.
-- Knip completed without reported findings.
-- The reconciliation UI chunk is close to its 500 KB raw / 150 KB gzip budget (484.8 KB / 131.5 KB gzip).
+The app has a strong deterministic financial foundation, broad unit coverage, explicit stale/incomplete-data behavior, and a useful modular-monolith architecture. The highest-value next work is to close the remaining browser-security and release-control gates, keep the future tenant data plane safely disabled until its prerequisites are proven, and continue targeted domain integrations without weakening established accounting contracts.
 
-## Priority 1 - complete browser and release security
+I would **not** start with a framework rewrite, microservice split, wholesale UI redesign, journal cutover, or new financial behavior. The most useful refactoring is incremental work at boundaries already under change, with financial and authorization parity tests.
 
-Implement and verify an actual production response-header CSP rather than relying on the current partial meta policy.
+## Audit basis and limits
 
-Scope:
-- Reconfirm the live static-host and deployment constraints.
-- Inventory every script, style, font, image, media, worker, WebSocket and connect sink in the built artifact.
-- Introduce a GitHub Pages-compatible header mechanism or approve a hosting change.
-- Roll out CSP report-only first, review violations, then enforce the narrowest viable policy.
-- Restore `frame-ancestors 'none'` and tighten `style-src` from `unsafe-inline` through hashes, scoped inline styles or a nonce-compatible mechanism.
-- Add browser and source-level checks for credentials in URLs, DOM, console output and diagnostics.
-- Complete account-switch, logout, password-change and session-revocation browser isolation checks.
-- Verify live GitHub rulesets and `cloudflare-production` environment protections; do not claim PT-17 release gates complete until repository settings are independently rechecked.
+- Reviewed the current checkout, `index.html`, project architecture/security/reliability references, and the [remaining work and promotion gate register](remaining-work-implementation-plan.md), whose status is dated 2026-12-05.
+- Ran `npm run audit:complexity`. Its lexical heuristic scanned 245 source files / 74,073 lines and flagged 22 files over 750 lines, 211 functions over its complexity threshold, and 163 repeated CSS selector groups. These counts identify review candidates; they do not prove defects or justify splitting a file by size alone.
+- The checkout is `dev`; the register distinguishes its state from production `main`. Owner-confirmed manual acceptance is not independently reproduced evidence. Live repository settings, production hosting headers, and authenticated production behavior were not verified in this review.
+- This was a documentation-focused audit. No full typecheck, test suite, build, browser journey, penetration test, or live broker test was run.
 
-Acceptance criteria:
-- The production artifact passes auth, sync, market, settings, PWA, worker, guest and external-link journeys under a stricter enforced CSP.
-- No broad wildcard CSP source expressions or `unsafe-eval`.
-- `frame-ancestors`, `base-uri`, `object-src`, script, style and connect directives are enforced by a response header in production.
-- Exact SHA and post-deployment evidence are retained.
+## Ranked priorities
 
-## Priority 2 - finish auditable mutation and broker reconciliation contracts
+### 1. Complete browser security and data-lifecycle decisions
 
-Before expanding performance analytics or projections, close the remaining transaction and reconciliation gaps documented by PT-02/PT-04.
+**Why it matters:** Portfolio information and credentials are available to the browser application. The current CSP in `index.html` is an interim meta policy, not a complete response-header policy; it permits inline styles, and meta CSP cannot enforce `frame-ancestors`. The app is hosted on GitHub Pages, for which the repository has no response-header configuration. The broader URL/HTML sink, account-switch, provider-key, backup, and AI-data lifecycle reviews remain incomplete.
 
-Scope:
-- Inventory every portfolio mutation path, including deposits, withdrawals, dividends, fees, transfers, corporate actions and imported executions.
-- Make the mutation event contract and replay coverage exhaustive for supported operations.
-- Strengthen idempotency across local retries, cross-tab behavior and Worker revision conflicts.
-- Extend reconciliation from aggregate quantities to execution/cashflow/fee/price/timestamp evidence.
-- Preserve broker facts and app-owned cost basis separately; no silent broker writeback.
-- Define a reviewed resolution workflow with event/journal linkage and rollback-safe compatibility.
-- Complete backup/restore, interrupted replay and unsupported-history failure behavior.
+**Implement / decide:**
 
-Acceptance criteria:
-- Supported mutations have replay and lot-parity tests.
-- Broker discrepancies are deterministic, explainable and matched with source timestamps/provenance.
-- Corrections require an explicit reviewed command and remain journal/audit linked.
-- Unsupported or ambiguous histories remain visible and fail closed rather than being reconstructed.
-- Existing 3,172-test baseline remains green.
+1. Select an approved hosting/header strategy that can deliver and operate a response-header CSP, or explicitly document the residual protection available if GitHub Pages remains the host. Do not claim report-only rollout or `frame-ancestors` enforcement from the current meta tag.
+2. Inventory actual production-build script, style, image, font, connect, worker, frame, media, navigation, and external-link sinks. Roll out the narrowest viable CSP against measured endpoints; keep `unsafe-eval` and broad wildcard sources out.
+3. Complete hostile-content and credential-exposure checks for imported/provider content, links, DOM, URLs, logs, logout, session revocation, and account switching.
+4. Record data-owner/privacy decisions for backups and exports, account/workspace deletion, external copies, Gemini prompt/provider handling, and diagnostic retention. Keep any new telemetry sink disabled until purpose, fields, access, retention, and deletion are approved.
 
-## Priority 3 - reduce high-risk architectural hotspots
+**Acceptance:** Production browser journeys pass under the selected enforced policy; response-header-only directives are actually delivered by the host; security tests cover the reviewed sinks and account lifecycle; data-retention claims match implemented behavior and approved policy.
 
-Refactor the largest or most control-heavy modules only where they are a demonstrated maintenance or reliability risk. Do not change canonical financial semantics or schema.
+**Gate:** Hosting, security, and data-owner/privacy decisions are required. See the [browser security review](pt16-browser-security-review.md), [security threat model](security-threat-model-pt-16.md), and [data-lifecycle inventory](pt16-data-lifecycle-inventory.md).
 
-Primary targets:
-- `src/store/portfolioStore.ts` - split mutation, replay, revision/conflict and accounting invariants.
-- `app.ts` - divide startup, sync, broker, auth and history orchestration into already-similar runtime services.
-- `worker.js` and `state-store.js` - separate route dispatch, authorization, validation, revision and encryption lifecycle boundaries.
-- `src/services/storage.ts` - split persistence codec, migration, backup and browser-storage policies.
-- `src/domain/brokerTransactionReconciliation.ts` - extract evidence matching stages and explicit result types.
-- The 484 KB reconciliation UI area - split its search, review, execution matching and presentation layers while preserving lazy loading and the bundle budget.
+### 2. Verify release protections and make evidence reproducible
 
-Supporting targets:
-- Consolidate repeated CSS patterns into a documented stylesheet architecture; preserve the existing component and responsive contracts.
-- Remove source duplication and repeated copy where English/Russian localization is drifting.
-- Replace giant component functions such as `App`, `SettingsDesk`, `CashCushionDesk`, `MarketInsightsPanel` and `SummaryMetricsGrid` only with focused extracted hooks/components, not broad rewrites.
+**Why it matters:** The current release workflows provide exact-commit CI, security checks, artifact provenance, and deployment verification. However, the last documented repository-ruleset snapshot did not show required checks on the visible `main` ruleset, and effective organization/classic settings plus the `cloudflare-production` environment protections were not verified. Workflow success alone cannot establish that bypasses and deployment approvals are configured correctly.
 
-Acceptance criteria:
-- Each refactor preserves public contracts and builds one small independent behavior slice at a time.
-- Add or update focused tests around the extracted boundary.
-- Complexity hotspots move down without changing output, financial formulas or persisted data.
-- No lifecycle, auth or session behavior changes as incidental side effects.
+**Implement / decide:**
 
-## Priority 4 - turn approved portfolio and performance foundations into integrated product workflows
+1. Have a repository administrator verify current effective branch rules, required checks, review/bypass policy, and Cloudflare production environment reviewers/branch restrictions.
+2. Record the observed configuration and close the gate only with evidence. Recheck after relevant repository or organization policy changes.
+3. Continue recording the exact candidate SHA, workflow outcomes, skipped checks, Pages artifact/deployment result, Worker health SHA where applicable, and separate manual/live evidence. Keep client changes on the documented PR path and Worker-only changes on the direct-to-`main` deployment path.
+4. Preserve explicit privacy review before exporting operational diagnostics or setting production SLOs.
 
-Only after PT-02/PT-16/PT-05 prerequisites are accepted, continue from the implemented deterministic kernels.
+**Acceptance:** Required checks and environment protections are confirmed against live settings; release records identify the exact tested and deployed revisions and distinguish passed, skipped, mocked, owner-confirmed, and independently verified evidence.
 
-Scope:
-- Integrate sourced valuation and transaction flows into the performance dashboard.
-- Add time-weighted/money-weighted period views, contribution and benchmark comparisons only from comparable currency and provenance inputs.
-- Integrate configurable risk budgets and alerts with the existing margin/risk engine.
-- Complete market-history/corporate-action provenance before adding projections.
-- Implement independent tenant ownership only after authorization, KMS key custody, migration, rollback and adversarial authorization tests are approved.
-- Keep current shared-admin/guest behavior unchanged during this work.
+**Gate:** Repository and Cloudflare administrators must verify settings that cannot be established from source alone. See [reliability and release gates](reliability-release-gates.md) and [repository settings follow-up](ci/github-settings-follow-up.md).
 
-Acceptance criteria:
-- Missing or mixed-currency inputs remain unknown.
-- Performance and risk numbers are reproducible and linked to methodology/source data.
-- Tenant financial writes are disabled until all approval gates are recorded.
+### 3. Keep independent tenant financial data disabled until every activation gate passes
 
-## Priority 5 - UX, accessibility and reliability refinements
+**Why it matters:** The present production model is one shared administrator workspace plus server-filtered, read-only guest projections. Development contains a hard-disabled tenant data-plane path; metadata identifiers and client-supplied scope are not authorization. A storage binding or encrypted envelope alone is not evidence that tenant authorization, key custody, migration, or recovery is production-ready.
 
-Apply refinements after financial/security correctness and with focused browser evidence.
+**Implement only if the product is ready to pursue independent portfolios:**
 
-Recommended changes:
-- Finish an application-wide keyboard/focus and dialog lifecycle audit; retain modal focus return and escape behavior.
-- Add stronger loading, stale-data and partial-failure states for broker/market sync so last-known-good values cannot look current.
-- Standardize empty states and action hierarchy across combined positions, balance, history and settings desks.
-- Improve table density and overflow behavior on small screens while preserving readable numeric alignment.
-- Use consistent date, currency, quantity and negative-value formatting in every localized surface.
-- Continue stale quote/provider freshness improvements and show source/receipt timing consistently.
-- Add recovery guidance to cloud revision conflicts, backup restore failures and PWA update failures.
-- Split the largest reconciliation UI chunk further if future growth causes it to approach the hard budget.
+1. Approve ownership, membership, grants, revocation, and server-side authorization semantics for every read, write, export, and stream.
+2. Verify live KMS/identity integration and tenant-bound encryption, rotation, recovery, revocation, and deletion.
+3. Prove adversarial cross-tenant authorization tests, dry-run ownership mapping, snapshot/journal/history parity, interrupted migration recovery, and rollback.
+4. Obtain security, privacy, and data-owner approval before any production data path or migration is enabled.
 
-Acceptance criteria:
-- Key journeys pass desktop/mobile browser checks in English and Russian.
-- Partial data and unavailable providers remain visibly distinct from loaded values.
-- Focus, navigation, close behavior and keyboard commands remain consistent.
-- Added copy is localized and PWA/offline behavior remains intact.
+**Acceptance:** All ownership, authorization, KMS, recovery, parity, migration, and rollback evidence is accepted before enabling tenant financial writes. Until then, retain `financialDataEnabled: false` and the existing shared-admin/guest behavior.
 
-## Priority 6 - release and observability maturity
+**Gate:** This is a staged product/security capability, not a routine refactor. See [multi-portfolio tenancy architecture](multi-portfolio-tenancy-architecture.md) and the [promotion gate register](remaining-work-implementation-plan.md).
 
-Complete the remaining PT-17 gate with privacy-approved instrumentation.
+### 4. Preserve financial trust; finish only evidence-backed integration gaps
 
-Scope:
-- Add a documented and redacted operational event contract for sync, provider, reconciliation and recovery outcomes.
-- Do not emit account, ticker, quantity, price, P&L, credential or prompt fields.
-- Establish release SLOs only after repeated comparable browser and authenticated live-broker samples.
-- Preserve exact-SHA CI, worker deployment and Pages artifact evidence for every release.
-- Improve change-aware CI review so a skipped browser/job is visibly distinguished from a passed one.
-- Keep manual live-broker and Market Depth evidence separate from mocked browser fixtures.
+**Why it matters:** Financial state and broker facts have different ownership. Changing formulas, treating broker cashflows as postings, or reconstructing unsupported history could silently alter balances or cost basis.
 
-Acceptance criteria:
-- Privacy approval precedes any production telemetry sink.
-- Production observability exposes coarse reliability categories only.
-- Browser baselines are compared on the same runner/browser/profile and include environment metadata.
-- Every release records merge SHA, CI/security outcomes, deployment SHA, skipped checks and manual evidence.
+**Current baseline to preserve:**
 
-## Explicitly deferred
+- `PortfolioState.positions` remains canonical; the journal is additive. Do not cut over to journal-derived state.
+- Cash Activity and broker reconciliation remain read-only/evidence-only; do not auto-write broker quantities, cashflows, fees, or cost basis into the portfolio.
+- PT-02/PT-04 and related recovery/live-broker/performance scenarios have owner-confirmed acceptance in the current register. The artifacts are not independently reproduced in this audit, so retain that distinction rather than reopening accepted work as unfinished.
+- PT-06 already integrates persisted sourced valuations and supported external cashflows into performance views. Broader currency/benchmark inputs and authenticated live verification remain follow-up gates.
+- PT-07 has effective-dated alias handling and conservative quality behavior. Broader provider health/history/event coverage and authenticated provider verification remain follow-up work.
 
-Do not implement in the next implementation pass:
-- Independent tenant-financial writes or independent investor portfolios.
-- Whole-portfolio future projections or alerts before transaction/performance/market provenance completion.
-- Broker order placement or autonomous mutations.
-- Silent reconstruction of unsupported journal/lot histories.
-- Silent use of stale or incomplete broker observations as present facts.
-- A framework rewrite or microservice split.
-- Activation or product rollout of independent tenant financial writes before PT-02/PT-05 authorization, KMS, migration, recovery and adversarial-isolation gates are independently accepted. The hardened tenant storage boundary may be deployed while `financialDataEnabled` remains false.
+**Next work:** Fix a reproducible financial discrepancy or provider lifecycle defect at its owning domain/service boundary. Continue only the PT-06/PT-07 follow-up whose input provenance, currency, timestamps, quality, and expected behavior can be validated. Keep missing, stale, partial, unsupported, or mixed-currency inputs unavailable/unknown rather than substituting zero or current prices.
+
+**Acceptance:** Independent known-answer financial fixtures remain green; calculations reconcile to sourced inputs under documented tolerances; data-quality and provenance are visible; no formula, rounding, FIFO, cash/debt, journal, or persisted-schema change ships without a written compatibility decision and regression fixtures.
+
+**Gate:** Any journal/canonical-state migration, broker writeback, or new posting behavior requires separately approved contracts and rollback evidence. See [financial calculation contracts](financial-calculation-contracts.md), [PT-02](wave-3/workstreams/PT-02-transaction-integrity-completion.md), [PT-06](wave-3/workstreams/PT-06-performance-integration.md), and [PT-07](wave-3/workstreams/PT-07-market-data-lifecycle.md).
+
+### 5. Refactor high-risk hotspots incrementally, not by line count
+
+**Why it matters:** The complexity audit flagged large and control-heavy modules, including `state-store.js`, `worker.js`, `src/store/portfolioStore.ts`, `app.ts`, `src/services/storage.ts`, `src/domain/brokerTransactionReconciliation.ts`, `src/domain/portfolioTransactionJournal.ts`, and large presentation components. Concentrated responsibilities raise review and regression risk, especially around auth, persistence, financial mutations, and request orchestration.
+
+**Recommended approach:**
+
+1. Choose a hotspot only when a planned fix or repeated defect exposes a clear responsibility boundary.
+2. Extract one cohesive seam at a time: authorization/route policy, storage codec/migration, store mutation/replay, orchestration lifecycle, reconciliation evidence matching, or view/presentation logic.
+3. Keep public contracts and persistence behavior stable; add focused parity tests before changing call sites.
+4. Prefer existing runtime/domain boundaries over new abstractions. Avoid splitting files into one-function modules without an independently useful contract.
+5. Treat repeated CSS selectors and large UI components as cleanup candidates only when the change improves a concrete accessibility, responsiveness, or maintainability problem.
+
+**Acceptance:** Each slice has a narrow responsibility, focused regression coverage, unchanged financial/auth/persistence semantics, and a measurable improvement in reviewability or a reproduced reliability issue. Continue to pass existing bundle budgets.
+
+### 6. Refine accessibility, data-quality feedback, and recovery UX
+
+After the security and financial gates, prioritize fixes demonstrated by browser checks or user reports:
+
+- Verify keyboard navigation, focus entry/return, Escape behavior, and screen-reader labels across dialogs and desk navigation.
+- Make stale, unavailable, partial, and last-known-good broker/market observations visually distinct in every relevant workflow.
+- Standardize error recovery guidance for sync conflicts, backup import/restore, PWA updates, and provider failures.
+- Check dense tables and numeric/date/currency formatting in narrow viewports and both English and Russian.
+
+**Acceptance:** Relevant desktop/mobile journeys pass with keyboard and focus behavior intact; source freshness and failure states remain clear; localization and offline/PWA behavior are preserved. Avoid a broad visual redesign absent measured usability evidence.
+
+### 7. Maintain performance budgets and optimize from comparable measurements
+
+Continue the existing app-entry and lazy reconciliation chunk budgets. Use repeated, comparable browser samples and realistic synthetic portfolio fixtures before changing thresholds or claiming an SLO. Reduce a chunk, request, or render cost only when profiling identifies the bottleneck; do not trade away provenance, error visibility, or lazy loading for an unmeasured optimization.
+
+**Acceptance:** Exact-candidate CI enforces current bundle limits; performance comparisons use the same runner/browser/viewport and documented fixture; regression thresholds are based on enough comparable observations to account for normal variance.
+
+## Explicitly out of scope without separate approval
+
+- Independent tenant financial writes or data migration before the PT-05 gates pass.
+- Automatic broker writeback, order placement, manual cash posting, or guessed reconstruction of unsupported history.
+- Canonical journal/ledger cutover or financial formula/rounding/FIFO changes without a separate reviewed contract.
+- Whole-portfolio projections, alerts, or benchmark/FX displays over incomplete or incomparable inputs.
+- Framework rewrite, microservice split, or broad UI rewrite.
+- Production telemetry without explicit privacy approval.
+
+## Recommended sequencing
+
+1. Verify live release protections and document the result; in parallel, obtain the hosting/security/privacy decisions for the browser-security work.
+2. Close the browser-security and data-lifecycle gaps that have approved owners and an implementable path.
+3. Keep the tenant path disabled while completing its authorization/KMS/migration gates only if independent portfolios remain an approved product goal.
+4. Preserve accepted PT-02/PT-04 behavior; advance narrowly scoped PT-06/PT-07 follow-up and financial fixes only with evidence.
+5. Land incremental refactors and UX/performance refinements alongside those changes, with focused tests and exact-candidate CI.
+
+## Related current references
+
+- [Remaining work and promotion gate register](remaining-work-implementation-plan.md)
+- [Architecture overview and invariants](architecture.md)
+- [Reliability, performance, observability, and release gates](reliability-release-gates.md)
+- [Browser security review](pt16-browser-security-review.md)
+- [Data lifecycle inventory](pt16-data-lifecycle-inventory.md)
+- [Tenant KMS operations](tenant-kms-operations.md)
