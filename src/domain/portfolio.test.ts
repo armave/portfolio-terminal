@@ -86,7 +86,7 @@ describe('portfolio domain', () => {
     expect(normalizePortfolioBackup(exported, 1_800_000_000_002).transactionEvents).toEqual([event]);
   });
 
-  it('unwraps and validates versioned backup envelopes', () => {
+  it('unwraps and validates versioned backup envelopes while preserving raw snapshot compatibility', () => {
     const snapshot = createPortfolioBackupSnapshot({
       positions: {},
       balance: 125,

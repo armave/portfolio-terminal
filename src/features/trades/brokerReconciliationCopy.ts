@@ -287,3 +287,4 @@ export const BROKER_RECONCILIATION_RU_COPY: Record<string, string> = {
   'Verify the broker subaccount and currency code against the app event. No FX conversion is attempted.': 'Сверьте субсчёт брокера и код валюты с событием приложения. Пересчёт валют не выполняется.',
   'Compare the provider operation label and category with the app event type. Do not reclassify from amount or timing alone.': 'Сравните обозначение и категорию операции провайдера с типом события приложения. Не меняйте классификацию только по сумме или времени.',
 };
+

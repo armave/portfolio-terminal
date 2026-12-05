@@ -165,7 +165,6 @@ The overnight phase has a distinct status and countdown, and its session identit
 
 This is a broad US-equities calendar fallback for market-status presentation and request gating, not a venue-specific order-eligibility guarantee. Nasdaq's November 20, 2026 Equity Trader Alert #2026-72 specifies a 03:55 ET trading cut-off for the Nasdaq Stock Market Night Session, while its direct market-data readiness notice describes the 21:00-04:00 ET overnight feed window. The app does not map each holding to its listing venue and therefore keeps a shared 04:00 ET boundary, where its existing premarket phase begins; the badge does not promise that Nasdaq itself accepts orders during 03:55-04:00 ET. The broker's raw schedule fields `o`, `c`, and `dt` remain unparsed until their units and timezone semantics are verified. Provider `MIXED` remains distinct. The date-only financial projection calendar in `src/domain/tradingCalendar.ts` is not changed by this intraday schedule update. The published Nasdaq schedule also excludes Nasdaq Texas, PSX, and Nasdaq options from this 23/5 extension; the local fallback does not currently apply a per-venue filter.
 
-
 ## Dated historical FX reference rates
 
 The Worker exposes the read-only `freedom-fx-rates` action for TradeNet's dated cross-rate reference data. The client service `fetchTradeNetHistoricalFxRates` accepts one ISO-4217 base currency, 1–20 distinct quote currencies, an exact `YYYY-MM-DD` requested date, and an optional source code. Quote currencies are batched into one upstream request.

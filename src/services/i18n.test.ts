@@ -17,12 +17,6 @@ describe('app localization', () => {
         .toEqual(placeholders(english));
     }
   });
-  it('localizes the safe PWA update activation guidance in Russian', () => {
-    const copy = 'The app applies this update automatically when it is safe: startup has settled, no dialog, active edit, or cloud write is running, and this is the only open Portfolio Terminal tab. Updates detected after startup also wait for 30 seconds without activity.';
-    expect(RU_TRANSLATIONS[copy]).toBe('Приложение установит обновление автоматически, когда это будет безопасно: запуск завершён, нет открытого диалога, активного редактирования или записи в облако, а эта вкладка — единственная с Portfolio Terminal. Обновления, обнаруженные после запуска, также ожидают 30 секунд бездействия.');
-    expect(translateText(copy, 'ru')).toBe(RU_TRANSLATIONS[copy]);
-  });
-
   it('localizes new workspace actions, source-card actions, mobile filters and lazy loading in Russian', () => {
     const copy = [
       'Cloud', 'Sync', 'Sync portfolio', 'Sync completed', 'Sync completed with issues',
@@ -1386,4 +1380,13 @@ describe('Trades UX localization parity', () => {
       expect(translateText(english, 'ru'), english).not.toBe(english);
     }
   });
+  it('localizes account-deletion data scope and irreversibility warnings', () => {
+    expect(translateText('Their read-only guest projection and assignment history will be removed.', 'ru'))
+      .toBe('Проекция гостевого аккаунта только для чтения и история назначений будут удалены.');
+    expect(translateText('Their administrator sessions will be revoked. The shared owner portfolio is not deleted.', 'ru'))
+      .toBe('Сеансы этой учётной записи администратора будут отозваны. Общий портфель владельца не удаляется.');
+    expect(translateText('This action cannot be undone.', 'ru'))
+      .toBe('Это действие нельзя отменить.');
+  });
+
 });

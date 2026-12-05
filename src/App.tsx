@@ -29,11 +29,7 @@ import { logSafeDiagnostic } from './services/safeDiagnostics';
 import { createSessionIdentityGuard } from './utils/sessionIdentityGuard';
 import { createMarginIntelligenceRuntime } from './features/ai/marginIntelligenceRuntime';
 import { resolveActivePageRootId, watchPageRenderReadiness } from './services/pageRenderReadiness';
-import {
-  readPwaShortcutIntent,
-  resolvePwaShortcutView,
-  stripPwaShortcutIntentFromUrl
-} from './services/pwaShortcutNavigation';
+import { readPwaShortcutIntent, resolvePwaShortcutView, stripPwaShortcutIntentFromUrl } from './services/pwaShortcutNavigation';
 
 
 const MemoTickerTabs = memo(TickerTabs);
