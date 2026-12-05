@@ -125,3 +125,15 @@ This is a partial mitigation, not a complete hosting-header rollout:
 - External URL navigation remains governed by source-boundary validators and safe anchor attributes.
 - The production artifact and browser journeys must remain green under the policy before any future stricter revision.
 - A response-header CSP, including `frame-ancestors`, requires an approved static-host header mechanism. GitHub Pages deployment settings remain the external blocker.
+
+## 8. Component JSX anchor inventory — 2026-12-06
+
+A source review of all 45 production TSX component files under `src/components` found JSX anchors in exactly five components:
+
+- `BoardExternalLinks.tsx` — fixed Finviz, Stocktwits and TradingView destinations with an encoded ticker.
+- `MarketNewsArticleDialog.tsx`, `MarginIntelligenceModal.tsx` and `MarketInsightsPanel.tsx` — provider-derived destinations pass through the shared absolute HTTP(S)-only validator and use `noopener noreferrer`.
+- `SettingsDesk.tsx` — same-document `#settings-*` section links only.
+
+`BrowserSecuritySurface.test.ts` now enumerates this set from the production component source tree. Adding a JSX anchor to another component fails the regression until the new destination is reviewed and the allowlist plus destination-specific assertions are updated. The existing checks continue to verify the current destinations and URL validator.
+
+This closes the **component JSX anchor inventory** slice only. It does not establish a complete inventory of every `src`, media, CSS, script, browser-navigation or generated-bundle sink; nor does it replace a production-artifact review, authenticated browser journey, active-origin XSS test, credential-exposure review or account-switch isolation test. The CSP hosting/header gate remains open.
