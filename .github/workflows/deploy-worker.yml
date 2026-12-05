@@ -15,6 +15,8 @@ on:
       - 'src/services/tradeNetHistoricalFx.ts'
       - 'src/services/tradeNetHistoricalFx.test.ts'
       - 'worker.test.js'
+      - 'user-auth.test.js'
+      - 'tenant-state-store.test.js'
       - 'wrangler.jsonc'
       - '.github/workflows/deploy-worker.yml'
   workflow_dispatch:
@@ -73,7 +75,7 @@ jobs:
         run: npm run typecheck
 
       - name: Validate Worker and authentication tests
-        run: npx vitest run worker.test.js user-auth.test.js tenant-key-service.test.js tenant-state-store.test.js src/services/freedomMarketDepth.test.ts src/services/tradeNetHistoricalFx.test.ts
+        run: npx vitest run worker.test.js user-auth.test.js tenant-state-store.test.js tenant-key-service.test.js src/services/freedomMarketDepth.test.ts src/services/tradeNetHistoricalFx.test.ts
 
       - name: Audit all dependencies
         run: npm run audit:dependencies
@@ -112,19 +114,26 @@ jobs:
           EXPECTED_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
-          response="$(curl --fail --silent --show-error \
-            --retry 8 --retry-delay 5 --retry-connrefused --max-time 15 \
-            "https://trading-proxy.armenavetisyan-sa.workers.dev/health")"
-          if ! jq -e --arg sha "$EXPECTED_SHA" '
-            .ok == true and
-            .service == "trading-proxy" and
-            .deploymentSha == $sha
-          ' <<< "$response" > /dev/null; then
-            echo "::error::Worker health response did not match the expected commit SHA."
-            echo "$response" | jq '{ok, service, deploymentSha}' || true
-            exit 1
-          fi
-          echo "$response" | jq '{ok, service, deploymentSha}'
+          health_url="https://trading-proxy.armenavetisyan-sa.workers.dev/health"
+          response=""
+          for attempt in $(seq 1 12); do
+            if response="$(curl --fail --silent --show-error --max-time 15 "$health_url")" &&
+              jq -e --arg sha "$EXPECTED_SHA" '
+                .ok == true and
+                .service == "trading-proxy" and
+                .deploymentSha == $sha
+              ' <<< "$response" > /dev/null; then
+              echo "$response" | jq '{ok, service, deploymentSha}'
+              exit 0
+            fi
+
+            echo "Worker health has not converged to $EXPECTED_SHA (attempt $attempt/12)."
+            if [[ "$attempt" -lt 12 ]]; then sleep 5; fi
+          done
+
+          echo "::error::Worker health did not report the exact deployed commit SHA."
+          echo "$response" | jq '{ok, service, deploymentSha}' || true
+          exit 1
 
       - name: Publish exact-ref deployment evidence
         if: always()
