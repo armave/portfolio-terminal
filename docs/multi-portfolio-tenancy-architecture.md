@@ -6,7 +6,7 @@
 **Target implementation PR branch:** `feat/pt-05-portfolio-tenancy` → `dev`  
 **Scope of this document:** Defines target architecture and release gates. It does not approve production tenant creation, independent tenant financial writes, or the unpromoted dev-only prototype.
 
-**Promotion boundary (verified 2026-12-05):** Production `main` at `afa720afb2edae7bc35ee921ad95ba96ed419244` retains only `PORTFOLIO_STATE_DO` / `PortfolioStateDO` and migration `v1`. Development candidate `730f9153c64470d94dc7de8d0d97ad89098b810a` preserves the reviewed development tree and includes that production commit as its second parent; it retains the prototype `PortfolioTenantDO`, `PORTFOLIO_TENANT_DO` binding, migration `v2`, and tenant-state route in `dev` only. These elements are not production-verified and do not authorize independent tenant financial writes. The production Worker workflow remains restricted to `main`; the prototype remains gated on authorization, key lifecycle, migration, recovery, adversarial-test, and rollback evidence.
+**Promotion boundary (verified 2026-12-05):** Production `main` at `6f3e68dc177c312c553ccc3873c94f44c39fa650` retains only `PORTFOLIO_STATE_DO` / `PortfolioStateDO` and migration `v1`. Development `dev` at `4c17ae700ac72b29d0a5fc1485ba7dde8d01ffcf` includes that production history and retains the prototype `PortfolioTenantDO`, `PORTFOLIO_TENANT_DO` binding, migration `v2`, and tenant-state route in `dev` only. These elements are not production-verified and do not authorize independent tenant financial writes. The production Worker workflow remains restricted to `main`; the prototype remains gated on authorization, key lifecycle, migration, recovery, adversarial-test, and rollback evidence.
 
 ---
 
@@ -22,7 +22,17 @@ The present system is already a useful starting point: it has authenticated acco
 
 ## 2. Verified current-state baseline
 
-The branch state was rechecked on 2026-12-05 against production `main` at `b6b731a3478350b0b5bfad5658ffa4f3ba3341c9` and development `dev` at `b2ebd657caba8abbe06c273f4cf63841e9216859`. Production `main` still binds only `PORTFOLIO_STATE_DO` to `PortfolioStateDO` and has migration `v1`. Development `dev` additionally contains `PortfolioTenantDO`, the `PORTFOLIO_TENANT_DO` binding, additive migration `v2`, and a tenant-state route. The Cloudflare deployment workflow is restricted to `main` and rejects non-main refs, so this dev-only prototype is not deployed to production.
+The branch state was rechecked on 2026-12-05 against production `main` at `6f3e68dc177c312c553ccc3873c94f44c39fa650` and development `dev` at `4c17ae700ac72b29d0a5fc1485ba7dde8d01ffcf`. Production `main` still binds only `PORTFOLIO_STATE_DO` to `PortfolioStateDO` and has migration `v1`. Development `dev` additionally contains `PortfolioTenantDO`, the `PORTFOLIO_TENANT_DO` binding, additive migration `v2`, and a tenant-state route. The Cloudflare deployment workflow is restricted to `main` and rejects non-main refs, so this dev-only prototype is not deployed to production.
+
+
+
+### Dev-only tenant financial-data route and storage boundary (verified 2026-12-05)
+
+The prototype state route is now explicitly fail-closed. After session verification and the identity-directory lookup, the Worker returns HTTP 503 unless the directory response explicitly reports `mode: "tenant-financial-data"` and `financialDataEnabled: true`. The current directory remains `mode: "directory-metadata-only"` with `financialDataEnabled: false`, so GET and PUT stop before the Worker addresses `PORTFOLIO_TENANT_DO`. A focused Worker test asserts that neither the tenant Durable Object binding nor its stub is called for either method.
+
+The dev-only `PortfolioTenantDO` accepts only a bounded JSON body containing an opaque AES-256-GCM envelope with the expected version, key ID/version, 12-byte canonical Base64 nonce and bounded ciphertext. It does not accept raw `snapshot` objects. Reads return the opaque envelope only; malformed, orphaned, inconsistent or legacy plaintext records fail closed with HTTP 503 and are preserved for deliberate recovery. Optimistic revision checks remain in the same Durable Object storage transaction as envelope writes.
+
+This is a defensive storage boundary, not an activated encrypted financial-data service. The Worker does not yet call the tenant KMS encryption/decryption helpers on this route; it does not transform PortfolioState records into tenant envelopes or decrypt them for an authorized client. The tenant-specific KMS secrets and live AWS configuration are not verified. Keep `financialDataEnabled` false and do not promote migration `v2`, the binding, or tenant route to production. PT-02 transaction/audit ownership, signed internal replay protection, KMS integration, key lifecycle, privacy approval, migration parity, restore/rollback rehearsal, and adversarial isolation review remain release gates.
 
 ### Identity and roles
 
