@@ -1,6 +1,6 @@
 # Architecture overview and invariants
 
-**Reviewed against:** `dev`, 2026-11-16  
+**Reviewed against:** `dev`, 2026-12-05  
 **Authority:** The implementation and its tests are authoritative. This guide describes the current high-level boundaries; it is not a target-state migration plan.
 
 ## Runtime composition
@@ -10,6 +10,8 @@
 - `src/App.tsx` owns the Preact application UI. It consumes runtime capabilities through props and typed event/service boundaries; it must not import the root `app.ts` composition module.
 - Root `app.ts` remains the runtime composition/orchestration layer for startup, authentication, navigation, broker and quote refresh, portfolio synchronization, and application workflows. Its size alone is not a reason to remove or rewrite it.
 - `src/domain/` owns deterministic portfolio calculations, selectors, normalization, and calendar logic.
+- Broker activity reconciliation keeps its public report/facade in `src/domain/brokerTransactionReconciliation.ts`; provider-row and journal-evidence normalization lives in the side-effect-free `src/domain/brokerTransactionReconciliation/normalization.ts` module, with direct unit coverage for that boundary.
+- Portfolio performance report assembly remains in `src/domain/portfolioPerformanceIntegration.ts`; transaction, attribution and income/cost adapters live in the side-effect-free `src/domain/portfolioPerformanceIntegration/adapters.ts` module and retain explicit incomplete-data failure paths.
 - `src/store/` owns canonical portfolio state and validated state transitions.
 - `src/services/` owns infrastructure integrations such as persistence, provider access, and synchronization. Device-bound Gateway Secret encryption and recovery live in `src/services/credentialStorage.ts`; `src/services/storage.ts` re-exports the established credential API for existing callers.
 - `src/features/` contains cohesive feature logic; `src/components/` and `src/ui/` own presentation and UI behavior.
