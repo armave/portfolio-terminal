@@ -95,6 +95,20 @@ The implementation contract should make export and deletion explicit and separat
 - Preserve audit/legal records only under an approved retention exception with limited access.
 - Keep operations resumable and idempotent; a partial failure must be visible and retryable.
 
+### Implemented account deletion behavior
+
+The administrator account-deletion path now performs its supported server-side cleanup atomically in `PortfolioStateDO`:
+
+- Remove the account record and invalidate its managed session index/generation.
+- Delete the encrypted guest projection and its assignment-history payload only when that projection exists.
+- Revoke active tenant memberships and grants, increment the directory revision and append an access-revocation audit record.
+- Return separate `deletedSurfaces` and `revokedSurfaces` lists. The client rejects incomplete, unknown or contradictory lists rather than turning missing information into a successful-looking result.
+- Refuse deletion when directory state is malformed or when the target remains the active owner of a separate non-legacy tenant.
+
+This implementation does not delete shared owner portfolio data, browser-local snapshots/IndexedDB rows on other devices, exported JSON, user-managed Gist copies or other external backups. It does not perform cryptographic erasure. A successful account deletion must not be described as complete personal-data deletion. Audit retention, workspace/tenant deletion and cryptographic erasure remain separate policy/implementation decisions.
+
+The backend was deployed and its exact Worker version health-verified at commit `6f3e68dc177c312c553ccc3873c94f44c39fa650` on 2026-12-05.
+
 ## 7. AI privacy and untrusted content
 
 - Build prompts from the minimum fields required for the requested analysis. Omit unrelated credentials, session information, user identifiers, private account metadata and irrelevant financial history.
