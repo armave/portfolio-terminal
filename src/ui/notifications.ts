@@ -1,6 +1,6 @@
 import { addToast, type ToastVariant } from './notificationStore';
 
-/** Keep diagnostic messages in the browser console without maintaining a command log UI. */
+/** Log only fixed, non-identifying status text; never pass tickers, amounts, IDs, filenames, or raw errors. */
 export function logAppMessage(message: string): void {
   const normalized = String(message ?? '').trim();
   if (normalized) console.info('[Portfolio]', normalized);
