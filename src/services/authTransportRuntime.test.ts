@@ -315,7 +315,6 @@ describe('auth transport runtime', () => {
       );
     }
   });
-
   it('logs session-validation failures through the safe diagnostic allowlist', async () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const sentinel = new TypeError('https://worker.example/api/auth/me?token=diagnostic-secret');

@@ -1,0 +1,143 @@
+# Portfolio Terminal Audit Plan
+
+## Audit conclusion
+
+The app is a robust modular monolith with a strong deterministic financial core and unusually broad automated coverage. The highest-risk work is not a visual rewrite or framework migration. It is completing the integrity, authorization, security, observability and release gates already identified in the repository, while reducing a small number of high-risk hotspots that make future changes less reliable.
+
+Baseline verification in this audit:
+- TypeScript typecheck passed.
+- Oxlint passed.
+- All 241 test files passed, with 3,172 tests passing.
+- Production build passed.
+- Source complexity audit found 22 source files over 750 lines and substantial repeated CSS structure.
+- Knip completed without reported findings.
+- The reconciliation UI chunk is close to its 500 KB raw / 150 KB gzip budget (484.8 KB / 131.5 KB gzip).
+
+## Priority 1 - complete browser and release security
+
+Implement and verify an actual production response-header CSP rather than relying on the current partial meta policy.
+
+Scope:
+- Reconfirm the live static-host and deployment constraints.
+- Inventory every script, style, font, image, media, worker, WebSocket and connect sink in the built artifact.
+- Introduce a GitHub Pages-compatible header mechanism or approve a hosting change.
+- Roll out CSP report-only first, review violations, then enforce the narrowest viable policy.
+- Restore `frame-ancestors 'none'` and tighten `style-src` from `unsafe-inline` through hashes, scoped inline styles or a nonce-compatible mechanism.
+- Add browser and source-level checks for credentials in URLs, DOM, console output and diagnostics.
+- Complete account-switch, logout, password-change and session-revocation browser isolation checks.
+- Verify live GitHub rulesets and `cloudflare-production` environment protections; do not claim PT-17 release gates complete until repository settings are independently rechecked.
+
+Acceptance criteria:
+- The production artifact passes auth, sync, market, settings, PWA, worker, guest and external-link journeys under a stricter enforced CSP.
+- No broad wildcard CSP source expressions or `unsafe-eval`.
+- `frame-ancestors`, `base-uri`, `object-src`, script, style and connect directives are enforced by a response header in production.
+- Exact SHA and post-deployment evidence are retained.
+
+## Priority 2 - finish auditable mutation and broker reconciliation contracts
+
+Before expanding performance analytics or projections, close the remaining transaction and reconciliation gaps documented by PT-02/PT-04.
+
+Scope:
+- Inventory every portfolio mutation path, including deposits, withdrawals, dividends, fees, transfers, corporate actions and imported executions.
+- Make the mutation event contract and replay coverage exhaustive for supported operations.
+- Strengthen idempotency across local retries, cross-tab behavior and Worker revision conflicts.
+- Extend reconciliation from aggregate quantities to execution/cashflow/fee/price/timestamp evidence.
+- Preserve broker facts and app-owned cost basis separately; no silent broker writeback.
+- Define a reviewed resolution workflow with event/journal linkage and rollback-safe compatibility.
+- Complete backup/restore, interrupted replay and unsupported-history failure behavior.
+
+Acceptance criteria:
+- Supported mutations have replay and lot-parity tests.
+- Broker discrepancies are deterministic, explainable and matched with source timestamps/provenance.
+- Corrections require an explicit reviewed command and remain journal/audit linked.
+- Unsupported or ambiguous histories remain visible and fail closed rather than being reconstructed.
+- Existing 3,172-test baseline remains green.
+
+## Priority 3 - reduce high-risk architectural hotspots
+
+Refactor the largest or most control-heavy modules only where they are a demonstrated maintenance or reliability risk. Do not change canonical financial semantics or schema.
+
+Primary targets:
+- `src/store/portfolioStore.ts` - split mutation, replay, revision/conflict and accounting invariants.
+- `app.ts` - divide startup, sync, broker, auth and history orchestration into already-similar runtime services.
+- `worker.js` and `state-store.js` - separate route dispatch, authorization, validation, revision and encryption lifecycle boundaries.
+- `src/services/storage.ts` - split persistence codec, migration, backup and browser-storage policies.
+- `src/domain/brokerTransactionReconciliation.ts` - extract evidence matching stages and explicit result types.
+- The 484 KB reconciliation UI area - split its search, review, execution matching and presentation layers while preserving lazy loading and the bundle budget.
+
+Supporting targets:
+- Consolidate repeated CSS patterns into a documented stylesheet architecture; preserve the existing component and responsive contracts.
+- Remove source duplication and repeated copy where English/Russian localization is drifting.
+- Replace giant component functions such as `App`, `SettingsDesk`, `CashCushionDesk`, `MarketInsightsPanel` and `SummaryMetricsGrid` only with focused extracted hooks/components, not broad rewrites.
+
+Acceptance criteria:
+- Each refactor preserves public contracts and builds one small independent behavior slice at a time.
+- Add or update focused tests around the extracted boundary.
+- Complexity hotspots move down without changing output, financial formulas or persisted data.
+- No lifecycle, auth or session behavior changes as incidental side effects.
+
+## Priority 4 - turn approved portfolio and performance foundations into integrated product workflows
+
+Only after PT-02/PT-16/PT-05 prerequisites are accepted, continue from the implemented deterministic kernels.
+
+Scope:
+- Integrate sourced valuation and transaction flows into the performance dashboard.
+- Add time-weighted/money-weighted period views, contribution and benchmark comparisons only from comparable currency and provenance inputs.
+- Integrate configurable risk budgets and alerts with the existing margin/risk engine.
+- Complete market-history/corporate-action provenance before adding projections.
+- Implement independent tenant ownership only after authorization, KMS key custody, migration, rollback and adversarial authorization tests are approved.
+- Keep current shared-admin/guest behavior unchanged during this work.
+
+Acceptance criteria:
+- Missing or mixed-currency inputs remain unknown.
+- Performance and risk numbers are reproducible and linked to methodology/source data.
+- Tenant financial writes are disabled until all approval gates are recorded.
+
+## Priority 5 - UX, accessibility and reliability refinements
+
+Apply refinements after financial/security correctness and with focused browser evidence.
+
+Recommended changes:
+- Finish an application-wide keyboard/focus and dialog lifecycle audit; retain modal focus return and escape behavior.
+- Add stronger loading, stale-data and partial-failure states for broker/market sync so last-known-good values cannot look current.
+- Standardize empty states and action hierarchy across combined positions, balance, history and settings desks.
+- Improve table density and overflow behavior on small screens while preserving readable numeric alignment.
+- Use consistent date, currency, quantity and negative-value formatting in every localized surface.
+- Continue stale quote/provider freshness improvements and show source/receipt timing consistently.
+- Add recovery guidance to cloud revision conflicts, backup restore failures and PWA update failures.
+- Split the largest reconciliation UI chunk further if future growth causes it to approach the hard budget.
+
+Acceptance criteria:
+- Key journeys pass desktop/mobile browser checks in English and Russian.
+- Partial data and unavailable providers remain visibly distinct from loaded values.
+- Focus, navigation, close behavior and keyboard commands remain consistent.
+- Added copy is localized and PWA/offline behavior remains intact.
+
+## Priority 6 - release and observability maturity
+
+Complete the remaining PT-17 gate with privacy-approved instrumentation.
+
+Scope:
+- Add a documented and redacted operational event contract for sync, provider, reconciliation and recovery outcomes.
+- Do not emit account, ticker, quantity, price, P&L, credential or prompt fields.
+- Establish release SLOs only after repeated comparable browser and authenticated live-broker samples.
+- Preserve exact-SHA CI, worker deployment and Pages artifact evidence for every release.
+- Improve change-aware CI review so a skipped browser/job is visibly distinguished from a passed one.
+- Keep manual live-broker and Market Depth evidence separate from mocked browser fixtures.
+
+Acceptance criteria:
+- Privacy approval precedes any production telemetry sink.
+- Production observability exposes coarse reliability categories only.
+- Browser baselines are compared on the same runner/browser/profile and include environment metadata.
+- Every release records merge SHA, CI/security outcomes, deployment SHA, skipped checks and manual evidence.
+
+## Explicitly deferred
+
+Do not implement in the next implementation pass:
+- Independent tenant-financial writes or independent investor portfolios.
+- Whole-portfolio future projections or alerts before transaction/performance/market provenance completion.
+- Broker order placement or autonomous mutations.
+- Silent reconstruction of unsupported journal/lot histories.
+- Silent use of stale or incomplete broker observations as present facts.
+- A framework rewrite or microservice split.
+- Activation or product rollout of independent tenant financial writes before PT-02/PT-05 authorization, KMS, migration, recovery and adversarial-isolation gates are independently accepted. The hardened tenant storage boundary may be deployed while `financialDataEnabled` remains false.

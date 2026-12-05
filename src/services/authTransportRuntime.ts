@@ -403,7 +403,6 @@ export function createAuthTransportRuntime(dependencies: AuthTransportRuntimeDep
       invalidateUserDirectoryCache(token);
     }
   };
-
   const logoutAccount = async (): Promise<void> => {
     const token = dependencies.getActiveGatewaySecret();
     if (token) await authRequest<{ success: boolean }>("/api/auth/logout", { method: "POST", token, body: {} });
@@ -432,3 +431,4 @@ export function createAuthTransportRuntime(dependencies: AuthTransportRuntimeDep
     clearRequestCaches
   };
 }
+

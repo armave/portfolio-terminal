@@ -1396,5 +1396,4 @@ describe('Trades UX localization parity', () => {
       expect(translateText(english, 'ru'), english).not.toBe(english);
     }
   });
-
 });

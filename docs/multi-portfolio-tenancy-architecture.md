@@ -1,12 +1,12 @@
 # PT-05 — Multi-portfolio ownership, tenant isolation, and sharing architecture
 
-**Status:** Architecture/design foundation with an unpromoted dev-only tenant-DO/route prototype; production rollout remains gated  
+**Status:** Selected tenant/DO topology with a hardened, inactive tenant data-plane scaffold; financial-data activation remains gated  
 **Tracking issue:** [#539](https://github.com/armave/portfolio-terminal/issues/539) (replacement for deleted #333)  
 **Umbrella product roadmap:** [PR #347](https://github.com/armave/portfolio-terminal/pull/347)  
 **Target implementation PR branch:** `feat/pt-05-portfolio-tenancy` → `dev`  
-**Scope of this document:** Defines target architecture and release gates. It does not approve production tenant creation, independent tenant financial writes, or the unpromoted dev-only prototype.
+**Scope of this document:** Defines target architecture and release gates. It does not approve tenant financial-data activation or independent tenant writes.
 
-**Promotion boundary (verified 2026-12-05):** Production `main` at `10541dadc2c218f331eb40885ac5ff670b8a7a43` retains only `PORTFOLIO_STATE_DO` / `PortfolioStateDO` and migration `v1`. Development candidate `926837caf92f4d8eb5de97b6535f49046181f98f` includes that production commit as its second parent and retains the prototype `PortfolioTenantDO`, `PORTFOLIO_TENANT_DO` binding, migration `v2`, and tenant-state route in `dev` only. These elements are not production-verified and do not authorize independent tenant financial writes. The production Worker workflow remains restricted to `main`; the prototype remains gated on authorization, key lifecycle, migration, recovery, adversarial-test, and rollback evidence.
+**Promotion boundary (verified 2026-12-05):** Production `main` at `037b64d5779a3d7d25116211e53befc6dc1c5ded` is the pre-promotion baseline with `PORTFOLIO_STATE_DO` / `PortfolioStateDO` and migration `v1`. PR #870 proposes adding the separate `PORTFOLIO_TENANT_DO` / `PortfolioTenantDO` binding and additive migration `v2`. The tenant state route remains hard-disabled by the metadata-only directory (`financialDataEnabled: false`); promoting the class/binding does not activate tenant financial writes. PT-02, live KMS verification, migration parity, restore, privacy and adversarial-isolation approval remain activation gates.
 
 ---
 
@@ -22,7 +22,19 @@ The present system is already a useful starting point: it has authenticated acco
 
 ## 2. Verified current-state baseline
 
-The branch state was rechecked on 2026-12-05 against production `main` at `b6b731a3478350b0b5bfad5658ffa4f3ba3341c9` and development `dev` at `b2ebd657caba8abbe06c273f4cf63841e9216859`. Production `main` still binds only `PORTFOLIO_STATE_DO` to `PortfolioStateDO` and has migration `v1`. Development `dev` additionally contains `PortfolioTenantDO`, the `PORTFOLIO_TENANT_DO` binding, additive migration `v2`, and a tenant-state route. The Cloudflare deployment workflow is restricted to `main` and rejects non-main refs, so this dev-only prototype is not deployed to production.
+The branch state was rechecked on 2026-12-05 against production `main` at `037b64d5779a3d7d25116211e53befc6dc1c5ded` and the then-current development merge candidate `a0f0db3aafeb470ce5d30da26739e75bdce33b09`. At that baseline, production `main` had only `PORTFOLIO_STATE_DO` / `PortfolioStateDO` and migration `v1`; `dev` additionally carried `PortfolioTenantDO`, `PORTFOLIO_TENANT_DO`, migration `v2`, and the guarded tenant state route. PR #870 proposes promoting that additive storage boundary to `main`. The Worker deploy workflow remains restricted to `main`; the route itself remains unreachable while the directory reports `financialDataEnabled: false`.
+
+
+
+### Tenant financial-data route and storage boundary (candidate release state, 2026-12-05)
+
+The Worker route remains fail-closed. It returns HTTP 503 unless the identity directory explicitly reports `mode: "tenant-financial-data"` and `financialDataEnabled: true`. The current directory remains `mode: "directory-metadata-only"` with `financialDataEnabled: false`, and has no client-controlled activation switch.
+
+If a separately approved deployment enables the route, raw snapshot reads require the server-resolved `portfolio.read` capability; guest projection-only grants are denied. Writes are owner-only. The Worker resolves the wrapped DEK through a private identity-DO binding call that is absent from the public route allowlist, then encrypts writes and decrypts reads with the existing AWS KMS / AES-256-GCM helpers using tenant, workspace, portfolio and record metadata as authenticated additional data. The tenant DO stores only opaque envelopes and revisions; AES-GCM authentication is verified before plaintext is returned.
+
+The Worker-to-tenant-DO assertion binds method, action, user ID, membership version, directory revision and resource scope. The tenant DO verifies the HMAC and atomically consumes a bounded, expiring nonce record; duplicate and concurrent replay attempts fail closed. Revision compare-and-swap remains atomic with envelope writes. Invalid, orphaned, legacy plaintext or inconsistent records fail closed and are preserved for deliberate recovery.
+
+This candidate does **not** activate tenant financial writes. Production AWS configuration and live KMS verification, PT-02 transaction/journal ownership, full snapshot-schema acceptance, privacy approval, migration parity, restore/rollback rehearsal and adversarial isolation review remain activation gates. Keep `financialDataEnabled` false; this is not an independently usable production portfolio service.
 
 ### Identity and roles
 
@@ -204,12 +216,12 @@ The current `PortfolioStateDO` instance is both the account/auth directory and t
 
 ### Selected topology (PT-05C design decision)
 
-Production `main` currently defines only the `PORTFOLIO_STATE_DO` binding for `PortfolioStateDO` under SQLite Durable Object migration `v1`. Development `dev` retains that binding and adds a dev-only `PORTFOLIO_TENANT_DO` binding and `PortfolioTenantDO` under additive migration `v2`; `worker.js` also contains the prototype route and the deployment workflow's path filter includes the related files. The workflow is restricted to the `main` ref, so the dev prototype has not been deployed to production. The existing `PortfolioStateDO` remains the current production account/session directory and shared portfolio-data authority.
+The pre-promotion production baseline defines `PORTFOLIO_STATE_DO` / `PortfolioStateDO` under SQLite migration `v1`. The current development candidate adds a distinct `PORTFOLIO_TENANT_DO` / `PortfolioTenantDO` under additive migration `v2`, together with a guarded Worker route and deployment path filters. PR #870 promotes that additive class/binding to `main`; the directory still returns `financialDataEnabled: false`, so the new financial data route remains hard-disabled after deployment. The existing `PortfolioStateDO` remains the account/session directory and shared portfolio-data authority.
 
 **Selected target: retain the existing identity/legacy Durable Object and add a separate SQLite Durable Object class with one canonical instance per tenant.**
 
 1. Keep `PortfolioStateDO` and the existing `PORTFOLIO_STATE_DO` binding stable. It remains the identity/session authority, tenant/workspace/portfolio directory, membership/grant authority, and compatibility endpoint for the current shared owner workspace and existing guest projections while migration is in progress. Do not rename or repurpose its existing storage identity.
-2. Development currently contains a prototype `PortfolioTenantDO` class and `PORTFOLIO_TENANT_DO` binding under additive Wrangler migration `v2`; production `main` does not. Treat this as an unpromoted prototype, not an approved production implementation. Any production rollout must independently review the additive migration, deployment binding, trusted directory lookup, and the canonical ID source; IDs must never be taken as authorization evidence directly from an untrusted request.
+2. The current candidate contains an initial `PortfolioTenantDO` class and `PORTFOLIO_TENANT_DO` binding under additive Wrangler migration `v2`. This is a storage-boundary scaffold, not a complete production multi-tenant implementation. The additive migration, deployment binding, trusted directory lookup, and canonical ID source must remain explicitly reviewed; IDs must never be taken as authorization evidence directly from an untrusted request.
 3. Store that tenant's workspace/portfolio metadata, encrypted portfolio snapshots, transaction/history records, revisions, and tenant audit events inside its tenant object. Keep tenant membership and grants in the identity/directory authority so access can be decided before data routing.
 4. The public Worker verifies the session, asks the directory authority to resolve and authorize the exact action/resource, and only then forwards the request to the canonical tenant object. The tenant object should accept only its defined internal protocol, verify a short-lived signed authorization assertion (user/session version, canonical tenant/workspace/portfolio IDs, action, policy version, issue/expiry time and nonce), and fail closed on invalid/expired assertions. The signing key is a dedicated Worker secret, not the Gateway bootstrap secret or any user credential.
 5. Apply the same authorization flow to snapshot/history reads and writes, exports, backups, reports, AI tool calls, scheduled monitoring, and stream-ticket issuance. Stream tickets are short-lived, single-use, resource-scoped and invalidated/revalidated when session or membership versions change.
@@ -219,13 +231,13 @@ This per-tenant object strategy gives each tenant an independently serialized SQ
 
 ### Wrangler/deployment migration requirements
 
-- Preserve migration `v1` exactly on both branches. `dev` currently has a prototype additive `v2` migration for `PortfolioTenantDO`; production `main` remains on `v1` only. Never edit the already-applied `v1` migration.
-- Do not promote the dev-only `PORTFOLIO_TENANT_DO` binding to production until the authorization, encryption/key lifecycle, migration, recovery, adversarial-test, and rollback gates below have been independently reviewed and passed. Do not redirect or repurpose `PORTFOLIO_STATE_DO`.
+- Preserve migration `v1` exactly. The current promotion candidate adds an additive `v2` migration for `PortfolioTenantDO`; never edit the already-applied `v1` migration.
+- The candidate may deploy the additive `PORTFOLIO_TENANT_DO` class/binding as an inactive boundary, but keep the financial-data route disabled. Do not activate tenant writes until the authorization, encryption/key lifecycle, migration, recovery, adversarial-test, privacy and rollback gates below have been independently reviewed and passed. Do not redirect or repurpose `PORTFOLIO_STATE_DO`.
 - Export `PortfolioTenantDO` from the Worker entry module and ensure any new source file is included by the deployment workflow's path filters.
 - Deploy the class/binding before any request path can route to it. Keep the tenant route feature flag off until server tests, migration parity and recovery gates pass.
 - Worker/server-only changes follow the repository's direct-to-`main` deployment path. Because this is a persistent-storage class addition, require an explicit migration review, production backup/restore plan, and rollout/rollback checklist before deployment.
 
-This topology is the selected architectural direction. A minimal class, binding, v2 migration and route prototype now exist in `dev`; they are absent from production `main` and have not been deployed to production. Their presence does not mean the authorization, encryption, migration, recovery, or financial-state cutover gates have passed.
+This topology is the selected architectural direction. The current candidate contains the minimal class, binding, additive `v2` migration and guarded route. If promoted, these form an inactive server-side storage boundary only; their presence does not mean the authorization, live KMS configuration, migration, recovery, or financial-state cutover gates have passed.
 
 ### Resource key model
 
@@ -409,9 +421,9 @@ This PT-05 workstream is intentionally staged. The present PR defines architectu
 | Current admin migration | Map current owner workspace into one explicit legacy tenant/workspace | Proposed |
 | Guest migration | Preserve guest identities as narrow, read-only projection grants | Proposed |
 | Data source of truth | Preserve `PortfolioState.positions` and the merged PT-01 financial contracts; require PT-02 mutation/audit semantics plus an explicit migration before changing ownership or canonical state | Required constraint |
-| DO topology | Preserve `PortfolioStateDO` as identity/legacy authority and add a future per-tenant `PortfolioTenantDO` | Selected architecture; implementation pending |
-| Tenant data boundary | Additive `PortfolioTenantDO` stores canonical snapshots only after server-authorized directory checks and signed internal assertions | Dev-only v2 route/object prototype exists; absent from production `main`; independent cutover and migration remain gated |
-| Encryption | Per-tenant DEK with versioned envelope encryption and separately managed KEK | Proposed; key service must be selected |
+| DO topology | Preserve `PortfolioStateDO` as identity/legacy authority and add a separate per-tenant `PortfolioTenantDO` | Selected; inactive class/binding scaffold in promotion candidate |
+| Tenant data boundary | Tenant DO stores only KMS-encrypted envelopes after server-authorized directory checks and single-use signed internal assertions | Encrypted, scoped route/storage boundary implemented but hard-disabled; independent cutover and migration remain gated |
+| Encryption | Per-tenant DEK with versioned envelope encryption and separately managed KEK | Key-service helpers and route integration implemented; live production KMS configuration/verification remains open |
 | Cutover | Shadow auth, copy/verify, controlled read, then controlled write | Proposed |
 | Platform admin access | No implicit portfolio content access; audited break-glass only | Proposed |
 

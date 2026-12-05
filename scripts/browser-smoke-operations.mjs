@@ -3,6 +3,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import { decodePortfolioStateSnapshotJson } from '../src/services/portfolioStateStorageCodec.js';
+
 import { arch, cpus, platform, release } from 'node:os';
 import { buildPerformanceEnvironmentMetadata, parsePerformanceSampleCount, summarizePerformanceViewport } from './browser-performance-baseline-metrics.mjs';
 import { buildAuthenticatedPortfolioFixture } from './authenticated-portfolio-fixture.mjs';

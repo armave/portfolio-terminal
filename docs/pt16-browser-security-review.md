@@ -1,13 +1,13 @@
 # PT-16 — Browser security, CSP and XSS review
 
-**Status:** Initial code-informed review and implementation plan; not a penetration test or security certification.  
+**Status:** Initial code-informed review with a partial CSP meta-policy rollout; not a penetration test or security certification.
 **Tracking:** [#552 — CSP, XSS and browser credential exposure](https://github.com/armave/portfolio-terminal/issues/552), parent [#546 — PT-16 security lifecycle](https://github.com/armave/portfolio-terminal/issues/546).
 
 ## 1. Hosting and response-header boundary
 
 The README identifies the hosted client as GitHub Pages. The Cloudflare Worker is a separate API origin. Worker CORS/origin handling does not set security headers on the GitHub Pages HTML document.
 
-The current `index.html` contains viewport/theme metadata, an injected startup-critical inline style and a same-origin module entry, but no Content-Security-Policy meta element. The Vite build injects the startup-critical CSS block into the HTML. The repository does not establish a custom static-host response-header configuration for GitHub Pages.
+The current `index.html` contains viewport/theme metadata, an injected startup-critical inline style and a same-origin module entry, plus a partial CSP meta element. The Vite build injects the startup-critical CSS block into the HTML. The repository does not establish a custom static-host response-header configuration for GitHub Pages, so report-only CSP and directives unsupported by meta elements still require a hosting change.
 
 Consequences:
 
@@ -36,7 +36,7 @@ Candidate policy principles (not yet an enforceable policy):
 - Define `connect-src` from measured endpoints, not guessed provider names.
 - Re-run browser journeys for authentication, portfolio sync, market data, Gemini, Gist and WebSocket-backed features after each policy change.
 
-The active meta policy is a bounded interim mitigation only. Do not enable a stricter response-header policy or claim complete CSP coverage until a host-compatible rollout, violation review and rollback method are demonstrated.
+The active meta policy remains a bounded interim mitigation only. Do not enable a stricter response-header policy or claim complete CSP coverage until a host-compatible rollout, violation review and rollback method are demonstrated.
 
 ## 3. XSS and untrusted-content surfaces
 
@@ -111,16 +111,17 @@ The client test suite now enforces a source-level regression guard that rejects 
 
 This is a source-level regression guard for the enumerated sinks, not a complete `href`/`src`/navigation inventory, browser penetration test or proof against active-origin compromise. Credential-exposure journeys, logout/account-switch isolation review and hostile imported/provider content browser coverage remain open.
 
-### CSP and production headers — partial meta-policy mitigation
+### CSP and production headers — partial implementation
 
-The hosted client is GitHub Pages and is published by the `actions/deploy-pages` workflow. The repository does not configure response headers for the static HTML origin. The Worker is a separate API origin and cannot set headers on the Pages document.
+The hosted client is GitHub Pages and is published by the `actions/deploy-pages` workflow. The repository does not configure response headers for the static HTML origin, and the Worker is a separate API origin that cannot set headers on the Pages document.
 
-The interim CSP meta policy restricts scripts to same-origin modules, styles to same-origin and Preact inline styles, worker content to same-origin, objects to none, and form submissions to same-origin. Its `connect-src` allowlist contains the application Worker HTTPS/WebSocket origins and `https://finnhub.io`, the direct Finnhub Insights API origin used by `src/features/quotes/finnhubInsights.ts`. Other broker and market-data requests use the Worker proxy.
+The partial CSP meta policy restricts scripts to same-origin modules, styles to same-origin and Preact inline styles, worker content to same-origin, objects to none, and form submissions to same-origin. Its `connect-src` allowlist contains the application Worker HTTPS/WebSocket origins and `https://finnhub.io`, the direct Finnhub Insights API origin used by `src/features/quotes/finnhubInsights.ts`. Other broker and market-data requests use the Worker proxy. The source-level endpoint inventory is not a substitute for reviewing the built artifact and browser network journeys.
 
 This is a partial mitigation, not a complete hosting-header rollout:
-- `frame-ancestors 'none'` is absent from the meta policy because browsers do not enforce that directive from a meta element; it still requires a response header.
-- GitHub Pages does not currently provide a report-only CSP or custom response-header configuration in this repository.
-- `style-src 'unsafe-inline'` remains necessary for startup-critical CSS and Preact style attributes until a reviewed nonce/hash strategy is implemented.
-- Revalidate the source origins against the built production artifact and browser network journeys when transports change.
 
-Do not claim complete CSP coverage until a host-compatible response-header strategy, violation review, inline-style strategy and rollback method are demonstrated.
+- `frame-ancestors 'none'` is intentionally absent from the meta policy because browsers do not enforce that directive from a meta element. It remains a required response-header directive.
+- GitHub Pages cannot currently provide report-only CSP or enforcement response headers.
+- The policy does not remove `style-src 'unsafe-inline'` until startup-critical CSS and runtime Preact style attributes are migrated or covered by a nonce/hash design.
+- External URL navigation remains governed by source-boundary validators and safe anchor attributes.
+- The production artifact and browser journeys must remain green under the policy before any future stricter revision.
+- A response-header CSP, including `frame-ancestors`, requires an approved static-host header mechanism. GitHub Pages deployment settings remain the external blocker.

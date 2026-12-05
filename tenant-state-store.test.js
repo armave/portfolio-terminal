@@ -1,0 +1,257 @@
+import { describe, expect, it, vi } from "vitest";
+import { PortfolioTenantDO } from "./tenant-state-store.js";
+
+class MemoryTransaction {
+  constructor(values) { this.values = values; }
+  async get(key) { return this.values.get(key); }
+  async put(key, value) { this.values.set(key, value); }
+  async delete(key) { this.values.delete(key); }
+}
+
+class MemoryStorage {
+  constructor() { this.values = new Map(); this.tail = Promise.resolve(); }
+  async get(key) { return this.values.get(key); }
+  async put(key, value) { this.values.set(key, value); }
+  async transaction(callback) {
+    const previous = this.tail;
+    let release;
+    this.tail = new Promise((resolve) => { release = resolve; });
+    await previous;
+    try { return await callback(new MemoryTransaction(this.values)); }
+    finally { release(); }
+  }
+}
+
+const SECRET = "tenant-internal-auth-secret-that-is-at-least-32-characters";
+const IDS = ["tenant-123456", "workspace-123456", "portfolio-123456"];
+
+async function assertion(secret, tenantId, workspaceId, portfolioId, action, method, timestamp, nonce) {
+  const userId = "owner-user-1";
+  const membershipVersion = 2;
+  const directoryRevision = 7;
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const canonical = [tenantId, workspaceId, portfolioId, action, method,
+    userId, membershipVersion, directoryRevision, timestamp, nonce].join(":");
+  const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(canonical));
+  return Array.from(new Uint8Array(signature), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function headers(tenantId, workspaceId, portfolioId, action, method, timestamp, nonce, token) {
+  return new Headers({
+    "X-Tenant-Id": tenantId,
+    "X-Tenant-Workspace-Id": workspaceId,
+    "X-Tenant-Portfolio-Id": portfolioId,
+    "X-Tenant-Action": action,
+    "X-Tenant-User-Id": "owner-user-1",
+    "X-Tenant-Membership-Version": "2",
+    "X-Tenant-Directory-Revision": "7",
+    "X-Tenant-Timestamp": String(timestamp),
+    "X-Tenant-Nonce": nonce,
+    "X-Tenant-Assertion": token
+  });
+}
+
+function makeEnvelope() {
+  return {
+    envelopeVersion: 1,
+    algorithm: "AES-256-GCM",
+    keyId: "123e4567-e89b-42d3-a456-426614174000",
+    keyVersion: 1,
+    nonce: "AAAAAAAAAAAAAAAA",
+    ciphertext: "AAAAAAAAAAAAAAAAAAAAAA=="
+  };
+}
+
+let nonceSequence = 0;
+
+async function signedRequest(store, {
+  method = "GET",
+  action = method === "PUT" ? "write" : "read",
+  body,
+  revision,
+  nonce = (++nonceSequence).toString(16).padStart(32, "0"),
+  contentType = "application/json"
+} = {}) {
+  const timestamp = Date.now();
+  const token = await assertion(SECRET, ...IDS, action, method, timestamp, nonce);
+  const requestHeaders = headers(...IDS, action, method, timestamp, nonce, token);
+  if (revision !== undefined) requestHeaders.set("If-Match", `"${revision}"`);
+  if (method === "PUT") requestHeaders.set("Content-Type", contentType);
+  return store.fetch(new Request("https://tenant-state.internal/api/tenant-state", {
+    method,
+    headers: requestHeaders,
+    body: method === "PUT" ? (typeof body === "string" ? body : JSON.stringify(body)) : undefined
+  }));
+}
+
+describe("PortfolioTenantDO encrypted state boundary", () => {
+  it("rejects missing or expired internal assertions", async () => {
+    const store = new PortfolioTenantDO({ storage: new MemoryStorage() }, {});
+    const response = await store.fetch(new Request("https://tenant-state.internal/api/tenant-state", {
+      headers: {
+        "X-Tenant-Id": IDS[0],
+        "X-Tenant-Workspace-Id": IDS[1],
+        "X-Tenant-Portfolio-Id": IDS[2]
+      }
+    }));
+    expect(response.status).toBe(401);
+  });
+
+  it("rejects replayed assertions, including concurrent reuse", async () => {
+    const storage = new MemoryStorage();
+    const store = new PortfolioTenantDO({ storage }, { TENANT_INTERNAL_AUTH_SECRET: SECRET });
+    const timestamp = Date.now();
+    const nonce = "deadbeef1234567890abcdef12345678";
+    const token = await assertion(SECRET, ...IDS, "read", "GET", timestamp, nonce);
+    const request = new Request("https://tenant-state.internal/api/tenant-state", {
+      method: "GET", headers: headers(...IDS, "read", "GET", timestamp, nonce, token)
+    });
+    const [first, replay] = await Promise.all([store.fetch(request.clone()), store.fetch(request.clone())]);
+    expect([first.status, replay.status].sort()).toEqual([401, 404]);
+    expect(await storage.get("tenant-state:assertion-nonces:v1")).toHaveLength(1);
+    expect((await store.fetch(request.clone())).status).toBe(401);
+  });
+
+  it("writes and reads only an opaque AES-GCM envelope with optimistic revision", async () => {
+    vi.stubGlobal("crypto", globalThis.crypto);
+    const storage = new MemoryStorage();
+    const store = new PortfolioTenantDO({ storage }, { TENANT_INTERNAL_AUTH_SECRET: SECRET });
+    const envelope = makeEnvelope();
+
+    const write = await signedRequest(store, {
+      method: "PUT",
+      body: { envelope },
+      revision: 0
+    });
+    expect(write.status).toBe(200);
+    expect(await write.json()).toMatchObject({ success: true, revision: 1 });
+
+    expect(await storage.get("tenant-state:v1:tenant-123456:workspace-123456:portfolio-123456"))
+      .toEqual(envelope);
+
+    const read = await signedRequest(store, { nonce: "abcdef1234567890abcdef1234567890" });
+    expect(read.status).toBe(200);
+    expect(await read.json()).toEqual({ envelope });
+    expect(read.headers.get("ETag")).toBe('"1"');
+  });
+
+  it("rejects raw portfolio snapshots and malformed AES-GCM envelopes without writing", async () => {
+    const storage = new MemoryStorage();
+    const store = new PortfolioTenantDO({ storage }, { TENANT_INTERNAL_AUTH_SECRET: SECRET });
+    const invalidBodies = [
+      { snapshot: { positions: {}, balance: 100 } },
+      { envelope: { ...makeEnvelope(), keyVersion: 0 } },
+      { envelope: { ...makeEnvelope(), nonce: "short" } },
+      { envelope: { ...makeEnvelope(), algorithm: "AES-CBC" } },
+      { envelope: { ...makeEnvelope(), extra: "not-allowed" } }
+    ];
+
+    for (const body of invalidBodies) {
+      const response = await signedRequest(store, { method: "PUT", body, revision: 0 });
+      expect(response.status).toBe(400);
+    }
+    expect(await storage.get("tenant-state:assertion-nonces:v1")).toHaveLength(invalidBodies.length);
+    expect(storage.values.has("tenant-state:v1:tenant-123456:workspace-123456:portfolio-123456")).toBe(false);
+    expect(storage.values.has("tenant-state-revision:v1:tenant-123456:workspace-123456:portfolio-123456")).toBe(false);
+  });
+
+  it("fails closed without exposing or overwriting a legacy plaintext snapshot", async () => {
+    const storage = new MemoryStorage();
+    const key = "tenant-state:v1:tenant-123456:workspace-123456:portfolio-123456";
+    const revisionKey = "tenant-state-revision:v1:tenant-123456:workspace-123456:portfolio-123456";
+    const legacyPlaintext = { snapshot: { positions: { AAPL: { shares: 10 } }, balance: 100 } };
+    await storage.put(key, legacyPlaintext);
+    await storage.put(revisionKey, 1);
+    const store = new PortfolioTenantDO({ storage }, { TENANT_INTERNAL_AUTH_SECRET: SECRET });
+
+    const read = await signedRequest(store);
+    expect(read.status).toBe(503);
+    expect(await read.json()).not.toHaveProperty("snapshot");
+
+    const write = await signedRequest(store, {
+      method: "PUT",
+      body: { envelope: makeEnvelope() },
+      revision: 1
+    });
+    expect(write.status).toBe(503);
+    expect(await storage.get(key)).toEqual(legacyPlaintext);
+  });
+
+  it("rejects stale writes instead of replacing a newer encrypted snapshot", async () => {
+    const storage = new MemoryStorage();
+    const key = "tenant-state:v1:tenant-123456:workspace-123456:portfolio-123456";
+    const revisionKey = "tenant-state-revision:v1:tenant-123456:workspace-123456:portfolio-123456";
+    await storage.put(key, makeEnvelope());
+    await storage.put(revisionKey, 4);
+    const store = new PortfolioTenantDO({ storage }, { TENANT_INTERNAL_AUTH_SECRET: SECRET });
+
+    const response = await signedRequest(store, {
+      method: "PUT",
+      body: { envelope: makeEnvelope() },
+      revision: 3
+    });
+    expect(response.status).toBe(409);
+    expect(await storage.get(key)).toEqual(makeEnvelope());
+    expect(await storage.get(revisionKey)).toBe(4);
+  });
+
+  it("rejects a write that becomes stale before its storage transaction", async () => {
+    const storage = new MemoryStorage();
+    const key = "tenant-state:v1:tenant-123456:workspace-123456:portfolio-123456";
+    const revisionKey = "tenant-state-revision:v1:tenant-123456:workspace-123456:portfolio-123456";
+    const originalEnvelope = makeEnvelope();
+    const concurrentEnvelope = { ...makeEnvelope(), keyVersion: 2 };
+    await storage.put(key, originalEnvelope);
+    await storage.put(revisionKey, 4);
+    const store = new PortfolioTenantDO({ storage }, { TENANT_INTERNAL_AUTH_SECRET: SECRET });
+    const transaction = storage.transaction.bind(storage);
+    storage.transaction = async (callback) => transaction(async (tx) => {
+      await tx.put(key, concurrentEnvelope);
+      await tx.put(revisionKey, 5);
+      return callback(tx);
+    });
+
+    const response = await signedRequest(store, {
+      method: "PUT",
+      body: { envelope: makeEnvelope() },
+      revision: 4
+    });
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ currentRevision: 5 });
+    expect(await storage.get(key)).toEqual(concurrentEnvelope);
+    expect(await storage.get(revisionKey)).toBe(5);
+  });
+
+  it("fails closed for orphaned or malformed revisions", async () => {
+    const storage = new MemoryStorage();
+    const revisionKey = "tenant-state-revision:v1:tenant-123456:workspace-123456:portfolio-123456";
+    await storage.put(revisionKey, 3);
+    const store = new PortfolioTenantDO({ storage }, { TENANT_INTERNAL_AUTH_SECRET: SECRET });
+    const read = await signedRequest(store);
+    expect(read.status).toBe(503);
+    const write = await signedRequest(store, {
+      method: "PUT",
+      body: { envelope: makeEnvelope() },
+      revision: 3
+    });
+    expect(write.status).toBe(503);
+  });
+
+  it("rejects oversized and non-JSON writes before persistence", async () => {
+    const store = new PortfolioTenantDO({ storage: new MemoryStorage() }, { TENANT_INTERNAL_AUTH_SECRET: SECRET });
+    const oversized = await signedRequest(store, {
+      method: "PUT",
+      body: " ".repeat(28 * 1024 * 1024 + 1),
+      revision: 0
+    });
+    expect(oversized.status).toBe(413);
+    const wrongContentType = await signedRequest(store, {
+      method: "PUT",
+      body: { envelope: makeEnvelope() },
+      revision: 0,
+      contentType: "text/plain"
+    });
+    expect(wrongContentType.status).toBe(415);
+  });
+});

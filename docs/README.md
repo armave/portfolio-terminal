@@ -5,10 +5,11 @@ This directory contains maintained product and engineering references, current o
 ## Product and architecture
 
 - [Product vision and delivery roadmap](product-vision-roadmap.md) — product direction, capability map, and delivery dependencies.
+- [Portfolio Terminal audit plan](plan.md) — prioritized integrity, security, architecture, product and release work; independent tenant financial writes remain deferred.
 - [Architecture overview and invariants](architecture.md) — runtime composition, state ownership, and engineering boundaries.
 - [Architecture review — 2026-11-14](architecture-review-2026-11-14.md) — a dated code-informed review and its prioritized findings; treat it as a review snapshot, not a security certification.
 - [Financial calculation contracts](financial-calculation-contracts.md) — observed financial semantics and compatibility constraints. Update this before changing formulas.
-- [Multi-portfolio tenancy architecture](multi-portfolio-tenancy-architecture.md) — proposed ownership and isolation design; the dev tenant-state route/DO prototype remains fail-closed and unpromoted, not a production independent-tenant capability.
+- [Multi-portfolio tenancy architecture](multi-portfolio-tenancy-architecture.md) — ownership and isolation design; the tenant snapshot route/storage boundary is KMS-integrated but remains hard-disabled, not an active independent-tenant financial service.
 
 ## Accounts, broker integrations, and UI patterns
 
