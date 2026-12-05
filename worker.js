@@ -1577,13 +1577,17 @@ export default {
             return new Response(null, { status: 204, headers: corsHeaders });
         }
 
-        // Reject unsupported methods and oversized bodies before parsing or proxying.
-        if (request.method !== "GET" && request.method !== "POST") {
+        const incomingUrl = new URL(request.url);
+        const tenantStatePathForMethod = /^\/api\/tenants\/[A-Za-z0-9_-]{8,80}\/workspaces\/[A-Za-z0-9_-]{8,80}\/portfolios\/[A-Za-z0-9_-]{8,80}\/state$/.test(incomingUrl.pathname);
+
+        // PUT is allowed only for the exact tenant-state route. All other
+        // endpoints keep the existing GET/POST method boundary.
+        if (request.method !== "GET" && request.method !== "POST" &&
+            !(request.method === "PUT" && tenantStatePathForMethod)) {
             return jsonError("Method not allowed.", 405, corsHeaders);
         }
 
 
-        const incomingUrl = new URL(request.url);
 
         // Public, read-only deployment probe. It intentionally runs before
         // account authentication and exposes only service identity and the
@@ -1842,14 +1846,16 @@ export default {
             Boolean(symbol) &&
             validSymbolList(symbol);
         const tenantDirectoryPath = pathname === "/api/tenants" || pathname.startsWith("/api/tenants/");
-// Keep the tenant route allowlist exact; the Durable Object rechecks the same contract and fails closed.
-                const tenantMembershipRoute = /^\/api\/tenants\/[A-Za-z0-9_-]{8,80}\/memberships(?:\/revoke)?$/.test(pathname);
+        const tenantStateRoutePath = /^\/api\/tenants\/[A-Za-z0-9_-]{8,80}\/workspaces\/[A-Za-z0-9_-]{8,80}\/portfolios\/[A-Za-z0-9_-]{8,80}\/state$/.test(pathname);
+        // Keep the tenant route allowlist exact; the Durable Object rechecks the same contract and fails closed.
+        const tenantMembershipRoute = /^\/api\/tenants\/[A-Za-z0-9_-]{8,80}\/memberships(?:\/revoke)?$/.test(pathname);
         const tenantKeyProvisionRoute = /^\/api\/tenants\/[A-Za-z0-9_-]{8,80}\/key\/provision$/.test(pathname);
-        const tenantDirectoryRoute = pathname === "/api/tenants" || tenantMembershipRoute || tenantKeyProvisionRoute;
-        if (tenantDirectoryPath && !["GET", "POST"].includes(request.method)) {
-            return new Response(JSON.stringify({ error: "Tenant directory routes only support GET and POST." }), {
+        const tenantDirectoryRoute = pathname === "/api/tenants" || tenantMembershipRoute || tenantKeyProvisionRoute || tenantStateRoutePath;
+        const allowedTenantMethods = tenantStateRoutePath ? ["GET", "PUT"] : ["GET", "POST"];
+        if (tenantDirectoryPath && !allowedTenantMethods.includes(request.method)) {
+            return new Response(JSON.stringify({ error: "Tenant directory route method is not supported." }), {
                 status: 405,
-                headers: { ...corsHeaders, "Allow": "GET, POST", "Cache-Control": "no-store" }
+                headers: { ...corsHeaders, "Allow": allowedTenantMethods.join(", "), "Cache-Control": "no-store" }
             });
         }
         if (tenantDirectoryPath && !tenantDirectoryRoute) {
