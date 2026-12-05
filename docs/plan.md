@@ -141,3 +141,13 @@ Do not implement in the next implementation pass:
 - Silent use of stale or incomplete broker observations as present facts.
 - A framework rewrite or microservice split.
 - Activation or product rollout of independent tenant financial writes before PT-02/PT-05 authorization, KMS, migration, recovery and adversarial-isolation gates are independently accepted. The hardened tenant storage boundary may be deployed while `financialDataEnabled` remains false.
+
+## Execution checkpoint — 2026-12-06
+
+This checkpoint records a narrow PT-16/PT-17 implementation slice delivered to `dev` through [PR #874](https://github.com/armave/portfolio-terminal/pull/874) and selectively prepared for production. It does not close the broader browser-security or repository-administration gates above.
+
+- Added a regression in `src/components/BrowserSecuritySurface.test.ts` that enumerates JSX anchors across production component files and fails when a new anchor is introduced outside the reviewed set. The five currently reviewed link-bearing components and their destination policies are recorded in [the browser security review](pt16-browser-security-review.md).
+- Rechecked the live repository Rulesets API. The active `main-protection` ruleset has no required-status-check rule, requires zero approving reviews and has a `RepositoryRole` always-bypass actor; no repository-level `dev` ruleset is visible. Detailed classic/organization protection and `cloudflare-production` environment controls remain unverified. See [the settings follow-up](ci/github-settings-follow-up.md).
+- The exact source candidate `a81f9a20d36a6f82d515411b562132fde3fb0057` passed [Pull Request CI #47569600054](https://github.com/armave/portfolio-terminal/actions/runs/47569600054) and [Security & Workflow Validation #47569600136](https://github.com/armave/portfolio-terminal/actions/runs/47569600136) before the dev merge. Typecheck, lint, full Vitest/Worker/V8 coverage, dependency audits, dead-code validation, production build, PWA/production browser smoke, desktop/mobile performance, Operations Browser Journey, coverage floors, secret scan and CodeQL passed. Pages deployment jobs were skipped on the dev PR, as expected.
+- This change does not enable response-header CSP, production telemetry, tenant financial writes, KMS provisioning, broker writeback, manual cash posting or any accounting/formula/persisted-data change. These remain governed by the gates above. No Worker deployment is part of this slice.
+
