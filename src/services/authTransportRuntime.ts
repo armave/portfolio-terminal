@@ -18,9 +18,9 @@ export interface AuthSession {
   user: AuthUser;
   expiresAt: number;
 }
-export type AccountDeletedSurface = "account" | "guest-projection";
-export type AccountRevokedSurface = "sessions" | "tenant-memberships";
-export interface AccountDeletionResult {
+type AccountDeletedSurface = "account" | "guest-projection";
+type AccountRevokedSurface = "sessions" | "tenant-memberships";
+interface AccountDeletionResult {
   deletedSurfaces: AccountDeletedSurface[];
   revokedSurfaces: AccountRevokedSurface[];
 }
