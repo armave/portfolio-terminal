@@ -6,6 +6,7 @@ import { createCloudStateSyncRuntime } from './cloudStateSyncRuntime';
 import { createAuthTransportRuntime } from './authTransportRuntime';
 import { createFreedomBrokerTransportRuntime } from './freedomBrokerTransportRuntime';
 import { createMarketDataTransportRuntime } from './marketDataTransportRuntime';
+import { createSafeApiMetricEntry } from './safeApiMetrics';
 import { DEFAULT_REQUEST_TIMEOUT_MS, fetchAndConsumeWithTimeout } from './requestTimeout';
 import { createMarginDigestTransportRuntime } from './marginDigestTransportRuntime';
 export type { AuthUser, AuthSession } from './authTransportRuntime';
@@ -359,8 +360,7 @@ async function performProxyFetch(
 }
 
 function recordApiMetric(metric: string, details: Record<string, unknown> = {}): void {
-  // Keep metrics low-cardinality: never include credentials or full request URLs.
-  console.info('[api-metric]', JSON.stringify({ metric, ...details }));
+  console.info('[api-metric]', JSON.stringify(createSafeApiMetricEntry(metric, details)));
 }
 
 const marketDataTransportRuntime = createMarketDataTransportRuntime({
