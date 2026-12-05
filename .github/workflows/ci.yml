@@ -82,7 +82,11 @@ jobs:
         run: npm run lint
 
       - name: Validate release security-gate script syntax
-        run: bash -n .github/scripts/require-main-push-security-success.sh
+        run: |
+          bash -n .github/scripts/require-main-push-security-success.sh
+          node --check scripts/performanceAcceptance.mjs
+          node --check scripts/releaseAcceptance.mjs
+          node --check scripts/releaseAcceptanceCli.mjs
 
       - name: Run Vitest unit, Worker and V8 coverage suites
         id: tests
@@ -357,6 +361,7 @@ jobs:
         env:
           PERFORMANCE_BASELINE_RUNS: ${{ github.event_name == 'workflow_dispatch' && inputs.performance_baseline_runs || 3 }}
           PERFORMANCE_BUILD_OUTPUT_PATH: dist
+          PERFORMANCE_REQUIRE_DEFENDED_BASELINE: ${{ github.event_name == 'workflow_dispatch' && inputs.performance_baseline_runs >= 10 && '1' || '0' }}
         run: node scripts/browser-performance-baseline.mjs
 
       - name: Upload browser performance baseline

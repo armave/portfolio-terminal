@@ -55,7 +55,11 @@ describe('performance acceptance policy', () => {
   });
 
   it('rejects defended samples above the documented p95 budgets using raw samples', () => {
-    const policy = resolvePerformanceAcceptancePolicy({ PERFORMANCE_REQUIRE_DEFENDED_BASELINE: '1' });
+    const policy = resolvePerformanceAcceptancePolicy({
+      PERFORMANCE_REQUIRE_DEFENDED_BASELINE: '1',
+      PERFORMANCE_MAX_AUTH_SHELL_P95_MS: '2000',
+      PERFORMANCE_MAX_FCP_P95_MS: '1200'
+    });
     const withinBudget = Array.from({ length: 10 }, (_, run) => ({
       run: run + 1,
       authShellReadyMs: 1_000,
@@ -78,4 +82,38 @@ describe('performance acceptance policy', () => {
       'desktop FCP p95 1300ms exceeds 1200ms'
     ]);
   });
+  it('does not invent p95 budgets before the first baseline has been reviewed', () => {
+    const policy = resolvePerformanceAcceptancePolicy({ PERFORMANCE_REQUIRE_DEFENDED_BASELINE: '1' });
+    const samples = Array.from({ length: 10 }, (_, run) => ({
+      run: run + 1,
+      authShellReadyMs: 5_000,
+      firstContentfulPaintMs: 3_000
+    }));
+    expect(policy.maximumAuthShellP95Ms).toBeNull();
+    expect(policy.maximumFirstContentfulPaintP95Ms).toBeNull();
+    expect(validatePerformanceAcceptanceReport({
+      viewports: { desktop: samples, mobile: samples }
+    }, policy)).toEqual({ accepted: true, failures: [] });
+  });
+
+  it('rejects negative timing measurements even when the viewport has ten raw records', () => {
+    const policy = resolvePerformanceAcceptancePolicy({ PERFORMANCE_REQUIRE_DEFENDED_BASELINE: '1' });
+    const samples = Array.from({ length: 10 }, (_, run) => ({
+      run: run + 1,
+      authShellReadyMs: 1_000,
+      firstContentfulPaintMs: 500
+    }));
+    samples[0] = { run: 1, authShellReadyMs: -1, firstContentfulPaintMs: Number.POSITIVE_INFINITY };
+    const result = validatePerformanceAcceptanceReport({
+      viewports: { desktop: samples, mobile: samples }
+    }, policy);
+    expect(result.accepted).toBe(false);
+    expect(result.failures).toEqual([
+      'desktop auth-shell metric needs 10 finite samples',
+      'desktop FCP metric needs 10 finite samples',
+      'mobile auth-shell metric needs 10 finite samples',
+      'mobile FCP metric needs 10 finite samples'
+    ]);
+  });
+
 });
