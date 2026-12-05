@@ -27,7 +27,7 @@ try {
   console.log(
     `[bundle budget] ${entryName}: ${entryStats.size.toLocaleString()} / ${ENTRY_BUNDLE_BUDGET.maxBytes.toLocaleString()} bytes; ${gzipBytes.toLocaleString()} / ${ENTRY_BUNDLE_BUDGET.maxGzipBytes.toLocaleString()} gzip bytes.`
   );
-
+  
   const reconciliationName = assets.find((name) => /^broker-reconciliation-ui-[\w-]+\.js$/.test(name));
   if (!reconciliationName) {
     throw new Error('Expected a broker reconciliation UI chunk.');
