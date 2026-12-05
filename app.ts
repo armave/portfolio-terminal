@@ -475,7 +475,6 @@ addBrokerEventListener('broker:set-active-tranche-type', async (detail) => {
   // The store commit is already durable locally; enqueue only the cloud push.
   pushStateToGist();
   void guestPortfolioAssignmentRuntime.publishGuestPortfolioSnapshots();
-  const ticker = operationId.split(':')[0];
   logSafeDiagnostic('info', 'broker-data');
   renderBoard();
 });
