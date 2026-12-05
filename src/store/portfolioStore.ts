@@ -2453,6 +2453,12 @@ export class PortfolioStore {
           record.quoteRequestStartedAt === requestStartedAt &&
           (requestSequence === undefined || record.quoteRequestSequence === requestSequence)
         )
+          && (guestPortfolioSnapshot?.tranches || [])
+            .filter((tranche) => tranche.ticker.trim().toUpperCase() === clean)
+            .every((tranche) =>
+              tranche.marketPrice === price &&
+              tranche.marketValue === price * tranche.quantity
+            )
       ) {
         return latestState;
       }
