@@ -108,6 +108,8 @@ describe('Cash Activity read-only ledger', () => {
     expect(source).toContain('hasExplicitSignedCashflowAmount(raw)');
     expect(source).toContain('hasLegacyTradeCashDirectionEvidence({');
     expect(source).toContain("row.identityQuality === 'provider'");
+    expect(source.replace(/\\s+/g, ' ')).toContain("const identityQuality = fallbackIdentity ? 'fallback' : row.identityQuality === 'provider' ? 'provider' : undefined;");
+    expect(source).not.toContain("Boolean(providerReference)) ? 'provider'");
     expect(source).toContain('id: row.id');
     expect(source).toContain('hasConflictingCashflowDirectionEvidence(raw)');
     expect(source).toContain("classification.category === 'trade' || classification.category === 'transfer'");

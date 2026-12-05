@@ -161,9 +161,11 @@ function buildLedgerRows(snapshot: CashActivitySnapshot): SearchableCashActivity
     const providerReference = !fallbackIdentity && row.id.startsWith('freedom-')
       ? row.id.slice('freedom-'.length)
       : undefined;
+    // A freedom-* prefix is not enough to prove provider identity. Older
+    // unmarked rows are checked against the exact trade reference by the helper.
     const identityQuality = fallbackIdentity
       ? 'fallback'
-      : (row.identityQuality === 'provider' || Boolean(providerReference)) ? 'provider' : undefined;
+      : row.identityQuality === 'provider' ? 'provider' : undefined;
     const hasLegacyTradeSignedCashEvidence = classification.category === 'trade' &&
       !hasExplicitSignedCashAmount &&
       hasLegacyTradeCashDirectionEvidence({
@@ -193,7 +195,7 @@ function buildLedgerRows(snapshot: CashActivitySnapshot): SearchableCashActivity
       amount: amount === null ? null : Math.abs(signedCash ?? amount),
       reportedAmount: amount,
       providerReference,
-      identityQuality: fallbackIdentity ? 'fallback' : providerReference ? 'provider' : undefined,
+      identityQuality,
       currency: rowCurrency,
       signedCash,
       source: 'TradeNet',
