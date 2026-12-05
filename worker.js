@@ -2,27 +2,28 @@ import { requestTradeNet } from "./src/services/freedomTradeNet.js";
 import { normalizeTradeNetHistoricalFxResponse } from "./src/services/tradeNetHistoricalFx.js";
 import { sanitizeFreedomMarketDepth } from "./src/services/freedomMarketDepth.js";
 import { logServerDiagnostic } from "./safeServerDiagnostics.js";
+import { decryptTenantRecord, encryptTenantRecord, TenantKeyServiceError } from "./tenant-key-service.js";
 
 // Production rollback keeps the December 3 Worker routes and Durable Object contract.
 // Keep the live stream and one-shot diagnostic on the same global-position book model.
 export { sanitizeFreedomMarketDepth };
 
-async function createTenantAuthorizationAssertion(secret, tenantId, workspaceId, portfolioId, action) {
-    if (typeof secret !== "string" || secret.length < 32) return null;
+async function createTenantAuthorizationAssertion(secret, {
+    tenantId, workspaceId, portfolioId, action, method, userId, membershipVersion, directoryRevision
+}) {
+    if (typeof secret !== "string" || secret.length < 32 ||
+        !["GET", "PUT"].includes(method) || action !== (method === "PUT" ? "write" : "read") ||
+        !/^[A-Za-z0-9_-]{1,128}$/.test(userId || "") ||
+        !Number.isSafeInteger(membershipVersion) || membershipVersion < 1 ||
+        !Number.isSafeInteger(directoryRevision) || directoryRevision < 1) return null;
     const timestamp = Date.now();
     const nonce = crypto.randomUUID().replaceAll("-", "");
-    const canonical = [tenantId, workspaceId, portfolioId, action, timestamp, nonce].join(":");
-    const key = await crypto.subtle.importKey(
-        "raw",
-        new TextEncoder().encode(secret),
-        { name: "HMAC", hash: "SHA-256" },
-        false,
-        ["sign"]
-    );
+    const canonical = [tenantId, workspaceId, portfolioId, action, method,
+        userId, membershipVersion, directoryRevision, timestamp, nonce].join(":");
+    const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret),
+        { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
     const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(canonical));
-    const assertion = Array.from(new Uint8Array(signature), (byte) =>
-        byte.toString(16).padStart(2, "0")
-    ).join("");
+    const assertion = Array.from(new Uint8Array(signature), (byte) => byte.toString(16).padStart(2, "0")).join("");
     return { assertion, timestamp, nonce };
 }
 
@@ -387,7 +388,7 @@ function resolveCorsHeaders(request, env = {}) {
         "Content-Type": "application/json",
         "Access-Control-Allow-Origin": origin || configuredOrigins[0],
         "Vary": "Origin",
-        "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+        "Access-Control-Allow-Methods": "GET, POST, PUT, OPTIONS",
         "Access-Control-Allow-Headers": "Content-Type, Authorization, X-App-Auth, If-Match, Idempotency-Key",
         "Access-Control-Expose-Headers": "ETag, Idempotency-Replayed"
     };
@@ -2694,127 +2695,109 @@ export default {
             // --- ACTION 0: Durable Object cloud portfolio state ---
             const tenantStateRoute = pathname.match(/^\/api\/tenants\/([A-Za-z0-9_-]{8,80})\/workspaces\/([A-Za-z0-9_-]{8,80})\/portfolios\/([A-Za-z0-9_-]{8,80})\/state$/);
             if (tenantStateRoute) {
-                if (!env.PORTFOLIO_STATE_DO || !env.PORTFOLIO_TENANT_DO) {
-                    return new Response(JSON.stringify({ error: "Tenant portfolio storage is not configured." }), {
-                        status: 404,
-                        headers: corsHeaders
-                    });
-                }
-                if (!["GET", "PUT"].includes(request.method)) {
-                    return new Response(JSON.stringify({ error: "Tenant state routes support GET and PUT only." }), {
-                        status: 405,
-                        headers: corsHeaders
-                    });
-                }
+                if (!env.PORTFOLIO_STATE_DO || !env.PORTFOLIO_TENANT_DO) return new Response(JSON.stringify({ error: "Tenant portfolio storage is not configured." }), { status: 404, headers: corsHeaders });
                 const [_, tenantId, workspaceId, portfolioId] = tenantStateRoute;
-                const id = env.PORTFOLIO_STATE_DO.idFromName("portfolio_state");
-                const identityStub = env.PORTFOLIO_STATE_DO.get(id);
-                const authResponse = await identityStub.fetch(new Request(new URL("/api/auth/verify", request.url), {
-                    method: "POST",
-                    headers: request.headers,
-                    body: "{}"
-                }));
-                if (!authResponse.ok) {
-                    return new Response(JSON.stringify({ error: "Authentication required." }), {
-                        status: 401,
-                        headers: corsHeaders
-                    });
-                }
+                const identityStub = env.PORTFOLIO_STATE_DO.get(env.PORTFOLIO_STATE_DO.idFromName("portfolio_state"));
+                const authResponse = await identityStub.fetch(new Request(new URL("/api/auth/verify", request.url), { method: "POST", headers: request.headers, body: "{}" }));
+                if (!authResponse.ok) return new Response(JSON.stringify({ error: "Authentication required." }), { status: 401, headers: corsHeaders });
                 const authPayload = await authResponse.json().catch(() => null);
                 const userId = authPayload?.user?.id;
-                if (typeof userId !== "string") {
-                    return new Response(JSON.stringify({ error: "Authenticated identity is invalid." }), {
-                        status: 401,
-                        headers: corsHeaders
-                    });
-                }
-                const directoryResponse = await identityStub.fetch(new Request(new URL("/api/tenants", request.url), {
-                    method: "GET",
-                    headers: request.headers
-                }));
-                if (!directoryResponse.ok) {
-                    return new Response(JSON.stringify({ error: "Tenant directory authorization failed." }), {
-                        status: 403,
-                        headers: corsHeaders
-                    });
-                }
+                if (typeof userId !== "string") return new Response(JSON.stringify({ error: "Authenticated identity is invalid." }), { status: 401, headers: corsHeaders });
+                const directoryResponse = await identityStub.fetch(new Request(new URL("/api/tenants", request.url), { method: "GET", headers: request.headers }));
+                if (!directoryResponse.ok) return new Response(JSON.stringify({ error: "Tenant directory authorization failed." }), { status: 403, headers: corsHeaders });
                 const directory = await directoryResponse.json().catch(() => null);
-                // Metadata-only tenancy is the current approved state. Never route tenant
-                // financial reads or writes until a reviewed server-side enablement decision
-                // has explicitly moved the directory to an encrypted data-plane mode.
                 if (directory?.mode !== "tenant-financial-data" || directory?.financialDataEnabled !== true) {
-                    return new Response(JSON.stringify({
-                        error: "Tenant financial storage is not enabled; encryption, authorization and migration gates remain open."
-                    }), {
-                        status: 503,
-                        headers: { ...corsHeaders, "Cache-Control": "no-store" }
-                    });
+                    return new Response(JSON.stringify({ error: "Tenant financial storage is not enabled; activation and recovery gates remain open." }), { status: 503, headers: { ...corsHeaders, "Cache-Control": "no-store" } });
                 }
-                const tenantView = Array.isArray(directory?.tenants)
-                    ? directory.tenants.find((item) => item?.tenant?.id === tenantId)
-                    : null;
-                const portfolio = Array.isArray(tenantView?.portfolios)
-                    ? tenantView.portfolios.find((item) =>
-                        item?.id === portfolioId && item?.workspaceId === workspaceId)
-                    : null;
+                const tenantView = Array.isArray(directory?.tenants) ? directory.tenants.find((item) => item?.tenant?.id === tenantId) : null;
+                const portfolio = Array.isArray(tenantView?.portfolios) ? tenantView.portfolios.find((item) => item?.id === portfolioId && item?.workspaceId === workspaceId) : null;
                 const membership = tenantView?.membership;
-                if (!tenantView || !portfolio || !membership?.status || membership.status !== "active") {
-                    return new Response(JSON.stringify({ error: "Tenant portfolio access denied." }), {
-                        status: 404,
-                        headers: corsHeaders
-                    });
-                }
+                if (!tenantView || !portfolio || membership?.status !== "active") return new Response(JSON.stringify({ error: "Tenant portfolio access denied." }), { status: 404, headers: corsHeaders });
                 const action = request.method === "PUT" ? "write" : "read";
-                if (action === "write" && membership.role !== "owner") {
-                    return new Response(JSON.stringify({ error: "Tenant portfolio write access is denied." }), {
-                        status: 403,
-                        headers: corsHeaders
-                    });
+                if (action === "read" && (membership.role === "guest" || !Array.isArray(portfolio.capabilities) || !portfolio.capabilities.includes("portfolio.read"))) {
+                    return new Response(JSON.stringify({ error: "Tenant portfolio snapshot read access is denied." }), { status: 403, headers: corsHeaders });
                 }
-                if (action === "read" && !["owner", "manager", "investor", "guest"].includes(membership.role)) {
-                    return new Response(JSON.stringify({ error: "Tenant portfolio read access is denied." }), {
-                        status: 403,
-                        headers: corsHeaders
-                    });
+                if (action === "write" && (membership.role !== "owner" || !Array.isArray(portfolio.capabilities) || !portfolio.capabilities.includes("portfolio.update"))) {
+                    return new Response(JSON.stringify({ error: "Tenant portfolio write access is denied." }), { status: 403, headers: corsHeaders });
                 }
-                const signed = await createTenantAuthorizationAssertion(
-                    env.TENANT_INTERNAL_AUTH_SECRET,
-                    tenantId,
-                    workspaceId,
-                    portfolioId,
-                    action
-                );
-                if (!signed) {
-                    return new Response(JSON.stringify({ error: "Tenant state signing secret is unavailable." }), {
-                        status: 503,
-                        headers: corsHeaders
-                    });
+
+                let serializedSnapshot = null;
+                if (request.method === "PUT") {
+                    if (request.headers.get("Content-Type")?.toLowerCase().split(";")[0] !== "application/json") return new Response(JSON.stringify({ error: "Tenant state writes must use application/json." }), { status: 415, headers: corsHeaders });
+                    const contentLength = Number(request.headers.get("Content-Length"));
+                    if (Number.isFinite(contentLength) && contentLength > MAX_REQUEST_BYTES) return new Response(JSON.stringify({ error: "Tenant state exceeds the supported payload size." }), { status: 413, headers: corsHeaders });
+                    const rawBody = await request.text();
+                    if (new TextEncoder().encode(rawBody).byteLength > MAX_REQUEST_BYTES) return new Response(JSON.stringify({ error: "Tenant state exceeds the supported payload size." }), { status: 413, headers: corsHeaders });
+                    let body;
+                    try { body = JSON.parse(rawBody); } catch { return new Response(JSON.stringify({ error: "A valid tenant snapshot is required." }), { status: 400, headers: corsHeaders }); }
+                    if (!body || typeof body !== "object" || Array.isArray(body) || Object.keys(body).length !== 1 || !body.snapshot || typeof body.snapshot !== "object" || Array.isArray(body.snapshot)) {
+                        return new Response(JSON.stringify({ error: "Tenant state writes accept one snapshot object." }), { status: 400, headers: corsHeaders });
+                    }
+                    serializedSnapshot = JSON.stringify(body.snapshot);
+                    if (new TextEncoder().encode(serializedSnapshot).byteLength > MAX_REQUEST_BYTES) return new Response(JSON.stringify({ error: "Tenant state exceeds the supported payload size." }), { status: 413, headers: corsHeaders });
                 }
-                const tenantIdObject = env.PORTFOLIO_TENANT_DO.idFromName(tenantId);
-                const tenantStub = env.PORTFOLIO_TENANT_DO.get(tenantIdObject);
+
+                const keyRecordResponse = await identityStub.fetch(new Request(new URL(
+                    `/api/tenants/${tenantId}/workspaces/${workspaceId}/portfolios/${portfolioId}/key-record-internal`, request.url
+                ), { method: "GET", headers: request.headers }));
+                if (!keyRecordResponse.ok) return new Response(JSON.stringify({ error: "Tenant encryption key is unavailable." }), {
+                    status: keyRecordResponse.status === 404 ? 404 : 503, headers: { ...corsHeaders, "Cache-Control": "no-store" }
+                });
+                const keyPayload = await keyRecordResponse.json().catch(() => null);
+                const keyRecord = keyPayload?.keyRecord;
+                if (!keyRecord || keyRecord.tenantId !== tenantId) return new Response(JSON.stringify({ error: "Tenant encryption key is unavailable." }), { status: 503, headers: corsHeaders });
+
+                const signed = await createTenantAuthorizationAssertion(env.TENANT_INTERNAL_AUTH_SECRET, {
+                    tenantId, workspaceId, portfolioId, action, method: request.method, userId,
+                    membershipVersion: membership.membershipVersion, directoryRevision: directory.revision
+                });
+                if (!signed) return new Response(JSON.stringify({ error: "Tenant state signing secret is unavailable." }), { status: 503, headers: corsHeaders });
                 const assertionHeaders = new Headers(request.headers);
                 assertionHeaders.set("X-Tenant-Id", tenantId);
                 assertionHeaders.set("X-Tenant-Workspace-Id", workspaceId);
                 assertionHeaders.set("X-Tenant-Portfolio-Id", portfolioId);
                 assertionHeaders.set("X-Tenant-Action", action);
+                assertionHeaders.set("X-Tenant-User-Id", userId);
+                assertionHeaders.set("X-Tenant-Membership-Version", String(membership.membershipVersion));
+                assertionHeaders.set("X-Tenant-Directory-Revision", String(directory.revision));
                 assertionHeaders.set("X-Tenant-Timestamp", String(signed.timestamp));
                 assertionHeaders.set("X-Tenant-Nonce", signed.nonce);
                 assertionHeaders.set("X-Tenant-Assertion", signed.assertion);
                 assertionHeaders.delete("X-App-Auth");
                 assertionHeaders.delete("Authorization");
-                const tenantResponse = await tenantStub.fetch(new Request("https://tenant-state.internal/api/tenant-state", {
-                    method: request.method,
-                    headers: assertionHeaders,
-                    body: request.method === "PUT" ? await request.text() : undefined
-                }));
+
+                const recordContext = { tenantId, workspaceId, portfolioId, recordType: "snapshot" };
+                let internalBody;
+                if (request.method === "PUT") {
+                    let envelope;
+                    try { envelope = await encryptTenantRecord({ env, keyRecord, context: recordContext, plaintext: serializedSnapshot }); }
+                    catch (error) {
+                        const status = error instanceof TenantKeyServiceError ? error.status : 503;
+                        return new Response(JSON.stringify({ error: "Tenant snapshot encryption is unavailable." }), { status, headers: { ...corsHeaders, "Cache-Control": "no-store" } });
+                    }
+                    internalBody = JSON.stringify({ envelope });
+                }
+
+                const tenantStub = env.PORTFOLIO_TENANT_DO.get(env.PORTFOLIO_TENANT_DO.idFromName(tenantId));
+                const tenantResponse = await tenantStub.fetch(new Request("https://tenant-state.internal/api/tenant-state", { method: request.method, headers: assertionHeaders, body: internalBody }));
                 const tenantHeaders = new Headers(tenantResponse.headers);
                 Object.entries(corsHeaders).forEach(([name, value]) => tenantHeaders.set(name, value));
                 tenantHeaders.set("Cache-Control", "no-store");
-                return new Response(tenantResponse.body, {
-                    status: tenantResponse.status,
-                    statusText: tenantResponse.statusText,
-                    headers: tenantHeaders
-                });
+                if (request.method === "GET" && tenantResponse.ok) {
+                    let stored;
+                    try { stored = await tenantResponse.json(); } catch { return new Response(JSON.stringify({ error: "Stored tenant snapshot is unavailable." }), { status: 503, headers: tenantHeaders }); }
+                    if (!stored?.envelope) return new Response(JSON.stringify({ error: "Stored tenant snapshot is unavailable." }), { status: 503, headers: tenantHeaders });
+                    try {
+                        const plaintext = await decryptTenantRecord({ env, keyRecord, context: recordContext, envelope: stored.envelope });
+                        let snapshot;
+                        try { snapshot = JSON.parse(new TextDecoder().decode(plaintext)); } finally { plaintext.fill(0); }
+                        return new Response(JSON.stringify({ snapshot }), { status: 200, headers: tenantHeaders });
+                    } catch (error) {
+                        const status = error instanceof TenantKeyServiceError ? error.status : 503;
+                        return new Response(JSON.stringify({ error: "Stored tenant snapshot failed authentication or decryption." }), { status, headers: tenantHeaders });
+                    }
+                }
+                return new Response(tenantResponse.body, { status: tenantResponse.status, statusText: tenantResponse.statusText, headers: tenantHeaders });
             }
             const tenantDirectoryPath = pathname === "/api/tenants" || pathname.startsWith("/api/tenants/");
             if (tenantDirectoryPath || pathname === "/api/state" || pathname === "/api/history" || pathname === "/api/margin-digest" || pathname === "/api/margin-digest-migration" || pathname === "/api/guest-portfolio" || action === "state" || action === "history") {

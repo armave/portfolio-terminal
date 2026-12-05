@@ -6,7 +6,7 @@
 **Target implementation PR branch:** `feat/pt-05-portfolio-tenancy` → `dev`  
 **Scope of this document:** Defines target architecture and release gates. It does not approve production tenant creation, independent tenant financial writes, or the unpromoted dev-only prototype.
 
-**Promotion boundary (verified 2026-12-05):** Production `main` at `037b64d5779a3d7d25116211e53befc6dc1c5ded` retains only `PORTFOLIO_STATE_DO` / `PortfolioStateDO` and migration `v1`. Development candidate `a0f0db3aafeb470ce5d30da26739e75bdce33b09` includes that production commit as its second parent and preserves the development-only `PortfolioTenantDO`, `PORTFOLIO_TENANT_DO` binding, migration `v2`, and tenant-state route. These elements are not production-verified and do not authorize independent tenant financial writes. The production Worker workflow remains restricted to `main`; the prototype remains gated on authorization, key lifecycle, migration, recovery, adversarial-test, and rollback evidence.
+**Promotion boundary (verified 2026-12-05):** Production `main` at `037b64d5779a3d7d25116211e53befc6dc1c5ded` remains on `PORTFOLIO_STATE_DO` / `PortfolioStateDO` and migration `v1`. This candidate adds the separate `PORTFOLIO_TENANT_DO` / `PortfolioTenantDO` binding and additive migration `v2`, with the tenant financial-data route hard-disabled by the metadata-only directory. Promotion of this inactive storage boundary does not authorize independent tenant writes; activation still requires PT-02, live KMS verification, migration, restore, privacy and adversarial-isolation approval.
 
 ---
 
@@ -26,13 +26,15 @@ The branch state was rechecked on 2026-12-05 against production `main` at `037b6
 
 
 
-### Dev-only tenant financial-data route and storage boundary (verified 2026-12-05)
+### Tenant financial-data route and storage boundary (candidate release state, 2026-12-05)
 
-The prototype state route is now explicitly fail-closed. After session verification and the identity-directory lookup, the Worker returns HTTP 503 unless the directory response explicitly reports `mode: "tenant-financial-data"` and `financialDataEnabled: true`. The current directory remains `mode: "directory-metadata-only"` with `financialDataEnabled: false`, so GET and PUT stop before the Worker addresses `PORTFOLIO_TENANT_DO`. A focused Worker test asserts that neither the tenant Durable Object binding nor its stub is called for either method.
+The Worker route remains fail-closed. It returns HTTP 503 unless the identity directory explicitly reports `mode: "tenant-financial-data"` and `financialDataEnabled: true`. The current directory remains `mode: "directory-metadata-only"` with `financialDataEnabled: false`, and has no client-controlled activation switch.
 
-The dev-only `PortfolioTenantDO` accepts only a bounded JSON body containing an opaque AES-256-GCM envelope with the expected version, key ID/version, 12-byte canonical Base64 nonce and bounded ciphertext. It does not accept raw `snapshot` objects. Reads return the opaque envelope only; malformed, orphaned, inconsistent or legacy plaintext records fail closed with HTTP 503 and are preserved for deliberate recovery. Optimistic revision checks remain in the same Durable Object storage transaction as envelope writes.
+If a separately approved deployment enables the route, raw snapshot reads require the server-resolved `portfolio.read` capability; guest projection-only grants are denied. Writes are owner-only. The Worker resolves the wrapped DEK through a private identity-DO binding call that is absent from the public route allowlist, then encrypts writes and decrypts reads with the existing AWS KMS / AES-256-GCM helpers using tenant, workspace, portfolio and record metadata as authenticated additional data. The tenant DO stores only opaque envelopes and revisions; AES-GCM authentication is verified before plaintext is returned.
 
-This is a defensive storage boundary, not an activated encrypted financial-data service. The Worker does not yet call the tenant KMS encryption/decryption helpers on this route; it does not transform PortfolioState records into tenant envelopes or decrypt them for an authorized client. The tenant-specific KMS secrets and live AWS configuration are not verified. Keep `financialDataEnabled` false and do not promote migration `v2`, the binding, or tenant route to production. PT-02 transaction/audit ownership, signed internal replay protection, KMS integration, key lifecycle, privacy approval, migration parity, restore/rollback rehearsal, and adversarial isolation review remain release gates.
+The Worker-to-tenant-DO assertion binds method, action, user ID, membership version, directory revision and resource scope. The tenant DO verifies the HMAC and atomically consumes a bounded, expiring nonce record; duplicate and concurrent replay attempts fail closed. Revision compare-and-swap remains atomic with envelope writes. Invalid, orphaned, legacy plaintext or inconsistent records fail closed and are preserved for deliberate recovery.
+
+This candidate does **not** activate tenant financial writes. Production AWS configuration and live KMS verification, PT-02 transaction/journal ownership, full snapshot-schema acceptance, privacy approval, migration parity, restore/rollback rehearsal and adversarial isolation review remain activation gates. Keep `financialDataEnabled` false; this is not an independently usable production portfolio service.
 
 ### Identity and roles
 

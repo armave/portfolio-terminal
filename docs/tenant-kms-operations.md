@@ -95,8 +95,9 @@ After secret installation, use a synthetic tenant and synthetic payload only. Co
 
 The following are deliberately not enabled by this change:
 
-- Tenant financial snapshot, history, digest, projection, backup or restore paths do not yet call the new encryption/decryption helpers. The dev-only Worker tenant-state route explicitly returns 503 unless the identity directory changes to `mode: "tenant-financial-data"` with `financialDataEnabled: true`; the current metadata-only directory cannot reach the tenant DO.
-- The dev-only `PortfolioTenantDO` stores only bounded opaque AES-256-GCM envelope records and rejects raw snapshot objects. It validates the envelope shape but does not itself perform AES-GCM encryption/decryption or prove the ciphertext authentication tag; the trusted Worker/KMS data path must perform those operations before a route can be enabled. Existing legacy plaintext or inconsistent records fail closed and require explicit recovery.
+- The tenant state route is integrated with the server-side `encryptTenantRecord` / `decryptTenantRecord` helpers and the identity DO's wrapped-DEK record. The Worker performs AES-256-GCM encryption/decryption with resource-bound additional authenticated data; the tenant DO persists only opaque envelopes and revisions.
+- The route remains hard-disabled while the identity directory reports `mode: "directory-metadata-only"` and `financialDataEnabled: false`. Do not change this until PT-02 transaction/journal ownership, snapshot schema, privacy approval, migration parity, restore/rollback rehearsal, live AWS verification and adversarial isolation review are complete.
+- Tenant assertions bind the user, membership and directory versions and are single-use: the tenant DO atomically records bounded nonce use and rejects replay. Existing legacy plaintext or inconsistent records fail closed and require explicit recovery.
 - Existing shared-workspace AES-GCM v2 records are not migrated or re-encrypted.
 - No client receives a tenant DEK, wrapped key or KMS credentials.
 - Guest projection-specific keys and guest projection encryption are not implemented.
