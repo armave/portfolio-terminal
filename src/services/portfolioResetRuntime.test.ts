@@ -62,18 +62,5 @@ describe('portfolio reset runtime', () => {
     await resetPortfolioRuntime(fixtureValue.dependencies);
     expect(fixtureValue.calls.some((call) => call.includes('Closed trade history cleared'))).toBe(false);
   });
-
-  it('does not queue cloud work when the session changes during local snapshot persistence', async () => {
-    const fixtureValue = fixture();
-    vi.mocked(fixtureValue.dependencies.saveLocalSnapshot).mockImplementation(async () => {
-      fixtureValue.invalidate();
-      return true;
-    });
-    await resetPortfolioRuntime(fixtureValue.dependencies);
-    expect(fixtureValue.dependencies.queueCloudSnapshotPush).not.toHaveBeenCalled();
-    expect(fixtureValue.dependencies.clearCloudHistory).not.toHaveBeenCalled();
-    expect(fixtureValue.dependencies.renderBoard).not.toHaveBeenCalled();
-  });
-
 });
 

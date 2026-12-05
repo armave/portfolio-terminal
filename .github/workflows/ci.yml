@@ -82,7 +82,11 @@ jobs:
         run: npm run lint
 
       - name: Validate release security-gate script syntax
-        run: bash -n .github/scripts/require-main-push-security-success.sh
+        run: |
+          bash -n .github/scripts/require-main-push-security-success.sh
+          node --check scripts/performanceAcceptance.mjs
+          node --check scripts/releaseAcceptance.mjs
+          node --check scripts/releaseAcceptanceCli.mjs
 
       - name: Run Vitest unit, Worker and V8 coverage suites
         id: tests
@@ -313,7 +317,7 @@ jobs:
               node scripts/browser-smoke.mjs
 
             for stage in before after; do
-              for surface in admin-combined admin-ticker guest-balance; do
+              for surface in admin-combined admin-ticker admin-balance guest-balance; do
                 for viewport in mobile-390x844 tablet-768x1024 desktop-1440x900; do
                   test -s "artifacts/ux-visual-review/$stage/$surface-$viewport.png"
                 done
@@ -332,7 +336,7 @@ jobs:
           - PR head commit: $PR_HEAD_SHA
           - After tested checkout (PR merge candidate): $AFTER_CHECKOUT_SHA
           - Fixture: deterministic synthetic administrator and guest accounts from scripts/browser-smoke.mjs.
-          - Captured surfaces: administrator Combined Portfolio, administrator ticker, administrator Compare Exits modal (inputs and results), and guest Balance views.
+          - Captured surfaces: administrator Combined Portfolio, administrator ticker, administrator Balance holdings, administrator Compare Exits modal (inputs and results), and guest Balance views.
           - Viewports: 390x844 (mobile), 768x1024 (tablet), 1440x900 (desktop).
           - These screenshots are mocked browser fixtures, not live broker or production-account evidence.
           - Compare matching filenames under before/ and after/.
@@ -357,6 +361,7 @@ jobs:
         env:
           PERFORMANCE_BASELINE_RUNS: ${{ github.event_name == 'workflow_dispatch' && inputs.performance_baseline_runs || 3 }}
           PERFORMANCE_BUILD_OUTPUT_PATH: dist
+          PERFORMANCE_REQUIRE_DEFENDED_BASELINE: ${{ github.event_name == 'workflow_dispatch' && inputs.performance_baseline_runs >= 10 && '1' || '0' }}
         run: node scripts/browser-performance-baseline.mjs
 
       - name: Upload browser performance baseline

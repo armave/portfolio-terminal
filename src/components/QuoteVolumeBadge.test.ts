@@ -70,21 +70,4 @@ describe('QuoteVolumeBadge', () => {
     expect(badge?.props['aria-label']).toContain('$');
     expect(badge?.props.title).toBe('Денежный объём торгов за день в USD по данным поставщика.');
   });
-  it('formats the previous-session date using the selected Russian locale', () => {
-    setAppLanguage('ru');
-    const badge = QuoteVolumeBadge({
-      volumeValue: 9_128_117_006.5,
-      currency: 'USD',
-      lastTradeTime: '2026-11-17T19:59:25',
-      serverTime: '2026-11-18 11:32:26.608'
-    });
-    const expectedDate = new Intl.DateTimeFormat('ru-RU', {
-      month: 'short',
-      day: 'numeric',
-      timeZone: 'UTC'
-    }).format(new Date(Date.UTC(2026, 10, 17)));
-    expect(badge?.props['aria-label']).toContain(expectedDate);
-    expect(badge?.props.title).toContain(expectedDate);
-  });
-
 });

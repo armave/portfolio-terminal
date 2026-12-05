@@ -29,6 +29,7 @@ export function QuoteVolumeBadge({ volumeValue, currency, lastTradeTime, serverT
 
   const formattedTurnover = formatQuoteTurnover(volumeValue, currency);
   if (formattedTurnover === null) return null;
+
   const label = translateText(isAdmin ? 'Vol.' : 'Daily volume', language);
   const description = translateText('Daily traded value reported by the data provider in USD.', language) + sessionSuffix;
 

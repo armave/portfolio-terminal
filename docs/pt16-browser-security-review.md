@@ -1,13 +1,13 @@
 # PT-16 — Browser security, CSP and XSS review
 
-**Status:** Initial code-informed review and implementation plan; not a penetration test or security certification.  
+**Status:** Initial code-informed review with a partial CSP meta-policy rollout; not a penetration test or security certification.
 **Tracking:** [#552 — CSP, XSS and browser credential exposure](https://github.com/armave/portfolio-terminal/issues/552), parent [#546 — PT-16 security lifecycle](https://github.com/armave/portfolio-terminal/issues/546).
 
 ## 1. Hosting and response-header boundary
 
 The README identifies the hosted client as GitHub Pages. The Cloudflare Worker is a separate API origin. Worker CORS/origin handling does not set security headers on the GitHub Pages HTML document.
 
-The current `index.html` contains viewport/theme metadata, an injected startup-critical inline style and a same-origin module entry, but no Content-Security-Policy meta element. The Vite build injects the startup-critical CSS block into the HTML. The repository does not establish a custom static-host response-header configuration for GitHub Pages.
+The current `index.html` contains viewport/theme metadata, an injected startup-critical inline style and a same-origin module entry, plus a partial CSP meta element. The Vite build injects the startup-critical CSS block into the HTML. The repository does not establish a custom static-host response-header configuration for GitHub Pages, so report-only CSP and directives unsupported by meta elements still require a hosting change.
 
 Consequences:
 
@@ -111,8 +111,17 @@ The client test suite now enforces a source-level regression guard that rejects 
 
 This is a source-level regression guard for the enumerated sinks, not a complete `href`/`src`/navigation inventory, browser penetration test or proof against active-origin compromise. Credential-exposure journeys, logout/account-switch isolation review and hostile imported/provider content browser coverage remain open.
 
-### CSP and production headers — still blocked
+### CSP and production headers — partial implementation
 
-The hosted client is GitHub Pages and is published by the `actions/deploy-pages` workflow. The repository does not configure response headers for the static HTML origin. The Worker is a separate API origin and cannot set headers on the Pages document. `index.html` has no CSP policy, and the Vite build injects startup-critical inline CSS/style attributes.
+The hosted client is GitHub Pages and is published by the `actions/deploy-pages` workflow. The repository does not configure response headers for the static HTML origin, and the Worker is a separate API origin that cannot set headers on the Pages document.
 
-No CSP meta policy or fictitious Pages `_headers` file was added. A meta policy would not provide a report-only response-header rollout and is not equivalent to an enforceable host response-header strategy for all directives. CSP remains unapproved/unimplemented until the hosting/header mechanism, inline-style strategy and production endpoint inventory are reviewed against the actual built artifact and all required app journeys.
+An enforceable CSP meta policy now restricts scripts to same-origin modules, styles to same-origin and Preact inline styles, worker content to same-origin, objects to none, form submissions to same-origin, and browser connections to the application's Worker origin. It also explicitly allowlists the Worker WebSocket origin.
+
+This is a partial mitigation, not a complete hosting-header rollout:
+
+- `frame-ancestors` is not enforced by a CSP meta element; a response-header mechanism is still required for that directive.
+- GitHub Pages cannot currently provide report-only CSP or enforcement response headers.
+- The policy does not remove `style-src 'unsafe-inline'` until startup-critical CSS and runtime Preact style attributes are migrated or covered by a nonce/hash design.
+- External URL navigation remains governed by source-boundary validators and safe anchor attributes.
+- The production artifact and browser journeys must remain green under the policy before any future stricter revision.
+- A response-header CSP, including `frame-ancestors`, requires an approved static-host header mechanism. GitHub Pages deployment settings remain the external blocker.

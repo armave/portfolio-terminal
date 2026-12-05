@@ -69,10 +69,6 @@ npm run audit:production
 
 Local development may continue to use `npm test` for the full suite without coverage. CI uses `npm run test:coverage` to run that same suite once while collecting and enforcing V8 coverage. The main validation workflow also runs after merges to `dev` and `main`; Pages publication is a final `main`-only job in that same workflow and consumes its validated CI artifact rather than rebuilding it.
 
-### Production bundle budgets
-
-The production build enforces the existing application-entry size limits and a separate 500,000-byte raw / 150,000-byte gzip ceiling for the on-demand broker-reconciliation UI chunk. Quote-finding detail loads only when a quote report is present, and its Russian copy is emitted as a separate cacheable chunk. These are deterministic build-size guards; production browser smoke and Operations journeys still validate the exact candidate artifact.
-
 ## 3. Browser performance baseline
 
 ### Scope and limitations
@@ -194,6 +190,10 @@ The Cloudflare Worker deployment workflow remains restricted to `refs/heads/main
 
 Automated mocks are necessary but not sufficient. Mark each gate **PASS**, **FAIL**, **BLOCKED**, or **NOT APPLICABLE**, with date, candidate SHA, environment, and evidence. Never mark a gate passed if only a mocked test ran.
 
+The `npm run release:acceptance -- path/to/evidence.json` command validates that record. Set `RELEASE_CANDIDATE_SHA` to the exact 40-character commit SHA (or run inside a GitHub job with `GITHUB_SHA`). The schema is version 1 and requires top-level `candidateSha` to match exactly, top-level `environment: "production"`, and one entry for each required gate ID: `live-broker`, `live-market-depth`, `production-csp`, `account-switch`, and `account-deletion`. Every entry must have `status: "PASS"`, a real `YYYY-MM-DD` date, a non-empty environment description, and an HTTPS evidence URL without embedded credentials. `FAIL`, `BLOCKED`, `NOT APPLICABLE`, missing data, duplicate/unknown gates, invalid dates, non-HTTPS links, and candidate mismatches all fail closed. The former environment-variable flags are not accepted as evidence.
+
+Keep evidence links limited to access-controlled test reports, deployment verification, or sanitized browser artifacts. Do not put credentials, broker session identifiers, account numbers, portfolio balances, raw provider payloads, or other private financial data in the manifest or linked artifacts. A valid manifest validates the evidence record's structure and candidate binding; reviewers must still inspect that the cited evidence genuinely supports the recorded PASS.
+
 ### A. Authenticated TradeNet account refresh
 
 - [ ] Run against an authorized real TradeNet session in a controlled environment.
@@ -258,6 +258,8 @@ Use the repository PR template to record:
 - known limitations, skipped checks, and follow-up issues.
 
 ## 8. Completion status for PT-17
+
+A defended manual baseline (10 or more samples per viewport) requires ten finite, non-negative auth-shell and first-contentful-paint measurements for both desktop and mobile. The default workflow dispatch enables this completeness check; routine three-sample CI remains informational. No p95 performance budget is assumed before the first ten-run baseline has been reviewed. After the observed variance is reviewed and a threshold is explicitly approved, configure `PERFORMANCE_MAX_AUTH_SHELL_P95_MS` and/or `PERFORMANCE_MAX_FCP_P95_MS` to enforce those p95 budgets.
 
 - [x] Define reliability indicators and a baseline-collection protocol without inventing SLO thresholds.
 - [x] Add repeatable desktop/mobile unauthenticated-shell performance sampling with commit-attributed CI artifact output.
@@ -352,3 +354,11 @@ The detector reads pull-request file names from the GitHub pull-request files AP
 The complete Vitest suite remains the financial-integrity source of truth for automatic PR/push validation. The separate Financial Integrity Regression workflow is manual-only because its focused subset is already included in the full suite. Local CI now invokes `npm run test:coverage` once rather than running `npm test` and immediately repeating all tests with coverage. The production build job and local CI call the Vite build script directly after the same candidate has passed typecheck, avoiding a second TypeScript pass while retaining the independent quality/typecheck gate. The public `npm run build` command remains unchanged for normal local use.
 
 This is scheduling optimization, not reduced coverage: the aggregate coverage floors remain lines 80%, statements 80%, functions 85%, and branches 70%; the full selected source set and browser tests remain unchanged for application/dependency changes; Gitleaks remains unconditional for PR/push commits; and exact-artifact, exact-commit Pages and Worker deployment gates are unchanged.
+
+## 13. Defended performance and external acceptance
+
+- `PERFORMANCE_REQUIRE_DEFENDED_BASELINE=1` requires ten samples for desktop and mobile.
+- The local defended budgets are auth-shell p95 2,000 ms and first-contentful-paint p95 1,200 ms per viewport.
+- The baseline artifact records the environment and remains informational unless the defended flag is enabled.
+- `npm run release:acceptance` fails until live broker, live Market Depth, production CSP, account-switch and account-deletion evidence markers are explicitly recorded.
+- These environment markers do not fabricate production evidence: they require authorized production or browser evidence outside the deterministic mocked suite.

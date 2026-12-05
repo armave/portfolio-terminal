@@ -25,6 +25,12 @@ function jsonResponse(body, status = 200, revision = null) {
  */
 
 const FREEDOM_TRADENET_SESSION_TTL_MS = 30 * 60 * 1000;
+const HISTORICAL_FX_CACHE_PREFIX = "market-data:historical-fx:cache:";
+const HISTORICAL_FX_CACHE_INDEX_KEY = "market-data:historical-fx:cache-index:v1";
+const HISTORICAL_FX_RATE_TIMES_KEY = "market-data:historical-fx:request-times:v1";
+const HISTORICAL_FX_RATE_LIMIT_WINDOW_MS = 60_000;
+const HISTORICAL_FX_RATE_LIMIT_MAX_REQUESTS = 4;
+const HISTORICAL_FX_CACHE_MAX_ENTRIES = 100;
 const FREEDOM_TRADENET_RATE_LIMIT_BASE_MS = 60 * 1000;
 const FREEDOM_TRADENET_RATE_LIMIT_MAX_MS = 15 * 60 * 1000;
 const FREEDOM_TRADENET_SOCKET_CONNECT_TIMEOUT_MS = 12_000;
@@ -2586,7 +2592,7 @@ export class PortfolioStateDO {
         if (removed.error) return authJson({ error: removed.error }, removed.status);
         await this.revokeUserSessions(id);
         await this.ctx.storage.delete("guest-portfolio:" + id);
-        return authJson({ success: true });
+        return authJson({ success: true, deletedSurfaces: ["account", "sessions", "guest-projection"] });
       }
     }
     return authJson({ error: "Unsupported authentication endpoint." }, 404);
@@ -3891,6 +3897,98 @@ export class PortfolioStateDO {
   }
 
 
+  async handleHistoricalFxCacheRequest(request) {
+    if (request.method !== "POST") return authJson({ error: "Method not allowed." }, 405);
+    if (request.headers.get("Content-Type")?.toLowerCase().includes("application/json") !== true) {
+      return authJson({ error: "Historical FX cache requests must use application/json." }, 415);
+    }
+    const contentLength = Number(request.headers.get("Content-Length") || 0);
+    if (Number.isFinite(contentLength) && contentLength > 64 * 1024) {
+      return authJson({ error: "Historical FX cache request is too large." }, 413);
+    }
+    const body = await request.json().catch(() => null);
+    if (!body || typeof body !== "object" || Array.isArray(body) ||
+        !/^[a-f0-9]{64}$/.test(body.key || "")) {
+      return authJson({ error: "Invalid historical FX cache request." }, 400);
+    }
+
+    const cacheStorageKey = HISTORICAL_FX_CACHE_PREFIX + body.key;
+    if (body.mode === "prepare") {
+      const result = await this.ctx.storage.transaction(async (transaction) => {
+        const now = Date.now();
+        const cached = await transaction.get(cacheStorageKey);
+        if (cached && Number.isSafeInteger(cached.expiresAt) && cached.expiresAt > now &&
+            cached.value && typeof cached.value === "object" && !Array.isArray(cached.value)) {
+          return { status: "cached", value: cached.value };
+        }
+        if (cached) await transaction.delete(cacheStorageKey);
+
+        const storedTimes = await transaction.get(HISTORICAL_FX_RATE_TIMES_KEY);
+        const requestTimes = Array.isArray(storedTimes)
+          ? storedTimes.filter((value) =>
+              Number.isSafeInteger(value) && value > now - HISTORICAL_FX_RATE_LIMIT_WINDOW_MS && value <= now
+            )
+          : [];
+        if (requestTimes.length >= HISTORICAL_FX_RATE_LIMIT_MAX_REQUESTS) {
+          const retryAfterSeconds = Math.max(
+            1,
+            Math.ceil((requestTimes[0] + HISTORICAL_FX_RATE_LIMIT_WINDOW_MS - now) / 1000)
+          );
+          await transaction.put(HISTORICAL_FX_RATE_TIMES_KEY, requestTimes);
+          return { status: "limited", retryAfterSeconds };
+        }
+
+        requestTimes.push(now);
+        await transaction.put(HISTORICAL_FX_RATE_TIMES_KEY, requestTimes);
+        return { status: "reserved" };
+      });
+      return authJson(result);
+    }
+
+    if (body.mode === "store") {
+      if (!body.value || typeof body.value !== "object" || Array.isArray(body.value)) {
+        return authJson({ error: "Invalid historical FX cache value." }, 400);
+      }
+      const serialized = JSON.stringify(body.value);
+      if (serialized.length > 32 * 1024 || body.value.provider !== "TRADENET" ||
+          !Number.isSafeInteger(body.value.receivedAt) || !Array.isArray(body.value.rates) ||
+          body.value.rates.length > 20) {
+        return authJson({ error: "Historical FX cache value exceeds its schema or size limit." }, 400);
+      }
+      const ttlMs = body.ttlMs;
+      if (!Number.isSafeInteger(ttlMs) || ttlMs < 60_000 || ttlMs > 3_600_000) {
+        return authJson({ error: "Invalid historical FX cache lifetime." }, 400);
+      }
+      await this.ctx.storage.transaction(async (transaction) => {
+        const now = Date.now();
+        const expiresAt = now + ttlMs;
+        await transaction.put(cacheStorageKey, { value: body.value, expiresAt });
+        const storedIndex = await transaction.get(HISTORICAL_FX_CACHE_INDEX_KEY);
+        const activeIndex = [];
+        if (Array.isArray(storedIndex)) {
+          for (const entry of storedIndex) {
+            if (!entry || typeof entry.key !== "string" ||
+                !Number.isSafeInteger(entry.expiresAt)) continue;
+            if (entry.expiresAt <= now || entry.key === body.key) {
+              await transaction.delete(HISTORICAL_FX_CACHE_PREFIX + entry.key);
+            } else {
+              activeIndex.push(entry);
+            }
+          }
+        }
+        while (activeIndex.length >= HISTORICAL_FX_CACHE_MAX_ENTRIES) {
+          const removed = activeIndex.shift();
+          if (removed?.key) await transaction.delete(HISTORICAL_FX_CACHE_PREFIX + removed.key);
+        }
+        activeIndex.push({ key: body.key, expiresAt });
+        await transaction.put(HISTORICAL_FX_CACHE_INDEX_KEY, activeIndex);
+      });
+      return authJson({ ok: true });
+    }
+
+    return authJson({ error: "Unsupported historical FX cache operation." }, 400);
+  }
+
   async fetch(request) {
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: CORS_HEADERS });
@@ -3901,6 +3999,9 @@ export class PortfolioStateDO {
     }
 
     const requestUrl = new URL(request.url);
+    if (requestUrl.pathname === "/internal/historical-fx-cache") {
+      return this.handleHistoricalFxCacheRequest(request);
+    }
     if (requestUrl.pathname === "/internal/freedom-quote-stream-ticket") {
       return this.handleFreedomQuoteStreamTicketRequest(request);
     }

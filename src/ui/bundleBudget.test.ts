@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { assertEntryBundleBudget, ENTRY_BUNDLE_BUDGET, BROKER_RECONCILIATION_UI_BUDGET } from '../../scripts/bundleBudget.js';
+import {
+  assertEntryBundleBudget,
+  ENTRY_BUNDLE_BUDGET,
+  BROKER_RECONCILIATION_UI_BUDGET
+} from '../../scripts/bundleBudget.js';
 
 describe('production entry bundle budget', () => {
   it('sets a raw and gzip budget above the current entry baseline', () => {
@@ -35,6 +39,7 @@ describe('production entry bundle budget', () => {
       gzipBytes: 1
     })).toThrow(/raw size must be a non-negative safe integer/);
   });
+
   it('sets a reconciliation UI chunk budget below the former warning threshold', () => {
     expect(BROKER_RECONCILIATION_UI_BUDGET.maxBytes).toBe(500_000);
     expect(assertEntryBundleBudget({
@@ -43,5 +48,4 @@ describe('production entry bundle budget', () => {
       gzipBytes: 131_343
     }, BROKER_RECONCILIATION_UI_BUDGET)).toBe(true);
   });
-
 });

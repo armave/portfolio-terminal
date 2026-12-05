@@ -29,6 +29,11 @@ import { logSafeDiagnostic } from './services/safeDiagnostics';
 import { createSessionIdentityGuard } from './utils/sessionIdentityGuard';
 import { createMarginIntelligenceRuntime } from './features/ai/marginIntelligenceRuntime';
 import { resolveActivePageRootId, watchPageRenderReadiness } from './services/pageRenderReadiness';
+import {
+  readPwaShortcutIntent,
+  resolvePwaShortcutView,
+  stripPwaShortcutIntentFromUrl
+} from './services/pwaShortcutNavigation';
 
 
 const MemoTickerTabs = memo(TickerTabs);
@@ -85,6 +90,9 @@ interface AppProps {
 export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppProps) {
   const [authOpen, setAuthOpen] = useState(false);
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
+  const pendingPwaShortcutRef = useRef(
+    typeof window === 'undefined' ? null : readPwaShortcutIntent(window.location.search)
+  );
   const [previewReturnBusy, setPreviewReturnBusy] = useState(false);
   const [, setLanguageRevision] = useState(0);
   const [workspaceDisclosurePreferences, setWorkspaceDisclosurePreferences] = useState<WorkspaceDisclosurePreferences>(
@@ -320,17 +328,38 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
   useEffect(() => {
     const previousUser = previousCurrentUserRef.current;
     previousCurrentUserRef.current = currentUser;
+
+    // A launcher intent is only a navigation request. Resolve it after the
+    // authenticated identity is known, then let the existing role guard and
+    // view permissions remain authoritative for every other navigation.
+    const shortcutIntent = pendingPwaShortcutRef.current;
+    if (currentUser && shortcutIntent) {
+      const shortcutView = resolvePwaShortcutView(shortcutIntent, currentUser.role);
+      pendingPwaShortcutRef.current = null;
+      if (shortcutView) {
+        emitUiEvent('portfolio:set-active-view', { view: shortcutView });
+        if (typeof window !== 'undefined') {
+          window.history.replaceState(
+            window.history.state,
+            '',
+            stripPwaShortcutIntentFromUrl(window.location.href)
+          );
+        }
+        // Do not let the normal first-guest-session Balance default override
+        // an explicitly selected, role-validated launcher destination.
+        return;
+      }
+    }
+
     // A guest may use Settings after signing in, but the sign-in transition itself
-    // always starts at Balance. Do not repeat this when their language changes.
+    // defaults to Balance unless a valid launcher destination was requested.
     if (currentUser?.role === 'guest' &&
       (previousUser?.id !== currentUser.id || previousUser?.role !== 'guest')) {
       emitUiEvent('portfolio:set-active-view', { view: 'BALANCE' });
     }
-  }, [currentUser?.id, currentUser?.role]);
 
-  useEffect(() => {
     if (currentUser && activeDeskView === 'GUEST_HISTORY' && !permissions.canViewGuestTrancheHistory) {
-      emitUiEvent('portfolio:set-active-view', { view: currentUser?.role === 'admin' ? 'COMBINED' : 'BALANCE' });
+      emitUiEvent('portfolio:set-active-view', { view: currentUser.role === 'admin' ? 'COMBINED' : 'BALANCE' });
       return;
     }
     if (currentUser?.role === 'guest' &&
@@ -341,7 +370,13 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
     if (activeDeskView === 'GUEST_HISTORY' && permissions.canViewGuestTrancheHistory) setHasOpenedGuestHistory(true);
     if (activeDeskView === 'CASH_CUSHION' || activeDeskView === 'BALANCE') setHasOpenedCashCushion(true);
     if (activeDeskView === 'SETTINGS') setHasOpenedSettings(true);
-  }, [activeDeskView, currentUser?.role, permissions.canViewClosedHistory, permissions.canViewGuestTrancheHistory]);
+  }, [
+    activeDeskView,
+    currentUser?.id,
+    currentUser?.role,
+    permissions.canViewClosedHistory,
+    permissions.canViewGuestTrancheHistory
+  ]);
 
   const previousDeskViewRef = useRef(activeDeskView);
 

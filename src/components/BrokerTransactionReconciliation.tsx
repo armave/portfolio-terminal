@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks';
 import { lazy, Suspense } from 'preact/compat';
+import { BROKER_RECONCILIATION_RU_COPY } from '../features/trades/brokerReconciliationCopy';
 import { usePortfolioSelector } from '../store/portfolioStore';
 import {
   areBrokerReconciliationPortfolioSelectionsEqual,
@@ -12,7 +13,6 @@ import { reconcileBrokerActivity, type ReconciliationFeedStatus } from '../domai
 import { inspectPortfolioTransactionJournalReplayCoverage } from '../domain/portfolioTransactionJournal';
 import { verifyPortfolioTransactionLotParity, type PortfolioLotParityResult } from '../domain/portfolioLotJournal';
 import { getAppLanguage } from '../services/i18n';
-import { BROKER_RECONCILIATION_RU_COPY } from '../features/trades/brokerReconciliationCopy';
 import {
   reconcileBrokerQuotePrices,
   type AppQuoteHolding,
@@ -64,6 +64,8 @@ export function findBrokerReconciliationReview(
     event.marginDebtDelta === undefined
   );
 }
+
+;
 
 const LOT_PARITY_DISCREPANCY_LABELS: Record<PortfolioLotParityResult['discrepancies'][number]['field'], string> = {
   'open-lot-missing': 'Open lot missing',
