@@ -1,5 +1,13 @@
 import { summarizePerformanceSamples } from './browser-performance-baseline-metrics.mjs';
 
+function summarizeNonNegativeMetric(samples, metric) {
+  const validSamples = samples.filter((sample) => {
+    const value = sample?.[metric];
+    return typeof value === 'number' && Number.isFinite(value) && value >= 0;
+  });
+  return summarizePerformanceSamples(validSamples, metric);
+}
+
 function parseOptionalP95Budget(value, label) {
   if (value === undefined || value === null || String(value).trim() === '') return null;
   const parsed = Number(value);
@@ -31,14 +39,14 @@ export function validatePerformanceAcceptanceReport(report, policy = resolvePerf
       continue;
     }
 
-    const authShell = summarizePerformanceSamples(samples, 'authShellReadyMs');
+    const authShell = summarizeNonNegativeMetric(samples, 'authShellReadyMs');
     if (authShell.sampleCount < policy.minimumSamplesPerViewport || !Number.isFinite(authShell.p95)) {
       failures.push(`${viewportName} auth-shell metric needs ${policy.minimumSamplesPerViewport} finite samples`);
     } else if (policy.maximumAuthShellP95Ms !== null && authShell.p95 > policy.maximumAuthShellP95Ms) {
       failures.push(`${viewportName} auth-shell p95 ${authShell.p95}ms exceeds ${policy.maximumAuthShellP95Ms}ms`);
     }
 
-    const firstContentfulPaint = summarizePerformanceSamples(samples, 'firstContentfulPaintMs');
+    const firstContentfulPaint = summarizeNonNegativeMetric(samples, 'firstContentfulPaintMs');
     if (firstContentfulPaint.sampleCount < policy.minimumSamplesPerViewport || !Number.isFinite(firstContentfulPaint.p95)) {
       failures.push(`${viewportName} FCP metric needs ${policy.minimumSamplesPerViewport} finite samples`);
     } else if (policy.maximumFirstContentfulPaintP95Ms !== null && firstContentfulPaint.p95 > policy.maximumFirstContentfulPaintP95Ms) {
