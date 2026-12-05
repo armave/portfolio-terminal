@@ -2,6 +2,8 @@ import { requestTradeNet } from "./src/services/freedomTradeNet.js";
 import { normalizeTradeNetHistoricalFxResponse } from "./src/services/tradeNetHistoricalFx.js";
 import { sanitizeFreedomMarketDepth } from "./src/services/freedomMarketDepth.js";
 import { logServerDiagnostic } from "./safeServerDiagnostics.js";
+
+// Production rollback keeps the December 3 Worker routes and Durable Object contract.
 // Keep the live stream and one-shot diagnostic on the same global-position book model.
 export { sanitizeFreedomMarketDepth };
 

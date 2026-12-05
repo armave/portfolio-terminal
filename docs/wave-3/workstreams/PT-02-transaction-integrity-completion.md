@@ -1,9 +1,10 @@
 # Wave 3 PT-02 — Complete transaction integrity, journal parity and recovery
 
-**Status:** Accepted; owner-confirmed manual completion on 2026-11-23. Unsupported legacy replay items remain explicitly unsupported/incomplete; see the [combined acceptance record](../combined-acceptance-2026-11-23.md).
-**Completed tracker:** [#686 — PT-02 transaction integrity, replay and authenticated acceptance](https://github.com/armave/portfolio-terminal/issues/686).
-**Completed manual acceptance:** [#685 — authenticated restore and two-device rehearsal](https://github.com/armave/portfolio-terminal/issues/685); [#687 — live TradeNet account and stream lifecycle acceptance](https://github.com/armave/portfolio-terminal/issues/687).
-**Merged foundation:** PR #357
+**Tracking issue:** [#686 — PT-02 transaction integrity, replay and authenticated acceptance](https://github.com/armave/portfolio-terminal/issues/686).
+**Separate manual gates:** authenticated restore/two-device rehearsal [#685](https://github.com/armave/portfolio-terminal/issues/685); live TradeNet evidence [#687](https://github.com/armave/portfolio-terminal/issues/687).
+**Merged foundation:** PR #357  
+**Dedicated branch:** feat/wave3-pt02-transaction-integrity-completion  
+**Target:** dev for client/domain; Worker/server-only work follows the direct-to-main deployment policy.
 
 ## Objective
 

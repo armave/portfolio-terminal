@@ -257,7 +257,7 @@ These are baseline constraints, not claims that every target capability is curre
 
 **Wave 2 execution plan:** see [docs/wave-2/README.md](wave-2/README.md) for the five merged implementation foundations, exact merge SHAs and CI evidence, Wave 2.5 transparency slice, and open follow-ups (#334, #365, #366).
 
-**Wave 3 workstream charters:** see [the PT-02, PT-04, PT-05, PT-06 and PT-07 workstream documents](wave-3/workstreams/) for detailed scope, invariants and implementation boundaries. The [combined acceptance record](wave-3/combined-acceptance-2026-11-23.md) records owner-confirmed completion of the PT-02 recovery/transaction-integrity, PT-03 live TradeNet, PT-04 reconciliation and PT-17 performance acceptance (#685–#689), including its evidence limitations. PT-05 tenant ownership, PT-06 performance integration and PT-07 market-data lifecycle retain their documented constraints; that acceptance does not imply these streams are complete. PT-09 projections remain dependent on trustworthy transaction, performance and market-data inputs.
+**Wave 3 preparation:** see [docs/wave-3/README.md](wave-3/README.md) for the current-state audit and five prepared streams (PT-02 transaction integrity completion, PT-04 reconciliation completion, PT-05 tenant ownership, PT-06 performance integration, PT-07 market-data lifecycle). The Wave 3 branches share one dev baseline. PT-09 projections move to the next wave after transaction, performance and market-data integration are complete.
 
 The roadmap is split into 18 independently scoped workstreams. Child issues hold task-level scope, acceptance criteria, required tests, and the dedicated implementation branch.
 

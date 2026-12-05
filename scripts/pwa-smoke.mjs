@@ -82,9 +82,10 @@ try {
     assert.ok(Array.isArray(shortcut.icons) && shortcut.icons.length > 0, 'each shortcut must declare an icon');
     for (const icon of shortcut.icons) {
       const iconUrl = new URL(icon.src, manifestUrl);
-      assert.ok(iconUrl.pathname.startsWith(expectedScopePath), 'shortcut icon must stay inside the application scope');
+      assert.ok(iconUrl.pathname.startsWith(expectedScopePath), 'shortcut icon must stay inside the app scope');
       const response = await fetch(iconUrl);
       assert.equal(response.status, 200, `shortcut icon must load: ${iconUrl.pathname}`);
+      assert.ok((await response.arrayBuffer()).byteLength > 0, 'shortcut icon must not be empty');
     }
   }
 
