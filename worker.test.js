@@ -6687,3 +6687,178 @@ describe('TradeNet Market Depth protocol recovery', () => {
     expect(instance.closeFreedomMarketDepthSession).toHaveBeenCalledOnce();
   });
 });
+
+
+describe('TradeNet historical FX reference action', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  function createWorkerHarness(role = 'guest') {
+    const values = new Map();
+    const storage = {
+      get: async (key) => values.get(key),
+      put: async (key, value) => values.set(key, value),
+      delete: async (key) => values.delete(key),
+      transaction: async (callback) => callback({
+        get: async (key) => values.get(key),
+        put: async (key, value) => values.set(key, value),
+        delete: async (key) => values.delete(key)
+      })
+    };
+    const store = new PortfolioStateDO({ storage }, {});
+    const stateStub = {
+      fetch: async (request) => {
+        const pathname = new URL(request.url).pathname;
+        if (pathname === '/api/auth/verify') {
+          return new Response(JSON.stringify({ user: { id: 'fx-market-data-user', role } }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' }
+          });
+        }
+        return store.fetch(request);
+      }
+    };
+    const namespace = {
+      idFromName: vi.fn((name) => name),
+      get: vi.fn(() => stateStub)
+    };
+    return {
+      env: {
+        PORTFOLIO_STATE_DO: namespace,
+        FREEDOM_PUBLIC_KEY: 'test-public-key',
+        FREEDOM_PRIVATE_KEY: 'test-private-key'
+      },
+      namespace
+    };
+  }
+
+  it('returns a sanitized date-only batch, serves cache hits, and enforces the shared 4/minute quota', async () => {
+    const fetchMock = vi.fn(async (_url, init) => {
+      const params = JSON.parse(init.body);
+      const rates = {};
+      const details = {};
+      for (const currency of params.currencies) {
+        const available = currency !== 'AMD';
+        rates[currency] = available ? '0.92' : null;
+        details[currency] = {
+          rate: available ? 0.92 : null,
+          date: params.date,
+          sources: ['ECB'],
+          sourceTitles: ['European Central Bank']
+        };
+      }
+      return new Response(JSON.stringify({
+        rates,
+        details,
+        accountId: 'must-not-be-returned',
+        privateKey: 'must-not-be-returned'
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const harness = createWorkerHarness('guest');
+
+    const get = (date, currencies = 'EUR') => worker.fetch(new Request(
+      'https://worker.test/?action=freedom-fx-rates&baseCurrency=USD' +
+      '&currencies=' + encodeURIComponent(currencies) + '&date=' + date,
+      { headers: { 'X-App-Auth': 'guest-session' } }
+    ), harness.env);
+
+    const firstResponse = await get('2026-12-03', 'EUR,AMD');
+    expect(firstResponse.status).toBe(200);
+    expect(firstResponse.headers.get('Cache-Control')).toBe('no-store');
+    const first = await firstResponse.json();
+    expect(first).toMatchObject({
+      ok: true,
+      provider: 'Freedom TradeNet',
+      cached: false,
+      data: {
+        provider: 'TRADENET',
+        baseCurrency: 'USD',
+        requestedDate: '2026-12-03',
+        quality: 'partial',
+        rates: [
+          {
+            quoteCurrency: 'EUR',
+            direction: 'BASE_TO_QUOTE',
+            rate: 0.92,
+            effectiveDate: '2026-12-03',
+            sources: ['ECB'],
+            quality: 'complete',
+            freshness: 'same-date'
+          },
+          {
+            quoteCurrency: 'AMD',
+            rate: null,
+            status: 'unavailable',
+            quality: 'unavailable',
+            freshness: 'unavailable'
+          }
+        ]
+      }
+    });
+    expect(JSON.stringify(first)).not.toContain('must-not-be-returned');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0][0]).toBe('https://tradernet.com/api/getCrossRatesForDate');
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
+      base_currency: 'USD',
+      currencies: ['EUR', 'AMD'],
+      date: '2026-12-03'
+    });
+
+    const cachedResponse = await get('2026-12-03', 'EUR,AMD');
+    expect(cachedResponse.status).toBe(200);
+    await expect(cachedResponse.json()).resolves.toMatchObject({ cached: true });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    expect((await get('2026-12-02')).status).toBe(200);
+    expect((await get('2026-12-01')).status).toBe(200);
+    expect((await get('2026-11-30')).status).toBe(200);
+    const limited = await get('2026-11-29');
+    expect(limited.status).toBe(429);
+    expect(Number(limited.headers.get('Retry-After'))).toBeGreaterThan(0);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    expect(harness.namespace.idFromName).toHaveBeenCalledWith('portfolio_state');
+  });
+
+  it('rejects malformed dates, repeated/base currencies and unsafe source selectors before provider access', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const harness = createWorkerHarness('admin');
+    const get = (query) => worker.fetch(new Request(
+      'https://worker.test/?action=freedom-fx-rates&' + query,
+      { headers: { 'X-App-Auth': 'admin-session' } }
+    ), harness.env);
+
+    expect((await get('baseCurrency=USD&currencies=EUR&date=2026-02-30')).status).toBe(400);
+    expect((await get('baseCurrency=USD&currencies=USD&date=2026-12-03')).status).toBe(400);
+    expect((await get('baseCurrency=USD&currencies=EUR%2CEUR&date=2026-12-03')).status).toBe(400);
+    expect((await get('baseCurrency=USD&currencies=EUR&date=2026-12-03&source=ECB%26DROP')).status).toBe(400);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('fails closed when the shared Durable Object quota/cache boundary is unavailable', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const response = await worker.fetch(new Request(
+      'https://worker.test/?action=freedom-fx-rates&baseCurrency=USD&currencies=EUR&date=2026-12-03',
+      { headers: { 'X-App-Auth': 'session' } }
+    ), {
+      FREEDOM_PUBLIC_KEY: 'test-public-key',
+      FREEDOM_PRIVATE_KEY: 'test-private-key',
+      PORTFOLIO_STATE_DO: {
+        idFromName: () => 'portfolio_state',
+        get: () => ({
+          fetch: async (request) => {
+            if (new URL(request.url).pathname === '/api/auth/verify') {
+              return new Response(JSON.stringify({ user: { id: 'fx-test-admin', role: 'admin' } }), {
+                status: 200, headers: { 'Content-Type': 'application/json' }
+              });
+            }
+            throw new Error('DO offline');
+          }
+        })
+      }
+    });
+    expect(response.status).toBe(503);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});

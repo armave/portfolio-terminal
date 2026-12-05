@@ -11,6 +11,9 @@ on:
       - 'state-store.js'
       - 'tenant-key-service.js'
       - 'src/services/freedomMarketDepth.js'
+      - 'src/services/tradeNetHistoricalFx.ts'
+      - 'src/services/tradeNetHistoricalFx.test.ts'
+      - 'worker.test.js'
       - 'wrangler.jsonc'
       - '.github/workflows/deploy-worker.yml'
   workflow_dispatch:
@@ -69,7 +72,7 @@ jobs:
         run: npm run typecheck
 
       - name: Validate Worker and authentication tests
-        run: npx vitest run worker.test.js user-auth.test.js tenant-key-service.test.js src/services/freedomMarketDepth.test.ts
+        run: npx vitest run worker.test.js user-auth.test.js tenant-key-service.test.js src/services/freedomMarketDepth.test.ts src/services/tradeNetHistoricalFx.test.ts
 
       - name: Audit all dependencies
         run: npm run audit:dependencies
