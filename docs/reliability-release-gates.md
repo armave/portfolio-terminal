@@ -166,6 +166,15 @@ If troubleshooting requires user-specific evidence, use an explicit, time-limite
 
 Telemetry collection, retention, sampling, and export must be documented and reviewed with the security/privacy workstream (PT-16) before enabling a new production sink. This PR defines the event contract and does not add a third-party analytics service or transmit portfolio data.
 
+
+### Implemented bounded client console redaction — 2026-12-05
+
+The existing client diagnostic helper emits only a fixed category and normalized error class. Selected app-owned broker, cloud-sync, closed-history, backup and refresh failure paths now use that helper rather than logging raw error messages, broker warning text, tickers, quantities, prices, margin assumptions or backup filenames. Active-order target synchronization retains its existing canonical portfolio update behavior; only the console detail was removed.
+
+The browser API metric sink now serializes a fixed allowlist through `src/services/safeApiMetrics.ts`; arbitrary details such as ticker, quote, cashflow amount, count, account ID, URL, token and provider error fields are discarded. Source and unit regressions cover the prohibited output.
+
+This does not authorize telemetry collection or close PT-16/PT-17. The full sink inventory, collection purpose, retention/access/deletion approval, third-party and hosted-page logging, and sanitized production-log review remain outstanding. A safe console payload is not an approved observability programme.
+
 ## Stuck profile and service-worker recovery
 
 The app checks its registered service worker for updates on each page load and reloads only when an existing controller is replaced. If startup remains pending for 30 seconds, the watchdog automatically removes only the app-scoped service worker and Workbox precache, then reloads with a cache-busting URL and a one-shot marker. The marker suppresses another automatic repair on the next load; if that load also stalls for 30 seconds, the manual recovery UI is shown instead of an automatic reload loop.
