@@ -28,6 +28,9 @@ export async function resetPortfolioRuntime(dependencies: PortfolioResetRuntimeD
   const resetState = dependencies.resetStore(Date.now());
   const localSnapshotSaved = await dependencies.saveLocalSnapshot(resetState);
 
+  // A session switch during the awaited storage commit must not queue work through the next account.
+  if (!dependencies.isSessionCurrent()) return;
+
   if (!localSnapshotSaved) {
     dependencies.restoreDeviceActiveView(previousDeviceActiveView);
     dependencies.restorePreviousState(previousState);

@@ -77,7 +77,7 @@ describe('production deployment security gates', () => {
     expect(stage).not.toContain('name: github-pages-');
 
     const deploy = workflow.slice(deployStart);
-    expect(deploy.replace(/\r\n/g, '\n')).toContain('needs:\n      - pages-stage');
+    expect(deploy).toContain('needs:\n      - pages-stage');
     expect(deploy).toContain('uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346');
     expect(deploy).not.toContain('artifact_name:');
   });

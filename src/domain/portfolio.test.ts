@@ -86,29 +86,6 @@ describe('portfolio domain', () => {
     expect(normalizePortfolioBackup(exported, 1_800_000_000_002).transactionEvents).toEqual([event]);
   });
 
-  it('unwraps and validates versioned backup envelopes', () => {
-    const snapshot = createPortfolioBackupSnapshot({
-      positions: {},
-      balance: 125,
-      transactionEvents: []
-    });
-    const normalized = normalizePortfolioBackup({
-      format: 'portfolio-terminal-backup',
-      schemaVersion: 1,
-      exportedAt: '2026-12-04T12:00:00.000Z',
-      snapshot
-    }, 1_800_000_000_002);
-    expect(normalized.positions).toEqual({});
-    expect(normalized.balance).toBe(125);
-
-    expect(() => normalizePortfolioBackup({
-      format: 'portfolio-terminal-backup',
-      schemaVersion: 2,
-      exportedAt: '2026-12-04T12:00:00.000Z',
-      snapshot
-    }, 1_800_000_000_002)).toThrow('Unsupported portfolio backup schema version');
-  });
-
   it('preserves linked closed-trade accounting fields across backup export and import', () => {
     const saleEvent = createPortfolioTransactionEvent({
       type: 'trade.sell',

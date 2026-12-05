@@ -262,19 +262,6 @@ describe('auth transport runtime', () => {
     expect(init.body).toBe('{}');
   });
 
-  it('reports only allowlisted account deletion surfaces', async () => {
-    const fetchImpl = vi.fn().mockResolvedValue(new Response(JSON.stringify({
-      success: true,
-      deletedSurfaces: ['account', 'sessions', 'guest-projection', 'secret-private-data']
-    }), { status: 200 })) as unknown as typeof fetch;
-    const { runtime } = createRuntime(fetchImpl);
-
-    await expect(runtime.deleteUser('guest-1')).resolves.toEqual({
-      deletedSurfaces: ['account', 'sessions', 'guest-projection']
-    });
-    const [, init] = (fetchImpl as unknown as ReturnType<typeof vi.fn>).mock.calls[0];
-    expect(JSON.parse(init.body)).toEqual({ action: 'delete', id: 'guest-1' });
-  });
   it('logs session-validation failures through the safe diagnostic allowlist', async () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const sentinel = new TypeError('https://worker.example/api/auth/me?token=diagnostic-secret');

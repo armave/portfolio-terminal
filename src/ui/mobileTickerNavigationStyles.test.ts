@@ -6,6 +6,12 @@ const tickerSource = readFileSync(new URL('../components/TickerTab.tsx', import.
 const mobileRules = stylesheet.slice(stylesheet.lastIndexOf('/* Mobile navigation dock:'));
 
 describe('shared workspace navigation visual system', () => {
+  it('stacks header status before the ticker rail becomes too narrow at tablet widths', () => {
+    expect(stylesheet).toMatch(
+      /@media \\(max-width: 1100px\\)\\s*\\{\\s*\\.workspace-header-controls\\s*\\{[^}]*grid-template-columns:\\s*minmax\\(0, 1fr\\);/s
+    );
+  });
+
   it('uses one standardized button surface and keeps status in a separate header region', () => {
     expect(stylesheet).toContain('.workspace-header-controls {');
     expect(stylesheet).toContain('grid-template-columns: minmax(250px, 1fr) max-content;');

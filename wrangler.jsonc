@@ -17,10 +17,6 @@
       {
         "name": "PORTFOLIO_STATE_DO",
         "class_name": "PortfolioStateDO"
-      },
-      {
-        "name": "PORTFOLIO_TENANT_DO",
-        "class_name": "PortfolioTenantDO"
       }
     ]
   },
@@ -29,12 +25,6 @@
       "tag": "v1",
       "new_sqlite_classes": [
         "PortfolioStateDO"
-      ]
-    },
-    {
-      "tag": "v2",
-      "new_sqlite_classes": [
-        "PortfolioTenantDO"
       ]
     }
   ],

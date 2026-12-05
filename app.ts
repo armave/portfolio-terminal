@@ -53,7 +53,7 @@ import {
   isValidSignedAccountBalance
 } from './src/domain/portfolioValuation';
 import { commitPortfolioBackupImport } from './src/services/backupImport';
-import { buildPortfolioBackupFilename, createPortfolioBackupBlob, createPortfolioBackupEnvelope, validatePortfolioBackupFileSize } from './src/services/portfolioBackupFile';
+import { buildPortfolioBackupFilename, createPortfolioBackupBlob, validatePortfolioBackupFileSize } from './src/services/portfolioBackupFile';
 import { getLatestRolloverTimestamp, getRolloverTimestampForLocalDate, getZonedDateParts, shiftCalendarDate } from './src/domain/rolloverCalendar';
 import {
   fetchYahooDeepStockData,
@@ -1934,7 +1934,7 @@ function setQuoteRefreshInterval(interval: number | string): number {
 
 function exportBackupJSON() {
   const exportState = createPortfolioBackupSnapshot(state);
-  const backupBlob = createPortfolioBackupBlob(createPortfolioBackupEnvelope(exportState));
+  const backupBlob = createPortfolioBackupBlob(exportState);
   const downloadUrl = URL.createObjectURL(backupBlob);
   const downloadAnchor = document.createElement('a');
   const filename = buildPortfolioBackupFilename();

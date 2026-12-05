@@ -21,28 +21,3 @@ export function createPortfolioBackupBlob(snapshot: unknown): Blob {
     type: PORTFOLIO_BACKUP_MIME_TYPE
   });
 }
-
-export interface PortfolioBackupEnvelope {
-  format: 'portfolio-terminal-backup';
-  schemaVersion: 1;
-  exportedAt: string;
-  snapshot: unknown;
-}
-
-export function createPortfolioBackupEnvelope(
-  snapshot: unknown,
-  exportedAt: Date = new Date()
-): PortfolioBackupEnvelope {
-  if (!snapshot || typeof snapshot !== 'object' || Array.isArray(snapshot)) {
-    throw new TypeError('Portfolio backup snapshot must be an object.');
-  }
-  if (!Number.isFinite(exportedAt.getTime())) {
-    throw new TypeError('Portfolio backup export timestamp is invalid.');
-  }
-  return {
-    format: 'portfolio-terminal-backup',
-    schemaVersion: 1,
-    exportedAt: exportedAt.toISOString(),
-    snapshot
-  };
-}

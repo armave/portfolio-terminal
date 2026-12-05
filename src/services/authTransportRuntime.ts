@@ -48,7 +48,7 @@ export interface AuthTransportRuntime {
   createUser: (input: { name: string; password: string; role: "guest" | "admin"; language?: AppLanguage }) => Promise<AuthUser>;
   updateUser: (id: string, input: { name: string; role: "guest" | "admin"; language?: AppLanguage; password?: string }) => Promise<AuthUser>;
   updateMyLanguage: (language: AppLanguage) => Promise<AuthUser>;
-  deleteUser: (id: string) => Promise<{ deletedSurfaces: string[] }>;
+  deleteUser: (id: string) => Promise<void>;
   logoutAccount: () => Promise<void>;
   clearRequestCaches: () => void;
 }
@@ -358,23 +358,19 @@ export function createAuthTransportRuntime(dependencies: AuthTransportRuntimeDep
     return user;
   };
 
-  const deleteUser = async (id: string): Promise<{ deletedSurfaces: string[] }> => {
+  const deleteUser = async (id: string): Promise<void> => {
     const token = dependencies.getActiveGatewaySecret();
     if (!token) throw new Error("Not signed in.");
     invalidateUserDirectoryCache(token);
     try {
-      const payload = await authRequest<{ success: boolean; deletedSurfaces?: string[] }>("/api/auth/users", {
+      await authRequest<{ success: boolean }>("/api/auth/users", {
         method: "POST", token, body: { action: "delete", id }
       });
-      const allowed = new Set(["account", "sessions", "guest-projection"]);
-      const deletedSurfaces = Array.isArray(payload.deletedSurfaces)
-        ? payload.deletedSurfaces.filter((surface) => allowed.has(surface))
-        : [];
-      return { deletedSurfaces };
     } finally {
       invalidateUserDirectoryCache(token);
     }
   };
+
   const logoutAccount = async (): Promise<void> => {
     const token = dependencies.getActiveGatewaySecret();
     if (token) await authRequest<{ success: boolean }>("/api/auth/logout", { method: "POST", token, body: {} });
@@ -403,4 +399,3 @@ export function createAuthTransportRuntime(dependencies: AuthTransportRuntimeDep
     clearRequestCaches
   };
 }
-

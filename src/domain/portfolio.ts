@@ -904,21 +904,8 @@ export function createPortfolioBackupSnapshot<T extends object>(state: T): Parti
 
 export function normalizePortfolioBackup(candidate: unknown, now = Date.now()): LegacyPortfolioState {
   if (!isRecord(candidate)) throw new Error('Portfolio backup must be an object.');
-  let candidateRecord: Record<string, unknown> = candidate;
-  if (candidateRecord.format === 'portfolio-terminal-backup') {
-    if (candidateRecord.schemaVersion !== 1) {
-      throw new Error('Unsupported portfolio backup schema version.');
-    }
-    if (typeof candidateRecord.exportedAt !== 'string' || !Number.isFinite(Date.parse(candidateRecord.exportedAt))) {
-      throw new Error('Invalid portfolio backup export timestamp.');
-    }
-    if (!isRecord(candidateRecord.snapshot)) {
-      throw new Error('Invalid portfolio backup envelope snapshot.');
-    }
-    candidateRecord = candidateRecord.snapshot as Record<string, unknown>;
-  }
   const recognizedFields = ['positions', 'holdings', 'balance', 'cashCushion', 'closedTrades', 'activeView', 'startDate', 'transactionEvents', 'corporateActionEvents', 'marketHistoryCorrections', 'portfolioSettings'];
-  if (!recognizedFields.some(field => Object.hasOwn(candidateRecord, field))) {
+  if (!recognizedFields.some(field => Object.hasOwn(candidate, field))) {
     throw new Error('File does not contain a recognized portfolio backup.');
   }
 
@@ -926,37 +913,37 @@ export function normalizePortfolioBackup(candidate: unknown, now = Date.now()): 
   // malformed canonical positions field suppresses legacy holdings migration;
   // silently turning it into {} would make an import appear successful while
   // discarding the user's positions.
-  if (Object.hasOwn(candidateRecord, 'positions') && !isRecord(candidateRecord.positions)) {
+  if (Object.hasOwn(candidate, 'positions') && !isRecord(candidate.positions)) {
     throw new Error('Invalid positions in portfolio backup: expected an object keyed by ticker.');
   }
-  if (Object.hasOwn(candidateRecord, 'holdings') && !Array.isArray(candidateRecord.holdings)) {
+  if (Object.hasOwn(candidate, 'holdings') && !Array.isArray(candidate.holdings)) {
     throw new Error('Invalid holdings in portfolio backup: expected an array.');
   }
-  if (Object.hasOwn(candidateRecord, 'cashCushion') && !isRecord(candidateRecord.cashCushion)) {
+  if (Object.hasOwn(candidate, 'cashCushion') && !isRecord(candidate.cashCushion)) {
     throw new Error('Invalid cashCushion in portfolio backup: expected an object.');
   }
-  validateOptionalPortfolioAmount(candidateRecord, 'balance', 'balance', false, 'backup');
-  if (isRecord(candidateRecord.cashCushion)) {
-    validateOptionalPortfolioAmount(candidateRecord.cashCushion, 'freeCash', 'free cash', true, 'backup');
+  validateOptionalPortfolioAmount(candidate, 'balance', 'balance', false, 'backup');
+  if (isRecord(candidate.cashCushion)) {
+    validateOptionalPortfolioAmount(candidate.cashCushion, 'freeCash', 'free cash', true, 'backup');
   }
-  if (Object.hasOwn(candidateRecord, 'closedTrades')) {
-    if (!Array.isArray(candidateRecord.closedTrades)) {
+  if (Object.hasOwn(candidate, 'closedTrades')) {
+    if (!Array.isArray(candidate.closedTrades)) {
       throw new Error('Invalid closedTrades in portfolio backup: expected an array.');
     }
-    if (!candidateRecord.closedTrades.every(isRecord)) {
+    if (!candidate.closedTrades.every(isRecord)) {
       throw new Error('Invalid closedTrades in portfolio backup: each history row must be an object.');
     }
   }
 
-  if (Object.hasOwn(candidateRecord, 'transactionEvents') && !isPortfolioTransactionEventList(candidateRecord.transactionEvents)) {
+  if (Object.hasOwn(candidate, 'transactionEvents') && !isPortfolioTransactionEventList(candidate.transactionEvents)) {
     throw new Error('Invalid transactionEvents in portfolio backup: expected a valid versioned transaction event array.');
   }
-  if (Object.hasOwn(candidateRecord, 'corporateActionEvents') &&
-      !isPortfolioCorporateActionEventList(candidateRecord.corporateActionEvents)) {
+  if (Object.hasOwn(candidate, 'corporateActionEvents') &&
+      !isPortfolioCorporateActionEventList(candidate.corporateActionEvents)) {
     throw new Error('Invalid corporateActionEvents in portfolio backup: expected a valid sourced action-event array.');
   }
-  if (Object.hasOwn(candidateRecord, 'marketHistoryCorrections') &&
-      !isMarketHistoryCorrectionEventList(candidateRecord.marketHistoryCorrections)) {
+  if (Object.hasOwn(candidate, 'marketHistoryCorrections') &&
+      !isMarketHistoryCorrectionEventList(candidate.marketHistoryCorrections)) {
     throw new Error('Invalid marketHistoryCorrections in portfolio backup: expected a valid before/after correction array.');
   }
 
@@ -985,8 +972,8 @@ export function normalizePortfolioBackup(candidate: unknown, now = Date.now()): 
     }
   };
 
-  if (isRecord(candidateRecord.positions)) {
-    for (const [ticker, rawPosition] of Object.entries(candidateRecord.positions)) {
+  if (isRecord(candidate.positions)) {
+    for (const [ticker, rawPosition] of Object.entries(candidate.positions)) {
       if (!isRecord(rawPosition)) {
         throw new Error(`Invalid position "${ticker}" in portfolio backup.`);
       }
@@ -1021,7 +1008,7 @@ export function normalizePortfolioBackup(candidate: unknown, now = Date.now()): 
     }
   }
 
-  return normalizePortfolioState(candidateRecord, now);
+  return normalizePortfolioState(candidate, now);
 }
 
 export function resolveSaleQuantity(availableShares: number, requestedShares: number | null): number {

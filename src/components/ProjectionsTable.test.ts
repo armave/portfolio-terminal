@@ -9,9 +9,7 @@ describe('Projection Table account balance', () => {
     expect(source).toContain('getPortfolioNetSaleProceeds(');
     expect(source).toContain('calculatePostSaleBalanceFloorHorizon');
     expect(source).toContain('MAX_POST_SALE_BALANCE_FLOOR_SEARCH_DAYS');
-    expect(source).toContain('getPortfolioNetSaleProceeds');
-    expect(source).toContain('projectionState');
-    expect(source).toContain('liquidatedTickers');
+    expect(source).toContain('projectionState,\n    state.brokerAssumptions,\n    liquidatedTickers');
     expect(source).toContain("'balance-floor'");
     expect(source).toContain('signedBalance, freeCash, netSaleProceeds, dailyRate, daysFromToday');
     expect(source).toContain("projectedAccountBalance === null ? '—' : formatUSD(projectedAccountBalance)");

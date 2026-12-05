@@ -408,7 +408,6 @@ This PT-05 workstream is intentionally staged. The present PR defines architectu
 | Guest migration | Preserve guest identities as narrow, read-only projection grants | Proposed |
 | Data source of truth | Preserve `PortfolioState.positions` and the merged PT-01 financial contracts; require PT-02 mutation/audit semantics plus an explicit migration before changing ownership or canonical state | Required constraint |
 | DO topology | Preserve `PortfolioStateDO` as identity/legacy authority and add a future per-tenant `PortfolioTenantDO` | Selected architecture; implementation pending |
-| Tenant data boundary | Additive `PortfolioTenantDO` stores canonical snapshots only after server-authorized directory checks and signed internal assertions | Implemented for the additive v2 DO route; independent cutover and migration remain gated |
 | Encryption | Per-tenant DEK with versioned envelope encryption and separately managed KEK | Proposed; key service must be selected |
 | Cutover | Shadow auth, copy/verify, controlled read, then controlled write | Proposed |
 | Platform admin access | No implicit portfolio content access; audited break-glass only | Proposed |

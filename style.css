@@ -5104,7 +5104,8 @@ table tbody tr:hover {
   padding: 0.25rem 0.5rem;
 }
 
-@media (max-width: 1023px) {
+/* At compact desktop/tablet widths, keep status on a second row so the ticker rail retains usable width. */
+@media (max-width: 1100px) {
   .workspace-header-controls {
     grid-template-columns: minmax(0, 1fr);
     gap: 0.5rem;
