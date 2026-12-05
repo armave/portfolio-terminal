@@ -9,7 +9,8 @@ describe('shared workspace navigation visual system', () => {
   it('stacks header status before the ticker rail becomes too narrow at tablet widths', () => {
     expect(stylesheet).toMatch(
       /@media \(max-width: 1100px\) \{\s*\.workspace-header-controls \{\s*grid-template-columns: minmax\(0, 1fr\);/
-    );  });
+    );
+  });
 
   it('uses one standardized button surface and keeps status in a separate header region', () => {
     expect(stylesheet).toContain('.workspace-header-controls {');
