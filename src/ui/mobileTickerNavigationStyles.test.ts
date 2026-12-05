@@ -7,8 +7,8 @@ const mobileRules = stylesheet.slice(stylesheet.lastIndexOf('/* Mobile navigatio
 
 describe('shared workspace navigation visual system', () => {
   it('stacks header status before the ticker rail becomes too narrow at tablet widths', () => {
-    expect(stylesheet).toContain(
-      '@media (max-width: 1100px) {\\n  .workspace-header-controls {\\n    grid-template-columns: minmax(0, 1fr);'
+    expect(stylesheet).toMatch(
+      /@media \\(max-width: 1100px\\) \\{\\s*\\.workspace-header-controls \\{\\s*grid-template-columns: minmax\\(0, 1fr\\);/
     );
   });
 
