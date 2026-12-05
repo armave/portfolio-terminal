@@ -26,7 +26,7 @@
   "overrides": {
     "@trickfilm400/rollup-plugin-off-main-thread": "4.0.0",
     "glob": "14.0.6",
-    "minimatch": "11.0.8",
+    "minimatch": "11.0.10",
     "@rollup/pluginutils@4.2.1": {
       "picomatch": "file:../../../../../../vendor/picomatch-v2"
     },
