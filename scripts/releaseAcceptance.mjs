@@ -15,7 +15,7 @@ function isRecord(value) {
 
 function isValidDateOnly(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
   if (!match) return false;
   const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
   return date.getUTCFullYear() === Number(match[1]) &&
@@ -59,34 +59,34 @@ export function validateReleaseAcceptance(manifest, candidateSha) {
       failures.push('manifest contains an invalid gate entry');
       continue;
     }
-    if (gateIds.has(gate.id)) failures.push(`manifest contains duplicate gate ${gate.id}`);
+    if (gateIds.has(gate.id)) failures.push(\`manifest contains duplicate gate \${gate.id}\`);
     gateIds.add(gate.id);
     if (!REQUIRED_GATES.some((required) => required.id === gate.id)) {
-      failures.push(`manifest contains unknown gate ${gate.id}`);
+      failures.push(\`manifest contains unknown gate \${gate.id}\`);
     }
     if (!ALLOWED_STATUSES.has(gate.status)) {
-      failures.push(`${gate.id} has an invalid status`);
+      failures.push(\`\${gate.id} has an invalid status\`);
     }
   }
 
   for (const required of REQUIRED_GATES) {
     const matching = manifest.gates.filter((gate) => isRecord(gate) && gate.id === required.id);
     if (matching.length === 0) {
-      failures.push(`${required.label} not recorded`);
+      failures.push(\`\${required.label} not recorded\`);
       continue;
     }
     const gate = matching[0];
     if (gate.status !== 'PASS') {
-      failures.push(`${required.label} status must be PASS`);
+      failures.push(\`\${required.label} status must be PASS\`);
     }
     if (!isValidDateOnly(gate.date)) {
-      failures.push(`${required.label} needs a valid YYYY-MM-DD evidence date`);
+      failures.push(\`\${required.label} needs a valid YYYY-MM-DD evidence date\`);
     }
     if (typeof gate.environment !== 'string' || !gate.environment.trim() || gate.environment.length > 200) {
-      failures.push(`${required.label} needs an evidence environment`);
+      failures.push(\`\${required.label} needs an evidence environment\`);
     }
     if (!isSafeEvidenceUrl(gate.evidence)) {
-      failures.push(`${required.label} needs an HTTPS evidence URL without embedded credentials`);
+      failures.push(\`\${required.label} needs an HTTPS evidence URL without embedded credentials\`);
     }
   }
 
