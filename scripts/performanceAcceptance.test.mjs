@@ -13,29 +13,63 @@ describe('performance acceptance policy', () => {
 
   it('requires ten samples per viewport for defended baseline runs', () => {
     const policy = resolvePerformanceAcceptancePolicy({ PERFORMANCE_REQUIRE_DEFENDED_BASELINE: '1' });
+    const completeMobileSamples = Array(10).fill({ authShellReadyMs: 1_000, firstContentfulPaintMs: 500 });
     const result = validatePerformanceAcceptanceReport({
-      viewports: { desktop: Array(9).fill({}), mobile: Array(10).fill({}) }
+      viewports: { desktop: Array(9).fill({}), mobile: completeMobileSamples }
     }, policy);
     expect(result.accepted).toBe(false);
     expect(result.failures).toEqual(['desktop needs 10 samples']);
   });
 
-  it('accepts ten samples for both viewports', () => {
+  it('rejects placeholder samples and missing percentile inputs', () => {
     const policy = resolvePerformanceAcceptancePolicy({ PERFORMANCE_REQUIRE_DEFENDED_BASELINE: '1' });
     const result = validatePerformanceAcceptanceReport({
-      viewports: { desktop: Array(10).fill({}), mobile: Array(10).fill({}) }
+      viewports: { desktop: Array(10).fill({}), mobile: Array(10).fill({}) },
+      statistics: {
+        desktop: { authShellReadyMs: { p95: 1 }, firstContentfulPaintMs: { p95: 1 } },
+        mobile: { authShellReadyMs: { p95: 1 }, firstContentfulPaintMs: { p95: 1 } }
+      }
+    }, policy);
+    expect(result).toEqual({
+      accepted: false,
+      failures: [
+        'desktop auth-shell metric needs 10 finite samples',
+        'desktop FCP metric needs 10 finite samples',
+        'mobile auth-shell metric needs 10 finite samples',
+        'mobile FCP metric needs 10 finite samples'
+      ]
+    });
+  });
+
+  it('accepts ten complete samples for both viewports', () => {
+    const policy = resolvePerformanceAcceptancePolicy({ PERFORMANCE_REQUIRE_DEFENDED_BASELINE: '1' });
+    const samples = Array.from({ length: 10 }, (_, run) => ({
+      run: run + 1,
+      authShellReadyMs: 1_000 + run,
+      firstContentfulPaintMs: 500 + run
+    }));
+    const result = validatePerformanceAcceptanceReport({
+      viewports: { desktop: samples, mobile: samples }
     }, policy);
     expect(result).toEqual({ accepted: true, failures: [] });
   });
 
-  it('rejects defended samples above the documented p95 budgets', () => {
+  it('rejects defended samples above the documented p95 budgets using raw samples', () => {
     const policy = resolvePerformanceAcceptancePolicy({ PERFORMANCE_REQUIRE_DEFENDED_BASELINE: '1' });
-    const samples = Array(10).fill({});
+    const withinBudget = Array.from({ length: 10 }, (_, run) => ({
+      run: run + 1,
+      authShellReadyMs: 1_000,
+      firstContentfulPaintMs: 500
+    }));
+    const overBudget = Array.from({ length: 10 }, (_, run) => ({
+      run: run + 1,
+      authShellReadyMs: 2_200,
+      firstContentfulPaintMs: 1_300
+    }));
     const result = validatePerformanceAcceptanceReport({
-      viewports: { desktop: samples, mobile: samples },
+      viewports: { desktop: overBudget, mobile: withinBudget },
       statistics: {
-        desktop: { authShellReadyMs: { p95: 2200 }, firstContentfulPaintMs: { p95: 1300 } },
-        mobile: { authShellReadyMs: { p95: 1800 }, firstContentfulPaintMs: { p95: 900 } }
+        desktop: { authShellReadyMs: { p95: 1 }, firstContentfulPaintMs: { p95: 1 } }
       }
     }, policy);
     expect(result.accepted).toBe(false);
