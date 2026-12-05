@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from 'node:fs';
-import { extname, join } from 'node:path';
+import { extname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
@@ -71,6 +71,22 @@ describe('browser security source boundaries', () => {
     const settingsExternalLinks = settings.match(/<a\b[^>]*href="[^"]+"/g) || [];
     expect(settingsExternalLinks.every(link => /href="#settings-[a-z-]+"/.test(link))).toBe(true);
   });
+  it('keeps every component JSX anchor inside an explicitly reviewed link boundary', () => {
+    const componentRoot = join(SOURCE_ROOT, 'components');
+    const anchorFiles = productionSourceFiles(componentRoot)
+      .filter(path => /<a\b/.test(readFileSync(path, 'utf8')))
+      .map(path => relative(componentRoot, path).split(sep).join('/'))
+      .sort();
+
+    expect(anchorFiles).toEqual([
+      'BoardExternalLinks.tsx',
+      'MarginIntelligenceModal.tsx',
+      'MarketInsightsPanel.tsx',
+      'MarketNewsArticleDialog.tsx',
+      'SettingsDesk.tsx'
+    ]);
+  });
+
   it('keeps portfolio-linked values and untrusted error details out of browser console diagnostics', () => {
     const app = readFileSync(join(SOURCE_ROOT, '..', 'app.ts'), 'utf8');
     const api = readFileSync(join(SOURCE_ROOT, 'services', 'api.ts'), 'utf8');
