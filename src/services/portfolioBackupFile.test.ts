@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { normalizePortfolioBackup } from '../domain/portfolio';
 import {
   buildPortfolioBackupFilename,
   createPortfolioBackupBlob,
+  createPortfolioBackupEnvelope,
   MAX_PORTFOLIO_BACKUP_FILE_BYTES,
   PORTFOLIO_BACKUP_FILE_EXTENSION,
   PORTFOLIO_BACKUP_MIME_TYPE,
@@ -35,6 +37,21 @@ describe('portfolio backup file contract', () => {
       .toThrow('Portfolio backup file has an invalid size.');
     expect(() => validatePortfolioBackupFileSize(-1))
       .toThrow('Portfolio backup file has an invalid size.');
+  });
+
+  it('serializes a versioned backup envelope accepted by the existing importer', async () => {
+    const snapshot = { balance: 100, positions: {} };
+    const envelope = createPortfolioBackupEnvelope(
+      snapshot,
+      new Date('2026-12-05T12:00:00.000Z')
+    );
+    const blob = createPortfolioBackupBlob(envelope);
+
+    expect(blob.type).toBe(PORTFOLIO_BACKUP_MIME_TYPE);
+    const serialized = JSON.parse(await blob.text());
+    expect(serialized).toEqual(envelope);
+    expect(normalizePortfolioBackup(serialized, Date.parse('2026-12-05T12:00:00.001Z')))
+      .toMatchObject(snapshot);
   });
 
 });

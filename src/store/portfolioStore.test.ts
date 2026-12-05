@@ -1869,6 +1869,43 @@ describe('canonical trade lifecycle and persistence', () => {
     expect(listener).not.toHaveBeenCalled();
   });
 
+  it('refreshes freshness metadata when a provider repeats the same price and source', () => {
+    vi.stubGlobal('localStorage', localStorageMock);
+    const store = new PortfolioStore();
+    store.buyStock('AAPL', 2, 100, '2026-10-15');
+    const requestBase = Date.now() + 1_000;
+
+    expect(store.updateLiveQuote('AAPL', {
+      price: 110,
+      quoteSource: 'Yahoo',
+      quoteUpdatedAt: requestBase + 100,
+      requestStartedAt: requestBase + 100,
+      requestSequence: 1
+    })).toBe(true);
+
+    const beforeRefresh = store.getState();
+    const listener = vi.fn();
+    store.subscribe(listener);
+    expect(store.updateLiveQuote('AAPL', {
+      price: 110,
+      quoteSource: 'Yahoo',
+      quoteUpdatedAt: requestBase + 200,
+      requestStartedAt: requestBase + 200,
+      requestSequence: 2
+    })).toBe(true);
+
+    const refreshed = store.getState();
+    expect(refreshed).not.toBe(beforeRefresh);
+    expect(refreshed.positions.AAPL).toMatchObject({
+      currentPrice: 110,
+      quoteSource: 'Yahoo',
+      quoteUpdatedAt: requestBase + 200,
+      quoteRequestStartedAt: requestBase + 200,
+      quoteRequestSequence: 2
+    });
+    expect(listener).toHaveBeenCalledOnce();
+  });
+
   it('keeps the newest quote request for positions and cash holdings when responses finish out of order', () => {
     vi.stubGlobal('localStorage', localStorageMock);
     const store = new PortfolioStore();
