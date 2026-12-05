@@ -1501,7 +1501,11 @@ try {
   await assertVisibleControlsHaveNames(page, 'Balance desk before expanding tranches');
   await assertResponsiveSurface(page, '#cashCushionContainer', 'Balance desk');
   await captureUxReviewScreenshots(page, 'admin-balance');
-  if (process.env.UX_EXPECT_NEW_HEADER === 'false') {
+  const activeTranchesPanel = page.locator('#activeTranchesPanel');
+  const activeTranchesAlreadyExpanded = await activeTranchesPanel.evaluate((panel) =>
+    panel.classList.contains('is-expanded')
+  );
+  if (!activeTranchesAlreadyExpanded) {
     await page.locator('#activeTranches').getByRole('button', { name: 'Expand' }).click();
   }
   await page.waitForFunction(() => {
