@@ -1,164 +1,119 @@
-# Remaining work — implementation plan
+# Remaining work and promotion gate register
 
-**Status:** Delivery plan for the active PT-02, PT-04, PT-05, PT-16 and PT-17 issues.  
-**Plan date:** 2026-11-23  
-**Planning baseline:** `dev` at `f243e7a1f40710a9a53300919d9f6db1315c4b29`; production `main` remains independently governed.  
-**Completed issue:** [#553 — financial mutation inventory and replay disposition](https://github.com/armave/portfolio-terminal/issues/553) was closed after its caller-by-caller matrix and exact-head validation evidence were merged.
+**Status updated:** 2026-12-05  
+**Production baseline (`main`):** `037b64d5779a3d7d25116211e53befc6dc1c5ded`  
+**Development baseline (`dev`):** `8120c0033738620ea9c5f18865ebb22da7a1d753`  
+**Branch relationship:** `dev` is 44 commits ahead of `main`; `main` is the merge base. No open PRs or open issues were returned by the repository search at this review.
 
-This plan sequences the remaining work. It does not mark manual, security-reviewed, owner-approved or production-verification gates as complete merely because a design, mock, or CI test exists.
+This register replaces the older issue-by-issue pending checklist. It distinguishes owner-confirmed completed work from production-verified implementation and from design/approval gates that remain open. It does not authorize financial-state migration, tenant financial writes, key changes, or broader data retention/deletion behavior.
 
-## 1. Delivery rules
+## 1. Delivery invariants
 
-1. Keep `PortfolioState.positions` and the existing snapshot fields canonical. No ledger cutover, financial formula/rounding change, automatic broker posting or guessed transaction event is included in this plan.
-2. Never turn missing, stale, malformed, partial or unavailable financial observations into zero or current values. Preserve last-known-good data and explicit incomplete/unsupported classifications.
-3. Keep backend Worker/Durable Object-only changes separate from frontend/documentation delivery: deploy compatible server functionality to `main` and verify the exact deployment SHA before enabling dependent client behavior through a PR to `dev`.
-4. Every implementation PR must contain a concrete, reviewable diff and relevant tests. Use `Refs #N` while an issue has remaining acceptance criteria; use `Closes #N` only when every acceptance criterion and manual gate for that issue is satisfied.
-5. Update both English and Russian user-facing copy and locale-parity tests for any UI-facing change. Preserve responsive behavior, accessible journeys, admin/guest permissions and account isolation.
-6. Record exact PR head, merge SHA, CI/security workflow links, deployment evidence and remaining manual gates. Mocked CI must never be described as live provider or production-account proof.
+1. Keep `PortfolioState.positions` canonical. Preserve existing snapshot and journal contracts.
+2. Do not change financial formulas, rounding, FIFO, fee allocation, cash/debt interpretation, or TWR/MWR semantics without a reproduced defect, a written compatibility decision, and independent regression fixtures.
+3. Missing, stale, malformed, partial, or unavailable financial observations remain unknown/incomplete; never coerce them to zero or silently replace last-known-good data.
+4. Broker cashflow imports remain evidence-only. Cash Activity remains read-only; do not add manual posting or automatic broker writeback.
+5. Keep the current shared admin workspace and server-filtered guest projections until independent-tenant authorization, keys, migration and rollback are approved and verified.
+6. Frontend/UI/client-domain/docs changes go through a focused PR to `dev`. Worker/DO/server-only changes go directly to `main` and require exact-SHA deployment/health evidence. Mixed work is split server-first, client-second.
+7. Local test/build execution is not assumed. Report GitHub Actions results for the exact candidate; identify skipped jobs and manual checks distinctly.
 
-## 2. Current issue map
+## 2. Accepted work: PT-02, TradeNet, reconciliation and benchmark
 
-| Area | Active issues | Delivery meaning |
-|---|---|---|
-| PT-02 transaction integrity | [#686](https://github.com/armave/portfolio-terminal/issues/686), restore/two-device rehearsal [#685](https://github.com/armave/portfolio-terminal/issues/685) | Complete replay, backup/cloud restore and multi-device recovery acceptance |
-| PT-03 live integration | [#687](https://github.com/armave/portfolio-terminal/issues/687) | Authenticated TradeNet account, executed-history and stream/Market Depth lifecycle evidence |
-| PT-04 reconciliation | [#688](https://github.com/armave/portfolio-terminal/issues/688) | Deterministic transaction matching, discrepancy evidence and reviewed resolution proposals |
-| PT-05 tenancy | [#539](https://github.com/armave/portfolio-terminal/issues/539), [#556](https://github.com/armave/portfolio-terminal/issues/556), [#557](https://github.com/armave/portfolio-terminal/issues/557), [#558](https://github.com/armave/portfolio-terminal/issues/558) | Canonical ownership/authorization, isolated data plane, then parity-checked migration |
-| PT-16 security/privacy | [#546](https://github.com/armave/portfolio-terminal/issues/546), [#548](https://github.com/armave/portfolio-terminal/issues/548), [#549](https://github.com/armave/portfolio-terminal/issues/549), [#550](https://github.com/armave/portfolio-terminal/issues/550), [#551](https://github.com/armave/portfolio-terminal/issues/551), [#552](https://github.com/armave/portfolio-terminal/issues/552) | Production digest smoke, approved key lifecycle, data lifecycle, browser security and security sign-off |
-| PT-17 reliability/release | [#547](https://github.com/armave/portfolio-terminal/issues/547), performance baseline [#689](https://github.com/armave/portfolio-terminal/issues/689), [#560](https://github.com/armave/portfolio-terminal/issues/560), [#561](https://github.com/armave/portfolio-terminal/issues/561) | Performance fixture/baseline, approved telemetry, effective rulesets and release runbooks |
+The project owner recorded **owner-confirmed PASS** for the manual acceptance scenarios associated with [#685](https://github.com/armave/portfolio-terminal/issues/685), [#686](https://github.com/armave/portfolio-terminal/issues/686), [#687](https://github.com/armave/portfolio-terminal/issues/687), [#688](https://github.com/armave/portfolio-terminal/issues/688), and [#689](https://github.com/armave/portfolio-terminal/issues/689) on 2026-11-23. The detailed scope is in [the combined acceptance record](wave-3/combined-acceptance-2026-11-23.md).
 
-## 3. Dependency-ordered implementation sequence
+This acceptance supersedes the earlier `BLOCKED` rows in that record and in the previous version of this plan:
 
-### Wave 0 — release controls and reproducible evidence
+- **#685 recovery/two-device rehearsal:** owner-confirmed PASS.
+- **#686 transaction mutation/replay review:** owner-confirmed PASS. Unsupported legacy histories remain explicitly unsupported; acceptance does not authorize guessed reconstruction.
+- **#687 live TradeNet/account-stream/Market Depth lifecycle:** owner-confirmed PASS.
+- **#688 read-only broker reconciliation review:** owner-confirmed PASS. No automatic financial writeback is authorized.
+- **#689 representative desktop/mobile performance process:** owner-confirmed PASS.
 
-**#561 — GitHub protection and release rulesets**
-- Complete the effective settings audit with a repository administrator: required checks, review requirements, stale approval dismissal, conversation resolution, bypass actors, force-push/deletion restrictions and Cloudflare production environment reviewers/branch restrictions.
-- Activate a reviewed `dev` ruleset and require the actual CI/security checks on `main` and `dev`. Do not globally require the path-filtered Financial Integrity Regression check unless unrelated paths report a successful no-op.
-- Validate the settings after saving and retain screenshots/exported ruleset evidence. The currently available read-only repository ruleset snapshot is recorded in `docs/ci/github-settings-follow-up.md`; a documentation PR cannot itself enforce settings.
+The source record did not include sanitized artifact URLs, device/browser identifiers, UTC execution timestamps, or the deployed Worker SHA/version for those manual scenarios. These items are therefore **owner-confirmed, not independently reproduced in this review**. Do not invent missing evidence or downgrade the recorded owner acceptance merely because the evidence bundle is not attached here.
 
-**#689 — desktop/mobile performance**
-- The current authenticated browser fixture generates 100 synthetic active positions, 200 stable open lots, 10 linked closed trades and 220 transaction-journal events. Its Vitest contract proves schema validity, snapshot quantity/balance replay, stable-lot FIFO parity and closed-history linkage before the browser journey. The fixture is local-only, deterministic and does not place orders.
-- Pull Request CI supports a manual 1–20 sample count (default 10) and passes the chosen count to both the app-shell and authenticated portfolio/Trades benchmark. The authenticated artifact includes per-stage timings, resource transfer, DOM, optional heap, environment metadata and distribution/outlier summaries; unsupported metrics remain null.
-- Repeated manual dispatches on the same candidate ref must not cancel one another. The CI concurrency group adds the unique workflow run ID only for `workflow_dispatch`, while normal PR/push cancellation stays unchanged.
-- Remaining acceptance: manually dispatch the exact candidate with 10 samples per viewport, retain the app-shell and authenticated artifacts, then compare at least 10 successful same-runner/browser workflow runs and document variance/outliers. Do not invent thresholds or claim live provider/device performance from mocked evidence.
+## 3. Remaining implementation and release gates
 
-**#560 — privacy-approved telemetry**
-- First inventory all browser, Pages, Worker, Durable Object and third-party logging/telemetry sinks.
-- Obtain approval for purpose, field allowlist, retention, sampling, access and deletion before enabling new collection.
-- Then add bounded error categories and non-identifying correlation IDs; remove raw error/provider payload/URL logging where unsafe, and prove the policy with captured-log tests across success, failure, authentication and provider paths.
-- Bounded client-side residual-log remediation is tracked by [#623](https://github.com/armave/portfolio-terminal/issues/623) and implemented in [PR #624](https://github.com/armave/portfolio-terminal/pull/624): guest-directory, market-news/deep-data, broker-runtime fallback, and portfolio-store exception paths now use the existing allowlisted diagnostic helper. This does not enable telemetry collection or satisfy the broader sink inventory, privacy-policy, retention, correlation-ID, or live-log-review gates in #560. A second bounded client slice is included in [PR #641](https://github.com/armave/portfolio-terminal/pull/641): portfolio/closed-history storage, session validation, PWA startup and browser-profile repair exception paths now route through the same allowlisted diagnostic helper, with sentinel-based captured-log and source-boundary regressions. It still does not establish the complete Pages/third-party sink inventory or privacy/retention approval.
-- The server provider-metric helper is hardened by [#630](https://github.com/armave/portfolio-terminal/issues/630): Worker commit `613d95a18591683d0b38e3ef228ff256d9e3945e` enforces fixed metric/provider and scalar-field allowlists. Cloudflare deployment succeeded in [run #44508197210](https://github.com/armave/portfolio-terminal/actions/runs/44508197210), publishing Worker version `a7a00111-962b-42f2-9a7b-3a586e8f57e2`. Captured provider success/cache/failure and auth-edge over-limit/limiter-failure tests are included in the test follow-up. [PR #643](https://github.com/armave/portfolio-terminal/pull/643) fixed cross-test contamination from the earlier intentional Finnhub 429 cooldown and merged to `main` at `8d2ffb19ff638eafacea3480e802bcde06bf8825`. Exact-main post-merge Pull Request CI [#44535957644](https://github.com/armave/portfolio-terminal/actions/runs/44535957644), Financial Integrity Regression [#44535957701](https://github.com/armave/portfolio-terminal/actions/runs/44535957701), Security & Workflow Validation [#44535957418](https://github.com/armave/portfolio-terminal/actions/runs/44535957418) and Pages deployment [#44535957385](https://github.com/armave/portfolio-terminal/actions/runs/44535957385) passed. This bounded code/test/deployment slice does not satisfy the remaining #560 privacy approval, retention/access policy, full sink inventory, correlation-ID or live-log-review gates.
-- Explicit Manual Sync executed-history catch-up is delivered by [#633](https://github.com/armave/portfolio-terminal/pull/633), merged to `dev` at `f4a43d4187b54b6eb2ecae01009874d4ce2b959a`. Startup and ordinary broker refreshes remain stream-first; only the waitable Manual Sync path performs a bounded, session-scoped REST catch-up after a complete history baseline exists. Newer live execution updates are protected from stale REST results. Full CI, Financial Integrity Regression, production browser smoke and Operations Browser Journey passed on the exact tested PR head.
+### PT-05 — independent portfolio ownership and tenancy
 
-### Wave 1 — close remaining PT-02 and live provider gates
+**Current status:** architecture/design plus a development-only fail-closed storage prototype; not a production independent-portfolio capability.
 
-**#687 — authenticated TradeNet validation**
-- Use an authorized non-sensitive test account; record sanitized UTC timestamps and exact client/Worker SHAs without credentials, account identifiers or raw broker payloads.
-- Exercise session refresh/expiry/re-authentication, balances, positions, fills, cashflows, corporate actions, fees, incomplete responses, rate limits, reconnect/recovery and idempotency.
-- For #687, separately exercise account-stream startup/reconnect/teardown, Closed History and Market Depth stale, no-data, error, reconnect and unsubscribe states.
-- Keep deterministic mocked results distinct from live evidence. Do not infer missing provider amounts, currencies, prices, fees or timestamps.
+Already delivered:
+- The production identity/tenant-directory metadata path has bounded corruption and capability hardening. The historical implementation and deployment evidence are recorded in this document's prior project history and the tenant architecture reference.
+- Development PR [#858](https://github.com/armave/portfolio-terminal/pull/858) added a tenant-state Worker route that returns `503` while the directory remains metadata-only and does not address the tenant Durable Object.
+- The development `PortfolioTenantDO` stores only a bounded, versioned AES-256-GCM envelope; it rejects raw plaintext snapshots, malformed envelopes, stale revisions, orphaned state and invalid legacy records without exposing or overwriting them. The focused tests cover these fail-closed behaviors.
+- PR #858's exact head `c0691c76ae98bcffe372099b81b8b0c6ae42925f` passed Pull Request CI [#47522882775](https://github.com/armave/portfolio-terminal/actions/runs/47522882775) and Security & Workflow Validation [#47522882792](https://github.com/armave/portfolio-terminal/actions/runs/47522882792).
 
-**#685 — cloud restore and multiple-device recovery**
-- Rehearse structured backup export/import, authenticated cloud restore, workspace/account switching, stale revision conflict, two-device disjoint preference changes and conflicting financial changes, network interruption and recovery.
-- Verify snapshot/journal/closed-history/FIFO/cash/debt parity and last-known-good preservation using sanitized checksums/revisions.
-- Do not proceed with destructive test data or real portfolio replacement; use an isolated test workspace and explicit replacement intent.
+Still required before any production tenant data path:
+1. Approve canonical tenant/workspace/portfolio ownership, membership and grant semantics, and the full server-side authorization contract.
+2. Complete the trusted Worker-to-DO identity boundary, including replay protection and adversarial checks for wrong tenant/workspace/portfolio, missing grants, role escalation, revoked sessions/memberships and alternate/batch routes.
+3. Select and approve key custody; configure and verify the KMS/identity integration; implement tenant-bound encryption/decryption, key rotation, recovery, revocation and deletion. The envelope-only DO does **not** perform KMS encryption/decryption.
+4. Prove dry-run ownership mapping, idempotent migration, snapshot/journal/closed-history/FIFO/cashflow/revision parity, interrupted-migration recovery and rollback. Obtain explicit data-owner/security approval before cutover.
 
-**#686 — PT-02 parent**
-- After the above, finish remaining supported-path replay and failure-injection gaps and update the PT-02 workstream record.
-- Keep unsupported legacy lots, unlinked fee rows, broker evidence and incomplete closed-history replay explicitly incomplete. The already-completed #553 mutation-path inventory is one child deliverable, not proof that #686 is complete.
+**Promotion boundary:** `dev` contains the tenant-state prototype and a Wrangler Durable Object binding/SQLite migration (`v2`) that are absent from production `main`. PR #858 explicitly merged the prototype to `dev` only and did not approve a production deployment. Do not merge the 44-commit `dev` delta wholesale or deploy this prototype until the gates above are accepted.
 
-### Wave 2 — PT-16 design approval and security verification
+### PT-16 — security, privacy and data lifecycle
 
-**#548 — encrypted digest production protocol**
-- Run the documented authenticated smoke with a disposable non-sensitive test digest: reject legacy plaintext writes; encrypted write/read succeeds; stale revision returns 409; post-deployment inventory reconciles; cleanup is verified.
-- Retain only sanitized status codes, timestamps, Worker version, revisions/ETags and counts. Never attach tokens, cookies, ciphertext or financial content.
+Already delivered:
+- The account-deletion Worker contract is deployed and exact-version health-verified at `6f3e68dc177c312c553ccc3873c94f44c39fa650`; Worker deployment run [#47520722105](https://github.com/armave/portfolio-terminal/actions/runs/47520722105) passed its typecheck, auth/Worker tests, dependency audits, Wrangler dry-run, same-commit security check, deployment and exact-SHA health verification.
+- Client account-deletion result validation, localized English/Russian copy, and the interim CSP meta policy were promoted by [PR #859](https://github.com/armave/portfolio-terminal/pull/859) to `main` at `037b64d5779a3d7d25116211e53befc6dc1c5ded`.
+- The application now distinguishes account/access deletion from complete personal-data deletion. Local browser copies, other-device snapshots, exported backups and user-managed Gist copies are not remotely erased by account deletion.
+- The CSP meta policy allowlists the measured Worker and direct Finnhub Insights origins and no longer includes `frame-ancestors`, which meta-delivered CSP cannot enforce.
 
-**#549 — tenant key architecture**
-- Obtain security review and owner decisions on KEK custody/provider, browser DEK grant versus server-mediated encryption, guest projection keys, envelope/AAD format, recovery, backup, revocation and deletion semantics.
-- The existing ADR is proposed, not approved. Do not implement key provisioning or migrate production keys until the decision is accepted.
+Still required:
+1. A hosting/response-header strategy for enforceable response-header CSP, report-only rollout and `frame-ancestors`. The current GitHub Pages setup does not configure response headers; the meta policy is only a partial mitigation. `style-src 'unsafe-inline'` also remains.
+2. Complete source and production-artifact review of URL/HTML/script/style/media sinks, hostile-content tests, credential exposure and account-switch browser checks.
+3. Data-owner/privacy decisions for backup retention, exports, account/workspace deletion, external copies, cryptographic-erasure claims, Gemini provider disclosure/retention and AI prompt minimization. The implemented prompt allowlist reduces inputs but is not provider-retention approval.
+4. Complete inventory and privacy approval for browser, Pages, Worker, Durable Object and third-party logs/telemetry, including field allowlists, purpose, retention, access and deletion. Existing bounded diagnostic redaction is not approval to enable new telemetry.
+5. Security approval for the tenant-key architecture and KMS operational setup before any tenant-key provisioning or data migration. The KMS runbook states that production AWS configuration and tenant financial-data use are not verified or enabled.
 
-**#551 — retention, export/deletion and AI privacy**
-- Obtain data-owner/privacy decisions for each storage surface, backup expiry, export completeness, account/workspace deletion, external Gist copies, AI provider disclosure and prompt minimization.
-- Convert approved decisions into explicit contracts and tests. Keep reset distinct from deletion and cryptographic erasure claims bounded by every recoverable copy.
+### PT-17 — reliability, observability and release controls
 
-**#552 — browser CSP, XSS and credential exposure**
-- Complete source/production-artifact inventory of URL, HTML, navigation, script, style and media sinks; retain the focused article URL regression tests as one bounded slice.
-- Resolve the GitHub Pages response-header/CSP rollout mechanism and inline-style constraints before enforcing a policy.
-- Add hostile article/import/provider-error fixtures and credential/account-switch browser checks; obtain security review before enforcement or hosting changes.
+Already delivered:
+- The main branch has exact-head Pull Request CI [#47523627661](https://github.com/armave/portfolio-terminal/actions/runs/47523627661) and Security & Workflow Validation [#47523627668](https://github.com/armave/portfolio-terminal/actions/runs/47523627668), both successful for `037b64d5779a3d7d25116211e53befc6dc1c5ded`.
+- That main CI run passed static validation/unit tests, production build, desktop/mobile browser smoke and performance, Operations Browser Journey, coverage thresholds, exact artifact staging and GitHub Pages deployment.
+- The ten-sample desktop/mobile performance acceptance is included in the owner-confirmed #689 PASS above.
+- The Trades synchronization coordinator and request-owned foreground loader behavior are already in production (PR #772, main SHA `eb54ad2f1ec8713d1e3bf8311e5c8e28f03dd9af`). Background history/checkpoint events do not settle a different foreground request.
 
-**#550 — key lifecycle implementation**
-- Start only after #549 is approved and the chosen key-management provider/custody owner is available.
-- Implement tenant-bound envelopes and server-side authorization, resumable KEK/DEK rotation, revocation, recovery, backup and deletion behavior with wrong-key, stale-version, interruption, concurrency and failed-persistence tests.
-- Do not reuse the shared workspace key as a tenant key. Do not rotate or destroy production key material as an ad-hoc test.
+Still required:
+1. Repository-admin verification and enforcement of effective rulesets, required status checks, review/bypass policy, and the `cloudflare-production` environment reviewer/branch controls. The last recorded read-only ruleset snapshot (2026-11-24) showed no required checks in the visible `main` ruleset and no visible `dev` ruleset; classic/organization settings and environment protection were not verified. Recheck current live settings before claiming this gate complete.
+2. Privacy approval and enforcement for production observability as described under PT-16. A metrics helper or in-memory diagnostic is not an approved telemetry programme.
+3. Keep exact-SHA CI, Worker health/version, Pages artifact provenance and browser journey evidence in each release record. A skipped change-aware job is not a passed test; a mocked fixture is not live broker evidence.
 
-**#546 — PT-16 parent**
-- Close only after #548 production protocol evidence, #549 accepted architecture, #550 lifecycle implementation/rehearsal, #551 approved privacy lifecycle, #552 security review and any related #560 logging obligations are complete.
+## 4. Promotion decision at the 2026-12-05 baseline
 
-### Wave 3 — PT-05 tenant ownership and migration
+- **Production main is current for the safely promotable recent work.** PR #859 is already merged and Pages publication plus its post-deploy HTTP check passed on the exact main commit.
+- **Do not promote all of dev.** It is 44 commits ahead and includes development-only tenant-state code and its DO migration/binding. The latest tenant prototype PR is intentionally dev-only.
+- **No other open PR was present at this review.** No open issues were returned by repository search. Several historical tracker URLs (including #539, #547 and #561) return GitHub `410 Gone`; do not present these as active tickets. Recreate scoped replacement issues only when the owner approves the next implementation/administrative work.
+- **No new financial behavior is implied.** Cash Activity stays read-only/evidence-only; no manual posting, broker writeback, ledger cutover or reconstruction of unsupported histories is authorized.
+- The previous Trades header spinner/flicker work is already promoted as noted under PT-17; do not create a duplicate fix without a reproduced current regression.
 
-**#556 — canonical ownership and server authorization**
-- Define canonical tenant/workspace/portfolio ownership, immutable ownership rules, principal resolution, grants/capabilities and revocation semantics.
-- Add adversarial public Worker tests for guessed IDs, wrong tenant, same-tenant without grant, guest-to-admin escalation, alternate routes, batch requests and revoked active streams.
-- Obtain security review before enabling financial routing.
+## 5. External decisions and operator inputs
 
-- **Bounded safe-directory hardening delivered on main** at [b97534690cbfd6f3ced577a4db30f437af306d2e](https://github.com/armave/portfolio-terminal/commit/b97534690cbfd6f3ced577a4db30f437af306d2e): persisted tenant metadata now fails closed on duplicate identifiers, broken ownership references, role-capability escalation and stale/duplicate active grants. Corruption tests prove the stored directory is preserved on rejection. [Cloudflare Worker deployment #44688202036](https://github.com/armave/portfolio-terminal/actions/runs/44688202036) and [Financial Integrity Regression #44688202219](https://github.com/armave/portfolio-terminal/actions/runs/44688202219) passed on the exact SHA. This is one metadata-integrity slice, not complete #556 ownership authorization or approval for tenant financial routing.
-
-**#557 — isolated tenant Durable Object**
-- Implement only after #556 authorization and #549/#550 key contracts are accepted.
-- Add tenant-scoped storage and an authenticated Worker-to-DO trust assertion; reject client-controlled tenant/DO routing and direct invocation.
-- Keep `financialDataEnabled=false` until cross-tenant, key-binding, revision, idempotency, atomicity, legacy admin/guest compatibility and public-boundary tests pass.
-
-**#558 — legacy migration and rollback**
-- Build a dry-run ownership map; report orphaned and ambiguous records.
-- Copy canonical snapshot, append-only journal, closed history, FIFO lots, cashflows, broker evidence, revisions and metadata idempotently.
-- Prove record-level financial/journal parity, revision safety and rollback after partial migration before any cutover. Obtain explicit security and owner approval.
-
-**#539 — PT-05 parent**
-- Close only after authorization, data-plane isolation, tenant key lifecycle and rehearsed parity/rollback are accepted. Maintain the existing admin/guest behavior until explicit cutover approval.
-
-### Wave 4 — PT-04 broker reconciliation
-
-**#688 — transaction-level reconciliation**
-- Begin after PT-02 event identity/correction semantics and #687 live provider evidence are accepted.
-- PR A: deterministic execution matching, provider IDs/fallback keys, duplicate/reordered/partial/corrected classification and stable snapshot reproducibility.
-- PR B: typed cashflow, dividend, fee, currency, amount, price, freshness and timestamp discrepancy evidence.
-- PR C: accessible English/Russian discrepancy drill-down and explicit user-confirmed resolution proposals through audited PT-02 commands.
-- Preserve read-only-by-default behavior. Never rewrite app FIFO lots, cash, cost basis, fees or P&L from broker aggregates. Do not create placeholder PRs; each slice needs implementation and tests.
-
-### Wave 5 — PT-17 closeout
-
-**#547 — reliability, performance and observability**
-- Close only after #689 representative baseline/fixture, #560 approved and enforced telemetry/redaction, #561 effective release rules and #687 live provider lifecycle evidence are complete.
-- Add bounded operational dashboards/alerts and runbook ownership where the deployed platform supports them.
-- Link exact manual and automated evidence by SHA; do not treat mocked CI as production service-level evidence.
-
-## 4. PR and release slicing
-
-| Change type | Delivery |
+| Input | Needed before |
 |---|---|
-| Frontend, UI, client-side domain and related client docs | Focused feature branch from latest `dev`; PR targets `dev` |
-| Worker, Durable Object or server-only code | Focused backend change delivered directly to `main`; verify deployment workflow and exact deployed SHA |
-| Mixed server/client dependency | Deliver backward-compatible server boundary first, verify deployment, then enable client behavior in a separate `dev` PR |
-| Security/privacy-sensitive or financial mutation changes | Separate contracts, tests and review; no hidden formula, storage, authorization or policy changes |
+| Repository administrator review of current branch rulesets and protected environment settings | PT-17 release-control completion |
+| Security approval of tenant ownership, authorization, key custody and KMS deployment configuration | PT-05 / PT-16 tenant-key work |
+| Explicit data-owner/security approval of tenant migration scope, parity criteria and rollback rehearsal | PT-05 production data cutover |
+| Privacy approval of telemetry purpose, fields, retention, access and deletion | PT-16 / PT-17 observability |
+| Hosting decision for enforceable response-header CSP and review of remaining XSS/credential surfaces | PT-16 browser-security completion |
 
-Every PR should state: linked issue(s), concrete scope, acceptance criteria completed, tests and workflow links, localization parity, security/permission impact, responsive/accessibility evidence, exact base/head SHA, deployment dependency, manual gates and residual risk. An issue stays open until its own complete acceptance criteria are evidenced.
+Until those inputs are recorded, keep the affected paths disabled. Do not modify production financial state, credentials, keys or existing tenant data to simulate acceptance.
 
-## 5. External inputs required before gated work
+## 6. Release evidence and handoff checklist
 
-| Input | Needed for |
-|---|---|
-| Authorized non-sensitive TradeNet test account and sanitized operator results | #687 and downstream #688 |
-| Isolated test workspace plus two physical/authenticated devices | #685 |
-| Repository administrator confirmation of ruleset/environment settings | #561 |
-| Data-owner and privacy/security approval of telemetry and retention | #560, #551 |
-| Security approval and selected key-management provider/custody owner | #549, #550 and PT-05 tenant storage |
-| Explicit owner/security approval of migration and rollback | #558, #539 |
+For every future PR/deployment, record:
+- objective and narrowly scoped implementation;
+- acceptance criteria completed versus still open;
+- exact PR head, merge SHA and target branch;
+- exact-head CI and security workflow links, including skipped jobs;
+- Worker deployment run and exact `/health` SHA where backend code changes;
+- Pages artifact provenance and post-publication result where client build is deployed;
+- tests, localization parity, permissions, responsive/accessibility checks;
+- manual/live broker/security approval evidence separately from mocked CI;
+- rollback, data migration, key lifecycle and residual risks.
 
-Until these inputs exist, the affected issues remain open with implementation designs and test plans only; no production data, credentials, keys or financial state should be modified to simulate acceptance.
+### Current production evidence
 
-
-## Owner-confirmed completion of #685–#689 — 2026-11-23
-
-The project owner confirmed that all manual validation scenarios for [#685](https://github.com/armave/portfolio-terminal/issues/685), [#686](https://github.com/armave/portfolio-terminal/issues/686), [#687](https://github.com/armave/portfolio-terminal/issues/687), [#688](https://github.com/armave/portfolio-terminal/issues/688) and [#689](https://github.com/armave/portfolio-terminal/issues/689) passed. Together with the exact-head implementation/CI evidence recorded in [the combined acceptance record](wave-3/combined-acceptance-2026-11-23.md), the owner has accepted these five trackers as complete.
-
-The project conversation did not include sanitized evidence URLs, device/browser identifiers, UTC execution timestamps or the deployed Worker SHA/version. Those fields are therefore recorded as owner-confirmed but not independently reproduced here; no values are inferred. This status applies only to #685–#689 and does not close the separate PT-05, PT-16 or repository-ruleset workstreams. Unsupported legacy lots/events remain unsupported/incomplete, and no ledger cutover or automatic financial correction is authorized.
+- **Main client release:** `037b64d5779a3d7d25116211e53befc6dc1c5ded`; [Pull Request CI #47523627661](https://github.com/armave/portfolio-terminal/actions/runs/47523627661); [Security & Workflow Validation #47523627668](https://github.com/armave/portfolio-terminal/actions/runs/47523627668). All main CI jobs, including Pages deployment and post-publication smoke, succeeded.
+- **Account-deletion backend dependency:** `6f3e68dc177c312c553ccc3873c94f44c39fa650`; [Cloudflare Worker deployment #47520722105](https://github.com/armave/portfolio-terminal/actions/runs/47520722105) succeeded and verified the exact deployed version.
+- **Development tenant prototype:** PR [#858](https://github.com/armave/portfolio-terminal/pull/858), exact head `c0691c76ae98bcffe372099b81b8b0c6ae42925f`; CI [#47522882775](https://github.com/armave/portfolio-terminal/actions/runs/47522882775) and security [#47522882792](https://github.com/armave/portfolio-terminal/actions/runs/47522882792) succeeded. This proves the tested dev code and fail-closed behavior only, not production KMS, tenant authorization or migration readiness.
