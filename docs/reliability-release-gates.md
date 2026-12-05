@@ -263,6 +263,8 @@ Use the repository PR template to record:
 
 ## 8. Completion status for PT-17
 
+A defended manual baseline (10 or more samples per viewport) requires ten finite, non-negative auth-shell and first-contentful-paint measurements for both desktop and mobile. The default workflow dispatch enables this completeness check; routine three-sample CI remains informational. No p95 performance budget is assumed before the first ten-run baseline has been reviewed. After the observed variance is reviewed and a threshold is explicitly approved, configure `PERFORMANCE_MAX_AUTH_SHELL_P95_MS` and/or `PERFORMANCE_MAX_FCP_P95_MS` to enforce those p95 budgets.
+
 - [x] Define reliability indicators and a baseline-collection protocol without inventing SLO thresholds.
 - [x] Add repeatable desktop/mobile unauthenticated-shell performance sampling with commit-attributed CI artifact output.
 - [x] Run the primary validation workflow on pull requests and merged `dev`/ `main` commits.
