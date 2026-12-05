@@ -475,8 +475,7 @@ addBrokerEventListener('broker:set-active-tranche-type', async (detail) => {
   // The store commit is already durable locally; enqueue only the cloud push.
   pushStateToGist();
   void guestPortfolioAssignmentRuntime.publishGuestPortfolioSnapshots();
-  const ticker = operationId.split(':')[0];
-  logAppMessage(`[Freedom] ${ticker} purchase operation classified as ${selectedType}.`);
+  logSafeDiagnostic('info', 'broker-data');
   renderBoard();
 });
 
@@ -494,39 +493,17 @@ addBrokerEventListener('broker:active-orders', (orders) => {
     return quantities;
   }, {} as Record<string, number>);
   activeLimitSellTargets = getActiveLimitSellTargets(orders, marginQuantities);
-  /* const orderDiagnostics = orders
-    .filter(order => Object.keys(marginQuantities).includes(String(order.ticker || '').trim().toUpperCase().replace(/\.US$/i, '')))
-    .map(order => [
-      String(order.ticker || '?').toUpperCase(),
-      Number(order.limitPrice) > 0 ? '$' + Number(order.limitPrice).toFixed(2) : 'no-price',
-      'remaining=' + String(order.remainingQuantity ?? '?'),
-      'status=' + String(order.status || '?'),
-      'operation=' + String(order.operation ?? '?'),
-      'type=' + String(order.orderType ?? '?'),
-      'id=' + String(order.id || '?')
-    ].join(' ')).join('; ');
-   const targetDiagnostics = Object.entries(activeLimitSellTargets)
-    .map(([ticker, price]) => ticker + '=$' + price.toFixed(2))
-    .join(', ');
-   logAppMessage('[Freedom] Active sell target sync: ' + (targetDiagnostics || 'no target selected') +
-    '; tracked quantities=' + JSON.stringify(marginQuantities) +
-    '; orders=' + (orderDiagnostics || 'none') + '.'); */
   const current = portfolioStore.getState();
   const positions = applyActiveLimitSellTargets(current.positions || {}, activeLimitSellTargets);
-  const updates: Array<{ ticker: string; price: number }> = [];
-  for (const [ticker, position] of Object.entries(positions)) {
+  const targetsChanged = Object.entries(positions).some(([ticker, position]) => {
     const previous = current.positions?.[ticker];
-    if (Number(previous?.pt) !== Number(position.pt)) {
-      updates.push({ ticker: String(position.ticker || ticker).trim().toUpperCase(), price: Number(position.pt) });
-    }
-  }
+    return Number(previous?.pt) !== Number(position.pt);
+  });
 
-  if (!updates.length) return;
+  if (!targetsChanged) return;
   portfolioStore.setState({ positions });
   saveState(state, pushStateToGist);
-  for (const update of updates) {
-    logAppMessage(`[Freedom] Updated ${update.ticker} target from active limit sell: ${update.price.toFixed(2)}.`);
-  }
+  logSafeDiagnostic('info', 'broker-data');
   renderBoard();
 });
 
@@ -555,7 +532,7 @@ addBrokerEventListener('broker:account-info-error', (issue) => {
   });
   showToast('Freedom account data unavailable — saved portfolio data is being retained.', 'warning');
   if (issue?.quality === 'partial' && issue.warnings.length > 0) {
-    logAppMessage(`[Freedom Warning] Rejected partial broker snapshot from ${issue.provider}; retained local data and marked the previous snapshot stale. ${issue.warnings.join(' ')}`);
+    logSafeDiagnostic('warn', 'broker-data', issue);
     return;
   }
   logAppMessage('[Freedom Warning] Account refresh failed; retained local data and marked the last broker snapshot stale.');
@@ -753,8 +730,7 @@ async function pushStateToCloud(forceImmediate = false, announceProgress = false
         setCloudStatus('error', 'FAIL');
         return false;
       } catch (err: unknown) {
-        const message = err instanceof Error ? err.message : String(err);
-        logAppMessage(`[KV Cloud Sync Error]: ${message}`);
+        logSafeDiagnostic('warn', 'cloud-sync', err);
         setCloudStatus('error', 'FAIL');
         return false;
       }
@@ -1057,14 +1033,8 @@ function resetBrokerRules() {
 }
 
 function verifyTradernetRulesOnload() {
-  const ratePct = (TRADERNET_RULES.annualBorrowRate * 100).toFixed(2);
-  const dailyPct = (getDailyRate() * 100).toFixed(4);
-  const maintenancePct = (TRADERNET_RULES.maintenanceEquityRatio * 100).toFixed(2);
-  const rolloverTime = `${String(TRADERNET_RULES.rolloverHour).padStart(2, '0')}:${String(TRADERNET_RULES.rolloverMinute).padStart(2, '0')}`;
-  const saveMsg =
-    `Broker model: ${ratePct}% p.a. (${dailyPct}%/d, /${TRADERNET_RULES.dayCountBasis}) | ${rolloverTime} Armenia time compounding | Maintenance equity ${maintenancePct}%`;
-
-  logAppMessage(saveMsg);
+  // Do not serialize account-specific margin assumptions or rollover settings to the console.
+  logSafeDiagnostic('info', 'broker-data');
 }
 
 function applyOvernightRollover(): boolean {
@@ -1363,9 +1333,7 @@ function getFreedomAccountStreamRuntime(): Promise<FreedomAccountStreamRuntime> 
           if (status === 'connected') {
             logAppMessage('[System]: Live TradeNet portfolio and orders streams connected.');
           } else if (status === 'reconnecting') {
-            logAppMessage(message
-              ? `[Warning]: TradeNet account stream reconnecting (${message}).`
-              : '[Warning]: TradeNet account stream reconnecting.');
+            logSafeDiagnostic('warn', 'broker-stream', message);
           }
         }
       })).catch((error) => {
@@ -1408,9 +1376,7 @@ function getFreedomQuoteStreamRuntime(): Promise<FreedomQuoteStreamRuntime> {
             if (status === 'connected') {
               logAppMessage('[System]: Live TradeNet quote stream connected.');
             } else if (status === 'reconnecting') {
-              logAppMessage(message
-                ? `[Warning]: Live TradeNet quote stream reconnecting (${message}).`
-                : '[Warning]: Live TradeNet quote stream reconnecting; the browser socket remains open.');
+              logSafeDiagnostic('warn', 'broker-stream', message);
             }
           }
         });
@@ -1525,7 +1491,7 @@ async function performRefreshAllLivePrices(force = false): Promise<boolean> {
       state = portfolioStore.getState();
       saveState(state);
       renderBoard();
-      logAppMessage('[System]: Market quote snapshot refreshed ' + refreshResult.updatedCount + ' assets; live q updates remain enabled.');
+      logSafeDiagnostic('info', 'market-data');
       return true;
     }
     logAppMessage('[Warning]: The market quote snapshot returned no usable prices; the last-known-good ticker prices are retained.');
@@ -1839,8 +1805,7 @@ async function performAdminClosedHistorySync(mode: TradesHistorySyncMode, source
     return true;
   } catch (error) {
     if (isCurrentSession()) {
-      const message = error instanceof Error ? error.message : String(error);
-      logAppMessage(`[Closed History Sync Warning]: Freedom cashflow or cloud history refresh failed (${message}).`);
+      logSafeDiagnostic('warn', 'closed-history', error);
     }
     return false;
   }
@@ -1896,9 +1861,8 @@ const portfolioAutoRefresh = createPortfolioAutoRefreshScheduler({
   refreshSupplemental: () => refreshSupplementalPortfolioData(),
   syncState: () => currentAccountRole === 'admin' ? pushStateToCloud(true, false) : undefined,
   syncHistory: () => currentAccountRole === 'admin' ? syncAdminClosedHistory('scheduler') : undefined,
-  onError: (source, error) => {
-    const message = error instanceof Error ? error.message : String(error);
-    logAppMessage(`[Auto Update Warning]: ${source} refresh failed (${message}).`);
+  onError: (_source, error) => {
+    logSafeDiagnostic('warn', 'broker-data', error);
   }
 });
 
@@ -1944,7 +1908,7 @@ function exportBackupJSON() {
   downloadAnchor.click();
   downloadAnchor.remove();
   window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
-  logAppMessage(`[Backup]: Exported state to ${filename}.`);
+  logSafeDiagnostic('info', 'browser-storage');
 }
 
 async function importBackupFile(file: File) {
@@ -1979,10 +1943,10 @@ async function importBackupFile(file: File) {
     // after it succeeds instead of persisting the same snapshot a second time.
     await pushStateToGist(true, true);
     renderBoard();
-    logAppMessage(`[Backup Import]: Imported ${file.name} into this browser. Check KV cloud status for sync results.`);
+    logSafeDiagnostic('info', 'browser-storage');
   } catch (error) {
+    logSafeDiagnostic('warn', 'browser-storage', error);
     const message = error instanceof Error ? error.message : String(error);
-    logAppMessage(`[Backup Error]: Could not import backup (${message}).`);
     showToast(`Backup import failed: ${message}`, 'error');
   }
 }
