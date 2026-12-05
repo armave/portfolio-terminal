@@ -18,6 +18,12 @@ export interface AuthSession {
   user: AuthUser;
   expiresAt: number;
 }
+export type AccountDeletedSurface = "account" | "guest-projection";
+export type AccountRevokedSurface = "sessions" | "tenant-memberships";
+export interface AccountDeletionResult {
+  deletedSurfaces: AccountDeletedSurface[];
+  revokedSurfaces: AccountRevokedSurface[];
+}
 interface AuthRequestOptions {
   method?: "GET" | "POST";
   body?: Record<string, unknown>;
@@ -48,7 +54,7 @@ export interface AuthTransportRuntime {
   createUser: (input: { name: string; password: string; role: "guest" | "admin"; language?: AppLanguage }) => Promise<AuthUser>;
   updateUser: (id: string, input: { name: string; role: "guest" | "admin"; language?: AppLanguage; password?: string }) => Promise<AuthUser>;
   updateMyLanguage: (language: AppLanguage) => Promise<AuthUser>;
-  deleteUser: (id: string) => Promise<{ deletedSurfaces: string[] }>;
+  deleteUser: (id: string) => Promise<AccountDeletionResult>;
   logoutAccount: () => Promise<void>;
   clearRequestCaches: () => void;
 }
@@ -358,19 +364,41 @@ export function createAuthTransportRuntime(dependencies: AuthTransportRuntimeDep
     return user;
   };
 
-  const deleteUser = async (id: string): Promise<{ deletedSurfaces: string[] }> => {
+  const deleteUser = async (id: string): Promise<AccountDeletionResult> => {
     const token = dependencies.getActiveGatewaySecret();
     if (!token) throw new Error("Not signed in.");
     invalidateUserDirectoryCache(token);
     try {
-      const payload = await authRequest<{ success: boolean; deletedSurfaces?: string[] }>("/api/auth/users", {
+      const payload = await authRequest<{
+        success?: unknown;
+        deletedSurfaces?: unknown;
+        revokedSurfaces?: unknown;
+      }>("/api/auth/users", {
         method: "POST", token, body: { action: "delete", id }
       });
-      const allowed = new Set(["account", "sessions", "guest-projection"]);
-      const deletedSurfaces = Array.isArray(payload.deletedSurfaces)
-        ? payload.deletedSurfaces.filter((surface) => allowed.has(surface))
-        : [];
-      return { deletedSurfaces };
+      const allowedDeleted = new Set<AccountDeletedSurface>(["account", "guest-projection"]);
+      const allowedRevoked = new Set<AccountRevokedSurface>(["sessions", "tenant-memberships"]);
+      const validSurfaceList = (value: unknown, allowed: Set<string>): value is string[] =>
+        Array.isArray(value) &&
+        value.every((surface) => typeof surface === "string" && allowed.has(surface)) &&
+        new Set(value).size === value.length;
+      const deletedSurfaces = payload?.deletedSurfaces;
+      const revokedSurfaces = payload?.revokedSurfaces;
+
+      if (
+        payload?.success !== true ||
+        !validSurfaceList(deletedSurfaces, allowedDeleted) ||
+        !validSurfaceList(revokedSurfaces, allowedRevoked) ||
+        !deletedSurfaces.includes("account") ||
+        !revokedSurfaces.includes("sessions")
+      ) {
+        throw new Error("The account deletion response was invalid. Refresh the account list before retrying.");
+      }
+
+      return {
+        deletedSurfaces: deletedSurfaces as AccountDeletedSurface[],
+        revokedSurfaces: revokedSurfaces as AccountRevokedSurface[]
+      };
     } finally {
       invalidateUserDirectoryCache(token);
     }
