@@ -151,7 +151,9 @@ describe("PortfolioTenantDO encrypted state boundary", () => {
       const response = await signedRequest(store, { method: "PUT", body, revision: 0 });
       expect(response.status).toBe(400);
     }
-    expect(storage.values.size).toBe(0);
+    expect(await storage.get("tenant-state:assertion-nonces:v1")).toHaveLength(invalidBodies.length);
+    expect(storage.values.has("tenant-state:v1:tenant-123456:workspace-123456:portfolio-123456")).toBe(false);
+    expect(storage.values.has("tenant-state-revision:v1:tenant-123456:workspace-123456:portfolio-123456")).toBe(false);
   });
 
   it("fails closed without exposing or overwriting a legacy plaintext snapshot", async () => {
