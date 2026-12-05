@@ -19,7 +19,7 @@ function productionSourceFiles(directory: string): string[] {
 }
 
 describe('browser security source boundaries', () => {
-  it('enforces a host-compatible Content Security Policy in the application document', () => {
+  it('enforces the measured interim CSP endpoint allowlist without unsupported meta directives', () => {
     const index = readFileSync(join(SOURCE_ROOT, '..', 'index.html'), 'utf8');
 
     expect(index).toContain('http-equiv="Content-Security-Policy"');
