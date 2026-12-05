@@ -71,4 +71,37 @@ describe('browser security source boundaries', () => {
     const settingsExternalLinks = settings.match(/<a\b[^>]*href="[^"]+"/g) || [];
     expect(settingsExternalLinks.every(link => /href="#settings-[a-z-]+"/.test(link))).toBe(true);
   });
+  it('keeps portfolio-linked values and untrusted error details out of browser console diagnostics', () => {
+    const app = readFileSync(join(SOURCE_ROOT, '..', 'app.ts'), 'utf8');
+    const api = readFileSync(join(SOURCE_ROOT, 'services', 'api.ts'), 'utf8');
+    const activeOrdersStart = app.indexOf("addBrokerEventListener('broker:active-orders'");
+    const activeOrdersEnd = app.indexOf("addBrokerEventListener('broker:active-orders-error'", activeOrdersStart);
+    const activeOrders = app.slice(activeOrdersStart, activeOrdersEnd);
+
+    expect(activeOrdersStart).toBeGreaterThanOrEqual(0);
+    expect(activeOrdersEnd).toBeGreaterThan(activeOrdersStart);
+    expect(activeOrders).toContain("logSafeDiagnostic('info', 'broker-data')");
+    expect(activeOrders).not.toContain('logAppMessage');
+    expect(activeOrders).not.toContain('update.ticker');
+    expect(activeOrders).not.toContain('update.price');
+    expect(activeOrders).not.toContain('JSON.stringify(marginQuantities)');
+
+    const unsafeConsoleMessages = [
+      'logAppMessage(`[Freedom] ${ticker} purchase operation classified as ${selectedType}.`)',
+      'logAppMessage(`[Freedom] Updated ${update.ticker} target from active limit sell:',
+      'logAppMessage(`[KV Cloud Sync Error]: ${message}`)',
+      'issue.warnings.join',
+      'logAppMessage(message',
+      'logAppMessage(`[Closed History Sync Warning]: Freedom cashflow or cloud history refresh failed',
+      'logAppMessage(`[Auto Update Warning]: ${source} refresh failed',
+      'logAppMessage(`[Backup]: Exported state to ${filename}',
+      'logAppMessage(`[Backup Import]: Imported ${file.name}',
+      'logAppMessage(`[Backup Error]: Could not import backup'
+    ];
+    for (const source of unsafeConsoleMessages) expect(app).not.toContain(source);
+
+    expect(api).toContain('createSafeApiMetricEntry(metric, details)');
+    expect(api).not.toContain('JSON.stringify({ metric, ...details })');
+  });
+
 });
