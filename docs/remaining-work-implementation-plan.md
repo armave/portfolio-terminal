@@ -1,11 +1,13 @@
 # Remaining work and promotion gate register
 
 **Status updated:** 2026-12-05  
-**Production baseline (`main`):** `037b64d5779a3d7d25116211e53befc6dc1c5ded`  
-**Development baseline (`dev`):** `8120c0033738620ea9c5f18865ebb22da7a1d753`  
-**Branch relationship:** `dev` is 44 commits ahead of `main`; `main` is the merge base. No open issues were returned by repository search. Before this documentation reconciliation PR #861 was opened, no other open PRs were returned.
+**Production application baseline before this documentation-only promotion (`main`):** `037b64d5779a3d7d25116211e53befc6dc1c5ded`  
+**Development baseline after PR #861 merge (`dev`):** `b5f186bdcba06e9b2b710ed919dd181ed8c3a15f`  
+**Branch relationship at this baseline:** `dev` is 45 commits ahead of `main`; `main` is the merge base. No open issues were returned by repository search. Before documentation PR #861 was opened, no other open PRs were returned.
 
 This register replaces the older issue-by-issue pending checklist. It distinguishes owner-confirmed completed work from production-verified implementation and from design/approval gates that remain open. It does not authorize financial-state migration, tenant financial writes, key changes, or broader data retention/deletion behavior.
+
+The register was merged into `dev` by [PR #861](https://github.com/armave/portfolio-terminal/pull/861) at `b5f186bdcba06e9b2b710ed919dd181ed8c3a15f`. Its exact-head Pull Request CI [#47526024936](https://github.com/armave/portfolio-terminal/actions/runs/47526024936) and Security & Workflow Validation [#47526024872](https://github.com/armave/portfolio-terminal/actions/runs/47526024872) completed successfully. Application tests/build/browser jobs were skipped by the change-aware workflow because the PR changed documentation only.
 
 ## 1. Delivery invariants
 
