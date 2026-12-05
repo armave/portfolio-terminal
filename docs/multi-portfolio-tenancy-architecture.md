@@ -6,7 +6,7 @@
 **Target implementation PR branch:** `feat/pt-05-portfolio-tenancy` → `dev`  
 **Scope of this document:** Defines target architecture and release gates. It does not approve production tenant creation, independent tenant financial writes, or the unpromoted dev-only prototype.
 
-**Promotion boundary (verified 2026-12-05):** Production `main` at `10541dadc2c218f331eb40885ac5ff670b8a7a43` retains only `PORTFOLIO_STATE_DO` / `PortfolioStateDO` and migration `v1`. Development candidate `926837caf92f4d8eb5de97b6535f49046181f98f` includes that production commit as its second parent and retains the prototype `PortfolioTenantDO`, `PORTFOLIO_TENANT_DO` binding, migration `v2`, and tenant-state route in `dev` only. These elements are not production-verified and do not authorize independent tenant financial writes. The production Worker workflow remains restricted to `main`; the prototype remains gated on authorization, key lifecycle, migration, recovery, adversarial-test, and rollback evidence.
+**Promotion boundary (verified 2026-12-05):** Production `main` at `afa720afb2edae7bc35ee921ad95ba96ed419244` retains only `PORTFOLIO_STATE_DO` / `PortfolioStateDO` and migration `v1`. Development candidate `730f9153c64470d94dc7de8d0d97ad89098b810a` preserves the reviewed development tree and includes that production commit as its second parent; it retains the prototype `PortfolioTenantDO`, `PORTFOLIO_TENANT_DO` binding, migration `v2`, and tenant-state route in `dev` only. These elements are not production-verified and do not authorize independent tenant financial writes. The production Worker workflow remains restricted to `main`; the prototype remains gated on authorization, key lifecycle, migration, recovery, adversarial-test, and rollback evidence.
 
 ---
 
