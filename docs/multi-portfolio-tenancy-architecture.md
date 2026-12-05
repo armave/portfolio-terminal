@@ -6,7 +6,7 @@
 **Target implementation PR branch:** `feat/pt-05-portfolio-tenancy` → `dev`  
 **Scope of this document:** Defines target architecture and release gates. It does not approve production tenant creation, independent tenant financial writes, or the unpromoted dev-only prototype.
 
-**Production/development status (verified 2026-12-05):** Production `main` at `9a385795f773238892791007c62072830b2243f6` retains only `PORTFOLIO_STATE_DO` / `PortfolioStateDO` and migration `v1`. Development `dev` at `54f028f531abd64742ea8e459a5c1f02db453c0a` also contains a prototype `PortfolioTenantDO`, `PORTFOLIO_TENANT_DO` binding, migration `v2`, and tenant-state route. These dev-only elements are not production-verified and do not authorize independent tenant financial writes. The Cloudflare Worker production workflow remains restricted to `main`; the tenant prototype remains excluded pending its authorization, key lifecycle, migration, recovery, adversarial test, and rollback gates.
+**Promotion boundary (verified 2026-12-05 before this PR):** Production `main` at `9a385795f773238892791007c62072830b2243f6` retains only `PORTFOLIO_STATE_DO` / `PortfolioStateDO` and migration `v1`. Development `dev` at `fc193ea55930c15ab556e5c9a4f3b394bccd9c2d` also contains the prototype `PortfolioTenantDO`, `PORTFOLIO_TENANT_DO` binding, migration `v2`, and tenant-state route. This synchronization deliberately excludes those dev-only elements: they are not production-verified and do not authorize independent tenant financial writes. The production Worker workflow remains restricted to `main`; the prototype remains gated on authorization, key lifecycle, migration, recovery, adversarial-test, and rollback evidence.
 
 ---
 
