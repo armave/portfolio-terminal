@@ -14,7 +14,7 @@ describe('shared workspace navigation visual system', () => {
 
   it('gives the tablet ticker rail a full-width row ahead of fixed destinations', () => {
     expect(stylesheet).toMatch(
-      /@media \(min-width: 769px\) and \(max-width: 1100px\) \{\s*\/\*[\s\S]*?\*\/\s*#tickerTabs \{\s*flex-wrap: wrap;\s*\}\s*#tickerTabs > \.workspace-nav-ticker-list \{\s*flex: 1 1 100%;\s*width: 100%;\s*max-width: 100%;/ 
+      /@media \(min-width: 769px\) and \(max-width: 1100px\) \{\s*\/\*[\s\S]*?\*\/\s*#tickerTabs \{\s*flex-wrap: wrap;\s*\}\s*#tickerTabs > \.workspace-nav-ticker-list \{\s*flex: 1 1 100%;\s*width: 100%;\s*max-width: 100%;/
     );
   });
 
