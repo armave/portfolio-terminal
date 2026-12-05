@@ -205,6 +205,141 @@ describe("Durable Object account authentication", () => {
     expect(denied.status).toBe(403);
   });
 
+  it("deletes guest accounts atomically, revokes tenant access and reports only completed cleanup", async () => {
+    vi.stubGlobal("crypto", webcrypto);
+    const { store, storage } = createStore();
+    const admin = await bootstrap(store);
+    const created = await request(store, "/api/auth/users", {
+      action: "create",
+      name: "Tenant Guest",
+      password: "another-long-password-123"
+    }, admin.token);
+    expect(created.status).toBe(201);
+    const guest = (await created.json()).user;
+
+    const directoryResponse = await store.fetch(new Request("https://durable.test/api/tenants", {
+      headers: { Authorization: "Bearer " + admin.token }
+    }));
+    expect(directoryResponse.status).toBe(200);
+    const tenantResponse = await request(store, "/api/tenants", {
+      name: "Guest Access Test"
+    }, admin.token);
+    expect(tenantResponse.status).toBe(201);
+    const tenant = await tenantResponse.json();
+    const granted = await request(store, "/api/tenants/" + tenant.tenant.id + "/memberships", {
+      userId: guest.id,
+      role: "guest",
+      portfolioIds: [tenant.portfolio.id]
+    }, admin.token);
+    expect(granted.status).toBe(200);
+
+    const guestLogin = await request(store, "/api/auth/login", {
+      name: guest.name,
+      password: "another-long-password-123"
+    });
+    expect(guestLogin.status).toBe(200);
+    const guestSession = await guestLogin.json();
+    await storage.put("guest-portfolio:" + guest.id, {
+      encryptedSnapshot: "synthetic-snapshot",
+      encryptedLedger: "synthetic-assignment-history"
+    });
+
+    const deleted = await request(store, "/api/auth/users", {
+      action: "delete",
+      id: guest.id
+    }, admin.token);
+    expect(deleted.status).toBe(200);
+    expect(await deleted.json()).toEqual({
+      success: true,
+      deletedSurfaces: ["account", "guest-projection"],
+      revokedSurfaces: ["sessions", "tenant-memberships"]
+    });
+
+    expect((await storage.get("auth:users")).some((user) => user.id === guest.id)).toBe(false);
+    expect(await storage.get("guest-portfolio:" + guest.id)).toBeUndefined();
+    const directory = await storage.get("tenant:directory:v1");
+    expect(directory.memberships.filter((membership) => membership.userId === guest.id)
+      .every((membership) => membership.status === "revoked")).toBe(true);
+    expect(directory.grants.filter((grant) => grant.userId === guest.id)
+      .every((grant) => grant.status === "revoked")).toBe(true);
+    expect(directory.revision).toBeGreaterThan(tenant.revision);
+
+    const audit = [...storage.values.entries()]
+      .filter(([key]) => key.startsWith("tenant:audit:v1:"))
+      .map(([, value]) => value)
+      .find((entry) => entry.type === "account_tenant_access_revoked" && entry.targetUserId === guest.id);
+    expect(audit).toMatchObject({ revokedMemberships: 2, revokedGrants: 2, actorUserId: admin.user.id });
+
+    const revokedSession = await request(store, "/api/auth/verify", {}, guestSession.token);
+    expect(revokedSession.status).toBe(401);
+  });
+
+  it("blocks deleting the active owner of a non-legacy tenant", async () => {
+    vi.stubGlobal("crypto", webcrypto);
+    const { store, storage } = createStore();
+    const admin = await bootstrap(store);
+    const created = await request(store, "/api/auth/users", {
+      action: "create",
+      name: "Separate Tenant Owner",
+      password: "another-long-password-123",
+      role: "admin"
+    }, admin.token);
+    expect(created.status).toBe(201);
+    const owner = (await created.json()).user;
+    const ownerLogin = await request(store, "/api/auth/login", {
+      name: owner.name,
+      password: "another-long-password-123"
+    });
+    expect(ownerLogin.status).toBe(200);
+    const ownerSession = await ownerLogin.json();
+
+    const directoryResponse = await store.fetch(new Request("https://durable.test/api/tenants", {
+      headers: { Authorization: "Bearer " + ownerSession.token }
+    }));
+    expect(directoryResponse.status).toBe(200);
+    const tenantResponse = await request(store, "/api/tenants", {
+      name: "Owned Tenant"
+    }, ownerSession.token);
+    expect(tenantResponse.status).toBe(201);
+
+    const deleted = await request(store, "/api/auth/users", {
+      action: "delete",
+      id: owner.id
+    }, admin.token);
+    expect(deleted.status).toBe(409);
+    expect(await deleted.json()).toMatchObject({
+      error: "This account owns a separate tenant. Transfer or archive that tenant before deleting its owner account."
+    });
+    expect((await storage.get("auth:users")).some((user) => user.id === owner.id)).toBe(true);
+    expect((await request(store, "/api/auth/verify", {}, ownerSession.token)).status).toBe(200);
+  });
+
+  it("fails closed when tenant access records are malformed and leaves the account and sessions intact", async () => {
+    vi.stubGlobal("crypto", webcrypto);
+    const { store, storage } = createStore();
+    const admin = await bootstrap(store);
+    const created = await request(store, "/api/auth/users", {
+      action: "create",
+      name: "Recovery Blocked Guest",
+      password: "another-long-password-123"
+    }, admin.token);
+    const guest = (await created.json()).user;
+    const guestLogin = await request(store, "/api/auth/login", {
+      name: guest.name,
+      password: "another-long-password-123"
+    });
+    const guestSession = await guestLogin.json();
+    await storage.put("tenant:directory:v1", { version: 1, revision: "malformed" });
+
+    const deleted = await request(store, "/api/auth/users", {
+      action: "delete",
+      id: guest.id
+    }, admin.token);
+    expect(deleted.status).toBe(503);
+    expect((await storage.get("auth:users")).some((user) => user.id === guest.id)).toBe(true);
+    expect((await request(store, "/api/auth/verify", {}, guestSession.token)).status).toBe(200);
+  });
+
   it("issues a short-lived, read-only guest preview token bound to the active admin session", async () => {
     vi.stubGlobal("crypto", webcrypto);
     const { store, storage } = createStore();
