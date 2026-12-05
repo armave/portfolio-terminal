@@ -2733,6 +2733,17 @@ export default {
                     });
                 }
                 const directory = await directoryResponse.json().catch(() => null);
+                // Metadata-only tenancy is the current approved state. Never route tenant
+                // financial reads or writes until a reviewed server-side enablement decision
+                // has explicitly moved the directory to an encrypted data-plane mode.
+                if (directory?.mode !== "tenant-financial-data" || directory?.financialDataEnabled !== true) {
+                    return new Response(JSON.stringify({
+                        error: "Tenant financial storage is not enabled; encryption, authorization and migration gates remain open."
+                    }), {
+                        status: 503,
+                        headers: { ...corsHeaders, "Cache-Control": "no-store" }
+                    });
+                }
                 const tenantView = Array.isArray(directory?.tenants)
                     ? directory.tenants.find((item) => item?.tenant?.id === tenantId)
                     : null;
