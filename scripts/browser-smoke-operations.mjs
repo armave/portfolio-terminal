@@ -409,7 +409,11 @@ async function mockWorkerApi(page, { portfolioPositions, portfolioTransactionEve
             return;
           }
           users.splice(index, 1);
-          await json(route, 200, { success: true }, {}, call);
+          await json(route, 200, {
+            success: true,
+            deletedSurfaces: ['account'],
+            revokedSurfaces: ['sessions']
+          }, {}, call);
           return;
         }
         await json(route, 400, { error: 'Unsupported account operation.' }, {}, call);
