@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from 'node:fs';
-import { extname, join } from 'node:path';
+import { extname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
@@ -74,8 +74,8 @@ describe('browser security source boundaries', () => {
   it('keeps every component JSX anchor inside an explicitly reviewed link boundary', () => {
     const componentRoot = join(SOURCE_ROOT, 'components');
     const anchorFiles = productionSourceFiles(componentRoot)
-      .filter(path => /<a\\b/.test(readFileSync(path, 'utf8')))
-      .map(path => path.slice(componentRoot.length + 1).replace(/\\\\/g, '/'))
+      .filter(path => /<a\b/.test(readFileSync(path, 'utf8')))
+      .map(path => relative(componentRoot, path).split(sep).join('/'))
       .sort();
 
     expect(anchorFiles).toEqual([
