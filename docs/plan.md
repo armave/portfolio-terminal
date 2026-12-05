@@ -130,6 +130,15 @@ Continue the existing app-entry and lazy reconciliation chunk budgets. Use repea
 4. Preserve accepted PT-02/PT-04 behavior; advance narrowly scoped PT-06/PT-07 follow-up and financial fixes only with evidence.
 5. Land incremental refactors and UX/performance refinements alongside those changes, with focused tests and exact-candidate CI.
 
+## Execution checkpoint — 2026-12-06
+
+This checkpoint records the safe repository-side slice completed from the audit plan. It does not close the broader PT-16/PT-17 gates.
+
+- Added a source regression in `BrowserSecuritySurface.test.ts` that inventories JSX anchors across production component files and fails when a new anchor appears outside the reviewed set. The current five link-bearing components and their destination policies are recorded in [the browser security review](pt16-browser-security-review.md).
+- Rechecked live repository release settings and recorded the evidence in [the GitHub settings follow-up](ci/github-settings-follow-up.md). The visible `main-protection` ruleset still has no required checks, requires zero approvals and grants an always-bypass role; no repository-level `dev` ruleset is visible. Classic/organization protection details and `cloudflare-production` environment controls remain unverified. A successful CI run is not equivalent to an enforced rule.
+- The exact inspected `dev` base commit's latest push CI and security workflows passed, but the new candidate still requires its own PR-head checks. No local suite/build result is claimed.
+- No response-header CSP or hosting change, retention/deletion policy, production telemetry, tenant financial-data activation, broker writeback, accounting/formula/persistence change, or speculative performance/refactor work was introduced. Those remain subject to the decisions and evidence listed in the relevant priorities above.
+
 ## Related current references
 
 - [Remaining work and promotion gate register](remaining-work-implementation-plan.md)
