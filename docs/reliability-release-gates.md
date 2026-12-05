@@ -358,3 +358,11 @@ The detector reads pull-request file names from the GitHub pull-request files AP
 The complete Vitest suite remains the financial-integrity source of truth for automatic PR/push validation. The separate Financial Integrity Regression workflow is manual-only because its focused subset is already included in the full suite. Local CI now invokes `npm run test:coverage` once rather than running `npm test` and immediately repeating all tests with coverage. The production build job and local CI call the Vite build script directly after the same candidate has passed typecheck, avoiding a second TypeScript pass while retaining the independent quality/typecheck gate. The public `npm run build` command remains unchanged for normal local use.
 
 This is scheduling optimization, not reduced coverage: the aggregate coverage floors remain lines 80%, statements 80%, functions 85%, and branches 70%; the full selected source set and browser tests remain unchanged for application/dependency changes; Gitleaks remains unconditional for PR/push commits; and exact-artifact, exact-commit Pages and Worker deployment gates are unchanged.
+
+## 13. Defended performance and external acceptance
+
+- `PERFORMANCE_REQUIRE_DEFENDED_BASELINE=1` requires ten samples for desktop and mobile.
+- The local defended budgets are auth-shell p95 2,000 ms and first-contentful-paint p95 1,200 ms per viewport.
+- The baseline artifact records the environment and remains informational unless the defended flag is enabled.
+- `npm run release:acceptance` fails until live broker, live Market Depth, production CSP, account-switch and account-deletion evidence markers are explicitly recorded.
+- These environment markers do not fabricate production evidence: they require authorized production or browser evidence outside the deterministic mocked suite.

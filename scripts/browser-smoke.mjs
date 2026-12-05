@@ -430,6 +430,12 @@ async function waitForAuthOverlay(page, open) {
     open,
     { timeout: 20_000 }
   );
+  if (!open) {
+    // The auth modal can close before the initial authenticated workspace has
+    // finished hydrating. Match the Operations journey and wait for startup
+    // readiness before making assertions about role-scoped requests.
+    await page.locator('.startup-loading').waitFor({ state: 'detached', timeout: 20_000 });
+  }
 }
 
 async function submitAuth(page, { name, password, bootstrapSecret }) {
@@ -1633,7 +1639,9 @@ try {
   await aaplRow.waitFor({ state: 'visible', timeout: 20_000 });
   const aaplAllocationEditorButton = aaplRow.getByRole('button', { name: 'Edit allocation', exact: true });
   if (!(await aaplAllocationEditorButton.count())) {
-    // Older builds expose inline funding controls; newer builds use the explicit allocation editor.
+    // Older builds expose inline funding controls; newer builds use the
+    // explicit allocation editor. Detect the rendered contract, not the
+    // comparison-stage label, because the base may already contain this UX.
     const marginTypeButton = aaplRow.locator('button[aria-pressed="true"]').filter({ hasText: 'Margin' });
     await marginTypeButton.waitFor({ state: 'visible', timeout: 20_000 });
     if (await aaplRow.locator('select').count() !== 0) {

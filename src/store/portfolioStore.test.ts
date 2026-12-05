@@ -1869,12 +1869,11 @@ describe('canonical trade lifecycle and persistence', () => {
     expect(listener).not.toHaveBeenCalled();
   });
 
-  it('refreshes freshness metadata when a provider repeats the same price and source', () => {
+  it('refreshes freshness for an identical provider price while suppressing an exact duplicate observation', () => {
     vi.stubGlobal('localStorage', localStorageMock);
     const store = new PortfolioStore();
     store.buyStock('AAPL', 2, 100, '2026-10-15');
     const requestBase = Date.now() + 1_000;
-
     expect(store.updateLiveQuote('AAPL', {
       price: 110,
       quoteSource: 'Yahoo',
@@ -1904,6 +1903,59 @@ describe('canonical trade lifecycle and persistence', () => {
       quoteRequestSequence: 2
     });
     expect(listener).toHaveBeenCalledOnce();
+
+    expect(store.updateLiveQuote('AAPL', {
+      price: 110,
+      quoteSource: 'Yahoo',
+      quoteUpdatedAt: requestBase + 200,
+      requestStartedAt: requestBase + 200,
+      requestSequence: 2
+    })).toBe(false);
+    expect(store.getState()).toBe(refreshed);
+    expect(listener).toHaveBeenCalledOnce();
+  });
+
+  it('does not suppress an exact duplicate position quote while a guest projection is stale', () => {
+    vi.stubGlobal('localStorage', localStorageMock);
+    const store = new PortfolioStore();
+    store.buyStock('AAPL', 2, 100, '2026-10-15');
+    const requestAt = Date.now() + 1_000;
+
+    expect(store.updateLiveQuote('AAPL', {
+      price: 110,
+      quoteSource: 'Yahoo',
+      quoteUpdatedAt: requestAt,
+      requestStartedAt: requestAt,
+      requestSequence: 1
+    })).toBe(true);
+
+    store.setState({
+      guestPortfolioSnapshot: {
+        updatedAt: requestAt,
+        tranches: [{
+          id: 'guest-aapl',
+          ticker: 'AAPL',
+          name: 'Apple',
+          quantity: 5,
+          marketPrice: 100,
+          averagePrice: 95,
+          marketValue: 500,
+          purchasedAt: requestAt
+        }]
+      }
+    });
+
+    expect(store.updateLiveQuote('AAPL', {
+      price: 110,
+      quoteSource: 'Yahoo',
+      quoteUpdatedAt: requestAt,
+      requestStartedAt: requestAt,
+      requestSequence: 1
+    })).toBe(true);
+    expect(store.getState().guestPortfolioSnapshot?.tranches[0]).toMatchObject({
+      marketPrice: 110,
+      marketValue: 550
+    });
   });
 
   it('keeps the newest quote request for positions and cash holdings when responses finish out of order', () => {
@@ -2541,6 +2593,30 @@ describe('atomic portfolio-store persistence', () => {
     expect(listener).not.toHaveBeenCalled();
   });
 
+  it('does not publish an authoritative cloud snapshot when localStorage and IndexedDB recovery both fail', async () => {
+    const store = new PortfolioStore();
+    const previous = store.getState();
+    const persistenceError = vi.fn();
+    store.subscribePersistenceErrors(persistenceError);
+    vi.stubGlobal('indexedDB', undefined);
+    storageMock.setItem.mockImplementation(() => {
+      throw new Error('quota exceeded');
+    });
+
+    try {
+      const cloudSnapshot = {
+        ...previous,
+        balance: -625,
+        activeView: 'AAPL'
+      };
+      await expect(store.replaceFromAuthoritativeCloudSnapshotWithRecovery(cloudSnapshot)).resolves.toBe(false);
+      expect(store.getState()).toBe(previous);
+      expect(store.getState().balance).toBe(previous.balance);
+      expect(persistenceError).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 
   it('imports a large backup through the same store boundary within a 5 MiB mobile storage quota', () => {
     const store = new PortfolioStore();
@@ -2571,32 +2647,6 @@ describe('atomic portfolio-store persistence', () => {
       source: 'synthetic-backup-test'
     });
   });
-
-  it('does not publish an authoritative cloud snapshot when localStorage and IndexedDB recovery both fail', async () => {
-    const store = new PortfolioStore();
-    const previous = store.getState();
-    const persistenceError = vi.fn();
-    store.subscribePersistenceErrors(persistenceError);
-    vi.stubGlobal('indexedDB', undefined);
-    storageMock.setItem.mockImplementation(() => {
-      throw new Error('quota exceeded');
-    });
-
-    try {
-      const cloudSnapshot = {
-        ...previous,
-        balance: -625,
-        activeView: 'AAPL'
-      };
-      await expect(store.replaceFromAuthoritativeCloudSnapshotWithRecovery(cloudSnapshot)).resolves.toBe(false);
-      expect(store.getState()).toBe(previous);
-      expect(store.getState().balance).toBe(previous.balance);
-      expect(persistenceError).toHaveBeenCalledTimes(1);
-    } finally {
-      vi.unstubAllGlobals();
-    }
-  });
-
 
   it('retains the previous snapshot and suppresses subscribers when the state write fails', () => {
     const store = new PortfolioStore();

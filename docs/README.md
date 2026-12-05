@@ -8,7 +8,7 @@ This directory contains maintained product and engineering references, current o
 - [Architecture overview and invariants](architecture.md) — runtime composition, state ownership, and engineering boundaries.
 - [Architecture review — 2026-11-14](architecture-review-2026-11-14.md) — a dated code-informed review and its prioritized findings; treat it as a review snapshot, not a security certification.
 - [Financial calculation contracts](financial-calculation-contracts.md) — observed financial semantics and compatibility constraints. Update this before changing formulas.
-- [Multi-portfolio tenancy architecture](multi-portfolio-tenancy-architecture.md) — proposed future ownership and isolation design. It is not an implemented independent-tenant capability.
+- [Multi-portfolio tenancy architecture](multi-portfolio-tenancy-architecture.md) — proposed ownership and isolation design; dev contains an unpromoted tenant-DO/route prototype, not a production independent-tenant capability.
 
 ## Accounts, broker integrations, and UI patterns
 
@@ -20,7 +20,7 @@ This directory contains maintained product and engineering references, current o
 - [Settings information architecture and safety UX](settings-ux.md) — role-aware navigation, synchronization-status semantics, backup/recovery separation, and financial-setting presentation.
 - [Session-scoped browser storage](session-scoped-browser-storage.md) — local storage namespaces, authenticated workspace transitions, account-scoped IndexedDB recovery/migration, compact large-snapshot encoding, and recovery of current, recovery, and legacy portfolio snapshots and history, including durable cloud-authoritative recovery after localStorage write failures.
 - [Progressive Web App](pwa.md) — install metadata, role-aware home-screen shortcuts, safe app-shell caching, offline limitations, reconnect checks and production smoke coverage.
-- [Freedom TradeNet market-data integration](FREEDOM_MARKET_DATA.md) — Worker-backed read-only quote, market-status, order, and depth paths.
+- [Freedom TradeNet market-data integration](FREEDOM_MARKET_DATA.md) — Worker-backed read-only quote, market-status, order, depth, and date-only FX reference paths.
 - [REST and Socket transport reliability](rest-socket-transport-reliability.md) — Bounded request retries, account-scoped snapshot recovery, provider cooldowns, and upstream stream health.
 - [U.S. equity market sessions](us-equity-market-sessions.md) — New York-time session phases, the December 6, 2026 23/5 transition, holiday treatment, and the boundary between intraday status and financial projection dates.
 - [TradeNet account risk controls](TRADE_NET_ACCOUNT_CONTROLS_IMPLEMENTATION.md) — read-only account/instrument-constraint specification, including the distinction between app-side scenario estimates and currently unverified broker buying power/quantity caps.
