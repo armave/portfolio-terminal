@@ -41,7 +41,6 @@ describe('PWA update registration policy', () => {
     expect(entry).toContain('window.location.reload()');
     expect(entry).toContain("'pointermove'");
     expect(updateStatus).toContain('Updates detected after startup also wait for 30 seconds without activity.');
-    expect(updateStatus).toContain('Updates detected after startup also wait for 30 seconds without activity.');
     expect(entry).not.toContain('isPageRefreshNavigation');
     expect(entry).not.toContain('applyWaitingUpdateAfterRefresh');
     expect(runtime).toContain('PWA_SAFE_UPDATE_IDLE_MS = 30_000');
