@@ -2303,45 +2303,49 @@ export class PortfolioStateDO {
     return { token, user: publicUser(user), expiresAt };
   }
 
-  async revokeUserSessions(userId, exceptSessionKey = "") {
-    await this.ctx.storage.transaction(async (transaction) => {
-      const indexKey = userSessionIndexKey(userId);
-      const storedIndex = await transaction.get(indexKey);
-      const generation = Number.isSafeInteger(storedIndex?.generation) &&
-        storedIndex.generation > 0 && storedIndex.generation < Number.MAX_SAFE_INTEGER
-        ? storedIndex.generation + 1 : 1;
-      const retainedSessions = [];
+  async revokeUserSessionsInTransaction(transaction, userId, exceptSessionKey = "") {
+    const indexKey = userSessionIndexKey(userId);
+    const storedIndex = await transaction.get(indexKey);
+    const generation = Number.isSafeInteger(storedIndex?.generation) &&
+      storedIndex.generation > 0 && storedIndex.generation < Number.MAX_SAFE_INTEGER
+      ? storedIndex.generation + 1 : 1;
+    const retainedSessions = [];
 
-      if (exceptSessionKey) {
-        const current = await transaction.get(exceptSessionKey);
-        if (current?.userId === userId && Number.isFinite(current.expiresAt) &&
-            current.expiresAt > Date.now()) {
-          const updated = { ...current, sessionVersion: generation };
-          await transaction.put(exceptSessionKey, updated);
-          retainedSessions.push({
-            key: exceptSessionKey,
-            issuedAt: updated.issuedAt,
-            expiresAt: updated.expiresAt
-          });
-        }
+    if (exceptSessionKey) {
+      const current = await transaction.get(exceptSessionKey);
+      if (current?.userId === userId && Number.isFinite(current.expiresAt) &&
+          current.expiresAt > Date.now()) {
+        const updated = { ...current, sessionVersion: generation };
+        await transaction.put(exceptSessionKey, updated);
+        retainedSessions.push({
+          key: exceptSessionKey,
+          issuedAt: updated.issuedAt,
+          expiresAt: updated.expiresAt
+        });
       }
+    }
 
-      const indexedSessions = Array.isArray(storedIndex?.sessions)
-        ? storedIndex.sessions.slice(-AUTH_SESSION_MAX_PER_USER) : [];
-      for (const entry of indexedSessions) {
-        if (entry?.key && entry.key !== exceptSessionKey) {
-          await transaction.delete(entry.key);
-        }
+    const indexedSessions = Array.isArray(storedIndex?.sessions)
+      ? storedIndex.sessions.slice(-AUTH_SESSION_MAX_PER_USER) : [];
+    for (const entry of indexedSessions) {
+      if (entry?.key && entry.key !== exceptSessionKey) {
+        await transaction.delete(entry.key);
       }
+    }
 
-      // Incrementing the generation also invalidates all legacy unindexed
-      // tokens without requiring an unbounded scan of every session record.
-      await transaction.put(indexKey, {
-        version: 1,
-        generation,
-        sessions: retainedSessions
-      });
+    // Incrementing the generation also invalidates all legacy unindexed
+    // tokens without requiring an unbounded scan of every session record.
+    await transaction.put(indexKey, {
+      version: 1,
+      generation,
+      sessions: retainedSessions
     });
+  }
+
+  async revokeUserSessions(userId, exceptSessionKey = "") {
+    await this.ctx.storage.transaction((transaction) =>
+      this.revokeUserSessionsInTransaction(transaction, userId, exceptSessionKey)
+    );
   }
 
   async handleAuth(request) {
@@ -2581,18 +2585,93 @@ export class PortfolioStateDO {
       if (body.action === "delete") {
         const id = typeof body.id === "string" ? body.id : "";
         if (!id || id === session.user.id) return authJson({ error: "You cannot delete the currently signed-in account." }, 400);
-        const removed = await this.ctx.storage.transaction(async () => {
-          const users = await this.ctx.storage.get(AUTH_USERS_KEY) || [];
+        const removed = await this.ctx.storage.transaction(async (transaction) => {
+          const users = await transaction.get(AUTH_USERS_KEY);
+          if (!Array.isArray(users)) return { error: "The account directory is unavailable; no changes were made.", status: 503 };
           const target = users.find((item) => item.id === id);
           if (!target) return { error: "User not found.", status: 404 };
-          if (target.role === "admin" && users.filter((item) => item.role === "admin").length <= 1) return { error: "At least one admin account must remain.", status: 409 };
-          await this.ctx.storage.put(AUTH_USERS_KEY, users.filter((item) => item.id !== id));
-          return { success: true };
+          if (target.role === "admin" && users.filter((item) => item.role === "admin").length <= 1) {
+            return { error: "At least one admin account must remain.", status: 409 };
+          }
+
+          const directory = await transaction.get(TENANT_DIRECTORY_KEY);
+          if (directory !== undefined && !isTenantDirectoryRecord(directory)) {
+            return { error: "Tenant access records are unavailable or require recovery; no account data was deleted.", status: 503 };
+          }
+          const activeOwnedTenant = directory?.memberships.find((membership) =>
+            membership.userId === id &&
+            membership.status === "active" &&
+            membership.role === "owner" &&
+            membership.tenantId !== LEGACY_TENANT_ID
+          );
+          if (activeOwnedTenant) {
+            return {
+              error: "This account owns a separate tenant. Transfer or archive that tenant before deleting its owner account.",
+              status: 409
+            };
+          }
+
+          const now = new Date().toISOString();
+          let revokedMemberships = 0;
+          let revokedGrants = 0;
+          if (directory) {
+            const ownedMemberships = directory.memberships.filter((membership) =>
+              membership.userId === id && membership.status === "active"
+            );
+            if (ownedMemberships.some((membership) => membership.membershipVersion >= Number.MAX_SAFE_INTEGER) ||
+                directory.revision >= Number.MAX_SAFE_INTEGER) {
+              return { error: "Tenant access revision is exhausted; no account data was deleted.", status: 503 };
+            }
+            for (const membership of ownedMemberships) {
+              membership.status = "revoked";
+              membership.membershipVersion += 1;
+              membership.updatedAt = now;
+              revokedMemberships += 1;
+            }
+            for (const grant of directory.grants) {
+              if (grant.userId === id && grant.status === "active") {
+                grant.status = "revoked";
+                grant.updatedAt = now;
+                revokedGrants += 1;
+              }
+            }
+            if (revokedMemberships > 0 || revokedGrants > 0) {
+              directory.revision += 1;
+              directory.updatedAt = now;
+              await transaction.put(TENANT_DIRECTORY_KEY, directory);
+              await transaction.put(tenantAuditKey(), {
+                version: 1,
+                eventId: crypto.randomUUID(),
+                type: "account_tenant_access_revoked",
+                targetUserId: id,
+                actorUserId: session.user.id,
+                revokedMemberships,
+                revokedGrants,
+                recordedAt: now
+              });
+            }
+          }
+
+          const projectionKey = "guest-portfolio:" + id;
+          const hadGuestProjection = await transaction.get(projectionKey) !== undefined;
+          if (hadGuestProjection) await transaction.delete(projectionKey);
+
+          await transaction.put(AUTH_USERS_KEY, users.filter((item) => item.id !== id));
+          await this.revokeUserSessionsInTransaction(transaction, id);
+          return {
+            success: true,
+            deletedSurfaces: [
+              "account",
+              ...(hadGuestProjection ? ["guest-projection"] : [])
+            ],
+            revokedSurfaces: [
+              "sessions",
+              ...(revokedMemberships > 0 || revokedGrants > 0 ? ["tenant-memberships"] : [])
+            ]
+          };
         });
         if (removed.error) return authJson({ error: removed.error }, removed.status);
-        await this.revokeUserSessions(id);
-        await this.ctx.storage.delete("guest-portfolio:" + id);
-        return authJson({ success: true });
+        return authJson(removed);
       }
     }
     return authJson({ error: "Unsupported authentication endpoint." }, 404);
