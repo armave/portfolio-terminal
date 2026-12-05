@@ -2333,6 +2333,10 @@ export class PortfolioStore {
     const clean = ticker.trim().toUpperCase();
     const price = Number(quote.currentPrice ?? quote.price);
     if (!clean || !Number.isFinite(price) || price <= 0) return false;
+    const receivedAt = Date.now();
+    const requestStartedAt = quote.requestStartedAt ?? receivedAt;
+    const quoteUpdatedAt = quote.quoteUpdatedAt ?? receivedAt;
+    const quoteSource = quote.quoteSource ?? 'Live quote';
 
     let accepted = false;
     const committed = this.update((latestState) => {
@@ -2353,7 +2357,6 @@ export class PortfolioStore {
         ...cashStocks.filter((holding) => holding.ticker.toUpperCase() === clean)
           .map((holding) => Number(holding.quoteRequestStartedAt) || 0)
       );
-      const requestStartedAt = quote.requestStartedAt ?? Date.now();
       const requestSequence = quote.requestSequence ?? (Number(quote.quoteDetails?.requestSequence) || undefined);
       const latestRequestSequence = Math.max(
         Number(position?.quoteRequestSequence) || 0,
@@ -2373,6 +2376,7 @@ export class PortfolioStore {
           .map((tranche) => Number((tranche as any).quoteDetails?.sourceTimestamp) || 0)
       );
       const incomingSourceTimestamp = Number(quote.quoteDetails?.sourceTimestamp) || 0;
+
 
       // Request start time is the primary ordering signal. The sequence only
       // breaks ties for requests started in the same millisecond; it can reset
@@ -2415,6 +2419,50 @@ export class PortfolioStore {
         return latestState;
       }
 
+      const matchingQuoteRecords = [
+        ...(position ? [{
+          currentPrice: position.currentPrice,
+          quoteSource: position.quoteSource,
+          quoteUpdatedAt: position.quoteUpdatedAt,
+          quoteRequestStartedAt: position.quoteRequestStartedAt,
+          quoteRequestSequence: position.quoteRequestSequence
+        }] : []),
+        ...cashHoldings.filter((holding) => holding.ticker.toUpperCase() === clean).map((holding) => ({
+          currentPrice: holding.currentPrice ?? holding.price,
+          quoteSource: holding.quoteSource,
+          quoteUpdatedAt: holding.quoteUpdatedAt,
+          quoteRequestStartedAt: holding.quoteRequestStartedAt,
+          quoteRequestSequence: holding.quoteRequestSequence
+        })),
+        ...cashStocks.filter((holding) => holding.ticker.toUpperCase() === clean).map((holding) => ({
+          currentPrice: holding.currentPrice,
+          quoteSource: (holding as { quoteSource?: string }).quoteSource,
+          quoteUpdatedAt: holding.quoteUpdatedAt,
+          quoteRequestStartedAt: holding.quoteRequestStartedAt,
+          quoteRequestSequence: holding.quoteRequestSequence
+        }))
+      ];
+      if (
+        quote.quoteDetails === undefined &&
+        quote.quoteSource &&
+        matchingQuoteRecords.length > 0 &&
+        matchingQuoteRecords.every((record) =>
+          record.currentPrice === price &&
+          record.quoteSource === quoteSource &&
+          record.quoteUpdatedAt === quoteUpdatedAt &&
+          record.quoteRequestStartedAt === requestStartedAt &&
+          (requestSequence === undefined || record.quoteRequestSequence === requestSequence)
+        )
+          && (guestPortfolioSnapshot?.tranches || [])
+            .filter((tranche) => tranche.ticker.trim().toUpperCase() === clean)
+            .every((tranche) =>
+              tranche.marketPrice === price &&
+              tranche.marketValue === price * tranche.quantity
+            )
+      ) {
+        return latestState;
+      }
+
       const positionQuoteDetails = position
         ? mergeLiveQuoteDetails(position.quoteDetails, quote.quoteDetails, position.currentPrice, price)
         : undefined;
@@ -2422,7 +2470,7 @@ export class PortfolioStore {
         positions[clean] = {
           ...position,
           currentPrice: price,
-          quoteUpdatedAt: quote.quoteUpdatedAt ?? Date.now(),
+          quoteUpdatedAt,
           quoteRequestStartedAt: requestStartedAt,
           ...(requestSequence !== undefined ? { quoteRequestSequence: requestSequence } : {}),
           quoteSource: quote.quoteSource ?? 'Live quote',
@@ -2445,7 +2493,7 @@ export class PortfolioStore {
           ...holding,
           currentPrice: price,
           price,
-          quoteUpdatedAt: quote.quoteUpdatedAt ?? Date.now(),
+          quoteUpdatedAt,
           quoteRequestStartedAt: requestStartedAt,
           ...(requestSequence !== undefined ? { quoteRequestSequence: requestSequence } : {}),
           quoteSource: quote.quoteSource ?? 'Live quote',
@@ -2463,7 +2511,7 @@ export class PortfolioStore {
         return {
           ...holding,
           currentPrice: price,
-          quoteUpdatedAt: quote.quoteUpdatedAt ?? Date.now(),
+          quoteUpdatedAt,
           quoteRequestStartedAt: requestStartedAt,
           ...(requestSequence !== undefined ? { quoteRequestSequence: requestSequence } : {}),
           quoteSource: quote.quoteSource ?? 'Live quote',

@@ -1,10 +1,13 @@
 # PT-05 — Multi-portfolio ownership, tenant isolation, and sharing architecture
 
-**Status:** Architecture/design foundation; implementation is deliberately gated  
+**Status:** Architecture/design foundation with an unpromoted dev-only tenant-DO/route prototype; production rollout remains gated  
 **Tracking issue:** [#539](https://github.com/armave/portfolio-terminal/issues/539) (replacement for deleted #333)  
 **Umbrella product roadmap:** [PR #347](https://github.com/armave/portfolio-terminal/pull/347)  
 **Target implementation PR branch:** `feat/pt-05-portfolio-tenancy` → `dev`  
-**Scope of this change:** Architecture and migration specification only. It does not enable tenant creation, alter authorization, change Worker routes, migrate stored portfolios, or change encryption keys.
+**Scope of this document:** Defines target architecture and release gates. It does not approve production tenant creation, independent tenant financial writes, or the unpromoted dev-only prototype.
+
+
+**Production/development status (verified 2026-12-05):** Production `main` at `9fb3969defc03996dd8fc2ab78bab6a2c7cc8029` retains only `PORTFOLIO_STATE_DO` / `PortfolioStateDO` and migration `v1`. Development `dev` at `54f028f531abd64742ea8e459a5c1f02db453c0a` also contains a prototype `PortfolioTenantDO`, `PORTFOLIO_TENANT_DO` binding, migration `v2`, and tenant-state route. These dev-only elements are unpromoted and do not establish a production independent-tenant capability. The Cloudflare Worker production workflow remains restricted to `main`; the tenant prototype is excluded from this promotion pending its authorization, key lifecycle, migration, recovery, adversarial test, and rollback gates.
 
 ---
 
