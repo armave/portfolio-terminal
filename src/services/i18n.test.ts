@@ -784,6 +784,14 @@ describe('app localization', () => {
     expect(translateText('Local copies and external backups are not remotely erased.', 'ru')).toBe('Локальные копии и внешние резервные копии не удаляются удалённо.');
     expect(translateText('The account deletion response was invalid. Refresh the account list before retrying.', 'ru'))
       .toBe('Ответ об удалении учётной записи некорректен. Обновите список учётных записей перед повторной попыткой.');
+    expect(translateText('This account owns a separate tenant. Transfer or archive that tenant before deleting its owner.', 'ru'))
+      .toBe('Эта учётная запись является владельцем отдельной организации. Перед удалением владельца передайте организацию другому владельцу или архивируйте её.');
+    expect(translateText('The account directory is unavailable; no changes were made.', 'ru'))
+      .toBe('Каталог учётных записей недоступен; изменения не внесены.');
+    expect(translateText('Tenant access records are unavailable or require recovery; no account data was deleted.', 'ru'))
+      .toBe('Данные о доступе к организациям недоступны или требуют восстановления; данные учётной записи не удалены.');
+    expect(translateText('Tenant access revision is exhausted; no account data was deleted.', 'ru'))
+      .toBe('Исчерпан номер ревизии доступа к организации; данные учётной записи не удалены.');
     expect(translateText('Could not delete user.', 'ru')).toBe('Не удалось удалить пользователя.');
     expect(translateText('This action cannot be undone.', 'ru'))
       .toBe('Это действие нельзя отменить.');
