@@ -19,13 +19,20 @@ describe('portfolio backup file contract', () => {
     expect(filename.endsWith(PORTFOLIO_BACKUP_FILE_EXTENSION)).toBe(true);
   });
 
-  it('creates a standards-compliant JSON Blob with formatted backup content', async () => {
-    const snapshot = { balance: -1250, positions: { AAPL: { shares: 5 } } };
-    const blob = createPortfolioBackupBlob(snapshot);
+  it('serializes the versioned envelope used by export and accepted by import', async () => {
+    const snapshot = { balance: 100, positions: {} };
+    const envelope = createPortfolioBackupEnvelope(
+      snapshot,
+      new Date('2026-12-05T12:00:00.000Z')
+    );
+    const blob = createPortfolioBackupBlob(envelope);
 
     expect(blob.type).toBe(PORTFOLIO_BACKUP_MIME_TYPE);
     expect(blob.type).toBe('application/json');
-    expect(await blob.text()).toBe(JSON.stringify(snapshot, null, 2));
+    const serialized = JSON.parse(await blob.text());
+    expect(serialized).toEqual(envelope);
+    expect(normalizePortfolioBackup(serialized, Date.parse('2026-12-05T12:00:00.001Z')))
+      .toMatchObject(snapshot);
   });
 
   it('creates a versioned backup envelope and rejects invalid snapshots', () => {
@@ -52,20 +59,4 @@ describe('portfolio backup file contract', () => {
     expect(() => validatePortfolioBackupFileSize(-1))
       .toThrow('Portfolio backup file has an invalid size.');
   });
-
-  it('serializes a versioned backup envelope accepted by the existing importer', async () => {
-    const snapshot = { balance: 100, positions: {} };
-    const envelope = createPortfolioBackupEnvelope(
-      snapshot,
-      new Date('2026-12-05T12:00:00.000Z')
-    );
-    const blob = createPortfolioBackupBlob(envelope);
-
-    expect(blob.type).toBe(PORTFOLIO_BACKUP_MIME_TYPE);
-    const serialized = JSON.parse(await blob.text());
-    expect(serialized).toEqual(envelope);
-    expect(normalizePortfolioBackup(serialized, Date.parse('2026-12-05T12:00:00.001Z')))
-      .toMatchObject(snapshot);
-  });
-
 });

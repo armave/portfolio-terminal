@@ -6,8 +6,7 @@
 **Target implementation PR branch:** `feat/pt-05-portfolio-tenancy` → `dev`  
 **Scope of this document:** Defines target architecture and release gates. It does not approve production tenant creation, independent tenant financial writes, or the unpromoted dev-only prototype.
 
-
-**Production/development status (verified 2026-12-05):** Production `main` at `9fb3969defc03996dd8fc2ab78bab6a2c7cc8029` retains only `PORTFOLIO_STATE_DO` / `PortfolioStateDO` and migration `v1`. Development `dev` at `54f028f531abd64742ea8e459a5c1f02db453c0a` also contains a prototype `PortfolioTenantDO`, `PORTFOLIO_TENANT_DO` binding, migration `v2`, and tenant-state route. These dev-only elements are unpromoted and do not establish a production independent-tenant capability. The Cloudflare Worker production workflow remains restricted to `main`; the tenant prototype is excluded from this promotion pending its authorization, key lifecycle, migration, recovery, adversarial test, and rollback gates.
+**Promotion boundary (verified 2026-12-05 before this PR):** Production `main` at `9a385795f773238892791007c62072830b2243f6` retains only `PORTFOLIO_STATE_DO` / `PortfolioStateDO` and migration `v1`. Development `dev` at `fc193ea55930c15ab556e5c9a4f3b394bccd9c2d` also contains the prototype `PortfolioTenantDO`, `PORTFOLIO_TENANT_DO` binding, migration `v2`, and tenant-state route. This synchronization deliberately excludes those dev-only elements: they are not production-verified and do not authorize independent tenant financial writes. The production Worker workflow remains restricted to `main`; the prototype remains gated on authorization, key lifecycle, migration, recovery, adversarial-test, and rollback evidence.
 
 ---
 
@@ -23,7 +22,7 @@ The present system is already a useful starting point: it has authenticated acco
 
 ## 2. Verified current-state baseline
 
-The design was revalidated against `dev` at commit `10e0237677953f56fcaeeb9322132cba15b6ada0` on 2026-11-06. The checked-in Wrangler configuration on both `dev` and `main` still binds only `PORTFOLIO_STATE_DO` to `PortfolioStateDO` and retains migration `v1`.
+The branch state was rechecked on 2026-12-05 against production `main` at `b6b731a3478350b0b5bfad5658ffa4f3ba3341c9` and development `dev` at `b2ebd657caba8abbe06c273f4cf63841e9216859`. Production `main` still binds only `PORTFOLIO_STATE_DO` to `PortfolioStateDO` and has migration `v1`. Development `dev` additionally contains `PortfolioTenantDO`, the `PORTFOLIO_TENANT_DO` binding, additive migration `v2`, and a tenant-state route. The Cloudflare deployment workflow is restricted to `main` and rejects non-main refs, so this dev-only prototype is not deployed to production.
 
 ### Identity and roles
 
@@ -205,12 +204,12 @@ The current `PortfolioStateDO` instance is both the account/auth directory and t
 
 ### Selected topology (PT-05C design decision)
 
-The current `wrangler.jsonc` on both `main` and `dev` defines a single `PORTFOLIO_STATE_DO` binding for `PortfolioStateDO`, introduced by SQLite Durable Object migration tag `v1`. The Worker exports `PortfolioStateDO` from `state-store.js`; `.github/workflows/deploy-worker.yml` deploys on changes to `worker.js`, `state-store.js`, and `wrangler.jsonc`. The existing Durable Object contains both the global account/session directory and the legacy shared portfolio data.
+Production `main` currently defines only the `PORTFOLIO_STATE_DO` binding for `PortfolioStateDO` under SQLite Durable Object migration `v1`. Development `dev` retains that binding and adds a dev-only `PORTFOLIO_TENANT_DO` binding and `PortfolioTenantDO` under additive migration `v2`; `worker.js` also contains the prototype route and the deployment workflow's path filter includes the related files. The workflow is restricted to the `main` ref, so the dev prototype has not been deployed to production. The existing `PortfolioStateDO` remains the current production account/session directory and shared portfolio-data authority.
 
 **Selected target: retain the existing identity/legacy Durable Object and add a separate SQLite Durable Object class with one canonical instance per tenant.**
 
 1. Keep `PortfolioStateDO` and the existing `PORTFOLIO_STATE_DO` binding stable. It remains the identity/session authority, tenant/workspace/portfolio directory, membership/grant authority, and compatibility endpoint for the current shared owner workspace and existing guest projections while migration is in progress. Do not rename or repurpose its existing storage identity.
-2. Add a new `PortfolioTenantDO` class and `PORTFOLIO_TENANT_DO` binding in a later additive Wrangler migration. Resolve the tenant from the trusted directory first, then address its data object using `PORTFOLIO_TENANT_DO.idFromName(canonicalTenantId)`. The canonical ID must come from the directory record, never directly from an untrusted request body or URL.
+2. Development currently contains a prototype `PortfolioTenantDO` class and `PORTFOLIO_TENANT_DO` binding under additive Wrangler migration `v2`; production `main` does not. Treat this as an unpromoted prototype, not an approved production implementation. Any production rollout must independently review the additive migration, deployment binding, trusted directory lookup, and the canonical ID source; IDs must never be taken as authorization evidence directly from an untrusted request.
 3. Store that tenant's workspace/portfolio metadata, encrypted portfolio snapshots, transaction/history records, revisions, and tenant audit events inside its tenant object. Keep tenant membership and grants in the identity/directory authority so access can be decided before data routing.
 4. The public Worker verifies the session, asks the directory authority to resolve and authorize the exact action/resource, and only then forwards the request to the canonical tenant object. The tenant object should accept only its defined internal protocol, verify a short-lived signed authorization assertion (user/session version, canonical tenant/workspace/portfolio IDs, action, policy version, issue/expiry time and nonce), and fail closed on invalid/expired assertions. The signing key is a dedicated Worker secret, not the Gateway bootstrap secret or any user credential.
 5. Apply the same authorization flow to snapshot/history reads and writes, exports, backups, reports, AI tool calls, scheduled monitoring, and stream-ticket issuance. Stream tickets are short-lived, single-use, resource-scoped and invalidated/revalidated when session or membership versions change.
@@ -220,13 +219,13 @@ This per-tenant object strategy gives each tenant an independently serialized SQ
 
 ### Wrangler/deployment migration requirements
 
-- Preserve migration `v1` exactly. Add a new additive migration tag (for example `v2`) that creates `PortfolioTenantDO`; never edit the already-applied `v1` migration.
-- Add `PORTFOLIO_TENANT_DO` as a new binding; do not redirect the existing `PORTFOLIO_STATE_DO` binding to the new class.
+- Preserve migration `v1` exactly on both branches. `dev` currently has a prototype additive `v2` migration for `PortfolioTenantDO`; production `main` remains on `v1` only. Never edit the already-applied `v1` migration.
+- Do not promote the dev-only `PORTFOLIO_TENANT_DO` binding to production until the authorization, encryption/key lifecycle, migration, recovery, adversarial-test, and rollback gates below have been independently reviewed and passed. Do not redirect or repurpose `PORTFOLIO_STATE_DO`.
 - Export `PortfolioTenantDO` from the Worker entry module and ensure any new source file is included by the deployment workflow's path filters.
 - Deploy the class/binding before any request path can route to it. Keep the tenant route feature flag off until server tests, migration parity and recovery gates pass.
 - Worker/server-only changes follow the repository's direct-to-`main` deployment path. Because this is a persistent-storage class addition, require an explicit migration review, production backup/restore plan, and rollout/rollback checklist before deployment.
 
-This topology is the selected architectural direction based on the checked-in Wrangler and Worker entry/deploy configuration. It does not mean the new class or binding has been implemented or deployed.
+This topology is the selected architectural direction. A minimal class, binding, v2 migration and route prototype now exist in `dev`; they are absent from production `main` and have not been deployed to production. Their presence does not mean the authorization, encryption, migration, recovery, or financial-state cutover gates have passed.
 
 ### Resource key model
 
@@ -411,6 +410,7 @@ This PT-05 workstream is intentionally staged. The present PR defines architectu
 | Guest migration | Preserve guest identities as narrow, read-only projection grants | Proposed |
 | Data source of truth | Preserve `PortfolioState.positions` and the merged PT-01 financial contracts; require PT-02 mutation/audit semantics plus an explicit migration before changing ownership or canonical state | Required constraint |
 | DO topology | Preserve `PortfolioStateDO` as identity/legacy authority and add a future per-tenant `PortfolioTenantDO` | Selected architecture; implementation pending |
+| Tenant data boundary | Additive `PortfolioTenantDO` stores canonical snapshots only after server-authorized directory checks and signed internal assertions | Dev-only v2 route/object prototype exists; absent from production `main`; independent cutover and migration remain gated |
 | Encryption | Per-tenant DEK with versioned envelope encryption and separately managed KEK | Proposed; key service must be selected |
 | Cutover | Shadow auth, copy/verify, controlled read, then controlled write | Proposed |
 | Platform admin access | No implicit portfolio content access; audited break-glass only | Proposed |
