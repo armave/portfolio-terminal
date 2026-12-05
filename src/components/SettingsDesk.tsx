@@ -185,6 +185,7 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
   const hasCloudConflict = account?.role === 'admin' && cloudSyncStatus.status === 'conflict';
   const [users, setUsers] = useState<AuthUser[]>([]);
   const [usersError, setUsersError] = useState("");
+  const [usersSuccess, setUsersSuccess] = useState("");
   const [userManagementOpen, setUserManagementOpen] = useState(false);
   const [initialUsersLoading, setInitialUsersLoading] = useState(false);
   const [viewingUserId, setViewingUserId] = useState<string | null>(null);
@@ -216,6 +217,7 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
       setUsers([]);
       setEditValues({});
       setUsersError("");
+      setUsersSuccess("");
       return;
     }
     try {
@@ -294,6 +296,7 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
     if (savingUser) return;
     setSavingUser(true);
     setUsersError("");
+    setUsersSuccess("");
     try {
       await createUser({ name: newName.trim(), password: newPassword, role: newRole, language: newLanguage });
       setNewName("");
@@ -318,6 +321,7 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
     ) return;
     setSavingUser(true);
     setUsersError("");
+    setUsersSuccess("");
     try {
       const updated = await updateUser(userId, {
         name: values.name.trim(),
@@ -357,6 +361,7 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
     if (savingUser || viewingUserId || account?.role !== 'admin' || user.role !== 'guest') return;
     setViewingUserId(user.id);
     setUsersError("");
+    setUsersSuccess("");
     try {
       const error = await new Promise<string | undefined>((resolve) => {
         emitUiEvent('auth:admin-preview-start', { userId: user.id, resolve });
@@ -372,18 +377,31 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
   const handleDeleteUser = async (user: AuthUser) => {
     if (savingUser) return;
     const roleDescription = user.role === 'guest'
-      ? translateText('Their read-only guest projection and assignment history will be removed.')
-      : translateText('Their administrator sessions will be revoked. The shared owner portfolio is not deleted.');
+      ? translateText('Their server-side guest projection and assignment history will be deleted if present. Tenant memberships and grants will be revoked if present. Local copies and external backups on other devices are not remotely erased.')
+      : translateText('Their sessions and tenant memberships will be revoked. The shared owner portfolio is not deleted. A separate tenant owner account cannot be deleted until the tenant is transferred or archived. Local copies and external backups on other devices are not remotely erased.');
     if (!window.confirm(
       `${translateText('Delete account')} "${user.name}"?\n\n${roleDescription}\n\n${translateText('This action cannot be undone.')}`
     )) return;
     setSavingUser(true);
     setUsersError("");
+    setUsersSuccess("");
     try {
-      await deleteUser(user.id);
+      const result = await deleteUser(user.id);
+      const completed = [translateText('Account deleted.')];
+      if (result.deletedSurfaces.includes('guest-projection')) {
+        completed.push(translateText('Guest projection and its assignment history deleted.'));
+      }
+      if (result.revokedSurfaces.includes('sessions')) {
+        completed.push(translateText('All account sessions revoked.'));
+      }
+      if (result.revokedSurfaces.includes('tenant-memberships')) {
+        completed.push(translateText('Tenant memberships and grants revoked.'));
+      }
+      completed.push(translateText('Local copies and external backups are not remotely erased.'));
+      setUsersSuccess(completed.join(' '));
       await refreshUsers();
     } catch (error) {
-      setUsersError(error instanceof Error ? error.message : "Could not delete user.");
+      setUsersError(error instanceof Error ? translateText(error.message) : translateText('Could not delete user.'));
     } finally {
       setSavingUser(false);
     }
@@ -921,6 +939,7 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
           />
         </> : <p class="text-xs text-slate-400">{translateText('Only administrators can view or manage the user list.')}</p>}
         {usersError && <p class="text-xs text-rose-300" role="alert">{usersError}</p>}
+        {usersSuccess && <p class="text-xs text-emerald-300" role="status">{usersSuccess}</p>}
       </div>
       </details>
               {account?.role === 'admin' && <details

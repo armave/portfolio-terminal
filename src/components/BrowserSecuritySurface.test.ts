@@ -28,9 +28,10 @@ describe('browser security source boundaries', () => {
     expect(index).toContain("style-src 'self' 'unsafe-inline'");
     expect(index).toContain("object-src 'none'");
     expect(index).toContain("base-uri 'self'");
-    expect(index).toContain("frame-ancestors 'none'");
+    expect(index).not.toContain('frame-ancestors');
     expect(index).toContain('https://trading-proxy.armenavetisyan-sa.workers.dev');
     expect(index).toContain('wss://trading-proxy.armenavetisyan-sa.workers.dev');
+    expect(index).toContain('https://finnhub.io');
     expect(index).not.toContain("connect-src https:");
     expect(index).not.toContain("script-src https:");
   });
