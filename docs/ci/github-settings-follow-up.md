@@ -24,7 +24,35 @@ The committed reference files `github-rulesets/main-protection.json` and `github
 
 **Implication:** successful workflows currently provide evidence but are not enforced by the visible repository ruleset. The existing `main-protection` ruleset also permits a `RepositoryRole` bypass. Do not report #561 as complete until an administrator verifies the effective organization/classic rules, applies the required checks, creates the `dev` ruleset, reviews the bypass policy, and confirms the `cloudflare-production` environment controls.
 
-This PR updates repository code, workflow files, regression coverage, and this operational record. It does not modify the existing reference ruleset payloads or change live repository rulesets, classic branch protection, environment reviewers, or deployment permissions; those are GitHub administrator settings and cannot be changed through the repository contents API used for this PR.
+Repository-content changes can document the observed configuration and provide importable reference payloads, but they cannot change live repository rulesets, classic branch protection, environment reviewers, or deployment permissions. No live repository or environment settings were changed as part of this review.
+
+## Live recheck — 2026-12-06
+
+The repository Rulesets API was re-read on 2026-12-06:
+
+| Setting | Live observation |
+|---|---|
+| Repository rulesets returned | One: `main-protection` (ID `25641648`), active |
+| Ruleset target | `~DEFAULT_BRANCH` (the default branch is `main`) |
+| Required status checks | No `required_status_checks` rule is present |
+| Required approving reviews | `0` |
+| Code-owner review / latest-push approval / review-thread resolution | Disabled |
+| Bypass | `RepositoryRole` actor ID `5`, mode `always`; the actor mapping and intended exception require administrator confirmation |
+| `dev` branch metadata | `protected: false`; no repository-level `dev` ruleset was returned |
+| `main` branch metadata | `protected: true`; the detailed classic branch-protection endpoint returned HTTP 403 to this connection |
+
+The detailed classic branch-protection response could not be read. Organization-level rules, classic protection details, and the `cloudflare-production` environment's reviewers/branch restrictions therefore remain **unverified**. The branch metadata value for `main` is not enough to establish that all intended checks are required.
+
+At the time of this check, `dev` pointed to `ca72bfa1e57e8c0cff4e5330b876387be5c43647` and `main` to `5117f99bd9350d97de259a9dc2b5867a46d57c5e`. The GitHub compare endpoint reported `dev` 2 commits ahead and 2 behind `main`. Preserve this divergence; a client/documentation PR should target `dev` and must not promote or merge the full development branch into production.
+
+The two latest push workflows on the inspected `dev` base commit completed successfully:
+
+- [Pull Request CI #47562786260](https://github.com/armave/portfolio-terminal/actions/runs/47562786260)
+- [Security & Workflow Validation #47562786339](https://github.com/armave/portfolio-terminal/actions/runs/47562786339)
+
+These runs validate that exact base commit only. Since the live ruleset does not contain required status checks, their success is evidence of workflow execution, not evidence that GitHub enforces them before merge.
+
+**Administrator action remains required:** inspect the effective organization/classic rules and `cloudflare-production` environment in GitHub Settings; create/activate a `dev` ruleset; add the intended PR checks to both applicable branches; review the zero-review and always-bypass settings; and confirm Cloudflare environment branch restrictions and required reviewers. Do not close this gate based only on repository source or workflow success.
 
 ## Branch rulesets
 
