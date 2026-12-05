@@ -150,6 +150,9 @@ export default defineConfig({
           }
           // Keep the on-demand reconciliation review and its deterministic
           // matching engine out of the initial Trades/portfolio entry bundle.
+          if (id.endsWith('/src/domain/brokerTransactionReconciliation.ts')) {
+            return 'broker-reconciliation-domain';
+          }
           if (id.endsWith('/src/components/BrokerTransactionReconciliation.tsx')) {
             return 'broker-reconciliation-ui';
           }
