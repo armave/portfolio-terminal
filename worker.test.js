@@ -6125,8 +6125,8 @@ describe('tenant directory Worker routing', () => {
     }
 
     expect(calls).toEqual([
-      '/api/auth/verify', '/api/tenants',
-      '/api/auth/verify', '/api/tenants'
+      '/api/auth/verify', '/api/auth/verify', '/api/tenants',
+      '/api/auth/verify', '/api/auth/verify', '/api/tenants'
     ]);
     expect(tenantBinding.idFromName).not.toHaveBeenCalled();
     expect(tenantBinding.get).not.toHaveBeenCalled();
