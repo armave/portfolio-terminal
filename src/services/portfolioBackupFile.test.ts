@@ -8,7 +8,6 @@ import {
   PORTFOLIO_BACKUP_FILE_EXTENSION,
   PORTFOLIO_BACKUP_MIME_TYPE,
   validatePortfolioBackupFileSize,
-  createPortfolioBackupEnvelope
 } from './portfolioBackupFile';
 
 describe('portfolio backup file contract', () => {
