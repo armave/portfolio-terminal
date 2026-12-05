@@ -6069,6 +6069,70 @@ describe('tenant directory Worker routing', () => {
     }
   });
 
+  it('fails closed before tenant DO access while the directory remains metadata-only', async () => {
+    const calls = [];
+    const identityStub = {
+      fetch: vi.fn(async (request) => {
+        const url = new URL(request.url);
+        calls.push(url.pathname);
+        if (url.pathname === '/api/auth/verify') {
+          return new Response(JSON.stringify({ user: { id: 'tenant-owner-1', role: 'admin' } }), { status: 200 });
+        }
+        if (url.pathname === '/api/tenants') {
+          return new Response(JSON.stringify({
+            version: 1,
+            mode: 'directory-metadata-only',
+            financialDataEnabled: false,
+            tenants: [{
+              tenant: { id: 'tenant-id-123456' },
+              membership: { role: 'owner', status: 'active' },
+              portfolios: [{ id: 'portfolio-id-123456', workspaceId: 'workspace-id-123456' }]
+            }]
+          }), { status: 200 });
+        }
+        return new Response(JSON.stringify({ error: 'Unexpected identity route.' }), { status: 500 });
+      })
+    };
+    const identityBinding = {
+      idFromName: vi.fn((name) => name),
+      get: vi.fn(() => identityStub)
+    };
+    const tenantStub = { fetch: vi.fn(async () => new Response('unexpected tenant storage access', { status: 500 })) };
+    const tenantBinding = {
+      idFromName: vi.fn((name) => name),
+      get: vi.fn(() => tenantStub)
+    };
+
+    for (const method of ['GET', 'PUT']) {
+      const response = await worker.fetch(new Request(
+        'https://worker.test/api/tenants/tenant-id-123456/workspaces/workspace-id-123456/portfolios/portfolio-id-123456/state',
+        {
+          method,
+          headers: {
+            'X-App-Auth': 'owner-token',
+            ...(method === 'PUT' ? { 'Content-Type': 'application/json' } : {})
+          },
+          ...(method === 'PUT' ? { body: JSON.stringify({ snapshot: { positions: {} } }) } : {})
+        }
+      ), {
+        PORTFOLIO_STATE_DO: identityBinding,
+        PORTFOLIO_TENANT_DO: tenantBinding,
+        TENANT_INTERNAL_AUTH_SECRET: 'tenant-internal-auth-secret-that-is-at-least-32-characters'
+      });
+
+      expect(response.status, method).toBe(503);
+      expect(await response.json()).toMatchObject({ error: 'Tenant financial storage is not enabled; encryption, authorization and migration gates remain open.' });
+    }
+
+    expect(calls).toEqual([
+      '/api/auth/verify', '/api/tenants',
+      '/api/auth/verify', '/api/tenants'
+    ]);
+    expect(tenantBinding.idFromName).not.toHaveBeenCalled();
+    expect(tenantBinding.get).not.toHaveBeenCalled();
+    expect(tenantStub.fetch).not.toHaveBeenCalled();
+  });
+
   it('routes authenticated guest directory reads to the identity Durable Object', async () => {
     const calls = [];
     const stub = {
