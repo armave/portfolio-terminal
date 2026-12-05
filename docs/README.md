@@ -7,7 +7,7 @@ This directory contains maintained product and engineering references, current o
 - [Product vision and delivery roadmap](product-vision-roadmap.md) — product direction, capability map, and delivery dependencies.
 - [Architecture overview and invariants](architecture.md) — runtime composition, state ownership, and engineering boundaries.
 - [Financial calculation contracts](financial-calculation-contracts.md) — observed financial semantics and compatibility constraints. Update this before changing formulas.
-- [Multi-portfolio tenancy architecture](multi-portfolio-tenancy-architecture.md) — proposed future ownership and isolation design. It is not an implemented independent-tenant capability.
+- [Multi-portfolio tenancy architecture](multi-portfolio-tenancy-architecture.md) — proposed ownership and isolation design with an unpromoted dev-only DO/route prototype; no production independent-tenant capability.
 
 ## Accounts, broker integrations, and UI patterns
 
