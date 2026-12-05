@@ -6,7 +6,7 @@
 **Target implementation PR branch:** `feat/pt-05-portfolio-tenancy` → `dev`  
 **Scope of this document:** Defines target architecture and release gates. It does not approve production tenant creation, independent tenant financial writes, or the unpromoted dev-only prototype.
 
-**Promotion boundary (verified 2026-12-05):** Production `main` at `6f3e68dc177c312c553ccc3873c94f44c39fa650` retains only `PORTFOLIO_STATE_DO` / `PortfolioStateDO` and migration `v1`. Development `dev` at `4c17ae700ac72b29d0a5fc1485ba7dde8d01ffcf` includes that production history and retains the prototype `PortfolioTenantDO`, `PORTFOLIO_TENANT_DO` binding, migration `v2`, and tenant-state route in `dev` only. These elements are not production-verified and do not authorize independent tenant financial writes. The production Worker workflow remains restricted to `main`; the prototype remains gated on authorization, key lifecycle, migration, recovery, adversarial-test, and rollback evidence.
+**Promotion boundary (verified 2026-12-05):** Production `main` at `037b64d5779a3d7d25116211e53befc6dc1c5ded` retains only `PORTFOLIO_STATE_DO` / `PortfolioStateDO` and migration `v1`. Development candidate `SYNC_CANDIDATE` includes that production commit as its second parent and preserves the development-only `PortfolioTenantDO`, `PORTFOLIO_TENANT_DO` binding, migration `v2`, and tenant-state route. These elements are not production-verified and do not authorize independent tenant financial writes. The production Worker workflow remains restricted to `main`; the prototype remains gated on authorization, key lifecycle, migration, recovery, adversarial-test, and rollback evidence.
 
 ---
 
@@ -22,7 +22,7 @@ The present system is already a useful starting point: it has authenticated acco
 
 ## 2. Verified current-state baseline
 
-The branch state was rechecked on 2026-12-05 against production `main` at `6f3e68dc177c312c553ccc3873c94f44c39fa650` and development `dev` at `4c17ae700ac72b29d0a5fc1485ba7dde8d01ffcf`. Production `main` still binds only `PORTFOLIO_STATE_DO` to `PortfolioStateDO` and has migration `v1`. Development `dev` additionally contains `PortfolioTenantDO`, the `PORTFOLIO_TENANT_DO` binding, additive migration `v2`, and a tenant-state route. The Cloudflare deployment workflow is restricted to `main` and rejects non-main refs, so this dev-only prototype is not deployed to production.
+The branch state was rechecked on 2026-12-05 against production `main` at `037b64d5779a3d7d25116211e53befc6dc1c5ded` and development merge candidate `SYNC_CANDIDATE`. Production `main` still binds only `PORTFOLIO_STATE_DO` to `PortfolioStateDO` and has migration `v1`. Development `dev` preserves the development-only `PortfolioTenantDO`, the `PORTFOLIO_TENANT_DO` binding, additive migration `v2`, and a tenant-state route. The Cloudflare deployment workflow is restricted to `main` and rejects non-main refs, so this dev-only prototype is not deployed to production.
 
 
 
