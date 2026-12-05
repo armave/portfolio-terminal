@@ -4,6 +4,11 @@ export const ENTRY_BUNDLE_BUDGET = Object.freeze({
   maxGzipBytes: 165_000
 });
 
+export const BROKER_RECONCILIATION_UI_BUDGET = Object.freeze({
+  maxBytes: 500_000,
+  maxGzipBytes: 150_000
+});
+
 /**
  * @param {{ assetName: string, bytes: number, gzipBytes: number }} result
  * @param {{ maxBytes?: number, maxGzipBytes?: number }} [budget]

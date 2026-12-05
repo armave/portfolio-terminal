@@ -69,6 +69,10 @@ npm run audit:production
 
 Local development may continue to use `npm test` for the full suite without coverage. CI uses `npm run test:coverage` to run that same suite once while collecting and enforcing V8 coverage. The main validation workflow also runs after merges to `dev` and `main`; Pages publication is a final `main`-only job in that same workflow and consumes its validated CI artifact rather than rebuilding it.
 
+### Production bundle budgets
+
+The production build enforces the existing application-entry size limits and a separate 500,000-byte raw / 150,000-byte gzip ceiling for the on-demand broker-reconciliation UI chunk. Quote-finding detail loads only when a quote report is present, and its Russian copy is emitted as a separate cacheable chunk. These are deterministic build-size guards; production browser smoke and Operations journeys still validate the exact candidate artifact.
+
 ## 3. Browser performance baseline
 
 ### Scope and limitations

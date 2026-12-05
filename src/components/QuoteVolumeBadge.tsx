@@ -14,9 +14,9 @@ function getCalendarDate(value: unknown): string | null {
   return /^(\d{4}-\d{2}-\d{2})/.exec(value.trim())?.[1] ?? null;
 }
 
-function formatSessionDate(value: string): string {
+function formatSessionDate(value: string, language: 'en' | 'ru'): string {
   const [year, month, day] = value.split('-').map(Number);
-  return new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' })
+  return new Intl.DateTimeFormat(language === 'ru' ? 'ru-RU' : 'en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
     .format(new Date(Date.UTC(year, month - 1, day)));
 }
 
@@ -24,12 +24,11 @@ export function QuoteVolumeBadge({ volumeValue, currency, lastTradeTime, serverT
   const tradeDate = getCalendarDate(lastTradeTime);
   const observationDate = getCalendarDate(serverTime);
   const isPriorSession = Boolean(tradeDate && observationDate && tradeDate !== observationDate);
-  const sessionSuffix = isPriorSession && tradeDate ? ' · ' + formatSessionDate(tradeDate) : '';
+  const language = getAppLanguage();
+  const sessionSuffix = isPriorSession && tradeDate ? ' · ' + formatSessionDate(tradeDate, language) : '';
 
   const formattedTurnover = formatQuoteTurnover(volumeValue, currency);
   if (formattedTurnover === null) return null;
-
-  const language = getAppLanguage();
   const label = translateText(isAdmin ? 'Vol.' : 'Daily volume', language);
   const description = translateText('Daily traded value reported by the data provider in USD.', language) + sessionSuffix;
 

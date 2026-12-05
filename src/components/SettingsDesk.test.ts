@@ -368,6 +368,11 @@ describe('Settings synchronization and recovery experience', () => {
     expect(source).toContain('isUserEditDirty(user, editValues[user.id])');
     expect(source).toContain('settings-user-dirty');
   });
+  it('requires an account-scoped deletion confirmation that distinguishes guest and administrator data', () => {
+    expect(source).toContain('Their read-only guest projection and assignment history will be removed.');
+    expect(source).toContain('Their administrator sessions will be revoked. The shared owner portfolio is not deleted.');
+    expect(source).toContain('This action cannot be undone.');
+  });
   it('groups portfolio and broker assumptions without changing persisted field identifiers', () => {
     expect(source).toContain('Portfolio risk guardrails');
     expect(source).toContain('New-position defaults');

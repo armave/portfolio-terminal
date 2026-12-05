@@ -370,7 +370,13 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
   };
 
   const handleDeleteUser = async (user: AuthUser) => {
-    if (savingUser || !window.confirm(`${translateText('Delete account')} "${user.name}"?`)) return;
+    if (savingUser) return;
+    const roleDescription = user.role === 'guest'
+      ? translateText('Their read-only guest projection and assignment history will be removed.')
+      : translateText('Their administrator sessions will be revoked. The shared owner portfolio is not deleted.');
+    if (!window.confirm(
+      `${translateText('Delete account')} "${user.name}"?\n\n${roleDescription}\n\n${translateText('This action cannot be undone.')}`
+    )) return;
     setSavingUser(true);
     setUsersError("");
     try {
