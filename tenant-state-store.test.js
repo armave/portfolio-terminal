@@ -9,41 +9,43 @@ class MemoryTransaction {
 }
 
 class MemoryStorage {
-  constructor() { this.values = new Map(); }
+  constructor() { this.values = new Map(); this.tail = Promise.resolve(); }
   async get(key) { return this.values.get(key); }
   async put(key, value) { this.values.set(key, value); }
   async transaction(callback) {
-    return callback(new MemoryTransaction(this.values));
+    const previous = this.tail;
+    let release;
+    this.tail = new Promise((resolve) => { release = resolve; });
+    await previous;
+    try { return await callback(new MemoryTransaction(this.values)); }
+    finally { release(); }
   }
 }
 
 const SECRET = "tenant-internal-auth-secret-that-is-at-least-32-characters";
 const IDS = ["tenant-123456", "workspace-123456", "portfolio-123456"];
 
-async function assertion(secret, tenantId, workspaceId, portfolioId, action, timestamp, nonce) {
-  const key = await crypto.subtle.importKey(
-    "raw",
-    new TextEncoder().encode(secret),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"]
-  );
-  const signature = await crypto.subtle.sign(
-    "HMAC",
-    key,
-    new TextEncoder().encode([tenantId, workspaceId, portfolioId, action, timestamp, nonce].join(":"))
-  );
-  return Array.from(new Uint8Array(signature), (byte) =>
-    byte.toString(16).padStart(2, "0")
-  ).join("");
+async function assertion(secret, tenantId, workspaceId, portfolioId, action, method, timestamp, nonce) {
+  const userId = "owner-user-1";
+  const membershipVersion = 2;
+  const directoryRevision = 7;
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const canonical = [tenantId, workspaceId, portfolioId, action, method,
+    userId, membershipVersion, directoryRevision, timestamp, nonce].join(":");
+  const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(canonical));
+  return Array.from(new Uint8Array(signature), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-function headers(tenantId, workspaceId, portfolioId, action, timestamp, nonce, token) {
+function headers(tenantId, workspaceId, portfolioId, action, method, timestamp, nonce, token) {
   return new Headers({
     "X-Tenant-Id": tenantId,
     "X-Tenant-Workspace-Id": workspaceId,
     "X-Tenant-Portfolio-Id": portfolioId,
     "X-Tenant-Action": action,
+    "X-Tenant-User-Id": "owner-user-1",
+    "X-Tenant-Membership-Version": "2",
+    "X-Tenant-Directory-Revision": "7",
     "X-Tenant-Timestamp": String(timestamp),
     "X-Tenant-Nonce": nonce,
     "X-Tenant-Assertion": token
@@ -61,17 +63,19 @@ function makeEnvelope() {
   };
 }
 
+let nonceSequence = 0;
+
 async function signedRequest(store, {
   method = "GET",
   action = method === "PUT" ? "write" : "read",
   body,
   revision,
-  nonce = "1234567890abcdef",
+  nonce = (++nonceSequence).toString(16).padStart(32, "0"),
   contentType = "application/json"
 } = {}) {
   const timestamp = Date.now();
-  const token = await assertion(SECRET, ...IDS, action, timestamp, nonce);
-  const requestHeaders = headers(...IDS, action, timestamp, nonce, token);
+  const token = await assertion(SECRET, ...IDS, action, method, timestamp, nonce);
+  const requestHeaders = headers(...IDS, action, method, timestamp, nonce, token);
   if (revision !== undefined) requestHeaders.set("If-Match", `"${revision}"`);
   if (method === "PUT") requestHeaders.set("Content-Type", contentType);
   return store.fetch(new Request("https://tenant-state.internal/api/tenant-state", {
@@ -94,6 +98,21 @@ describe("PortfolioTenantDO encrypted state boundary", () => {
     expect(response.status).toBe(401);
   });
 
+  it("rejects replayed assertions, including concurrent reuse", async () => {
+    const storage = new MemoryStorage();
+    const store = new PortfolioTenantDO({ storage }, { TENANT_INTERNAL_AUTH_SECRET: SECRET });
+    const timestamp = Date.now();
+    const nonce = "deadbeef1234567890abcdef12345678";
+    const token = await assertion(SECRET, ...IDS, "read", "GET", timestamp, nonce);
+    const request = new Request("https://tenant-state.internal/api/tenant-state", {
+      method: "GET", headers: headers(...IDS, "read", "GET", timestamp, nonce, token)
+    });
+    const [first, replay] = await Promise.all([store.fetch(request.clone()), store.fetch(request.clone())]);
+    expect([first.status, replay.status].sort()).toEqual([401, 404]);
+    expect(await storage.get("tenant-state:assertion-nonces:v1")).toHaveLength(1);
+    expect((await store.fetch(request.clone())).status).toBe(401);
+  });
+
   it("writes and reads only an opaque AES-GCM envelope with optimistic revision", async () => {
     vi.stubGlobal("crypto", globalThis.crypto);
     const storage = new MemoryStorage();
@@ -111,7 +130,7 @@ describe("PortfolioTenantDO encrypted state boundary", () => {
     expect(await storage.get("tenant-state:v1:tenant-123456:workspace-123456:portfolio-123456"))
       .toEqual(envelope);
 
-    const read = await signedRequest(store, { nonce: "abcdef1234567890" });
+    const read = await signedRequest(store, { nonce: "abcdef1234567890abcdef1234567890" });
     expect(read.status).toBe(200);
     expect(await read.json()).toEqual({ envelope });
     expect(read.headers.get("ETag")).toBe('"1"');
@@ -132,7 +151,9 @@ describe("PortfolioTenantDO encrypted state boundary", () => {
       const response = await signedRequest(store, { method: "PUT", body, revision: 0 });
       expect(response.status).toBe(400);
     }
-    expect(storage.values.size).toBe(0);
+    expect(await storage.get("tenant-state:assertion-nonces:v1")).toHaveLength(invalidBodies.length);
+    expect(storage.values.has("tenant-state:v1:tenant-123456:workspace-123456:portfolio-123456")).toBe(false);
+    expect(storage.values.has("tenant-state-revision:v1:tenant-123456:workspace-123456:portfolio-123456")).toBe(false);
   });
 
   it("fails closed without exposing or overwriting a legacy plaintext snapshot", async () => {
@@ -221,7 +242,7 @@ describe("PortfolioTenantDO encrypted state boundary", () => {
     const store = new PortfolioTenantDO({ storage: new MemoryStorage() }, { TENANT_INTERNAL_AUTH_SECRET: SECRET });
     const oversized = await signedRequest(store, {
       method: "PUT",
-      body: " ".repeat(20 * 1024 * 1024 + 1),
+      body: " ".repeat(28 * 1024 * 1024 + 1),
       revision: 0
     });
     expect(oversized.status).toBe(413);

@@ -1,7 +1,10 @@
 const STATE_PREFIX = "tenant-state:v1:";
 const STATE_REVISION_PREFIX = "tenant-state-revision:v1:";
-const MAX_ENVELOPE_BODY_BYTES = 20 * 1024 * 1024;
-const MAX_CIPHERTEXT_BASE64_CHARS = MAX_ENVELOPE_BODY_BYTES;
+const MAX_ENVELOPE_BODY_BYTES = 28 * 1024 * 1024;
+const MAX_CIPHERTEXT_BASE64_CHARS = 27 * 1024 * 1024;
+const ASSERTION_NONCES_KEY = "tenant-state:assertion-nonces:v1";
+const MAX_ACTIVE_ASSERTION_NONCES = 4_096;
+const ASSERTION_TTL_MS = 60_000;
 
 const ENVELOPE_KEYS = "algorithm,ciphertext,envelopeVersion,keyId,keyVersion,nonce";
 
@@ -49,6 +52,15 @@ function isEncryptedTenantEnvelope(value) {
     ciphertext.byteLength <= MAX_ENVELOPE_BODY_BYTES;
 }
 
+function decodeSignatureHex(value) {
+  if (typeof value !== "string" || !/^[a-f0-9]{64}$/i.test(value)) return null;
+  const bytes = new Uint8Array(32);
+  for (let index = 0; index < bytes.length; index += 1) {
+    bytes[index] = Number.parseInt(value.slice(index * 2, index * 2 + 2), 16);
+  }
+  return bytes;
+}
+
 function exactIfMatchRevision(value) {
   if (value === null || value === undefined) return 0;
   const normalized = value.startsWith('"') && value.endsWith('"')
@@ -87,21 +99,63 @@ export class PortfolioTenantDO {
     const secret = typeof this.env?.TENANT_INTERNAL_AUTH_SECRET === "string"
       ? this.env.TENANT_INTERNAL_AUTH_SECRET
       : "";
-    if (!secret) return false;
+    if (secret.length < 32) return false;
     const record = this.canonicalRecordKey(request);
     if (!record) return false;
+
+    const method = request.method;
+    if (method !== "GET" && method !== "PUT") return false;
     const action = request.headers.get("X-Tenant-Action");
-    if (action !== "read" && action !== "write") return false;
+    if (action !== (method === "PUT" ? "write" : "read")) return false;
+
+    const userId = request.headers.get("X-Tenant-User-Id") || "";
+    const membershipVersion = Number(request.headers.get("X-Tenant-Membership-Version"));
+    const directoryRevision = Number(request.headers.get("X-Tenant-Directory-Revision"));
+    if (!/^[A-Za-z0-9_-]{1,128}$/.test(userId) ||
+        !Number.isSafeInteger(membershipVersion) || membershipVersion < 1 ||
+        !Number.isSafeInteger(directoryRevision) || directoryRevision < 1) return false;
+
     const timestamp = Number(request.headers.get("X-Tenant-Timestamp"));
-    if (!Number.isSafeInteger(timestamp) || Math.abs(Date.now() - timestamp) > 60_000) return false;
+    const now = Date.now();
+    if (!Number.isSafeInteger(timestamp) || Math.abs(now - timestamp) > ASSERTION_TTL_MS) return false;
     const nonce = request.headers.get("X-Tenant-Nonce");
-    if (!nonce || !/^[-a-zA-Z0-9]{16,128}$/.test(nonce)) return false;
-    const expected = await hmacSha256(
-      secret,
-      [record.tenantId, record.workspaceId, record.portfolioId, action, timestamp, nonce].join(":")
-    );
-    const supplied = request.headers.get("X-Tenant-Assertion");
-    return typeof supplied === "string" && supplied.length === 64 && supplied === expected;
+    if (!nonce || !/^[a-f0-9]{32}$/i.test(nonce)) return false;
+
+    const canonical = [
+      record.tenantId, record.workspaceId, record.portfolioId, action, method,
+      userId, membershipVersion, directoryRevision, timestamp, nonce
+    ].join(":");
+    const supplied = decodeSignatureHex(request.headers.get("X-Tenant-Assertion"));
+    if (!supplied) return false;
+
+    let key;
+    try {
+      key = await crypto.subtle.importKey(
+        "raw", new TextEncoder().encode(secret),
+        { name: "HMAC", hash: "SHA-256" }, false, ["verify"]
+      );
+    } catch { return false; }
+    const valid = await crypto.subtle.verify("HMAC", key, supplied, new TextEncoder().encode(canonical));
+    if (!valid) return false;
+    return this.consumeAssertionNonce(nonce, Math.max(now, timestamp) + ASSERTION_TTL_MS);
+  }
+
+  async consumeAssertionNonce(nonce, expiresAt) {
+    return this.ctx.storage.transaction(async (transaction) => {
+      const stored = await transaction.get(ASSERTION_NONCES_KEY);
+      if (stored !== undefined && (!Array.isArray(stored) || stored.length > MAX_ACTIVE_ASSERTION_NONCES)) return false;
+      const now = Date.now();
+      const active = [];
+      for (const entry of stored || []) {
+        if (!entry || typeof entry.nonce !== "string" ||
+            !Number.isSafeInteger(entry.expiresAt) || entry.expiresAt <= 0) return false;
+        if (entry.expiresAt > now) active.push(entry);
+      }
+      if (active.some((entry) => entry.nonce === nonce) || active.length >= MAX_ACTIVE_ASSERTION_NONCES) return false;
+      active.push({ nonce, expiresAt });
+      await transaction.put(ASSERTION_NONCES_KEY, active);
+      return true;
+    });
   }
 
   async fetch(request) {
@@ -219,18 +273,4 @@ export class PortfolioTenantDO {
 
     return jsonResponse({ error: "Tenant state routes support GET and PUT only." }, 405);
   }
-}
-
-async function hmacSha256(secret, value) {
-  const key = await crypto.subtle.importKey(
-    "raw",
-    new TextEncoder().encode(secret),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"]
-  );
-  const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(value));
-  return Array.from(new Uint8Array(signature), (byte) =>
-    byte.toString(16).padStart(2, "0")
-  ).join("");
 }

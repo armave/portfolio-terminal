@@ -3534,6 +3534,26 @@ export class PortfolioStateDO {
     }, committed.alreadyProvisioned ? 200 : 201);
   }
 
+  async handleTenantKeyRecord(session, tenantId, workspaceId, portfolioId, directory) {
+    const directoryView = this.buildTenantDirectoryView(directory, session.user.id);
+    const tenantView = directoryView?.tenants?.find((item) => item?.tenant?.id === tenantId);
+    const portfolio = tenantView?.portfolios?.find((item) => item?.id === portfolioId && item?.workspaceId === workspaceId);
+    if (!portfolio || !Array.isArray(portfolio.capabilities) || !portfolio.capabilities.includes("portfolio.read")) {
+      return jsonResponse({ error: "Tenant portfolio access denied." }, 404);
+    }
+    const pointer = await this.ctx.storage.get(TENANT_KEY_ACTIVE_PREFIX + tenantId);
+    if (!pointer || pointer.version !== 1 || pointer.status !== "active" || pointer.tenantId !== tenantId ||
+        !/^[0-9a-f-]{36}$/i.test(pointer.keyId || "") || !Number.isSafeInteger(pointer.keyVersion) || pointer.keyVersion < 1) {
+      return jsonResponse({ error: "Tenant encryption key is unavailable or requires recovery." }, 503);
+    }
+    const keyRecord = await this.ctx.storage.get(TENANT_KEY_RECORD_PREFIX + tenantId + ":" + pointer.keyVersion);
+    if (!isTenantKeyRecordValid(keyRecord, tenantId) || keyRecord.keyId !== pointer.keyId ||
+        keyRecord.keyVersion !== pointer.keyVersion || keyRecord.kmsKeyArn !== pointer.kmsKeyArn) {
+      return jsonResponse({ error: "Tenant encryption key is unavailable or requires recovery." }, 503);
+    }
+    return jsonResponse({ keyRecord });
+  }
+
   async handleTenantDirectory(request) {
     const session = await this.resolveSession(request);
     if (!session) return jsonResponse({ error: "Authentication required." }, 401);
@@ -3552,6 +3572,8 @@ export class PortfolioStateDO {
     const pathname = url.pathname;
 
     if (request.method === "GET") {
+      const keyRecordRoute = pathname.match(/^\/api\/tenants\/([A-Za-z0-9_-]{8,80})\/workspaces\/([A-Za-z0-9_-]{8,80})\/portfolios\/([A-Za-z0-9_-]{8,80})\/key-record-internal$/);
+      if (keyRecordRoute) return this.handleTenantKeyRecord(session, keyRecordRoute[1], keyRecordRoute[2], keyRecordRoute[3], directory);
       if (pathname !== "/api/tenants") return jsonResponse({ error: "Not found." }, 404);
       return new Response(JSON.stringify(this.buildTenantDirectoryView(directory, session.user.id)), {
         status: 200,
