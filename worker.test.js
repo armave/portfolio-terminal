@@ -6154,7 +6154,7 @@ describe('tenant directory Worker routing', () => {
       });
 
       expect(response.status, method).toBe(503);
-      expect(await response.json()).toMatchObject({ error: 'Tenant financial storage is not enabled; encryption, authorization and migration gates remain open.' });
+      expect(await response.json()).toMatchObject({ error: 'Tenant financial storage is not enabled; activation and recovery gates remain open.' });
     }
 
     expect(calls).toEqual([

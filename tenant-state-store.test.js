@@ -63,12 +63,14 @@ function makeEnvelope() {
   };
 }
 
+let nonceSequence = 0;
+
 async function signedRequest(store, {
   method = "GET",
   action = method === "PUT" ? "write" : "read",
   body,
   revision,
-  nonce = "1234567890abcdef1234567890abcdef",
+  nonce = (++nonceSequence).toString(16).padStart(32, "0"),
   contentType = "application/json"
 } = {}) {
   const timestamp = Date.now();
