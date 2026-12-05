@@ -1869,27 +1869,50 @@ describe('canonical trade lifecycle and persistence', () => {
     expect(listener).not.toHaveBeenCalled();
   });
 
-  it('publishes no snapshot for an identical provider quote without metadata', () => {
+  it('refreshes freshness for an identical provider price while suppressing an exact duplicate observation', () => {
     vi.stubGlobal('localStorage', localStorageMock);
     const store = new PortfolioStore();
     store.buyStock('AAPL', 2, 100, '2026-10-15');
+    const requestBase = Date.now() + 1_000;
     expect(store.updateLiveQuote('AAPL', {
       price: 110,
       quoteSource: 'Yahoo',
-      requestStartedAt: Date.now() + 100
+      quoteUpdatedAt: requestBase + 100,
+      requestStartedAt: requestBase + 100,
+      requestSequence: 1
     })).toBe(true);
 
-    const before = store.getState();
+    const beforeRefresh = store.getState();
     const listener = vi.fn();
     store.subscribe(listener);
     expect(store.updateLiveQuote('AAPL', {
       price: 110,
       quoteSource: 'Yahoo',
-      requestStartedAt: Date.now() + 200
-    })).toBe(false);
+      quoteUpdatedAt: requestBase + 200,
+      requestStartedAt: requestBase + 200,
+      requestSequence: 2
+    })).toBe(true);
 
-    expect(store.getState()).toBe(before);
-    expect(listener).not.toHaveBeenCalled();
+    const refreshed = store.getState();
+    expect(refreshed).not.toBe(beforeRefresh);
+    expect(refreshed.positions.AAPL).toMatchObject({
+      currentPrice: 110,
+      quoteSource: 'Yahoo',
+      quoteUpdatedAt: requestBase + 200,
+      quoteRequestStartedAt: requestBase + 200,
+      quoteRequestSequence: 2
+    });
+    expect(listener).toHaveBeenCalledOnce();
+
+    expect(store.updateLiveQuote('AAPL', {
+      price: 110,
+      quoteSource: 'Yahoo',
+      quoteUpdatedAt: requestBase + 200,
+      requestStartedAt: requestBase + 200,
+      requestSequence: 2
+    })).toBe(false);
+    expect(store.getState()).toBe(refreshed);
+    expect(listener).toHaveBeenCalledOnce();
   });
 
   it('keeps the newest quote request for positions and cash holdings when responses finish out of order', () => {

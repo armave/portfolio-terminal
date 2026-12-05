@@ -1,14 +1,94 @@
-export function validateReleaseAcceptance(environment = process.env) {
-  const booleans = [
-    ['LIVE_BROKER_ACCEPTED', 'authenticated live broker evidence'],
-    ['LIVE_MARKET_DEPTH_ACCEPTED', 'live Market Depth evidence'],
-    ['CSP_PRODUCTION_ACCEPTED', 'production CSP response-header evidence'],
-    ['ACCOUNT_SWITCH_ACCEPTED', 'authenticated account-switch browser evidence'],
-    ['ACCOUNT_DELETION_ACCEPTED', 'account-deletion browser evidence']
-  ];
-  const failures = [];
-  for (const [key, label] of booleans) {
-    if (environment[key] !== '1') failures.push(`${label} not recorded`);
+const REQUIRED_GATES = [
+  { id: 'live-broker', label: 'authenticated live broker evidence' },
+  { id: 'live-market-depth', label: 'live Market Depth evidence' },
+  { id: 'production-csp', label: 'production CSP response-header evidence' },
+  { id: 'account-switch', label: 'authenticated account-switch browser evidence' },
+  { id: 'account-deletion', label: 'account-deletion browser evidence' }
+];
+
+const SHA_PATTERN = /^[a-f0-9]{40}$/;
+const ALLOWED_STATUSES = new Set(['PASS', 'FAIL', 'BLOCKED', 'NOT APPLICABLE']);
+
+function isRecord(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function isValidDateOnly(value) {
+  if (typeof value !== 'string') return false;
+  const match = /^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(value);
+  if (!match) return false;
+  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+  return date.getUTCFullYear() === Number(match[1]) &&
+    date.getUTCMonth() === Number(match[2]) - 1 &&
+    date.getUTCDate() === Number(match[3]);
+}
+
+function isSafeEvidenceUrl(value) {
+  if (typeof value !== 'string' || value.length > 2_048) return false;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && Boolean(url.hostname) && !url.username && !url.password;
+  } catch {
+    return false;
   }
+}
+
+export function validateReleaseAcceptance(manifest, candidateSha) {
+  const failures = [];
+  if (!isRecord(manifest)) {
+    return { accepted: false, failures: ['release acceptance evidence manifest is missing or invalid'] };
+  }
+  if (manifest.schemaVersion !== 1) failures.push('release acceptance manifest schemaVersion must be 1');
+  if (typeof candidateSha !== 'string' || !SHA_PATTERN.test(candidateSha)) {
+    failures.push('expected candidate SHA must be a 40-character lowercase Git commit SHA');
+  }
+  if (typeof manifest.candidateSha !== 'string' || !SHA_PATTERN.test(manifest.candidateSha)) {
+    failures.push('manifest candidateSha must be a 40-character lowercase Git commit SHA');
+  } else if (typeof candidateSha === 'string' && manifest.candidateSha !== candidateSha) {
+    failures.push('manifest candidateSha does not match the expected release commit');
+  }
+  if (manifest.environment !== 'production') failures.push('manifest environment must be production');
+  if (!Array.isArray(manifest.gates)) {
+    failures.push('manifest gates must be an array');
+    return { accepted: false, failures };
+  }
+
+  const gateIds = new Set();
+  for (const gate of manifest.gates) {
+    if (!isRecord(gate) || typeof gate.id !== 'string') {
+      failures.push('manifest contains an invalid gate entry');
+      continue;
+    }
+    if (gateIds.has(gate.id)) failures.push(`manifest contains duplicate gate ${gate.id}`);
+    gateIds.add(gate.id);
+    if (!REQUIRED_GATES.some((required) => required.id === gate.id)) {
+      failures.push(`manifest contains unknown gate ${gate.id}`);
+    }
+    if (!ALLOWED_STATUSES.has(gate.status)) {
+      failures.push(`${gate.id} has an invalid status`);
+    }
+  }
+
+  for (const required of REQUIRED_GATES) {
+    const matching = manifest.gates.filter((gate) => isRecord(gate) && gate.id === required.id);
+    if (matching.length === 0) {
+      failures.push(`${required.label} not recorded`);
+      continue;
+    }
+    const gate = matching[0];
+    if (gate.status !== 'PASS') {
+      failures.push(`${required.label} status must be PASS`);
+    }
+    if (!isValidDateOnly(gate.date)) {
+      failures.push(`${required.label} needs a valid YYYY-MM-DD evidence date`);
+    }
+    if (typeof gate.environment !== 'string' || !gate.environment.trim() || gate.environment.length > 200) {
+      failures.push(`${required.label} needs an evidence environment`);
+    }
+    if (!isSafeEvidenceUrl(gate.evidence)) {
+      failures.push(`${required.label} needs an HTTPS evidence URL without embedded credentials`);
+    }
+  }
+
   return { accepted: failures.length === 0, failures };
 }

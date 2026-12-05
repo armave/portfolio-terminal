@@ -1,3 +1,5 @@
+import { summarizePerformanceSamples } from './browser-performance-baseline-metrics.mjs';
+
 export function resolvePerformanceAcceptancePolicy(environment = process.env) {
   const requireDefendedBaseline =
     environment.PERFORMANCE_REQUIRE_DEFENDED_BASELINE === '1';
@@ -14,18 +16,24 @@ export function validatePerformanceAcceptanceReport(report, policy = resolvePerf
 
   const failures = [];
   for (const viewportName of ['desktop', 'mobile']) {
-    const samples = report.viewports?.[viewportName];
+    const samples = report?.viewports?.[viewportName];
     if (!Array.isArray(samples) || samples.length < policy.minimumSamplesPerViewport) {
       failures.push(`${viewportName} needs ${policy.minimumSamplesPerViewport} samples`);
+      continue;
     }
-    const statistics = report.statistics?.[viewportName];
-    const authP95 = statistics?.authShellReadyMs?.p95;
-    const fcpP95 = statistics?.firstContentfulPaintMs?.p95;
-    if (typeof authP95 === 'number' && authP95 > policy.maximumAuthShellP95Ms) {
-      failures.push(`${viewportName} auth-shell p95 ${authP95}ms exceeds ${policy.maximumAuthShellP95Ms}ms`);
+
+    const authShell = summarizePerformanceSamples(samples, 'authShellReadyMs');
+    if (authShell.sampleCount < policy.minimumSamplesPerViewport || !Number.isFinite(authShell.p95)) {
+      failures.push(`${viewportName} auth-shell metric needs ${policy.minimumSamplesPerViewport} finite samples`);
+    } else if (authShell.p95 > policy.maximumAuthShellP95Ms) {
+      failures.push(`${viewportName} auth-shell p95 ${authShell.p95}ms exceeds ${policy.maximumAuthShellP95Ms}ms`);
     }
-    if (typeof fcpP95 === 'number' && fcpP95 > policy.maximumFirstContentfulPaintP95Ms) {
-      failures.push(`${viewportName} FCP p95 ${fcpP95}ms exceeds ${policy.maximumFirstContentfulPaintP95Ms}ms`);
+
+    const firstContentfulPaint = summarizePerformanceSamples(samples, 'firstContentfulPaintMs');
+    if (firstContentfulPaint.sampleCount < policy.minimumSamplesPerViewport || !Number.isFinite(firstContentfulPaint.p95)) {
+      failures.push(`${viewportName} FCP metric needs ${policy.minimumSamplesPerViewport} finite samples`);
+    } else if (firstContentfulPaint.p95 > policy.maximumFirstContentfulPaintP95Ms) {
+      failures.push(`${viewportName} FCP p95 ${firstContentfulPaint.p95}ms exceeds ${policy.maximumFirstContentfulPaintP95Ms}ms`);
     }
   }
   return { accepted: failures.length === 0, failures };
