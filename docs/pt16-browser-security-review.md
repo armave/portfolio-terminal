@@ -30,13 +30,13 @@ Candidate policy principles (not yet an enforceable policy):
 
 - Prefer `default-src 'self'` with narrowly enumerated resource directives.
 - Avoid broad wildcard hosts and unrestricted `https:` source expressions.
-- Keep `object-src 'none'`, `base-uri 'self'` and `frame-ancestors 'none'` where compatible with the selected delivery mechanism.
+- Keep `object-src 'none'` and `base-uri 'self'`. Enforce `frame-ancestors 'none'` only through a response header; CSP meta elements cannot enforce it.
 - Do not add `unsafe-eval`.
 - Do not weaken `script-src` or `style-src` globally merely to make a test green. Evaluate hashes/nonces or the smallest required inline-style exception against actual build output.
 - Define `connect-src` from measured endpoints, not guessed provider names.
 - Re-run browser journeys for authentication, portfolio sync, market data, Gemini, Gist and WebSocket-backed features after each policy change.
 
-No policy should be activated until a host-compatible rollout, violation review and rollback method are demonstrated.
+The active meta policy is a bounded interim mitigation only. Do not enable a stricter response-header policy or claim complete CSP coverage until a host-compatible rollout, violation review and rollback method are demonstrated.
 
 ## 3. XSS and untrusted-content surfaces
 
@@ -90,8 +90,8 @@ Controls to verify:
 
 ## 6. Open work and release gates
 
-- Produce a source/production-artifact endpoint inventory before specifying `connect-src`.
-- Determine a static-host response-header strategy or an approved hosting change for report-only CSP.
+- Revalidate the direct Finnhub Insights origin and Worker HTTPS/WebSocket origins against the production artifact and browser network journeys whenever provider transports change.
+- Determine a static-host response-header strategy or an approved hosting change for report-only CSP and `frame-ancestors`.
 - Decide the minimal inline-style strategy compatible with Vite's startup-critical CSS.
 - Audit all external URL and HTML sinks beyond the news dialog.
 - Complete credential inventory and session/account-switch browser tests.
@@ -111,8 +111,16 @@ The client test suite now enforces a source-level regression guard that rejects 
 
 This is a source-level regression guard for the enumerated sinks, not a complete `href`/`src`/navigation inventory, browser penetration test or proof against active-origin compromise. Credential-exposure journeys, logout/account-switch isolation review and hostile imported/provider content browser coverage remain open.
 
-### CSP and production headers — still blocked
+### CSP and production headers — partial meta-policy mitigation
 
-The hosted client is GitHub Pages and is published by the `actions/deploy-pages` workflow. The repository does not configure response headers for the static HTML origin. The Worker is a separate API origin and cannot set headers on the Pages document. `index.html` has no CSP policy, and the Vite build injects startup-critical inline CSS/style attributes.
+The hosted client is GitHub Pages and is published by the `actions/deploy-pages` workflow. The repository does not configure response headers for the static HTML origin. The Worker is a separate API origin and cannot set headers on the Pages document.
 
-No CSP meta policy or fictitious Pages `_headers` file was added. A meta policy would not provide a report-only response-header rollout and is not equivalent to an enforceable host response-header strategy for all directives. CSP remains unapproved/unimplemented until the hosting/header mechanism, inline-style strategy and production endpoint inventory are reviewed against the actual built artifact and all required app journeys.
+The interim CSP meta policy restricts scripts to same-origin modules, styles to same-origin and Preact inline styles, worker content to same-origin, objects to none, and form submissions to same-origin. Its `connect-src` allowlist contains the application Worker HTTPS/WebSocket origins and `https://finnhub.io`, the direct Finnhub Insights API origin used by `src/features/quotes/finnhubInsights.ts`. Other broker and market-data requests use the Worker proxy.
+
+This is a partial mitigation, not a complete hosting-header rollout:
+- `frame-ancestors 'none'` is absent from the meta policy because browsers do not enforce that directive from a meta element; it still requires a response header.
+- GitHub Pages does not currently provide a report-only CSP or custom response-header configuration in this repository.
+- `style-src 'unsafe-inline'` remains necessary for startup-critical CSS and Preact style attributes until a reviewed nonce/hash strategy is implemented.
+- Revalidate the source origins against the built production artifact and browser network journeys when transports change.
+
+Do not claim complete CSP coverage until a host-compatible response-header strategy, violation review, inline-style strategy and rollback method are demonstrated.

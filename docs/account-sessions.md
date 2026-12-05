@@ -12,6 +12,20 @@
 - Changing a password revokes the account's other sessions while retaining the current session.
 - Changing an account's role or deleting the account invalidates that account's sessions.
 
+## Account deletion scope
+
+Administrator deletion of another account is enforced by the Worker and `PortfolioStateDO`. The current implementation uses one Durable Object storage transaction to validate the account and tenant directories, revoke indexed sessions and bump the session generation, remove the account record, remove the guest projection when one is present, revoke active tenant memberships/grants, increment the tenant-directory revision and append a tenant-access audit event.
+
+The response separates completed operations into `deletedSurfaces` and `revokedSurfaces`; session invalidation is reported as revocation, not deletion of every historical token row. The client validates this full result before showing success. The following rules apply:
+
+- Deletion fails closed with no account mutation when the account or tenant directory is malformed or unavailable.
+- Deletion of the currently signed-in account and deletion of the last administrator remain blocked.
+- Deletion of an active owner of a separate non-legacy tenant is blocked until ownership is transferred or that tenant is archived.
+- A shared owner portfolio is not deleted when another administrator account is removed.
+- Revoked tenant access does not erase the user's local browser snapshots, other-device copies, exported JSON backups, optional Gist copies or other user-managed external backups.
+
+This is account/access deletion, not complete personal-data erasure or cryptographic erasure. The retention policy for audit metadata and external copies remains subject to data-owner/privacy review.
+
 ## Legacy-session upgrade
 
 - Legacy administrator sessions with a trustworthy `issuedAt` are assigned the 30-day policy expiry. Administrator records without a trustworthy issue time fail closed.

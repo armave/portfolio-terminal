@@ -772,11 +772,27 @@ describe('app localization', () => {
       .toBe('Загрузка из облака заменит локальный портфель на этом устройстве общей версией из облака KV. Несинхронизированные изменения могут быть потеряны. Сначала экспортируйте резервную копию JSON, если эти данные могут понадобиться. Продолжить?');
   });
 
-  it('localizes account-deletion data scope and irreversibility warnings', () => {
-    expect(translateText('Their read-only guest projection and assignment history will be removed.', 'ru'))
-      .toBe('Проекция гостевого аккаунта только для чтения и история назначений будут удалены.');
-    expect(translateText('Their administrator sessions will be revoked. The shared owner portfolio is not deleted.', 'ru'))
-      .toBe('Сеансы этой учётной записи администратора будут отозваны. Общий портфель владельца не удаляется.');
+  it('localizes account-deletion scope, verified cleanup results and external-copy limitations', () => {
+    expect(translateText('Their server-side guest projection and assignment history will be deleted if present. Tenant memberships and grants will be revoked if present. Local copies and external backups on other devices are not remotely erased.', 'ru'))
+      .toBe('Серверная проекция гостевой учётной записи и история назначений будут удалены, если они существуют. Членство в организациях и разрешения будут отозваны, если они существуют. Локальные копии и внешние резервные копии на других устройствах не удаляются удалённо.');
+    expect(translateText('Their sessions and tenant memberships will be revoked. The shared owner portfolio is not deleted. A separate tenant owner account cannot be deleted until the tenant is transferred or archived. Local copies and external backups on other devices are not remotely erased.', 'ru'))
+      .toBe('Сеансы этой учётной записи и членство в организациях будут отозваны. Общий портфель владельца не удаляется. Учётную запись владельца отдельной организации нельзя удалить, пока организация не будет передана другому владельцу или архивирована. Локальные копии и внешние резервные копии на других устройствах не удаляются удалённо.');
+    expect(translateText('Account deleted.', 'ru')).toBe('Учётная запись удалена.');
+    expect(translateText('Guest projection and its assignment history deleted.', 'ru')).toBe('Проекция гостевой учётной записи и история её назначений удалены.');
+    expect(translateText('All account sessions revoked.', 'ru')).toBe('Все сеансы учётной записи отозваны.');
+    expect(translateText('Tenant memberships and grants revoked.', 'ru')).toBe('Членство и разрешения в организациях отозваны.');
+    expect(translateText('Local copies and external backups are not remotely erased.', 'ru')).toBe('Локальные копии и внешние резервные копии не удаляются удалённо.');
+    expect(translateText('The account deletion response was invalid. Refresh the account list before retrying.', 'ru'))
+      .toBe('Ответ об удалении учётной записи некорректен. Обновите список учётных записей перед повторной попыткой.');
+    expect(translateText('This account owns a separate tenant. Transfer or archive that tenant before deleting its owner.', 'ru'))
+      .toBe('Эта учётная запись является владельцем отдельной организации. Перед удалением владельца передайте организацию другому владельцу или архивируйте её.');
+    expect(translateText('The account directory is unavailable; no changes were made.', 'ru'))
+      .toBe('Каталог учётных записей недоступен; изменения не внесены.');
+    expect(translateText('Tenant access records are unavailable or require recovery; no account data was deleted.', 'ru'))
+      .toBe('Данные о доступе к организациям недоступны или требуют восстановления; данные учётной записи не удалены.');
+    expect(translateText('Tenant access revision is exhausted; no account data was deleted.', 'ru'))
+      .toBe('Исчерпан номер ревизии доступа к организации; данные учётной записи не удалены.');
+    expect(translateText('Could not delete user.', 'ru')).toBe('Не удалось удалить пользователя.');
     expect(translateText('This action cannot be undone.', 'ru'))
       .toBe('Это действие нельзя отменить.');
   });
@@ -1379,14 +1395,6 @@ describe('Trades UX localization parity', () => {
       expect(RU_TRANSLATIONS[english], english).toBeTruthy();
       expect(translateText(english, 'ru'), english).not.toBe(english);
     }
-  });
-  it('localizes account-deletion data scope and irreversibility warnings', () => {
-    expect(translateText('Their read-only guest projection and assignment history will be removed.', 'ru'))
-      .toBe('Проекция гостевого аккаунта только для чтения и история назначений будут удалены.');
-    expect(translateText('Their administrator sessions will be revoked. The shared owner portfolio is not deleted.', 'ru'))
-      .toBe('Сеансы этой учётной записи администратора будут отозваны. Общий портфель владельца не удаляется.');
-    expect(translateText('This action cannot be undone.', 'ru'))
-      .toBe('Это действие нельзя отменить.');
   });
 
 });

@@ -19,6 +19,23 @@ function productionSourceFiles(directory: string): string[] {
 }
 
 describe('browser security source boundaries', () => {
+  it('enforces the measured interim CSP endpoint allowlist without unsupported meta directives', () => {
+    const index = readFileSync(join(SOURCE_ROOT, '..', 'index.html'), 'utf8');
+
+    expect(index).toContain('http-equiv="Content-Security-Policy"');
+    expect(index).toContain("default-src 'self'");
+    expect(index).toContain("script-src 'self'");
+    expect(index).toContain("style-src 'self' 'unsafe-inline'");
+    expect(index).toContain("object-src 'none'");
+    expect(index).toContain("base-uri 'self'");
+    expect(index).not.toContain('frame-ancestors');
+    expect(index).toContain('https://trading-proxy.armenavetisyan-sa.workers.dev');
+    expect(index).toContain('wss://trading-proxy.armenavetisyan-sa.workers.dev');
+    expect(index).toContain('https://finnhub.io');
+    expect(index).not.toContain("connect-src https:");
+    expect(index).not.toContain("script-src https:");
+  });
+
   it('keeps raw HTML insertion APIs out of production application source', () => {
     const forbidden = /\b(?:dangerouslySetInnerHTML|innerHTML|outerHTML|insertAdjacentHTML|srcdoc)\b|document\.write\s*\(/;
     const findings = productionSourceFiles(SOURCE_ROOT).flatMap(path => {
