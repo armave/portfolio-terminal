@@ -478,7 +478,6 @@ export const RU_TRANSLATIONS: Record<string, string> = {
   'Tenant memberships and grants revoked.': 'Членство и разрешения в организациях отозваны.',
   'Local copies and external backups are not remotely erased.': 'Локальные копии и внешние резервные копии не удаляются удалённо.',
   'The account deletion response was invalid. Refresh the account list before retrying.': 'Ответ об удалении учётной записи некорректен. Обновите список учётных записей перед повторной попыткой.',
-  'Could not delete user.': 'Не удалось удалить пользователя.',
   'Leave blank to keep': 'Оставьте пустым, чтобы не менять',
   'Only administrators can view or manage the user list.': 'Только администраторы могут просматривать список пользователей и управлять им.',
   'Recovery tip: export a JSON backup before resetting local data or relying on cloud sync as your only copy.': 'Совет по восстановлению: экспортируйте резервную копию JSON перед сбросом локальных данных или использованием облачной синхронизации как единственной копии.',
