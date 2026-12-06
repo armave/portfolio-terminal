@@ -13,8 +13,8 @@ describe('Cash Activity read-only ledger', () => {
   it('uses stacked mobile cards and retains the desktop semantic table and pagination', () => {
     const source = readSource();
 
-    expect(source).toContain("useTablePagination('cash-activity', filteredRows.length, 10)");
-    expect(source).toContain('sliceTablePage(filteredRows, pagination.currentPage, pagination.pageSize)');
+    expect(source).toContain('getTablePaginationRange(filteredRows.length, page, pageSize)');
+    expect(source).toContain('sliceTablePage(filteredRows, paginationRange.page, pageSize)');
     expect(source).toContain('<div class="mt-3 space-y-2 sm:hidden">');
     expect(source).toContain('<article key={row.id}');
     expect(source).toContain('<details class="mt-1 text-[11px] text-slate-500">');
@@ -35,7 +35,7 @@ describe('Cash Activity read-only ledger', () => {
     expect(source).toContain('history-filter-disclosure');
     expect(source).toContain('open={filtersExpanded}');
     expect(source).toContain("window.matchMedia('(min-width: 640px)').matches");
-    expect(source).toContain('activeFilterLabels.map((label, index)');
+    expect(source).toContain('activeFilters.map(filter =>');
     expect(source).toContain("qualityFilter !== 'all' ? translateText(({ verified: 'Verified', provisional: 'Provisional', unclassified: 'Unclassified' } as const)[qualityFilter as 'verified' | 'provisional' | 'unclassified'], getAppLanguage())");
     expect(source).toContain("translateText('{count} active filters'");
   });
@@ -72,8 +72,31 @@ describe('Cash Activity read-only ledger', () => {
     expect(source).toContain('qualityFilter');
     expect(source).toContain("translateText('All sources'");
     expect(source).toContain("translateText('All qualities'");
-    expect(source.match(/pagination\.setPage\(1\)/g)).toHaveLength(6);
+    expect(source).toContain('page: 1');
+    expect(source).toContain('onViewStateChange({ categoryFilter:');
+    expect(source).toContain('onViewStateChange({ periodFilter:');
+    expect(source).toContain('onViewStateChange({ sourceFilter:');
+    expect(source).toContain('onViewStateChange({ qualityFilter:');
     expect(source).toContain("translateText('Clear filters'");
+  });
+
+  it('keeps review filters and pagination in the parent Trades session owner', () => {
+    const source = readSource();
+    expect(source).toContain('viewState: CashActivityLedgerViewState');
+    expect(source).not.toContain('useState(');
+    expect(source).toContain("readTablePageSize('cash-activity', 10)");
+    expect(source).toContain("writeTablePageSize('cash-activity', nextPageSize)");
+    expect(source).toContain('onViewStateChange({ page: paginationRange.page })');
+  });
+
+  it('makes active filters individually removable and keeps recovery actions visible', () => {
+    const source = readSource();
+    expect(source).toContain("translateText('Remove filter', language)");
+    expect(source).toContain("translateText('Clear all', language)");
+    expect(source).toContain("translateText('Remove a filter or clear all filters to see more activity.', language)");
+    expect(source).toContain('onClick={filter.remove}');
+    expect(source).toContain('onClick={clearFilters}');
+    expect(source).toContain('rows.length > 0 ?');
   });
 
   it('keeps account balances separate from filtered, verified USD cashflow summaries', () => {

@@ -379,6 +379,24 @@ describe('Trades cache-first rendering', () => {
 });
 
 
+describe('Cash Activity view context', () => {
+  it('retains filter and pagination state in the account/session-owned Trades desk', () => {
+    const source = readSource();
+    const app = readAppSource();
+    const stateStart = source.indexOf('const [cashActivityViewState, setCashActivityViewState]');
+    const stateEnd = source.indexOf('const [BrokerReconciliationView', stateStart);
+    const owner = source.slice(stateStart, stateEnd);
+
+    expect(stateStart).toBeGreaterThanOrEqual(0);
+    expect(owner).toContain('createInitialCashActivityLedgerViewState()');
+    expect(owner).toContain('setCashActivityViewState(current => ({ ...current, ...patch }))');
+    expect(source).toContain('viewState={cashActivityViewState}');
+    expect(source).toContain('onViewStateChange={updateCashActivityViewState}');
+    expect(app).toContain('key={`closed-history-');
+    expect(app).toContain('accountSession?.generation');
+  });
+});
+
 describe('Trades history UX', () => {
   it('filters before pagination and scopes the summary to the visible filter set', () => {
     const source = readSource();

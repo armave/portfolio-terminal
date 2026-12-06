@@ -1785,6 +1785,30 @@ try {
   if (process.env.UX_EXPECT_NEW_HEADER !== 'false') {
     await page.locator('#closedTradesHistory article').first().waitFor({ state: 'visible', timeout: 20_000 });
 
+    // Cash Activity review controls must survive the conditional tab unmount.
+    const cashActivityTab = page.getByRole('button', { name: 'Cash Activity', exact: true });
+    await cashActivityTab.click();
+    const cashActivitySearch = page.getByLabel('Search activity');
+    const cashActivitySource = page.getByLabel('Source', { exact: true });
+    await cashActivitySearch.fill('review context retention');
+    await cashActivitySource.selectOption('TradeNet');
+    await page.getByRole('button', { name: 'Closed trades', exact: true }).click();
+    await cashActivityTab.click();
+    if (await cashActivitySearch.inputValue() !== 'review context retention' ||
+        await cashActivitySource.inputValue() !== 'TradeNet') {
+      throw new Error('Cash Activity filters must survive switching between Trades views.');
+    }
+    await page.getByRole('button', { name: 'Remove filter: TradeNet', exact: true }).click();
+    if (await cashActivitySearch.inputValue() !== 'review context retention' ||
+        await cashActivitySource.inputValue() !== 'all') {
+      throw new Error('Removing one Cash Activity filter must preserve the other active filters.');
+    }
+    await page.getByRole('button', { name: 'Clear all', exact: true }).click();
+    if (await cashActivitySearch.inputValue() !== '' || await cashActivitySource.inputValue() !== 'all') {
+      throw new Error('Clear all must reset every Cash Activity filter.');
+    }
+    await page.getByRole('button', { name: 'Closed trades', exact: true }).click();
+
     // Exercise the delayed Trades header indicator against a controllable provider.
   // A short explicit refresh must not flash; a slow one must appear and remain
   // visible for its minimum display interval; a failed refresh must retain rows.
