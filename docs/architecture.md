@@ -74,4 +74,4 @@ Add or update focused Vitest coverage for the changed lifecycle, persistence, fi
 - [Reliability and release gates](reliability-release-gates.md)
 - [Session-scoped browser storage](session-scoped-browser-storage.md)
 - [Account session policy](account-sessions.md)
-- [Current architecture review](architecture-review-2026-11-14.md)
+- [Current audit and improvement plan](plan.md)
