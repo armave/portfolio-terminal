@@ -133,6 +133,24 @@ describe('shared cashflow classification', () => {
     expect(hasKnownCashflowDirection('dividend')).toBe(true);
   });
 
+  it('normalizes explicit TradeNet agent-fee reversals as positive commission credits', () => {
+    for (const typeCode of ['agent_fee_reverted', 'agent_fee_annual_reverted']) {
+      const typeCodeName = typeCode.replace(/_/g, ' ');
+      const classification = classifyCashflow({
+        type: 'Agent fee',
+        typeCodeName,
+        raw: { type_code: typeCode, type_code_name: typeCodeName }
+      });
+
+      expect(classification).toMatchObject({
+        category: 'commission', eventType: 'fee', classified: true
+      });
+      expect(normalizeClassifiedCashflowAmount(classification.category, 6.25, typeCodeName)).toBe(6.25);
+    }
+
+    expect(normalizeClassifiedCashflowAmount('commission', 6.25, 'agent_fee')).toBe(-6.25);
+  });
+
   it('normalizes cashflow direction and expense refunds', () => {
     expect(normalizeClassifiedCashflowAmount('deposit', -100)).toBe(100);
     expect(normalizeClassifiedCashflowAmount('withdrawal', 10)).toBe(-10);

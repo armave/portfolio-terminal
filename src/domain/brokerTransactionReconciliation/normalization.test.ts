@@ -145,6 +145,35 @@ describe('broker reconciliation evidence normalization', () => {
     expect(normalizeCashflow(cashflow({ amount: Number.NaN }))).toBeNull();
   });
 
+  it('normalizes explicit TradeNet agent-fee reversal codes as positive commission credits', () => {
+    for (const typeCode of ['agent_fee_reverted', 'agent_fee_annual_reverted']) {
+      const typeCodeName = typeCode.replace(/_/g, ' ');
+      expect(normalizeCashflow(cashflow({
+        id: `fee-reversal-${typeCode}`,
+        type: 'Agent fee',
+        amount: 6.25,
+        raw: { type_code: typeCode, type_code_name: typeCodeName }
+      }))).toMatchObject({
+        type: 'fee',
+        category: 'commission',
+        amount: 6.25,
+        currency: 'USD',
+        at
+      });
+    }
+
+    expect(normalizeCashflow(cashflow({
+      id: 'ordinary-agent-fee',
+      type: 'Agent fee',
+      amount: 6.25,
+      raw: { type_code: 'agent_fee', type_code_name: 'Agent fee' }
+    }))).toMatchObject({
+      type: 'fee',
+      category: 'commission',
+      amount: -6.25
+    });
+  });
+
   it('compares normalized observations without relying on array order or provider IDs', () => {
     const leftExecution = normalizeExecution(execution({ id: 'fill-left' }));
     const rightExecution = normalizeExecution(execution({ id: 'fill-right' }));

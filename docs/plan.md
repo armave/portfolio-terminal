@@ -1,7 +1,7 @@
 # Portfolio Terminal audit and prioritized improvement plan
 
 - **Reviewed:** 2026-12-06
-- **Code baseline:** `dev` at `e47fc8be2275e0c6d5b92770a8d25cf07d6b81d2`
+- **Code baseline:** `dev` at `9d7b2523112d4a29b05d1d7bf8d4d498f5914ba7`
 - **Review type:** Code-informed product, architecture, security, and delivery audit. This is not a penetration test or production configuration audit.
 
 ## Executive assessment
@@ -12,10 +12,10 @@ I would **not** start with a framework rewrite, microservice split, wholesale UI
 
 ## Audit basis and limits
 
-- Reviewed the current checkout, `index.html`, project architecture/security/reliability references, and the [remaining work and promotion gate register](remaining-work-implementation-plan.md), whose status is dated 2026-12-05.
+- Reviewed the current checkout, `index.html`, project architecture/security/reliability references, and the [remaining work and promotion gate register](remaining-work-implementation-plan.md), whose status was refreshed on 2026-12-06.
 - Ran `npm run audit:complexity`. Its lexical heuristic scanned 245 source files / 74,073 lines and flagged 22 files over 750 lines, 211 functions over its complexity threshold, and 163 repeated CSS selector groups. These counts identify review candidates; they do not prove defects or justify splitting a file by size alone.
 - The checkout is `dev`; the register distinguishes its state from production `main`. Owner-confirmed manual acceptance is not independently reproduced evidence. Live repository settings, production hosting headers, and authenticated production behavior were not verified in this review.
-- The source-level review was documentation- and repository-focused. The latest inspected `dev` push at `e47fc8be2275e0c6d5b92770a8d25cf07d6b81d2` has successful Pull Request CI and Security & Workflow Validation; the earlier `b35597f` run had one five-second quota-test timeout, superseded by the later successful run. This PR does not claim a new local test execution, penetration test, live broker test, or production security certification.
+- Repository source and history were reviewed through the GitHub repository interface; no local clone or terminal execution was available in this audit. At the current checkpoint, `dev` `9d7b2523112d4a29b05d1d7bf8d4d498f5914ba7` passes [Pull Request CI #47630921138](https://github.com/armave/portfolio-terminal/actions/runs/47630921138) and [Security & Workflow Validation #47630921079](https://github.com/armave/portfolio-terminal/actions/runs/47630921079). Production `main` `56d7f3f5a3cef0d63e4a2b912af9509a59fc000f` passes [Pull Request CI #47631335510](https://github.com/armave/portfolio-terminal/actions/runs/47631335510) and [Security & Workflow Validation #47631335507](https://github.com/armave/portfolio-terminal/actions/runs/47631335507), including exact GitHub Pages artifact staging and deployment. This audit does not claim a local test execution, penetration test, live broker test, or production security certification.
 
 ## Ranked priorities
 
@@ -143,6 +143,15 @@ This checkpoint records the safe repository-side slice completed from the audit 
 - Rechecked live repository release settings and recorded the evidence in [the GitHub settings follow-up](ci/github-settings-follow-up.md). The visible `main-protection` ruleset still has no required checks, requires zero approvals and grants an always-bypass role; no repository-level `dev` ruleset is visible. Classic/organization protection details and `cloudflare-production` environment controls remain unverified. A successful CI run is not equivalent to an enforced rule.
 - The exact PR-head candidate `aeb66091a7bc5325589b9a841e6b3ba2aef9bbbe` subsequently passed [Pull Request CI #47569371079](https://github.com/armave/portfolio-terminal/actions/runs/47569371079) and [Security & Workflow Validation #47569370966](https://github.com/armave/portfolio-terminal/actions/runs/47569370966). Typecheck, lint, the full Vitest/Worker/V8 suite, dependency audits, dead-code checks, production build, PWA/production browser smoke, desktop/mobile performance sampling, Operations Browser Journey, coverage floors, secret scan and CodeQL passed. Workflow-lint, scheduled/full-history audit and Pages deployment jobs were skipped because their triggers are not applicable to this source-test/docs PR; no Worker deployment was needed.
 - No response-header CSP or hosting change, retention/deletion policy, production telemetry, tenant financial-data activation, broker writeback, accounting/formula/persistence change, or speculative performance/refactor work was introduced. Those remain subject to the decisions and evidence listed in the relevant priorities above.
+
+## Execution checkpoint — 2026-12-06 (cashflow reversal audit)
+
+- Current baseline: `dev` `9d7b2523112d4a29b05d1d7bf8d4d498f5914ba7`, production `main` `56d7f3f5a3cef0d63e4a2b912af9509a59fc000f`. The branches have diverged by four commits each from merge base `5180f4c5e634f27cb96d89f11dfe768c3429d33e`; keep the client change on a branch from `dev` and do not synchronize or rewrite the divergent ancestry.
+- PR [#876](https://github.com/armave/portfolio-terminal/pull/876) delivered sourced valuation readiness and quote-quality visibility to `dev`; PR [#877](https://github.com/armave/portfolio-terminal/pull/877) promoted that client work to production `main`. The previous checkpoint's statement that #876 was open is superseded.
+- A concrete cashflow normalization defect was identified: the classifier recognizes TradeNet `agent_fee_reverted` and `agent_fee_annual_reverted` as commissions, but the signed-amount normalizer previously recognized refund/rebate/reimbursement wording only. Since `reverted` was not recognized, an imported commission reversal could receive the same negative sign as an ordinary fee.
+- The focused remediation extends the existing shared expense-reversal wording contract, tests both provider codes through `normalizeCashflow`, and retains ordinary agent-fee charges as negative outflows. The row remains broker evidence; no Cash Activity posting, canonical-state mutation, fee-allocation formula, or balance change is introduced.
+- Existing Trades refresh/spinner and read-only Cash Activity work were reviewed and are not duplicated. CSP response headers, privacy/data-retention approval, production telemetry, effective repository protections, tenant authorization/KMS/migration and tenant financial-data activation remain external gates.
+- Baseline CI evidence is recorded above. The new PR's exact-head checks must be reported independently; no local tests, build, live broker test, Worker deployment, or production Pages deployment are claimed for this source change.
 
 ## Related current references
 
