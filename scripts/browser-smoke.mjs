@@ -1788,10 +1788,20 @@ try {
     // Cash Activity review controls must survive the conditional tab unmount.
     const cashActivityTab = page.getByRole('button', { name: 'Cash Activity', exact: true });
     await cashActivityTab.click();
+    const cashActivityFilters = page.locator('.history-filter-disclosure');
+    const cashActivityFilterSummary = cashActivityFilters.locator('summary');
+    if (!(await cashActivityFilters.evaluate(details => details.open))) {
+      await cashActivityFilterSummary.click();
+    }
     const cashActivitySearch = page.getByLabel('Search activity');
     const cashActivitySource = page.getByLabel('Source', { exact: true });
     await cashActivitySearch.fill('review context retention');
     await cashActivitySource.selectOption('TradeNet');
+    if (await cashActivityFilters.evaluate(details => details.open)) {
+      await cashActivityFilterSummary.click();
+    }
+    await page.getByRole('button', { name: 'Clear all', exact: true }).waitFor({ state: 'visible' });
+    await page.getByRole('button', { name: 'Remove filter: TradeNet', exact: true }).waitFor({ state: 'visible' });
     await page.getByRole('button', { name: 'Closed trades', exact: true }).click();
     await cashActivityTab.click();
     if (await cashActivitySearch.inputValue() !== 'review context retention' ||
