@@ -1784,4 +1784,6 @@ export const RU_TRANSLATIONS: Record<string, string> = {
   "total records": "всего записей",
   "Review account holdings": "Проверить активы счёта",
   "Check account stream": "Проверить поток данных счёта",
+  'Quote data quality': 'Качество котировок',
+  'Unknown observation time is not evidence of a fresh quote.': 'Неизвестное время наблюдения не подтверждает актуальность котировки.',
 };

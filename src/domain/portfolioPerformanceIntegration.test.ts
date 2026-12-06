@@ -674,4 +674,63 @@ describe('buildPortfolioPerformanceReport', () => {
     }
   );
 
+  it('exposes latest source coverage without converting receipt time into observation time', () => {
+    const report = buildPortfolioPerformanceReport({
+      performanceValuations: [
+        snapshot(BASE, 300, true, undefined, 'current'),
+        {
+          ...snapshot(BASE + DAY, 320, true, undefined, 'provisional'),
+          pricedHoldings: 1,
+          unpricedHoldings: 0,
+          provider: 'freedom-tradenet',
+          brokerObservedAt: null,
+          brokerReceivedAt: BASE + DAY
+        }
+      ],
+      transactionEvents: [],
+      cashflows: []
+    });
+    expect(report.sourceCoverage).toMatchObject({
+      pricedHoldings: 1,
+      unpricedHoldings: 0,
+      provider: 'freedom-tradenet',
+      brokerObservedAt: null,
+      brokerReceivedAt: BASE + DAY,
+      cashflowHistoryComplete: true,
+      currentObservations: 1,
+      provisionalObservations: 1
+    });
+  });
+
+  it('explains history readiness without making an incomplete performance report available', () => {
+    const noBaseline = buildPortfolioPerformanceReport({
+      performanceValuations: [snapshot(BASE, 300, false, undefined, 'provisional')],
+      transactionEvents: [],
+      cashflows: []
+    });
+    expect(noBaseline.status).toBe('unavailable');
+    expect(noBaseline.historyReadiness).toEqual({
+      storedObservations: 1,
+      completeCashflowBaselinePresent: false,
+      provisionalObservations: 1
+    });
+    expect(noBaseline.timeWeighted).toBeUndefined();
+
+    const baselinePresent = buildPortfolioPerformanceReport({
+      performanceValuations: [
+        snapshot(BASE, 300, true, undefined, 'current'),
+        snapshot(BASE + DAY, 320, false, undefined, 'provisional')
+      ],
+      transactionEvents: [],
+      cashflows: []
+    });
+    expect(baselinePresent.status).toBe('unavailable');
+    expect(baselinePresent.historyReadiness).toMatchObject({
+      storedObservations: 2,
+      completeCashflowBaselinePresent: true,
+      provisionalObservations: 1
+    });
+    expect(baselinePresent.profit).toBeUndefined();
+  });
+
 });

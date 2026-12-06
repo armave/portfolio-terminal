@@ -49,4 +49,15 @@ describe('Portfolio Health Center', () => {
     expect(source).toContain("actionLabel={quoteState === 'attention' || quoteState === 'delayed' ? translateText('Review holdings', language) : undefined}");
     expect(source).toContain("actionLabel={cloudTone === 'conflict' || cloudTone === 'error' || cloudTone === 'warning' ? translateText('Open Settings', language) : undefined}");
   });
+  it('shows distinct quote freshness counts and never describes unknown observation time as fresh', () => {
+    const source = readSource();
+    expect(source).toContain('data-testid="portfolio-quote-quality-breakdown"');
+    expect(source).toContain("['Fresh', quoteSummary.fresh");
+    expect(source).toContain("['Stale', quoteSummary.stale");
+    expect(source).toContain("['Delayed', quoteSummary.delayed");
+    expect(source).toContain("['Unknown', quoteSummary.unknown");
+    expect(source).toContain("['Unavailable', quoteSummary.unavailable");
+    expect(source).toContain('Unknown observation time is not evidence of a fresh quote.');
+  });
+
 });
