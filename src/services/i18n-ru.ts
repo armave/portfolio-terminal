@@ -1785,10 +1785,10 @@ export const RU_TRANSLATIONS: Record<string, string> = {
   "Review account holdings": "Проверить активы счёта",
   "Check account stream": "Проверить поток данных счёта",
   'Quote data quality': 'Качество котировок',
-  'Fresh': 'Свежие',
-  'Stale': 'Устаревшие',
-  'Delayed': 'С задержкой',
-  'Unknown': 'Неизвестно',
-  'Unavailable': 'Недоступно',
+  
+  
+  
+  
+  
   'Unknown observation time is not evidence of a fresh quote.': 'Неизвестное время наблюдения не подтверждает актуальность котировки.',
 };

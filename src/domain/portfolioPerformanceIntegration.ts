@@ -81,6 +81,7 @@ export function buildPortfolioPerformanceReport(
       status: 'unavailable',
       reason: 'A complete broker cashflow-history baseline is required before cash-flow-adjusted performance can be calculated.',
       observationCount: snapshots.length,
+      historyReadiness,
       warnings: []
     };
   }
@@ -91,6 +92,7 @@ export function buildPortfolioPerformanceReport(
       status: 'unavailable',
       reason: 'The valuation history does not contain two observations with continuous, verified cashflow coverage.',
       observationCount: snapshots.length,
+      historyReadiness,
       warnings: []
     };
   }
@@ -136,6 +138,7 @@ export function buildPortfolioPerformanceReport(
       status: 'unavailable',
       reason: externalFlowResult.reason,
       observationCount: usableSnapshots.length,
+      historyReadiness,
       warnings: externalFlowResult.warnings
     };
   }
