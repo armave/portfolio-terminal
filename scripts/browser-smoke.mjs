@@ -1793,8 +1793,10 @@ try {
     if (!(await cashActivityFilters.evaluate(details => details.open))) {
       await cashActivityFilterSummary.click();
     }
-    const cashActivitySearch = page.getByLabel('Search activity');
-    const cashActivitySource = page.getByLabel('Source', { exact: true });
+    const cashActivitySearch = cashActivityFilters.locator('label').filter({ hasText: 'Search activity' }).locator('input');
+    const cashActivitySource = cashActivityFilters.locator('label').filter({ hasText: 'Source' }).locator('select');
+    await cashActivitySearch.waitFor({ state: 'visible' });
+    await cashActivitySource.waitFor({ state: 'visible' });
     await cashActivitySearch.fill('review context retention');
     await cashActivitySource.selectOption('TradeNet');
     if (await cashActivityFilters.evaluate(details => details.open)) {
