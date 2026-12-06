@@ -64,6 +64,12 @@ The ledger is read-only and supports search across descriptions/source IDs, cate
 
 English and Russian copy is routed through the existing localization dictionaries. The ledger uses the shared keyboard-scrollable table region and page-size/pagination controls so large histories do not render every row at once. Narrow screens retain the full record columns in a horizontally scrollable table; the filter controls and account/history summaries adapt to the viewport.
 
+### Review context and filter recovery
+
+Cash Activity search, category, period, source and data-quality filters, the mobile filter disclosure, current page and page size are presentation-only state owned by the account/session-scoped `ClosedHistoryDesk`. Switching to Closed Trades conditionally unmounts the ledger without discarding this state. The parent desk's existing account identity and session-generation key resets the state when the authenticated workspace changes; no filter data is written to portfolio state, encrypted cloud state or broker history. The existing device-level page-size preference remains in the `useTablePagination` storage.
+
+Each active filter is shown as a keyboard-accessible removable chip. Removing one filter preserves the remaining filters and resets pagination to the first page. **Clear all** remains visible beside the active chips even when the mobile filter disclosure is collapsed. A no-results state distinguishes an empty source history from rows excluded by the current filters and provides a clear-filters recovery action. Filtered financial summaries continue to be calculated over all matching history rows, independently of pagination.
+
 
 ## Responsive history filters
 

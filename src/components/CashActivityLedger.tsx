@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo } from 'preact/hooks';
 import { usePortfolioSelector } from '../store/portfolioStore';
 import type { PortfolioState } from '../types/portfolio';
 import type { CashflowCategory, PortfolioTransactionEvent } from '../types/portfolioTransaction';
@@ -14,7 +14,14 @@ import { formatUSD } from '../utils/formatters';
 import { filterAndSummarizeCashActivityRows, type CashActivityViewSummaryRow } from '../domain/cashActivityViewSummary';
 import { TablePagination } from './TablePagination';
 import { TableScrollRegion } from './TableScrollRegion';
-import { sliceTablePage, useTablePagination } from '../ui/useTablePagination';
+import {
+  getTablePaginationRange,
+  normalizeTablePageSize,
+  readTablePageSize,
+  sliceTablePage,
+  writeTablePageSize,
+  type TablePageSize
+} from '../ui/useTablePagination';
 
 interface CashActivitySnapshot {
   cashflows: PortfolioState['cashflows'];
@@ -36,6 +43,42 @@ interface CashActivityRow extends CashActivityViewSummaryRow {
 }
 
 type SearchableCashActivityRow = CashActivityRow & { searchText: string };
+
+export type CashActivityCategoryFilter = 'all' | CashflowCategory;
+export type CashActivityPeriodFilter = 'all' | '30' | '90' | 'year';
+export type CashActivitySourceFilter = 'all' | 'TradeNet' | 'App';
+export type CashActivityQualityFilter = 'all' | 'verified' | 'provisional' | 'unclassified';
+
+export interface CashActivityLedgerViewState {
+  search: string;
+  categoryFilter: CashActivityCategoryFilter;
+  periodFilter: CashActivityPeriodFilter;
+  sourceFilter: CashActivitySourceFilter;
+  qualityFilter: CashActivityQualityFilter;
+  filtersExpanded: boolean;
+  page: number;
+  pageSize: TablePageSize;
+}
+
+export interface CashActivityLedgerProps {
+  viewState: CashActivityLedgerViewState;
+  onViewStateChange: (patch: Partial<CashActivityLedgerViewState>) => void;
+}
+
+/** Create presentation-only state in the account/session-scoped Trades owner. */
+export function createInitialCashActivityLedgerViewState(): CashActivityLedgerViewState {
+  return {
+    search: '',
+    categoryFilter: 'all',
+    periodFilter: 'all',
+    sourceFilter: 'all',
+    qualityFilter: 'all',
+    filtersExpanded: typeof window === 'undefined' || typeof window.matchMedia !== 'function' ||
+      window.matchMedia('(min-width: 640px)').matches,
+    page: 1,
+    pageSize: readTablePageSize('cash-activity', 10)
+  };
+}
 
 const selectCashActivity = (state: PortfolioState): CashActivitySnapshot => ({
   cashflows: state.cashflows,
@@ -264,17 +307,22 @@ function buildLedgerRows(snapshot: CashActivitySnapshot): SearchableCashActivity
   }));
 }
 
-export function CashActivityLedger() {
+export function CashActivityLedger({ viewState, onViewStateChange }: CashActivityLedgerProps) {
   const snapshot = usePortfolioSelector(selectCashActivity, equalSnapshot);
   const language = getAppLanguage();
+  const {
+    search,
+    categoryFilter,
+    periodFilter,
+    sourceFilter,
+    qualityFilter,
+    filtersExpanded,
+    page,
+    pageSize
+  } = viewState;
   const rows = useMemo(() => buildLedgerRows(snapshot), [
     snapshot.cashflows, snapshot.transactionEvents, language
   ]);
-  const [search, setSearch] = useState('');
-  const [categoryFilter, setCategoryFilter] = useState('all');
-  const [periodFilter, setPeriodFilter] = useState('all');
-  const [sourceFilter, setSourceFilter] = useState('all');
-  const [qualityFilter, setQualityFilter] = useState('all');
 
   const filteredView = useMemo(() => {
     const now = Date.now();
@@ -303,27 +351,67 @@ export function CashActivityLedger() {
     });
   }, [rows, search, categoryFilter, periodFilter, sourceFilter, qualityFilter]);
   const { filteredRows, summary } = filteredView;
-  const pagination = useTablePagination('cash-activity', filteredRows.length, 10);
-  const visibleRows = sliceTablePage(filteredRows, pagination.currentPage, pagination.pageSize);
-  const activeFilterLabels = [
-    search.trim() ? translateText('Search', getAppLanguage()) + ': ' + search.trim() : '',
-    categoryFilter !== 'all' ? categoryLabel(categoryFilter as CashflowCategory) : '',
-    periodFilter !== 'all' ? translateText(({ '30': 'Last 30 days', '90': 'Last 90 days', year: 'This year' } as const)[periodFilter as '30' | '90' | 'year'], getAppLanguage()) : '',
-    sourceFilter !== 'all' ? translateText(sourceFilter, getAppLanguage()) : '',
-    qualityFilter !== 'all' ? translateText(({ verified: 'Verified', provisional: 'Provisional', unclassified: 'Unclassified' } as const)[qualityFilter as 'verified' | 'provisional' | 'unclassified'], getAppLanguage()) : ''
-  ].filter(Boolean);
-  const hasActiveFilters = activeFilterLabels.length > 0;
-  const [filtersExpanded, setFiltersExpanded] = useState(() =>
-    typeof window === 'undefined' || typeof window.matchMedia !== 'function' ||
-    window.matchMedia('(min-width: 640px)').matches
-  );
-  const clearFilters = () => {
-    setSearch('');
-    setCategoryFilter('all');
-    setPeriodFilter('all');
-    setSourceFilter('all');
-    setQualityFilter('all');
-    pagination.setPage(1);
+  const paginationRange = getTablePaginationRange(filteredRows.length, page, pageSize);
+  useEffect(() => {
+    if (page !== paginationRange.page) onViewStateChange({ page: paginationRange.page });
+  }, [page, paginationRange.page, onViewStateChange]);
+  const visibleRows = sliceTablePage(filteredRows, paginationRange.page, pageSize);
+
+  const activeFilters: Array<{ key: string; label: string; remove: () => void }> = [];
+  if (search.trim()) {
+    activeFilters.push({
+      key: 'search',
+      label: translateText('Search', language) + ': ' + search.trim(),
+      remove: () => onViewStateChange({ search: '', page: 1 })
+    });
+  }
+  if (categoryFilter !== 'all') {
+    activeFilters.push({
+      key: 'category',
+      label: categoryLabel(categoryFilter),
+      remove: () => onViewStateChange({ categoryFilter: 'all', page: 1 })
+    });
+  }
+  if (periodFilter !== 'all') {
+    const periodLabel = periodFilter === '30'
+      ? 'Last 30 days'
+      : periodFilter === '90' ? 'Last 90 days' : 'This year';
+    activeFilters.push({
+      key: 'period',
+      label: translateText(periodLabel, language),
+      remove: () => onViewStateChange({ periodFilter: 'all', page: 1 })
+    });
+  }
+  if (sourceFilter !== 'all') {
+    activeFilters.push({
+      key: 'source',
+      label: translateText(sourceFilter, language),
+      remove: () => onViewStateChange({ sourceFilter: 'all', page: 1 })
+    });
+  }
+  if (qualityFilter !== 'all') {
+    const qualityLabel = qualityFilter === 'verified'
+      ? 'Verified'
+      : qualityFilter === 'provisional' ? 'Provisional' : 'Unclassified';
+    activeFilters.push({
+      key: 'quality',
+      label: translateText(qualityLabel, language),
+      remove: () => onViewStateChange({ qualityFilter: 'all', page: 1 })
+    });
+  }
+  const hasActiveFilters = activeFilters.length > 0;
+  const clearFilters = () => onViewStateChange({
+    search: '',
+    categoryFilter: 'all',
+    periodFilter: 'all',
+    sourceFilter: 'all',
+    qualityFilter: 'all',
+    page: 1
+  });
+  const changePageSize = (value: number) => {
+    const nextPageSize = normalizeTablePageSize(value);
+    writeTablePageSize('cash-activity', nextPageSize);
+    onViewStateChange({ pageSize: nextPageSize, page: 1 });
   };
 
   const {
@@ -456,25 +544,25 @@ export function CashActivityLedger() {
         <details
           class="history-filter-disclosure"
           open={filtersExpanded}
-          onToggle={(event) => setFiltersExpanded((event.currentTarget as HTMLDetailsElement).open)}
+          onToggle={(event) => onViewStateChange({ filtersExpanded: (event.currentTarget as HTMLDetailsElement).open })}
         >
           <summary class="history-filter-disclosure__summary">
             <span>{translateText('Filters', getAppLanguage())}</span>
-            <span>{activeFilterLabels.length
-              ? translateText('{count} active filters', getAppLanguage()).replace('{count}', String(activeFilterLabels.length))
-              : translateText('No active filters', getAppLanguage())}</span>
+            <span>{activeFilters.length
+              ? translateText('{count} active filters', language).replace('{count}', String(activeFilters.length))
+              : translateText('No active filters', language)}</span>
           </summary>
           <div class="history-filter-disclosure__content">
             <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
               <label class="flex min-w-0 flex-col gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
                 {translateText('Search activity', getAppLanguage())}
-                <input value={search} onInput={event => { setSearch((event.currentTarget as HTMLInputElement).value); pagination.setPage(1); }}
+                <input value={search} onInput={event => onViewStateChange({ search: (event.currentTarget as HTMLInputElement).value, page: 1 })}
                   placeholder={translateText('Search description, source, ID or type', getAppLanguage())}
                   class="min-h-10 rounded border border-slate-700 bg-slate-950 px-2.5 text-xs font-normal normal-case tracking-normal text-slate-100" />
               </label>
               <label class="flex min-w-0 flex-col gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
                 {translateText('Category', getAppLanguage())}
-                <select value={categoryFilter} onChange={event => { setCategoryFilter((event.currentTarget as HTMLSelectElement).value); pagination.setPage(1); }}
+                <select value={categoryFilter} onChange={event => onViewStateChange({ categoryFilter: (event.currentTarget as HTMLSelectElement).value as CashActivityCategoryFilter, page: 1 })}
                   class="min-h-10 rounded border border-slate-700 bg-slate-950 px-2.5 text-xs font-normal normal-case tracking-normal text-slate-100">
                   <option value="all">{translateText('All categories', getAppLanguage())}</option>
                   {Array.from(new Set(rows.map(row => row.category))).sort().map(category =>
@@ -484,7 +572,7 @@ export function CashActivityLedger() {
               </label>
               <label class="flex min-w-0 flex-col gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
                 {translateText('Period', getAppLanguage())}
-                <select value={periodFilter} onChange={event => { setPeriodFilter((event.currentTarget as HTMLSelectElement).value); pagination.setPage(1); }}
+                <select value={periodFilter} onChange={event => onViewStateChange({ periodFilter: (event.currentTarget as HTMLSelectElement).value as CashActivityPeriodFilter, page: 1 })}
                   class="min-h-10 rounded border border-slate-700 bg-slate-950 px-2.5 text-xs font-normal normal-case tracking-normal text-slate-100">
                   <option value="all">{translateText('All time', getAppLanguage())}</option>
                   <option value="30">{translateText('Last 30 days', getAppLanguage())}</option>
@@ -494,7 +582,7 @@ export function CashActivityLedger() {
               </label>
               <label class="flex min-w-0 flex-col gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
                 {translateText('Source', getAppLanguage())}
-                <select value={sourceFilter} onChange={event => { setSourceFilter((event.currentTarget as HTMLSelectElement).value); pagination.setPage(1); }}
+                <select value={sourceFilter} onChange={event => onViewStateChange({ sourceFilter: (event.currentTarget as HTMLSelectElement).value as CashActivitySourceFilter, page: 1 })}
                   class="min-h-10 rounded border border-slate-700 bg-slate-950 px-2.5 text-xs font-normal normal-case tracking-normal text-slate-100">
                   <option value="all">{translateText('All sources', getAppLanguage())}</option>
                   <option value="TradeNet">TradeNet</option>
@@ -503,7 +591,7 @@ export function CashActivityLedger() {
               </label>
               <label class="flex min-w-0 flex-col gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
                 {translateText('Data quality', getAppLanguage())}
-                <select value={qualityFilter} onChange={event => { setQualityFilter((event.currentTarget as HTMLSelectElement).value); pagination.setPage(1); }}
+                <select value={qualityFilter} onChange={event => onViewStateChange({ qualityFilter: (event.currentTarget as HTMLSelectElement).value as CashActivityQualityFilter, page: 1 })}
                   class="min-h-10 rounded border border-slate-700 bg-slate-950 px-2.5 text-xs font-normal normal-case tracking-normal text-slate-100">
                   <option value="all">{translateText('All qualities', getAppLanguage())}</option>
                   <option value="verified">{translateText('Verified', getAppLanguage())}</option>
@@ -512,19 +600,30 @@ export function CashActivityLedger() {
                 </select>
               </label>
             </div>
-            <div class="mt-2 flex justify-end">
-              <button type="button" disabled={!hasActiveFilters} onClick={clearFilters}
-                class="min-h-8 rounded border border-slate-700 px-3 text-[10px] font-semibold text-slate-400 hover:text-slate-200 disabled:cursor-not-allowed disabled:opacity-40">
-                {translateText('Clear filters', getAppLanguage())}
-              </button>
-            </div>
+
           </div>
         </details>
-        {activeFilterLabels.length > 0 && (
-          <div class="history-filter-chip-list" aria-label={translateText('Active filters', getAppLanguage())}>
-            {activeFilterLabels.map((label, index) => (
-              <span key={index} class="history-filter-chip">{label}</span>
+        {activeFilters.length > 0 && (
+          <div class="history-filter-chip-list" aria-label={translateText('Active filters', language)}>
+            {activeFilters.map(filter => (
+              <button
+                key={filter.key}
+                type="button"
+                class="history-filter-chip cursor-pointer transition hover:border-cyan-500/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300"
+                aria-label={translateText('Remove filter', language) + ': ' + filter.label}
+                onClick={filter.remove}
+              >
+                <span>{filter.label}</span>
+                <span class="ml-1 shrink-0" aria-hidden="true">×</span>
+              </button>
             ))}
+            <button
+              type="button"
+              onClick={clearFilters}
+              class="min-h-8 rounded border border-slate-700 px-3 text-[10px] font-semibold text-slate-300 transition hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300"
+            >
+              {translateText('Clear all', language)}
+            </button>
           </div>
         )}
 
@@ -534,7 +633,21 @@ export function CashActivityLedger() {
         </div>
 
         {filteredRows.length === 0 ? (
-          <p class="mt-3 rounded border border-slate-800 px-3 py-8 text-center text-xs text-slate-500">{translateText('No cash activity matches these filters.', getAppLanguage())}</p>
+          <div class="mt-3 rounded border border-slate-800 px-3 py-8 text-center text-xs text-slate-500">
+            <p role="status">{translateText(rows.length > 0 ? 'No cash activity matches these filters.' : 'No cash activity is available yet.', language)}</p>
+            {hasActiveFilters && (
+              <div class="mt-2 flex flex-col items-center gap-2">
+                <p>{translateText('Remove a filter or clear all filters to see more activity.', language)}</p>
+                <button
+                  type="button"
+                  onClick={clearFilters}
+                  class="min-h-9 rounded border border-slate-700 px-3 text-xs font-semibold text-slate-200 transition hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300"
+                >
+                  {translateText('Clear filters', language)}
+                </button>
+              </div>
+            )}
+          </div>
         ) : (
           <>
             <div class="mt-3 space-y-2 sm:hidden">
@@ -639,14 +752,14 @@ export function CashActivityLedger() {
             </div>
             <TablePagination
               tableLabel={translateText('Cash Activity ledger', getAppLanguage())}
-              page={pagination.currentPage}
-              pageCount={pagination.pageCount}
-              pageSize={pagination.pageSize}
-              start={pagination.start}
-              end={pagination.end}
+              page={paginationRange.page}
+              pageCount={paginationRange.pageCount}
+              pageSize={pageSize}
+              start={paginationRange.start}
+              end={paginationRange.end}
               total={filteredRows.length}
-              onPageChange={pagination.setPage}
-              onPageSizeChange={pagination.setPageSize}
+              onPageChange={(nextPage) => onViewStateChange({ page: nextPage })}
+              onPageSizeChange={changePageSize}
               className="mt-1"
               controlsId="cashActivityTable"
             />

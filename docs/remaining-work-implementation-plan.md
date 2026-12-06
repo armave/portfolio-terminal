@@ -1,9 +1,9 @@
 # Remaining work and promotion gate register
 
 **Status updated:** 2026-12-06  
-**Production application baseline before this focused client promotion (`main`):** `56d7f3f5a3cef0d63e4a2b912af9509a59fc000f`  
-**Development baseline after PR #878 merge (`dev`):** `3817963e32356380887d6022296f1f1d9d8af00a`  
-**Branch relationship at this promotion baseline:** `dev` is five commits ahead of `main`; `main` is four commits ahead of `dev`; merge base `5180f4c5e634f27cb96d89f11dfe768c3429d33e`. Preserve this ancestry and use a focused production-promotion PR; do not bulk-merge the divergent development branch.
+**Production application baseline before this focused client promotion (`main`):** `51b5908bd46cd19bdc98f6dfad22ad5c3fb4939f`  
+**Development baseline after PR #881 merge (`dev`):** `231f23e75bc00ae2c40a883882cc351b99e5cdb2`  
+**Branch relationship at this promotion baseline:** `dev` is seven commits ahead of `main`; `main` is five commits ahead of `dev`; merge base `5180f4c5e634f27cb96d89f11dfe768c3429d33e`. Preserve this ancestry and use a focused production-promotion PR; do not bulk-merge the divergent development branch.
 
 This register replaces the older issue-by-issue pending checklist. It distinguishes owner-confirmed completed work from production-verified implementation and from design/approval gates that remain open. It does not authorize financial-state migration, tenant financial writes, key changes, or broader data retention/deletion behavior.
 
@@ -116,7 +116,7 @@ For every future PR/deployment, record:
 
 ### Current production evidence
 
-- **Main client release before this promotion:** `56d7f3f5a3cef0d63e4a2b912af9509a59fc000f`; [Pull Request CI #47631335510](https://github.com/armave/portfolio-terminal/actions/runs/47631335510); [Security & Workflow Validation #47631335507](https://github.com/armave/portfolio-terminal/actions/runs/47631335507). The exact-head run passed application validation, browser journeys, coverage, Pages artifact staging and deployment.
+- **Main client release before this promotion:** `51b5908bd46cd19bdc98f6dfad22ad5c3fb4939f`; [main push CI #47672494817](https://github.com/armave/portfolio-terminal/actions/runs/47672494817); [Security & Workflow Validation #47672494904](https://github.com/armave/portfolio-terminal/actions/runs/47672494904). The exact-commit run passed application validation, browser journeys, coverage, exact-artifact Pages staging/deployment and post-publish HTTP smoke.
 - **Account-deletion backend dependency:** `6f3e68dc177c312c553ccc3873c94f44c39fa650`; [Cloudflare Worker deployment #47520722105](https://github.com/armave/portfolio-terminal/actions/runs/47520722105) succeeded and verified the exact deployed version.
 - **Tenant storage boundary:** PR [#858](https://github.com/armave/portfolio-terminal/pull/858) introduced the fail-closed route and storage scaffold; it was selectively promoted to production through [PR #870](https://github.com/armave/portfolio-terminal/pull/870) and commit [`7281b320`](https://github.com/armave/portfolio-terminal/commit/7281b320da2c020043f822019c800cb209ed740d). The financial-data route remains hard-disabled; this does not prove live KMS configuration, tenant authorization, migration/restore readiness or approval to enable financial data.
 ## Execution checkpoint — 2026-12-06 (TradeNet fee reversal promotion)
@@ -125,4 +125,14 @@ For every future PR/deployment, record:
 - The bug was that provider codes `agent_fee_reverted` and `agent_fee_annual_reverted` were recognized as commissions but `reverted` was not included in the common refund/rebate/reimbursement sign reversal. The shared amount normalizer now assigns positive sign to explicit reversal evidence and keeps normal agent-fee charges negative.
 - Regression coverage is present in the classifier tests and the broker reconciliation normalization tests for both provider codes, plus a normal-charge negative control. Cash Activity documentation records the positive reversal sign while retaining the read-only/evidence-only rule.
 - The production change is a focused six-file patch based on the current `main` commit, not a promotion of the full `dev` delta. No formula, FIFO, fee-allocation, canonical state, balance posting, persistence schema, Worker, Durable Object, or tenant financial-data activation change is included.
-- The pre-promotion production baseline is `56d7f3f5a3cef0d63e4a2b912af9509a59fc000f`. The focused production promotion is [PR #879](https://github.com/armave/portfolio-terminal/pull/879), with exact-head validation and Pages deployment still required before this feature is described as production-deployed.
+- The pre-promotion production baseline was `56d7f3f5a3cef0d63e4a2b912af9509a59fc000f`. The focused production promotion [PR #879](https://github.com/armave/portfolio-terminal/pull/879) merged at `51b5908bd46cd19bdc98f6dfad22ad5c3fb4939f`; main push CI [#47672494817](https://github.com/armave/portfolio-terminal/actions/runs/47672494817) and same-SHA security [#47672494904](https://github.com/armave/portfolio-terminal/actions/runs/47672494904) passed, and exact-artifact Pages deployment plus post-publish HTTP smoke succeeded.
+
+
+## Execution checkpoint — 2026-12-06 (Cash Activity review-context promotion)
+
+- Source PR [#881](https://github.com/armave/portfolio-terminal/pull/881) merged to `dev` at `231f23e75bc00ae2c40a883882cc351b99e5cdb2`. Exact-head PR CI [#47674328829](https://github.com/armave/portfolio-terminal/actions/runs/47674328829) and Security & Workflow Validation [#47674328831](https://github.com/armave/portfolio-terminal/actions/runs/47674328831) passed on `134fb564bb8b34aa940c3c6839ca4466a4fcb7b8`.
+- Post-merge `dev` push CI [#47677840207](https://github.com/armave/portfolio-terminal/actions/runs/47677840207) and Security & Workflow Validation [#47677840187](https://github.com/armave/portfolio-terminal/actions/runs/47677840187) passed for `231f23e75bc00ae2c40a883882cc351b99e5cdb2`. Application/static validation, unit and Worker tests, V8 coverage, build, desktop/mobile browser smoke, Operations Browser Journey, secret scan and CodeQL passed. Main-only Pages jobs and change-classified workflow-lint/scheduled full-history checks were skipped as expected.
+- The client-only change preserves Cash Activity search, category, period, source and data-quality filters, disclosure state and pagination across Trades tabs; adds removable filter chips, clear-all/recovery controls, distinct empty states, Russian localization, tests and browser coverage.
+- Production promotion is based on `main` `51b5908bd46cd19bdc98f6dfad22ad5c3fb4939f` and includes only the selected UI files plus this release record. It does not merge unrelated divergent `dev` commits.
+- No financial formula, cash/debt interpretation, cashflow classification, reconciliation, FIFO, fee allocation, canonical portfolio state, persisted financial schema, broker API, Worker, Durable Object, authorization or cloud sync behavior changed. Cash Activity remains read-only/evidence-only. No Worker deployment is required.
+- Automated desktop/mobile browser smoke and Operations journeys passed. Source review confirms semantic labels, native buttons/disclosure and visible focus styling; a separate manual keyboard/focus browser walkthrough and live-broker confirmation are not claimed by CI.
