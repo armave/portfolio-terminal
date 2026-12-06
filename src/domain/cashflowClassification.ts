@@ -170,7 +170,11 @@ export function normalizeClassifiedCashflowAmount(category: CashflowCategory, am
   if (category === 'withdrawal') return -Math.abs(amount);
   if (category === 'fee' || category === 'commission' || category === 'tax' || category === 'margin_interest') {
     const normalizedDescription = description.toLowerCase().replace(/[_-]+/g, ' ');
-    return /\b(refund|rebate|reimbursement)\b/.test(normalizedDescription) ? Math.abs(amount) : -Math.abs(amount);
+    // TradeNet represents agent-fee refunds with explicit "reverted" labels.
+    // These reverse the original expense and therefore carry a positive credit sign.
+    return /\b(refund|rebate|reimbursement|revert(?:ed|s|ing)?|reversal|reversed)\b/.test(normalizedDescription)
+      ? Math.abs(amount)
+      : -Math.abs(amount);
   }
   return amount;
 }
