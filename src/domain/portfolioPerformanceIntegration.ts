@@ -28,6 +28,11 @@ export interface PortfolioPerformanceReport {
   startAt?: number;
   endAt?: number;
   observationCount: number;
+  historyReadiness: {
+    storedObservations: number;
+    completeCashflowBaselinePresent: boolean;
+    provisionalObservations: number;
+  };
   sourceCoverage?: {
     pricedHoldings: number;
     unpricedHoldings: number;
@@ -54,12 +59,18 @@ export function buildPortfolioPerformanceReport(
     .filter(isPortfolioPerformanceValuationSnapshot)
     .slice()
     .sort((a, b) => a.timestamp - b.timestamp);
+  const historyReadiness = {
+    storedObservations: snapshots.length,
+    completeCashflowBaselinePresent: snapshots.some(snapshot => snapshot.cashflowHistoryComplete),
+    provisionalObservations: snapshots.filter(snapshot => snapshot.quality === 'provisional').length
+  };
 
   if (snapshots.length < 2) {
     return {
       status: 'unavailable',
       reason: 'Portfolio valuation history is being collected. At least two daily observations are required.',
       observationCount: snapshots.length,
+      historyReadiness,
       warnings: []
     };
   }
@@ -90,6 +101,7 @@ export function buildPortfolioPerformanceReport(
       status: 'unavailable',
       reason: 'Portfolio valuation history contains mixed currencies. Historical FX conversion is not enabled.',
       observationCount: usableSnapshots.length,
+      historyReadiness,
       warnings: []
     };
   }
@@ -137,6 +149,7 @@ export function buildPortfolioPerformanceReport(
       status: 'unavailable',
       reason: timeWeighted.reason,
       observationCount: usableSnapshots.length,
+      historyReadiness,
       timeWeighted,
       moneyWeighted,
       monthlySeries,
@@ -223,6 +236,7 @@ export function buildPortfolioPerformanceReport(
     startAt,
     endAt,
     observationCount: usableSnapshots.length,
+    historyReadiness,
     sourceCoverage,
     profit,
     timeWeighted,

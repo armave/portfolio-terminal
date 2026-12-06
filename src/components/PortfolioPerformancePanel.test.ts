@@ -60,4 +60,12 @@ describe('Portfolio Performance panel integration', () => {
     expect(translatePortfolioPerformanceText('Data coverage', 'ru')).toBe('Покрытие данных');
   });
 
+  it('shows stored history readiness while keeping unavailable return figures suppressed', () => {
+    const source = readFileSync(new URL('./PortfolioPerformancePanel.tsx', import.meta.url), 'utf8');
+    expect(source).toContain('data-testid="performance-history-readiness"');
+    expect(source).toContain('report.historyReadiness.storedObservations');
+    expect(source).toContain('report.historyReadiness.completeCashflowBaselinePresent');
+    expect(source).toContain("report.status === 'unavailable'");
+  });
+
 });

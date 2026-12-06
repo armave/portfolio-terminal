@@ -6,6 +6,11 @@ import { buildPortfolioPerformanceReport } from '../domain/portfolioPerformanceI
 const PERFORMANCE_RU_COPY: Record<string, string> = {
   "Portfolio performance": "Доходность портфеля",
   "Data coverage": "Покрытие данных",
+  "History readiness": "Готовность истории",
+  "Stored observations": "Сохранённые наблюдения",
+  "Complete cashflow baseline available": "Полная базовая история денежных потоков доступна",
+  "Complete cashflow baseline not confirmed": "Полная базовая история денежных потоков не подтверждена",
+  "Provisional history observations": "Предварительные наблюдения истории",
   "Priced holdings": "Оценённые позиции",
   "Unpriced holdings": "Позиции без оценки",
   "Current observations": "Актуальные наблюдения",
@@ -163,6 +168,19 @@ export function PortfolioPerformancePanel() {
           {label(statusLabel)}
         </span>
       </div>
+
+      {report.status === 'unavailable' && (
+        <div class="mt-3 rounded-lg border border-slate-800 bg-slate-900/60 p-3" data-testid="performance-history-readiness">
+          <h4 class="text-xs font-semibold text-slate-200">{label('History readiness')}</h4>
+          <div class="mt-2 grid grid-cols-1 gap-2 text-[11px] sm:grid-cols-3">
+            <div><div class="text-slate-500">{label('Stored observations')}</div><div class="mt-0.5 font-mono tabular-nums text-slate-200">{report.historyReadiness.storedObservations}</div></div>
+            <div><div class="text-slate-500">{label('Provisional history observations')}</div><div class="mt-0.5 font-mono tabular-nums text-slate-200">{report.historyReadiness.provisionalObservations}</div></div>
+            <div class={report.historyReadiness.completeCashflowBaselinePresent ? 'text-emerald-300' : 'text-amber-200'}>
+              {label(report.historyReadiness.completeCashflowBaselinePresent ? 'Complete cashflow baseline available' : 'Complete cashflow baseline not confirmed')}
+            </div>
+          </div>
+        </div>
+      )}
 
       {sourceCoverage && (
         <div class="mt-3 rounded-lg border border-slate-800 bg-slate-900/60 p-3" data-testid="performance-source-coverage">
