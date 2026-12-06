@@ -1,7 +1,7 @@
 # Portfolio Terminal audit and prioritized improvement plan
 
-- **Reviewed:** 2026-12-05
-- **Code baseline:** `dev` at `b35597ffaeb9a6fb4246377736ea4ead58ffef7e`
+- **Reviewed:** 2026-12-06
+- **Code baseline:** `dev` at `e47fc8be2275e0c6d5b92770a8d25cf07d6b81d2`
 - **Review type:** Code-informed product, architecture, security, and delivery audit. This is not a penetration test or production configuration audit.
 
 ## Executive assessment
@@ -15,7 +15,7 @@ I would **not** start with a framework rewrite, microservice split, wholesale UI
 - Reviewed the current checkout, `index.html`, project architecture/security/reliability references, and the [remaining work and promotion gate register](remaining-work-implementation-plan.md), whose status is dated 2026-12-05.
 - Ran `npm run audit:complexity`. Its lexical heuristic scanned 245 source files / 74,073 lines and flagged 22 files over 750 lines, 211 functions over its complexity threshold, and 163 repeated CSS selector groups. These counts identify review candidates; they do not prove defects or justify splitting a file by size alone.
 - The checkout is `dev`; the register distinguishes its state from production `main`. Owner-confirmed manual acceptance is not independently reproduced evidence. Live repository settings, production hosting headers, and authenticated production behavior were not verified in this review.
-- This was a documentation-focused audit. No full typecheck, test suite, build, browser journey, penetration test, or live broker test was run.
+- The source-level review was documentation- and repository-focused. The latest inspected `dev` push at `e47fc8be2275e0c6d5b92770a8d25cf07d6b81d2` has successful Pull Request CI and Security & Workflow Validation; the earlier `b35597f` run had one five-second quota-test timeout, superseded by the later successful run. This PR does not claim a new local test execution, penetration test, live broker test, or production security certification.
 
 ## Ranked priorities
 
@@ -51,12 +51,12 @@ I would **not** start with a framework rewrite, microservice split, wholesale UI
 
 ### 3. Keep independent tenant financial data disabled until every activation gate passes
 
-**Why it matters:** The present production model is one shared administrator workspace plus server-filtered, read-only guest projections. Development contains a hard-disabled tenant data-plane path; metadata identifiers and client-supplied scope are not authorization. A storage binding or encrypted envelope alone is not evidence that tenant authorization, key custody, migration, or recovery is production-ready.
+**Why it matters:** The present active product model remains one shared administrator workspace plus server-filtered, read-only guest projections. The production Worker now includes a separate tenant-state route and Durable Object boundary promoted in commit `7281b320da2c020043f822019c800cb209ed740d`. The route is hard-disabled while the identity directory reports `financialDataEnabled: false`; deployment of the storage scaffold does not mean independent portfolios are available.
 
 **Implement only if the product is ready to pursue independent portfolios:**
 
 1. Approve ownership, membership, grants, revocation, and server-side authorization semantics for every read, write, export, and stream.
-2. Verify live KMS/identity integration and tenant-bound encryption, rotation, recovery, revocation, and deletion.
+2. Verify live KMS/identity configuration and tenant-bound encryption, rotation, recovery, revocation, and deletion in the actual production environment. The code includes KMS-backed record helpers and signed, replay-resistant Worker-to-DO assertions; this source fact alone is not evidence that AWS credentials, IAM Roles Anywhere, KMS key policy, or operational recovery have been verified live.
 3. Prove adversarial cross-tenant authorization tests, dry-run ownership mapping, snapshot/journal/history parity, interrupted migration recovery, and rollback.
 4. Obtain security, privacy, and data-owner approval before any production data path or migration is enabled.
 
@@ -131,6 +131,11 @@ Continue the existing app-entry and lazy reconciliation chunk budgets. Use repea
 5. Land incremental refactors and UX/performance refinements alongside those changes, with focused tests and exact-candidate CI.
 
 ## Execution checkpoint — 2026-12-06
+
+- Rebased this audit checkpoint on the then-current `dev` head `e47fc8be2275e0c6d5b92770a8d25cf07d6b81d2`. The same review found `main` at `b16fae160c6d1d79a43d8b2e29a710284bafa474`; branches diverged by three commits each, so delivery must remain a focused `dev` PR and preserve that ancestry.
+- Reconciled the tenant boundary description: the tenant route/DO and migration are now present on production following commit `7281b320da2c020043f822019c800cb209ed740d`, but `financialDataEnabled` remains false. Do not describe the scaffold as dev-only or independent financial access as enabled.
+- The `b35597f` push CI had one five-second timeout in the 12,000-event storage quota test (3,184 of 3,185 tests passed); a later `dev` push at `e47fc8b` completed both Pull Request CI and Security & Workflow Validation successfully. The timeout was not addressed by increasing thresholds or weakening the test.
+
 
 This checkpoint records the safe repository-side slice completed from the audit plan. It does not close the broader PT-16/PT-17 gates.
 
