@@ -7,7 +7,6 @@ This directory contains maintained product and engineering references, current o
 - [Product vision and delivery roadmap](product-vision-roadmap.md) — product direction, capability map, and delivery dependencies.
 - [Portfolio Terminal audit plan](plan.md) — prioritized integrity, security, architecture, product and release work; independent tenant financial writes remain deferred.
 - [Architecture overview and invariants](architecture.md) — runtime composition, state ownership, and engineering boundaries.
-- [Architecture review — 2026-11-14](architecture-review-2026-11-14.md) — a dated code-informed review and its prioritized findings; treat it as a review snapshot, not a security certification.
 - [Financial calculation contracts](financial-calculation-contracts.md) — observed financial semantics and compatibility constraints. Update this before changing formulas.
 - [Multi-portfolio tenancy architecture](multi-portfolio-tenancy-architecture.md) — ownership and isolation design; the tenant snapshot route/storage boundary is KMS-integrated but remains hard-disabled, not an active independent-tenant financial service.
 
@@ -25,8 +24,7 @@ This directory contains maintained product and engineering references, current o
 - [REST and Socket transport reliability](rest-socket-transport-reliability.md) — Bounded request retries, account-scoped snapshot recovery, provider cooldowns, and upstream stream health.
 - [U.S. equity market sessions](us-equity-market-sessions.md) — New York-time session phases, the December 6, 2026 23/5 transition, holiday treatment, and the boundary between intraday status and financial projection dates.
 - [TradeNet account risk controls](TRADE_NET_ACCOUNT_CONTROLS_IMPLEMENTATION.md) — read-only account/instrument-constraint specification, including the distinction between app-side scenario estimates and currently unverified broker buying power/quantity caps.
-- [REST and socket request audit](request-optimization-audit-2026-11-12.md) — request families and startup/refresh behavior.
-- [Request orchestration R03–R05](request-orchestration-r03-r05-2026-11-13.md) — shared request lifecycle and regression gates.
+- [Request orchestration](request-orchestration-r03-r05-2026-11-13.md) — shared scheduler priorities, request lifecycle, history synchronization and regression gates.
 - [Shared table pagination](table-pagination-pattern.md) — the supported reusable pagination pattern.
 - [Shared UI components](shared-ui-components.md) — operation activity feedback, data-quality notices, notification viewport and their ownership contracts.
 - [Trades history UX](trades-history-ux.md) — broker freshness, refresh semantics, sorting, and financial data-quality presentation.
@@ -54,7 +52,6 @@ This directory contains maintained product and engineering references, current o
 - [Wave 2 performance methodology](wave-2/performance-methodology.md) — deterministic performance-calculation input and quality contract.
 - [Wave 2.5 transparency slice](wave-2.5/README.md) — investor-facing explanations of existing calculations and data quality.
 - [Wave 3 roadmap and implementation model](wave-3/README.md) — current ownership, transaction-trust, and integrated-intelligence workstreams.
-- [Wave 3 current-state audit](wave-3/current-state-audit.md) — code-informed baseline for the active Wave 3 work.
 - [Combined PT-02/PT-03/PT-04/PT-17 acceptance record](wave-3/combined-acceptance-2026-11-23.md) — owner-confirmed manual acceptance for #685–#689, with the absence of independent artifact links recorded explicitly.
 - The [Wave 3 workstreams](wave-3/workstreams/) contain the detailed PT-02, PT-04, PT-05, PT-06, and PT-07 contracts and acceptance gates.
 
