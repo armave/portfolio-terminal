@@ -1,0 +1,28 @@
+# Performance data-quality visibility
+
+This note documents the read-only source-quality and history-readiness indicators added to the Portfolio Performance panel and Portfolio Health Center.
+
+## Portfolio quote-quality breakdown
+
+The Health Center presents counts from the existing quote-freshness summary: fresh, stale, delayed, unknown, and unavailable. It does not recalculate quote freshness or change refresh policy. An unknown observation timestamp is not evidence that a quote is fresh. Missing or unavailable source information remains in its own category rather than being treated as a current quote or as zero.
+
+## Performance history readiness
+
+When the performance report is unavailable, the panel shows:
+- the number of valid stored valuation observations;
+- the number of those observations marked provisional; and
+- whether any stored observation confirms a complete broker cashflow-history baseline.
+
+These are readiness diagnostics, not performance results. A baseline-presence indicator alone does not establish continuous history. The existing minimum-observation, verified cashflow-coverage, continuity, currency, and calculation gates still determine whether return and profit values can be shown. Unavailable return figures remain suppressed.
+
+## Source coverage
+
+When a report is available, source coverage describes the latest usable valuation snapshot and the quality mix across the usable history. It includes priced/unpriced holding counts, provider identity, cashflow-baseline completeness, and observation-quality counts.
+
+Provider observation time and client receipt time are separate facts. A missing provider observation time remains unavailable even when a client receipt time exists; receipt time must not be interpreted as market observation freshness.
+
+## Financial and persistence boundaries
+
+These indicators do not change XIRR, linked Modified Dietz, attribution, fee treatment, FIFO, margin interest, cash/debt interpretation, historical FX, benchmark behavior, or any other financial formula. They do not write portfolio state, alter the canonical `PortfolioState.positions`, post cash, or write back to a broker. They do not introduce a persisted schema change or convert missing, stale, provisional, or unavailable data into zero.
+
+The implementation is a client-side presentation and report-metadata enhancement. It is not a live-broker acceptance result, a production security certification, or activation of independent tenant financial data.
