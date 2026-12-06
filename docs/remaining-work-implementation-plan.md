@@ -1,9 +1,9 @@
 # Remaining work and promotion gate register
 
-**Status updated:** 2026-12-05  
-**Production application baseline before this documentation-only promotion (`main`):** `037b64d5779a3d7d25116211e53befc6dc1c5ded`  
-**Development baseline after PR #861 merge (`dev`):** `b5f186bdcba06e9b2b710ed919dd181ed8c3a15f`  
-**Branch relationship at this baseline:** `dev` is 45 commits ahead of `main`; `main` is the merge base. No open issues were returned by repository search. Before documentation PR #861 was opened, no other open PRs were returned.
+**Status updated:** 2026-12-06  
+**Production application baseline (`main`):** `b16fae160c6d1d79a43d8b2e29a710284bafa474`  
+**Development baseline reviewed (`dev`):** `e47fc8be2275e0c6d5b92770a8d25cf07d6b81d2`  
+**Branch relationship at this baseline:** `main` and `dev` have diverged by three commits each; their merge base is `5180f4c5e634f27cb96d89f11dfe768c3429d33e`. Preserve this ancestry; do not bulk-merge one branch into the other as part of a client PR. No open issues were returned by repository search. Before documentation PR #861 was opened, no other open PRs were returned.
 
 This register replaces the older issue-by-issue pending checklist. It distinguishes owner-confirmed completed work from production-verified implementation and from design/approval gates that remain open. It does not authorize financial-state migration, tenant financial writes, key changes, or broader data retention/deletion behavior.
 
@@ -51,7 +51,7 @@ Still required before any production tenant data path:
 3. Select and approve key custody; configure and verify the KMS/identity integration; implement tenant-bound encryption/decryption, key rotation, recovery, revocation and deletion. The envelope-only DO does **not** perform KMS encryption/decryption.
 4. Prove dry-run ownership mapping, idempotent migration, snapshot/journal/closed-history/FIFO/cashflow/revision parity, interrupted-migration recovery and rollback. Obtain explicit data-owner/security approval before cutover.
 
-**Promotion boundary:** `dev` contains the tenant-state prototype and a Wrangler Durable Object binding/SQLite migration (`v2`) that are absent from production `main`. PR #858 explicitly merged the prototype to `dev` only and did not approve a production deployment. Do not merge the 44-commit `dev` delta wholesale or deploy this prototype until the gates above are accepted.
+**Promotion boundary:** the tenant storage scaffold is deployed to production and present on `dev`, but its financial-data route remains disabled by the trusted directory flag. Do not turn on `financialDataEnabled` as part of this PR. The current `main`/`dev` divergence is three commits each; preserve it and use a focused PR.
 
 ### PT-16 — security, privacy and data lifecycle
 
@@ -81,13 +81,14 @@ Still required:
 2. Privacy approval and enforcement for production observability as described under PT-16. A metrics helper or in-memory diagnostic is not an approved telemetry programme.
 3. Keep exact-SHA CI, Worker health/version, Pages artifact provenance and browser journey evidence in each release record. A skipped change-aware job is not a passed test; a mocked fixture is not live broker evidence.
 
-## 4. Promotion decision at the 2026-12-05 baseline
+## 4. Promotion decision at the 2026-12-06 baseline
 
-- **Production main is current for the safely promotable recent work.** PR #859 is already merged and Pages publication plus its post-deploy HTTP check passed on the exact main commit.
-- **Do not promote all of dev.** It is 44 commits ahead and includes development-only tenant-state code and its DO migration/binding. The latest tenant prototype PR is intentionally dev-only.
-- **No other open PR was present at this review.** No open issues were returned by repository search. Several historical tracker URLs (including #539, #547 and #561) return GitHub `410 Gone`; do not present these as active tickets. Recreate scoped replacement issues only when the owner approves the next implementation/administrative work.
+- **Production main and development are intentionally diverged.** The latest inspected heads are `b16fae160c6d1d79a43d8b2e29a710284bafa474` (`main`) and `e47fc8be2275e0c6d5b92770a8d25cf07d6b81d2` (`dev`); comparison reports three commits ahead and three behind with merge base `5180f4c5e634f27cb96d89f11dfe768c3429d33e`.
+- The tenant storage scaffold is present on `main`; the route remains hard-disabled. Production deployment of the scaffold must not be described as activation of independent editable portfolios.
+- **No open PR was present at the time of this review.** No open issues were returned by repository search. Several historical tracker URLs (including #539, #547 and #561) return GitHub `410 Gone`; do not present these as active tickets. Recreate scoped replacement issues only when the owner approves the next implementation/administrative work.
 - **No new financial behavior is implied.** Cash Activity stays read-only/evidence-only; no manual posting, broker writeback, ledger cutover or reconstruction of unsupported histories is authorized.
 - The previous Trades header spinner/flicker work is already promoted as noted under PT-17; do not create a duplicate fix without a reproduced current regression.
+- The previous `b35597f` test timeout was superseded by successful full push CI on `e47fc8be2275e0c6d5b92770a8d25cf07d6b81d2`; retain the stricter storage test contract and avoid treating a transient runner timeout as a functional accounting defect.
 
 ## 5. External decisions and operator inputs
 
@@ -118,4 +119,5 @@ For every future PR/deployment, record:
 
 - **Main client release:** `037b64d5779a3d7d25116211e53befc6dc1c5ded`; [Pull Request CI #47523627661](https://github.com/armave/portfolio-terminal/actions/runs/47523627661); [Security & Workflow Validation #47523627668](https://github.com/armave/portfolio-terminal/actions/runs/47523627668). All main CI jobs, including Pages deployment and post-publication smoke, succeeded.
 - **Account-deletion backend dependency:** `6f3e68dc177c312c553ccc3873c94f44c39fa650`; [Cloudflare Worker deployment #47520722105](https://github.com/armave/portfolio-terminal/actions/runs/47520722105) succeeded and verified the exact deployed version.
-- **Development tenant prototype:** PR [#858](https://github.com/armave/portfolio-terminal/pull/858), exact head `c0691c76ae98bcffe372099b81b8b0c6ae42925f`; CI [#47522882775](https://github.com/armave/portfolio-terminal/actions/runs/47522882775) and security [#47522882792](https://github.com/armave/portfolio-terminal/actions/runs/47522882792) succeeded. This proves the tested dev code and fail-closed behavior only, not production KMS, tenant authorization or migration readiness.
+- **Tenant boundary promotion:** commit [`7281b320`](https://github.com/armave/portfolio-terminal/commit/7281b320da2c020043f822019c800cb209ed740d) includes the tenant route/DO/KMS boundary on `main`; the route remains hard-disabled. This proves code deployment, not live AWS KMS configuration, tenant migration/restore readiness or approval to enable financial data.
+- **Latest inspected dev push:** `e47fc8be2275e0c6d5b92770a8d25cf07d6b81d2`; [Pull Request CI #47570762760](https://github.com/armave/portfolio-terminal/actions/runs/47570762760) and [Security & Workflow Validation #47570762810](https://github.com/armave/portfolio-terminal/actions/runs/47570762810) both succeeded.
