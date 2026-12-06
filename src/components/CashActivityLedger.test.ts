@@ -36,7 +36,10 @@ describe('Cash Activity read-only ledger', () => {
     expect(source).toContain('open={filtersExpanded}');
     expect(source).toContain("window.matchMedia('(min-width: 640px)').matches");
     expect(source).toContain('activeFilters.map(filter =>');
-    expect(source).toContain("qualityFilter !== 'all' ? translateText(({ verified: 'Verified', provisional: 'Provisional', unclassified: 'Unclassified' } as const)[qualityFilter as 'verified' | 'provisional' | 'unclassified'], getAppLanguage())");
+    expect(source).toContain("if (qualityFilter !== 'all')");
+    expect(source).toContain("qualityFilter === 'verified'");
+    expect(source).toContain("qualityFilter === 'provisional'");
+    expect(source).toContain("translateText(qualityLabel, language)");
     expect(source).toContain("translateText('{count} active filters'");
   });
 
@@ -216,7 +219,7 @@ describe('Cash Activity large-history projection optimization', () => {
     const source = readSource();
     const summary = readViewSummarySource();
     expect(source).toContain('filterAndSummarizeCashActivityRows(rows, (row) =>');
-    expect(source).toContain("useTablePagination('cash-activity', filteredRows.length, 10)");
+    expect(source).toContain('getTablePaginationRange(filteredRows.length, page, pageSize)');
     expect(source).not.toContain('filteredRows.filter(');
     expect(summary).toContain('for (const row of rows)');
     expect(summary).toContain('if (!includeRow(row)) continue;');
