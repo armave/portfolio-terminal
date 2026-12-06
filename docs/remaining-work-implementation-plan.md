@@ -1,9 +1,9 @@
 # Remaining work and promotion gate register
 
-**Status updated:** 2026-12-05  
-**Production application baseline before this documentation-only promotion (`main`):** `037b64d5779a3d7d25116211e53befc6dc1c5ded`  
-**Development baseline after PR #861 merge (`dev`):** `b5f186bdcba06e9b2b710ed919dd181ed8c3a15f`  
-**Branch relationship at this baseline:** `dev` is 45 commits ahead of `main`; `main` is the merge base. No open issues were returned by repository search. Before documentation PR #861 was opened, no other open PRs were returned.
+**Status updated:** 2026-12-06  
+**Production application baseline before this focused client promotion (`main`):** `56d7f3f5a3cef0d63e4a2b912af9509a59fc000f`  
+**Development baseline after PR #878 merge (`dev`):** `3817963e32356380887d6022296f1f1d9d8af00a`  
+**Branch relationship at this promotion baseline:** `dev` is five commits ahead of `main`; `main` is four commits ahead of `dev`; merge base `5180f4c5e634f27cb96d89f11dfe768c3429d33e`. Preserve this ancestry and use a focused production-promotion PR; do not bulk-merge the divergent development branch.
 
 This register replaces the older issue-by-issue pending checklist. It distinguishes owner-confirmed completed work from production-verified implementation and from design/approval gates that remain open. It does not authorize financial-state migration, tenant financial writes, key changes, or broader data retention/deletion behavior.
 
@@ -37,12 +37,12 @@ The source record did not include sanitized artifact URLs, device/browser identi
 
 ### PT-05 — independent portfolio ownership and tenancy
 
-**Current status:** architecture/design plus a development-only fail-closed storage prototype; not a production independent-portfolio capability.
+**Current status:** architecture/design plus a fail-closed tenant storage scaffold deployed to production but hard-disabled; not an active independent-portfolio capability.
 
 Already delivered:
 - The production identity/tenant-directory metadata path has bounded corruption and capability hardening. The historical implementation and deployment evidence are recorded in this document's prior project history and the tenant architecture reference.
-- Development PR [#858](https://github.com/armave/portfolio-terminal/pull/858) added a tenant-state Worker route that returns `503` while the directory remains metadata-only and does not address the tenant Durable Object.
-- The development `PortfolioTenantDO` stores only a bounded, versioned AES-256-GCM envelope; it rejects raw plaintext snapshots, malformed envelopes, stale revisions, orphaned state and invalid legacy records without exposing or overwriting them. The focused tests cover these fail-closed behaviors.
+- Development PR [#858](https://github.com/armave/portfolio-terminal/pull/858) added the fail-closed tenant-state route; it was selectively promoted to production through [PR #870](https://github.com/armave/portfolio-terminal/pull/870). The route returns `503` while the trusted directory remains metadata-only and does not expose an independent financial-data path.
+- The `PortfolioTenantDO` storage boundary accepts only a bounded, versioned AES-256-GCM envelope; it rejects raw plaintext snapshots, malformed envelopes, stale revisions, orphaned state and invalid legacy records without exposing or overwriting them. The focused tests cover these fail-closed behaviors.
 - PR #858's exact head `c0691c76ae98bcffe372099b81b8b0c6ae42925f` passed Pull Request CI [#47522882775](https://github.com/armave/portfolio-terminal/actions/runs/47522882775) and Security & Workflow Validation [#47522882792](https://github.com/armave/portfolio-terminal/actions/runs/47522882792).
 
 Still required before any production tenant data path:
@@ -51,7 +51,7 @@ Still required before any production tenant data path:
 3. Select and approve key custody; configure and verify the KMS/identity integration; implement tenant-bound encryption/decryption, key rotation, recovery, revocation and deletion. The envelope-only DO does **not** perform KMS encryption/decryption.
 4. Prove dry-run ownership mapping, idempotent migration, snapshot/journal/closed-history/FIFO/cashflow/revision parity, interrupted-migration recovery and rollback. Obtain explicit data-owner/security approval before cutover.
 
-**Promotion boundary:** `dev` contains the tenant-state prototype and a Wrangler Durable Object binding/SQLite migration (`v2`) that are absent from production `main`. PR #858 explicitly merged the prototype to `dev` only and did not approve a production deployment. Do not merge the 44-commit `dev` delta wholesale or deploy this prototype until the gates above are accepted.
+**Promotion boundary:** the tenant storage scaffold is deployed to production and present on `dev`, but its financial-data route remains disabled by the trusted directory flag. Do not turn on `financialDataEnabled` as part of this PR. Deployment of the scaffold is not activation of independent investor portfolios.
 
 ### PT-16 — security, privacy and data lifecycle
 
@@ -71,8 +71,8 @@ Still required:
 ### PT-17 — reliability, observability and release controls
 
 Already delivered:
-- The main branch has exact-head Pull Request CI [#47523627661](https://github.com/armave/portfolio-terminal/actions/runs/47523627661) and Security & Workflow Validation [#47523627668](https://github.com/armave/portfolio-terminal/actions/runs/47523627668), both successful for `037b64d5779a3d7d25116211e53befc6dc1c5ded`.
-- That main CI run passed static validation/unit tests, production build, desktop/mobile browser smoke and performance, Operations Browser Journey, coverage thresholds, exact artifact staging and GitHub Pages deployment.
+- Production `main` at `56d7f3f5a3cef0d63e4a2b912af9509a59fc000f` has successful exact-head [Pull Request CI #47631335510](https://github.com/armave/portfolio-terminal/actions/runs/47631335510) and [Security & Workflow Validation #47631335507](https://github.com/armave/portfolio-terminal/actions/runs/47631335507).
+- That current main CI run passed static validation/unit tests, production build, desktop/mobile browser smoke and performance, Operations Browser Journey, coverage thresholds, exact artifact staging and GitHub Pages deployment.
 - The ten-sample desktop/mobile performance acceptance is included in the owner-confirmed #689 PASS above.
 - The Trades synchronization coordinator and request-owned foreground loader behavior are already in production (PR #772, main SHA `eb54ad2f1ec8713d1e3bf8311e5c8e28f03dd9af`). Background history/checkpoint events do not settle a different foreground request.
 
@@ -81,11 +81,11 @@ Still required:
 2. Privacy approval and enforcement for production observability as described under PT-16. A metrics helper or in-memory diagnostic is not an approved telemetry programme.
 3. Keep exact-SHA CI, Worker health/version, Pages artifact provenance and browser journey evidence in each release record. A skipped change-aware job is not a passed test; a mocked fixture is not live broker evidence.
 
-## 4. Promotion decision at the 2026-12-05 baseline
+## 4. Promotion decision at the 2026-12-06 baseline
 
-- **Production main is current for the safely promotable recent work.** PR #859 is already merged and Pages publication plus its post-deploy HTTP check passed on the exact main commit.
-- **Do not promote all of dev.** It is 44 commits ahead and includes development-only tenant-state code and its DO migration/binding. The latest tenant prototype PR is intentionally dev-only.
-- **No other open PR was present at this review.** No open issues were returned by repository search. Several historical tracker URLs (including #539, #547 and #561) return GitHub `410 Gone`; do not present these as active tickets. Recreate scoped replacement issues only when the owner approves the next implementation/administrative work.
+- **Production main and development are intentionally diverged.** At the promotion baseline, `main` is `56d7f3f5a3cef0d63e4a2b912af9509a59fc000f` and `dev` is `3817963e32356380887d6022296f1f1d9d8af00a`, with five development commits ahead, four production commits ahead, and merge base `5180f4c5e634f27cb96d89f11dfe768c3429d33e`.
+- Do not promote the complete `dev` branch. The focused client promotion contains only the reviewed TradeNet fee-reversal correction, associated tests, and maintained documentation; other divergent `dev` commits remain outside this release.
+- PR [#876](https://github.com/armave/portfolio-terminal/pull/876) and its production promotion [#877](https://github.com/armave/portfolio-terminal/pull/877) are complete. PR [#878](https://github.com/armave/portfolio-terminal/pull/878) merged the fee-reversal correction into `dev`; this narrow promotion carries that correction to `main`. No additional open issues were returned in the repository search at the audit checkpoint. Several historical tracker URLs (including #539, #547 and #561) return GitHub `410 Gone`; do not present these as active tickets.
 - **No new financial behavior is implied.** Cash Activity stays read-only/evidence-only; no manual posting, broker writeback, ledger cutover or reconstruction of unsupported histories is authorized.
 - The previous Trades header spinner/flicker work is already promoted as noted under PT-17; do not create a duplicate fix without a reproduced current regression.
 
@@ -116,6 +116,13 @@ For every future PR/deployment, record:
 
 ### Current production evidence
 
-- **Main client release:** `037b64d5779a3d7d25116211e53befc6dc1c5ded`; [Pull Request CI #47523627661](https://github.com/armave/portfolio-terminal/actions/runs/47523627661); [Security & Workflow Validation #47523627668](https://github.com/armave/portfolio-terminal/actions/runs/47523627668). All main CI jobs, including Pages deployment and post-publication smoke, succeeded.
+- **Main client release before this promotion:** `56d7f3f5a3cef0d63e4a2b912af9509a59fc000f`; [Pull Request CI #47631335510](https://github.com/armave/portfolio-terminal/actions/runs/47631335510); [Security & Workflow Validation #47631335507](https://github.com/armave/portfolio-terminal/actions/runs/47631335507). The exact-head run passed application validation, browser journeys, coverage, Pages artifact staging and deployment.
 - **Account-deletion backend dependency:** `6f3e68dc177c312c553ccc3873c94f44c39fa650`; [Cloudflare Worker deployment #47520722105](https://github.com/armave/portfolio-terminal/actions/runs/47520722105) succeeded and verified the exact deployed version.
-- **Development tenant prototype:** PR [#858](https://github.com/armave/portfolio-terminal/pull/858), exact head `c0691c76ae98bcffe372099b81b8b0c6ae42925f`; CI [#47522882775](https://github.com/armave/portfolio-terminal/actions/runs/47522882775) and security [#47522882792](https://github.com/armave/portfolio-terminal/actions/runs/47522882792) succeeded. This proves the tested dev code and fail-closed behavior only, not production KMS, tenant authorization or migration readiness.
+- **Tenant storage boundary:** PR [#858](https://github.com/armave/portfolio-terminal/pull/858) introduced the fail-closed route and storage scaffold; it was selectively promoted to production through [PR #870](https://github.com/armave/portfolio-terminal/pull/870) and commit [`7281b320`](https://github.com/armave/portfolio-terminal/commit/7281b320da2c020043f822019c800cb209ed740d). The financial-data route remains hard-disabled; this does not prove live KMS configuration, tenant authorization, migration/restore readiness or approval to enable financial data.
+## Execution checkpoint — 2026-12-06 (TradeNet fee reversal promotion)
+
+- PR [#878](https://github.com/armave/portfolio-terminal/pull/878) merged the signed-direction correction into `dev` at `3817963e32356380887d6022296f1f1d9d8af00a`. Exact-head [Pull Request CI #47671140368](https://github.com/armave/portfolio-terminal/actions/runs/47671140368) and [Security & Workflow Validation #47671140313](https://github.com/armave/portfolio-terminal/actions/runs/47671140313) passed for `87e207e973d0139604d225af88317226d6eab0af`; post-merge [CI #47671686827](https://github.com/armave/portfolio-terminal/actions/runs/47671686827) and [security #47671686857](https://github.com/armave/portfolio-terminal/actions/runs/47671686857) passed for the merge commit.
+- The bug was that provider codes `agent_fee_reverted` and `agent_fee_annual_reverted` were recognized as commissions but `reverted` was not included in the common refund/rebate/reimbursement sign reversal. The shared amount normalizer now assigns positive sign to explicit reversal evidence and keeps normal agent-fee charges negative.
+- Regression coverage is present in the classifier tests and the broker reconciliation normalization tests for both provider codes, plus a normal-charge negative control. Cash Activity documentation records the positive reversal sign while retaining the read-only/evidence-only rule.
+- The production change is a focused six-file patch based on the current `main` commit, not a promotion of the full `dev` delta. No formula, FIFO, fee-allocation, canonical state, balance posting, persistence schema, Worker, Durable Object, or tenant financial-data activation change is included.
+- The pre-promotion production baseline is `56d7f3f5a3cef0d63e4a2b912af9509a59fc000f`. The focused production promotion is [PR #879](https://github.com/armave/portfolio-terminal/pull/879), with exact-head validation and Pages deployment still required before this feature is described as production-deployed.
