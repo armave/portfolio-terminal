@@ -1,5 +1,5 @@
 import { logSafeDiagnostic } from '../services/safeDiagnostics';
-import { useEffect, useMemo, useReducer, useRef, useState } from 'preact/hooks';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'preact/hooks';
 import { usePortfolioSelector, portfolioStore } from '../store/portfolioStore';
 import { formatUSD } from '../utils/formatters';
 import { formatRelativeTime } from '../utils/relativeTime';
@@ -30,7 +30,11 @@ import type {
 } from '../features/trades/closedHistoryRows';
 import { useDelayedActivityVisibility, WORKSPACE_ACTIVITY_INDICATOR_SHOW_DELAY_MS } from '../ui/delayedActivityVisibility';
 import { OperationActivityIndicator } from './OperationActivityIndicator';
-import { CashActivityLedger } from './CashActivityLedger';
+import {
+  CashActivityLedger,
+  createInitialCashActivityLedgerViewState,
+  type CashActivityLedgerViewState
+} from './CashActivityLedger';
 
 const brokerAdapter = brokerAdapterRegistry.get('freedom-tradenet');
 const normalizeBrokerExecutions = (value: unknown): FreedomExecutedTrade[] =>
@@ -211,6 +215,12 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
   const [brokerReconciliationOpen, setBrokerReconciliationOpen] = useState(false);
   const [tradesWorkspaceTab, setTradesWorkspaceTab] = useState<'closed' | 'cash'>('closed');
   const showCashActivity = canViewCashActivity && tradesWorkspaceTab === 'cash';
+  const [cashActivityViewState, setCashActivityViewState] = useState<CashActivityLedgerViewState>(
+    () => createInitialCashActivityLedgerViewState()
+  );
+  const updateCashActivityViewState = useCallback((patch: Partial<CashActivityLedgerViewState>) => {
+    setCashActivityViewState(current => ({ ...current, ...patch }));
+  }, []);
   const [BrokerReconciliationView, setBrokerReconciliationView] = useState<
     typeof import('./BrokerTransactionReconciliation').BrokerTransactionReconciliationPanel | null
   >(null);
@@ -949,7 +959,10 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
       />
         </>
       ) : (
-        <CashActivityLedger />
+        <CashActivityLedger
+          viewState={cashActivityViewState}
+          onViewStateChange={updateCashActivityViewState}
+        />
       )}
     </section>
   );
