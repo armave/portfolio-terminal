@@ -674,4 +674,32 @@ describe('buildPortfolioPerformanceReport', () => {
     }
   );
 
+  it('exposes latest source coverage without converting receipt time into observation time', () => {
+    const report = buildPortfolioPerformanceReport({
+      performanceValuations: [
+        snapshot(BASE, 300, true, undefined, 'current'),
+        {
+          ...snapshot(BASE + DAY, 320, true, undefined, 'provisional'),
+          pricedHoldings: 1,
+          unpricedHoldings: 0,
+          provider: 'freedom-tradenet',
+          brokerObservedAt: null,
+          brokerReceivedAt: BASE + DAY
+        }
+      ],
+      transactionEvents: [],
+      cashflows: []
+    });
+    expect(report.sourceCoverage).toMatchObject({
+      pricedHoldings: 1,
+      unpricedHoldings: 0,
+      provider: 'freedom-tradenet',
+      brokerObservedAt: null,
+      brokerReceivedAt: BASE + DAY,
+      cashflowHistoryComplete: true,
+      currentObservations: 1,
+      provisionalObservations: 1
+    });
+  });
+
 });

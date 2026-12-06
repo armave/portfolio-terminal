@@ -28,6 +28,16 @@ export interface PortfolioPerformanceReport {
   startAt?: number;
   endAt?: number;
   observationCount: number;
+  sourceCoverage?: {
+    pricedHoldings: number;
+    unpricedHoldings: number;
+    provider: string;
+    brokerObservedAt: number | null;
+    brokerReceivedAt: number | null;
+    cashflowHistoryComplete: boolean;
+    currentObservations: number;
+    provisionalObservations: number;
+  };
   profit?: number;
   timeWeighted?: PerformanceCalculation<TimeWeightedPerformance>;
   moneyWeighted?: PerformanceCalculation<MoneyWeightedPerformance>;
@@ -83,6 +93,17 @@ export function buildPortfolioPerformanceReport(
       warnings: []
     };
   }
+
+  const sourceCoverage = {
+    pricedHoldings: usableSnapshots[usableSnapshots.length - 1].pricedHoldings,
+    unpricedHoldings: usableSnapshots[usableSnapshots.length - 1].unpricedHoldings,
+    provider: usableSnapshots[usableSnapshots.length - 1].provider,
+    brokerObservedAt: usableSnapshots[usableSnapshots.length - 1].brokerObservedAt,
+    brokerReceivedAt: usableSnapshots[usableSnapshots.length - 1].brokerReceivedAt,
+    cashflowHistoryComplete: usableSnapshots[usableSnapshots.length - 1].cashflowHistoryComplete,
+    currentObservations: usableSnapshots.filter(snapshot => snapshot.quality === 'current').length,
+    provisionalObservations: usableSnapshots.filter(snapshot => snapshot.quality === 'provisional').length
+  };
 
   const valuations: PerformanceValuationPoint[] = usableSnapshots.map(snapshot => ({
     timestamp: snapshot.timestamp,
@@ -202,6 +223,7 @@ export function buildPortfolioPerformanceReport(
     startAt,
     endAt,
     observationCount: usableSnapshots.length,
+    sourceCoverage,
     profit,
     timeWeighted,
     moneyWeighted,

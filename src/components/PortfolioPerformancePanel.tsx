@@ -5,6 +5,19 @@ import { buildPortfolioPerformanceReport } from '../domain/portfolioPerformanceI
 
 const PERFORMANCE_RU_COPY: Record<string, string> = {
   "Portfolio performance": "Доходность портфеля",
+  "Data coverage": "Покрытие данных",
+  "Priced holdings": "Оценённые позиции",
+  "Unpriced holdings": "Позиции без оценки",
+  "Current observations": "Актуальные наблюдения",
+  "Provisional observations": "Предварительные наблюдения",
+  "Cashflow baseline": "Базовая история денежных потоков",
+  "Complete": "Полная",
+  "Incomplete": "Неполная",
+  "Broker source": "Источник брокера",
+  "Provider observation": "Время наблюдения провайдера",
+  "Client receipt": "Время получения клиентом",
+  "Not supplied": "Не предоставлено",
+  "Receipt time does not establish market observation freshness.": "Время получения не подтверждает актуальность рыночного наблюдения.",
   "Cash-flow-adjusted returns from verified daily valuation history.": "Доходность с поправкой на денежные потоки по подтверждённой ежедневной истории оценки.",
   "Current": "Актуальные данные",
   "Provisional": "Предварительно",
@@ -124,6 +137,8 @@ export function PortfolioPerformancePanel() {
   const monthlyPoints = report.monthlySeries?.status === 'unavailable'
     ? []
     : report.monthlySeries?.value.points.slice(-6) || [];
+  const sourceCoverage = report.sourceCoverage;
+  const dateLabel = (value: number | null | undefined) => value == null ? label('Not supplied') : formatDate(value);
   const attributionItems = report.latestAttribution?.status === 'unavailable'
     ? []
     : [...(report.latestAttribution?.value.items || [])]
@@ -148,6 +163,25 @@ export function PortfolioPerformancePanel() {
           {label(statusLabel)}
         </span>
       </div>
+
+      {sourceCoverage && (
+        <div class="mt-3 rounded-lg border border-slate-800 bg-slate-900/60 p-3" data-testid="performance-source-coverage">
+          <h4 class="text-xs font-semibold text-slate-200">{label('Data coverage')}</h4>
+          <div class="mt-2 grid grid-cols-2 gap-2 text-[11px] sm:grid-cols-4">
+            <div><div class="text-slate-500">{label('Priced holdings')}</div><div class="mt-0.5 font-mono tabular-nums text-slate-200">{sourceCoverage.pricedHoldings}</div></div>
+            <div><div class="text-slate-500">{label('Unpriced holdings')}</div><div class="mt-0.5 font-mono tabular-nums text-slate-200">{sourceCoverage.unpricedHoldings}</div></div>
+            <div><div class="text-slate-500">{label('Current observations')}</div><div class="mt-0.5 font-mono tabular-nums text-slate-200">{sourceCoverage.currentObservations}</div></div>
+            <div><div class="text-slate-500">{label('Provisional observations')}</div><div class="mt-0.5 font-mono tabular-nums text-slate-200">{sourceCoverage.provisionalObservations}</div></div>
+          </div>
+          <div class="mt-2 grid grid-cols-1 gap-1 text-[10px] text-slate-400 sm:grid-cols-2">
+            <div>{label('Cashflow baseline')}: <span class={sourceCoverage.cashflowHistoryComplete ? 'text-emerald-300' : 'text-amber-200'}>{label(sourceCoverage.cashflowHistoryComplete ? 'Complete' : 'Incomplete')}</span></div>
+            <div>{label('Broker source')}: <span class="text-slate-200">{sourceCoverage.provider || label('Not supplied')}</span></div>
+            <div>{label('Provider observation')}: <span class="text-slate-200">{dateLabel(sourceCoverage.brokerObservedAt)}</span></div>
+            <div>{label('Client receipt')}: <span class="text-slate-200">{dateLabel(sourceCoverage.brokerReceivedAt)}</span></div>
+          </div>
+          <p class="mt-2 text-[10px] leading-4 text-slate-500">{label('Receipt time does not establish market observation freshness.')}</p>
+        </div>
+      )}
 
       {report.status === 'unavailable' ? (
         <div class="mt-3 rounded-lg border border-slate-800 bg-slate-900/70 p-3">
