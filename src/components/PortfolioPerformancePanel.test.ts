@@ -51,4 +51,21 @@ describe('Portfolio Performance panel integration', () => {
     expect(translatePortfolioPerformanceText('Portfolio performance', 'en')).toBe('Portfolio performance');
   });
 
+  it('renders the explicit source coverage evidence exposed by the report', () => {
+    const source = readFileSync(new URL('./PortfolioPerformancePanel.tsx', import.meta.url), 'utf8');
+    expect(source).toContain('data-testid="performance-source-coverage"');
+    expect(source).toContain("sourceCoverage.brokerObservedAt");
+    expect(source).toContain("sourceCoverage.brokerReceivedAt");
+    expect(source).toContain("Receipt time does not establish market observation freshness.");
+    expect(translatePortfolioPerformanceText('Data coverage', 'ru')).toBe('Покрытие данных');
+  });
+
+  it('shows stored history readiness while keeping unavailable return figures suppressed', () => {
+    const source = readFileSync(new URL('./PortfolioPerformancePanel.tsx', import.meta.url), 'utf8');
+    expect(source).toContain('data-testid="performance-history-readiness"');
+    expect(source).toContain('report.historyReadiness.storedObservations');
+    expect(source).toContain('report.historyReadiness.completeCashflowBaselinePresent');
+    expect(source).toContain("report.status === 'unavailable'");
+  });
+
 });

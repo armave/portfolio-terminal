@@ -221,6 +221,26 @@ export function PortfolioHealthCenter({
           </span>
         </div>
       )}
+      {quoteSummary.total > 0 && (
+        <div class="rounded-lg border border-slate-800 bg-slate-950/50 p-3" data-testid="portfolio-quote-quality-breakdown" aria-label={translateText('Quote data quality', language)}>
+          <h3 class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">{translateText('Quote data quality', language)}</h3>
+          <div class="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-5">
+            {([
+              ['Fresh', quoteSummary.fresh, 'text-emerald-300'],
+              ['Stale', quoteSummary.stale, 'text-amber-200'],
+              ['Delayed', quoteSummary.delayed, 'text-sky-300'],
+              ['Unknown', quoteSummary.unknown, 'text-amber-200'],
+              ['Unavailable', quoteSummary.unavailable, 'text-rose-300']
+            ] as Array<[string, number, string]>).map(([name, count, tone]) => (
+              <div key={name} class="min-w-0 rounded bg-slate-900/70 px-2 py-1.5">
+                <div class="text-[10px] text-slate-500">{translateText(name, language)}</div>
+                <div class={'mt-0.5 font-mono text-sm font-semibold tabular-nums ' + tone}>{count}</div>
+              </div>
+            ))}
+          </div>
+          <p class="mt-2 text-[10px] leading-4 text-slate-500">{translateText('Unknown observation time is not evidence of a fresh quote.', language)}</p>
+        </div>
+      )}
       <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
         <HealthItem
           title={translateText('TradeNet account stream', language)}

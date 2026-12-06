@@ -28,6 +28,21 @@ export interface PortfolioPerformanceReport {
   startAt?: number;
   endAt?: number;
   observationCount: number;
+  historyReadiness: {
+    storedObservations: number;
+    completeCashflowBaselinePresent: boolean;
+    provisionalObservations: number;
+  };
+  sourceCoverage?: {
+    pricedHoldings: number;
+    unpricedHoldings: number;
+    provider: string;
+    brokerObservedAt: number | null;
+    brokerReceivedAt: number | null;
+    cashflowHistoryComplete: boolean;
+    currentObservations: number;
+    provisionalObservations: number;
+  };
   profit?: number;
   timeWeighted?: PerformanceCalculation<TimeWeightedPerformance>;
   moneyWeighted?: PerformanceCalculation<MoneyWeightedPerformance>;
@@ -44,12 +59,18 @@ export function buildPortfolioPerformanceReport(
     .filter(isPortfolioPerformanceValuationSnapshot)
     .slice()
     .sort((a, b) => a.timestamp - b.timestamp);
+  const historyReadiness = {
+    storedObservations: snapshots.length,
+    completeCashflowBaselinePresent: snapshots.some(snapshot => snapshot.cashflowHistoryComplete),
+    provisionalObservations: snapshots.filter(snapshot => snapshot.quality === 'provisional').length
+  };
 
   if (snapshots.length < 2) {
     return {
       status: 'unavailable',
       reason: 'Portfolio valuation history is being collected. At least two daily observations are required.',
       observationCount: snapshots.length,
+      historyReadiness,
       warnings: []
     };
   }
@@ -60,6 +81,7 @@ export function buildPortfolioPerformanceReport(
       status: 'unavailable',
       reason: 'A complete broker cashflow-history baseline is required before cash-flow-adjusted performance can be calculated.',
       observationCount: snapshots.length,
+      historyReadiness,
       warnings: []
     };
   }
@@ -70,6 +92,7 @@ export function buildPortfolioPerformanceReport(
       status: 'unavailable',
       reason: 'The valuation history does not contain two observations with continuous, verified cashflow coverage.',
       observationCount: snapshots.length,
+      historyReadiness,
       warnings: []
     };
   }
@@ -80,9 +103,21 @@ export function buildPortfolioPerformanceReport(
       status: 'unavailable',
       reason: 'Portfolio valuation history contains mixed currencies. Historical FX conversion is not enabled.',
       observationCount: usableSnapshots.length,
+      historyReadiness,
       warnings: []
     };
   }
+
+  const sourceCoverage = {
+    pricedHoldings: usableSnapshots[usableSnapshots.length - 1].pricedHoldings,
+    unpricedHoldings: usableSnapshots[usableSnapshots.length - 1].unpricedHoldings,
+    provider: usableSnapshots[usableSnapshots.length - 1].provider,
+    brokerObservedAt: usableSnapshots[usableSnapshots.length - 1].brokerObservedAt,
+    brokerReceivedAt: usableSnapshots[usableSnapshots.length - 1].brokerReceivedAt,
+    cashflowHistoryComplete: usableSnapshots[usableSnapshots.length - 1].cashflowHistoryComplete,
+    currentObservations: usableSnapshots.filter(snapshot => snapshot.quality === 'current').length,
+    provisionalObservations: usableSnapshots.filter(snapshot => snapshot.quality === 'provisional').length
+  };
 
   const valuations: PerformanceValuationPoint[] = usableSnapshots.map(snapshot => ({
     timestamp: snapshot.timestamp,
@@ -103,6 +138,7 @@ export function buildPortfolioPerformanceReport(
       status: 'unavailable',
       reason: externalFlowResult.reason,
       observationCount: usableSnapshots.length,
+      historyReadiness,
       warnings: externalFlowResult.warnings
     };
   }
@@ -116,6 +152,7 @@ export function buildPortfolioPerformanceReport(
       status: 'unavailable',
       reason: timeWeighted.reason,
       observationCount: usableSnapshots.length,
+      historyReadiness,
       timeWeighted,
       moneyWeighted,
       monthlySeries,
@@ -202,6 +239,8 @@ export function buildPortfolioPerformanceReport(
     startAt,
     endAt,
     observationCount: usableSnapshots.length,
+    historyReadiness,
+    sourceCoverage,
     profit,
     timeWeighted,
     moneyWeighted,
