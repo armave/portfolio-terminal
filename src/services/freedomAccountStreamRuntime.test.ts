@@ -46,6 +46,46 @@ describe('Freedom persistent account stream runtime', () => {
     vi.useRealTimers();
   });
 
+  it('pauses ticket reconnects for the provider Retry-After window after a login lockout', async () => {
+    const sockets: FakeSocket[] = [];
+    const blockedError = Object.assign(new Error('TradeNet login is blocked by the provider.'), {
+      status: 423,
+      headers: new Headers({ 'Retry-After': String(9 * 60 * 60) })
+    });
+    const createTicket = vi.fn()
+      .mockRejectedValueOnce(blockedError)
+      .mockResolvedValueOnce({ ticket: 'h'.repeat(64) });
+    const statuses: Array<[string, string?]> = [];
+    const runtime = createFreedomAccountStreamRuntime({
+      createTicket,
+      buildSocketUrl: ticket => `wss://worker.test/?ticket=${ticket}`,
+      createSocket: () => {
+        const socket = new FakeSocket();
+        sockets.push(socket);
+        return socket;
+      },
+      getCurrentSessionKey: () => 'admin:account-1',
+      onPortfolio: vi.fn(),
+      onOrders: vi.fn(),
+      onStatus: (status, message) => statuses.push([status, message])
+    });
+
+    await expect(runtime.start('admin:account-1')).resolves.toBe(false);
+    expect(statuses).toContainEqual(['blocked', expect.stringContaining('password recovery')]);
+    expect(sockets).toHaveLength(0);
+    await expect(runtime.start('admin:account-1')).resolves.toBe(true);
+    expect(createTicket).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(9 * 60 * 60 * 1000);
+    await Promise.resolve();
+    expect(createTicket).toHaveBeenCalledTimes(2);
+    expect(sockets).toHaveLength(1);
+    sockets[0].open();
+    sockets[0].receive({ type: 'ready' });
+    expect(runtime.isConnected()).toBe(true);
+    runtime.stop();
+  });
+
   it('opens one authenticated browser socket and forwards portfolio and orders updates', async () => {
     const sockets: FakeSocket[] = [];
     const onPortfolio = vi.fn();

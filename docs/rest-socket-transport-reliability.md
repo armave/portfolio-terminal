@@ -62,3 +62,9 @@ A provider response that explicitly says the login/account is blocked or locked 
 The Worker returns HTTP 423 for a provider account lockout and HTTP 429 for provider rate limiting, with a `Retry-After` response header. Market-status and portfolio-snapshot diagnostics preserve these statuses instead of disguising them as HTTP 502. Account, quote and Market Depth ticket routes perform a server-side session preflight before minting a one-use browser ticket; while the broker is blocked, no ticket is minted and no browser WebSocket handshake is attempted. The SID and all broker credentials remain server-side.
 
 The browser recovery layer is delivered as a paired client change after this backward-compatible Worker deployment. Until that client change is deployed, the server still prevents repeated provider login attempts and rejects ticket issuance with the cooldown response.
+
+### TradeNet provider login lockout and REST backup
+
+A provider-side 423 login lockout pauses only browser stream-ticket issuance and WebSocket reconnect attempts until `Retry-After` expires. It must not disable the existing signed API-key REST backup path. The `freedom-positions`, `freedom-trades`, and `freedom-orders` Worker reads use the Worker's API-key v2 signing transport, independently of the browser SID used for persistent sockets. Keep scheduled account, executed-trade and active-order REST refreshes on the existing bounded admin cadence while the account stream health is `blocked`. Quote REST refreshes also continue through the normal quote refresh path.
+
+REST failures must retain last-known-good portfolio positions, balances, execution history and active orders according to their existing validation and merge rules. Do not convert a missing, malformed or failed response into zero or an empty authoritative snapshot. Resume stream-first suppression only after the account socket is back and both validated portfolio and orders events have arrived.

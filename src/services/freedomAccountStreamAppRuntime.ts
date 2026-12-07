@@ -16,7 +16,7 @@ export interface FreedomAccountStreamAppDependencies {
   isAdmin: () => boolean;
   loadSavedBrokerExecutions: () => FreedomExecutedTrade[];
   getCurrentBrokerExecutions: () => FreedomExecutedTrade[];
-  onStatus?: (status: 'connecting' | 'connected' | 'reconnecting' | 'disconnected', message?: string) => void;
+  onStatus?: (status: 'connecting' | 'connected' | 'reconnecting' | 'disconnected' | 'blocked', message?: string) => void;
 }
 
 /** Connects sanitized TradeNet events to the app's existing broker event and history contracts. */

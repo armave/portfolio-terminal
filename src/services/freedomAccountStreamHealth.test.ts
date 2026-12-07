@@ -124,6 +124,35 @@ describe('Freedom account stream health', () => {
     expect(resolveFreedomAccountRefreshMode(session)).toBe('live');
   });
 
+  it('keeps bounded backup REST refreshes active while broker login is blocked', () => {
+    const session = 'admin:account-1';
+    setFreedomAccountStreamStatus(session, 'blocked');
+
+    expect(getFreedomAccountStreamHealth(session).connectionStatus).toBe('blocked');
+    expect(getFreedomAccountStreamHealth(session).connected).toBe(false);
+    // Each scheduled supplemental refresh can use signed API-key REST reads;
+    // the stream runtime independently pauses socket ticket attempts.
+    expect(resolveFreedomAccountRefreshMode(session)).toBe('fallback');
+    expect(resolveFreedomAccountRefreshMode(session)).toBe('fallback');
+
+    // The same backup mode applies if a previously healthy stream is locked out.
+    setFreedomAccountStreamStatus(session, 'connected');
+    markFreedomAccountStreamSnapshot(session, 'portfolio');
+    markFreedomAccountStreamSnapshot(session, 'orders');
+    setFreedomAccountStreamStatus(session, 'blocked');
+    expect(resolveFreedomAccountRefreshMode(session)).toBe('fallback');
+    expect(resolveFreedomAccountRefreshMode(session)).toBe('fallback');
+
+    setFreedomAccountStreamStatus(session, 'connecting');
+    expect(resolveFreedomAccountRefreshMode(session)).toBe('fallback');
+    setFreedomAccountStreamStatus(session, 'connected');
+    expect(resolveFreedomAccountRefreshMode(session)).toBe('recover');
+    expect(resolveFreedomAccountRefreshMode(session)).toBe('inactive');
+    markFreedomAccountStreamSnapshot(session, 'portfolio');
+    markFreedomAccountStreamSnapshot(session, 'orders');
+    expect(resolveFreedomAccountRefreshMode(session)).toBe('live');
+  });
+
   it('does not activate broker refresh work without an account session', () => {
     expect(resolveFreedomAccountRefreshMode('')).toBe('inactive');
   });

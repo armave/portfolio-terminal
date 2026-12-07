@@ -1316,6 +1316,18 @@ function recordTrackedPrice(
   });
 }
 
+let lastFreedomLoginBlockedToastAt = 0;
+
+function reportFreedomLoginBlocked(message?: string): void {
+  const now = Date.now();
+  logSafeDiagnostic('warn', 'broker-stream', message);
+  // Account and quote streams can fail together; show one actionable notice.
+  if (now - lastFreedomLoginBlockedToastAt < 30_000) return;
+  lastFreedomLoginBlockedToastAt = now;
+  const notice = message || 'TradeNet login is blocked. Use broker password recovery or contact broker support; automatic stream retries are paused until the provider retry window ends.';
+  showToast(translateText(notice, getAppLanguage()), 'error');
+}
+
 let freedomAccountStreamRuntimePromise: Promise<FreedomAccountStreamRuntime> | null = null;
 
 function getFreedomAccountStreamRuntime(): Promise<FreedomAccountStreamRuntime> {
@@ -1338,6 +1350,8 @@ function getFreedomAccountStreamRuntime(): Promise<FreedomAccountStreamRuntime> 
             logAppMessage('[System]: Live TradeNet portfolio and orders streams connected.');
           } else if (status === 'reconnecting') {
             logSafeDiagnostic('warn', 'broker-stream', message);
+          } else if (status === 'blocked') {
+            reportFreedomLoginBlocked(message);
           }
         }
       })).catch((error) => {
@@ -1381,6 +1395,8 @@ function getFreedomQuoteStreamRuntime(): Promise<FreedomQuoteStreamRuntime> {
               logAppMessage('[System]: Live TradeNet quote stream connected.');
             } else if (status === 'reconnecting') {
               logSafeDiagnostic('warn', 'broker-stream', message);
+            } else if (status === 'blocked') {
+              reportFreedomLoginBlocked(message);
             }
           }
         });
@@ -1529,8 +1545,10 @@ async function refreshSupplementalPortfolioData(): Promise<boolean> {
       logSafeDiagnostic('warn', 'broker-stream', streamError);
     }
 
-    // The persistent browser stream suppresses its REST backups while connected.
-    // If a recovery check runs before reconnection, perform one broker catch-up.
+    // Keep the signed API-key REST backups active whenever the account stream is
+    // not healthy (including a provider login lockout). These read endpoints do
+    // not use the browser SID session, so they can still preserve fresh account,
+    // trade and order snapshots while socket ticket retries wait for Retry-After.
     const refreshMode = resolveFreedomAccountRefreshMode(sessionKey);
     if (refreshMode === 'recover') clearFreedomTradeNetStreamSnapshotCache();
     if (refreshMode === 'recover' || refreshMode === 'fallback') {

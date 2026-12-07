@@ -1,6 +1,6 @@
 # TradeNet login lockout and recovery
 
-**Status:** Worker/Durable Object implementation prepared for production; dependent browser recovery is delivered separately through a PR to `dev`.
+**Status:** Server-side lockout protection is deployed and exact-SHA verified; paired browser recovery is implemented and covered by exact-head CI.
 
 ## Problem
 
@@ -20,10 +20,24 @@ Before this change, the Worker recognized rate-limit phrases but did not disting
 
 A successful production login clears the persisted cooldown. An expired cooldown is deleted on its next read. The user must still complete TradeNet password recovery or contact broker support to clear an active provider lockout; Portfolio Terminal does not bypass broker security.
 
-## Client follow-up
+## Browser recovery implemented in the paired client change
 
-A paired client PR to `dev` adds a distinct blocked stream state, pauses account/quote reconnect loops for the server-provided `Retry-After` interval, avoids futile account REST catch-up while blocked, and presents localized recovery guidance in English and Russian. It is intentionally separated from this Worker change so the server can be deployed and verified before the UI depends on the new status contract.
+- Account and quote streams recognize only the Worker’s 423 lockout and TradeNet-related 429 rate-limit contract. Ordinary application-session 401/403 and unrelated 429 ticket-capacity errors retain their existing handling.
+- The clients stop minting fresh tickets during the provider retry window and schedule one retry using the response `Retry-After` header. Very long delays are split into safe timer intervals.
+- A distinct `blocked` account-health state pauses browser socket ticket creation/reconnects, but **does not disable backup REST**. The existing scheduled account, executed-trade and active-order reads use the Worker's separately signed API-key REST endpoints and continue at the normal bounded admin refresh cadence. Quote reads likewise keep their existing REST backstop.
+- Account and quote channels share a deduplicated, localized recovery notice. English is the default; Russian copy is supplied through the existing translation table. The notice confirms that backup REST refreshes continue where available.
+- Last-known-good portfolio state and quote observations are not cleared or rewritten by this status transition. Successful reconnection resumes the existing validated stream/snapshot health rules.
+- Market Depth remains modal-scoped and does not automatically retry provider authentication failures; the Worker preflight returns the lockout reason directly for the existing modal error/retry flow.
+
+## User recovery
+
+The account owner must complete TradeNet password recovery or contact broker support to have the broker-side block removed. The app resumes stream authentication automatically when the provider retry window has elapsed and the provider accepts a production login. It does not change stored broker credentials or attempt to unlock the broker account.
 
 ## Validation
 
-Regression coverage verifies a nine-hour provider lockout, the durable cooldown surviving a Durable Object restart, absence of credentials/raw provider text in the stored cooldown, early rejection of all three stream-ticket types, and preservation of 423/Retry-After on market-status and portfolio-snapshot diagnostics.
+Client Vitest coverage includes:
+- 423 lockout pauses account and quote ticket retries for the exact nine-hour `Retry-After` interval.
+- The next retry obtains a fresh one-use ticket and reconnects normally.
+- Unrelated Market Depth capacity 429 errors do not enter the broker lockout state.
+- Blocked account health retains bounded REST account/trades/orders refreshes while socket ticket retries are paused, preserving the last accepted workspace whenever an individual REST read fails.
+- Retry-After seconds and HTTP-date parsing and the application-auth error boundaries are tested.
