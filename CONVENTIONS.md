@@ -26,7 +26,7 @@ These conventions describe the current Preact, TypeScript, and Cloudflare Worker
     - `npm ci`
     - `npm run typecheck`
     - `npm run test:coverage` (the complete Vitest suite with V8 coverage; avoid running `npm test` immediately before it for the same candidate)
-    - `npm run test:financial` when financial, persistence, backup/reconciliation, or Worker authorization paths change
+    - `npm run test:financial` as an optional focused diagnostic while iterating on financial, persistence, backup/reconciliation, or Worker authorization changes; it is a subset of the complete suite, so do not run it after `npm run test:coverage` for the same candidate
     - `npm run validate:dead-code`
     - `npm run audit:dependencies`
     - `npm run audit:production`
