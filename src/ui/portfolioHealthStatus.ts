@@ -1,7 +1,7 @@
 import type { QuoteFreshnessSummary } from '../utils/formatters';
 
 export type PortfolioQuoteHealthState = 'current' | 'delayed' | 'attention' | 'unknown';
-export type AccountStreamHealthState = 'live' | 'waiting' | 'connecting' | 'fallback';
+export type AccountStreamHealthState = 'live' | 'waiting' | 'connecting' | 'fallback' | 'blocked';
 export type TradeHistoryHealthState = 'confirmed' | 'cached' | 'unknown';
 
 export function resolvePortfolioQuoteHealthState(summary: QuoteFreshnessSummary): PortfolioQuoteHealthState {
@@ -13,12 +13,13 @@ export function resolvePortfolioQuoteHealthState(summary: QuoteFreshnessSummary)
 
 export function resolveAccountStreamHealthState(input: {
   connected: boolean;
-  connectionStatus: 'connecting' | 'connected' | 'reconnecting' | 'disconnected';
+  connectionStatus: 'connecting' | 'connected' | 'reconnecting' | 'disconnected' | 'blocked';
   portfolioReceived: boolean;
   ordersReceived: boolean;
 }): AccountStreamHealthState {
   if (input.connected && input.portfolioReceived && input.ordersReceived) return 'live';
   if (input.connected) return 'waiting';
+  if (input.connectionStatus === 'blocked') return 'blocked';
   if (input.connectionStatus === 'connecting') return 'connecting';
   return 'fallback';
 }

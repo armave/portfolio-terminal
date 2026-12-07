@@ -1,4 +1,6 @@
-type FreedomAccountStreamStatus = 'connecting' | 'connected' | 'reconnecting' | 'disconnected';
+import { getFreedomStreamLoginBlock, FREEDOM_STREAM_MAX_RETRY_DELAY_MS } from './freedomStreamRetryPolicy';
+
+type FreedomAccountStreamStatus = 'connecting' | 'connected' | 'reconnecting' | 'disconnected' | 'blocked';
 
 export interface FreedomAccountSocketLike {
   readonly readyState: number;
@@ -66,6 +68,7 @@ export function createFreedomAccountStreamRuntime(
   let reconnectAttempt = 0;
   let connected = false;
   let lastPongAt = 0;
+  let providerRetryAt = 0;
 
   const reportStatus = (status: FreedomAccountStreamStatus, message?: string): void => {
     dependencies.onStatus?.(status, message);
@@ -102,12 +105,41 @@ export function createFreedomAccountStreamRuntime(
     }, delay);
   };
 
+  const scheduleProviderRetry = (runGeneration: number, retryAt: number): void => {
+    if (!active || runGeneration !== generation || reconnectHandle !== null) return;
+    const delayMs = Math.min(Math.max(0, retryAt - now()), FREEDOM_STREAM_MAX_RETRY_DELAY_MS);
+    reconnectHandle = scheduleTimeout(() => {
+      reconnectHandle = null;
+      if (!active || runGeneration !== generation) return;
+      if (now() < retryAt) {
+        scheduleProviderRetry(runGeneration, retryAt);
+        return;
+      }
+      providerRetryAt = 0;
+      const pending = connect(runGeneration);
+      connectPromise = pending;
+      void pending.finally(() => {
+        if (connectPromise === pending) connectPromise = null;
+      }).catch(() => undefined);
+    }, delayMs);
+  };
+
   const connect = async (runGeneration: number): Promise<boolean> => {
     reportStatus(reconnectAttempt === 0 ? 'connecting' : 'reconnecting');
     let ticket: { ticket: string };
     try {
       ticket = await dependencies.createTicket();
+      providerRetryAt = 0;
     } catch (error) {
+      const loginBlock = getFreedomStreamLoginBlock(error, now());
+      if (loginBlock && active && runGeneration === generation) {
+        connected = false;
+        lastPongAt = 0;
+        providerRetryAt = now() + loginBlock.retryAfterMs;
+        reportStatus('blocked', loginBlock.message);
+        scheduleProviderRetry(runGeneration, providerRetryAt);
+        return false;
+      }
       if (active && runGeneration === generation) scheduleReconnect(runGeneration);
       throw error instanceof Error ? error : new Error(String(error));
     }
@@ -225,7 +257,7 @@ export function createFreedomAccountStreamRuntime(
       return false;
     }
     if (active && activeSessionKey === sessionKey) {
-      if (connected || socket?.readyState === 1 || reconnectHandle !== null) return true;
+      if (providerRetryAt > now() || connected || socket?.readyState === 1 || reconnectHandle !== null) return true;
       if (connectPromise) return connectPromise;
     } else {
       generation += 1;
@@ -240,6 +272,7 @@ export function createFreedomAccountStreamRuntime(
       connected = false;
       activeSessionKey = sessionKey;
       reconnectAttempt = 0;
+      providerRetryAt = 0;
     }
 
     const runGeneration = generation;
@@ -259,6 +292,7 @@ export function createFreedomAccountStreamRuntime(
     lastPongAt = 0;
     activeSessionKey = '';
     reconnectAttempt = 0;
+    providerRetryAt = 0;
     clearReconnect();
     clearHeartbeat();
     const previousSocket = socket;
