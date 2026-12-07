@@ -1,9 +1,10 @@
 export interface FreedomStreamLoginBlock {
-  /** Provider Retry-After window, or null when TradeNet supplied no retry time. */
+  /** Provider Retry-After window, or null when TradeNet supplied no usable retry time. */
   retryAfterMs: number | null;
   message: string;
 }
 
+const MIN_PROVIDER_RETRY_DELAY_MS = 1_000;
 export const FREEDOM_STREAM_MAX_RETRY_DELAY_MS = 2_000_000_000;
 
 const LOGIN_BLOCKED_MESSAGE =
@@ -44,11 +45,16 @@ export function getFreedomStreamLoginBlock(
 
   if (typeof retryAfter === 'string' && retryAfter.trim()) {
     const seconds = Number(retryAfter);
-    if (Number.isFinite(seconds) && seconds >= 0) {
-      retryAfterMs = Math.ceil(seconds * 1000);
+    if (Number.isFinite(seconds)) {
+      const providerDelayMs = Math.ceil(seconds * 1000);
+      if (seconds >= 0 && Number.isSafeInteger(providerDelayMs)) {
+        retryAfterMs = Math.max(MIN_PROVIDER_RETRY_DELAY_MS, providerDelayMs);
+      }
     } else {
       const date = Date.parse(retryAfter);
-      if (Number.isFinite(date)) retryAfterMs = Math.max(0, date - now);
+      if (Number.isFinite(date)) {
+        retryAfterMs = Math.max(MIN_PROVIDER_RETRY_DELAY_MS, date - now);
+      }
     }
   }
 

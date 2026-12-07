@@ -24,7 +24,7 @@ describe('TradeNet stream login retry policy', () => {
     expect(result?.retryAfterMs).toBe(9 * 60 * 60 * 1000);
   });
 
-  it('does not invent a retry countdown when TradeNet supplies no Retry-After value', () => {
+  it('does not invent a retry countdown when TradeNet supplies no usable Retry-After value', () => {
     expect(getFreedomStreamLoginBlock({
       status: 423,
       message: 'TradeNet login is blocked.'
@@ -35,7 +35,30 @@ describe('TradeNet stream login retry policy', () => {
 
     expect(getFreedomStreamLoginBlock({
       status: 429,
-      message: 'TradeNet login is rate limited.'
+      message: 'TradeNet login is rate limited.',
+      headers: new Headers({ 'Retry-After': 'not-a-date' })
+    })?.retryAfterMs).toBeNull();
+  });
+
+  it('keeps provider-authorized immediate retries out of a zero-delay timer loop', () => {
+    expect(getFreedomStreamLoginBlock({
+      status: 423,
+      message: 'TradeNet login is blocked.',
+      headers: new Headers({ 'Retry-After': '0' })
+    })?.retryAfterMs).toBe(1_000);
+
+    expect(getFreedomStreamLoginBlock({
+      status: 423,
+      message: 'TradeNet login is blocked.',
+      headers: new Headers({ 'Retry-After': 'Mon, 07 Dec 2026 11:59:00 GMT' })
+    }, Date.parse('2026-12-07T12:00:00Z'))?.retryAfterMs).toBe(1_000);
+  });
+
+  it('does not turn unrepresentable provider durations into an overflowing timer', () => {
+    expect(getFreedomStreamLoginBlock({
+      status: 423,
+      message: 'TradeNet login is blocked.',
+      headers: new Headers({ 'Retry-After': '1e308' })
     })?.retryAfterMs).toBeNull();
   });
 

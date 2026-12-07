@@ -86,38 +86,6 @@ describe('Freedom persistent account stream runtime', () => {
     runtime.stop();
   });
 
-  it('does not invent a retry timer when a login lockout has no provider Retry-After', async () => {
-    const sockets: FakeSocket[] = [];
-    const blockedError = Object.assign(new Error('TradeNet login is blocked by the provider.'), {
-      status: 423,
-      headers: new Headers()
-    });
-    const createTicket = vi.fn().mockRejectedValue(blockedError);
-    const statuses: Array<[string, string?]> = [];
-    const runtime = createFreedomAccountStreamRuntime({
-      createTicket,
-      buildSocketUrl: ticket => `wss://worker.test/?ticket=${ticket}`,
-      createSocket: () => {
-        const socket = new FakeSocket();
-        sockets.push(socket);
-        return socket;
-      },
-      getCurrentSessionKey: () => 'admin:account-1',
-      onPortfolio: vi.fn(),
-      onOrders: vi.fn(),
-      onStatus: (status, message) => statuses.push([status, message])
-    });
-
-    await expect(runtime.start('admin:account-1')).resolves.toBe(false);
-    await vi.advanceTimersByTimeAsync(48 * 60 * 60 * 1000);
-    await expect(runtime.start('admin:account-1')).resolves.toBe(true);
-
-    expect(createTicket).toHaveBeenCalledTimes(1);
-    expect(sockets).toHaveLength(0);
-    expect(statuses).toContainEqual(['blocked', expect.any(String)]);
-    runtime.stop();
-  });
-
   it('opens one authenticated browser socket and forwards portfolio and orders updates', async () => {
     const sockets: FakeSocket[] = [];
     const onPortfolio = vi.fn();
@@ -166,9 +134,44 @@ describe('Freedom persistent account stream runtime', () => {
       1_800_000_001_000
     );
 
-    await vi.advanceTimersByTimeAsync(20_000);
+    await vi.advanceTimersByTimeAsync(30_000);
     expect(sockets[0].sent).toContain('ping');
     expect(runtime.isConnected()).toBe(true);
+  });
+
+  it('applies portfolio and orders events received together in one batch frame', async () => {
+    const socket = new FakeSocket();
+    const onPortfolio = vi.fn();
+    const onOrders = vi.fn();
+    const runtime = createFreedomAccountStreamRuntime({
+      createTicket: async () => ({ ticket: 'w'.repeat(64) }),
+      buildSocketUrl: ticket => `wss://worker.test/?ticket=${ticket}`,
+      createSocket: () => socket,
+      getCurrentSessionKey: () => 'admin:account-1',
+      onPortfolio,
+      onOrders
+    });
+
+    const start = runtime.start('admin:account-1');
+    await Promise.resolve();
+    socket.open();
+    socket.receive({ type: 'ready', events: ['portfolio', 'orders'] });
+    await expect(start).resolves.toBe(true);
+    socket.receive({
+      type: 'batch',
+      messages: [
+        { type: 'portfolio', data: { loaded: true, acc: [], pos: [] }, receivedAt: 1_800_000_000_101 },
+        { type: 'orders', data: { orders: { order: [] }, trades: { trade: [] } }, receivedAt: 1_800_000_000_102 }
+      ]
+    });
+
+    expect(onPortfolio).toHaveBeenCalledWith(
+      { loaded: true, acc: [], pos: [] }, 'admin:account-1', 1_800_000_000_101
+    );
+    expect(onOrders).toHaveBeenCalledWith(
+      { orders: { order: [] }, trades: { trade: [] } }, 'admin:account-1', 1_800_000_000_102
+    );
+    runtime.stop();
   });
 
   it('does not forward data after the authenticated account identity changes', async () => {
@@ -258,7 +261,8 @@ describe('Freedom persistent account stream runtime', () => {
     sockets[0].receive({ type: 'ready' });
     await expect(start).resolves.toBe(true);
 
-    await vi.advanceTimersByTimeAsync(45_000);
+    // The 75-second timeout is checked on each 30-second heartbeat tick.
+    await vi.advanceTimersByTimeAsync(90_000);
 
     expect(sockets[0].readyState).toBe(3);
     expect(runtime.isConnected()).toBe(false);

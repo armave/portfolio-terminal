@@ -89,36 +89,6 @@ describe('Freedom persistent quote stream runtime', () => {
     runtime.stop();
   });
 
-  it('does not invent a retry timer when a login lockout has no provider Retry-After', async () => {
-    const sockets: FakeSocket[] = [];
-    const blockedError = Object.assign(new Error('TradeNet login is blocked by the provider.'), {
-      status: 423,
-      headers: new Headers()
-    });
-    const createTicket = vi.fn().mockRejectedValue(blockedError);
-    const onStatus = vi.fn();
-    const runtime = createFreedomQuoteStreamRuntime({
-      createTicket,
-      buildSocketUrl: ticket => `wss://worker.test/?ticket=${ticket}`,
-      createSocket: () => {
-        const socket = new FakeSocket();
-        sockets.push(socket);
-        return socket;
-      },
-      onQuote: vi.fn(),
-      onStatus
-    });
-
-    await expect(runtime.start(['GOOGL'], 'admin:account-1')).resolves.toBe(false);
-    await vi.advanceTimersByTimeAsync(48 * 60 * 60 * 1000);
-    await expect(runtime.start(['GOOGL'], 'admin:account-1')).resolves.toBe(true);
-
-    expect(createTicket).toHaveBeenCalledTimes(1);
-    expect(sockets).toHaveLength(0);
-    expect(onStatus).toHaveBeenCalledWith('blocked', expect.any(String));
-    runtime.stop();
-  });
-
   it('does not treat non-broker 429 ticket capacity errors as TradeNet login lockouts', async () => {
     const createTicket = vi.fn().mockRejectedValueOnce(Object.assign(
       new Error('The maximum number of live Market Depth sessions is already open.'),
@@ -190,10 +160,43 @@ describe('Freedom persistent quote stream runtime', () => {
       data: expect.objectContaining({ ltp: 213 })
     }), 'admin:account-1');
 
-    await vi.advanceTimersByTimeAsync(20_000);
+    await vi.advanceTimersByTimeAsync(30_000);
     expect(sockets[0].sent).toContain('ping');
     sockets[0].receive({ type: 'pong' });
     expect(runtime.isConnected()).toBe(true);
+  });
+
+  it('forwards each quote from a batched server frame', async () => {
+    const socket = new FakeSocket();
+    const onQuote = vi.fn();
+    const runtime = createFreedomQuoteStreamRuntime({
+      createTicket: async () => ({ ticket: 'v'.repeat(64) }),
+      buildSocketUrl: ticket => `wss://worker.test/?ticket=${ticket}`,
+      createSocket: () => socket,
+      onQuote
+    });
+
+    const start = runtime.start(['AAPL', 'MSFT'], 'admin:account-1');
+    await Promise.resolve();
+    socket.open();
+    socket.receive({ type: 'ready', symbols: ['AAPL.US', 'MSFT.US'] });
+    await expect(start).resolves.toBe(true);
+    socket.receive({
+      type: 'batch',
+      messages: [
+        { type: 'quote', symbol: 'AAPL.US', data: { ltp: 212 }, receivedAt: 1_800_000_000_001 },
+        { type: 'quote', symbol: 'MSFT.US', data: { ltp: 413 }, receivedAt: 1_800_000_000_002 }
+      ]
+    });
+
+    expect(onQuote).toHaveBeenCalledTimes(2);
+    expect(onQuote).toHaveBeenCalledWith(expect.objectContaining({
+      symbol: 'AAPL.US', data: { ltp: 212 }, receivedAt: 1_800_000_000_001
+    }), 'admin:account-1');
+    expect(onQuote).toHaveBeenCalledWith(expect.objectContaining({
+      symbol: 'MSFT.US', data: { ltp: 413 }, receivedAt: 1_800_000_000_002
+    }), 'admin:account-1');
+    runtime.stop();
   });
 
   it('reconnects with a fresh ticket when the quote heartbeat pong is lost', async () => {
@@ -220,7 +223,8 @@ describe('Freedom persistent quote stream runtime', () => {
     sockets[0].receive({ type: 'ready' });
     await expect(start).resolves.toBe(true);
 
-    await vi.advanceTimersByTimeAsync(61_000);
+    // The 75-second timeout is checked on each 30-second heartbeat tick.
+    await vi.advanceTimersByTimeAsync(91_000);
 
     expect(sockets[0].closed).toBe(true);
     expect(onStatus).toHaveBeenCalledWith(

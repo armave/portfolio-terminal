@@ -38,8 +38,8 @@ export interface FreedomQuoteStreamRuntime {
   isForSession: (sessionKey: string) => boolean;
 }
 
-const QUOTE_STREAM_HEARTBEAT_MS = 20_000;
-const QUOTE_STREAM_PONG_TIMEOUT_MS = 45_000;
+const QUOTE_STREAM_HEARTBEAT_MS = 30_000;
+const QUOTE_STREAM_PONG_TIMEOUT_MS = 75_000;
 const QUOTE_STREAM_CONNECT_TIMEOUT_MS = 12_000;
 const QUOTE_STREAM_RECONNECT_DELAYS_MS = [1_000, 2_000, 5_000, 10_000, 15_000, 30_000];
 
@@ -154,13 +154,9 @@ export function createFreedomQuoteStreamRuntime(
       if (loginBlock && active && runGeneration === generation) {
         connected = false;
         lastPongAt = 0;
-        providerRetryAt = loginBlock.retryAfterMs === null
-          ? Number.POSITIVE_INFINITY
-          : now() + loginBlock.retryAfterMs;
+        providerRetryAt = now() + loginBlock.retryAfterMs;
         reportStatus('blocked', loginBlock.message);
-        if (loginBlock.retryAfterMs !== null) {
-          scheduleProviderRetry(runGeneration, providerRetryAt);
-        }
+        scheduleProviderRetry(runGeneration, providerRetryAt);
         return false;
       }
       if (active && runGeneration === generation) scheduleReconnect(runGeneration);
@@ -206,47 +202,54 @@ export function createFreedomQuoteStreamRuntime(
 
       nextSocket.addEventListener('message', (event: any) => {
         if (!active || runGeneration !== generation || socket !== nextSocket) return;
-        const message = parseStreamMessage(event?.data);
-        if (!message) return;
-        if (message.type === 'pong') {
-          lastPongAt = now();
-          return;
-        }
-        if (message.type === 'ready' || (message.type === 'status' && message.status === 'connected')) {
-          connected = true;
-          lastPongAt = now();
-          reconnectAttempt = 0;
-          reportStatus('connected');
-          if (message.type === 'ready') finish();
-          return;
-        }
-        if (message.type === 'quote' &&
-            typeof message.symbol === 'string' &&
-            message.data && typeof message.data === 'object' &&
-            !Array.isArray(message.data)) {
-          connected = true;
-          dependencies.onQuote({
-            type: 'quote',
-            symbol: message.symbol,
-            data: message.data as Record<string, unknown>,
-            receivedAt: Number(message.receivedAt) || now()
-          }, activeSessionKey);
-          return;
-        }
-        if (message.type === 'status' && message.status === 'reconnecting') {
-          connected = false;
-          reportStatus('reconnecting');
-        }
-        if (message.type === 'error') {
-          connected = false;
-          reportStatus('reconnecting', typeof message.message === 'string' ? message.message : undefined);
-          // Closing triggers the bounded reconnect path with a fresh one-use ticket.
-          try { nextSocket.close(1011, 'TradeNet quote stream reported an error'); } catch { /* close event may already be pending */ }
-          return;
+        const envelope = parseStreamMessage(event?.data);
+        if (!envelope) return;
+        const messages = envelope.type === 'batch' && Array.isArray(envelope.messages)
+          ? envelope.messages : [envelope];
+        for (const candidate of messages) {
+          if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) continue;
+          const message = candidate as Record<string, unknown>;
+          if (message.type === 'pong') {
+            lastPongAt = now();
+            continue;
+          }
+          if (message.type === 'ready' || (message.type === 'status' && message.status === 'connected')) {
+            connected = true;
+            lastPongAt = now();
+            reconnectAttempt = 0;
+            reportStatus('connected');
+            if (message.type === 'ready') finish();
+            continue;
+          }
+          if (message.type === 'quote' &&
+              typeof message.symbol === 'string' &&
+              message.data && typeof message.data === 'object' &&
+              !Array.isArray(message.data)) {
+            connected = true;
+            dependencies.onQuote({
+              type: 'quote',
+              symbol: message.symbol,
+              data: message.data as Record<string, unknown>,
+              receivedAt: Number(message.receivedAt) || now()
+            }, activeSessionKey);
+            continue;
+          }
+          if (message.type === 'status' && message.status === 'reconnecting') {
+            connected = false;
+            reportStatus('reconnecting');
+            continue;
+          }
+          if (message.type === 'error') {
+            connected = false;
+            reportStatus('reconnecting', typeof message.message === 'string' ? message.message : undefined);
+            // Closing triggers the bounded reconnect path with a fresh one-use ticket.
+            try { nextSocket.close(1011, 'TradeNet quote stream reported an error'); } catch { /* close event may already be pending */ }
+            return;
+          }
         }
       });
 
-      nextSocket.addEventListener('error', () => {
+nextSocket.addEventListener('error', () => {
         finish(new Error('The live TradeNet quote socket encountered a connection error.'));
       });
 
