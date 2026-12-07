@@ -188,8 +188,9 @@ describe('refreshTrackedQuotes', () => {
   });
 
   it('refreshes successful REST fallback quotes on the next selected quote cycle', async () => {
+    let nextPrice = 191;
     vi.mocked(fetchLivePriceFromProviders).mockImplementation(async (ticker, requestStartedAt = 0) =>
-      quoteResult(190 + fetchLivePriceFromProviders.mock.calls.length, requestStartedAt, ticker) as never
+      quoteResult(nextPrice++, requestStartedAt, ticker) as never
     );
     const record = vi.fn().mockReturnValue(true);
     let now = 1_000;
