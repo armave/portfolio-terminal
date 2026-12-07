@@ -830,7 +830,7 @@ function releaseStartupCloudWrites(): void {
   if (startupCloudWriteGate.releaseAfterAcceptedStartupPull()) flushDeferredStartupCloudWrite();
 }
 
-async function syncCloudState(mode = 'push', pullOptions: { protectLocalEditsDuringPull?: boolean; replaceLocalState?: boolean; announceProgress?: boolean; cloudAuthoritative?: boolean } = {}) {
+async function syncCloudState(mode = 'push', pullOptions: { protectLocalEditsDuringPull?: boolean; replaceLocalState?: boolean; announceProgress?: boolean; cloudAuthoritative?: boolean; onSnapshotApplied?: () => void } = {}) {
   const operationStartedAt = Date.now();
   if (currentAccountRole === 'guest') {
     if (mode === 'pull') return pullGuestPortfolioSnapshot();
@@ -859,13 +859,17 @@ async function syncCloudState(mode = 'push', pullOptions: { protectLocalEditsDur
   try {
     succeeded = await syncCloudStateService(mode, {
       state,
-    getState: () => state,
+    getState: () => portfolioStore.getState(),
     isCurrentSession: () => requestSession !== null && currentAccountSessionGuard.isCurrent(requestSession),
     allowCloudWrites: canWriteCloudState,
     protectLocalEditsDuringPull: pullOptions.protectLocalEditsDuringPull === true,
     replaceLocalState: pullOptions.replaceLocalState === true,
     cloudAuthoritative: pullOptions.cloudAuthoritative !== false,
     onLocalChangesPreserved: () => { startupCloudWriteGate.deferWrite(); },
+    onSnapshotApplied: pullOptions.onSnapshotApplied ? () => {
+      privacySafeOperationalMetrics.record('cloud-sync-snapshot', 'success', Date.now() - operationStartedAt);
+      pullOptions.onSnapshotApplied?.();
+    } : undefined,
     pullCloudAndRewriteLocal,
     applyAutoReconciledState: async (parsedState, cloudAuthoritative = false) => {
       // A validated newer cloud revision replaces local financial state without
@@ -2114,10 +2118,14 @@ const portfolioAuthenticatedStartupRuntime = createPortfolioAuthenticatedStartup
     state = portfolioStore.getState();
   },
   applyOvernightRollover,
-  pullSharedCloudState: async () => {
+  pullSharedCloudState: async (onSnapshotApplied) => {
     try {
       setCloudStatus('syncing', 'CHECKING...');
-      return await syncCloudState('pull', { protectLocalEditsDuringPull: true, cloudAuthoritative: true });
+      return await syncCloudState('pull', {
+        protectLocalEditsDuringPull: true,
+        cloudAuthoritative: true,
+        onSnapshotApplied
+      });
     } finally {
       settleInitialWorkspaceSync();
     }
