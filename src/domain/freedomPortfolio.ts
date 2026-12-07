@@ -178,7 +178,7 @@ function getLatestPreservedQuote(
       record.quoteDetails?.receivedAt,
       record.quoteUpdatedAt,
       record.quoteRequestStartedAt
-    ].reduce((latest, value) => {
+    ].reduce<number>((latest, value) => {
       const timestamp = Number(value);
       return Number.isFinite(timestamp) && timestamp > latest ? timestamp : latest;
     }, 0);
