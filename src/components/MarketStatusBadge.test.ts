@@ -155,7 +155,8 @@ describe('US-equities market status presentation', () => {
     expect(resolveEffectiveMarketStatus(null, null, now)).toBe('MARKET');
     expect(resolveEffectiveMarketStatus('CLOSED', now.getTime() - 16 * 60_000, now)).toBe('MARKET');
     expect(resolveEffectiveMarketStatus('CLOSED', now.getTime() + 2 * 60_000, now)).toBe('MARKET');
-    expect(resolveEffectiveMarketStatus('CLOSED', now.getTime() - 5 * 60_000, now)).toBe('MARKET');
+    // A fresh provider observation stays authoritative even if it disagrees with the calendar.
+    expect(resolveEffectiveMarketStatus('CLOSED', now.getTime() - 5 * 60_000, now)).toBe('CLOSED');
   });
 
   it('keeps a MIXED exchange status visible and suppresses a misleading single-market countdown', () => {
