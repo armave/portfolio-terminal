@@ -376,6 +376,8 @@ export function calculateMarginInterest(
   if (!Number.isFinite(now.getTime())) return 0;
 
   let totalInterest = 0;
+  const timeZone = options.rolloverTimeZone || DEFAULT_BROKER_ASSUMPTIONS.rolloverTimeZone;
+  let localNowParts: ReturnType<typeof getBrokerClockParts> | undefined;
   for (const tranche of tranches) {
     const quantity = Number(tranche.qty ?? tranche.shares ?? 0) || 0;
     const price = Number(tranche.price ?? tranche.entryPrice ?? 0) || 0;
@@ -403,9 +405,8 @@ export function calculateMarginInterest(
       }
       if (!Number.isFinite(trancheTimestamp)) trancheTimestamp = now.getTime();
 
-      const timeZone = options.rolloverTimeZone || DEFAULT_BROKER_ASSUMPTIONS.rolloverTimeZone;
       const localTranche = getBrokerClockParts(new Date(trancheTimestamp), timeZone);
-      const localNow = getBrokerClockParts(now, timeZone);
+      const localNow = localNowParts ?? (localNowParts = getBrokerClockParts(now, timeZone));
       const trancheDay = Date.UTC(localTranche.year, localTranche.month - 1, localTranche.day);
       const nowDay = Date.UTC(localNow.year, localNow.month - 1, localNow.day);
       const elapsedCalendarDays = Math.max(0, Math.round((nowDay - trancheDay) / 86_400_000));

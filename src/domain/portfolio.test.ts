@@ -550,6 +550,30 @@ describe('portfolio domain', () => {
     expect(interest).toBeCloseTo(10, 8);
   });
 
+  it('formats the current broker date once while calculating interest across multiple dated lots', () => {
+    const formatToPartsSpy = vi.spyOn(Intl.DateTimeFormat.prototype, 'formatToParts');
+    try {
+      const interest = calculateMarginInterest([
+        { qty: 2, price: 100, date: '2026-10-01' },
+        { qty: 3, price: 110, date: '2026-10-02' },
+        { qty: 4, price: 120, date: '2026-10-03' }
+      ], {
+        now: new Date('2026-10-20T12:00:00.000Z'),
+        annualRate: 0.15,
+        dayCountBasis: 365,
+        rolloverHour: 4,
+        rolloverMinute: 0,
+        rolloverTimeZone: 'Pacific/Chatham'
+      });
+
+      expect(Number.isFinite(interest)).toBe(true);
+      // One conversion per lot date plus one shared conversion for "now".
+      expect(formatToPartsSpy).toHaveBeenCalledTimes(4);
+    } finally {
+      formatToPartsSpy.mockRestore();
+    }
+  });
+
   it('compounds margin interest across each accrued rollover cycle', () => {
     const principal = 10_000;
     const dailyRate = 0.15 / 365;

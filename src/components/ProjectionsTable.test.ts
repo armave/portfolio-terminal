@@ -26,3 +26,14 @@ describe('Projection Table account balance', () => {
     expect(source).not.toContain('marginFee');
   });
 });
+
+
+describe('Projection Table calculation subscriptions', () => {
+  it('does not subscribe to the complete portfolio state or recalculate on quote-only changes', () => {
+    expect(source).toContain('usePortfolioSelector');
+    expect(source).toContain('areProjectionStoreSlicesEqual');
+    expect(source).toContain('arePortfolioPositionsFinanciallyEqual');
+    expect(source).not.toContain('usePortfolio()');
+    expect(source).toContain('setCalculationClock(Date.now())');
+  });
+});
