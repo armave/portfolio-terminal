@@ -11,9 +11,10 @@ Before this change, the Worker recognized rate-limit phrases but did not disting
 ## Server implementation
 
 - `PortfolioStateDO` remains the sole session authority for the existing portfolio workspace. Persistent account, quote and Market Depth sockets and one-shot diagnostics resolve the SID through the same `portfolio_state` Durable Object instance.
-- Provider lockout text is classified separately from ordinary authentication failures. A stated duration is parsed from seconds, minutes, hours or days and bounded to 30 days. If the provider omits a duration, the fallback cooldown is one hour.
-- Only `kind` and an absolute expiry `until` are persisted under `freedom:tradenet-login-cooldown:v1`. No login, password, SID, email, raw provider payload or provider error text is stored in that cooldown record.
-- Provider login lockouts return HTTP 423; provider rate limits return HTTP 429. The session endpoint propagates `Retry-After`.
+- The documented `authByLogin` response flag `blocked: true` is treated as the authoritative login-lockout signal; the documented `error` field is inspected for the provider's wait duration. A TradeNet `Retry-After` response header takes precedence when present. Durations are neither guessed nor capped by the app.
+- If TradeNet says the login is blocked but supplies no parseable wait duration or `Retry-After`, the Durable Object persists `{ kind, until: null }`, returns no `Retry-After`, and keeps automatic login attempts paused. It does not substitute a one-hour or other local timer.
+- Only `kind` and the provider-derived absolute expiry `until` are persisted under `freedom:tradenet-login-cooldown:v1`. No login, password, SID, email, raw provider payload or provider error text is stored in that cooldown record.
+- Provider login lockouts return HTTP 423; provider rate limits return HTTP 429. A retry header is emitted only when TradeNet supplied a usable retry window; the Worker exposes that header to the browser through CORS.
 - Account, quote and Market Depth ticket issuance first verifies the shared provider session. A blocked login therefore prevents minting a browser ticket.
 - Market-status and portfolio-snapshot diagnostic routes preserve 401/403/423/429/503 outcomes and safe retry metadata instead of converting authentication lockouts into generic 502 responses.
 - Socket upgrade handlers preserve upstream auth, lockout and rate-limit statuses if an already-issued ticket reaches an unavailable broker session.
@@ -23,7 +24,7 @@ A successful production login clears the persisted cooldown. An expired cooldown
 ## Browser recovery implemented in the paired client change
 
 - Account and quote streams recognize only the Worker’s 423 lockout and TradeNet-related 429 rate-limit contract. Ordinary application-session 401/403 and unrelated 429 ticket-capacity errors retain their existing handling.
-- The clients stop minting fresh tickets during the provider retry window and schedule one retry using the response `Retry-After` header. Very long delays are split into safe timer intervals.
+- The clients stop minting fresh tickets during a provider retry window and schedule one retry only from the response `Retry-After` header. When TradeNet supplies no retry time, the clients remain blocked without inventing a countdown or automatically retrying login.
 - A distinct `blocked` account-health state pauses browser socket ticket creation/reconnects, but **does not disable backup REST**. The existing scheduled account, executed-trade and active-order reads use the Worker's separately signed API-key REST endpoints and continue at the normal bounded admin refresh cadence. Quote reads likewise keep their existing REST backstop.
 - Account and quote channels share a deduplicated, localized recovery notice. English is the default; Russian copy is supplied through the existing translation table. The notice confirms that backup REST refreshes continue where available.
 - Last-known-good portfolio state and quote observations are not cleared or rewritten by this status transition. Successful reconnection resumes the existing validated stream/snapshot health rules.
@@ -36,8 +37,9 @@ The account owner must complete TradeNet password recovery or contact broker sup
 ## Validation
 
 Client Vitest coverage includes:
-- 423 lockout pauses account and quote ticket retries for the exact nine-hour `Retry-After` interval.
-- The next retry obtains a fresh one-use ticket and reconnects normally.
+- Provider `blocked: true` responses and the wait duration in TradeNet's documented `error` field determine the server cooldown.
+- A blocked response without a provider-supplied wait stays blocked without a fabricated retry countdown.
+- A valid provider `Retry-After` value pauses account and quote ticket retries for exactly that interval; after it expires, the next attempt obtains a fresh one-use ticket.
 - Unrelated Market Depth capacity 429 errors do not enter the broker lockout state.
 - Blocked account health retains bounded REST account/trades/orders refreshes while socket ticket retries are paused, preserving the last accepted workspace whenever an individual REST read fails.
 - Retry-After seconds and HTTP-date parsing and the application-auth error boundaries are tested.
