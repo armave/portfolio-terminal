@@ -7262,3 +7262,52 @@ describe("Durable Object WebSocket heartbeat routing and upstream backoff", () =
     expect(store.freedomAccountUpstreamRetryAttempt).toBe(0);
   });
 });
+
+
+describe('administrator account socket ticket batching protocol', () => {
+  it('forwards the opt-in protocol version through the authenticated ticket boundary', async () => {
+    const stateStub = {
+      fetch: vi.fn(async request => {
+        const url = new URL(typeof request === 'string' ? request : request.url);
+        if (url.pathname === '/api/auth/verify') {
+          return new Response(JSON.stringify({ user: { id: 'admin-9', role: 'admin' } }), {
+            status: 200, headers: { 'Content-Type': 'application/json' }
+          });
+        }
+        if (url.pathname === '/internal/freedom-tradenet-session') {
+          return new Response(JSON.stringify({ ok: true, sid: 's'.repeat(48), expiresInSeconds: 1800 }), {
+            status: 200, headers: { 'Content-Type': 'application/json' }
+          });
+        }
+        if (url.pathname === '/internal/freedom-account-stream-ticket') {
+          expect(await request.json()).toEqual({
+            accountId: 'admin-9',
+            role: 'admin',
+            batchProtocolVersion: 1
+          });
+          return new Response(JSON.stringify({
+            ok: true, ticket: 'a'.repeat(64), expiresAt: Date.now() + 60_000
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+        }
+        throw new Error('Unexpected Durable Object path: ' + url.pathname);
+      })
+    };
+    const namespace = {
+      idFromName: vi.fn(name => name),
+      get: vi.fn(() => stateStub)
+    };
+    const response = await worker.fetch(new Request(
+      'https://worker.test/?action=freedom-account-stream-ticket&batchProtocolVersion=1',
+      { headers: { 'X-App-Auth': 'admin-session-token', Authorization: 'Bearer admin-session-token' } }
+    ), { PORTFOLIO_STATE_DO: namespace });
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({
+      ok: true,
+      provider: 'Freedom TradeNet',
+      ticket: 'a'.repeat(64),
+      events: ['portfolio', 'orders']
+    });
+    expect(namespace.idFromName).toHaveBeenCalledWith('portfolio_state');
+  });
+});

@@ -1965,7 +1965,11 @@ export default {
                 {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ accountId, role: "admin" })
+                    body: JSON.stringify({
+                        accountId,
+                        role: "admin",
+                        ...(url.searchParams.get("batchProtocolVersion") === "1" ? { batchProtocolVersion: 1 } : {})
+                    })
                 }
             ));
             const ticketPayload = await ticketResponse.json().catch(() => null);
@@ -1999,7 +2003,12 @@ export default {
                 {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ accountId, role: "admin", symbol: requestedSymbol })
+                    body: JSON.stringify({
+                        accountId,
+                        role: "admin",
+                        symbol: requestedSymbol,
+                        ...(url.searchParams.get("batchProtocolVersion") === "1" ? { batchProtocolVersion: 1 } : {})
+                    })
                 }
             ));
             const ticketPayload = await ticketResponse.json().catch(() => null);
@@ -2036,7 +2045,12 @@ export default {
                 {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ accountId, role: accountRole, symbols })
+                    body: JSON.stringify({
+                        accountId,
+                        role: accountRole,
+                        symbols,
+                        ...(url.searchParams.get("batchProtocolVersion") === "1" ? { batchProtocolVersion: 1 } : {})
+                    })
                 }
             ));
             const ticketPayload = await ticketResponse.json().catch(() => null);

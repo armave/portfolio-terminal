@@ -42,6 +42,7 @@ const FREEDOM_DEPTH_STREAM_MAX_SESSIONS = 4;
 const FREEDOM_DEPTH_STREAM_MAX_MESSAGE_BYTES = 256 * 1024;
 const FREEDOM_DEPTH_STREAM_MAX_PENDING_UPDATES = 20;
 const FREEDOM_DEPTH_STREAM_MAX_RESYNC_ATTEMPTS = 3;
+const FREEDOM_SOCKET_DATA_MIN_INTERVAL_MS = 1_000;
 
 function hasFreedomMarketDepthSnapshot(payload, requestedSymbol) {
   const symbol = String(requestedSymbol || "").trim().toUpperCase();
@@ -554,6 +555,76 @@ export class PortfolioStateDO {
     this.freedomAccountOrdersSnapshotReceived = false;
     this.freedomAccountPendingEvents = [];
     this.freedomDepthStreams = new Map();
+    // Batch-capable browser clients receive at most one data frame per second.
+    // Pending data is coalesced by logical key; legacy clients retain the
+    // existing one-message-per-event wire format during rollout.
+    this.freedomSocketPendingData = new Map();
+    this.freedomSocketFlushTimers = new Map();
+    this.freedomSocketLastDataSentAt = new Map();
+    this.freedomSocketLastPongSentAt = new Map();
+  }
+
+  clearFreedomSocketData(client) {
+    const timer = this.freedomSocketFlushTimers.get(client);
+    if (timer !== undefined) clearTimeout(timer);
+    this.freedomSocketFlushTimers.delete(client);
+    this.freedomSocketPendingData.delete(client);
+    this.freedomSocketLastDataSentAt.delete(client);
+    this.freedomSocketLastPongSentAt.delete(client);
+  }
+
+  queueFreedomSocketData(client, key, message) {
+    if (!client || client.readyState !== 1) return;
+    const attachment = client.deserializeAttachment?.();
+    if (attachment?.batchProtocolVersion !== 1) {
+      try { client.send(JSON.stringify(message)); } catch { /* disconnected client */ }
+      return;
+    }
+
+    let pending = this.freedomSocketPendingData.get(client);
+    if (!pending) {
+      pending = new Map();
+      this.freedomSocketPendingData.set(client, pending);
+    }
+    pending.set(key, message);
+    if (this.freedomSocketFlushTimers.has(client)) return;
+
+    const now = Date.now();
+    const lastSentAt = this.freedomSocketLastDataSentAt.get(client);
+    const delay = Number.isFinite(lastSentAt)
+      ? Math.max(0, lastSentAt + FREEDOM_SOCKET_DATA_MIN_INTERVAL_MS - now)
+      : 0;
+    const timer = setTimeout(() => {
+      this.freedomSocketFlushTimers.delete(client);
+      const queued = this.freedomSocketPendingData.get(client);
+      if (!queued || queued.size === 0) return;
+      if (client.readyState !== 1) {
+        this.clearFreedomSocketData(client);
+        return;
+      }
+
+      const messages = [...queued.values()];
+      queued.clear();
+      const frame = messages.length === 1
+        ? messages[0]
+        : { type: "batch", messages };
+      try {
+        client.send(JSON.stringify(frame));
+        this.freedomSocketLastDataSentAt.set(client, Date.now());
+        if (queued.size === 0) this.freedomSocketPendingData.delete(client);
+      } catch {
+        this.clearFreedomSocketData(client);
+      }
+    }, delay);
+    this.freedomSocketFlushTimers.set(client, timer);
+  }
+
+  sendFreedomSocketPong(client) {
+    const now = Date.now();
+    const lastSentAt = this.freedomSocketLastPongSentAt.get(client);
+    if (Number.isFinite(lastSentAt) && now - lastSentAt < FREEDOM_SOCKET_DATA_MIN_INTERVAL_MS) return;
+    this.freedomSocketLastPongSentAt.set(client, now);
+    try { client.send(JSON.stringify({ type: "pong", at: now })); } catch { /* disconnected client */ }
   }
 
   async readFreedomTradeNetLoginCooldown() {
@@ -813,7 +884,8 @@ export class PortfolioStateDO {
     const body = await request.json().catch(() => null);
     if (!body || typeof body !== "object" || Array.isArray(body) ||
         !["admin", "guest"].includes(body.role) ||
-        typeof body.accountId !== "string" || !body.accountId.trim() || body.accountId.length > 128) {
+        typeof body.accountId !== "string" || !body.accountId.trim() || body.accountId.length > 128 ||
+        (body.batchProtocolVersion !== undefined && body.batchProtocolVersion !== 1)) {
       return authJson({ error: "Invalid quote stream ticket request." }, 400);
     }
     let symbols;
@@ -829,6 +901,7 @@ export class PortfolioStateDO {
       accountId: body.accountId,
       role: body.role,
       symbols,
+      ...(body.batchProtocolVersion === 1 ? { batchProtocolVersion: 1 } : {}),
       expiresAt
     });
     return authJson({ ok: true, ticket, expiresAt });
@@ -848,7 +921,8 @@ export class PortfolioStateDO {
         return {
           accountId: stored.accountId,
           role: stored.role,
-          symbols: this.normalizeFreedomQuoteSymbols(stored.symbols)
+          symbols: this.normalizeFreedomQuoteSymbols(stored.symbols),
+          ...(stored.batchProtocolVersion === 1 ? { batchProtocolVersion: 1 } : {})
         };
       } catch {
         return null;
@@ -884,7 +958,8 @@ export class PortfolioStateDO {
       accountId: claims.accountId,
       role: claims.role,
       stream: "quotes",
-      symbols: claims.symbols
+      symbols: claims.symbols,
+      batchProtocolVersion: claims.batchProtocolVersion === 1 ? 1 : 0
     });
     this.ctx.acceptWebSocket(server, ["freedom-tradenet-quotes"]);
     server.send(JSON.stringify({
@@ -895,7 +970,7 @@ export class PortfolioStateDO {
     }));
     for (const symbol of claims.symbols) {
       const cached = this.freedomQuoteLastBySymbol.get(symbol);
-      if (cached) server.send(JSON.stringify(cached));
+      if (cached) this.queueFreedomSocketData(server, "quote:" + symbol, cached);
     }
     return new Response(null, { status: 101, webSocket: client });
   }
@@ -908,10 +983,18 @@ export class PortfolioStateDO {
         typeof body.accountId !== "string" || !body.accountId.trim() || body.accountId.length > 128) {
       return authJson({ error: "An administrator account is required for the private TradeNet stream." }, 403);
     }
+    if (body.batchProtocolVersion !== undefined && body.batchProtocolVersion !== 1) {
+      return authJson({ error: "Unsupported account stream protocol version." }, 400);
+    }
     const ticket = toHex(crypto.getRandomValues(new Uint8Array(32)));
     const ticketKey = "freedom:account-stream-ticket:" + await digestHex(ticket);
     const expiresAt = Date.now() + 60_000;
-    await this.ctx.storage.put(ticketKey, { accountId: body.accountId, role: "admin", expiresAt });
+    await this.ctx.storage.put(ticketKey, {
+      accountId: body.accountId,
+      role: "admin",
+      ...(body.batchProtocolVersion === 1 ? { batchProtocolVersion: 1 } : {}),
+      expiresAt
+    });
     return authJson({ ok: true, ticket, expiresAt });
   }
 
@@ -924,7 +1007,11 @@ export class PortfolioStateDO {
       await transaction.delete(ticketKey);
       if (!Number.isFinite(stored.expiresAt) || stored.expiresAt <= Date.now() ||
           stored.role !== "admin" || typeof stored.accountId !== "string" || !stored.accountId.trim()) return null;
-      return { accountId: stored.accountId, role: "admin" };
+      return {
+        accountId: stored.accountId,
+        role: "admin",
+        ...(stored.batchProtocolVersion === 1 ? { batchProtocolVersion: 1 } : {})
+      };
     });
   }
 
@@ -952,7 +1039,11 @@ export class PortfolioStateDO {
 
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
-    server.serializeAttachment({ ...claims, stream: "account" });
+    server.serializeAttachment({
+      ...claims,
+      stream: "account",
+      batchProtocolVersion: claims.batchProtocolVersion === 1 ? 1 : 0
+    });
     this.ctx.acceptWebSocket(server, ["freedom-tradenet-account"]);
     server.send(JSON.stringify({
       type: "ready",
@@ -963,7 +1054,7 @@ export class PortfolioStateDO {
     for (const eventName of ["portfolio", "orders"]) {
       const cached = this.freedomAccountLastByEvent.get(eventName);
       if (cached) {
-        try { server.send(JSON.stringify(cached)); } catch { /* disconnected client */ }
+        this.queueFreedomSocketData(server, eventName, cached);
       }
     }
     return new Response(null, { status: 101, webSocket: client });
@@ -976,6 +1067,9 @@ export class PortfolioStateDO {
         body.role !== "admin" ||
         typeof body.accountId !== "string" || !body.accountId.trim() || body.accountId.length > 128) {
       return authJson({ error: "An administrator account is required for Market Depth." }, 403);
+    }
+    if (body.batchProtocolVersion !== undefined && body.batchProtocolVersion !== 1) {
+      return authJson({ error: "Unsupported Market Depth stream protocol version." }, 400);
     }
     const rawSymbol = typeof body.symbol === "string" ? body.symbol.trim().toUpperCase() : "";
     const symbol = rawSymbol && !rawSymbol.includes(".") ? `${rawSymbol}.US` : rawSymbol;
@@ -990,6 +1084,7 @@ export class PortfolioStateDO {
       accountId: body.accountId,
       role: "admin",
       symbol,
+      ...(body.batchProtocolVersion === 1 ? { batchProtocolVersion: 1 } : {}),
       expiresAt
     });
     return authJson({ ok: true, ticket, expiresAt, symbol });
@@ -1005,7 +1100,12 @@ export class PortfolioStateDO {
       if (!Number.isFinite(stored.expiresAt) || stored.expiresAt <= Date.now() ||
           stored.role !== "admin" || typeof stored.accountId !== "string" || !stored.accountId.trim() ||
           typeof stored.symbol !== "string" || !/^[A-Z0-9.^=-]{1,32}$/.test(stored.symbol)) return null;
-      return { accountId: stored.accountId, role: "admin", symbol: stored.symbol };
+      return {
+        accountId: stored.accountId,
+        role: "admin",
+        symbol: stored.symbol,
+        ...(stored.batchProtocolVersion === 1 ? { batchProtocolVersion: 1 } : {})
+      };
     });
   }
 
@@ -1061,7 +1161,8 @@ export class PortfolioStateDO {
       role: claims.role,
       symbol: claims.symbol,
       streamId,
-      stream: "market-depth"
+      stream: "market-depth",
+      batchProtocolVersion: claims.batchProtocolVersion === 1 ? 1 : 0
     });
     this.ctx.acceptWebSocket(server, ["freedom-tradenet-depth"]);
     server.send(JSON.stringify({
@@ -1265,16 +1366,12 @@ export class PortfolioStateDO {
   sendFreedomMarketDepthSnapshot(session) {
     if (!session.client || session.client.readyState !== 1) return;
     const snapshot = session.book.snapshot();
-    try {
-      session.client.send(JSON.stringify({
-        type: "depth",
-        symbol: session.symbol,
-        updatedAt: session.lastUpdatedAt || Date.now(),
-        data: snapshot
-      }));
-    } catch {
-      this.closeFreedomMarketDepthSession(session.streamId, "Market Depth client disconnected");
-    }
+    this.queueFreedomSocketData(session.client, "depth", {
+      type: "depth",
+      symbol: session.symbol,
+      updatedAt: session.lastUpdatedAt || Date.now(),
+      data: snapshot
+    });
   }
 
   sendFreedomMarketDepthError(session, message) {
@@ -1691,7 +1788,7 @@ export class PortfolioStateDO {
         const message = { type: "portfolio", data, receivedAt };
         this.freedomAccountLastByEvent.set("portfolio", message);
         for (const client of this.getFreedomAccountClients()) {
-          try { client.send(JSON.stringify(message)); } catch { /* disconnected client */ }
+          this.queueFreedomSocketData(client, "portfolio", message);
         }
         return;
       }
@@ -1701,7 +1798,7 @@ export class PortfolioStateDO {
         const message = { type: "orders", data, receivedAt };
         this.freedomAccountLastByEvent.set("orders", message);
         for (const client of this.getFreedomAccountClients()) {
-          try { client.send(JSON.stringify(message)); } catch { /* disconnected client */ }
+          this.queueFreedomSocketData(client, "orders", message);
         }
       }
     } catch {
@@ -1979,7 +2076,7 @@ export class PortfolioStateDO {
       for (const client of this.getFreedomQuoteClients()) {
         const attachment = client.deserializeAttachment?.();
         if (!attachment?.symbols?.includes(symbol)) continue;
-        try { client.send(JSON.stringify(message)); } catch { /* disconnected client */ }
+        this.queueFreedomSocketData(client, "quote:" + symbol, message);
       }
     }
   }
@@ -1995,7 +2092,7 @@ export class PortfolioStateDO {
       session.lastActivityAt = Date.now();
       const text = typeof message === "string" ? message : String(message || "");
       if (text === "ping") {
-        try { webSocket.send(JSON.stringify({ type: "pong", at: Date.now() })); } catch { /* ignore */ }
+        this.sendFreedomSocketPong(webSocket);
       } else {
         try { webSocket.close(1008, "Unexpected Market Depth client message"); } catch { /* ignore */ }
       }
@@ -2004,7 +2101,7 @@ export class PortfolioStateDO {
     }
     const text = typeof message === "string" ? message : String(message || "");
     if (text === "ping") {
-      try { webSocket.send(JSON.stringify({ type: "pong", at: Date.now() })); } catch { /* ignore */ }
+      this.sendFreedomSocketPong(webSocket);
       // Quote clients created before the stream tag was introduced are identified
       // by their immutable symbol attachment; do not probe the unrelated stream.
       const stream = attachment?.stream ||
@@ -2022,6 +2119,7 @@ export class PortfolioStateDO {
   }
 
   webSocketClose(webSocket) {
+    this.clearFreedomSocketData(webSocket);
     const attachment = webSocket?.deserializeAttachment?.();
     if (attachment?.stream === "market-depth" && typeof attachment.streamId === "string") {
       this.closeFreedomMarketDepthSession(attachment.streamId, "Market Depth client disconnected", false);
