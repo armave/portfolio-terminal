@@ -781,6 +781,7 @@ async function seedSyntheticPortfolio(page) {
 
 async function seedAuthenticatedPerformancePortfolio(page, fixture, worker) {
   const expectedFixtureEventIds = fixture.transactionEvents.map((event) => event.id);
+  const fixtureHydrationStartedAt = Date.now();
   await page.evaluate(async (seed) => {
     const key = 'margin_portfolio_state_dynamic_v2::owner';
     const previous = localStorage.getItem(key);
@@ -843,6 +844,8 @@ async function seedAuthenticatedPerformancePortfolio(page, fixture, worker) {
     });
   }, fixture);
 
+  const fixtureHydrationMs = Date.now() - fixtureHydrationStartedAt;
+  const dashboardRenderStartedAt = Date.now();
   await page.reload({ waitUntil: 'domcontentloaded' });
   await waitForAuthOverlay(page, false);
   const readPersistedFixtureCounts = (fixtureEventIds) => {
@@ -925,6 +928,19 @@ async function seedAuthenticatedPerformancePortfolio(page, fixture, worker) {
   if (await page.locator('#cmdInput').count()) {
     throw new Error('The removed command console is still present in the application.');
   }
+
+  // Measure the real first Combined dashboard path, not just app-shell readiness.
+  await page.locator('#portfolioMetricsGrid [data-header-metric="account-equity"]')
+    .waitFor({ state: 'visible', timeout: 20_000 });
+  await page.locator('#projectionTableBody tr').first()
+    .waitFor({ state: 'attached', timeout: 20_000 });
+  await page.evaluate(() => new Promise((resolve) =>
+    requestAnimationFrame(() => requestAnimationFrame(resolve))
+  ));
+  return {
+    fixtureHydrationMs,
+    dashboardFinancialRenderReadyMs: Date.now() - dashboardRenderStartedAt
+  };
 }
 
 async function captureAuthenticatedPortfolioPerformance(browser) {
@@ -956,7 +972,12 @@ async function captureAuthenticatedPortfolioPerformance(browser) {
 
       try {
         await page.addInitScript(() => {
-          window.__ptAuthenticatedPerformance = { lcp: null, cls: null };
+          window.__ptAuthenticatedPerformance = {
+            lcp: null,
+            cls: null,
+            longTaskCount: 0,
+            longTaskMaxDurationMs: 0
+          };
           try {
             new PerformanceObserver((list) => {
               const entries = list.getEntries();
@@ -975,6 +996,20 @@ async function captureAuthenticatedPortfolioPerformance(browser) {
             }).observe({ type: 'layout-shift', buffered: true });
           } catch {
             window.__ptAuthenticatedPerformance.cls = null;
+          }
+          try {
+            new PerformanceObserver((list) => {
+              for (const entry of list.getEntries()) {
+                window.__ptAuthenticatedPerformance.longTaskCount += 1;
+                window.__ptAuthenticatedPerformance.longTaskMaxDurationMs = Math.max(
+                  window.__ptAuthenticatedPerformance.longTaskMaxDurationMs,
+                  entry.duration
+                );
+              }
+            }).observe({ type: 'longtask', buffered: true });
+          } catch {
+            window.__ptAuthenticatedPerformance.longTaskCount = null;
+            window.__ptAuthenticatedPerformance.longTaskMaxDurationMs = null;
           }
         });
 
@@ -997,9 +1032,9 @@ async function captureAuthenticatedPortfolioPerformance(browser) {
         const combinedPortfolio = page.getByRole('button', { name: 'COMBINED PORTFOLIO' });
         if (await combinedPortfolio.count()) await combinedPortfolio.click();
 
-        const fixtureStartedAt = Date.now();
-        await seedAuthenticatedPerformancePortfolio(page, fixture, worker);
-        stageTimings.fixtureHydrationMs = Date.now() - fixtureStartedAt;
+        const fixtureTimings = await seedAuthenticatedPerformancePortfolio(page, fixture, worker);
+        stageTimings.fixtureHydrationMs = fixtureTimings.fixtureHydrationMs;
+        stageTimings.dashboardFinancialRenderReadyMs = fixtureTimings.dashboardFinancialRenderReadyMs;
         const brokerRefreshStartedAt = Date.now();
 
         await waitForCondition(
@@ -1079,6 +1114,12 @@ async function captureAuthenticatedPortfolioPerformance(browser) {
             resourceCount: resources.length,
             largestContentfulPaintMs: window.__ptAuthenticatedPerformance?.lcp ?? null,
             cumulativeLayoutShift: window.__ptAuthenticatedPerformance?.cls ?? null,
+            longTaskCount: Number.isSafeInteger(window.__ptAuthenticatedPerformance?.longTaskCount)
+              ? window.__ptAuthenticatedPerformance.longTaskCount
+              : null,
+            longTaskMaxDurationMs: Number.isFinite(window.__ptAuthenticatedPerformance?.longTaskMaxDurationMs)
+              ? window.__ptAuthenticatedPerformance.longTaskMaxDurationMs
+              : null,
             heapUsedBytes: Number.isFinite(performance.memory?.usedJSHeapSize) ? performance.memory.usedJSHeapSize : null,
             domNodeCount: document.getElementsByTagName('*').length
           };
@@ -1139,8 +1180,16 @@ async function captureAuthenticatedPortfolioPerformance(browser) {
       runsPerViewport, minimumRunsPerViewport, viewports,
       sampling: 'Each run uses a fresh isolated browser context with service workers blocked; samples are collected sequentially on one fixed GitHub-hosted runner image and Chromium build.',
       thresholdPolicy: 'No pass/fail performance thresholds are inferred from this artifact. Establish thresholds only after reviewing repeated same-runner baselines and known variance.',
-      readiness: 'Authenticated bootstrap, intact 100-position fixture after mocked broker refresh, visible Market Insights panel and rendered Trades closed-history row',
-      stageTimings: { authShellReadyMs: 'Bootstrap prompt', authenticationMs: 'Admin authentication', fixtureHydrationMs: 'Local synthetic fixture hydration', brokerRefreshAndParityMs: 'Mocked broker refresh and fixture parity', portfolioRenderReadyMs: 'Portfolio render readiness', tradesDeskReadyMs: 'Trades desk lazy-load and first row readiness' },
+      readiness: 'Authenticated bootstrap, intact 100-position fixture, first Combined dashboard account-equity metric and projection-row readiness, visible Market Insights panel, and rendered Trades closed-history row',
+      stageTimings: {
+        authShellReadyMs: 'Bootstrap prompt',
+        authenticationMs: 'Admin authentication',
+        fixtureHydrationMs: 'Local synthetic fixture hydration',
+        dashboardFinancialRenderReadyMs: 'Combined dashboard account-equity metric and projection-row readiness',
+        brokerRefreshAndParityMs: 'Mocked broker refresh and fixture parity',
+        portfolioRenderReadyMs: 'Market Insights render readiness',
+        tradesDeskReadyMs: 'Trades desk lazy-load and first row readiness'
+      },
       missingMeasurements: 'Unsupported metrics remain null and are excluded from summaries'
     },
     statistics,

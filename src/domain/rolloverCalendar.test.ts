@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   getLatestRolloverTimestamp,
   getRolloverTimestampForLocalDate,
@@ -17,6 +17,21 @@ describe('rollover calendar', () => {
     expect(getZonedDateParts(new Date(rollover), YEREVAN)).toMatchObject({
       year: 2026, month: 10, day: 20, hour: 4, minute: 0
     });
+  });
+
+  it('reuses one Intl.DateTimeFormat instance for repeated timezone conversions', () => {
+    const formatterSpy = vi.spyOn(Intl, 'DateTimeFormat');
+    const date = new Date('2026-10-20T00:00:00.000Z');
+    const timeZone = 'Pacific/Kiritimati';
+
+    try {
+      const first = getZonedDateParts(date, timeZone);
+      const second = getZonedDateParts(date, timeZone);
+      expect(second).toEqual(first);
+      expect(formatterSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      formatterSpy.mockRestore();
+    }
   });
 
   it('returns the current day rollover at and after the cutoff', () => {

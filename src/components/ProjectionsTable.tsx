@@ -1,5 +1,5 @@
 import { memo } from 'preact/compat';
-import { useEffect } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { TablePagination } from './TablePagination';
 import { sliceTablePage, useTablePagination } from '../ui/useTablePagination';
 import {
@@ -11,16 +11,72 @@ import {
 } from '../domain/portfolio';
 import { getUsEquityProjectionDates } from '../domain/tradingCalendar';
 import { formatUSD } from '../utils/formatters';
-import { useActiveView, usePortfolio } from '../store/portfolioStore';
-import { getPortfolioNetSaleProceeds, getPortfolioProjectionInputs, getPortfolioProjectionTickers } from '../domain/portfolioSelectors';
+import { useActiveView, usePortfolioSelector } from '../store/portfolioStore';
+import { arePortfolioPositionsFinanciallyEqual, getPortfolioNetSaleProceeds, getPortfolioProjectionInputs, getPortfolioProjectionTickers } from '../domain/portfolioSelectors';
 import { getAppLanguage, translateText } from '../services/i18n';
 import { normalizePortfolioSettings } from '../domain/portfolioSettings';
 import { isValidFreeCashInput, isValidSignedAccountBalance } from '../domain/portfolioValuation';
+import type { BoardState, PortfolioState } from '../types/portfolio';
+
+type ProjectionStoreSlice = Pick<
+  PortfolioState,
+  | 'positions'
+  | 'balance'
+  | 'cashBalance'
+  | 'brokerAssumptions'
+  | 'portfolioSettings'
+  | 'realizedMarginCharged'
+  | 'startDate'
+> & {
+  freeCash: PortfolioState['cashCushion']['freeCash'] | undefined;
+};
+
+function selectProjectionStoreSlice(state: PortfolioState): ProjectionStoreSlice {
+  return {
+    positions: state.positions,
+    balance: state.balance,
+    cashBalance: state.cashBalance,
+    brokerAssumptions: state.brokerAssumptions,
+    portfolioSettings: state.portfolioSettings,
+    realizedMarginCharged: state.realizedMarginCharged,
+    startDate: state.startDate,
+    freeCash: state.cashCushion?.freeCash
+  };
+}
+
+function areProjectionStoreSlicesEqual(
+  previous: ProjectionStoreSlice,
+  next: ProjectionStoreSlice
+): boolean {
+  return arePortfolioPositionsFinanciallyEqual(previous.positions, next.positions) &&
+    previous.balance === next.balance &&
+    previous.cashBalance === next.cashBalance &&
+    previous.brokerAssumptions === next.brokerAssumptions &&
+    previous.portfolioSettings === next.portfolioSettings &&
+    previous.realizedMarginCharged === next.realizedMarginCharged &&
+    previous.startDate === next.startDate &&
+    previous.freeCash === next.freeCash;
+}
 
 function ProjectionsTableView() {
-  const state = usePortfolio();
+  const state = usePortfolioSelector(
+    selectProjectionStoreSlice,
+    areProjectionStoreSlicesEqual
+  );
   const activeView = useActiveView();
-  const projectionState = state.activeView === activeView ? state : { ...state, activeView };
+  const projectionState = {
+    positions: state.positions,
+    balance: state.balance,
+    realizedMarginCharged: state.realizedMarginCharged,
+    startDate: state.startDate,
+    activeView
+  } as BoardState;
+  const [calculationClock, setCalculationClock] = useState(() => Date.now());
+
+  useEffect(() => {
+    const intervalId = window.setInterval(() => setCalculationClock(Date.now()), 60_000);
+    return () => window.clearInterval(intervalId);
+  }, []);
   const { gross, totalComms, debtToUse, marginChargedToUse, entryDate, dailyRate } =
     getPortfolioProjectionInputs(projectionState, state.brokerAssumptions);
   const liquidatedTickers = getPortfolioProjectionTickers(projectionState);
@@ -30,9 +86,9 @@ function ProjectionsTableView() {
     liquidatedTickers
   );
   const portfolioSettings = normalizePortfolioSettings(state.portfolioSettings);
-  const freeCashInput = state.cashCushion?.freeCash === undefined
+  const freeCashInput = state.freeCash === undefined
     ? state.cashBalance
-    : state.cashCushion.freeCash;
+    : state.freeCash;
   const freeCash = isValidFreeCashInput(freeCashInput)
     ? Number(freeCashInput ?? 0)
     : Number.NaN;
@@ -52,7 +108,7 @@ function ProjectionsTableView() {
     ? balanceFloorHorizon.days
     : undefined;
   const projectionItems = hasProjection
-    ? getUsEquityProjectionDates(new Date(), entryDate, balanceFloorDays, 'balance-floor')
+    ? getUsEquityProjectionDates(new Date(calculationClock), entryDate, balanceFloorDays, 'balance-floor')
     : [];
   const pagination = useTablePagination('portfolio-projection', projectionItems.length, 10);
   const visibleItems = sliceTablePage(projectionItems, pagination.currentPage, pagination.pageSize);

@@ -185,6 +185,34 @@ describe('authenticated performance stage summaries', () => {
 });
 
 
+describe('authenticated dashboard readiness and long-task metrics', () => {
+  it('summarizes Combined dashboard readiness and optional long-task observations', () => {
+    const summary = summarizePerformanceViewport([
+      {
+        dashboardFinancialRenderReadyMs: 420,
+        longTaskCount: 2,
+        longTaskMaxDurationMs: 55
+      },
+      {
+        dashboardFinancialRenderReadyMs: 380,
+        longTaskCount: 1,
+        longTaskMaxDurationMs: 40
+      },
+      {
+        dashboardFinancialRenderReadyMs: null,
+        longTaskCount: null,
+        longTaskMaxDurationMs: null
+      }
+    ]);
+
+    expect(summary.dashboardFinancialRenderReadyMs.sampleCount).toBe(2);
+    expect(summary.dashboardFinancialRenderReadyMs.median).toBe(400);
+    expect(summary.longTaskCount.median).toBe(1.5);
+    expect(summary.longTaskMaxDurationMs.median).toBe(47.5);
+  });
+});
+
+
 describe('extended baseline sample contract', () => {
   it('accepts ten desktop/mobile samples without coercing unsupported browser metrics', () => {
     const samples = Array.from({ length: 10 }, (_, run) => ({
