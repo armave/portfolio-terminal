@@ -24,7 +24,7 @@ The Worker deployment workflow, Worker/auth test suite, security workflow, depen
 
 - Account and quote streams recognize only the Worker’s 423 lockout and TradeNet-related 429 rate-limit contract. Ordinary application-session 401/403 and unrelated 429 ticket-capacity errors retain their existing handling.
 - The clients stop minting fresh tickets during the provider retry window and schedule one retry using the response `Retry-After` header. Very long delays are split into safe timer intervals.
-- A distinct `blocked` account-health state suppresses futile portfolio/orders REST catch-up while the provider login remains blocked.
+- A distinct `blocked` account-health state suppresses futile portfolio/orders REST catch-up while the provider login remains blocked. Portfolio Health Center labels this as “Broker login blocked” rather than suggesting that REST fallback is available.
 - Account and quote channels share a deduplicated, localized recovery notice. English is the default; Russian copy is supplied through the existing translation table.
 - Last-known-good portfolio state and quote observations are not cleared or rewritten by this status transition. Successful reconnection resumes the existing validated stream/snapshot health rules.
 - Market Depth remains modal-scoped and does not automatically retry provider authentication failures; the Worker preflight returns the lockout reason directly for the existing modal error/retry flow.

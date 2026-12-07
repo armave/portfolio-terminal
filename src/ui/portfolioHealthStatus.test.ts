@@ -39,6 +39,12 @@ describe('Portfolio Health Center status classification', () => {
     })).toBe('fallback');
   });
 
+  it('classifies a provider login lockout separately from REST fallback', () => {
+    expect(resolveAccountStreamHealthState({
+      connected: false, connectionStatus: 'blocked', portfolioReceived: false, ordersReceived: false
+    })).toBe('blocked');
+  });
+
   it('does not promote cached executions into provider-confirmed history', () => {
     expect(resolveTradeHistoryHealthState(1_800_000_000_000, 0)).toBe('confirmed');
     expect(resolveTradeHistoryHealthState(null, 12)).toBe('cached');

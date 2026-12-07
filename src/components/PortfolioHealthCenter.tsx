@@ -156,14 +156,17 @@ export function PortfolioHealthCenter({
   const streamStatus = streamState === 'live' ? translateText('Live', language)
     : streamState === 'waiting' ? translateText('Waiting for snapshots', language)
       : streamState === 'connecting' ? translateText('Connecting', language)
-        : translateText('REST fallback', language);
+        : streamState === 'blocked' ? translateText('Broker login blocked', language)
+          : translateText('REST fallback', language);
   const streamDetail = streamState === 'live'
     ? translateText('Account and active orders confirmed on the live stream.', language)
     : streamState === 'waiting'
       ? translateText('The socket is connected; waiting for validated account and order snapshots.', language)
       : streamState === 'connecting'
         ? translateText('Opening the private account stream.', language)
-        : translateText('The stream is unavailable; REST snapshots are the fallback path.', language);
+        : streamState === 'blocked'
+          ? translateText('TradeNet has blocked broker login. Use broker password recovery or contact broker support. Automatic retries are paused until the provider retry window ends.', language)
+          : translateText('The stream is unavailable; REST snapshots are the fallback path.', language);
 
   const quoteStatus = quoteState === 'current' ? translateText('Current', language)
     : quoteState === 'delayed' ? translateText('Delayed', language)
@@ -196,7 +199,7 @@ export function PortfolioHealthCenter({
         : translateText('No confirmed cloud save yet.', language);
   const attentionCount = [
     quoteState === 'attention' || quoteState === 'delayed',
-    streamState === 'fallback',
+    streamState === 'fallback' || streamState === 'blocked',
     tradeState !== 'confirmed',
     cloudTone === 'conflict' || cloudTone === 'error' || cloudTone === 'warning'
   ].filter(Boolean).length;
@@ -246,7 +249,7 @@ export function PortfolioHealthCenter({
           title={translateText('TradeNet account stream', language)}
           status={streamStatus}
           detail={streamDetail}
-          tone={streamState === 'live' ? 'current' : streamState === 'waiting' || streamState === 'connecting' ? 'pending' : 'attention'}
+          tone={streamState === 'live' ? 'current' : streamState === 'blocked' ? 'error' : streamState === 'waiting' || streamState === 'connecting' ? 'pending' : 'attention'}
           actionLabel={streamState !== 'live' ? translateText('Check account stream', language) : undefined}
           onAction={streamState !== 'live' ? onOpenBalance : undefined}
         />
