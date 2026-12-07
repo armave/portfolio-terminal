@@ -139,6 +139,41 @@ describe('Freedom persistent account stream runtime', () => {
     expect(runtime.isConnected()).toBe(true);
   });
 
+  it('applies portfolio and orders events received together in one batch frame', async () => {
+    const socket = new FakeSocket();
+    const onPortfolio = vi.fn();
+    const onOrders = vi.fn();
+    const runtime = createFreedomAccountStreamRuntime({
+      createTicket: async () => ({ ticket: 'w'.repeat(64) }),
+      buildSocketUrl: ticket => `wss://worker.test/?ticket=${ticket}`,
+      createSocket: () => socket,
+      getCurrentSessionKey: () => 'admin:account-1',
+      onPortfolio,
+      onOrders
+    });
+
+    const start = runtime.start('admin:account-1');
+    await Promise.resolve();
+    socket.open();
+    socket.receive({ type: 'ready', events: ['portfolio', 'orders'] });
+    await expect(start).resolves.toBe(true);
+    socket.receive({
+      type: 'batch',
+      messages: [
+        { type: 'portfolio', data: { loaded: true, acc: [], pos: [] }, receivedAt: 1_800_000_000_101 },
+        { type: 'orders', data: { orders: { order: [] }, trades: { trade: [] } }, receivedAt: 1_800_000_000_102 }
+      ]
+    });
+
+    expect(onPortfolio).toHaveBeenCalledWith(
+      { loaded: true, acc: [], pos: [] }, 'admin:account-1', 1_800_000_000_101
+    );
+    expect(onOrders).toHaveBeenCalledWith(
+      { orders: { order: [] }, trades: { trade: [] } }, 'admin:account-1', 1_800_000_000_102
+    );
+    runtime.stop();
+  });
+
   it('does not forward data after the authenticated account identity changes', async () => {
     const sockets: FakeSocket[] = [];
     let currentSessionKey = 'admin:account-1';

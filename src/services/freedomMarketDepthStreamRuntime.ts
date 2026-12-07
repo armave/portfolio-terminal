@@ -197,8 +197,13 @@ export function createFreedomMarketDepthStreamRuntime(
 
         nextSocket.addEventListener('message', (event: any) => {
           if (run !== generation || socket !== nextSocket || activeSessionKey !== sessionKey) return;
-          const message = parseMessage(event?.data);
-          if (!message) return;
+          const envelope = parseMessage(event?.data);
+          if (!envelope) return;
+          const messages = envelope.type === 'batch' && Array.isArray(envelope.messages)
+            ? envelope.messages : [envelope];
+          for (const candidate of messages) {
+            if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) continue;
+            const message = candidate as Record<string, unknown>;
           if (message.type === 'pong') {
             lastPongAt = now();
             return;
@@ -270,6 +275,7 @@ export function createFreedomMarketDepthStreamRuntime(
             if (!wasConnected) report('connected');
             dependencies.onDepth(activeSymbol, message.data, updatedAt, sessionKey);
             return;
+          }
           }
           if (message.type === 'error') {
             const text = typeof message.message === 'string'

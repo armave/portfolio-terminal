@@ -81,6 +81,21 @@ describe('modal-scoped TradeNet Market Depth stream runtime', () => {
     socket.receive({ type: 'depth', symbol: 'GOOGL.US', data, updatedAt: 123 });
     expect(onDepth).toHaveBeenCalledWith('GOOGL.US', data, 123, 'admin:account-1');
 
+    const latest = {
+      symbol: 'GOOGL.US',
+      bids: [{ position: 0, price: 287.73, quantity: 15 }],
+      asks: [{ position: 0, price: 287.80, quantity: 25 }]
+    };
+    socket.receive({
+      type: 'batch',
+      messages: [
+        { type: 'depth', symbol: 'GOOGL.US', data, updatedAt: 124 },
+        { type: 'depth', symbol: 'GOOGL.US', data: latest, updatedAt: 125 }
+      ]
+    });
+    expect(onDepth).toHaveBeenCalledTimes(3);
+    expect(onDepth).toHaveBeenLastCalledWith('GOOGL.US', latest, 125, 'admin:account-1');
+
     runtime.stop();
     expect(socket.closeCalls).toContainEqual([1000, 'Market Depth modal closed']);
     expect(runtime.isConnected()).toBe(false);

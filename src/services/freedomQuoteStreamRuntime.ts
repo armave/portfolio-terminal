@@ -202,8 +202,13 @@ export function createFreedomQuoteStreamRuntime(
 
       nextSocket.addEventListener('message', (event: any) => {
         if (!active || runGeneration !== generation || socket !== nextSocket) return;
-        const message = parseStreamMessage(event?.data);
-        if (!message) return;
+        const envelope = parseStreamMessage(event?.data);
+        if (!envelope) return;
+        const messages = envelope.type === 'batch' && Array.isArray(envelope.messages)
+          ? envelope.messages : [envelope];
+        for (const candidate of messages) {
+          if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) continue;
+          const message = candidate as Record<string, unknown>;
         if (message.type === 'pong') {
           lastPongAt = now();
           return;
@@ -233,6 +238,7 @@ export function createFreedomQuoteStreamRuntime(
           connected = false;
           reportStatus('reconnecting');
         }
+          }
         if (message.type === 'error') {
           connected = false;
           reportStatus('reconnecting', typeof message.message === 'string' ? message.message : undefined);

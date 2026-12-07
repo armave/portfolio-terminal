@@ -188,8 +188,13 @@ export function createFreedomAccountStreamRuntime(
           lastPongAt = now();
           return;
         }
-        const message = parseMessage(event?.data);
-        if (!message) return;
+        const envelope = parseMessage(event?.data);
+        if (!envelope) return;
+        const messages = envelope.type === 'batch' && Array.isArray(envelope.messages)
+          ? envelope.messages : [envelope];
+        for (const candidate of messages) {
+          if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) continue;
+          const message = candidate as Record<string, unknown>;
         if (message.type === 'pong') {
           lastPongAt = now();
           return;
@@ -222,6 +227,7 @@ export function createFreedomAccountStreamRuntime(
         const receivedAt = Number(message.receivedAt) || now();
         if (message.type === 'portfolio' && message.data && typeof message.data === 'object') {
           dependencies.onPortfolio(message.data, activeSessionKey, receivedAt);
+          }
         } else if (message.type === 'orders' && message.data && typeof message.data === 'object') {
           dependencies.onOrders(message.data, activeSessionKey, receivedAt);
         }
