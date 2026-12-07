@@ -390,7 +390,7 @@ function resolveCorsHeaders(request, env = {}) {
         "Vary": "Origin",
         "Access-Control-Allow-Methods": "GET, POST, PUT, OPTIONS",
         "Access-Control-Allow-Headers": "Content-Type, Authorization, X-App-Auth, If-Match, Idempotency-Key",
-        "Access-Control-Expose-Headers": "ETag, Idempotency-Replayed"
+        "Access-Control-Expose-Headers": "ETag, Idempotency-Replayed, Retry-After"
     };
 }
 
@@ -561,10 +561,10 @@ async function createFreedomDiagnosticSessionDirect(env) {
     }, 12000);
     const payload = await response.json().catch(() => null);
     if (!response.ok) {
-        const providerErrorValue = payload?.errMsg ?? payload?.error ?? payload?.message;
+        const providerErrorValue = payload?.error ?? payload?.errMsg ?? payload?.message;
         const providerErrorMessage = sanitizeFreedomLoginError(providerErrorValue);
-        const blocked = typeof providerErrorMessage === "string" &&
-            /(?:login|sign[\s-]?in|account).{0,80}(?:blocked|locked|disabled)|(?:blocked|locked|disabled).{0,80}(?:login|sign[\s-]?in|account)/i.test(providerErrorMessage);
+        const blocked = payload?.blocked === true || (typeof providerErrorMessage === "string" &&
+            /(?:login|sign[\s-]?in|account).{0,80}(?:blocked|locked|disabled)|(?:blocked|locked|disabled).{0,80}(?:login|sign[\s-]?in|account)/i.test(providerErrorMessage));
         const error = new Error(blocked
             ? "TradeNet rejected the login request: " + providerErrorMessage
             : "TradeNet login endpoint returned HTTP " + response.status + ".");
@@ -582,11 +582,11 @@ async function createFreedomDiagnosticSessionDirect(env) {
         const hasFlag = (names) => names.some(name => payload &&
             Object.prototype.hasOwnProperty.call(payload, name) &&
             payload[name] !== false && payload[name] !== null && payload[name] !== "");
-        const providerErrorValue = payload?.errMsg ?? payload?.error ?? payload?.message;
+        const providerErrorValue = payload?.error ?? payload?.errMsg ?? payload?.message;
         const providerErrorMessage = sanitizeFreedomLoginError(providerErrorValue);
         const providerErrorCode = getFreedomLoginErrorCode(payload);
-        const isLoginBlocked = typeof providerErrorMessage === "string" &&
-            /(?:login|sign[\s-]?in|account).{0,80}(?:blocked|locked|disabled)|(?:blocked|locked|disabled).{0,80}(?:login|sign[\s-]?in|account)/i.test(providerErrorMessage);
+        const isLoginBlocked = payload?.blocked === true || (typeof providerErrorMessage === "string" &&
+            /(?:login|sign[\s-]?in|account).{0,80}(?:blocked|locked|disabled)|(?:blocked|locked|disabled).{0,80}(?:login|sign[\s-]?in|account)/i.test(providerErrorMessage));
         const failedChecks = [];
         if (!payload) failedChecks.push("login_payload_missing_or_invalid_json");
         if (payload?.success !== true) failedChecks.push("success_not_true");
