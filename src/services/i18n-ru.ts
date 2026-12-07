@@ -1235,6 +1235,7 @@ export const RU_TRANSLATIONS: Record<string, string> = {
   "Disconnected": "Отключено",
   "Stream error": "Ошибка потока",
   "Opening the authenticated live book stream…": "Подключение к авторизованному потоку стакана…",
+  "Connection interrupted. Reconnecting to the live Market Depth stream…": "Соединение прервано. Повторное подключение к потоку глубины рынка…",
   "The live stream is connected. Waiting for the first TradeNet depth update…": "Поток подключён. Ожидание первого обновления стакана TradeNet…",
   "No live Market Depth data is available.": "Данные глубины рынка в реальном времени недоступны.",
   "Retry connection": "Повторить подключение",
