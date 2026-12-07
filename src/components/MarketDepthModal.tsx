@@ -232,6 +232,7 @@ export function MarketDepthModal({ ticker, sessionKey, onClose }: MarketDepthMod
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [streamStatus, setStreamStatus] = useState<FreedomMarketDepthStreamStatus>('connecting');
+  const [connectionMessage, setConnectionMessage] = useState('');
   const [connectionAttempt, setConnectionAttempt] = useState(0);
   const dialogRef = useRef<HTMLElement | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -263,15 +264,18 @@ export function MarketDepthModal({ ticker, sessionKey, onClose }: MarketDepthMod
           snapshotPublisherRef.current?.clear();
           setSnapshot(null);
           setError('');
+          setConnectionMessage(message || 'Opening the authenticated live book stream…');
           setLoading(true);
         } else if (status === 'connected') {
           // Transport readiness is not book readiness. Wait for valid depth rows.
+          setConnectionMessage('');
           setError('');
           setLoading(false);
         } else if (status === 'error' || status === 'disconnected') {
           // A book from a failed session must never remain visible.
           snapshotPublisherRef.current?.clear();
           setSnapshot(null);
+          setConnectionMessage('');
           setError(message || (status === 'error'
             ? 'The live TradeNet Market Depth connection failed.'
             : 'The live Market Depth connection is disconnected.'));
@@ -357,7 +361,7 @@ export function MarketDepthModal({ ticker, sessionKey, onClose }: MarketDepthMod
 
       <div class="min-h-0 flex-1 overflow-y-auto p-3 sm:p-5" role="region" aria-labelledby="marketDepthTitle" tabIndex={0}>
         {loading && <p class="mb-3 rounded-lg border border-cyan-900/50 bg-cyan-950/20 px-3 py-3 text-xs text-cyan-200" role="status" aria-live="polite">
-          {depthText('Opening the authenticated live book stream…')}
+          {depthText(connectionMessage || 'Opening the authenticated live book stream…')}
         </p>}
         {error && <div class="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-rose-800/60 bg-rose-950/30 px-3 py-3 text-xs text-rose-200" role="alert">
           <span>{depthText(error)}</span>
