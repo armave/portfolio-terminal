@@ -197,94 +197,101 @@ export function createFreedomMarketDepthStreamRuntime(
 
         nextSocket.addEventListener('message', (event: any) => {
           if (run !== generation || socket !== nextSocket || activeSessionKey !== sessionKey) return;
-          const message = parseMessage(event?.data);
-          if (!message) return;
-          if (message.type === 'pong') {
-            lastPongAt = now();
-            return;
-          }
-          if (message.type === 'ready') {
-            if (message.symbol !== activeSymbol) {
-              streamErrorMessage = 'TradeNet opened a Market Depth stream for an unexpected ticker.';
-              report('error', streamErrorMessage);
-              finish(false);
-              try { nextSocket.close(1008, 'Unexpected Market Depth ticker'); } catch { /* ignore */ }
-              return;
+          const envelope = parseMessage(event?.data);
+          if (!envelope) return;
+          const messages = envelope.type === 'batch' && Array.isArray(envelope.messages)
+            ? envelope.messages : [envelope];
+          for (const candidate of messages) {
+            if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) continue;
+            const message = candidate as Record<string, unknown>;
+            if (message.type === 'pong') {
+              lastPongAt = now();
+              continue;
             }
-            connected = true;
-            awaitingResyncSnapshot = false;
-            lastPongAt = now();
-            report('connected');
-            // A healthy socket can keep answering heartbeats without ever
-            // delivering an order book. Do not leave the UI waiting forever.
-            firstDepthTimeout = scheduleTimeout(() => {
-              firstDepthTimeout = null;
-              if (run !== generation || socket !== nextSocket || !connected) return;
-              connected = false;
-              streamErrorMessage = 'No live Market Depth data is available.';
-              report('error', streamErrorMessage);
-              try { nextSocket.close(4000, 'Market Depth first-depth timeout'); } catch { /* ignore */ }
-            }, firstDepthTimeoutMs);
-            finish(true);
-            return;
-          }
-          if (message.type === 'resyncing' && message.symbol === activeSymbol) {
-            // The Worker has discarded its local book and is requesting a replacement n=0 snapshot.
-            // Clear the displayed book rather than leaving a stale ladder marked as live.
-            connected = false;
-            awaitingResyncSnapshot = true;
-            lastPongAt = now();
-            if (firstDepthTimeout !== null) clearTimeoutHandle(firstDepthTimeout);
-            firstDepthTimeout = scheduleTimeout(() => {
-              firstDepthTimeout = null;
-              if (run !== generation || socket !== nextSocket || !awaitingResyncSnapshot) return;
+            if (message.type === 'ready') {
+              if (message.symbol !== activeSymbol) {
+                streamErrorMessage = 'TradeNet opened a Market Depth stream for an unexpected ticker.';
+                report('error', streamErrorMessage);
+                finish(false);
+                try { nextSocket.close(1008, 'Unexpected Market Depth ticker'); } catch { /* ignore */ }
+                return;
+              }
+              connected = true;
               awaitingResyncSnapshot = false;
+              lastPongAt = now();
+              report('connected');
+              // A healthy socket can keep answering heartbeats without ever
+              // delivering an order book. Do not leave the UI waiting forever.
+              firstDepthTimeout = scheduleTimeout(() => {
+                firstDepthTimeout = null;
+                if (run !== generation || socket !== nextSocket || !connected) return;
+                connected = false;
+                streamErrorMessage = 'No live Market Depth data is available.';
+                report('error', streamErrorMessage);
+                try { nextSocket.close(4000, 'Market Depth first-depth timeout'); } catch { /* ignore */ }
+              }, firstDepthTimeoutMs);
+              finish(true);
+              continue;
+            }
+            if (message.type === 'resyncing' && message.symbol === activeSymbol) {
+              // The Worker has discarded its local book and is requesting a replacement n=0 snapshot.
+              // Clear the displayed book rather than leaving a stale ladder marked as live.
               connected = false;
-              streamErrorMessage = 'No live Market Depth data is available.';
-              report('error', streamErrorMessage);
-              try { nextSocket.close(4000, 'Market Depth resynchronization timeout'); } catch { /* ignore */ }
-            }, firstDepthTimeoutMs);
-            report('connecting');
-            return;
-          }
-          if (message.type === 'depth' &&
-              message.symbol === activeSymbol &&
-              message.data !== null && typeof message.data === 'object' &&
-              !Array.isArray(message.data)) {
-            const updatedAt = message.updatedAt;
-            if (typeof updatedAt !== 'number' || !Number.isFinite(updatedAt) || updatedAt <= 0) {
+              awaitingResyncSnapshot = true;
+              lastPongAt = now();
+              if (firstDepthTimeout !== null) clearTimeoutHandle(firstDepthTimeout);
+              firstDepthTimeout = scheduleTimeout(() => {
+                firstDepthTimeout = null;
+                if (run !== generation || socket !== nextSocket || !awaitingResyncSnapshot) return;
+                awaitingResyncSnapshot = false;
+                connected = false;
+                streamErrorMessage = 'No live Market Depth data is available.';
+                report('error', streamErrorMessage);
+                try { nextSocket.close(4000, 'Market Depth resynchronization timeout'); } catch { /* ignore */ }
+              }, firstDepthTimeoutMs);
+              report('connecting');
+              continue;
+            }
+            if (message.type === 'depth' &&
+                message.symbol === activeSymbol &&
+                message.data !== null && typeof message.data === 'object' &&
+                !Array.isArray(message.data)) {
+              const updatedAt = message.updatedAt;
+              if (typeof updatedAt !== 'number' || !Number.isFinite(updatedAt) || updatedAt <= 0) {
+                connected = false;
+                streamErrorMessage = 'TradeNet returned Market Depth without a valid update timestamp.';
+                report('error', streamErrorMessage);
+                finish(false);
+                try { nextSocket.close(1008, 'Invalid Market Depth timestamp'); } catch { /* ignore */ }
+                return;
+              }
+              const wasConnected = connected;
+              connected = true;
+              awaitingResyncSnapshot = false;
+              abnormalReconnectAttempts = 0;
+              lastPongAt = now();
+              if (firstDepthTimeout !== null) clearTimeoutHandle(firstDepthTimeout);
+              firstDepthTimeout = null;
+              if (!wasConnected) report('connected');
+              dependencies.onDepth(activeSymbol, message.data, updatedAt, sessionKey);
+              continue;
+            }
+            if (message.type === 'error') {
+              const text = typeof message.message === 'string'
+                ? message.message.slice(0, 300)
+                : 'TradeNet Market Depth stream failed.';
               connected = false;
-              streamErrorMessage = 'TradeNet returned Market Depth without a valid update timestamp.';
-              report('error', streamErrorMessage);
+              awaitingResyncSnapshot = false;
+              streamErrorMessage = text;
+              report('error', text);
               finish(false);
-              try { nextSocket.close(1008, 'Invalid Market Depth timestamp'); } catch { /* ignore */ }
+              try { nextSocket.close(1011, 'Market Depth stream error'); } catch { /* ignore */ }
               return;
             }
-            const wasConnected = connected;
-            connected = true;
-            awaitingResyncSnapshot = false;
-            abnormalReconnectAttempts = 0;
-            lastPongAt = now();
-            if (firstDepthTimeout !== null) clearTimeoutHandle(firstDepthTimeout);
-            firstDepthTimeout = null;
-            if (!wasConnected) report('connected');
-            dependencies.onDepth(activeSymbol, message.data, updatedAt, sessionKey);
-            return;
-          }
-          if (message.type === 'error') {
-            const text = typeof message.message === 'string'
-              ? message.message.slice(0, 300)
-              : 'TradeNet Market Depth stream failed.';
-            connected = false;
-            awaitingResyncSnapshot = false;
-            streamErrorMessage = text;
-            report('error', text);
-            finish(false);
-            try { nextSocket.close(1011, 'Market Depth stream error'); } catch { /* ignore */ }
           }
         });
 
-        nextSocket.addEventListener('error', () => {
+nextSocket.addEventListener('error', () => {
           if (run !== generation || socket !== nextSocket || streamErrorMessage) return;
           connected = false;
           transportErrorMessage = 'The live TradeNet Market Depth connection failed.';
