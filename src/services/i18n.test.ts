@@ -514,6 +514,7 @@ describe('app localization', () => {
       'Authenticated live book · read-only · depth supplied by TradeNet',
       'Live', 'Connected · awaiting data', 'Connecting…', 'Disconnected', 'Stream error',
       'Opening the authenticated live book stream…',
+      'Connection interrupted. Reconnecting to the live Market Depth stream…',
       'The live stream is connected. Waiting for the first TradeNet depth update…',
       'No live Market Depth data is available.', 'Retry connection', 'Last depth update',
       'Best bid', 'Best ask', 'Visible size', 'Book balance', 'Visible size imbalance',
