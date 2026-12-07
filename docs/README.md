@@ -6,7 +6,7 @@ This directory contains maintained product and engineering references, current o
 
 - [Product vision and delivery roadmap](product-vision-roadmap.md) — product direction, capability map, and delivery dependencies.
 - [Portfolio Terminal audit plan](plan.md) — prioritized integrity, security, architecture, product and release work; independent tenant financial writes remain deferred.
-- [Architecture overview and invariants](architecture.md) — runtime composition, state ownership, and engineering boundaries.
+- [Architecture overview and invariants](architecture.md) — runtime composition, state ownership, authenticated snapshot readiness, and engineering boundaries.
 - [Financial calculation contracts](financial-calculation-contracts.md) — observed financial semantics and compatibility constraints. Update this before changing formulas.
 - [Multi-portfolio tenancy architecture](multi-portfolio-tenancy-architecture.md) — ownership and isolation design; the tenant snapshot route/storage boundary is KMS-integrated but remains hard-disabled, not an active independent-tenant financial service.
 
@@ -41,7 +41,7 @@ This directory contains maintained product and engineering references, current o
 - [PT-16 data lifecycle inventory](pt16-data-lifecycle-inventory.md) — observed financial-data storage surfaces and proposed retention/export/deletion controls.
 - [PT-16 browser security review](pt16-browser-security-review.md) — GitHub Pages CSP boundary, XSS surfaces and credential-exposure test plan.
 - [PT-16 security and data-lifecycle threat model](security-threat-model-pt-16.md) — observed controls and residual risks; not a penetration test.
-- [Reliability, performance, observability, and release gates](reliability-release-gates.md) — exact-head CI, authenticated synthetic portfolio/Combined dashboard/Trades performance evidence, and operational limits.
+- [Reliability, performance, observability, and release gates](reliability-release-gates.md) — exact-head CI, separate cloud snapshot/full-sync readiness evidence, authenticated synthetic portfolio/Combined dashboard/Trades performance evidence, and operational limits.
 - [CI coverage baseline — 2026-11-17](ci/coverage-baseline-2026-11-17.md) — measured V8 coverage, selected financial/store/Worker modules, and aggregate regression floors.
 - [GitHub repository settings follow-up](ci/github-settings-follow-up.md) — manual branch-ruleset and Cloudflare production-environment steps that cannot be represented by workflow files.
 

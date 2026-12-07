@@ -1,4 +1,4 @@
-﻿type PrivacySafeMetricCategory = 'cloud-sync' | 'provider' | 'reconciliation' | 'pwa' | 'runtime';
+﻿type PrivacySafeMetricCategory = 'cloud-sync' | 'cloud-sync-snapshot' | 'provider' | 'reconciliation' | 'pwa' | 'runtime';
 type PrivacySafeMetricOutcome = 'success' | 'conflict' | 'error' | 'timeout';
 
 interface PrivacySafeMetric {
@@ -16,7 +16,7 @@ export interface PrivacySafeMetricsStore {
 
 const STORAGE_KEY = 'portfolio_privacy_safe_metrics_v1';
 const MAX_METRICS = 100;
-const CATEGORIES = new Set<PrivacySafeMetricCategory>(['cloud-sync', 'provider', 'reconciliation', 'pwa', 'runtime']);
+const CATEGORIES = new Set<PrivacySafeMetricCategory>(['cloud-sync', 'cloud-sync-snapshot', 'provider', 'reconciliation', 'pwa', 'runtime']);
 const OUTCOMES = new Set<PrivacySafeMetricOutcome>(['success', 'conflict', 'error', 'timeout']);
 
 function browserSessionStorage(): Storage | null {
