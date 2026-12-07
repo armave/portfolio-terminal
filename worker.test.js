@@ -1573,22 +1573,27 @@ describe('Freedom authenticated quote WebSocket stream', () => {
     const socket = makeQuoteSocket('GOOGL.US', {
       q: [{ c: 'GOOGL.US', ltp: 280.55, pp: 279.84 }]
     });
-    const sessionStub = {
-      fetch: vi.fn().mockResolvedValue(new Response(JSON.stringify({
-        ok: true, sid, expiresInSeconds: 1800
-      }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
-    };
-    const authStub = {
+    const stateStub = {
       fetch: vi.fn(async (request) => {
-        const url = new URL(request.url);
-        return url.pathname === '/api/auth/status'
-          ? new Response(JSON.stringify({ setupRequired: true }), { status: 200 })
-          : new Response(JSON.stringify({ error: 'Not authenticated yet.' }), { status: 401 });
+        const requestUrl = typeof request === 'string' ? request : request.url;
+        const url = new URL(requestUrl);
+        if (url.pathname === '/api/auth/status') {
+          return new Response(JSON.stringify({ setupRequired: true }), { status: 200 });
+        }
+        if (url.pathname === '/api/auth/verify') {
+          return new Response(JSON.stringify({ error: 'Not authenticated yet.' }), { status: 401 });
+        }
+        if (url.pathname === '/internal/freedom-tradenet-session') {
+          return new Response(JSON.stringify({ ok: true, sid, expiresInSeconds: 1800 }), {
+            status: 200, headers: { 'Content-Type': 'application/json' }
+          });
+        }
+        throw new Error('Unexpected session broker path: ' + url.pathname);
       })
     };
     const namespace = {
       idFromName: vi.fn((name) => name),
-      get: vi.fn((name) => name === 'portfolio_state' ? authStub : sessionStub)
+      get: vi.fn(() => stateStub)
     };
     const fetchMock = vi.fn().mockResolvedValueOnce({
       status: 101, headers: new Headers(), webSocket: socket
@@ -1605,8 +1610,8 @@ describe('Freedom authenticated quote WebSocket stream', () => {
 
     expect(response.status).toBe(200);
     expect((await response.json()).ok).toBe(true);
-    expect(namespace.idFromName).toHaveBeenCalledWith('freedom-tradenet-auth-session:v1');
-    expect(sessionStub.fetch).toHaveBeenCalledWith(
+    expect(namespace.idFromName).toHaveBeenCalledWith('portfolio_state');
+    expect(stateStub.fetch).toHaveBeenCalledWith(
       'https://portfolio-state.internal/internal/freedom-tradenet-session',
       expect.objectContaining({ method: 'GET' })
     );
@@ -1621,26 +1626,32 @@ describe('Freedom authenticated quote WebSocket stream', () => {
       { q: [{ c: 'GOOGL.US', ltp: 280.55 }] },
       { isDemo: true, mode: 'demo' }
     );
-    const sessionStub = {
-      fetch: vi.fn()
-        .mockResolvedValueOnce(new Response(JSON.stringify({ ok: true, sid }), {
-          status: 200, headers: { 'Content-Type': 'application/json' }
-        }))
-        .mockResolvedValueOnce(new Response(JSON.stringify({ ok: true, invalidated: true }), {
-          status: 200, headers: { 'Content-Type': 'application/json' }
-        }))
-    };
-    const authStub = {
+    const stateStub = {
       fetch: vi.fn(async (request) => {
-        const url = new URL(request.url);
-        return url.pathname === '/api/auth/status'
-          ? new Response(JSON.stringify({ setupRequired: true }), { status: 200 })
-          : new Response(JSON.stringify({ error: 'Not authenticated yet.' }), { status: 401 });
+        const requestUrl = typeof request === 'string' ? request : request.url;
+        const url = new URL(requestUrl);
+        if (url.pathname === '/api/auth/status') {
+          return new Response(JSON.stringify({ setupRequired: true }), { status: 200 });
+        }
+        if (url.pathname === '/api/auth/verify') {
+          return new Response(JSON.stringify({ error: 'Not authenticated yet.' }), { status: 401 });
+        }
+        if (url.pathname === '/internal/freedom-tradenet-session') {
+          return new Response(JSON.stringify({ ok: true, sid }), {
+            status: 200, headers: { 'Content-Type': 'application/json' }
+          });
+        }
+        if (url.pathname === '/internal/freedom-tradenet-session/invalidate') {
+          return new Response(JSON.stringify({ ok: true, invalidated: true }), {
+            status: 200, headers: { 'Content-Type': 'application/json' }
+          });
+        }
+        throw new Error('Unexpected session broker path: ' + url.pathname);
       })
     };
     const namespace = {
       idFromName: vi.fn((name) => name),
-      get: vi.fn((name) => name === 'portfolio_state' ? authStub : sessionStub)
+      get: vi.fn(() => stateStub)
     };
     const fetchMock = vi.fn().mockResolvedValueOnce({
       status: 101, headers: new Headers(), webSocket: socket
@@ -1656,11 +1667,12 @@ describe('Freedom authenticated quote WebSocket stream', () => {
     });
 
     expect(response.status).toBe(403);
-    expect(sessionStub.fetch).toHaveBeenCalledTimes(2);
-    expect(sessionStub.fetch.mock.calls[1][0]).toBe(
-      'https://portfolio-state.internal/internal/freedom-tradenet-session/invalidate'
-    );
-    expect(JSON.parse(sessionStub.fetch.mock.calls[1][1].body)).toEqual({ sid });
+    const invalidationCall = stateStub.fetch.mock.calls.find(([request]) => {
+      const requestUrl = typeof request === 'string' ? request : request.url;
+      return new URL(requestUrl).pathname === '/internal/freedom-tradenet-session/invalidate';
+    });
+    expect(invalidationCall).toBeDefined();
+    expect(JSON.parse(invalidationCall[1].body)).toEqual({ sid });
     expect(JSON.stringify(await response.json())).not.toContain(sid);
   });
 
@@ -2084,6 +2096,46 @@ describe('PortfolioStateDO TradeNet portfolio stream sanitization', () => {
       PORTFOLIO_KV: { get: async () => null }
     });
   }
+
+  it('persists a provider login lockout across Durable Object restarts without storing credentials or provider text', async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({
+      success: false,
+      logged: false,
+      errMsg: 'Login blocked for 9 hours; use password recovery or contact support to unblock.'
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    vi.stubGlobal('fetch', fetchMock);
+    const store = makeStore();
+    store.env.FREEDOM_LOGIN = 'broker-login';
+    store.env.FREEDOM_PASSWORD = 'broker-password';
+
+    await expect(store.getFreedomTradeNetSession()).rejects.toMatchObject({
+      status: 423,
+      diagnostics: {
+        phase: 'login_blocked',
+        retryAfterSeconds: expect.any(Number),
+        failedChecks: expect.arrayContaining(['login_blocked_cooldown'])
+      }
+    });
+
+    const storedCooldown = await store.ctx.storage.get('freedom:tradenet-login-cooldown:v1');
+    expect(storedCooldown.kind).toBe('login_blocked');
+    expect(storedCooldown.until).toBeGreaterThan(Date.now() + 8 * 60 * 60 * 1000);
+    expect(storedCooldown.until).toBeLessThanOrEqual(Date.now() + 9 * 60 * 60 * 1000);
+    expect(storedCooldown).not.toHaveProperty('message');
+    expect(JSON.stringify(storedCooldown)).not.toContain('broker-login');
+    expect(JSON.stringify(storedCooldown)).not.toContain('broker-password');
+
+    const restartedStore = new PortfolioStateDO({ storage: store.ctx.storage }, {
+      PORTFOLIO_KV: { get: async () => null },
+      FREEDOM_LOGIN: 'broker-login',
+      FREEDOM_PASSWORD: 'broker-password'
+    });
+    await expect(restartedStore.getFreedomTradeNetSession()).rejects.toMatchObject({
+      status: 423,
+      diagnostics: { phase: 'login_blocked_cooldown' }
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
 
   it('fails closed on a malformed upstream portfolio event without publishing or retaining it', () => {
     const store = makeStore();
@@ -4242,12 +4294,64 @@ describe('guest data isolation at the Worker boundary', () => {
     expect(stateStub.fetch.mock.calls.every(([request]) => new URL(request.url).pathname === '/api/auth/verify')).toBe(true);
   });
 
+  it('blocks account, quote and Market Depth ticket minting while TradeNet login is locked', async () => {
+    const retryAfterSeconds = 9 * 60 * 60;
+    const requestedPaths = [];
+    const stateStub = {
+      fetch: vi.fn(async (request) => {
+        const url = new URL(typeof request === 'string' ? request : request.url);
+        requestedPaths.push(url.pathname);
+        if (url.pathname === '/api/auth/verify') {
+          return new Response(JSON.stringify({ user: { id: 'admin-locked', role: 'admin' } }), {
+            status: 200, headers: { 'Content-Type': 'application/json' }
+          });
+        }
+        if (url.pathname === '/internal/freedom-tradenet-session') {
+          return new Response(JSON.stringify({
+            ok: false,
+            error: 'TradeNet login is blocked by the provider. Use password recovery or contact broker support before retrying.',
+            diagnostics: { phase: 'login_blocked_cooldown', retryAfterSeconds }
+          }), {
+            status: 423,
+            headers: { 'Content-Type': 'application/json', 'Retry-After': String(retryAfterSeconds) }
+          });
+        }
+        throw new Error('A stream ticket must not be minted during a broker login lockout: ' + url.pathname);
+      })
+    };
+    const namespace = { idFromName: vi.fn((name) => name), get: vi.fn(() => stateStub) };
+    const requests = [
+      'https://worker.test/?action=freedom-account-stream-ticket',
+      'https://worker.test/?action=freedom-market-depth-stream-ticket&symbol=GOOGL',
+      'https://worker.test/?action=freedom-quote-stream-ticket&symbols=GOOGL.US'
+    ];
+    for (const url of requests) {
+      const response = await worker.fetch(new Request(url, {
+        headers: { 'X-App-Auth': 'admin-session-token', Authorization: 'Bearer admin-session-token' }
+      }), { PORTFOLIO_STATE_DO: namespace });
+      expect(response.status).toBe(423);
+      expect(response.headers.get('Retry-After')).toBe(String(retryAfterSeconds));
+      expect(await response.json()).toMatchObject({
+        ok: false,
+        provider: 'Freedom TradeNet',
+        diagnostics: { phase: 'login_blocked_cooldown', retryAfterSeconds }
+      });
+    }
+    expect(requestedPaths.filter(path => path === '/internal/freedom-tradenet-session')).toHaveLength(3);
+    expect(requestedPaths.some(path => path.includes('stream-ticket'))).toBe(false);
+  });
+
   it('issues a one-use public quote socket ticket for the authenticated guest account', async () => {
     const stateStub = {
       fetch: vi.fn(async (request) => {
         const url = new URL(request.url);
         if (url.pathname === '/api/auth/verify') {
           return new Response(JSON.stringify({ user: { id: 'guest-7', role: 'guest' } }), {
+            status: 200, headers: { 'Content-Type': 'application/json' }
+          });
+        }
+        if (url.pathname === '/internal/freedom-tradenet-session') {
+          return new Response(JSON.stringify({ ok: true, sid: 's'.repeat(48), expiresInSeconds: 1800 }), {
             status: 200, headers: { 'Content-Type': 'application/json' }
           });
         }
@@ -4291,6 +4395,11 @@ describe('guest data isolation at the Worker boundary', () => {
         const url = new URL(request.url);
         if (url.pathname === '/api/auth/verify') {
           return new Response(JSON.stringify({ user: { id: 'admin-2', role } }), {
+            status: 200, headers: { 'Content-Type': 'application/json' }
+          });
+        }
+        if (url.pathname === '/internal/freedom-tradenet-session') {
+          return new Response(JSON.stringify({ ok: true, sid: 's'.repeat(48), expiresInSeconds: 1800 }), {
             status: 200, headers: { 'Content-Type': 'application/json' }
           });
         }
@@ -4392,9 +4501,60 @@ describe('guest data isolation at the Worker boundary', () => {
       symbol: 'GOOGL.US',
       data: { q: [{ c: 'GOOGL.US', ltp: 280.55, bbp: 280.5, bap: 280.6 }] }
     });
-    expect(namespace.idFromName).toHaveBeenCalledWith('freedom-tradenet-auth-session:v1');
+    expect(namespace.idFromName).toHaveBeenCalledWith('portfolio_state');
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(socket.close).toHaveBeenCalled();
+  });
+
+  it('preserves TradeNet login lockout status for market status and portfolio snapshot diagnostics', async () => {
+    const retryAfterSeconds = 9 * 60 * 60;
+    const stateStub = {
+      fetch: vi.fn(async (request) => {
+        const url = new URL(typeof request === 'string' ? request : request.url);
+        if (url.pathname === '/api/auth/verify') {
+          return new Response(JSON.stringify({ user: { id: 'admin-locked', role: 'admin' } }), {
+            status: 200, headers: { 'Content-Type': 'application/json' }
+          });
+        }
+        if (url.pathname === '/internal/freedom-tradenet-session') {
+          return new Response(JSON.stringify({
+            ok: false,
+            error: 'TradeNet login is blocked by the provider. Use password recovery or contact broker support before retrying.',
+            diagnostics: { phase: 'login_blocked_cooldown', retryAfterSeconds }
+          }), {
+            status: 423,
+            headers: { 'Content-Type': 'application/json', 'Retry-After': String(retryAfterSeconds) }
+          });
+        }
+        throw new Error('Unexpected Durable Object path: ' + url.pathname);
+      })
+    };
+    const namespace = { idFromName: vi.fn((name) => name), get: vi.fn(() => stateStub) };
+    const headers = {
+      'X-App-Auth': 'admin-session-token',
+      Authorization: 'Bearer admin-session-token'
+    };
+
+    const marketStatus = await worker.fetch(new Request(
+      'https://worker.test/?action=freedom-market-status', { headers }
+    ), { PORTFOLIO_STATE_DO: namespace });
+    const portfolioSnapshot = await worker.fetch(new Request(
+      'https://worker.test/?action=freedom-portfolio-snapshot', { headers }
+    ), { PORTFOLIO_STATE_DO: namespace });
+
+    for (const response of [marketStatus, portfolioSnapshot]) {
+      expect(response.status).toBe(423);
+      expect(response.headers.get('Retry-After')).toBe(String(retryAfterSeconds));
+      expect(await response.json()).toMatchObject({
+        ok: false,
+        error: expect.stringContaining('TradeNet login is blocked'),
+        diagnostics: { phase: 'login_blocked_cooldown', retryAfterSeconds }
+      });
+    }
+    expect(namespace.idFromName).toHaveBeenCalledWith('portfolio_state');
+    expect(stateStub.fetch.mock.calls.filter(([request]) =>
+      new URL(typeof request === 'string' ? request : request.url).pathname === '/internal/freedom-tradenet-session'
+    )).toHaveLength(2);
   });
 
   it('allows guests to read public markets events but not private portfolio events', async () => {

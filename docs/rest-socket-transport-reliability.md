@@ -52,3 +52,13 @@ An invalid upstream portfolio or orders event is rejected before publication and
 
 
 When an authenticated upstream reconnects, the Durable Object clears its replay cache before new subscribers are accepted. Existing browser stores retain their last-known-good data with its original observation time, but a new client cannot mistake a previous session's cached portfolio/orders event for a fresh snapshot. The stream becomes healthy only after both fresh channel events arrive.
+
+## TradeNet login lockout
+
+The private account, quote and Market Depth streams and REST-backed market-status/portfolio-snapshot diagnostics share one canonical TradeNet session owner: the existing `portfolio_state` Durable Object. Do not create a second Durable Object identity for the broker SID; its cached session, in-flight login and cooldown must be shared across all these routes.
+
+A provider response that explicitly says the login/account is blocked or locked is different from an ordinary invalid credential or network failure. The Durable Object stores only a small cooldown record (`kind` and `until`) in durable storage, never the broker login, password, SID or the provider's raw response. A stated duration is honored (bounded to 30 days); an omitted duration uses a conservative one-hour fallback. Rate-limit cooldowns are persisted as well. A successful production login clears the cooldown.
+
+The Worker returns HTTP 423 for a provider account lockout and HTTP 429 for provider rate limiting, with a `Retry-After` response header. Market-status and portfolio-snapshot diagnostics preserve these statuses instead of disguising them as HTTP 502. Account, quote and Market Depth ticket routes perform a server-side session preflight before minting a one-use browser ticket; while the broker is blocked, no ticket is minted and no browser WebSocket handshake is attempted. The SID and all broker credentials remain server-side.
+
+The browser recovery layer is delivered as a paired client change after this backward-compatible Worker deployment. Until that client change is deployed, the server still prevents repeated provider login attempts and rejects ticket issuance with the cooldown response.
