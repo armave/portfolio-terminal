@@ -185,6 +185,10 @@ describe('Stage 10 accessibility wiring', () => {
     expect(dialog).toContain('inline-flex min-h-11 items-center gap-2');
     expect(source).toContain('focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400');
     expect(dialog).toContain('focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400');
+
+    const styles = readSource('../../style.css');
+    expect(styles).toContain('.workspace-disclosure>summary:focus-visible');
+    expect(styles).toContain('.market-insights-ticker-control select:focus-visible');
   });
 
   it('keeps Market Insights and portfolio summary actions touch-sized', () => {
