@@ -4,6 +4,7 @@ import {
   getTotalPortfolioInvested,
   getPortfolioNetSaleProceeds,
   getPortfolioProjectionInputs,
+  arePortfolioPositionsFinanciallyEqual,
   getPortfolioProjectionTickers,
   getMarketInsightsTicker,
   getMarginPositionMarketSummaries,
@@ -151,6 +152,43 @@ describe('portfolio selectors', () => {
   });
 });
 
+
+describe('portfolio calculation subscription equality', () => {
+  it('ignores live quote-only updates but invalidates target, quantity and lot changes', () => {
+    const positions = {
+      AAPL: {
+        ticker: 'AAPL', shares: 10, currentPrice: 100, pt: 120, commBuy: 2,
+        tranches: [{ qty: 10, price: 90 }]
+      }
+    } as NonNullable<BoardState['positions']>;
+    const quoteOnlyUpdate = {
+      ...positions,
+      AAPL: { ...positions.AAPL!, currentPrice: 105, quoteUpdatedAt: 123 }
+    };
+    expect(arePortfolioPositionsFinanciallyEqual(positions, quoteOnlyUpdate)).toBe(true);
+
+    expect(arePortfolioPositionsFinanciallyEqual(positions, {
+      ...positions,
+      AAPL: { ...positions.AAPL!, shares: 9 }
+    })).toBe(false);
+    expect(arePortfolioPositionsFinanciallyEqual(positions, {
+      ...positions,
+      AAPL: { ...positions.AAPL!, pt: 125 }
+    })).toBe(false);
+    expect(arePortfolioPositionsFinanciallyEqual(positions, {
+      ...positions,
+      AAPL: { ...positions.AAPL!, startDate: '2026-10-01' }
+    })).toBe(false);
+    expect(arePortfolioPositionsFinanciallyEqual(positions, {
+      ...positions,
+      AAPL: { ...positions.AAPL!, tranches: [{ qty: 10, price: 91 }] }
+    })).toBe(false);
+    expect(arePortfolioPositionsFinanciallyEqual(positions, {
+      ...positions,
+      MSFT: positions.AAPL!
+    })).toBe(false);
+  });
+});
 
 describe('portfolio projection selectors', () => {
   const rules = {

@@ -1,10 +1,10 @@
 import { formatRelativeTime } from '../utils/relativeTime';
 import { lazy, memo, Suspense } from 'preact/compat';
-import { useEffect, useRef, useState } from 'preact/hooks';
-import type { BoardState, BrokerAssumptions, QuoteDetails } from '../types/portfolio';
-import { useActiveView, usePortfolio } from '../store/portfolioStore';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import type { BoardState, BrokerAssumptions, PortfolioState, QuoteDetails } from '../types/portfolio';
+import { useActiveView, usePortfolioSelector } from '../store/portfolioStore';
 import { formatUSD, formatQuoteFreshnessSummary, formatQuoteMetadata, formatRiskTrigger, getQuoteFreshness, summarizeQuoteFreshness } from '../utils/formatters';
-import { calculateCombinedMetrics, getTotalPortfolioInvested } from '../domain/portfolioSelectors';
+import { arePortfolioPositionsFinanciallyEqual, calculateCombinedMetrics, getTotalPortfolioInvested } from '../domain/portfolioSelectors';
 import { FREEDOM_BROKER_TIME_ZONE } from '../domain/brokerAssumptions';
 import { getAppLanguage, translateText } from '../services/i18n';
 import { getUsEquityMarketSession } from '../services/marketSession';
@@ -589,8 +589,88 @@ function MarginMarketTools({ ticker, isAdmin }: { ticker?: string; isAdmin: bool
   );
 }
 
+type SummaryMetricsStoreSlice = Pick<
+  PortfolioState,
+  | 'balance'
+  | 'brokerAccountInfo'
+  | 'brokerAssumptions'
+  | 'brokerExecutedTrades'
+  | 'cashBalance'
+  | 'cashCushion'
+  | 'portfolioSettings'
+  | 'positions'
+  | 'realizedMarginCharged'
+  | 'tranches'
+>;
+
+type CombinedCalculationStoreSlice = Pick<
+  PortfolioState,
+  'positions' | 'balance' | 'brokerAssumptions' | 'realizedMarginCharged' | 'tranches'
+>;
+
+function selectSummaryMetricsStoreSlice(state: PortfolioState): SummaryMetricsStoreSlice {
+  return {
+    balance: state.balance,
+    brokerAccountInfo: state.brokerAccountInfo,
+    brokerAssumptions: state.brokerAssumptions,
+    brokerExecutedTrades: state.brokerExecutedTrades,
+    cashBalance: state.cashBalance,
+    cashCushion: state.cashCushion,
+    portfolioSettings: state.portfolioSettings,
+    positions: state.positions,
+    realizedMarginCharged: state.realizedMarginCharged,
+    tranches: state.tranches
+  };
+}
+
+function areSummaryMetricsStoreSlicesEqual(
+  previous: SummaryMetricsStoreSlice,
+  next: SummaryMetricsStoreSlice
+): boolean {
+  return previous.balance === next.balance &&
+    previous.brokerAccountInfo === next.brokerAccountInfo &&
+    previous.brokerAssumptions === next.brokerAssumptions &&
+    previous.brokerExecutedTrades === next.brokerExecutedTrades &&
+    previous.cashBalance === next.cashBalance &&
+    previous.cashCushion === next.cashCushion &&
+    previous.portfolioSettings === next.portfolioSettings &&
+    previous.positions === next.positions &&
+    previous.realizedMarginCharged === next.realizedMarginCharged &&
+    previous.tranches === next.tranches;
+}
+
+function selectCombinedCalculationStoreSlice(state: PortfolioState): CombinedCalculationStoreSlice {
+  return {
+    positions: state.positions,
+    balance: state.balance,
+    brokerAssumptions: state.brokerAssumptions,
+    realizedMarginCharged: state.realizedMarginCharged,
+    tranches: state.tranches
+  };
+}
+
+function areCombinedCalculationStoreSlicesEqual(
+  previous: CombinedCalculationStoreSlice,
+  next: CombinedCalculationStoreSlice
+): boolean {
+  return previous.balance === next.balance &&
+    previous.brokerAssumptions === next.brokerAssumptions &&
+    previous.realizedMarginCharged === next.realizedMarginCharged &&
+    previous.tranches === next.tranches &&
+    arePortfolioPositionsFinanciallyEqual(previous.positions, next.positions);
+}
+
 function SummaryMetricsGridView({ isAdmin }: { isAdmin: boolean }) {
-  const state = usePortfolio();
+  // The render slice still receives live quote updates, while accounting inputs
+  // retain their previous references when only quote metadata changes.
+  const state = usePortfolioSelector(
+    selectSummaryMetricsStoreSlice,
+    areSummaryMetricsStoreSlicesEqual
+  );
+  const calculationInputs = usePortfolioSelector(
+    selectCombinedCalculationStoreSlice,
+    areCombinedCalculationStoreSlicesEqual
+  );
   const activeView = useActiveView();
   const rules = state.brokerAssumptions;
   const refreshIntervalMs = useQuoteRefreshInterval();
@@ -602,44 +682,52 @@ function SummaryMetricsGridView({ isAdmin }: { isAdmin: boolean }) {
   const isCombined =
     activeView === 'COMBINED' ||
     (tickers.length !== 1 && !state.positions?.[activeView || '']);
+  const [calculationClock, setCalculationClock] = useState(() => Date.now());
+
+  useEffect(() => {
+    const intervalId = window.setInterval(() => setCalculationClock(Date.now()), 60_000);
+    return () => window.clearInterval(intervalId);
+  }, []);
+
+  const combinedMetrics = useMemo(() => {
+    if (!isCombined) return null;
+    const marginInterestTranches = calculationInputs.tranches?.length
+      ? calculationInputs.tranches
+      : undefined;
+    return calculateCombinedMetrics(
+      calculationInputs,
+      rules,
+      Object.keys(calculationInputs.positions || {}),
+      dailyRate,
+      marginInterestTranches
+    );
+  }, [isCombined, calculationInputs, rules, dailyRate, calculationClock]);
 
   if (isCombined) {
-    let totalInvested = 0;
+    if (!combinedMetrics) return null;
     let totalMarketValue = 0;
-    let totalCommBuy = 0;
-    let totalCommSell = 0;
-    let totalMarginCharged = state.realizedMarginCharged || 0;
     let pricedMarginPositionCount = 0;
     let unpricedMarginPositionCount = 0;
 
-    tickers.forEach((t) => {
-      const pos = state.positions![t];
-      const cost = (pos.tranches || []).reduce((sum, tr) => sum + tr.qty * tr.price, 0);
-      totalInvested += cost;
-      const marketPrice = getUsableMarketPrice(pos.currentPrice);
-      if (pos.shares > 0 && marketPrice === null) {
+    // Market valuation remains live; lot cost, commissions and margin interest
+    // are derived once from the quote-independent accounting slice above.
+    tickers.forEach((ticker) => {
+      const position = state.positions[ticker];
+      const marketPrice = getUsableMarketPrice(position.currentPrice);
+      if (position.shares > 0 && marketPrice === null) {
         unpricedMarginPositionCount += 1;
       } else if (marketPrice !== null) {
         pricedMarginPositionCount += 1;
-        totalMarketValue += pos.shares * marketPrice;
+        totalMarketValue += position.shares * marketPrice;
       }
-      totalCommBuy += pos.commBuy;
-      const valSell = pos.shares * pos.pt;
-      totalCommSell += calculateCommission(pos.shares, valSell, resolveCommissionConfig(rules));
     });
 
-    const tranchesForCombined =
-      state.tranches && state.tranches.length > 0
-        ? state.tranches
-        : tickers.flatMap((t) => state.positions![t]?.tranches || []);
-    const openMarginCharged = calculateMarginInterest(tranchesForCombined, {
-      dailyRate,
-      marginDebt: isValidSignedAccountBalance(state.balance) ? Math.abs(Number(state.balance)) : Number.NaN,
-      totalDebt: isValidSignedAccountBalance(state.balance) ? Math.abs(Number(state.balance)) : Number.NaN
-    });
-    totalMarginCharged += openMarginCharged;
-
-    const totalComms = totalCommBuy + totalCommSell;
+    const totalInvested = combinedMetrics.totalInvested;
+    const totalCommBuy = combinedMetrics.totalCommBuy;
+    const totalCommSell = combinedMetrics.totalCommSell;
+    const totalMarginCharged = combinedMetrics.totalMarginCharged;
+    const totalComms = combinedMetrics.totalComms;
+    const netTargetReturnPct = combinedMetrics.netPct;
     const totalUnrealized = tickers.length > 0 && unpricedMarginPositionCount === 0 &&
       Number.isFinite(totalMarketValue) && Number.isFinite(totalInvested)
       ? totalMarketValue - totalInvested
@@ -665,7 +753,6 @@ function SummaryMetricsGridView({ isAdmin }: { isAdmin: boolean }) {
       totalCommSell
     )} ${translateText('sell', getAppLanguage())})`;
     const marginChargedText = `${formatUSD(totalMarginCharged)}`;
-    const netTargetReturnPct = calculateCombinedMetrics(state, rules, tickers, dailyRate).netPct;
 
     const quoteSummary = summarizeQuoteFreshness(
       tickers.map((ticker) => {

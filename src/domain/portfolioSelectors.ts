@@ -8,6 +8,36 @@ import {
   resolveCommissionConfig
 } from './portfolio';
 
+/**
+ * Compare only fields consumed by target-price, commission, lot-cost and margin
+ * calculations. Live quote fields intentionally do not invalidate these inputs.
+ */
+export function arePortfolioPositionsFinanciallyEqual(
+  previous: BoardState['positions'],
+  next: BoardState['positions']
+): boolean {
+  const previousPositions = previous || {};
+  const nextPositions = next || {};
+  const previousTickers = Object.keys(previousPositions);
+  const nextTickers = Object.keys(nextPositions);
+  if (previousTickers.length !== nextTickers.length) return false;
+
+  for (const ticker of previousTickers) {
+    if (!Object.prototype.hasOwnProperty.call(nextPositions, ticker)) return false;
+    const before = previousPositions[ticker];
+    const after = nextPositions[ticker];
+    if (before === after) continue;
+    if (!before || !after ||
+        before.ticker !== after.ticker ||
+        before.shares !== after.shares ||
+        before.pt !== after.pt ||
+        before.commBuy !== after.commBuy ||
+        before.startDate !== after.startDate ||
+        before.tranches !== after.tranches) return false;
+  }
+  return true;
+}
+
 /** Returns the cost basis of all open margin-position tranches. */
 export function getTotalPortfolioInvested(state?: BoardState | null): number {
   if (!state || typeof state !== 'object') return 0;
@@ -209,7 +239,8 @@ export function calculateCombinedMetrics(
   state: BoardState,
   rules: BrokerAssumptions,
   tickers = Object.keys(state.positions || {}),
-  dailyRate = rules.annualBorrowRate / rules.dayCountBasis
+  dailyRate = rules.annualBorrowRate / rules.dayCountBasis,
+  marginInterestTranches?: NonNullable<BoardState['tranches']>
 ) {
   let totalInvested = 0;
   let totalCommBuy = 0;
@@ -229,7 +260,7 @@ export function calculateCombinedMetrics(
 
   const totalDebt = Math.abs(Number(state.balance) || 0);
   const openMarginCharged = calculateMarginInterest(
-    collectOpenPositionTranches(state.positions || {}),
+    marginInterestTranches ?? collectOpenPositionTranches(state.positions || {}),
     { dailyRate, marginDebt: totalDebt, totalDebt }
   );
   const totalMarginCharged = (state.realizedMarginCharged || 0) + openMarginCharged;
@@ -237,7 +268,16 @@ export function calculateCombinedMetrics(
   const net0 = totalGrossTarget - totalComms - totalMarginCharged;
   const netPct = totalInvested > 0 ? (net0 / totalInvested) * 100 : 0;
 
-  return { totalInvested, totalGrossTarget, totalComms, totalMarginCharged, totalDebt, netPct };
+  return {
+    totalInvested,
+    totalCommBuy,
+    totalCommSell,
+    totalGrossTarget,
+    totalComms,
+    totalMarginCharged,
+    totalDebt,
+    netPct
+  };
 }
 
 /** Calculate the same single-position target, debt allocation, and financing inputs used by projections. */
