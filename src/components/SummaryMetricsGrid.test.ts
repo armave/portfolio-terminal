@@ -563,3 +563,17 @@ describe('Combined Margin data quality and position comparison', () => {
 });
 
 });
+
+
+describe('Combined admin dashboard calculation efficiency', () => {
+  const source = readFileSync(new URL('./SummaryMetricsGrid.tsx', import.meta.url), 'utf8');
+
+  it('keeps live rendering subscribed to a scoped slice and memoizes quote-independent calculations', () => {
+    expect(source).toContain('usePortfolioSelector');
+    expect(source).toContain('areCombinedCalculationStoreSlicesEqual');
+    expect(source).toContain('arePortfolioPositionsFinanciallyEqual');
+    expect(source).toContain('const combinedMetrics = useMemo(');
+    expect(source).toContain('combinedMetrics.totalMarginCharged');
+    expect(source).not.toContain('const openMarginCharged = calculateMarginInterest(tranchesForCombined');
+  });
+});

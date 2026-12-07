@@ -9,9 +9,14 @@ export interface ZonedDateParts {
   second: number;
 }
 
-/** Extract calendar/time parts in the supplied IANA timezone. */
-export function getZonedDateParts(date: Date, timeZone = FREEDOM_BROKER_TIME_ZONE): ZonedDateParts {
-  const parts = new Intl.DateTimeFormat('en-CA', {
+/** Cache one formatter per IANA timezone; constructing ICU formatters is comparatively expensive. */
+const zonedDateFormatters = new Map<string, Intl.DateTimeFormat>();
+
+function getZonedDateFormatter(timeZone: string): Intl.DateTimeFormat {
+  const cached = zonedDateFormatters.get(timeZone);
+  if (cached) return cached;
+
+  const formatter = new Intl.DateTimeFormat('en-CA', {
     timeZone,
     year: 'numeric',
     month: '2-digit',
@@ -20,7 +25,14 @@ export function getZonedDateParts(date: Date, timeZone = FREEDOM_BROKER_TIME_ZON
     minute: '2-digit',
     second: '2-digit',
     hourCycle: 'h23'
-  }).formatToParts(date);
+  });
+  zonedDateFormatters.set(timeZone, formatter);
+  return formatter;
+}
+
+/** Extract calendar/time parts in the supplied IANA timezone. */
+export function getZonedDateParts(date: Date, timeZone = FREEDOM_BROKER_TIME_ZONE): ZonedDateParts {
+  const parts = getZonedDateFormatter(timeZone).formatToParts(date);
   return Object.fromEntries(
     parts.filter(part => part.type !== 'literal').map(part => [part.type, Number(part.value)])
   ) as unknown as ZonedDateParts;
