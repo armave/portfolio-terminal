@@ -168,21 +168,25 @@ function getLatestPreservedQuote(
     if (price === null) continue;
 
     const sourceTimestamp = Number(record.quoteDetails?.sourceTimestamp);
-    const isLiveWebSocketQuote = record.quoteDetails?.transport === 'websocket';
-    // TradeNet q timestamps can be missing or non-numeric (for example, an ISO
-    // ltt string). The browser receive time is still a reliable local ordering
-    // signal and must protect that live price from a later account/history
-    // reclassification built from an older, untimestamped broker snapshot.
-    const arrivalTimestamp = isLiveWebSocketQuote
-      ? Number(record.quoteDetails?.receivedAt) ||
-        Number(record.quoteUpdatedAt) ||
-        Number(record.quoteRequestStartedAt)
-      : 0;
+    const quoteSource = String(record.quoteSource ?? '').trim().toLowerCase();
+    const isManualQuote = quoteSource === 'manual' || quoteSource === 'trade input';
+    // A provider can omit a comparable source observation time. The local
+    // receipt/update time still orders an accepted REST/provider fallback ahead
+    // of an older broker snapshot whose mkt_price has no observation timestamp.
+    // This is ordering evidence only: it never changes freshness or source time.
+    const arrivalTimestamp = isManualQuote ? 0 : [
+      record.quoteDetails?.receivedAt,
+      record.quoteUpdatedAt,
+      record.quoteRequestStartedAt
+    ].reduce<number>((latest, value) => {
+      const timestamp = Number(value);
+      return Number.isFinite(timestamp) && timestamp > latest ? timestamp : latest;
+    }, 0);
+    // A verifiable provider observation timestamp is stronger than local
+    // receipt order. Use arrival time only when the provider omitted source time.
     const orderingTimestamp = Number.isFinite(sourceTimestamp) && sourceTimestamp > 0
       ? sourceTimestamp
-      : Number.isFinite(arrivalTimestamp) && arrivalTimestamp > 0
-        ? arrivalTimestamp
-        : 0;
+      : arrivalTimestamp;
     if (orderingTimestamp <= 0) continue;
     if (!latest || orderingTimestamp > latest.orderingTimestamp) {
       latest = { record, price, orderingTimestamp };
