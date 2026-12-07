@@ -46,6 +46,7 @@ describe('Worker deployment health endpoint', () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get('Cache-Control')).toBe('no-store');
+    expect(response.headers.get('Access-Control-Expose-Headers')).toContain('Retry-After');
     expect(await response.json()).toEqual({
       ok: true,
       service: 'trading-proxy',
