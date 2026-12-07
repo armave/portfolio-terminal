@@ -1,10 +1,9 @@
 export interface FreedomStreamLoginBlock {
-  retryAfterMs: number;
+  /** Provider Retry-After window, or null when TradeNet supplied no retry time. */
+  retryAfterMs: number | null;
   message: string;
 }
 
-const DEFAULT_LOGIN_BLOCK_RETRY_MS = 60 * 60 * 1000;
-const DEFAULT_RATE_LIMIT_RETRY_MS = 60 * 1000;
 export const FREEDOM_STREAM_MAX_RETRY_DELAY_MS = 2_000_000_000;
 
 const LOGIN_BLOCKED_MESSAGE =
@@ -34,26 +33,23 @@ export function getFreedomStreamLoginBlock(
     return null;
   }
 
-  const fallbackMs = status === 423
-    ? DEFAULT_LOGIN_BLOCK_RETRY_MS
-    : DEFAULT_RATE_LIMIT_RETRY_MS;
   const retryAfter = record.headers && typeof record.headers.get === 'function'
     ? record.headers.get('Retry-After')
     : null;
-  let retryAfterMs = fallbackMs;
+  let retryAfterMs: number | null = null;
 
   if (typeof retryAfter === 'string' && retryAfter.trim()) {
     const seconds = Number(retryAfter);
-    if (Number.isFinite(seconds) && seconds > 0) {
-      retryAfterMs = seconds * 1000;
+    if (Number.isFinite(seconds) && seconds >= 0) {
+      retryAfterMs = Math.ceil(seconds * 1000);
     } else {
       const date = Date.parse(retryAfter);
-      if (Number.isFinite(date)) retryAfterMs = Math.max(1000, date - now);
+      if (Number.isFinite(date)) retryAfterMs = Math.max(0, date - now);
     }
   }
 
   return {
-    retryAfterMs: Math.max(1000, Math.ceil(retryAfterMs)),
+    retryAfterMs,
     message: status === 423 ? LOGIN_BLOCKED_MESSAGE : LOGIN_RATE_LIMITED_MESSAGE
   };
 }
