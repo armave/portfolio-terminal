@@ -14,7 +14,7 @@ export interface PortfolioAuthenticatedStartupDependencies {
   pullGuestPortfolioSnapshot: () => Promise<unknown>;
   importSavedAdminWorkspace: () => void;
   applyOvernightRollover: () => void;
-  pullSharedCloudState: () => Promise<unknown>;
+  pullSharedCloudState: (onSnapshotApplied?: () => void) => Promise<unknown>;
   getInitialQuoteRefreshInterval: (role: AuthenticatedStartupRole) => number | string;
   setQuoteRefreshInterval: (interval: number | string) => number;
   configureAdminRollover: (enabled: boolean) => void;
@@ -84,7 +84,11 @@ export function createPortfolioAuthenticatedStartupRuntime(
       .catch((error) => reportBackgroundError(dependencies, 'pending-cloud-writes', error));
   };
 
-  const synchronizeWorkspaceInBackground = (role: AuthenticatedStartupRole, secret: string): Promise<boolean> => {
+  const synchronizeWorkspaceInBackground = (
+    role: AuthenticatedStartupRole,
+    secret: string,
+    onSnapshotApplied?: () => void
+  ): Promise<boolean> => {
     if (role === 'guest') {
       return Promise.resolve()
         .then(() => dependencies.pullGuestPortfolioSnapshot())
@@ -96,7 +100,7 @@ export function createPortfolioAuthenticatedStartupRuntime(
     }
     if (secret) {
       return Promise.resolve()
-        .then(() => dependencies.pullSharedCloudState())
+        .then(() => dependencies.pullSharedCloudState(onSnapshotApplied))
         .then((result) => result !== false)
         .catch((error) => {
           reportBackgroundError(dependencies, 'shared-cloud-pull', error);
@@ -144,12 +148,19 @@ export function createPortfolioAuthenticatedStartupRuntime(
     // Local/account workspace and its initial cloud/guest snapshot are ready.
     // Live quotes and cloud-write recovery continue without blocking navigation.
     dependencies.hideStartupLoading();
-    const workspaceSync = synchronizeWorkspaceInBackground(role, secret);
-    // Start quote refresh only after the remote snapshot is reconciled. This
-    // avoids racing live price writes against a cloud pull while still keeping
-    // both operations off the first-render critical path.
-    void workspaceSync.then((workspaceSyncAccepted) => {
+    let initialQuotesStarted = false;
+    const startInitialQuotesOnce = (): void => {
+      if (initialQuotesStarted) return;
+      initialQuotesStarted = true;
       startInitialQuoteRefresh(role);
+    };
+    const workspaceSync = synchronizeWorkspaceInBackground(role, secret, startInitialQuotesOnce);
+    // Start the initial quote-only pass as soon as an authoritative cloud snapshot
+    // (or confirmed empty baseline) has been committed. Scheduler work and queued
+    // cloud writes remain gated until the complete pull/migration flow settles.
+    void workspaceSync.then((workspaceSyncAccepted) => {
+      // A failed pull has no accepted-snapshot callback; keep the saved local view usable.
+      startInitialQuotesOnce();
       // A timeout, HTTP failure, or protected conflict is not a valid revision
       // baseline. Keep queued local writes suppressed until a later pull succeeds.
       if (workspaceSyncAccepted) recoverPendingCloudWritesInBackground();

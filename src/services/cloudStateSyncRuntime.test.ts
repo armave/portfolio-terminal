@@ -440,9 +440,15 @@ describe('startup cloud pull local-edit protection', () => {
     let markCommitStarted!: () => void;
     const commitStarted = new Promise<void>((resolve) => { markCommitStarted = resolve; });
     const commitGate = new Promise<void>((resolve) => { releaseCommit = resolve; });
+    let snapshotReady = false;
+    let revisionAtSnapshotReady = 0;
     const options = {
       ...fixture.options,
       cloudAuthoritative: true,
+      onSnapshotApplied: () => {
+        snapshotReady = true;
+        revisionAtSnapshotReady = fixture.getRevision();
+      },
       pullCloudAndRewriteLocal: async (value: Record<string, unknown>) => {
         markCommitStarted();
         await commitGate;
@@ -460,11 +466,14 @@ describe('startup cloud pull local-edit protection', () => {
     expect(fixture.getRevision()).toBe(0);
     expect(fixture.statuses).toEqual([]);
     expect(fixture.applied).toHaveLength(0);
+    expect(snapshotReady).toBe(false);
 
     releaseCommit();
     await pull;
 
     expect(fixture.getRevision()).toBe(2);
+    expect(snapshotReady).toBe(true);
+    expect(revisionAtSnapshotReady).toBe(2);
     expect(fixture.applied).toHaveLength(1);
     expect(fixture.applied[0]).toMatchObject({
       positions: { AAPL: { shares: 8 } },
@@ -1075,8 +1084,10 @@ describe('cloud revision conflict recovery', () => {
           : response(200, { success: true, revision: 2 }, 2);
       }
     });
+    const snapshotApplied = vi.fn();
     const options = {
       secret: 'test-secret',
+      onSnapshotApplied: snapshotApplied,
       showToast: () => {},
       logAppMessage: () => {},
       onStatusChange: (status: 'synced' | 'error' | 'conflict') => statuses.push(status)
@@ -1091,12 +1102,14 @@ describe('cloud revision conflict recovery', () => {
     expect(statuses.at(-1)).toBe('conflict');
 
     await runtime.pullCloudState(options);
+    expect(snapshotApplied).not.toHaveBeenCalled();
     expect(statuses.at(-1)).toBe('conflict');
     expect(await runtime.pushCloudState({ activeView: 'NVDA' }, options)).toBe(false);
     expect(postCount).toBe(1);
 
     // An authorized empty-cloud response is also a confirmed base revision.
     await runtime.pullCloudState(options);
+    expect(snapshotApplied).toHaveBeenCalledTimes(1);
     expect(statuses.at(-1)).toBe('synced');
     expect(getCount).toBe(2);
     expect(await runtime.pushCloudState({ activeView: 'NVDA' }, options)).toBe(true);
@@ -1369,5 +1382,83 @@ describe('cloud push activity signaling', () => {
     expect(await runtime.pushCloudState(snapshot, options)).toBe(false);
     expect(onPushStart).toHaveBeenCalledTimes(1);
     expect(postCount).toBe(1);
+  });
+});
+
+
+describe('snapshot readiness and encryption migration ordering', () => {
+  it('upgrades encryption using the latest canonical state after snapshot readiness', async () => {
+    const remote = {
+      positions: { AAPL: { ticker: 'AAPL', shares: 8 } },
+      balance: 600,
+      activeView: 'AAPL',
+      selectedTicker: 'AAPL',
+      lastRolloverTimestamp: 100,
+      lastUpdated: 200
+    };
+    let currentLocal: Record<string, unknown> = { ...remote };
+    let pushedState: Record<string, unknown> | undefined;
+    let revision = 0;
+    let getCount = 0;
+    const runtime = createCloudStateSyncRuntime({
+      workerProxyUrl: 'https://portfolio.example.test',
+      getActiveGatewaySecret: () => 'test-secret',
+      encryptCloudPayload: async (plaintext) => {
+        pushedState = JSON.parse(plaintext);
+        return 'aesgcm:v2:modern-ciphertext:nonce';
+      },
+      decryptCloudPayload: async (payload) => ({
+        plaintext: JSON.stringify(remote),
+        legacy: payload === 'legacy-ciphertext'
+      }),
+      readCloudRevision: (headers) => {
+        const etag = headers?.get('ETag');
+        return etag ? Number(etag.replaceAll('"', '')) : null;
+      },
+      revisionCoordinator: {
+        getRevision: () => revision,
+        recordPulledRevision: (next) => { revision = next; },
+        setRevision: (next) => { revision = next; },
+        enqueueWrite: (operation) => operation(revision)
+      },
+      processRollovers: () => false,
+      loadSavedState: (fallback) => fallback,
+      loadSavedHistory: () => ({ brokerExecutedTrades: [], cashflows: [] }),
+      saveState: () => true,
+      normalizeFreedomTrades: () => [],
+      fetchImpl: async (_input, init) => {
+        const method = String(init?.method || 'GET').toUpperCase();
+        if (method === 'POST') {
+          return new Response(JSON.stringify({ success: true, revision: 2 }), {
+            status: 200, headers: { ETag: '"2"' }
+          });
+        }
+        getCount += 1;
+        return new Response(JSON.stringify({
+          encryptedPayload: getCount === 1 ? 'legacy-ciphertext' : 'aesgcm:v2:modern-ciphertext:nonce'
+        }), {
+          status: 200, headers: { ETag: getCount === 1 ? '"1"' : '"2"' }
+        });
+      }
+    });
+
+    await runtime.pullCloudState({
+      secret: 'test-secret',
+      state: remote,
+      getState: () => currentLocal,
+      cloudAuthoritative: true,
+      pullCloudAndRewriteLocal: (snapshot) => { currentLocal = { ...snapshot }; },
+      onSnapshotApplied: () => { currentLocal = { ...currentLocal, quoteRefreshMarker: 'latest-after-snapshot' }; },
+      showToast: () => {},
+      logAppMessage: () => {}
+    });
+
+    expect(revision).toBe(2);
+    expect(getCount).toBe(2);
+    expect(pushedState).toMatchObject({
+      positions: { AAPL: { ticker: 'AAPL', shares: 8 } },
+      balance: 600,
+      quoteRefreshMarker: 'latest-after-snapshot'
+    });
   });
 });
