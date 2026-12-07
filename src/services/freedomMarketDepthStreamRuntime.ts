@@ -20,6 +20,10 @@ export interface FreedomMarketDepthStreamRuntimeDependencies {
   now?: () => number;
   /** Maximum time to wait after socket readiness for the first validated depth book. */
   firstDepthTimeoutMs?: number;
+  /** Number of bounded retries for abnormal transport closures such as WebSocket 1006. */
+  maxAbnormalReconnectAttempts?: number;
+  /** Injectable random source for exponential reconnect jitter. */
+  random?: () => number;
 }
 
 export interface FreedomMarketDepthStreamRuntime {
@@ -32,6 +36,9 @@ const CONNECT_TIMEOUT_MS = 15_000;
 const FIRST_DEPTH_TIMEOUT_MS = 15_000;
 const HEARTBEAT_MS = 20_000;
 const PONG_TIMEOUT_MS = 50_000;
+const MAX_ABNORMAL_RECONNECT_ATTEMPTS = 3;
+const RECONNECT_DELAY_BASE_MS = 1_000;
+const RECONNECT_DELAY_CAP_MS = 5_000;
 const MAX_BROWSER_MESSAGE_BYTES = 256 * 1024;
 
 function parseMessage(value: unknown): Record<string, unknown> | null {
@@ -56,6 +63,12 @@ export function createFreedomMarketDepthStreamRuntime(
   const scheduleInterval = dependencies.scheduleInterval || ((callback, delay) => setInterval(callback, delay));
   const clearIntervalHandle = dependencies.clearScheduledInterval || ((handle) => clearInterval(handle));
   const now = dependencies.now || Date.now;
+  const random = dependencies.random || Math.random;
+  const configuredReconnectAttempts = dependencies.maxAbnormalReconnectAttempts;
+  const maxAbnormalReconnectAttempts = configuredReconnectAttempts === undefined ||
+    !Number.isFinite(configuredReconnectAttempts)
+    ? MAX_ABNORMAL_RECONNECT_ATTEMPTS
+    : Math.max(0, Math.floor(configuredReconnectAttempts));
   const firstDepthTimeoutMs = dependencies.firstDepthTimeoutMs ?? FIRST_DEPTH_TIMEOUT_MS;
   let generation = 0;
   let activeSessionKey = '';
@@ -65,8 +78,10 @@ export function createFreedomMarketDepthStreamRuntime(
   let awaitingResyncSnapshot = false;
   let connectTimeout: ReturnType<typeof setTimeout> | null = null;
   let firstDepthTimeout: ReturnType<typeof setTimeout> | null = null;
+  let reconnectTimeout: ReturnType<typeof setTimeout> | null = null;
   let heartbeat: ReturnType<typeof setInterval> | null = null;
   let lastPongAt = 0;
+  let abnormalReconnectAttempts = 0;
 
   const report = (status: FreedomMarketDepthStreamStatus, message?: string): void => {
     dependencies.onStatus?.(status, message);
@@ -74,9 +89,11 @@ export function createFreedomMarketDepthStreamRuntime(
   const clearTimers = (): void => {
     if (connectTimeout !== null) clearTimeoutHandle(connectTimeout);
     if (firstDepthTimeout !== null) clearTimeoutHandle(firstDepthTimeout);
+    if (reconnectTimeout !== null) clearTimeoutHandle(reconnectTimeout);
     if (heartbeat !== null) clearIntervalHandle(heartbeat);
     connectTimeout = null;
     firstDepthTimeout = null;
+    reconnectTimeout = null;
     heartbeat = null;
   };
 
@@ -84,6 +101,7 @@ export function createFreedomMarketDepthStreamRuntime(
     generation += 1;
     activeSessionKey = '';
     activeSymbol = '';
+    abnormalReconnectAttempts = 0;
     connected = false;
     awaitingResyncSnapshot = false;
     lastPongAt = 0;
@@ -96,19 +114,45 @@ export function createFreedomMarketDepthStreamRuntime(
     report('disconnected');
   };
 
-  const start = async (ticker: string, sessionKey: string): Promise<boolean> => {
-    stop();
-    const run = generation;
-    const normalizedTicker = ticker.trim().toUpperCase();
-    if (!normalizedTicker || !sessionKey) {
-      report('error', 'An authenticated administrator session and ticker are required.');
+  let connectAttempt: (ticker: string, sessionKey: string, run: number) => Promise<boolean>;
+
+  const scheduleAbnormalReconnect = (
+    ticker: string,
+    sessionKey: string,
+    run: number,
+    reason: string
+  ): boolean => {
+    if (run !== generation || activeSessionKey !== sessionKey) return false;
+    if (abnormalReconnectAttempts >= maxAbnormalReconnectAttempts) {
+      report('error', reason);
       return false;
     }
-    activeSessionKey = sessionKey;
-    report('connecting');
 
+    abnormalReconnectAttempts += 1;
+    const delayCeiling = Math.min(
+      RECONNECT_DELAY_CAP_MS,
+      RECONNECT_DELAY_BASE_MS * 2 ** (abnormalReconnectAttempts - 1)
+    );
+    const randomValue = random();
+    const jitter = Number.isFinite(randomValue)
+      ? Math.max(0, Math.min(0.999_999, randomValue))
+      : 0.5;
+    const delayMs = Math.floor(jitter * delayCeiling);
+
+    report('connecting', 'Connection interrupted. Reconnecting to the live Market Depth stream…');
+    reconnectTimeout = scheduleTimeout(() => {
+      reconnectTimeout = null;
+      if (run !== generation || activeSessionKey !== sessionKey) return;
+      void connectAttempt(ticker, sessionKey, run);
+    }, delayMs);
+    return true;
+  };
+
+  connectAttempt = async (ticker: string, sessionKey: string, run: number): Promise<boolean> => {
+    if (run !== generation || activeSessionKey !== sessionKey) return false;
     try {
-      const ticket = await dependencies.createTicket(normalizedTicker);
+      // Each attempt consumes a fresh single-use ticket; never reuse an expired or consumed one.
+      const ticket = await dependencies.createTicket(ticker);
       if (run !== generation || activeSessionKey !== sessionKey) return false;
       activeSymbol = ticket.symbol;
       const nextSocket = createSocket(dependencies.buildSocketUrl(ticket.ticket));
@@ -118,6 +162,7 @@ export function createFreedomMarketDepthStreamRuntime(
         let settled = false;
         // Keep a Worker error frame authoritative when its close frame follows immediately.
         let streamErrorMessage = '';
+        let transportErrorMessage = '';
         const finish = (success: boolean): void => {
           if (settled) return;
           settled = true;
@@ -127,7 +172,8 @@ export function createFreedomMarketDepthStreamRuntime(
         };
         connectTimeout = scheduleTimeout(() => {
           if (run !== generation) return finish(false);
-          report('error', 'Timed out while opening the TradeNet Market Depth stream.');
+          streamErrorMessage = 'Timed out while opening the TradeNet Market Depth stream.';
+          report('error', streamErrorMessage);
           finish(false);
           try { nextSocket.close(4000, 'Market Depth connection timeout'); } catch { /* ignore */ }
         }, CONNECT_TIMEOUT_MS);
@@ -159,7 +205,8 @@ export function createFreedomMarketDepthStreamRuntime(
           }
           if (message.type === 'ready') {
             if (message.symbol !== activeSymbol) {
-              report('error', 'TradeNet opened a Market Depth stream for an unexpected ticker.');
+              streamErrorMessage = 'TradeNet opened a Market Depth stream for an unexpected ticker.';
+              report('error', streamErrorMessage);
               finish(false);
               try { nextSocket.close(1008, 'Unexpected Market Depth ticker'); } catch { /* ignore */ }
               return;
@@ -207,7 +254,8 @@ export function createFreedomMarketDepthStreamRuntime(
             const updatedAt = message.updatedAt;
             if (typeof updatedAt !== 'number' || !Number.isFinite(updatedAt) || updatedAt <= 0) {
               connected = false;
-              report('error', 'TradeNet returned Market Depth without a valid update timestamp.');
+              streamErrorMessage = 'TradeNet returned Market Depth without a valid update timestamp.';
+              report('error', streamErrorMessage);
               finish(false);
               try { nextSocket.close(1008, 'Invalid Market Depth timestamp'); } catch { /* ignore */ }
               return;
@@ -215,6 +263,7 @@ export function createFreedomMarketDepthStreamRuntime(
             const wasConnected = connected;
             connected = true;
             awaitingResyncSnapshot = false;
+            abnormalReconnectAttempts = 0;
             lastPongAt = now();
             if (firstDepthTimeout !== null) clearTimeoutHandle(firstDepthTimeout);
             firstDepthTimeout = null;
@@ -236,10 +285,14 @@ export function createFreedomMarketDepthStreamRuntime(
         });
 
         nextSocket.addEventListener('error', () => {
-          if (run !== generation || socket !== nextSocket) return;
+          if (run !== generation || socket !== nextSocket || streamErrorMessage) return;
           connected = false;
-          report('error', 'The live TradeNet Market Depth connection failed.');
-          finish(false);
+          transportErrorMessage = 'The live TradeNet Market Depth connection failed.';
+          report('error', transportErrorMessage);
+          // The browser normally follows an error event with a close event. Treat
+          // the socket attempt as handled so the modal does not replace this state
+          // with its generic startup failure while reconnect policy runs.
+          finish(true);
         });
 
         nextSocket.addEventListener('close', (event: any) => {
@@ -256,7 +309,17 @@ export function createFreedomMarketDepthStreamRuntime(
               : closeCode !== null
                 ? `TradeNet Market Depth stream closed (WebSocket close code ${closeCode}).`
                 : 'TradeNet Market Depth stream closed without a close code or reason.';
-            report('disconnected', reason);
+            const retryableClose = closeCode === 1006 ||
+              (closeCode === 4000 && closeReason === 'Market Depth heartbeat timeout');
+            if (retryableClose && scheduleAbnormalReconnect(ticker, sessionKey, run, reason)) {
+              // A pre-ready close is considered handled while the bounded retry is pending;
+              // the modal should keep showing its connecting state rather than a terminal error.
+              finish(true);
+              return;
+            }
+            if (retryableClose) report('error', reason);
+            else if (transportErrorMessage) report('error', transportErrorMessage);
+            else report('disconnected', reason);
           }
           finish(false);
         });
@@ -267,6 +330,20 @@ export function createFreedomMarketDepthStreamRuntime(
       }
       return false;
     }
+  };
+
+  const start = async (ticker: string, sessionKey: string): Promise<boolean> => {
+    stop();
+    const run = generation;
+    const normalizedTicker = ticker.trim().toUpperCase();
+    if (!normalizedTicker || !sessionKey) {
+      report('error', 'An authenticated administrator session and ticker are required.');
+      return false;
+    }
+    activeSessionKey = sessionKey;
+    abnormalReconnectAttempts = 0;
+    report('connecting');
+    return connectAttempt(normalizedTicker, sessionKey, run);
   };
 
   return {
