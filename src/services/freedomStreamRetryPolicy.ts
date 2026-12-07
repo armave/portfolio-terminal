@@ -10,6 +10,10 @@ const LOGIN_BLOCKED_MESSAGE =
   'TradeNet login is blocked. Use broker password recovery or contact broker support; automatic socket retries are paused until the provider retry window ends. Backup REST refreshes continue where available.';
 const LOGIN_RATE_LIMITED_MESSAGE =
   'TradeNet login is rate limited. Automatic socket retries are paused until the provider retry window ends. Backup REST refreshes continue where available.';
+const LOGIN_BLOCKED_NO_RETRY_MESSAGE =
+  'TradeNet login is blocked. TradeNet did not provide a retry time. Automatic socket retries remain paused; contact broker support before trying again. Backup REST refreshes continue where available.';
+const LOGIN_RATE_LIMITED_NO_RETRY_MESSAGE =
+  'TradeNet login is rate limited. TradeNet did not provide a retry time. Automatic socket retries remain paused; contact broker support before trying again. Backup REST refreshes continue where available.';
 
 /**
  * Identify only the Worker contract for an upstream TradeNet login lockout or
@@ -50,7 +54,9 @@ export function getFreedomStreamLoginBlock(
 
   return {
     retryAfterMs,
-    message: status === 423 ? LOGIN_BLOCKED_MESSAGE : LOGIN_RATE_LIMITED_MESSAGE
+    message: status === 423
+      ? retryAfterMs === null ? LOGIN_BLOCKED_NO_RETRY_MESSAGE : LOGIN_BLOCKED_MESSAGE
+      : retryAfterMs === null ? LOGIN_RATE_LIMITED_NO_RETRY_MESSAGE : LOGIN_RATE_LIMITED_MESSAGE
   };
 }
 
