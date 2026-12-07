@@ -36,7 +36,7 @@ The account owner must complete TradeNet password recovery or contact broker sup
 
 ## Validation
 
-Client Vitest coverage includes:
+Worker and client regression coverage includes:
 - Provider `blocked: true` responses and the wait duration in TradeNet's documented `error` field determine the server cooldown.
 - A blocked response without a provider-supplied wait stays blocked without a fabricated retry countdown.
 - A valid provider `Retry-After` value pauses account and quote ticket retries for exactly that interval; after it expires, the next attempt obtains a fresh one-use ticket.
