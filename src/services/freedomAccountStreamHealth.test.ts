@@ -145,6 +145,12 @@ describe('Freedom account stream health', () => {
 
     setFreedomAccountStreamStatus(session, 'connecting');
     expect(resolveFreedomAccountRefreshMode(session)).toBe('fallback');
+    setFreedomAccountStreamStatus(session, 'connected');
+    expect(resolveFreedomAccountRefreshMode(session)).toBe('recover');
+    expect(resolveFreedomAccountRefreshMode(session)).toBe('inactive');
+    markFreedomAccountStreamSnapshot(session, 'portfolio');
+    markFreedomAccountStreamSnapshot(session, 'orders');
+    expect(resolveFreedomAccountRefreshMode(session)).toBe('live');
   });
 
   it('does not activate broker refresh work without an account session', () => {
