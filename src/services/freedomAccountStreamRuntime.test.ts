@@ -86,6 +86,38 @@ describe('Freedom persistent account stream runtime', () => {
     runtime.stop();
   });
 
+  it('does not invent a retry timer when a login lockout has no provider Retry-After', async () => {
+    const sockets: FakeSocket[] = [];
+    const blockedError = Object.assign(new Error('TradeNet login is blocked by the provider.'), {
+      status: 423,
+      headers: new Headers()
+    });
+    const createTicket = vi.fn().mockRejectedValue(blockedError);
+    const statuses: Array<[string, string?]> = [];
+    const runtime = createFreedomAccountStreamRuntime({
+      createTicket,
+      buildSocketUrl: ticket => `wss://worker.test/?ticket=${ticket}`,
+      createSocket: () => {
+        const socket = new FakeSocket();
+        sockets.push(socket);
+        return socket;
+      },
+      getCurrentSessionKey: () => 'admin:account-1',
+      onPortfolio: vi.fn(),
+      onOrders: vi.fn(),
+      onStatus: (status, message) => statuses.push([status, message])
+    });
+
+    await expect(runtime.start('admin:account-1')).resolves.toBe(false);
+    await vi.advanceTimersByTimeAsync(48 * 60 * 60 * 1000);
+    await expect(runtime.start('admin:account-1')).resolves.toBe(true);
+
+    expect(createTicket).toHaveBeenCalledTimes(1);
+    expect(sockets).toHaveLength(0);
+    expect(statuses).toContainEqual(['blocked', expect.any(String)]);
+    runtime.stop();
+  });
+
   it('opens one authenticated browser socket and forwards portfolio and orders updates', async () => {
     const sockets: FakeSocket[] = [];
     const onPortfolio = vi.fn();
