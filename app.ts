@@ -1316,6 +1316,18 @@ function recordTrackedPrice(
   });
 }
 
+let lastFreedomLoginBlockedToastAt = 0;
+
+function reportFreedomLoginBlocked(message?: string): void {
+  const now = Date.now();
+  logSafeDiagnostic('warn', 'broker-stream', message);
+  // Account and quote streams can fail together; show one actionable notice.
+  if (now - lastFreedomLoginBlockedToastAt < 30_000) return;
+  lastFreedomLoginBlockedToastAt = now;
+  const notice = message || 'TradeNet login is blocked. Use broker password recovery or contact broker support; automatic stream retries are paused until the provider retry window ends.';
+  showToast(translateText(notice, getAppLanguage()), 'error');
+}
+
 let freedomAccountStreamRuntimePromise: Promise<FreedomAccountStreamRuntime> | null = null;
 
 function getFreedomAccountStreamRuntime(): Promise<FreedomAccountStreamRuntime> {
@@ -1338,6 +1350,8 @@ function getFreedomAccountStreamRuntime(): Promise<FreedomAccountStreamRuntime> 
             logAppMessage('[System]: Live TradeNet portfolio and orders streams connected.');
           } else if (status === 'reconnecting') {
             logSafeDiagnostic('warn', 'broker-stream', message);
+          } else if (status === 'blocked') {
+            reportFreedomLoginBlocked(message);
           }
         }
       })).catch((error) => {
@@ -1381,6 +1395,8 @@ function getFreedomQuoteStreamRuntime(): Promise<FreedomQuoteStreamRuntime> {
               logAppMessage('[System]: Live TradeNet quote stream connected.');
             } else if (status === 'reconnecting') {
               logSafeDiagnostic('warn', 'broker-stream', message);
+            } else if (status === 'blocked') {
+              reportFreedomLoginBlocked(message);
             }
           }
         });

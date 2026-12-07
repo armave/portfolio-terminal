@@ -124,6 +124,19 @@ describe('Freedom account stream health', () => {
     expect(resolveFreedomAccountRefreshMode(session)).toBe('live');
   });
 
+  it('suppresses REST fallback and catch-up while the broker login is blocked', () => {
+    const session = 'admin:account-1';
+    setFreedomAccountStreamStatus(session, 'blocked');
+
+    expect(getFreedomAccountStreamHealth(session).connectionStatus).toBe('blocked');
+    expect(getFreedomAccountStreamHealth(session).connected).toBe(false);
+    expect(resolveFreedomAccountRefreshMode(session)).toBe('inactive');
+    expect(resolveFreedomAccountRefreshMode(session)).toBe('inactive');
+
+    setFreedomAccountStreamStatus(session, 'connecting');
+    expect(resolveFreedomAccountRefreshMode(session)).toBe('fallback');
+  });
+
   it('does not activate broker refresh work without an account session', () => {
     expect(resolveFreedomAccountRefreshMode('')).toBe('inactive');
   });

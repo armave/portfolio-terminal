@@ -3,7 +3,8 @@ export type FreedomAccountStreamConnectionStatus =
   | 'connecting'
   | 'connected'
   | 'reconnecting'
-  | 'disconnected';
+  | 'disconnected'
+  | 'blocked';
 
 interface FreedomAccountStreamHealthState {
   sessionKey: string;
@@ -94,6 +95,17 @@ export function setFreedomAccountStreamStatus(
     return;
   }
 
+  if (status === 'blocked') {
+    // Broker authentication lockout cannot be recovered by account REST reads.
+    state.connectionStatus = 'blocked';
+    state.connected = false;
+    state.portfolioReceived = false;
+    state.ordersReceived = false;
+    state.recoveryPending = false;
+    notifyHealthListeners();
+    return;
+  }
+
   if (status === 'disconnected') {
     // Only the connected -> disconnected transition opens a new recovery
     // window; repeated reconnect notices during one outage must not restart it.
@@ -175,6 +187,7 @@ export type FreedomAccountRefreshMode = 'inactive' | 'live' | 'recover' | 'fallb
 export function resolveFreedomAccountRefreshMode(sessionKey: string): FreedomAccountRefreshMode {
   if (!sessionKey) return 'inactive';
   if (isFreedomAccountStreamHealthy(sessionKey)) return 'live';
+  if (state.sessionKey === sessionKey && state.connectionStatus === 'blocked') return 'inactive';
   if (consumeFreedomAccountStreamRecovery(sessionKey)) return 'recover';
   // A production handshake without both validated channel snapshots is not
   // live. After the one catch-up, suppress repeated requests until it recovers.

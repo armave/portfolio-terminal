@@ -1795,5 +1795,7 @@ export const RU_TRANSLATIONS: Record<string, string> = {
   
   
   
+  'TradeNet login is blocked. Use broker password recovery or contact broker support; automatic stream retries are paused until the provider retry window ends.': 'Вход в TradeNet заблокирован. Восстановите пароль брокера или обратитесь в поддержку; автоматические попытки подключения приостановлены до окончания периода блокировки.',
+  'TradeNet login is rate limited. Automatic stream retries are paused until the provider retry window ends.': 'TradeNet ограничил частоту входов. Автоматические попытки подключения приостановлены до окончания периода ограничения.',
   'Unknown observation time is not evidence of a fresh quote.': 'Неизвестное время наблюдения не подтверждает актуальность котировки.',
 };
