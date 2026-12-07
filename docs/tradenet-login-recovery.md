@@ -23,7 +23,7 @@ The Worker/authentication tests, typecheck, dependency audits, Wrangler validati
 ## Browser recovery contract
 
 - Account and quote streams recognize only the Worker's HTTP 423 lockout and TradeNet-related HTTP 429 rate-limit contract. Ordinary application-session 401/403 responses and unrelated 429 ticket-capacity errors retain their existing handling.
-- A valid provider `Retry-After` in seconds or HTTP-date form is honored. Explicit zero/past retry windows use a one-second minimum scheduling floor to prevent a zero-delay retry loop; this is a local timer-safety floor, not a fabricated lockout duration.
+- A valid provider `Retry-After` in seconds or HTTP-date form is honored. Negative, malformed and unrepresentable numeric values are treated as unusable. Explicit zero/past retry windows use a one-second minimum scheduling floor to prevent a zero-delay retry loop; this is a local timer-safety floor, not a fabricated lockout duration.
 - When `Retry-After` is missing or invalid, the browser does not invent a countdown and does not schedule another ticket/login attempt. The stream remains in a localized `blocked` state until the session is reset or a new provider-authorized retry window becomes available.
 - Pausing the account or quote socket does **not** disable backup REST. Existing bounded account, executed-trade and active-order reads continue through the separately signed REST paths where available; quote reads retain their existing REST backstop.
 - Last-known-good portfolio state and quote observations are not cleared or rewritten by the blocked status. A failed individual REST read does not replace accepted data with empty or zero values.
