@@ -191,7 +191,8 @@ describe('modal-scoped TradeNet Market Depth stream runtime', () => {
     expect(runtime.isConnected()).toBe(false);
   });
 
-  it('includes the remote WebSocket close code and reason in unexplained disconnects', async () => {
+  it('starts automatic recovery after an unexplained abnormal WebSocket close', async () => {
+    vi.useFakeTimers();
     const socket = new FakeSocket();
     const onStatus = vi.fn();
     const runtime = createFreedomMarketDepthStreamRuntime({
@@ -210,8 +211,8 @@ describe('modal-scoped TradeNet Market Depth stream runtime', () => {
 
     socket.remoteClose(1006, 'upstream closed');
     expect(onStatus).toHaveBeenLastCalledWith(
-      'disconnected',
-      'TradeNet Market Depth stream closed (code 1006): upstream closed'
+      'connecting',
+      'Connection interrupted. Reconnecting to the live Market Depth stream…'
     );
   });
 
