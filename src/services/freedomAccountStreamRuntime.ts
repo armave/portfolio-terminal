@@ -30,8 +30,8 @@ export interface FreedomAccountStreamRuntime {
   isConnected: () => boolean;
 }
 
-const HEARTBEAT_MS = 15_000;
-const PONG_TIMEOUT_MS = 40_000;
+const HEARTBEAT_MS = 30_000;
+const PONG_TIMEOUT_MS = 75_000;
 const CONNECT_TIMEOUT_MS = 12_000;
 const RECONNECT_DELAYS_MS = [1_000, 2_000, 5_000, 10_000, 15_000, 30_000];
 
@@ -188,46 +188,54 @@ export function createFreedomAccountStreamRuntime(
           lastPongAt = now();
           return;
         }
-        const message = parseMessage(event?.data);
-        if (!message) return;
-        if (message.type === 'pong') {
-          lastPongAt = now();
-          return;
-        }
-        if (message.type === 'ready' ||
-            (message.type === 'status' && message.status === 'connected')) {
-          connected = true;
-          lastPongAt = now();
-          reconnectAttempt = 0;
-          reportStatus('connected');
-          if (message.type === 'ready') finish();
-          return;
-        }
-        if (message.type === 'status' && message.status === 'reconnecting') {
-          connected = false;
-          reportStatus('reconnecting', typeof message.message === 'string' ? message.message : undefined);
-          return;
-        }
-        if (message.type === 'error') {
-          connected = false;
-          reportStatus('reconnecting', typeof message.message === 'string' ? message.message : undefined);
-          // Do not leave an authenticated but unusable browser socket open:
-          // close triggers the bounded reconnect path with a fresh one-use ticket.
-          try { nextSocket.close(1011, 'TradeNet account stream reported an error'); } catch { /* close event may already be pending */ }
-          return;
-        }
+        const envelope = parseMessage(event?.data);
+        if (!envelope) return;
+        const messages = envelope.type === 'batch' && Array.isArray(envelope.messages)
+          ? envelope.messages : [envelope];
+        for (const candidate of messages) {
+          if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) continue;
+          const message = candidate as Record<string, unknown>;
+          if (message.type === 'pong') {
+            lastPongAt = now();
+            continue;
+          }
+          if (message.type === 'ready' ||
+              (message.type === 'status' && message.status === 'connected')) {
+            connected = true;
+            lastPongAt = now();
+            reconnectAttempt = 0;
+            reportStatus('connected');
+            if (message.type === 'ready') finish();
+            continue;
+          }
+          if (message.type === 'status' && message.status === 'reconnecting') {
+            connected = false;
+            reportStatus('reconnecting', typeof message.message === 'string' ? message.message : undefined);
+            continue;
+          }
+          if (message.type === 'error') {
+            connected = false;
+            reportStatus('reconnecting', typeof message.message === 'string' ? message.message : undefined);
+            // Do not leave an authenticated but unusable browser socket open:
+            // close triggers the bounded reconnect path with a fresh one-use ticket.
+            try { nextSocket.close(1011, 'TradeNet account stream reported an error'); } catch { /* close event may already be pending */ }
+            return;
+          }
 
-        const sessionKey = dependencies.getCurrentSessionKey();
-        if (!sessionKey || sessionKey !== activeSessionKey) return;
-        const receivedAt = Number(message.receivedAt) || now();
-        if (message.type === 'portfolio' && message.data && typeof message.data === 'object') {
-          dependencies.onPortfolio(message.data, activeSessionKey, receivedAt);
-        } else if (message.type === 'orders' && message.data && typeof message.data === 'object') {
-          dependencies.onOrders(message.data, activeSessionKey, receivedAt);
+          const sessionKey = dependencies.getCurrentSessionKey();
+          if (!sessionKey || sessionKey !== activeSessionKey) continue;
+          const receivedAt = Number(message.receivedAt) || now();
+          if (message.type === 'portfolio' && message.data && typeof message.data === 'object') {
+            dependencies.onPortfolio(message.data, activeSessionKey, receivedAt);
+            continue;
+          }
+          if (message.type === 'orders' && message.data && typeof message.data === 'object') {
+            dependencies.onOrders(message.data, activeSessionKey, receivedAt);
+          }
         }
       });
 
-      nextSocket.addEventListener('error', () => {
+nextSocket.addEventListener('error', () => {
         finish(new Error('The TradeNet account stream encountered a connection error.'));
         try { nextSocket.close(1011, 'Account stream connection error'); } catch { /* close event may already be pending */ }
       });

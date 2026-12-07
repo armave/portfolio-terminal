@@ -489,7 +489,7 @@ export async function createFreedomQuoteStreamTicket(tickers: string[]): Promise
   }
   const response = await proxyFetch(
     'freedom-quote-stream-ticket',
-    { symbols: symbols.join(',') },
+    { symbols: symbols.join(','), batchProtocolVersion: 1 },
     { cache: 'no-store' }
   );
   if (response?.ok !== true || typeof response.ticket !== 'string' || !/^[a-f0-9]{64}$/i.test(response.ticket)) {
@@ -522,7 +522,7 @@ export interface FreedomAccountStreamTicket {
 export async function createFreedomAccountStreamTicket(): Promise<FreedomAccountStreamTicket> {
   const response = await proxyFetch(
     'freedom-account-stream-ticket',
-    undefined,
+    { batchProtocolVersion: 1 },
     { cache: 'no-store' }
   );
   if (response?.ok !== true || typeof response.ticket !== 'string' ||
@@ -561,7 +561,7 @@ export async function createFreedomMarketDepthStreamTicket(ticker: string): Prom
   }
   const response = await proxyFetch(
     'freedom-market-depth-stream-ticket',
-    { symbol },
+    { symbol, batchProtocolVersion: 1 },
     { cache: 'no-store' }
   );
   if (response?.ok !== true || typeof response.ticket !== 'string' ||
