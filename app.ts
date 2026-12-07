@@ -22,7 +22,11 @@ import { nextLiveQuoteRequestSequence } from './src/services/quoteProvider';
 import type { FreedomQuoteStreamRuntime } from './src/services/freedomQuoteStreamRuntime';
 import type { FreedomAccountStreamRuntime } from './src/services/freedomAccountStreamRuntime';
 import { resolveFreedomAccountRefreshMode } from './src/services/freedomAccountStreamHealth';
-import { refreshTrackedQuotes } from './src/services/quotePolling';
+import {
+  refreshTrackedQuotes,
+  QUOTE_SNAPSHOT_SUCCESS_TTL_MS,
+  QUOTE_SNAPSHOT_FALLBACK_SUCCESS_TTL_MS
+} from './src/services/quotePolling';
 import { createQuoteRefreshCoordinator } from './src/services/quoteRefreshCoordinator';
 import { launchBackgroundTask } from './src/services/launchBackgroundTask';
 import { bindPortfolioSyncRuntime } from './src/services/portfolioSyncRuntime';
@@ -1505,7 +1509,21 @@ async function performRefreshAllLivePrices(force = false): Promise<boolean> {
       (streamError) => logSafeDiagnostic('warn', 'broker-stream', streamError)
     );
 
-    const refreshResult = await refreshTrackedQuotes(tickersArray, Date.now(), recordTrackedPrice, force, sessionKey);
+    // If q is not confirmed connected (including provider login lockout), REST
+    // is the active quote transport and must be eligible on every selected
+    // 15s/30s/60s quote cycle. Keep the longer catch-up guard only while q is healthy.
+    const successTtlMs = quoteStreamRuntime.isConnected()
+      ? QUOTE_SNAPSHOT_SUCCESS_TTL_MS
+      : QUOTE_SNAPSHOT_FALLBACK_SUCCESS_TTL_MS;
+    const refreshResult = await refreshTrackedQuotes(
+      tickersArray,
+      Date.now(),
+      recordTrackedPrice,
+      force,
+      sessionKey,
+      Date.now,
+      successTtlMs
+    );
     if (refreshResult.skipped) return true;
     if (refreshResult.updatedCount > 0) {
       state = portfolioStore.getState();
