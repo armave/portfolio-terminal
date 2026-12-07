@@ -259,13 +259,22 @@ export function calculateCombinedMetrics(
   });
 
   const totalDebt = Math.abs(Number(state.balance) || 0);
+  const canonicalMarginInterestTranches = collectOpenPositionTranches(state.positions || {});
   const openMarginCharged = calculateMarginInterest(
-    marginInterestTranches ?? collectOpenPositionTranches(state.positions || {}),
+    marginInterestTranches ?? canonicalMarginInterestTranches,
     { dailyRate, marginDebt: totalDebt, totalDebt }
   );
+  // The legacy summary input historically affects the displayed margin charge only.
+  // Target return remains based on canonical positions, even if that projection is stale.
+  const netReturnOpenMarginCharged = marginInterestTranches === undefined
+    ? openMarginCharged
+    : calculateMarginInterest(canonicalMarginInterestTranches, {
+      dailyRate, marginDebt: totalDebt, totalDebt
+    });
   const totalMarginCharged = (state.realizedMarginCharged || 0) + openMarginCharged;
   const totalComms = totalCommBuy + totalCommSell;
-  const net0 = totalGrossTarget - totalComms - totalMarginCharged;
+  const net0 = totalGrossTarget - totalComms -
+    (state.realizedMarginCharged || 0) - netReturnOpenMarginCharged;
   const netPct = totalInvested > 0 ? (net0 / totalInvested) * 100 : 0;
 
   return {
