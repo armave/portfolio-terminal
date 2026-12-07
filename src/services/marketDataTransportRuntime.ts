@@ -1,3 +1,4 @@
+import { resolveMarketSessionChange } from '../domain/quotes';
 import { createYahooDeepDataCache } from './yahooDeepDataCache';
 import { createMarketInsightsProviderClient } from './marketInsightsProviders';
 import { normalizeYahooBatchResults, type YahooBatchQuoteResult } from './yahooQuoteContracts';
@@ -294,9 +295,14 @@ export function createMarketDataTransportRuntime(dependencies: MarketDataTranspo
       throw new Error(`${provider === 'finnhub' ? 'Finnhub' : 'Twelve Data'} returned no valid quote for ${symbol}.`);
     }
     const hasPrevious = previous !== null && previous > 0;
-    const change = suppliedChange !== null ? suppliedChange : hasPrevious ? price - previous : null;
-    const changePercent = suppliedPercent !== null ? suppliedPercent :
-      hasPrevious && change !== null ? (change / previous) * 100 : null;
+    const change = resolveMarketSessionChange({
+      currentPrice: price,
+      previousClose: hasPrevious ? previous : null,
+      suppliedChange
+    });
+    const changePercent = hasPrevious && change !== null
+      ? (change / previous) * 100
+      : suppliedPercent;
     return {
       symbol, price,
       previousClose: hasPrevious ? previous : null,

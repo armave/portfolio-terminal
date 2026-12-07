@@ -225,6 +225,27 @@ describe("normalizeFreedomQuote", () => {
     });
   });
 
+  it("derives daily change and percent from last price and previous close when provider fields disagree", () => {
+    const quote = normalizeFreedomQuote({
+      q: [{ c: "GOOGL.US", ltp: 288.26, pp: 291.70, chg: -3.20, pcp: -1.10 }]
+    }, "GOOGL");
+
+    expect(quote).toMatchObject({ price: 288.26, previousClose: 291.70 });
+    expect(quote?.change).toBeCloseTo(-3.44, 8);
+    expect(quote?.changePercent).toBeCloseTo((-3.44 / 291.70) * 100, 8);
+  });
+
+  it("uses provider daily fields only when previous close is unavailable", () => {
+    expect(normalizeFreedomQuote({
+      q: [{ c: "GOOGL.US", ltp: 288.26, chg: -3.44, pcp: -1.18 }]
+    }, "GOOGL")).toMatchObject({
+      price: 288.26,
+      previousClose: null,
+      change: -3.44,
+      changePercent: -1.18
+    });
+  });
+
   it("bypasses the closed-session cache for a forced Freedom quote", async () => {
     vi.mocked(proxyFetch).mockResolvedValue({
       data: { q: [{ c: "AAPL.US", ltp: 215, pp: 200, chg: 15, pcp: 7.5 }] }
