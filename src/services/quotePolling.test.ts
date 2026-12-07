@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fetchLivePriceFromProviders } from './quoteProvider';
-import { clearTrackedQuoteSnapshotCache, refreshTrackedQuotes } from './quotePolling';
+import {
+  clearTrackedQuoteSnapshotCache,
+  refreshTrackedQuotes,
+  QUOTE_SNAPSHOT_FALLBACK_SUCCESS_TTL_MS
+} from './quotePolling';
 
 vi.mock('./quoteProvider', () => ({
   fetchLivePriceFromProviders: vi.fn()
@@ -181,6 +185,31 @@ describe('refreshTrackedQuotes', () => {
     await expect(refreshTrackedQuotes(['AAPL'], 4000, record, false, 'admin:1', () => now))
       .resolves.toEqual({ updatedCount: 1, skipped: false });
     expect(fetchLivePriceFromProviders).toHaveBeenCalledTimes(5);
+  });
+
+  it('refreshes successful REST fallback quotes on the next selected quote cycle', async () => {
+    vi.mocked(fetchLivePriceFromProviders).mockImplementation(async (ticker, requestStartedAt = 0) =>
+      quoteResult(190 + fetchLivePriceFromProviders.mock.calls.length, requestStartedAt, ticker) as never
+    );
+    const record = vi.fn().mockReturnValue(true);
+    let now = 1_000;
+
+    await expect(refreshTrackedQuotes(
+      ['AAPL'], now, record, false, 'admin:rest-fallback', () => now,
+      QUOTE_SNAPSHOT_FALLBACK_SUCCESS_TTL_MS
+    )).resolves.toEqual({ updatedCount: 1, skipped: false });
+
+    // The supported scheduler cadence is at least 15 seconds. A successful
+    // REST fallback must not be hidden by the healthy-WebSocket 60-second cache.
+    now += 15_000;
+    await expect(refreshTrackedQuotes(
+      ['AAPL'], now, record, false, 'admin:rest-fallback', () => now,
+      QUOTE_SNAPSHOT_FALLBACK_SUCCESS_TTL_MS
+    )).resolves.toEqual({ updatedCount: 1, skipped: false });
+
+    expect(fetchLivePriceFromProviders).toHaveBeenCalledTimes(2);
+    expect(record).toHaveBeenCalledTimes(2);
+    expect(record.mock.calls.map((call) => call[1])).toEqual([191, 192]);
   });
 
   it('only requests newly added tickers after the initial load', async () => {

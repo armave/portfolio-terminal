@@ -11,7 +11,9 @@ export type RecordTrackedPrice = (
 ) => boolean;
 
 const QUOTE_REFRESH_CONCURRENCY = 4;
-const QUOTE_SNAPSHOT_SUCCESS_TTL_MS = 60_000;
+export const QUOTE_SNAPSHOT_SUCCESS_TTL_MS = 60_000;
+/** A short deduplication window while REST is the active quote transport. */
+export const QUOTE_SNAPSHOT_FALLBACK_SUCCESS_TTL_MS = 1_000;
 const QUOTE_SNAPSHOT_FAILURE_COOLDOWN_MS = 30_000;
 const MAX_QUOTE_SNAPSHOT_ENTRIES = 1_000;
 
@@ -54,7 +56,8 @@ export async function refreshTrackedQuotes(
   recordTrackedPrice: RecordTrackedPrice,
   force = false,
   sessionKey = '',
-  now: () => number = Date.now
+  now: () => number = Date.now,
+  successTtlMs = QUOTE_SNAPSHOT_SUCCESS_TTL_MS
 ): Promise<TrackedQuoteRefreshResult> {
   const requestedTickers = [...new Set(
     tickers.map((ticker) => ticker.trim().toUpperCase()).filter(Boolean)
@@ -99,7 +102,7 @@ export async function refreshTrackedQuotes(
         if (result && result.price !== null && Number.isFinite(result.price) && result.price > 0) {
           quoteSnapshotCache.set(key, {
             outcome: 'success',
-            expiresAt: now() + QUOTE_SNAPSHOT_SUCCESS_TTL_MS
+            expiresAt: now() + Math.max(0, successTtlMs)
           });
           return result;
         }
