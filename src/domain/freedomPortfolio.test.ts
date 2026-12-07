@@ -419,6 +419,140 @@ describe('active broker tranches', () => {
     });
   });
 
+  it('retains REST fallback quotes by local receipt time through repeated broker reclassification', () => {
+    const receivedAt = 1_800_000_000_000;
+    const snapshot = {
+      loaded: true,
+      balances: [],
+      positions: [
+        { ticker: 'MSFT.US', quantity: 5, marketPrice: 220 },
+        { ticker: 'AAPL.US', quantity: 3, marketPrice: 190 }
+      ]
+    };
+    const localPosition = {
+      ticker: 'MSFT',
+      shares: 5,
+      currentPrice: 225,
+      pt: 250,
+      commBuy: 0,
+      quoteUpdatedAt: receivedAt,
+      quoteRequestStartedAt: receivedAt - 100,
+      quoteRequestSequence: 42,
+      quoteSource: 'Finnhub',
+      quoteDetails: {
+        price: 225,
+        provider: 'FINNHUB',
+        receivedAt,
+        freshness: 'unknown' as const
+      }
+    };
+    const localCashHolding = {
+      ticker: 'AAPL',
+      shares: 3,
+      currentPrice: 195.25,
+      price: 195.25,
+      quoteUpdatedAt: receivedAt + 500,
+      quoteRequestStartedAt: receivedAt,
+      quoteRequestSequence: 43,
+      quoteSource: 'Twelve Data',
+      quoteDetails: {
+        price: 195.25,
+        provider: 'TWELVE_DATA',
+        receivedAt: receivedAt + 500,
+        freshness: 'unknown' as const
+      }
+    };
+
+    const first = classifyFreedomPortfolio(
+      snapshot,
+      { MSFT: localPosition },
+      [localCashHolding],
+      { MSFT: 'margin', AAPL: 'cash' },
+      receivedAt + 1_000
+    );
+
+    expect(first.positions.MSFT).toMatchObject({
+      currentPrice: 225,
+      quoteUpdatedAt: receivedAt,
+      quoteRequestStartedAt: receivedAt - 100,
+      quoteRequestSequence: 42,
+      quoteSource: 'Finnhub',
+      quoteDetails: {
+        price: 225,
+        provider: 'FINNHUB',
+        receivedAt,
+        freshness: 'unknown'
+      }
+    });
+    expect(first.cashStocks[0]).toMatchObject({
+      ticker: 'AAPL',
+      currentPrice: 195.25,
+      price: 195.25,
+      quoteUpdatedAt: receivedAt + 500,
+      quoteRequestSequence: 43,
+      quoteSource: 'Twelve Data',
+      quoteDetails: {
+        price: 195.25,
+        provider: 'TWELVE_DATA',
+        receivedAt: receivedAt + 500,
+        freshness: 'unknown'
+      }
+    });
+
+    // A later account/history refresh repeats the same older, untimestamped
+    // broker prices. The local REST fallback must remain the last-known quote.
+    const second = classifyFreedomPortfolio(
+      snapshot,
+      first.positions,
+      first.cashStocks,
+      { MSFT: 'margin', AAPL: 'cash' },
+      receivedAt + 2_000
+    );
+
+    expect(second.positions.MSFT).toMatchObject({
+      currentPrice: 225,
+      quoteSource: 'Finnhub',
+      quoteDetails: { freshness: 'unknown', receivedAt }
+    });
+    expect(second.cashStocks[0]).toMatchObject({
+      ticker: 'AAPL',
+      currentPrice: 195.25,
+      price: 195.25,
+      quoteSource: 'Twelve Data',
+      quoteDetails: { freshness: 'unknown', receivedAt: receivedAt + 500 }
+    });
+  });
+
+  it('does not use manual quote receipt time to outrank a broker snapshot', () => {
+    const receivedAt = 1_800_000_000_000;
+    const result = classifyFreedomPortfolio({
+      loaded: true,
+      balances: [],
+      positions: [{ ticker: 'AAPL.US', quantity: 5, marketPrice: 120 }]
+    }, {}, [{
+      ticker: 'AAPL',
+      shares: 5,
+      currentPrice: 110,
+      price: 110,
+      quoteUpdatedAt: receivedAt,
+      quoteRequestStartedAt: receivedAt - 100,
+      quoteSource: 'Manual',
+      quoteDetails: {
+        price: 110,
+        receivedAt,
+        freshness: 'unknown'
+      }
+    }], { AAPL: 'cash' }, receivedAt + 1_000);
+
+    expect(result.cashStocks[0]).toMatchObject({
+      ticker: 'AAPL',
+      currentPrice: 120,
+      price: 120,
+      quoteSource: 'Freedom TradeNet',
+      quoteDetails: { price: 120, freshness: 'unknown' }
+    });
+  });
+
   it('allows a broker snapshot to replace a cached price without source-timestamp provenance', () => {
     const result = classifyFreedomPortfolio({
       loaded: true,
