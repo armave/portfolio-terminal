@@ -187,7 +187,10 @@ export type FreedomAccountRefreshMode = 'inactive' | 'live' | 'recover' | 'fallb
 export function resolveFreedomAccountRefreshMode(sessionKey: string): FreedomAccountRefreshMode {
   if (!sessionKey) return 'inactive';
   if (isFreedomAccountStreamHealthy(sessionKey)) return 'live';
-  if (state.sessionKey === sessionKey && state.connectionStatus === 'blocked') return 'inactive';
+  // TradeNet's signed API-key REST endpoints are independent of the blocked
+  // browser SID login. Keep the normal bounded REST backup cadence active while
+  // socket ticket retries remain paused in the stream runtime.
+  if (state.sessionKey === sessionKey && state.connectionStatus === 'blocked') return 'fallback';
   if (consumeFreedomAccountStreamRecovery(sessionKey)) return 'recover';
   // A production handshake without both validated channel snapshots is not
   // live. After the one catch-up, suppress repeated requests until it recovers.

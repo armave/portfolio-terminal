@@ -8,9 +8,9 @@ const DEFAULT_RATE_LIMIT_RETRY_MS = 60 * 1000;
 export const FREEDOM_STREAM_MAX_RETRY_DELAY_MS = 2_000_000_000;
 
 const LOGIN_BLOCKED_MESSAGE =
-  'TradeNet login is blocked. Use broker password recovery or contact broker support; automatic stream retries are paused until the provider retry window ends.';
+  'TradeNet login is blocked. Use broker password recovery or contact broker support; automatic socket retries are paused until the provider retry window ends. Backup REST refreshes continue where available.';
 const LOGIN_RATE_LIMITED_MESSAGE =
-  'TradeNet login is rate limited. Automatic stream retries are paused until the provider retry window ends.';
+  'TradeNet login is rate limited. Automatic socket retries are paused until the provider retry window ends. Backup REST refreshes continue where available.';
 
 /**
  * Identify only the Worker contract for an upstream TradeNet login lockout or

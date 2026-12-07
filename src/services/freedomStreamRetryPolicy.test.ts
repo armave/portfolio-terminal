@@ -10,7 +10,7 @@ describe('TradeNet stream login retry policy', () => {
     }, 1_800_000_000_000);
     expect(result).toEqual({
       retryAfterMs: 9 * 60 * 60 * 1000,
-      message: expect.stringContaining('password recovery')
+      message: expect.stringContaining('Backup REST refreshes continue')
     });
   });
 

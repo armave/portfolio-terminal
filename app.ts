@@ -1545,8 +1545,10 @@ async function refreshSupplementalPortfolioData(): Promise<boolean> {
       logSafeDiagnostic('warn', 'broker-stream', streamError);
     }
 
-    // The persistent browser stream suppresses its REST backups while connected.
-    // If a recovery check runs before reconnection, perform one broker catch-up.
+    // Keep the signed API-key REST backups active whenever the account stream is
+    // not healthy (including a provider login lockout). These read endpoints do
+    // not use the browser SID session, so they can still preserve fresh account,
+    // trade and order snapshots while socket ticket retries wait for Retry-After.
     const refreshMode = resolveFreedomAccountRefreshMode(sessionKey);
     if (refreshMode === 'recover') clearFreedomTradeNetStreamSnapshotCache();
     if (refreshMode === 'recover' || refreshMode === 'fallback') {

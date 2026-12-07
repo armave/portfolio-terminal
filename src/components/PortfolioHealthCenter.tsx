@@ -165,7 +165,7 @@ export function PortfolioHealthCenter({
       : streamState === 'connecting'
         ? translateText('Opening the private account stream.', language)
         : streamState === 'blocked'
-          ? translateText('TradeNet has blocked broker login. Use broker password recovery or contact broker support. Automatic retries are paused until the provider retry window ends.', language)
+          ? translateText('TradeNet has blocked broker login. Use broker password recovery or contact broker support. Automatic socket retries are paused until the provider retry window ends. Backup REST refreshes continue where available.', language)
           : translateText('The stream is unavailable; REST snapshots are the fallback path.', language);
 
   const quoteStatus = quoteState === 'current' ? translateText('Current', language)
