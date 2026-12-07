@@ -11,7 +11,9 @@ export type RecordTrackedPrice = (
 ) => boolean;
 
 const QUOTE_REFRESH_CONCURRENCY = 4;
-const QUOTE_SNAPSHOT_SUCCESS_TTL_MS = 60_000;
+export const QUOTE_SNAPSHOT_SUCCESS_TTL_MS = 60_000;
+/** A short deduplication window while REST is the active quote transport. */
+export const QUOTE_SNAPSHOT_FALLBACK_SUCCESS_TTL_MS = 1_000;
 const QUOTE_SNAPSHOT_FAILURE_COOLDOWN_MS = 30_000;
 const MAX_QUOTE_SNAPSHOT_ENTRIES = 1_000;
 
@@ -54,7 +56,8 @@ export async function refreshTrackedQuotes(
   recordTrackedPrice: RecordTrackedPrice,
   force = false,
   sessionKey = '',
-  now: () => number = Date.now
+  now: () => number = Date.now,
+  successTtlMs = QUOTE_SNAPSHOT_SUCCESS_TTL_MS
 ): Promise<TrackedQuoteRefreshResult> {
   const requestedTickers = [...new Set(
     tickers.map((ticker) => ticker.trim().toUpperCase()).filter(Boolean)
@@ -62,10 +65,17 @@ export async function refreshTrackedQuotes(
   if (requestedTickers.length === 0) return { updatedCount: 0, skipped: true };
 
   const timestamp = now();
+  const effectiveSuccessTtlMs = Number.isFinite(successTtlMs)
+    ? Math.max(0, successTtlMs)
+    : QUOTE_SNAPSHOT_SUCCESS_TTL_MS;
   const tickersToFetch = requestedTickers.filter((ticker) => {
     const key = JSON.stringify([sessionKey, ticker]);
     const cached = quoteSnapshotCache.get(key);
-    return force || !cached || cached.expiresAt <= timestamp;
+    // A cache created while q was healthy must not keep its longer TTL when
+    // the stream later drops and REST becomes the active quote transport.
+    const successCacheExceedsCurrentPolicy = cached?.outcome === 'success' &&
+      cached.expiresAt > timestamp + effectiveSuccessTtlMs;
+    return force || !cached || cached.expiresAt <= timestamp || successCacheExceedsCurrentPolicy;
   });
   if (tickersToFetch.length === 0) return { updatedCount: 0, skipped: true };
 
@@ -99,7 +109,7 @@ export async function refreshTrackedQuotes(
         if (result && result.price !== null && Number.isFinite(result.price) && result.price > 0) {
           quoteSnapshotCache.set(key, {
             outcome: 'success',
-            expiresAt: now() + QUOTE_SNAPSHOT_SUCCESS_TTL_MS
+            expiresAt: now() + effectiveSuccessTtlMs
           });
           return result;
         }
