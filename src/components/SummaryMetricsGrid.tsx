@@ -51,9 +51,10 @@ export function getUsableMarketPrice(value: unknown): number | null {
   return Number.isFinite(price) && price > 0 ? price : null;
 }
 
-/** Market Depth is actionable during US premarket, regular, and postmarket sessions. */
+/** Market Depth is shown only during premarket, regular, and postmarket sessions. */
 export function shouldShowMarketDepthControls(date = new Date()): boolean {
-  return getUsEquityMarketSession(date) !== 'CLOSED';
+  const session = getUsEquityMarketSession(date);
+  return session === 'PRE' || session === 'REGULAR' || session === 'POST';
 }
 
 function getCashCushionValueFromState(state: BoardState): number {

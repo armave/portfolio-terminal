@@ -11,9 +11,10 @@ import type {
 } from '../../types/portfolio';
 import type { PortfolioTransactionEvent } from '../../types/portfolioTransaction';
 
-/** Market Depth is only actionable while a US equity session is open. */
+/** Market Depth excludes the locally inferred overnight window until broker support is verified. */
 export function shouldShowCashHoldingMarketDepth(date = new Date()): boolean {
-  return getUsEquityMarketSession(date) !== 'CLOSED';
+  const session = getUsEquityMarketSession(date);
+  return session === 'PRE' || session === 'REGULAR' || session === 'POST';
 }
 
 type CashHoldingGroup<T extends { ticker: string }> = {

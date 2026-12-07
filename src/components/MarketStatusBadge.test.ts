@@ -9,7 +9,6 @@ import {
   getMarketStatusCountdown,
   getMarketStatusCountdownParts,
   getEffectiveMarketStatusCountdownParts,
-  reconcileMarketStatusWithCalendar,
   resolveEffectiveMarketStatus,
   getEffectiveMarketStatusCountdown,
   getCalendarMarketStatus,
@@ -94,8 +93,6 @@ describe('US-equities market status presentation', () => {
     expect(getMarketStatusLabel('MARKET', false)).toBe('Regular session');
     expect(getMarketStatusLabel('POSTMARKET', true)).toBe('Postmarket');
     expect(getMarketStatusLabel('POSTMARKET', false)).toBe('After-hours trading');
-    expect(getMarketStatusLabel('OVERNIGHT', true)).toBe('Overnight');
-    expect(getMarketStatusLabel('OVERNIGHT', false)).toBe('Overnight trading session');
     expect(getMarketStatusLabel('CLOSED', true)).toBe('Closed');
     expect(getMarketStatusLabel('CLOSED', false)).toBe('Market closed');
     expect(getMarketStatusLabel('MIXED', true)).toBe('Mixed status');
@@ -114,7 +111,6 @@ describe('US-equities market status presentation', () => {
     ['POST', 'POSTMARKET', 'Postmarket'],
     ['POSTPOST', 'POSTMARKET', 'Postmarket'],
     ['POST-MARKET', 'POSTMARKET', 'Postmarket'],
-    ['OVERNIGHT', 'OVERNIGHT', 'Overnight'],
     ['CLOSE', 'CLOSED', 'Closed'],
     ['CLOSED', 'CLOSED', 'Closed']
   ])('normalizes provider state %s to %s', (providerValue, expectedState, expectedLabel) => {
@@ -132,28 +128,26 @@ describe('US-equities market status presentation', () => {
     expect(getMarketStatusTone('PREMARKET')).toBe('premarket');
     expect(getMarketStatusTone('MARKET')).toBe('open');
     expect(getMarketStatusTone('POSTMARKET')).toBe('postmarket');
-    expect(getMarketStatusTone('OVERNIGHT')).toBe('overnight');
     expect(getMarketStatusTone('CLOSED')).toBe('closed');
   });
 
-  it('reconciles a fresh CLOSED provider phase with premarket and regular exchange hours', () => {
+  it('uses a fresh TradeNet phase as authoritative over the local calendar', () => {
     const premarket = new Date('2026-11-02T13:00:00.000Z'); // 08:00 New York time
     expect(getCalendarMarketStatus(premarket)).toBe('PREMARKET');
-    expect(resolveEffectiveMarketStatus('CLOSED', premarket.getTime(), premarket)).toBe('PREMARKET');
+    expect(resolveEffectiveMarketStatus('CLOSED', premarket.getTime(), premarket)).toBe('CLOSED');
+    expect(resolveEffectiveMarketStatus('MARKET', premarket.getTime(), premarket)).toBe('MARKET');
 
-    const regular = new Date('2026-11-02T15:00:00.000Z'); // 10:00 New York time
-    expect(getCalendarMarketStatus(regular)).toBe('MARKET');
-    expect(resolveEffectiveMarketStatus('CLOSED', regular.getTime(), regular)).toBe('MARKET');
-    expect(resolveEffectiveMarketStatus('MARKET', regular.getTime(), regular)).toBe('MARKET');
-    expect(resolveEffectiveMarketStatus('MIXED', regular.getTime(), regular)).toBe('MIXED');
+    const overnightWindow = new Date('2026-12-07T02:00:00.000Z'); // 21:00 New York time
+    expect(getCalendarMarketStatus(overnightWindow)).toBe('CLOSED');
+    expect(resolveEffectiveMarketStatus('CLOSED', overnightWindow.getTime(), overnightWindow)).toBe('CLOSED');
+    expect(resolveEffectiveMarketStatus('MARKET', overnightWindow.getTime(), overnightWindow)).toBe('MARKET');
+    expect(resolveEffectiveMarketStatus('MIXED', overnightWindow.getTime(), overnightWindow)).toBe('MIXED');
   });
 
-  it('recognizes overnight hours in the New York fallback and reconciles a fresh CLOSED provider state', () => {
-    const now = new Date('2026-12-07T02:00:00.000Z');
-    expect(getCalendarMarketStatus(now)).toBe('OVERNIGHT');
-    expect(reconcileMarketStatusWithCalendar('CLOSED', now)).toBe('OVERNIGHT');
-    expect(resolveEffectiveMarketStatus('CLOSED', now.getTime(), now)).toBe('OVERNIGHT');
-    expect(getMarketStatusLabel('OVERNIGHT', true)).toBe('Overnight');
+  it('does not treat an unrecognized overnight code as broker-confirmed market status', () => {
+    expect(normalizeMarketSessionStatus('OVERNIGHT')).toBeNull();
+    expect(getMarketStatusLabel('OVERNIGHT')).toBe('Unavailable');
+    expect(getMarketStatusTone('OVERNIGHT')).toBe('unknown');
   });
 
   it('falls back to the New York calendar only when broker status is absent, stale, or implausibly future-dated', () => {
@@ -170,28 +164,13 @@ describe('US-equities market status presentation', () => {
     expect(getMarketStatusLabel('MIXED')).toBe('Mixed status');
     expect(getMarketStatusLabel('MIXED', false)).toBe('Exchanges differ');
     expect(getEffectiveMarketStatusCountdown('MIXED', now.getTime(), now)).toBeNull();
-    expect(getEffectiveMarketStatusCountdown('CLOSED', now.getTime(), now)).toBe(getMarketStatusCountdown('MARKET', now));
+    expect(getEffectiveMarketStatusCountdown('CLOSED', now.getTime(), now)).toBeNull();
     expect(getEffectiveMarketStatusCountdown('MARKET', now.getTime(), now)).toBe(getMarketStatusCountdown('MARKET', now));
     expect(getMarketStatusTone('MIXED')).toBe('unknown');
     const source = readFileSync(new URL('./MarketStatusBadge.tsx', import.meta.url), 'utf8');
     expect(source).toContain('snapshot.marketStatus.exchanges.map');
     expect(source).toContain('exchange.openTime');
     expect(source).toContain('exchange.closeTime');
-  });
-
-  it('corrects provider phases that conflict with the actual New York market session', () => {
-    expect(reconcileMarketStatusWithCalendar('CLOSED', new Date('2026-11-02T09:00:00.000Z')))
-      .toBe('PREMARKET');
-    expect(reconcileMarketStatusWithCalendar('CLOSED', new Date('2026-11-02T15:00:00.000Z')))
-      .toBe('MARKET');
-    expect(reconcileMarketStatusWithCalendar('MARKET', new Date('2026-11-02T22:00:00.000Z')))
-      .toBe('POSTMARKET');
-    expect(reconcileMarketStatusWithCalendar('MARKET', new Date('2026-11-03T02:00:00.000Z')))
-      .toBe('CLOSED');
-    expect(reconcileMarketStatusWithCalendar('CLOSED', new Date('2026-11-27T19:00:00.000Z')))
-      .toBe('POSTMARKET');
-    expect(reconcileMarketStatusWithCalendar('UNKNOWN', new Date('2026-11-02T08:00:00.000Z')))
-      .toBeNull();
   });
 
   it('shows the next transition and includes days for waits longer than 24 hours', () => {
@@ -204,18 +183,20 @@ describe('US-equities market status presentation', () => {
     expect(getMarketStatusCountdown('POST', new Date('2026-11-02T22:00:00.000Z')))
       .toBe('Session ends in 3h');
     expect(getMarketStatusCountdown('CLOSED', new Date('2026-12-07T01:30:00.000Z')))
-      .toBe('Overnight session in 30m');
-    expect(getMarketStatusCountdown('OVERNIGHT', new Date('2026-12-07T03:00:00.000Z')))
-      .toBe('Session ends in 6h');
+      .toBe('Pre-market in 7h 30m');
     expect(getMarketStatusCountdown('CLOSED', new Date('2026-11-06T22:00:00.000Z')))
       .toBe('Pre-market in 2d 11h');
     expect(getMarketStatusCountdown('UNKNOWN', new Date('2026-11-02T13:00:00.000Z'))).toBeNull();
   });
 
-  it('uses the reconciled phase for the countdown when provider status is stale', () => {
+  it('uses the conservative New York calendar fallback for stale provider status', () => {
     const now = new Date('2026-11-02T09:00:00.000Z');
-    const effectiveStatus = reconcileMarketStatusWithCalendar('CLOSED', now);
+    const effectiveStatus = resolveEffectiveMarketStatus('CLOSED', now.getTime() - 16 * 60_000, now);
+    expect(effectiveStatus).toBe('PREMARKET');
     expect(getMarketStatusCountdown(effectiveStatus, now)).toBe('Opens in 5h 30m');
+
+    const overnightWindow = new Date('2026-12-07T02:00:00.000Z');
+    expect(resolveEffectiveMarketStatus(null, null, overnightWindow)).toBe('CLOSED');
   });
 
   it('formats countdowns in minutes, hours, and day-aware durations', () => {
@@ -256,10 +237,9 @@ describe('US-equities market status presentation', () => {
       .toBe('До закрытия: 6 ч 30 мин');
     expect(getMarketStatusCountdown('POST', new Date('2026-11-02T22:00:00.000Z')))
       .toBe('До конца сессии: 3 ч');
-    expect(getMarketStatusLabel('OVERNIGHT', true)).toBe('Ночная сессия');
-    expect(getMarketStatusLabel('OVERNIGHT', false)).toBe('Ночная торговая сессия');
+    expect(getMarketStatusLabel('OVERNIGHT', true)).toBe('Недоступно');
     expect(getMarketStatusCountdown('CLOSED', new Date('2026-12-07T01:30:00.000Z')))
-      .toBe('До ночной сессии: 30 мин');
+      .toBe('До премаркета: 7 ч 30 мин');
   });
 
   it('does not mount a duplicate status badge inside the Balance desk', () => {
