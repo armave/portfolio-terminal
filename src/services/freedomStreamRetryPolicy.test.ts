@@ -30,7 +30,7 @@ describe('TradeNet stream login retry policy', () => {
       message: 'TradeNet login is blocked.'
     })).toEqual({
       retryAfterMs: null,
-      message: expect.stringContaining('Backup REST refreshes continue')
+      message: expect.stringContaining('TradeNet did not provide a retry time')
     });
 
     expect(getFreedomStreamLoginBlock({
