@@ -31,11 +31,7 @@ const HISTORICAL_FX_RATE_TIMES_KEY = "market-data:historical-fx:request-times:v1
 const HISTORICAL_FX_RATE_LIMIT_WINDOW_MS = 60_000;
 const HISTORICAL_FX_RATE_LIMIT_MAX_REQUESTS = 4;
 const HISTORICAL_FX_CACHE_MAX_ENTRIES = 100;
-const FREEDOM_TRADENET_RATE_LIMIT_BASE_MS = 60 * 1000;
-const FREEDOM_TRADENET_RATE_LIMIT_MAX_MS = 15 * 60 * 1000;
 const FREEDOM_TRADENET_LOGIN_COOLDOWN_KEY = "freedom:tradenet-login-cooldown:v1";
-const FREEDOM_TRADENET_LOGIN_LOCKOUT_FALLBACK_MS = 60 * 60 * 1000;
-const FREEDOM_TRADENET_LOGIN_LOCKOUT_MAX_MS = 30 * 24 * 60 * 60 * 1000;
 const FREEDOM_TRADENET_SOCKET_CONNECT_TIMEOUT_MS = 12_000;
 const FREEDOM_DEPTH_STREAM_TICKET_TTL_MS = 60_000;
 const FREEDOM_DEPTH_STREAM_MAX_LIFETIME_MS = 30 * 60 * 1000;
@@ -121,34 +117,31 @@ function freedomTradeNetLoginErrorCode(payload) {
   return null;
 }
 
-function retryAfterMilliseconds(response, fallbackMs) {
+/**
+ * TradeNet reports a blocked login with blocked=true and a wait duration in
+ * its error field. Some deployments may supply the standard Retry-After
+ * header instead. Never invent or cap a provider retry window.
+ */
+function freedomTradeNetProviderRetryAfterMilliseconds(response, message) {
   const value = response?.headers?.get?.("Retry-After");
-  if (!value) return fallbackMs;
-  const seconds = Number(value);
-  if (Number.isFinite(seconds) && seconds >= 0) return Math.min(FREEDOM_TRADENET_RATE_LIMIT_MAX_MS, seconds * 1000);
-  const date = Date.parse(value);
-  if (Number.isFinite(date)) return Math.max(1000, Math.min(FREEDOM_TRADENET_RATE_LIMIT_MAX_MS, date - Date.now()));
-  return fallbackMs;
-}
-
-function freedomTradeNetLoginLockoutDurationMilliseconds(message) {
-  if (typeof message !== "string" ||
-      !/(?:login|sign[\s-]?in|account).{0,80}(?:blocked|locked|disabled)|(?:blocked|locked|disabled).{0,80}(?:login|sign[\s-]?in|account)/i.test(message)) {
-    return null;
+  if (typeof value === "string" && value.trim()) {
+    const seconds = Number(value);
+    if (Number.isFinite(seconds) && seconds >= 0) return Math.ceil(seconds * 1000);
+    const date = Date.parse(value);
+    if (Number.isFinite(date)) return Math.max(0, date - Date.now());
   }
-  const match = message.match(/\bfor\s+(\d+(?:\.\d+)?)\s*(seconds?|secs?|minutes?|mins?|hours?|hrs?|days?)\b/i);
-  if (!match) return FREEDOM_TRADENET_LOGIN_LOCKOUT_FALLBACK_MS;
-  const amount = Number(match[1]);
-  if (!Number.isFinite(amount) || amount <= 0) return FREEDOM_TRADENET_LOGIN_LOCKOUT_FALLBACK_MS;
+  if (typeof message !== "string" || !message.trim()) return null;
+  const match = message.match(/\b(\d+(?:[.,]\d+)?)\s*(seconds?|secs?|minutes?|mins?|hours?|hrs?|days?)\b/i);
+  if (!match) return null;
+  const amount = Number(match[1].replace(",", "."));
+  if (!Number.isFinite(amount) || amount < 0) return null;
   const unit = match[2].toLowerCase();
   const multiplier = unit.startsWith("sec") ? 1000
     : unit.startsWith("min") ? 60 * 1000
       : unit.startsWith("hour") || unit.startsWith("hr") ? 60 * 60 * 1000
         : 24 * 60 * 60 * 1000;
-  return Math.min(
-    FREEDOM_TRADENET_LOGIN_LOCKOUT_MAX_MS,
-    Math.max(60 * 1000, Math.ceil(amount * multiplier))
-  );
+  const duration = Math.ceil(amount * multiplier);
+  return Number.isSafeInteger(duration) ? duration : null;
 }
 
 const AUTH_USERS_KEY = "auth:users";
@@ -534,8 +527,6 @@ export class PortfolioStateDO {
     // to SQLite/KV or expose it through a client-facing route.
     this.freedomTradeNetSession = null;
     this.freedomTradeNetLoginPromise = null;
-    this.freedomTradeNetRateLimitUntil = 0;
-    this.freedomTradeNetRateLimitAttempts = 0;
     this.freedomTradeNetLoginCooldown = null;
     this.freedomTradeNetLoginCooldownLoaded = false;
     // One authenticated upstream q socket is shared by all browser clients in
@@ -564,7 +555,7 @@ export class PortfolioStateDO {
     if (!this.freedomTradeNetLoginCooldownLoaded) {
       const stored = await this.ctx.storage.get(FREEDOM_TRADENET_LOGIN_COOLDOWN_KEY);
       this.freedomTradeNetLoginCooldown = stored &&
-        Number.isFinite(stored.until) &&
+        (stored.until === null || Number.isFinite(stored.until)) &&
         ["login_blocked", "rate_limited"].includes(stored.kind)
         ? { kind: stored.kind, until: stored.until }
         : null;
@@ -573,17 +564,21 @@ export class PortfolioStateDO {
 
     const cooldown = this.freedomTradeNetLoginCooldown;
     if (!cooldown) return null;
-    if (cooldown.until > Date.now()) return cooldown;
+    // Null means TradeNet supplied no usable retry window: stay blocked and
+    // do not create more login attempts until support confirms recovery.
+    if (cooldown.until === null || cooldown.until > Date.now()) return cooldown;
 
     this.freedomTradeNetLoginCooldown = null;
     await this.ctx.storage.delete(FREEDOM_TRADENET_LOGIN_COOLDOWN_KEY);
     return null;
   }
 
-  async writeFreedomTradeNetLoginCooldown(kind, durationMs) {
+  async writeFreedomTradeNetLoginCooldown(kind, retryAfterMs) {
     const cooldown = {
       kind,
-      until: Date.now() + Math.max(1000, Math.ceil(durationMs))
+      until: Number.isFinite(retryAfterMs)
+        ? Date.now() + Math.max(0, Math.ceil(retryAfterMs))
+        : null
     };
     this.freedomTradeNetLoginCooldown = cooldown;
     this.freedomTradeNetLoginCooldownLoaded = true;
@@ -623,7 +618,7 @@ export class PortfolioStateDO {
     const payload = await response.json().catch(() => null);
 
     const providerErrorMessage = sanitizeFreedomTradeNetLoginError(
-      payload?.errMsg ?? payload?.error ?? payload?.message
+      payload?.error ?? payload?.errMsg ?? payload?.message
     );
     const providerErrorCode = freedomTradeNetLoginErrorCode(payload);
     const failed = !response.ok || !payload || payload.success !== true ||
@@ -631,28 +626,23 @@ export class PortfolioStateDO {
       payload.SID.length < 10 || payload.real !== true;
 
     if (failed) {
-      const loginLockoutDurationMs = freedomTradeNetLoginLockoutDurationMilliseconds(providerErrorMessage);
-      const isLoginBlocked = loginLockoutDurationMs !== null;
+      const providerBlocked = payload?.blocked === true;
+      const retryAfterMs = freedomTradeNetProviderRetryAfterMilliseconds(response, providerErrorMessage);
+      const isLoginBlocked = providerBlocked ||
+        (typeof providerErrorMessage === "string" &&
+          /(?:login|sign[\s-]?in|account).{0,80}(?:blocked|locked|disabled)|(?:blocked|locked|disabled).{0,80}(?:login|sign[\s-]?in|account)/i.test(providerErrorMessage));
       const isRateLimited = !isLoginBlocked && (
         response.status === 429 ||
         Number(providerErrorCode) === 429 ||
         /request limit has been exceeded|too many requests|rate.?limit/i.test(providerErrorMessage || "")
       );
-      let retryAfterSeconds = null;
+      const retryAfterSeconds = Number.isFinite(retryAfterMs)
+        ? Math.ceil(retryAfterMs / 1000)
+        : null;
       if (isLoginBlocked) {
-        const cooldown = await this.writeFreedomTradeNetLoginCooldown("login_blocked", loginLockoutDurationMs);
-        this.freedomTradeNetRateLimitUntil = 0;
-        retryAfterSeconds = Math.max(1, Math.ceil((cooldown.until - Date.now()) / 1000));
+        await this.writeFreedomTradeNetLoginCooldown("login_blocked", retryAfterMs);
       } else if (isRateLimited) {
-        this.freedomTradeNetRateLimitAttempts += 1;
-        const fallbackMs = Math.min(
-          FREEDOM_TRADENET_RATE_LIMIT_MAX_MS,
-          FREEDOM_TRADENET_RATE_LIMIT_BASE_MS * (2 ** Math.min(8, this.freedomTradeNetRateLimitAttempts - 1))
-        );
-        const cooldownMs = retryAfterMilliseconds(response, fallbackMs);
-        const cooldown = await this.writeFreedomTradeNetLoginCooldown("rate_limited", cooldownMs);
-        this.freedomTradeNetRateLimitUntil = cooldown.until;
-        retryAfterSeconds = Math.max(1, Math.ceil((cooldown.until - Date.now()) / 1000));
+        await this.writeFreedomTradeNetLoginCooldown("rate_limited", retryAfterMs);
       }
 
       const failedChecks = [];
@@ -695,14 +685,15 @@ export class PortfolioStateDO {
         )),
         providerErrorCode,
         providerErrorMessage,
-        ...(retryAfterSeconds !== null ? { retryAfterSeconds } : {}),
+        ...(retryAfterSeconds !== null ? { retryAfterSeconds, retryWindowSource: "tradenet" } : {}),
+        ...(isLoginBlocked || isRateLimited
+          ? { retryWindowSource: Number.isFinite(retryAfterMs) ? "tradenet" : "not_provided" }
+          : {}),
         failedChecks
       };
       throw error;
     }
 
-    this.freedomTradeNetRateLimitAttempts = 0;
-    this.freedomTradeNetRateLimitUntil = 0;
     await this.clearFreedomTradeNetLoginCooldown();
     return payload.SID;
   }
@@ -716,19 +707,23 @@ export class PortfolioStateDO {
 
     const cooldown = await this.readFreedomTradeNetLoginCooldown();
     if (cooldown) {
-      const retryAfterSeconds = Math.max(1, Math.ceil((cooldown.until - now) / 1000));
       const loginBlocked = cooldown.kind === "login_blocked";
+      const retryAfterSeconds = Number.isFinite(cooldown.until)
+        ? Math.max(1, Math.ceil((cooldown.until - now) / 1000))
+        : null;
       const error = new Error(loginBlocked
         ? "TradeNet login is blocked by the provider. Use password recovery or contact broker support before retrying."
-        : "TradeNet login is rate limited. Retry in " + retryAfterSeconds + " seconds.");
+        : "TradeNet login is rate limited. Automatic retries are paused until TradeNet supplies a retry window or support confirms access is restored.");
       error.status = loginBlocked ? 423 : 429;
       error.diagnostics = {
         phase: loginBlocked ? "login_blocked_cooldown" : "login_rate_limit_cooldown",
         ...(loginBlocked ? {} : {
           providerErrorCode: 429,
-          providerErrorMessage: "Your request limit has been exceeded. Please try again later."
+          providerErrorMessage: "TradeNet login request was rate limited."
         }),
-        retryAfterSeconds,
+        ...(retryAfterSeconds !== null
+          ? { retryAfterSeconds, retryWindowSource: "tradenet" }
+          : { retryWindowSource: "not_provided" }),
         cachedSessionAvailable: false
       };
       throw error;
