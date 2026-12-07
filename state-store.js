@@ -577,7 +577,16 @@ export class PortfolioStateDO {
     if (!client || client.readyState !== 1) return;
     const attachment = client.deserializeAttachment?.();
     if (attachment?.batchProtocolVersion !== 1) {
-      try { client.send(JSON.stringify(message)); } catch { /* disconnected client */ }
+      try {
+        client.send(JSON.stringify(message));
+      } catch {
+        this.clearFreedomSocketData(client);
+        if (attachment?.stream === "market-depth" && typeof attachment.streamId === "string") {
+          this.closeFreedomMarketDepthSession(attachment.streamId, "Market Depth client disconnected");
+        } else {
+          try { client.close(1011, "WebSocket data delivery failed"); } catch { /* already closed */ }
+        }
+      }
       return;
     }
 

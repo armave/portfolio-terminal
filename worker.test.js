@@ -7473,3 +7473,32 @@ describe('Freedom browser WebSocket data rate limiting', () => {
     expect(frames).toHaveLength(2);
   });
 });
+
+
+describe('Freedom browser socket send failure cleanup', () => {
+  it('closes the Market Depth session when a legacy client cannot receive its snapshot', () => {
+    const values = new Map();
+    const storage = {
+      get: vi.fn(async key => values.get(key)),
+      put: vi.fn(async (key, value) => values.set(key, value)),
+      delete: vi.fn(async key => values.delete(key)),
+      transaction: vi.fn(async callback => callback({
+        get: async key => values.get(key),
+        put: async (key, value) => values.set(key, value),
+        delete: async key => values.delete(key)
+      }))
+    };
+    const client = {
+      readyState: 1,
+      deserializeAttachment: () => ({ stream: 'market-depth', streamId: 'depth-session-1', batchProtocolVersion: 0 }),
+      send: vi.fn(() => { throw new Error('socket closed'); }),
+      close: vi.fn()
+    };
+    const store = new PortfolioStateDO({ storage }, {});
+    const closeSession = vi.spyOn(store, 'closeFreedomMarketDepthSession').mockImplementation(() => {});
+
+    store.queueFreedomSocketData(client, 'depth', { type: 'depth', symbol: 'AAPL.US', data: {} });
+
+    expect(closeSession).toHaveBeenCalledWith('depth-session-1', 'Market Depth client disconnected');
+  });
+});
