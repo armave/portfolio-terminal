@@ -182,13 +182,11 @@ function getLatestPreservedQuote(
       const timestamp = Number(value);
       return Number.isFinite(timestamp) && timestamp > latest ? timestamp : latest;
     }, 0);
-    // Prefer local receipt order when available. Source timestamps remain a
-    // fallback for older saved quotes that predate local receipt metadata.
-    const orderingTimestamp = arrivalTimestamp > 0
-      ? arrivalTimestamp
-      : Number.isFinite(sourceTimestamp) && sourceTimestamp > 0
-        ? sourceTimestamp
-        : 0;
+    // A verifiable provider observation timestamp is stronger than local
+    // receipt order. Use arrival time only when the provider omitted source time.
+    const orderingTimestamp = Number.isFinite(sourceTimestamp) && sourceTimestamp > 0
+      ? sourceTimestamp
+      : arrivalTimestamp;
     if (orderingTimestamp <= 0) continue;
     if (!latest || orderingTimestamp > latest.orderingTimestamp) {
       latest = { record, price, orderingTimestamp };

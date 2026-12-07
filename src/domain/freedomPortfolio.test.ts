@@ -523,6 +523,57 @@ describe('active broker tranches', () => {
     });
   });
 
+  it('prefers provider observation time over a later local receipt time when preserving quotes', () => {
+    const receivedAt = 1_800_000_000_000;
+    const result = classifyFreedomPortfolio({
+      loaded: true,
+      balances: [],
+      positions: [{ ticker: 'MSFT.US', quantity: 5, marketPrice: 220 }]
+    }, {
+      MSFT: {
+        ticker: 'MSFT',
+        shares: 5,
+        currentPrice: 224,
+        pt: 250,
+        commBuy: 0,
+        quoteUpdatedAt: receivedAt + 2_000,
+        quoteRequestStartedAt: receivedAt + 1_000,
+        quoteSource: 'Finnhub',
+        quoteDetails: {
+          price: 224,
+          sourceTimestamp: receivedAt + 100,
+          receivedAt: receivedAt + 2_000,
+          freshness: 'stale'
+        }
+      }
+    }, [{
+      ticker: 'MSFT',
+      shares: 2,
+      currentPrice: 225,
+      price: 225,
+      quoteUpdatedAt: receivedAt + 1_500,
+      quoteRequestStartedAt: receivedAt + 1_500,
+      quoteSource: 'Twelve Data',
+      quoteDetails: {
+        price: 225,
+        sourceTimestamp: receivedAt + 200,
+        receivedAt: receivedAt + 1_500,
+        freshness: 'unknown'
+      }
+    }], { MSFT: 'margin' }, receivedAt + 2_500);
+
+    // The Finnhub response arrived later, but its provider observation is older.
+    expect(result.positions.MSFT).toMatchObject({
+      currentPrice: 225,
+      quoteSource: 'Twelve Data',
+      quoteDetails: {
+        sourceTimestamp: receivedAt + 200,
+        receivedAt: receivedAt + 1_500,
+        freshness: 'unknown'
+      }
+    });
+  });
+
   it('does not use manual quote receipt time to outrank a broker snapshot', () => {
     const receivedAt = 1_800_000_000_000;
     const result = classifyFreedomPortfolio({
