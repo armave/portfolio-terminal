@@ -326,4 +326,142 @@ describe('modal-scoped TradeNet Market Depth stream runtime', () => {
     expect(onStatus).toHaveBeenCalledWith('error', expect.stringContaining('unexpected ticker'));
     runtime.stop();
   });
+  it('reconnects after an abnormal close with jitter and a fresh single-use ticket', async () => {
+    vi.useFakeTimers();
+    const firstSocket = new FakeSocket();
+    const secondSocket = new FakeSocket();
+    const socketUrls: string[] = [];
+    const createSocket = vi.fn((url: string) => {
+      socketUrls.push(url);
+      return socketUrls.length === 1 ? firstSocket : secondSocket;
+    });
+    let ticketNumber = 0;
+    const createTicket = vi.fn(async (ticker: string) => {
+      ticketNumber += 1;
+      return {
+        ticket: `${'a'.repeat(63)}${ticketNumber}`,
+        symbol: `${ticker}.US`
+      };
+    });
+    const onStatus = vi.fn();
+    const onDepth = vi.fn();
+    const runtime = createFreedomMarketDepthStreamRuntime({
+      createTicket,
+      buildSocketUrl: ticket => `wss://worker.test/?ticket=${ticket}`,
+      createSocket,
+      onDepth,
+      onStatus,
+      random: () => 0.5
+    });
+
+    const connecting = runtime.start('GOOGL', 'admin:account-1');
+    await Promise.resolve();
+    firstSocket.open();
+    firstSocket.receive({ type: 'ready', symbol: 'GOOGL.US' });
+    await expect(connecting).resolves.toBe(true);
+
+    firstSocket.remoteClose(1006);
+    expect(onStatus).toHaveBeenLastCalledWith(
+      'connecting',
+      'Connection interrupted. Reconnecting to the live Market Depth stream…'
+    );
+
+    // First retry uses 50% jitter of the 1s initial backoff.
+    await vi.advanceTimersByTimeAsync(500);
+    await Promise.resolve();
+
+    expect(createTicket).toHaveBeenCalledTimes(2);
+    expect(createSocket).toHaveBeenCalledTimes(2);
+    expect(socketUrls[1]).toContain(`ticket=${'a'.repeat(63)}2`);
+    secondSocket.open();
+    secondSocket.receive({ type: 'ready', symbol: 'GOOGL.US' });
+    const data = { bids: [{ position: 0, price: 287.72, quantity: 10 }], asks: [] };
+    secondSocket.receive({ type: 'depth', symbol: 'GOOGL.US', data, updatedAt: 456 });
+
+    expect(onDepth).toHaveBeenCalledWith('GOOGL.US', data, 456, 'admin:account-1');
+    expect(runtime.isConnected()).toBe(true);
+    runtime.stop();
+  });
+
+  it('stops retrying after the configured abnormal-close retry budget', async () => {
+    vi.useFakeTimers();
+    const sockets: FakeSocket[] = [];
+    const createSocket = vi.fn(() => {
+      const socket = new FakeSocket();
+      sockets.push(socket);
+      return socket;
+    });
+    const createTicket = vi.fn(async (ticker: string) => ({
+      ticket: 'b'.repeat(64),
+      symbol: `${ticker}.US`
+    }));
+    const onStatus = vi.fn();
+    const runtime = createFreedomMarketDepthStreamRuntime({
+      createTicket,
+      buildSocketUrl: ticket => `wss://worker.test/?ticket=${ticket}`,
+      createSocket,
+      onDepth: vi.fn(),
+      onStatus,
+      random: () => 0,
+      maxAbnormalReconnectAttempts: 2
+    });
+
+    const connecting = runtime.start('GOOGL', 'admin:account-1');
+    await Promise.resolve();
+    sockets[0].open();
+    sockets[0].receive({ type: 'ready', symbol: 'GOOGL.US' });
+    await expect(connecting).resolves.toBe(true);
+
+    for (let attempt = 0; attempt <= 2; attempt += 1) {
+      sockets[attempt].remoteClose(1006);
+      if (attempt < 2) {
+        await vi.advanceTimersByTimeAsync(0);
+        await Promise.resolve();
+        expect(sockets).toHaveLength(attempt + 2);
+        sockets[attempt + 1].open();
+        sockets[attempt + 1].receive({ type: 'ready', symbol: 'GOOGL.US' });
+      }
+    }
+
+    expect(createTicket).toHaveBeenCalledTimes(3);
+    expect(createSocket).toHaveBeenCalledTimes(3);
+    expect(onStatus).toHaveBeenLastCalledWith(
+      'error',
+      'TradeNet Market Depth stream closed (WebSocket close code 1006).'
+    );
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(createTicket).toHaveBeenCalledTimes(3);
+    runtime.stop();
+  });
+
+  it('cancels a pending abnormal-close retry when the modal stops the runtime', async () => {
+    vi.useFakeTimers();
+    const socket = new FakeSocket();
+    const createTicket = vi.fn(async () => ({ ticket: 'c'.repeat(64), symbol: 'AAPL.US' }));
+    const createSocket = vi.fn(() => socket);
+    const onStatus = vi.fn();
+    const runtime = createFreedomMarketDepthStreamRuntime({
+      createTicket,
+      buildSocketUrl: ticket => `wss://worker.test/?ticket=${ticket}`,
+      createSocket,
+      onDepth: vi.fn(),
+      onStatus,
+      random: () => 0.5
+    });
+
+    const connecting = runtime.start('AAPL', 'admin:account-1');
+    await Promise.resolve();
+    socket.open();
+    socket.receive({ type: 'ready', symbol: 'AAPL.US' });
+    await expect(connecting).resolves.toBe(true);
+    socket.remoteClose(1006);
+
+    runtime.stop();
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    expect(createTicket).toHaveBeenCalledTimes(1);
+    expect(createSocket).toHaveBeenCalledTimes(1);
+    expect(runtime.isConnected()).toBe(false);
+  });
+
 });
