@@ -1,6 +1,6 @@
 # Architecture overview and invariants
 
-**Reviewed against:** `dev`, 2026-12-05  
+**Reviewed against:** `main`, 2026-12-07  
 **Authority:** The implementation and its tests are authoritative. This guide describes the current high-level boundaries; it is not a target-state migration plan.
 
 ## Runtime composition
@@ -38,6 +38,10 @@
 - Preserve cloud revision checks and surface conflicts; do not silently overwrite another device's newer financial state.
 
 See [financial calculation contracts](financial-calculation-contracts.md) for detailed accounting and valuation semantics.
+
+## Authenticated startup and cloud snapshot readiness
+
+Administrator startup treats an accepted cloud snapshot and full synchronization completion as separate milestones. The snapshot-ready boundary is reached only after the response is decrypted, schema-validated, committed through the account-scoped portfolio store, and its cloud revision is accepted. The one explicit initial quote refresh may begin at that point while optional encryption-format migration/verification finishes. Quote-only updates during this interval do not release queued cloud writes or scheduled broker/history/performance work. Migration writes read the latest canonical `PortfolioStore` state rather than a snapshot captured before quote refresh. Pending writes, scheduled refreshes, and the PWA workspace-sync-settled signal remain gated until the complete pull/migration operation settles. A failed, conflicting, malformed, or stale-session pull never emits snapshot readiness.
 
 ## Trades history synchronization ownership
 

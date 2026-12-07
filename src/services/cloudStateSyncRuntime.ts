@@ -154,6 +154,8 @@ export interface SyncOptions {
   showToast?: (msg: string, type: string) => void;
   logAppMessage?: (msg: string) => void;
   onStatusChange?: (status: 'synced' | 'error' | 'conflict') => void;
+  /** Fires after a validated snapshot is committed locally and its cloud revision is accepted. */
+  onSnapshotApplied?: () => void;
   /** Start the UI activity state only after a changed snapshot is ready to be written. */
   onPushStart?: () => void;
   isCurrentSession?: () => boolean;
@@ -354,6 +356,14 @@ async function pullCloudState(
     reportResult?.(false);
     return loadSavedState(toCloudStateRecord(state));
   };
+  const notifySnapshotApplied = (): void => {
+    try {
+      handlers.onSnapshotApplied?.();
+    } catch (error) {
+      // Readiness observers must not turn an already committed cloud snapshot into a failed pull.
+      logSafeDiagnostic('warn', 'cloud-sync', error);
+    }
+  };
 
   if (!currentSecret) {
     recordCloudSyncDiagnostic({ operation: 'pull', outcome: 'error', reason: 'missing-credentials' });
@@ -419,6 +429,7 @@ async function pullCloudState(
       if (pulledRevision !== null) {
         revisionCoordinator.recordPulledRevision(pulledRevision);
       }
+      notifySnapshotApplied();
       reportResult?.(true);
       logAppMessage('[KV Cloud]: State not found (404). Accepted an empty cloud baseline and retained local storage.');
       return loadSavedState(toCloudStateRecord(state));
@@ -602,10 +613,13 @@ async function pullCloudState(
     if (pulledRevision !== null) {
       revisionCoordinator.recordPulledRevision(pulledRevision);
     }
+    // The authoritative snapshot is now locally committed and revision-safe. Startup
+    // can begin quote-only work while optional encryption maintenance continues.
+    notifySnapshotApplied();
 
     if (handlers.allowCloudWrites !== false && requiresEncryptionUpgrade) {
       try {
-        const saved = await pushCloudState(stateToPersist, {
+        const saved = await pushCloudState(handlers.getState?.() || stateToPersist, {
           ...handlers,
           secret: currentSecret,
           showToast: () => { }
@@ -632,7 +646,7 @@ async function pullCloudState(
         logAppMessage('[Cloud Security]: Encryption upgrade remains pending.');
       }
     } else if (handlers.allowCloudWrites !== false && (wasUpdated || mergedLocalData)) {
-      pushCloudState(stateToPersist, {
+      pushCloudState(handlers.getState?.() || stateToPersist, {
         ...handlers,
         secret: currentSecret,
         showToast: () => { }
