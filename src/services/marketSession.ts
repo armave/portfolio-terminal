@@ -95,10 +95,10 @@ function isEarlyCloseDay(year: number, month: number, day: number): boolean {
 }
 
 /**
- * Resolve the broad US-equities fallback session in New York time.
- * Starting December 6, 2026, the overnight phase is 21:00-04:00 ET on
- * eligible Sunday-through-Thursday nights and belongs to the following
- * trading date. The one-hour 20:00-21:00 ET pause remains closed.
+ * Resolve the broad local US-equities session in New York time.
+ * The generic 21:00-04:00 overnight window is retained for quote-refresh
+ * request gating only; it does not establish broker trading or Market Depth
+ * availability. The one-hour 20:00-21:00 ET pause remains closed.
  */
 export function getUsEquityMarketSession(date = new Date()): UsEquityMarketSession {
   const parts = newYorkParts(date);
@@ -142,34 +142,13 @@ export function getUsEquityNextTransitionAt(session: UsEquityMarketSession, date
   const minutes = parts.hour * 60 + parts.minute;
 
   if (session === 'CLOSED') {
-    // Retain the old 04:00 premarket before the rollout starts.
+    // Market-status fallback is deliberately conservative: CLOSED transitions
+    // only to the next premarket, never to the locally inferred overnight window.
     if (isUsEquityTradingDay(localDate) && minutes < OVERNIGHT_END_MINUTES) {
       return getDateAtNewYorkTime(parts.year, parts.month, parts.day, OVERNIGHT_END_MINUTES);
     }
 
     const nextTradingDate = getNextTradingDateAfter(localDate);
-    const overnightStartDate = addCalendarDays(nextTradingDate, -1);
-    if (isOvernightSessionEnabled(overnightStartDate)) {
-      const nextOvernightStart = getDateAtNewYorkTime(
-        overnightStartDate.getFullYear(),
-        overnightStartDate.getMonth() + 1,
-        overnightStartDate.getDate(),
-        OVERNIGHT_START_MINUTES
-      );
-      // A caller may supply CLOSED while the calendar is already in the
-      // overnight phase. Never return a transition that is in the past.
-      if (nextOvernightStart.getTime() > date.getTime()) return nextOvernightStart;
-
-      const followingTradingDate = getNextTradingDateAfter(nextTradingDate);
-      const followingStartDate = addCalendarDays(followingTradingDate, -1);
-      return getDateAtNewYorkTime(
-        followingStartDate.getFullYear(),
-        followingStartDate.getMonth() + 1,
-        followingStartDate.getDate(),
-        OVERNIGHT_START_MINUTES
-      );
-    }
-
     return getDateAtNewYorkTime(
       nextTradingDate.getFullYear(),
       nextTradingDate.getMonth() + 1,

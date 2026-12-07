@@ -317,10 +317,11 @@ describe('Margin Intelligence risk context integration', () => {
 
 
 describe('market depth action session visibility', () => {
-  it('keeps depth controls available during premarket, regular, and postmarket sessions', () => {
+  it('keeps depth controls to premarket, regular, and postmarket sessions', () => {
     expect(shouldShowMarketDepthControls(new Date('2026-11-02T12:00:00.000Z'))).toBe(true);
     expect(shouldShowMarketDepthControls(new Date('2026-11-02T15:00:00.000Z'))).toBe(true);
     expect(shouldShowMarketDepthControls(new Date('2026-11-02T22:00:00.000Z'))).toBe(true);
+    expect(shouldShowMarketDepthControls(new Date('2026-12-07T02:00:00.000Z'))).toBe(false);
   });
 
   it('hides depth controls after postmarket, on weekends, and on market holidays', () => {
