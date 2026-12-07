@@ -685,7 +685,7 @@ export class PortfolioStateDO {
         )),
         providerErrorCode,
         providerErrorMessage,
-        ...(retryAfterSeconds !== null ? { retryAfterSeconds, retryWindowSource: "tradenet" } : {}),
+        ...(retryAfterSeconds !== null ? { retryAfterSeconds } : {}),
         ...(isLoginBlocked || isRateLimited
           ? { retryWindowSource: Number.isFinite(retryAfterMs) ? "tradenet" : "not_provided" }
           : {}),
