@@ -566,7 +566,9 @@ async function createFreedomDiagnosticSessionDirect(env) {
         const blocked = payload?.blocked === true || (typeof providerErrorMessage === "string" &&
             /(?:login|sign[\s-]?in|account).{0,80}(?:blocked|locked|disabled)|(?:blocked|locked|disabled).{0,80}(?:login|sign[\s-]?in|account)/i.test(providerErrorMessage));
         const error = new Error(blocked
-            ? "TradeNet rejected the login request: " + providerErrorMessage
+            ? providerErrorMessage
+                ? "TradeNet rejected the login request: " + providerErrorMessage
+                : "TradeNet blocked the login attempt."
             : "TradeNet login endpoint returned HTTP " + response.status + ".");
         error.status = blocked ? 423 : response.status >= 500 ? 502 : 401;
         error.diagnostics = {
