@@ -218,17 +218,11 @@ Maintained architecture, product, financial, security, broker-integration, and a
 The project uses **Vitest** for test execution and TypeScript for static type validation. Worker and Durable Object tests cover guest/admin data boundaries, guest projection ownership, session revocation, and optimistic concurrent-write conflicts.
 
 ```sh
-# Run automated tests
-npm test
+# Run the complete Vitest suite once with V8 coverage (CI/final validation)
+npm run test:coverage
 
 # Run JavaScript/TypeScript correctness lint
 npm run lint
-
-# Run financial-domain/store/Worker coverage with enforced thresholds
-npm run test:coverage
-
-# Run focused financial, transaction, persistence, and Worker integrity regressions
-npm run test:financial
 
 # Verify TypeScript types without building
 npm run typecheck
@@ -240,6 +234,8 @@ npm run validate:dead-code
 npm run build
 
 ```
+
+`npm test` runs the same complete Vitest suite without coverage; use it for quick iteration instead of `npm run test:coverage`, not in addition for the same candidate. `npm run test:financial` is an optional focused subset for financial, persistence, reconciliation, and Worker diagnostics while iterating. Those tests are already included in the full suite, so do not run the subset again after full-suite validation.
 
 Deployment to GitHub Pages uses two final jobs in `.github/workflows/ci.yml` for pushes and manual runs on `main`. The staging job downloads and verifies the production build artifact from that exact CI run, checks its commit/run provenance, waits for successful security validation of the same `main` commit, and uploads the verified files as the standard `github-pages` artifact. A dependent deployment job publishes that artifact and checks that the site responds. It does not rebuild or substitute a different production artifact.
 

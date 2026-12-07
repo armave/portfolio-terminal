@@ -29,6 +29,9 @@ describe('standard non-Margin page layout', () => {
     expect(appSource).toMatch(/id="closedHistoryContainer"\s+class={"standard-desk-container desk-view-transition min-w-0/);
     expect(appSource).toMatch(/id="settings"\s+class={"standard-desk-container min-w-0/);
     expect(appSource).not.toMatch(/id="settings"\s+class={"standard-desk-container desk-view-transition/);
+    const settingsContainerEnd = appSource.indexOf('</div>', settingsStart);
+    expect(settingsContainerEnd).toBeGreaterThan(settingsStart);
+    expect(appSource.slice(settingsStart, settingsContainerEnd)).not.toContain('border-card');
   });
 
   it('does not apply the non-Margin page shell to the Margin board', () => {
@@ -38,12 +41,19 @@ describe('standard non-Margin page layout', () => {
     expect(appSource.slice(marginStart, insightsStart)).not.toContain('standard-desk-container');
   });
 
+  it('provides a primary heading for the Margin desk and empty state', () => {
+    const emptyStateSource = readFileSync(new URL('../components/EmptyStatePanel.tsx', import.meta.url), 'utf8');
+    expect(appSource).toContain('<h1 class="board-title-text');
+    expect(emptyStateSource).toContain('<h1 id="emptyPortfolioTitle" class="text-lg font-black');
+  });
+
   it('uses one shared heading component for all non-Margin desks', () => {
     for (const source of [cashSource, tradesSource, lotsSource, settingsSource]) {
       expect(source).toContain("import { DeskPageHeader } from './DeskPageHeader';");
       expect(source).toContain('<DeskPageHeader');
     }
     expect(headerSource).toContain('<header class="desk-page-header md:text-left text-center">');
+    expect(headerSource).toContain('<h1 id={titleId} class="desk-page-header__title md:justify-start justify-center">');
     expect(headerSource).toContain('desk-page-header__title');
     expect(headerSource).toContain('desk-page-header__description');
     expect(headerSource).toContain('desk-page-header__trailing');
