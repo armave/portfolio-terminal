@@ -187,6 +187,30 @@ describe('refreshTrackedQuotes', () => {
     expect(fetchLivePriceFromProviders).toHaveBeenCalledTimes(5);
   });
 
+  it('shortens an existing healthy-stream success cache when q drops to REST fallback', async () => {
+    let nextPrice = 181;
+    vi.mocked(fetchLivePriceFromProviders).mockImplementation(async (ticker, requestStartedAt = 0) =>
+      quoteResult(nextPrice++, requestStartedAt, ticker) as never
+    );
+    const record = vi.fn().mockReturnValue(true);
+    let now = 1_000;
+
+    await expect(refreshTrackedQuotes(
+      ['AAPL'], now, record, false, 'admin:q-transition', () => now
+    )).resolves.toEqual({ updatedCount: 1, skipped: false });
+
+    // The first request was made while q was healthy, so its success cache
+    // initially has 60 seconds remaining.
+    now += 15_000;
+    await expect(refreshTrackedQuotes(
+      ['AAPL'], now, record, false, 'admin:q-transition', () => now,
+      QUOTE_SNAPSHOT_FALLBACK_SUCCESS_TTL_MS
+    )).resolves.toEqual({ updatedCount: 1, skipped: false });
+
+    expect(fetchLivePriceFromProviders).toHaveBeenCalledTimes(2);
+    expect(record.mock.calls.map((call) => call[1])).toEqual([181, 182]);
+  });
+
   it('refreshes successful REST fallback quotes on the next selected quote cycle', async () => {
     let nextPrice = 191;
     vi.mocked(fetchLivePriceFromProviders).mockImplementation(async (ticker, requestStartedAt = 0) =>
