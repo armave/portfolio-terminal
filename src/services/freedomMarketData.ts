@@ -1,3 +1,4 @@
+import { resolveMarketSessionChange } from "../domain/quotes";
 import { fetchFreedomTradeNetQuoteStreamOnce, proxyFetch } from "./api";
 import { normalizeCurrencyCode, normalizeMarketHistoryResponse, type MarketHistoryResult } from './marketDataContracts';
 import { retryMarketDataRequest } from './marketDataRetry';
@@ -61,8 +62,15 @@ export function normalizeFreedomQuote(payload: unknown, symbol: string): Freedom
   const previousClose = numeric(record, ["prevClose", "previousClose", "previous_close", "closePrev", "pc", "prev_close", "pp"]);
   const suppliedChange = numeric(record, ["change", "changeAbs", "change_abs", "chg", "d"]);
   const suppliedPercent = numeric(record, ["changePercent", "change_percent", "changePct", "change_pct", "dp", "pcp"]);
-  const change = suppliedChange ?? (previousClose !== null ? price - previousClose : null);
-  const changePercent = suppliedPercent ?? (previousClose !== null && change !== null && previousClose !== 0 ? change / previousClose * 100 : null);
+  const hasPreviousClose = previousClose !== null && previousClose > 0;
+  const change = resolveMarketSessionChange({
+    currentPrice: price,
+    previousClose: hasPreviousClose ? previousClose : null,
+    suppliedChange
+  });
+  const changePercent = hasPreviousClose && change !== null
+    ? (change / previousClose) * 100
+    : suppliedPercent;
   const timestampRaw = numeric(record, ["time", "timestamp", "lastTradeTime", "last_trade_time", "trade_time", "ltt"]);
   const sourceTimestamp = timestampRaw === null ? null : timestampRaw < 1e12 ? timestampRaw * 1000 : timestampRaw;
   const rawMarketState = typeof record.marketStatus === "string"

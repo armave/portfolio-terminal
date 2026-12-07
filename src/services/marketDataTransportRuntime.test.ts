@@ -188,6 +188,20 @@ describe('market data transport runtime', () => {
     expect(proxyFetch).toHaveBeenCalledWith('provider-quote', { symbol: 'AAPL', provider: 'finnhub' }, expect.objectContaining({ signal: expect.any(AbortSignal) }));
   });
 
+  it('recomputes fallback daily change and percent from price and previous close when provider values disagree', async () => {
+    const proxyFetch = vi.fn().mockResolvedValue({ c: '101.5', pc: '100', d: 1.2, dp: 1.1 });
+    const { runtime } = createRuntime(proxyFetch);
+
+    await expect(runtime.fetchFallbackQuote('AAPL', 'finnhub')).resolves.toEqual({
+      symbol: 'AAPL',
+      price: 101.5,
+      previousClose: 100,
+      change: 1.5,
+      changePercent: 1.5,
+      sourceName: 'Finnhub'
+    });
+  });
+
   it('retries transient fallback-provider transport errors but not invalid quote data', async () => {
     const proxyFetch = vi.fn()
       .mockRejectedValueOnce(new TypeError('Failed to fetch'))
