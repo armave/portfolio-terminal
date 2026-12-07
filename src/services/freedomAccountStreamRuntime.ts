@@ -135,9 +135,13 @@ export function createFreedomAccountStreamRuntime(
       if (loginBlock && active && runGeneration === generation) {
         connected = false;
         lastPongAt = 0;
-        providerRetryAt = now() + loginBlock.retryAfterMs;
+        providerRetryAt = loginBlock.retryAfterMs === null
+          ? Number.POSITIVE_INFINITY
+          : now() + loginBlock.retryAfterMs;
         reportStatus('blocked', loginBlock.message);
-        scheduleProviderRetry(runGeneration, providerRetryAt);
+        if (loginBlock.retryAfterMs !== null) {
+          scheduleProviderRetry(runGeneration, providerRetryAt);
+        }
         return false;
       }
       if (active && runGeneration === generation) scheduleReconnect(runGeneration);
