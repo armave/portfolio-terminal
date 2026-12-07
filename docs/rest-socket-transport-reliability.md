@@ -17,6 +17,12 @@ Keep the current shared Worker/Durable Object transport architecture, preserve l
 - Each scheduled quote refresh re-enters the idempotent stream-start path. An unchanged account/ticker set reuses its socket, while additions, removals, or an account switch replace the subscription.
 - Scheduled refreshes continue to run the per-session/ticker REST snapshot guard even while the socket remains open. The 60-second success guard applies only while q is healthy; if q is not confirmed connected, the one-second guard permits a fresh REST fallback on each supported quote cadence. Failed snapshots retain a 30-second cooldown to prevent repeated requests during provider outages. Manual refresh bypasses those guards.
 
+## WebSocket heartbeat and upstream recovery
+
+The browser quote and account sockets send a keepalive every 30 seconds and close a half-open transport after the 75-second PONG deadline is exceeded (checked on the next heartbeat tick). Market Depth keeps its separate modal-scoped heartbeat policy. A PONG measures only browser-to-Worker transport health; it is not evidence of fresh market or account data.
+
+Each browser ping identifies its stream. Quote pings check only the shared q upstream; account pings check only the private portfolio/orders upstream. Legacy quote socket attachments are recognized by their symbol list during rollout. Durable Object reconnect attempts are single-flight and use independent per-stream delays of 2, 5, 10, 30, then 60 seconds. Pings received during a retry window do not start another TradeNet connection. The retry counter resets only after TradeNet confirms a production session. Provider HTTP 423/429 and their Retry-After policy remain authoritative and are not replaced by the local retry schedule.
+
 ## Broker snapshot policy
 
 - Initial portfolio and active-order snapshots continue to prefer authenticated WebSocket snapshots with the existing REST fallback.
