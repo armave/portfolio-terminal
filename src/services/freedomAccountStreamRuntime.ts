@@ -182,22 +182,22 @@ export function createFreedomAccountStreamRuntime(
         }, HEARTBEAT_MS);
       });
 
-      nextSocket.addEventListener('message', (event: any) => {
-        if (!active || runGeneration !== generation || socket !== nextSocket) return;
-        if (event?.data === 'pong') {
-          lastPongAt = now();
-          return;
-        }
-        const envelope = parseMessage(event?.data);
-        if (!envelope) return;
-        const messages = envelope.type === 'batch' && Array.isArray(envelope.messages)
-          ? envelope.messages : [envelope];
-        for (const candidate of messages) {
-          if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) continue;
-          const message = candidate as Record<string, unknown>;
+            nextSocket.addEventListener('message', (event: any) => {
+      if (!active || runGeneration !== generation || socket !== nextSocket) return;
+      if (event?.data === 'pong') {
+        lastPongAt = now();
+        return;
+      }
+      const envelope = parseMessage(event?.data);
+      if (!envelope) return;
+      const messages = envelope.type === 'batch' && Array.isArray(envelope.messages)
+        ? envelope.messages : [envelope];
+      for (const candidate of messages) {
+        if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) continue;
+        const message = candidate as Record<string, unknown>;
         if (message.type === 'pong') {
           lastPongAt = now();
-          return;
+          continue;
         }
         if (message.type === 'ready' ||
             (message.type === 'status' && message.status === 'connected')) {
@@ -206,12 +206,12 @@ export function createFreedomAccountStreamRuntime(
           reconnectAttempt = 0;
           reportStatus('connected');
           if (message.type === 'ready') finish();
-          return;
+          continue;
         }
         if (message.type === 'status' && message.status === 'reconnecting') {
           connected = false;
           reportStatus('reconnecting', typeof message.message === 'string' ? message.message : undefined);
-          return;
+          continue;
         }
         if (message.type === 'error') {
           connected = false;
@@ -223,17 +223,19 @@ export function createFreedomAccountStreamRuntime(
         }
 
         const sessionKey = dependencies.getCurrentSessionKey();
-        if (!sessionKey || sessionKey !== activeSessionKey) return;
+        if (!sessionKey || sessionKey !== activeSessionKey) continue;
         const receivedAt = Number(message.receivedAt) || now();
         if (message.type === 'portfolio' && message.data && typeof message.data === 'object') {
           dependencies.onPortfolio(message.data, activeSessionKey, receivedAt);
-          }
-        } else if (message.type === 'orders' && message.data && typeof message.data === 'object') {
+          continue;
+        }
+        if (message.type === 'orders' && message.data && typeof message.data === 'object') {
           dependencies.onOrders(message.data, activeSessionKey, receivedAt);
         }
+      }
       });
 
-      nextSocket.addEventListener('error', () => {
+nextSocket.addEventListener('error', () => {
         finish(new Error('The TradeNet account stream encountered a connection error.'));
         try { nextSocket.close(1011, 'Account stream connection error'); } catch { /* close event may already be pending */ }
       });

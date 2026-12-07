@@ -200,18 +200,18 @@ export function createFreedomQuoteStreamRuntime(
         }, QUOTE_STREAM_HEARTBEAT_MS);
       });
 
-      nextSocket.addEventListener('message', (event: any) => {
-        if (!active || runGeneration !== generation || socket !== nextSocket) return;
-        const envelope = parseStreamMessage(event?.data);
-        if (!envelope) return;
-        const messages = envelope.type === 'batch' && Array.isArray(envelope.messages)
-          ? envelope.messages : [envelope];
-        for (const candidate of messages) {
-          if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) continue;
-          const message = candidate as Record<string, unknown>;
+            nextSocket.addEventListener('message', (event: any) => {
+      if (!active || runGeneration !== generation || socket !== nextSocket) return;
+      const envelope = parseStreamMessage(event?.data);
+      if (!envelope) return;
+      const messages = envelope.type === 'batch' && Array.isArray(envelope.messages)
+        ? envelope.messages : [envelope];
+      for (const candidate of messages) {
+        if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) continue;
+        const message = candidate as Record<string, unknown>;
         if (message.type === 'pong') {
           lastPongAt = now();
-          return;
+          continue;
         }
         if (message.type === 'ready' || (message.type === 'status' && message.status === 'connected')) {
           connected = true;
@@ -219,7 +219,7 @@ export function createFreedomQuoteStreamRuntime(
           reconnectAttempt = 0;
           reportStatus('connected');
           if (message.type === 'ready') finish();
-          return;
+          continue;
         }
         if (message.type === 'quote' &&
             typeof message.symbol === 'string' &&
@@ -232,13 +232,13 @@ export function createFreedomQuoteStreamRuntime(
             data: message.data as Record<string, unknown>,
             receivedAt: Number(message.receivedAt) || now()
           }, activeSessionKey);
-          return;
+          continue;
         }
         if (message.type === 'status' && message.status === 'reconnecting') {
           connected = false;
           reportStatus('reconnecting');
+          continue;
         }
-          }
         if (message.type === 'error') {
           connected = false;
           reportStatus('reconnecting', typeof message.message === 'string' ? message.message : undefined);
@@ -246,9 +246,10 @@ export function createFreedomQuoteStreamRuntime(
           try { nextSocket.close(1011, 'TradeNet quote stream reported an error'); } catch { /* close event may already be pending */ }
           return;
         }
+      }
       });
 
-      nextSocket.addEventListener('error', () => {
+nextSocket.addEventListener('error', () => {
         finish(new Error('The live TradeNet quote socket encountered a connection error.'));
       });
 
