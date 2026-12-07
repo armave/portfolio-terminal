@@ -7157,3 +7157,108 @@ describe('TradeNet historical FX reference action', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });
+
+
+describe("Durable Object WebSocket heartbeat routing and upstream backoff", () => {
+  function createStreamStore() {
+    const values = new Map();
+    const storage = {
+      get: vi.fn(async (key) => values.get(key)),
+      put: vi.fn(async (key, value) => values.set(key, value)),
+      delete: vi.fn(async (key) => values.delete(key)),
+      transaction: vi.fn(async (callback) => callback({
+        get: async (key) => values.get(key),
+        put: async (key, value) => values.set(key, value),
+        delete: async (key) => values.delete(key)
+      }))
+    };
+    const quoteClient = {
+      readyState: 1,
+      deserializeAttachment: () => ({ accountId: "guest-1", role: "guest", stream: "quotes", symbols: ["AAPL.US"] }),
+      send: vi.fn()
+    };
+    const accountClient = {
+      readyState: 1,
+      deserializeAttachment: () => ({ accountId: "admin-1", role: "admin", stream: "account" }),
+      send: vi.fn()
+    };
+    const ctx = {
+      storage,
+      getWebSockets: vi.fn((tag) => tag === "freedom-tradenet-quotes"
+        ? [quoteClient]
+        : tag === "freedom-tradenet-account" ? [accountClient] : [])
+    };
+    return { store: new PortfolioStateDO(ctx, {}), quoteClient, accountClient };
+  }
+
+  it("checks only the upstream belonging to the browser stream that sent a ping", async () => {
+    const { store, quoteClient, accountClient } = createStreamStore();
+    store.ensureFreedomQuoteUpstream = vi.fn(async () => {});
+    store.ensureFreedomAccountUpstream = vi.fn(async () => {});
+    store.broadcastFreedomAccountStatus = vi.fn();
+
+    PortfolioStateDO.prototype.webSocketMessage.call(store, quoteClient, "ping");
+    await Promise.resolve();
+    expect(quoteClient.send).toHaveBeenCalledWith(expect.stringContaining('"type":"pong"'));
+    expect(store.ensureFreedomQuoteUpstream).toHaveBeenCalledOnce();
+    expect(store.ensureFreedomAccountUpstream).not.toHaveBeenCalled();
+
+    PortfolioStateDO.prototype.webSocketMessage.call(store, accountClient, "ping");
+    await Promise.resolve();
+    expect(accountClient.send).toHaveBeenCalledWith(expect.stringContaining('"type":"pong"'));
+    expect(store.ensureFreedomAccountUpstream).toHaveBeenCalledOnce();
+    expect(store.ensureFreedomQuoteUpstream).toHaveBeenCalledOnce();
+  });
+
+  it("backs off failed quote and account recovery attempts independently", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-08T12:00:00.000Z"));
+    try {
+      const { store } = createStreamStore();
+      store.connectFreedomQuoteUpstream = vi.fn().mockRejectedValue(new Error("temporary quote outage"));
+      store.connectFreedomAccountUpstream = vi.fn().mockRejectedValue(new Error("temporary account outage"));
+
+      await expect(store.ensureFreedomQuoteUpstream()).rejects.toThrow("temporary quote outage");
+      await expect(store.ensureFreedomAccountUpstream()).rejects.toThrow("temporary account outage");
+      expect(store.connectFreedomQuoteUpstream).toHaveBeenCalledOnce();
+      expect(store.connectFreedomAccountUpstream).toHaveBeenCalledOnce();
+
+      await expect(store.ensureFreedomQuoteUpstream()).resolves.toBeUndefined();
+      await expect(store.ensureFreedomAccountUpstream()).resolves.toBeUndefined();
+      await vi.advanceTimersByTimeAsync(1_999);
+      await expect(store.ensureFreedomQuoteUpstream()).resolves.toBeUndefined();
+      await expect(store.ensureFreedomAccountUpstream()).resolves.toBeUndefined();
+      expect(store.connectFreedomQuoteUpstream).toHaveBeenCalledOnce();
+      expect(store.connectFreedomAccountUpstream).toHaveBeenCalledOnce();
+
+      await vi.advanceTimersByTimeAsync(1);
+      await expect(store.ensureFreedomQuoteUpstream()).rejects.toThrow("temporary quote outage");
+      await expect(store.ensureFreedomAccountUpstream()).rejects.toThrow("temporary account outage");
+      expect(store.connectFreedomQuoteUpstream).toHaveBeenCalledTimes(2);
+      expect(store.connectFreedomAccountUpstream).toHaveBeenCalledTimes(2);
+
+      await expect(store.ensureFreedomQuoteUpstream(["AAPL.US"])).rejects.toMatchObject({
+        status: 503,
+        diagnostics: { retryAfterSeconds: 5 }
+      });
+      await expect(store.ensureFreedomAccountUpstream(true)).rejects.toMatchObject({
+        status: 503,
+        diagnostics: { retryAfterSeconds: 5 }
+      });
+      expect(store.connectFreedomQuoteUpstream).toHaveBeenCalledTimes(2);
+      expect(store.connectFreedomAccountUpstream).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not replace provider lockout retry timing with the local reconnect backoff", async () => {
+    const { store } = createStreamStore();
+    const blocked = Object.assign(new Error("TradeNet login is blocked."), { status: 423 });
+    store.connectFreedomAccountUpstream = vi.fn().mockRejectedValue(blocked);
+
+    await expect(store.ensureFreedomAccountUpstream()).rejects.toMatchObject({ status: 423 });
+    expect(store.freedomAccountUpstreamRetryAt).toBe(0);
+    expect(store.freedomAccountUpstreamRetryAttempt).toBe(0);
+  });
+});
