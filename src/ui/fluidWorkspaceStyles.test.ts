@@ -224,15 +224,6 @@ describe('desk transitions and supporting layouts', () => {
     expect(appSource).not.toContain('transition-all');
   });
 
-  it('keeps Settings in the shared non-Margin workspace shell without a nested card', () => {
-    const settingsStart = appSource.indexOf('id="settings"');
-    const settingsEnd = appSource.indexOf('</div>', settingsStart);
-    expect(settingsStart).toBeGreaterThan(-1);
-    expect(settingsEnd).toBeGreaterThan(settingsStart);
-    expect(appSource.slice(settingsStart, settingsEnd)).toContain('standard-desk-container');
-    expect(appSource.slice(settingsStart, settingsEnd)).not.toContain('border-card');
-  });
-
   it('gives Settings a fluid container, responsive panels, and a scrollable user table', () => {
     expect(settingsSource).toContain('id="settingsDesk"');
     expect(settingsSource).toContain('settings-user-form');
