@@ -724,6 +724,10 @@ export class PortfolioStateDO {
       error.status = loginBlocked ? 423 : 429;
       error.diagnostics = {
         phase: loginBlocked ? "login_blocked_cooldown" : "login_rate_limit_cooldown",
+        ...(loginBlocked ? {} : {
+          providerErrorCode: 429,
+          providerErrorMessage: "Your request limit has been exceeded. Please try again later."
+        }),
         retryAfterSeconds,
         cachedSessionAvailable: false
       };

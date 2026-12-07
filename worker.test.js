@@ -4344,7 +4344,7 @@ describe('guest data isolation at the Worker boundary', () => {
   it('issues a one-use public quote socket ticket for the authenticated guest account', async () => {
     const stateStub = {
       fetch: vi.fn(async (request) => {
-        const url = new URL(request.url);
+        const url = new URL(typeof request === 'string' ? request : request.url);
         if (url.pathname === '/api/auth/verify') {
           return new Response(JSON.stringify({ user: { id: 'guest-7', role: 'guest' } }), {
             status: 200, headers: { 'Content-Type': 'application/json' }
@@ -4392,7 +4392,7 @@ describe('guest data isolation at the Worker boundary', () => {
     let role = 'admin';
     const stateStub = {
       fetch: vi.fn(async request => {
-        const url = new URL(request.url);
+        const url = new URL(typeof request === 'string' ? request : request.url);
         if (url.pathname === '/api/auth/verify') {
           return new Response(JSON.stringify({ user: { id: 'admin-2', role } }), {
             status: 200, headers: { 'Content-Type': 'application/json' }
