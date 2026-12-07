@@ -658,7 +658,9 @@ export class PortfolioStateDO {
       const error = new Error(payload?.real === false
         ? "TradeNet returned a demo or non-production account session."
         : isLoginBlocked
-          ? "TradeNet rejected the login request: " + providerErrorMessage
+          ? providerErrorMessage
+            ? "TradeNet rejected the login request: " + providerErrorMessage
+            : "TradeNet blocked the login attempt."
           : isRateLimited
             ? providerErrorMessage || "TradeNet login request was rate limited. Please retry after the cooldown."
             : providerErrorMessage
