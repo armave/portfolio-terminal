@@ -24,6 +24,21 @@ describe('TradeNet stream login retry policy', () => {
     expect(result?.retryAfterMs).toBe(9 * 60 * 60 * 1000);
   });
 
+  it('does not invent a retry countdown when TradeNet supplies no Retry-After value', () => {
+    expect(getFreedomStreamLoginBlock({
+      status: 423,
+      message: 'TradeNet login is blocked.'
+    })).toEqual({
+      retryAfterMs: null,
+      message: expect.stringContaining('Backup REST refreshes continue')
+    });
+
+    expect(getFreedomStreamLoginBlock({
+      status: 429,
+      message: 'TradeNet login is rate limited.'
+    })?.retryAfterMs).toBeNull();
+  });
+
   it('classifies provider rate limits but not unrelated 429 ticket-capacity responses', () => {
     expect(getFreedomStreamLoginBlock({
       status: 429,
