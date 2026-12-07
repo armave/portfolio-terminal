@@ -4,6 +4,7 @@ import {
   getTotalPortfolioInvested,
   getPortfolioNetSaleProceeds,
   getPortfolioProjectionInputs,
+  calculateCombinedMetrics,
   arePortfolioPositionsFinanciallyEqual,
   getPortfolioProjectionTickers,
   getMarketInsightsTicker,
@@ -11,6 +12,7 @@ import {
   isCurrentMarketInsightsTicker,
   resolvePositionEntryDate
 } from './portfolioSelectors';
+import { calculateMarginInterest } from './portfolio';
 import type { BoardState } from '../types/portfolio';
 
 
@@ -187,6 +189,51 @@ describe('portfolio calculation subscription equality', () => {
       ...positions,
       MSFT: positions.AAPL!
     })).toBe(false);
+  });
+});
+
+describe('combined metrics canonical accounting inputs', () => {
+  it('keeps net target return based on canonical positions when summary uses legacy tranches for displayed margin', () => {
+    const rules = {
+      broker: 'Freedom Broker Armenia (Tradernet)',
+      annualBorrowRate: 0.15,
+      dayCountBasis: 365 as const,
+      rolloverHour: 4,
+      rolloverMinute: 0,
+      rolloverTimeZone: 'Asia/Yerevan',
+      maintenanceEquityRatio: 0.1,
+      stopOutRatio: 0,
+      commissionMin: 0,
+      commissionPerShare: 0,
+      commissionRatePct: 0
+    };
+    const canonicalTranches = [{ qty: 10, price: 100, days: 10 }];
+    const legacyTranches = [{ qty: 10, price: 100, days: 1 }];
+    const state = {
+      balance: -500,
+      realizedMarginCharged: 3,
+      positions: {
+        AAPL: {
+          ticker: 'AAPL',
+          shares: 10,
+          pt: 120,
+          commBuy: 0,
+          tranches: canonicalTranches
+        }
+      }
+    } as unknown as BoardState;
+    const dailyRate = rules.annualBorrowRate / rules.dayCountBasis;
+
+    const canonicalMetrics = calculateCombinedMetrics(state, rules, ['AAPL'], dailyRate);
+    const legacySummaryMetrics = calculateCombinedMetrics(
+      state, rules, ['AAPL'], dailyRate, legacyTranches
+    );
+    const expectedLegacyDisplayInterest = calculateMarginInterest(legacyTranches, {
+      dailyRate, marginDebt: 500, totalDebt: 500
+    });
+
+    expect(legacySummaryMetrics.totalMarginCharged).toBe(3 + expectedLegacyDisplayInterest);
+    expect(legacySummaryMetrics.netPct).toBe(canonicalMetrics.netPct);
   });
 });
 
