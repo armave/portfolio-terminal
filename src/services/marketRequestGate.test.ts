@@ -55,13 +55,13 @@ describe('US equity market session', () => {
     expect(getUsEquityNextTransitionAt('CLOSED', new Date('2026-11-02T07:00:00.000Z')))
       .toEqual(new Date('2026-11-02T09:00:00.000Z'));
     expect(getUsEquityNextTransitionAt('CLOSED', new Date('2026-12-07T01:30:00.000Z')))
-      .toEqual(new Date('2026-12-07T02:00:00.000Z'));
+      .toEqual(new Date('2026-12-07T09:00:00.000Z'));
     expect(getUsEquityNextTransitionAt('OVERNIGHT', new Date('2026-12-07T03:00:00.000Z')))
       .toEqual(new Date('2026-12-07T09:00:00.000Z'));
     expect(getUsEquityNextTransitionAt('CLOSED', new Date('2026-12-13T19:00:00.000Z')))
-      .toEqual(new Date('2026-12-14T02:00:00.000Z'));
+      .toEqual(new Date('2026-12-14T09:00:00.000Z'));
     expect(getUsEquityNextTransitionAt('CLOSED', new Date('2027-01-18T01:00:00.000Z')))
-      .toEqual(new Date('2027-01-19T02:00:00.000Z'));
+      .toEqual(new Date('2027-01-19T09:00:00.000Z'));
     expect(getUsEquityNextTransitionAt('PRE', new Date('2026-11-02T13:00:00.000Z')))
       .toEqual(new Date('2026-11-02T14:30:00.000Z'));
     expect(getUsEquityNextTransitionAt('PRE', new Date('2026-10-30T12:00:00.000Z')))
