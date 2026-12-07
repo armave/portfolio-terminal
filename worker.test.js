@@ -4398,7 +4398,8 @@ describe('guest data isolation at the Worker boundary', () => {
           expect(body).toEqual({
             accountId: 'guest-7',
             role: 'guest',
-            symbols: ['GOOGL.US', 'AAPL.US']
+            symbols: ['GOOGL.US', 'AAPL.US'],
+            batchProtocolVersion: 1
           });
           return new Response(JSON.stringify({
             ok: true, ticket: 'a'.repeat(64), expiresAt: Date.now() + 60_000
@@ -4412,7 +4413,7 @@ describe('guest data isolation at the Worker boundary', () => {
       get: vi.fn(() => stateStub)
     };
     const response = await worker.fetch(new Request(
-      'https://worker.test/?action=freedom-quote-stream-ticket&symbols=GOOGL.US%2CAAPL.US',
+      'https://worker.test/?action=freedom-quote-stream-ticket&symbols=GOOGL.US%2CAAPL.US&batchProtocolVersion=1',
       { headers: { 'X-App-Auth': 'guest-session-token', Authorization: 'Bearer guest-session-token' } }
     ), { PORTFOLIO_STATE_DO: namespace });
 
@@ -4445,7 +4446,8 @@ describe('guest data isolation at the Worker boundary', () => {
           expect(await request.json()).toEqual({
             accountId: 'admin-2',
             role: 'admin',
-            symbol: 'GOOGL.US'
+            symbol: 'GOOGL.US',
+            batchProtocolVersion: 1
           });
           return new Response(JSON.stringify({
             ok: true, ticket: 'f'.repeat(64), expiresAt: Date.now() + 60_000, symbol: 'GOOGL.US'
@@ -4459,7 +4461,7 @@ describe('guest data isolation at the Worker boundary', () => {
       get: vi.fn(() => stateStub)
     };
     const request = () => worker.fetch(new Request(
-      'https://worker.test/?action=freedom-market-depth-stream-ticket&symbol=googl',
+      'https://worker.test/?action=freedom-market-depth-stream-ticket&symbol=googl&batchProtocolVersion=1',
       { headers: { 'X-App-Auth': 'admin-session-token', Authorization: '******' } }
     ), { PORTFOLIO_STATE_DO: namespace });
 
@@ -4766,6 +4768,24 @@ describe('Durable Object persistent quote stream tickets and q forwarding', () =
       symbols: ['GOOGL.US', 'AAPL.US']
     });
     await expect(store.consumeFreedomQuoteStreamTicket(issued.ticket)).resolves.toBeNull();
+
+    const batchResponse = await store.handleFreedomQuoteStreamTicketRequest(new Request(
+      'https://state.test/internal/freedom-quote-stream-ticket',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          accountId: 'guest-1', role: 'guest', symbols: ['GOOGL.US'], batchProtocolVersion: 1
+        })
+      }
+    ));
+    const batchTicket = await batchResponse.json();
+    await expect(store.consumeFreedomQuoteStreamTicket(batchTicket.ticket)).resolves.toEqual({
+      accountId: 'guest-1',
+      role: 'guest',
+      symbols: ['GOOGL.US'],
+      batchProtocolVersion: 1
+    });
   });
 
   it('shares one authenticated upstream q connection and forwards only allowlisted quote fields', async () => {
@@ -4957,6 +4977,16 @@ describe('Durable Object private portfolio and orders stream', () => {
       accountId: 'admin-1', role: 'admin'
     });
     await expect(store.consumeFreedomAccountStreamTicket(ticket)).resolves.toBeNull();
+
+    const batchResponse = await store.handleFreedomAccountStreamTicketRequest(new Request(
+      'https://state.test/internal/freedom-account-stream-ticket',
+      { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ accountId: 'admin-1', role: 'admin', batchProtocolVersion: 1 }) }
+    ));
+    const batchTicket = await batchResponse.json();
+    await expect(store.consumeFreedomAccountStreamTicket(batchTicket.ticket)).resolves.toEqual({
+      accountId: 'admin-1', role: 'admin', batchProtocolVersion: 1
+    });
   });
 
   it('subscribes to portfolio and order updates and forwards sanitized snapshots and fills', async () => {
@@ -5177,6 +5207,18 @@ describe('Durable Object administrator Market Depth live stream', () => {
       accountId: 'admin-1', role: 'admin', symbol: 'GOOGL.US'
     });
     await expect(store.consumeFreedomMarketDepthStreamTicket(issued.ticket)).resolves.toBeNull();
+
+    const batchResponse = await store.handleFreedomMarketDepthStreamTicketRequest(new Request(
+      'https://state.test/internal/freedom-market-depth-stream-ticket',
+      { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          accountId: 'admin-1', role: 'admin', symbol: 'AAPL.US', batchProtocolVersion: 1
+        }) }
+    ));
+    const batchTicket = await batchResponse.json();
+    await expect(store.consumeFreedomMarketDepthStreamTicket(batchTicket.ticket)).resolves.toEqual({
+      accountId: 'admin-1', role: 'admin', symbol: 'AAPL.US', batchProtocolVersion: 1
+    });
   });
 
   it('subscribes upstream with the documented maximum book request and sanitizes live updates', async () => {
@@ -7309,5 +7351,125 @@ describe('administrator account socket ticket batching protocol', () => {
       events: ['portfolio', 'orders']
     });
     expect(namespace.idFromName).toHaveBeenCalledWith('portfolio_state');
+  });
+});
+
+
+describe('Freedom browser WebSocket data rate limiting', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('coalesces the latest per-key data into one frame per second across a socket', async () => {
+    vi.useFakeTimers();
+    const values = new Map();
+    const storage = {
+      get: vi.fn(async key => values.get(key)),
+      put: vi.fn(async (key, value) => values.set(key, value)),
+      delete: vi.fn(async key => values.delete(key)),
+      transaction: vi.fn(async callback => callback({
+        get: async key => values.get(key),
+        put: async (key, value) => values.set(key, value),
+        delete: async key => values.delete(key)
+      }))
+    };
+    const frames = [];
+    const client = {
+      readyState: 1,
+      deserializeAttachment: () => ({ batchProtocolVersion: 1 }),
+      send: vi.fn(raw => frames.push({ at: Date.now(), payload: JSON.parse(raw) }))
+    };
+    const store = new PortfolioStateDO({ storage }, {});
+
+    store.queueFreedomSocketData(client, 'quote:GOOGL.US', {
+      type: 'quote', symbol: 'GOOGL.US', data: { ltp: 280, vol: 123 }
+    });
+    store.queueFreedomSocketData(client, 'quote:GOOGL.US', {
+      type: 'quote', symbol: 'GOOGL.US', data: { ltp: 281 }
+    });
+    store.queueFreedomSocketData(client, 'quote:AAPL.US', {
+      type: 'quote', symbol: 'AAPL.US', data: { ltp: 250 }
+    });
+    store.queueFreedomSocketData(client, 'portfolio', {
+      type: 'portfolio', data: { revision: 1 }
+    });
+
+    await vi.advanceTimersByTimeAsync(0);
+    expect(frames).toHaveLength(1);
+    expect(frames[0].payload.type).toBe('batch');
+    expect(frames[0].payload.messages).toHaveLength(3);
+    expect(frames[0].payload.messages).toContainEqual({
+      type: 'quote', symbol: 'GOOGL.US', data: { ltp: 281, vol: 123 }
+    });
+
+    store.queueFreedomSocketData(client, 'orders', {
+      type: 'orders', data: { revision: 2 }
+    });
+    store.queueFreedomSocketData(client, 'portfolio', {
+      type: 'portfolio', data: { revision: 3 }
+    });
+    await vi.advanceTimersByTimeAsync(999);
+    expect(frames).toHaveLength(1);
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(frames).toHaveLength(2);
+    expect(frames[1].at - frames[0].at).toBeGreaterThanOrEqual(1_000);
+    expect(frames[1].payload.type).toBe('batch');
+    expect(frames[1].payload.messages).toEqual(expect.arrayContaining([
+      { type: 'orders', data: { revision: 2 } },
+      { type: 'portfolio', data: { revision: 3 } }
+    ]));
+    store.clearFreedomSocketData(client);
+  });
+
+  it('preserves the old message format for clients that have not opted into batching', () => {
+    const values = new Map();
+    const storage = {
+      get: vi.fn(async key => values.get(key)),
+      put: vi.fn(async (key, value) => values.set(key, value)),
+      delete: vi.fn(async key => values.delete(key)),
+      transaction: vi.fn(async callback => callback({
+        get: async key => values.get(key),
+        put: async (key, value) => values.set(key, value),
+        delete: async key => values.delete(key)
+      }))
+    };
+    const frames = [];
+    const client = {
+      readyState: 1,
+      deserializeAttachment: () => ({ batchProtocolVersion: 0 }),
+      send: vi.fn(raw => frames.push(JSON.parse(raw)))
+    };
+    const store = new PortfolioStateDO({ storage }, {});
+    store.queueFreedomSocketData(client, 'portfolio', { type: 'portfolio', data: { revision: 1 } });
+    store.queueFreedomSocketData(client, 'orders', { type: 'orders', data: { revision: 1 } });
+    expect(frames).toEqual([
+      { type: 'portfolio', data: { revision: 1 } },
+      { type: 'orders', data: { revision: 1 } }
+    ]);
+  });
+
+  it('limits application-level pong replies to one per second for a socket', async () => {
+    vi.useFakeTimers();
+    const values = new Map();
+    const storage = {
+      get: vi.fn(async key => values.get(key)),
+      put: vi.fn(async (key, value) => values.set(key, value)),
+      delete: vi.fn(async key => values.delete(key)),
+      transaction: vi.fn(async callback => callback({
+        get: async key => values.get(key),
+        put: async (key, value) => values.set(key, value),
+        delete: async key => values.delete(key)
+      }))
+    };
+    const frames = [];
+    const client = { send: vi.fn(raw => frames.push(JSON.parse(raw))) };
+    const store = new PortfolioStateDO({ storage }, {});
+    store.sendFreedomSocketPong(client);
+    store.sendFreedomSocketPong(client);
+    expect(frames).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1_000);
+    store.sendFreedomSocketPong(client);
+    expect(frames).toHaveLength(2);
   });
 });

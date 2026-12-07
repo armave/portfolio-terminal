@@ -586,7 +586,21 @@ export class PortfolioStateDO {
       pending = new Map();
       this.freedomSocketPendingData.set(client, pending);
     }
-    pending.set(key, message);
+    const previous = pending.get(key);
+    if (typeof key === "string" && key.startsWith("quote:") &&
+        previous?.type === "quote" && message?.type === "quote" &&
+        previous.data && typeof previous.data === "object" &&
+        message.data && typeof message.data === "object") {
+      // q rows may be partial. Retain fields observed earlier in this
+      // one-second window while allowing the newest tick to win per field.
+      pending.set(key, {
+        ...previous,
+        ...message,
+        data: { ...previous.data, ...message.data }
+      });
+    } else {
+      pending.set(key, message);
+    }
     if (this.freedomSocketFlushTimers.has(client)) return;
 
     const now = Date.now();
@@ -614,6 +628,7 @@ export class PortfolioStateDO {
         if (queued.size === 0) this.freedomSocketPendingData.delete(client);
       } catch {
         this.clearFreedomSocketData(client);
+        try { client.close(1011, "WebSocket data delivery failed"); } catch { /* already closed */ }
       }
     }, delay);
     this.freedomSocketFlushTimers.set(client, timer);
