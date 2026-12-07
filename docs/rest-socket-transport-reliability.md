@@ -7,14 +7,15 @@ Keep the current shared Worker/Durable Object transport architecture, preserve l
 ## Quote bootstrap and manual refresh
 
 - Quote snapshot outcomes are keyed by authenticated account session and normalized ticker.
-- Successful bootstrap responses suppress duplicate scheduled REST requests for up to 60 seconds while the persistent q stream delivers updates.
+- Successful snapshots are deduplicated for up to 60 seconds while the authenticated q stream is confirmed healthy.
+- When q is unavailable or provider-blocked, successful REST fallback snapshots use a one-second duplicate guard, allowing the next selected 15s/30s/60s quote cycle to request a new price.
 - Failed or invalid responses enter a 30-second cooldown, not a permanent page-lifetime guard.
 - Manual refresh bypasses success/failure outcome guards and requests a new REST snapshot even when the managed socket is connected.
 - In-flight requests for the same session/ticker coalesce; different account sessions never share snapshot cache entries.
 - Each ticker is isolated so one failed provider does not abort the rest of a bounded quote batch.
 - A browser PONG only proves that the browser-to-Worker socket is responsive; it does not prove that every subscribed ticker has received a recent q observation.
 - Each scheduled quote refresh re-enters the idempotent stream-start path. An unchanged account/ticker set reuses its socket, while additions, removals, or an account switch replace the subscription.
-- Scheduled refreshes continue to run the bounded per-session/ticker REST snapshot guard even while the socket remains open. Successful snapshots are suppressed for up to 60 seconds and failed snapshots for 30 seconds, preventing a provider request on every short scheduler tick while still providing a freshness catch-up. Manual refresh bypasses those guards.
+- Scheduled refreshes continue to run the per-session/ticker REST snapshot guard even while the socket remains open. The 60-second success guard applies only while q is healthy; if q is not confirmed connected, the one-second guard permits a fresh REST fallback on each supported quote cadence. Failed snapshots retain a 30-second cooldown to prevent repeated requests during provider outages. Manual refresh bypasses those guards.
 
 ## Broker snapshot policy
 
