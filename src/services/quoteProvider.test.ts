@@ -192,6 +192,23 @@ describe('fetchLivePriceFromProviders', () => {
     expect(result.error).toBeNull();
   });
 
+  it('derives Yahoo daily change and percent from price and previous close when supplied values disagree', async () => {
+    vi.mocked(fetchYahooQuoteData).mockResolvedValue({
+      price: {
+        current: 288.26,
+        previousClose: 291.70,
+        marketState: 'REGULAR',
+        change: -3.20,
+        changePercent: -1.10
+      }
+    } as never);
+
+    const result = await fetchLivePriceFromProviders('GOOGL');
+
+    expect(result.quoteDetails?.change).toBeCloseTo(-3.44, 8);
+    expect(result.quoteDetails?.changePercent).toBeCloseTo((-3.44 / 291.70) * 100, 8);
+  });
+
   it('retains normalized provider, instrument, exchange, currency, and freshness metadata on the quote', async () => {
     vi.mocked(fetchYahooQuoteData).mockResolvedValue({
       price: {

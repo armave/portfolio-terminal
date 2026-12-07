@@ -134,10 +134,25 @@ describe('resolveMarketSessionChange', () => {
     })).toBeNull();
   });
 
-  it('preserves a valid provider-supplied regular-session change', () => {
+  it('derives the regular-session move from price and previous close when provider change disagrees', () => {
     expect(resolveMarketSessionChange({
       currentPrice: 102,
       previousClose: 95,
+      suppliedChange: 3,
+      marketState: 'REGULAR'
+    })).toBe(7);
+  });
+
+  it('uses a provider-supplied move only when previous close is unavailable or invalid', () => {
+    expect(resolveMarketSessionChange({
+      currentPrice: 102,
+      previousClose: null,
+      suppliedChange: 3,
+      marketState: 'REGULAR'
+    })).toBe(3);
+    expect(resolveMarketSessionChange({
+      currentPrice: 102,
+      previousClose: 0,
       suppliedChange: 3,
       marketState: 'REGULAR'
     })).toBe(3);

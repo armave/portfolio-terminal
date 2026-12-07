@@ -124,20 +124,21 @@ describe('fetchFreedomHistory', () => {
 
 describe("normalizeFreedomQuote", () => {
   it("normalizes a quote payload with common Tradernet field names", () => {
-    expect(normalizeFreedomQuote({
+    const quote = normalizeFreedomQuote({
       quotes: [{ ticker: "AAPL.US", last: "210.5", prevClose: "205", change: "5.5", changePercent: "2.68", time: 1760000000 }]
-    }, "AAPL")).toMatchObject({
+    }, "AAPL");
+    expect(quote).toMatchObject({
       symbol: "AAPL",
       price: 210.5,
       previousClose: 205,
-      change: 5.5,
-      changePercent: 2.68,
       sourceTimestamp: 1760000000000
     });
+    expect(quote?.change).toBeCloseTo(5.5, 10);
+    expect(quote?.changePercent).toBeCloseTo((5.5 / 205) * 100, 10);
   });
 
   it("normalizes the documented TradeNet stock-quote response fields", () => {
-    expect(normalizeFreedomQuote({
+    const quote = normalizeFreedomQuote({
       quotes: [{
         c: "GOOGL.US",
         ltp: "279.84",
@@ -146,14 +147,15 @@ describe("normalizeFreedomQuote", () => {
         pcp: "2.1314",
         ltt: 1793450000
       }]
-    }, "GOOGL")).toMatchObject({
+    }, "GOOGL");
+    expect(quote).toMatchObject({
       symbol: "GOOGL",
       price: 279.84,
       previousClose: 274,
-      change: 5.84,
-      changePercent: 2.1314,
       sourceTimestamp: 1793450000000
     });
+    expect(quote?.change).toBeCloseTo(5.84, 10);
+    expect(quote?.changePercent).toBeCloseTo(((279.84 - 274) / 274) * 100, 10);
   });
 
   it("keeps TradeNet share volume separate from daily traded value and explicit currency", () => {
@@ -185,7 +187,7 @@ describe("normalizeFreedomQuote", () => {
   });
 
   it("normalizes the documented TradeNet q-array response envelope", () => {
-    expect(normalizeFreedomQuote({
+    const quote = normalizeFreedomQuote({
       q: [{
         c: "GOOGL.US",
         ltp: "279.84",
@@ -194,26 +196,28 @@ describe("normalizeFreedomQuote", () => {
         pcp: "2.1314",
         ltt: "2026-10-31T16:54:00"
       }]
-    }, "GOOGL")).toMatchObject({
+    }, "GOOGL");
+    expect(quote).toMatchObject({
       symbol: "GOOGL",
       price: 279.84,
-      previousClose: 274,
-      change: 5.84,
-      changePercent: 2.1314
+      previousClose: 274
     });
+    expect(quote?.change).toBeCloseTo(5.84, 10);
+    expect(quote?.changePercent).toBeCloseTo(((279.84 - 274) / 274) * 100, 10);
   });
 
   it("normalizes a q-array nested inside the API response data envelope", () => {
-    expect(normalizeFreedomQuote({
+    const quote = normalizeFreedomQuote({
       data: {
         q: [{ c: "GOOGL.US", ltp: 279.84, pp: 274, chg: 5.84, pcp: 2.1314 }]
       }
-    }, "GOOGL")).toMatchObject({
+    }, "GOOGL");
+    expect(quote).toMatchObject({
       price: 279.84,
-      previousClose: 274,
-      change: 5.84,
-      changePercent: 2.1314
+      previousClose: 274
     });
+    expect(quote?.change).toBeCloseTo(5.84, 10);
+    expect(quote?.changePercent).toBeCloseTo(((279.84 - 274) / 274) * 100, 10);
   });
 
   it("derives change from previous close when the API omits it", () => {
@@ -222,6 +226,27 @@ describe("normalizeFreedomQuote", () => {
       previousClose: 100,
       change: 10,
       changePercent: 10
+    });
+  });
+
+  it("derives daily change and percent from last price and previous close when provider fields disagree", () => {
+    const quote = normalizeFreedomQuote({
+      q: [{ c: "GOOGL.US", ltp: 288.26, pp: 291.70, chg: -3.20, pcp: -1.10 }]
+    }, "GOOGL");
+
+    expect(quote).toMatchObject({ price: 288.26, previousClose: 291.70 });
+    expect(quote?.change).toBeCloseTo(-3.44, 8);
+    expect(quote?.changePercent).toBeCloseTo((-3.44 / 291.70) * 100, 8);
+  });
+
+  it("uses provider daily fields only when previous close is unavailable", () => {
+    expect(normalizeFreedomQuote({
+      q: [{ c: "GOOGL.US", ltp: 288.26, chg: -3.44, pcp: -1.18 }]
+    }, "GOOGL")).toMatchObject({
+      price: 288.26,
+      previousClose: null,
+      change: -3.44,
+      changePercent: -1.18
     });
   });
 
