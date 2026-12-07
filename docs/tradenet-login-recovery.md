@@ -1,6 +1,6 @@
 # TradeNet login lockout and recovery
 
-**Status:** Provider-authoritative lockout handling is deployed in the Cloudflare Worker at `56e5e0e6f43c79f0b4095b9af4854dc24d7ab780` and its exact-SHA deployment health check passed. The paired browser retry policy is implemented in PR #899 for `dev`; production client promotion remains a separate release step.
+**Status:** Provider-authoritative lockout handling is deployed in the Cloudflare Worker at `56e5e0e6f43c79f0b4095b9af4854dc24d7ab780` and its exact-SHA deployment health check passed. The paired browser retry policy is implemented in PR #899 for `dev`; production client promotion remains a separate release step. A no-window lockout is deliberately non-expiring and currently requires authorized operator cleanup after broker support confirms recovery.
 
 ## Incident evidence
 
@@ -24,7 +24,7 @@ The Worker/authentication tests, typecheck, dependency audits, Wrangler validati
 
 - Account and quote streams recognize only the Worker's HTTP 423 lockout and TradeNet-related HTTP 429 rate-limit contract. Ordinary application-session 401/403 responses and unrelated 429 ticket-capacity errors retain their existing handling.
 - A valid provider `Retry-After` in seconds or HTTP-date form is honored. Negative, malformed and unrepresentable numeric values are treated as unusable. Explicit zero/past retry windows use a one-second minimum scheduling floor to prevent a zero-delay retry loop; this is a local timer-safety floor, not a fabricated lockout duration.
-- When `Retry-After` is missing or invalid, the browser does not invent a countdown and does not schedule another ticket/login attempt. The stream remains in a localized `blocked` state until the session is reset or a new provider-authorized retry window becomes available.
+- When `Retry-After` is missing or invalid, the browser does not invent a countdown and does not schedule another ticket/login attempt. The stream remains in a localized `blocked` state. Restarting the browser runtime does not clear the Worker's durable no-expiry cooldown.
 - Pausing the account or quote socket does **not** disable backup REST. Existing bounded account, executed-trade and active-order reads continue through the separately signed REST paths where available; quote reads retain their existing REST backstop.
 - Last-known-good portfolio state and quote observations are not cleared or rewritten by the blocked status. A failed individual REST read does not replace accepted data with empty or zero values.
 - English and Russian blocked-without-time messages explicitly tell the user that TradeNet supplied no retry time and that automatic socket retries remain paused.
@@ -32,7 +32,7 @@ The Worker/authentication tests, typecheck, dependency audits, Wrangler validati
 
 ## User recovery
 
-When TradeNet supplies a valid retry window, the browser resumes ticket creation only after that provider window elapses and the Worker accepts a production login. When no usable provider timing is supplied, contact Freedom broker support. Operator recovery must clear the non-expiring Durable Object lockout only after broker access is confirmed restored. Portfolio Terminal does not change stored broker credentials or attempt to unlock the broker account.
+When TradeNet supplies a valid retry window, the browser resumes ticket creation only after that provider window elapses and the Worker accepts a production login. When no usable provider timing is supplied, contact Freedom broker support. After support confirms that broker access is restored, an authorized operator must remove the non-expiring Durable Object cooldown record. There is currently no in-app or user-facing cooldown-clear control; restarting the app or signing in again does not bypass the durable lockout. Portfolio Terminal does not change stored broker credentials or attempt to unlock the broker account.
 
 ## Validation
 
