@@ -2099,9 +2099,9 @@ describe('PortfolioStateDO TradeNet portfolio stream sanitization', () => {
 
   it('persists a provider login lockout across Durable Object restarts without storing credentials or provider text', async () => {
     const fetchMock = vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({
-      success: false,
-      logged: false,
-      errMsg: 'Login blocked for 9 hours; use password recovery or contact support to unblock.'
+      error: 'You have run out of login attempts. Please wait 9 hours before trying again.',
+      blocked: true,
+      title: 'You have run out of login attempts'
     }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
     vi.stubGlobal('fetch', fetchMock);
     const store = makeStore();
@@ -2133,6 +2133,43 @@ describe('PortfolioStateDO TradeNet portfolio stream sanitization', () => {
     await expect(restartedStore.getFreedomTradeNetSession()).rejects.toMatchObject({
       status: 423,
       diagnostics: { phase: 'login_blocked_cooldown' }
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a provider lockout blocked without inventing a retry time when TradeNet omits the wait duration', async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({
+      error: 'You have run out of login attempts.',
+      blocked: true,
+      title: 'You have run out of login attempts'
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    vi.stubGlobal('fetch', fetchMock);
+    const store = makeStore();
+    store.env.FREEDOM_LOGIN = 'broker-login';
+    store.env.FREEDOM_PASSWORD = 'broker-password';
+
+    await expect(store.getFreedomTradeNetSession()).rejects.toMatchObject({
+      status: 423,
+      diagnostics: {
+        phase: 'login_blocked',
+        retryWindowSource: 'not_provided'
+      }
+    });
+
+    const storedCooldown = await store.ctx.storage.get('freedom:tradenet-login-cooldown:v1');
+    expect(storedCooldown).toEqual({ kind: 'login_blocked', until: null });
+
+    const restartedStore = new PortfolioStateDO({ storage: store.ctx.storage }, {
+      PORTFOLIO_KV: { get: async () => null },
+      FREEDOM_LOGIN: 'broker-login',
+      FREEDOM_PASSWORD: 'broker-password'
+    });
+    await expect(restartedStore.getFreedomTradeNetSession()).rejects.toMatchObject({
+      status: 423,
+      diagnostics: {
+        phase: 'login_blocked_cooldown',
+        retryWindowSource: 'not_provided'
+      }
     });
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
