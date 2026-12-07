@@ -160,10 +160,43 @@ describe('Freedom persistent quote stream runtime', () => {
       data: expect.objectContaining({ ltp: 213 })
     }), 'admin:account-1');
 
-    await vi.advanceTimersByTimeAsync(20_000);
+    await vi.advanceTimersByTimeAsync(30_000);
     expect(sockets[0].sent).toContain('ping');
     sockets[0].receive({ type: 'pong' });
     expect(runtime.isConnected()).toBe(true);
+  });
+
+  it('forwards each quote from a batched server frame', async () => {
+    const socket = new FakeSocket();
+    const onQuote = vi.fn();
+    const runtime = createFreedomQuoteStreamRuntime({
+      createTicket: async () => ({ ticket: 'v'.repeat(64) }),
+      buildSocketUrl: ticket => `wss://worker.test/?ticket=${ticket}`,
+      createSocket: () => socket,
+      onQuote
+    });
+
+    const start = runtime.start(['AAPL', 'MSFT'], 'admin:account-1');
+    await Promise.resolve();
+    socket.open();
+    socket.receive({ type: 'ready', symbols: ['AAPL.US', 'MSFT.US'] });
+    await expect(start).resolves.toBe(true);
+    socket.receive({
+      type: 'batch',
+      messages: [
+        { type: 'quote', symbol: 'AAPL.US', data: { ltp: 212 }, receivedAt: 1_800_000_000_001 },
+        { type: 'quote', symbol: 'MSFT.US', data: { ltp: 413 }, receivedAt: 1_800_000_000_002 }
+      ]
+    });
+
+    expect(onQuote).toHaveBeenCalledTimes(2);
+    expect(onQuote).toHaveBeenCalledWith(expect.objectContaining({
+      symbol: 'AAPL.US', data: { ltp: 212 }, receivedAt: 1_800_000_000_001
+    }), 'admin:account-1');
+    expect(onQuote).toHaveBeenCalledWith(expect.objectContaining({
+      symbol: 'MSFT.US', data: { ltp: 413 }, receivedAt: 1_800_000_000_002
+    }), 'admin:account-1');
+    runtime.stop();
   });
 
   it('reconnects with a fresh ticket when the quote heartbeat pong is lost', async () => {
@@ -190,7 +223,8 @@ describe('Freedom persistent quote stream runtime', () => {
     sockets[0].receive({ type: 'ready' });
     await expect(start).resolves.toBe(true);
 
-    await vi.advanceTimersByTimeAsync(61_000);
+    // The 75-second timeout is checked on each 30-second heartbeat tick.
+    await vi.advanceTimersByTimeAsync(91_000);
 
     expect(sockets[0].closed).toBe(true);
     expect(onStatus).toHaveBeenCalledWith(

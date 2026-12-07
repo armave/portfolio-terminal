@@ -28,6 +28,7 @@ import {
   fetchYahooQuoteData,
   createFreedomQuoteStreamTicket,
   buildFreedomQuoteStreamSocketUrl,
+  createFreedomAccountStreamTicket,
   createFreedomMarketDepthStreamTicket,
   buildFreedomMarketDepthStreamSocketUrl,
   fetchFreedomMarketStatus,
@@ -257,11 +258,31 @@ describe('persistent Freedom quote stream transport', () => {
     const url = new URL(requestUrl);
     expect(url.searchParams.get('action')).toBe('freedom-quote-stream-ticket');
     expect(url.searchParams.get('symbols')).toBe('GOOGL.US,AAPL.US');
+    expect(url.searchParams.get('batchProtocolVersion')).toBe('1');
     expect(requestInit.headers).toMatchObject({
       'X-App-Auth': 'test-gateway-secret',
       Authorization: 'Bearer test-gateway-secret'
     });
     expect(requestInit.cache).toBe('no-store');
+  });
+
+  it('requests an administrator account ticket with the batched socket protocol enabled', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      ok: true, ticket: 'c'.repeat(64), expiresAt: 1_800_000_000_000
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(createFreedomAccountStreamTicket()).resolves.toEqual({
+      ticket: 'c'.repeat(64),
+      expiresAt: 1_800_000_000_000,
+      events: ['portfolio', 'orders']
+    });
+    const [requestUrl, requestInit] = fetchMock.mock.calls[0] as [string, RequestInit];
+    const url = new URL(requestUrl);
+    expect(url.searchParams.get('action')).toBe('freedom-account-stream-ticket');
+    expect(url.searchParams.get('batchProtocolVersion')).toBe('1');
+    expect(requestInit.cache).toBe('no-store');
+    expect(new Headers(requestInit.headers).get('X-App-Auth')).toBe('test-gateway-secret');
   });
 
   it('builds a browser WebSocket URL containing only the one-use ticket, never app credentials', () => {
@@ -308,6 +329,7 @@ describe('administrator Market Depth stream transport', () => {
     const [requestUrl, requestInit] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(new URL(requestUrl).searchParams.get('action')).toBe('freedom-market-depth-stream-ticket');
     expect(new URL(requestUrl).searchParams.get('symbol')).toBe('GOOGL.US');
+    expect(new URL(requestUrl).searchParams.get('batchProtocolVersion')).toBe('1');
     expect(requestInit.cache).toBe('no-store');
     const requestHeaders = new Headers(requestInit.headers);
     expect(requestHeaders.get('X-App-Auth')).toBe('test-gateway-secret');
