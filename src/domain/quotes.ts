@@ -43,10 +43,9 @@ export interface MarketSessionChangeInput {
 }
 
 /**
- * Returns the daily move for the selected session price. Extended and closed
- * sessions must compare against the previous close, not the regular price:
- * when no extended-hours price exists those prices are identical and would
- * incorrectly report a zero daily move.
+ * Returns the daily move for the selected quote price. A positive previous
+ * close is the canonical baseline in every market session; provider-supplied
+ * changes are only a fallback when that baseline is unavailable.
  */
 export function resolveMarketSessionChange(input: MarketSessionChangeInput): number | null {
   const usableNumber = (value: unknown): number | null => {
@@ -61,11 +60,6 @@ export function resolveMarketSessionChange(input: MarketSessionChangeInput): num
   const previous = usableNumber(input.previousClose);
   const hasPrevious = previous !== null && previous > 0;
   const supplied = usableNumber(input.suppliedChange);
-  const isExtendedOrClosed = input.marketState === 'PRE' ||
-    input.marketState === 'POST' ||
-    input.marketState === 'CLOSED';
-
-  if (isExtendedOrClosed && hasPrevious) return current - previous;
-  if (supplied !== null) return supplied;
-  return hasPrevious ? current - previous : null;
+  if (hasPrevious) return current - previous;
+  return supplied;
 }

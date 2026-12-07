@@ -72,6 +72,8 @@ Quote metadata contract in `src/types/portfolio.ts`:
 - `freshness` is one of `fresh | stale | delayed | unknown`.
 - Broker account status is `current | stale | unavailable`; `receivedAt` records receipt time.
 
+For daily quote movement, a positive previous close is the canonical baseline in regular, pre-market, post-market, and closed sessions. Absolute change is selected quote price minus previous close; daily percent is that change divided by previous close, multiplied by 100. Provider-supplied change and percent fields are fallback values only when a usable previous close is unavailable. Missing change evidence remains unavailable rather than being converted to zero.
+
 A quote with unknown observation time must not be silently labelled fresh merely because it was recently received.
 
 ### Required fields in normalized USD broker snapshots
