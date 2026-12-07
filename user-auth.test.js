@@ -1205,13 +1205,13 @@ describe("Durable Object TradeNet SID broker", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it("backs off after the provider's 429 login response instead of retrying every request", async () => {
+  it("pauses after the provider's 429 login response without inventing a retry window", async () => {
     const fetchMock = vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({
       errMsg: "Your request limit has been exceeded. Please try again later",
       code: 429
     }), { status: 200, headers: { "Content-Type": "application/json" } }));
     vi.stubGlobal("fetch", fetchMock);
-    const { store } = createStore({
+    const { store, storage } = createStore({
       FREEDOM_LOGIN: "broker-login",
       FREEDOM_PASSWORD: "broker-password"
     });
@@ -1224,9 +1224,14 @@ describe("Durable Object TradeNet SID broker", () => {
       diagnostics: {
         phase: "login_rate_limited",
         providerErrorCode: 429,
-        retryAfterSeconds: 60,
+        retryWindowSource: "not_provided",
         failedChecks: expect.arrayContaining(["login_rate_limit_cooldown"])
       }
+    });
+
+    expect(await storage.get("freedom:tradenet-login-cooldown:v1")).toEqual({
+      kind: "rate_limited",
+      until: null
     });
 
     const second = await sessionRequest(store);
@@ -1236,7 +1241,7 @@ describe("Durable Object TradeNet SID broker", () => {
       diagnostics: {
         phase: "login_rate_limit_cooldown",
         providerErrorCode: 429,
-        retryAfterSeconds: 60
+        retryWindowSource: "not_provided"
       }
     });
     expect(fetchMock).toHaveBeenCalledTimes(1);
