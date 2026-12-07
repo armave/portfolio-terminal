@@ -51,6 +51,67 @@ describe('Freedom persistent quote stream runtime', () => {
     vi.useRealTimers();
   });
 
+  it('pauses ticket reconnects for a provider login lockout and resumes after Retry-After', async () => {
+    const sockets: FakeSocket[] = [];
+    const blockedError = Object.assign(new Error('TradeNet login is blocked by the provider.'), {
+      status: 423,
+      headers: new Headers({ 'Retry-After': String(9 * 60 * 60) })
+    });
+    const createTicket = vi.fn()
+      .mockRejectedValueOnce(blockedError)
+      .mockResolvedValueOnce({ ticket: 'h'.repeat(64) });
+    const onStatus = vi.fn();
+    const runtime = createFreedomQuoteStreamRuntime({
+      createTicket,
+      buildSocketUrl: ticket => `wss://worker.test/?ticket=${ticket}`,
+      createSocket: () => {
+        const socket = new FakeSocket();
+        sockets.push(socket);
+        return socket;
+      },
+      onQuote: vi.fn(),
+      onStatus
+    });
+
+    await expect(runtime.start(['GOOGL'], 'admin:account-1')).resolves.toBe(false);
+    expect(onStatus).toHaveBeenCalledWith('blocked', expect.stringContaining('password recovery'));
+    expect(sockets).toHaveLength(0);
+    await expect(runtime.start(['GOOGL'], 'admin:account-1')).resolves.toBe(true);
+    expect(createTicket).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(9 * 60 * 60 * 1000);
+    await Promise.resolve();
+    expect(createTicket).toHaveBeenCalledTimes(2);
+    expect(sockets).toHaveLength(1);
+    sockets[0].open();
+    sockets[0].receive({ type: 'ready' });
+    expect(runtime.isConnected()).toBe(true);
+    runtime.stop();
+  });
+
+  it('does not treat non-broker 429 ticket capacity errors as TradeNet login lockouts', async () => {
+    const createTicket = vi.fn().mockRejectedValueOnce(Object.assign(
+      new Error('The maximum number of live Market Depth sessions is already open.'),
+      { status: 429, headers: new Headers({ 'Retry-After': '30' }) }
+    ));
+    const onStatus = vi.fn();
+    const runtime = createFreedomQuoteStreamRuntime({
+      createTicket,
+      buildSocketUrl: ticket => `wss://worker.test/?ticket=${ticket}`,
+      createSocket: () => new FakeSocket(),
+      onQuote: vi.fn(),
+      onStatus
+    });
+
+    await expect(runtime.start(['GOOGL'], 'admin:account-1')).rejects.toThrow('maximum number');
+    await vi.advanceTimersByTimeAsync(999);
+    expect(createTicket).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(createTicket).toHaveBeenCalledTimes(2);
+    expect(onStatus).not.toHaveBeenCalledWith('blocked', expect.anything());
+    runtime.stop();
+  });
+
   it('establishes one persistent socket and forwards subsequent quote changes with the account scope', async () => {
     const sockets: FakeSocket[] = [];
     const createTicket = vi.fn(async () => ({ ticket: 'a'.repeat(64) }));

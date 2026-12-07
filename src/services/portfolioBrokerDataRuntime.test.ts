@@ -10,6 +10,7 @@ import {
   type PortfolioBrokerDataRuntimeDependencies
 } from './portfolioBrokerDataRuntime';
 import {
+  getFreedomAccountStreamHealth,
   markFreedomAccountStreamSnapshot,
   resetFreedomAccountStreamHealth,
   setFreedomAccountStreamStatus
@@ -148,6 +149,31 @@ describe('portfolio broker data runtime', () => {
     expect(startAccountStream).toHaveBeenCalledOnce();
     expect(fixture.dependencies.fetchAccountInfo).toHaveBeenCalledOnce();
     expect(fixture.dependencies.fetchActiveOrders).toHaveBeenCalledOnce();
+  });
+
+  it('uses account, trades and orders REST backups when the browser stream is provider-blocked', async () => {
+    const startAccountStream = vi.fn(async (sessionKey: string) => {
+      setFreedomAccountStreamStatus(sessionKey, 'blocked');
+      return false;
+    });
+    const fixture = createFixture({ startAccountStream });
+
+    await expect(Promise.all([
+      fixture.runtime.refreshAccountInfo(fixture.session),
+      fixture.runtime.loadExecutedTrades(fixture.session),
+      fixture.runtime.loadActiveOrders(fixture.session)
+    ])).resolves.toEqual([true, true, true]);
+
+    expect(startAccountStream).toHaveBeenCalledTimes(1);
+    expect(fixture.dependencies.restoreGatewaySecret).toHaveBeenCalled();
+    expect(fixture.dependencies.fetchAccountInfo).toHaveBeenCalledTimes(1);
+    expect(fixture.dependencies.fetchExecutedTrades).toHaveBeenCalledTimes(1);
+    expect(fixture.dependencies.fetchActiveOrders).toHaveBeenCalledTimes(1);
+    expect(fixture.events).toContainEqual({
+      type: 'broker:account-info',
+      payload: { loaded: true, balances: [], positions: [] }
+    });
+    expect(getFreedomAccountStreamHealth(fixture.session.identity).connectionStatus).toBe('blocked');
   });
 
   it('falls back to broker REST when the persistent account socket cannot connect', async () => {

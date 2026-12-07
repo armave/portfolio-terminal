@@ -1,4 +1,6 @@
-type FreedomQuoteStreamStatus = 'connecting' | 'connected' | 'reconnecting' | 'disconnected';
+import { getFreedomStreamLoginBlock, FREEDOM_STREAM_MAX_RETRY_DELAY_MS } from './freedomStreamRetryPolicy';
+
+type FreedomQuoteStreamStatus = 'connecting' | 'connected' | 'reconnecting' | 'disconnected' | 'blocked';
 
 interface FreedomQuoteStreamMessage {
   type: 'quote';
@@ -83,6 +85,7 @@ export function createFreedomQuoteStreamRuntime(
   let reconnectAttempt = 0;
   let connected = false;
   let lastPongAt = 0;
+  let providerRetryAt = 0;
 
   const reportStatus = (status: FreedomQuoteStreamStatus, message?: string): void => {
     dependencies.onStatus?.(status, message);
@@ -121,12 +124,41 @@ export function createFreedomQuoteStreamRuntime(
     }, delay);
   };
 
+  const scheduleProviderRetry = (runGeneration: number, retryAt: number): void => {
+    if (!active || runGeneration !== generation || reconnectHandle !== null) return;
+    const delayMs = Math.min(Math.max(0, retryAt - now()), FREEDOM_STREAM_MAX_RETRY_DELAY_MS);
+    reconnectHandle = scheduleTimeout(() => {
+      reconnectHandle = null;
+      if (!active || runGeneration !== generation) return;
+      if (now() < retryAt) {
+        scheduleProviderRetry(runGeneration, retryAt);
+        return;
+      }
+      providerRetryAt = 0;
+      const pending = connect(runGeneration);
+      connectPromise = pending;
+      void pending.catch(() => {
+        if (connectPromise === pending) connectPromise = null;
+      });
+    }, delayMs);
+  };
+
   const connect = async (runGeneration: number): Promise<boolean> => {
     reportStatus(reconnectAttempt === 0 ? 'connecting' : 'reconnecting');
     let ticket: { ticket: string };
     try {
       ticket = await dependencies.createTicket(requestedTickers);
+      providerRetryAt = 0;
     } catch (error) {
+      const loginBlock = getFreedomStreamLoginBlock(error, now());
+      if (loginBlock && active && runGeneration === generation) {
+        connected = false;
+        lastPongAt = 0;
+        providerRetryAt = now() + loginBlock.retryAfterMs;
+        reportStatus('blocked', loginBlock.message);
+        scheduleProviderRetry(runGeneration, providerRetryAt);
+        return false;
+      }
       if (active && runGeneration === generation) scheduleReconnect(runGeneration);
       throw error instanceof Error ? error : new Error(String(error));
     }
@@ -253,7 +285,7 @@ export function createFreedomQuoteStreamRuntime(
       // The browser socket remains open while the Durable Object reconnects
       // its upstream TradeNet socket. Do not mint another ticket/socket during
       // that server-side recovery window.
-      if (connected || socket?.readyState === 1) return true;
+      if (providerRetryAt > now() || connected || socket?.readyState === 1) return true;
       if (connectPromise) return connectPromise;
       if (reconnectHandle !== null) return true;
     } else {
@@ -271,6 +303,7 @@ export function createFreedomQuoteStreamRuntime(
       requestedTickers = normalized;
       activeSessionKey = sessionKey;
       reconnectAttempt = 0;
+      providerRetryAt = 0;
     }
 
     const runGeneration = generation;
@@ -291,6 +324,7 @@ export function createFreedomQuoteStreamRuntime(
     requestedTickers = [];
     activeSessionKey = '';
     reconnectAttempt = 0;
+    providerRetryAt = 0;
     clearReconnect();
     clearHeartbeat();
     const previousSocket = socket;

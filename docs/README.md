@@ -22,6 +22,7 @@ This directory contains maintained product and engineering references, current o
 - [Progressive Web App](pwa.md) — install metadata, role-aware home-screen shortcuts, safe app-shell caching, offline limitations, reconnect checks and production smoke coverage.
 - [Freedom TradeNet market-data integration](FREEDOM_MARKET_DATA.md) — Worker-backed read-only quote, market-status, order, depth, and date-only FX reference paths.
 - [REST and Socket transport reliability](rest-socket-transport-reliability.md) — Bounded request retries, account-scoped snapshot recovery, provider cooldowns, and upstream stream health.
+- [TradeNet login lockout and recovery](tradenet-login-recovery.md) — one canonical broker session, durable lockout cooldowns, ticket preflight, and paused browser retries.
 - [U.S. equity market sessions](us-equity-market-sessions.md) — New York-time session phases, the December 6, 2026 23/5 transition, holiday treatment, and the boundary between intraday status and financial projection dates.
 - [TradeNet account risk controls](TRADE_NET_ACCOUNT_CONTROLS_IMPLEMENTATION.md) — read-only account/instrument-constraint specification, including the distinction between app-side scenario estimates and currently unverified broker buying power/quantity caps.
 - [Request orchestration](request-orchestration-r03-r05-2026-11-13.md) — shared scheduler priorities, request lifecycle, history synchronization and regression gates.

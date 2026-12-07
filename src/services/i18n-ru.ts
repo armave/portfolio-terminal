@@ -1795,5 +1795,10 @@ export const RU_TRANSLATIONS: Record<string, string> = {
   
   
   
+  'TradeNet login is blocked. Use broker password recovery or contact broker support; automatic socket retries are paused until the provider retry window ends. Backup REST refreshes continue where available.': 'Вход в TradeNet заблокирован. Восстановите пароль брокера или обратитесь в поддержку; автоматические попытки подключения приостановлены до окончания периода блокировки. Резервное REST-обновление продолжает работать, когда доступно.',
+  'TradeNet login is rate limited. Automatic socket retries are paused until the provider retry window ends. Backup REST refreshes continue where available.': 'TradeNet ограничил частоту входов. Автоматические попытки подключения приостановлены до окончания периода ограничения. Резервное REST-обновление продолжает работать, когда доступно.',
+  'TradeNet has blocked broker login. Use broker password recovery or contact broker support. Automatic socket retries are paused until the provider retry window ends. Backup REST refreshes continue where available.': 'TradeNet заблокировал вход в брокерский счёт. Восстановите пароль брокера или обратитесь в поддержку. Автоматические попытки подключения приостановлены до окончания периода блокировки. Резервное REST-обновление продолжает работать, когда доступно.',
+  'Broker login blocked': 'Вход в брокерский счёт заблокирован',
+  'TradeNet has blocked broker login. Use broker password recovery or contact broker support. Automatic retries are paused until the provider retry window ends.': 'TradeNet заблокировал вход в брокерский счёт. Восстановите пароль брокера или обратитесь в поддержку. Автоматические попытки подключения приостановлены до окончания периода блокировки.',
   'Unknown observation time is not evidence of a fresh quote.': 'Неизвестное время наблюдения не подтверждает актуальность котировки.',
 };

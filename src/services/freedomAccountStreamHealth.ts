@@ -3,7 +3,8 @@ export type FreedomAccountStreamConnectionStatus =
   | 'connecting'
   | 'connected'
   | 'reconnecting'
-  | 'disconnected';
+  | 'disconnected'
+  | 'blocked';
 
 interface FreedomAccountStreamHealthState {
   sessionKey: string;
@@ -15,6 +16,7 @@ interface FreedomAccountStreamHealthState {
   portfolioRevision: number;
   ordersRevision: number;
   recoveryPending: boolean;
+  backupRestActive: boolean;
 }
 
 const emptyState = (): FreedomAccountStreamHealthState => ({
@@ -26,7 +28,8 @@ const emptyState = (): FreedomAccountStreamHealthState => ({
   ordersReceived: false,
   portfolioRevision: 0,
   ordersRevision: 0,
-  recoveryPending: false
+  recoveryPending: false,
+  backupRestActive: false
 });
 
 let state = emptyState();
@@ -68,6 +71,7 @@ export function setFreedomAccountStreamStatus(
   if (status === 'connected') {
     state.connectionStatus = 'connected';
     state.connected = true;
+    state.backupRestActive = false;
     state.everConnected = true;
     // Authentication/handshake is not a complete account snapshot. Keep one
     // bounded catch-up available until both validated channels arrive.
@@ -90,6 +94,18 @@ export function setFreedomAccountStreamStatus(
     state.connected = false;
     state.portfolioReceived = false;
     state.ordersReceived = false;
+    notifyHealthListeners();
+    return;
+  }
+
+  if (status === 'blocked') {
+    // Keep the signed API-key REST backup active independently of the SID lockout.
+    state.connectionStatus = 'blocked';
+    state.backupRestActive = true;
+    state.connected = false;
+    state.portfolioReceived = false;
+    state.ordersReceived = false;
+    state.recoveryPending = false;
     notifyHealthListeners();
     return;
   }
@@ -175,6 +191,9 @@ export type FreedomAccountRefreshMode = 'inactive' | 'live' | 'recover' | 'fallb
 export function resolveFreedomAccountRefreshMode(sessionKey: string): FreedomAccountRefreshMode {
   if (!sessionKey) return 'inactive';
   if (isFreedomAccountStreamHealthy(sessionKey)) return 'live';
+  // Keep REST backups active throughout a provider lockout and its subsequent
+  // socket handshake; only a confirmed socket connection restores stream-first.
+  if (state.sessionKey === sessionKey && state.backupRestActive) return 'fallback';
   if (consumeFreedomAccountStreamRecovery(sessionKey)) return 'recover';
   // A production handshake without both validated channel snapshots is not
   // live. After the one catch-up, suppress repeated requests until it recovers.
