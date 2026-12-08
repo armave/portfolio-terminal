@@ -37,7 +37,7 @@ import {
   verifyPortfolioTransactionParity
 } from '../domain/portfolioTransactionJournal';
 import { verifyClosedHistoryFeeCorrectionParity } from '../domain/closedHistoryFeeAudit';
-import { getUsEquityMarketSessionKey } from '../services/marketSession';
+import { isUsEquityTradingDay } from '../domain/tradingCalendar';
 import { replayPortfolioTransactionLots, verifyPortfolioTransactionLotParity } from '../domain/portfolioLotJournal';
 import {
   adjustPositionForSplit,
@@ -659,19 +659,68 @@ function readQuoteDatePrefix(value: unknown): string | null {
     : null;
 }
 
+function addQuoteCalendarDays(date: Date, days: number): Date {
+  const result = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  result.setDate(result.getDate() + days);
+  return result;
+}
+
+function quoteTradingDateFromTimestamp(timestamp: number): string | null {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/New_York',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23'
+  }).formatToParts(new Date(timestamp));
+  const part = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find(item => item.type === type)?.value ?? '';
+  const year = Number(part('year'));
+  const month = Number(part('month'));
+  const day = Number(part('day'));
+  const hour = Number(part('hour'));
+  const minute = Number(part('minute'));
+  if (![year, month, day, hour, minute].every(Number.isFinite)) return null;
+
+  const localDate = new Date(year, month - 1, day);
+  const dateKey = (value: Date) =>
+    value.getFullYear() + '-' +
+    String(value.getMonth() + 1).padStart(2, '0') + '-' +
+    String(value.getDate()).padStart(2, '0');
+  const overnightEnabled = dateKey(localDate) >= '2026-12-06';
+  const nextDate = addQuoteCalendarDays(localDate, 1);
+  const previousDate = addQuoteCalendarDays(localDate, -1);
+  const minutes = hour * 60 + minute;
+
+  // Mirror the existing U.S.-equity refresh calendar: the evening start
+  // belongs to the next trading date, and the after-midnight segment keeps it.
+  if (
+    overnightEnabled &&
+    minutes >= 21 * 60 &&
+    isUsEquityTradingDay(nextDate)
+  ) return dateKey(nextDate);
+  if (
+    minutes < 4 * 60 &&
+    isUsEquityTradingDay(localDate) &&
+    dateKey(previousDate) >= '2026-12-06'
+  ) return dateKey(localDate);
+  return dateKey(localDate);
+}
+
 /**
  * Return the US-equity trading date associated with a quote without upgrading
- * its freshness. Use the app's session key so the 21:00-04:00 overnight phase
- * belongs to its following trading date even when it crosses local midnight.
- * Client receipt time is only a final session-partition fallback.
+ * its freshness. The 21:00-04:00 overnight phase belongs to its following
+ * trading date even when it crosses local midnight. Client receipt time is
+ * only a final session-partition fallback.
  */
 function quoteSessionDate(details: Record<string, unknown>): string | null {
   const toTradingDate = (value: unknown): string | null => {
     const rawTimestamp = positiveQuoteNumber(value);
     if (rawTimestamp === null) return null;
     const timestamp = rawTimestamp < 1e12 ? rawTimestamp * 1000 : rawTimestamp;
-    const date = getUsEquityMarketSessionKey(new Date(timestamp)).split(':', 1)[0];
-    return readQuoteDatePrefix(date);
+    return quoteTradingDateFromTimestamp(timestamp);
   };
 
   return toTradingDate(details.sourceTimestamp) ??
