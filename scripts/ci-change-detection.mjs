@@ -35,18 +35,18 @@ const outputs = {
   run_codeql: String(result.runCodeql),
   run_workflow_security: String(result.runWorkflowSecurity)
 };
-appendFileSync(outputPath, Object.entries(outputs).map(([key, value]) => \`\${key}=\${value}\`).join('\n') + '\n');
+appendFileSync(outputPath, Object.entries(outputs).map(([key, value]) => `${key}=${value}`).join('\n') + '\n');
 
 const summary = [
   '## CI change classification', '',
   '| Field | Value |', '|---|---|',
-  \`| Classification | \${outputs.classification} |\`,
-  \`| Changed files | \${outputs.changed_file_count} |\`,
-  \`| Reason | \${outputs.reason} |\`,
-  \`| Quality and full Vitest suite | \${outputs.run_quality} |\`,
-  \`| Production build and browser journeys | \${outputs.run_browser} |\`,
-  \`| CodeQL | \${outputs.run_codeql} |\`,
-  \`| Workflow lint and zizmor | \${outputs.run_workflow_security} |\`,
+  `| Classification | ${outputs.classification} |`,
+  `| Changed files | ${outputs.changed_file_count} |`,
+  `| Reason | ${outputs.reason} |`,
+  `| Quality and full Vitest suite | ${outputs.run_quality} |`,
+  `| Production build and browser journeys | ${outputs.run_browser} |`,
+  `| CodeQL | ${outputs.run_codeql} |`,
+  `| Workflow lint and zizmor | ${outputs.run_workflow_security} |`,
   '| New-commit secret scan | always on PR/push |'
 ].join('\n') + '\n';
 if (summaryPath) appendFileSync(summaryPath, summary);
