@@ -179,12 +179,14 @@ jobs:
       contents: read
     steps:
       - name: Check out full repository history
+        id: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
 
       - name: Audit full Git history with redacted output
+        id: historical_gitleaks
         shell: bash
         run: |
           set +e
@@ -200,6 +202,18 @@ jobs:
             rm -f .gitleaks-report.json
           fi
           exit "$scan_status"
+
+      - name: Publish actionable CI failure summary
+        if: ${{ failure() || cancelled() }}
+        env:
+          CI_JOB_NAME: Full-history secret audit
+          CI_JOB_STATUS: ${{ job.status }}
+          CI_FAILURE_STAGES: >-
+            [
+              {"name":"Full repository history checkout","outcome":"${{ steps.checkout.outcome || 'not-run' }}","category":"infrastructure"},
+              {"name":"Advisory full-history Gitleaks audit","outcome":"${{ steps.historical_gitleaks.outcome || 'not-run' }}","category":"security"}
+            ]
+        run: node scripts/ci-failure-summary.mjs
 
   scheduled-dependency-audit:
     name: Scheduled npm dependency audit
