@@ -2,6 +2,10 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   consumeFreedomAccountStreamRecovery,
   getFreedomAccountStreamHealth,
+  FREEDOM_ACCOUNT_QUIET_REST_PROBE_AFTER_MS,
+  FREEDOM_ACCOUNT_REST_PROBE_INTERVAL_MS,
+  FREEDOM_ACCOUNT_REST_PROBE_RETRY_MS,
+  recordFreedomAccountRestProbeResult,
   getFreedomAccountStreamSnapshotRevision,
   hasFreedomAccountStreamSnapshot,
   isFreedomAccountStreamHealthy,
@@ -52,6 +56,36 @@ describe('Freedom account stream health', () => {
     setFreedomAccountStreamStatus(session, 'disconnected');
     expect(consumeFreedomAccountStreamRecovery(session)).toBe(true);
     expect(consumeFreedomAccountStreamRecovery(session)).toBe(false);
+  });
+
+  it('uses bounded REST verification when a connected account stream becomes quiet', () => {
+    const session = 'admin:account-quiet';
+    const connectedAt = 1_800_000_000_000;
+    setFreedomAccountStreamStatus(session, 'connected');
+    markFreedomAccountStreamSnapshot(session, 'portfolio', connectedAt);
+    markFreedomAccountStreamSnapshot(session, 'orders', connectedAt);
+
+    expect(resolveFreedomAccountRefreshMode(
+      session, connectedAt + FREEDOM_ACCOUNT_QUIET_REST_PROBE_AFTER_MS - 1
+    )).toBe('live');
+
+    const probeAt = connectedAt + FREEDOM_ACCOUNT_QUIET_REST_PROBE_AFTER_MS;
+    expect(resolveFreedomAccountRefreshMode(session, probeAt)).toBe('probe');
+    expect(resolveFreedomAccountRefreshMode(session, probeAt + 1)).toBe('live');
+
+    recordFreedomAccountRestProbeResult(session, false, probeAt + 2);
+    expect(resolveFreedomAccountRefreshMode(
+      session, probeAt + 2 + FREEDOM_ACCOUNT_REST_PROBE_RETRY_MS - 1
+    )).toBe('live');
+    expect(resolveFreedomAccountRefreshMode(
+      session, probeAt + 2 + FREEDOM_ACCOUNT_REST_PROBE_RETRY_MS
+    )).toBe('probe');
+
+    const succeededAt = probeAt + 2 + FREEDOM_ACCOUNT_REST_PROBE_RETRY_MS;
+    recordFreedomAccountRestProbeResult(session, true, succeededAt);
+    expect(resolveFreedomAccountRefreshMode(
+      session, succeededAt + FREEDOM_ACCOUNT_REST_PROBE_INTERVAL_MS - 1
+    )).toBe('live');
   });
 
   it('does not schedule recovery for a stream that never connected', () => {
