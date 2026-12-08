@@ -51,7 +51,7 @@ describe('candidate-bound production release acceptance', () => {
     expect(workflow).toContain('RELEASE_ACCEPTANCE_PR_BODY: ${{ github.event.pull_request.body || \'\' }}');
     expect(workflow).toContain('ref: ${{ github.sha }}');
     expect(workflow).toContain('run: npm run release:acceptance');
-    expect(workflow).toContain('github.event.action == \'edited\' && \'edited\'');
+    expect(workflow).toContain("group: pr-ci-${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || 'shared' }}");
     expect(workflow).not.toContain('pull_request_target');
     expect(workflow).not.toContain('secrets.');
   });
