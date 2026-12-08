@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   getUsEquityMarketSession,
   getUsEquityMarketSessionKey,
-  getUsEquityNextTransitionAt
+  getUsEquityNextTransitionAt,
+  getUsEquityNextQuoteRefreshAt
 } from './marketSession';
 import { createMarketRequestGate } from './marketRequestGate';
 
@@ -42,6 +43,15 @@ describe('US equity market session', () => {
     expect(getUsEquityMarketSessionKey(new Date('2026-12-07T08:00:00.000Z'))).toBe('2026-12-07:OVERNIGHT');
     expect(getUsEquityMarketSessionKey(new Date('2026-12-07T09:00:00.000Z'))).toBe('2026-12-07:PRE');
     expect(getUsEquityMarketSessionKey(new Date('2026-12-08T01:30:00.000Z'))).toBe('2026-12-08:CLOSED');
+  });
+
+  it('finds the next quote-refresh window without changing the closed-status countdown', () => {
+    expect(getUsEquityNextQuoteRefreshAt(new Date('2026-12-07T01:30:00.000Z')))
+      .toEqual(new Date('2026-12-07T02:00:00.000Z'));
+    expect(getUsEquityNextQuoteRefreshAt(new Date('2026-12-12T16:00:00.000Z')))
+      .toEqual(new Date('2026-12-14T02:00:00.000Z'));
+    expect(getUsEquityNextQuoteRefreshAt(new Date('2027-01-18T15:00:00.000Z')))
+      .toEqual(new Date('2027-01-19T02:00:00.000Z'));
   });
 
   it('uses one closed-session identity from Friday night through the next premarket', () => {
