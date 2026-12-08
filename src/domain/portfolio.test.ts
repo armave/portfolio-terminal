@@ -775,7 +775,7 @@ describe('portfolio domain', () => {
     const originalCostBasis = 5 * 10 + 5 * 20;
     const totalFees = 3 + 3 + 30; // buy commissions + sell commissions + financing
     expect(realizedNet).toBeCloseTo(grossProceeds - originalCostBasis - totalFees, 8);
-    expect(firstSale.trade!.shares + finalSale.trade!.shares).toBe(initial.shares);
+    expect(firstSale.trade!.shares! + finalSale.trade!.shares!).toBe(initial.shares);
     expect(initial).toEqual(original);
   });
 
@@ -1283,9 +1283,9 @@ describe('Stage 2 financial domain guarantees', () => {
       return { trade: result.trade!, marginFee: result.marginFee };
     });
 
-    const totalSharesClosed = closed.reduce((sum, row) => sum + row.trade.shares, 0);
-    const totalNetProfit = closed.reduce((sum, row) => sum + row.trade.netProfit, 0);
-    const totalFees = closed.reduce((sum, row) => sum + row.trade.feesAndCommissions, 0);
+    const totalSharesClosed = closed.reduce((sum, row) => sum + row.trade.shares!, 0);
+    const totalNetProfit = closed.reduce((sum, row) => sum + row.trade.netProfit!, 0);
+    const totalFees = closed.reduce((sum, row) => sum + row.trade.feesAndCommissions!, 0);
     const totalMargin = closed.reduce((sum, row) => sum + row.marginFee, 0);
 
     expect(totalSharesClosed).toBeCloseTo(7.5, 10);
