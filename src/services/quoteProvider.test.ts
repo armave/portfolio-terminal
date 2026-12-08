@@ -79,6 +79,7 @@ describe('fetchLivePriceFromProviders', () => {
       sourceName: 'Freedom TradeNet',
       quoteDetails: {
         transport: 'websocket',
+        previousClose: 200,
         volume: 123456,
         volumeValue: 987654321,
         currency: 'USD',
@@ -153,6 +154,26 @@ describe('fetchLivePriceFromProviders', () => {
     });
   });
 
+  it('preserves a fallback provider previous close in quote metadata', async () => {
+    vi.mocked(fetchFallbackQuote).mockResolvedValue({
+      symbol: 'AAPL',
+      price: 101,
+      previousClose: 100,
+      change: 1,
+      changePercent: 1,
+      sourceName: 'Finnhub'
+    });
+
+    const result = await fetchLivePriceFromProviders('AAPL');
+
+    expect(result.quoteDetails).toMatchObject({
+      previousClose: 100,
+      change: 1,
+      changePercent: 1,
+      freshness: 'unknown'
+    });
+  });
+
   it('uses Yahoo market-session quote data only after both Freedom quote paths fail', async () => {
     vi.mocked(fetchYahooQuoteData).mockResolvedValue({
       price: {
@@ -185,6 +206,7 @@ describe('fetchLivePriceFromProviders', () => {
       dataQuality: 'partial',
       delayClass: 'unknown',
       price: 100,
+      previousClose: 95,
       change: 5,
       changePercent: expect.any(Number)
     });
