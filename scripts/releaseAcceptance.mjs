@@ -65,13 +65,13 @@ export function validateReleaseAcceptance(manifest, candidateSha, now = new Date
       failures.push('manifest contains an invalid gate entry');
       continue;
     }
-    if (gateIds.has(gate.id)) failures.push('manifest contains duplicate gate ' + gate.id);
+    if (gateIds.has(gate.id)) failures.push('manifest contains duplicate gate entries');
     gateIds.add(gate.id);
     if (!REQUIRED_GATES.some((required) => required.id === gate.id)) {
-      failures.push('manifest contains unknown gate ' + gate.id);
+      failures.push('manifest contains an unknown gate identifier');
     }
     if (!ALLOWED_STATUSES.has(gate.status)) {
-      failures.push(gate.id + ' has an invalid status');
+      failures.push('manifest contains a gate with an invalid status');
     }
   }
 
