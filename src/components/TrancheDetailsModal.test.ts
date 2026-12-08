@@ -41,6 +41,11 @@ describe('tranche details rows', () => {
     expect(source).not.toContain("translateText('Tranche'");
     expect(source).not.toContain('tranche-details-header-actions');
     expect(source).toContain("rows.some((row) => row.buyCommission !== null)");
+    expect(source).toContain("translateText('Qty', language)");
+    expect(source).toContain("translateText('Entry', language)");
+    expect(source).toContain("translateText('Cost', language)");
+    expect(source).toContain("translateText('Buy fee', language)");
+    expect(source).toContain("aria-label={translateText('Entry price', language)}");
     expect(source).toContain("data-label={translateText('Date', language)}");
   });
 
@@ -104,16 +109,21 @@ describe('tranche details rows', () => {
     expect(backdropStyles).not.toContain('align-items: flex-end;');
   });
 
-  it('provides a scrollable table surface and a compact mobile dialog', () => {
+  it('centers the desktop ledger and switches to labelled lot cards on mobile', () => {
     const stylesheet = readFileSync(new URL('../../style.css', import.meta.url), 'utf8');
     expect(stylesheet).toContain('.tranche-details-backdrop');
     expect(stylesheet).toContain('.tranche-details-dialog');
     expect(stylesheet).toContain('.tranche-details-table-scroll');
     expect(stylesheet).toContain('min-width: 35rem;');
+    expect(stylesheet).toContain('text-align: center;');
     expect(stylesheet).toContain('@media (max-width: 640px)');
     const modalStyles = stylesheet.slice(stylesheet.indexOf('/* Purchase tranche ledger modal'));
     const mobileStyles = modalStyles.slice(modalStyles.indexOf('@media (max-width: 640px)'));
-    expect(mobileStyles).toContain('min-width: 32rem;');
+    expect(mobileStyles).toContain('min-width: 0;');
+    expect(mobileStyles).toContain('grid-template-columns: repeat(2, minmax(0, 1fr));');
+    expect(mobileStyles).toContain('content: attr(data-label);');
+    expect(mobileStyles).toContain('overflow-x: hidden;');
+    expect(mobileStyles).not.toContain('min-width: 32rem;');
     expect(modalStyles).not.toContain('.tranche-details-summary');
   });
 });
