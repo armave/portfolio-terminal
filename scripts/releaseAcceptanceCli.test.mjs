@@ -19,7 +19,7 @@ function createManifest() {
       id,
       status: 'PASS',
       date,
-      environment: 'production verification',
+      environment: 'production',
       evidence: 'https://example.com/evidence/' + id
     }))
   };
