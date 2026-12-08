@@ -95,9 +95,9 @@ export function validateReleaseAcceptance(manifest, candidateSha, now = new Date
       const evidenceUtc = Date.parse(gate.date + 'T00:00:00.000Z');
       const ageDays = Math.floor((todayUtc - evidenceUtc) / DAY_MS);
       if (ageDays < 0) {
-        failures.push(required.label + ' evidence date cannot be in the future');
+        failures.push(required.label + ' date cannot be in the future');
       } else if (ageDays > RELEASE_ACCEPTANCE_MAX_EVIDENCE_AGE_DAYS) {
-        failures.push(required.label + ' evidence is older than ' + RELEASE_ACCEPTANCE_MAX_EVIDENCE_AGE_DAYS + ' days');
+        failures.push(required.label + ' is older than ' + RELEASE_ACCEPTANCE_MAX_EVIDENCE_AGE_DAYS + ' days');
       }
     }
     if (typeof gate.environment !== 'string' || !/production/i.test(gate.environment) || gate.environment.length > 200) {
