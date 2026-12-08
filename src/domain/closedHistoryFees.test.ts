@@ -364,7 +364,7 @@ describe('closed-trade fee display breakdown', () => {
       totalCommissions: 7,
       marginFee: 5,
       marginInterest: 5
-    })).toEqual({ fees: 5, commissions: 2, feesTotal: 7, commissionsKnown: true });
+    })).toEqual({ fees: 5, commissions: 2, feesTotal: 7, commissionsKnown: true, marginFeeKnown: true, feesComplete: true });
   });
 
   it('uses the larger legacy margin alias when both stored fields disagree', () => {
@@ -373,7 +373,7 @@ describe('closed-trade fee display breakdown', () => {
       totalCommissions: 7,
       marginInterest: 2,
       marginFee: 5
-    })).toEqual({ fees: 5, commissions: 2, feesTotal: 7, commissionsKnown: true });
+    })).toEqual({ fees: 5, commissions: 2, feesTotal: 7, commissionsKnown: true, marginFeeKnown: true, feesComplete: true });
   });
 
   it('prefers explicit commission fields and uses non-zero legacy margin fallback', () => {
@@ -385,31 +385,49 @@ describe('closed-trade fee display breakdown', () => {
     })).toEqual({ fees: 5, commissions: 1.25, feesTotal: 6.25, commissionsKnown: true });
   });
 
+  it('keeps both fee components unavailable when the source supplies neither', () => {
+    expect(resolveClosedTradeFeeBreakdown({})).toEqual({
+      fees: null,
+      commissions: null,
+      feesTotal: 0,
+      commissionsKnown: false,
+      marginFeeKnown: false,
+      feesComplete: false
+    });
+  });
+
+  it('preserves an explicit zero aggregate fee as complete evidence', () => {
+    expect(resolveClosedTradeFeeBreakdown({ feesAndCommissions: 0 })).toMatchObject({
+      feesTotal: 0,
+      feesComplete: true
+    });
+  });
+
   it('treats legacy totalCommissions as commission when no aggregate field exists', () => {
     expect(resolveClosedTradeFeeBreakdown({
       totalCommissions: 1.5,
       marginInterest: 2
-    })).toEqual({ fees: 2, commissions: 1.5, feesTotal: 3.5, commissionsKnown: true });
+    })).toEqual({ fees: 2, commissions: 1.5, feesTotal: 3.5, commissionsKnown: true, marginFeeKnown: true, feesComplete: true });
   });
 });
 
 it('marks commission totals unknown when no commission source field exists', () => {
   expect(resolveClosedTradeFeeBreakdown({ marginFee: 2 }))
-    .toEqual({ fees: 2, commissions: 0, feesTotal: 2, commissionsKnown: false });
+    .toEqual({ fees: 2, commissions: null, feesTotal: 2, commissionsKnown: false, marginFeeKnown: true, feesComplete: false });
 });
 
 describe('closed-trade net profit resolution', () => {
   it('uses explicit net P/L when available', () => {
     expect(resolveClosedTradeNetProfit(
       { netProfit: 8, grossProfit: 20 },
-      { fees: 5, commissions: 2, feesTotal: 7, commissionsKnown: true }
+      { fees: 5, commissions: 2, feesTotal: 7, commissionsKnown: true, marginFeeKnown: true, feesComplete: true }
     )).toBe(8);
   });
 
   it('subtracts all known commissions and margin fees from gross P/L', () => {
     expect(resolveClosedTradeNetProfit(
       { grossProfit: 20 },
-      { fees: 5, commissions: 2, feesTotal: 7, commissionsKnown: true }
+      { fees: 5, commissions: 2, feesTotal: 7, commissionsKnown: true, marginFeeKnown: true, feesComplete: true }
     )).toBe(13);
   });
 
