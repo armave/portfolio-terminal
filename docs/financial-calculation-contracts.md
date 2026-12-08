@@ -226,7 +226,7 @@ For the read-only broker Closed History table:
 - Prefer a finite TradeNet-reported gross `profit` value when present.
 - When it is absent, derive gross realized P&L as `(sell execution price − FIFO-weighted acquisition price) × sold quantity`. The sell price must be a positive execution price or a positive `tradeValue / quantity` fallback.
 - Derive this value only when the FIFO attribution covers every sold share and every matched acquisition lot has a known positive recorded price. Unmatched quantity or missing cost/price evidence keeps P&L unavailable; do not use a current quote or broker aggregate average as a substitute.
-- Subtract all known fees and commission components. When one or more commission inputs are missing but gross P&L and FIFO cost basis are complete, show the resulting value as an **upper bound** (actual net P&L may be lower); do not present it as exact.
+- Subtract all known fee and commission components. When one or more margin-fee or commission inputs are missing but gross P&L and FIFO cost basis are complete, show only the result after known costs as an **upper bound** (actual net P&L may be lower); do not present it as exact. Missing fee components remain unavailable, not zero.
 - Keep bounded rows out of the exact Known Net P&L aggregate and win-rate denominator. Mark the row with a `≤` prefix and an explanatory tooltip.
 - If gross P&L or FIFO cost evidence is incomplete, net P&L remains unavailable.
 - This calculation is display-only. It does not write to the portfolio snapshot, closed-history record, or transaction journal.
@@ -238,6 +238,8 @@ For the read-only broker Closed History table:
 ### Closed-trade compatibility record
 
 `createClosedTradeRecord` writes the legacy aliases (`avgBuyPrice`/`entryPrice`, `sellPrice`/`exitPrice`, date aliases, commission aliases, and net-profit aliases) alongside the canonical values. Holding days are computed from the date interval using rounded calendar-duration days in this helper. Preserve these persisted aliases unless a separately approved schema migration changes them.
+
+Legacy rows may legitimately lack `date`, `shares`, `holdingDays`, `feesAndCommissions`, `netProfit`, and other optional financial evidence. `normalizePortfolioState` must preserve those fields as unknown rather than synthesize a current date or numeric zero; an explicitly stored zero remains a known zero. Valid `marginFeeAllocations` objects, including an explicitly empty object, are preserved because the empty object is evidence of a zero allocation. A missing or malformed allocation object is not equivalent to an empty one. Backup import accepts omitted optional legacy fields but rejects supplied malformed values before the atomic commit. No retroactive migration may infer which pre-existing zeroes were fabricated by an older normalizer.
 
 ## 7. Margin interest, projection, and rollover contracts
 
