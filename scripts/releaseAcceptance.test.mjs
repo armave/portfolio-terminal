@@ -20,7 +20,7 @@ function createManifest(overrides = {}) {
       id,
       status: 'PASS',
       date: '2026-12-05',
-      environment: 'production verification session',
+      environment: 'production',
       evidence: `https://github.com/armave/portfolio-terminal/actions/runs/123456789#${id}`
     })),
     ...overrides
@@ -66,7 +66,7 @@ describe('release acceptance evidence', () => {
     const manifest = createManifest();
     manifest.gates[0].date = '2026-02-30';
     manifest.gates[0].evidence = 'https://user:password@example.com/evidence';
-    manifest.gates[1].environment = 'staging';
+    manifest.gates[1].environment = 'nonproduction';
     manifest.gates[2].evidence = 'https://example.com/evidence?access_token=secret';
     manifest.gates = manifest.gates.filter((gate) => gate.id !== 'account-deletion');
     manifest.gates.push({ ...manifest.gates[2] });
@@ -74,7 +74,7 @@ describe('release acceptance evidence', () => {
     expect(result.accepted).toBe(false);
     expect(result.failures).toContain('authenticated live broker evidence needs a valid YYYY-MM-DD evidence date');
     expect(result.failures).toContain('authenticated live broker evidence needs an HTTPS evidence URL without embedded credentials');
-    expect(result.failures).toContain('live Market Depth evidence needs a production evidence environment');
+    expect(result.failures).toContain('live Market Depth evidence needs the exact production environment label');
     expect(result.failures).toContain('production CSP response-header evidence needs an HTTPS evidence URL without embedded credentials');
     expect(result.failures).toContain('account-deletion browser evidence not recorded');
     expect(result.failures).toContain('manifest contains duplicate gate entries');
