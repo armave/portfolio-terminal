@@ -153,11 +153,13 @@ describe('Freedom persistent quote stream runtime', () => {
     expect(createTicket).toHaveBeenCalledTimes(1);
 
     paused = false;
-    await expect(runtime.start(['AAPL'], 'guest:guest-market-closed')).resolves.toBe(true);
+    const resumed = runtime.start(['AAPL'], 'guest:guest-market-closed');
+    await Promise.resolve();
     expect(createTicket).toHaveBeenCalledTimes(2);
     expect(sockets).toHaveLength(2);
     sockets[1].open();
     sockets[1].receive({ type: 'ready' });
+    await expect(resumed).resolves.toBe(true);
     expect(runtime.isConnected()).toBe(true);
     runtime.stop();
   });
@@ -193,11 +195,13 @@ describe('Freedom persistent quote stream runtime', () => {
     expect(createTicket).toHaveBeenCalledTimes(1);
 
     paused = false;
-    await expect(runtime.start(['AAPL'], 'admin:market-close')).resolves.toBe(true);
+    const resumed = runtime.start(['AAPL'], 'admin:market-close');
+    await Promise.resolve();
     expect(createTicket).toHaveBeenCalledTimes(2);
     expect(sockets).toHaveLength(2);
     sockets[1].open();
     sockets[1].receive({ type: 'ready' });
+    await expect(resumed).resolves.toBe(true);
     expect(runtime.isConnected()).toBe(true);
     runtime.stop();
   });
