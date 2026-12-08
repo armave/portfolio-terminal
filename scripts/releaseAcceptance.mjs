@@ -100,8 +100,8 @@ export function validateReleaseAcceptance(manifest, candidateSha, now = new Date
         failures.push(required.label + ' is older than ' + RELEASE_ACCEPTANCE_MAX_EVIDENCE_AGE_DAYS + ' days');
       }
     }
-    if (typeof gate.environment !== 'string' || !/production/i.test(gate.environment) || gate.environment.length > 200) {
-      failures.push(required.label + ' needs a production evidence environment');
+    if (typeof gate.environment !== 'string' || gate.environment.trim().toLowerCase() !== 'production' || gate.environment.length > 200) {
+      failures.push(required.label + ' needs the exact production environment label');
     }
     if (!isSafeEvidenceUrl(gate.evidence)) {
       failures.push(required.label + ' needs an HTTPS evidence URL without embedded credentials');
