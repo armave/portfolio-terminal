@@ -74,6 +74,8 @@ Quote metadata contract in `src/types/portfolio.ts`:
 
 For daily quote movement, a positive previous close is the canonical baseline in regular, pre-market, post-market, and closed sessions. Absolute change is selected quote price minus previous close; daily percent is that change divided by previous close, multiplied by 100. Provider-supplied change and percent fields are fallback values only when a usable previous close is unavailable. Missing change evidence remains unavailable rather than being converted to zero.
 
+A partial live quote may reuse the last accepted previous-close baseline only when both observations can be assigned to the same US-equity market date. Explicit previous-close metadata takes precedence. If the market date changes, or either observation has no usable session identity, an inferred prior baseline is discarded and the daily change/percentage remain unavailable until new daily evidence arrives. The client receipt time may be used only as a final market-date partition key; it never becomes a provider observation timestamp and never upgrades quote freshness.
+
 A quote with unknown observation time must not be silently labelled fresh merely because it was recently received.
 
 ### Required fields in normalized USD broker snapshots
