@@ -22,7 +22,7 @@ export interface FreedomQuoteSocketLike {
   close: (code?: number, reason?: string) => void;
 }
 
-export interface FreedomQuoteMarketPause {
+interface FreedomQuoteMarketPause {
   paused: boolean;
   retryAt?: number | null;
 }
