@@ -53,11 +53,12 @@ export function buildClosedHistoryRows({
         typeof broker.marginFeeAllocations === 'object' && !Array.isArray(broker.marginFeeAllocations)
         ? broker.marginFeeAllocations as Record<string, number>
         : null;
-      const allocatedMarginFee = marginAllocations
-        ? Object.values(marginAllocations).reduce((sum, amount) => {
-            const parsed = finiteNumberOrNull(amount);
-            return sum + (parsed === null ? 0 : Math.abs(parsed));
-          }, 0)
+      const marginAllocationValues = marginAllocations
+        ? Object.values(marginAllocations).map(amount => finiteNumberOrNull(amount))
+        : null;
+      const allocatedMarginFee = marginAllocationValues &&
+        marginAllocationValues.every((amount): amount is number => amount !== null)
+        ? marginAllocationValues.reduce((sum, amount) => sum + Math.abs(amount), 0)
         : null;
       const recordedMarginFee = finiteNumberOrNull(broker.marginFee);
       const marginFeeKnown = allocatedMarginFee !== null || recordedMarginFee !== null;
