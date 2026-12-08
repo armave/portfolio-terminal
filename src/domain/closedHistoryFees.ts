@@ -295,9 +295,6 @@ export function applyCashflowAllocationsToClosedTrades<T extends object>(
           .map(([cashflowId, amount]) => [cashflowId, Number(amount.toFixed(2))])
           .sort(([left], [right]) => String(left).localeCompare(String(right))))
       : undefined;
-    const allocationsChanged = hasAllocationDetails &&
-      JSON.stringify(previousAllocations ?? {}) !== JSON.stringify(marginFeeAllocations ?? {});
-
     // Do not infer a zero commission base from missing legacy fields. An
     // aggregate total can be split only when the previous margin component is
     // independently known; otherwise the revised total remains unavailable.
