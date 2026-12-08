@@ -2114,7 +2114,8 @@ describe('canonical trade lifecycle and persistence', () => {
       quoteDetails: {
         transport: 'websocket',
         price: 111,
-        freshness: 'unknown',
+        freshness: 'stale',
+        sourceTimestamp: firstReceivedAt,
         receivedAt: nextMarketDateReceivedAt
       }
     })).toBe(true);
@@ -2126,10 +2127,11 @@ describe('canonical trade lifecycle and persistence', () => {
     expect(afterRollover).toMatchObject({
       transport: 'websocket',
       price: 111,
-      freshness: 'unknown',
+      freshness: 'stale',
+      sourceTimestamp: firstReceivedAt,
       receivedAt: nextMarketDateReceivedAt
     });
-    expect(afterRollover?.sourceTimestamp).toBeUndefined();
+    expect(afterRollover?.sourceTimestamp).toBe(firstReceivedAt);
 
     const refreshedAt = nextMarketDateReceivedAt + 1_000;
     expect(store.updateLiveQuote('AAPL', {
