@@ -180,6 +180,7 @@ export const RU_TRANSLATIONS: Record<string, string> = {
   'Debt only': 'Только долг',
   'Broker cashflow': 'Денежная операция брокера',
   'Funding type for trade': 'Тип финансирования сделки',
+  'Funding allocation cannot be changed because the trade quantity is unknown.': 'Распределение финансирования нельзя изменить, поскольку количество по сделке неизвестно.',
   'Guest for cash shares': 'Гость для акций за счёт денежных средств',
   'Trade history filters': 'Фильтры истории сделок',
   'Search ticker': 'Поиск тикера',
