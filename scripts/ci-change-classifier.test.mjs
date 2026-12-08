@@ -189,7 +189,7 @@ describe('CI changed-file classification', () => {
 describe('CI changed-file API detection', () => {
   it('collects every page of a complete pull-request file listing', async () => {
     const firstPage = Array.from({ length: 100 }, (_, index) => ({
-      filename: \`src/change-\${index}.ts\`
+      filename: `src/change-${index}.ts`
     }));
     const secondPage = [{ filename: 'src/change-100.ts' }];
     const { fetchImpl, requests } = queuedFetch([
@@ -220,7 +220,7 @@ describe('CI changed-file API detection', () => {
 
   it('fails closed when pull-request pagination returns fewer files than GitHub reports', async () => {
     const firstPage = Array.from({ length: 100 }, (_, index) => ({
-      filename: \`src/change-\${index}.ts\`
+      filename: `src/change-${index}.ts`
     }));
     const { fetchImpl } = queuedFetch([jsonResponse(firstPage), jsonResponse([])]);
 
@@ -310,7 +310,7 @@ describe('CI changed-file API detection', () => {
       forceFullValidation: false
     });
     expect(requests[0].url).toBe(
-      \`https://api.github.com/repos/armave/portfolio-terminal/compare/\${event.before}...\${event.after}\`
+      `https://api.github.com/repos/armave/portfolio-terminal/compare/${event.before}...${event.after}`
     );
   });
 
@@ -336,7 +336,7 @@ describe('CI changed-file API detection', () => {
 
   it('fails closed at the GitHub compare API 300-file response cap', async () => {
     const files = Array.from({ length: 300 }, (_, index) => ({
-      filename: \`src/change-\${index}.ts\`
+      filename: `src/change-${index}.ts`
     }));
     const { fetchImpl } = queuedFetch([
       jsonResponse({ total_commits: 1, files })
