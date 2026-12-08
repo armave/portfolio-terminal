@@ -21,6 +21,14 @@ describe('Portfolio Health Center', () => {
     expect(resolveAccountStreamHealthState({
       connected: true, connectionStatus: 'connected', portfolioReceived: false, ordersReceived: true
     })).toBe('waiting');
+    expect(resolveAccountStreamHealthState({
+      connected: true,
+      connectionStatus: 'connected',
+      portfolioReceived: true,
+      ordersReceived: true,
+      lastRestProbeAt: 1_000,
+      now: 2_000
+    })).toBe('verified');
     expect(resolveTradeHistoryHealthState(null, 4)).toBe('cached');
     expect(resolveTradeHistoryHealthState(null, 0)).toBe('unknown');
   });
@@ -44,7 +52,9 @@ describe('Portfolio Health Center', () => {
     expect(source).toContain('summarizeQuoteFreshness(quoteHoldings, now, refreshIntervalMs)');
     expect(source).toContain('window.setInterval(() => setNow(Date.now()), 30_000)');
     expect(source).toContain('attentionCount');
-    expect(source).toContain("actionLabel={streamState !== 'live' ? translateText('Check account stream', language) : undefined}");
+    expect(source).toContain("actionLabel={streamState !== 'live' && streamState !== 'verified' ? translateText('Check account stream', language) : undefined}");
+    expect(source).toContain('Quote stream paused while the market is closed. Last-known-good prices are retained.');
+    expect(source).toContain('subscribeFreedomQuoteStreamStatus(setQuoteStreamStatus)');
     expect(source).toContain("actionLabel={tradeState !== 'confirmed' ? translateText('Open Trades', language) : undefined}");
     expect(source).toContain("actionLabel={quoteState === 'attention' || quoteState === 'delayed' ? translateText('Review holdings', language) : undefined}");
     expect(source).toContain("actionLabel={cloudTone === 'conflict' || cloudTone === 'error' || cloudTone === 'warning' ? translateText('Open Settings', language) : undefined}");
