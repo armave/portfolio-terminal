@@ -381,7 +381,7 @@ This is scheduling optimization, not reduced coverage: the aggregate coverage fl
 
 ## 14. Mandatory candidate-bound production release acceptance
 
-The dedicated `.github/workflows/production-release-acceptance.yml` workflow runs for pull requests targeting `main`. It is deliberately separate from the general PR CI workflow so editing a promotion PR description re-runs only the release-evidence gate rather than repeating the full application/browser suite. Ordinary PRs targeting `dev` do not require live production evidence.
+The dedicated **Production release acceptance** job in `.github/workflows/ci.yml` runs for pull requests targeting `main`. It is isolated from the expensive validation jobs: editing a promotion PR description re-runs only the acceptance gate rather than repeating the full application/browser suite. Ordinary PRs targeting `dev` do not require live production evidence.
 
 The PR description must contain exactly one fenced `release-acceptance` JSON block. Its `candidateSha` must equal the immutable PR head SHA (`github.event.pull_request.head.sha`), not GitHub's synthetic merge-ref SHA. A head update therefore invalidates the old manifest and requires the evidence block to be updated. The workflow rechecks the block on PR open, synchronize, reopen, edit, and ready-for-review events.
 
