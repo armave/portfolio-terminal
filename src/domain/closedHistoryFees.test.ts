@@ -456,6 +456,20 @@ describe('closed-trade fee display breakdown', () => {
     });
   });
 
+  it('treats an empty margin-allocation map as known zero, but rejects malformed allocation values', () => {
+    expect(resolveClosedTradeFeeBreakdown({ marginFeeAllocations: {} })).toMatchObject({
+      fees: 0,
+      marginFeeKnown: true
+    });
+    expect(resolveClosedTradeFeeBreakdown({
+      marginFeeAllocations: { feeA: 'not-a-number' }
+    })).toMatchObject({
+      fees: null,
+      marginFeeKnown: false,
+      feesComplete: false
+    });
+  });
+
   it('keeps both fee components unavailable when the source supplies neither', () => {
     expect(resolveClosedTradeFeeBreakdown({})).toEqual({
       fees: null,
