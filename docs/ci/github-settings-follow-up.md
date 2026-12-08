@@ -79,8 +79,25 @@ Use **Settings → Environments → cloudflare-production**:
 Environment reviewers and branch restrictions are repository settings and cannot be activated by committed YAML alone.
 
 
+## Live recheck — 2026-12-08
+
+Read-only GitHub API inspection returned two active repository rulesets:
+
+| Setting | Live observation |
+|---|---|
+| `main-protection` | ID `25641648`, target `refs/heads/main`, active |
+| Main required checks | Eight contexts: Static validation and unit tests; Production build and artifact; Production browser smoke and performance; Operations Browser Journey / Account, Settings and guest browser journey; Workflow lint and security analysis; New-commit secret scan; CodeQL JavaScript and TypeScript; Coverage baseline and thresholds |
+| `dev-protection` | ID `29004837`, target `refs/heads/dev`, active |
+| Dev required checks | Empty `required_status_checks` list |
+| Bypass | `RepositoryRole` actor ID `5`, mode `always`, on `main-protection` |
+| Branch metadata | Both `main` and `dev` report `protected: true` |
+
+The live main ruleset does **not** yet list the separate **Production release acceptance** context. To avoid relying on an unavailable ruleset write, the CI workflow now gates the already-required **Static validation and unit tests** job on production acceptance for every PR targeting `main`. The quality check fails when the manifest is missing or rejected, so the existing required context remains the merge blocker. A separate required context may still be added to the live main ruleset as defense-in-depth.
+
+The classic branch-protection detail endpoint returned HTTP 403 to this GitHub connection. The connector can read repository rulesets but does not expose settings writes. Do not infer classic or organization-level branch protection details beyond the returned evidence. The always-bypass actor remains an administrator-controlled exception and was not changed.
+
 ### Production release acceptance — implementation follow-up
 
-The **Production release acceptance** job in `.github/workflows/ci.yml` runs for promotion PR open/synchronize/reopen events. The separate `.github/workflows/production-release-acceptance-edited.yml` handles description edits, including on the PR that first introduces the workflow, without rerunning or cancelling full application CI. The main ruleset reference payload includes the exact check context **Production release acceptance**; the dev ruleset reference intentionally does not.
+The **Production release acceptance** job in `.github/workflows/ci.yml` runs for main-targeting PR open, synchronize, reopen, and description-edit events. Description edits use a separate concurrency group and skip change detection, test execution, build, and browser jobs. The required **Static validation and unit tests** job waits for the gate and fails closed when the acceptance result is not `success`; on description-only edits it runs the guard without repeating the suite. PRs targeting `dev` remain evidence-free.
 
-**Administrator action remains required:** during the first promotion PR that introduces this gate, add **Production release acceptance** to the live `main-protection` required status checks as soon as the check context appears in Actions and before merging that PR. The repository integration cannot write rulesets. Until the live setting is updated, the workflow runs and reports blocking failures, but GitHub does not yet enforce that result as a merge requirement.
+The main ruleset reference includes **Production release acceptance** as an additional explicit context; the dev reference intentionally excludes it. The live main ruleset has not yet been updated with that standalone context, but merge enforcement is provided by the existing required quality context. Repository-content changes cannot mutate live GitHub rulesets or bypass actors.
