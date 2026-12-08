@@ -68,9 +68,16 @@ export function preservePersistedBrokerFeeAllocations<T extends object>(
       } as T;
     }
     // Sell-side cashflow allocations are app-owned history, not broker facts.
-    // A freshly fetched row may carry empty/zero placeholders from normalization;
-    // always reattach the latest persisted local allocation (including an empty
-    // map) rather than letting the provider overwrite it.
+    const currentAllocations = asFeeRecord(current.marginFeeAllocations);
+    const hasFreshCalculatedAllocations = hasCompleteFiniteAllocationMap(currentAllocations) &&
+      Object.keys(currentAllocations).length > 0;
+    const currentMarginFee = firstFiniteNumber(current.marginFee);
+    if (hasFreshCalculatedAllocations ||
+        (currentMarginFee !== null && currentMarginFee !== 0)) return trade;
+
+    // An empty/zero fresh broker placeholder is not authoritative for this
+    // app-owned allocation. Reattach the latest persisted local value (including
+    // an explicitly empty known-zero map) rather than losing it on refresh.
     return {
       ...trade,
       marginFeeAllocations: persisted.marginFeeAllocations,
