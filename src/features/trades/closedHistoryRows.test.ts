@@ -214,6 +214,38 @@ describe('broker closed-history net profit fallback', () => {
     });
   });
 
+  it('does not treat malformed broker margin-fee allocation values as zero', () => {
+    const sell = createSell({
+      marginFee: null,
+      marginFeeAllocations: { feeA: Number.NaN }
+    });
+    const [row] = buildRows(sell, createAttribution());
+
+    expect(row).toMatchObject({
+      profit: 98.5,
+      profitIsUpperBound: true,
+      fees: null,
+      feesComplete: false,
+      feesTotal: 1.5
+    });
+  });
+
+  it('treats an explicit empty broker margin-fee allocation map as known zero', () => {
+    const sell = createSell({
+      marginFee: null,
+      marginFeeAllocations: {}
+    });
+    const [row] = buildRows(sell, createAttribution());
+
+    expect(row).toMatchObject({
+      profit: 98.5,
+      profitIsUpperBound: false,
+      fees: 0,
+      feesComplete: true,
+      feesTotal: 1.5
+    });
+  });
+
   it('shows a net P&L upper bound when buy-side commission is missing', () => {
     const [row] = buildRows(
       createSell(),
