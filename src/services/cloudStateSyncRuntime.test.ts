@@ -486,6 +486,24 @@ describe('startup cloud snapshot revision cache', () => {
     });
     expect(changedRevisionRequests).toEqual(['HEAD', 'GET']);
 
+    const differentCredentialRequests: string[] = [];
+    const differentCredentialFetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      differentCredentialRequests.push(String(init?.method || 'GET').toUpperCase());
+      return new Response(JSON.stringify({ encryptedPayload: JSON.stringify(remoteState) }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json', ETag: '"12"' }
+      });
+    }) as unknown as typeof fetch;
+    await createRuntime(differentCredentialFetch, cache.storage, () => 'owner').pullCloudState({
+      secret: 'different-secret',
+      state: remoteState,
+      cloudAuthoritative: true,
+      skipUnchangedSnapshotOnStartup: true,
+      showToast: () => {},
+      logAppMessage: () => {}
+    });
+    expect(differentCredentialRequests).toEqual(['GET']);
+
     const otherScopeRequests: string[] = [];
     const otherScopeFetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
       otherScopeRequests.push(String(init?.method || 'GET').toUpperCase());
