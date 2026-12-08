@@ -275,38 +275,60 @@ export function applyCashflowAllocationsToClosedTrades<T extends object>(
 
 
 export interface ClosedTradeFeeBreakdown {
-  fees: number;
-  commissions: number;
+  /** Known margin fee, or null when the source does not establish it. */
+  fees: number | null;
+  /** Known commission amount, or null when no commission source is present. */
+  commissions: number | null;
+  /** Known total or a lower bound from the individual components that are available. */
   feesTotal: number;
   commissionsKnown: boolean;
+  marginFeeKnown: boolean;
+  feesComplete: boolean;
 }
 
-/** Resolve commission-only and aggregate fee fields without counting margin twice. */
+/** Resolve fee components without treating absent margin or commission evidence as zero. */
 export function resolveClosedTradeFeeBreakdown(trade: object): ClosedTradeFeeBreakdown {
   const record = asFeeRecord(trade) ?? {};
-  const marginFee = Math.max(
-    Math.abs(Number(record.marginFee) || 0),
-    Math.abs(Number(record.marginInterest) || 0)
-  );
+  const marginValue = firstFiniteNumber(record.marginFee, record.marginInterest);
+  const allocationRecord = asFeeRecord(record.marginFeeAllocations);
+  const marginFeeFromAllocations = allocationRecord
+    ? Object.values(allocationRecord).reduce((total, amount) => {
+        const value = firstFiniteNumber(amount);
+        return total + (value === null ? 0 : Math.abs(value));
+      }, 0)
+    : null;
+  const marginFeeKnown = marginValue !== null || marginFeeFromAllocations !== null;
+  const marginFee = marginValue !== null
+    ? Math.max(Math.abs(Number(record.marginFee) || 0), Math.abs(Number(record.marginInterest) || 0))
+    : marginFeeFromAllocations;
   const explicitValue = firstFiniteNumber(record.commissions, record.commission);
   const aggregateValue = firstFiniteNumber(record.feesAndCommissions);
   const totalValue = firstFiniteNumber(record.totalCommissions);
-  const commissionsKnown = explicitValue !== null || aggregateValue !== null || totalValue !== null;
+  const commissionsKnown = explicitValue !== null || totalValue !== null ||
+    (aggregateValue !== null && marginFeeKnown);
   const commissions = explicitValue !== null
     ? Math.abs(explicitValue)
-    : aggregateValue !== null
+    : aggregateValue !== null && marginFee !== null
       ? Math.max(0, Math.abs(aggregateValue) - marginFee)
-      : totalValue !== null ? Math.abs(totalValue) : 0;
+      : totalValue !== null ? Math.abs(totalValue) : null;
+  const feesComplete = aggregateValue !== null ||
+    (marginFeeKnown && commissionsKnown);
+  const knownComponentTotal = (marginFee ?? 0) + (commissions ?? 0);
+  const feesTotal = aggregateValue !== null
+    ? Math.abs(aggregateValue)
+    : Number(knownComponentTotal.toFixed(2));
   return {
-    fees: Number(marginFee.toFixed(2)),
-    commissions: Number(commissions.toFixed(2)),
-    feesTotal: Number((marginFee + commissions).toFixed(2)),
-    commissionsKnown
+    fees: marginFee === null ? null : Number(marginFee.toFixed(2)),
+    commissions: commissions === null ? null : Number(commissions.toFixed(2)),
+    feesTotal: Number(feesTotal.toFixed(2)),
+    commissionsKnown,
+    marginFeeKnown,
+    feesComplete
   };
 }
 
 
-/** Resolve net P/L without presenting gross P/L as net when fee inputs are incomplete. */
+/** Resolve net P/L without presenting gross P/L as net when total cost evidence is incomplete. */
 export function resolveClosedTradeNetProfit(
   trade: object,
   feeBreakdown: ClosedTradeFeeBreakdown
@@ -315,7 +337,7 @@ export function resolveClosedTradeNetProfit(
   const netValue = firstFiniteNumber(record.netProfit, record.netRealizedGain);
   if (netValue !== null) return netValue;
   const grossValue = firstFiniteNumber(record.grossProfit);
-  if (grossValue === null || !feeBreakdown.commissionsKnown) return null;
+  if (grossValue === null || !feeBreakdown.feesComplete) return null;
   return Number((grossValue - feeBreakdown.feesTotal).toFixed(2));
 }
 
