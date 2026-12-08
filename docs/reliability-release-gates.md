@@ -377,3 +377,33 @@ This is scheduling optimization, not reduced coverage: the aggregate coverage fl
 - The baseline artifact records the environment and remains informational unless the defended flag is enabled.
 - `npm run release:acceptance` fails until live broker, live Market Depth, production CSP, account-switch and account-deletion evidence markers are explicitly recorded.
 - These environment markers do not fabricate production evidence: they require authorized production or browser evidence outside the deterministic mocked suite.
+
+
+## 14. Mandatory candidate-bound production release acceptance
+
+The dedicated `.github/workflows/production-release-acceptance.yml` workflow runs for pull requests targeting `main`. It is deliberately separate from the general PR CI workflow so editing a promotion PR description re-runs only the release-evidence gate rather than repeating the full application/browser suite. Ordinary PRs targeting `dev` do not require live production evidence.
+
+The PR description must contain exactly one fenced `release-acceptance` JSON block. Its `candidateSha` must equal the immutable PR head SHA (`github.event.pull_request.head.sha`), not GitHub's synthetic merge-ref SHA. A head update therefore invalidates the old manifest and requires the evidence block to be updated. The workflow rechecks the block on PR open, synchronize, reopen, edit, and ready-for-review events.
+
+Required gate IDs are `live-broker`, `live-market-depth`, `production-csp`, `account-switch`, and `account-deletion`. Each must have status `PASS`, a valid UTC date-only value, a non-empty production evidence environment, and a credential-free HTTPS evidence URL. Evidence must be no more than seven calendar days old and cannot be future-dated. Missing, duplicate, unknown, malformed, stale, blocked, or candidate-mismatched entries fail closed. The CLI can still accept a local manifest file for manual diagnostics via `npm run release:acceptance -- path/to/manifest.json`.
+
+Example PR description block (replace every placeholder with actual evidence and the exact PR head SHA):
+
+```release-acceptance
+{
+  "schemaVersion": 1,
+  "candidateSha": "<40-character PR head SHA>",
+  "environment": "production",
+  "gates": [
+    { "id": "live-broker", "status": "PASS", "date": "YYYY-MM-DD", "environment": "production", "evidence": "https://example.com/evidence/live-broker" },
+    { "id": "live-market-depth", "status": "PASS", "date": "YYYY-MM-DD", "environment": "production", "evidence": "https://example.com/evidence/market-depth" },
+    { "id": "production-csp", "status": "PASS", "date": "YYYY-MM-DD", "environment": "production", "evidence": "https://example.com/evidence/csp" },
+    { "id": "account-switch", "status": "PASS", "date": "YYYY-MM-DD", "environment": "production", "evidence": "https://example.com/evidence/account-switch" },
+    { "id": "account-deletion", "status": "PASS", "date": "YYYY-MM-DD", "environment": "production", "evidence": "https://example.com/evidence/account-deletion" }
+  ]
+}
+```
+
+The validator checks manifest structure, candidate binding, evidence age, and HTTPS URL safety. It does **not** fetch the URLs or independently establish that the linked evidence is authentic; an authorized reviewer remains responsible for reviewing the actual production evidence. Do not put credentials, session tokens, account identifiers, or private financial data in the PR description or evidence URLs.
+
+The main ruleset reference now includes the **Production release acceptance** status check. The live GitHub ruleset still requires an administrator to add that exact check context after the workflow has been promoted to `main`; committed YAML/JSON does not mutate repository settings. Until the live main ruleset requires this check, the workflow reports failures but cannot by itself prevent a merge. This check is intentionally absent from the `dev` ruleset reference.
