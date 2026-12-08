@@ -896,6 +896,7 @@ function pushCloudHistory(
     brokerExecutedTrades: Array.isArray(history.brokerExecutedTrades) ? history.brokerExecutedTrades : [],
     cashflows: Array.isArray(history.cashflows) ? history.cashflows : []
   };
+  if (options.isCurrentSession && !options.isCurrentSession()) return Promise.resolve(false);
   const cached = secret ? cloudHistorySnapshotCache.get(secret) : undefined;
   if (
     !options.force &&

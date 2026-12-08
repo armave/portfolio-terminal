@@ -1553,6 +1553,27 @@ describe('cloud history revision cache', () => {
     expect(requests[4].ifMatch).toBe('"8"');
   });
 
+  it('does not report a cached history no-op as successful for a stale session', async () => {
+    const methods: string[] = [];
+    const fetchImpl = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const method = String(init?.method || 'GET').toUpperCase();
+      methods.push(method);
+      return new Response(JSON.stringify({ encryptedPayload: 'encrypted-history' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json', ETag: '"3"' }
+      });
+    }) as unknown as typeof fetch;
+    const runtime = createHistoryRuntime(fetchImpl, async payload => ({
+      plaintext: JSON.stringify({ brokerExecutedTrades: [{ id: payload }], cashflows: [] }),
+      legacy: false
+    }));
+    const accepted = await runtime.pullCloudHistory('test-secret');
+    await expect(runtime.pushCloudHistory(accepted!, 'test-secret', undefined, {
+      isCurrentSession: () => false
+    })).resolves.toBe(false);
+    expect(methods).toEqual(['GET']);
+  });
+
   it('uses a separate cloud-write timeout and reuses its idempotency key on retry', async () => {
     vi.useFakeTimers();
     try {
