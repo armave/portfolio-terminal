@@ -21,6 +21,13 @@ interface CloudStateRecord {
 }
 type CloudStateInput = PortfolioState | CloudStateRecord;
 
+interface AcceptedCloudSnapshotCacheRecord {
+  version: 1;
+  revision: number;
+  fingerprint: string;
+  credentialFingerprint: string;
+}
+
 function isRecord(value: unknown): value is CloudStateRecord {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
@@ -170,6 +177,8 @@ export interface SyncOptions {
   cloudAuthoritative?: boolean;
   /** Protect edits made locally while an asynchronous pull is in flight. */
   protectLocalEditsDuringPull?: boolean;
+  /** Startup-only optimization: skip the payload GET when local content and the authenticated cloud revision still match. */
+  skipUnchangedSnapshotOnStartup?: boolean;
   /** Enqueue a follow-up push when a pull preserves newer local edits. */
   onLocalChangesPreserved?: () => void;
 }
@@ -188,6 +197,10 @@ export interface CloudStateSyncRuntimeDependencies {
   normalizeFreedomTrades: (trades: unknown) => FreedomExecutedTrade[];
   fetchImpl?: typeof fetch;
   storage?: Pick<Storage, 'getItem' | 'setItem'> | null;
+  /** Active account-scoped browser storage namespace; required for persisted startup snapshot reuse. */
+  getSnapshotCacheScope?: () => string;
+  /** Optional deterministic digest adapter for tests; production defaults to Web Crypto SHA-256. */
+  digestCloudSnapshot?: (canonicalSnapshot: string) => Promise<string | null>;
   now?: () => number;
   /** Deadline for cloud reads, including response-body consumption. */
   requestTimeoutMs?: number;
@@ -227,6 +240,8 @@ export function createCloudStateSyncRuntime({
   normalizeFreedomTrades,
   fetchImpl: injectedFetch,
   storage: injectedStorage,
+  getSnapshotCacheScope: injectedSnapshotCacheScope,
+  digestCloudSnapshot: injectedSnapshotDigest,
   now: injectedNow,
   requestTimeoutMs: injectedRequestTimeoutMs,
   cloudWriteTimeoutMs: injectedCloudWriteTimeoutMs
@@ -262,11 +277,89 @@ export function createCloudStateSyncRuntime({
     timeoutMs
   );
   const fetchWithTimeout = createTimedFetch(requestTimeoutMs);
+  const fetchWithSnapshotProbeTimeout = createTimedFetch(Math.min(requestTimeoutMs, 3_000));
   const fetchWithCloudWriteTimeout = createTimedFetch(cloudWriteTimeoutMs);
   const now = injectedNow || Date.now;
   const getLocalStorage = (): Pick<Storage, 'getItem' | 'setItem'> | null => {
     if (injectedStorage !== undefined) return injectedStorage;
     try { return typeof localStorage !== 'undefined' ? localStorage : null; } catch { return null; }
+  };
+
+  const getCloudSnapshotCacheStorageKey = (): string | null => {
+    if (!injectedSnapshotCacheScope) return null;
+    try {
+      const scope = injectedSnapshotCacheScope().trim();
+      return scope ? `portfolio_cloud_snapshot_cache_v1::${encodeURIComponent(scope)}` : null;
+    } catch {
+      return null;
+    }
+  };
+  const digestCanonicalValue = async (canonicalValue: string): Promise<string | null> => {
+    try {
+      if (injectedSnapshotDigest) return await injectedSnapshotDigest(canonicalValue);
+      const subtle = globalThis.crypto?.subtle;
+      if (!subtle) return null;
+      const bytes = new TextEncoder().encode(canonicalValue);
+      const digest = await subtle.digest('SHA-256', bytes);
+      return Array.from(new Uint8Array(digest), (value) => value.toString(16).padStart(2, '0')).join('');
+    } catch {
+      // Snapshot reuse is an optional performance optimization. A digest failure
+      // must fall back to the ordinary authenticated GET, never block startup.
+      return null;
+    }
+  };
+  const digestCloudSnapshot = (snapshot: CloudStateRecord): Promise<string | null> =>
+    digestCanonicalValue(cloudStateFingerprint(snapshot));
+  const readAcceptedCloudSnapshotCache = async (
+    secret: string
+  ): Promise<AcceptedCloudSnapshotCacheRecord | null> => {
+    const key = getCloudSnapshotCacheStorageKey();
+    if (!key) return null;
+    const credentialFingerprint = await digestCanonicalValue(secret);
+    if (!credentialFingerprint) return null;
+    try {
+      const raw = getLocalStorage()?.getItem(key);
+      if (!raw) return null;
+      const parsed: unknown = JSON.parse(raw);
+      if (!isRecord(parsed) ||
+          parsed.version !== 1 ||
+          !Number.isSafeInteger(parsed.revision) ||
+          Number(parsed.revision) < 0 ||
+          typeof parsed.fingerprint !== 'string' ||
+          !/^[a-f0-9]{64}$/.test(parsed.fingerprint) ||
+          parsed.credentialFingerprint !== credentialFingerprint) {
+        return null;
+      }
+      return {
+        version: 1,
+        revision: Number(parsed.revision),
+        fingerprint: parsed.fingerprint,
+        credentialFingerprint
+      };
+    } catch {
+      return null;
+    }
+  };
+  const persistAcceptedCloudSnapshotCache = async (
+    revision: number,
+    snapshot: CloudStateRecord,
+    secret: string,
+    isCurrentSession: () => boolean
+  ): Promise<void> => {
+    const key = getCloudSnapshotCacheStorageKey();
+    if (!key || !Number.isSafeInteger(revision) || revision < 0) return;
+    const [fingerprint, credentialFingerprint] = await Promise.all([
+      digestCloudSnapshot(snapshot),
+      digestCanonicalValue(secret)
+    ]);
+    if (!fingerprint || !credentialFingerprint || !isCurrentSession()) return;
+    try {
+      getLocalStorage()?.setItem(key, JSON.stringify({
+        version: 1, revision, fingerprint, credentialFingerprint
+      }));
+    } catch (error) {
+      logSafeDiagnostic('warn', 'cloud-sync', error);
+    }
   };
 
   const apiUrl = (path: string): string => new URL(path, workerProxyUrl).toString();
@@ -376,6 +469,78 @@ async function pullCloudState(
     return loadSavedState(toCloudStateRecord(state));
   }
 
+  // The fast path is startup-only. Manual pulls and recovery flows continue to
+  // fetch, decrypt, validate and apply the complete current cloud payload.
+  if (
+    handlers.skipUnchangedSnapshotOnStartup === true &&
+    handlers.cloudAuthoritative === true &&
+    handlers.replaceLocalState !== true &&
+    cloudStateConflictSecret !== currentSecret
+  ) {
+    const cachedSnapshot = await readAcceptedCloudSnapshotCache(currentSecret);
+    if (!isCurrentSession()) return stalePullFallback();
+    if (cachedSnapshot) {
+      const localStateAtProbeStart = handlers.getState?.() || state;
+      const localSnapshotAtProbeStart = prepareCloudStateSnapshot(localStateAtProbeStart);
+      const localFingerprintAtProbeStart = await digestCloudSnapshot(localSnapshotAtProbeStart);
+      if (!isCurrentSession()) return stalePullFallback();
+
+      if (localFingerprintAtProbeStart && localFingerprintAtProbeStart === cachedSnapshot.fingerprint) {
+        let metadataResponse: Response | null = null;
+        try {
+          metadataResponse = await fetchWithSnapshotProbeTimeout(apiUrl('/api/state'), {
+            method: 'HEAD',
+            headers: authHeaders(currentSecret),
+            cache: 'no-store'
+          });
+        } catch (probeError) {
+          // A failed/unsupported/slow probe falls back to the existing full GET.
+          logSafeDiagnostic('warn', 'cloud-sync', probeError);
+        }
+        if (!isCurrentSession()) return stalePullFallback();
+
+        const probedRevision = metadataResponse ? readCloudRevision(metadataResponse.headers) : null;
+        if (metadataResponse?.status === 404 && cachedSnapshot.revision > 0) {
+          // A persisted accepted snapshot proves this workspace was previously
+          // populated. Preserve the missing-record conflict even when the normal
+          // revision coordinator could not persist its last revision locally.
+          cloudStateBaseSnapshots.set(currentSecret, localSnapshotAtProbeStart);
+        }
+        const unchangedRevision = metadataResponse !== null &&
+          probedRevision !== null &&
+          probedRevision === cachedSnapshot.revision &&
+          ((metadataResponse.status === 200 && metadataResponse.ok) ||
+            (metadataResponse.status === 404 && probedRevision === 0));
+
+        if (metadataResponse !== null && probedRevision !== null && unchangedRevision) {
+          const latestLocalState = handlers.getState?.() || localStateAtProbeStart;
+          const latestLocalSnapshot = prepareCloudStateSnapshot(latestLocalState);
+          const latestLocalFingerprint = await digestCloudSnapshot(latestLocalSnapshot);
+          if (!isCurrentSession()) return stalePullFallback();
+
+          // Recheck local state after the network wait. A local edit while HEAD
+          // was in flight must take the ordinary pull/reconciliation path.
+          if (latestLocalFingerprint === cachedSnapshot.fingerprint) {
+            revisionCoordinator.recordPulledRevision(probedRevision);
+            cloudStateBaseSnapshots.set(currentSecret, latestLocalSnapshot);
+            cloudStatePushFingerprints.set(currentSecret, cloudStateFingerprint(latestLocalSnapshot));
+            recordCloudSyncDiagnostic({
+              operation: 'pull',
+              outcome: 'success',
+              reason: 'confirmed',
+              httpStatus: metadataResponse.status,
+              observedRevision: probedRevision
+            });
+            handlers.onStatusChange?.('synced');
+            notifySnapshotApplied();
+            reportResult?.(true);
+            return toCloudStateRecord(latestLocalState);
+          }
+        }
+      }
+    }
+  }
+
   // showToast('Pulling portfolio from KV cloud...', 'info');
 
   try {
@@ -431,6 +596,9 @@ async function pullCloudState(
       // A confirmed empty cloud store is safe to use as the current base revision.
       if (pulledRevision !== null) {
         revisionCoordinator.recordPulledRevision(pulledRevision);
+        void persistAcceptedCloudSnapshotCache(pulledRevision, {}, currentSecret, isCurrentSession).catch((error) => {
+          logSafeDiagnostic('warn', 'cloud-sync', error);
+        });
       }
       notifySnapshotApplied();
       reportResult?.(true);
@@ -473,6 +641,10 @@ async function pullCloudState(
     }
 
     assertValidCloudPortfolioPayload(parsedState);
+    // Keep the exact server snapshot separate from startup-only local defaults,
+    // rollover processing and legacy-history extraction. Only this exact remote
+    // projection can authorize a later metadata-only startup hit.
+    const fetchedRemoteSnapshot = prepareCloudStateSnapshot(parsedState as CloudStateRecord);
 
     if ('marginBalance' in parsedState) {
       delete parsedState.marginBalance;
@@ -615,6 +787,13 @@ async function pullCloudState(
     // application/persistence. A failed pull must not authorize a later overwrite.
     if (pulledRevision !== null) {
       revisionCoordinator.recordPulledRevision(pulledRevision);
+      // Legacy embedded history needs one more compaction write. Leave the cache
+      // cold in that case so an interrupted write is retried by the next startup.
+      if (!requiresEncryptionUpgrade && !mergedLocalData) {
+        void persistAcceptedCloudSnapshotCache(pulledRevision, fetchedRemoteSnapshot, currentSecret, isCurrentSession).catch((error) => {
+          logSafeDiagnostic('warn', 'cloud-sync', error);
+        });
+      }
     }
     // The authoritative snapshot is now locally committed and revision-safe. Startup
     // can begin quote-only work while optional encryption maintenance continues.

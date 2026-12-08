@@ -147,7 +147,7 @@ export function CloudSyncIndicator({
         onClick={() => setDetailsOpen((open) => !open)}
       >
         {displayTone === 'pending'
-          ? <OperationActivityIndicator visible label={statusLabel} size="compact" tone="cyan" announce={false} />
+          ? <OperationActivityIndicator visible label={statusLabel} size="compact" tone="cyan" announce={false} showLabel={false} />
           : <span class="cloud-sync-indicator__dot" aria-hidden="true" />}
         <span class="cloud-sync-indicator__primary">{translateText('Cloud', language)}</span>
         <span class="cloud-sync-indicator__state">{statusLabel}</span>
