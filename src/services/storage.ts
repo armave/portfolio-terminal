@@ -99,6 +99,11 @@ function initialPortfolioStorageScope(): string {
 }
 
 let activePortfolioStorageScope = initialPortfolioStorageScope();
+
+/** Returns the currently active account-scoped local portfolio namespace. */
+export function getActivePortfolioStorageScope(): string {
+  return activePortfolioStorageScope;
+}
 const historyWriteQueuesByScope = new Map<string, Promise<boolean>>();
 historyWriteQueuesByScope.set(activePortfolioStorageScope, historyWriteQueue);
 
