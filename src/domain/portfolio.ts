@@ -57,6 +57,8 @@ interface ClosedTrade {
   feesAndCommissions?: number;
   totalCommissions?: number;
   marginInterest?: number;
+  marginFee?: number;
+  marginFeeAllocations?: Record<string, number>;
   netProfit?: number;
   netRealizedGain?: number;
   holdingDays?: number;
@@ -725,6 +727,32 @@ function normalizeOptionalClosedTradeNumber(
   return value;
 }
 
+function normalizeOptionalClosedTradeMarginAllocations(
+  record: Record<string, unknown>,
+  strict = false
+): Record<string, number> | undefined {
+  if (!Object.hasOwn(record, 'marginFeeAllocations') ||
+      record.marginFeeAllocations === undefined || record.marginFeeAllocations === null) return undefined;
+  if (!isRecord(record.marginFeeAllocations)) {
+    if (strict) throw new Error('Invalid closed trade marginFeeAllocations: expected an object.');
+    return undefined;
+  }
+  const result: Record<string, number> = {};
+  for (const [id, rawAmount] of Object.entries(record.marginFeeAllocations)) {
+    if (!id.trim()) {
+      if (strict) throw new Error('Invalid closed trade marginFeeAllocations: allocation IDs must be non-empty.');
+      return undefined;
+    }
+    const amount = normalizeOptionalClosedTradeNumber({ amount: rawAmount }, 'amount', strict);
+    if (amount === undefined) {
+      if (strict) throw new Error('Invalid closed trade marginFeeAllocations: each amount must be finite.');
+      return undefined;
+    }
+    result[id] = amount;
+  }
+  return result;
+}
+
 function normalizeOptionalClosedTradeDate(
   record: Record<string, unknown>,
   strict = false
@@ -893,11 +921,13 @@ export function normalizePortfolioState(candidate: unknown, now = Date.now()): L
       if (closedAt !== undefined) normalized.closedAt = closedAt;
       for (const field of [
         'avgBuyPrice', 'entryPrice', 'sellPrice', 'exitPrice', 'grossProfit',
-        'commissions', 'totalCommissions', 'marginInterest', 'netRealizedGain'
+        'commissions', 'totalCommissions', 'marginInterest', 'marginFee', 'netRealizedGain'
       ] as const) {
         const value = normalizeOptionalClosedTradeNumber(trade, field);
         if (value !== undefined) normalized[field] = value;
       }
+      const marginFeeAllocations = normalizeOptionalClosedTradeMarginAllocations(trade);
+      if (marginFeeAllocations !== undefined) normalized.marginFeeAllocations = marginFeeAllocations;
       return normalized;
     })
     : [];
@@ -989,10 +1019,11 @@ export function normalizePortfolioBackup(candidate: unknown, now = Date.now()): 
     for (const [index, trade] of candidateRecord.closedTrades.entries()) {
       try {
         normalizeOptionalClosedTradeDate(trade, true);
+        normalizeOptionalClosedTradeMarginAllocations(trade, true);
         for (const field of [
           'shares', 'holdingDays', 'feesAndCommissions', 'netProfit',
           'avgBuyPrice', 'entryPrice', 'sellPrice', 'exitPrice', 'grossProfit',
-          'commissions', 'totalCommissions', 'marginInterest', 'netRealizedGain'
+          'commissions', 'totalCommissions', 'marginInterest', 'marginFee', 'netRealizedGain'
         ]) {
           normalizeOptionalClosedTradeNumber(trade, field, true);
         }
