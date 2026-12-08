@@ -249,10 +249,12 @@ export function buildClosedHistoryRows({
           .map(([guestId, quantity]) => ({ guestId, quantity }))
           .sort((a, b) => a.guestId.localeCompare(b.guestId));
         previous.unmatchedQuantity = (previous.unmatchedQuantity || 0) + (row.unmatchedQuantity || 0);
-        (previous.trade as any).price = totalQty > 0
-          ? (Number((previous.trade as any).price ?? 0) * oldQty +
-            Number((row.trade as any).price ?? 0) * newQty) / totalQty
-          : (row.trade as any).price;
+        if (previous.exitPrice !== null && previous.exitPrice !== undefined &&
+            oldQty !== null && newQty !== null && totalQty !== null) {
+          (previous.trade as any).price = previous.exitPrice;
+        } else {
+          delete (previous.trade as any).price;
+        }
       } else {
         groups.push({
           ...row,
