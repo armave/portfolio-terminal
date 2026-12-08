@@ -2593,23 +2593,30 @@ describe('PortfolioStateDO optimistic concurrency', () => {
   });
 
   it('serves a metadata-only HEAD for encrypted cloud history without reading chunk payloads', async () => {
-    const { store, values } = makeSqliteLimitedStore();
-    const encryptedPayload = 'x'.repeat(3 * 1024 * 1024);
-    const serialized = JSON.stringify({ encryptedPayload });
-    const write = await store.fetch(new Request('https://worker.test/api/history', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'If-Match': '"0"' },
-      body: serialized
-    }));
-    expect(write.status).toBe(200);
-    expect(write.headers.get('ETag')).toBe('"1"');
+    const values = new Map([
+      ['historyRecord', {
+        format: 'cloud-record-chunks-v1',
+        revision: 1,
+        chunkCount: 1,
+        byteLength: 1,
+        sha256: '0'.repeat(64)
+      }],
+      ['historyRecord:chunk:1:0', 'corrupt-chunk']
+    ]);
+    const storage = {
+      get: vi.fn(async key => values.get(key)),
+      put: vi.fn(async (key, value) => values.set(key, value)),
+      delete: vi.fn(async key => values.delete(key)),
+      transaction: vi.fn(async callback => callback({
+        get: async key => values.get(key),
+        put: async (key, value) => values.set(key, value),
+        delete: async key => values.delete(key)
+      }))
+    };
+    const store = new PortfolioStateDO({ storage }, {});
 
-    // Corrupt one backing chunk after the write. A metadata-only revision probe
-    // must not load/decode it; the full GET will continue to fail closed.
-    const chunkKey = [...values.keys()].find(key => key.startsWith('historyRecord:chunk:1:'));
-    expect(chunkKey).toBeTruthy();
-    values.set(chunkKey, 'corrupt-chunk');
-
+    // The manifest is readable, but a full read would fail closed on its
+    // corrupt chunk. HEAD must not load, decode, or checksum that payload.
     const head = await store.fetch(new Request('https://worker.test/api/history', { method: 'HEAD' }));
     expect(head.status).toBe(200);
     expect(head.headers.get('ETag')).toBe('"1"');
