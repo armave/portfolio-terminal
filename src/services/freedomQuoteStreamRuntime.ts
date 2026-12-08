@@ -376,10 +376,8 @@ nextSocket.addEventListener('error', () => {
     }
 
     const runGeneration = generation;
-    if (dependencies.getMarketPause?.().paused) {
-      scheduleReconnect(runGeneration);
-      return true;
-    }
+    // Always attempt the initial handshake. Market-closed pausing applies only
+    // after a real socket/ticket failure, not before observing broker availability.
     const pending = connect(runGeneration);
     connectPromise = pending;
     try {
