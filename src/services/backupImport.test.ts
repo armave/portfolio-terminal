@@ -39,6 +39,20 @@ describe('commitPortfolioBackupImport', () => {
     expect(commitState).not.toHaveBeenCalled();
   });
 
+  it('rejects malformed closed-trade amounts before the atomic store commit', () => {
+    const commitState = vi.fn(() => true);
+
+    expect(() => {
+      const imported = normalizePortfolioBackup({
+        positions: {},
+        closedTrades: [{ id: 'bad-profit', ticker: 'AAPL', netProfit: 'unknown' }]
+      }, 10_000);
+      commitPortfolioBackupImport(imported, commitState);
+    }).toThrow(/Invalid closedTrades row 1.*netProfit/);
+
+    expect(commitState).not.toHaveBeenCalled();
+  });
+
   it('passes a normalized legacy holdings backup to the atomic commit exactly once', () => {
     const previous = { activeView: 'COMBINED', balance: 0 };
     let active: unknown = previous;
