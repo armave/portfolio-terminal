@@ -282,8 +282,8 @@ export interface ClosedTradeFeeBreakdown {
   /** Known total or a lower bound from the individual components that are available. */
   feesTotal: number;
   commissionsKnown: boolean;
-  marginFeeKnown: boolean;
-  feesComplete: boolean;
+  marginFeeKnown?: boolean;
+  feesComplete?: boolean;
 }
 
 /** Resolve fee components without treating absent margin or commission evidence as zero. */
@@ -337,7 +337,7 @@ export function resolveClosedTradeNetProfit(
   const netValue = firstFiniteNumber(record.netProfit, record.netRealizedGain);
   if (netValue !== null) return netValue;
   const grossValue = firstFiniteNumber(record.grossProfit);
-  if (grossValue === null || !feeBreakdown.feesComplete) return null;
+  if (grossValue === null || !(feeBreakdown.feesComplete ?? feeBreakdown.commissionsKnown)) return null;
   return Number((grossValue - feeBreakdown.feesTotal).toFixed(2));
 }
 
