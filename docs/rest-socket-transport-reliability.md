@@ -29,6 +29,8 @@ The browser quote and account sockets send a keepalive every 30 seconds and clos
 
 Each browser ping identifies its stream. Quote pings check only the shared q upstream; account pings check only the private portfolio/orders upstream. Legacy quote socket attachments are recognized by their symbol list during rollout. Durable Object reconnect attempts are single-flight and use independent per-stream delays of 2, 5, 10, 30, then 60 seconds. Pings received during a retry window do not start another TradeNet connection. The retry counter resets only after TradeNet confirms a production session. Provider HTTP 423/429 and their Retry-After policy remain authoritative and are not replaced by the local retry schedule.
 
+A quiet q feed is not, by itself, a transport failure. If the browser heartbeat continues to receive PONGs, the browser quote socket remains connected and no quote-message inactivity timer should force a reconnect. When a q socket actually closes or errors during an effective full-market closure, the client enters the paused_market_closed state and defers ticket issuance until a bounded market recheck or the next local quote-refresh window. A fresh provider MIXED or open phase prevents this pause. The local calendar is only a fallback when provider status is missing, stale (over 15 minutes), or implausibly future-dated; its OVERNIGHT interval is a quote-refresh window, not proof that the broker or venue accepts trading. The next quote-refresh window (eligible 21:00 ET overnight or 04:00 ET premarket) is calculated separately from the displayed market-status countdown. Manual quote refresh bypasses both the quote snapshot outcome cache and the closed-session market request cache.
+
 ## Broker snapshot policy
 
 - Initial portfolio and active-order snapshots continue to prefer authenticated WebSocket snapshots with the existing REST fallback.
@@ -40,6 +42,8 @@ Each browser ping identifies its stream. Quote pings check only the shared q ups
 ## Account stream health
 
 The browser PONG is an application transport heartbeat, not an upstream TradeNet data heartbeat. A Durable Object `reconnecting` event marks the upstream account stream unavailable even if the browser WebSocket remains open. The first reconnect notice opens one REST recovery catch-up. Repeated notices during the same outage do not create additional recovery attempts. Following that catch-up, scheduled REST account snapshots are suppressed until the upstream reports a confirmed production session again. A stream that has never connected continues its normal bounded REST fallback.
+
+Silence without a transport failure is handled separately from a disconnect. When both validated channel snapshots exist but neither the portfolio nor orders channel has delivered a new event for five minutes, the scheduler performs one bounded authenticated REST verification of account balances/positions, executions, and active orders. A successful probe is followed by a 15-minute interval; a failed probe becomes eligible again after five minutes. The connected socket is not declared dead solely because the broker has no new events. Existing per-channel revision checks continue to prevent a delayed REST result from replacing a newer stream update.
 
 ## Provider cooldown and retry policy
 
@@ -62,6 +66,8 @@ Vitest coverage must include manual quote refresh after a successful/failed init
 
 
 An invalid upstream portfolio or orders event is rejected before publication and never replaces the last-known-good client snapshot. The Durable Object records a fixed, non-sensitive diagnostic category, tells clients the account channel is reconnecting, and closes the upstream session so a fresh production session and snapshot can be requested.
+
+Orders validation is all-or-nothing for non-empty events. A valid empty array remains an authoritative clear. Malformed order rows, malformed embedded fills, input over 500 rows, retained state over 1,000 orders, more than 1,000 fills per order, or more than 5,000 distinct fills in the outgoing snapshot reject the event before mutating the retained order map or marking the channel snapshot received.
 
 
 When an authenticated upstream reconnects, the Durable Object clears its replay cache before new subscribers are accepted. Existing browser stores retain their last-known-good data with its original observation time, but a new client cannot mistake a previous session's cached portfolio/orders event for a fresh snapshot. The stream becomes healthy only after both fresh channel events arrive.
