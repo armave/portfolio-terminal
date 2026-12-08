@@ -876,7 +876,7 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
         <div class="rounded-lg border border-slate-800 bg-slate-950/50 p-3 flex flex-col justify-center">
           <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500">{translateText('Fees & commissions', getAppLanguage())}</div>
           <div class="mt-1 font-mono text-lg font-bold text-slate-200">{hasIncompleteCommissions ? '≥' : ''}{formatUSD(totalFees)}</div>
-          {hasIncompleteCommissions && <p class="mt-1 text-[10px] leading-relaxed text-slate-500">{translateText('Known fees and commissions are a lower bound; missing commission inputs may increase actual costs.', getAppLanguage())}</p>}
+          {hasIncompleteCommissions && <p class="mt-1 text-[10px] leading-relaxed text-slate-500">{translateText('Known fees and commissions are a lower bound; missing fee or commission inputs may increase actual costs.', getAppLanguage())}</p>}
         </div>
         <div class="rounded-lg border border-slate-800 bg-slate-950/50 p-3 flex flex-col justify-center">
           <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500">{translateText('Avg. holding time', getAppLanguage())}</div>
@@ -918,7 +918,7 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
                   <p class="text-[9px] font-semibold uppercase tracking-wide text-slate-500">{translateText('Net P&L', getAppLanguage())}</p>
                   <p class={`mt-0.5 font-mono text-base font-bold tabular-nums ${profitTone}`}>{profitText}</p>
                    {row.profitIsUpperBound === true
-                     ? <p class="mt-1 max-w-56 text-[10px] leading-relaxed text-amber-300">{translateText('Upper bound: missing commission inputs; actual net P&L may be lower.', getAppLanguage())}</p>
+                     ? <p class="mt-1 max-w-56 text-[10px] leading-relaxed text-amber-300">{translateText('Upper bound: some fee or commission inputs are missing; actual net P&L may be lower.', getAppLanguage())}</p>
                      : profit === null
                        ? <p class="mt-1 max-w-56 text-[10px] leading-relaxed text-slate-500">{translateText('Net P&L unavailable because required trade or cost-basis data is incomplete.', getAppLanguage())}</p>
                        : null}
