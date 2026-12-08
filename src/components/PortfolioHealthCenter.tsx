@@ -200,7 +200,11 @@ export function PortfolioHealthCenter({
         ? translateText('Quote stream is connecting; REST snapshots remain available.', language)
         : quoteStreamStatus.status === 'blocked'
           ? translateText('Quote stream authentication is blocked; REST quote fallbacks remain available.', language)
-          : '';
+          : quoteStreamStatus.status === 'connected'
+            ? translateText('Quote transport is connected; each symbol’s observation freshness is tracked separately.', language)
+            : quoteStreamStatus.status === 'disconnected'
+              ? translateText('Quote stream is unavailable; REST quote snapshots are the fallback.', language)
+              : '';
   const quoteCardDetail = [quoteDetail, quoteTransportDetail].filter(Boolean).join(' · ');
 
   const tradeStatus = tradeState === 'confirmed' ? translateText('Provider-confirmed', language)
