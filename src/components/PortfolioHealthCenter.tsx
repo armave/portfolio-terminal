@@ -6,6 +6,10 @@ import {
   getFreedomAccountStreamHealth,
   subscribeFreedomAccountStreamHealth
 } from '../services/freedomAccountStreamHealth';
+import {
+  getFreedomQuoteStreamStatus,
+  subscribeFreedomQuoteStreamStatus
+} from '../services/freedomQuoteStreamStatus';
 import { useQuoteRefreshInterval } from '../ui/useQuoteRefreshInterval';
 import { DEFAULT_ADMIN_REFRESH_INTERVAL_MS } from '../services/portfolioAutoRefresh';
 import {
@@ -114,6 +118,12 @@ export function PortfolioHealthCenter({
     });
   }, [sessionKey]);
 
+  const [quoteStreamStatus, setQuoteStreamStatus] = useState(() => getFreedomQuoteStreamStatus());
+  useEffect(
+    () => subscribeFreedomQuoteStreamStatus(setQuoteStreamStatus),
+    []
+  );
+
   const [lastTradeRefreshAt, setLastTradeRefreshAt] = useState(
     () => getLastExecutedTradesRefreshAt(sessionKey)
   );
@@ -145,7 +155,11 @@ export function PortfolioHealthCenter({
     [quoteHoldings, now, refreshIntervalMs]
   );
   const quoteState = resolvePortfolioQuoteHealthState(quoteSummary);
-  const streamState = resolveAccountStreamHealthState(streamHealth);
+  const streamState = resolveAccountStreamHealthState({
+    ...streamHealth,
+    lastRestProbeAt: streamHealth.lastRestProbeAt,
+    now
+  });
   const tradeState = resolveTradeHistoryHealthState(lastTradeRefreshAt, portfolioSnapshot.brokerExecutionCount);
   const cloudTone = resolveCloudSyncTone(cloudStatus, cloudSyncStatus);
   const cloudLabel = resolveCloudSyncLabel(cloudStatus, cloudTone, language);
@@ -153,20 +167,23 @@ export function PortfolioHealthCenter({
   const lastCloudSyncRelative = formatRelativeSyncTime(lastCloudSyncAt, now, language);
   const lastCloudSyncExact = formatExactSyncTimestamp(lastCloudSyncAt, language);
 
-  const streamStatus = streamState === 'live' ? translateText('Live', language)
-    : streamState === 'waiting' ? translateText('Waiting for snapshots', language)
-      : streamState === 'connecting' ? translateText('Connecting', language)
-        : streamState === 'blocked' ? translateText('Broker login blocked', language)
-          : translateText('REST fallback', language);
-  const streamDetail = streamState === 'live'
-    ? translateText('Account and active orders confirmed on the live stream.', language)
-    : streamState === 'waiting'
-      ? translateText('The socket is connected; waiting for validated account and order snapshots.', language)
-      : streamState === 'connecting'
-        ? translateText('Opening the private account stream.', language)
-        : streamState === 'blocked'
-          ? translateText('TradeNet has blocked broker login. Use broker password recovery or contact broker support. Automatic socket retries are paused until the provider retry window ends. Backup REST refreshes continue where available.', language)
-          : translateText('The stream is unavailable; REST snapshots are the fallback path.', language);
+  const streamStatus = streamState === 'verified' ? translateText('Connected · REST verified', language)
+    : streamState === 'live' ? translateText('Live', language)
+      : streamState === 'waiting' ? translateText('Waiting for snapshots', language)
+        : streamState === 'connecting' ? translateText('Connecting', language)
+          : streamState === 'blocked' ? translateText('Broker login blocked', language)
+            : translateText('REST fallback', language);
+  const streamDetail = streamState === 'verified'
+    ? translateText('The private stream is connected; a recent authenticated REST check also verified account and order snapshots.', language)
+    : streamState === 'live'
+      ? translateText('Account and active orders confirmed on the live stream.', language)
+      : streamState === 'waiting'
+        ? translateText('The socket is connected; waiting for validated account and order snapshots.', language)
+        : streamState === 'connecting'
+          ? translateText('Opening the private account stream.', language)
+          : streamState === 'blocked'
+            ? translateText('TradeNet has blocked broker login. Use broker password recovery or contact broker support. Automatic socket retries are paused until the provider retry window ends. Backup REST refreshes continue where available.', language)
+            : translateText('The stream is unavailable; REST snapshots are the fallback path.', language);
 
   const quoteStatus = quoteState === 'current' ? translateText('Current', language)
     : quoteState === 'delayed' ? translateText('Delayed', language)
@@ -175,6 +192,16 @@ export function PortfolioHealthCenter({
   const quoteDetail = quoteSummary.total > 0
     ? formatQuoteFreshnessSummary(quoteSummary)
     : translateText('No tracked holdings to price.', language);
+  const quoteTransportDetail = quoteStreamStatus.status === 'paused_market_closed'
+    ? translateText('Quote stream paused while the market is closed. Last-known-good prices are retained.', language)
+    : quoteStreamStatus.status === 'reconnecting'
+      ? translateText('Quote stream reconnecting; REST quote snapshots remain available.', language)
+      : quoteStreamStatus.status === 'connecting'
+        ? translateText('Quote stream is connecting; REST snapshots remain available.', language)
+        : quoteStreamStatus.status === 'blocked'
+          ? translateText('Quote stream authentication is blocked; REST quote fallbacks remain available.', language)
+          : '';
+  const quoteCardDetail = [quoteDetail, quoteTransportDetail].filter(Boolean).join(' · ');
 
   const tradeStatus = tradeState === 'confirmed' ? translateText('Provider-confirmed', language)
     : tradeState === 'cached' ? translateText('Cached only', language)
@@ -249,14 +276,14 @@ export function PortfolioHealthCenter({
           title={translateText('TradeNet account stream', language)}
           status={streamStatus}
           detail={streamDetail}
-          tone={streamState === 'live' ? 'current' : streamState === 'blocked' ? 'error' : streamState === 'waiting' || streamState === 'connecting' ? 'pending' : 'attention'}
-          actionLabel={streamState !== 'live' ? translateText('Check account stream', language) : undefined}
-          onAction={streamState !== 'live' ? onOpenBalance : undefined}
+          tone={streamState === 'live' || streamState === 'verified' ? 'current' : streamState === 'blocked' ? 'error' : streamState === 'waiting' || streamState === 'connecting' ? 'pending' : 'attention'}
+          actionLabel={streamState !== 'live' && streamState !== 'verified' ? translateText('Check account stream', language) : undefined}
+          onAction={streamState !== 'live' && streamState !== 'verified' ? onOpenBalance : undefined}
         />
         <HealthItem
           title={translateText('Market quotes', language)}
           status={quoteStatus}
-          detail={quoteDetail}
+          detail={quoteCardDetail}
           tone={quoteState === 'current' ? 'current' : quoteState === 'delayed' ? 'delayed' : quoteState === 'attention' ? 'attention' : 'neutral'}
           actionLabel={quoteState === 'attention' || quoteState === 'delayed' ? translateText('Review holdings', language) : undefined}
           onAction={quoteState === 'attention' || quoteState === 'delayed' ? onOpenBalance : undefined}
