@@ -20,6 +20,7 @@ interface FreedomAccountStreamHealthState {
   lastPortfolioEventAt: number;
   lastOrdersEventAt: number;
   nextRestProbeAt: number;
+  lastRestProbeAt: number;
 }
 
 const emptyState = (): FreedomAccountStreamHealthState => ({
@@ -35,7 +36,8 @@ const emptyState = (): FreedomAccountStreamHealthState => ({
   backupRestActive: false,
   lastPortfolioEventAt: 0,
   lastOrdersEventAt: 0,
-  nextRestProbeAt: 0
+  nextRestProbeAt: 0,
+  lastRestProbeAt: 0
 });
 
 let state = emptyState();
@@ -217,6 +219,7 @@ export function recordFreedomAccountRestProbeResult(
   state.nextRestProbeAt = completedAt + (
     succeeded ? FREEDOM_ACCOUNT_REST_PROBE_INTERVAL_MS : FREEDOM_ACCOUNT_REST_PROBE_RETRY_MS
   );
+  if (succeeded) state.lastRestProbeAt = completedAt;
   notifyHealthListeners();
 }
 
