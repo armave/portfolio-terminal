@@ -1,6 +1,6 @@
 import { getFreedomStreamLoginBlock, FREEDOM_STREAM_MAX_RETRY_DELAY_MS } from './freedomStreamRetryPolicy';
 
-type FreedomQuoteStreamStatus =
+export type FreedomQuoteStreamStatus =
   | 'connecting'
   | 'connected'
   | 'reconnecting'
