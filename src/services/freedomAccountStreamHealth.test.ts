@@ -74,6 +74,7 @@ describe('Freedom account stream health', () => {
     expect(resolveFreedomAccountRefreshMode(session, probeAt + 1)).toBe('live');
 
     recordFreedomAccountRestProbeResult(session, false, probeAt + 2);
+    expect(getFreedomAccountStreamHealth(session).lastRestProbeAt).toBe(0);
     expect(resolveFreedomAccountRefreshMode(
       session, probeAt + 2 + FREEDOM_ACCOUNT_REST_PROBE_RETRY_MS - 1
     )).toBe('live');
@@ -86,6 +87,14 @@ describe('Freedom account stream health', () => {
     expect(resolveFreedomAccountRefreshMode(
       session, succeededAt + FREEDOM_ACCOUNT_REST_PROBE_INTERVAL_MS - 1
     )).toBe('live');
+    expect(getFreedomAccountStreamHealth(session).lastRestProbeAt).toBe(succeededAt);
+
+    setFreedomAccountStreamStatus(session, 'disconnected');
+    expect(getFreedomAccountStreamHealth(session).lastRestProbeAt).toBe(0);
+    setFreedomAccountStreamStatus(session, 'connected');
+    markFreedomAccountStreamSnapshot(session, 'portfolio', succeededAt + 1);
+    markFreedomAccountStreamSnapshot(session, 'orders', succeededAt + 1);
+    expect(getFreedomAccountStreamHealth(session).lastRestProbeAt).toBe(0);
   });
 
   it('does not schedule recovery for a stream that never connected', () => {
