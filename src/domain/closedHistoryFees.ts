@@ -138,19 +138,56 @@ export function applyCashflowAllocationsToBrokerExecutions<T extends object>(
         .reduce((sum, amount) => sum + (Number(amount) || 0), 0)
         .toFixed(2)
     );
-    const commission = Math.abs(Number(record.commission ?? 0)) || 0;
+    const commissionValue = firstFiniteNumber(record.commission);
+    const previousAllocationRecord = asFeeRecord(record.marginFeeAllocations);
+    const previousAllocationValues = previousAllocationRecord
+      ? Object.values(previousAllocationRecord).map(value => firstFiniteNumber(value))
+      : null;
+    const previousAllocationsComplete = previousAllocationValues !== null &&
+      previousAllocationValues.every((value): value is number => value !== null);
+    const previousAllocatedMargin = previousAllocationsComplete
+      ? previousAllocationValues.reduce((sum, value) => sum + Math.abs(value), 0)
+      : null;
+    const previousMarginValues = [
+      firstFiniteNumber(record.marginFee),
+      firstFiniteNumber(record.marginInterest)
+    ].filter((value): value is number => value !== null);
+    const previousMarginKnown = previousMarginValues.length > 0 || previousAllocatedMargin !== null;
+    const previousMargin = previousMarginKnown
+      ? Math.max(...previousMarginValues.map(value => Math.abs(value)), previousAllocatedMargin ?? 0)
+      : null;
+    const aggregateFees = firstFiniteNumber(record.feesAndCommissions);
+    const commissionBase = commissionValue !== null
+      ? Math.abs(commissionValue)
+      : aggregateFees !== null && previousMargin !== null
+        ? Math.max(0, Math.abs(aggregateFees) - previousMargin)
+        : null;
     const parsedProfit = record.profit == null ? null : Number(record.profit);
     const profit = parsedProfit !== null && Number.isFinite(parsedProfit) ? parsedProfit : null;
 
-    const feesAndCommissions = Number((commission + marginFee).toFixed(2));
-    const netProfit = profit == null ? null : Number((profit - feesAndCommissions).toFixed(2));
+    // An allocation refresh may prove the new margin fee, but it cannot prove
+    // the commission component when both the broker commission and a safely
+    // decomposable prior aggregate are absent.
+    const feesAndCommissions = commissionBase === null
+      ? null
+      : Number((commissionBase + marginFee).toFixed(2));
+    const netProfit = profit === null || feesAndCommissions === null
+      ? null
+      : Number((profit - feesAndCommissions).toFixed(2));
     const previousAllocations = record.marginFeeAllocations ?? {};
     const sameAllocations = JSON.stringify(previousAllocations) === JSON.stringify(marginFeeAllocations);
+    const currentFees = firstFiniteNumber(record.feesAndCommissions);
+    const feesMatch = feesAndCommissions === null
+      ? record.feesAndCommissions == null
+      : currentFees !== null && currentFees === feesAndCommissions;
+    const netMatches = netProfit === null
+      ? record.netProfit == null
+      : firstFiniteNumber(record.netProfit) === netProfit;
     if (
       sameAllocations &&
-      Number(record.marginFee ?? 0) === marginFee &&
-      Number(record.feesAndCommissions ?? 0) === feesAndCommissions &&
-      (record.netProfit == null ? netProfit == null : Number(record.netProfit) === netProfit)
+      firstFiniteNumber(record.marginFee) === marginFee &&
+      feesMatch &&
+      netMatches
     ) return trade;
     return { ...trade, marginFeeAllocations, marginFee, feesAndCommissions, netProfit } as T;
   });
