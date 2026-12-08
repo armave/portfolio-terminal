@@ -1,0 +1,81 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  clearMarketSessionStatusSnapshot,
+  getMarketDataSessionResolution,
+  getQuoteStreamPauseResolution,
+  isMarketDataSessionClosed,
+  setMarketSessionStatusSnapshot
+} from './marketSessionStatus';
+
+describe('shared market-session source selection', () => {
+  afterEach(() => clearMarketSessionStatusSnapshot());
+
+  it('lets a fresh provider-open phase override a locally closed interval', () => {
+    const now = new Date('2026-11-07T02:00:00.000Z').getTime();
+    setMarketSessionStatusSnapshot('MARKET', now);
+
+    expect(getMarketDataSessionResolution(now)).toMatchObject({
+      session: 'REGULAR',
+      source: 'provider',
+      providerStatusFresh: true
+    });
+    expect(isMarketDataSessionClosed(now)).toBe(false);
+    expect(getQuoteStreamPauseResolution(now).paused).toBe(false);
+  });
+
+  it('never treats mixed exchange status as a fully closed market', () => {
+    const now = new Date('2026-11-07T02:00:00.000Z').getTime();
+    setMarketSessionStatusSnapshot('MIXED', now);
+
+    expect(getMarketDataSessionResolution(now)).toMatchObject({
+      session: 'MIXED',
+      source: 'provider'
+    });
+    expect(isMarketDataSessionClosed(now)).toBe(false);
+  });
+
+  it('lets a fresh provider-closed phase override the local overnight refresh window', () => {
+    const now = new Date('2026-12-07T02:30:00.000Z').getTime();
+    setMarketSessionStatusSnapshot('CLOSED', now);
+
+    expect(getMarketDataSessionResolution(now)).toMatchObject({
+      session: 'CLOSED',
+      source: 'provider'
+    });
+    expect(getQuoteStreamPauseResolution(now)).toMatchObject({
+      paused: true,
+      retryAt: now + 5 * 60 * 1000,
+      reason: 'provider-closed'
+    });
+  });
+
+  it('falls back to the local quote-refresh calendar when provider status is stale', () => {
+    const now = new Date('2026-12-07T02:30:00.000Z').getTime();
+    setMarketSessionStatusSnapshot('CLOSED', now - 16 * 60 * 1000);
+
+    expect(getMarketDataSessionResolution(now)).toMatchObject({
+      session: 'OVERNIGHT',
+      source: 'calendar',
+      providerStatusFresh: false
+    });
+    expect(isMarketDataSessionClosed(now)).toBe(false);
+  });
+
+  it('pauses on conservative local closure and schedules the next quote window, not the display countdown', () => {
+    const now = new Date('2026-12-07T01:30:00.000Z').getTime();
+    const result = getQuoteStreamPauseResolution(now);
+
+    expect(result.paused).toBe(true);
+    expect(result.retryAt).toBe(new Date('2026-12-07T02:00:00.000Z').getTime());
+    expect(result.reason).toBe('calendar-closed');
+  });
+
+  it('uses local status when no provider snapshot is available', () => {
+    const now = new Date('2026-12-12T16:00:00.000Z').getTime();
+    expect(getMarketDataSessionResolution(now)).toMatchObject({
+      session: 'CLOSED',
+      source: 'calendar',
+      providerStatusFresh: false
+    });
+  });
+});
