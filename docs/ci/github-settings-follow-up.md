@@ -20,7 +20,7 @@ Read-only inspection of the repository Rulesets API returned one active reposito
 
 No repository ruleset targeting `refs/heads/dev` was returned. This is a repository-level ruleset snapshot, not proof that no organization-level rules or classic branch-protection settings apply. The classic branch-protection endpoint and environment-settings endpoint were not readable through this GitHub connection, so their state remains unverified.
 
-The committed reference files `github-rulesets/main-protection.json` and `github-rulesets/dev-protection.json` already list the intended eight stable CI contexts. Those names were cross-checked against the completed Actions checks on the latest main commit. The live `main-protection` ruleset does not yet contain a required-status-check rule, and there is no active `dev-protection` ruleset visible through the Rulesets API.
+The committed reference files `github-rulesets/main-protection.json` and `github-rulesets/dev-protection.json` list the intended stable CI contexts. The main reference additionally requires **Production release acceptance**, which is deliberately not required on `dev`. Those names were cross-checked against the completed Actions checks on the latest main commit. The live `main-protection` ruleset does not yet contain a required-status-check rule, and there is no active `dev-protection` ruleset visible through the Rulesets API.
 
 **Implication:** successful workflows currently provide evidence but are not enforced by the visible repository ruleset. The existing `main-protection` ruleset also permits a `RepositoryRole` bypass. Do not report #561 as complete until an administrator verifies the effective organization/classic rules, applies the required checks, creates the `dev` ruleset, reviews the bypass policy, and confirms the `cloudflare-production` environment controls.
 
@@ -58,7 +58,7 @@ These runs validate that exact base commit only. Since the live ruleset does not
 
 Use **Settings → Rules → Rulesets**.
 
-1. Edit the existing `main-protection` ruleset. Preserve deletion/non-fast-forward/PR rules, but add the required check contexts from `github-rulesets/main-protection.json`, including the **Coverage baseline and thresholds** job.
+1. Edit the existing `main-protection` ruleset. Preserve deletion/non-fast-forward/PR rules, but add the required check contexts from `github-rulesets/main-protection.json`, including the **Coverage baseline and thresholds** and **Production release acceptance** jobs.
 2. Configure a deliberate, minimal bypass policy. Review the currently observed `RepositoryRole` bypass actor and change it only with administrator approval.
 3. Create and activate a `dev-protection` ruleset for `refs/heads/dev` using `github-rulesets/dev-protection.json`.
 4. In the UI, select the exact status-check contexts GitHub reports. Depending on the UI, check names can be displayed with a workflow prefix; prefer the live check picker over blindly pasting a differently formatted context.
@@ -77,3 +77,10 @@ Use **Settings → Environments → cloudflare-production**:
 - Keep the Worker workflow's own `refs/heads/main` guard, Wrangler dry-run, and non-canceling deployment concurrency enabled.
 
 Environment reviewers and branch restrictions are repository settings and cannot be activated by committed YAML alone.
+
+
+### Production release acceptance — implementation follow-up
+
+The dedicated `.github/workflows/production-release-acceptance.yml` now runs for PRs targeting `main` and rechecks PR-description edits without rerunning the full application CI. The main ruleset reference payload includes the exact check context **Production release acceptance**; the dev ruleset reference intentionally does not.
+
+**Administrator action remains required:** after this workflow has been merged into `main`, edit the live `main-protection` ruleset and add **Production release acceptance** to its required status checks. The repository integration cannot write rulesets. Until the live setting is updated, the workflow runs and reports blocking failures, but GitHub does not yet enforce that result as a merge requirement.
