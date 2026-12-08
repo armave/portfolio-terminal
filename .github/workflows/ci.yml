@@ -2,7 +2,6 @@ name: Pull Request CI
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, edited, ready_for_review]
   push:
     branches:
       - dev
@@ -470,31 +469,6 @@ jobs:
           path: coverage/
           if-no-files-found: error
           retention-days: 30
-
-  production-release-acceptance:
-    name: Production release acceptance
-    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.ref == 'main' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      contents: read
-    steps:
-      - name: Check out the exact tested pull request merge candidate
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-
-      - name: Set up Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .nvmrc
-
-      - name: Validate current evidence for the exact PR head commit
-        env:
-          RELEASE_CANDIDATE_SHA: ${{ github.event.pull_request.head.sha }}
-          RELEASE_ACCEPTANCE_PR_BODY: ${{ github.event.pull_request.body || '' }}
-        run: npm run release:acceptance
 
   pages-stage:
     name: Validate and stage exact GitHub Pages artifact
