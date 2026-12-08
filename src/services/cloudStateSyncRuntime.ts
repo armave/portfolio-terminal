@@ -576,8 +576,9 @@ async function pullCloudState(
       // A confirmed empty cloud store is safe to use as the current base revision.
       if (pulledRevision !== null) {
         revisionCoordinator.recordPulledRevision(pulledRevision);
-        await persistAcceptedCloudSnapshotCache(pulledRevision, {}, isCurrentSession);
-        if (!isCurrentSession()) return stalePullFallback();
+        void persistAcceptedCloudSnapshotCache(pulledRevision, {}, isCurrentSession).catch((error) => {
+          logSafeDiagnostic('warn', 'cloud-sync', error);
+        });
       }
       notifySnapshotApplied();
       reportResult?.(true);
@@ -769,8 +770,9 @@ async function pullCloudState(
       // Legacy embedded history needs one more compaction write. Leave the cache
       // cold in that case so an interrupted write is retried by the next startup.
       if (!requiresEncryptionUpgrade && !mergedLocalData) {
-        await persistAcceptedCloudSnapshotCache(pulledRevision, fetchedRemoteSnapshot, isCurrentSession);
-        if (!isCurrentSession()) return stalePullFallback();
+        void persistAcceptedCloudSnapshotCache(pulledRevision, fetchedRemoteSnapshot, isCurrentSession).catch((error) => {
+          logSafeDiagnostic('warn', 'cloud-sync', error);
+        });
       }
     }
     // The authoritative snapshot is now locally committed and revision-safe. Startup
