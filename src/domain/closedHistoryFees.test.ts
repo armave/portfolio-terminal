@@ -139,22 +139,22 @@ describe('closed-history cashflow fee recalculation', () => {
     });
   });
 
-  it('does not resurrect an old positive fee allocation over a current explicit empty map', () => {
+  it('preserves an explicit persisted empty fee map over stale broker allocation fields', () => {
     const persisted = [{
-      id: 'sell-fee-cleared',
-      side: 'sell',
-      marginFeeAllocations: { oldFee: 4 },
-      marginFee: 4,
-      feesAndCommissions: 5.25,
-      netProfit: 94.75
-    }];
-    const refreshed = [{
       id: 'sell-fee-cleared',
       side: 'sell',
       marginFeeAllocations: {},
       marginFee: 0,
       feesAndCommissions: 1.25,
       netProfit: 98.75
+    }];
+    const refreshed = [{
+      id: 'sell-fee-cleared',
+      side: 'sell',
+      marginFeeAllocations: { oldFee: 4 },
+      marginFee: 4,
+      feesAndCommissions: 5.25,
+      netProfit: 94.75
     }];
 
     expect(preservePersistedBrokerFeeAllocations(refreshed, persisted)[0]).toMatchObject({
@@ -724,7 +724,14 @@ it('falls through empty preferred fields to the next valid commission and net P/
     commission: 1.25,
     marginFee: 2
   });
-  expect(breakdown).toEqual({ fees: 2, commissions: 1.25, feesTotal: 3.25, commissionsKnown: true });
+  expect(breakdown).toEqual({
+    fees: 2,
+    commissions: 1.25,
+    feesTotal: 3.25,
+    commissionsKnown: true,
+    marginFeeKnown: true,
+    feesComplete: true
+  });
   expect(resolveClosedTradeNetProfit(
     { netProfit: '', netRealizedGain: 8 },
     breakdown
