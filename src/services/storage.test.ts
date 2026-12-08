@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { encodePortfolioStateSnapshotJson } from './portfolioStateStorageCodec.js';
 import {
   activatePortfolioStorageScope,
+  getActivePortfolioStorageScope,
   saveState,
   savePortfolioSnapshot,
   savePortfolioStateSnapshot,
@@ -98,6 +99,13 @@ describe('storage service', () => {
       storageMap.set(key, String(value));
     });
     vi.unstubAllGlobals();
+  });
+
+  it('exposes the currently active account-scoped storage namespace', async () => {
+    await activatePortfolioStorageScope('guest:scope-getter-test');
+    expect(getActivePortfolioStorageScope()).toBe('guest:scope-getter-test');
+    await activatePortfolioStorageScope('legacy');
+    expect(getActivePortfolioStorageScope()).toBe('legacy');
   });
 
   it('fails closed into the offline scope when localStorage is unavailable', async () => {
