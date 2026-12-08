@@ -5,11 +5,26 @@ function isRecord(value) {
 }
 
 function normalizePath(value) {
-  return value.replaceAll('\\\\', '/');
+  return value.split('\\\\').join('/');
 }
 
 function isPercentage(value) {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 100;
+}
+
+function hasValidPolicyMetadata(policy) {
+  const baseline = policy.baseline;
+  const metricListMatches = Array.isArray(policy.metrics) &&
+    policy.metrics.length === METRICS.length &&
+    METRICS.every((metric, index) => policy.metrics[index] === metric);
+  return isRecord(baseline) &&
+    typeof baseline.commit === 'string' &&
+    /^[a-f0-9]{40}$/.test(baseline.commit) &&
+    Number.isInteger(baseline.workflowRunId) &&
+    baseline.workflowRunId > 0 &&
+    typeof baseline.capturedAt === 'string' &&
+    Number.isFinite(Date.parse(baseline.capturedAt)) &&
+    metricListMatches;
 }
 
 export function evaluateModuleCoverage(summary, policy) {
@@ -20,7 +35,7 @@ export function evaluateModuleCoverage(summary, policy) {
     return { ok: false, rows, failures: ['Coverage summary must be a JSON object.'] };
   }
   if (!isRecord(policy) || policy.schemaVersion !== 1 || !isRecord(policy.modules) ||
-      Object.keys(policy.modules).length === 0) {
+      Object.keys(policy.modules).length === 0 || !hasValidPolicyMetadata(policy)) {
     return { ok: false, rows, failures: ['Module coverage policy is missing or has an unsupported schema.'] };
   }
 
