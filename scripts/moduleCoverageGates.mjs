@@ -5,7 +5,7 @@ function isRecord(value) {
 }
 
 function normalizePath(value) {
-  return value.split('\\\\').join('/');
+  return value.split('\\').join('/');
 }
 
 function isPercentage(value) {
