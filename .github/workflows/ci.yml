@@ -53,11 +53,23 @@ jobs:
 
   quality:
     name: Static validation and unit tests
-    needs: detect-changes
-    if: ${{ needs.detect-changes.outputs.run_quality == 'true' }}
+    needs:
+      - detect-changes
+      - production-release-acceptance
+    if: ${{ always() && (needs.detect-changes.outputs.run_quality == 'true' || (github.event_name == 'pull_request' && github.event.pull_request.base.ref == 'main')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
+      - name: Require production release acceptance for main promotion PRs
+        env:
+          IS_MAIN_PROMOTION: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.ref == 'main' }}
+          ACCEPTANCE_RESULT: ${{ needs.production-release-acceptance.result }}
+        run: |
+          if [[ "$IS_MAIN_PROMOTION" == "true" && "$ACCEPTANCE_RESULT" != "success" ]]; then
+            echo "::error::Production release acceptance must pass before main promotion CI can pass."
+            exit 1
+          fi
+
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
