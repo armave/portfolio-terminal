@@ -49,11 +49,19 @@ export function buildClosedHistoryRows({
   const brokerRows = brokerTrades
     .filter((broker) => ['sell', 's', 'sale', 'sold', '2'].includes(String(broker.side ?? '').toLowerCase()))
     .map((broker, index) => {
-      const allocatedMarginFee = Object.values((broker.marginFeeAllocations || {}) as Record<string, number>)
-        .reduce((sum, amount) => sum + (Number(amount) || 0), 0);
-      const marginFee = Number((broker.marginFeeAllocations && typeof broker.marginFeeAllocations === 'object')
-        ? allocatedMarginFee
-        : broker.marginFee ?? 0) || 0;
+      const marginAllocations = broker.marginFeeAllocations &&
+        typeof broker.marginFeeAllocations === 'object' && !Array.isArray(broker.marginFeeAllocations)
+        ? broker.marginFeeAllocations as Record<string, number>
+        : null;
+      const allocatedMarginFee = marginAllocations
+        ? Object.values(marginAllocations).reduce((sum, amount) => {
+            const parsed = finiteNumberOrNull(amount);
+            return sum + (parsed === null ? 0 : Math.abs(parsed));
+          }, 0)
+        : null;
+      const recordedMarginFee = finiteNumberOrNull(broker.marginFee);
+      const marginFeeKnown = allocatedMarginFee !== null || recordedMarginFee !== null;
+      const marginFee = allocatedMarginFee ?? recordedMarginFee ?? 0;
       const metrics = brokerTradeMetrics.get(broker);
       const sellCommissionCurrency = String(broker.commissionCurrency ?? broker.currency ?? '').trim().toUpperCase();
       const sellCommissionCurrencyIsUsd = sellCommissionCurrency === '' || sellCommissionCurrency === 'USD';
@@ -62,10 +70,12 @@ export function buildClosedHistoryRows({
         : Math.abs(Number(broker.commission));
       const sellCommission = Number.isFinite(rawSellCommission) ? rawSellCommission : null;
       const buyCommission = metrics?.buyCommission ?? null;
+      const commissionsKnown = sellCommission !== null || buyCommission !== null;
       const commissionsComplete = sellCommission !== null && buyCommission !== null;
       const commissions = Number(((sellCommission ?? 0) + (buyCommission ?? 0)).toFixed(2));
-      const fees = Number(Math.abs(marginFee).toFixed(2));
-      const totalFees = Number((commissions + fees).toFixed(2));
+      const fees = marginFeeKnown ? Number(Math.abs(marginFee).toFixed(2)) : null;
+      const totalFees = Number((commissions + (fees ?? 0)).toFixed(2));
+      const feesComplete = marginFeeKnown && commissionsComplete;
       const ticker = normalizeExecutionTicker(broker.ticker);
       const attribution = trancheAttributions.get(broker);
       const quantity = Math.abs(Number(broker.quantity ?? 0));
@@ -103,7 +113,7 @@ export function buildClosedHistoryRows({
       const profit = grossProfit === null
         ? null
         : Number((grossProfit - totalFees).toFixed(2));
-      const profitIsUpperBound = profit !== null && !commissionsComplete;
+      const profitIsUpperBound = profit !== null && !feesComplete;
       const allocationType = attribution?.fundingType || 'unclassified';
       return {
         trade: {
@@ -113,7 +123,7 @@ export function buildClosedHistoryRows({
           exitDate: broker.executedAt,
           sellDate: broker.executedAt,
           holdingDays: metrics?.holdingDays ?? null,
-          feesAndCommissions: totalFees,
+          feesAndCommissions: feesComplete ? totalFees : null,
           netProfit: profit,
           side: broker.side,
           price: broker.price,
@@ -129,8 +139,10 @@ export function buildClosedHistoryRows({
         exitPrice: sellPrice,
         priceCurrency: String(broker.currency ?? '').trim().toUpperCase(),
         fees,
-        commissions,
+        commissions: commissionsKnown ? commissions : null,
+        commissionsKnown,
         commissionsComplete,
+        feesComplete,
         feesTotal: totalFees,
         allocationType,
         allocationTypes: [allocationType],
@@ -191,14 +203,21 @@ export function buildClosedHistoryRows({
         previous.profit = oldProfit == null || newProfit == null ? null : oldProfit + newProfit;
         previous.profitIsUpperBound = previous.profit !== null &&
           (previous.profitIsUpperBound === true || row.profitIsUpperBound === true);
-        previous.fees = (previous.fees || 0) + (row.fees || 0);
-        previous.commissions = (previous.commissions || 0) + (row.commissions || 0);
+        previous.fees = previous.fees === null || row.fees === null
+          ? null
+          : Number(((previous.fees || 0) + (row.fees || 0)).toFixed(2));
+        const anyKnownCommissions = previous.commissionsKnown || row.commissionsKnown;
+        previous.commissions = anyKnownCommissions
+          ? Number(((previous.commissions || 0) + (row.commissions || 0)).toFixed(2))
+          : null;
+        previous.commissionsKnown = anyKnownCommissions;
         previous.commissionsComplete = previous.commissionsComplete && row.commissionsComplete;
-        previous.feesTotal = (previous.feesTotal || 0) + (row.feesTotal || 0);
-        // Keep the embedded trade record in sync with the display-row totals;
-        // downstream consumers must not see only the first fill's P&L/fees.
+        previous.feesComplete = previous.feesComplete && row.feesComplete;
+        previous.feesTotal = Number(((previous.feesTotal || 0) + (row.feesTotal || 0)).toFixed(2));
+        // Keep the embedded trade record in sync without presenting a partial
+        // fee lower bound as an exact aggregate.
         (previous.trade as any).netProfit = previous.profit;
-        (previous.trade as any).feesAndCommissions = previous.feesTotal;
+        (previous.trade as any).feesAndCommissions = previous.feesComplete ? previous.feesTotal : null;
         previous.cashQuantity = (previous.cashQuantity || 0) + (row.cashQuantity || 0);
         previous.marginQuantity = (previous.marginQuantity || 0) + (row.marginQuantity || 0);
         const allocationTypes = Array.from(new Set([
@@ -303,7 +322,9 @@ export function summarizeClosedHistoryRows(trades: readonly any[]): {
     totalFees: trades.reduce((total, row) => total + (
       Number.isFinite(row.feesTotal) ? row.feesTotal : ((row.fees || 0) + (row.commissions || 0))
     ), 0),
-    hasIncompleteCommissions: trades.some((row: any) => row.commissionsComplete === false),
+    hasIncompleteCommissions: trades.some((row: any) =>
+      row.commissionsComplete === false || row.feesComplete === false
+    ),
     hasUnknownProfit: profitKnownTrades.length < trades.length,
     knownProfitCount: profitKnownTrades.length,
     winningTrades,
