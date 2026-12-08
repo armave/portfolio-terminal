@@ -904,7 +904,7 @@ function pushCloudHistory(
     !cached.requiresEncryptionUpgrade &&
     JSON.stringify(cached.history) === JSON.stringify(normalizedHistory)
   ) {
-    return Promise.resolve(true);
+    return Promise.resolve(false);
   }
   const revision = Number.isSafeInteger(knownRevision) && (knownRevision as number) >= 0
     ? knownRevision

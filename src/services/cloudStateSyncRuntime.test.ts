@@ -1543,13 +1543,13 @@ describe('cloud history revision cache', () => {
     const latest = await runtime.pullCloudHistory('test-secret');
     expect(latest?.brokerExecutedTrades).toEqual([{ id: 'encrypted-8' }]);
 
-    await expect(runtime.pushCloudHistory(latest!, 'test-secret')).resolves.toBe(true);
+    await expect(runtime.pushCloudHistory(latest!, 'test-secret')).resolves.toBe(false);
     await expect(runtime.pushCloudHistory({
       brokerExecutedTrades: [...(latest?.brokerExecutedTrades || []), { id: 'new-fill' }],
       cashflows: []
     }, 'test-secret')).resolves.toBe(true);
 
-    expect(requests.map(request => request.method)).toEqual(['GET', 'HEAD', 'HEAD', 'GET', 'POST']);
+    expect(requests.map(request => request.method)).toEqual(['GET', 'HEAD', 'GET', 'POST']);
     expect(requests[4].ifMatch).toBe('"8"');
   });
 

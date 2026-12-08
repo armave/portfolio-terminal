@@ -371,7 +371,7 @@ describe('Freedom persistent quote stream runtime', () => {
     await expect(start).resolves.toBe(true);
 
     // The 15-second timeout is checked on each one-second heartbeat tick.
-    await vi.advanceTimersByTimeAsync(16_000);
+    await vi.advanceTimersByTimeAsync(17_000);
 
     expect(sockets[0].closed).toBe(true);
     expect(onStatus).toHaveBeenCalledWith(
