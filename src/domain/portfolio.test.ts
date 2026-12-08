@@ -181,6 +181,58 @@ describe('portfolio domain', () => {
     expect(restored.closedTrades[0]).not.toHaveProperty('raw');
   });
 
+  it('preserves missing closed-trade fields while retaining explicitly recorded zeroes', () => {
+    const normalized = normalizePortfolioState({
+      positions: {},
+      closedTrades: [
+        { id: 'unknown-history', ticker: 'AAPL' },
+        {
+          id: 'explicit-zero-history',
+          ticker: 'MSFT',
+          date: 0,
+          shares: 0,
+          holdingDays: 0,
+          feesAndCommissions: 0,
+          netProfit: 0
+        }
+      ]
+    }, 1_800_000_000_000);
+
+    expect(normalized.closedTrades[0]).toMatchObject({ id: 'unknown-history', ticker: 'AAPL' });
+    for (const field of ['date', 'shares', 'holdingDays', 'feesAndCommissions', 'netProfit']) {
+      expect(normalized.closedTrades[0]).not.toHaveProperty(field);
+    }
+    expect(normalized.closedTrades[1]).toMatchObject({
+      date: 0,
+      shares: 0,
+      holdingDays: 0,
+      feesAndCommissions: 0,
+      netProfit: 0
+    });
+  });
+
+  it('rejects malformed closed-trade numeric values and invalid dates in backups', () => {
+    expect(() => normalizePortfolioBackup({
+      positions: {},
+      closedTrades: [{ ticker: 'AAPL', netProfit: 'not-a-number' }]
+    }, 1_800_000_000_000)).toThrow(/Invalid closedTrades row 1.*netProfit/);
+
+    expect(() => normalizePortfolioBackup({
+      positions: {},
+      closedTrades: [{ ticker: 'AAPL', date: 'not-a-date' }]
+    }, 1_800_000_000_000)).toThrow(/Invalid closedTrades row 1.*date/);
+  });
+
+  it('keeps undated legacy closed trades undated during backup restoration', () => {
+    const restored = normalizePortfolioBackup({
+      positions: {},
+      closedTrades: [{ id: 'no-date', ticker: 'AAPL', shares: 2 }]
+    }, 1_800_000_000_000);
+
+    expect(restored.closedTrades[0]).toMatchObject({ id: 'no-date', ticker: 'AAPL', shares: 2 });
+    expect(restored.closedTrades[0]).not.toHaveProperty('date');
+  });
+
   it('rejects malformed versioned transaction history in a backup instead of silently dropping it', () => {
     expect(() => normalizePortfolioBackup({
       positions: {},
