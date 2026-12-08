@@ -2177,7 +2177,7 @@ try {
     tracing,
     traceStarted,
     error,
-    directory: 'artifacts/browser-diagnostics',
+    directory: process.env.BROWSER_DIAGNOSTICS_DIR || 'artifacts/browser-diagnostics',
     prefix: 'production-browser'
   });
   if (diagnostics.traceSaved) traceStarted = false;
