@@ -144,26 +144,34 @@ export function TrancheDetailsModal({
       <div class="tranche-details-content" data-tranche-count={tranches.length}>
         {rows.length > 0 ? (
           <div class="tranche-details-table-scroll" role="region" aria-label={translateText('Position tranches', language)} tabIndex={0}>
-            <table class="tranche-details-table">
+            <table
+              class="tranche-details-table"
+              role="table"
+              data-has-buy-commission={hasBuyCommission ? 'true' : 'false'}
+            >
               <caption class="sr-only">{translateText('Position tranches', language)} · {ticker}</caption>
-              <thead>
-                <tr>
-                  <th scope="col">{translateText('Date', language)}</th>
-                  <th scope="col">{translateText('Quantity', language)}</th>
-                  <th scope="col">{translateText('Entry price', language)}</th>
-                  <th scope="col">{translateText('Cost basis', language)}</th>
-                  {hasBuyCommission && <th scope="col">{translateText('Buy commission', language)}</th>}
+              <thead role="rowgroup">
+                <tr role="row">
+                  <th scope="col" role="columnheader" aria-label={translateText('Date', language)}>{translateText('Date', language)}</th>
+                  <th scope="col" role="columnheader" aria-label={translateText('Quantity', language)} title={translateText('Quantity', language)}>{translateText('Qty', language)}</th>
+                  <th scope="col" role="columnheader" aria-label={translateText('Entry price', language)} title={translateText('Entry price', language)}>{translateText('Entry', language)}</th>
+                  <th scope="col" role="columnheader" aria-label={translateText('Cost basis', language)} title={translateText('Cost basis', language)}>{translateText('Cost', language)}</th>
+                  {hasBuyCommission && (
+                    <th scope="col" role="columnheader" aria-label={translateText('Buy commission', language)} title={translateText('Buy commission', language)}>
+                      {translateText('Buy fee', language)}
+                    </th>
+                  )}
                 </tr>
               </thead>
-              <tbody>
+              <tbody role="rowgroup">
                 {rows.map((row) => (
-                  <tr key={row.key} data-tranche-row>
-                    <th scope="row" data-label={translateText('Date', language)}>{row.date}</th>
-                    <td data-label={translateText('Quantity', language)} class="tranche-details-number">{row.quantity === null ? '—' : formatQuantity(row.quantity, language)}</td>
-                    <td data-label={translateText('Entry price', language)} class="tranche-details-number">{formatOptionalMoney(row.entryPrice)}</td>
-                    <td data-label={translateText('Cost basis', language)} class="tranche-details-number">{formatOptionalMoney(row.costBasis)}</td>
+                  <tr key={row.key} role="row" data-tranche-row>
+                    <th scope="row" role="rowheader" data-label={translateText('Date', language)}>{row.date}</th>
+                    <td role="cell" data-label={translateText('Qty', language)} class="tranche-details-number">{row.quantity === null ? '—' : formatQuantity(row.quantity, language)}</td>
+                    <td role="cell" data-label={translateText('Entry', language)} class="tranche-details-number">{formatOptionalMoney(row.entryPrice)}</td>
+                    <td role="cell" data-label={translateText('Cost', language)} class="tranche-details-number">{formatOptionalMoney(row.costBasis)}</td>
                     {hasBuyCommission && (
-                      <td data-label={translateText('Buy commission', language)} class="tranche-details-number">
+                      <td role="cell" data-label={translateText('Buy fee', language)} class="tranche-details-number">
                         {formatOptionalMoney(row.buyCommission)}
                       </td>
                     )}

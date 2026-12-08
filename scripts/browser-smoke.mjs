@@ -1158,8 +1158,12 @@ async function assertFinancialHeaderLayout(page, view) {
         labelledBy: element.getAttribute('aria-labelledby'),
         count: Number(content?.getAttribute('data-tranche-count')),
         rows: element.querySelectorAll('[data-tranche-row]').length,
-        headers: Array.from(element.querySelectorAll('thead th')).map((cell) => cell.textContent?.trim() || ''),
-        scrollable: Boolean(scroll && table && table.scrollWidth > scroll.clientWidth),
+        headers: Array.from(element.querySelectorAll('thead th')).map((cell) => cell.getAttribute('aria-label') || cell.textContent?.trim() || ''),
+        tableFits: Boolean(scroll && table && table.scrollWidth <= scroll.clientWidth + 1),
+        mobileRowsAreCards: Array.from(element.querySelectorAll('.tranche-details-table tbody tr')).every((row) => getComputedStyle(row).display === 'grid'),
+        mobileLabelsVisible: Array.from(element.querySelectorAll('.tranche-details-table tbody td')).every((cell) => getComputedStyle(cell, '::before').content !== 'none'),
+        cellsCentered: Array.from(element.querySelectorAll('.tranche-details-table th, .tranche-details-table td')).every((cell) => getComputedStyle(cell).textAlign === 'center'),
+        pageFits: document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1,
         dialogWithinViewport: rect.left >= -1 && rect.right <= document.documentElement.clientWidth + 1 &&
           rect.top >= -1 && rect.bottom <= window.innerHeight + 1,
         horizontalCenterOffset: backdropRect
@@ -1177,15 +1181,37 @@ async function assertFinancialHeaderLayout(page, view) {
         modalState.count !== expectedCount || modalState.rows !== expectedCount ||
         requiredHeaders.some((header) => !modalState.headers.includes(header)) ||
         modalState.headers.some((header) => !allowedHeaders.has(header)) ||
-        !modalState.scrollable || !modalState.dialogWithinViewport ||
+        !modalState.tableFits || !modalState.mobileRowsAreCards || !modalState.mobileLabelsVisible ||
+        !modalState.cellsCentered || !modalState.pageFits || !modalState.dialogWithinViewport ||
         modalState.horizontalCenterOffset > 2 || modalState.verticalCenterOffset > 2) {
-      throw new Error('The tranche details modal must show every lot in an accessible, scrollable responsive table: ' + JSON.stringify(modalState));
+      throw new Error('The mobile tranche details modal must show every lot in centered, labelled cards without horizontal overflow: ' + JSON.stringify(modalState));
     }
     await page.keyboard.press('Escape');
     await dialog.waitFor({ state: 'detached', timeout: 5_000 });
     const focusRestored = await trigger.evaluate((element) => document.activeElement === element);
     if (!focusRestored) throw new Error('Closing the tranche details modal must restore focus to its trigger.');
+
     await page.setViewportSize({ width: 1440, height: 900 });
+    await trigger.click();
+    await dialog.waitFor({ state: 'visible', timeout: 10_000 });
+    await page.waitForFunction(() => document.querySelector('#trancheDetailsDialog')?.getAttribute('data-modal-state') === 'open', null, { timeout: 5_000 });
+    const desktopCentered = await dialog.evaluate((element) => {
+      const cells = Array.from(element.querySelectorAll('.tranche-details-table th, .tranche-details-table td'));
+      const scroll = element.querySelector('.tranche-details-table-scroll');
+      const table = element.querySelector('.tranche-details-table');
+      return {
+        allCellsCentered: cells.every((cell) => getComputedStyle(cell).textAlign === 'center'),
+        noHorizontalOverflow: Boolean(scroll && table && table.scrollWidth <= scroll.clientWidth + 1),
+        rowsRemainTabular: Array.from(element.querySelectorAll('.tranche-details-table tbody tr')).every((row) => getComputedStyle(row).display !== 'grid')
+      };
+    });
+    if (!desktopCentered.allCellsCentered || !desktopCentered.noHorizontalOverflow || !desktopCentered.rowsRemainTabular) {
+      throw new Error('The desktop tranche details table must remain centered and tabular: ' + JSON.stringify(desktopCentered));
+    }
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'detached', timeout: 5_000 });
+    const desktopFocusRestored = await trigger.evaluate((element) => document.activeElement === element);
+    if (!desktopFocusRestored) throw new Error('Closing the desktop tranche details modal must restore focus to its trigger.');
   }
 
 }
