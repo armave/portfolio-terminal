@@ -640,18 +640,21 @@ jobs:
       contents: read
     steps:
       - name: Check out exact source commit for release gates
+        id: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
 
       - name: Download the production build artifact from this exact CI run
+        id: download_build
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: portfolio-terminal-dist
           path: dist/
 
       - name: Verify artifact provenance against this successful CI candidate
+        id: verify_provenance
         env:
           EXPECTED_COMMIT: ${{ github.sha }}
           EXPECTED_RUN_ID: ${{ github.run_id }}
@@ -684,9 +687,25 @@ jobs:
         run: bash .github/scripts/require-main-push-security-success.sh
 
       - name: Upload the validated Pages artifact for this workflow run
+        id: upload_pages_artifact
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5
         with:
           path: dist/
+
+      - name: Publish actionable CI failure summary
+        if: ${{ failure() || cancelled() }}
+        env:
+          CI_JOB_NAME: Validate and stage exact GitHub Pages artifact
+          CI_JOB_STATUS: ${{ job.status }}
+          CI_FAILURE_STAGES: >-
+            [
+              {"name":"Checkout exact source commit","outcome":"${{ steps.checkout.outcome || 'not-run' }}","category":"infrastructure"},
+              {"name":"Download exact-run production build","outcome":"${{ steps.download_build.outcome || 'not-run' }}","category":"infrastructure"},
+              {"name":"Build artifact provenance validation","outcome":"${{ steps.verify_provenance.outcome || 'not-run' }}","category":"release"},
+              {"name":"Same-commit security validation gate","outcome":"${{ steps.require_security_success.outcome || 'not-run' }}","category":"security"},
+              {"name":"Validated Pages artifact upload","outcome":"${{ steps.upload_pages_artifact.outcome || 'not-run' }}","category":"infrastructure"}
+            ]
+        run: node scripts/ci-failure-summary.mjs
 
   pages-deploy:
     name: Deploy validated GitHub Pages artifact
@@ -746,3 +765,15 @@ jobs:
             echo "| URL | $DEPLOYED_URL |"
             echo "| Workflow run | $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID |"
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish actionable CI failure summary
+        if: ${{ failure() || cancelled() }}
+        env:
+          CI_JOB_NAME: Deploy validated GitHub Pages artifact
+          CI_JOB_STATUS: ${{ job.status }}
+          CI_FAILURE_STAGES: >-
+            [
+              {"name":"GitHub Pages deployment","outcome":"${{ steps.deployment.outcome || 'not-run' }}","category":"deployment"},
+              {"name":"Published-site HTTP verification","outcome":"${{ steps.verify_published_site.outcome || 'not-run' }}","category":"deployment"}
+            ]
+        run: node scripts/ci-failure-summary.mjs
