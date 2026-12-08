@@ -20,6 +20,7 @@ import {
 } from './src/features/quotes/sentiment';
 import { nextLiveQuoteRequestSequence } from './src/services/quoteProvider';
 import type { FreedomQuoteStreamRuntime } from './src/services/freedomQuoteStreamRuntime';
+import { setFreedomQuoteStreamStatus } from './src/services/freedomQuoteStreamStatus';
 import type { FreedomAccountStreamRuntime } from './src/services/freedomAccountStreamRuntime';
 import {
   recordFreedomAccountRestProbeResult,
@@ -1398,6 +1399,7 @@ function getFreedomQuoteStreamRuntime(): Promise<FreedomQuoteStreamRuntime> {
             renderBoard();
           },
           onStatus: (status, message) => {
+            setFreedomQuoteStreamStatus(status, message);
             if (status === 'connected') {
               logAppMessage('[System]: Live TradeNet quote stream connected.');
             } else if (status === 'reconnecting') {
