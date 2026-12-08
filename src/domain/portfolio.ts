@@ -743,7 +743,11 @@ function normalizeOptionalClosedTradeMarginAllocations(
       if (strict) throw new Error('Invalid closed trade marginFeeAllocations: allocation IDs must be non-empty.');
       return undefined;
     }
-    const amount = normalizeOptionalClosedTradeNumber({ amount: rawAmount }, 'amount', strict);
+    const amount = normalizeOptionalClosedTradeNumber(
+      { amount: rawAmount },
+      'marginFeeAllocations amount',
+      strict
+    );
     if (amount === undefined) {
       if (strict) throw new Error('Invalid closed trade marginFeeAllocations: each amount must be finite.');
       return undefined;
