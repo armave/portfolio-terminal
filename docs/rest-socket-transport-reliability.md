@@ -31,6 +31,8 @@ Each browser ping identifies its stream. Quote pings check only the shared q ups
 
 A quiet q feed is not, by itself, a transport failure. If the browser heartbeat continues to receive PONGs, the browser quote socket remains connected and no quote-message inactivity timer should force a reconnect. When a q socket actually closes or errors during an effective full-market closure, the client enters the paused_market_closed state and defers ticket issuance until a bounded market recheck or the next local quote-refresh window. A fresh provider MIXED or open phase prevents this pause. The local calendar is only a fallback when provider status is missing, stale (over 15 minutes), or implausibly future-dated; its OVERNIGHT interval is a quote-refresh window, not proof that the broker or venue accepts trading. The next quote-refresh window (eligible 21:00 ET overnight or 04:00 ET premarket) is calculated separately from the displayed market-status countdown. Manual quote refresh bypasses both the quote snapshot outcome cache and the closed-session market request cache.
 
+For accounts with more than ten tracked symbols, the browser opens one q socket per symbol group. Portfolio Health reports aggregate transport status: `connected` only when every group has completed its ready handshake; a partial connect or reconnect is reported as `reconnecting`; `paused_market_closed` is shown only when every group is paused. Quote observation freshness remains per symbol and is never inferred from the aggregate socket status.
+
 ## Broker snapshot policy
 
 - Initial portfolio and active-order snapshots continue to prefer authenticated WebSocket snapshots with the existing REST fallback.
