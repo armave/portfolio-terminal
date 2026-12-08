@@ -41,6 +41,9 @@ async function fetchFallbackPrice(symbol: string, force = false) {
           freshness: 'unknown' as const,
           receivedAt: Date.now(),
           price: fallback.price,
+          ...(typeof fallback.previousClose === 'number' && Number.isFinite(fallback.previousClose) && fallback.previousClose > 0
+            ? { previousClose: fallback.previousClose }
+            : {}),
           ...(typeof fallback.change === 'number' && Number.isFinite(fallback.change)
             ? { change: fallback.change }
             : {}),
@@ -224,6 +227,9 @@ export async function fetchLivePriceFromProviders(
       requestSequence,
       requestStartedAt,
       price: freedomQuote.price,
+      ...(typeof freedomQuote.previousClose === 'number' && Number.isFinite(freedomQuote.previousClose) && freedomQuote.previousClose > 0
+        ? { previousClose: freedomQuote.previousClose }
+        : {}),
       ...(freedomQuote.bid !== null && freedomQuote.bid !== undefined ? { bid: freedomQuote.bid } : {}),
       ...(freedomQuote.ask !== null && freedomQuote.ask !== undefined ? { ask: freedomQuote.ask } : {}),
       ...(freedomQuote.volume !== null && freedomQuote.volume !== undefined ? { volume: freedomQuote.volume } : {}),
@@ -309,6 +315,7 @@ export async function fetchLivePriceFromProviders(
             requestSequence,
             requestStartedAt,
             price: current,
+            ...(hasPreviousClose ? { previousClose } : {}),
             ...(change !== null ? { change } : {}),
             ...(changePercent !== null ? { changePercent } : {})
           }, {
