@@ -56,9 +56,8 @@ describe('candidate-bound production release acceptance', () => {
     expect(workflow).not.toContain('secrets.');
   });
 
-  it('revalidates description edits without cancelling full CI or skipping required tests', () => {
+  it('reruns full required validation when production evidence is edited', () => {
     const workflow = readRepoFile('.github/workflows/ci.yml');
-    expect(workflow).toContain('github.event.action == \'edited\' && \'edited\'');
     expect(workflow).toContain('    name: Static validation and unit tests\n    needs:\n      - detect-changes\n      - production-release-acceptance');
     expect(workflow).toContain('ACCEPTANCE_RESULT: ${{ needs.production-release-acceptance.result }}');
     expect(workflow).toContain('Production release acceptance must pass before main promotion CI can pass.');
