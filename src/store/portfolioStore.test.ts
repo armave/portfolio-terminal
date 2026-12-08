@@ -2027,6 +2027,7 @@ describe('canonical trade lifecycle and persistence', () => {
       quoteDetails: {
         transport: 'websocket',
         price: 100,
+        previousClose: 102,
         change: -2,
         changePercent: -1.9607843137254901,
         freshness: 'fresh',
@@ -2057,6 +2058,7 @@ describe('canonical trade lifecycle and persistence', () => {
         price: 101,
         freshness: 'unknown',
         receivedAt: secondReceivedAt,
+        previousClose: 102,
         change: -1,
         changePercent: -0.9803921568627451
       }
@@ -2076,6 +2078,110 @@ describe('canonical trade lifecycle and persistence', () => {
       marketValue: 101,
       quoteDetails: { change: -1, changePercent: -0.9803921568627451 }
     });
+  });
+
+  it('withholds an inferred daily move across a market-date rollover, then uses the new explicit close', () => {
+    vi.stubGlobal('localStorage', localStorageMock);
+    const store = new PortfolioStore();
+    store.buyStock('AAPL', 2, 100, '2026-10-15');
+    const firstReceivedAt = Date.parse('2026-12-07T10:00:00-05:00');
+
+    expect(store.updateLiveQuote('AAPL', {
+      price: 110,
+      quoteSource: 'Freedom TradeNet',
+      quoteUpdatedAt: firstReceivedAt,
+      requestStartedAt: firstReceivedAt,
+      requestSequence: 200,
+      quoteDetails: {
+        transport: 'websocket',
+        price: 110,
+        previousClose: 100,
+        change: 10,
+        changePercent: 10,
+        freshness: 'fresh',
+        sourceTimestamp: firstReceivedAt,
+        receivedAt: firstReceivedAt
+      }
+    })).toBe(true);
+
+    const nextMarketDateReceivedAt = Date.parse('2026-12-08T10:00:00-05:00');
+    expect(store.updateLiveQuote('AAPL', {
+      price: 111,
+      quoteSource: 'Freedom TradeNet',
+      quoteUpdatedAt: nextMarketDateReceivedAt,
+      requestStartedAt: nextMarketDateReceivedAt,
+      requestSequence: 201,
+      quoteDetails: {
+        transport: 'websocket',
+        price: 111,
+        freshness: 'unknown',
+        receivedAt: nextMarketDateReceivedAt
+      }
+    })).toBe(true);
+
+    const afterRollover = store.getState().positions.AAPL.quoteDetails;
+    expect(afterRollover).not.toHaveProperty('previousClose');
+    expect(afterRollover).not.toHaveProperty('change');
+    expect(afterRollover).not.toHaveProperty('changePercent');
+    expect(afterRollover).toMatchObject({
+      transport: 'websocket',
+      price: 111,
+      freshness: 'unknown',
+      receivedAt: nextMarketDateReceivedAt
+    });
+    expect(afterRollover?.sourceTimestamp).toBeUndefined();
+
+    const refreshedAt = nextMarketDateReceivedAt + 1_000;
+    expect(store.updateLiveQuote('AAPL', {
+      price: 112,
+      quoteSource: 'Freedom TradeNet',
+      quoteUpdatedAt: refreshedAt,
+      requestStartedAt: refreshedAt,
+      requestSequence: 202,
+      quoteDetails: {
+        transport: 'websocket',
+        price: 112,
+        previousClose: 110,
+        freshness: 'fresh',
+        sourceTimestamp: refreshedAt,
+        receivedAt: refreshedAt
+      }
+    })).toBe(true);
+
+    expect(store.getState().positions.AAPL.quoteDetails).toMatchObject({
+      price: 112,
+      previousClose: 110,
+      change: 2,
+      changePercent: (2 / 110) * 100
+    });
+  });
+
+  it('does not carry an inferred daily move when quote session identity is unavailable', () => {
+    vi.stubGlobal('localStorage', localStorageMock);
+    const store = new PortfolioStore();
+    store.buyStock('AAPL', 2, 100, '2026-10-15');
+
+    store.updateLiveQuote('AAPL', {
+      price: 110,
+      quoteSource: 'Freedom TradeNet',
+      requestSequence: 300,
+      quoteDetails: {
+        price: 110,
+        previousClose: 100,
+        change: 10,
+        changePercent: 10
+      }
+    });
+
+    expect(store.updateLiveQuote('AAPL', {
+      price: 111,
+      quoteSource: 'Freedom TradeNet',
+      requestSequence: 301,
+      quoteDetails: { price: 111, freshness: 'unknown' }
+    })).toBe(true);
+
+    expect(store.getState().positions.AAPL.quoteDetails).not.toHaveProperty('change');
+    expect(store.getState().positions.AAPL.quoteDetails).not.toHaveProperty('changePercent');
   });
 
   it('preserves last-known daily turnover across partial WebSocket ticks within the same session', () => {
