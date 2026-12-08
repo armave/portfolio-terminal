@@ -46,6 +46,8 @@ export const RU_TRANSLATIONS: Record<string, string> = {
   "Quote stream reconnecting; REST quote snapshots remain available.": "Поток котировок переподключается; снимки котировок REST остаются доступны.",
   "Quote stream is connecting; REST snapshots remain available.": "Поток котировок подключается; снимки REST остаются доступны.",
   "Quote stream authentication is blocked; REST quote fallbacks remain available.": "Аутентификация потока котировок заблокирована; резервные котировки REST остаются доступны.",
+  "Quote transport is connected; each symbol’s observation freshness is tracked separately.": "Транспорт котировок подключён; актуальность наблюдения отслеживается отдельно для каждого инструмента.",
+  "Quote stream is unavailable; REST quote snapshots are the fallback.": "Поток котировок недоступен; используются резервные снимки REST."
   "Trade history": "История сделок",
   "Waiting for snapshots": "Ожидание снимков данных",
   "Connecting": "Подключение",
