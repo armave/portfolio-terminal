@@ -132,8 +132,7 @@ export function createFreedomQuoteStreamAppRuntime(
       if (dependencies.recordQuote(ticker, quote.price, 'Freedom TradeNet', receivedAt, quoteDetails, receivedAt)) {
         renderScheduler.schedule();
       }
-    },
-    onStatus: dependencies.onStatus
+    }
   });
 
   const stop = (): void => {
