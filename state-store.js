@@ -1681,7 +1681,9 @@ export class PortfolioStateDO {
         : Array.isArray(payload?.orders) ? payload.orders
           : Array.isArray(payload?.order) ? payload.order
             : null;
-    if (!rows) return null;
+    // Never truncate a broker snapshot and then mark it complete. The upstream
+    // row cap is a validation boundary, not permission to silently discard rows.
+    if (!rows || rows.length > 500) return null;
     if (rows.length === 0) {
       this.freedomAccountOrdersById.clear();
       this.freedomAccountOrdersSnapshotReceived = true;
@@ -1692,21 +1694,34 @@ export class PortfolioStateDO {
       const number = Number(value);
       return Number.isFinite(number) ? number : null;
     };
-    for (const source of rows.slice(0, 500)) {
-      if (!source || typeof source !== "object" || Array.isArray(source)) continue;
+
+    // Validate and normalize the complete incoming event before mutating the
+    // retained order map. A malformed row must not become an apparently empty
+    // or partially complete snapshot, nor erase previously accepted rows.
+    const normalizedOrders = [];
+    for (const source of rows) {
+      if (!source || typeof source !== "object" || Array.isArray(source)) return null;
       const orderId = source.order_id ?? source.id ?? source.orderId;
-      const instrument = source.instr ?? source.instr_nm ?? source.i ?? source.ticker ?? source.symbol;
-      if (orderId === undefined || orderId === null || !instrument) continue;
-      const id = String(orderId).slice(0, 80);
+      const instrumentValue = source.instr ?? source.instr_nm ?? source.i ?? source.ticker ?? source.symbol;
+      const id = orderId === undefined || orderId === null ? "" : String(orderId).trim();
+      const instrument = instrumentValue === undefined || instrumentValue === null
+        ? "" : String(instrumentValue).trim();
+      if (!id || !instrument || id.length > 80 || instrument.length > 64) return null;
+      if (source.trade !== undefined && source.trade !== null && !Array.isArray(source.trade)) return null;
+      const sourceTrades = Array.isArray(source.trade) ? source.trade : [];
+      if (sourceTrades.length > 500) return null;
       const side = Number(source.oper ?? source.operation);
-      const trades = Array.isArray(source.trade) ? source.trade.slice(0, 500).flatMap((trade) => {
-        if (!trade || typeof trade !== "object" || Array.isArray(trade)) return [];
-        const tradeId = trade.id ?? trade.trade_id ?? trade.tradeId;
-        if (tradeId === undefined || tradeId === null) return [];
-        return [{
-          id: String(tradeId).slice(0, 80),
+      const trades = [];
+      for (const trade of sourceTrades) {
+        if (!trade || typeof trade !== "object" || Array.isArray(trade)) return null;
+        const tradeIdValue = trade.id ?? trade.trade_id ?? trade.tradeId;
+        const tradeId = tradeIdValue === undefined || tradeIdValue === null
+          ? "" : String(tradeIdValue).trim();
+        if (!tradeId || tradeId.length > 80) return null;
+        trades.push({
+          id: tradeId,
           order_id: id,
-          instr: String(instrument).slice(0, 64),
+          instr: instrument,
           side: side === 1 || side === 2 ? "BUY" : side === 3 ? "SELL" : side === 4 ? "SELL_SHORT" : "Unknown",
           curr: String(source.cur ?? source.curr ?? source.currency ?? "").slice(0, 12),
           date: typeof trade.date === "string" ? trade.date.slice(0, 80) : "",
@@ -1717,11 +1732,11 @@ export class PortfolioStateDO {
           acd: numberOrNull(trade.acd),
           fv: numberOrNull(trade.fv),
           go_sum: numberOrNull(trade.go_sum)
-        }];
-      }) : [];
-      const order = {
+        });
+      }
+      normalizedOrders.push({
         order_id: id,
-        instr: String(instrument).slice(0, 64),
+        instr: instrument,
         oper: Number.isFinite(side) ? side : null,
         type: numberOrNull(source.type),
         p: numberOrNull(source.p),
@@ -1730,10 +1745,14 @@ export class PortfolioStateDO {
         stat: source.stat === undefined || source.stat === null ? "" : String(source.stat).slice(0, 32),
         date: typeof source.date === "string" ? source.date.slice(0, 80) : "",
         trade: trades
-      };
+      });
+    }
+
+    for (const order of normalizedOrders) {
+      const id = order.order_id;
       const previous = this.freedomAccountOrdersById.get(id);
       const mergedTrades = new Map();
-      for (const trade of [...(previous?.trade || []), ...trades]) mergedTrades.set(trade.id, trade);
+      for (const trade of [...(previous?.trade || []), ...order.trade]) mergedTrades.set(trade.id, trade);
       this.freedomAccountOrdersById.set(id, {
         ...previous,
         ...order,
