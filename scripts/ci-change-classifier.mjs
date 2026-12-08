@@ -12,6 +12,7 @@ const ROOT_APPLICATION_FILES = new Set([
 const CI_INFRASTRUCTURE_FILES = new Set([
   'scripts/ci-local.mjs',
   'scripts/ci-change-detection.mjs',
+  'scripts/ci-change-detection-core.mjs',
   'scripts/ci-change-classifier.mjs',
   'scripts/ci-change-classifier.test.mjs',
   'scripts/release-workflow-integrity.test.mjs'
