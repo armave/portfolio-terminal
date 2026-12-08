@@ -1748,27 +1748,36 @@ export class PortfolioStateDO {
       });
     }
 
+    const nextOrdersById = new Map(this.freedomAccountOrdersById);
     for (const order of normalizedOrders) {
       const id = order.order_id;
-      const previous = this.freedomAccountOrdersById.get(id);
+      const previous = nextOrdersById.get(id);
       const mergedTrades = new Map();
       for (const trade of [...(previous?.trade || []), ...order.trade]) mergedTrades.set(trade.id, trade);
-      this.freedomAccountOrdersById.set(id, {
+      // A retained-order/fill cap must not silently turn a partial result into
+      // a complete snapshot. Reject the update before touching last-known-good.
+      if (mergedTrades.size > 1000) return null;
+      nextOrdersById.set(id, {
         ...previous,
         ...order,
-        trade: [...mergedTrades.values()].slice(-1000)
+        trade: [...mergedTrades.values()]
       });
     }
-    this.freedomAccountOrdersSnapshotReceived = true;
-    const orders = [...this.freedomAccountOrdersById.values()].slice(-1000);
+    if (nextOrdersById.size > 1000) return null;
+    const orders = [...nextOrdersById.values()];
     const trades = new Map();
     for (const order of orders) {
       for (const trade of order.trade || []) trades.set(trade.id, trade);
     }
+    if (trades.size > 5000) return null;
+
+    this.freedomAccountOrdersById.clear();
+    for (const [id, order] of nextOrdersById) this.freedomAccountOrdersById.set(id, order);
+    this.freedomAccountOrdersSnapshotReceived = true;
     return {
       data: {
         orders: { order: orders },
-        trades: { trade: [...trades.values()].slice(-5000) }
+        trades: { trade: [...trades.values()] }
       }
     };
   }
@@ -1827,7 +1836,7 @@ export class PortfolioStateDO {
     try {
       if (eventName === "portfolio") {
         const data = this.sanitizeFreedomPortfolioStreamPayload(payload);
-        if (!data) return;
+        if (!data) throw new Error("TradeNet sent an incomplete portfolio snapshot.");
         const message = { type: "portfolio", data, receivedAt };
         this.freedomAccountLastByEvent.set("portfolio", message);
         for (const client of this.getFreedomAccountClients()) {
@@ -1837,7 +1846,7 @@ export class PortfolioStateDO {
       }
       if (eventName === "orders") {
         const data = this.sanitizeFreedomOrderStreamPayload(payload);
-        if (!data) return;
+        if (!data) throw new Error("TradeNet sent an incomplete orders snapshot.");
         const message = { type: "orders", data, receivedAt };
         this.freedomAccountLastByEvent.set("orders", message);
         for (const client of this.getFreedomAccountClients()) {
