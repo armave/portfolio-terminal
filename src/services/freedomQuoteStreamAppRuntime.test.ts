@@ -98,6 +98,7 @@ describe('Freedom quote stream app adapter', () => {
       expect.objectContaining({
         transport: 'websocket',
         price: 280.55,
+        previousClose: 279.84,
         bid: 280.51,
         ask: 280.6,
         volume: 123456,
