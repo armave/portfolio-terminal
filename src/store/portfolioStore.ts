@@ -37,6 +37,7 @@ import {
   verifyPortfolioTransactionParity
 } from '../domain/portfolioTransactionJournal';
 import { verifyClosedHistoryFeeCorrectionParity } from '../domain/closedHistoryFeeAudit';
+import { getUsEquityMarketSessionKey } from '../services/marketSession';
 import { replayPortfolioTransactionLots, verifyPortfolioTransactionLotParity } from '../domain/portfolioLotJournal';
 import {
   adjustPositionForSplit,
@@ -659,36 +660,25 @@ function readQuoteDatePrefix(value: unknown): string | null {
 }
 
 /**
- * Return the US-equity market date associated with a quote without upgrading
- * its freshness. Provider observation/session dates are preferred; client
- * receipt time is only a final session-partition fallback.
+ * Return the US-equity trading date associated with a quote without upgrading
+ * its freshness. Use the app's session key so the 21:00-04:00 overnight phase
+ * belongs to its following trading date even when it crosses local midnight.
+ * Client receipt time is only a final session-partition fallback.
  */
 function quoteSessionDate(details: Record<string, unknown>): string | null {
-  const explicitDate =
-    readQuoteDatePrefix(details.marketSessionDate) ??
-    readQuoteDatePrefix(details.serverTime) ??
-    readQuoteDatePrefix(details.lastTradeTime);
-  if (explicitDate) return explicitDate;
-
-  const toNewYorkDate = (value: unknown): string | null => {
+  const toTradingDate = (value: unknown): string | null => {
     const rawTimestamp = positiveQuoteNumber(value);
     if (rawTimestamp === null) return null;
     const timestamp = rawTimestamp < 1e12 ? rawTimestamp * 1000 : rawTimestamp;
-    const parts = new Intl.DateTimeFormat('en-US', {
-      timeZone: 'America/New_York',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit'
-    }).formatToParts(new Date(timestamp));
-    const part = (type: Intl.DateTimeFormatPartTypes) =>
-      parts.find(item => item.type === type)?.value ?? '';
-    const year = part('year');
-    const month = part('month');
-    const day = part('day');
-    return year && month && day ? year + '-' + month + '-' + day : null;
+    const date = getUsEquityMarketSessionKey(new Date(timestamp)).split(':', 1)[0];
+    return readQuoteDatePrefix(date);
   };
 
-  return toNewYorkDate(details.sourceTimestamp) ?? toNewYorkDate(details.receivedAt);
+  return toTradingDate(details.sourceTimestamp) ??
+    toTradingDate(details.receivedAt) ??
+    readQuoteDatePrefix(details.marketSessionDate) ??
+    readQuoteDatePrefix(details.serverTime) ??
+    readQuoteDatePrefix(details.lastTradeTime);
 }
 
 /**
