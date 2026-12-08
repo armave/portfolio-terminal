@@ -1939,7 +1939,7 @@ try {
     tracing,
     traceStarted,
     error,
-    directory: 'artifacts/operations-browser-diagnostics',
+    directory: process.env.OPERATIONS_BROWSER_DIAGNOSTICS_DIR || 'artifacts/operations-browser-diagnostics',
     prefix: 'operations-browser'
   });
   if (diagnostics.traceSaved) traceStarted = false;
