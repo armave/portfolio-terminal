@@ -55,6 +55,7 @@ const steps = [
   { label: 'TypeScript typecheck', run: () => npm('run', 'typecheck') },
   { label: 'Oxlint JavaScript, TypeScript and JSX', run: () => npm('run', 'lint') },
   { label: 'Full Vitest unit, Worker and V8 coverage suite (single execution)', run: () => npm('run', 'test:coverage') },
+  { label: 'Per-module financial and store coverage floors', run: () => npm('run', 'check:module-coverage') },
   { label: 'Vite development server smoke', run: () => npm('run', 'test:dev-server') },
   { label: 'Production Vite build (typecheck already passed)', run: () => node('scripts/build.js') },
   { label: 'Install pinned Playwright runner', run: () => npm('run', 'setup:browser-tests') },
