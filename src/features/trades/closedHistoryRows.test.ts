@@ -141,6 +141,7 @@ describe('broker closed-history source reconciliation', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0].trade).not.toHaveProperty('shares');
     expect(rows[0].trade).not.toHaveProperty('holdingDays');
+    expect(rows[0].trade).not.toHaveProperty('price');
     expect(rows[0].entryPrice).toBeNull();
     expect(rows[0].exitPrice).toBeNull();
     expect(rows[0].grossProfit).toBe(30);
