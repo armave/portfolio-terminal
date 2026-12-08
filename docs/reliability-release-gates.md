@@ -375,8 +375,8 @@ This is scheduling optimization, not reduced coverage: the aggregate coverage fl
 - `PERFORMANCE_REQUIRE_DEFENDED_BASELINE=1` requires ten samples for desktop and mobile.
 - The local defended budgets are auth-shell p95 2,000 ms and first-contentful-paint p95 1,200 ms per viewport.
 - The baseline artifact records the environment and remains informational unless the defended flag is enabled.
-- `npm run release:acceptance` fails until live broker, live Market Depth, production CSP, account-switch and account-deletion evidence markers are explicitly recorded.
-- These environment markers do not fabricate production evidence: they require authorized production or browser evidence outside the deterministic mocked suite.
+- `npm run release:acceptance` validates the candidate-bound production evidence manifest described in section 14; all five gates must be PASS and within the seven-day freshness window.
+- The validator checks evidence metadata and URL safety, not the authenticity of linked production evidence. An authorized reviewer must inspect the underlying broker, Market Depth, CSP, account-switch and account-deletion evidence.
 
 
 ## 14. Mandatory candidate-bound production release acceptance
