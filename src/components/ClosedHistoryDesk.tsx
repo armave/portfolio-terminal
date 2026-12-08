@@ -128,7 +128,28 @@ function ClosedTradeAllocationControls({
   const allocationType = row.allocationType || 'margin';
   const assignedGuests: Array<{ guestId: string; quantity: number }> = row.guestAllocations || [];
   const allocationKey = String(row.allocationKey || ((row.source || 'trade') + ':' + String(trade.id || rowIndex)));
-  const rowQuantity = Math.max(0, Number(trade.shares) || 0);
+  const rawRowQuantity = trade.shares;
+  const parsedRowQuantity = rawRowQuantity === null || rawRowQuantity === undefined ||
+      (typeof rawRowQuantity === 'string' && rawRowQuantity.trim() === '')
+    ? Number.NaN
+    : Number(rawRowQuantity);
+  const hasKnownQuantity = Number.isFinite(parsedRowQuantity) && parsedRowQuantity >= 0;
+  const rowQuantity = hasKnownQuantity ? parsedRowQuantity : 0;
+  const ticker = String(trade.ticker || 'Trade');
+  if (!hasKnownQuantity) {
+    return (
+      <div class={`flex flex-col gap-1.5 text-[10px] ${compact ? 'items-stretch' : 'items-center'}`} role="status">
+        <span class="text-amber-300">
+          {translateText('Funding allocation cannot be changed because the trade quantity is unknown.', getAppLanguage())}
+        </span>
+        {assignedGuests.length > 0 && assignedGuests.map((assignment) => (
+          <span key={assignment.guestId} class="text-[9px] text-cyan-300">
+            {guestNameById.get(assignment.guestId) || assignment.guestId.slice(0, 8)} · {Number(assignment.quantity).toLocaleString(getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US', { maximumFractionDigits: 4 })}
+          </span>
+        ))}
+      </div>
+    );
+  }
   const selectedGuestId = savedAllocation
     ? String(savedAllocation.guestId || '')
     : assignedGuests.length === 1 ? assignedGuests[0].guestId : '';
@@ -154,7 +175,6 @@ function ClosedTradeAllocationControls({
     'mix',
     rowQuantity - resolveActiveTrancheMixInput(value, rowQuantity, row.marginQuantity)
   );
-  const ticker = String(trade.ticker || 'Trade');
   const buttonBase = compact
     ? 'inline-flex min-h-11 flex-1 items-center justify-center rounded px-2 py-1 text-[10px] font-bold'
     : 'inline-flex min-h-11 min-w-11 items-center justify-center rounded px-2 py-1 text-[10px] font-bold';
