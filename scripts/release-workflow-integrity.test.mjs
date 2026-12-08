@@ -56,15 +56,15 @@ describe('candidate-bound production release acceptance', () => {
     expect(workflow).not.toContain('secrets.');
   });
 
-  it('skips change detection and expensive quality steps on PR description edits', () => {
+  it('revalidates description edits without cancelling full CI or skipping required tests', () => {
     const workflow = readRepoFile('.github/workflows/ci.yml');
-    expect(workflow).toContain("if: ${{ github.event_name != 'pull_request' || github.event.action != 'edited' }}");
+    expect(workflow).toContain('github.event.action == \'edited\' && \'edited\'');
     expect(workflow).toContain('    name: Static validation and unit tests\n    needs:\n      - detect-changes\n      - production-release-acceptance');
     expect(workflow).toContain('ACCEPTANCE_RESULT: ${{ needs.production-release-acceptance.result }}');
     expect(workflow).toContain('Production release acceptance must pass before main promotion CI can pass.');
-    expect(workflow).toContain("if: ${{ github.event_name != 'pull_request' || github.event.action != 'edited' }}\n        uses: actions/checkout");
-    expect(workflow).toContain("if: ${{ always() && (github.event_name != 'pull_request' || github.event.action != 'edited') }}");
-    expect(workflow).toContain("github.event.action == 'edited' && 'edited'");
+    expect(workflow).toContain('run: npm run test:coverage');
+    expect(workflow).toContain('if: always()');
+    expect(workflow).not.toContain("if: ${{ github.event_name != 'pull_request' || github.event.action != 'edited' }}");
   });
 
   it('requires release acceptance on main and keeps development PRs evidence-free', () => {
