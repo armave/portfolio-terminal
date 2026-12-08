@@ -166,7 +166,7 @@ describe('Freedom persistent account stream runtime', () => {
       1_800_000_001_000
     );
 
-    await vi.advanceTimersByTimeAsync(30_000);
+    await vi.advanceTimersByTimeAsync(1_000);
     expect(sockets[0].sent).toContain('ping');
     expect(runtime.isConnected()).toBe(true);
   });
@@ -293,8 +293,8 @@ describe('Freedom persistent account stream runtime', () => {
     sockets[0].receive({ type: 'ready' });
     await expect(start).resolves.toBe(true);
 
-    // The 75-second timeout is checked on each 30-second heartbeat tick.
-    await vi.advanceTimersByTimeAsync(90_000);
+    // The 15-second timeout is checked on each one-second heartbeat tick.
+    await vi.advanceTimersByTimeAsync(16_000);
 
     expect(sockets[0].readyState).toBe(3);
     expect(runtime.isConnected()).toBe(false);

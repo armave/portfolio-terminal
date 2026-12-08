@@ -1462,3 +1462,167 @@ describe('snapshot readiness and encryption migration ordering', () => {
     });
   });
 });
+
+
+describe('cloud history revision cache', () => {
+  function createHistoryRuntime(fetchImpl: typeof fetch, decryptCloudPayload: (payload: string) => Promise<{ plaintext: string; legacy: boolean }>) {
+    return createCloudStateSyncRuntime({
+      workerProxyUrl: 'https://portfolio.example.test',
+      getActiveGatewaySecret: () => 'test-secret',
+      encryptCloudPayload: async plaintext => plaintext,
+      decryptCloudPayload,
+      readCloudRevision: headers => {
+        const etag = headers?.get('ETag');
+        return etag ? Number(etag.replaceAll('"', '')) : null;
+      },
+      revisionCoordinator: {
+        recordPulledRevision: () => {},
+        setRevision: () => {},
+        enqueueWrite: operation => operation(0)
+      },
+      processRollovers: () => false,
+      loadSavedState: fallback => fallback,
+      loadSavedHistory: () => ({ brokerExecutedTrades: [], cashflows: [] }),
+      saveState: () => true,
+      normalizeFreedomTrades: () => [],
+      fetchImpl
+    });
+  }
+
+  it('reuses a same-session decrypted history snapshot when the metadata revision is unchanged', async () => {
+    const requests: Array<{ method: string; cache: RequestCache | undefined; authorization: string | null }> = [];
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const method = String(init?.method || (input instanceof Request ? input.method : 'GET')).toUpperCase();
+      requests.push({ method, cache: init?.cache, authorization: new Headers(init?.headers).get('Authorization') });
+      if (method === 'HEAD') return new Response(null, { status: 200, headers: { ETag: '"7"' } });
+      if (method === 'GET') return new Response(JSON.stringify({ encryptedPayload: 'encrypted-7' }), {
+        status: 200, headers: { 'Content-Type': 'application/json', ETag: '"7"' }
+      });
+      throw new Error('Unexpected method ' + method);
+    }) as unknown as typeof fetch;
+    const decrypt = vi.fn(async (payload: string) => ({
+      plaintext: JSON.stringify({ brokerExecutedTrades: [{ id: payload }], cashflows: [] }),
+      legacy: false
+    }));
+    const runtime = createHistoryRuntime(fetchImpl, decrypt);
+
+    const first = await runtime.pullCloudHistory('test-secret');
+    const second = await runtime.pullCloudHistory('test-secret');
+
+    expect(second).toEqual(first);
+    expect(requests.map(request => request.method)).toEqual(['GET', 'HEAD']);
+    expect(requests[1]).toMatchObject({ cache: 'no-store', authorization: 'Bearer test-secret' });
+    expect(decrypt).toHaveBeenCalledTimes(1);
+  });
+
+  it('downloads only on a changed revision and reuses the accepted revision for a changed write', async () => {
+    const requests: Array<{ method: string; ifMatch: string | null }> = [];
+    let revision = 7;
+    const fetchImpl = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const method = String(init?.method || 'GET').toUpperCase();
+      requests.push({ method, ifMatch: new Headers(init?.headers).get('If-Match') });
+      if (method === 'HEAD') return new Response(null, { status: 200, headers: { ETag: '"' + revision + '"' } });
+      if (method === 'GET') return new Response(JSON.stringify({ encryptedPayload: 'encrypted-' + revision }), {
+        status: 200, headers: { 'Content-Type': 'application/json', ETag: '"' + revision + '"' }
+      });
+      if (method === 'POST') {
+        revision += 1;
+        return new Response(JSON.stringify({ success: true, revision }), {
+          status: 200, headers: { 'Content-Type': 'application/json', ETag: '"' + revision + '"' }
+        });
+      }
+      throw new Error('Unexpected method ' + method);
+    }) as unknown as typeof fetch;
+    const runtime = createHistoryRuntime(fetchImpl, async payload => ({
+      plaintext: JSON.stringify({ brokerExecutedTrades: [{ id: payload }], cashflows: [] }),
+      legacy: false
+    }));
+
+    await runtime.pullCloudHistory('test-secret');
+    revision = 8;
+    const latest = await runtime.pullCloudHistory('test-secret');
+    expect(latest?.brokerExecutedTrades).toEqual([{ id: 'encrypted-8' }]);
+
+    await expect(runtime.pushCloudHistory(latest!, 'test-secret')).resolves.toBe(false);
+    await expect(runtime.pushCloudHistory({
+      brokerExecutedTrades: [...(latest?.brokerExecutedTrades || []), { id: 'new-fill' }],
+      cashflows: []
+    }, 'test-secret')).resolves.toBe(true);
+
+    expect(requests.map(request => request.method)).toEqual(['GET', 'HEAD', 'GET', 'POST']);
+    expect(requests[3].ifMatch).toBe('"8"');
+  });
+
+  it('does not report a cached history no-op as successful for a stale session', async () => {
+    const methods: string[] = [];
+    const fetchImpl = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const method = String(init?.method || 'GET').toUpperCase();
+      methods.push(method);
+      return new Response(JSON.stringify({ encryptedPayload: 'encrypted-history' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json', ETag: '"3"' }
+      });
+    }) as unknown as typeof fetch;
+    const runtime = createHistoryRuntime(fetchImpl, async payload => ({
+      plaintext: JSON.stringify({ brokerExecutedTrades: [{ id: payload }], cashflows: [] }),
+      legacy: false
+    }));
+    const accepted = await runtime.pullCloudHistory('test-secret');
+    await expect(runtime.pushCloudHistory(accepted!, 'test-secret', undefined, {
+      isCurrentSession: () => false
+    })).resolves.toBe(false);
+    expect(methods).toEqual(['GET']);
+  });
+
+  it('uses a separate cloud-write timeout and reuses its idempotency key on retry', async () => {
+    vi.useFakeTimers();
+    try {
+      const signals: AbortSignal[] = [];
+      const idempotencyKeys: Array<string | null> = [];
+      const fetchImpl = vi.fn((_input: RequestInfo | URL, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          if (init?.signal) {
+            signals.push(init.signal);
+            idempotencyKeys.push(new Headers(init.headers).get('Idempotency-Key'));
+            init.signal.addEventListener('abort', () => reject(init.signal?.reason), { once: true });
+          }
+        })
+      ) as unknown as typeof fetch;
+      const runtime = createCloudStateSyncRuntime({
+        workerProxyUrl: 'https://portfolio.example.test',
+        getActiveGatewaySecret: () => 'test-secret',
+        encryptCloudPayload: async plaintext => plaintext,
+        decryptCloudPayload: async payload => ({ plaintext: payload, legacy: false }),
+        readCloudRevision: () => 0,
+        revisionCoordinator: {
+          recordPulledRevision: () => {},
+          setRevision: () => {},
+          enqueueWrite: operation => operation(0)
+        },
+        processRollovers: () => false,
+        loadSavedState: fallback => fallback,
+        loadSavedHistory: () => ({ brokerExecutedTrades: [], cashflows: [] }),
+        saveState: () => true,
+        normalizeFreedomTrades: () => [],
+        fetchImpl,
+        requestTimeoutMs: 10,
+        cloudWriteTimeoutMs: 25
+      });
+
+      const write = runtime.pushCloudHistory(
+        { brokerExecutedTrades: [{ id: 'execution-1' }], cashflows: [] },
+        'test-secret',
+        0
+      );
+      const rejected = expect(write).rejects.toThrow('Request timed out after 0.025 seconds.');
+      await vi.advanceTimersByTimeAsync(51);
+      await rejected;
+      expect(fetchImpl).toHaveBeenCalledTimes(2);
+      expect(signals.every(signal => signal.aborted)).toBe(true);
+      expect(idempotencyKeys[0]).toBeTruthy();
+      expect(idempotencyKeys[1]).toBe(idempotencyKeys[0]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

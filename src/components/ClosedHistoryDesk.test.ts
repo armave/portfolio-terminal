@@ -329,7 +329,9 @@ describe('Trades cache-first rendering', () => {
     expect(cloudHistoryWrite).toBeGreaterThan(localSaveFailure);
     expect(pipeline.slice(localSaveFailure, cloudHistoryWrite)).toContain('portfolioStore.restoreInMemorySnapshot(previousState)');
     expect(pipeline).toContain('if (!pushed) {');
-    expect(pipeline).toContain('force: true');
+    expect(pipeline).not.toContain('force: true');
+    expect(pipeline).toContain('isCurrentSession');
+    expect(pipeline).toContain('pushCloudHistory(mergedHistory, undefined, undefined, {');
   });
 
   it('advances the cashflow checkpoint only to the trade set included in the fetch window', () => {
