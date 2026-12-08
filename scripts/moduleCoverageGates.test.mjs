@@ -59,6 +59,29 @@ describe('per-module financial and store coverage gates', () => {
     );
   });
 
+  it('normalizes Windows-style source paths', () => {
+    const summary = createSummary();
+    const windowsSummary = Object.fromEntries(
+      Object.entries(summary).map(([path, entry]) => [
+        path === 'total' ? path : path.replaceAll('/', String.fromCharCode(92)),
+        entry
+      ])
+    );
+
+    const result = evaluateModuleCoverage(windowsSummary, policy);
+    expect(result.ok).toBe(true);
+    expect(result.failures).toEqual([]);
+  });
+
+  it('rejects missing or malformed policy baseline metadata', () => {
+    const invalidPolicy = structuredClone(policy);
+    delete invalidPolicy.baseline;
+
+    const result = evaluateModuleCoverage(createSummary(), invalidPolicy);
+    expect(result.ok).toBe(false);
+    expect(result.failures).toContain('Module coverage policy is missing or has an unsupported schema.');
+  });
+
   it('rejects nonnumeric percentages and invalid policy minima', () => {
     const summary = createSummary();
     summary['/home/runner/work/portfolio-terminal/portfolio-terminal/worker.js'].lines.pct = null;
