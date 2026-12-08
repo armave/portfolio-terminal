@@ -838,7 +838,7 @@ function releaseStartupCloudWrites(): void {
   if (startupCloudWriteGate.releaseAfterAcceptedStartupPull()) flushDeferredStartupCloudWrite();
 }
 
-async function syncCloudState(mode = 'push', pullOptions: { protectLocalEditsDuringPull?: boolean; replaceLocalState?: boolean; announceProgress?: boolean; cloudAuthoritative?: boolean; onSnapshotApplied?: () => void } = {}) {
+async function syncCloudState(mode = 'push', pullOptions: { protectLocalEditsDuringPull?: boolean; replaceLocalState?: boolean; announceProgress?: boolean; cloudAuthoritative?: boolean; skipUnchangedSnapshotOnStartup?: boolean; onSnapshotApplied?: () => void } = {}) {
   const operationStartedAt = Date.now();
   if (currentAccountRole === 'guest') {
     if (mode === 'pull') return pullGuestPortfolioSnapshot();
@@ -2179,6 +2179,7 @@ const portfolioAuthenticatedStartupRuntime = createPortfolioAuthenticatedStartup
       return await syncCloudState('pull', {
         protectLocalEditsDuringPull: true,
         cloudAuthoritative: true,
+        skipUnchangedSnapshotOnStartup: true,
         onSnapshotApplied
       });
     } finally {
