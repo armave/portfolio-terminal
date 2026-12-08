@@ -15,6 +15,10 @@ const CI_INFRASTRUCTURE_FILES = new Set([
   'scripts/ci-change-detection-core.mjs',
   'scripts/ci-change-classifier.mjs',
   'scripts/ci-change-classifier.test.mjs',
+  'scripts/ci-failure-summary.mjs',
+  'scripts/ci-failure-summary.test.mjs',
+  'scripts/browser-failure-diagnostics.mjs',
+  'scripts/browser-failure-diagnostics.test.mjs',
   'scripts/release-workflow-integrity.test.mjs'
 ]);
 

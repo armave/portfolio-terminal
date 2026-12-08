@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
+import { captureBrowserFailureDiagnostics } from './browser-failure-diagnostics.mjs';
 import { decodePortfolioStateSnapshotJson } from '../src/services/portfolioStateStorageCodec.js';
 
 import { arch, cpus, platform, release } from 'node:os';
@@ -23,6 +24,9 @@ const server = spawn(
   { stdio: 'inherit', env: { ...process.env, CI: 'true' } }
 );
 let browser;
+let page;
+let tracing;
+let traceStarted = false;
 
 async function waitForPreview() {
   let lastError;
@@ -1208,7 +1212,10 @@ async function captureAuthenticatedPortfolioPerformance(browser) {
 try {
   await waitForPreview();
   browser = await chromium.launch({ headless: true });
-  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  tracing = page.context().tracing;
+  await tracing.start({ screenshots: true, snapshots: true, sources: true });
+  traceStarted = true;
   await installPortfolioStateSnapshotDecoder(page);
   const pageErrors = [];
   page.on('pageerror', (error) => pageErrors.push(error.message));
@@ -1926,7 +1933,21 @@ try {
   await captureAuthenticatedPortfolioPerformance(browser);
 
   console.log('Operations browser smoke passed: account creation, update, password reset, role changes, deletion, final-admin protection, language persistence, refresh cadence, broker-rule validation, and guest Settings isolation.');
+} catch (error) {
+  const diagnostics = await captureBrowserFailureDiagnostics({
+    page,
+    tracing,
+    traceStarted,
+    error,
+    directory: process.env.OPERATIONS_BROWSER_DIAGNOSTICS_DIR || 'artifacts/operations-browser-diagnostics',
+    prefix: 'operations-browser'
+  });
+  if (diagnostics.traceSaved) traceStarted = false;
+  console.error('[operations browser diagnostics] screenshot=' + diagnostics.screenshotSaved +
+    ', trace=' + diagnostics.traceSaved + ', report=' + diagnostics.reportSaved);
+  throw error;
 } finally {
+  if (traceStarted && tracing) await tracing.stop().catch(() => {});
   await browser?.close();
   if (server.exitCode === null && server.signalCode === null) {
     const exited = new Promise((resolve) => server.once('exit', resolve));
