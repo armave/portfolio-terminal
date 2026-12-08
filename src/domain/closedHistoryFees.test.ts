@@ -51,6 +51,70 @@ describe('closed-history cashflow fee recalculation', () => {
     });
   });
 
+  it('does not invent a zero commission when allocating broker margin fees', () => {
+    const execution = {
+      id: 'sell-unknown-commission',
+      side: 'sell',
+      profit: 100,
+      netProfit: 96
+    };
+    const updated = applyCashflowAllocationsToBrokerExecutions(
+      [execution],
+      new Map([[0, { feeA: 2 }]])
+    )[0];
+
+    expect(updated).toMatchObject({
+      marginFeeAllocations: { feeA: 2 },
+      marginFee: 2,
+      feesAndCommissions: null,
+      netProfit: null
+    });
+  });
+
+  it('can safely decompose a prior broker aggregate when its margin component is known', () => {
+    const execution = {
+      id: 'sell-known-prior-margin',
+      side: 'sell',
+      profit: 100,
+      marginFeeAllocations: { oldFee: 2 },
+      marginFee: 2,
+      feesAndCommissions: 3.25,
+      netProfit: 96.75
+    };
+    const updated = applyCashflowAllocationsToBrokerExecutions(
+      [execution],
+      new Map([[0, { newFee: 1.25 }]])
+    )[0];
+
+    expect(updated).toMatchObject({
+      marginFeeAllocations: { newFee: 1.25 },
+      marginFee: 1.25,
+      feesAndCommissions: 2.5,
+      netProfit: 97.5
+    });
+  });
+
+  it('does not split a broker aggregate when prior margin allocation evidence is malformed', () => {
+    const execution = {
+      id: 'sell-malformed-prior-margin',
+      side: 'sell',
+      profit: 100,
+      marginFeeAllocations: { oldFee: 'bad' },
+      feesAndCommissions: 3.25,
+      netProfit: 96.75
+    };
+    const updated = applyCashflowAllocationsToBrokerExecutions(
+      [execution],
+      new Map([[0, { newFee: 1.25 }]])
+    )[0];
+
+    expect(updated).toMatchObject({
+      marginFee: 1.25,
+      feesAndCommissions: null,
+      netProfit: null
+    });
+  });
+
   it('stores the open-share fee remainder separately on its buy execution and clears it later', () => {
     const buy = { id: 'buy-1', side: 'buy', openMarginFeeAllocations: { old: 5 }, openMarginFee: 5 };
     const updated = applyCashflowAllocationsToBrokerExecutions(
