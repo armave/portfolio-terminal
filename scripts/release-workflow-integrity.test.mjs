@@ -43,21 +43,31 @@ describe('change-aware CI execution', () => {
 });
 
 describe('candidate-bound production release acceptance', () => {
-  it('runs a dedicated, read-only gate for promotion PRs and rechecks edited descriptions', () => {
+  it('runs the blocking gate on promotion PR open, synchronize and reopen events', () => {
     const workflow = readRepoFile('.github/workflows/ci.yml');
-    expect(workflow).toContain('types: [opened, synchronize, reopened, edited, ready_for_review]');
-    expect(workflow).toContain("if: ${{ github.event_name != 'pull_request' || github.event.action != 'edited' }}");
-    expect(workflow).toContain("github.event.action == 'edited' && 'edited'");
-    expect(workflow).toContain('opened, synchronize, reopened, edited, ready_for_review');
+    expect(workflow).toContain('production-release-acceptance:');
     expect(workflow).toContain("github.event.pull_request.base.ref == 'main'");
     expect(workflow).toContain('RELEASE_CANDIDATE_SHA: ${{ github.event.pull_request.head.sha }}');
     expect(workflow).toContain('RELEASE_ACCEPTANCE_PR_BODY: ${{ github.event.pull_request.body || \'\' }}');
     expect(workflow).toContain('ref: ${{ github.sha }}');
     expect(workflow).toContain('run: npm run release:acceptance');
     expect(workflow).toContain('contents: read');
-    expect(workflow).not.toContain('production-release-acceptance.yml');
+    expect(workflow).not.toContain('types: [edited]');
     expect(workflow).not.toContain('pull_request_target');
     expect(workflow).not.toContain('secrets.');
+  });
+
+  it('revalidates description edits in an isolated read-only workflow', () => {
+    const editedWorkflow = readRepoFile('.github/workflows/production-release-acceptance-edited.yml');
+    expect(editedWorkflow).toContain('types: [edited]');
+    expect(editedWorkflow).toContain("github.event.pull_request.base.ref == 'main'");
+    expect(editedWorkflow).toContain('RELEASE_CANDIDATE_SHA: ${{ github.event.pull_request.head.sha }}');
+    expect(editedWorkflow).toContain('RELEASE_ACCEPTANCE_PR_BODY: ${{ github.event.pull_request.body || \'\' }}');
+    expect(editedWorkflow).toContain('run: npm run release:acceptance');
+    expect(editedWorkflow).toContain('cancel-in-progress: true');
+    expect(editedWorkflow).toContain('contents: read');
+    expect(editedWorkflow).not.toContain('pull_request_target');
+    expect(editedWorkflow).not.toContain('secrets.');
   });
 
   it('requires the release acceptance check on main but not on development PRs', () => {
