@@ -176,4 +176,27 @@ jobs:
               {"label":"Operations browser screenshot, trace and failure metadata","url":"${{ steps.upload_browser_diagnostics.outputs.artifact-url || '' }}"},
               {"label":"Authenticated synthetic-portfolio performance baseline","url":"${{ steps.upload_performance_baseline.outputs.artifact-url || '' }}"}
             ]
-        run: node scripts/ci-failure-summary.mjs
+        run: |
+          if node scripts/ci-failure-summary.mjs; then
+            :
+          else
+            {
+              echo "## CI failure diagnostics (fallback)"
+              echo
+              echo "| Field | Value |"
+              echo "|---|---|"
+              echo "| Workflow | $GITHUB_WORKFLOW |"
+              echo "| Job | $CI_JOB_NAME |"
+              echo "| Result | $CI_JOB_STATUS |"
+              echo "| Candidate | $GITHUB_SHA |"
+              echo "| Run | $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID |"
+              echo
+              echo "### Supplied step outcomes"
+              echo
+              echo '```json'
+              printf '%s\\n' "$CI_FAILURE_STAGES"
+              echo '```'
+              echo
+              echo "The shared formatter was unavailable or failed. Inspect the exact run and do not infer success for skipped/not-run stages."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
