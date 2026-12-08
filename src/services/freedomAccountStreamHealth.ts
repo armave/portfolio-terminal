@@ -77,6 +77,8 @@ export function setFreedomAccountStreamStatus(
   ensureSession(sessionKey);
 
   if (status === 'connected') {
+    const connectionResumed = !state.connected || state.connectionStatus !== 'connected';
+    if (connectionResumed) state.lastRestProbeAt = 0;
     state.connectionStatus = 'connected';
     state.connected = true;
     state.backupRestActive = false;
@@ -105,6 +107,7 @@ export function setFreedomAccountStreamStatus(
     state.lastPortfolioEventAt = 0;
     state.lastOrdersEventAt = 0;
     state.nextRestProbeAt = 0;
+    state.lastRestProbeAt = 0;
     notifyHealthListeners();
     return;
   }
@@ -120,6 +123,7 @@ export function setFreedomAccountStreamStatus(
     state.lastPortfolioEventAt = 0;
     state.lastOrdersEventAt = 0;
     state.nextRestProbeAt = 0;
+    state.lastRestProbeAt = 0;
     notifyHealthListeners();
     return;
   }
@@ -135,6 +139,7 @@ export function setFreedomAccountStreamStatus(
     state.lastPortfolioEventAt = 0;
     state.lastOrdersEventAt = 0;
     state.nextRestProbeAt = 0;
+    state.lastRestProbeAt = 0;
     notifyHealthListeners();
   }
 }
@@ -219,7 +224,9 @@ export function recordFreedomAccountRestProbeResult(
   state.nextRestProbeAt = completedAt + (
     succeeded ? FREEDOM_ACCOUNT_REST_PROBE_INTERVAL_MS : FREEDOM_ACCOUNT_REST_PROBE_RETRY_MS
   );
-  if (succeeded) state.lastRestProbeAt = completedAt;
+  // The health badge reflects the latest verification result, not an older
+  // successful probe that predates a more recent failed check.
+  state.lastRestProbeAt = succeeded ? completedAt : 0;
   notifyHealthListeners();
 }
 
