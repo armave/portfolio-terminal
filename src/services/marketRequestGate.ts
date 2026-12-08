@@ -65,10 +65,10 @@ let testSessionGeneration = 0;
 
 function createDefaultGate() {
   return createMarketRequestGate({
-    getSession: () => testSessionOverride ?? getUsEquityMarketSession(),
+    getSession: () => testSessionOverride ?? getMarketDataSessionResolution().session,
     getSessionKey: () => testSessionOverride
       ? `test-${testSessionGeneration}:${testSessionOverride}`
-      : getUsEquityMarketSessionKey()
+      : getMarketDataSessionResolution().sessionKey
   });
 }
 
