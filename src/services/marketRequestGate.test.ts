@@ -5,7 +5,11 @@ import {
   getUsEquityNextTransitionAt,
   getUsEquityNextQuoteRefreshAt
 } from './marketSession';
-import { createMarketRequestGate } from './marketRequestGate';
+import {
+  createMarketRequestGate,
+  runMarketDataRequest,
+  setMarketRequestSessionForTests
+} from './marketRequestGate';
 import {
   clearMarketSessionStatusSnapshot,
   setMarketSessionStatusSnapshot
@@ -183,6 +187,38 @@ describe('successful market request deduplication while closed', () => {
       expect(overnightRequest).toHaveBeenCalledTimes(2);
     } finally {
       clearMarketSessionStatusSnapshot();
+      vi.useRealTimers();
+    }
+  });
+
+  it('uses provider status in the shared runMarketDataRequest entry point', async () => {
+    vi.useFakeTimers();
+    try {
+      setMarketRequestSessionForTests(null);
+      vi.setSystemTime(new Date('2026-11-07T02:00:00.000Z'));
+      setMarketSessionStatusSnapshot('MIXED', Date.now());
+      const mixedRequest = vi.fn(async () => ({ price: 100 }));
+      await runMarketDataRequest('default-gate:AAPL', mixedRequest);
+      await runMarketDataRequest('default-gate:AAPL', mixedRequest);
+      expect(mixedRequest).toHaveBeenCalledTimes(2);
+
+      vi.setSystemTime(new Date('2026-12-07T02:30:00.000Z'));
+      setMarketSessionStatusSnapshot('CLOSED', Date.now());
+      setMarketRequestSessionForTests(null);
+      const closedRequest = vi.fn(async () => ({ price: 101 }));
+      await runMarketDataRequest('default-gate:AAPL', closedRequest);
+      await runMarketDataRequest('default-gate:AAPL', closedRequest);
+      expect(closedRequest).toHaveBeenCalledTimes(1);
+
+      setMarketSessionStatusSnapshot('CLOSED', Date.now() - 16 * 60 * 1000);
+      setMarketRequestSessionForTests(null);
+      const staleRequest = vi.fn(async () => ({ price: 102 }));
+      await runMarketDataRequest('default-gate:AAPL', staleRequest);
+      await runMarketDataRequest('default-gate:AAPL', staleRequest);
+      expect(staleRequest).toHaveBeenCalledTimes(2);
+    } finally {
+      clearMarketSessionStatusSnapshot();
+      setMarketRequestSessionForTests(null);
       vi.useRealTimers();
     }
   });
