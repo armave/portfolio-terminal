@@ -40,6 +40,12 @@ export const RU_TRANSLATIONS: Record<string, string> = {
 
   "Source connectivity and confirmed update times. Quote quality and cloud synchronization are reported separately.": "Подключение к источникам и подтверждённое время обновления. Качество котировок и синхронизация облака показываются отдельно.",
   "TradeNet account stream": "Поток счёта TradeNet",
+  "Connected · REST verified": "Подключено · REST проверено",
+  "The private stream is connected; a recent authenticated REST check also verified account and order snapshots.": "Защищённый поток подключён; недавняя аутентифицированная проверка REST также подтвердила снимки счёта и заявок.",
+  "Quote stream paused while the market is closed. Last-known-good prices are retained.": "Поток котировок приостановлен на время закрытия рынка. Последние проверенные цены сохранены.",
+  "Quote stream reconnecting; REST quote snapshots remain available.": "Поток котировок переподключается; снимки котировок REST остаются доступны.",
+  "Quote stream is connecting; REST snapshots remain available.": "Поток котировок подключается; снимки REST остаются доступны.",
+  "Quote stream authentication is blocked; REST quote fallbacks remain available.": "Аутентификация потока котировок заблокирована; резервные котировки REST остаются доступны.",
   "Trade history": "История сделок",
   "Waiting for snapshots": "Ожидание снимков данных",
   "Connecting": "Подключение",
