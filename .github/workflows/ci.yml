@@ -2,7 +2,6 @@ name: Pull Request CI
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, edited, ready_for_review]
   push:
     branches:
       - dev
@@ -19,13 +18,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: pr-ci-${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || (github.event_name == 'pull_request' && github.event.action == 'edited' && 'edited' || 'shared') }}
+  group: pr-ci-${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || 'shared' }}
   cancel-in-progress: ${{ github.event_name == 'workflow_dispatch' && false || github.ref != 'refs/heads/main' }}
 
 jobs:
   detect-changes:
     name: Classify changed files
-    if: ${{ github.event_name != 'pull_request' || github.event.action != 'edited' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
