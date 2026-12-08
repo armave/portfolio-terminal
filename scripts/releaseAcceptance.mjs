@@ -6,6 +6,8 @@ const REQUIRED_GATES = [
   { id: 'account-deletion', label: 'account-deletion browser evidence' }
 ];
 
+export const RELEASE_ACCEPTANCE_MAX_EVIDENCE_AGE_DAYS = 7;
+const DAY_MS = 24 * 60 * 60 * 1_000;
 const SHA_PATTERN = /^[a-f0-9]{40}$/;
 const ALLOWED_STATUSES = new Set(['PASS', 'FAIL', 'BLOCKED', 'NOT APPLICABLE']);
 
@@ -33,7 +35,7 @@ function isSafeEvidenceUrl(value) {
   }
 }
 
-export function validateReleaseAcceptance(manifest, candidateSha) {
+export function validateReleaseAcceptance(manifest, candidateSha, now = new Date()) {
   const failures = [];
   if (!isRecord(manifest)) {
     return { accepted: false, failures: ['release acceptance evidence manifest is missing or invalid'] };
@@ -48,6 +50,10 @@ export function validateReleaseAcceptance(manifest, candidateSha) {
     failures.push('manifest candidateSha does not match the expected release commit');
   }
   if (manifest.environment !== 'production') failures.push('manifest environment must be production');
+  const todayUtc = now instanceof Date && Number.isFinite(now.getTime())
+    ? Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())
+    : null;
+  if (todayUtc === null) failures.push('release acceptance validation date is invalid');
   if (!Array.isArray(manifest.gates)) {
     failures.push('manifest gates must be an array');
     return { accepted: false, failures };
@@ -81,6 +87,14 @@ export function validateReleaseAcceptance(manifest, candidateSha) {
     }
     if (!isValidDateOnly(gate.date)) {
       failures.push(required.label + ' needs a valid YYYY-MM-DD evidence date');
+    } else if (todayUtc !== null) {
+      const evidenceUtc = Date.parse(gate.date + 'T00:00:00.000Z');
+      const ageDays = Math.floor((todayUtc - evidenceUtc) / DAY_MS);
+      if (ageDays < 0) {
+        failures.push(required.label + ' evidence date cannot be in the future');
+      } else if (ageDays > RELEASE_ACCEPTANCE_MAX_EVIDENCE_AGE_DAYS) {
+        failures.push(required.label + ' evidence is older than ' + RELEASE_ACCEPTANCE_MAX_EVIDENCE_AGE_DAYS + ' days');
+      }
     }
     if (typeof gate.environment !== 'string' || !gate.environment.trim() || gate.environment.length > 200) {
       failures.push(required.label + ' needs an evidence environment');
