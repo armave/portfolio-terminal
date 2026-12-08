@@ -155,7 +155,6 @@ export function markFreedomAccountStreamSnapshot(
     state.ordersRevision += 1;
     state.lastOrdersEventAt = observedAt;
   }
-  state.nextRestProbeAt = 0;
   if (state.portfolioReceived && state.ordersReceived) {
     state.recoveryPending = false;
   }
