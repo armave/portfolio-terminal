@@ -21,6 +21,11 @@ describe('fluid workspace styles', () => {
     expect(adminAnalystRule).toContain('flex-wrap: nowrap;');
     expect(adminAnalystRule).toContain('white-space: nowrap;');
     expect(adminAnalystRule).toContain('justify-content: flex-start;');
+    expect(adminAnalystRule).toContain('gap: 0.25rem 0.3rem;');
+    expect(adminAnalystRule).toContain('padding: 0.4rem 0.45rem;');
+    expect(stylesheet).toContain('font-size: 0.56rem;');
+    expect(stylesheet).toContain('font-size: 0.82rem;');
+    expect(stylesheet).toContain('font-size: 0.72rem;');
     expect(fluidStyles).toMatch(/container-name:\s*portfolio-metrics;/);
     expect(stylesheet).toMatch(/\.portfolio-health-summary-column\s*\{[^}]*container-name:\s*portfolio-health-summary;/s);
     expect(stylesheet).toMatch(/\.portfolio-health-summary-column\s*>\s*\.portfolio-micro-summary\s*\{[^}]*grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\)/s);
