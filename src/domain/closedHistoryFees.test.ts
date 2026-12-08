@@ -382,7 +382,14 @@ describe('closed-trade fee display breakdown', () => {
       feesAndCommissions: 6.25,
       marginFee: 5,
       marginInterest: 0
-    })).toEqual({ fees: 5, commissions: 1.25, feesTotal: 6.25, commissionsKnown: true });
+    })).toEqual({
+      fees: 5,
+      commissions: 1.25,
+      feesTotal: 6.25,
+      commissionsKnown: true,
+      marginFeeKnown: true,
+      feesComplete: true
+    });
   });
 
   it('keeps both fee components unavailable when the source supplies neither', () => {
