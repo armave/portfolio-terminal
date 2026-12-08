@@ -230,6 +230,70 @@ describe('closed-history idempotency and source deduplication', () => {
     expect(result[0]).toBe(sell);
   });
 
+  it('does not invent a zero commission base when new margin cashflows are allocated', () => {
+    const trade = {
+      grossProfit: 100,
+      netProfit: 96,
+      netRealizedGain: 96
+    };
+    const updated = applyCashflowAllocationsToClosedTrades([trade], new Map([[0, 2]]))[0];
+
+    expect(updated).toMatchObject({
+      marginFee: 2,
+      marginInterest: 2,
+      feesAndCommissions: null,
+      totalCommissions: null,
+      netProfit: null,
+      netRealizedGain: null
+    });
+    const breakdown = resolveClosedTradeFeeBreakdown(updated);
+    expect(breakdown).toMatchObject({
+      fees: 2,
+      commissions: null,
+      feesComplete: false
+    });
+    expect(resolveClosedTradeNetProfit(updated, breakdown)).toBeNull();
+  });
+
+  it('recalculates an exact total when commission is known and new margin fees are supplied', () => {
+    const trade = {
+      grossProfit: 100,
+      commissions: 1.5,
+      netProfit: 98.5
+    };
+    const updated = applyCashflowAllocationsToClosedTrades([trade], new Map([[0, 2]]))[0];
+
+    expect(updated).toMatchObject({
+      feesAndCommissions: 3.5,
+      totalCommissions: 3.5,
+      marginFee: 2,
+      marginInterest: 2,
+      netProfit: 96.5,
+      netRealizedGain: 96.5
+    });
+    expect(resolveClosedTradeFeeBreakdown(updated)).toMatchObject({
+      fees: 2,
+      commissions: 1.5,
+      feesComplete: true
+    });
+  });
+
+  it('does not split an old aggregate when its previous margin component is unknown', () => {
+    const trade = {
+      grossProfit: 100,
+      feesAndCommissions: 4,
+      netProfit: 96
+    };
+    const updated = applyCashflowAllocationsToClosedTrades([trade], new Map([[0, 2]]))[0];
+
+    expect(updated).toMatchObject({
+      marginFee: 2,
+      feesAndCommissions: null,
+      totalCommissions: null,
+      netProfit: null
+    });
+  });
+
   it('does not fabricate net P/L when an app trade has no known realized profit', () => {
     const trade = { feesAndCommissions: 4, marginFee: 2, netProfit: null, netRealizedGain: null };
     const result = applyCashflowAllocationsToClosedTrades([trade], new Map([[0, 3]]))[0];
