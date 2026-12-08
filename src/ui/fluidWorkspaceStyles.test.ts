@@ -20,7 +20,7 @@ describe('fluid workspace styles', () => {
     const adminAnalystRule = fluidStyles.match(/\.board-target-section #boardAnalystConsensus\.board-analyst-consensus--admin-compact\s*\{([^}]*)\}/)?.[1] ?? '';
     expect(adminAnalystRule).toContain('flex-wrap: nowrap;');
     expect(adminAnalystRule).toContain('white-space: nowrap;');
-    expect(adminAnalystRule).toContain('justify-content: flex-start;');
+    expect(adminAnalystRule).toContain('justify-content: center;');
     expect(adminAnalystRule).toContain('gap: 0.25rem 0.3rem;');
     expect(adminAnalystRule).toContain('padding: 0.4rem 0.45rem;');
     expect(stylesheet).toContain('font-size: 0.56rem;');
