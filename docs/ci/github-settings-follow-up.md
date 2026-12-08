@@ -81,6 +81,6 @@ Environment reviewers and branch restrictions are repository settings and cannot
 
 ### Production release acceptance — implementation follow-up
 
-The dedicated **Production release acceptance** job in `.github/workflows/ci.yml` now runs for PRs targeting `main` and rechecks PR-description edits without rerunning the full application CI. The main ruleset reference payload includes the exact check context **Production release acceptance**; the dev ruleset reference intentionally does not.
+The **Production release acceptance** job in `.github/workflows/ci.yml` runs for promotion PR open/synchronize/reopen events. The separate `.github/workflows/production-release-acceptance-edited.yml` handles description edits without rerunning or cancelling full application CI. The main ruleset reference payload includes the exact check context **Production release acceptance**; the dev ruleset reference intentionally does not.
 
 **Administrator action remains required:** after this workflow has been merged into `main`, edit the live `main-protection` ruleset and add **Production release acceptance** to its required status checks. The repository integration cannot write rulesets. Until the live setting is updated, the workflow runs and reports blocking failures, but GitHub does not yet enforce that result as a merge requirement.
