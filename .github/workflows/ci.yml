@@ -38,6 +38,7 @@ jobs:
       run_workflow_security: ${{ steps.classify.outputs.run_workflow_security }}
     steps:
       - name: Check out repository
+        id: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -52,6 +53,18 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/ci-change-detection.mjs
 
+
+      - name: Publish actionable CI failure summary
+        if: ${{ failure() || cancelled() }}
+        env:
+          CI_JOB_NAME: Classify changed files
+          CI_JOB_STATUS: ${{ job.status }}
+          CI_FAILURE_STAGES: >-
+            [
+              {"name":"Repository checkout","outcome":"${{ steps.checkout.outcome || 'not-run' }}","category":"infrastructure"},
+              {"name":"Changed-file API lookup and conservative classification","outcome":"${{ steps.classify.outcome || 'not-run' }}","category":"infrastructure"}
+            ]
+        run: node scripts/ci-failure-summary.mjs
   quality:
     name: Static validation and unit tests
     needs:
@@ -73,11 +86,13 @@ jobs:
           fi
 
       - name: Check out repository
+        id: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Set up Node.js
+        id: setup_node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
@@ -204,6 +219,8 @@ jobs:
           CI_FAILURE_STAGES: >-
             [
               {"name":"Production release acceptance","outcome":"${{ needs.production-release-acceptance.result }}","category":"release"},
+              {"name":"Repository checkout","outcome":"${{ steps.checkout.outcome || 'not-run' }}","category":"infrastructure"},
+              {"name":"Node.js setup","outcome":"${{ steps.setup_node.outcome || 'not-run' }}","category":"infrastructure"},
               {"name":"Dependency installation (npm ci)","outcome":"${{ steps.install_dependencies.outcome || 'not-run' }}","category":"infrastructure"},
               {"name":"TypeScript typecheck","outcome":"${{ steps.typecheck.outcome || 'not-run' }}","category":"build"},
               {"name":"Oxlint","outcome":"${{ steps.lint.outcome || 'not-run' }}","category":"test"},
@@ -228,11 +245,13 @@ jobs:
     timeout-minutes: 25
     steps:
       - name: Check out repository
+        id: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Set up Node.js
+        id: setup_node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
@@ -297,6 +316,8 @@ jobs:
           CI_JOB_STATUS: ${{ job.status }}
           CI_FAILURE_STAGES: >-
             [
+              {"name":"Repository checkout","outcome":"${{ steps.checkout.outcome || 'not-run' }}","category":"infrastructure"},
+              {"name":"Node.js setup","outcome":"${{ steps.setup_node.outcome || 'not-run' }}","category":"infrastructure"},
               {"name":"Dependency installation (npm ci)","outcome":"${{ steps.install_dependencies.outcome || 'not-run' }}","category":"infrastructure"},
               {"name":"Production build","outcome":"${{ steps.build.outcome || 'not-run' }}","category":"build"},
               {"name":"Production artifact upload","outcome":"${{ steps.upload_build.outcome || 'not-run' }}","category":"infrastructure"}
@@ -313,11 +334,13 @@ jobs:
     timeout-minutes: 35
     steps:
       - name: Check out repository
+        id: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Set up Node.js
+        id: setup_node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
@@ -485,6 +508,8 @@ jobs:
           CI_JOB_STATUS: ${{ job.status }}
           CI_FAILURE_STAGES: >-
             [
+              {"name":"Repository checkout","outcome":"${{ steps.checkout.outcome || 'not-run' }}","category":"infrastructure"},
+              {"name":"Node.js setup","outcome":"${{ steps.setup_node.outcome || 'not-run' }}","category":"infrastructure"},
               {"name":"Dependency installation (npm ci)","outcome":"${{ steps.install_dependencies.outcome || 'not-run' }}","category":"infrastructure"},
               {"name":"Production artifact download","outcome":"${{ steps.download_build.outcome || 'not-run' }}","category":"infrastructure"},
               {"name":"Playwright runner installation","outcome":"${{ steps.install_playwright.outcome || 'not-run' }}","category":"infrastructure"},
@@ -621,6 +646,7 @@ jobs:
       contents: read
     steps:
       - name: Check out the exact tested pull request merge candidate
+        id: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
@@ -646,6 +672,7 @@ jobs:
           CI_JOB_STATUS: ${{ job.status }}
           CI_FAILURE_STAGES: >-
             [
+              {"name":"Repository checkout","outcome":"${{ steps.checkout.outcome || 'not-run' }}","category":"infrastructure"},
               {"name":"Node.js setup","outcome":"${{ steps.setup_node.outcome || 'not-run' }}","category":"infrastructure"},
               {"name":"Candidate-bound production evidence validation","outcome":"${{ steps.validate_acceptance.outcome || 'not-run' }}","category":"release"}
             ]
