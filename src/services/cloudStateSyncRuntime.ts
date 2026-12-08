@@ -480,6 +480,12 @@ async function pullCloudState(
         if (!isCurrentSession()) return stalePullFallback();
 
         const probedRevision = metadataResponse ? readCloudRevision(metadataResponse.headers) : null;
+        if (metadataResponse?.status === 404 && cachedSnapshot.revision > 0) {
+          // A persisted accepted snapshot proves this workspace was previously
+          // populated. Preserve the missing-record conflict even when the normal
+          // revision coordinator could not persist its last revision locally.
+          cloudStateBaseSnapshots.set(currentSecret, localSnapshotAtProbeStart);
+        }
         const unchangedRevision = metadataResponse !== null &&
           probedRevision !== null &&
           probedRevision === cachedSnapshot.revision &&
