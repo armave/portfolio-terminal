@@ -18,6 +18,20 @@ describe('commitPortfolioBackupImport', () => {
     }).toThrow('Invalid positions in portfolio backup: expected an object keyed by ticker.');
 
     expect(commitState).not.toHaveBeenCalled();
+
+    expect(() => {
+      const imported = normalizePortfolioBackup({
+        positions: {},
+        closedTrades: [{
+          id: 'bad-fee-allocation',
+          ticker: 'AAPL',
+          marginFeeAllocations: { feeA: 'not-a-number' }
+        }]
+      }, 10_000);
+      commitPortfolioBackupImport(imported, commitState);
+    }).toThrow(/Invalid closed trade marginFeeAllocations/);
+
+    expect(commitState).not.toHaveBeenCalled();
   });
 
   it('rejects malformed closed-history rows before invoking the atomic store commit', () => {
@@ -35,6 +49,20 @@ describe('commitPortfolioBackupImport', () => {
       }, 10_000);
       commitPortfolioBackupImport(imported, commitState);
     }).toThrow('Invalid closedTrades in portfolio backup: each history row must be an object.');
+
+    expect(commitState).not.toHaveBeenCalled();
+  });
+
+  it('rejects malformed closed-trade amounts before the atomic store commit', () => {
+    const commitState = vi.fn(() => true);
+
+    expect(() => {
+      const imported = normalizePortfolioBackup({
+        positions: {},
+        closedTrades: [{ id: 'bad-profit', ticker: 'AAPL', netProfit: 'unknown' }]
+      }, 10_000);
+      commitPortfolioBackupImport(imported, commitState);
+    }).toThrow(/Invalid closedTrades row 1.*netProfit/);
 
     expect(commitState).not.toHaveBeenCalled();
   });

@@ -146,7 +146,7 @@ export interface ClosedTrade {
   /** Journal sale event that produced this closed-trade row; absent on legacy history. */
   transactionEventId?: string;
   ticker: string;
-  shares: number;
+  shares?: number;
   avgBuyPrice?: number;
   entryPrice?: number;
   sellPrice?: number;

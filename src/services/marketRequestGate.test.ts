@@ -2,9 +2,18 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   getUsEquityMarketSession,
   getUsEquityMarketSessionKey,
-  getUsEquityNextTransitionAt
+  getUsEquityNextTransitionAt,
+  getUsEquityNextQuoteRefreshAt
 } from './marketSession';
-import { createMarketRequestGate } from './marketRequestGate';
+import {
+  createMarketRequestGate,
+  runMarketDataRequest,
+  setMarketRequestSessionForTests
+} from './marketRequestGate';
+import {
+  clearMarketSessionStatusSnapshot,
+  setMarketSessionStatusSnapshot
+} from './marketSessionStatus';
 
 describe('US equity market session', () => {
   it('distinguishes premarket, regular, postmarket and fully closed time in New York', () => {
@@ -42,6 +51,15 @@ describe('US equity market session', () => {
     expect(getUsEquityMarketSessionKey(new Date('2026-12-07T08:00:00.000Z'))).toBe('2026-12-07:OVERNIGHT');
     expect(getUsEquityMarketSessionKey(new Date('2026-12-07T09:00:00.000Z'))).toBe('2026-12-07:PRE');
     expect(getUsEquityMarketSessionKey(new Date('2026-12-08T01:30:00.000Z'))).toBe('2026-12-08:CLOSED');
+  });
+
+  it('finds the next quote-refresh window without changing the closed-status countdown', () => {
+    expect(getUsEquityNextQuoteRefreshAt(new Date('2026-12-07T01:30:00.000Z')))
+      .toEqual(new Date('2026-12-07T02:00:00.000Z'));
+    expect(getUsEquityNextQuoteRefreshAt(new Date('2026-12-12T16:00:00.000Z')))
+      .toEqual(new Date('2026-12-14T02:00:00.000Z'));
+    expect(getUsEquityNextQuoteRefreshAt(new Date('2027-01-18T15:00:00.000Z')))
+      .toEqual(new Date('2027-01-19T02:00:00.000Z'));
   });
 
   it('uses one closed-session identity from Friday night through the next premarket', () => {
@@ -140,6 +158,69 @@ describe('successful market request deduplication while closed', () => {
     sessionKey = '2026-11-02:CLOSED';
     await gate('deep-data:AAPL', request);
     expect(request).toHaveBeenCalledTimes(2);
+  });
+
+  it('uses fresh provider phases to override local closed and overnight request gating', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date('2026-11-07T02:00:00.000Z'));
+      setMarketSessionStatusSnapshot('MIXED', Date.now());
+      const mixedGate = createMarketRequestGate();
+      const mixedRequest = vi.fn(async () => ({ price: 100 }));
+      await mixedGate('quote:AAPL', mixedRequest);
+      await mixedGate('quote:AAPL', mixedRequest);
+      expect(mixedRequest).toHaveBeenCalledTimes(2);
+
+      vi.setSystemTime(new Date('2026-12-07T02:30:00.000Z'));
+      setMarketSessionStatusSnapshot('CLOSED', Date.now());
+      const providerClosedGate = createMarketRequestGate();
+      const closedRequest = vi.fn(async () => ({ price: 101 }));
+      await providerClosedGate('quote:AAPL', closedRequest);
+      await providerClosedGate('quote:AAPL', closedRequest);
+      expect(closedRequest).toHaveBeenCalledTimes(1);
+
+      setMarketSessionStatusSnapshot('CLOSED', Date.now() - 16 * 60 * 1000);
+      const staleProviderGate = createMarketRequestGate();
+      const overnightRequest = vi.fn(async () => ({ price: 102 }));
+      await staleProviderGate('quote:AAPL', overnightRequest);
+      await staleProviderGate('quote:AAPL', overnightRequest);
+      expect(overnightRequest).toHaveBeenCalledTimes(2);
+    } finally {
+      clearMarketSessionStatusSnapshot();
+      vi.useRealTimers();
+    }
+  });
+
+  it('uses provider status in the shared runMarketDataRequest entry point', async () => {
+    vi.useFakeTimers();
+    try {
+      setMarketRequestSessionForTests(null);
+      vi.setSystemTime(new Date('2026-11-07T02:00:00.000Z'));
+      setMarketSessionStatusSnapshot('MIXED', Date.now());
+      const mixedRequest = vi.fn(async () => ({ price: 100 }));
+      await runMarketDataRequest('default-gate:AAPL', mixedRequest);
+      await runMarketDataRequest('default-gate:AAPL', mixedRequest);
+      expect(mixedRequest).toHaveBeenCalledTimes(2);
+
+      vi.setSystemTime(new Date('2026-12-07T02:30:00.000Z'));
+      setMarketSessionStatusSnapshot('CLOSED', Date.now());
+      setMarketRequestSessionForTests(null);
+      const closedRequest = vi.fn(async () => ({ price: 101 }));
+      await runMarketDataRequest('default-gate:AAPL', closedRequest);
+      await runMarketDataRequest('default-gate:AAPL', closedRequest);
+      expect(closedRequest).toHaveBeenCalledTimes(1);
+
+      setMarketSessionStatusSnapshot('CLOSED', Date.now() - 16 * 60 * 1000);
+      setMarketRequestSessionForTests(null);
+      const staleRequest = vi.fn(async () => ({ price: 102 }));
+      await runMarketDataRequest('default-gate:AAPL', staleRequest);
+      await runMarketDataRequest('default-gate:AAPL', staleRequest);
+      expect(staleRequest).toHaveBeenCalledTimes(2);
+    } finally {
+      clearMarketSessionStatusSnapshot();
+      setMarketRequestSessionForTests(null);
+      vi.useRealTimers();
+    }
   });
 
   it('never restricts premarket, regular, postmarket or overnight requests', async () => {

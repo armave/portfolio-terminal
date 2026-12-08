@@ -41,8 +41,8 @@ interface ClosedTrade {
   id?: string;
   transactionEventId?: string;
   ticker: string;
-  date: number;
-  shares: number;
+  date?: number | string;
+  shares?: number;
   avgBuyPrice?: number;
   entryPrice?: number;
   sellPrice?: number;
@@ -54,12 +54,14 @@ interface ClosedTrade {
   closedAt?: number | string;
   grossProfit?: number;
   commissions?: number;
-  feesAndCommissions: number;
+  feesAndCommissions?: number;
   totalCommissions?: number;
   marginInterest?: number;
-  netProfit: number;
+  marginFee?: number;
+  marginFeeAllocations?: Record<string, number>;
+  netProfit?: number;
   netRealizedGain?: number;
-  holdingDays: number;
+  holdingDays?: number;
 }
 
 /** Legacy/backup portfolio shape. The live application contract is defined in src/types/portfolio.ts. */
@@ -704,6 +706,70 @@ function optionalDateValue(value: unknown): number | string | undefined {
   return optionalFiniteNumber(value);
 }
 
+function normalizeOptionalClosedTradeNumber(
+  record: Record<string, unknown>,
+  field: string,
+  strict = false
+): number | undefined {
+  if (!Object.hasOwn(record, field) || record[field] === undefined ||
+      record[field] === null || record[field] === '') return undefined;
+  const raw = record[field];
+  if ((typeof raw !== 'number' && typeof raw !== 'string') ||
+      (typeof raw === 'string' && !raw.trim())) {
+    if (strict) throw new Error(`Invalid closed trade ${field}: expected a finite number.`);
+    return undefined;
+  }
+  const value = Number(raw);
+  if (!Number.isFinite(value)) {
+    if (strict) throw new Error(`Invalid closed trade ${field}: expected a finite number.`);
+    return undefined;
+  }
+  return value;
+}
+
+function normalizeOptionalClosedTradeMarginAllocations(
+  record: Record<string, unknown>,
+  strict = false
+): Record<string, number> | undefined {
+  if (!Object.hasOwn(record, 'marginFeeAllocations') ||
+      record.marginFeeAllocations === undefined || record.marginFeeAllocations === null) return undefined;
+  if (!isRecord(record.marginFeeAllocations)) {
+    if (strict) throw new Error('Invalid closed trade marginFeeAllocations: expected an object.');
+    return undefined;
+  }
+  const result: Record<string, number> = {};
+  for (const [id, rawAmount] of Object.entries(record.marginFeeAllocations)) {
+    if (!id.trim()) {
+      if (strict) throw new Error('Invalid closed trade marginFeeAllocations: allocation IDs must be non-empty.');
+      return undefined;
+    }
+    const amount = normalizeOptionalClosedTradeNumber(
+      { 'marginFeeAllocations amount': rawAmount },
+      'marginFeeAllocations amount',
+      strict
+    );
+    if (amount === undefined) {
+      if (strict) throw new Error('Invalid closed trade marginFeeAllocations: each amount must be finite.');
+      return undefined;
+    }
+    result[id] = amount;
+  }
+  return result;
+}
+
+function normalizeOptionalClosedTradeDate(
+  record: Record<string, unknown>,
+  strict = false
+): number | string | undefined {
+  if (!Object.hasOwn(record, 'date') || record.date === undefined ||
+      record.date === null || record.date === '') return undefined;
+  const value = record.date;
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value === 'string' && value.trim() && Number.isFinite(Date.parse(value))) return value;
+  if (strict) throw new Error('Invalid closed trade date: expected a finite timestamp or valid date string.');
+  return undefined;
+}
+
 /** Resolve legacy/canonical tranche aliases into the quantity and price used by portfolio calculations. */
 export function normalizePortfolioTranche(tranche: Record<string, unknown>): TradeTranche {
   const firstPositive = (...values: unknown[]): number => {
@@ -835,13 +901,18 @@ export function normalizePortfolioState(candidate: unknown, now = Date.now()): L
   const closedTrades: ClosedTrade[] = Array.isArray(candidate.closedTrades)
     ? candidate.closedTrades.filter(isRecord).map((trade) => {
       const normalized: ClosedTrade = {
-        ticker: typeof trade.ticker === 'string' ? trade.ticker : '',
-        date: finiteNumber(trade.date, now),
-        shares: finiteNumber(trade.shares, 0),
-        holdingDays: finiteNumber(trade.holdingDays, 0),
-        feesAndCommissions: finiteNumber(trade.feesAndCommissions, 0),
-        netProfit: finiteNumber(trade.netProfit, 0)
+        ticker: typeof trade.ticker === 'string' ? trade.ticker : ''
       };
+      const date = normalizeOptionalClosedTradeDate(trade);
+      const shares = normalizeOptionalClosedTradeNumber(trade, 'shares');
+      const holdingDays = normalizeOptionalClosedTradeNumber(trade, 'holdingDays');
+      const feesAndCommissions = normalizeOptionalClosedTradeNumber(trade, 'feesAndCommissions');
+      const netProfit = normalizeOptionalClosedTradeNumber(trade, 'netProfit');
+      if (date !== undefined) normalized.date = date;
+      if (shares !== undefined) normalized.shares = shares;
+      if (holdingDays !== undefined) normalized.holdingDays = holdingDays;
+      if (feesAndCommissions !== undefined) normalized.feesAndCommissions = feesAndCommissions;
+      if (netProfit !== undefined) normalized.netProfit = netProfit;
       const id = optionalNonEmptyString(trade.id);
       const transactionEventId = optionalNonEmptyString(trade.transactionEventId);
       if (id) normalized.id = id;
@@ -854,11 +925,13 @@ export function normalizePortfolioState(candidate: unknown, now = Date.now()): L
       if (closedAt !== undefined) normalized.closedAt = closedAt;
       for (const field of [
         'avgBuyPrice', 'entryPrice', 'sellPrice', 'exitPrice', 'grossProfit',
-        'commissions', 'totalCommissions', 'marginInterest', 'netRealizedGain'
+        'commissions', 'totalCommissions', 'marginInterest', 'marginFee', 'netRealizedGain'
       ] as const) {
-        const value = optionalFiniteNumber(trade[field]);
+        const value = normalizeOptionalClosedTradeNumber(trade, field);
         if (value !== undefined) normalized[field] = value;
       }
+      const marginFeeAllocations = normalizeOptionalClosedTradeMarginAllocations(trade);
+      if (marginFeeAllocations !== undefined) normalized.marginFeeAllocations = marginFeeAllocations;
       return normalized;
     })
     : [];
@@ -946,6 +1019,30 @@ export function normalizePortfolioBackup(candidate: unknown, now = Date.now()): 
     }
     if (!candidateRecord.closedTrades.every(isRecord)) {
       throw new Error('Invalid closedTrades in portfolio backup: each history row must be an object.');
+    }
+    for (const [index, trade] of candidateRecord.closedTrades.entries()) {
+      try {
+        normalizeOptionalClosedTradeDate(trade, true);
+        normalizeOptionalClosedTradeMarginAllocations(trade, true);
+        for (const field of [
+          'shares', 'holdingDays', 'feesAndCommissions', 'netProfit',
+          'avgBuyPrice', 'entryPrice', 'sellPrice', 'exitPrice', 'grossProfit',
+          'commissions', 'totalCommissions', 'marginInterest', 'marginFee', 'netRealizedGain'
+        ]) {
+          normalizeOptionalClosedTradeNumber(trade, field, true);
+        }
+        if (Object.hasOwn(trade, 'closedAt') && trade.closedAt !== null &&
+            trade.closedAt !== undefined && trade.closedAt !== '') {
+          const closedAt = optionalDateValue(trade.closedAt);
+          if (closedAt === undefined ||
+              (typeof closedAt === 'string' && !Number.isFinite(Date.parse(closedAt)))) {
+            throw new Error('Invalid closedAt: expected a finite timestamp or valid date string.');
+          }
+        }
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'invalid field';
+        throw new Error(`Invalid closedTrades row ${index + 1} in portfolio backup: ${message}`);
+      }
     }
   }
 

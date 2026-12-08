@@ -112,6 +112,41 @@ describe('broker closed-history source reconciliation', () => {
     expect(rows[0].trade.feesAndCommissions).toBe(2.75);
   });
 
+  it('does not synthesize zero quantity or weighted holding duration when a grouped sell lacks quantity', () => {
+    const firstSell = createSell({
+      id: 'broker-sell-unknown-quantity',
+      quantity: undefined,
+      executedAt: '2026-11-13T10:00:00.000Z',
+      profit: 10
+    });
+    const secondSell = createSell({
+      id: 'broker-sell-known-quantity',
+      quantity: 2,
+      executedAt: '2026-11-13T10:20:00.000Z',
+      profit: 20
+    });
+    const rows = buildClosedHistoryRows({
+      brokerTrades: [firstSell, secondSell],
+      brokerTradeMetrics: new Map([
+        [firstSell, { holdingDays: 40, buyCommission: 0.2 }],
+        [secondSell, { holdingDays: 50, buyCommission: 0.3 }]
+      ]),
+      trancheAttributions: new Map([
+        [firstSell, createAttribution({ marginQuantity: 0, averagePrice: 100 })],
+        [secondSell, createAttribution({ marginQuantity: 2, averagePrice: 110 })]
+      ]),
+      appTrades: []
+    });
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0].trade).not.toHaveProperty('shares');
+    expect(rows[0].trade).not.toHaveProperty('holdingDays');
+    expect(rows[0].trade).not.toHaveProperty('price');
+    expect(rows[0].entryPrice).toBeNull();
+    expect(rows[0].exitPrice).toBeNull();
+    expect(rows[0].grossProfit).toBe(30);
+  });
+
   it('still deduplicates an app record that matches the grouped broker total', () => {
     const firstSell = createSell({
       id: 'broker-sell-a',
@@ -192,6 +227,58 @@ describe('broker closed-history net profit fallback', () => {
 
     expect(missingCost.profit).toBeNull();
     expect(missingCost.profitIsUpperBound).toBeFalsy();
+  });
+
+  it('shows a net P&L upper bound when the margin fee evidence is missing', () => {
+    const sell = createSell({ marginFee: null });
+    const [row] = buildRows(sell, createAttribution());
+
+    expect(row).toMatchObject({
+      profit: 98.5,
+      profitIsUpperBound: true,
+      fees: null,
+      feesComplete: false,
+      commissions: 1.5,
+      commissionsComplete: true,
+      feesTotal: 1.5
+    });
+    expect(summarizeClosedHistoryRows([row])).toMatchObject({
+      realizedNet: 0,
+      knownProfitCount: 0,
+      hasIncompleteCommissions: true
+    });
+  });
+
+  it('does not treat malformed broker margin-fee allocation values as zero', () => {
+    const sell = createSell({
+      marginFee: null,
+      marginFeeAllocations: { feeA: Number.NaN }
+    });
+    const [row] = buildRows(sell, createAttribution());
+
+    expect(row).toMatchObject({
+      profit: 98.5,
+      profitIsUpperBound: true,
+      fees: null,
+      feesComplete: false,
+      feesTotal: 1.5
+    });
+  });
+
+  it('treats an explicit empty broker margin-fee allocation map as known zero', () => {
+    const sell = createSell({
+      marginFee: null,
+      marginFeeAllocations: {}
+    });
+    const [row] = buildRows(sell, createAttribution());
+
+    expect(row).toMatchObject({
+      profit: 98.5,
+      profitIsUpperBound: false,
+      fees: 0,
+      feesComplete: true,
+      feesTotal: 1.5
+    });
   });
 
   it('shows a net P&L upper bound when buy-side commission is missing', () => {

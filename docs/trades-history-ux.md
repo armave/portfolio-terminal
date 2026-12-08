@@ -29,12 +29,13 @@ Filtering is applied before sorting and pagination. The summary remains scoped t
 
 ## Financial quality explanations
 
-- Upper-bound net P&L is labeled as an upper bound when commission inputs are incomplete.
+- Upper-bound net P&L is labeled as an upper bound when any required margin-fee or commission input is incomplete.
 - Unknown/incomplete net P&L is excluded from exact net P&L and win-rate totals.
-- Incomplete commissions explain that displayed known costs are a lower bound.
+- Missing fee or commission amounts render as unavailable, not `$0.00`; a known partial cost total is explicitly a lower bound.
+- Missing legacy dates and share quantities remain unknown and sort after known values; no import-time date or zero-quantity placeholder is created.
 - These explanations do not change accounting, FIFO matching, commission allocation, or any financial formula.
 
-All added user-facing copy must be localized in English and Russian. The feature is client-only; broker API contracts, Worker behavior, persisted portfolio schema, and canonical PortfolioState.positions remain unchanged.
+All added user-facing copy must be localized in English and Russian. The frontend changes are client-side and do not alter the broker API contract, persisted portfolio schema, or canonical `PortfolioState.positions`. Paired Worker orders-snapshot validation is delivered separately to `main` before any dependent frontend behavior is enabled.
 
 
 

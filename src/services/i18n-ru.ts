@@ -40,6 +40,14 @@ export const RU_TRANSLATIONS: Record<string, string> = {
 
   "Source connectivity and confirmed update times. Quote quality and cloud synchronization are reported separately.": "Подключение к источникам и подтверждённое время обновления. Качество котировок и синхронизация облака показываются отдельно.",
   "TradeNet account stream": "Поток счёта TradeNet",
+  "Connected · REST verified": "Подключено · REST проверено",
+  "The private stream is connected; a recent authenticated REST check also verified account and order snapshots.": "Защищённый поток подключён; недавняя аутентифицированная проверка REST также подтвердила снимки счёта и заявок.",
+  "Quote stream paused while the market is closed. Last-known-good prices are retained.": "Поток котировок приостановлен на время закрытия рынка. Последние проверенные цены сохранены.",
+  "Quote stream reconnecting; REST quote snapshots remain available.": "Поток котировок переподключается; снимки котировок REST остаются доступны.",
+  "Quote stream is connecting; REST snapshots remain available.": "Поток котировок подключается; снимки REST остаются доступны.",
+  "Quote stream authentication is blocked; REST quote fallbacks remain available.": "Аутентификация потока котировок заблокирована; резервные котировки REST остаются доступны.",
+  "Quote transport is connected; each symbol’s observation freshness is tracked separately.": "Транспорт котировок подключён; актуальность наблюдения отслеживается отдельно для каждого инструмента.",
+  "Quote stream is unavailable; REST quote snapshots are the fallback.": "Поток котировок недоступен; используются резервные снимки REST.",
   "Trade history": "История сделок",
   "Waiting for snapshots": "Ожидание снимков данных",
   "Connecting": "Подключение",
@@ -172,6 +180,7 @@ export const RU_TRANSLATIONS: Record<string, string> = {
   'Debt only': 'Только долг',
   'Broker cashflow': 'Денежная операция брокера',
   'Funding type for trade': 'Тип финансирования сделки',
+  'Funding allocation cannot be changed because the trade quantity is unknown.': 'Распределение финансирования нельзя изменить, поскольку количество по сделке неизвестно.',
   'Guest for cash shares': 'Гость для акций за счёт денежных средств',
   'Trade history filters': 'Фильтры истории сделок',
   'Search ticker': 'Поиск тикера',
@@ -1401,7 +1410,7 @@ export const RU_TRANSLATIONS: Record<string, string> = {
   "Enter positive shares, purchase price and projected target price to calculate this scenario.": "Для расчёта сценария укажите положительное количество акций, цену покупки и целевую цену прогноза.",
   "Scenario summary": "Сводка сценария",
   "Updated live": "Обновлено в реальном времени",
-  'Upper bound: missing commission inputs; actual net P&L may be lower.': 'Верхняя граница: часть комиссий не указана; фактическая чистая прибыль может быть ниже.',
+  'Upper bound: some fee or commission inputs are missing; actual net P&L may be lower.': 'Верхняя граница: часть сборов или комиссий не указана; фактическая чистая прибыль может быть ниже.',
   "Current position and after purchase projection amounts by date.": "Суммы текущей позиции и прогноза после покупки по датам.",
   "Settings sections": "Разделы настроек",
   "Account": "Учётная запись",
@@ -1748,7 +1757,7 @@ export const RU_TRANSLATIONS: Record<string, string> = {
   "Complete": "Завершено",
   "Not loaded": "Не загружено",
   "Unknown or incomplete trade results are excluded from the net P&L total and win rate.": "Сделки с неизвестным или неполным результатом не включаются в общую чистую прибыль/убыток и долю прибыльных сделок.",
-  "Known fees and commissions are a lower bound; missing commission inputs may increase actual costs.": "Известные комиссии и сборы являются нижней оценкой; отсутствующие данные о комиссиях могут увеличить фактические расходы.",
+  "Known fees and commissions are a lower bound; missing fee or commission inputs may increase actual costs.": "Известные сборы и комиссии являются нижней границей; отсутствующие данные о сборах или комиссиях могут увеличить фактические расходы.",
   "Net P&L unavailable because required trade or cost-basis data is incomplete.": "Чистая прибыль/убыток недоступна: данные сделки или себестоимости неполны.",
   'Refreshing': 'Обновляется',
   'Refreshing cashflows…': 'Обновление денежных потоков…',
@@ -1790,6 +1799,11 @@ export const RU_TRANSLATIONS: Record<string, string> = {
   "Review account holdings": "Проверить активы счёта",
   "Check account stream": "Проверить поток данных счёта",
   'Quote data quality': 'Качество котировок',
+  
+  
+  
+  
+  
   'TradeNet login is blocked. Use broker password recovery or contact broker support; automatic socket retries are paused until the provider retry window ends. Backup REST refreshes continue where available.': 'Вход в TradeNet заблокирован. Восстановите пароль брокера или обратитесь в поддержку; автоматические попытки подключения приостановлены до окончания периода блокировки. Резервное REST-обновление продолжает работать, когда доступно.',
   'TradeNet login is rate limited. Automatic socket retries are paused until the provider retry window ends. Backup REST refreshes continue where available.': 'TradeNet ограничил частоту входов. Автоматические попытки подключения приостановлены до окончания периода ограничения. Резервное REST-обновление продолжает работать, когда доступно.',
   'TradeNet login is blocked. TradeNet did not provide a retry time. Automatic socket retries remain paused; contact broker support before trying again. Backup REST refreshes continue where available.': 'Вход в TradeNet заблокирован. TradeNet не сообщил время повторной попытки. Автоматические подключения приостановлены; обратитесь в поддержку брокера, прежде чем повторять вход. Резервное REST-обновление продолжает работать, когда доступно.',

@@ -88,6 +88,7 @@ Still required:
 - PR [#876](https://github.com/armave/portfolio-terminal/pull/876) and its production promotion [#877](https://github.com/armave/portfolio-terminal/pull/877) are complete. PR [#878](https://github.com/armave/portfolio-terminal/pull/878) merged the fee-reversal correction into `dev`; this narrow promotion carries that correction to `main`. No additional open issues were returned in the repository search at the audit checkpoint. Several historical tracker URLs (including #539, #547 and #561) return GitHub `410 Gone`; do not present these as active tickets.
 - **No new financial behavior is implied.** Cash Activity stays read-only/evidence-only; no manual posting, broker writeback, ledger cutover or reconstruction of unsupported histories is authorized.
 - The previous Trades header spinner/flicker work is already promoted as noted under PT-17; do not create a duplicate fix without a reproduced current regression.
+- The previous `b35597f` test timeout was superseded by successful full push CI on `e47fc8be2275e0c6d5b92770a8d25cf07d6b81d2`; retain the stricter storage test contract and avoid treating a transient runner timeout as a functional accounting defect.
 
 ## 5. External decisions and operator inputs
 

@@ -1,6 +1,6 @@
 # TradeNet login lockout and recovery
 
-**Status:** Provider-authoritative lockout handling is deployed in the Cloudflare Worker at `56e5e0e6f43c79f0b4095b9af4854dc24d7ab780` and its exact-SHA deployment health check passed. The paired browser retry policy was integrated through PR #899 and is included in this production client release on `main`. A no-window lockout is deliberately non-expiring and currently requires authorized operator cleanup after broker support confirms recovery.
+**Status:** Provider-authoritative lockout handling is deployed in the Cloudflare Worker at `56e5e0e6f43c79f0b4095b9af4854dc24d7ab780` and its exact-SHA deployment health check passed. The paired browser retry policy is implemented in PR #899 for `dev`; production client promotion remains a separate release step. A no-window lockout is deliberately non-expiring and currently requires authorized operator cleanup after broker support confirms recovery.
 
 ## Incident evidence
 

@@ -49,11 +49,20 @@ export function buildClosedHistoryRows({
   const brokerRows = brokerTrades
     .filter((broker) => ['sell', 's', 'sale', 'sold', '2'].includes(String(broker.side ?? '').toLowerCase()))
     .map((broker, index) => {
-      const allocatedMarginFee = Object.values((broker.marginFeeAllocations || {}) as Record<string, number>)
-        .reduce((sum, amount) => sum + (Number(amount) || 0), 0);
-      const marginFee = Number((broker.marginFeeAllocations && typeof broker.marginFeeAllocations === 'object')
-        ? allocatedMarginFee
-        : broker.marginFee ?? 0) || 0;
+      const marginAllocations = broker.marginFeeAllocations &&
+        typeof broker.marginFeeAllocations === 'object' && !Array.isArray(broker.marginFeeAllocations)
+        ? broker.marginFeeAllocations as Record<string, number>
+        : null;
+      const marginAllocationValues = marginAllocations
+        ? Object.values(marginAllocations).map(amount => finiteNumberOrNull(amount))
+        : null;
+      const allocatedMarginFee = marginAllocationValues &&
+        marginAllocationValues.every((amount): amount is number => amount !== null)
+        ? marginAllocationValues.reduce((sum, amount) => sum + Math.abs(amount), 0)
+        : null;
+      const recordedMarginFee = finiteNumberOrNull(broker.marginFee);
+      const marginFeeKnown = allocatedMarginFee !== null || recordedMarginFee !== null;
+      const marginFee = allocatedMarginFee ?? recordedMarginFee ?? 0;
       const metrics = brokerTradeMetrics.get(broker);
       const sellCommissionCurrency = String(broker.commissionCurrency ?? broker.currency ?? '').trim().toUpperCase();
       const sellCommissionCurrencyIsUsd = sellCommissionCurrency === '' || sellCommissionCurrency === 'USD';
@@ -62,10 +71,12 @@ export function buildClosedHistoryRows({
         : Math.abs(Number(broker.commission));
       const sellCommission = Number.isFinite(rawSellCommission) ? rawSellCommission : null;
       const buyCommission = metrics?.buyCommission ?? null;
+      const commissionsKnown = sellCommission !== null || buyCommission !== null;
       const commissionsComplete = sellCommission !== null && buyCommission !== null;
       const commissions = Number(((sellCommission ?? 0) + (buyCommission ?? 0)).toFixed(2));
-      const fees = Number(Math.abs(marginFee).toFixed(2));
-      const totalFees = Number((commissions + fees).toFixed(2));
+      const fees = marginFeeKnown ? Number(Math.abs(marginFee).toFixed(2)) : null;
+      const totalFees = Number((commissions + (fees ?? 0)).toFixed(2));
+      const feesComplete = marginFeeKnown && commissionsComplete;
       const ticker = normalizeExecutionTicker(broker.ticker);
       const attribution = trancheAttributions.get(broker);
       const quantity = Math.abs(Number(broker.quantity ?? 0));
@@ -103,7 +114,7 @@ export function buildClosedHistoryRows({
       const profit = grossProfit === null
         ? null
         : Number((grossProfit - totalFees).toFixed(2));
-      const profitIsUpperBound = profit !== null && !commissionsComplete;
+      const profitIsUpperBound = profit !== null && !feesComplete;
       const allocationType = attribution?.fundingType || 'unclassified';
       return {
         trade: {
@@ -113,7 +124,7 @@ export function buildClosedHistoryRows({
           exitDate: broker.executedAt,
           sellDate: broker.executedAt,
           holdingDays: metrics?.holdingDays ?? null,
-          feesAndCommissions: totalFees,
+          feesAndCommissions: feesComplete ? totalFees : null,
           netProfit: profit,
           side: broker.side,
           price: broker.price,
@@ -129,8 +140,10 @@ export function buildClosedHistoryRows({
         exitPrice: sellPrice,
         priceCurrency: String(broker.currency ?? '').trim().toUpperCase(),
         fees,
-        commissions,
+        commissions: commissionsKnown ? commissions : null,
+        commissionsKnown,
         commissionsComplete,
+        feesComplete,
         feesTotal: totalFees,
         allocationType,
         allocationTypes: [allocationType],
@@ -156,49 +169,67 @@ export function buildClosedHistoryRows({
       if (previous && ticker && ticker === previousTicker &&
           Number.isFinite(time) && Number.isFinite(previousTime) && time - previousTime <= 60 * 60 * 1000) {
         // The grouped display ID expands, but saved allocation identity stays anchored to its first execution.
-        const oldQty = Number((previous.trade as any).shares ?? 0);
-        const newQty = Number((row.trade as any).shares ?? 0);
+        const oldQty = finiteNumberOrNull((previous.trade as any).shares);
+        const newQty = finiteNumberOrNull((row.trade as any).shares);
         const oldProfit = previous.profit;
         const newProfit = row.profit;
-        const oldDuration = (previous.trade as any).holdingDays;
-        const newDuration = (row.trade as any).holdingDays;
-        const totalQty = oldQty + newQty;
+        const oldDuration = finiteNumberOrNull((previous.trade as any).holdingDays);
+        const newDuration = finiteNumberOrNull((row.trade as any).holdingDays);
+        // Grouped quantities and weighted prices are exact only when both
+        // executions have known quantities. Missing values must not become zero.
+        const totalQty = oldQty !== null && newQty !== null ? oldQty + newQty : null;
         const oldEntryPrice = previous.entryPrice;
         const newEntryPrice = row.entryPrice;
         previous.entryPrice = oldEntryPrice !== null && oldEntryPrice !== undefined &&
-          newEntryPrice !== null && newEntryPrice !== undefined && totalQty > 0
+          newEntryPrice !== null && newEntryPrice !== undefined &&
+          oldQty !== null && newQty !== null && totalQty !== null && totalQty > 0
           ? (oldEntryPrice * oldQty + newEntryPrice * newQty) / totalQty
           : null;
         const oldExitPrice = previous.exitPrice;
         const newExitPrice = row.exitPrice;
         previous.exitPrice = oldExitPrice !== null && oldExitPrice !== undefined &&
-          newExitPrice !== null && newExitPrice !== undefined && totalQty > 0
+          newExitPrice !== null && newExitPrice !== undefined &&
+          oldQty !== null && newQty !== null && totalQty !== null && totalQty > 0
           ? (oldExitPrice * oldQty + newExitPrice * newQty) / totalQty
           : null;
-        previous.grossProfit = previous.grossProfit === null || row.grossProfit === null
-          ? null
-          : previous.grossProfit + row.grossProfit;
+        const oldGrossProfit = finiteNumberOrNull(previous.grossProfit);
+        const newGrossProfit = finiteNumberOrNull(row.grossProfit);
+        previous.grossProfit = oldGrossProfit !== null && newGrossProfit !== null
+          ? Number((oldGrossProfit + newGrossProfit).toFixed(2))
+          : null;
         previous.priceCurrency = previous.priceCurrency === row.priceCurrency
           ? previous.priceCurrency
           : '';
-        (previous.trade as any).shares = totalQty;
+        if (totalQty === null) delete (previous.trade as any).shares;
+        else (previous.trade as any).shares = totalQty;
         (previous.trade as any).exitDate = (row.trade as any).exitDate;
         (previous.trade as any).sellDate = (row.trade as any).exitDate;
         (previous.trade as any).id = String((previous.trade as any).id) + '+' + String((row.trade as any).id);
-        (previous.trade as any).holdingDays = oldDuration != null && newDuration != null && totalQty > 0
-          ? (Number(oldDuration) * oldQty + Number(newDuration) * newQty) / totalQty
-          : oldDuration ?? newDuration;
+        if (oldDuration !== null && newDuration !== null &&
+            oldQty !== null && newQty !== null && totalQty !== null && totalQty > 0) {
+          (previous.trade as any).holdingDays =
+            (oldDuration * oldQty + newDuration * newQty) / totalQty;
+        } else {
+          delete (previous.trade as any).holdingDays;
+        }
         previous.profit = oldProfit == null || newProfit == null ? null : oldProfit + newProfit;
         previous.profitIsUpperBound = previous.profit !== null &&
           (previous.profitIsUpperBound === true || row.profitIsUpperBound === true);
-        previous.fees = (previous.fees || 0) + (row.fees || 0);
-        previous.commissions = (previous.commissions || 0) + (row.commissions || 0);
+        previous.fees = previous.fees === null || row.fees === null
+          ? null
+          : Number(((previous.fees || 0) + (row.fees || 0)).toFixed(2));
+        const anyKnownCommissions = previous.commissionsKnown || row.commissionsKnown;
+        previous.commissions = anyKnownCommissions
+          ? Number(((previous.commissions || 0) + (row.commissions || 0)).toFixed(2))
+          : null;
+        previous.commissionsKnown = anyKnownCommissions;
         previous.commissionsComplete = previous.commissionsComplete && row.commissionsComplete;
-        previous.feesTotal = (previous.feesTotal || 0) + (row.feesTotal || 0);
-        // Keep the embedded trade record in sync with the display-row totals;
-        // downstream consumers must not see only the first fill's P&L/fees.
+        previous.feesComplete = previous.feesComplete && row.feesComplete;
+        previous.feesTotal = Number(((previous.feesTotal || 0) + (row.feesTotal || 0)).toFixed(2));
+        // Keep the embedded trade record in sync without presenting a partial
+        // fee lower bound as an exact aggregate.
         (previous.trade as any).netProfit = previous.profit;
-        (previous.trade as any).feesAndCommissions = previous.feesTotal;
+        (previous.trade as any).feesAndCommissions = previous.feesComplete ? previous.feesTotal : null;
         previous.cashQuantity = (previous.cashQuantity || 0) + (row.cashQuantity || 0);
         previous.marginQuantity = (previous.marginQuantity || 0) + (row.marginQuantity || 0);
         const allocationTypes = Array.from(new Set([
@@ -218,10 +249,12 @@ export function buildClosedHistoryRows({
           .map(([guestId, quantity]) => ({ guestId, quantity }))
           .sort((a, b) => a.guestId.localeCompare(b.guestId));
         previous.unmatchedQuantity = (previous.unmatchedQuantity || 0) + (row.unmatchedQuantity || 0);
-        (previous.trade as any).price = totalQty > 0
-          ? (Number((previous.trade as any).price ?? 0) * oldQty +
-            Number((row.trade as any).price ?? 0) * newQty) / totalQty
-          : (row.trade as any).price;
+        if (previous.exitPrice !== null && previous.exitPrice !== undefined &&
+            oldQty !== null && newQty !== null && totalQty !== null) {
+          (previous.trade as any).price = previous.exitPrice;
+        } else {
+          delete (previous.trade as any).price;
+        }
       } else {
         groups.push({
           ...row,
@@ -303,7 +336,9 @@ export function summarizeClosedHistoryRows(trades: readonly any[]): {
     totalFees: trades.reduce((total, row) => total + (
       Number.isFinite(row.feesTotal) ? row.feesTotal : ((row.fees || 0) + (row.commissions || 0))
     ), 0),
-    hasIncompleteCommissions: trades.some((row: any) => row.commissionsComplete === false),
+    hasIncompleteCommissions: trades.some((row: any) =>
+      row.commissionsComplete === false || row.feesComplete === false
+    ),
     hasUnknownProfit: profitKnownTrades.length < trades.length,
     knownProfitCount: profitKnownTrades.length,
     winningTrades,

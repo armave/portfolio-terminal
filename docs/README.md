@@ -7,7 +7,6 @@ This directory contains maintained product and engineering references, current o
 - [Product vision and delivery roadmap](product-vision-roadmap.md) — product direction, capability map, and delivery dependencies.
 - [Portfolio Terminal audit plan](plan.md) — prioritized integrity, security, architecture, product and release work; independent tenant financial writes remain deferred.
 - [Architecture overview and invariants](architecture.md) — runtime composition, state ownership, authenticated snapshot readiness, and engineering boundaries.
-- [Architecture review — 2026-11-14](architecture-review-2026-11-14.md) — a dated code-informed review and its prioritized findings; treat it as a review snapshot, not a security certification.
 - [Financial calculation contracts](financial-calculation-contracts.md) — observed financial semantics and compatibility constraints. Update this before changing formulas.
 - [Multi-portfolio tenancy architecture](multi-portfolio-tenancy-architecture.md) — ownership and isolation design; the tenant snapshot route/storage boundary is KMS-integrated but remains hard-disabled, not an active independent-tenant financial service.
 
@@ -21,16 +20,15 @@ This directory contains maintained product and engineering references, current o
 - [Settings information architecture and safety UX](settings-ux.md) — role-aware navigation, synchronization-status semantics, backup/recovery separation, and financial-setting presentation.
 - [Session-scoped browser storage](session-scoped-browser-storage.md) — local storage namespaces, authenticated workspace transitions, account-scoped IndexedDB recovery/migration, compact large-snapshot encoding, and recovery of current, recovery, and legacy portfolio snapshots and history, including durable cloud-authoritative recovery after localStorage write failures.
 - [Progressive Web App](pwa.md) — install metadata, role-aware home-screen shortcuts, safe app-shell caching, offline limitations, reconnect checks and production smoke coverage.
-- [Freedom TradeNet market-data integration](FREEDOM_MARKET_DATA.md) — Worker-backed read-only quote, market-status, order, depth, and date-only FX reference paths.
-- [REST and Socket transport reliability](rest-socket-transport-reliability.md) — Bounded request retries, account-scoped snapshot recovery, provider cooldowns, and upstream stream health.
-- [TradeNet login lockout and recovery](tradenet-login-recovery.md) — canonical broker session ownership, durable provider cooldowns, ticket preflight, and safe retry behavior.
+- [Freedom TradeNet market-data integration](FREEDOM_MARKET_DATA.md) — Worker-backed read-only quote, market-status, order, depth, and date-only FX reference paths, including strict snapshot completeness and bounded quiet-stream verification.
+- [REST and Socket transport reliability](rest-socket-transport-reliability.md) — Bounded request retries, closed-market quote pause/resume, account-scoped quiet-stream REST verification, provider cooldowns, and upstream stream health.
+- [TradeNet login lockout and recovery](tradenet-login-recovery.md) — one canonical broker session, durable lockout cooldowns, ticket preflight, and paused browser retries.
 - [U.S. equity market sessions](us-equity-market-sessions.md) — New York-time session phases, the December 6, 2026 23/5 transition, holiday treatment, and the boundary between intraday status and financial projection dates.
 - [TradeNet account risk controls](TRADE_NET_ACCOUNT_CONTROLS_IMPLEMENTATION.md) — read-only account/instrument-constraint specification, including the distinction between app-side scenario estimates and currently unverified broker buying power/quantity caps.
-- [REST and socket request audit](request-optimization-audit-2026-11-12.md) — request families and startup/refresh behavior.
-- [Request orchestration R03–R05](request-orchestration-r03-r05-2026-11-13.md) — shared request lifecycle and regression gates.
+- [Request orchestration](request-orchestration-r03-r05-2026-11-13.md) — shared scheduler priorities, request lifecycle, history synchronization and regression gates.
 - [Shared table pagination](table-pagination-pattern.md) — the supported reusable pagination pattern.
 - [Shared UI components](shared-ui-components.md) — operation activity feedback, data-quality notices, notification viewport and their ownership contracts.
-- [Trades history UX](trades-history-ux.md) — broker freshness, refresh semantics, sorting, and financial data-quality presentation.
+- [Trades history UX](trades-history-ux.md) — broker freshness, refresh semantics, sorting, and explicit exact/bounded/unknown financial data-quality presentation.
 - [Trades history synchronization ownership](trades-history-sync-ownership.md) — account/session-scoped reconciliation, coalescing, request-owned progress, checkpoint safety, and persistence boundaries.
 - [Compare Exits UX](exit-comparison-ux.md) — scenario cost breakdown, quote provenance, signed cash/debt interpretation, exact dates, and responsive results presentation.
 - [Portfolio Health Center and reconciliation entry](portfolio-health-center-ux.md) — source-specific freshness/status semantics and the direct entry to read-only broker reconciliation.
@@ -50,13 +48,12 @@ This directory contains maintained product and engineering references, current o
 
 ## Delivery workstreams
 
-- [Remaining work and promotion gate register](remaining-work-implementation-plan.md) — current production/development baseline, owner-confirmed PT-02–PT-04/performance acceptance, dev-only tenant-storage boundary, and remaining PT-05/PT-16/PT-17 approval gates.
+- [Remaining work and promotion gate register](remaining-work-implementation-plan.md) — current production/development baseline, owner-confirmed PT-02–PT-04/performance acceptance, production-deployed but disabled tenant-storage boundary, and remaining PT-05/PT-16/PT-17 approval gates.
 - [Wave 2 delivery record](wave-2/README.md) — completed foundation streams and their integration history.
 - [Wave 2 performance methodology](wave-2/performance-methodology.md) — deterministic performance-calculation input and quality contract.
 - [Performance data-quality visibility](performance-data-quality-visibility.md) — the meaning and limits of quote-quality counts, valuation-history readiness, and source timestamps.
 - [Wave 2.5 transparency slice](wave-2.5/README.md) — investor-facing explanations of existing calculations and data quality.
 - [Wave 3 roadmap and implementation model](wave-3/README.md) — current ownership, transaction-trust, and integrated-intelligence workstreams.
-- [Wave 3 current-state audit](wave-3/current-state-audit.md) — code-informed baseline for the active Wave 3 work.
 - [Combined PT-02/PT-03/PT-04/PT-17 acceptance record](wave-3/combined-acceptance-2026-11-23.md) — owner-confirmed manual acceptance for #685–#689, with the absence of independent artifact links recorded explicitly.
 - The [Wave 3 workstreams](wave-3/workstreams/) contain the detailed PT-02, PT-04, PT-05, PT-06, and PT-07 contracts and acceptance gates.
 

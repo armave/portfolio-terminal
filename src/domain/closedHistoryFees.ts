@@ -13,6 +13,13 @@ function firstFiniteNumber(...values: unknown[]): number | null {
   return null;
 }
 
+function hasCompleteFiniteAllocationMap(value: unknown): value is FeeRecord {
+  const allocations = asFeeRecord(value);
+  return allocations !== null &&
+    Object.values(allocations).every(amount => firstFiniteNumber(amount) !== null);
+}
+
+
 
 const BUY_SIDES = new Set(['buy', 'b', 'purchase', 'bought', '1']);
 const SELL_SIDES = new Set(['sell', 's', 'sale', 'sold', '2']);
@@ -33,9 +40,13 @@ export function preservePersistedBrokerFeeAllocations<T extends object>(
     const id = trade.id == null ? '' : String(trade.id);
     const allocations = asFeeRecord(trade.marginFeeAllocations);
     const openAllocations = asFeeRecord(trade.openMarginFeeAllocations);
-    const hasClosedFees = Boolean(allocations && Object.values(allocations).some((amount) => Number(amount) > 0));
-    const hasOpenFees = Boolean(openAllocations && Object.values(openAllocations).some((amount) => Number(amount) > 0));
-    if (!id || (!hasClosedFees && !hasOpenFees)) continue;
+    // An explicitly empty, valid allocation map is known-zero evidence.
+    // Keep it across broker refreshes just like a non-zero allocation map.
+    const hasClosedFeeEvidence = hasCompleteFiniteAllocationMap(allocations) ||
+      firstFiniteNumber(trade.marginFee) !== null;
+    const hasOpenFeeEvidence = hasCompleteFiniteAllocationMap(openAllocations) ||
+      firstFiniteNumber(trade.openMarginFee) !== null;
+    if (!id || (!hasClosedFeeEvidence && !hasOpenFeeEvidence)) continue;
     rowsWithAllocations.set(id, trade);
   }
 
@@ -48,17 +59,23 @@ export function preservePersistedBrokerFeeAllocations<T extends object>(
     if (BUY_SIDES.has(side)) {
       // An explicit empty open-allocation object is a calculated clearing result,
       // not a missing provider field. Never resurrect an older buy-side allocation.
-      if (current.openMarginFeeAllocations !== undefined || current.openMarginFee !== undefined) return trade;
+      if (hasCompleteFiniteAllocationMap(current.openMarginFeeAllocations) ||
+          firstFiniteNumber(current.openMarginFee) !== null) return trade;
       return {
         ...trade,
         openMarginFeeAllocations: persisted.openMarginFeeAllocations,
         openMarginFee: persisted.openMarginFee
       } as T;
     }
+    // Sell-side cashflow allocations are app-owned history, not broker facts.
     const currentAllocations = asFeeRecord(current.marginFeeAllocations);
-    if (currentAllocations &&
-        Object.values(currentAllocations).some((amount) => Number(amount) > 0)) return trade;
+    const hasFreshCalculatedAllocations = hasCompleteFiniteAllocationMap(currentAllocations) &&
+      Object.keys(currentAllocations).length > 0;
+    if (hasFreshCalculatedAllocations) return trade;
 
+    // An empty/zero fresh broker placeholder is not authoritative for this
+    // app-owned allocation. Reattach the latest persisted local value (including
+    // an explicitly empty known-zero map) rather than losing it on refresh.
     return {
       ...trade,
       marginFeeAllocations: persisted.marginFeeAllocations,
@@ -138,19 +155,56 @@ export function applyCashflowAllocationsToBrokerExecutions<T extends object>(
         .reduce((sum, amount) => sum + (Number(amount) || 0), 0)
         .toFixed(2)
     );
-    const commission = Math.abs(Number(record.commission ?? 0)) || 0;
+    const commissionValue = firstFiniteNumber(record.commission);
+    const previousAllocationRecord = asFeeRecord(record.marginFeeAllocations);
+    const previousAllocationValues = previousAllocationRecord
+      ? Object.values(previousAllocationRecord).map(value => firstFiniteNumber(value))
+      : null;
+    const previousAllocationsComplete = previousAllocationValues !== null &&
+      previousAllocationValues.every((value): value is number => value !== null);
+    const previousAllocatedMargin = previousAllocationsComplete
+      ? previousAllocationValues.reduce((sum, value) => sum + Math.abs(value), 0)
+      : null;
+    const previousMarginValues = [
+      firstFiniteNumber(record.marginFee),
+      firstFiniteNumber(record.marginInterest)
+    ].filter((value): value is number => value !== null);
+    const previousMarginKnown = previousMarginValues.length > 0 || previousAllocatedMargin !== null;
+    const previousMargin = previousMarginKnown
+      ? Math.max(...previousMarginValues.map(value => Math.abs(value)), previousAllocatedMargin ?? 0)
+      : null;
+    const aggregateFees = firstFiniteNumber(record.feesAndCommissions);
+    const commissionBase = commissionValue !== null
+      ? Math.abs(commissionValue)
+      : aggregateFees !== null && previousMargin !== null
+        ? Math.max(0, Math.abs(aggregateFees) - previousMargin)
+        : null;
     const parsedProfit = record.profit == null ? null : Number(record.profit);
     const profit = parsedProfit !== null && Number.isFinite(parsedProfit) ? parsedProfit : null;
 
-    const feesAndCommissions = Number((commission + marginFee).toFixed(2));
-    const netProfit = profit == null ? null : Number((profit - feesAndCommissions).toFixed(2));
+    // An allocation refresh may prove the new margin fee, but it cannot prove
+    // the commission component when both the broker commission and a safely
+    // decomposable prior aggregate are absent.
+    const feesAndCommissions = commissionBase === null
+      ? null
+      : Number((commissionBase + marginFee).toFixed(2));
+    const netProfit = profit === null || feesAndCommissions === null
+      ? null
+      : Number((profit - feesAndCommissions).toFixed(2));
     const previousAllocations = record.marginFeeAllocations ?? {};
     const sameAllocations = JSON.stringify(previousAllocations) === JSON.stringify(marginFeeAllocations);
+    const currentFees = firstFiniteNumber(record.feesAndCommissions);
+    const feesMatch = feesAndCommissions === null
+      ? record.feesAndCommissions == null
+      : currentFees !== null && currentFees === feesAndCommissions;
+    const netMatches = netProfit === null
+      ? record.netProfit == null
+      : firstFiniteNumber(record.netProfit) === netProfit;
     if (
       sameAllocations &&
-      Number(record.marginFee ?? 0) === marginFee &&
-      Number(record.feesAndCommissions ?? 0) === feesAndCommissions &&
-      (record.netProfit == null ? netProfit == null : Number(record.netProfit) === netProfit)
+      firstFiniteNumber(record.marginFee) === marginFee &&
+      feesMatch &&
+      netMatches
     ) return trade;
     return { ...trade, marginFeeAllocations, marginFee, feesAndCommissions, netProfit } as T;
   });
@@ -217,96 +271,146 @@ export function applyCashflowAllocationsToClosedTrades<T extends object>(
 ): T[] {
   return trades.map((trade, index) => {
     const record = asFeeRecord(trade) ?? {};
+    const hasAllocationDetails = allocationDetailsByTrade !== undefined;
+    const hasMappedAmount = allocationsByTrade.has(index);
     const rawAddedFee = Number(allocationsByTrade.get(index) ?? 0);
     const addedFee = Number((Number.isFinite(rawAddedFee) ? Math.max(0, rawAddedFee) : 0).toFixed(2));
-    // marginInterest and marginFee are compatibility aliases. When legacy rows
-    // disagree, remove the larger recorded amount so replacement cannot leave a
-    // residual duplicate margin charge in aggregate fees or net P/L.
-    const previousMargin = Math.max(
-      Math.abs(Number(record.marginInterest) || 0),
-      Math.abs(Number(record.marginFee) || 0)
-    );
-    const hasAllocationDetails = allocationDetailsByTrade !== undefined;
+    const previousAllocations = asFeeRecord(record.marginFeeAllocations);
+    const marginAliases = [
+      firstFiniteNumber(record.marginInterest),
+      firstFiniteNumber(record.marginFee)
+    ].filter((value): value is number => value !== null);
+    const allocationValues = previousAllocations
+      ? Object.values(previousAllocations).map(value => firstFiniteNumber(value))
+      : [];
+    const previousAllocationsComplete = previousAllocations !== null &&
+      allocationValues.every(value => value !== null);
+    const previousMarginKnown = marginAliases.length > 0 || previousAllocationsComplete;
+    const previousMargin = previousMarginKnown
+      ? Math.max(
+          ...marginAliases.map(value => Math.abs(value)),
+          ...allocationValues.map(value => value === null ? 0 : Math.abs(value)),
+          0
+        )
+      : null;
+    const marginAllocationKnown = previousMarginKnown || hasMappedAmount || hasAllocationDetails;
+    if (!marginAllocationKnown) return trade;
+
     const marginFeeAllocations = hasAllocationDetails
       ? Object.fromEntries(Object.entries(allocationDetailsByTrade.get(index) ?? {})
           .map(([cashflowId, amount]) => [cashflowId, Number(amount.toFixed(2))])
           .sort(([left], [right]) => String(left).localeCompare(String(right))))
       : undefined;
-    const previousAllocations = asFeeRecord(record.marginFeeAllocations);
-    const allocationsChanged = hasAllocationDetails &&
-      JSON.stringify(previousAllocations ?? {}) !== JSON.stringify(marginFeeAllocations ?? {});
-    if (addedFee <= 0 && previousMargin <= 0 && !allocationsChanged) return trade;
-
-    // Undo the previous cashflow allocation before applying the current one.
-    // feesAndCommissions is the aggregate field written by this allocator;
-    // legacy totalCommissions/commissions fields without that aggregate remain commission-only.
+    // Do not infer a zero commission base from missing legacy fields. An
+    // aggregate total can be split only when the previous margin component is
+    // independently known; otherwise the revised total remains unavailable.
+    const explicitCommission = firstFiniteNumber(record.commissions, record.commission);
     const aggregateFees = firstFiniteNumber(record.feesAndCommissions);
-    const legacyCommissionBase = firstFiniteNumber(record.totalCommissions, record.commissions, record.commission) ?? 0;
-    const previousCommissionBase = aggregateFees !== null
-      ? Math.max(0, aggregateFees - previousMargin)
-      : legacyCommissionBase;
+    const legacyCommission = firstFiniteNumber(record.totalCommissions);
+    const commissionBase = explicitCommission !== null
+      ? Math.abs(explicitCommission)
+      : aggregateFees !== null && previousMargin !== null
+        ? Math.max(0, Math.abs(aggregateFees) - previousMargin)
+        : aggregateFees === null && legacyCommission !== null
+          ? Math.abs(legacyCommission)
+          : null;
+
     const net = firstFiniteNumber(record.netProfit, record.netRealizedGain);
-    const hasKnownNet = net !== null;
-    const fees = Number((previousCommissionBase + addedFee).toFixed(2));
-    const netAfterFee = hasKnownNet ? Number((net + previousMargin - addedFee).toFixed(2)) : null;
+    const gross = firstFiniteNumber(record.grossProfit);
+    const netAfterFee = commissionBase !== null && gross !== null
+      ? Number((gross - commissionBase - addedFee).toFixed(2))
+      : net !== null && previousMargin !== null
+        ? Number((net + previousMargin - addedFee).toFixed(2))
+        : null;
+    const feesTotal = commissionBase === null
+      ? null
+      : Number((commissionBase + addedFee).toFixed(2));
 
     if (
-      Number(record.feesAndCommissions ?? record.totalCommissions ?? 0) === fees &&
-      Number(record.totalCommissions ?? fees) === fees &&
-      Number(record.marginInterest ?? 0) === addedFee &&
-      Number(record.marginFee ?? 0) === addedFee &&
+      feesTotal !== null &&
+      Number(record.feesAndCommissions) === feesTotal &&
+      Number(record.totalCommissions) === feesTotal &&
+      Number(record.marginInterest) === addedFee &&
+      Number(record.marginFee) === addedFee &&
       (!hasAllocationDetails || JSON.stringify(previousAllocations ?? {}) === JSON.stringify(marginFeeAllocations ?? {})) &&
-      (!hasKnownNet || (
-        Number(record.netProfit ?? record.netRealizedGain) === netAfterFee &&
-        Number(record.netRealizedGain ?? netAfterFee) === netAfterFee
-      ))
+      ((netAfterFee === null && record.netProfit == null && record.netRealizedGain == null) ||
+        (netAfterFee !== null &&
+          Number(record.netProfit ?? record.netRealizedGain) === netAfterFee &&
+          Number(record.netRealizedGain ?? netAfterFee) === netAfterFee))
     ) return trade;
+
     return {
       ...trade,
-      feesAndCommissions: fees,
-      totalCommissions: fees,
+      // Null means the new margin allocation is known but the full fee total is
+      // not, because commission evidence or the old aggregate split is missing.
+      feesAndCommissions: feesTotal,
+      totalCommissions: feesTotal,
       marginInterest: addedFee,
       marginFee: addedFee,
       ...(hasAllocationDetails ? { marginFeeAllocations } : {}),
-      ...(hasKnownNet ? { netProfit: netAfterFee, netRealizedGain: netAfterFee } : {})
+      netProfit: netAfterFee,
+      netRealizedGain: netAfterFee
     } as T;
   });
 }
 
 
 export interface ClosedTradeFeeBreakdown {
-  fees: number;
-  commissions: number;
+  /** Known margin fee, or null when the source does not establish it. */
+  fees: number | null;
+  /** Known commission amount, or null when no commission source is present. */
+  commissions: number | null;
+  /** Known total or a lower bound from the individual components that are available. */
   feesTotal: number;
   commissionsKnown: boolean;
+  marginFeeKnown?: boolean;
+  feesComplete?: boolean;
 }
 
-/** Resolve commission-only and aggregate fee fields without counting margin twice. */
+/** Resolve fee components without treating absent margin or commission evidence as zero. */
 export function resolveClosedTradeFeeBreakdown(trade: object): ClosedTradeFeeBreakdown {
   const record = asFeeRecord(trade) ?? {};
-  const marginFee = Math.max(
-    Math.abs(Number(record.marginFee) || 0),
-    Math.abs(Number(record.marginInterest) || 0)
-  );
+  const marginValue = firstFiniteNumber(record.marginFee, record.marginInterest);
+  const allocationRecord = asFeeRecord(record.marginFeeAllocations);
+  const allocationValues = allocationRecord
+    ? Object.values(allocationRecord).map(amount => firstFiniteNumber(amount))
+    : null;
+  const marginFeeFromAllocations = allocationValues &&
+      allocationValues.every((value): value is number => value !== null)
+    ? allocationValues.reduce((total, value) => total + Math.abs(value), 0)
+    : null;
+  const marginFeeKnown = marginValue !== null || marginFeeFromAllocations !== null;
+  const marginFee = marginValue !== null
+    ? Math.max(Math.abs(Number(record.marginFee) || 0), Math.abs(Number(record.marginInterest) || 0))
+    : marginFeeFromAllocations;
   const explicitValue = firstFiniteNumber(record.commissions, record.commission);
   const aggregateValue = firstFiniteNumber(record.feesAndCommissions);
   const totalValue = firstFiniteNumber(record.totalCommissions);
-  const commissionsKnown = explicitValue !== null || aggregateValue !== null || totalValue !== null;
+  const commissionsKnown = explicitValue !== null || totalValue !== null ||
+    (aggregateValue !== null && marginFeeKnown);
   const commissions = explicitValue !== null
     ? Math.abs(explicitValue)
-    : aggregateValue !== null
+    : aggregateValue !== null && marginFee !== null
       ? Math.max(0, Math.abs(aggregateValue) - marginFee)
-      : totalValue !== null ? Math.abs(totalValue) : 0;
+      : totalValue !== null ? Math.abs(totalValue) : null;
+  const feesComplete = aggregateValue !== null ||
+    (marginFeeKnown && commissionsKnown);
+  const knownComponentTotal = (marginFee ?? 0) + (commissions ?? 0);
+  const feesTotal = aggregateValue !== null
+    ? Math.abs(aggregateValue)
+    : Number(knownComponentTotal.toFixed(2));
   return {
-    fees: Number(marginFee.toFixed(2)),
-    commissions: Number(commissions.toFixed(2)),
-    feesTotal: Number((marginFee + commissions).toFixed(2)),
-    commissionsKnown
+    fees: marginFee === null ? null : Number(marginFee.toFixed(2)),
+    commissions: commissions === null ? null : Number(commissions.toFixed(2)),
+    feesTotal: Number(feesTotal.toFixed(2)),
+    commissionsKnown,
+    marginFeeKnown,
+    feesComplete
   };
 }
 
 
-/** Resolve net P/L without presenting gross P/L as net when fee inputs are incomplete. */
+/** Resolve net P/L without presenting gross P/L as net when total cost evidence is incomplete. */
 export function resolveClosedTradeNetProfit(
   trade: object,
   feeBreakdown: ClosedTradeFeeBreakdown
@@ -315,7 +419,7 @@ export function resolveClosedTradeNetProfit(
   const netValue = firstFiniteNumber(record.netProfit, record.netRealizedGain);
   if (netValue !== null) return netValue;
   const grossValue = firstFiniteNumber(record.grossProfit);
-  if (grossValue === null || !feeBreakdown.commissionsKnown) return null;
+  if (grossValue === null || !(feeBreakdown.feesComplete ?? feeBreakdown.commissionsKnown)) return null;
   return Number((grossValue - feeBreakdown.feesTotal).toFixed(2));
 }
 

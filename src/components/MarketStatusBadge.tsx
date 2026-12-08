@@ -8,6 +8,10 @@ import {
   getUsEquityNextTransitionAt,
   type UsEquityMarketSession
 } from '../services/marketSession';
+import {
+  clearMarketSessionStatusSnapshot,
+  setMarketSessionStatusSnapshot
+} from '../services/marketSessionStatus';
 
 const MARKET_STATUS_REFRESH_MS = 5 * 60 * 1000;
 
@@ -243,6 +247,7 @@ export function MarketStatusBadge({ isAdmin }: { isAdmin: boolean }) {
         hasLoaded = true;
         setHasAuthenticatedSession(true);
         setSnapshot(result);
+        setMarketSessionStatusSnapshot(result.marketStatus.status, result.updatedAt);
         setFailed(false);
         scheduleNextTransition(result.marketStatus.status);
       } catch {
@@ -268,6 +273,7 @@ export function MarketStatusBadge({ isAdmin }: { isAdmin: boolean }) {
       if (nextIdentity === activeIdentity) return;
       activeIdentity = nextIdentity;
       authGeneration += 1;
+      clearMarketSessionStatusSnapshot();
       authenticated = Boolean(event.detail.user);
       setHasAuthenticatedSession(authenticated);
       hasLoaded = false;
@@ -294,6 +300,7 @@ export function MarketStatusBadge({ isAdmin }: { isAdmin: boolean }) {
 
     return () => {
       active = false;
+      clearMarketSessionStatusSnapshot();
       window.clearInterval(intervalId);
       if (transitionTimeoutId !== undefined) window.clearTimeout(transitionTimeoutId);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
