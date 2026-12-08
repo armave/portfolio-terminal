@@ -744,7 +744,7 @@ function normalizeOptionalClosedTradeMarginAllocations(
       return undefined;
     }
     const amount = normalizeOptionalClosedTradeNumber(
-      { amount: rawAmount },
+      { 'marginFeeAllocations amount': rawAmount },
       'marginFeeAllocations amount',
       strict
     );
