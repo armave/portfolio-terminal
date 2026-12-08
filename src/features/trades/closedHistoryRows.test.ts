@@ -112,6 +112,40 @@ describe('broker closed-history source reconciliation', () => {
     expect(rows[0].trade.feesAndCommissions).toBe(2.75);
   });
 
+  it('does not synthesize zero quantity or weighted holding duration when a grouped sell lacks quantity', () => {
+    const firstSell = createSell({
+      id: 'broker-sell-unknown-quantity',
+      quantity: undefined,
+      executedAt: '2026-11-13T10:00:00.000Z',
+      profit: 10
+    });
+    const secondSell = createSell({
+      id: 'broker-sell-known-quantity',
+      quantity: 2,
+      executedAt: '2026-11-13T10:20:00.000Z',
+      profit: 20
+    });
+    const rows = buildClosedHistoryRows({
+      brokerTrades: [firstSell, secondSell],
+      brokerTradeMetrics: new Map([
+        [firstSell, { holdingDays: 40, buyCommission: 0.2 }],
+        [secondSell, { holdingDays: 50, buyCommission: 0.3 }]
+      ]),
+      trancheAttributions: new Map([
+        [firstSell, createAttribution({ marginQuantity: 0, averagePrice: 100 })],
+        [secondSell, createAttribution({ marginQuantity: 2, averagePrice: 110 })]
+      ]),
+      appTrades: []
+    });
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0].trade).not.toHaveProperty('shares');
+    expect(rows[0].trade).not.toHaveProperty('holdingDays');
+    expect(rows[0].entryPrice).toBeNull();
+    expect(rows[0].exitPrice).toBeNull();
+    expect(rows[0].grossProfit).toBe(30);
+  });
+
   it('still deduplicates an app record that matches the grouped broker total', () => {
     const firstSell = createSell({
       id: 'broker-sell-a',
