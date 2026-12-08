@@ -118,6 +118,7 @@ export function createFreedomQuoteStreamAppRuntime(
         sourceTimestamp,
         transport: 'websocket',
         price: quote.price,
+        ...(quote.previousClose !== null && quote.previousClose > 0 ? { previousClose: quote.previousClose } : {}),
         ...(quote.change !== null ? { change: quote.change } : {}),
         ...(quote.changePercent !== null ? { changePercent: quote.changePercent } : {}),
         ...(quote.bid !== null && quote.bid !== undefined ? { bid: quote.bid } : {}),
