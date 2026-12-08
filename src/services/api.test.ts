@@ -1944,7 +1944,7 @@ describe('closed-history cloud write serialization', () => {
 
     const historyCalls = fetchMock.mock.calls.filter((call) => String(call[0]).includes('/api/history'));
     expect(historyCalls.map((call) => (call[1] as RequestInit).method)).toEqual([
-      'GET', 'POST', 'GET', 'GET', 'POST', 'GET'
+      'GET', 'POST', 'HEAD', 'GET', 'POST', 'HEAD'
     ]);
     expect((historyCalls[4][1] as RequestInit).headers).toMatchObject({ 'If-Match': `"${revision - 1}"` });
   });
@@ -2109,8 +2109,8 @@ describe('closed-history request deduplication', () => {
     await expect(pushCloudHistory(first, 'same-history-secret')).resolves.toBe(true);
     await expect(pushCloudHistory(second, 'same-history-secret')).resolves.toBe(false);
     await expect(pushCloudHistory(second, 'same-history-secret', undefined, { force: true })).resolves.toBe(true);
-    expect(fetchMock).toHaveBeenCalledTimes(4);
-    expect(fetchMock.mock.calls.map((call) => (call[1] as RequestInit).method)).toEqual(['GET', 'POST', 'GET', 'POST']);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(fetchMock.mock.calls.map((call) => (call[1] as RequestInit).method)).toEqual(['GET', 'POST', 'POST']);
   });
 
   it('upgrades legacy Closed History to AES-GCM and verifies the stored record', async () => {

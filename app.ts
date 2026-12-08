@@ -1840,8 +1840,7 @@ async function performAdminClosedHistorySync(mode: TradesHistorySyncMode, source
       (updatedExecutions.length > 0 || mergedCashflows.length > 0)
     ) {
       const pushed = await pushCloudHistory(mergedHistory, undefined, undefined, {
-        isCurrentSession,
-        force: true
+        isCurrentSession
       });
       if (!isCurrentSession()) return false;
       if (!pushed) {
