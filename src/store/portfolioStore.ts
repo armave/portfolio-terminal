@@ -37,7 +37,7 @@ import {
   verifyPortfolioTransactionParity
 } from '../domain/portfolioTransactionJournal';
 import { verifyClosedHistoryFeeCorrectionParity } from '../domain/closedHistoryFeeAudit';
-import { isUsEquityTradingDay } from '../domain/tradingCalendar';
+
 import { replayPortfolioTransactionLots, verifyPortfolioTransactionLotParity } from '../domain/portfolioLotJournal';
 import {
   adjustPositionForSplit,
@@ -659,12 +659,6 @@ function readQuoteDatePrefix(value: unknown): string | null {
     : null;
 }
 
-function addQuoteCalendarDays(date: Date, days: number): Date {
-  const result = new Date(date.getFullYear(), date.getMonth(), date.getDate());
-  result.setDate(result.getDate() + days);
-  return result;
-}
-
 function quoteTradingDateFromTimestamp(timestamp: number): string | null {
   const parts = new Intl.DateTimeFormat('en-US', {
     timeZone: 'America/New_York',
@@ -677,36 +671,20 @@ function quoteTradingDateFromTimestamp(timestamp: number): string | null {
   }).formatToParts(new Date(timestamp));
   const part = (type: Intl.DateTimeFormatPartTypes) =>
     parts.find(item => item.type === type)?.value ?? '';
-  const year = Number(part('year'));
-  const month = Number(part('month'));
-  const day = Number(part('day'));
-  const hour = Number(part('hour'));
-  const minute = Number(part('minute'));
-  if (![year, month, day, hour, minute].every(Number.isFinite)) return null;
+  const dateKey = part('year') + '-' + part('month') + '-' + part('day');
+  const minutes = Number(part('hour')) * 60 + Number(part('minute'));
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey) || !Number.isFinite(minutes)) return null;
 
-  const localDate = new Date(year, month - 1, day);
-  const dateKey = (value: Date) =>
-    value.getFullYear() + '-' +
-    String(value.getMonth() + 1).padStart(2, '0') + '-' +
-    String(value.getDate()).padStart(2, '0');
-  const overnightEnabled = dateKey(localDate) >= '2026-12-06';
-  const nextDate = addQuoteCalendarDays(localDate, 1);
-  const previousDate = addQuoteCalendarDays(localDate, -1);
-  const minutes = hour * 60 + minute;
-
-  // Mirror the existing U.S.-equity refresh calendar: the evening start
-  // belongs to the next trading date, and the after-midnight segment keeps it.
-  if (
-    overnightEnabled &&
-    minutes >= 21 * 60 &&
-    isUsEquityTradingDay(nextDate)
-  ) return dateKey(nextDate);
-  if (
-    minutes < 4 * 60 &&
-    isUsEquityTradingDay(localDate) &&
-    dateKey(previousDate) >= '2026-12-06'
-  ) return dateKey(localDate);
-  return dateKey(localDate);
+  // The post-21:00 window belongs to the following trading date. Calendar
+  // weekends are excluded; the after-midnight portion already has that date.
+  if (minutes >= 21 * 60 && dateKey >= '2026-12-06') {
+    const nextDate = new Date(dateKey + 'T00:00:00.000Z');
+    nextDate.setUTCDate(nextDate.getUTCDate() + 1);
+    if (nextDate.getUTCDay() > 0 && nextDate.getUTCDay() < 6) {
+      return nextDate.toISOString().slice(0, 10);
+    }
+  }
+  return dateKey;
 }
 
 /**
