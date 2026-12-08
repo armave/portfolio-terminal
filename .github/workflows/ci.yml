@@ -2,6 +2,7 @@ name: Pull Request CI
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, edited, ready_for_review]
   push:
     branches:
       - dev
@@ -18,12 +19,13 @@ permissions:
   contents: read
 
 concurrency:
-  group: pr-ci-${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || 'shared' }}
+  group: pr-ci-${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || (github.event_name == 'pull_request' && github.event.action == 'edited' && 'edited' || 'shared') }}
   cancel-in-progress: ${{ github.event_name == 'workflow_dispatch' && false || github.ref != 'refs/heads/main' }}
 
 jobs:
   detect-changes:
     name: Classify changed files
+    if: ${{ github.event_name != 'pull_request' || github.event.action != 'edited' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -70,29 +72,35 @@ jobs:
             exit 1
           fi
 
+        if: ${{ github.event_name != 'pull_request' || github.event.action != 'edited' }}
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
+        if: ${{ github.event_name != 'pull_request' || github.event.action != 'edited' }}
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: npm
 
+        if: ${{ github.event_name != 'pull_request' || github.event.action != 'edited' }}
       - name: Install dependencies
         id: install_dependencies
         run: npm ci
 
+        if: ${{ github.event_name != 'pull_request' || github.event.action != 'edited' }}
       - name: Typecheck
         id: typecheck
         run: npm run typecheck
 
+        if: ${{ github.event_name != 'pull_request' || github.event.action != 'edited' }}
       - name: Lint JavaScript, TypeScript and JSX
         id: lint
         run: npm run lint
 
+        if: ${{ github.event_name != 'pull_request' || github.event.action != 'edited' }}
       - name: Validate release security-gate script syntax
         run: |
           bash -n .github/scripts/require-main-push-security-success.sh
@@ -100,6 +108,7 @@ jobs:
           node --check scripts/releaseAcceptance.mjs
           node --check scripts/releaseAcceptanceCli.mjs
 
+        if: ${{ github.event_name != 'pull_request' || github.event.action != 'edited' }}
       - name: Run Vitest unit, Worker and V8 coverage suites
         id: tests
         run: npm run test:coverage
@@ -115,10 +124,12 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+        if: ${{ github.event_name != 'pull_request' || github.event.action != 'edited' }}
       - name: Smoke-test Vite development server
         id: dev_server
         run: npm run test:dev-server
 
+        if: ${{ github.event_name != 'pull_request' || github.event.action != 'edited' }}
       - name: Validate dead code
         id: dead_code
         run: npm run validate:dead-code
@@ -153,7 +164,7 @@ jobs:
           exit "$failed"
 
       - name: Publish exact-head quality evidence
-        if: always()
+        if: ${{ always() && (github.event_name != 'pull_request' || github.event.action != 'edited') }}
         env:
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || 'not-applicable' }}
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha || 'not-applicable' }}
