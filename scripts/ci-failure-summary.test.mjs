@@ -80,7 +80,7 @@ describe('CI failure summary', () => {
       stages: [{ name: hostile, outcome: 'failure', category: 'unknown' }]
     });
 
-    const escaped = 'Injected ' + '\\\\'.repeat(3) + '[link' + '\\]' + '\\(https://example.com\\)';
+    const escaped = 'Injected ' + '\\'.repeat(3) + '[link' + '\\]' + '\\(https://example.com\\)';
     expect(summary).toContain(escaped);
   });
   it('does not report skipped or missing stages as failures or passes', () => {
