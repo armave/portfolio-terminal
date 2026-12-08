@@ -74,7 +74,7 @@ jobs:
               echo "### Supplied step outcomes"
               echo
               echo '```json'
-              printf '%s\\n' "$CI_FAILURE_STAGES"
+              printf '%s\n' "$CI_FAILURE_STAGES"
               echo '```'
               echo
               echo "The shared formatter was unavailable or failed. Inspect the exact run and do not infer success for skipped/not-run stages."
@@ -151,7 +151,7 @@ jobs:
               echo "### Supplied step outcomes"
               echo
               echo '```json'
-              printf '%s\\n' "$CI_FAILURE_STAGES"
+              printf '%s\n' "$CI_FAILURE_STAGES"
               echo '```'
               echo
               echo "The shared formatter was unavailable or failed. Inspect the exact run and do not infer success for skipped/not-run stages."
@@ -232,7 +232,7 @@ jobs:
               echo "### Supplied step outcomes"
               echo
               echo '```json'
-              printf '%s\\n' "$CI_FAILURE_STAGES"
+              printf '%s\n' "$CI_FAILURE_STAGES"
               echo '```'
               echo
               echo "The shared formatter was unavailable or failed. Inspect the exact run and do not infer success for skipped/not-run stages."
@@ -300,7 +300,7 @@ jobs:
               echo "### Supplied step outcomes"
               echo
               echo '```json'
-              printf '%s\\n' "$CI_FAILURE_STAGES"
+              printf '%s\n' "$CI_FAILURE_STAGES"
               echo '```'
               echo
               echo "The shared formatter was unavailable or failed. Inspect the exact run and do not infer success for skipped/not-run stages."
@@ -388,7 +388,7 @@ jobs:
               echo "### Supplied step outcomes"
               echo
               echo '```json'
-              printf '%s\\n' "$CI_FAILURE_STAGES"
+              printf '%s\n' "$CI_FAILURE_STAGES"
               echo '```'
               echo
               echo "The shared formatter was unavailable or failed. Inspect the exact run and do not infer success for skipped/not-run stages."
@@ -454,7 +454,7 @@ jobs:
               echo "### Supplied step outcomes"
               echo
               echo '```json'
-              printf '%s\\n' "$CI_FAILURE_STAGES"
+              printf '%s\n' "$CI_FAILURE_STAGES"
               echo '```'
               echo
               echo "The shared formatter was unavailable or failed. Inspect the exact run and do not infer success for skipped/not-run stages."
