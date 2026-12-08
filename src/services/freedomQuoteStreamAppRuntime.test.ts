@@ -214,7 +214,7 @@ describe('Freedom quote stream app adapter', () => {
     expect(runtime.isConnected()).toBe(false);
 
     runtime.stop();
-    expect(onStatus).toHaveBeenLastCalledWith('disconnected', undefined);
+    expect(onStatus).toHaveBeenLastCalledWith('disconnected');
     expect(sockets.every((socket) => socket.readyState === 3)).toBe(true);
   });
 
