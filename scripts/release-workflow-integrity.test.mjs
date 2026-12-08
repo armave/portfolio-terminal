@@ -42,6 +42,33 @@ describe('change-aware CI execution', () => {
   });
 });
 
+describe('candidate-bound production release acceptance', () => {
+  it('runs a dedicated, read-only gate for promotion PRs and rechecks edited descriptions', () => {
+    const workflow = readRepoFile('.github/workflows/production-release-acceptance.yml');
+    expect(workflow).toContain('pull_request:');
+    expect(workflow).toContain('opened, synchronize, reopened, edited, ready_for_review');
+    expect(workflow).toContain("github.event.pull_request.base.ref == 'main'");
+    expect(workflow).toContain('RELEASE_CANDIDATE_SHA: ${{ github.event.pull_request.head.sha }}');
+    expect(workflow).toContain('RELEASE_ACCEPTANCE_PR_BODY: ${{ github.event.pull_request.body || \'\' }}');
+    expect(workflow).toContain('ref: ${{ github.sha }}');
+    expect(workflow).toContain('run: npm run release:acceptance');
+    expect(workflow).toContain('contents: read');
+    expect(workflow).not.toContain('pull_request_target');
+    expect(workflow).not.toContain('secrets.');
+  });
+
+  it('requires the release acceptance check on main but not on development PRs', () => {
+    const mainRules = JSON.parse(readRepoFile('docs/ci/github-rulesets/main-protection.json'));
+    const devRules = JSON.parse(readRepoFile('docs/ci/github-rulesets/dev-protection.json'));
+    const mainChecks = mainRules.rules.find(rule => rule.type === 'required_status_checks')
+      .parameters.required_status_checks.map(check => check.context);
+    const devChecks = devRules.rules.find(rule => rule.type === 'required_status_checks')
+      .parameters.required_status_checks.map(check => check.context);
+    expect(mainChecks).toContain('Production release acceptance');
+    expect(devChecks).not.toContain('Production release acceptance');
+  });
+});
+
 describe('production deployment security gates', () => {
   it('accepts only a successful security workflow run for the exact main push commit', () => {
     const script = readRepoFile('.github/scripts/require-main-push-security-success.sh');
