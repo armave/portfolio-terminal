@@ -2156,6 +2156,55 @@ describe('canonical trade lifecycle and persistence', () => {
     });
   });
 
+  it('keeps the same daily baseline across midnight within one overnight trading date', () => {
+    vi.stubGlobal('localStorage', localStorageMock);
+    const store = new PortfolioStore();
+    store.buyStock('AAPL', 2, 100, '2026-10-15');
+
+    const beforeMidnight = Date.parse('2026-12-07T23:30:00-05:00');
+    expect(store.updateLiveQuote('AAPL', {
+      price: 110,
+      quoteSource: 'Freedom TradeNet',
+      quoteUpdatedAt: beforeMidnight,
+      requestStartedAt: beforeMidnight,
+      requestSequence: 250,
+      quoteDetails: {
+        transport: 'websocket',
+        price: 110,
+        previousClose: 100,
+        change: 10,
+        changePercent: 10,
+        freshness: 'fresh',
+        sourceTimestamp: beforeMidnight,
+        receivedAt: beforeMidnight
+      }
+    })).toBe(true);
+
+    const afterMidnight = Date.parse('2026-12-08T00:30:00-05:00');
+    expect(store.updateLiveQuote('AAPL', {
+      price: 111,
+      quoteSource: 'Freedom TradeNet',
+      quoteUpdatedAt: afterMidnight,
+      requestStartedAt: afterMidnight,
+      requestSequence: 251,
+      quoteDetails: {
+        transport: 'websocket',
+        price: 111,
+        freshness: 'unknown',
+        receivedAt: afterMidnight
+      }
+    })).toBe(true);
+
+    expect(store.getState().positions.AAPL.quoteDetails).toMatchObject({
+      price: 111,
+      previousClose: 100,
+      change: 11,
+      changePercent: 11
+    });
+    expect(store.getState().positions.AAPL.quoteDetails?.sourceTimestamp).toBeUndefined();
+    expect(store.getState().positions.AAPL.quoteDetails?.freshness).toBe('unknown');
+  });
+
   it('does not carry an inferred daily move when quote session identity is unavailable', () => {
     vi.stubGlobal('localStorage', localStorageMock);
     const store = new PortfolioStore();
