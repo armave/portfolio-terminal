@@ -795,8 +795,8 @@ describe('Trades freshness, sorting and transparency UX', () => {
   it('explains incomplete net P&L and lower-bound cost totals', () => {
     const source = readSource();
     expect(source).toContain('Unknown or incomplete trade results are excluded from the net P&L total and win rate.');
-    expect(source).toContain('Known fees and commissions are a lower bound; missing commission inputs may increase actual costs.');
-    expect(source).toContain('Upper bound: missing commission inputs; actual net P&L may be lower.');
+    expect(source).toContain('Known fees and commissions are a lower bound; missing fee or commission inputs may increase actual costs.');
+    expect(source).toContain('Upper bound: some fee or commission inputs are missing; actual net P&L may be lower.');
     expect(source).toContain('Net P&L unavailable because required trade or cost-basis data is incomplete.');
   });
 });
