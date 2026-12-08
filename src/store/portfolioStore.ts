@@ -689,9 +689,11 @@ function quoteTradingDateFromTimestamp(timestamp: number): string | null {
 
 /**
  * Return the US-equity trading date associated with a quote without upgrading
- * its freshness. The 21:00-04:00 overnight phase belongs to its following
- * trading date even when it crosses local midnight. Client receipt time is
- * only a final session-partition fallback.
+ * its freshness. Client receipt time determines the current session
+ * partition first, because a tick can arrive after rollover with an older
+ * provider trade timestamp. Source time is a fallback only; neither is
+ * rewritten or promoted by this calculation. The 21:00-04:00 overnight phase
+ * belongs to its following trading date even when it crosses local midnight.
  */
 function quoteSessionDate(details: Record<string, unknown>): string | null {
   const toTradingDate = (value: unknown): string | null => {
@@ -701,8 +703,8 @@ function quoteSessionDate(details: Record<string, unknown>): string | null {
     return quoteTradingDateFromTimestamp(timestamp);
   };
 
-  return toTradingDate(details.sourceTimestamp) ??
-    toTradingDate(details.receivedAt) ??
+  return toTradingDate(details.receivedAt) ??
+    toTradingDate(details.sourceTimestamp) ??
     readQuoteDatePrefix(details.marketSessionDate) ??
     readQuoteDatePrefix(details.serverTime) ??
     readQuoteDatePrefix(details.lastTradeTime);
