@@ -546,7 +546,9 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
       trade: { ...trade, source: 'app' as const }, index, source: 'app' as const,
       allocationKey: 'app:' + String(trade.id || `${String(trade.ticker || 'trade')}:${String(trade.closedAt ?? trade.exitDate ?? trade.date ?? index)}`),
       profit,
+      commissionsKnown: feeBreakdown.commissionsKnown,
       commissionsComplete: feeBreakdown.commissionsKnown,
+      feesComplete: feeBreakdown.feesComplete,
       allocationType: 'unclassified' as const,
       allocationTypes: ['unclassified' as const],
       guestAllocations: [] as Array<{ guestId: string; quantity: number }>,
@@ -920,8 +922,8 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
                 <div><p class="text-[9px] uppercase tracking-wide text-slate-500">{translateText('Avg. entry', getAppLanguage())}</p><p class="mt-0.5 font-mono text-slate-200">{formatClosedTradePrice(row.entryPrice, row.priceCurrency)}</p></div>
                 <div><p class="text-[9px] uppercase tracking-wide text-slate-500">{translateText('Avg. exit', getAppLanguage())}</p><p class="mt-0.5 font-mono text-slate-200">{formatClosedTradePrice(row.exitPrice, row.priceCurrency)}</p></div>
                 <div><p class="text-[9px] uppercase tracking-wide text-slate-500">{translateText('Gross P&L', getAppLanguage())}</p><p class={grossProfit === null ? 'mt-0.5 font-mono text-slate-500' : grossProfit >= 0 ? 'mt-0.5 font-mono text-emerald-400' : 'mt-0.5 font-mono text-rose-400'}>{grossProfit === null ? '—' : (grossProfit >= 0 ? '+' : '−') + formatUSD(Math.abs(grossProfit))}</p></div>
-                <div><p class="text-[9px] uppercase tracking-wide text-slate-500">{translateText('Fees', getAppLanguage())}</p><p class="mt-0.5 font-mono text-slate-200">{formatUSD(Number(row.fees ?? 0))}</p></div>
-                <div><p class="text-[9px] uppercase tracking-wide text-slate-500">{translateText('Commissions', getAppLanguage())}</p><p class="mt-0.5 font-mono text-slate-200">{row.commissionsComplete === false ? '≥' : ''}{formatUSD(Number(row.commissions ?? 0))}</p></div>
+                <div><p class="text-[9px] uppercase tracking-wide text-slate-500">{translateText('Fees', getAppLanguage())}</p><p class="mt-0.5 font-mono text-slate-200">{row.fees == null ? '—' : formatUSD(Number(row.fees))}</p></div>
+                <div><p class="text-[9px] uppercase tracking-wide text-slate-500">{translateText('Commissions', getAppLanguage())}</p><p class="mt-0.5 font-mono text-slate-200">{row.commissionsKnown === false ? '—' : row.commissionsComplete === false ? '≥' : ''}{row.commissionsKnown === false ? '' : formatUSD(Number(row.commissions ?? 0))}</p></div>
               </div>
               <details class="mt-3 border-t border-slate-800 pt-2">
                 <summary class="cursor-pointer list-none text-xs font-semibold text-slate-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-400">
