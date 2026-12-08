@@ -632,11 +632,73 @@ function mergeLiveTurnoverDetails(
   };
 }
 
+function finiteQuoteNumber(value: unknown): number | null {
+  if (
+    value === null ||
+    value === undefined ||
+    typeof value === 'boolean' ||
+    (typeof value === 'string' && !value.trim())
+  ) return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function positiveQuoteNumber(value: unknown): number | null {
+  const parsed = finiteQuoteNumber(value);
+  return parsed !== null && parsed > 0 ? parsed : null;
+}
+
+function readQuoteDatePrefix(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const datePart = /^(\d{4}-\d{2}-\d{2})(?:$|[T\s])/.exec(value.trim())?.[1];
+  if (!datePart) return null;
+  const parsed = new Date(datePart + 'T00:00:00.000Z');
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === datePart
+    ? datePart
+    : null;
+}
+
 /**
- * Preserve the last known daily move when a live tick omits change fields.
- * Recalculate it against the prior quote's implied previous close so the move
- * follows the latest price. Freshness and timestamps always come from the
- * incoming quote, never from the older observation.
+ * Return the US-equity market date associated with a quote without upgrading
+ * its freshness. Provider observation/session dates are preferred; client
+ * receipt time is only a final session-partition fallback.
+ */
+function quoteSessionDate(details: Record<string, unknown>): string | null {
+  const explicitDate =
+    readQuoteDatePrefix(details.marketSessionDate) ??
+    readQuoteDatePrefix(details.serverTime) ??
+    readQuoteDatePrefix(details.lastTradeTime);
+  if (explicitDate) return explicitDate;
+
+  const toNewYorkDate = (value: unknown): string | null => {
+    const rawTimestamp = positiveQuoteNumber(value);
+    if (rawTimestamp === null) return null;
+    const timestamp = rawTimestamp < 1e12 ? rawTimestamp * 1000 : rawTimestamp;
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'America/New_York',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit'
+    }).formatToParts(new Date(timestamp));
+    const part = (type: Intl.DateTimeFormatPartTypes) =>
+      parts.find(item => item.type === type)?.value ?? '';
+    const year = part('year');
+    const month = part('month');
+    const day = part('day');
+    return year && month && day ? year + '-' + month + '-' + day : null;
+  };
+
+  return toNewYorkDate(details.sourceTimestamp) ?? toNewYorkDate(details.receivedAt);
+}
+
+/**
+ * Preserve a partial-tick daily move only when the previous and incoming
+ * observations resolve to the same market date. An explicit incoming close
+ * always wins; a prior inferred baseline is never carried across dates or
+ * when either observation has no usable session identity.
+ *
+ * Freshness and timestamps always come from the incoming quote. Receipt time
+ * may partition a session, but is never promoted to source observation time.
  */
 function mergeLiveQuoteDetails(
   previous: Record<string, unknown> | undefined,
@@ -647,50 +709,45 @@ function mergeLiveQuoteDetails(
   if (!incoming) return previous;
 
   const next = mergeLiveTurnoverDetails(previous, incoming);
-  const incomingChange = Number(incoming.change);
-  const incomingChangePercent = Number(incoming.changePercent);
-  const hasIncomingChange =
-    incoming.change !== null &&
-    incoming.change !== undefined &&
-    incoming.change !== '' &&
-    Number.isFinite(incomingChange) &&
-    incoming.changePercent !== null &&
-    incoming.changePercent !== undefined &&
-    incoming.changePercent !== '' &&
-    Number.isFinite(incomingChangePercent);
-  if (hasIncomingChange) {
+  const incomingPreviousClose = positiveQuoteNumber(incoming.previousClose);
+  if (incomingPreviousClose !== null) {
+    const change = nextPrice - incomingPreviousClose;
+    return {
+      ...next,
+      previousClose: incomingPreviousClose,
+      change,
+      changePercent: (change / incomingPreviousClose) * 100
+    };
+  }
+
+  const incomingChange = finiteQuoteNumber(incoming.change);
+  const incomingChangePercent = finiteQuoteNumber(incoming.changePercent);
+  if (incomingChange !== null && incomingChangePercent !== null) {
     next.change = incomingChange;
     next.changePercent = incomingChangePercent;
     return next;
   }
 
   if (!previous) return next;
-  const previousChange = Number(previous.change);
-  const previousChangePercent = Number(previous.changePercent);
-  const hasPreviousChange =
-    previous.change !== null &&
-    previous.change !== undefined &&
-    previous.change !== '' &&
-    Number.isFinite(previousChange) &&
-    previous.changePercent !== null &&
-    previous.changePercent !== undefined &&
-    previous.changePercent !== '' &&
-    Number.isFinite(previousChangePercent);
-  if (!hasPreviousChange) return next;
 
-  const priorQuotePrice = Number(previous.price);
-  const fallbackPrice = Number(previousPrice);
-  const baselinePrice = Number.isFinite(priorQuotePrice) && priorQuotePrice > 0
-    ? priorQuotePrice
-    : fallbackPrice;
-  const previousClose = baselinePrice - previousChange;
-  if (!Number.isFinite(previousClose) || previousClose <= 0) {
-    return { ...next, change: previousChange, changePercent: previousChangePercent };
+  const previousSessionDate = quoteSessionDate(previous);
+  const incomingSessionDate = quoteSessionDate(incoming);
+  if (!previousSessionDate || !incomingSessionDate || previousSessionDate !== incomingSessionDate) {
+    return next;
   }
+
+  const previousChange = finiteQuoteNumber(previous.change);
+  const priorQuotePrice = positiveQuoteNumber(previous.price) ?? positiveQuoteNumber(previousPrice);
+  const previousClose = positiveQuoteNumber(previous.previousClose) ??
+    (priorQuotePrice !== null && previousChange !== null
+      ? positiveQuoteNumber(priorQuotePrice - previousChange)
+      : null);
+  if (previousClose === null) return next;
 
   const change = nextPrice - previousClose;
   return {
     ...next,
+    previousClose,
     change,
     changePercent: (change / previousClose) * 100
   };
