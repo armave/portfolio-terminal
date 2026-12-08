@@ -57,6 +57,16 @@ describe('candidate-bound production release acceptance', () => {
     expect(workflow).not.toContain('secrets.');
   });
 
+  it('routes failed main acceptance through the already-required quality status check', () => {
+    const workflow = readRepoFile('.github/workflows/ci.yml');
+    expect(workflow).toContain('    name: Static validation and unit tests\n    needs:\n      - detect-changes\n      - production-release-acceptance');
+    expect(workflow).toContain('always() && (needs.detect-changes.outputs.run_quality == \'true\' || (github.event_name == \'pull_request\' && github.event.pull_request.base.ref == \'main\'))');
+    expect(workflow).toContain('IS_MAIN_PROMOTION: ${{ github.event_name == \'pull_request\' && github.event.pull_request.base.ref == \'main\' }}');
+    expect(workflow).toContain('ACCEPTANCE_RESULT: ${{ needs.production-release-acceptance.result }}');
+    expect(workflow).toContain('Production release acceptance must pass before main promotion CI can pass.');
+    expect(workflow).toContain('exit 1');
+  });
+
   it('revalidates description edits in an isolated read-only workflow', () => {
     const editedWorkflow = readRepoFile('.github/workflows/production-release-acceptance-edited.yml');
     expect(editedWorkflow).toContain('types: [edited]');
