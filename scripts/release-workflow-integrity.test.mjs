@@ -96,3 +96,90 @@ describe('production deployment security gates', () => {
     expect(worker).toContain('actions: read');
   });
 });
+
+describe('actionable CI failure diagnostics', () => {
+  it('publishes stage-specific summaries only after a job failure or cancellation', () => {
+    const ci = readRepoFile('.github/workflows/ci.yml');
+    const operations = readRepoFile('.github/workflows/operations-browser.yml');
+    const security = readRepoFile('.github/workflows/security.yml');
+
+    for (const workflow of [ci, operations, security]) {
+      expect(workflow).toContain('if: ${{ failure() || cancelled() }}');
+      expect(workflow).toContain('run: node scripts/ci-failure-summary.mjs');
+    }
+    for (const jobName of [
+      'Static validation and unit tests',
+      'Production build and artifact',
+      'Production browser smoke and performance',
+      'Coverage baseline and thresholds'
+    ]) {
+      expect(ci).toContain('CI_JOB_NAME: ' + jobName);
+    }
+    for (const jobName of [
+      'Workflow lint and security analysis',
+      'New-commit secret scan',
+      'Scheduled npm dependency audit',
+      'CodeQL JavaScript and TypeScript'
+    ]) {
+      expect(security).toContain('CI_JOB_NAME: ' + jobName);
+    }
+    expect(operations).toContain('CI_JOB_NAME: Account, Settings and guest browser journey');
+  });
+
+  it('uploads browser failure diagnostics on both successful and failed runs without masking the original failure', () => {
+    const ci = readRepoFile('.github/workflows/ci.yml');
+    const operations = readRepoFile('.github/workflows/operations-browser.yml');
+    const browser = readRepoFile('scripts/browser-smoke.mjs');
+    const operationsBrowser = readRepoFile('scripts/browser-smoke-operations.mjs');
+    const diagnostics = readRepoFile('scripts/browser-failure-diagnostics.mjs');
+
+    expect(ci).toContain('name: Upload browser failure diagnostics');
+    expect(ci).toContain('if: always()');
+    expect(ci).toContain('retention-days: 7');
+    expect(ci).toContain('steps.upload_browser_diagnostics.outputs.artifact-url');
+    expect(operations).toContain('name: Upload operations browser failure diagnostics');
+    expect(operations).toContain('if: always()');
+    expect(operations).toContain('retention-days: 7');
+    expect(operations).toContain('steps.upload_browser_diagnostics.outputs.artifact-url');
+
+    for (const script of [browser, operationsBrowser]) {
+      expect(script).toContain('tracing.start({ screenshots: true, snapshots: true, sources: true })');
+      expect(script).toContain('captureBrowserFailureDiagnostics({');
+      expect(script).toContain('throw error;');
+    }
+    expect(diagnostics).toContain('synthetic browser smoke data; no live broker session is used');
+    expect(diagnostics).toContain('captureErrors');
+  });
+
+  it('links exact-run artifacts and distinguishes deterministic failures from transient infrastructure failures', () => {
+    const ci = readRepoFile('.github/workflows/ci.yml');
+    const operations = readRepoFile('.github/workflows/operations-browser.yml');
+    const security = readRepoFile('.github/workflows/security.yml');
+    const summary = readRepoFile('scripts/ci-failure-summary.mjs');
+
+    for (const workflow of [ci, operations, security]) {
+      expect(workflow).toContain('CI_JOB_STATUS: ${{ job.status }}');
+      expect(workflow).toContain('CI_FAILURE_STAGES:');
+    }
+    expect(ci).toContain('steps.upload_coverage.outputs.artifact-url');
+    expect(ci).toContain('steps.upload_browser_performance.outputs.artifact-url');
+    expect(operations).toContain('steps.upload_performance_baseline.outputs.artifact-url');
+    expect(summary).toContain('Do not use a rerun to turn a deterministic test');
+    expect(summary).toContain('Retry only when the first-attempt logs specifically identify a transient');
+    expect(summary).toContain('not evidence of success');
+  });
+
+  it('keeps diagnostics helpers in the CI-infrastructure change class', () => {
+    const classifier = readRepoFile('scripts/ci-change-classifier.mjs');
+    const tests = readRepoFile('scripts/ci-change-classifier.test.mjs');
+    for (const path of [
+      'scripts/ci-failure-summary.mjs',
+      'scripts/ci-failure-summary.test.mjs',
+      'scripts/browser-failure-diagnostics.mjs',
+      'scripts/browser-failure-diagnostics.test.mjs'
+    ]) {
+      expect(classifier).toContain("'" + path + "'");
+      expect(tests).toContain("'" + path + "'");
+    }
+  });
+});
