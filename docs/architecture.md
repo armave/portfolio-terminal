@@ -1,6 +1,6 @@
 # Architecture overview and invariants
 
-**Reviewed against:** `dev`, 2026-12-07  
+**Reviewed against:** `main` + `dev`, 2026-12-08  
 **Authority:** The implementation and its tests are authoritative. This guide describes the current high-level boundaries; it is not a target-state migration plan.
 
 ## Runtime composition

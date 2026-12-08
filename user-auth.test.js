@@ -1205,13 +1205,13 @@ describe("Durable Object TradeNet SID broker", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it("backs off after the provider's 429 login response instead of retrying every request", async () => {
+  it("pauses after the provider's 429 login response without inventing a retry window", async () => {
     const fetchMock = vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({
       errMsg: "Your request limit has been exceeded. Please try again later",
       code: 429
     }), { status: 200, headers: { "Content-Type": "application/json" } }));
     vi.stubGlobal("fetch", fetchMock);
-    const { store } = createStore({
+    const { store, storage } = createStore({
       FREEDOM_LOGIN: "broker-login",
       FREEDOM_PASSWORD: "broker-password"
     });
@@ -1224,9 +1224,14 @@ describe("Durable Object TradeNet SID broker", () => {
       diagnostics: {
         phase: "login_rate_limited",
         providerErrorCode: 429,
-        retryAfterSeconds: 60,
+        retryWindowSource: "not_provided",
         failedChecks: expect.arrayContaining(["login_rate_limit_cooldown"])
       }
+    });
+
+    expect(await storage.get("freedom:tradenet-login-cooldown:v1")).toEqual({
+      kind: "rate_limited",
+      until: null
     });
 
     const second = await sessionRequest(store);
@@ -1236,7 +1241,52 @@ describe("Durable Object TradeNet SID broker", () => {
       diagnostics: {
         phase: "login_rate_limit_cooldown",
         providerErrorCode: 429,
-        retryAfterSeconds: 60
+        retryWindowSource: "not_provided"
+      }
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses only the provider Retry-After header for a TradeNet 429 retry window", async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({
+      error: "Your request limit has been exceeded.",
+      code: 429
+    }), {
+      status: 429,
+      headers: {
+        "Content-Type": "application/json",
+        "Retry-After": "47"
+      }
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+    const { store, storage } = createStore({
+      FREEDOM_LOGIN: "broker-login",
+      FREEDOM_PASSWORD: "broker-password"
+    });
+
+    const first = await sessionRequest(store);
+    expect(first.status).toBe(429);
+    expect(await first.json()).toMatchObject({
+      ok: false,
+      diagnostics: {
+        phase: "login_rate_limited",
+        retryAfterSeconds: 47,
+        retryWindowSource: "tradenet"
+      }
+    });
+
+    const storedCooldown = await storage.get("freedom:tradenet-login-cooldown:v1");
+    expect(storedCooldown.kind).toBe("rate_limited");
+    expect(storedCooldown.until).toBeGreaterThanOrEqual(Date.now() + 46_000);
+    expect(storedCooldown.until).toBeLessThanOrEqual(Date.now() + 47_000);
+
+    const second = await sessionRequest(store);
+    expect(second.status).toBe(429);
+    expect(await second.json()).toMatchObject({
+      ok: false,
+      diagnostics: {
+        phase: "login_rate_limit_cooldown",
+        retryWindowSource: "tradenet"
       }
     });
     expect(fetchMock).toHaveBeenCalledTimes(1);

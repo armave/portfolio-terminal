@@ -128,6 +128,18 @@ export function setFreedomAccountStreamStatus(
     return;
   }
 
+  if (status === 'blocked') {
+    // Keep the signed API-key REST backup active independently of the SID lockout.
+    state.connectionStatus = 'blocked';
+    state.backupRestActive = true;
+    state.connected = false;
+    state.portfolioReceived = false;
+    state.ordersReceived = false;
+    state.recoveryPending = false;
+    notifyHealthListeners();
+    return;
+  }
+
   if (status === 'disconnected') {
     // Only the connected -> disconnected transition opens a new recovery
     // window; repeated reconnect notices during one outage must not restart it.

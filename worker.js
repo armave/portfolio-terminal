@@ -390,7 +390,7 @@ function resolveCorsHeaders(request, env = {}) {
         "Vary": "Origin",
         "Access-Control-Allow-Methods": "GET, POST, PUT, OPTIONS",
         "Access-Control-Allow-Headers": "Content-Type, Authorization, X-App-Auth, If-Match, Idempotency-Key",
-        "Access-Control-Expose-Headers": "ETag, Idempotency-Replayed"
+        "Access-Control-Expose-Headers": "ETag, Idempotency-Replayed, Retry-After"
     };
 }
 
@@ -561,10 +561,18 @@ async function createFreedomDiagnosticSessionDirect(env) {
     }, 12000);
     const payload = await response.json().catch(() => null);
     if (!response.ok) {
-        const error = new Error("TradeNet login endpoint returned HTTP " + response.status + ".");
-        error.status = response.status >= 500 ? 502 : 401;
+        const providerErrorValue = payload?.error ?? payload?.errMsg ?? payload?.message;
+        const providerErrorMessage = sanitizeFreedomLoginError(providerErrorValue);
+        const blocked = payload?.blocked === true || (typeof providerErrorMessage === "string" &&
+            /(?:login|sign[\s-]?in|account).{0,80}(?:blocked|locked|disabled)|(?:blocked|locked|disabled).{0,80}(?:login|sign[\s-]?in|account)/i.test(providerErrorMessage));
+        const error = new Error(blocked
+            ? providerErrorMessage
+                ? "TradeNet rejected the login request: " + providerErrorMessage
+                : "TradeNet blocked the login attempt."
+            : "TradeNet login endpoint returned HTTP " + response.status + ".");
+        error.status = blocked ? 423 : response.status >= 500 ? 502 : 401;
         error.diagnostics = {
-            phase: "login_http_response",
+            phase: blocked ? "login_blocked" : "login_http_response",
             loginResponseReceived: true,
             loginHttpStatus: response.status,
             payloadReceived: Boolean(payload)
@@ -576,9 +584,11 @@ async function createFreedomDiagnosticSessionDirect(env) {
         const hasFlag = (names) => names.some(name => payload &&
             Object.prototype.hasOwnProperty.call(payload, name) &&
             payload[name] !== false && payload[name] !== null && payload[name] !== "");
-        const providerErrorValue = payload?.errMsg ?? payload?.error ?? payload?.message;
+        const providerErrorValue = payload?.error ?? payload?.errMsg ?? payload?.message;
         const providerErrorMessage = sanitizeFreedomLoginError(providerErrorValue);
         const providerErrorCode = getFreedomLoginErrorCode(payload);
+        const isLoginBlocked = payload?.blocked === true || (typeof providerErrorMessage === "string" &&
+            /(?:login|sign[\s-]?in|account).{0,80}(?:blocked|locked|disabled)|(?:blocked|locked|disabled).{0,80}(?:login|sign[\s-]?in|account)/i.test(providerErrorMessage));
         const failedChecks = [];
         if (!payload) failedChecks.push("login_payload_missing_or_invalid_json");
         if (payload?.success !== true) failedChecks.push("success_not_true");
@@ -586,14 +596,15 @@ async function createFreedomDiagnosticSessionDirect(env) {
         if (typeof payload?.SID !== "string" || payload.SID.length < 10) failedChecks.push("sid_missing_or_invalid");
         if (payload?.real !== true) failedChecks.push("production_session_not_confirmed");
         if (providerErrorMessage || providerErrorCode !== null) failedChecks.push("provider_returned_login_error");
+        if (isLoginBlocked) failedChecks.push("login_blocked_cooldown");
         const error = new Error(payload?.real === false
             ? "TradeNet returned a demo or non-production account session."
             : providerErrorMessage
                 ? "TradeNet rejected the login request: " + providerErrorMessage
                 : "TradeNet login failed or requested additional verification.");
-        error.status = payload?.real === false ? 403 : 401;
+        error.status = isLoginBlocked ? 423 : payload?.real === false ? 403 : 401;
         error.diagnostics = {
-            phase: "login_response_validation",
+            phase: isLoginBlocked ? "login_blocked" : "login_response_validation",
             loginResponseReceived: true,
             loginHttpStatus: response.status,
             payloadReceived: Boolean(payload),
@@ -621,6 +632,50 @@ async function createFreedomDiagnosticSessionDirect(env) {
     return payload.SID;
 }
 
+async function ensureFreedomTradeNetSession(env, corsHeaders) {
+    const namespace = env.PORTFOLIO_STATE_DO;
+    if (!namespace || typeof namespace.idFromName !== "function" || typeof namespace.get !== "function") {
+        return jsonError("TradeNet session service is unavailable.", 503, corsHeaders);
+    }
+
+    try {
+        const stub = namespace.get(namespace.idFromName("portfolio_state"));
+        const response = await stub.fetch("https://portfolio-state.internal/internal/freedom-tradenet-session", {
+            method: "GET",
+            headers: { "Cache-Control": "no-store" }
+        });
+        const payload = await response.json().catch(() => null);
+        if (response.ok && payload?.ok === true && typeof payload.sid === "string" && payload.sid.length >= 10) {
+            return null;
+        }
+        const status = response.status || 502;
+        const headers = new Headers(corsHeaders);
+        const retryAfter = response.headers.get("Retry-After");
+        const retryAfterSeconds = Number(payload?.diagnostics?.retryAfterSeconds);
+        if (retryAfter) headers.set("Retry-After", retryAfter);
+        else if (Number.isSafeInteger(retryAfterSeconds) && retryAfterSeconds > 0) {
+            headers.set("Retry-After", String(retryAfterSeconds));
+        }
+        const message = typeof payload?.error === "string"
+            ? payload.error
+            : "TradeNet session could not be established.";
+        const diagnostics = payload?.diagnostics && typeof payload.diagnostics === "object"
+            ? {
+                phase: payload.diagnostics.phase || null,
+                retryAfterSeconds: Number.isSafeInteger(retryAfterSeconds) ? retryAfterSeconds : null
+            }
+            : null;
+        return new Response(JSON.stringify({
+            ok: false,
+            provider: "Freedom TradeNet",
+            error: message,
+            diagnostics
+        }), { status, headers });
+    } catch {
+        return jsonError("TradeNet session service is unavailable.", 503, corsHeaders);
+    }
+}
+
 async function createFreedomDiagnosticSession(env) {
     const namespace = env.PORTFOLIO_STATE_DO;
     if (!namespace || typeof namespace.idFromName !== "function" || typeof namespace.get !== "function") {
@@ -628,7 +683,7 @@ async function createFreedomDiagnosticSession(env) {
         // Worker deployments always use the shared Durable Object session broker.
         return createFreedomDiagnosticSessionDirect(env);
     }
-    const stub = namespace.get(namespace.idFromName("freedom-tradenet-auth-session:v1"));
+    const stub = namespace.get(namespace.idFromName("portfolio_state"));
     const response = await stub.fetch("https://portfolio-state.internal/internal/freedom-tradenet-session", {
         method: "GET",
         headers: { "Cache-Control": "no-store" }
@@ -649,7 +704,7 @@ async function invalidateFreedomDiagnosticSession(env, sid) {
     const namespace = env.PORTFOLIO_STATE_DO;
     if (!sid || !namespace || typeof namespace.idFromName !== "function" || typeof namespace.get !== "function") return;
     try {
-        const stub = namespace.get(namespace.idFromName("freedom-tradenet-auth-session:v1"));
+        const stub = namespace.get(namespace.idFromName("portfolio_state"));
         await stub.fetch("https://portfolio-state.internal/internal/freedom-tradenet-session/invalidate", {
             method: "POST",
             headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
@@ -1902,13 +1957,19 @@ export default {
             if (!env.PORTFOLIO_STATE_DO || !accountId || accountRole !== "admin") {
                 return jsonError("An administrator portfolio account is required for private account updates.", 403, corsHeaders);
             }
+            const sessionUnavailable = await ensureFreedomTradeNetSession(env, corsHeaders);
+            if (sessionUnavailable) return sessionUnavailable;
             const streamStub = env.PORTFOLIO_STATE_DO.get(env.PORTFOLIO_STATE_DO.idFromName("portfolio_state"));
             const ticketResponse = await streamStub.fetch(new Request(
                 "https://portfolio-state.internal/internal/freedom-account-stream-ticket",
                 {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ accountId, role: "admin" })
+                    body: JSON.stringify({
+                        accountId,
+                        role: "admin",
+                        ...(url.searchParams.get("batchProtocolVersion") === "1" ? { batchProtocolVersion: 1 } : {})
+                    })
                 }
             ));
             const ticketPayload = await ticketResponse.json().catch(() => null);
@@ -1934,13 +1995,20 @@ export default {
             if (!/^[A-Z0-9.^=-]{1,32}$/.test(requestedSymbol)) {
                 return jsonError("Provide one valid ticker for Market Depth.", 400, corsHeaders);
             }
+            const sessionUnavailable = await ensureFreedomTradeNetSession(env, corsHeaders);
+            if (sessionUnavailable) return sessionUnavailable;
             const streamStub = env.PORTFOLIO_STATE_DO.get(env.PORTFOLIO_STATE_DO.idFromName("portfolio_state"));
             const ticketResponse = await streamStub.fetch(new Request(
                 "https://portfolio-state.internal/internal/freedom-market-depth-stream-ticket",
                 {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ accountId, role: "admin", symbol: requestedSymbol })
+                    body: JSON.stringify({
+                        accountId,
+                        role: "admin",
+                        symbol: requestedSymbol,
+                        ...(url.searchParams.get("batchProtocolVersion") === "1" ? { batchProtocolVersion: 1 } : {})
+                    })
                 }
             ));
             const ticketPayload = await ticketResponse.json().catch(() => null);
@@ -1969,13 +2037,20 @@ export default {
                 const normalized = value.trim().toUpperCase();
                 return normalized && !normalized.includes(".") ? normalized + ".US" : normalized;
             }))];
+            const sessionUnavailable = await ensureFreedomTradeNetSession(env, corsHeaders);
+            if (sessionUnavailable) return sessionUnavailable;
             const streamStub = env.PORTFOLIO_STATE_DO.get(env.PORTFOLIO_STATE_DO.idFromName("portfolio_state"));
             const ticketResponse = await streamStub.fetch(new Request(
                 "https://portfolio-state.internal/internal/freedom-quote-stream-ticket",
                 {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ accountId, role: accountRole, symbols })
+                    body: JSON.stringify({
+                        accountId,
+                        role: accountRole,
+                        symbols,
+                        ...(url.searchParams.get("batchProtocolVersion") === "1" ? { batchProtocolVersion: 1 } : {})
+                    })
                 }
             ));
             const ticketPayload = await ticketResponse.json().catch(() => null);
@@ -2385,10 +2460,28 @@ export default {
                     if (error?.freedomDiagnosticSid) {
                         await invalidateFreedomDiagnosticSession(env, error.freedomDiagnosticSid);
                     }
+                    const upstreamStatus = Number(error?.status);
+                    const status = [401, 403, 423, 429, 503].includes(upstreamStatus) ? upstreamStatus : 502;
+                    const headers = new Headers(corsHeaders);
+                    headers.set("Cache-Control", "no-store");
+                    const retryAfterSeconds = Number(error?.diagnostics?.retryAfterSeconds);
+                    if (Number.isSafeInteger(retryAfterSeconds) && retryAfterSeconds > 0) {
+                        headers.set("Retry-After", String(retryAfterSeconds));
+                    }
+                    const upstreamMessage = error instanceof Error ? error.message : "";
+                    const message = [401, 403, 423, 429, 503].includes(status) && upstreamMessage
+                        ? upstreamMessage
+                        : "US equity market status is temporarily unavailable.";
                     return new Response(JSON.stringify({
                         ok: false,
-                        error: "US equity market status is temporarily unavailable."
-                    }), { status: 502, headers: { ...corsHeaders, "Cache-Control": "no-store" } });
+                        error: message,
+                        ...(error?.diagnostics?.phase ? {
+                            diagnostics: {
+                                phase: error.diagnostics.phase,
+                                ...(Number.isSafeInteger(retryAfterSeconds) ? { retryAfterSeconds } : {})
+                            }
+                        } : {})
+                    }), { status, headers });
                 }
             }
 
@@ -2430,11 +2523,23 @@ export default {
                         await invalidateFreedomDiagnosticSession(env, error.freedomDiagnosticSid);
                     }
                     const upstreamStatus = Number(error?.status);
-                    const status = [401, 403, 429, 503].includes(upstreamStatus) ? upstreamStatus : 502;
+                    const status = [401, 403, 423, 429, 503].includes(upstreamStatus) ? upstreamStatus : 502;
+                    const headers = new Headers(corsHeaders);
+                    headers.set("Cache-Control", "no-store");
+                    const retryAfterSeconds = Number(error?.diagnostics?.retryAfterSeconds);
+                    if (Number.isSafeInteger(retryAfterSeconds) && retryAfterSeconds > 0) {
+                        headers.set("Retry-After", String(retryAfterSeconds));
+                    }
                     return new Response(JSON.stringify({
                         ok: false,
-                        error: error instanceof Error ? error.message : "TradeNet portfolio snapshot failed."
-                    }), { status, headers: { ...corsHeaders, "Cache-Control": "no-store" } });
+                        error: error instanceof Error ? error.message : "TradeNet portfolio snapshot failed.",
+                        ...(error?.diagnostics?.phase ? {
+                            diagnostics: {
+                                phase: error.diagnostics.phase,
+                                ...(Number.isSafeInteger(retryAfterSeconds) ? { retryAfterSeconds } : {})
+                            }
+                        } : {})
+                    }), { status, headers });
                 }
             }
 

@@ -46,6 +46,7 @@ describe('Worker deployment health endpoint', () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get('Cache-Control')).toBe('no-store');
+    expect(response.headers.get('Access-Control-Expose-Headers')).toContain('Retry-After');
     expect(await response.json()).toEqual({
       ok: true,
       service: 'trading-proxy',
@@ -1573,22 +1574,27 @@ describe('Freedom authenticated quote WebSocket stream', () => {
     const socket = makeQuoteSocket('GOOGL.US', {
       q: [{ c: 'GOOGL.US', ltp: 280.55, pp: 279.84 }]
     });
-    const sessionStub = {
-      fetch: vi.fn().mockResolvedValue(new Response(JSON.stringify({
-        ok: true, sid, expiresInSeconds: 1800
-      }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
-    };
-    const authStub = {
+    const stateStub = {
       fetch: vi.fn(async (request) => {
-        const url = new URL(request.url);
-        return url.pathname === '/api/auth/status'
-          ? new Response(JSON.stringify({ setupRequired: true }), { status: 200 })
-          : new Response(JSON.stringify({ error: 'Not authenticated yet.' }), { status: 401 });
+        const requestUrl = typeof request === 'string' ? request : request.url;
+        const url = new URL(requestUrl);
+        if (url.pathname === '/api/auth/status') {
+          return new Response(JSON.stringify({ setupRequired: true }), { status: 200 });
+        }
+        if (url.pathname === '/api/auth/verify') {
+          return new Response(JSON.stringify({ error: 'Not authenticated yet.' }), { status: 401 });
+        }
+        if (url.pathname === '/internal/freedom-tradenet-session') {
+          return new Response(JSON.stringify({ ok: true, sid, expiresInSeconds: 1800 }), {
+            status: 200, headers: { 'Content-Type': 'application/json' }
+          });
+        }
+        throw new Error('Unexpected session broker path: ' + url.pathname);
       })
     };
     const namespace = {
       idFromName: vi.fn((name) => name),
-      get: vi.fn((name) => name === 'portfolio_state' ? authStub : sessionStub)
+      get: vi.fn(() => stateStub)
     };
     const fetchMock = vi.fn().mockResolvedValueOnce({
       status: 101, headers: new Headers(), webSocket: socket
@@ -1605,8 +1611,8 @@ describe('Freedom authenticated quote WebSocket stream', () => {
 
     expect(response.status).toBe(200);
     expect((await response.json()).ok).toBe(true);
-    expect(namespace.idFromName).toHaveBeenCalledWith('freedom-tradenet-auth-session:v1');
-    expect(sessionStub.fetch).toHaveBeenCalledWith(
+    expect(namespace.idFromName).toHaveBeenCalledWith('portfolio_state');
+    expect(stateStub.fetch).toHaveBeenCalledWith(
       'https://portfolio-state.internal/internal/freedom-tradenet-session',
       expect.objectContaining({ method: 'GET' })
     );
@@ -1621,26 +1627,32 @@ describe('Freedom authenticated quote WebSocket stream', () => {
       { q: [{ c: 'GOOGL.US', ltp: 280.55 }] },
       { isDemo: true, mode: 'demo' }
     );
-    const sessionStub = {
-      fetch: vi.fn()
-        .mockResolvedValueOnce(new Response(JSON.stringify({ ok: true, sid }), {
-          status: 200, headers: { 'Content-Type': 'application/json' }
-        }))
-        .mockResolvedValueOnce(new Response(JSON.stringify({ ok: true, invalidated: true }), {
-          status: 200, headers: { 'Content-Type': 'application/json' }
-        }))
-    };
-    const authStub = {
+    const stateStub = {
       fetch: vi.fn(async (request) => {
-        const url = new URL(request.url);
-        return url.pathname === '/api/auth/status'
-          ? new Response(JSON.stringify({ setupRequired: true }), { status: 200 })
-          : new Response(JSON.stringify({ error: 'Not authenticated yet.' }), { status: 401 });
+        const requestUrl = typeof request === 'string' ? request : request.url;
+        const url = new URL(requestUrl);
+        if (url.pathname === '/api/auth/status') {
+          return new Response(JSON.stringify({ setupRequired: true }), { status: 200 });
+        }
+        if (url.pathname === '/api/auth/verify') {
+          return new Response(JSON.stringify({ error: 'Not authenticated yet.' }), { status: 401 });
+        }
+        if (url.pathname === '/internal/freedom-tradenet-session') {
+          return new Response(JSON.stringify({ ok: true, sid }), {
+            status: 200, headers: { 'Content-Type': 'application/json' }
+          });
+        }
+        if (url.pathname === '/internal/freedom-tradenet-session/invalidate') {
+          return new Response(JSON.stringify({ ok: true, invalidated: true }), {
+            status: 200, headers: { 'Content-Type': 'application/json' }
+          });
+        }
+        throw new Error('Unexpected session broker path: ' + url.pathname);
       })
     };
     const namespace = {
       idFromName: vi.fn((name) => name),
-      get: vi.fn((name) => name === 'portfolio_state' ? authStub : sessionStub)
+      get: vi.fn(() => stateStub)
     };
     const fetchMock = vi.fn().mockResolvedValueOnce({
       status: 101, headers: new Headers(), webSocket: socket
@@ -1656,11 +1668,12 @@ describe('Freedom authenticated quote WebSocket stream', () => {
     });
 
     expect(response.status).toBe(403);
-    expect(sessionStub.fetch).toHaveBeenCalledTimes(2);
-    expect(sessionStub.fetch.mock.calls[1][0]).toBe(
-      'https://portfolio-state.internal/internal/freedom-tradenet-session/invalidate'
-    );
-    expect(JSON.parse(sessionStub.fetch.mock.calls[1][1].body)).toEqual({ sid });
+    const invalidationCall = stateStub.fetch.mock.calls.find(([request]) => {
+      const requestUrl = typeof request === 'string' ? request : request.url;
+      return new URL(requestUrl).pathname === '/internal/freedom-tradenet-session/invalidate';
+    });
+    expect(invalidationCall).toBeDefined();
+    expect(JSON.parse(invalidationCall[1].body)).toEqual({ sid });
     expect(JSON.stringify(await response.json())).not.toContain(sid);
   });
 
@@ -2084,6 +2097,83 @@ describe('PortfolioStateDO TradeNet portfolio stream sanitization', () => {
       PORTFOLIO_KV: { get: async () => null }
     });
   }
+
+  it('persists a provider login lockout across Durable Object restarts without storing credentials or provider text', async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({
+      error: 'You have run out of login attempts. Please wait 9 hours before trying again.',
+      blocked: true,
+      title: 'You have run out of login attempts'
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    vi.stubGlobal('fetch', fetchMock);
+    const store = makeStore();
+    store.env.FREEDOM_LOGIN = 'broker-login';
+    store.env.FREEDOM_PASSWORD = 'broker-password';
+
+    await expect(store.getFreedomTradeNetSession()).rejects.toMatchObject({
+      status: 423,
+      diagnostics: {
+        phase: 'login_blocked',
+        retryAfterSeconds: expect.any(Number),
+        failedChecks: expect.arrayContaining(['login_blocked_cooldown'])
+      }
+    });
+
+    const storedCooldown = await store.ctx.storage.get('freedom:tradenet-login-cooldown:v1');
+    expect(storedCooldown.kind).toBe('login_blocked');
+    expect(storedCooldown.until).toBeGreaterThan(Date.now() + 8 * 60 * 60 * 1000);
+    expect(storedCooldown.until).toBeLessThanOrEqual(Date.now() + 9 * 60 * 60 * 1000);
+    expect(storedCooldown).not.toHaveProperty('message');
+    expect(JSON.stringify(storedCooldown)).not.toContain('broker-login');
+    expect(JSON.stringify(storedCooldown)).not.toContain('broker-password');
+
+    const restartedStore = new PortfolioStateDO({ storage: store.ctx.storage }, {
+      PORTFOLIO_KV: { get: async () => null },
+      FREEDOM_LOGIN: 'broker-login',
+      FREEDOM_PASSWORD: 'broker-password'
+    });
+    await expect(restartedStore.getFreedomTradeNetSession()).rejects.toMatchObject({
+      status: 423,
+      diagnostics: { phase: 'login_blocked_cooldown' }
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a provider lockout blocked without inventing a retry time when TradeNet omits the wait duration', async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({
+      error: 'You have run out of login attempts.',
+      blocked: true,
+      title: 'You have run out of login attempts'
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    vi.stubGlobal('fetch', fetchMock);
+    const store = makeStore();
+    store.env.FREEDOM_LOGIN = 'broker-login';
+    store.env.FREEDOM_PASSWORD = 'broker-password';
+
+    await expect(store.getFreedomTradeNetSession()).rejects.toMatchObject({
+      status: 423,
+      diagnostics: {
+        phase: 'login_blocked',
+        retryWindowSource: 'not_provided'
+      }
+    });
+
+    const storedCooldown = await store.ctx.storage.get('freedom:tradenet-login-cooldown:v1');
+    expect(storedCooldown).toEqual({ kind: 'login_blocked', until: null });
+
+    const restartedStore = new PortfolioStateDO({ storage: store.ctx.storage }, {
+      PORTFOLIO_KV: { get: async () => null },
+      FREEDOM_LOGIN: 'broker-login',
+      FREEDOM_PASSWORD: 'broker-password'
+    });
+    await expect(restartedStore.getFreedomTradeNetSession()).rejects.toMatchObject({
+      status: 423,
+      diagnostics: {
+        phase: 'login_blocked_cooldown',
+        retryWindowSource: 'not_provided'
+      }
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
 
   it('fails closed on a malformed upstream portfolio event without publishing or retaining it', () => {
     const store = makeStore();
@@ -4242,12 +4332,64 @@ describe('guest data isolation at the Worker boundary', () => {
     expect(stateStub.fetch.mock.calls.every(([request]) => new URL(request.url).pathname === '/api/auth/verify')).toBe(true);
   });
 
+  it('blocks account, quote and Market Depth ticket minting while TradeNet login is locked', async () => {
+    const retryAfterSeconds = 9 * 60 * 60;
+    const requestedPaths = [];
+    const stateStub = {
+      fetch: vi.fn(async (request) => {
+        const url = new URL(typeof request === 'string' ? request : request.url);
+        requestedPaths.push(url.pathname);
+        if (url.pathname === '/api/auth/verify') {
+          return new Response(JSON.stringify({ user: { id: 'admin-locked', role: 'admin' } }), {
+            status: 200, headers: { 'Content-Type': 'application/json' }
+          });
+        }
+        if (url.pathname === '/internal/freedom-tradenet-session') {
+          return new Response(JSON.stringify({
+            ok: false,
+            error: 'TradeNet login is blocked by the provider. Use password recovery or contact broker support before retrying.',
+            diagnostics: { phase: 'login_blocked_cooldown', retryAfterSeconds }
+          }), {
+            status: 423,
+            headers: { 'Content-Type': 'application/json', 'Retry-After': String(retryAfterSeconds) }
+          });
+        }
+        throw new Error('A stream ticket must not be minted during a broker login lockout: ' + url.pathname);
+      })
+    };
+    const namespace = { idFromName: vi.fn((name) => name), get: vi.fn(() => stateStub) };
+    const requests = [
+      'https://worker.test/?action=freedom-account-stream-ticket',
+      'https://worker.test/?action=freedom-market-depth-stream-ticket&symbol=GOOGL',
+      'https://worker.test/?action=freedom-quote-stream-ticket&symbols=GOOGL.US'
+    ];
+    for (const url of requests) {
+      const response = await worker.fetch(new Request(url, {
+        headers: { 'X-App-Auth': 'admin-session-token', Authorization: 'Bearer admin-session-token' }
+      }), { PORTFOLIO_STATE_DO: namespace });
+      expect(response.status).toBe(423);
+      expect(response.headers.get('Retry-After')).toBe(String(retryAfterSeconds));
+      expect(await response.json()).toMatchObject({
+        ok: false,
+        provider: 'Freedom TradeNet',
+        diagnostics: { phase: 'login_blocked_cooldown', retryAfterSeconds }
+      });
+    }
+    expect(requestedPaths.filter(path => path === '/internal/freedom-tradenet-session')).toHaveLength(3);
+    expect(requestedPaths.some(path => path.includes('stream-ticket'))).toBe(false);
+  });
+
   it('issues a one-use public quote socket ticket for the authenticated guest account', async () => {
     const stateStub = {
       fetch: vi.fn(async (request) => {
-        const url = new URL(request.url);
+        const url = new URL(typeof request === 'string' ? request : request.url);
         if (url.pathname === '/api/auth/verify') {
           return new Response(JSON.stringify({ user: { id: 'guest-7', role: 'guest' } }), {
+            status: 200, headers: { 'Content-Type': 'application/json' }
+          });
+        }
+        if (url.pathname === '/internal/freedom-tradenet-session') {
+          return new Response(JSON.stringify({ ok: true, sid: 's'.repeat(48), expiresInSeconds: 1800 }), {
             status: 200, headers: { 'Content-Type': 'application/json' }
           });
         }
@@ -4256,7 +4398,8 @@ describe('guest data isolation at the Worker boundary', () => {
           expect(body).toEqual({
             accountId: 'guest-7',
             role: 'guest',
-            symbols: ['GOOGL.US', 'AAPL.US']
+            symbols: ['GOOGL.US', 'AAPL.US'],
+            batchProtocolVersion: 1
           });
           return new Response(JSON.stringify({
             ok: true, ticket: 'a'.repeat(64), expiresAt: Date.now() + 60_000
@@ -4270,7 +4413,7 @@ describe('guest data isolation at the Worker boundary', () => {
       get: vi.fn(() => stateStub)
     };
     const response = await worker.fetch(new Request(
-      'https://worker.test/?action=freedom-quote-stream-ticket&symbols=GOOGL.US%2CAAPL.US',
+      'https://worker.test/?action=freedom-quote-stream-ticket&symbols=GOOGL.US%2CAAPL.US&batchProtocolVersion=1',
       { headers: { 'X-App-Auth': 'guest-session-token', Authorization: 'Bearer guest-session-token' } }
     ), { PORTFOLIO_STATE_DO: namespace });
 
@@ -4288,9 +4431,14 @@ describe('guest data isolation at the Worker boundary', () => {
     let role = 'admin';
     const stateStub = {
       fetch: vi.fn(async request => {
-        const url = new URL(request.url);
+        const url = new URL(typeof request === 'string' ? request : request.url);
         if (url.pathname === '/api/auth/verify') {
           return new Response(JSON.stringify({ user: { id: 'admin-2', role } }), {
+            status: 200, headers: { 'Content-Type': 'application/json' }
+          });
+        }
+        if (url.pathname === '/internal/freedom-tradenet-session') {
+          return new Response(JSON.stringify({ ok: true, sid: 's'.repeat(48), expiresInSeconds: 1800 }), {
             status: 200, headers: { 'Content-Type': 'application/json' }
           });
         }
@@ -4298,7 +4446,8 @@ describe('guest data isolation at the Worker boundary', () => {
           expect(await request.json()).toEqual({
             accountId: 'admin-2',
             role: 'admin',
-            symbol: 'GOOGL.US'
+            symbol: 'GOOGL.US',
+            batchProtocolVersion: 1
           });
           return new Response(JSON.stringify({
             ok: true, ticket: 'f'.repeat(64), expiresAt: Date.now() + 60_000, symbol: 'GOOGL.US'
@@ -4312,7 +4461,7 @@ describe('guest data isolation at the Worker boundary', () => {
       get: vi.fn(() => stateStub)
     };
     const request = () => worker.fetch(new Request(
-      'https://worker.test/?action=freedom-market-depth-stream-ticket&symbol=googl',
+      'https://worker.test/?action=freedom-market-depth-stream-ticket&symbol=googl&batchProtocolVersion=1',
       { headers: { 'X-App-Auth': 'admin-session-token', Authorization: '******' } }
     ), { PORTFOLIO_STATE_DO: namespace });
 
@@ -4392,9 +4541,60 @@ describe('guest data isolation at the Worker boundary', () => {
       symbol: 'GOOGL.US',
       data: { q: [{ c: 'GOOGL.US', ltp: 280.55, bbp: 280.5, bap: 280.6 }] }
     });
-    expect(namespace.idFromName).toHaveBeenCalledWith('freedom-tradenet-auth-session:v1');
+    expect(namespace.idFromName).toHaveBeenCalledWith('portfolio_state');
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(socket.close).toHaveBeenCalled();
+  });
+
+  it('preserves TradeNet login lockout status for market status and portfolio snapshot diagnostics', async () => {
+    const retryAfterSeconds = 9 * 60 * 60;
+    const stateStub = {
+      fetch: vi.fn(async (request) => {
+        const url = new URL(typeof request === 'string' ? request : request.url);
+        if (url.pathname === '/api/auth/verify') {
+          return new Response(JSON.stringify({ user: { id: 'admin-locked', role: 'admin' } }), {
+            status: 200, headers: { 'Content-Type': 'application/json' }
+          });
+        }
+        if (url.pathname === '/internal/freedom-tradenet-session') {
+          return new Response(JSON.stringify({
+            ok: false,
+            error: 'TradeNet login is blocked by the provider. Use password recovery or contact broker support before retrying.',
+            diagnostics: { phase: 'login_blocked_cooldown', retryAfterSeconds }
+          }), {
+            status: 423,
+            headers: { 'Content-Type': 'application/json', 'Retry-After': String(retryAfterSeconds) }
+          });
+        }
+        throw new Error('Unexpected Durable Object path: ' + url.pathname);
+      })
+    };
+    const namespace = { idFromName: vi.fn((name) => name), get: vi.fn(() => stateStub) };
+    const headers = {
+      'X-App-Auth': 'admin-session-token',
+      Authorization: 'Bearer admin-session-token'
+    };
+
+    const marketStatus = await worker.fetch(new Request(
+      'https://worker.test/?action=freedom-market-status', { headers }
+    ), { PORTFOLIO_STATE_DO: namespace });
+    const portfolioSnapshot = await worker.fetch(new Request(
+      'https://worker.test/?action=freedom-portfolio-snapshot', { headers }
+    ), { PORTFOLIO_STATE_DO: namespace });
+
+    for (const response of [marketStatus, portfolioSnapshot]) {
+      expect(response.status).toBe(423);
+      expect(response.headers.get('Retry-After')).toBe(String(retryAfterSeconds));
+      expect(await response.json()).toMatchObject({
+        ok: false,
+        error: expect.stringContaining('TradeNet login is blocked'),
+        diagnostics: { phase: 'login_blocked_cooldown', retryAfterSeconds }
+      });
+    }
+    expect(namespace.idFromName).toHaveBeenCalledWith('portfolio_state');
+    expect(stateStub.fetch.mock.calls.filter(([request]) =>
+      new URL(typeof request === 'string' ? request : request.url).pathname === '/internal/freedom-tradenet-session'
+    )).toHaveLength(2);
   });
 
   it('allows guests to read public markets events but not private portfolio events', async () => {
@@ -4568,6 +4768,24 @@ describe('Durable Object persistent quote stream tickets and q forwarding', () =
       symbols: ['GOOGL.US', 'AAPL.US']
     });
     await expect(store.consumeFreedomQuoteStreamTicket(issued.ticket)).resolves.toBeNull();
+
+    const batchResponse = await store.handleFreedomQuoteStreamTicketRequest(new Request(
+      'https://state.test/internal/freedom-quote-stream-ticket',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          accountId: 'guest-1', role: 'guest', symbols: ['GOOGL.US'], batchProtocolVersion: 1
+        })
+      }
+    ));
+    const batchTicket = await batchResponse.json();
+    await expect(store.consumeFreedomQuoteStreamTicket(batchTicket.ticket)).resolves.toEqual({
+      accountId: 'guest-1',
+      role: 'guest',
+      symbols: ['GOOGL.US'],
+      batchProtocolVersion: 1
+    });
   });
 
   it('shares one authenticated upstream q connection and forwards only allowlisted quote fields', async () => {
@@ -4759,6 +4977,16 @@ describe('Durable Object private portfolio and orders stream', () => {
       accountId: 'admin-1', role: 'admin'
     });
     await expect(store.consumeFreedomAccountStreamTicket(ticket)).resolves.toBeNull();
+
+    const batchResponse = await store.handleFreedomAccountStreamTicketRequest(new Request(
+      'https://state.test/internal/freedom-account-stream-ticket',
+      { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ accountId: 'admin-1', role: 'admin', batchProtocolVersion: 1 }) }
+    ));
+    const batchTicket = await batchResponse.json();
+    await expect(store.consumeFreedomAccountStreamTicket(batchTicket.ticket)).resolves.toEqual({
+      accountId: 'admin-1', role: 'admin', batchProtocolVersion: 1
+    });
   });
 
   it('subscribes to portfolio and order updates and forwards sanitized snapshots and fills', async () => {
@@ -4857,6 +5085,116 @@ describe('Durable Object private portfolio and orders stream', () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it('rejects malformed-only and mixed orders events without mutating the last valid snapshot', () => {
+    const { storage } = createStorage();
+    const store = new PortfolioStateDO({ storage }, {});
+    store.freedomAccountOrdersById.set('existing-1', {
+      order_id: 'existing-1', instr: 'AAPL.US', stat: 'active', trade: []
+    });
+    store.freedomAccountOrdersSnapshotReceived = false;
+    const client = {
+      readyState: 1,
+      deserializeAttachment: () => ({ accountId: 'admin-1', role: 'admin', stream: 'account' }),
+      send: vi.fn()
+    };
+    store.getFreedomAccountClients = () => [client];
+    store.queueFreedomSocketData = vi.fn();
+    store.broadcastFreedomAccountStatus = vi.fn();
+    store.recordFreedomUpstreamFailure = vi.fn();
+
+    expect(store.sanitizeFreedomOrderStreamPayload([
+      { order_id: 2, instr: '   ', oper: 3 }
+    ])).toBeNull();
+    expect(store.sanitizeFreedomOrderStreamPayload([
+      { order_id: 2, instr: 'MSFT.US', oper: 3, q: 1 },
+      { order_id: 3, instr: null, oper: 1, q: 2 }
+    ])).toBeNull();
+    store.processFreedomAccountEvent('orders', [
+      { order_id: 2, instr: 'MSFT.US', oper: 3, q: 1 },
+      { order_id: 3, instr: null, oper: 1, q: 2 }
+    ]);
+
+    expect([...store.freedomAccountOrdersById.keys()]).toEqual(['existing-1']);
+    expect(store.freedomAccountOrdersSnapshotReceived).toBe(false);
+    expect(store.queueFreedomSocketData).not.toHaveBeenCalled();
+    expect(store.broadcastFreedomAccountStatus).toHaveBeenCalledWith('reconnecting');
+    expect(store.recordFreedomUpstreamFailure).toHaveBeenCalledWith('account');
+  });
+
+  it('rejects retained order and fill caps without partially mutating the last-known-good snapshot', () => {
+    const { storage } = createStorage();
+    const store = new PortfolioStateDO({ storage }, {});
+    store.freedomAccountOrdersById = new Map(Array.from({ length: 1000 }, (_, index) => [
+      'existing-' + index,
+      { order_id: 'existing-' + index, instr: 'AAPL.US', trade: [] }
+    ]));
+    expect(store.sanitizeFreedomOrderStreamPayload([
+      { order_id: 'new-order', instr: 'MSFT.US' }
+    ])).toBeNull();
+    expect(store.freedomAccountOrdersById.size).toBe(1000);
+    expect(store.freedomAccountOrdersById.has('new-order')).toBe(false);
+    expect(store.freedomAccountOrdersSnapshotReceived).toBe(false);
+
+    const fillStore = new PortfolioStateDO({ storage }, {});
+    const existingFills = Array.from({ length: 1000 }, (_, index) => ({ id: 'fill-' + index }));
+    fillStore.freedomAccountOrdersById.set('order-1', {
+      order_id: 'order-1', instr: 'AAPL.US', trade: existingFills
+    });
+    expect(fillStore.sanitizeFreedomOrderStreamPayload([{
+      order_id: 'order-1', instr: 'AAPL.US', trade: [{ id: 'fill-over-cap' }]
+    }])).toBeNull();
+    expect(fillStore.freedomAccountOrdersById.get('order-1').trade).toHaveLength(1000);
+    expect(fillStore.freedomAccountOrdersSnapshotReceived).toBe(false);
+  });
+
+  it('rejects a global fill collection above the response cap without marking it complete', () => {
+    const { storage } = createStorage();
+    const store = new PortfolioStateDO({ storage }, {});
+    const rows = Array.from({ length: 500 }, (_, orderIndex) => ({
+      order_id: 'order-' + orderIndex,
+      instr: 'AAPL.US',
+      trade: Array.from({ length: 11 }, (_, tradeIndex) => ({
+        id: 'fill-' + orderIndex + '-' + tradeIndex
+      }))
+    }));
+
+    expect(store.sanitizeFreedomOrderStreamPayload(rows)).toBeNull();
+    expect(store.freedomAccountOrdersById.size).toBe(0);
+    expect(store.freedomAccountOrdersSnapshotReceived).toBe(false);
+  });
+
+  it('rejects truncated and malformed embedded-fill snapshots without partial order accumulation', () => {
+    const { storage } = createStorage();
+    const store = new PortfolioStateDO({ storage }, {});
+    const tooManyRows = Array.from({ length: 501 }, (_, index) => ({
+      order_id: index + 1, instr: 'AAPL.US'
+    }));
+
+    expect(store.sanitizeFreedomOrderStreamPayload(tooManyRows)).toBeNull();
+    expect(store.sanitizeFreedomOrderStreamPayload([{
+      order_id: 1,
+      instr: 'AAPL.US',
+      trade: [{ id: 10 }, null]
+    }])).toBeNull();
+    expect(store.freedomAccountOrdersById.size).toBe(0);
+    expect(store.freedomAccountOrdersSnapshotReceived).toBe(false);
+  });
+
+  it('continues to accept a legitimate empty orders snapshot as an authoritative clear', () => {
+    const { storage } = createStorage();
+    const store = new PortfolioStateDO({ storage }, {});
+    store.freedomAccountOrdersById.set('existing-1', {
+      order_id: 'existing-1', instr: 'AAPL.US', stat: 'active', trade: []
+    });
+
+    expect(store.sanitizeFreedomOrderStreamPayload([])).toEqual({
+      data: { orders: { order: [] }, trades: { trade: [] } }
+    });
+    expect(store.freedomAccountOrdersById.size).toBe(0);
+    expect(store.freedomAccountOrdersSnapshotReceived).toBe(true);
+  });
+
 });
 
 describe('Durable Object TradeNet rejected SID recovery', () => {
@@ -4979,6 +5317,18 @@ describe('Durable Object administrator Market Depth live stream', () => {
       accountId: 'admin-1', role: 'admin', symbol: 'GOOGL.US'
     });
     await expect(store.consumeFreedomMarketDepthStreamTicket(issued.ticket)).resolves.toBeNull();
+
+    const batchResponse = await store.handleFreedomMarketDepthStreamTicketRequest(new Request(
+      'https://state.test/internal/freedom-market-depth-stream-ticket',
+      { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          accountId: 'admin-1', role: 'admin', symbol: 'AAPL.US', batchProtocolVersion: 1
+        }) }
+    ));
+    const batchTicket = await batchResponse.json();
+    await expect(store.consumeFreedomMarketDepthStreamTicket(batchTicket.ticket)).resolves.toEqual({
+      accountId: 'admin-1', role: 'admin', symbol: 'AAPL.US', batchProtocolVersion: 1
+    });
   });
 
   it('subscribes upstream with the documented maximum book request and sanitizes live updates', async () => {
@@ -6957,5 +7307,308 @@ describe('TradeNet historical FX reference action', () => {
     });
     expect(response.status).toBe(503);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+
+describe("Durable Object WebSocket heartbeat routing and upstream backoff", () => {
+  function createStreamStore() {
+    const values = new Map();
+    const storage = {
+      get: vi.fn(async (key) => values.get(key)),
+      put: vi.fn(async (key, value) => values.set(key, value)),
+      delete: vi.fn(async (key) => values.delete(key)),
+      transaction: vi.fn(async (callback) => callback({
+        get: async (key) => values.get(key),
+        put: async (key, value) => values.set(key, value),
+        delete: async (key) => values.delete(key)
+      }))
+    };
+    const quoteClient = {
+      readyState: 1,
+      deserializeAttachment: () => ({ accountId: "guest-1", role: "guest", stream: "quotes", symbols: ["AAPL.US"] }),
+      send: vi.fn()
+    };
+    const accountClient = {
+      readyState: 1,
+      deserializeAttachment: () => ({ accountId: "admin-1", role: "admin", stream: "account" }),
+      send: vi.fn()
+    };
+    const ctx = {
+      storage,
+      getWebSockets: vi.fn((tag) => tag === "freedom-tradenet-quotes"
+        ? [quoteClient]
+        : tag === "freedom-tradenet-account" ? [accountClient] : [])
+    };
+    return { store: new PortfolioStateDO(ctx, {}), quoteClient, accountClient };
+  }
+
+  it("checks only the upstream belonging to the browser stream that sent a ping", async () => {
+    const { store, quoteClient, accountClient } = createStreamStore();
+    store.ensureFreedomQuoteUpstream = vi.fn(async () => {});
+    store.ensureFreedomAccountUpstream = vi.fn(async () => {});
+    store.broadcastFreedomAccountStatus = vi.fn();
+
+    PortfolioStateDO.prototype.webSocketMessage.call(store, quoteClient, "ping");
+    await Promise.resolve();
+    expect(quoteClient.send).toHaveBeenCalledWith(expect.stringContaining('"type":"pong"'));
+    expect(store.ensureFreedomQuoteUpstream).toHaveBeenCalledOnce();
+    expect(store.ensureFreedomAccountUpstream).not.toHaveBeenCalled();
+
+    PortfolioStateDO.prototype.webSocketMessage.call(store, accountClient, "ping");
+    await Promise.resolve();
+    expect(accountClient.send).toHaveBeenCalledWith(expect.stringContaining('"type":"pong"'));
+    expect(store.ensureFreedomAccountUpstream).toHaveBeenCalledOnce();
+    expect(store.ensureFreedomQuoteUpstream).toHaveBeenCalledOnce();
+  });
+
+  it("backs off failed quote and account recovery attempts independently", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-08T12:00:00.000Z"));
+    try {
+      const { store } = createStreamStore();
+      store.connectFreedomQuoteUpstream = vi.fn().mockRejectedValue(new Error("temporary quote outage"));
+      store.connectFreedomAccountUpstream = vi.fn().mockRejectedValue(new Error("temporary account outage"));
+
+      await expect(store.ensureFreedomQuoteUpstream()).rejects.toThrow("temporary quote outage");
+      await expect(store.ensureFreedomAccountUpstream()).rejects.toThrow("temporary account outage");
+      expect(store.connectFreedomQuoteUpstream).toHaveBeenCalledOnce();
+      expect(store.connectFreedomAccountUpstream).toHaveBeenCalledOnce();
+
+      await expect(store.ensureFreedomQuoteUpstream()).resolves.toBeUndefined();
+      await expect(store.ensureFreedomAccountUpstream()).resolves.toBeUndefined();
+      await vi.advanceTimersByTimeAsync(1_999);
+      await expect(store.ensureFreedomQuoteUpstream()).resolves.toBeUndefined();
+      await expect(store.ensureFreedomAccountUpstream()).resolves.toBeUndefined();
+      expect(store.connectFreedomQuoteUpstream).toHaveBeenCalledOnce();
+      expect(store.connectFreedomAccountUpstream).toHaveBeenCalledOnce();
+
+      await vi.advanceTimersByTimeAsync(1);
+      await expect(store.ensureFreedomQuoteUpstream()).rejects.toThrow("temporary quote outage");
+      await expect(store.ensureFreedomAccountUpstream()).rejects.toThrow("temporary account outage");
+      expect(store.connectFreedomQuoteUpstream).toHaveBeenCalledTimes(2);
+      expect(store.connectFreedomAccountUpstream).toHaveBeenCalledTimes(2);
+
+      await expect(store.ensureFreedomQuoteUpstream(["AAPL.US"])).rejects.toMatchObject({
+        status: 503,
+        diagnostics: { retryAfterSeconds: 5 }
+      });
+      await expect(store.ensureFreedomAccountUpstream(true)).rejects.toMatchObject({
+        status: 503,
+        diagnostics: { retryAfterSeconds: 5 }
+      });
+      expect(store.connectFreedomQuoteUpstream).toHaveBeenCalledTimes(2);
+      expect(store.connectFreedomAccountUpstream).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not replace provider lockout retry timing with the local reconnect backoff", async () => {
+    const { store } = createStreamStore();
+    const blocked = Object.assign(new Error("TradeNet login is blocked."), { status: 423 });
+    store.connectFreedomAccountUpstream = vi.fn().mockRejectedValue(blocked);
+
+    await expect(store.ensureFreedomAccountUpstream()).rejects.toMatchObject({ status: 423 });
+    expect(store.freedomAccountUpstreamRetryAt).toBe(0);
+    expect(store.freedomAccountUpstreamRetryAttempt).toBe(0);
+  });
+});
+
+
+describe('administrator account socket ticket batching protocol', () => {
+  it('forwards the opt-in protocol version through the authenticated ticket boundary', async () => {
+    const stateStub = {
+      fetch: vi.fn(async request => {
+        const url = new URL(typeof request === 'string' ? request : request.url);
+        if (url.pathname === '/api/auth/verify') {
+          return new Response(JSON.stringify({ user: { id: 'admin-9', role: 'admin' } }), {
+            status: 200, headers: { 'Content-Type': 'application/json' }
+          });
+        }
+        if (url.pathname === '/internal/freedom-tradenet-session') {
+          return new Response(JSON.stringify({ ok: true, sid: 's'.repeat(48), expiresInSeconds: 1800 }), {
+            status: 200, headers: { 'Content-Type': 'application/json' }
+          });
+        }
+        if (url.pathname === '/internal/freedom-account-stream-ticket') {
+          expect(await request.json()).toEqual({
+            accountId: 'admin-9',
+            role: 'admin',
+            batchProtocolVersion: 1
+          });
+          return new Response(JSON.stringify({
+            ok: true, ticket: 'a'.repeat(64), expiresAt: Date.now() + 60_000
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+        }
+        throw new Error('Unexpected Durable Object path: ' + url.pathname);
+      })
+    };
+    const namespace = {
+      idFromName: vi.fn(name => name),
+      get: vi.fn(() => stateStub)
+    };
+    const response = await worker.fetch(new Request(
+      'https://worker.test/?action=freedom-account-stream-ticket&batchProtocolVersion=1',
+      { headers: { 'X-App-Auth': 'admin-session-token', Authorization: 'Bearer admin-session-token' } }
+    ), { PORTFOLIO_STATE_DO: namespace });
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({
+      ok: true,
+      provider: 'Freedom TradeNet',
+      ticket: 'a'.repeat(64),
+      events: ['portfolio', 'orders']
+    });
+    expect(namespace.idFromName).toHaveBeenCalledWith('portfolio_state');
+  });
+});
+
+
+describe('Freedom browser WebSocket data rate limiting', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('coalesces the latest per-key data into one frame per second across a socket', async () => {
+    vi.useFakeTimers();
+    const values = new Map();
+    const storage = {
+      get: vi.fn(async key => values.get(key)),
+      put: vi.fn(async (key, value) => values.set(key, value)),
+      delete: vi.fn(async key => values.delete(key)),
+      transaction: vi.fn(async callback => callback({
+        get: async key => values.get(key),
+        put: async (key, value) => values.set(key, value),
+        delete: async key => values.delete(key)
+      }))
+    };
+    const frames = [];
+    const client = {
+      readyState: 1,
+      deserializeAttachment: () => ({ batchProtocolVersion: 1 }),
+      send: vi.fn(raw => frames.push({ at: Date.now(), payload: JSON.parse(raw) }))
+    };
+    const store = new PortfolioStateDO({ storage }, {});
+
+    store.queueFreedomSocketData(client, 'quote:GOOGL.US', {
+      type: 'quote', symbol: 'GOOGL.US', data: { ltp: 280, vol: 123 }
+    });
+    store.queueFreedomSocketData(client, 'quote:GOOGL.US', {
+      type: 'quote', symbol: 'GOOGL.US', data: { ltp: 281 }
+    });
+    store.queueFreedomSocketData(client, 'quote:AAPL.US', {
+      type: 'quote', symbol: 'AAPL.US', data: { ltp: 250 }
+    });
+    store.queueFreedomSocketData(client, 'portfolio', {
+      type: 'portfolio', data: { revision: 1 }
+    });
+
+    await vi.advanceTimersByTimeAsync(0);
+    expect(frames).toHaveLength(1);
+    expect(frames[0].payload.type).toBe('batch');
+    expect(frames[0].payload.messages).toHaveLength(3);
+    expect(frames[0].payload.messages).toContainEqual({
+      type: 'quote', symbol: 'GOOGL.US', data: { ltp: 281, vol: 123 }
+    });
+
+    store.queueFreedomSocketData(client, 'orders', {
+      type: 'orders', data: { revision: 2 }
+    });
+    store.queueFreedomSocketData(client, 'portfolio', {
+      type: 'portfolio', data: { revision: 3 }
+    });
+    await vi.advanceTimersByTimeAsync(999);
+    expect(frames).toHaveLength(1);
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(frames).toHaveLength(2);
+    expect(frames[1].at - frames[0].at).toBeGreaterThanOrEqual(1_000);
+    expect(frames[1].payload.type).toBe('batch');
+    expect(frames[1].payload.messages).toEqual(expect.arrayContaining([
+      { type: 'orders', data: { revision: 2 } },
+      { type: 'portfolio', data: { revision: 3 } }
+    ]));
+    store.clearFreedomSocketData(client);
+  });
+
+  it('preserves the old message format for clients that have not opted into batching', () => {
+    const values = new Map();
+    const storage = {
+      get: vi.fn(async key => values.get(key)),
+      put: vi.fn(async (key, value) => values.set(key, value)),
+      delete: vi.fn(async key => values.delete(key)),
+      transaction: vi.fn(async callback => callback({
+        get: async key => values.get(key),
+        put: async (key, value) => values.set(key, value),
+        delete: async key => values.delete(key)
+      }))
+    };
+    const frames = [];
+    const client = {
+      readyState: 1,
+      deserializeAttachment: () => ({ batchProtocolVersion: 0 }),
+      send: vi.fn(raw => frames.push(JSON.parse(raw)))
+    };
+    const store = new PortfolioStateDO({ storage }, {});
+    store.queueFreedomSocketData(client, 'portfolio', { type: 'portfolio', data: { revision: 1 } });
+    store.queueFreedomSocketData(client, 'orders', { type: 'orders', data: { revision: 1 } });
+    expect(frames).toEqual([
+      { type: 'portfolio', data: { revision: 1 } },
+      { type: 'orders', data: { revision: 1 } }
+    ]);
+  });
+
+  it('limits application-level pong replies to one per second for a socket', async () => {
+    vi.useFakeTimers();
+    const values = new Map();
+    const storage = {
+      get: vi.fn(async key => values.get(key)),
+      put: vi.fn(async (key, value) => values.set(key, value)),
+      delete: vi.fn(async key => values.delete(key)),
+      transaction: vi.fn(async callback => callback({
+        get: async key => values.get(key),
+        put: async (key, value) => values.set(key, value),
+        delete: async key => values.delete(key)
+      }))
+    };
+    const frames = [];
+    const client = { send: vi.fn(raw => frames.push(JSON.parse(raw))) };
+    const store = new PortfolioStateDO({ storage }, {});
+    store.sendFreedomSocketPong(client);
+    store.sendFreedomSocketPong(client);
+    expect(frames).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1_000);
+    store.sendFreedomSocketPong(client);
+    expect(frames).toHaveLength(2);
+  });
+});
+
+
+describe('Freedom browser socket send failure cleanup', () => {
+  it('closes the Market Depth session when a legacy client cannot receive its snapshot', () => {
+    const values = new Map();
+    const storage = {
+      get: vi.fn(async key => values.get(key)),
+      put: vi.fn(async (key, value) => values.set(key, value)),
+      delete: vi.fn(async key => values.delete(key)),
+      transaction: vi.fn(async callback => callback({
+        get: async key => values.get(key),
+        put: async (key, value) => values.set(key, value),
+        delete: async key => values.delete(key)
+      }))
+    };
+    const client = {
+      readyState: 1,
+      deserializeAttachment: () => ({ stream: 'market-depth', streamId: 'depth-session-1', batchProtocolVersion: 0 }),
+      send: vi.fn(() => { throw new Error('socket closed'); }),
+      close: vi.fn()
+    };
+    const store = new PortfolioStateDO({ storage }, {});
+    const closeSession = vi.spyOn(store, 'closeFreedomMarketDepthSession').mockImplementation(() => {});
+
+    store.queueFreedomSocketData(client, 'depth', { type: 'depth', symbol: 'AAPL.US', data: {} });
+
+    expect(closeSession).toHaveBeenCalledWith('depth-session-1', 'Market Depth client disconnected');
   });
 });

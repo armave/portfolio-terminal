@@ -25,14 +25,14 @@ function jsonResponse(body, status = 200, revision = null) {
  */
 
 const FREEDOM_TRADENET_SESSION_TTL_MS = 30 * 60 * 1000;
+const FREEDOM_UPSTREAM_RECONNECT_DELAYS_MS = [2_000, 5_000, 10_000, 30_000, 60_000];
 const HISTORICAL_FX_CACHE_PREFIX = "market-data:historical-fx:cache:";
 const HISTORICAL_FX_CACHE_INDEX_KEY = "market-data:historical-fx:cache-index:v1";
 const HISTORICAL_FX_RATE_TIMES_KEY = "market-data:historical-fx:request-times:v1";
 const HISTORICAL_FX_RATE_LIMIT_WINDOW_MS = 60_000;
 const HISTORICAL_FX_RATE_LIMIT_MAX_REQUESTS = 4;
 const HISTORICAL_FX_CACHE_MAX_ENTRIES = 100;
-const FREEDOM_TRADENET_RATE_LIMIT_BASE_MS = 60 * 1000;
-const FREEDOM_TRADENET_RATE_LIMIT_MAX_MS = 15 * 60 * 1000;
+const FREEDOM_TRADENET_LOGIN_COOLDOWN_KEY = "freedom:tradenet-login-cooldown:v1";
 const FREEDOM_TRADENET_SOCKET_CONNECT_TIMEOUT_MS = 12_000;
 const FREEDOM_DEPTH_STREAM_TICKET_TTL_MS = 60_000;
 const FREEDOM_DEPTH_STREAM_MAX_LIFETIME_MS = 30 * 60 * 1000;
@@ -42,6 +42,7 @@ const FREEDOM_DEPTH_STREAM_MAX_SESSIONS = 4;
 const FREEDOM_DEPTH_STREAM_MAX_MESSAGE_BYTES = 256 * 1024;
 const FREEDOM_DEPTH_STREAM_MAX_PENDING_UPDATES = 20;
 const FREEDOM_DEPTH_STREAM_MAX_RESYNC_ATTEMPTS = 3;
+const FREEDOM_SOCKET_DATA_MIN_INTERVAL_MS = 1_000;
 
 function hasFreedomMarketDepthSnapshot(payload, requestedSymbol) {
   const symbol = String(requestedSymbol || "").trim().toUpperCase();
@@ -118,14 +119,31 @@ function freedomTradeNetLoginErrorCode(payload) {
   return null;
 }
 
-function retryAfterMilliseconds(response, fallbackMs) {
+/**
+ * TradeNet reports a blocked login with blocked=true and a wait duration in
+ * its error field. Some deployments may supply the standard Retry-After
+ * header instead. Never invent or cap a provider retry window.
+ */
+function freedomTradeNetProviderRetryAfterMilliseconds(response, message) {
   const value = response?.headers?.get?.("Retry-After");
-  if (!value) return fallbackMs;
-  const seconds = Number(value);
-  if (Number.isFinite(seconds) && seconds >= 0) return Math.min(FREEDOM_TRADENET_RATE_LIMIT_MAX_MS, seconds * 1000);
-  const date = Date.parse(value);
-  if (Number.isFinite(date)) return Math.max(1000, Math.min(FREEDOM_TRADENET_RATE_LIMIT_MAX_MS, date - Date.now()));
-  return fallbackMs;
+  if (typeof value === "string" && value.trim()) {
+    const seconds = Number(value);
+    if (Number.isFinite(seconds) && seconds >= 0) return Math.ceil(seconds * 1000);
+    const date = Date.parse(value);
+    if (Number.isFinite(date)) return Math.max(0, date - Date.now());
+  }
+  if (typeof message !== "string" || !message.trim()) return null;
+  const match = message.match(/\b(\d+(?:[.,]\d+)?)\s*(seconds?|secs?|minutes?|mins?|hours?|hrs?|days?)\b/i);
+  if (!match) return null;
+  const amount = Number(match[1].replace(",", "."));
+  if (!Number.isFinite(amount) || amount < 0) return null;
+  const unit = match[2].toLowerCase();
+  const multiplier = unit.startsWith("sec") ? 1000
+    : unit.startsWith("min") ? 60 * 1000
+      : unit.startsWith("hour") || unit.startsWith("hr") ? 60 * 60 * 1000
+        : 24 * 60 * 60 * 1000;
+  const duration = Math.ceil(amount * multiplier);
+  return Number.isSafeInteger(duration) ? duration : null;
 }
 
 const AUTH_USERS_KEY = "auth:users";
@@ -511,13 +529,15 @@ export class PortfolioStateDO {
     // to SQLite/KV or expose it through a client-facing route.
     this.freedomTradeNetSession = null;
     this.freedomTradeNetLoginPromise = null;
-    this.freedomTradeNetRateLimitUntil = 0;
-    this.freedomTradeNetRateLimitAttempts = 0;
+    this.freedomTradeNetLoginCooldown = null;
+    this.freedomTradeNetLoginCooldownLoaded = false;
     // One authenticated upstream q socket is shared by all browser clients in
     // this account workspace. Browser sockets are hibernatable; TradeNet's SID
     // and upstream socket are never exposed to the browser.
     this.freedomQuoteUpstream = null;
     this.freedomQuoteUpstreamConnectPromise = null;
+    this.freedomQuoteUpstreamRetryAt = 0;
+    this.freedomQuoteUpstreamRetryAttempt = 0;
     this.freedomQuoteUpstreamReady = false;
     this.freedomQuoteUpstreamWaiter = null;
     this.freedomQuoteSubscribedSymbols = new Set();
@@ -526,6 +546,8 @@ export class PortfolioStateDO {
     // a separate hibernatable browser-client group; guests never join this group.
     this.freedomAccountUpstream = null;
     this.freedomAccountUpstreamConnectPromise = null;
+    this.freedomAccountUpstreamRetryAt = 0;
+    this.freedomAccountUpstreamRetryAttempt = 0;
     this.freedomAccountUpstreamReady = false;
     this.freedomAccountUpstreamWaiter = null;
     this.freedomAccountLastByEvent = new Map();
@@ -533,6 +555,141 @@ export class PortfolioStateDO {
     this.freedomAccountOrdersSnapshotReceived = false;
     this.freedomAccountPendingEvents = [];
     this.freedomDepthStreams = new Map();
+    // Batch-capable browser clients receive at most one data frame per second.
+    // Pending data is coalesced by logical key; legacy clients retain the
+    // existing one-message-per-event wire format during rollout.
+    this.freedomSocketPendingData = new Map();
+    this.freedomSocketFlushTimers = new Map();
+    this.freedomSocketLastDataSentAt = new Map();
+    this.freedomSocketLastPongSentAt = new Map();
+  }
+
+  clearFreedomSocketData(client) {
+    const timer = this.freedomSocketFlushTimers.get(client);
+    if (timer !== undefined) clearTimeout(timer);
+    this.freedomSocketFlushTimers.delete(client);
+    this.freedomSocketPendingData.delete(client);
+    this.freedomSocketLastDataSentAt.delete(client);
+    this.freedomSocketLastPongSentAt.delete(client);
+  }
+
+  queueFreedomSocketData(client, key, message) {
+    if (!client || client.readyState !== 1) return;
+    const attachment = client.deserializeAttachment?.();
+    if (attachment?.batchProtocolVersion !== 1) {
+      try {
+        client.send(JSON.stringify(message));
+      } catch {
+        this.clearFreedomSocketData(client);
+        if (attachment?.stream === "market-depth" && typeof attachment.streamId === "string") {
+          this.closeFreedomMarketDepthSession(attachment.streamId, "Market Depth client disconnected");
+        } else {
+          try { client.close(1011, "WebSocket data delivery failed"); } catch { /* already closed */ }
+        }
+      }
+      return;
+    }
+
+    let pending = this.freedomSocketPendingData.get(client);
+    if (!pending) {
+      pending = new Map();
+      this.freedomSocketPendingData.set(client, pending);
+    }
+    const previous = pending.get(key);
+    if (typeof key === "string" && key.startsWith("quote:") &&
+        previous?.type === "quote" && message?.type === "quote" &&
+        previous.data && typeof previous.data === "object" &&
+        message.data && typeof message.data === "object") {
+      // q rows may be partial. Retain fields observed earlier in this
+      // one-second window while allowing the newest tick to win per field.
+      pending.set(key, {
+        ...previous,
+        ...message,
+        data: { ...previous.data, ...message.data }
+      });
+    } else {
+      pending.set(key, message);
+    }
+    if (this.freedomSocketFlushTimers.has(client)) return;
+
+    const now = Date.now();
+    const lastSentAt = this.freedomSocketLastDataSentAt.get(client);
+    const delay = Number.isFinite(lastSentAt)
+      ? Math.max(0, lastSentAt + FREEDOM_SOCKET_DATA_MIN_INTERVAL_MS - now)
+      : 0;
+    const timer = setTimeout(() => {
+      this.freedomSocketFlushTimers.delete(client);
+      const queued = this.freedomSocketPendingData.get(client);
+      if (!queued || queued.size === 0) return;
+      if (client.readyState !== 1) {
+        this.clearFreedomSocketData(client);
+        return;
+      }
+
+      const messages = [...queued.values()];
+      queued.clear();
+      const frame = messages.length === 1
+        ? messages[0]
+        : { type: "batch", messages };
+      try {
+        client.send(JSON.stringify(frame));
+        this.freedomSocketLastDataSentAt.set(client, Date.now());
+        if (queued.size === 0) this.freedomSocketPendingData.delete(client);
+      } catch {
+        this.clearFreedomSocketData(client);
+        try { client.close(1011, "WebSocket data delivery failed"); } catch { /* already closed */ }
+      }
+    }, delay);
+    this.freedomSocketFlushTimers.set(client, timer);
+  }
+
+  sendFreedomSocketPong(client) {
+    const now = Date.now();
+    const lastSentAt = this.freedomSocketLastPongSentAt.get(client);
+    if (Number.isFinite(lastSentAt) && now - lastSentAt < FREEDOM_SOCKET_DATA_MIN_INTERVAL_MS) return;
+    this.freedomSocketLastPongSentAt.set(client, now);
+    try { client.send(JSON.stringify({ type: "pong", at: now })); } catch { /* disconnected client */ }
+  }
+
+  async readFreedomTradeNetLoginCooldown() {
+    if (!this.freedomTradeNetLoginCooldownLoaded) {
+      const stored = await this.ctx.storage.get(FREEDOM_TRADENET_LOGIN_COOLDOWN_KEY);
+      this.freedomTradeNetLoginCooldown = stored &&
+        (stored.until === null || Number.isFinite(stored.until)) &&
+        ["login_blocked", "rate_limited"].includes(stored.kind)
+        ? { kind: stored.kind, until: stored.until }
+        : null;
+      this.freedomTradeNetLoginCooldownLoaded = true;
+    }
+
+    const cooldown = this.freedomTradeNetLoginCooldown;
+    if (!cooldown) return null;
+    // Null means TradeNet supplied no usable retry window: stay blocked and
+    // do not create more login attempts until support confirms recovery.
+    if (cooldown.until === null || cooldown.until > Date.now()) return cooldown;
+
+    this.freedomTradeNetLoginCooldown = null;
+    await this.ctx.storage.delete(FREEDOM_TRADENET_LOGIN_COOLDOWN_KEY);
+    return null;
+  }
+
+  async writeFreedomTradeNetLoginCooldown(kind, retryAfterMs) {
+    const cooldown = {
+      kind,
+      until: Number.isFinite(retryAfterMs)
+        ? Date.now() + Math.max(0, Math.ceil(retryAfterMs))
+        : null
+    };
+    this.freedomTradeNetLoginCooldown = cooldown;
+    this.freedomTradeNetLoginCooldownLoaded = true;
+    await this.ctx.storage.put(FREEDOM_TRADENET_LOGIN_COOLDOWN_KEY, cooldown);
+    return cooldown;
+  }
+
+  async clearFreedomTradeNetLoginCooldown() {
+    this.freedomTradeNetLoginCooldown = null;
+    this.freedomTradeNetLoginCooldownLoaded = true;
+    await this.ctx.storage.delete(FREEDOM_TRADENET_LOGIN_COOLDOWN_KEY);
   }
 
   async requestFreedomTradeNetSession() {
@@ -561,7 +718,7 @@ export class PortfolioStateDO {
     const payload = await response.json().catch(() => null);
 
     const providerErrorMessage = sanitizeFreedomTradeNetLoginError(
-      payload?.errMsg ?? payload?.error ?? payload?.message
+      payload?.error ?? payload?.errMsg ?? payload?.message
     );
     const providerErrorCode = freedomTradeNetLoginErrorCode(payload);
     const failed = !response.ok || !payload || payload.success !== true ||
@@ -569,19 +726,23 @@ export class PortfolioStateDO {
       payload.SID.length < 10 || payload.real !== true;
 
     if (failed) {
-      const isRateLimited = response.status === 429 ||
+      const providerBlocked = payload?.blocked === true;
+      const retryAfterMs = freedomTradeNetProviderRetryAfterMilliseconds(response, providerErrorMessage);
+      const isLoginBlocked = providerBlocked ||
+        (typeof providerErrorMessage === "string" &&
+          /(?:login|sign[\s-]?in|account).{0,80}(?:blocked|locked|disabled)|(?:blocked|locked|disabled).{0,80}(?:login|sign[\s-]?in|account)/i.test(providerErrorMessage));
+      const isRateLimited = !isLoginBlocked && (
+        response.status === 429 ||
         Number(providerErrorCode) === 429 ||
-        /request limit has been exceeded|too many requests|rate.?limit/i.test(providerErrorMessage || "");
-      let retryAfterSeconds = null;
-      if (isRateLimited) {
-        this.freedomTradeNetRateLimitAttempts += 1;
-        const fallbackMs = Math.min(
-          FREEDOM_TRADENET_RATE_LIMIT_MAX_MS,
-          FREEDOM_TRADENET_RATE_LIMIT_BASE_MS * (2 ** Math.min(8, this.freedomTradeNetRateLimitAttempts - 1))
-        );
-        const cooldownMs = retryAfterMilliseconds(response, fallbackMs);
-        this.freedomTradeNetRateLimitUntil = Date.now() + cooldownMs;
-        retryAfterSeconds = Math.max(1, Math.ceil(cooldownMs / 1000));
+        /request limit has been exceeded|too many requests|rate.?limit/i.test(providerErrorMessage || "")
+      );
+      const retryAfterSeconds = Number.isFinite(retryAfterMs)
+        ? Math.ceil(retryAfterMs / 1000)
+        : null;
+      if (isLoginBlocked) {
+        await this.writeFreedomTradeNetLoginCooldown("login_blocked", retryAfterMs);
+      } else if (isRateLimited) {
+        await this.writeFreedomTradeNetLoginCooldown("rate_limited", retryAfterMs);
       }
 
       const failedChecks = [];
@@ -591,20 +752,25 @@ export class PortfolioStateDO {
       if (typeof payload?.SID !== "string" || payload.SID.length < 10) failedChecks.push("sid_missing_or_invalid");
       if (payload?.real !== true) failedChecks.push("production_session_not_confirmed");
       if (providerErrorMessage || providerErrorCode !== null) failedChecks.push("provider_returned_login_error");
+      if (isLoginBlocked) failedChecks.push("login_blocked_cooldown");
       if (isRateLimited) failedChecks.push("login_rate_limit_cooldown");
 
       const error = new Error(payload?.real === false
         ? "TradeNet returned a demo or non-production account session."
-        : isRateLimited
-          ? providerErrorMessage || "TradeNet login request was rate limited. Please retry after the cooldown."
-          : providerErrorMessage
+        : isLoginBlocked
+          ? providerErrorMessage
             ? "TradeNet rejected the login request: " + providerErrorMessage
-            : !response.ok
-              ? "TradeNet login endpoint returned HTTP " + response.status + "."
-              : "TradeNet login failed or requested additional verification.");
-      error.status = isRateLimited ? 429 : payload?.real === false ? 403 : response.ok ? 401 : response.status >= 500 ? 502 : 401;
+            : "TradeNet blocked the login attempt."
+          : isRateLimited
+            ? providerErrorMessage || "TradeNet login request was rate limited. Please retry after the cooldown."
+            : providerErrorMessage
+              ? "TradeNet rejected the login request: " + providerErrorMessage
+              : !response.ok
+                ? "TradeNet login endpoint returned HTTP " + response.status + "."
+                : "TradeNet login failed or requested additional verification.");
+      error.status = isLoginBlocked ? 423 : isRateLimited ? 429 : payload?.real === false ? 403 : response.ok ? 401 : response.status >= 500 ? 502 : 401;
       error.diagnostics = {
-        phase: isRateLimited ? "login_rate_limited" : "login_response_validation",
+        phase: isLoginBlocked ? "login_blocked" : isRateLimited ? "login_rate_limited" : "login_response_validation",
         loginResponseReceived: true,
         loginHttpStatus: response.status,
         payloadReceived: Boolean(payload),
@@ -622,13 +788,15 @@ export class PortfolioStateDO {
         providerErrorCode,
         providerErrorMessage,
         ...(retryAfterSeconds !== null ? { retryAfterSeconds } : {}),
+        ...(isLoginBlocked || isRateLimited
+          ? { retryWindowSource: Number.isFinite(retryAfterMs) ? "tradenet" : "not_provided" }
+          : {}),
         failedChecks
       };
       throw error;
     }
 
-    this.freedomTradeNetRateLimitAttempts = 0;
-    this.freedomTradeNetRateLimitUntil = 0;
+    await this.clearFreedomTradeNetLoginCooldown();
     return payload.SID;
   }
 
@@ -639,15 +807,25 @@ export class PortfolioStateDO {
     }
     if (this.freedomTradeNetSession) this.freedomTradeNetSession = null;
 
-    if (this.freedomTradeNetRateLimitUntil > now) {
-      const retryAfterSeconds = Math.max(1, Math.ceil((this.freedomTradeNetRateLimitUntil - now) / 1000));
-      const error = new Error("TradeNet login is rate limited. Retry in " + retryAfterSeconds + " seconds.");
-      error.status = 429;
+    const cooldown = await this.readFreedomTradeNetLoginCooldown();
+    if (cooldown) {
+      const loginBlocked = cooldown.kind === "login_blocked";
+      const retryAfterSeconds = Number.isFinite(cooldown.until)
+        ? Math.max(1, Math.ceil((cooldown.until - now) / 1000))
+        : null;
+      const error = new Error(loginBlocked
+        ? "TradeNet login is blocked by the provider. Use password recovery or contact broker support before retrying."
+        : "TradeNet login is rate limited. Automatic retries are paused until TradeNet supplies a retry window or support confirms access is restored.");
+      error.status = loginBlocked ? 423 : 429;
       error.diagnostics = {
-        phase: "login_rate_limit_cooldown",
-        providerErrorCode: 429,
-        providerErrorMessage: "Your request limit has been exceeded. Please try again later.",
-        retryAfterSeconds,
+        phase: loginBlocked ? "login_blocked_cooldown" : "login_rate_limit_cooldown",
+        ...(loginBlocked ? {} : {
+          providerErrorCode: 429,
+          providerErrorMessage: "TradeNet login request was rate limited."
+        }),
+        ...(retryAfterSeconds !== null
+          ? { retryAfterSeconds, retryWindowSource: "tradenet" }
+          : { retryWindowSource: "not_provided" }),
         cachedSessionAvailable: false
       };
       throw error;
@@ -689,11 +867,16 @@ export class PortfolioStateDO {
         return authJson({ ok: true, sid, expiresInSeconds: Math.floor(FREEDOM_TRADENET_SESSION_TTL_MS / 1000) });
       } catch (error) {
         const status = Number(error?.status) || 502;
-        return authJson({
+        const headers = new Headers(CORS_HEADERS);
+        const retryAfterSeconds = Number(error?.diagnostics?.retryAfterSeconds);
+        if (Number.isSafeInteger(retryAfterSeconds) && retryAfterSeconds > 0) {
+          headers.set("Retry-After", String(retryAfterSeconds));
+        }
+        return new Response(JSON.stringify({
           ok: false,
           error: error instanceof Error ? error.message : "TradeNet session could not be created.",
           diagnostics: error?.diagnostics || null
-        }, status);
+        }), { status, headers });
       }
     }
 
@@ -725,7 +908,8 @@ export class PortfolioStateDO {
     const body = await request.json().catch(() => null);
     if (!body || typeof body !== "object" || Array.isArray(body) ||
         !["admin", "guest"].includes(body.role) ||
-        typeof body.accountId !== "string" || !body.accountId.trim() || body.accountId.length > 128) {
+        typeof body.accountId !== "string" || !body.accountId.trim() || body.accountId.length > 128 ||
+        (body.batchProtocolVersion !== undefined && body.batchProtocolVersion !== 1)) {
       return authJson({ error: "Invalid quote stream ticket request." }, 400);
     }
     let symbols;
@@ -741,6 +925,7 @@ export class PortfolioStateDO {
       accountId: body.accountId,
       role: body.role,
       symbols,
+      ...(body.batchProtocolVersion === 1 ? { batchProtocolVersion: 1 } : {}),
       expiresAt
     });
     return authJson({ ok: true, ticket, expiresAt });
@@ -760,7 +945,8 @@ export class PortfolioStateDO {
         return {
           accountId: stored.accountId,
           role: stored.role,
-          symbols: this.normalizeFreedomQuoteSymbols(stored.symbols)
+          symbols: this.normalizeFreedomQuoteSymbols(stored.symbols),
+          ...(stored.batchProtocolVersion === 1 ? { batchProtocolVersion: 1 } : {})
         };
       } catch {
         return null;
@@ -780,7 +966,14 @@ export class PortfolioStateDO {
       await this.ensureFreedomQuoteUpstream(claims.symbols);
     } catch (error) {
       const message = error instanceof Error ? error.message : "TradeNet quote stream could not be established.";
-      return authJson({ error: message }, 502);
+      const upstreamStatus = Number(error?.status);
+      const status = [401, 403, 423, 429, 503].includes(upstreamStatus) ? upstreamStatus : 502;
+      const headers = new Headers(CORS_HEADERS);
+      const retryAfterSeconds = Number(error?.diagnostics?.retryAfterSeconds);
+      if (Number.isSafeInteger(retryAfterSeconds) && retryAfterSeconds > 0) {
+        headers.set("Retry-After", String(retryAfterSeconds));
+      }
+      return new Response(JSON.stringify({ error: message }), { status, headers });
     }
 
     const pair = new WebSocketPair();
@@ -788,7 +981,9 @@ export class PortfolioStateDO {
     server.serializeAttachment({
       accountId: claims.accountId,
       role: claims.role,
-      symbols: claims.symbols
+      stream: "quotes",
+      symbols: claims.symbols,
+      batchProtocolVersion: claims.batchProtocolVersion === 1 ? 1 : 0
     });
     this.ctx.acceptWebSocket(server, ["freedom-tradenet-quotes"]);
     server.send(JSON.stringify({
@@ -799,7 +994,7 @@ export class PortfolioStateDO {
     }));
     for (const symbol of claims.symbols) {
       const cached = this.freedomQuoteLastBySymbol.get(symbol);
-      if (cached) server.send(JSON.stringify(cached));
+      if (cached) this.queueFreedomSocketData(server, "quote:" + symbol, cached);
     }
     return new Response(null, { status: 101, webSocket: client });
   }
@@ -812,10 +1007,18 @@ export class PortfolioStateDO {
         typeof body.accountId !== "string" || !body.accountId.trim() || body.accountId.length > 128) {
       return authJson({ error: "An administrator account is required for the private TradeNet stream." }, 403);
     }
+    if (body.batchProtocolVersion !== undefined && body.batchProtocolVersion !== 1) {
+      return authJson({ error: "Unsupported account stream protocol version." }, 400);
+    }
     const ticket = toHex(crypto.getRandomValues(new Uint8Array(32)));
     const ticketKey = "freedom:account-stream-ticket:" + await digestHex(ticket);
     const expiresAt = Date.now() + 60_000;
-    await this.ctx.storage.put(ticketKey, { accountId: body.accountId, role: "admin", expiresAt });
+    await this.ctx.storage.put(ticketKey, {
+      accountId: body.accountId,
+      role: "admin",
+      ...(body.batchProtocolVersion === 1 ? { batchProtocolVersion: 1 } : {}),
+      expiresAt
+    });
     return authJson({ ok: true, ticket, expiresAt });
   }
 
@@ -828,7 +1031,11 @@ export class PortfolioStateDO {
       await transaction.delete(ticketKey);
       if (!Number.isFinite(stored.expiresAt) || stored.expiresAt <= Date.now() ||
           stored.role !== "admin" || typeof stored.accountId !== "string" || !stored.accountId.trim()) return null;
-      return { accountId: stored.accountId, role: "admin" };
+      return {
+        accountId: stored.accountId,
+        role: "admin",
+        ...(stored.batchProtocolVersion === 1 ? { batchProtocolVersion: 1 } : {})
+      };
     });
   }
 
@@ -844,12 +1051,23 @@ export class PortfolioStateDO {
       await this.ensureFreedomAccountUpstream(true);
     } catch (error) {
       const message = error instanceof Error ? error.message : "TradeNet account stream could not be established.";
-      return authJson({ error: message }, 502);
+      const upstreamStatus = Number(error?.status);
+      const status = [401, 403, 423, 429, 503].includes(upstreamStatus) ? upstreamStatus : 502;
+      const headers = new Headers(CORS_HEADERS);
+      const retryAfterSeconds = Number(error?.diagnostics?.retryAfterSeconds);
+      if (Number.isSafeInteger(retryAfterSeconds) && retryAfterSeconds > 0) {
+        headers.set("Retry-After", String(retryAfterSeconds));
+      }
+      return new Response(JSON.stringify({ error: message }), { status, headers });
     }
 
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
-    server.serializeAttachment({ ...claims, stream: "account" });
+    server.serializeAttachment({
+      ...claims,
+      stream: "account",
+      batchProtocolVersion: claims.batchProtocolVersion === 1 ? 1 : 0
+    });
     this.ctx.acceptWebSocket(server, ["freedom-tradenet-account"]);
     server.send(JSON.stringify({
       type: "ready",
@@ -860,7 +1078,7 @@ export class PortfolioStateDO {
     for (const eventName of ["portfolio", "orders"]) {
       const cached = this.freedomAccountLastByEvent.get(eventName);
       if (cached) {
-        try { server.send(JSON.stringify(cached)); } catch { /* disconnected client */ }
+        this.queueFreedomSocketData(server, eventName, cached);
       }
     }
     return new Response(null, { status: 101, webSocket: client });
@@ -873,6 +1091,9 @@ export class PortfolioStateDO {
         body.role !== "admin" ||
         typeof body.accountId !== "string" || !body.accountId.trim() || body.accountId.length > 128) {
       return authJson({ error: "An administrator account is required for Market Depth." }, 403);
+    }
+    if (body.batchProtocolVersion !== undefined && body.batchProtocolVersion !== 1) {
+      return authJson({ error: "Unsupported Market Depth stream protocol version." }, 400);
     }
     const rawSymbol = typeof body.symbol === "string" ? body.symbol.trim().toUpperCase() : "";
     const symbol = rawSymbol && !rawSymbol.includes(".") ? `${rawSymbol}.US` : rawSymbol;
@@ -887,6 +1108,7 @@ export class PortfolioStateDO {
       accountId: body.accountId,
       role: "admin",
       symbol,
+      ...(body.batchProtocolVersion === 1 ? { batchProtocolVersion: 1 } : {}),
       expiresAt
     });
     return authJson({ ok: true, ticket, expiresAt, symbol });
@@ -902,7 +1124,12 @@ export class PortfolioStateDO {
       if (!Number.isFinite(stored.expiresAt) || stored.expiresAt <= Date.now() ||
           stored.role !== "admin" || typeof stored.accountId !== "string" || !stored.accountId.trim() ||
           typeof stored.symbol !== "string" || !/^[A-Z0-9.^=-]{1,32}$/.test(stored.symbol)) return null;
-      return { accountId: stored.accountId, role: "admin", symbol: stored.symbol };
+      return {
+        accountId: stored.accountId,
+        role: "admin",
+        symbol: stored.symbol,
+        ...(stored.batchProtocolVersion === 1 ? { batchProtocolVersion: 1 } : {})
+      };
     });
   }
 
@@ -940,7 +1167,14 @@ export class PortfolioStateDO {
     } catch (error) {
       this.closeFreedomMarketDepthSession(streamId, "Market Depth connection failed", false);
       const message = error instanceof Error ? error.message : "TradeNet Market Depth stream could not be established.";
-      return authJson({ error: message }, 502);
+      const upstreamStatus = Number(error?.status);
+      const status = [401, 403, 423, 429, 503].includes(upstreamStatus) ? upstreamStatus : 502;
+      const headers = new Headers(CORS_HEADERS);
+      const retryAfterSeconds = Number(error?.diagnostics?.retryAfterSeconds);
+      if (Number.isSafeInteger(retryAfterSeconds) && retryAfterSeconds > 0) {
+        headers.set("Retry-After", String(retryAfterSeconds));
+      }
+      return new Response(JSON.stringify({ error: message }), { status, headers });
     }
 
     const pair = new WebSocketPair();
@@ -951,7 +1185,8 @@ export class PortfolioStateDO {
       role: claims.role,
       symbol: claims.symbol,
       streamId,
-      stream: "market-depth"
+      stream: "market-depth",
+      batchProtocolVersion: claims.batchProtocolVersion === 1 ? 1 : 0
     });
     this.ctx.acceptWebSocket(server, ["freedom-tradenet-depth"]);
     server.send(JSON.stringify({
@@ -1155,16 +1390,12 @@ export class PortfolioStateDO {
   sendFreedomMarketDepthSnapshot(session) {
     if (!session.client || session.client.readyState !== 1) return;
     const snapshot = session.book.snapshot();
-    try {
-      session.client.send(JSON.stringify({
-        type: "depth",
-        symbol: session.symbol,
-        updatedAt: session.lastUpdatedAt || Date.now(),
-        data: snapshot
-      }));
-    } catch {
-      this.closeFreedomMarketDepthSession(session.streamId, "Market Depth client disconnected");
-    }
+    this.queueFreedomSocketData(session.client, "depth", {
+      type: "depth",
+      symbol: session.symbol,
+      updatedAt: session.lastUpdatedAt || Date.now(),
+      data: snapshot
+    });
   }
 
   sendFreedomMarketDepthError(session, message) {
@@ -1224,6 +1455,39 @@ export class PortfolioStateDO {
     await this.scheduleFreedomMarketDepthAlarm();
   }
 
+  getFreedomUpstreamRetryError(stream) {
+    const prefix = stream === "quotes" ? "freedomQuote" : "freedomAccount";
+    const retryAt = Number(this[`${prefix}UpstreamRetryAt`]) || 0;
+    const retryAfterSeconds = Math.max(1, Math.ceil(Math.max(0, retryAt - Date.now()) / 1000));
+    const error = new Error(`The TradeNet ${stream} stream is waiting for its bounded recovery window.`);
+    error.status = 503;
+    error.diagnostics = { retryAfterSeconds };
+    return error;
+  }
+
+  recordFreedomUpstreamFailure(stream, error = null) {
+    // Provider lockouts/throttles own their Retry-After policy; do not replace it
+    // with an application-generated recovery window.
+    if (error && [423, 429].includes(Number(error.status))) return;
+    const prefix = stream === "quotes" ? "freedomQuote" : "freedomAccount";
+    const retryAtKey = `${prefix}UpstreamRetryAt`;
+    const attemptKey = `${prefix}UpstreamRetryAttempt`;
+    const now = Date.now();
+    if ((Number(this[retryAtKey]) || 0) > now) return;
+    const attempt = Math.max(0, Number(this[attemptKey]) || 0);
+    const delay = FREEDOM_UPSTREAM_RECONNECT_DELAYS_MS[
+      Math.min(attempt, FREEDOM_UPSTREAM_RECONNECT_DELAYS_MS.length - 1)
+    ];
+    this[attemptKey] = Math.min(attempt + 1, FREEDOM_UPSTREAM_RECONNECT_DELAYS_MS.length - 1);
+    this[retryAtKey] = now + delay;
+  }
+
+  clearFreedomUpstreamRetry(stream) {
+    const prefix = stream === "quotes" ? "freedomQuote" : "freedomAccount";
+    this[`${prefix}UpstreamRetryAt`] = 0;
+    this[`${prefix}UpstreamRetryAttempt`] = 0;
+  }
+
   getFreedomAccountClients() {
     if (typeof this.ctx.getWebSockets !== "function") return [];
     return this.ctx.getWebSockets("freedom-tradenet-account")
@@ -1238,10 +1502,17 @@ export class PortfolioStateDO {
       await this.freedomAccountUpstreamConnectPromise;
       return;
     }
+    if (this.freedomAccountUpstreamRetryAt > Date.now()) {
+      if (force) throw this.getFreedomUpstreamRetryError("account");
+      return;
+    }
     const pending = this.connectFreedomAccountUpstream();
     this.freedomAccountUpstreamConnectPromise = pending;
     try {
       await pending;
+    } catch (error) {
+      this.recordFreedomUpstreamFailure("account", error);
+      throw error;
     } finally {
       if (this.freedomAccountUpstreamConnectPromise === pending) {
         this.freedomAccountUpstreamConnectPromise = null;
@@ -1299,6 +1570,7 @@ export class PortfolioStateDO {
     });
     socket.addEventListener("close", () => {
       if (this.freedomAccountUpstream !== socket) return;
+      this.recordFreedomUpstreamFailure("account");
       this.freedomAccountUpstream = null;
       this.freedomAccountUpstreamReady = false;
       if (this.freedomAccountUpstreamWaiter?.socket === socket) {
@@ -1308,6 +1580,7 @@ export class PortfolioStateDO {
     });
     socket.addEventListener("error", () => {
       if (this.freedomAccountUpstream !== socket) return;
+      this.recordFreedomUpstreamFailure("account");
       this.freedomAccountUpstream = null;
       this.freedomAccountUpstreamReady = false;
       if (this.freedomAccountUpstreamWaiter?.socket === socket) {
@@ -1408,7 +1681,9 @@ export class PortfolioStateDO {
         : Array.isArray(payload?.orders) ? payload.orders
           : Array.isArray(payload?.order) ? payload.order
             : null;
-    if (!rows) return null;
+    // Never truncate a broker snapshot and then mark it complete. The upstream
+    // row cap is a validation boundary, not permission to silently discard rows.
+    if (!rows || rows.length > 500) return null;
     if (rows.length === 0) {
       this.freedomAccountOrdersById.clear();
       this.freedomAccountOrdersSnapshotReceived = true;
@@ -1419,21 +1694,34 @@ export class PortfolioStateDO {
       const number = Number(value);
       return Number.isFinite(number) ? number : null;
     };
-    for (const source of rows.slice(0, 500)) {
-      if (!source || typeof source !== "object" || Array.isArray(source)) continue;
+
+    // Validate and normalize the complete incoming event before mutating the
+    // retained order map. A malformed row must not become an apparently empty
+    // or partially complete snapshot, nor erase previously accepted rows.
+    const normalizedOrders = [];
+    for (const source of rows) {
+      if (!source || typeof source !== "object" || Array.isArray(source)) return null;
       const orderId = source.order_id ?? source.id ?? source.orderId;
-      const instrument = source.instr ?? source.instr_nm ?? source.i ?? source.ticker ?? source.symbol;
-      if (orderId === undefined || orderId === null || !instrument) continue;
-      const id = String(orderId).slice(0, 80);
+      const instrumentValue = source.instr ?? source.instr_nm ?? source.i ?? source.ticker ?? source.symbol;
+      const id = orderId === undefined || orderId === null ? "" : String(orderId).trim();
+      const instrument = instrumentValue === undefined || instrumentValue === null
+        ? "" : String(instrumentValue).trim();
+      if (!id || !instrument || id.length > 80 || instrument.length > 64) return null;
+      if (source.trade !== undefined && source.trade !== null && !Array.isArray(source.trade)) return null;
+      const sourceTrades = Array.isArray(source.trade) ? source.trade : [];
+      if (sourceTrades.length > 500) return null;
       const side = Number(source.oper ?? source.operation);
-      const trades = Array.isArray(source.trade) ? source.trade.slice(0, 500).flatMap((trade) => {
-        if (!trade || typeof trade !== "object" || Array.isArray(trade)) return [];
-        const tradeId = trade.id ?? trade.trade_id ?? trade.tradeId;
-        if (tradeId === undefined || tradeId === null) return [];
-        return [{
-          id: String(tradeId).slice(0, 80),
+      const trades = [];
+      for (const trade of sourceTrades) {
+        if (!trade || typeof trade !== "object" || Array.isArray(trade)) return null;
+        const tradeIdValue = trade.id ?? trade.trade_id ?? trade.tradeId;
+        const tradeId = tradeIdValue === undefined || tradeIdValue === null
+          ? "" : String(tradeIdValue).trim();
+        if (!tradeId || tradeId.length > 80) return null;
+        trades.push({
+          id: tradeId,
           order_id: id,
-          instr: String(instrument).slice(0, 64),
+          instr: instrument,
           side: side === 1 || side === 2 ? "BUY" : side === 3 ? "SELL" : side === 4 ? "SELL_SHORT" : "Unknown",
           curr: String(source.cur ?? source.curr ?? source.currency ?? "").slice(0, 12),
           date: typeof trade.date === "string" ? trade.date.slice(0, 80) : "",
@@ -1444,11 +1732,11 @@ export class PortfolioStateDO {
           acd: numberOrNull(trade.acd),
           fv: numberOrNull(trade.fv),
           go_sum: numberOrNull(trade.go_sum)
-        }];
-      }) : [];
-      const order = {
+        });
+      }
+      normalizedOrders.push({
         order_id: id,
-        instr: String(instrument).slice(0, 64),
+        instr: instrument,
         oper: Number.isFinite(side) ? side : null,
         type: numberOrNull(source.type),
         p: numberOrNull(source.p),
@@ -1457,26 +1745,39 @@ export class PortfolioStateDO {
         stat: source.stat === undefined || source.stat === null ? "" : String(source.stat).slice(0, 32),
         date: typeof source.date === "string" ? source.date.slice(0, 80) : "",
         trade: trades
-      };
-      const previous = this.freedomAccountOrdersById.get(id);
-      const mergedTrades = new Map();
-      for (const trade of [...(previous?.trade || []), ...trades]) mergedTrades.set(trade.id, trade);
-      this.freedomAccountOrdersById.set(id, {
-        ...previous,
-        ...order,
-        trade: [...mergedTrades.values()].slice(-1000)
       });
     }
-    this.freedomAccountOrdersSnapshotReceived = true;
-    const orders = [...this.freedomAccountOrdersById.values()].slice(-1000);
+
+    const nextOrdersById = new Map(this.freedomAccountOrdersById);
+    for (const order of normalizedOrders) {
+      const id = order.order_id;
+      const previous = nextOrdersById.get(id);
+      const mergedTrades = new Map();
+      for (const trade of [...(previous?.trade || []), ...order.trade]) mergedTrades.set(trade.id, trade);
+      // A retained-order/fill cap must not silently turn a partial result into
+      // a complete snapshot. Reject the update before touching last-known-good.
+      if (mergedTrades.size > 1000) return null;
+      nextOrdersById.set(id, {
+        ...previous,
+        ...order,
+        trade: [...mergedTrades.values()]
+      });
+    }
+    if (nextOrdersById.size > 1000) return null;
+    const orders = [...nextOrdersById.values()];
     const trades = new Map();
     for (const order of orders) {
       for (const trade of order.trade || []) trades.set(trade.id, trade);
     }
+    if (trades.size > 5000) return null;
+
+    this.freedomAccountOrdersById.clear();
+    for (const [id, order] of nextOrdersById) this.freedomAccountOrdersById.set(id, order);
+    this.freedomAccountOrdersSnapshotReceived = true;
     return {
       data: {
         orders: { order: orders },
-        trades: { trade: [...trades.values()].slice(-5000) }
+        trades: { trade: [...trades.values()] }
       }
     };
   }
@@ -1502,6 +1803,7 @@ export class PortfolioStateDO {
         try { socket.close(1008, "Production TradeNet session required"); } catch { /* ignore */ }
         return;
       }
+      this.clearFreedomUpstreamRetry("account");
       this.freedomAccountUpstreamReady = true;
       this.freedomAccountUpstreamWaiter?.resolve();
       this.broadcastFreedomAccountStatus("connected");
@@ -1534,21 +1836,21 @@ export class PortfolioStateDO {
     try {
       if (eventName === "portfolio") {
         const data = this.sanitizeFreedomPortfolioStreamPayload(payload);
-        if (!data) return;
+        if (!data) throw new Error("TradeNet sent an incomplete portfolio snapshot.");
         const message = { type: "portfolio", data, receivedAt };
         this.freedomAccountLastByEvent.set("portfolio", message);
         for (const client of this.getFreedomAccountClients()) {
-          try { client.send(JSON.stringify(message)); } catch { /* disconnected client */ }
+          this.queueFreedomSocketData(client, "portfolio", message);
         }
         return;
       }
       if (eventName === "orders") {
         const data = this.sanitizeFreedomOrderStreamPayload(payload);
-        if (!data) return;
+        if (!data) throw new Error("TradeNet sent an incomplete orders snapshot.");
         const message = { type: "orders", data, receivedAt };
         this.freedomAccountLastByEvent.set("orders", message);
         for (const client of this.getFreedomAccountClients()) {
-          try { client.send(JSON.stringify(message)); } catch { /* disconnected client */ }
+          this.queueFreedomSocketData(client, "orders", message);
         }
       }
     } catch {
@@ -1558,6 +1860,7 @@ export class PortfolioStateDO {
       this.broadcastFreedomAccountStatus("reconnecting");
       // Keep the last validated portfolio/orders snapshots available while a
       // fresh upstream production session is established.
+      this.recordFreedomUpstreamFailure("account");
       const socket = this.freedomAccountUpstream;
       this.freedomAccountUpstream = null;
       this.freedomAccountUpstreamReady = false;
@@ -1572,6 +1875,7 @@ export class PortfolioStateDO {
     const socket = this.freedomAccountUpstream;
     this.freedomAccountUpstream = null;
     this.freedomAccountUpstreamReady = false;
+    this.clearFreedomUpstreamRetry("account");
     this.freedomAccountOrdersById.clear();
     this.freedomAccountOrdersSnapshotReceived = false;
     this.freedomAccountLastByEvent.clear();
@@ -1639,11 +1943,18 @@ export class PortfolioStateDO {
       await this.freedomQuoteUpstreamConnectPromise;
       return this.ensureFreedomQuoteUpstream(symbols);
     }
+    if (this.freedomQuoteUpstreamRetryAt > Date.now()) {
+      if (requiredSymbols.length > 0) throw this.getFreedomUpstreamRetryError("quotes");
+      return;
+    }
 
     const pending = this.connectFreedomQuoteUpstream(symbols);
     this.freedomQuoteUpstreamConnectPromise = pending;
     try {
       await pending;
+    } catch (error) {
+      this.recordFreedomUpstreamFailure("quotes", error);
+      throw error;
     } finally {
       if (this.freedomQuoteUpstreamConnectPromise === pending) {
         this.freedomQuoteUpstreamConnectPromise = null;
@@ -1696,6 +2007,7 @@ export class PortfolioStateDO {
     });
     socket.addEventListener("close", () => {
       if (this.freedomQuoteUpstream !== socket) return;
+      this.recordFreedomUpstreamFailure("quotes");
       this.freedomQuoteUpstream = null;
       this.freedomQuoteUpstreamReady = false;
       this.freedomQuoteSubscribedSymbols.clear();
@@ -1708,6 +2020,7 @@ export class PortfolioStateDO {
     });
     socket.addEventListener("error", () => {
       if (this.freedomQuoteUpstream !== socket) return;
+      this.recordFreedomUpstreamFailure("quotes");
       this.freedomQuoteUpstream = null;
       this.freedomQuoteUpstreamReady = false;
       this.freedomQuoteSubscribedSymbols.clear();
@@ -1754,6 +2067,7 @@ export class PortfolioStateDO {
         try { socket.close(1008, "Production TradeNet session required"); } catch { /* ignore */ }
         return;
       }
+      this.clearFreedomUpstreamRetry("quotes");
       this.freedomQuoteUpstreamReady = true;
       this.freedomQuoteUpstreamWaiter?.resolve();
       for (const client of this.getFreedomQuoteClients()) {
@@ -1814,7 +2128,7 @@ export class PortfolioStateDO {
       for (const client of this.getFreedomQuoteClients()) {
         const attachment = client.deserializeAttachment?.();
         if (!attachment?.symbols?.includes(symbol)) continue;
-        try { client.send(JSON.stringify(message)); } catch { /* disconnected client */ }
+        this.queueFreedomSocketData(client, "quote:" + symbol, message);
       }
     }
   }
@@ -1830,7 +2144,7 @@ export class PortfolioStateDO {
       session.lastActivityAt = Date.now();
       const text = typeof message === "string" ? message : String(message || "");
       if (text === "ping") {
-        try { webSocket.send(JSON.stringify({ type: "pong", at: Date.now() })); } catch { /* ignore */ }
+        this.sendFreedomSocketPong(webSocket);
       } else {
         try { webSocket.close(1008, "Unexpected Market Depth client message"); } catch { /* ignore */ }
       }
@@ -1839,17 +2153,25 @@ export class PortfolioStateDO {
     }
     const text = typeof message === "string" ? message : String(message || "");
     if (text === "ping") {
-      try { webSocket.send(JSON.stringify({ type: "pong", at: Date.now() })); } catch { /* ignore */ }
-      void this.ensureFreedomQuoteUpstream().catch(() => {
-        try { webSocket.send(JSON.stringify({ type: "status", status: "reconnecting" })); } catch { /* ignore */ }
-      });
-      void this.ensureFreedomAccountUpstream().catch(() => {
-        this.broadcastFreedomAccountStatus("reconnecting");
-      });
+      this.sendFreedomSocketPong(webSocket);
+      // Quote clients created before the stream tag was introduced are identified
+      // by their immutable symbol attachment; do not probe the unrelated stream.
+      const stream = attachment?.stream ||
+        (Array.isArray(attachment?.symbols) ? "quotes" : null);
+      if (stream === "quotes") {
+        void this.ensureFreedomQuoteUpstream().catch(() => {
+          try { webSocket.send(JSON.stringify({ type: "status", status: "reconnecting" })); } catch { /* ignore */ }
+        });
+      } else if (stream === "account") {
+        void this.ensureFreedomAccountUpstream().catch(() => {
+          this.broadcastFreedomAccountStatus("reconnecting");
+        });
+      }
     }
   }
 
   webSocketClose(webSocket) {
+    this.clearFreedomSocketData(webSocket);
     const attachment = webSocket?.deserializeAttachment?.();
     if (attachment?.stream === "market-depth" && typeof attachment.streamId === "string") {
       this.closeFreedomMarketDepthSession(attachment.streamId, "Market Depth client disconnected", false);
@@ -1862,6 +2184,7 @@ export class PortfolioStateDO {
     const socket = this.freedomQuoteUpstream;
     this.freedomQuoteUpstream = null;
     this.freedomQuoteUpstreamReady = false;
+    this.clearFreedomUpstreamRetry("quotes");
     this.freedomQuoteSubscribedSymbols.clear();
     this.freedomQuoteLastBySymbol.clear();
     if (socket) {
