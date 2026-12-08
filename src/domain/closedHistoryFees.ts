@@ -229,7 +229,9 @@ export function applyCashflowAllocationsToClosedTrades<T extends object>(
     const allocationValues = previousAllocations
       ? Object.values(previousAllocations).map(value => firstFiniteNumber(value))
       : [];
-    const previousMarginKnown = marginAliases.length > 0 || previousAllocations !== null;
+    const previousAllocationsComplete = previousAllocations !== null &&
+      allocationValues.every(value => value !== null);
+    const previousMarginKnown = marginAliases.length > 0 || previousAllocationsComplete;
     const previousMargin = previousMarginKnown
       ? Math.max(
           ...marginAliases.map(value => Math.abs(value)),
@@ -319,11 +321,12 @@ export function resolveClosedTradeFeeBreakdown(trade: object): ClosedTradeFeeBre
   const record = asFeeRecord(trade) ?? {};
   const marginValue = firstFiniteNumber(record.marginFee, record.marginInterest);
   const allocationRecord = asFeeRecord(record.marginFeeAllocations);
-  const marginFeeFromAllocations = allocationRecord
-    ? Object.values(allocationRecord).reduce((total, amount) => {
-        const value = firstFiniteNumber(amount);
-        return total + (value === null ? 0 : Math.abs(value));
-      }, 0)
+  const allocationValues = allocationRecord
+    ? Object.values(allocationRecord).map(amount => firstFiniteNumber(amount))
+    : null;
+  const marginFeeFromAllocations = allocationValues &&
+      allocationValues.every((value): value is number => value !== null)
+    ? allocationValues.reduce((total, value) => total + Math.abs(value), 0)
     : null;
   const marginFeeKnown = marginValue !== null || marginFeeFromAllocations !== null;
   const marginFee = marginValue !== null
