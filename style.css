@@ -5345,7 +5345,7 @@ table tbody tr:hover {
 
 .board-target-section #boardAnalystConsensus.board-analyst-consensus--admin-compact {
   flex-wrap: nowrap;
-  justify-content: flex-start;
+  justify-content: center;
   gap: 0.25rem 0.3rem;
   padding: 0.4rem 0.45rem;
   white-space: nowrap;
