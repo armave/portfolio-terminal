@@ -4,6 +4,9 @@ export function parseReleaseAcceptanceManifestFromBody(body) {
   if (typeof body !== 'string') {
     throw new Error('Production release acceptance JSON block is missing from the pull request description.');
   }
+  if (body.length > 65_536) {
+    throw new Error('The release-acceptance pull request description exceeds the supported size.');
+  }
   const blocks = [...body.matchAll(RELEASE_ACCEPTANCE_FENCE)];
   if (blocks.length === 0) {
     throw new Error('Add exactly one release-acceptance JSON block to the pull request description.');
