@@ -30,6 +30,7 @@ jobs:
       run_workflow_security: ${{ steps.classify.outputs.run_workflow_security }}
     steps:
       - name: Check out repository
+        id: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -44,6 +45,18 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/ci-change-detection.mjs
 
+
+      - name: Publish actionable CI failure summary
+        if: ${{ failure() || cancelled() }}
+        env:
+          CI_JOB_NAME: Classify changed files
+          CI_JOB_STATUS: ${{ job.status }}
+          CI_FAILURE_STAGES: >-
+            [
+              {"name":"Repository checkout","outcome":"${{ steps.checkout.outcome || 'not-run' }}","category":"infrastructure"},
+              {"name":"Changed-file API lookup and conservative classification","outcome":"${{ steps.classify.outcome || 'not-run' }}","category":"infrastructure"}
+            ]
+        run: node scripts/ci-failure-summary.mjs
   workflow-security:
     name: Workflow lint and security analysis
     needs: detect-changes
