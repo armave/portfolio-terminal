@@ -47,6 +47,7 @@ describe('candidate-bound production release acceptance', () => {
     const workflow = readRepoFile('.github/workflows/ci.yml');
     expect(workflow).toContain('types: [opened, synchronize, reopened, edited, ready_for_review]');
     expect(workflow).toContain("if: ${{ github.event_name != 'pull_request' || github.event.action != 'edited' }}");
+    expect(workflow).toContain("github.event.action == 'edited' && 'edited'");
     expect(workflow).toContain('opened, synchronize, reopened, edited, ready_for_review');
     expect(workflow).toContain("github.event.pull_request.base.ref == 'main'");
     expect(workflow).toContain('RELEASE_CANDIDATE_SHA: ${{ github.event.pull_request.head.sha }}');
