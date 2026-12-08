@@ -3,6 +3,7 @@ import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from 'playwright';
+import { captureBrowserFailureDiagnostics } from './browser-failure-diagnostics.mjs';
 
 const host = '127.0.0.1';
 const port = Number(process.env.BROWSER_SMOKE_PORT || 4173);
@@ -16,6 +17,9 @@ const server = spawn(
 );
 
 let browser;
+let page;
+let tracing;
+let traceStarted = false;
 
 async function waitForPreview() {
   let lastError;
@@ -1442,7 +1446,10 @@ async function assertVisibleControlsHaveNames(page, surface) {
 try {
   await waitForPreview();
   browser = await chromium.launch({ headless: true });
-  const page = await browser.newPage();
+  page = await browser.newPage();
+  tracing = page.context().tracing;
+  await tracing.start({ screenshots: true, snapshots: true, sources: true });
+  traceStarted = true;
   const pageErrors = [];
   page.on('pageerror', (error) => pageErrors.push(error.message));
   const worker = await mockWorkerApi(page);
@@ -2164,7 +2171,21 @@ try {
   }
 
   console.log('Browser smoke passed: responsive admin/guest desks, News dialog focus and background isolation, named controls, touch targets, broker partial failure, cloud revision conflict, backup export/import/reset, guest assignment publication, account switching, and guest-only workspace hydration.');
+} catch (error) {
+  const diagnostics = await captureBrowserFailureDiagnostics({
+    page,
+    tracing,
+    traceStarted,
+    error,
+    directory: 'artifacts/browser-diagnostics',
+    prefix: 'production-browser'
+  });
+  if (diagnostics.traceSaved) traceStarted = false;
+  console.error('[browser diagnostics] screenshot=' + diagnostics.screenshotSaved +
+    ', trace=' + diagnostics.traceSaved + ', report=' + diagnostics.reportSaved);
+  throw error;
 } finally {
+  if (traceStarted && tracing) await tracing.stop().catch(() => {});
   await browser?.close();
   if (server.exitCode === null && server.signalCode === null) {
     const exited = new Promise((resolve) => server.once('exit', resolve));
