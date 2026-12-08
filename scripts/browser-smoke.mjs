@@ -872,10 +872,27 @@ async function assertFinancialHeaderLayout(page, view) {
         const bounds = element.getBoundingClientRect();
         return {
           text: element.textContent?.trim() ?? '',
-          centerY: (bounds.top + bounds.bottom) / 2
+          centerY: (bounds.top + bounds.bottom) / 2,
+          left: bounds.left,
+          right: bounds.right
         };
       });
       const analystTargetCenters = analystTargetParts.map((part) => part.centerY);
+      const analystTargetContentLeft = analystTargetParts.length > 0
+        ? Math.min(...analystTargetParts.map((part) => part.left))
+        : null;
+      const analystTargetContentRight = analystTargetParts.length > 0
+        ? Math.max(...analystTargetParts.map((part) => part.right))
+        : null;
+      const analystTargetBounds = analystTarget?.getBoundingClientRect();
+      const analystTargetContentCenterOffset = analystTargetBounds &&
+        analystTargetContentLeft !== null &&
+        analystTargetContentRight !== null
+        ? Math.abs(
+          (analystTargetContentLeft + analystTargetContentRight) / 2 -
+          (analystTargetBounds.left + analystTargetBounds.right) / 2
+        )
+        : null;
       const analystTargetCenterSpread = analystTargetCenters.length > 0
         ? Math.max(...analystTargetCenters) - Math.min(...analystTargetCenters)
         : 0;
@@ -952,6 +969,7 @@ async function assertFinancialHeaderLayout(page, view) {
         analystTargetParts,
         analystTargetFlexWrap: analystTarget ? getComputedStyle(analystTarget).flexWrap : null,
         analystTargetCenterSpread,
+        analystTargetContentCenterOffset,
         analystTargetScrollFits: analystTarget
           ? analystTarget.scrollWidth <= analystTarget.clientWidth + 1
           : false,
@@ -1072,8 +1090,10 @@ async function assertFinancialHeaderLayout(page, view) {
           !/^[+-]?\d+\.\d%$/.test(analystParts[2]?.text || '') ||
           layout.analystTargetFlexWrap !== 'nowrap' ||
           layout.analystTargetCenterSpread > 3 ||
+          layout.analystTargetContentCenterOffset === null ||
+          layout.analystTargetContentCenterOffset > 3 ||
           !layout.analystTargetScrollFits) {
-        throw new Error('Admin analyst target must be one source-neutral line with a numeric-only percentage: ' + JSON.stringify(layout));
+        throw new Error('Admin analyst target must be one centered, source-neutral line with a numeric-only percentage: ' + JSON.stringify(layout));
       }
       if (viewport.width >= 768 &&
           (Math.abs(identity.top - target.top) > 3 || Math.abs(target.top - analyst.top) > 3)) {
