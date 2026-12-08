@@ -6,7 +6,7 @@ const evidencePath = process.argv[2] || process.env.RELEASE_ACCEPTANCE_EVIDENCE_
 const candidateSha = process.env.RELEASE_CANDIDATE_SHA || process.env.GITHUB_SHA;
 const now = new Date();
 
-async function publishSummary(manifest, result, error) {
+const summaryCell = value => String(value ?? '').replace(/[\\r\\n]+/g, ' ').replaceAll('|', '\\\\|').slice(0, 120);\n\nasync function publishSummary(manifest, result, error) {
   const summaryPath = process.env.GITHUB_STEP_SUMMARY;
   if (!summaryPath) return;
   const lines = [
@@ -25,7 +25,7 @@ async function publishSummary(manifest, result, error) {
     lines.push('|---|---|---|');
     for (const gate of manifest.gates) {
       if (!gate || typeof gate !== 'object') continue;
-      lines.push('| ' + String(gate.id || 'invalid') + ' | ' + String(gate.status || 'missing') + ' | ' + String(gate.date || 'missing') + ' |');
+      lines.push('| ' + summaryCell(gate.id || 'invalid') + ' | ' + summaryCell(gate.status || 'missing') + ' | ' + summaryCell(gate.date || 'missing') + ' |');
     }
     lines.push('');
   }
