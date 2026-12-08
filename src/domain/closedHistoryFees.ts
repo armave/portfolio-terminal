@@ -71,9 +71,7 @@ export function preservePersistedBrokerFeeAllocations<T extends object>(
     const currentAllocations = asFeeRecord(current.marginFeeAllocations);
     const hasFreshCalculatedAllocations = hasCompleteFiniteAllocationMap(currentAllocations) &&
       Object.keys(currentAllocations).length > 0;
-    const currentMarginFee = firstFiniteNumber(current.marginFee);
-    if (hasFreshCalculatedAllocations ||
-        (currentMarginFee !== null && currentMarginFee !== 0)) return trade;
+    if (hasFreshCalculatedAllocations) return trade;
 
     // An empty/zero fresh broker placeholder is not authoritative for this
     // app-owned allocation. Reattach the latest persisted local value (including
