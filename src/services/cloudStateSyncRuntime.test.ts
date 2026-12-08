@@ -348,6 +348,142 @@ describe('bounded cloud startup requests', () => {
   });
 });
 
+describe('startup cloud snapshot revision cache', () => {
+  const remoteState = { balance: 400, activeView: 'AAPL' };
+
+  function createCacheStorage() {
+    const values = new Map<string, string>();
+    return {
+      storage: {
+        getItem: (key: string) => values.get(key) ?? null,
+        setItem: (key: string, value: string) => { values.set(key, value); }
+      },
+      values
+    };
+  }
+
+  function createRuntime(
+    fetchImpl: typeof fetch,
+    storage: Pick<Storage, 'getItem' | 'setItem'>,
+    getScope: () => string
+  ) {
+    return createCloudStateSyncRuntime({
+      workerProxyUrl: 'https://portfolio.example.test',
+      getActiveGatewaySecret: () => 'test-secret',
+      encryptCloudPayload: async plaintext => plaintext,
+      decryptCloudPayload: async payload => ({ plaintext: payload, legacy: false }),
+      readCloudRevision: headers => {
+        const etag = headers?.get('ETag');
+        return etag ? Number(etag.replaceAll('"', '')) : null;
+      },
+      revisionCoordinator: {
+        recordPulledRevision: () => {},
+        setRevision: () => {},
+        enqueueWrite: operation => operation(0)
+      },
+      processRollovers: () => false,
+      loadSavedState: fallback => fallback,
+      loadSavedHistory: () => ({ brokerExecutedTrades: [], cashflows: [] }),
+      saveState: () => true,
+      normalizeFreedomTrades: () => [],
+      fetchImpl,
+      storage,
+      getSnapshotCacheScope: getScope
+    });
+  }
+
+  it('reuses only a locally matching snapshot when the authenticated cloud ETag is unchanged', async () => {
+    const cache = createCacheStorage();
+    const firstRequests: string[] = [];
+    const firstFetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      firstRequests.push(String(init?.method || 'GET').toUpperCase());
+      return new Response(JSON.stringify({ encryptedPayload: JSON.stringify(remoteState) }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json', ETag: '"12"' }
+      });
+    }) as unknown as typeof fetch;
+    const firstRuntime = createRuntime(firstFetch, cache.storage, () => 'owner');
+
+    await firstRuntime.pullCloudState({
+      secret: 'test-secret',
+      state: remoteState,
+      showToast: () => {},
+      logAppMessage: () => {}
+    });
+    expect(firstRequests).toEqual(['GET']);
+    expect(cache.values.has('portfolio_cloud_snapshot_cache_v1::owner')).toBe(true);
+
+    const startupRequests: string[] = [];
+    const startupFetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const method = String(init?.method || 'GET').toUpperCase();
+      startupRequests.push(method);
+      return new Response(null, { status: 200, headers: { ETag: '"12"' } });
+    }) as unknown as typeof fetch;
+    const startupRuntime = createRuntime(startupFetch, cache.storage, () => 'owner');
+    const applied = vi.fn();
+    const statuses: string[] = [];
+    let pullSucceeded = false;
+
+    await startupRuntime.pullCloudState({
+      secret: 'test-secret',
+      state: remoteState,
+      getState: () => remoteState,
+      cloudAuthoritative: true,
+      skipUnchangedSnapshotOnStartup: true,
+      onSnapshotApplied: applied,
+      onStatusChange: status => statuses.push(status),
+      showToast: () => {},
+      logAppMessage: () => {}
+    }, success => { pullSucceeded = success; });
+
+    expect(startupRequests).toEqual(['HEAD']);
+    expect(pullSucceeded).toBe(true);
+    expect(statuses).toEqual(['synced']);
+    expect(applied).toHaveBeenCalledTimes(1);
+  });
+
+  it('falls back to a full GET when the server revision changes or the active account scope differs', async () => {
+    const cache = createCacheStorage();
+    const initialFetch = vi.fn(async () => new Response(JSON.stringify({
+      encryptedPayload: JSON.stringify(remoteState)
+    }), { status: 200, headers: { 'Content-Type': 'application/json', ETag: '"12"' } })) as unknown as typeof fetch;
+    await createRuntime(initialFetch, cache.storage, () => 'owner').pullCloudState({
+      secret: 'test-secret', state: remoteState, showToast: () => {}, logAppMessage: () => {}
+    });
+
+    const changedRevisionRequests: string[] = [];
+    const changedRevisionFetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const method = String(init?.method || 'GET').toUpperCase();
+      changedRevisionRequests.push(method);
+      if (method === 'HEAD') return new Response(null, { status: 200, headers: { ETag: '"13"' } });
+      return new Response(JSON.stringify({ encryptedPayload: JSON.stringify({ balance: 450 }) }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json', ETag: '"13"' }
+      });
+    }) as unknown as typeof fetch;
+    await createRuntime(changedRevisionFetch, cache.storage, () => 'owner').pullCloudState({
+      secret: 'test-secret', state: remoteState, cloudAuthoritative: true,
+      skipUnchangedSnapshotOnStartup: true, showToast: () => {}, logAppMessage: () => {}
+    });
+    expect(changedRevisionRequests).toEqual(['HEAD', 'GET']);
+
+    const otherScopeRequests: string[] = [];
+    const otherScopeFetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      otherScopeRequests.push(String(init?.method || 'GET').toUpperCase());
+      return new Response(JSON.stringify({ encryptedPayload: JSON.stringify(remoteState) }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json', ETag: '"12"' }
+      });
+    }) as unknown as typeof fetch;
+    await createRuntime(otherScopeFetch, cache.storage, () => 'guest:another-account').pullCloudState({
+      secret: 'test-secret', state: remoteState, cloudAuthoritative: true,
+      skipUnchangedSnapshotOnStartup: true, showToast: () => {}, logAppMessage: () => {}
+    });
+    expect(otherScopeRequests).toEqual(['GET']);
+  });
+});
+
+
 describe('startup cloud pull local-edit protection', () => {
   const response = (status: number, payload: unknown, revision: number) => new Response(
     JSON.stringify(payload),
