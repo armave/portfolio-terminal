@@ -72,44 +72,44 @@ jobs:
             exit 1
           fi
 
-        if: ${{ github.event_name != 'pull_request' || github.event.action != 'edited' }}
       - name: Check out repository
+        if: ${{ github.event_name != 'pull_request' || github.event.action != 'edited' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-        if: ${{ github.event_name != 'pull_request' || github.event.action != 'edited' }}
       - name: Set up Node.js
+        if: ${{ github.event_name != 'pull_request' || github.event.action != 'edited' }}
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: npm
 
-        if: ${{ github.event_name != 'pull_request' || github.event.action != 'edited' }}
       - name: Install dependencies
+        if: ${{ github.event_name != 'pull_request' || github.event.action != 'edited' }}
         id: install_dependencies
         run: npm ci
 
-        if: ${{ github.event_name != 'pull_request' || github.event.action != 'edited' }}
       - name: Typecheck
+        if: ${{ github.event_name != 'pull_request' || github.event.action != 'edited' }}
         id: typecheck
         run: npm run typecheck
 
-        if: ${{ github.event_name != 'pull_request' || github.event.action != 'edited' }}
       - name: Lint JavaScript, TypeScript and JSX
+        if: ${{ github.event_name != 'pull_request' || github.event.action != 'edited' }}
         id: lint
         run: npm run lint
 
-        if: ${{ github.event_name != 'pull_request' || github.event.action != 'edited' }}
       - name: Validate release security-gate script syntax
+        if: ${{ github.event_name != 'pull_request' || github.event.action != 'edited' }}
         run: |
           bash -n .github/scripts/require-main-push-security-success.sh
           node --check scripts/performanceAcceptance.mjs
           node --check scripts/releaseAcceptance.mjs
           node --check scripts/releaseAcceptanceCli.mjs
 
-        if: ${{ github.event_name != 'pull_request' || github.event.action != 'edited' }}
       - name: Run Vitest unit, Worker and V8 coverage suites
+        if: ${{ github.event_name != 'pull_request' || github.event.action != 'edited' }}
         id: tests
         run: npm run test:coverage
 
@@ -124,13 +124,13 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-        if: ${{ github.event_name != 'pull_request' || github.event.action != 'edited' }}
       - name: Smoke-test Vite development server
+        if: ${{ github.event_name != 'pull_request' || github.event.action != 'edited' }}
         id: dev_server
         run: npm run test:dev-server
 
-        if: ${{ github.event_name != 'pull_request' || github.event.action != 'edited' }}
       - name: Validate dead code
+        if: ${{ github.event_name != 'pull_request' || github.event.action != 'edited' }}
         id: dead_code
         run: npm run validate:dead-code
 
