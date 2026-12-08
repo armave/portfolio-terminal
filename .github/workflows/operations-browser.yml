@@ -46,11 +46,13 @@ jobs:
     timeout-minutes: 60
     steps:
       - name: Check out repository
+        id: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Set up Node.js
+        id: setup_node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
@@ -157,6 +159,8 @@ jobs:
           CI_JOB_STATUS: ${{ job.status }}
           CI_FAILURE_STAGES: >-
             [
+              {"name":"Repository checkout","outcome":"${{ steps.checkout.outcome || 'not-run' }}","category":"infrastructure"},
+              {"name":"Node.js setup","outcome":"${{ steps.setup_node.outcome || 'not-run' }}","category":"infrastructure"},
               {"name":"Dependency installation (npm ci)","outcome":"${{ steps.install_dependencies.outcome || 'not-run' }}","category":"infrastructure"},
               {"name":"Standalone production build","outcome":"${{ steps.build.outcome || 'not-run' }}","category":"build"},
               {"name":"Production artifact download","outcome":"${{ steps.download_build.outcome || 'not-run' }}","category":"infrastructure"},
