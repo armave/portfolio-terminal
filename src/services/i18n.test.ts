@@ -1212,7 +1212,7 @@ describe('app localization', () => {
     expect(translateText(
       'Upper bound: some fee or commission inputs are missing; actual net P&L may be lower.',
       'ru'
-    )).toBe('Верхняя граница: часть комиссий не указана; фактическая чистая прибыль может быть ниже.');
+    )).toBe('Верхняя граница: часть сборов или комиссий не указана; фактическая чистая прибыль может быть ниже.');
   });
 
 
