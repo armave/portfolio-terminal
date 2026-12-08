@@ -5,9 +5,9 @@ import {
   type UsEquityMarketSession
 } from './marketSession';
 
-export type ProviderMarketPhase = 'PREMARKET' | 'MARKET' | 'POSTMARKET' | 'CLOSED' | 'MIXED';
+type ProviderMarketPhase = 'PREMARKET' | 'MARKET' | 'POSTMARKET' | 'CLOSED' | 'MIXED';
 
-export interface MarketSessionStatusSnapshot {
+interface MarketSessionStatusSnapshot {
   status: string;
   updatedAt: number;
 }
