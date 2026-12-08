@@ -67,9 +67,10 @@ export function preservePersistedBrokerFeeAllocations<T extends object>(
         openMarginFee: persisted.openMarginFee
       } as T;
     }
-    if (hasCompleteFiniteAllocationMap(current.marginFeeAllocations) ||
-        firstFiniteNumber(current.marginFee) !== null) return trade;
-
+    // Sell-side cashflow allocations are app-owned history, not broker facts.
+    // A freshly fetched row may carry empty/zero placeholders from normalization;
+    // always reattach the latest persisted local allocation (including an empty
+    // map) rather than letting the provider overwrite it.
     return {
       ...trade,
       marginFeeAllocations: persisted.marginFeeAllocations,
