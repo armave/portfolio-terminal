@@ -541,11 +541,19 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
   }, []);
   const appTrades = useMemo(() => (state.closedTrades || []).map((trade, index) => {
     const feeBreakdown = resolveClosedTradeFeeBreakdown(trade);
-    const profit = resolveClosedTradeNetProfit(trade, feeBreakdown);
+    const exactProfit = resolveClosedTradeNetProfit(trade, feeBreakdown);
+    const grossProfit = typeof trade.grossProfit === 'number' && Number.isFinite(trade.grossProfit)
+      ? trade.grossProfit
+      : null;
+    const profit = exactProfit ?? (
+      grossProfit === null ? null : Number((grossProfit - feeBreakdown.feesTotal).toFixed(2))
+    );
+    const profitIsUpperBound = exactProfit === null && profit !== null && !feeBreakdown.feesComplete;
     return {
       trade: { ...trade, source: 'app' as const }, index, source: 'app' as const,
       allocationKey: 'app:' + String(trade.id || `${String(trade.ticker || 'trade')}:${String(trade.closedAt ?? trade.exitDate ?? trade.date ?? index)}`),
       profit,
+      profitIsUpperBound,
       commissionsKnown: feeBreakdown.commissionsKnown,
       commissionsComplete: feeBreakdown.commissionsKnown,
       feesComplete: feeBreakdown.feesComplete,
