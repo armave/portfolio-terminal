@@ -6,7 +6,7 @@ const REQUEST_TIMEOUT_MS = 15_000;
 function requestOptions(token) {
   return {
     headers: {
-      Authorization: \`Bearer \${token}\`,
+      Authorization: `Bearer ${token}`,
       Accept: 'application/vnd.github+json',
       'X-GitHub-Api-Version': '2022-11-28'
     },
@@ -16,15 +16,15 @@ function requestOptions(token) {
 
 function readFileNames(records, source) {
   if (!Array.isArray(records)) {
-    throw new Error(\`GitHub returned an invalid \${source} file list.\`);
+    throw new Error(`GitHub returned an invalid ${source} file list.`);
   }
 
   const names = records.map((record) => record?.filename);
   if (names.some((name) => typeof name !== 'string' || !name.trim())) {
-    throw new Error(\`GitHub returned an invalid filename in the \${source} file list.\`);
+    throw new Error(`GitHub returned an invalid filename in the ${source} file list.`);
   }
   if (new Set(names).size !== names.length) {
-    throw new Error(\`GitHub returned duplicate filenames in the \${source} file list.\`);
+    throw new Error(`GitHub returned duplicate filenames in the ${source} file list.`);
   }
   return names;
 }
@@ -40,11 +40,11 @@ async function pullRequestFiles({ event, repository, apiUrl, token, fetchImpl })
   const result = [];
   for (let page = 1; page <= Math.ceil(MAX_PULL_REQUEST_FILES / FILES_PER_PAGE); page += 1) {
     const response = await fetchImpl(
-      \`\${apiUrl}/repos/\${repository}/pulls/\${pullNumber}/files?per_page=\${FILES_PER_PAGE}&page=\${page}\`,
+      `${apiUrl}/repos/${repository}/pulls/${pullNumber}/files?per_page=${FILES_PER_PAGE}&page=${page}`,
       requestOptions(token)
     );
     if (!response.ok) {
-      throw new Error(\`GitHub changed-file API returned HTTP \${response.status}.\`);
+      throw new Error(`GitHub changed-file API returned HTTP ${response.status}.`);
     }
 
     const pageFiles = await response.json();
@@ -70,11 +70,11 @@ async function pushComparisonFiles({ event, repository, apiUrl, token, fetchImpl
   }
 
   const response = await fetchImpl(
-    \`\${apiUrl}/repos/\${repository}/compare/\${before}...\${after}\`,
+    `${apiUrl}/repos/${repository}/compare/${before}...${after}`,
     requestOptions(token)
   );
   if (!response.ok) {
-    throw new Error(\`GitHub commit comparison API returned HTTP \${response.status}.\`);
+    throw new Error(`GitHub commit comparison API returned HTTP ${response.status}.`);
   }
 
   const comparison = await response.json();
@@ -137,7 +137,7 @@ export async function detectChangedFiles({
       files: [],
       forceFullValidation: true,
       reason: error instanceof Error
-        ? \`Change detection fallback: \${error.message}\`
+        ? `Change detection fallback: ${error.message}`
         : 'Change detection fallback: incomplete change metadata'
     };
   }
