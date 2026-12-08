@@ -59,13 +59,17 @@ describe('CI failure summary', () => {
       stages: [{ name: 'Coverage thresholds', outcome: 'failure', category: 'coverage' }],
       artifacts: [
         { label: 'V8 coverage report', url: 'https://github.com/armave/portfolio-terminal/actions/runs/123/artifacts/456' },
-        { label: 'unsafe artifact', url: 'https://user:password@example.com/private' }
+        { label: 'unsafe artifact', url: 'https://user:password@example.com/private' },
+        { label: 'credential query artifact', url: 'https://example.com/artifact?access_token=secret' },
+        { label: '[unsafe label](https://example.com)', url: 'https://github.com/armave/portfolio-terminal/actions/runs/123/artifacts/789' }
       ]
     });
 
     expect(summary).toContain('[V8 coverage report](https://github.com/armave/portfolio-terminal/actions/runs/123/artifacts/456)');
     expect(summary).not.toContain('javascript:alert');
     expect(summary).not.toContain('unsafe artifact');
+    expect(summary).not.toContain('credential query artifact');
+    expect(summary).toContain('\\[unsafe label\\]\\(https://example.com\\)');
   });
 
   it('does not report skipped or missing stages as failures or passes', () => {
