@@ -2084,7 +2084,7 @@ describe('canonical trade lifecycle and persistence', () => {
     vi.stubGlobal('localStorage', localStorageMock);
     const store = new PortfolioStore();
     store.buyStock('AAPL', 2, 100, '2026-10-15');
-    const firstReceivedAt = Date.parse('2026-12-07T10:00:00-05:00');
+    const firstReceivedAt = Date.parse('2030-06-10T10:00:00-04:00');
 
     expect(store.updateLiveQuote('AAPL', {
       price: 110,
@@ -2104,7 +2104,7 @@ describe('canonical trade lifecycle and persistence', () => {
       }
     })).toBe(true);
 
-    const nextMarketDateReceivedAt = Date.parse('2026-12-08T10:00:00-05:00');
+    const nextMarketDateReceivedAt = Date.parse('2030-06-11T10:00:00-04:00');
     expect(store.updateLiveQuote('AAPL', {
       price: 111,
       quoteSource: 'Freedom TradeNet',
@@ -2163,7 +2163,7 @@ describe('canonical trade lifecycle and persistence', () => {
     const store = new PortfolioStore();
     store.buyStock('AAPL', 2, 100, '2026-10-15');
 
-    const beforeMidnight = Date.parse('2026-12-07T23:30:00-05:00');
+    const beforeMidnight = Date.parse('2030-06-10T23:30:00-04:00');
     expect(store.updateLiveQuote('AAPL', {
       price: 110,
       quoteSource: 'Freedom TradeNet',
@@ -2182,7 +2182,7 @@ describe('canonical trade lifecycle and persistence', () => {
       }
     })).toBe(true);
 
-    const afterMidnight = Date.parse('2026-12-08T00:30:00-05:00');
+    const afterMidnight = Date.parse('2030-06-11T00:30:00-04:00');
     expect(store.updateLiveQuote('AAPL', {
       price: 111,
       quoteSource: 'Freedom TradeNet',
