@@ -96,6 +96,8 @@ export interface AnalystConsensusState {
   label?: string;
   value?: string;
   upsideText?: string;
+  /** Signed percentage retained for compact, numeric-only admin presentation. */
+  upsidePercent?: number;
   upsideTone?: 'positive' | 'negative' | 'neutral';
   analystCount?: number;
 }
@@ -111,6 +113,7 @@ export function setAnalystConsensus(state: AnalystConsensusState): void {
     state.label === analystConsensus.label &&
     state.value === analystConsensus.value &&
     state.upsideText === analystConsensus.upsideText &&
+    state.upsidePercent === analystConsensus.upsidePercent &&
     state.upsideTone === analystConsensus.upsideTone &&
     state.analystCount === analystConsensus.analystCount
   ) return;

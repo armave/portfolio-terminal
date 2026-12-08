@@ -519,17 +519,30 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
                         <span id="boardMarginPtReturn" class="instrument-target-return">{marginPtReturnText}</span>
                       </div>
                     )}
-                    <div id="boardAnalystConsensus" class={"instrument-target-segment board-target-segment board-target-segment--analyst md:justify-start justify-center board-analyst-consensus " + analystConsensus.className} title={analystConsensus.title}>
+                    <div id="boardAnalystConsensus" class={"instrument-target-segment board-target-segment board-target-segment--analyst md:justify-start justify-center board-analyst-consensus " + (permissions.isAdmin ? 'board-analyst-consensus--admin-compact ' : '') + analystConsensus.className} title={permissions.isAdmin ? undefined : analystConsensus.title}>
                       {analystConsensus.label && analystConsensus.value ? (
                         <>
-                          <span class="instrument-target-label">{analystConsensus.label}</span>
+                          <span class="instrument-target-label">{permissions.isAdmin ? translateText('Analyst target', getAppLanguage()) : analystConsensus.label}</span>
                           <strong class="instrument-target-value">{analystConsensus.value}</strong>
-                          {analystConsensus.upsideText && (
-                            <span class={"instrument-target-return board-target-upside board-target-upside--" + (analystConsensus.upsideTone || 'neutral')}>
-                              {analystConsensus.upsideText}
+                          {permissions.isAdmin ? (
+                            <span
+                              class={"instrument-target-return board-target-upside board-target-upside--" + (analystConsensus.upsideTone || 'neutral')}
+                              aria-label={typeof analystConsensus.upsidePercent === 'number' && Number.isFinite(analystConsensus.upsidePercent)
+                                ? undefined
+                                : translateText('Current price unavailable', getAppLanguage())}
+                            >
+                              {typeof analystConsensus.upsidePercent === 'number' && Number.isFinite(analystConsensus.upsidePercent)
+                                ? (analystConsensus.upsidePercent > 0 ? '+' : '') + analystConsensus.upsidePercent.toFixed(1) + '%'
+                                : '—'}
                             </span>
+                          ) : (
+                            analystConsensus.upsideText && (
+                              <span class={"instrument-target-return board-target-upside board-target-upside--" + (analystConsensus.upsideTone || 'neutral')}>
+                                {analystConsensus.upsideText}
+                              </span>
+                            )
                           )}
-                          {typeof analystConsensus.analystCount === 'number' && Number.isFinite(analystConsensus.analystCount) && analystConsensus.analystCount > 0 && (
+                          {!permissions.isAdmin && typeof analystConsensus.analystCount === 'number' && Number.isFinite(analystConsensus.analystCount) && analystConsensus.analystCount > 0 && (
                             <span class="mt-1 text-[9px] text-slate-500">{translateText('Analysts', getAppLanguage())}: {analystConsensus.analystCount.toLocaleString(getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US')}</span>
                           )}
                         </>

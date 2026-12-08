@@ -17,6 +17,10 @@ describe('fluid workspace styles', () => {
     expect(fluidStyles).toMatch(/\.board-title-row\s*\{[^}]*flex-direction:\s*row;[^}]*flex-wrap:\s*wrap;/s);
     expect(fluidStyles).toMatch(/#boardTitle\s*\{[^}]*flex:\s*1\s+1\s+0;[^}]*width:\s*auto;/s);
     expect(fluidStyles).toMatch(/#boardAnalystConsensus\s*\{[^}]*white-space:\s*nowrap;/s);
+    const adminAnalystRule = fluidStyles.match(/\.board-target-section #boardAnalystConsensus\.board-analyst-consensus--admin-compact\s*\{([^}]*)\}/)?.[1] ?? '';
+    expect(adminAnalystRule).toContain('flex-wrap: nowrap;');
+    expect(adminAnalystRule).toContain('white-space: nowrap;');
+    expect(adminAnalystRule).toContain('justify-content: flex-start;');
     expect(fluidStyles).toMatch(/container-name:\s*portfolio-metrics;/);
     expect(stylesheet).toMatch(/\.portfolio-health-summary-column\s*\{[^}]*container-name:\s*portfolio-health-summary;/s);
     expect(stylesheet).toMatch(/\.portfolio-health-summary-column\s*>\s*\.portfolio-micro-summary\s*\{[^}]*grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\)/s);

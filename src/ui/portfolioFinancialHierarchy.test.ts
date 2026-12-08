@@ -31,8 +31,14 @@ describe('financial target and carry-break-even scope', () => {
     expect(runtimeSource).toContain("translateText('days', getAppLanguage())");
   });
 
-  it('visibly identifies the external analyst target source on ticker views', () => {
+  it('keeps analyst provenance in state while the admin ticker header renders one source-neutral line', () => {
     expect(runtimeSource).toContain('${analystTargetLabel} · ${snapshot.source}');
+    expect(runtimeSource).toContain('upsidePercent: upside');
+    expect(appSource).toContain("permissions.isAdmin ? translateText('Analyst target', getAppLanguage()) : analystConsensus.label");
+    expect(appSource).toContain("title={permissions.isAdmin ? undefined : analystConsensus.title}");
+    expect(appSource).toContain('board-analyst-consensus--admin-compact');
+    expect(appSource).toContain('analystConsensus.upsidePercent.toFixed(1)');
+    expect(appSource).toContain('!permissions.isAdmin && typeof analystConsensus.analystCount');
   });
 });
 
