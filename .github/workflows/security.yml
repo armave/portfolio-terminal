@@ -30,6 +30,7 @@ jobs:
       run_workflow_security: ${{ steps.classify.outputs.run_workflow_security }}
     steps:
       - name: Check out repository
+        id: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -44,6 +45,18 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/ci-change-detection.mjs
 
+
+      - name: Publish actionable CI failure summary
+        if: ${{ failure() || cancelled() }}
+        env:
+          CI_JOB_NAME: Classify changed files
+          CI_JOB_STATUS: ${{ job.status }}
+          CI_FAILURE_STAGES: >-
+            [
+              {"name":"Repository checkout","outcome":"${{ steps.checkout.outcome || 'not-run' }}","category":"infrastructure"},
+              {"name":"Changed-file API lookup and conservative classification","outcome":"${{ steps.classify.outcome || 'not-run' }}","category":"infrastructure"}
+            ]
+        run: node scripts/ci-failure-summary.mjs
   workflow-security:
     name: Workflow lint and security analysis
     needs: detect-changes
@@ -55,11 +68,13 @@ jobs:
       actions: read
     steps:
       - name: Check out repository
+        id: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Install and verify actionlint
+        id: install_actionlint
         run: |
           set -euo pipefail
           curl --fail --silent --show-error --location \
@@ -69,9 +84,11 @@ jobs:
           tar -xzf /tmp/actionlint.tar.gz -C /tmp actionlint
 
       - name: Lint GitHub Actions workflows
+        id: actionlint
         run: /tmp/actionlint -color .github/workflows/*.yml
 
       - name: Audit GitHub Actions workflows with zizmor
+        id: zizmor
         uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
         with:
           inputs: .github/workflows/
@@ -80,6 +97,20 @@ jobs:
           min-severity: medium
           min-confidence: medium
 
+
+      - name: Publish actionable CI failure summary
+        if: ${{ failure() || cancelled() }}
+        env:
+          CI_JOB_NAME: Workflow lint and security analysis
+          CI_JOB_STATUS: ${{ job.status }}
+          CI_FAILURE_STAGES: >-
+            [
+              {"name":"Repository checkout","outcome":"${{ steps.checkout.outcome || 'not-run' }}","category":"infrastructure"},
+              {"name":"Actionlint installation and checksum verification","outcome":"${{ steps.install_actionlint.outcome || 'not-run' }}","category":"infrastructure"},
+              {"name":"Actionlint workflow validation","outcome":"${{ steps.actionlint.outcome || 'not-run' }}","category":"security"},
+              {"name":"Zizmor workflow security analysis","outcome":"${{ steps.zizmor.outcome || 'not-run' }}","category":"security"}
+            ]
+        run: node scripts/ci-failure-summary.mjs
   secret-scan:
     name: New-commit secret scan
     if: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
@@ -89,12 +120,14 @@ jobs:
       contents: read
     steps:
       - name: Check out repository history
+        id: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
 
       - name: Scan only commits introduced by this PR or push
+        id: gitleaks_scan
         shell: bash
         env:
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha || '' }}
@@ -124,6 +157,18 @@ jobs:
           fi
           exit "$scan_status"
 
+
+      - name: Publish actionable CI failure summary
+        if: ${{ failure() || cancelled() }}
+        env:
+          CI_JOB_NAME: New-commit secret scan
+          CI_JOB_STATUS: ${{ job.status }}
+          CI_FAILURE_STAGES: >-
+            [
+              {"name":"Repository history checkout","outcome":"${{ steps.checkout.outcome || 'not-run' }}","category":"infrastructure"},
+              {"name":"Gitleaks scan of introduced commits","outcome":"${{ steps.gitleaks_scan.outcome || 'not-run' }}","category":"security"}
+            ]
+        run: node scripts/ci-failure-summary.mjs
   historical-secret-audit:
     name: Full-history secret audit (advisory)
     if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
@@ -165,17 +210,20 @@ jobs:
       contents: read
     steps:
       - name: Check out repository
+        id: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Set up Node.js
+        id: setup_node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: npm
 
       - name: Install exact lockfile dependencies
+        id: install_dependencies
         run: npm ci
 
       - name: Audit all dependencies
@@ -202,6 +250,21 @@ jobs:
             echo "| Production dependency audit | $PRODUCTION_AUDIT_RESULT |"
             echo "| Workflow run | $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID |"
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish actionable CI failure summary
+        if: ${{ failure() || cancelled() }}
+        env:
+          CI_JOB_NAME: Scheduled npm dependency audit
+          CI_JOB_STATUS: ${{ job.status }}
+          CI_FAILURE_STAGES: >-
+            [
+              {"name":"Repository checkout","outcome":"${{ steps.checkout.outcome || 'not-run' }}","category":"infrastructure"},
+              {"name":"Node.js setup","outcome":"${{ steps.setup_node.outcome || 'not-run' }}","category":"infrastructure"},
+              {"name":"Exact lockfile dependency installation","outcome":"${{ steps.install_dependencies.outcome || 'not-run' }}","category":"infrastructure"},
+              {"name":"Full dependency audit","outcome":"${{ steps.full_audit.outcome || 'not-run' }}","category":"security"},
+              {"name":"Production dependency audit","outcome":"${{ steps.production_audit.outcome || 'not-run' }}","category":"security"}
+            ]
+        run: node scripts/ci-failure-summary.mjs
   codeql:
     name: CodeQL JavaScript and TypeScript
     needs: detect-changes
@@ -215,17 +278,33 @@ jobs:
       security-events: write
     steps:
       - name: Check out repository
+        id: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Initialize CodeQL
+        id: initialize_codeql
         uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           languages: javascript-typescript
           build-mode: none
 
       - name: Perform CodeQL analysis
+        id: analyze_codeql
         uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           category: /language:javascript-typescript
+
+      - name: Publish actionable CI failure summary
+        if: ${{ failure() || cancelled() }}
+        env:
+          CI_JOB_NAME: CodeQL JavaScript and TypeScript
+          CI_JOB_STATUS: ${{ job.status }}
+          CI_FAILURE_STAGES: >-
+            [
+              {"name":"Repository checkout","outcome":"${{ steps.checkout.outcome || 'not-run' }}","category":"infrastructure"},
+              {"name":"CodeQL initialization","outcome":"${{ steps.initialize_codeql.outcome || 'not-run' }}","category":"security"},
+              {"name":"CodeQL analysis","outcome":"${{ steps.analyze_codeql.outcome || 'not-run' }}","category":"security"}
+            ]
+        run: node scripts/ci-failure-summary.mjs
