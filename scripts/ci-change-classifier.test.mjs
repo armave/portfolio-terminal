@@ -153,6 +153,21 @@ describe('CI changed-file classification', () => {
     });
   });
 
+  it.each([
+    'scripts/ci-failure-summary.mjs',
+    'scripts/ci-failure-summary.test.mjs',
+    'scripts/browser-failure-diagnostics.mjs',
+    'scripts/browser-failure-diagnostics.test.mjs'
+  ])('classifies failure-diagnostics tooling as CI infrastructure: %s', (path) => {
+    expect(classifyChangedFiles([path])).toMatchObject({
+      classification: 'workflow-only',
+      runQuality: true,
+      runBrowser: false,
+      runCodeql: true,
+      runWorkflowSecurity: true
+    });
+  });
+
   it('defaults to the complete suite for unrecognized paths, including unknown directories', () => {
     expect(classifyChangedFiles(['.editorconfig'])).toMatchObject(EXPECTED_FULL_VALIDATION);
     expect(classifyChangedFiles(['config/new-feature-flags.yaml'])).toMatchObject(EXPECTED_FULL_VALIDATION);
