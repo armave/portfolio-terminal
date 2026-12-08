@@ -13,7 +13,7 @@ export type { AuthUser, AuthSession } from './authTransportRuntime';
 export type { SyncOptions, CloudHistoryPushOptions } from './cloudStateSyncRuntime';
 import { processRollovers } from '../domain/portfolio';
 import type { RolloverState } from '../domain/portfolio';
-import { getGatewaySecret, loadSavedHistory, loadSavedState, saveState } from './storage';
+import { getActivePortfolioStorageScope, getGatewaySecret, loadSavedHistory, loadSavedState, saveState } from './storage';
 import { ActiveBrokerTranche, GuestTrancheLedgerRecord, PortfolioState } from '../types/portfolio';
 import { normalizeFreedomTrades } from './freedomTradeContracts';
 export type {
@@ -120,6 +120,7 @@ const cloudStateSyncRuntime = createCloudStateSyncRuntime({
   decryptCloudPayload,
   readCloudRevision,
   revisionCoordinator: cloudRevisionCoordinator,
+  getSnapshotCacheScope: getActivePortfolioStorageScope,
   // Cloud snapshots are container-validated but preserve optional legacy fields.
   processRollovers: (state) => processRollovers(state as unknown as RolloverState),
   loadSavedState: (fallback) => loadSavedState(fallback),

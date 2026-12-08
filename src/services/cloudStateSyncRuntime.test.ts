@@ -348,6 +348,206 @@ describe('bounded cloud startup requests', () => {
   });
 });
 
+describe('startup cloud snapshot revision cache', () => {
+  const remoteState = { balance: 400, activeView: 'AAPL' };
+
+  function createCacheStorage() {
+    const values = new Map<string, string>();
+    return {
+      storage: {
+        getItem: (key: string) => values.get(key) ?? null,
+        setItem: (key: string, value: string) => { values.set(key, value); }
+      },
+      values
+    };
+  }
+
+  async function waitForAcceptedSnapshotCache(
+    cache: ReturnType<typeof createCacheStorage>,
+    scope: string
+  ): Promise<void> {
+    const key = `portfolio_cloud_snapshot_cache_v1::${scope}`;
+    for (let attempt = 0; attempt < 20 && !cache.values.has(key); attempt += 1) {
+      await new Promise<void>(resolve => setTimeout(resolve, 0));
+    }
+    expect(cache.values.has(key)).toBe(true);
+  }
+
+  function createRuntime(
+    fetchImpl: typeof fetch,
+    storage: Pick<Storage, 'getItem' | 'setItem'>,
+    getScope: () => string
+  ) {
+    return createCloudStateSyncRuntime({
+      workerProxyUrl: 'https://portfolio.example.test',
+      getActiveGatewaySecret: () => 'test-secret',
+      encryptCloudPayload: async plaintext => plaintext,
+      decryptCloudPayload: async payload => ({ plaintext: payload, legacy: false }),
+      readCloudRevision: headers => {
+        const etag = headers?.get('ETag');
+        return etag ? Number(etag.replaceAll('"', '')) : null;
+      },
+      revisionCoordinator: {
+        recordPulledRevision: () => {},
+        setRevision: () => {},
+        enqueueWrite: operation => operation(0)
+      },
+      processRollovers: () => false,
+      loadSavedState: fallback => fallback,
+      loadSavedHistory: () => ({ brokerExecutedTrades: [], cashflows: [] }),
+      saveState: () => true,
+      normalizeFreedomTrades: () => [],
+      fetchImpl,
+      storage,
+      getSnapshotCacheScope: getScope,
+      digestCloudSnapshot: async canonicalSnapshot => {
+        let hash = 0x811c9dc5;
+        for (let index = 0; index < canonicalSnapshot.length; index += 1) {
+          hash = Math.imul(hash ^ canonicalSnapshot.charCodeAt(index), 0x01000193);
+        }
+        return (hash >>> 0).toString(16).padStart(8, '0').repeat(8);
+      }
+    });
+  }
+
+  it('reuses only a locally matching snapshot when the authenticated cloud ETag is unchanged', async () => {
+    const cache = createCacheStorage();
+    const firstRequests: string[] = [];
+    const firstFetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      firstRequests.push(String(init?.method || 'GET').toUpperCase());
+      return new Response(JSON.stringify({ encryptedPayload: JSON.stringify(remoteState) }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json', ETag: '"12"' }
+      });
+    }) as unknown as typeof fetch;
+    const firstRuntime = createRuntime(firstFetch, cache.storage, () => 'owner');
+
+    await firstRuntime.pullCloudState({
+      secret: 'test-secret',
+      state: remoteState,
+      showToast: () => {},
+      logAppMessage: () => {}
+    });
+    expect(firstRequests).toEqual(['GET']);
+    await waitForAcceptedSnapshotCache(cache, 'owner');
+
+    const startupRequests: string[] = [];
+    const startupFetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const method = String(init?.method || 'GET').toUpperCase();
+      startupRequests.push(method);
+      return new Response(null, { status: 200, headers: { ETag: '"12"' } });
+    }) as unknown as typeof fetch;
+    const startupRuntime = createRuntime(startupFetch, cache.storage, () => 'owner');
+    const applied = vi.fn();
+    const statuses: string[] = [];
+    let pullSucceeded = false;
+
+    await startupRuntime.pullCloudState({
+      secret: 'test-secret',
+      state: remoteState,
+      getState: () => remoteState,
+      cloudAuthoritative: true,
+      skipUnchangedSnapshotOnStartup: true,
+      onSnapshotApplied: applied,
+      onStatusChange: status => statuses.push(status),
+      showToast: () => {},
+      logAppMessage: () => {}
+    }, success => { pullSucceeded = success; });
+
+    expect(startupRequests).toEqual(['HEAD']);
+    expect(pullSucceeded).toBe(true);
+    expect(statuses).toEqual(['synced']);
+    expect(applied).toHaveBeenCalledTimes(1);
+  });
+
+  it('falls back to a full GET when the server revision changes or the active account scope differs', async () => {
+    const cache = createCacheStorage();
+    const initialFetch = vi.fn(async () => new Response(JSON.stringify({
+      encryptedPayload: JSON.stringify(remoteState)
+    }), { status: 200, headers: { 'Content-Type': 'application/json', ETag: '"12"' } })) as unknown as typeof fetch;
+    await createRuntime(initialFetch, cache.storage, () => 'owner').pullCloudState({
+      secret: 'test-secret', state: remoteState, showToast: () => {}, logAppMessage: () => {}
+    });
+    await waitForAcceptedSnapshotCache(cache, 'owner');
+
+    const changedRevisionRequests: string[] = [];
+    const changedRevisionFetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const method = String(init?.method || 'GET').toUpperCase();
+      changedRevisionRequests.push(method);
+      if (method === 'HEAD') return new Response(null, { status: 200, headers: { ETag: '"13"' } });
+      return new Response(JSON.stringify({ encryptedPayload: JSON.stringify({ balance: 450 }) }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json', ETag: '"13"' }
+      });
+    }) as unknown as typeof fetch;
+    await createRuntime(changedRevisionFetch, cache.storage, () => 'owner').pullCloudState({
+      secret: 'test-secret', state: remoteState, cloudAuthoritative: true,
+      skipUnchangedSnapshotOnStartup: true, showToast: () => {}, logAppMessage: () => {}
+    });
+    expect(changedRevisionRequests).toEqual(['HEAD', 'GET']);
+
+    const differentCredentialRequests: string[] = [];
+    const differentCredentialFetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      differentCredentialRequests.push(String(init?.method || 'GET').toUpperCase());
+      return new Response(JSON.stringify({ encryptedPayload: JSON.stringify(remoteState) }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json', ETag: '"12"' }
+      });
+    }) as unknown as typeof fetch;
+    await createRuntime(differentCredentialFetch, cache.storage, () => 'owner').pullCloudState({
+      secret: 'different-secret',
+      state: remoteState,
+      cloudAuthoritative: true,
+      skipUnchangedSnapshotOnStartup: true,
+      showToast: () => {},
+      logAppMessage: () => {}
+    });
+    expect(differentCredentialRequests).toEqual(['GET']);
+
+    const otherScopeRequests: string[] = [];
+    const otherScopeFetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      otherScopeRequests.push(String(init?.method || 'GET').toUpperCase());
+      return new Response(JSON.stringify({ encryptedPayload: JSON.stringify(remoteState) }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json', ETag: '"12"' }
+      });
+    }) as unknown as typeof fetch;
+    await createRuntime(otherScopeFetch, cache.storage, () => 'guest:another-account').pullCloudState({
+      secret: 'test-secret', state: remoteState, cloudAuthoritative: true,
+      skipUnchangedSnapshotOnStartup: true, showToast: () => {}, logAppMessage: () => {}
+    });
+    expect(otherScopeRequests).toEqual(['GET']);
+
+    const missingRecordCache = createCacheStorage();
+    await createRuntime(initialFetch, missingRecordCache.storage, () => 'owner').pullCloudState({
+      secret: 'test-secret', state: remoteState, showToast: () => {}, logAppMessage: () => {}
+    });
+    await waitForAcceptedSnapshotCache(missingRecordCache, 'owner');
+    const missingRecordRequests: string[] = [];
+    const missingRecordFetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const method = String(init?.method || 'GET').toUpperCase();
+      missingRecordRequests.push(method);
+      if (method === 'HEAD') return new Response(null, { status: 404, headers: { ETag: '"0"' } });
+      return new Response(JSON.stringify({ error: 'Not found.' }), {
+        status: 404,
+        headers: { 'Content-Type': 'application/json', ETag: '"0"' }
+      });
+    }) as unknown as typeof fetch;
+    const missingStatuses: string[] = [];
+    let missingPullSucceeded = true;
+    await createRuntime(missingRecordFetch, missingRecordCache.storage, () => 'owner').pullCloudState({
+      secret: 'test-secret', state: remoteState, cloudAuthoritative: true,
+      skipUnchangedSnapshotOnStartup: true,
+      onStatusChange: status => missingStatuses.push(status),
+      showToast: () => {}, logAppMessage: () => {}
+    }, success => { missingPullSucceeded = success; });
+    expect(missingRecordRequests).toEqual(['HEAD', 'GET']);
+    expect(missingStatuses).toEqual(['conflict']);
+    expect(missingPullSucceeded).toBe(false);
+  });
+});
+
+
 describe('startup cloud pull local-edit protection', () => {
   const response = (status: number, payload: unknown, revision: number) => new Response(
     JSON.stringify(payload),
