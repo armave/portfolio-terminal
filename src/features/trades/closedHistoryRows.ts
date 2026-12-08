@@ -169,38 +169,49 @@ export function buildClosedHistoryRows({
       if (previous && ticker && ticker === previousTicker &&
           Number.isFinite(time) && Number.isFinite(previousTime) && time - previousTime <= 60 * 60 * 1000) {
         // The grouped display ID expands, but saved allocation identity stays anchored to its first execution.
-        const oldQty = Number((previous.trade as any).shares ?? 0);
-        const newQty = Number((row.trade as any).shares ?? 0);
+        const oldQty = finiteNumberOrNull((previous.trade as any).shares);
+        const newQty = finiteNumberOrNull((row.trade as any).shares);
         const oldProfit = previous.profit;
         const newProfit = row.profit;
-        const oldDuration = (previous.trade as any).holdingDays;
-        const newDuration = (row.trade as any).holdingDays;
-        const totalQty = oldQty + newQty;
+        const oldDuration = finiteNumberOrNull((previous.trade as any).holdingDays);
+        const newDuration = finiteNumberOrNull((row.trade as any).holdingDays);
+        // Grouped quantities and weighted prices are exact only when both
+        // executions have known quantities. Missing values must not become zero.
+        const totalQty = oldQty !== null && newQty !== null ? oldQty + newQty : null;
         const oldEntryPrice = previous.entryPrice;
         const newEntryPrice = row.entryPrice;
         previous.entryPrice = oldEntryPrice !== null && oldEntryPrice !== undefined &&
-          newEntryPrice !== null && newEntryPrice !== undefined && totalQty > 0
+          newEntryPrice !== null && newEntryPrice !== undefined &&
+          oldQty !== null && newQty !== null && totalQty !== null && totalQty > 0
           ? (oldEntryPrice * oldQty + newEntryPrice * newQty) / totalQty
           : null;
         const oldExitPrice = previous.exitPrice;
         const newExitPrice = row.exitPrice;
         previous.exitPrice = oldExitPrice !== null && oldExitPrice !== undefined &&
-          newExitPrice !== null && newExitPrice !== undefined && totalQty > 0
+          newExitPrice !== null && newExitPrice !== undefined &&
+          oldQty !== null && newQty !== null && totalQty !== null && totalQty > 0
           ? (oldExitPrice * oldQty + newExitPrice * newQty) / totalQty
           : null;
-        previous.grossProfit = previous.grossProfit === null || row.grossProfit === null
-          ? null
-          : previous.grossProfit + row.grossProfit;
+        const oldGrossProfit = finiteNumberOrNull(previous.grossProfit);
+        const newGrossProfit = finiteNumberOrNull(row.grossProfit);
+        previous.grossProfit = oldGrossProfit !== null && newGrossProfit !== null
+          ? Number((oldGrossProfit + newGrossProfit).toFixed(2))
+          : null;
         previous.priceCurrency = previous.priceCurrency === row.priceCurrency
           ? previous.priceCurrency
           : '';
-        (previous.trade as any).shares = totalQty;
+        if (totalQty === null) delete (previous.trade as any).shares;
+        else (previous.trade as any).shares = totalQty;
         (previous.trade as any).exitDate = (row.trade as any).exitDate;
         (previous.trade as any).sellDate = (row.trade as any).exitDate;
         (previous.trade as any).id = String((previous.trade as any).id) + '+' + String((row.trade as any).id);
-        (previous.trade as any).holdingDays = oldDuration != null && newDuration != null && totalQty > 0
-          ? (Number(oldDuration) * oldQty + Number(newDuration) * newQty) / totalQty
-          : oldDuration ?? newDuration;
+        if (oldDuration !== null && newDuration !== null &&
+            oldQty !== null && newQty !== null && totalQty !== null && totalQty > 0) {
+          (previous.trade as any).holdingDays =
+            (oldDuration * oldQty + newDuration * newQty) / totalQty;
+        } else {
+          delete (previous.trade as any).holdingDays;
+        }
         previous.profit = oldProfit == null || newProfit == null ? null : oldProfit + newProfit;
         previous.profitIsUpperBound = previous.profit !== null &&
           (previous.profitIsUpperBound === true || row.profitIsUpperBound === true);
