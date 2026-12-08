@@ -398,6 +398,24 @@ describe('Cash Activity view context', () => {
   });
 });
 
+describe('Closed history allocation quantity safety', () => {
+  it('does not expose funding edits when a legacy trade quantity is unknown', () => {
+    const source = readSource();
+    const start = source.indexOf('function ClosedTradeAllocationControls(');
+    const end = source.indexOf('export function ClosedHistoryDesk', start);
+    const controls = source.slice(start, end);
+    const quantityGuard = controls.indexOf('if (!hasKnownQuantity)');
+    const persistEvent = controls.indexOf("emitBrokerEvent('broker:set-closed-trade-allocation'");
+
+    expect(start).toBeGreaterThanOrEqual(0);
+    expect(end).toBeGreaterThan(start);
+    expect(quantityGuard).toBeGreaterThanOrEqual(0);
+    expect(persistEvent).toBeGreaterThan(quantityGuard);
+    expect(controls).toContain('Funding allocation cannot be changed because the trade quantity is unknown.');
+    expect(controls).not.toContain('Math.max(0, Number(trade.shares) || 0)');
+  });
+});
+
 describe('Trades history UX', () => {
   it('filters before pagination and scopes the summary to the visible filter set', () => {
     const source = readSource();
