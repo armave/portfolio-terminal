@@ -4,6 +4,7 @@ import { createCoalescedFrameCallback, type FrameSchedule } from '../utils/coale
 import {
   createFreedomQuoteStreamRuntime,
   type FreedomQuoteStreamRuntime,
+  type FreedomQuoteStreamStatus,
   type FreedomQuoteSocketLike
 } from './freedomQuoteStreamRuntime';
 
@@ -23,7 +24,7 @@ export interface FreedomQuoteStreamAppRuntimeDependencies {
   ) => boolean;
   renderAfterUpdate: () => void;
   scheduleRenderFrame?: FrameSchedule;
-  onStatus?: (status: string, message?: string) => void;
+  onStatus?: (status: FreedomQuoteStreamStatus, message?: string) => void;
 }
 
 /**
