@@ -6,6 +6,10 @@ import {
   getUsEquityNextQuoteRefreshAt
 } from './marketSession';
 import { createMarketRequestGate } from './marketRequestGate';
+import {
+  clearMarketSessionStatusSnapshot,
+  setMarketSessionStatusSnapshot
+} from './marketSessionStatus';
 
 describe('US equity market session', () => {
   it('distinguishes premarket, regular, postmarket and fully closed time in New York', () => {
@@ -150,6 +154,37 @@ describe('successful market request deduplication while closed', () => {
     sessionKey = '2026-11-02:CLOSED';
     await gate('deep-data:AAPL', request);
     expect(request).toHaveBeenCalledTimes(2);
+  });
+
+  it('uses fresh provider phases to override local closed and overnight request gating', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date('2026-11-07T02:00:00.000Z'));
+      setMarketSessionStatusSnapshot('MIXED', Date.now());
+      const mixedGate = createMarketRequestGate();
+      const mixedRequest = vi.fn(async () => ({ price: 100 }));
+      await mixedGate('quote:AAPL', mixedRequest);
+      await mixedGate('quote:AAPL', mixedRequest);
+      expect(mixedRequest).toHaveBeenCalledTimes(2);
+
+      vi.setSystemTime(new Date('2026-12-07T02:30:00.000Z'));
+      setMarketSessionStatusSnapshot('CLOSED', Date.now());
+      const providerClosedGate = createMarketRequestGate();
+      const closedRequest = vi.fn(async () => ({ price: 101 }));
+      await providerClosedGate('quote:AAPL', closedRequest);
+      await providerClosedGate('quote:AAPL', closedRequest);
+      expect(closedRequest).toHaveBeenCalledTimes(1);
+
+      setMarketSessionStatusSnapshot('CLOSED', Date.now() - 16 * 60 * 1000);
+      const staleProviderGate = createMarketRequestGate();
+      const overnightRequest = vi.fn(async () => ({ price: 102 }));
+      await staleProviderGate('quote:AAPL', overnightRequest);
+      await staleProviderGate('quote:AAPL', overnightRequest);
+      expect(overnightRequest).toHaveBeenCalledTimes(2);
+    } finally {
+      clearMarketSessionStatusSnapshot();
+      vi.useRealTimers();
+    }
   });
 
   it('never restricts premarket, regular, postmarket or overnight requests', async () => {
