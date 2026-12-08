@@ -383,3 +383,20 @@ This is scheduling optimization, not reduced coverage: the aggregate coverage fl
 - The baseline artifact records the environment and remains informational unless the defended flag is enabled.
 - `npm run release:acceptance` fails until live broker, live Market Depth, production CSP, account-switch and account-deletion evidence markers are explicitly recorded.
 - These environment markers do not fabricate production evidence: they require authorized production or browser evidence outside the deterministic mocked suite.
+
+
+## 14. Actionable CI failure diagnostics
+
+The primary CI, reusable Operations Browser Journey, and Security & Workflow Validation workflows append a structured **CI failure diagnostics** section when a job fails or is cancelled. The report identifies the workflow, job, candidate SHA, event/ref, exact Actions run, the observed outcome for each validation stage, and the category-specific next investigation step. It distinguishes failed/cancelled stages from skipped or not-run stages; omitted or skipped validation is never described as a pass.
+
+Where the job produces a report, the summary links directly to that run's artifact URL. Coverage, production-build, before/after UX review, browser-performance, authenticated synthetic-portfolio performance, and Pages deployment artifacts retain their existing retention periods. Browser failure diagnostics use a separate seven-day artifact containing a full-page screenshot, a Playwright trace, and bounded failure metadata. Diagnostics uploads are attempted with `if: always()`; missing diagnostics do not change the original test or validation result.
+
+The production app-shell and Operations browser smoke scripts start Playwright tracing before their journeys. On failure they best-effort capture the current page, stop tracing to an archive, and write a JSON report identifying the synthetic fixture and any capture errors. Capture failures are logged but never replace the original thrown assertion/error. Preview failures before browser creation still produce a failure report that explains why screenshot/trace evidence is unavailable.
+
+These browser journeys use deterministic synthetic accounts, passwords, portfolio fixtures, and mocked Worker/broker responses. The artifact is debugging evidence for the mock-based test only; it is not live broker, live account, or production-financial evidence. Review the trace and screenshot before sharing them outside the repository's trusted CI audience because they can show the synthetic UI, fixture data, and test interactions.
+
+### Retry and failure classification
+
+The summary separates deterministic test/build/coverage/security/release/deployment failures from infrastructure failures. A retry is appropriate only when the first-attempt logs establish a transient runner, network, package-registry, cache, browser-installation, or artifact-service failure. A deterministic assertion failure, coverage-floor breach, dependency/security finding, stale or missing release evidence, exact-SHA mismatch, or deployment health/version mismatch must be fixed or independently resolved; it must not be rerun merely to obtain a green result. Preserve and inspect the original run even after an infrastructure retry succeeds.
+
+The diagnostics script is reporting-only. It does not rerun jobs, relax check conditions, suppress scanner findings, alter financial calculations, or turn skipped stages into successful validation.
