@@ -6,7 +6,9 @@ const evidencePath = process.argv[2] || process.env.RELEASE_ACCEPTANCE_EVIDENCE_
 const candidateSha = process.env.RELEASE_CANDIDATE_SHA || process.env.GITHUB_SHA;
 const now = new Date();
 
-const summaryCell = value => String(value ?? '').replace(/[\\r\\n]+/g, ' ').replaceAll('|', '\\\\|').slice(0, 120);\n\nasync function publishSummary(manifest, result, error) {
+const summaryCell = value => String(value ?? '').replace(/[\r\n]+/g, ' ').replaceAll('|', '\\|').slice(0, 120);
+
+async function publishSummary(manifest, result, error) {
   const summaryPath = process.env.GITHUB_STEP_SUMMARY;
   if (!summaryPath) return;
   const lines = [
