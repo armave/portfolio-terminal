@@ -44,8 +44,9 @@ describe('change-aware CI execution', () => {
 
 describe('candidate-bound production release acceptance', () => {
   it('runs a dedicated, read-only gate for promotion PRs and rechecks edited descriptions', () => {
-    const workflow = readRepoFile('.github/workflows/production-release-acceptance.yml');
-    expect(workflow).toContain('pull_request:');
+    const workflow = readRepoFile('.github/workflows/ci.yml');
+    expect(workflow).toContain('types: [opened, synchronize, reopened, edited, ready_for_review]');
+    expect(workflow).toContain("if: ${{ github.event_name != 'pull_request' || github.event.action != 'edited' }}");
     expect(workflow).toContain('opened, synchronize, reopened, edited, ready_for_review');
     expect(workflow).toContain("github.event.pull_request.base.ref == 'main'");
     expect(workflow).toContain('RELEASE_CANDIDATE_SHA: ${{ github.event.pull_request.head.sha }}');
@@ -53,6 +54,7 @@ describe('candidate-bound production release acceptance', () => {
     expect(workflow).toContain('ref: ${{ github.sha }}');
     expect(workflow).toContain('run: npm run release:acceptance');
     expect(workflow).toContain('contents: read');
+    expect(workflow).not.toContain('production-release-acceptance.yml');
     expect(workflow).not.toContain('pull_request_target');
     expect(workflow).not.toContain('secrets.');
   });
