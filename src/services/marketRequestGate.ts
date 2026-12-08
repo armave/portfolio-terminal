@@ -1,3 +1,4 @@
+import { getUsEquityMarketSession, getUsEquityMarketSessionKey } from './marketSession';
 import { getMarketDataSessionResolution } from './marketSessionStatus';
 
 export interface MarketRequestGateOptions {
