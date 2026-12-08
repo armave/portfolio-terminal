@@ -19,6 +19,7 @@ describe('shared operation activity indicator integration', () => {
     expect(indicatorSource).toContain('<OperationActivityIndicator');
     expect(indicatorSource).toContain("displayTone === 'pending'");
     expect(indicatorSource).toContain('announce={false}');
+    expect(indicatorSource).toContain('showLabel={false}');
     expect(CLOUD_SYNC_PENDING_VISIBILITY_DELAY_MS).toBe(700);
     expect(CLOUD_SYNC_PENDING_MIN_VISIBLE_MS).toBe(650);
   });
