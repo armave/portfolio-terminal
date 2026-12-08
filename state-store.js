@@ -573,6 +573,64 @@ export class PortfolioStateDO {
     this.freedomSocketLastPongSentAt.delete(client);
   }
 
+  scheduleFreedomSocketFlush(client) {
+    if (this.freedomSocketFlushTimers.has(client)) return;
+    const now = Date.now();
+    const lastSentAt = this.freedomSocketLastDataSentAt.get(client);
+    const delay = Number.isFinite(lastSentAt)
+      ? Math.max(0, lastSentAt + FREEDOM_SOCKET_DATA_MIN_INTERVAL_MS - now)
+      : 0;
+    const timer = setTimeout(() => {
+      this.freedomSocketFlushTimers.delete(client);
+      this.flushFreedomSocketData(client);
+    }, delay);
+    this.freedomSocketFlushTimers.set(client, timer);
+  }
+
+  flushFreedomSocketData(client) {
+    const queued = this.freedomSocketPendingData.get(client);
+    if (!queued || queued.size === 0) {
+      this.freedomSocketPendingData.delete(client);
+      return;
+    }
+    if (!client || client.readyState !== 1) {
+      this.clearFreedomSocketData(client);
+      return;
+    }
+
+    const lastSentAt = this.freedomSocketLastDataSentAt.get(client);
+    const delay = Number.isFinite(lastSentAt)
+      ? Math.max(0, lastSentAt + FREEDOM_SOCKET_DATA_MIN_INTERVAL_MS - Date.now())
+      : 0;
+    if (delay > 0) {
+      this.scheduleFreedomSocketFlush(client);
+      return;
+    }
+
+    const timer = this.freedomSocketFlushTimers.get(client);
+    if (timer !== undefined) clearTimeout(timer);
+    this.freedomSocketFlushTimers.delete(client);
+
+    const messages = [...queued.values()];
+    queued.clear();
+    const frame = messages.length === 1
+      ? messages[0]
+      : { type: "batch", messages };
+    try {
+      client.send(JSON.stringify(frame));
+      this.freedomSocketLastDataSentAt.set(client, Date.now());
+      this.freedomSocketPendingData.delete(client);
+    } catch {
+      this.clearFreedomSocketData(client);
+      const attachment = client.deserializeAttachment?.();
+      if (attachment?.stream === "market-depth" && typeof attachment.streamId === "string") {
+        this.closeFreedomMarketDepthSession(attachment.streamId, "Market Depth client disconnected");
+      } else {
+        try { client.close(1011, "WebSocket data delivery failed"); } catch { /* already closed */ }
+      }
+    }
+  }
+
   queueFreedomSocketData(client, key, message) {
     if (!client || client.readyState !== 1) return;
     const attachment = client.deserializeAttachment?.();
@@ -610,37 +668,7 @@ export class PortfolioStateDO {
     } else {
       pending.set(key, message);
     }
-    if (this.freedomSocketFlushTimers.has(client)) return;
-
-    const now = Date.now();
-    const lastSentAt = this.freedomSocketLastDataSentAt.get(client);
-    const delay = Number.isFinite(lastSentAt)
-      ? Math.max(0, lastSentAt + FREEDOM_SOCKET_DATA_MIN_INTERVAL_MS - now)
-      : 0;
-    const timer = setTimeout(() => {
-      this.freedomSocketFlushTimers.delete(client);
-      const queued = this.freedomSocketPendingData.get(client);
-      if (!queued || queued.size === 0) return;
-      if (client.readyState !== 1) {
-        this.clearFreedomSocketData(client);
-        return;
-      }
-
-      const messages = [...queued.values()];
-      queued.clear();
-      const frame = messages.length === 1
-        ? messages[0]
-        : { type: "batch", messages };
-      try {
-        client.send(JSON.stringify(frame));
-        this.freedomSocketLastDataSentAt.set(client, Date.now());
-        if (queued.size === 0) this.freedomSocketPendingData.delete(client);
-      } catch {
-        this.clearFreedomSocketData(client);
-        try { client.close(1011, "WebSocket data delivery failed"); } catch { /* already closed */ }
-      }
-    }, delay);
-    this.freedomSocketFlushTimers.set(client, timer);
+    this.scheduleFreedomSocketFlush(client);
   }
 
   sendFreedomSocketPong(client) {
@@ -2153,6 +2181,9 @@ export class PortfolioStateDO {
     }
     const text = typeof message === "string" ? message : String(message || "");
     if (text === "ping") {
+      // A one-second client heartbeat is also a recovery nudge for any pending
+      // batch whose best-effort timer was interrupted by Durable Object hibernation.
+      this.flushFreedomSocketData(webSocket);
       this.sendFreedomSocketPong(webSocket);
       // Quote clients created before the stream tag was introduced are identified
       // by their immutable symbol attachment; do not probe the unrelated stream.
@@ -4418,11 +4449,12 @@ export class PortfolioStateDO {
       return new Response(null, { status: 204, headers: CORS_HEADERS });
     }
 
-    if (request.method !== "GET" && request.method !== "POST") {
+    const requestUrl = new URL(request.url);
+    const cloudHistoryMetadataRead = request.method === "HEAD" &&
+      requestUrl.pathname === "/api/history";
+    if (request.method !== "GET" && request.method !== "POST" && !cloudHistoryMetadataRead) {
       return jsonResponse({ error: "Method not allowed." }, 405);
     }
-
-    const requestUrl = new URL(request.url);
     if (requestUrl.pathname === "/internal/historical-fx-cache") {
       return this.handleHistoricalFxCacheRequest(request);
     }
@@ -4465,6 +4497,25 @@ export class PortfolioStateDO {
         return jsonResponse({ error: "A valid digest key is required." }, 400);
       }
       recordKey = "marginDigestRecord:" + digestKey;
+    }
+
+    if (request.method === "HEAD") {
+      // A revision probe deliberately reads only the record manifest. Chunked
+      // history can be several megabytes; unchanged revisions must not require
+      // loading, joining, decoding or hashing its encrypted chunks.
+      const record = await this.ctx.storage.get(recordKey);
+      const revision = Number.isSafeInteger(record?.revision) && record.revision >= 0
+        ? record.revision : 0;
+      const headers = new Headers({
+        ...CORS_HEADERS,
+        "Cache-Control": "no-store",
+        ETag: `"${revision}"`
+      });
+      if (!record) return new Response(null, { status: 404, headers });
+      if (!Number.isSafeInteger(record.revision) || record.revision < 0) {
+        return new Response(null, { status: 503, headers });
+      }
+      return new Response(null, { status: 200, headers });
     }
 
     if (request.method === "GET") {

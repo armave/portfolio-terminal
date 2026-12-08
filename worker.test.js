@@ -2480,6 +2480,44 @@ describe('PortfolioStateDO optimistic concurrency', () => {
     );
   });
 
+  it('allows only authenticated administrators to read cloud-history revision metadata', async () => {
+    const { store, stateStub, env } = makeAuthenticatedDigestWorker();
+    const missing = await worker.fetch(new Request('https://worker.test/api/history', {
+      method: 'HEAD',
+      headers: { 'X-App-Auth': 'admin-session' }
+    }), env);
+    expect(missing.status).toBe(404);
+    expect(missing.headers.get('ETag')).toBe('"0"');
+    expect(await missing.text()).toBe('');
+
+    const write = await store.fetch(new Request('https://worker.test/api/history', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'If-Match': '"0"' },
+      body: JSON.stringify({ encryptedPayload: 'encrypted-history-fixture' })
+    }));
+    expect(write.status).toBe(200);
+
+    const current = await worker.fetch(new Request('https://worker.test/api/history', {
+      method: 'HEAD',
+      headers: { 'X-App-Auth': 'admin-session' }
+    }), env);
+    expect(current.status).toBe(200);
+    expect(current.headers.get('ETag')).toBe('"1"');
+    expect(current.headers.get('Cache-Control')).toBe('no-store');
+    expect(await current.text()).toBe('');
+    expect(stateStub.fetch.mock.calls.slice(-2).map(([request]) => new URL(request.url).pathname)).toEqual([
+      '/api/auth/verify',
+      '/api/history'
+    ]);
+
+    const guest = makeAuthenticatedDigestWorker('guest');
+    const denied = await worker.fetch(new Request('https://worker.test/api/history', {
+      method: 'HEAD',
+      headers: { 'X-App-Auth': 'guest-session' }
+    }), guest.env);
+    expect(denied.status).toBe(403);
+  });
+
   it('rejects unauthenticated and guest cloud snapshot writes at the public Worker boundary', async () => {
     const { stateStub, env } = makeAuthenticatedDigestWorker('guest');
     const body = JSON.stringify({ encryptedPayload: 'must-not-be-written' });
@@ -2552,6 +2590,34 @@ describe('PortfolioStateDO optimistic concurrency', () => {
     );
     expect(await store.ctx.storage.get('record')).toBeUndefined();
     expect(await store.ctx.storage.get('cloud-write-idempotency:record')).toBeUndefined();
+  });
+
+  it('serves a metadata-only HEAD for encrypted cloud history without reading chunk payloads', async () => {
+    const { store, values } = makeSqliteLimitedStore();
+    const encryptedPayload = 'x'.repeat(3 * 1024 * 1024);
+    const serialized = JSON.stringify({ encryptedPayload });
+    const write = await store.fetch(new Request('https://worker.test/api/history', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'If-Match': '"0"' },
+      body: serialized
+    }));
+    expect(write.status).toBe(200);
+    expect(write.headers.get('ETag')).toBe('"1"');
+
+    // Corrupt one backing chunk after the write. A metadata-only revision probe
+    // must not load/decode it; the full GET will continue to fail closed.
+    const chunkKey = [...values.keys()].find(key => key.startsWith('historyRecord:chunk:1:'));
+    expect(chunkKey).toBeTruthy();
+    values.set(chunkKey, 'corrupt-chunk');
+
+    const head = await store.fetch(new Request('https://worker.test/api/history', { method: 'HEAD' }));
+    expect(head.status).toBe(200);
+    expect(head.headers.get('ETag')).toBe('"1"');
+    expect(head.headers.get('Cache-Control')).toBe('no-store');
+    expect(await head.text()).toBe('');
+
+    const fullRead = await store.fetch(new Request('https://worker.test/api/history'));
+    expect(fullRead.status).toBe(503);
   });
 
   it('marks empty, current, and stale cloud-state reads as non-cacheable', async () => {
@@ -7529,6 +7595,38 @@ describe('Freedom browser WebSocket data rate limiting', () => {
       { type: 'orders', data: { revision: 2 } },
       { type: 'portfolio', data: { revision: 3 } }
     ]));
+    store.clearFreedomSocketData(client);
+  });
+
+  it('flushes a pending batch from the next client heartbeat', () => {
+    const values = new Map();
+    const storage = {
+      get: vi.fn(async key => values.get(key)),
+      put: vi.fn(async (key, value) => values.set(key, value)),
+      delete: vi.fn(async key => values.delete(key)),
+      transaction: vi.fn(async callback => callback({
+        get: async key => values.get(key),
+        put: async (key, value) => values.set(key, value),
+        delete: async key => values.delete(key)
+      }))
+    };
+    const frames = [];
+    const client = {
+      readyState: 1,
+      deserializeAttachment: () => ({ stream: 'account', batchProtocolVersion: 1 }),
+      send: vi.fn(raw => frames.push(JSON.parse(raw)))
+    };
+    const store = new PortfolioStateDO({ storage }, {});
+    store.ensureFreedomAccountUpstream = vi.fn(async () => {});
+    store.queueFreedomSocketData(client, 'portfolio', {
+      type: 'portfolio', data: { revision: 3 }
+    });
+
+    // Drive the WebSocket event before advancing the queued timer.
+    store.webSocketMessage(client, 'ping');
+    const sent = frames.flatMap(frame => frame.type === 'batch' ? frame.messages : [frame]);
+    expect(sent).toContainEqual({ type: 'portfolio', data: { revision: 3 } });
+    expect(sent.some(frame => frame.type === 'pong')).toBe(true);
     store.clearFreedomSocketData(client);
   });
 
