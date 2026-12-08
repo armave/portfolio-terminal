@@ -77,3 +77,34 @@ Use **Settings → Environments → cloudflare-production**:
 - Keep the Worker workflow's own `refs/heads/main` guard, Wrangler dry-run, and non-canceling deployment concurrency enabled.
 
 Environment reviewers and branch restrictions are repository settings and cannot be activated by committed YAML alone.
+
+## Live recheck — 2026-12-08
+
+A fresh read-only Rulesets API inspection supersedes the older snapshots above:
+
+| Setting | main-protection (ID 25641648) | dev-protection (ID 29004837) |
+|---|---|---|
+| Target | refs/heads/main | refs/heads/dev |
+| Enforcement | Active | Active |
+| Required status checks | Eight configured; strict policy enabled | Empty list; strict policy enabled but no checks are required |
+| Pull-request rule | Present | Not present in this ruleset |
+| Deletion protection | Present | Present |
+| Non-fast-forward protection | Present | Not present in this ruleset |
+| Required approving reviews | 0 | Not configured |
+| Latest-push / code-owner / thread-resolution review | Disabled | Not configured |
+| Bypass actors | RepositoryRole actor ID 5, mode always | None |
+| Current connection bypass capability | always | never |
+
+The eight active main status contexts are **Static validation and unit tests**, **Production build and artifact**, **Production browser smoke and performance**, **Operations Browser Journey / Account, Settings and guest browser journey**, **Workflow lint and security analysis**, **New-commit secret scan**, **CodeQL JavaScript and TypeScript**, and **Coverage baseline and thresholds**. This confirms that main's required-check gate is now active. The zero-review requirement and always-bypass actor remain important residual risks and require deliberate administrator review.
+
+The active dev-protection ruleset currently requires no checks and contains no pull-request rule. Thus successful PR/push workflows on dev are CI evidence, but the current live ruleset does not require them before a branch update. Populate the existing dev-protection ruleset with the stable CI contexts in github-rulesets/dev-protection.json, and add the intended PR/update protections.
+
+The environment endpoint for cloudflare-production was not available through this connection. Its branch restriction, required reviewers, and secret scope remain **unverified**; do not infer those controls from the Worker workflow YAML or from a successful deployment.
+
+Exact push validation following diagnostics PR #925:
+- [Pull Request CI #6096](https://github.com/armave/portfolio-terminal/actions/runs/48045319880) passed on dev merge commit ac97bcb3fa0d5482e27ff92856e0ddbd9b9e0cbf.
+- [Security & Workflow Validation #1895](https://github.com/armave/portfolio-terminal/actions/runs/48045320179) passed on that same commit.
+
+These runs demonstrate that the checks ran on the exact merge commit. They do not make the missing dev required-check configuration effective.
+
+**Administrator actions still required:** populate and activate the dev-protection required-check and pull-request rules; decide whether main requires approval and latest-push approval; review or remove the always-bypass actor only with explicit owner approval; and inspect cloudflare-production branch restrictions/reviewers/secrets in Settings. These are live repository/environment settings and are not changed by the source PR described in this document.
