@@ -1575,20 +1575,20 @@ async function refreshSupplementalPortfolioData(): Promise<boolean> {
     const refreshMode = resolveFreedomAccountRefreshMode(sessionKey);
     if (refreshMode === 'recover') clearFreedomTradeNetStreamSnapshotCache();
     if (refreshMode === 'recover' || refreshMode === 'fallback' || refreshMode === 'probe') {
-      let results: boolean[];
+      let succeeded: boolean;
       try {
-        results = await Promise.all([
+        const results = await Promise.all([
           portfolioBrokerRefreshRuntime.refreshAccountInfo(),
           portfolioBrokerRefreshRuntime.refreshExecutedTrades('background'),
           portfolioBrokerRefreshRuntime.refreshActiveOrders()
         ]);
+        succeeded = results.every(Boolean);
       } catch (error) {
         if (refreshMode === 'probe') {
           recordFreedomAccountRestProbeResult(sessionKey, false);
         }
         throw error;
       }
-      const succeeded = results.every(Boolean);
       if (refreshMode === 'probe') {
         // A quiet but still-connected socket is not declared dead. Periodic
         // authenticated REST verification catches missed account/order changes
