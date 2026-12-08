@@ -178,6 +178,43 @@ export function getUsEquityNextTransitionAt(session: UsEquityMarketSession, date
   return getDateAtNewYorkTime(parts.year, parts.month, parts.day, transitionMinutes);
 }
 
+/**
+ * Resolve the next local quote-refresh window independently of the displayed
+ * market-status countdown. The 21:00 overnight window is refresh gating only;
+ * it does not claim that a broker or venue accepts trading at that time.
+ */
+export function getUsEquityNextQuoteRefreshAt(date = new Date()): Date | null {
+  const parts = newYorkParts(date);
+  const localDate = new Date(parts.year, parts.month - 1, parts.day);
+  const candidates: Date[] = [];
+
+  for (let offset = 0; offset <= 14; offset += 1) {
+    const tradingDate = addCalendarDays(localDate, offset);
+    if (!isUsEquityTradingDay(tradingDate)) continue;
+
+    const premarketAt = getDateAtNewYorkTime(
+      tradingDate.getFullYear(),
+      tradingDate.getMonth() + 1,
+      tradingDate.getDate(),
+      4 * 60
+    );
+    if (premarketAt.getTime() > date.getTime()) candidates.push(premarketAt);
+
+    const overnightStartDate = addCalendarDays(tradingDate, -1);
+    if (isOvernightSessionEnabled(overnightStartDate)) {
+      const overnightAt = getDateAtNewYorkTime(
+        overnightStartDate.getFullYear(),
+        overnightStartDate.getMonth() + 1,
+        overnightStartDate.getDate(),
+        OVERNIGHT_START_MINUTES
+      );
+      if (overnightAt.getTime() > date.getTime()) candidates.push(overnightAt);
+    }
+  }
+
+  return candidates.sort((left, right) => left.getTime() - right.getTime())[0] ?? null;
+}
+
 /** Stable identity for a market session, including one continuous closed interval. */
 export function getUsEquityMarketSessionKey(date = new Date()): string {
   const parts = newYorkParts(date);
