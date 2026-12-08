@@ -106,6 +106,8 @@ describe('app localization', () => {
       'Quote stream reconnecting; REST quote snapshots remain available.',
       'Quote stream is connecting; REST snapshots remain available.',
       'Quote stream authentication is blocked; REST quote fallbacks remain available.',
+      'Quote transport is connected; each symbol’s observation freshness is tracked separately.',
+      'Quote stream is unavailable; REST quote snapshots are the fallback.',
       'Account and active orders confirmed on the live stream.',
       'The socket is connected; waiting for validated account and order snapshots.',
       'Opening the private account stream.',
