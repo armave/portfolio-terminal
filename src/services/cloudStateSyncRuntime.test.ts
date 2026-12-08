@@ -1550,7 +1550,7 @@ describe('cloud history revision cache', () => {
     }, 'test-secret')).resolves.toBe(true);
 
     expect(requests.map(request => request.method)).toEqual(['GET', 'HEAD', 'GET', 'POST']);
-    expect(requests[4].ifMatch).toBe('"8"');
+    expect(requests[3].ifMatch).toBe('"8"');
   });
 
   it('does not report a cached history no-op as successful for a stale session', async () => {
