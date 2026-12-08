@@ -1,7 +1,8 @@
-import { getUsEquityMarketSession, getUsEquityMarketSessionKey } from './marketSession';
+import type { UsEquityMarketSession } from './marketSession';
+import { getMarketDataSessionResolution } from './marketSessionStatus';
 
 export interface MarketRequestGateOptions {
-  getSession?: () => ReturnType<typeof getUsEquityMarketSession>;
+  getSession?: () => UsEquityMarketSession | 'MIXED';
   getSessionKey?: () => string;
 }
 
@@ -17,8 +18,8 @@ function isSuccessfulMarketDataResult(value: unknown): boolean {
  * closed-session identity. Different requests are independent; errors can retry.
  */
 export function createMarketRequestGate(options: MarketRequestGateOptions = {}) {
-  const getSession = options.getSession || (() => getUsEquityMarketSession());
-  const getSessionKey = options.getSessionKey || (() => getUsEquityMarketSessionKey());
+  const getSession = options.getSession || (() => getMarketDataSessionResolution().session);
+  const getSessionKey = options.getSessionKey || (() => getMarketDataSessionResolution().sessionKey);
   let activeClosedSessionKey: string | null = null;
   const successfulResponses = new Map<string, unknown>();
   const inFlightRequests = new Map<string, Promise<unknown>>();
@@ -59,15 +60,15 @@ export function createMarketRequestGate(options: MarketRequestGateOptions = {}) 
   };
 }
 
-let testSessionOverride: ReturnType<typeof getUsEquityMarketSession> | null = null;
+let testSessionOverride: UsEquityMarketSession | null = null;
 let testSessionGeneration = 0;
 
 function createDefaultGate() {
   return createMarketRequestGate({
-    getSession: () => testSessionOverride ?? getUsEquityMarketSession(),
+    getSession: () => testSessionOverride ?? getMarketDataSessionResolution().session,
     getSessionKey: () => testSessionOverride
       ? `test-${testSessionGeneration}:${testSessionOverride}`
-      : getUsEquityMarketSessionKey()
+      : getMarketDataSessionResolution().sessionKey
   });
 }
 
@@ -81,7 +82,7 @@ export function resetMarketRequestGate(): void {
   defaultMarketRequestGate = createDefaultGate();
 }
 
-export function setMarketRequestSessionForTests(session: ReturnType<typeof getUsEquityMarketSession> | null): void {
+export function setMarketRequestSessionForTests(session: UsEquityMarketSession | null): void {
   testSessionOverride = session;
   testSessionGeneration += 1;
   resetMarketRequestGate();

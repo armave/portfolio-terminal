@@ -181,6 +181,89 @@ describe('portfolio domain', () => {
     expect(restored.closedTrades[0]).not.toHaveProperty('raw');
   });
 
+  it('preserves missing closed-trade fields while retaining explicitly recorded zeroes', () => {
+    const normalized = normalizePortfolioState({
+      positions: {},
+      closedTrades: [
+        { id: 'unknown-history', ticker: 'AAPL' },
+        {
+          id: 'explicit-zero-history',
+          ticker: 'MSFT',
+          date: 0,
+          shares: 0,
+          holdingDays: 0,
+          feesAndCommissions: 0,
+          netProfit: 0
+        }
+      ]
+    }, 1_800_000_000_000);
+
+    expect(normalized.closedTrades[0]).toMatchObject({ id: 'unknown-history', ticker: 'AAPL' });
+    for (const field of ['date', 'shares', 'holdingDays', 'feesAndCommissions', 'netProfit']) {
+      expect(normalized.closedTrades[0]).not.toHaveProperty(field);
+    }
+    expect(normalized.closedTrades[1]).toMatchObject({
+      date: 0,
+      shares: 0,
+      holdingDays: 0,
+      feesAndCommissions: 0,
+      netProfit: 0
+    });
+  });
+
+  it('rejects malformed closed-trade numeric values and invalid dates in backups', () => {
+    expect(() => normalizePortfolioBackup({
+      positions: {},
+      closedTrades: [{ ticker: 'AAPL', netProfit: 'not-a-number' }]
+    }, 1_800_000_000_000)).toThrow(/Invalid closedTrades row 1.*netProfit/);
+
+    expect(() => normalizePortfolioBackup({
+      positions: {},
+      closedTrades: [{ ticker: 'AAPL', date: 'not-a-date' }]
+    }, 1_800_000_000_000)).toThrow(/Invalid closedTrades row 1.*date/);
+  });
+
+  it('preserves valid margin-fee allocations and distinguishes an empty allocation from missing evidence', () => {
+    const state = normalizePortfolioState({
+      positions: {},
+      closedTrades: [
+        { id: 'allocated', ticker: 'AAPL', marginFee: 2.5, marginFeeAllocations: { feeA: 1, feeB: 1.5 } },
+        { id: 'explicit-empty', ticker: 'MSFT', marginFeeAllocations: {} },
+        { id: 'missing', ticker: 'NVDA' }
+      ]
+    }, 1_800_000_000_000);
+
+    expect(state.closedTrades[0]).toMatchObject({
+      marginFee: 2.5,
+      marginFeeAllocations: { feeA: 1, feeB: 1.5 }
+    });
+    expect(state.closedTrades[1].marginFeeAllocations).toEqual({});
+    expect(state.closedTrades[2]).not.toHaveProperty('marginFeeAllocations');
+  });
+
+  it('does not preserve malformed legacy fee-allocation maps as an explicit zero allocation', () => {
+    const state = normalizePortfolioState({
+      positions: {},
+      closedTrades: [{
+        id: 'malformed-allocation',
+        ticker: 'AAPL',
+        marginFeeAllocations: { feeA: 'bad' }
+      }]
+    }, 1_800_000_000_000);
+
+    expect(state.closedTrades[0]).not.toHaveProperty('marginFeeAllocations');
+  });
+
+  it('keeps undated legacy closed trades undated during backup restoration', () => {
+    const restored = normalizePortfolioBackup({
+      positions: {},
+      closedTrades: [{ id: 'no-date', ticker: 'AAPL', shares: 2 }]
+    }, 1_800_000_000_000);
+
+    expect(restored.closedTrades[0]).toMatchObject({ id: 'no-date', ticker: 'AAPL', shares: 2 });
+    expect(restored.closedTrades[0]).not.toHaveProperty('date');
+  });
+
   it('rejects malformed versioned transaction history in a backup instead of silently dropping it', () => {
     expect(() => normalizePortfolioBackup({
       positions: {},
@@ -692,7 +775,7 @@ describe('portfolio domain', () => {
     const originalCostBasis = 5 * 10 + 5 * 20;
     const totalFees = 3 + 3 + 30; // buy commissions + sell commissions + financing
     expect(realizedNet).toBeCloseTo(grossProceeds - originalCostBasis - totalFees, 8);
-    expect(firstSale.trade!.shares + finalSale.trade!.shares).toBe(initial.shares);
+    expect(firstSale.trade!.shares! + finalSale.trade!.shares!).toBe(initial.shares);
     expect(initial).toEqual(original);
   });
 
@@ -1200,9 +1283,9 @@ describe('Stage 2 financial domain guarantees', () => {
       return { trade: result.trade!, marginFee: result.marginFee };
     });
 
-    const totalSharesClosed = closed.reduce((sum, row) => sum + row.trade.shares, 0);
-    const totalNetProfit = closed.reduce((sum, row) => sum + row.trade.netProfit, 0);
-    const totalFees = closed.reduce((sum, row) => sum + row.trade.feesAndCommissions, 0);
+    const totalSharesClosed = closed.reduce((sum, row) => sum + row.trade.shares!, 0);
+    const totalNetProfit = closed.reduce((sum, row) => sum + row.trade.netProfit!, 0);
+    const totalFees = closed.reduce((sum, row) => sum + row.trade.feesAndCommissions!, 0);
     const totalMargin = closed.reduce((sum, row) => sum + row.marginFee, 0);
 
     expect(totalSharesClosed).toBeCloseTo(7.5, 10);

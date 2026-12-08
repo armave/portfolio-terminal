@@ -1,8 +1,10 @@
 import { normalizeFreedomQuote } from './freedomMarketData';
+import { getQuoteStreamPauseResolution } from './marketSessionStatus';
 import { createCoalescedFrameCallback, type FrameSchedule } from '../utils/coalescedFrameCallback';
 import {
   createFreedomQuoteStreamRuntime,
   type FreedomQuoteStreamRuntime,
+  type FreedomQuoteStreamStatus,
   type FreedomQuoteSocketLike
 } from './freedomQuoteStreamRuntime';
 
@@ -22,7 +24,7 @@ export interface FreedomQuoteStreamAppRuntimeDependencies {
   ) => boolean;
   renderAfterUpdate: () => void;
   scheduleRenderFrame?: FrameSchedule;
-  onStatus?: (status: string, message?: string) => void;
+  onStatus?: (status: FreedomQuoteStreamStatus, message?: string) => void;
 }
 
 /**
@@ -40,11 +42,52 @@ export function createFreedomQuoteStreamAppRuntime(
   let streams: FreedomQuoteStreamRuntime[] = [];
   let activeTickers: string[] = [];
   let activeSessionKey = '';
+  let runtimeGeneration = 0;
+  let streamStatuses: FreedomQuoteStreamStatus[] = [];
+  let streamMessages: Array<string | undefined> = [];
 
-  const createStream = (): FreedomQuoteStreamRuntime => createFreedomQuoteStreamRuntime({
+  const publishAggregateStatus = (): void => {
+    if (streamStatuses.length === 0) {
+      dependencies.onStatus?.('disconnected');
+      return;
+    }
+    if (streamStatuses.every(status => status === 'connected')) {
+      dependencies.onStatus?.('connected');
+      return;
+    }
+    if (streamStatuses.every(status => status === 'blocked')) {
+      dependencies.onStatus?.('blocked', streamMessages.find(Boolean));
+      return;
+    }
+    if (streamStatuses.every(status => status === 'paused_market_closed')) {
+      dependencies.onStatus?.('paused_market_closed');
+      return;
+    }
+    if (streamStatuses.every(status => status === 'disconnected')) {
+      dependencies.onStatus?.('disconnected');
+      return;
+    }
+    if (streamStatuses.some(status =>
+      status === 'reconnecting' || status === 'disconnected' ||
+      status === 'blocked' || status === 'paused_market_closed'
+    )) {
+      dependencies.onStatus?.('reconnecting', streamMessages.find(Boolean));
+      return;
+    }
+    dependencies.onStatus?.('connecting');
+  };
+
+  const createStream = (streamIndex: number, generation: number): FreedomQuoteStreamRuntime => createFreedomQuoteStreamRuntime({
     createTicket: dependencies.createTicket,
     buildSocketUrl: dependencies.buildSocketUrl,
     createSocket: dependencies.createSocket,
+    getMarketPause: getQuoteStreamPauseResolution,
+    onStatus: (status, message) => {
+      if (generation !== runtimeGeneration || streamIndex >= streamStatuses.length) return;
+      streamStatuses[streamIndex] = status;
+      streamMessages[streamIndex] = message;
+      publishAggregateStatus();
+    },
     onQuote: (message, sessionKey) => {
       const currentSessionKey = dependencies.getCurrentSessionKey();
       if (!currentSessionKey || sessionKey !== currentSessionKey) return;
@@ -89,17 +132,20 @@ export function createFreedomQuoteStreamAppRuntime(
       if (dependencies.recordQuote(ticker, quote.price, 'Freedom TradeNet', receivedAt, quoteDetails, receivedAt)) {
         renderScheduler.schedule();
       }
-    },
-    onStatus: dependencies.onStatus
+    }
   });
 
   const stop = (): void => {
+    runtimeGeneration += 1;
     const previousStreams = streams;
     streams = [];
     activeTickers = [];
     activeSessionKey = '';
+    streamStatuses = [];
+    streamMessages = [];
     previousStreams.forEach((stream) => stream.stop());
     renderScheduler.cancel();
+    dependencies.onStatus?.('disconnected');
   };
 
   const start = async (tickers: string[], sessionKey: string): Promise<boolean> => {
@@ -124,7 +170,11 @@ export function createFreedomQuoteStreamAppRuntime(
       for (let index = 0; index < normalized.length; index += MAX_SYMBOLS_PER_STREAM) {
         groups.push(normalized.slice(index, index + MAX_SYMBOLS_PER_STREAM));
       }
-      streams = groups.map(() => createStream());
+      const generation = runtimeGeneration;
+      streamStatuses = groups.map(() => 'connecting' as const);
+      streamMessages = groups.map(() => undefined);
+      streams = groups.map((_, index) => createStream(index, generation));
+      publishAggregateStatus();
     }
 
     const results = await Promise.all(streams.map((stream, index) => {

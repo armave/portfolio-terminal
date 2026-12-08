@@ -100,6 +100,14 @@ describe('app localization', () => {
       'Source connectivity and confirmed update times. Quote quality and cloud synchronization are reported separately.',
       'TradeNet account stream', 'Market quotes', 'Trade history', 'Cloud portfolio',
       'Live', 'Waiting for snapshots', 'Connecting', 'REST fallback',
+      'Connected · REST verified',
+      'The private stream is connected; a recent authenticated REST check also verified account and order snapshots.',
+      'Quote stream paused while the market is closed. Last-known-good prices are retained.',
+      'Quote stream reconnecting; REST quote snapshots remain available.',
+      'Quote stream is connecting; REST snapshots remain available.',
+      'Quote stream authentication is blocked; REST quote fallbacks remain available.',
+      'Quote transport is connected; each symbol’s observation freshness is tracked separately.',
+      'Quote stream is unavailable; REST quote snapshots are the fallback.',
       'Account and active orders confirmed on the live stream.',
       'The socket is connected; waiting for validated account and order snapshots.',
       'Opening the private account stream.',
@@ -332,6 +340,7 @@ describe('app localization', () => {
       'cash shares',
       'margin shares',
       'Funding type for trade',
+      'Funding allocation cannot be changed because the trade quantity is unknown.',
       'Guest for cash shares',
       'hrs',
       'days'
@@ -1201,9 +1210,9 @@ describe('app localization', () => {
 
   it('localizes the bounded Closed History net P&L explanation in Russian', () => {
     expect(translateText(
-      'Upper bound: missing commission inputs; actual net P&L may be lower.',
+      'Upper bound: some fee or commission inputs are missing; actual net P&L may be lower.',
       'ru'
-    )).toBe('Верхняя граница: часть комиссий не указана; фактическая чистая прибыль может быть ниже.');
+    )).toBe('Верхняя граница: часть сборов или комиссий не указана; фактическая чистая прибыль может быть ниже.');
   });
 
 
@@ -1385,7 +1394,7 @@ describe('Trades UX localization parity', () => {
       'Refreshing history…','Refresh history','Sort by','Newest first','Oldest first','Highest net P&L',
       'Lowest net P&L','Largest position','Cashflow reconciliation','Needs attention','Complete','Pending','Stale','Not loaded',
       'Unknown or incomplete trade results are excluded from the net P&L total and win rate.',
-      'Known fees and commissions are a lower bound; missing commission inputs may increase actual costs.',
+      'Known fees and commissions are a lower bound; missing fee or commission inputs may increase actual costs.',
       'Net P&L unavailable because required trade or cost-basis data is incomplete.',
       'Closed History synchronization failed. Check the activity log and retry.',
       'Closed History refresh could not be confirmed. Your saved history is still available; check the activity log and retry.',

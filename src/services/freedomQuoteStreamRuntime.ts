@@ -1,6 +1,12 @@
 import { getFreedomStreamLoginBlock, FREEDOM_STREAM_MAX_RETRY_DELAY_MS } from './freedomStreamRetryPolicy';
 
-type FreedomQuoteStreamStatus = 'connecting' | 'connected' | 'reconnecting' | 'disconnected' | 'blocked';
+export type FreedomQuoteStreamStatus =
+  | 'connecting'
+  | 'connected'
+  | 'reconnecting'
+  | 'disconnected'
+  | 'blocked'
+  | 'paused_market_closed';
 
 interface FreedomQuoteStreamMessage {
   type: 'quote';
@@ -16,12 +22,19 @@ export interface FreedomQuoteSocketLike {
   close: (code?: number, reason?: string) => void;
 }
 
+interface FreedomQuoteMarketPause {
+  paused: boolean;
+  retryAt?: number | null;
+}
+
 export interface FreedomQuoteStreamRuntimeDependencies {
   createTicket: (symbols: string[]) => Promise<{ ticket: string }>;
   buildSocketUrl: (ticket: string) => string;
   createSocket?: (url: string) => FreedomQuoteSocketLike;
   onQuote: (message: FreedomQuoteStreamMessage, sessionKey: string) => void;
   onStatus?: (status: FreedomQuoteStreamStatus, message?: string) => void;
+  /** Pause reconnection only after a confirmed full closure; healthy sockets remain open and idle. */
+  getMarketPause?: () => FreedomQuoteMarketPause;
   scheduleTimeout?: (callback: () => void, delayMs: number) => ReturnType<typeof setTimeout>;
   clearScheduledTimeout?: (handle: ReturnType<typeof setTimeout>) => void;
   scheduleInterval?: (callback: () => void, delayMs: number) => ReturnType<typeof setInterval>;
@@ -86,6 +99,7 @@ export function createFreedomQuoteStreamRuntime(
   let connected = false;
   let lastPongAt = 0;
   let providerRetryAt = 0;
+  let marketPaused = false;
 
   const reportStatus = (status: FreedomQuoteStreamStatus, message?: string): void => {
     dependencies.onStatus?.(status, message);
@@ -108,6 +122,38 @@ export function createFreedomQuoteStreamRuntime(
   const scheduleReconnect = (runGeneration: number): void => {
     if (!active || runGeneration !== generation || reconnectHandle !== null) return;
     connected = false;
+
+    const marketPause = dependencies.getMarketPause?.();
+    if (marketPause?.paused) {
+      marketPaused = true;
+      reportStatus('paused_market_closed');
+      const requestedDelay = Number.isFinite(marketPause.retryAt)
+        ? Number(marketPause.retryAt) - now()
+        : 5 * 60 * 1000;
+      const delay = Math.min(
+        Math.max(1_000, requestedDelay),
+        FREEDOM_STREAM_MAX_RETRY_DELAY_MS
+      );
+      reconnectHandle = scheduleTimeout(() => {
+        reconnectHandle = null;
+        if (!active || runGeneration !== generation) return;
+        const nextPause = dependencies.getMarketPause?.();
+        if (nextPause?.paused) {
+          scheduleReconnect(runGeneration);
+          return;
+        }
+        marketPaused = false;
+        reconnectAttempt = 0;
+        const pending = connect(runGeneration);
+        connectPromise = pending;
+        void pending.catch(() => {
+          if (connectPromise === pending) connectPromise = null;
+        });
+      }, delay);
+      return;
+    }
+
+    marketPaused = false;
     reportStatus('reconnecting');
     const delay = QUOTE_STREAM_RECONNECT_DELAYS_MS[
       Math.min(reconnectAttempt, QUOTE_STREAM_RECONNECT_DELAYS_MS.length - 1)
@@ -221,6 +267,7 @@ export function createFreedomQuoteStreamRuntime(
             connected = true;
             lastPongAt = now();
             reconnectAttempt = 0;
+            marketPaused = false;
             reportStatus('connected');
             if (message.type === 'ready') finish();
             continue;
@@ -295,10 +342,21 @@ nextSocket.addEventListener('error', () => {
     if (unchanged) {
       // The browser socket remains open while the Durable Object reconnects
       // its upstream TradeNet socket. Do not mint another ticket/socket during
-      // that server-side recovery window.
+      // that server-side recovery window. A market-closed pause is different:
+      // re-evaluate it on each scheduled start so a fresh provider-open phase
+      // can resume immediately without waiting for the old pause timeout.
       if (providerRetryAt > now() || connected || socket?.readyState === 1) return true;
       if (connectPromise) return connectPromise;
-      if (reconnectHandle !== null) return true;
+      if (reconnectHandle !== null) {
+        const marketPause = dependencies.getMarketPause?.();
+        if (marketPaused && !marketPause?.paused) {
+          clearReconnect();
+          marketPaused = false;
+          reconnectAttempt = 0;
+        } else {
+          return true;
+        }
+      }
     } else {
       generation += 1;
       clearReconnect();
@@ -318,6 +376,8 @@ nextSocket.addEventListener('error', () => {
     }
 
     const runGeneration = generation;
+    // Always attempt the initial handshake. Market-closed pausing applies only
+    // after a real socket/ticket failure, not before observing broker availability.
     const pending = connect(runGeneration);
     connectPromise = pending;
     try {
@@ -336,6 +396,7 @@ nextSocket.addEventListener('error', () => {
     activeSessionKey = '';
     reconnectAttempt = 0;
     providerRetryAt = 0;
+    marketPaused = false;
     clearReconnect();
     clearHeartbeat();
     const previousSocket = socket;

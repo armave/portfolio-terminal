@@ -89,6 +89,123 @@ describe('Freedom persistent quote stream runtime', () => {
     runtime.stop();
   });
 
+  it('keeps a quiet quote socket healthy while heartbeat pongs continue', async () => {
+    const socket = new FakeSocket();
+    const createTicket = vi.fn(async () => ({ ticket: 'i'.repeat(64) }));
+    const onQuote = vi.fn();
+    const onStatus = vi.fn();
+    const runtime = createFreedomQuoteStreamRuntime({
+      createTicket,
+      buildSocketUrl: ticket => `wss://worker.test/?ticket=${ticket}`,
+      createSocket: () => socket,
+      onQuote,
+      onStatus
+    });
+    const started = runtime.start(['AAPL'], 'guest:guest-quiet');
+    await Promise.resolve();
+    socket.open();
+    socket.receive({ type: 'ready' });
+    await expect(started).resolves.toBe(true);
+
+    for (let index = 0; index < 4; index += 1) {
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(socket.sent).toContain('ping');
+      socket.receive({ type: 'pong' });
+    }
+
+    expect(onQuote).not.toHaveBeenCalled();
+    expect(runtime.isConnected()).toBe(true);
+    expect(createTicket).toHaveBeenCalledTimes(1);
+    expect(onStatus).not.toHaveBeenCalledWith('reconnecting', expect.anything());
+    runtime.stop();
+  });
+
+  it('attempts the initial quote handshake and pauses retries after a closed-session socket failure', async () => {
+    let paused = true;
+    const sockets: FakeSocket[] = [];
+    const createTicket = vi.fn(async () => ({ ticket: 'j'.repeat(64) }));
+    const onStatus = vi.fn();
+    const runtime = createFreedomQuoteStreamRuntime({
+      createTicket,
+      buildSocketUrl: ticket => `wss://worker.test/?ticket=${ticket}`,
+      createSocket: () => {
+        const socket = new FakeSocket();
+        sockets.push(socket);
+        return socket;
+      },
+      getMarketPause: () => ({ paused, retryAt: Date.now() + 60_000 }),
+      onQuote: vi.fn(),
+      onStatus
+    });
+
+    const initial = runtime.start(['AAPL'], 'guest:guest-market-closed');
+    await Promise.resolve();
+    expect(createTicket).toHaveBeenCalledTimes(1);
+    expect(sockets).toHaveLength(1);
+    sockets[0].open();
+    sockets[0].receive({ type: 'ready' });
+    await expect(initial).resolves.toBe(true);
+    expect(runtime.isConnected()).toBe(true);
+
+    sockets[0].close(1012, 'market feed closed');
+    expect(onStatus).toHaveBeenCalledWith('paused_market_closed', undefined);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(createTicket).toHaveBeenCalledTimes(1);
+
+    paused = false;
+    const resumed = runtime.start(['AAPL'], 'guest:guest-market-closed');
+    await Promise.resolve();
+    expect(createTicket).toHaveBeenCalledTimes(2);
+    expect(sockets).toHaveLength(2);
+    sockets[1].open();
+    sockets[1].receive({ type: 'ready' });
+    await expect(resumed).resolves.toBe(true);
+    expect(runtime.isConnected()).toBe(true);
+    runtime.stop();
+  });
+
+  it('pauses upstream reconnect after a socket closes during confirmed market closure', async () => {
+    let paused = false;
+    const sockets: FakeSocket[] = [];
+    const createTicket = vi.fn(async () => ({ ticket: 'k'.repeat(64) }));
+    const onStatus = vi.fn();
+    const runtime = createFreedomQuoteStreamRuntime({
+      createTicket,
+      buildSocketUrl: ticket => `wss://worker.test/?ticket=${ticket}`,
+      createSocket: () => {
+        const socket = new FakeSocket();
+        sockets.push(socket);
+        return socket;
+      },
+      getMarketPause: () => ({ paused, retryAt: Date.now() + 60_000 }),
+      onQuote: vi.fn(),
+      onStatus
+    });
+
+    const initial = runtime.start(['AAPL'], 'admin:market-close');
+    await Promise.resolve();
+    sockets[0].open();
+    sockets[0].receive({ type: 'ready' });
+    await initial;
+
+    paused = true;
+    sockets[0].close(1012, 'market feed closed');
+    expect(onStatus).toHaveBeenCalledWith('paused_market_closed', undefined);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(createTicket).toHaveBeenCalledTimes(1);
+
+    paused = false;
+    const resumed = runtime.start(['AAPL'], 'admin:market-close');
+    await Promise.resolve();
+    expect(createTicket).toHaveBeenCalledTimes(2);
+    expect(sockets).toHaveLength(2);
+    sockets[1].open();
+    sockets[1].receive({ type: 'ready' });
+    await expect(resumed).resolves.toBe(true);
+    expect(runtime.isConnected()).toBe(true);
+    runtime.stop();
+  });
+
   it('does not retry a login lockout when TradeNet supplies no Retry-After', async () => {
     const sockets: FakeSocket[] = [];
     const blockedError = Object.assign(new Error('TradeNet login is blocked by the provider.'), {

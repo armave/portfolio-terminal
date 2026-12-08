@@ -128,7 +128,28 @@ function ClosedTradeAllocationControls({
   const allocationType = row.allocationType || 'margin';
   const assignedGuests: Array<{ guestId: string; quantity: number }> = row.guestAllocations || [];
   const allocationKey = String(row.allocationKey || ((row.source || 'trade') + ':' + String(trade.id || rowIndex)));
-  const rowQuantity = Math.max(0, Number(trade.shares) || 0);
+  const rawRowQuantity = trade.shares;
+  const parsedRowQuantity = rawRowQuantity === null || rawRowQuantity === undefined ||
+      (typeof rawRowQuantity === 'string' && rawRowQuantity.trim() === '')
+    ? Number.NaN
+    : Number(rawRowQuantity);
+  const hasKnownQuantity = Number.isFinite(parsedRowQuantity) && parsedRowQuantity >= 0;
+  const rowQuantity = hasKnownQuantity ? parsedRowQuantity : 0;
+  const ticker = String(trade.ticker || 'Trade');
+  if (!hasKnownQuantity) {
+    return (
+      <div class={`flex flex-col gap-1.5 text-[10px] ${compact ? 'items-stretch' : 'items-center'}`} role="status">
+        <span class="text-amber-300">
+          {translateText('Funding allocation cannot be changed because the trade quantity is unknown.', getAppLanguage())}
+        </span>
+        {assignedGuests.length > 0 && assignedGuests.map((assignment) => (
+          <span key={assignment.guestId} class="text-[9px] text-cyan-300">
+            {guestNameById.get(assignment.guestId) || assignment.guestId.slice(0, 8)} · {Number(assignment.quantity).toLocaleString(getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US', { maximumFractionDigits: 4 })}
+          </span>
+        ))}
+      </div>
+    );
+  }
   const selectedGuestId = savedAllocation
     ? String(savedAllocation.guestId || '')
     : assignedGuests.length === 1 ? assignedGuests[0].guestId : '';
@@ -154,7 +175,6 @@ function ClosedTradeAllocationControls({
     'mix',
     rowQuantity - resolveActiveTrancheMixInput(value, rowQuantity, row.marginQuantity)
   );
-  const ticker = String(trade.ticker || 'Trade');
   const buttonBase = compact
     ? 'inline-flex min-h-11 flex-1 items-center justify-center rounded px-2 py-1 text-[10px] font-bold'
     : 'inline-flex min-h-11 min-w-11 items-center justify-center rounded px-2 py-1 text-[10px] font-bold';
@@ -541,11 +561,19 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
   }, []);
   const appTrades = useMemo(() => (state.closedTrades || []).map((trade, index) => {
     const feeBreakdown = resolveClosedTradeFeeBreakdown(trade);
-    const profit = resolveClosedTradeNetProfit(trade, feeBreakdown);
+    const exactProfit = resolveClosedTradeNetProfit(trade, feeBreakdown);
+    const grossProfit = typeof trade.grossProfit === 'number' && Number.isFinite(trade.grossProfit)
+      ? trade.grossProfit
+      : null;
+    const profit = exactProfit ?? (
+      grossProfit === null ? null : Number((grossProfit - feeBreakdown.feesTotal).toFixed(2))
+    );
+    const profitIsUpperBound = exactProfit === null && profit !== null && !feeBreakdown.feesComplete;
     return {
       trade: { ...trade, source: 'app' as const }, index, source: 'app' as const,
       allocationKey: 'app:' + String(trade.id || `${String(trade.ticker || 'trade')}:${String(trade.closedAt ?? trade.exitDate ?? trade.date ?? index)}`),
       profit,
+      profitIsUpperBound,
       commissionsComplete: feeBreakdown.commissionsKnown,
       allocationType: 'unclassified' as const,
       allocationTypes: ['unclassified' as const],
@@ -866,7 +894,7 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
         <div class="rounded-lg border border-slate-800 bg-slate-950/50 p-3 flex flex-col justify-center">
           <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500">{translateText('Fees & commissions', getAppLanguage())}</div>
           <div class="mt-1 font-mono text-lg font-bold text-slate-200">{hasIncompleteCommissions ? '≥' : ''}{formatUSD(totalFees)}</div>
-          {hasIncompleteCommissions && <p class="mt-1 text-[10px] leading-relaxed text-slate-500">{translateText('Known fees and commissions are a lower bound; missing commission inputs may increase actual costs.', getAppLanguage())}</p>}
+          {hasIncompleteCommissions && <p class="mt-1 text-[10px] leading-relaxed text-slate-500">{translateText('Known fees and commissions are a lower bound; missing fee or commission inputs may increase actual costs.', getAppLanguage())}</p>}
         </div>
         <div class="rounded-lg border border-slate-800 bg-slate-950/50 p-3 flex flex-col justify-center">
           <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500">{translateText('Avg. holding time', getAppLanguage())}</div>
@@ -908,7 +936,7 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
                   <p class="text-[9px] font-semibold uppercase tracking-wide text-slate-500">{translateText('Net P&L', getAppLanguage())}</p>
                   <p class={`mt-0.5 font-mono text-base font-bold tabular-nums ${profitTone}`}>{profitText}</p>
                    {row.profitIsUpperBound === true
-                     ? <p class="mt-1 max-w-56 text-[10px] leading-relaxed text-amber-300">{translateText('Upper bound: missing commission inputs; actual net P&L may be lower.', getAppLanguage())}</p>
+                     ? <p class="mt-1 max-w-56 text-[10px] leading-relaxed text-amber-300">{translateText('Upper bound: some fee or commission inputs are missing; actual net P&L may be lower.', getAppLanguage())}</p>
                      : profit === null
                        ? <p class="mt-1 max-w-56 text-[10px] leading-relaxed text-slate-500">{translateText('Net P&L unavailable because required trade or cost-basis data is incomplete.', getAppLanguage())}</p>
                        : null}
@@ -920,8 +948,8 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
                 <div><p class="text-[9px] uppercase tracking-wide text-slate-500">{translateText('Avg. entry', getAppLanguage())}</p><p class="mt-0.5 font-mono text-slate-200">{formatClosedTradePrice(row.entryPrice, row.priceCurrency)}</p></div>
                 <div><p class="text-[9px] uppercase tracking-wide text-slate-500">{translateText('Avg. exit', getAppLanguage())}</p><p class="mt-0.5 font-mono text-slate-200">{formatClosedTradePrice(row.exitPrice, row.priceCurrency)}</p></div>
                 <div><p class="text-[9px] uppercase tracking-wide text-slate-500">{translateText('Gross P&L', getAppLanguage())}</p><p class={grossProfit === null ? 'mt-0.5 font-mono text-slate-500' : grossProfit >= 0 ? 'mt-0.5 font-mono text-emerald-400' : 'mt-0.5 font-mono text-rose-400'}>{grossProfit === null ? '—' : (grossProfit >= 0 ? '+' : '−') + formatUSD(Math.abs(grossProfit))}</p></div>
-                <div><p class="text-[9px] uppercase tracking-wide text-slate-500">{translateText('Fees', getAppLanguage())}</p><p class="mt-0.5 font-mono text-slate-200">{formatUSD(Number(row.fees ?? 0))}</p></div>
-                <div><p class="text-[9px] uppercase tracking-wide text-slate-500">{translateText('Commissions', getAppLanguage())}</p><p class="mt-0.5 font-mono text-slate-200">{row.commissionsComplete === false ? '≥' : ''}{formatUSD(Number(row.commissions ?? 0))}</p></div>
+                <div><p class="text-[9px] uppercase tracking-wide text-slate-500">{translateText('Fees', getAppLanguage())}</p><p class="mt-0.5 font-mono text-slate-200">{row.fees == null ? '—' : formatUSD(Number(row.fees))}</p></div>
+                <div><p class="text-[9px] uppercase tracking-wide text-slate-500">{translateText('Commissions', getAppLanguage())}</p><p class="mt-0.5 font-mono text-slate-200">{row.commissionsKnown === false ? '—' : row.commissionsComplete === false ? '≥' : ''}{row.commissionsKnown === false ? '' : formatUSD(Number(row.commissions ?? 0))}</p></div>
               </div>
               <details class="mt-3 border-t border-slate-800 pt-2">
                 <summary class="cursor-pointer list-none text-xs font-semibold text-slate-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-400">

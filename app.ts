@@ -20,8 +20,12 @@ import {
 } from './src/features/quotes/sentiment';
 import { nextLiveQuoteRequestSequence } from './src/services/quoteProvider';
 import type { FreedomQuoteStreamRuntime } from './src/services/freedomQuoteStreamRuntime';
+import { setFreedomQuoteStreamStatus } from './src/services/freedomQuoteStreamStatus';
 import type { FreedomAccountStreamRuntime } from './src/services/freedomAccountStreamRuntime';
-import { resolveFreedomAccountRefreshMode } from './src/services/freedomAccountStreamHealth';
+import {
+  recordFreedomAccountRestProbeResult,
+  resolveFreedomAccountRefreshMode
+} from './src/services/freedomAccountStreamHealth';
 import {
   refreshTrackedQuotes,
   QUOTE_SNAPSHOT_SUCCESS_TTL_MS,
@@ -1395,6 +1399,7 @@ function getFreedomQuoteStreamRuntime(): Promise<FreedomQuoteStreamRuntime> {
             renderBoard();
           },
           onStatus: (status, message) => {
+            setFreedomQuoteStreamStatus(status, message);
             if (status === 'connected') {
               logAppMessage('[System]: Live TradeNet quote stream connected.');
             } else if (status === 'reconnecting') {
@@ -1569,13 +1574,28 @@ async function refreshSupplementalPortfolioData(): Promise<boolean> {
     // trade and order snapshots while socket ticket retries wait for Retry-After.
     const refreshMode = resolveFreedomAccountRefreshMode(sessionKey);
     if (refreshMode === 'recover') clearFreedomTradeNetStreamSnapshotCache();
-    if (refreshMode === 'recover' || refreshMode === 'fallback') {
-      const results = await Promise.all([
-        portfolioBrokerRefreshRuntime.refreshAccountInfo(),
-        portfolioBrokerRefreshRuntime.refreshExecutedTrades('background'),
-        portfolioBrokerRefreshRuntime.refreshActiveOrders()
-      ]);
-      return results.every(Boolean);
+    if (refreshMode === 'recover' || refreshMode === 'fallback' || refreshMode === 'probe') {
+      let succeeded: boolean;
+      try {
+        const results = await Promise.all([
+          portfolioBrokerRefreshRuntime.refreshAccountInfo(),
+          portfolioBrokerRefreshRuntime.refreshExecutedTrades('background'),
+          portfolioBrokerRefreshRuntime.refreshActiveOrders()
+        ]);
+        succeeded = results.every(Boolean);
+      } catch (error) {
+        if (refreshMode === 'probe') {
+          recordFreedomAccountRestProbeResult(sessionKey, false);
+        }
+        throw error;
+      }
+      if (refreshMode === 'probe') {
+        // A quiet but still-connected socket is not declared dead. Periodic
+        // authenticated REST verification catches missed account/order changes
+        // while revision guards keep an in-flight probe from overwriting newer pushes.
+        recordFreedomAccountRestProbeResult(sessionKey, succeeded);
+      }
+      return succeeded;
     }
     return true;
   }
