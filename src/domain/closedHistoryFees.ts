@@ -13,6 +13,13 @@ function firstFiniteNumber(...values: unknown[]): number | null {
   return null;
 }
 
+function hasCompleteFiniteAllocationMap(value: unknown): value is FeeRecord {
+  const allocations = asFeeRecord(value);
+  return allocations !== null &&
+    Object.values(allocations).every(amount => firstFiniteNumber(amount) !== null);
+}
+
+
 
 const BUY_SIDES = new Set(['buy', 'b', 'purchase', 'bought', '1']);
 const SELL_SIDES = new Set(['sell', 's', 'sale', 'sold', '2']);
@@ -33,9 +40,13 @@ export function preservePersistedBrokerFeeAllocations<T extends object>(
     const id = trade.id == null ? '' : String(trade.id);
     const allocations = asFeeRecord(trade.marginFeeAllocations);
     const openAllocations = asFeeRecord(trade.openMarginFeeAllocations);
-    const hasClosedFees = Boolean(allocations && Object.values(allocations).some((amount) => Number(amount) > 0));
-    const hasOpenFees = Boolean(openAllocations && Object.values(openAllocations).some((amount) => Number(amount) > 0));
-    if (!id || (!hasClosedFees && !hasOpenFees)) continue;
+    // An explicitly empty, valid allocation map is known-zero evidence.
+    // Keep it across broker refreshes just like a non-zero allocation map.
+    const hasClosedFeeEvidence = hasCompleteFiniteAllocationMap(allocations) ||
+      firstFiniteNumber(trade.marginFee) !== null;
+    const hasOpenFeeEvidence = hasCompleteFiniteAllocationMap(openAllocations) ||
+      firstFiniteNumber(trade.openMarginFee) !== null;
+    if (!id || (!hasClosedFeeEvidence && !hasOpenFeeEvidence)) continue;
     rowsWithAllocations.set(id, trade);
   }
 
@@ -48,16 +59,16 @@ export function preservePersistedBrokerFeeAllocations<T extends object>(
     if (BUY_SIDES.has(side)) {
       // An explicit empty open-allocation object is a calculated clearing result,
       // not a missing provider field. Never resurrect an older buy-side allocation.
-      if (current.openMarginFeeAllocations !== undefined || current.openMarginFee !== undefined) return trade;
+      if (hasCompleteFiniteAllocationMap(current.openMarginFeeAllocations) ||
+          firstFiniteNumber(current.openMarginFee) !== null) return trade;
       return {
         ...trade,
         openMarginFeeAllocations: persisted.openMarginFeeAllocations,
         openMarginFee: persisted.openMarginFee
       } as T;
     }
-    const currentAllocations = asFeeRecord(current.marginFeeAllocations);
-    if (currentAllocations &&
-        Object.values(currentAllocations).some((amount) => Number(amount) > 0)) return trade;
+    if (hasCompleteFiniteAllocationMap(current.marginFeeAllocations) ||
+        firstFiniteNumber(current.marginFee) !== null) return trade;
 
     return {
       ...trade,
