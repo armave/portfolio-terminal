@@ -5085,6 +5085,70 @@ describe('Durable Object private portfolio and orders stream', () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it('rejects malformed-only and mixed orders events without mutating the last valid snapshot', () => {
+    const { storage } = createStorage();
+    const store = new PortfolioStateDO({ storage }, {});
+    store.freedomAccountOrdersById.set('existing-1', {
+      order_id: 'existing-1', instr: 'AAPL.US', stat: 'active', trade: []
+    });
+    store.freedomAccountOrdersSnapshotReceived = false;
+    const client = {
+      readyState: 1,
+      deserializeAttachment: () => ({ accountId: 'admin-1', role: 'admin', stream: 'account' }),
+      send: vi.fn()
+    };
+    store.getFreedomAccountClients = () => [client];
+    store.queueFreedomSocketData = vi.fn();
+
+    expect(store.sanitizeFreedomOrderStreamPayload([
+      { order_id: 2, instr: '   ', oper: 3 }
+    ])).toBeNull();
+    expect(store.sanitizeFreedomOrderStreamPayload([
+      { order_id: 2, instr: 'MSFT.US', oper: 3, q: 1 },
+      { order_id: 3, instr: null, oper: 1, q: 2 }
+    ])).toBeNull();
+    store.processFreedomAccountEvent('orders', [
+      { order_id: 2, instr: 'MSFT.US', oper: 3, q: 1 },
+      { order_id: 3, instr: null, oper: 1, q: 2 }
+    ]);
+
+    expect([...store.freedomAccountOrdersById.keys()]).toEqual(['existing-1']);
+    expect(store.freedomAccountOrdersSnapshotReceived).toBe(false);
+    expect(store.queueFreedomSocketData).not.toHaveBeenCalled();
+  });
+
+  it('rejects truncated and malformed embedded-fill snapshots without partial order accumulation', () => {
+    const { storage } = createStorage();
+    const store = new PortfolioStateDO({ storage }, {});
+    const tooManyRows = Array.from({ length: 501 }, (_, index) => ({
+      order_id: index + 1, instr: 'AAPL.US'
+    }));
+
+    expect(store.sanitizeFreedomOrderStreamPayload(tooManyRows)).toBeNull();
+    expect(store.sanitizeFreedomOrderStreamPayload([{
+      order_id: 1,
+      instr: 'AAPL.US',
+      trade: [{ id: 10 }, null]
+    }])).toBeNull();
+    expect(store.freedomAccountOrdersById.size).toBe(0);
+    expect(store.freedomAccountOrdersSnapshotReceived).toBe(false);
+  });
+
+  it('continues to accept a legitimate empty orders snapshot as an authoritative clear', () => {
+    const { storage } = createStorage();
+    const store = new PortfolioStateDO({ storage }, {});
+    store.freedomAccountOrdersById.set('existing-1', {
+      order_id: 'existing-1', instr: 'AAPL.US', stat: 'active', trade: []
+    });
+
+    expect(store.sanitizeFreedomOrderStreamPayload([])).toEqual({
+      data: { orders: { order: [] }, trades: { trade: [] } }
+    });
+    expect(store.freedomAccountOrdersById.size).toBe(0);
+    expect(store.freedomAccountOrdersSnapshotReceived).toBe(true);
+  });
+
 });
 
 describe('Durable Object TradeNet rejected SID recovery', () => {
