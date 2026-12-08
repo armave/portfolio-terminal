@@ -189,8 +189,10 @@ export interface CloudStateSyncRuntimeDependencies {
   fetchImpl?: typeof fetch;
   storage?: Pick<Storage, 'getItem' | 'setItem'> | null;
   now?: () => number;
-  /** Deadline for cloud requests, including response-body consumption. */
+  /** Deadline for cloud reads, including response-body consumption. */
   requestTimeoutMs?: number;
+  /** Longer deadline for encrypted cloud writes; defaults to 60 seconds. */
+  cloudWriteTimeoutMs?: number;
 }
 export interface CloudHistoryPushOptions {
   isCurrentSession?: () => boolean;
@@ -226,14 +228,17 @@ export function createCloudStateSyncRuntime({
   fetchImpl: injectedFetch,
   storage: injectedStorage,
   now: injectedNow,
-  requestTimeoutMs: injectedRequestTimeoutMs
+  requestTimeoutMs: injectedRequestTimeoutMs,
+  cloudWriteTimeoutMs: injectedCloudWriteTimeoutMs
 }: CloudStateSyncRuntimeDependencies): CloudStateSyncRuntime {
   const fetchImpl = injectedFetch ?? ((input, init) => fetch(input, init));
   const requestTimeoutMs = injectedRequestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
-  // Cloud sync is part of authenticated startup. Bound both the network request
-  // and body consumption so a stalled profile/network response falls back to the
-  // retained local workspace instead of leaving the startup promise pending.
-  const fetchWithTimeout = (
+  // Large encrypted history snapshots can need more time to upload and commit.
+  // Reads retain their existing 15-second deadline; writes receive a separate,
+  // still bounded timeout and keep their idempotent retry identity.
+  const cloudWriteTimeoutMs = injectedCloudWriteTimeoutMs ??
+    (injectedRequestTimeoutMs ?? 60_000);
+  const createTimedFetch = (timeoutMs: number): typeof fetch => (
     input: RequestInfo | URL,
     init?: RequestInit
   ): Promise<Response> => fetchAndConsumeWithTimeout(
@@ -242,15 +247,11 @@ export function createCloudStateSyncRuntime({
     init ?? {},
     async (response) => {
       let body: unknown = null;
-      // Some supported test/injected transports return a minimal response
-      // facade without a JSON body method (successful empty responses).
       try {
         if (typeof response.json === 'function') body = await response.json();
       } catch {
         body = null;
       }
-      // Cloud sync consumers need status/headers and JSON only. Return a small
-      // response facade because the original body has already been consumed.
       return {
         ok: response.ok,
         status: response.status,
@@ -258,8 +259,10 @@ export function createCloudStateSyncRuntime({
         json: async () => body
       } as Response;
     },
-    requestTimeoutMs
+    timeoutMs
   );
+  const fetchWithTimeout = createTimedFetch(requestTimeoutMs);
+  const fetchWithCloudWriteTimeout = createTimedFetch(cloudWriteTimeoutMs);
   const now = injectedNow || Date.now;
   const getLocalStorage = (): Pick<Storage, 'getItem' | 'setItem'> | null => {
     if (injectedStorage !== undefined) return injectedStorage;
@@ -279,7 +282,7 @@ export function createCloudStateSyncRuntime({
     return typeof message === 'string' ? message : String(message);
   };
   const pushCloudWrite = (...args: [RequestInfo | URL, RequestInit, () => boolean]) =>
-    import('./cloudWriteRetry').then(m => m.fetchIdempotentCloudWrite(fetchWithTimeout, ...args));
+    import('./cloudWriteRetry').then(m => m.fetchIdempotentCloudWrite(fetchWithCloudWriteTimeout, ...args));
 
   const cloudStatePushFingerprints = new Map<string, string>();
   // The encrypted snapshot itself is never persisted as a merge base; keep only the
@@ -889,7 +892,29 @@ function pushCloudHistory(
   knownRevision?: number,
   options: CloudHistoryPushOptions = {}
 ): Promise<boolean> {
-  return enqueueCloudHistoryWrite(history, secret, knownRevision, options.force === true, options.isCurrentSession);
+  const normalizedHistory = {
+    brokerExecutedTrades: Array.isArray(history.brokerExecutedTrades) ? history.brokerExecutedTrades : [],
+    cashflows: Array.isArray(history.cashflows) ? history.cashflows : []
+  };
+  const cached = secret ? cloudHistorySnapshotCache.get(secret) : undefined;
+  if (
+    !options.force &&
+    cached?.history &&
+    !cached.requiresEncryptionUpgrade &&
+    JSON.stringify(cached.history) === JSON.stringify(normalizedHistory)
+  ) {
+    return Promise.resolve(true);
+  }
+  const revision = Number.isSafeInteger(knownRevision) && (knownRevision as number) >= 0
+    ? knownRevision
+    : cached?.revision;
+  return enqueueCloudHistoryWrite(
+    normalizedHistory,
+    secret,
+    revision,
+    options.force === true,
+    options.isCurrentSession
+  );
 }
 
 /**
@@ -974,6 +999,31 @@ function pullCloudHistorySnapshot(
   if (existing) return existing;
   const isCurrentSession = options.isCurrentSession || (() => true);
   const request = (async () => {
+    const cached = cloudHistorySnapshotCache.get(secret);
+    if (cached && !cached.requiresEncryptionUpgrade) {
+      // Revalidate only the encrypted record manifest. Unchanged history can be
+      // reused from this authenticated session without downloading/decrypting
+      // multi-megabyte ciphertext on every 60-second reconciliation.
+      const metadata = await fetchWithTimeout(apiUrl('/api/history'), {
+        method: 'HEAD',
+        headers: authHeaders(secret),
+        cache: 'no-store'
+      });
+      if (!isCurrentSession()) return cached;
+      const metadataRevision = readCloudRevision(metadata.headers);
+      if (!Number.isSafeInteger(metadataRevision) || (metadataRevision as number) < 0) {
+        throw new Error('Closed history revision metadata is missing or invalid.');
+      }
+      if (metadata.status === 404) {
+        if (cached.revision === metadataRevision && cached.history === null) return cached;
+        throw new Error('Previously accepted Closed History is missing from the cloud record.');
+      }
+      if (!metadata.ok) {
+        throw new Error(`Closed history revision check failed (HTTP ${metadata.status}).`);
+      }
+      if (cached.revision === metadataRevision) return cached;
+    }
+
     const snapshot = await performPullCloudHistory(secret, isCurrentSession);
     if (!isCurrentSession()) return snapshot;
 
@@ -1188,6 +1238,9 @@ async function syncCloudState(mode = 'push', options: SyncOptions = {}): Promise
   const clearRequestCache = (): void => {
     cloudStatePushFingerprints.clear();
     cloudStateBaseSnapshots.clear();
+    cloudHistoryPulls.clear();
+    cloudHistorySnapshotCache.clear();
+    lastSyncedHistoryFingerprint = undefined;
   };
   return {
     pullCloudState, pushCloudState, syncCloudState,

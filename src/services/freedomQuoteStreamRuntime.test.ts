@@ -108,7 +108,7 @@ describe('Freedom persistent quote stream runtime', () => {
     await expect(started).resolves.toBe(true);
 
     for (let index = 0; index < 4; index += 1) {
-      await vi.advanceTimersByTimeAsync(30_000);
+      await vi.advanceTimersByTimeAsync(1_000);
       expect(socket.sent).toContain('ping');
       socket.receive({ type: 'pong' });
     }
@@ -307,7 +307,7 @@ describe('Freedom persistent quote stream runtime', () => {
       data: expect.objectContaining({ ltp: 213 })
     }), 'admin:account-1');
 
-    await vi.advanceTimersByTimeAsync(30_000);
+    await vi.advanceTimersByTimeAsync(1_000);
     expect(sockets[0].sent).toContain('ping');
     sockets[0].receive({ type: 'pong' });
     expect(runtime.isConnected()).toBe(true);
@@ -370,8 +370,8 @@ describe('Freedom persistent quote stream runtime', () => {
     sockets[0].receive({ type: 'ready' });
     await expect(start).resolves.toBe(true);
 
-    // The 75-second timeout is checked on each 30-second heartbeat tick.
-    await vi.advanceTimersByTimeAsync(91_000);
+    // The 15-second timeout is checked on each one-second heartbeat tick.
+    await vi.advanceTimersByTimeAsync(16_000);
 
     expect(sockets[0].closed).toBe(true);
     expect(onStatus).toHaveBeenCalledWith(

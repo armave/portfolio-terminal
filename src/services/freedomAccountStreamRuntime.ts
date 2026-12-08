@@ -30,8 +30,8 @@ export interface FreedomAccountStreamRuntime {
   isConnected: () => boolean;
 }
 
-const HEARTBEAT_MS = 30_000;
-const PONG_TIMEOUT_MS = 75_000;
+const HEARTBEAT_MS = 1_000;
+const PONG_TIMEOUT_MS = 15_000;
 const CONNECT_TIMEOUT_MS = 12_000;
 const RECONNECT_DELAYS_MS = [1_000, 2_000, 5_000, 10_000, 15_000, 30_000];
 
