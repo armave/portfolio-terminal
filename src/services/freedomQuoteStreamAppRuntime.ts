@@ -1,4 +1,5 @@
 import { normalizeFreedomQuote } from './freedomMarketData';
+import { getQuoteStreamPauseResolution } from './marketSessionStatus';
 import { createCoalescedFrameCallback, type FrameSchedule } from '../utils/coalescedFrameCallback';
 import {
   createFreedomQuoteStreamRuntime,
@@ -45,6 +46,7 @@ export function createFreedomQuoteStreamAppRuntime(
     createTicket: dependencies.createTicket,
     buildSocketUrl: dependencies.buildSocketUrl,
     createSocket: dependencies.createSocket,
+    getMarketPause: getQuoteStreamPauseResolution,
     onQuote: (message, sessionKey) => {
       const currentSessionKey = dependencies.getCurrentSessionKey();
       if (!currentSessionKey || sessionKey !== currentSessionKey) return;
