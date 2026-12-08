@@ -340,6 +340,7 @@ describe('app localization', () => {
       'cash shares',
       'margin shares',
       'Funding type for trade',
+      'Funding allocation cannot be changed because the trade quantity is unknown.',
       'Guest for cash shares',
       'hrs',
       'days'
