@@ -16,6 +16,8 @@ The headline KPI order is account equity, Margin position market value, gross un
 
 Portfolio positions compares ticker, shares, average entry, last price, market value, gross unrealized P&L, return, Margin weight and target price. Ticker, market value, gross P&L, return and Margin weight can be sorted. Selecting a ticker navigates to its existing Margin page.
 
+The Tranches action opens a read-only view of the saved lots. Desktop uses a centered table with compact column labels; mobile switches to labelled lot cards so dates and financial values remain readable without horizontal scrolling. The view preserves unavailable quantity, price, cost-basis and commission values rather than replacing them with zero, and it does not mutate portfolio state.
+
 Margin weight is calculated only when every displayed open position has a usable market value. It is the share of tracked Margin-position market value, not total account holdings or broker buying power. Missing quotes or incomplete open-lot cost basis remain unavailable, not zero. Desktop/tablet uses a keyboard-scrollable table with a sticky ticker column; mobile uses labelled position cards.
 
 ## Risk data quality
