@@ -362,6 +362,17 @@ describe('startup cloud snapshot revision cache', () => {
     };
   }
 
+  async function waitForAcceptedSnapshotCache(
+    cache: ReturnType<typeof createCacheStorage>,
+    scope: string
+  ): Promise<void> {
+    const key = `portfolio_cloud_snapshot_cache_v1::${scope}`;
+    for (let attempt = 0; attempt < 20 && !cache.values.has(key); attempt += 1) {
+      await new Promise<void>(resolve => setTimeout(resolve, 0));
+    }
+    expect(cache.values.has(key)).toBe(true);
+  }
+
   function createRuntime(
     fetchImpl: typeof fetch,
     storage: Pick<Storage, 'getItem' | 'setItem'>,
@@ -418,11 +429,7 @@ describe('startup cloud snapshot revision cache', () => {
       logAppMessage: () => {}
     });
     expect(firstRequests).toEqual(['GET']);
-    const cacheKey = 'portfolio_cloud_snapshot_cache_v1::owner';
-    for (let attempt = 0; attempt < 20 && !cache.values.has(cacheKey); attempt += 1) {
-      await new Promise<void>(resolve => setTimeout(resolve, 0));
-    }
-    expect(cache.values.has(cacheKey)).toBe(true);
+    await waitForAcceptedSnapshotCache(cache, 'owner');
 
     const startupRequests: string[] = [];
     const startupFetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
@@ -461,6 +468,7 @@ describe('startup cloud snapshot revision cache', () => {
     await createRuntime(initialFetch, cache.storage, () => 'owner').pullCloudState({
       secret: 'test-secret', state: remoteState, showToast: () => {}, logAppMessage: () => {}
     });
+    await waitForAcceptedSnapshotCache(cache, 'owner');
 
     const changedRevisionRequests: string[] = [];
     const changedRevisionFetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
@@ -496,6 +504,7 @@ describe('startup cloud snapshot revision cache', () => {
     await createRuntime(initialFetch, missingRecordCache.storage, () => 'owner').pullCloudState({
       secret: 'test-secret', state: remoteState, showToast: () => {}, logAppMessage: () => {}
     });
+    await waitForAcceptedSnapshotCache(missingRecordCache, 'owner');
     const missingRecordRequests: string[] = [];
     const missingRecordFetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
       const method = String(init?.method || 'GET').toUpperCase();
