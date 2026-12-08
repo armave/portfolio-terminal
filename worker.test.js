@@ -5100,6 +5100,8 @@ describe('Durable Object private portfolio and orders stream', () => {
     };
     store.getFreedomAccountClients = () => [client];
     store.queueFreedomSocketData = vi.fn();
+    store.broadcastFreedomAccountStatus = vi.fn();
+    store.recordFreedomUpstreamFailure = vi.fn();
 
     expect(store.sanitizeFreedomOrderStreamPayload([
       { order_id: 2, instr: '   ', oper: 3 }
@@ -5116,6 +5118,50 @@ describe('Durable Object private portfolio and orders stream', () => {
     expect([...store.freedomAccountOrdersById.keys()]).toEqual(['existing-1']);
     expect(store.freedomAccountOrdersSnapshotReceived).toBe(false);
     expect(store.queueFreedomSocketData).not.toHaveBeenCalled();
+    expect(store.broadcastFreedomAccountStatus).toHaveBeenCalledWith('reconnecting');
+    expect(store.recordFreedomUpstreamFailure).toHaveBeenCalledWith('account');
+  });
+
+  it('rejects retained order and fill caps without partially mutating the last-known-good snapshot', () => {
+    const { storage } = createStorage();
+    const store = new PortfolioStateDO({ storage }, {});
+    store.freedomAccountOrdersById = new Map(Array.from({ length: 1000 }, (_, index) => [
+      'existing-' + index,
+      { order_id: 'existing-' + index, instr: 'AAPL.US', trade: [] }
+    ]));
+    expect(store.sanitizeFreedomOrderStreamPayload([
+      { order_id: 'new-order', instr: 'MSFT.US' }
+    ])).toBeNull();
+    expect(store.freedomAccountOrdersById.size).toBe(1000);
+    expect(store.freedomAccountOrdersById.has('new-order')).toBe(false);
+    expect(store.freedomAccountOrdersSnapshotReceived).toBe(false);
+
+    const fillStore = new PortfolioStateDO({ storage }, {});
+    const existingFills = Array.from({ length: 1000 }, (_, index) => ({ id: 'fill-' + index }));
+    fillStore.freedomAccountOrdersById.set('order-1', {
+      order_id: 'order-1', instr: 'AAPL.US', trade: existingFills
+    });
+    expect(fillStore.sanitizeFreedomOrderStreamPayload([{
+      order_id: 'order-1', instr: 'AAPL.US', trade: [{ id: 'fill-over-cap' }]
+    }])).toBeNull();
+    expect(fillStore.freedomAccountOrdersById.get('order-1').trade).toHaveLength(1000);
+    expect(fillStore.freedomAccountOrdersSnapshotReceived).toBe(false);
+  });
+
+  it('rejects a global fill collection above the response cap without marking it complete', () => {
+    const { storage } = createStorage();
+    const store = new PortfolioStateDO({ storage }, {});
+    const rows = Array.from({ length: 500 }, (_, orderIndex) => ({
+      order_id: 'order-' + orderIndex,
+      instr: 'AAPL.US',
+      trade: Array.from({ length: 11 }, (_, tradeIndex) => ({
+        id: 'fill-' + orderIndex + '-' + tradeIndex
+      }))
+    }));
+
+    expect(store.sanitizeFreedomOrderStreamPayload(rows)).toBeNull();
+    expect(store.freedomAccountOrdersById.size).toBe(0);
+    expect(store.freedomAccountOrdersSnapshotReceived).toBe(false);
   });
 
   it('rejects truncated and malformed embedded-fill snapshots without partial order accumulation', () => {
