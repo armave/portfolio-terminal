@@ -23,8 +23,15 @@ const CATEGORY_GUIDANCE = {
 function oneLine(value, limit = 220) {
   return String(value ?? '')
     .replace(/[\r\n\t]+/g, ' ')
-    .replace(/\|/g, '\\|')
     .replace(/[\u0000-\u001f]/g, ' ')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/\|/g, '\\|')
+    .replace(/\[/g, '\\[')
+    .replace(/\]/g, '\\]')
+    .replace(/\(/g, '\\(')
+    .replace(/\)/g, '\\)')
     .trim()
     .slice(0, limit);
 }
@@ -33,14 +40,18 @@ function safeHttpsUrl(value) {
   if (typeof value !== 'string' || value.length > 2_048) return null;
   try {
     const url = new URL(value);
-    return url.protocol === 'https:' && url.hostname && !url.username && !url.password
+    const sensitiveParameter = /token|secret|password|api[_-]?key|sid|authorization|credential/i;
+    const hasSensitiveQuery = [...url.searchParams.keys()].some(key => sensitiveParameter.test(key));
+    const hasSensitiveFragment = [...new URLSearchParams(url.hash.slice(1)).keys()]
+      .some(key => sensitiveParameter.test(key));
+    return url.protocol === 'https:' && url.hostname && !url.username && !url.password &&
+      !hasSensitiveQuery && !hasSensitiveFragment
       ? url.toString()
       : null;
   } catch {
     return null;
   }
 }
-
 function stageOutcome(value) {
   const normalized = String(value ?? 'unknown').toLowerCase();
   return OUTCOMES.has(normalized) ? normalized : 'unknown';
