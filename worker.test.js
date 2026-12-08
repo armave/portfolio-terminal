@@ -54,6 +54,22 @@ describe('Worker deployment health endpoint', () => {
     });
   });
 
+  it('allows the authenticated cloud-history HEAD method through CORS preflight', async () => {
+    const response = await worker.fetch(new Request('https://worker.test/api/history', {
+      method: 'OPTIONS',
+      headers: {
+        Origin: 'https://armave.github.io',
+        'Access-Control-Request-Method': 'HEAD',
+        'Access-Control-Request-Headers': 'x-app-auth'
+      }
+    }), { ALLOWED_ORIGINS: 'https://armave.github.io' });
+
+    expect(response.status).toBe(204);
+    expect(response.headers.get('Access-Control-Allow-Methods')).toContain('HEAD');
+    expect(response.headers.get('Access-Control-Allow-Headers')).toContain('X-App-Auth');
+    expect(response.headers.get('Access-Control-Expose-Headers')).toContain('ETag');
+  });
+
   it('rejects non-GET requests to the public health endpoint', async () => {
     const response = await worker.fetch(new Request('https://worker.test/health', { method: 'POST' }), {
       ALLOWED_ORIGINS: 'https://armave.github.io',
