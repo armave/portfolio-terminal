@@ -375,5 +375,35 @@ This is scheduling optimization, not reduced coverage: the aggregate coverage fl
 - `PERFORMANCE_REQUIRE_DEFENDED_BASELINE=1` requires ten samples for desktop and mobile.
 - The local defended budgets are auth-shell p95 2,000 ms and first-contentful-paint p95 1,200 ms per viewport.
 - The baseline artifact records the environment and remains informational unless the defended flag is enabled.
-- `npm run release:acceptance` fails until live broker, live Market Depth, production CSP, account-switch and account-deletion evidence markers are explicitly recorded.
-- These environment markers do not fabricate production evidence: they require authorized production or browser evidence outside the deterministic mocked suite.
+- `npm run release:acceptance` validates the candidate-bound production evidence manifest described in section 14; all five gates must be PASS and within the seven-day freshness window.
+- The validator checks evidence metadata and URL safety, not the authenticity of linked production evidence. An authorized reviewer must inspect the underlying broker, Market Depth, CSP, account-switch and account-deletion evidence.
+
+
+## 14. Mandatory candidate-bound production release acceptance
+
+The **Production release acceptance** job in `.github/workflows/ci.yml` runs for promotion PR open, synchronize, reopen, and edit events. PR description edits rerun the full applicable CI in the same PR concurrency group, replacing an older run for that PR. The already-required **Static validation and unit tests** job waits for the acceptance result and fails closed if the gate does not pass; no prior green or failed result is reused for changed evidence. Ordinary PRs targeting `dev` do not require live production evidence.
+
+The PR description must contain exactly one fenced `release-acceptance` JSON block. Its `candidateSha` must equal the immutable PR head SHA (`github.event.pull_request.head.sha`), not GitHub's synthetic merge-ref SHA. A head update therefore invalidates the old manifest and requires the evidence block to be updated. The primary CI job checks the block on PR open, synchronize, reopen, and description edit. The main ruleset already requires **Static validation and unit tests**; that job is coupled to the acceptance result so a missing or failed manifest cannot be merged merely because the standalone acceptance context has not yet been added to the live ruleset.
+
+Required gate IDs are `live-broker`, `live-market-depth`, `production-csp`, `account-switch`, and `account-deletion`. Each must have status `PASS`, a valid UTC date-only value, the exact environment label `production`, and a credential-free HTTPS evidence URL. Labels such as `nonproduction` or `staging` are rejected. Evidence must be no more than seven calendar days old and cannot be future-dated. Missing, duplicate, unknown, malformed, stale, blocked, or candidate-mismatched entries fail closed. The CLI can still accept a local manifest file for manual diagnostics via `npm run release:acceptance -- path/to/manifest.json`.
+
+Example PR description block (replace every placeholder with actual evidence and the exact PR head SHA):
+
+```release-acceptance
+{
+  "schemaVersion": 1,
+  "candidateSha": "<40-character PR head SHA>",
+  "environment": "production",
+  "gates": [
+    { "id": "live-broker", "status": "PASS", "date": "YYYY-MM-DD", "environment": "production", "evidence": "https://example.com/evidence/live-broker" },
+    { "id": "live-market-depth", "status": "PASS", "date": "YYYY-MM-DD", "environment": "production", "evidence": "https://example.com/evidence/market-depth" },
+    { "id": "production-csp", "status": "PASS", "date": "YYYY-MM-DD", "environment": "production", "evidence": "https://example.com/evidence/csp" },
+    { "id": "account-switch", "status": "PASS", "date": "YYYY-MM-DD", "environment": "production", "evidence": "https://example.com/evidence/account-switch" },
+    { "id": "account-deletion", "status": "PASS", "date": "YYYY-MM-DD", "environment": "production", "evidence": "https://example.com/evidence/account-deletion" }
+  ]
+}
+```
+
+The validator checks manifest structure, candidate binding, evidence age, and HTTPS URL safety. It does **not** fetch the URLs or independently establish that the linked evidence is authentic; an authorized reviewer remains responsible for reviewing the actual production evidence. Do not put credentials, session tokens, account identifiers, or private financial data in the PR description or evidence URLs.
+
+The main ruleset reference includes **Production release acceptance** as an additional explicit context. The live `main-protection` ruleset currently requires the existing **Static validation and unit tests** context; the workflow now makes that required job depend on production acceptance, providing fail-closed enforcement without a live ruleset write. An administrator may add the standalone acceptance context as defense-in-depth when convenient. The context is intentionally absent from the `dev` ruleset reference. The live ruleset's always-bypass actor remains an administrator-controlled exception.

@@ -6,6 +6,8 @@ const REQUIRED_GATES = [
   { id: 'account-deletion', label: 'account-deletion browser evidence' }
 ];
 
+export const RELEASE_ACCEPTANCE_MAX_EVIDENCE_AGE_DAYS = 7;
+const DAY_MS = 24 * 60 * 60 * 1_000;
 const SHA_PATTERN = /^[a-f0-9]{40}$/;
 const ALLOWED_STATUSES = new Set(['PASS', 'FAIL', 'BLOCKED', 'NOT APPLICABLE']);
 
@@ -27,13 +29,17 @@ function isSafeEvidenceUrl(value) {
   if (typeof value !== 'string' || value.length > 2_048) return false;
   try {
     const url = new URL(value);
-    return url.protocol === 'https:' && Boolean(url.hostname) && !url.username && !url.password;
+    const sensitiveParameter = /token|secret|password|api[_-]?key|sid|authorization|credential/i;
+    const hasSensitiveQuery = [...url.searchParams.keys()].some(key => sensitiveParameter.test(key));
+    const hasSensitiveFragment = [...new URLSearchParams(url.hash.slice(1)).keys()].some(key => sensitiveParameter.test(key));
+    return url.protocol === 'https:' && Boolean(url.hostname) && !url.username && !url.password &&
+      !hasSensitiveQuery && !hasSensitiveFragment;
   } catch {
     return false;
   }
 }
 
-export function validateReleaseAcceptance(manifest, candidateSha) {
+export function validateReleaseAcceptance(manifest, candidateSha, now = new Date()) {
   const failures = [];
   if (!isRecord(manifest)) {
     return { accepted: false, failures: ['release acceptance evidence manifest is missing or invalid'] };
@@ -48,6 +54,10 @@ export function validateReleaseAcceptance(manifest, candidateSha) {
     failures.push('manifest candidateSha does not match the expected release commit');
   }
   if (manifest.environment !== 'production') failures.push('manifest environment must be production');
+  const todayUtc = now instanceof Date && Number.isFinite(now.getTime())
+    ? Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())
+    : null;
+  if (todayUtc === null) failures.push('release acceptance validation date is invalid');
   if (!Array.isArray(manifest.gates)) {
     failures.push('manifest gates must be an array');
     return { accepted: false, failures };
@@ -59,13 +69,13 @@ export function validateReleaseAcceptance(manifest, candidateSha) {
       failures.push('manifest contains an invalid gate entry');
       continue;
     }
-    if (gateIds.has(gate.id)) failures.push('manifest contains duplicate gate ' + gate.id);
+    if (gateIds.has(gate.id)) failures.push('manifest contains duplicate gate entries');
     gateIds.add(gate.id);
     if (!REQUIRED_GATES.some((required) => required.id === gate.id)) {
-      failures.push('manifest contains unknown gate ' + gate.id);
+      failures.push('manifest contains an unknown gate identifier');
     }
     if (!ALLOWED_STATUSES.has(gate.status)) {
-      failures.push(gate.id + ' has an invalid status');
+      failures.push('manifest contains a gate with an invalid status');
     }
   }
 
@@ -81,9 +91,17 @@ export function validateReleaseAcceptance(manifest, candidateSha) {
     }
     if (!isValidDateOnly(gate.date)) {
       failures.push(required.label + ' needs a valid YYYY-MM-DD evidence date');
+    } else if (todayUtc !== null) {
+      const evidenceUtc = Date.parse(gate.date + 'T00:00:00.000Z');
+      const ageDays = Math.floor((todayUtc - evidenceUtc) / DAY_MS);
+      if (ageDays < 0) {
+        failures.push(required.label + ' date cannot be in the future');
+      } else if (ageDays > RELEASE_ACCEPTANCE_MAX_EVIDENCE_AGE_DAYS) {
+        failures.push(required.label + ' is older than ' + RELEASE_ACCEPTANCE_MAX_EVIDENCE_AGE_DAYS + ' days');
+      }
     }
-    if (typeof gate.environment !== 'string' || !gate.environment.trim() || gate.environment.length > 200) {
-      failures.push(required.label + ' needs an evidence environment');
+    if (typeof gate.environment !== 'string' || gate.environment.trim().toLowerCase() !== 'production' || gate.environment.length > 200) {
+      failures.push(required.label + ' needs the exact production environment label');
     }
     if (!isSafeEvidenceUrl(gate.evidence)) {
       failures.push(required.label + ' needs an HTTPS evidence URL without embedded credentials');

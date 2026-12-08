@@ -20,7 +20,7 @@ Read-only inspection of the repository Rulesets API returned one active reposito
 
 No repository ruleset targeting `refs/heads/dev` was returned. This is a repository-level ruleset snapshot, not proof that no organization-level rules or classic branch-protection settings apply. The classic branch-protection endpoint and environment-settings endpoint were not readable through this GitHub connection, so their state remains unverified.
 
-The committed reference files `github-rulesets/main-protection.json` and `github-rulesets/dev-protection.json` already list the intended eight stable CI contexts. Those names were cross-checked against the completed Actions checks on the latest main commit. The live `main-protection` ruleset does not yet contain a required-status-check rule, and there is no active `dev-protection` ruleset visible through the Rulesets API.
+The committed reference files `github-rulesets/main-protection.json` and `github-rulesets/dev-protection.json` list the intended stable CI contexts. The main reference additionally requires **Production release acceptance**, which is deliberately not required on `dev`. The pre-existing CI contexts were cross-checked against completed Actions checks on the latest main commit. The new Production release acceptance context will become selectable after this workflow change is promoted to main. The live `main-protection` ruleset does not yet contain a required-status-check rule, and there is no active `dev-protection` ruleset visible through the Rulesets API.
 
 **Implication:** successful workflows currently provide evidence but are not enforced by the visible repository ruleset. The existing `main-protection` ruleset also permits a `RepositoryRole` bypass. Do not report #561 as complete until an administrator verifies the effective organization/classic rules, applies the required checks, creates the `dev` ruleset, reviews the bypass policy, and confirms the `cloudflare-production` environment controls.
 
@@ -58,7 +58,7 @@ These runs validate that exact base commit only. Since the live ruleset does not
 
 Use **Settings → Rules → Rulesets**.
 
-1. Edit the existing `main-protection` ruleset. Preserve deletion/non-fast-forward/PR rules, but add the required check contexts from `github-rulesets/main-protection.json`, including the **Coverage baseline and thresholds** job.
+1. Edit the existing `main-protection` ruleset. Preserve deletion/non-fast-forward/PR rules, but add the required check contexts from `github-rulesets/main-protection.json`, including the **Coverage baseline and thresholds** and **Production release acceptance** jobs.
 2. Configure a deliberate, minimal bypass policy. Review the currently observed `RepositoryRole` bypass actor and change it only with administrator approval.
 3. Create and activate a `dev-protection` ruleset for `refs/heads/dev` using `github-rulesets/dev-protection.json`.
 4. In the UI, select the exact status-check contexts GitHub reports. Depending on the UI, check names can be displayed with a workflow prefix; prefer the live check picker over blindly pasting a differently formatted context.
@@ -77,3 +77,27 @@ Use **Settings → Environments → cloudflare-production**:
 - Keep the Worker workflow's own `refs/heads/main` guard, Wrangler dry-run, and non-canceling deployment concurrency enabled.
 
 Environment reviewers and branch restrictions are repository settings and cannot be activated by committed YAML alone.
+
+
+## Live recheck — 2026-12-08
+
+Read-only GitHub API inspection returned two active repository rulesets:
+
+| Setting | Live observation |
+|---|---|
+| `main-protection` | ID `25641648`, target `refs/heads/main`, active |
+| Main required checks | Eight contexts: Static validation and unit tests; Production build and artifact; Production browser smoke and performance; Operations Browser Journey / Account, Settings and guest browser journey; Workflow lint and security analysis; New-commit secret scan; CodeQL JavaScript and TypeScript; Coverage baseline and thresholds |
+| `dev-protection` | ID `29004837`, target `refs/heads/dev`, active |
+| Dev required checks | Empty `required_status_checks` list |
+| Bypass | `RepositoryRole` actor ID `5`, mode `always`, on `main-protection` |
+| Branch metadata | Both `main` and `dev` report `protected: true` |
+
+The live main ruleset does **not** yet list the separate **Production release acceptance** context. To avoid relying on an unavailable ruleset write, the CI workflow now gates the already-required **Static validation and unit tests** job on production acceptance for every PR targeting `main`. The quality check fails when the manifest is missing or rejected, so the existing required context remains the merge blocker. A separate required context may still be added to the live main ruleset as defense-in-depth.
+
+The classic branch-protection detail endpoint returned HTTP 403 to this GitHub connection. The connector can read repository rulesets but does not expose settings writes. Do not infer classic or organization-level branch protection details beyond the returned evidence. The always-bypass actor remains an administrator-controlled exception and was not changed.
+
+### Production release acceptance — implementation follow-up
+
+The **Production release acceptance** job in `.github/workflows/ci.yml` runs for main-targeting PR open, synchronize, reopen, and description-edit events. Description edits rerun full applicable CI in the same PR concurrency group, replacing any older run for that PR. The required **Static validation and unit tests** job waits for the gate and fails closed when the acceptance result is not `success`; validation runs again rather than reusing stale check results. PRs targeting `dev` remain evidence-free.
+
+The main ruleset reference includes **Production release acceptance** as an additional explicit context; the dev reference intentionally excludes it. The live main ruleset has not yet been updated with that standalone context, but merge enforcement is provided by the existing required quality context. Repository-content changes cannot mutate live GitHub rulesets or bypass actors.

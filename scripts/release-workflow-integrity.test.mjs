@@ -42,6 +42,43 @@ describe('change-aware CI execution', () => {
   });
 });
 
+describe('candidate-bound production release acceptance', () => {
+  it('runs the acceptance gate on main PR open, synchronize, reopen and edit events', () => {
+    const workflow = readRepoFile('.github/workflows/ci.yml');
+    expect(workflow).toContain('types: [opened, synchronize, reopened, edited, ready_for_review]');
+    expect(workflow).toContain("github.event.pull_request.base.ref == 'main'");
+    expect(workflow).toContain('RELEASE_CANDIDATE_SHA: ${{ github.event.pull_request.head.sha }}');
+    expect(workflow).toContain('RELEASE_ACCEPTANCE_PR_BODY: ${{ github.event.pull_request.body || \'\' }}');
+    expect(workflow).toContain('ref: ${{ github.sha }}');
+    expect(workflow).toContain('run: npm run release:acceptance');
+    expect(workflow).toContain("group: pr-ci-${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || 'shared' }}");
+    expect(workflow).not.toContain('pull_request_target');
+    expect(workflow).not.toContain('secrets.');
+  });
+
+  it('reruns full required validation when production evidence is edited', () => {
+    const workflow = readRepoFile('.github/workflows/ci.yml');
+    expect(workflow).toContain('    name: Static validation and unit tests\n    needs:\n      - detect-changes\n      - production-release-acceptance');
+    expect(workflow).toContain('ACCEPTANCE_RESULT: ${{ needs.production-release-acceptance.result }}');
+    expect(workflow).toContain('Production release acceptance must pass before main promotion CI can pass.');
+    expect(workflow).toContain('run: npm run test:coverage');
+    expect(workflow).toContain('if: always()');
+    expect(workflow).not.toContain("if: ${{ github.event_name != 'pull_request' || github.event.action != 'edited' }}");
+  });
+
+  it('requires release acceptance on main and keeps development PRs evidence-free', () => {
+    const mainRules = JSON.parse(readRepoFile('docs/ci/github-rulesets/main-protection.json'));
+    const devRules = JSON.parse(readRepoFile('docs/ci/github-rulesets/dev-protection.json'));
+    const mainChecks = mainRules.rules.find(rule => rule.type === 'required_status_checks')
+      .parameters.required_status_checks.map(check => check.context);
+    const devChecks = devRules.rules.find(rule => rule.type === 'required_status_checks')
+      .parameters.required_status_checks.map(check => check.context);
+    expect(mainChecks).toContain('Static validation and unit tests');
+    expect(mainChecks).toContain('Production release acceptance');
+    expect(devChecks).not.toContain('Production release acceptance');
+  });
+});
+
 describe('production deployment security gates', () => {
   it('accepts only a successful security workflow run for the exact main push commit', () => {
     const script = readRepoFile('.github/scripts/require-main-push-security-success.sh');
