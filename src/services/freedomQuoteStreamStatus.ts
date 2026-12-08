@@ -42,8 +42,3 @@ export function subscribeFreedomQuoteStreamStatus(
   listener(getFreedomQuoteStreamStatus());
   return () => listeners.delete(listener);
 }
-
-export function resetFreedomQuoteStreamStatus(): void {
-  snapshot = { status: 'disconnected', message: null, updatedAt: Date.now() };
-  listeners.forEach(listener => listener(getFreedomQuoteStreamStatus()));
-}
