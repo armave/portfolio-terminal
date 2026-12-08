@@ -75,7 +75,7 @@ describe('release acceptance evidence', () => {
     expect(result.failures).toContain('authenticated live broker evidence needs an HTTPS evidence URL without embedded credentials');
     expect(result.failures).toContain('live Market Depth evidence needs an evidence environment');
     expect(result.failures).toContain('account-deletion browser evidence not recorded');
-    expect(result.failures).toContain('manifest contains duplicate gate production-csp');
+    expect(result.failures).toContain('manifest contains duplicate gate entries');
   });
   it('rejects stale and future-dated production evidence', () => {
     const stale = createManifest();
