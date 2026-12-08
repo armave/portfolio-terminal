@@ -18,6 +18,20 @@ describe('commitPortfolioBackupImport', () => {
     }).toThrow('Invalid positions in portfolio backup: expected an object keyed by ticker.');
 
     expect(commitState).not.toHaveBeenCalled();
+
+    expect(() => {
+      const imported = normalizePortfolioBackup({
+        positions: {},
+        closedTrades: [{
+          id: 'bad-fee-allocation',
+          ticker: 'AAPL',
+          marginFeeAllocations: { feeA: 'not-a-number' }
+        }]
+      }, 10_000);
+      commitPortfolioBackupImport(imported, commitState);
+    }).toThrow(/Invalid closed trade marginFeeAllocations/);
+
+    expect(commitState).not.toHaveBeenCalled();
   });
 
   it('rejects malformed closed-history rows before invoking the atomic store commit', () => {
