@@ -492,7 +492,7 @@ async function pullCloudState(
           ((metadataResponse.status === 200 && metadataResponse.ok) ||
             (metadataResponse.status === 404 && probedRevision === 0));
 
-        if (unchangedRevision) {
+        if (metadataResponse !== null && probedRevision !== null && unchangedRevision) {
           const latestLocalState = handlers.getState?.() || localStateAtProbeStart;
           const latestLocalSnapshot = prepareCloudStateSnapshot(latestLocalState);
           const latestLocalFingerprint = await digestCloudSnapshot(latestLocalSnapshot);
