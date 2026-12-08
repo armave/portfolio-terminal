@@ -5343,6 +5343,34 @@ table tbody tr:hover {
   white-space: normal;
 }
 
+.board-target-section #boardAnalystConsensus.board-analyst-consensus--admin-compact {
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+  gap: 0.25rem 0.3rem;
+  padding: 0.4rem 0.45rem;
+  white-space: nowrap;
+}
+
+.board-target-section #boardAnalystConsensus.board-analyst-consensus--admin-compact > .instrument-target-label,
+.board-target-section #boardAnalystConsensus.board-analyst-consensus--admin-compact > .instrument-target-value,
+.board-target-section #boardAnalystConsensus.board-analyst-consensus--admin-compact > .board-target-upside {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.board-target-section #boardAnalystConsensus.board-analyst-consensus--admin-compact > .instrument-target-label {
+  font-size: 0.56rem;
+  letter-spacing: 0.035em;
+}
+
+.board-target-section #boardAnalystConsensus.board-analyst-consensus--admin-compact > .instrument-target-value {
+  font-size: 0.82rem;
+}
+
+.board-target-section #boardAnalystConsensus.board-analyst-consensus--admin-compact > .board-target-upside {
+  font-size: 0.72rem;
+}
+
 .board-analyst-consensus__status {
   color: #cbd5e1;
   font-size: 0.7rem;

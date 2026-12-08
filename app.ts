@@ -1205,6 +1205,7 @@ function renderBoardAnalystConsensus(ticker: string, force = false) {
       label?: string;
       value?: string;
       upsideText?: string;
+      upsidePercent?: number;
       upsideTone?: 'positive' | 'negative' | 'neutral';
       analystCount?: number;
     }
@@ -1247,6 +1248,7 @@ function renderBoardAnalystConsensus(ticker: string, force = false) {
           label: targetLabel,
           value: formatUSD(snapshot.targetPrice),
           upsideText,
+          upsidePercent: upside,
           upsideTone: upside > 0 ? 'positive' : upside < 0 ? 'negative' : 'neutral',
           ...(analystCount !== undefined ? { analystCount } : {})
         }
