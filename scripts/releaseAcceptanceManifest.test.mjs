@@ -24,6 +24,11 @@ describe('production release acceptance PR description', () => {
       .toThrow('exactly one');
   });
 
+  it('rejects oversized pull request descriptions before parsing', () => {
+    expect(() => parseReleaseAcceptanceManifestFromBody('x'.repeat(65_537)))
+      .toThrow('exceeds the supported size');
+  });
+
   it('rejects malformed JSON without exposing the submitted body', () => {
     expect(() => parseReleaseAcceptanceManifestFromBody('\x60\x60\x60release-acceptance\n{bad}\n\x60\x60\x60'))
       .toThrow('not valid JSON');
