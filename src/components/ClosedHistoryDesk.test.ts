@@ -49,7 +49,8 @@ describe('Trades USD amount formatting', () => {
     const source = readSource();
     expect(source).toContain("{knownProfitCount === 0 ? '—' : (realizedNet >= 0 ? '+' : '−') + formatUSD(Math.abs(realizedNet))}");
     expect(source).toContain("{formatUSD(totalFees)}");
-    expect(source).toContain("{formatUSD(Number(row.fees ?? 0))}");
+    expect(source).toContain("row.fees == null ? '—' : formatUSD(Number(row.fees))");
+    expect(source).not.toContain("formatUSD(Number(row.fees ?? 0))");
     expect(source).toContain("formatUSD(Math.abs(profit))");
     expect(source).not.toContain('${formatUSD(');
     expect(source).not.toContain('"$" + formatUSD(');
