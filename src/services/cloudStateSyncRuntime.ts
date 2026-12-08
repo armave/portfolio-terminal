@@ -198,6 +198,8 @@ export interface CloudStateSyncRuntimeDependencies {
   storage?: Pick<Storage, 'getItem' | 'setItem'> | null;
   /** Active account-scoped browser storage namespace; required for persisted startup snapshot reuse. */
   getSnapshotCacheScope?: () => string;
+  /** Optional deterministic digest adapter for tests; production defaults to Web Crypto SHA-256. */
+  digestCloudSnapshot?: (canonicalSnapshot: string) => Promise<string | null>;
   now?: () => number;
   /** Deadline for cloud reads, including response-body consumption. */
   requestTimeoutMs?: number;
@@ -238,6 +240,7 @@ export function createCloudStateSyncRuntime({
   fetchImpl: injectedFetch,
   storage: injectedStorage,
   getSnapshotCacheScope: injectedSnapshotCacheScope,
+  digestCloudSnapshot: injectedSnapshotDigest,
   now: injectedNow,
   requestTimeoutMs: injectedRequestTimeoutMs,
   cloudWriteTimeoutMs: injectedCloudWriteTimeoutMs
@@ -292,9 +295,11 @@ export function createCloudStateSyncRuntime({
   };
   const digestCloudSnapshot = async (snapshot: CloudStateRecord): Promise<string | null> => {
     try {
+      const canonicalSnapshot = cloudStateFingerprint(snapshot);
+      if (injectedSnapshotDigest) return await injectedSnapshotDigest(canonicalSnapshot);
       const subtle = globalThis.crypto?.subtle;
       if (!subtle) return null;
-      const bytes = new TextEncoder().encode(cloudStateFingerprint(snapshot));
+      const bytes = new TextEncoder().encode(canonicalSnapshot);
       const digest = await subtle.digest('SHA-256', bytes);
       return Array.from(new Uint8Array(digest), (value) => value.toString(16).padStart(2, '0')).join('');
     } catch {
