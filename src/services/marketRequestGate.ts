@@ -1,8 +1,8 @@
-import { getUsEquityMarketSession, getUsEquityMarketSessionKey } from './marketSession';
+import type { UsEquityMarketSession } from './marketSession';
 import { getMarketDataSessionResolution } from './marketSessionStatus';
 
 export interface MarketRequestGateOptions {
-  getSession?: () => ReturnType<typeof getUsEquityMarketSession>;
+  getSession?: () => UsEquityMarketSession | 'MIXED';
   getSessionKey?: () => string;
 }
 
@@ -60,7 +60,7 @@ export function createMarketRequestGate(options: MarketRequestGateOptions = {}) 
   };
 }
 
-let testSessionOverride: ReturnType<typeof getUsEquityMarketSession> | null = null;
+let testSessionOverride: UsEquityMarketSession | null = null;
 let testSessionGeneration = 0;
 
 function createDefaultGate() {
@@ -82,7 +82,7 @@ export function resetMarketRequestGate(): void {
   defaultMarketRequestGate = createDefaultGate();
 }
 
-export function setMarketRequestSessionForTests(session: ReturnType<typeof getUsEquityMarketSession> | null): void {
+export function setMarketRequestSessionForTests(session: UsEquityMarketSession | null): void {
   testSessionOverride = session;
   testSessionGeneration += 1;
   resetMarketRequestGate();
