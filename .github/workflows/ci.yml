@@ -19,7 +19,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: pr-ci-${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || 'shared' }}
+  group: pr-ci-${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || (github.event_name == 'pull_request' && github.event.action == 'edited' && 'edited' || 'shared') }}
   cancel-in-progress: ${{ github.event_name == 'workflow_dispatch' && false || github.ref != 'refs/heads/main' }}
 
 jobs:
