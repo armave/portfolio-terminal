@@ -388,7 +388,14 @@ describe('startup cloud snapshot revision cache', () => {
       normalizeFreedomTrades: () => [],
       fetchImpl,
       storage,
-      getSnapshotCacheScope: getScope
+      getSnapshotCacheScope: getScope,
+      digestCloudSnapshot: async canonicalSnapshot => {
+        let hash = 0x811c9dc5;
+        for (let index = 0; index < canonicalSnapshot.length; index += 1) {
+          hash = Math.imul(hash ^ canonicalSnapshot.charCodeAt(index), 0x01000193);
+        }
+        return (hash >>> 0).toString(16).padStart(8, '0').repeat(8);
+      }
     });
   }
 
@@ -411,7 +418,11 @@ describe('startup cloud snapshot revision cache', () => {
       logAppMessage: () => {}
     });
     expect(firstRequests).toEqual(['GET']);
-    expect(cache.values.has('portfolio_cloud_snapshot_cache_v1::owner')).toBe(true);
+    const cacheKey = 'portfolio_cloud_snapshot_cache_v1::owner';
+    for (let attempt = 0; attempt < 20 && !cache.values.has(cacheKey); attempt += 1) {
+      await new Promise<void>(resolve => setTimeout(resolve, 0));
+    }
+    expect(cache.values.has(cacheKey)).toBe(true);
 
     const startupRequests: string[] = [];
     const startupFetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
