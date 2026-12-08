@@ -115,6 +115,72 @@ describe('closed-history cashflow fee recalculation', () => {
     });
   });
 
+  it('preserves an explicit empty broker fee-allocation map across REST refreshes', () => {
+    const persisted = [{
+      id: 'sell-zero-allocation',
+      side: 'sell',
+      marginFeeAllocations: {},
+      marginFee: 0,
+      feesAndCommissions: 1.25,
+      netProfit: 98.75
+    }];
+    const refreshed = [{
+      id: 'sell-zero-allocation',
+      side: 'sell',
+      commission: 1.25,
+      profit: 100
+    }];
+
+    expect(preservePersistedBrokerFeeAllocations(refreshed, persisted)[0]).toMatchObject({
+      marginFeeAllocations: {},
+      marginFee: 0,
+      feesAndCommissions: 1.25,
+      netProfit: 98.75
+    });
+  });
+
+  it('does not resurrect an old positive fee allocation over a current explicit empty map', () => {
+    const persisted = [{
+      id: 'sell-fee-cleared',
+      side: 'sell',
+      marginFeeAllocations: { oldFee: 4 },
+      marginFee: 4,
+      feesAndCommissions: 5.25,
+      netProfit: 94.75
+    }];
+    const refreshed = [{
+      id: 'sell-fee-cleared',
+      side: 'sell',
+      marginFeeAllocations: {},
+      marginFee: 0,
+      feesAndCommissions: 1.25,
+      netProfit: 98.75
+    }];
+
+    expect(preservePersistedBrokerFeeAllocations(refreshed, persisted)[0]).toMatchObject({
+      marginFeeAllocations: {},
+      marginFee: 0,
+      feesAndCommissions: 1.25,
+      netProfit: 98.75
+    });
+  });
+
+  it('does not treat malformed allocation maps as known-zero evidence', () => {
+    const persisted = [{
+      id: 'sell-malformed-allocation',
+      side: 'sell',
+      marginFeeAllocations: { feeA: 'bad' }
+    }];
+    const refreshed = [{
+      id: 'sell-malformed-allocation',
+      side: 'sell',
+      profit: 100
+    }];
+
+    expect(preservePersistedBrokerFeeAllocations(refreshed, persisted)[0])
+      .not.toHaveProperty('marginFeeAllocations');
+  });
+
   it('stores the open-share fee remainder separately on its buy execution and clears it later', () => {
     const buy = { id: 'buy-1', side: 'buy', openMarginFeeAllocations: { old: 5 }, openMarginFee: 5 };
     const updated = applyCashflowAllocationsToBrokerExecutions(
