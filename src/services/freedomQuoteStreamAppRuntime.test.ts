@@ -172,6 +172,7 @@ describe('Freedom quote stream app adapter', () => {
     const createTicket = vi.fn(async (symbols: string[]) => ({
       ticket: String(createTicket.mock.calls.length + symbols.length).padStart(64, '0')
     }));
+    const onStatus = vi.fn();
     const tickers = Array.from({ length: 12 }, (_, index) => `TICKER${String(index + 1).padStart(2, '0')}`);
     const runtime = createFreedomQuoteStreamAppRuntime({
       createTicket,
@@ -184,7 +185,8 @@ describe('Freedom quote stream app adapter', () => {
       getCurrentSessionKey: () => 'admin:account-12',
       nextRequestSequence: () => 1,
       recordQuote: vi.fn().mockReturnValue(true),
-      renderAfterUpdate: vi.fn()
+      renderAfterUpdate: vi.fn(),
+      onStatus
     });
 
     const start = runtime.start(tickers, 'admin:account-12');
@@ -193,16 +195,26 @@ describe('Freedom quote stream app adapter', () => {
     expect(createTicket.mock.calls.map(([symbols]) => symbols.length)).toEqual([10, 2]);
     expect(sockets).toHaveLength(2);
 
-    sockets.forEach((socket) => {
-      socket.open();
-      socket.receive({ type: 'ready' });
-    });
+    sockets[0].open();
+    sockets[0].receive({ type: 'ready' });
+    expect(onStatus).not.toHaveBeenLastCalledWith('connected');
+    expect(runtime.isConnected()).toBe(false);
+
+    sockets[1].open();
+    sockets[1].receive({ type: 'ready' });
     await expect(start).resolves.toBe(true);
+    expect(onStatus).toHaveBeenLastCalledWith('connected');
     expect(runtime.isConnected()).toBe(true);
     expect(runtime.isSubscribed('TICKER12')).toBe(true);
     expect(runtime.isForSession('admin:account-12')).toBe(true);
 
+    // A single socket dropping must not be hidden by another healthy socket.
+    sockets[0].close();
+    expect(onStatus).toHaveBeenLastCalledWith('reconnecting', undefined);
+    expect(runtime.isConnected()).toBe(false);
+
     runtime.stop();
+    expect(onStatus).toHaveBeenLastCalledWith('disconnected', undefined);
     expect(sockets.every((socket) => socket.readyState === 3)).toBe(true);
   });
 
