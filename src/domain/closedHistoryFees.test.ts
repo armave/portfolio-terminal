@@ -139,7 +139,7 @@ describe('closed-history cashflow fee recalculation', () => {
     });
   });
 
-  it('preserves an explicit persisted empty fee map over stale broker allocation fields', () => {
+  it('preserves an explicit persisted empty fee map when broker refresh omits app allocation evidence', () => {
     const persisted = [{
       id: 'sell-fee-cleared',
       side: 'sell',
@@ -151,10 +151,8 @@ describe('closed-history cashflow fee recalculation', () => {
     const refreshed = [{
       id: 'sell-fee-cleared',
       side: 'sell',
-      marginFeeAllocations: { oldFee: 4 },
-      marginFee: 4,
-      feesAndCommissions: 5.25,
-      netProfit: 94.75
+      commission: 1.25,
+      profit: 100
     }];
 
     expect(preservePersistedBrokerFeeAllocations(refreshed, persisted)[0]).toMatchObject({
