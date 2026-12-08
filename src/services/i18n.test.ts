@@ -1409,3 +1409,15 @@ describe('Trades UX localization parity', () => {
     }
   });
 });
+
+
+describe('Tranche details table localization', () => {
+  it('localizes compact lot headers in Russian', () => {
+    for (const label of ['Date', 'Qty', 'Entry', 'Cost', 'Buy fee']) {
+      expect(translateText(label, 'ru'), label).not.toBe(label);
+    }
+    expect(translateText('Entry price', 'ru')).toBe('Цена входа');
+    expect(translateText('Cost basis', 'ru')).toBe('Себестоимость');
+    expect(translateText('Buy commission', 'ru')).toBe('Комиссия за покупку');
+  });
+});

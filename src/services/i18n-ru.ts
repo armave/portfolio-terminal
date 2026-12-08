@@ -541,6 +541,8 @@ export const RU_TRANSLATIONS: Record<string, string> = {
   'BEST': 'ЛУЧШИЙ',
   'No active position to project.': 'Нет активных позиций для построения прогноза.',
   'Entry': 'Вход',
+  'Cost': 'Себест.',
+  'Buy fee': 'Комиссия',
   'Position opened': 'Позиция открыта',
   'Previous': 'Назад',
   'Next': 'Далее',
