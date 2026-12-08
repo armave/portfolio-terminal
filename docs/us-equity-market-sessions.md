@@ -22,7 +22,7 @@ The resolver uses the IANA `America/New_York` timezone through `Intl.DateTimeFor
 
 The quote-refresh calendar keys the overnight request window to its associated trading date. For example, Sunday, December 6 at 21:00 ET through Monday, December 7 at 04:00 ET uses the key `2026-12-07:OVERNIGHT`. The closed interval from 20:00 to 21:00 ET remains closed; Friday night/weekend closures continue to share the next valid trading-date identity.
 
-`createMarketRequestGate` caches only completed successful responses during fully closed intervals. Because the local `OVERNIGHT` window is treated as open for quote-refresh purposes, it bypasses that closed-hours cache and allows normal provider refresh attempts. This request-gating behavior is not broker market status or proof of trading availability. Existing exact-request deduplication, in-flight coalescing and retry-on-error behavior remain unchanged.
+`createMarketRequestGate` caches only completed successful responses during fully closed intervals. The effective session comes from fresh recognized TradeNet market status first; `MIXED` and fresh premarket/regular/postmarket states never enter the fully closed cache. Provider status older than 15 minutes or implausibly future-dated falls back to the local New York calendar. Because the local `OVERNIGHT` window is treated as open for quote-refresh purposes, it bypasses the closed-hours cache and allows normal quote refresh attempts. This request-gating behavior is not broker market status or proof of trading availability. Existing exact-request deduplication, in-flight coalescing and retry-on-error behavior remain unchanged. Explicit/manual quote refresh bypasses the closed-session cache.
 
 ## Boundaries and financial semantics
 
