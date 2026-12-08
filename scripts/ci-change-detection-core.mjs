@@ -81,7 +81,7 @@ async function pushComparisonFiles({ event, repository, apiUrl, token, fetchImpl
   if (!Array.isArray(comparison.files) || !Number.isInteger(comparison.total_commits) ||
       comparison.total_commits !== pushedCommits.length ||
       comparison.files.length === 0 || comparison.files.length >= MAX_COMPARE_FILES) {
-    throw new Error('The push comparison was incomplete or exceeded the changed-file limit.');
+    throw new Error('The push comparison was incomplete or exceeded the compare API 300-file limit.');
   }
 
   return readFileNames(comparison.files, 'commit comparison');
