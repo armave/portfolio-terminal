@@ -25,6 +25,7 @@ interface AcceptedCloudSnapshotCacheRecord {
   version: 1;
   revision: number;
   fingerprint: string;
+  credentialFingerprint: string;
 }
 
 function isRecord(value: unknown): value is CloudStateRecord {
@@ -293,13 +294,12 @@ export function createCloudStateSyncRuntime({
       return null;
     }
   };
-  const digestCloudSnapshot = async (snapshot: CloudStateRecord): Promise<string | null> => {
+  const digestCanonicalValue = async (canonicalValue: string): Promise<string | null> => {
     try {
-      const canonicalSnapshot = cloudStateFingerprint(snapshot);
-      if (injectedSnapshotDigest) return await injectedSnapshotDigest(canonicalSnapshot);
+      if (injectedSnapshotDigest) return await injectedSnapshotDigest(canonicalValue);
       const subtle = globalThis.crypto?.subtle;
       if (!subtle) return null;
-      const bytes = new TextEncoder().encode(canonicalSnapshot);
+      const bytes = new TextEncoder().encode(canonicalValue);
       const digest = await subtle.digest('SHA-256', bytes);
       return Array.from(new Uint8Array(digest), (value) => value.toString(16).padStart(2, '0')).join('');
     } catch {
@@ -308,9 +308,15 @@ export function createCloudStateSyncRuntime({
       return null;
     }
   };
-  const readAcceptedCloudSnapshotCache = (): AcceptedCloudSnapshotCacheRecord | null => {
+  const digestCloudSnapshot = (snapshot: CloudStateRecord): Promise<string | null> =>
+    digestCanonicalValue(cloudStateFingerprint(snapshot));
+  const readAcceptedCloudSnapshotCache = async (
+    secret: string
+  ): Promise<AcceptedCloudSnapshotCacheRecord | null> => {
     const key = getCloudSnapshotCacheStorageKey();
     if (!key) return null;
+    const credentialFingerprint = await digestCanonicalValue(secret);
+    if (!credentialFingerprint) return null;
     try {
       const raw = getLocalStorage()?.getItem(key);
       if (!raw) return null;
@@ -320,13 +326,15 @@ export function createCloudStateSyncRuntime({
           !Number.isSafeInteger(parsed.revision) ||
           Number(parsed.revision) < 0 ||
           typeof parsed.fingerprint !== 'string' ||
-          !/^[a-f0-9]{64}$/.test(parsed.fingerprint)) {
+          !/^[a-f0-9]{64}$/.test(parsed.fingerprint) ||
+          parsed.credentialFingerprint !== credentialFingerprint) {
         return null;
       }
       return {
         version: 1,
         revision: Number(parsed.revision),
-        fingerprint: parsed.fingerprint
+        fingerprint: parsed.fingerprint,
+        credentialFingerprint
       };
     } catch {
       return null;
@@ -335,14 +343,20 @@ export function createCloudStateSyncRuntime({
   const persistAcceptedCloudSnapshotCache = async (
     revision: number,
     snapshot: CloudStateRecord,
+    secret: string,
     isCurrentSession: () => boolean
   ): Promise<void> => {
     const key = getCloudSnapshotCacheStorageKey();
     if (!key || !Number.isSafeInteger(revision) || revision < 0) return;
-    const fingerprint = await digestCloudSnapshot(snapshot);
-    if (!fingerprint || !isCurrentSession()) return;
+    const [fingerprint, credentialFingerprint] = await Promise.all([
+      digestCloudSnapshot(snapshot),
+      digestCanonicalValue(secret)
+    ]);
+    if (!fingerprint || !credentialFingerprint || !isCurrentSession()) return;
     try {
-      getLocalStorage()?.setItem(key, JSON.stringify({ version: 1, revision, fingerprint }));
+      getLocalStorage()?.setItem(key, JSON.stringify({
+        version: 1, revision, fingerprint, credentialFingerprint
+      }));
     } catch (error) {
       logSafeDiagnostic('warn', 'cloud-sync', error);
     }
@@ -463,7 +477,8 @@ async function pullCloudState(
     handlers.replaceLocalState !== true &&
     cloudStateConflictSecret !== currentSecret
   ) {
-    const cachedSnapshot = readAcceptedCloudSnapshotCache();
+    const cachedSnapshot = await readAcceptedCloudSnapshotCache(currentSecret);
+    if (!isCurrentSession()) return stalePullFallback();
     if (cachedSnapshot) {
       const localStateAtProbeStart = handlers.getState?.() || state;
       const localSnapshotAtProbeStart = prepareCloudStateSnapshot(localStateAtProbeStart);
@@ -581,7 +596,7 @@ async function pullCloudState(
       // A confirmed empty cloud store is safe to use as the current base revision.
       if (pulledRevision !== null) {
         revisionCoordinator.recordPulledRevision(pulledRevision);
-        void persistAcceptedCloudSnapshotCache(pulledRevision, {}, isCurrentSession).catch((error) => {
+        void persistAcceptedCloudSnapshotCache(pulledRevision, {}, currentSecret, isCurrentSession).catch((error) => {
           logSafeDiagnostic('warn', 'cloud-sync', error);
         });
       }
@@ -775,7 +790,7 @@ async function pullCloudState(
       // Legacy embedded history needs one more compaction write. Leave the cache
       // cold in that case so an interrupted write is retried by the next startup.
       if (!requiresEncryptionUpgrade && !mergedLocalData) {
-        void persistAcceptedCloudSnapshotCache(pulledRevision, fetchedRemoteSnapshot, isCurrentSession).catch((error) => {
+        void persistAcceptedCloudSnapshotCache(pulledRevision, fetchedRemoteSnapshot, currentSecret, isCurrentSession).catch((error) => {
           logSafeDiagnostic('warn', 'cloud-sync', error);
         });
       }
