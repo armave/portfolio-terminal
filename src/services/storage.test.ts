@@ -102,9 +102,12 @@ describe('storage service', () => {
   });
 
   it('exposes the currently active account-scoped storage namespace', async () => {
-    await activatePortfolioStorageScope('guest:scope-getter-test');
-    expect(getActivePortfolioStorageScope()).toBe('guest:scope-getter-test');
-    await activatePortfolioStorageScope('legacy');
+    try {
+      await activatePortfolioStorageScope('guest:scope-getter-test');
+      expect(getActivePortfolioStorageScope()).toBe('guest:scope-getter-test');
+    } finally {
+      await activatePortfolioStorageScope('legacy');
+    }
     expect(getActivePortfolioStorageScope()).toBe('legacy');
   });
 
