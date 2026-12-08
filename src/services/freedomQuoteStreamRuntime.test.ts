@@ -120,7 +120,7 @@ describe('Freedom persistent quote stream runtime', () => {
     runtime.stop();
   });
 
-  it('defers initial quote socket creation during confirmed closure and resumes on provider reopen', async () => {
+  it('attempts the initial quote handshake and pauses retries after a closed-session socket failure', async () => {
     let paused = true;
     const sockets: FakeSocket[] = [];
     const createTicket = vi.fn(async () => ({ ticket: 'j'.repeat(64) }));
@@ -138,17 +138,26 @@ describe('Freedom persistent quote stream runtime', () => {
       onStatus
     });
 
-    await expect(runtime.start(['AAPL'], 'guest:guest-market-closed')).resolves.toBe(true);
-    expect(createTicket).not.toHaveBeenCalled();
-    expect(sockets).toHaveLength(0);
-    expect(onStatus).toHaveBeenCalledWith('paused_market_closed', undefined);
-
-    paused = false;
-    await expect(runtime.start(['AAPL'], 'guest:guest-market-closed')).resolves.toBe(true);
+    const initial = runtime.start(['AAPL'], 'guest:guest-market-closed');
+    await Promise.resolve();
     expect(createTicket).toHaveBeenCalledTimes(1);
     expect(sockets).toHaveLength(1);
     sockets[0].open();
     sockets[0].receive({ type: 'ready' });
+    await expect(initial).resolves.toBe(true);
+    expect(runtime.isConnected()).toBe(true);
+
+    sockets[0].close(1012, 'market feed closed');
+    expect(onStatus).toHaveBeenCalledWith('paused_market_closed', undefined);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(createTicket).toHaveBeenCalledTimes(1);
+
+    paused = false;
+    await expect(runtime.start(['AAPL'], 'guest:guest-market-closed')).resolves.toBe(true);
+    expect(createTicket).toHaveBeenCalledTimes(2);
+    expect(sockets).toHaveLength(2);
+    sockets[1].open();
+    sockets[1].receive({ type: 'ready' });
     expect(runtime.isConnected()).toBe(true);
     runtime.stop();
   });
