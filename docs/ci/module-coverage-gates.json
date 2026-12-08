@@ -1,0 +1,254 @@
+{
+  "schemaVersion": 1,
+  "baseline": {
+    "commit": "d580b36f84663b4db7ad84554bdc6a65a6307d95",
+    "workflowRunId": 48032297267,
+    "capturedAt": "2026-12-08T09:44:23Z"
+  },
+  "metrics": [
+    "lines",
+    "statements",
+    "functions",
+    "branches"
+  ],
+  "modules": {
+    "worker.js": {
+      "baseline": {
+        "lines": 78.24,
+        "statements": 75.08,
+        "functions": 76.96,
+        "branches": 67.18
+      },
+      "minimum": {
+        "lines": 76,
+        "statements": 73,
+        "functions": 74,
+        "branches": 65
+      }
+    },
+    "state-store.js": {
+      "baseline": {
+        "lines": 79.13,
+        "statements": 75.43,
+        "functions": 83.27,
+        "branches": 74.33
+      },
+      "minimum": {
+        "lines": 77,
+        "statements": 73,
+        "functions": 81,
+        "branches": 72
+      }
+    },
+    "src/domain/brokerTransactionReconciliation.ts": {
+      "baseline": {
+        "lines": 97.59,
+        "statements": 94.05,
+        "functions": 92.55,
+        "branches": 85.02
+      },
+      "minimum": {
+        "lines": 95,
+        "statements": 92,
+        "functions": 90,
+        "branches": 82
+      }
+    },
+    "src/domain/closedHistoryFeeAudit.ts": {
+      "baseline": {
+        "lines": 85.56,
+        "statements": 83.25,
+        "functions": 100,
+        "branches": 70.52
+      },
+      "minimum": {
+        "lines": 83,
+        "statements": 80,
+        "functions": 98,
+        "branches": 68
+      }
+    },
+    "src/domain/closedHistoryFees.ts": {
+      "baseline": {
+        "lines": 98.55,
+        "statements": 95.21,
+        "functions": 97.61,
+        "branches": 82.86
+      },
+      "minimum": {
+        "lines": 96,
+        "statements": 93,
+        "functions": 95,
+        "branches": 80
+      }
+    },
+    "src/domain/closedTradeAllocation.ts": {
+      "baseline": {
+        "lines": 100,
+        "statements": 96.15,
+        "functions": 87.5,
+        "branches": 97.22
+      },
+      "minimum": {
+        "lines": 98,
+        "statements": 94,
+        "functions": 85,
+        "branches": 94
+      }
+    },
+    "src/domain/closedTradeAttribution.ts": {
+      "baseline": {
+        "lines": 95.58,
+        "statements": 95.27,
+        "functions": 96,
+        "branches": 78.48
+      },
+      "minimum": {
+        "lines": 93,
+        "statements": 92,
+        "functions": 94,
+        "branches": 75
+      }
+    },
+    "src/domain/freedomCashflows.ts": {
+      "baseline": {
+        "lines": 91.18,
+        "statements": 87,
+        "functions": 100,
+        "branches": 80.06
+      },
+      "minimum": {
+        "lines": 89,
+        "statements": 84,
+        "functions": 98,
+        "branches": 77
+      }
+    },
+    "src/domain/guestPortfolio.ts": {
+      "baseline": {
+        "lines": 96.8,
+        "statements": 95.17,
+        "functions": 95.23,
+        "branches": 83.63
+      },
+      "minimum": {
+        "lines": 94,
+        "statements": 92,
+        "functions": 92,
+        "branches": 80
+      }
+    },
+    "src/domain/portfolioLotJournal.ts": {
+      "baseline": {
+        "lines": 80.59,
+        "statements": 81.54,
+        "functions": 95.23,
+        "branches": 76.52
+      },
+      "minimum": {
+        "lines": 78,
+        "statements": 79,
+        "functions": 93,
+        "branches": 74
+      }
+    },
+    "src/domain/portfolioTransactionJournal.ts": {
+      "baseline": {
+        "lines": 92.09,
+        "statements": 86.62,
+        "functions": 100,
+        "branches": 84.56
+      },
+      "minimum": {
+        "lines": 90,
+        "statements": 84,
+        "functions": 98,
+        "branches": 82
+      }
+    },
+    "src/domain/portfolioTransactions.ts": {
+      "baseline": {
+        "lines": 90.17,
+        "statements": 89.94,
+        "functions": 100,
+        "branches": 84.93
+      },
+      "minimum": {
+        "lines": 88,
+        "statements": 87,
+        "functions": 98,
+        "branches": 82
+      }
+    },
+    "src/domain/saleCostBasis.ts": {
+      "baseline": {
+        "lines": 87.87,
+        "statements": 87.5,
+        "functions": 100,
+        "branches": 85.14
+      },
+      "minimum": {
+        "lines": 85,
+        "statements": 85,
+        "functions": 98,
+        "branches": 82
+      }
+    },
+    "src/store/portfolioMigrations.ts": {
+      "baseline": {
+        "lines": 100,
+        "statements": 98.41,
+        "functions": 100,
+        "branches": 68.18
+      },
+      "minimum": {
+        "lines": 98,
+        "statements": 96,
+        "functions": 98,
+        "branches": 65
+      }
+    },
+    "src/store/portfolioStore.ts": {
+      "baseline": {
+        "lines": 91.3,
+        "statements": 87.79,
+        "functions": 90.9,
+        "branches": 78.42
+      },
+      "minimum": {
+        "lines": 89,
+        "statements": 85,
+        "functions": 88,
+        "branches": 76
+      }
+    },
+    "src/store/portfolioSubscriptions.ts": {
+      "baseline": {
+        "lines": 67.34,
+        "statements": 60.71,
+        "functions": 25,
+        "branches": 100
+      },
+      "minimum": {
+        "lines": 64,
+        "statements": 58,
+        "functions": 22,
+        "branches": 98
+      }
+    },
+    "src/services/tradesHistorySyncRuntime.ts": {
+      "baseline": {
+        "lines": 98.55,
+        "statements": 97.33,
+        "functions": 100,
+        "branches": 80
+      },
+      "minimum": {
+        "lines": 96,
+        "statements": 94,
+        "functions": 98,
+        "branches": 77
+      }
+    }
+  }
+}

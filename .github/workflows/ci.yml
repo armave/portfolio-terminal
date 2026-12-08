@@ -422,6 +422,17 @@ jobs:
       actions: read
       contents: read
     steps:
+      - name: Check out exact tested source for module coverage policy
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+
       - name: Download coverage report from the quality job
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -461,6 +472,9 @@ jobs:
           process.stdout.write(markdown + '\n');
           if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, markdown + '\n');
           NODE
+
+      - name: Enforce per-module financial and store coverage floors
+        run: npm run check:module-coverage
 
       - name: Upload coverage evidence
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
