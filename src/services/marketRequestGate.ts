@@ -1,4 +1,4 @@
-import { getUsEquityMarketSession, getUsEquityMarketSessionKey } from './marketSession';
+import { getMarketDataSessionResolution } from './marketSessionStatus';
 
 export interface MarketRequestGateOptions {
   getSession?: () => ReturnType<typeof getUsEquityMarketSession>;
@@ -17,8 +17,8 @@ function isSuccessfulMarketDataResult(value: unknown): boolean {
  * closed-session identity. Different requests are independent; errors can retry.
  */
 export function createMarketRequestGate(options: MarketRequestGateOptions = {}) {
-  const getSession = options.getSession || (() => getUsEquityMarketSession());
-  const getSessionKey = options.getSessionKey || (() => getUsEquityMarketSessionKey());
+  const getSession = options.getSession || (() => getMarketDataSessionResolution().session);
+  const getSessionKey = options.getSessionKey || (() => getMarketDataSessionResolution().sessionKey);
   let activeClosedSessionKey: string | null = null;
   const successfulResponses = new Map<string, unknown>();
   const inFlightRequests = new Map<string, Promise<unknown>>();
