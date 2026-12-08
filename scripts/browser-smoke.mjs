@@ -864,6 +864,17 @@ async function assertFinancialHeaderLayout(page, view) {
       const tickerIdentity = targetSection?.querySelector('#boardTickerIdentity');
       const marginTarget = targetSection?.querySelector('#boardMarginTarget');
       const analystTarget = targetSection?.querySelector('#boardAnalystConsensus');
+      const analystTargetParts = Array.from(analystTarget?.children || []).map((element) => {
+        const bounds = element.getBoundingClientRect();
+        return {
+          text: element.textContent?.trim() ?? '',
+          centerY: (bounds.top + bounds.bottom) / 2
+        };
+      });
+      const analystTargetCenters = analystTargetParts.map((part) => part.centerY);
+      const analystTargetCenterSpread = analystTargetCenters.length > 0
+        ? Math.max(...analystTargetCenters) - Math.min(...analystTargetCenters)
+        : 0;
       const boardTitle = document.querySelector('#boardTitle');
       const projectionWrapper = document.querySelector('#projectionTableContainer');
       const projectionTable = projectionWrapper?.querySelector('.projection-table');
@@ -934,6 +945,12 @@ async function assertFinancialHeaderLayout(page, view) {
         dailyMoveText: tickerIdentity?.querySelector('.ticker-daily-move')?.textContent?.trim() ?? '',
         marginTargetText: marginTarget?.textContent?.trim() ?? '',
         analystTargetText: analystTarget?.textContent?.trim() ?? '',
+        analystTargetParts,
+        analystTargetFlexWrap: analystTarget ? getComputedStyle(analystTarget).flexWrap : null,
+        analystTargetCenterSpread,
+        analystTargetScrollFits: analystTarget
+          ? analystTarget.scrollWidth <= analystTarget.clientWidth + 1
+          : false,
         tickerIdentityBounds: tickerIdentity ? (() => {
           const r = tickerIdentity.getBoundingClientRect();
           return { top: r.top, bottom: r.bottom };
@@ -1043,6 +1060,16 @@ async function assertFinancialHeaderLayout(page, view) {
           !layout.analystTargetText.toLowerCase().includes('analyst') ||
           !/\d/.test(layout.analystTargetText) || !identity || !target || !analyst) {
         throw new Error('Ticker identity, Margin PT and Analyst target must share one separated header section: ' + JSON.stringify(layout));
+      }
+      const analystParts = layout.analystTargetParts || [];
+      if (analystParts.length !== 3 ||
+          analystParts[0]?.text !== 'Analyst target' ||
+          !/\d/.test(analystParts[1]?.text || '') ||
+          !/^[+-]?\d+\.\d%$/.test(analystParts[2]?.text || '') ||
+          layout.analystTargetFlexWrap !== 'nowrap' ||
+          layout.analystTargetCenterSpread > 3 ||
+          !layout.analystTargetScrollFits) {
+        throw new Error('Admin analyst target must be one source-neutral line with a numeric-only percentage: ' + JSON.stringify(layout));
       }
       if (viewport.width >= 768 &&
           (Math.abs(identity.top - target.top) > 3 || Math.abs(target.top - analyst.top) > 3)) {
