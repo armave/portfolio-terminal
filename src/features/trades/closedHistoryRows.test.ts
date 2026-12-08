@@ -194,6 +194,26 @@ describe('broker closed-history net profit fallback', () => {
     expect(missingCost.profitIsUpperBound).toBeFalsy();
   });
 
+  it('shows a net P&L upper bound when the margin fee evidence is missing', () => {
+    const sell = createSell({ marginFee: null });
+    const [row] = buildRows(sell, createAttribution());
+
+    expect(row).toMatchObject({
+      profit: 98.5,
+      profitIsUpperBound: true,
+      fees: null,
+      feesComplete: false,
+      commissions: 1.5,
+      commissionsComplete: true,
+      feesTotal: 1.5
+    });
+    expect(summarizeClosedHistoryRows([row])).toMatchObject({
+      realizedNet: 0,
+      knownProfitCount: 0,
+      hasIncompleteCommissions: true
+    });
+  });
+
   it('shows a net P&L upper bound when buy-side commission is missing', () => {
     const [row] = buildRows(
       createSell(),
