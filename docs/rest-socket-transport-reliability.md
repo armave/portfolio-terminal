@@ -25,7 +25,11 @@ TradeNet upstream connections continue to ingest and process every received even
 
 ## WebSocket heartbeat and upstream recovery
 
-The browser quote and account sockets send a keepalive every 30 seconds and close a half-open transport after the 75-second PONG deadline is exceeded (checked on the next heartbeat tick). Market Depth keeps its separate modal-scoped heartbeat policy. A PONG measures only browser-to-Worker transport health; it is not evidence of fresh market or account data.
+The browser quote and account sockets send a keepalive every second and close a half-open transport after the 15-second PONG deadline is exceeded (checked on each heartbeat tick). The one-second ping also allows the Durable Object to flush a pending coalesced data frame after a hibernation/timer interruption. Application data remains event-driven and latest-value coalesced to at most one frame per second; PONG is a separate transport-liveness signal and never refreshes a quote observation/receipt timestamp. Market Depth keeps its separate modal-scoped heartbeat policy. A PONG measures only browser-to-Worker transport health; it is not evidence of fresh market or account data.
+
+### Cloud-history revision metadata
+
+After the first full encrypted history read in an authenticated session, later reconciliations use an authenticated metadata-only HEAD/ETag check. An unchanged same-session revision reuses the already decrypted snapshot; a changed revision triggers a full GET. The revision response contains no history ciphertext, is non-cacheable, and remains administrator-only. Missing or malformed metadata fails closed, preserving the last-known-good local history.
 
 Each browser ping identifies its stream. Quote pings check only the shared q upstream; account pings check only the private portfolio/orders upstream. Legacy quote socket attachments are recognized by their symbol list during rollout. Durable Object reconnect attempts are single-flight and use independent per-stream delays of 2, 5, 10, 30, then 60 seconds. Pings received during a retry window do not start another TradeNet connection. The retry counter resets only after TradeNet confirms a production session. Provider HTTP 423/429 and their Retry-After policy remain authoritative and are not replaced by the local retry schedule.
 
