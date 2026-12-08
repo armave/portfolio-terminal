@@ -32,13 +32,17 @@ describe('change-aware CI execution', () => {
   it('defaults change detection to full validation and preserves release deployment gates', () => {
     const classifier = readRepoFile('scripts/ci-change-classifier.mjs');
     const detector = readRepoFile('scripts/ci-change-detection.mjs');
+    const detectionCore = readRepoFile('scripts/ci-change-detection-core.mjs');
     expect(classifier).toContain("classification: 'conservative-full'");
     expect(classifier).toContain('runBrowser: true');
-    expect(detector).toContain('forceFullValidation = true');
-    expect(detector).toContain('result.length !== expectedCount');
-    expect(detector).toContain('/compare/');
-    expect(detector).toContain('comparison.files.length >= 300');
-    expect(detector).toContain('comparison.total_commits !== pushedCommits.length');
+    expect(detector).toContain("import { detectChangedFiles } from './ci-change-detection-core.mjs'");
+    expect(detector).toContain('forceFullValidation: detection.forceFullValidation');
+    expect(detectionCore).toContain('result.length !== expectedCount');
+    expect(detectionCore).toContain('/compare/');
+    expect(detectionCore).toContain('comparison.files.length >= MAX_COMPARE_FILES');
+    expect(detectionCore).toContain('MAX_COMPARE_FILES = 300');
+    expect(detectionCore).toContain('comparison.total_commits !== pushedCommits.length');
+    expect(detectionCore).toContain('new Set(names).size !== names.length');
   });
 });
 
