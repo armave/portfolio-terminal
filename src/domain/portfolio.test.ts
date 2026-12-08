@@ -223,6 +223,37 @@ describe('portfolio domain', () => {
     }, 1_800_000_000_000)).toThrow(/Invalid closedTrades row 1.*date/);
   });
 
+  it('preserves valid margin-fee allocations and distinguishes an empty allocation from missing evidence', () => {
+    const state = normalizePortfolioState({
+      positions: {},
+      closedTrades: [
+        { id: 'allocated', ticker: 'AAPL', marginFee: 2.5, marginFeeAllocations: { feeA: 1, feeB: 1.5 } },
+        { id: 'explicit-empty', ticker: 'MSFT', marginFeeAllocations: {} },
+        { id: 'missing', ticker: 'NVDA' }
+      ]
+    }, 1_800_000_000_000);
+
+    expect(state.closedTrades[0]).toMatchObject({
+      marginFee: 2.5,
+      marginFeeAllocations: { feeA: 1, feeB: 1.5 }
+    });
+    expect(state.closedTrades[1].marginFeeAllocations).toEqual({});
+    expect(state.closedTrades[2]).not.toHaveProperty('marginFeeAllocations');
+  });
+
+  it('does not preserve malformed legacy fee-allocation maps as an explicit zero allocation', () => {
+    const state = normalizePortfolioState({
+      positions: {},
+      closedTrades: [{
+        id: 'malformed-allocation',
+        ticker: 'AAPL',
+        marginFeeAllocations: { feeA: 'bad' }
+      }]
+    }, 1_800_000_000_000);
+
+    expect(state.closedTrades[0]).not.toHaveProperty('marginFeeAllocations');
+  });
+
   it('keeps undated legacy closed trades undated during backup restoration', () => {
     const restored = normalizePortfolioBackup({
       positions: {},
