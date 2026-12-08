@@ -480,6 +480,32 @@ describe('startup cloud snapshot revision cache', () => {
       skipUnchangedSnapshotOnStartup: true, showToast: () => {}, logAppMessage: () => {}
     });
     expect(otherScopeRequests).toEqual(['GET']);
+
+    const missingRecordCache = createCacheStorage();
+    await createRuntime(initialFetch, missingRecordCache.storage, () => 'owner').pullCloudState({
+      secret: 'test-secret', state: remoteState, showToast: () => {}, logAppMessage: () => {}
+    });
+    const missingRecordRequests: string[] = [];
+    const missingRecordFetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const method = String(init?.method || 'GET').toUpperCase();
+      missingRecordRequests.push(method);
+      if (method === 'HEAD') return new Response(null, { status: 404, headers: { ETag: '"0"' } });
+      return new Response(JSON.stringify({ error: 'Not found.' }), {
+        status: 404,
+        headers: { 'Content-Type': 'application/json', ETag: '"0"' }
+      });
+    }) as unknown as typeof fetch;
+    const missingStatuses: string[] = [];
+    let missingPullSucceeded = true;
+    await createRuntime(missingRecordFetch, missingRecordCache.storage, () => 'owner').pullCloudState({
+      secret: 'test-secret', state: remoteState, cloudAuthoritative: true,
+      skipUnchangedSnapshotOnStartup: true,
+      onStatusChange: status => missingStatuses.push(status),
+      showToast: () => {}, logAppMessage: () => {}
+    }, success => { missingPullSucceeded = success; });
+    expect(missingRecordRequests).toEqual(['HEAD', 'GET']);
+    expect(missingStatuses).toEqual(['conflict']);
+    expect(missingPullSucceeded).toBe(false);
   });
 });
 
