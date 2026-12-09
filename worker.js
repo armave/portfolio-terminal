@@ -1637,13 +1637,13 @@ export default {
         const tenantStatePathForMethod = /^\/api\/tenants\/[A-Za-z0-9_-]{8,80}\/workspaces\/[A-Za-z0-9_-]{8,80}\/portfolios\/[A-Za-z0-9_-]{8,80}\/state$/.test(incomingUrl.pathname);
 
         // PUT is allowed only for the exact tenant-state route. HEAD is
-        // allowed only for the authenticated history-revision metadata probe;
-        // it never returns the encrypted payload.
-        const cloudHistoryMetadataRead = request.method === "HEAD" &&
-            incomingUrl.pathname === "/api/history";
+        // allowed only for authenticated metadata-only probes of the shared
+        // portfolio state and history records; it never returns encrypted data.
+        const cloudRecordMetadataRead = request.method === "HEAD" &&
+            (incomingUrl.pathname === "/api/state" || incomingUrl.pathname === "/api/history");
         if (request.method !== "GET" && request.method !== "POST" &&
             !(request.method === "PUT" && tenantStatePathForMethod) &&
-            !cloudHistoryMetadataRead) {
+            !cloudRecordMetadataRead) {
             return jsonError("Method not allowed.", 405, corsHeaders);
         }
 

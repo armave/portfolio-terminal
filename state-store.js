@@ -4450,9 +4450,9 @@ export class PortfolioStateDO {
     }
 
     const requestUrl = new URL(request.url);
-    const cloudHistoryMetadataRead = request.method === "HEAD" &&
-      requestUrl.pathname === "/api/history";
-    if (request.method !== "GET" && request.method !== "POST" && !cloudHistoryMetadataRead) {
+    const cloudRecordMetadataRead = request.method === "HEAD" &&
+      (requestUrl.pathname === "/api/state" || requestUrl.pathname === "/api/history");
+    if (request.method !== "GET" && request.method !== "POST" && !cloudRecordMetadataRead) {
       return jsonResponse({ error: "Method not allowed." }, 405);
     }
     if (requestUrl.pathname === "/internal/historical-fx-cache") {
@@ -4501,8 +4501,8 @@ export class PortfolioStateDO {
 
     if (request.method === "HEAD") {
       // A revision probe deliberately reads only the record manifest. Chunked
-      // history can be several megabytes; unchanged revisions must not require
-      // loading, joining, decoding or hashing its encrypted chunks.
+      // state and history can be several megabytes; unchanged revisions must not
+      // require loading, joining, decoding or hashing their encrypted chunks.
       const record = await this.ctx.storage.get(recordKey);
       const revision = Number.isSafeInteger(record?.revision) && record.revision >= 0
         ? record.revision : 0;
