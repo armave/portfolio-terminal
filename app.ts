@@ -2236,12 +2236,7 @@ const portfolioAuthenticatedStartupRuntime = createPortfolioAuthenticatedStartup
     return Promise.resolve();
   },
   finishInitialQuoteRefresh: () => { initialQuoteRefreshPending = false; },
-  renderBoardAnalystConsensus: () => {
-    const activeView = portfolioStore.getState().activeView;
-    if (!['COMBINED', 'CASH_CUSHION', 'BALANCE', 'CLOSED_HISTORY', 'GUEST_HISTORY', 'SETTINGS'].includes(activeView)) {
-      renderBoardAnalystConsensus(getMarketInsightsTicker(portfolioStore.getState()));
-    }
-  },
+  renderBoardAnalystConsensus: () => renderBoardAnalystConsensus(getMarketInsightsTicker(state)),
   recoverPendingCloudWrites: async () => {
     // Only the owner workspace may release its deferred cloud writes.
     if (currentAccountRole === 'admin') releaseStartupCloudWrites();
