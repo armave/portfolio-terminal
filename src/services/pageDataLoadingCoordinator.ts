@@ -5,7 +5,7 @@ export type PageDataDomain =
   | 'closed-history'
   | 'guest-projection'
   | 'portfolio-checkpoint';
-export type PageDataTrigger = 'startup' | 'navigation' | 'section' | 'scheduled' | 'visibility';
+type PageDataTrigger = 'startup' | 'navigation' | 'section' | 'scheduled' | 'visibility';
 export type PageDataSection =
   | 'performance-history'
   | 'market-insights'
@@ -13,7 +13,7 @@ export type PageDataSection =
   | 'broker-reconciliation'
   | 'settings-user-management';
 
-export const PAGE_DATA_SUPPLEMENTAL_REFRESH_INTERVAL_MS = 60_000;
+const PAGE_DATA_SUPPLEMENTAL_REFRESH_INTERVAL_MS = 60_000;
 
 export interface PageDataLoadingDependencies {
   getRole: () => PageDataRole;
