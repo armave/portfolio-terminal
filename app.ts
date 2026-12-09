@@ -1929,7 +1929,7 @@ const pageDataLoadingCoordinator = createPageDataLoadingCoordinator({
     currentAccountRole === 'guest' ? 'guest' : 'admin'
   ),
   loaders: {
-    quotes: () => refreshAllLivePrices(true),
+    quotes: (trigger) => refreshAllLivePrices(trigger === 'startup'),
     'broker-account': () => refreshSupplementalPortfolioData(),
     'closed-history': () => currentAccountRole === 'admin' ? syncAdminClosedHistory('scheduler') : false,
     'guest-projection': () => currentAccountRole === 'guest' ? pullGuestPortfolioSnapshot() : false,

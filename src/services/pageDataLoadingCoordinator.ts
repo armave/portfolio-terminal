@@ -22,7 +22,7 @@ export interface PageDataLoadingDependencies {
   isVisible: () => boolean;
   isWorkspaceReady: () => boolean;
   getQuoteRefreshInterval: () => number;
-  loaders: Partial<Record<PageDataDomain, () => void | boolean | Promise<void | boolean>>>;
+  loaders: Partial<Record<PageDataDomain, (trigger: PageDataTrigger) => void | boolean | Promise<void | boolean>>>;
   now?: () => number;
   onError?: (domain: PageDataDomain, error: unknown) => void;
 }
@@ -115,7 +115,7 @@ export function createPageDataLoadingCoordinator(
     request = Promise.resolve()
       .then(() => {
         if (!isCurrentSession(session) || !dependencies.isVisible()) return false;
-        return loader();
+        return loader(trigger);
       })
       .then((result) => {
         if (!isCurrentSession(session)) return false;
