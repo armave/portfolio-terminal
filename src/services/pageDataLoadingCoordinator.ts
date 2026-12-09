@@ -176,14 +176,24 @@ export function createPageDataLoadingCoordinator(
     }
 
     const primaryDomains = domains.filter((domain) => domain !== 'portfolio-checkpoint');
+    const primaryNeedsRefresh = primaryDomains.map((domain) => {
+      const previousSuccess = lastSuccess.get(session.key + ':' + domain);
+      return trigger === 'visibility' || previousSuccess === undefined ||
+        now() - previousSuccess >= freshnessWindow(domain);
+    });
     const primaryResults = await Promise.all(
       primaryDomains.map((domain) => runResource(domain, trigger, session))
     );
     if (!isCurrentSession(session)) return false;
 
     let checkpointSucceeded = true;
+    const primaryDataChanged = primaryResults.some((succeeded, index) => succeeded && primaryNeedsRefresh[index]);
     if (domains.includes('portfolio-checkpoint') && primaryResults.some(Boolean)) {
-      checkpointSucceeded = await runResource('portfolio-checkpoint', trigger, session);
+      // A successful new broker/quote snapshot may change canonical portfolio
+      // fields. Checkpoint that accepted change even if the checkpoint TTL itself
+      // has not elapsed; the cloud fingerprint keeps unchanged writes as no-ops.
+      const checkpointTrigger = primaryDataChanged ? 'visibility' : trigger;
+      checkpointSucceeded = await runResource('portfolio-checkpoint', checkpointTrigger, session);
     }
     return primaryResults.every(Boolean) && checkpointSucceeded;
   };

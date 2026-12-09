@@ -87,6 +87,29 @@ describe('page-aware resource lifecycle', () => {
     expect(fixture.calls.slice(-2)).toEqual(['guest-projection', 'quotes']);
   });
 
+  it('checkpoints a refreshed broker resource even while the checkpoint freshness window is still valid', async () => {
+    let currentTime = 10_000;
+    const quotes = vi.fn(async () => true);
+    const broker = vi.fn(async () => true);
+    const checkpoint = vi.fn(async () => true);
+    const coordinator = createPageDataLoadingCoordinator({
+      getRole: () => 'admin',
+      getSessionKey: () => 'admin:account:1:generation-1',
+      getActiveView: () => 'COMBINED',
+      isVisible: () => true,
+      isWorkspaceReady: () => true,
+      getQuoteRefreshInterval: () => 120_000,
+      loaders: { quotes, 'broker-account': broker, 'portfolio-checkpoint': checkpoint },
+      now: () => currentTime
+    });
+    await coordinator.requestPage('COMBINED', 'navigation');
+    currentTime += 60_001;
+    await coordinator.requestPage('COMBINED', 'navigation');
+    expect(quotes).toHaveBeenCalledTimes(1);
+    expect(broker).toHaveBeenCalledTimes(2);
+    expect(checkpoint).toHaveBeenCalledTimes(2);
+  });
+
   it('coalesces simultaneous requests for one resource', async () => {
     const fixture = createFixture('admin');
     let release!: (value: boolean) => void;
