@@ -59,16 +59,18 @@ describe('page-aware resource mapping', () => {
 });
 
 describe('page-aware resource lifecycle', () => {
-  it('loads independent Combined resources together and checkpoints afterwards', async () => {
+  it('keeps accepted-snapshot startup quote-only, then loads remaining page resources after readiness', async () => {
     const fixture = createFixture('admin');
     await expect(fixture.coordinator.requestPage('COMBINED', 'startup')).resolves.toBe(true);
-    expect(fixture.calls.slice(0, 2).sort()).toEqual(['broker-account', 'quotes']);
+    expect(fixture.calls).toEqual(['quotes']);
+    await expect(fixture.coordinator.requestPage('COMBINED', 'navigation')).resolves.toBe(true);
+    expect(fixture.calls[1]).toBe('broker-account');
     expect(fixture.calls.at(-1)).toBe('portfolio-checkpoint');
   });
 
   it('loads guest projection before quotes and never loads admin data', async () => {
     const fixture = createFixture('guest');
-    await expect(fixture.coordinator.requestPage('BALANCE', 'startup')).resolves.toBe(true);
+    await expect(fixture.coordinator.requestPage('BALANCE', 'navigation')).resolves.toBe(true);
     expect(fixture.calls).toEqual(['guest-projection', 'quotes']);
     expect(fixture.loaders['broker-account']).not.toHaveBeenCalled();
     expect(fixture.loaders['closed-history']).not.toHaveBeenCalled();
@@ -111,6 +113,12 @@ describe('page-aware resource lifecycle', () => {
     await fixture.coordinator.requestPage('CLOSED_HISTORY', 'startup');
     await fixture.coordinator.requestPage('CLOSED_HISTORY', 'visibility');
     expect(fixture.loaders['closed-history']).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps startup quote-only for guests until the guest snapshot-ready gate settles', async () => {
+    const fixture = createFixture('guest');
+    await expect(fixture.coordinator.requestPage('BALANCE', 'startup')).resolves.toBe(true);
+    expect(fixture.calls).toEqual(['quotes']);
   });
 
   it('resets freshness when the account session generation changes', async () => {

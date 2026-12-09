@@ -118,8 +118,9 @@ export function createPageDataLoadingCoordinator(
         return loader();
       })
       .then((result) => {
+        if (!isCurrentSession(session)) return false;
         const succeeded = result !== false;
-        if (succeeded && isCurrentSession(session)) lastSuccess.set(key, now());
+        if (succeeded) lastSuccess.set(key, now());
         return succeeded;
       })
       .catch((error) => {
@@ -141,7 +142,12 @@ export function createPageDataLoadingCoordinator(
     const session = captureSession();
     if (!session || !dependencies.isVisible()) return false;
     if (trigger !== 'startup' && !dependencies.isWorkspaceReady()) return false;
-    const domains = getRequiredPageDataDomains(session.role, view, section);
+    const requiredDomains = getRequiredPageDataDomains(session.role, view, section);
+    // The accepted-snapshot startup callback is intentionally quote-only. The
+    // full page resource set is requested after the complete workspace-ready gate.
+    const domains = trigger === 'startup'
+      ? requiredDomains.filter((domain) => domain === 'quotes')
+      : requiredDomains;
     if (domains.length === 0) return true;
 
     if (session.role === 'guest') {
@@ -152,7 +158,7 @@ export function createPageDataLoadingCoordinator(
       const quotesSucceeded = domains.includes('quotes')
         ? await runResource('quotes', trigger, session)
         : true;
-      return projectionSucceeded && quotesSucceeded;
+      return isCurrentSession(session) && projectionSucceeded && quotesSucceeded;
     }
 
     const primaryDomains = domains.filter((domain) => domain !== 'portfolio-checkpoint');

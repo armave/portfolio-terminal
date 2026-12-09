@@ -1,0 +1,53 @@
+# Page-aware data loading and synchronization
+
+## Status
+
+Implemented as client-side orchestration using existing encrypted portfolio/history endpoints, guest-projection boundaries, broker request owners, and account-scoped local persistence. No new Worker API, resource manifest, persistence schema, or independently writable financial fragments are introduced.
+
+## Ownership
+
+- `src/services/pageDataLoadingCoordinator.ts` owns the map from active page/section to required resource domains, per-session freshness, in-flight coalescing, and startup/navigation/scheduled/visibility demand.
+- `src/services/portfolioAutoRefresh.ts` delegates automatic timer and visibility work to the active-page coordinator when configured. Its existing comprehensive `refreshNow()` path remains the explicit Manual Sync implementation.
+- `app.ts` composes resource loaders and captures the active account-session generation before work.
+- `src/App.tsx` emits typed page-demand events after authenticated navigation. Section owners request additional domains when opened.
+- `PortfolioStore` remains the sole canonical portfolio-state owner; `PortfolioState.positions` remains canonical.
+
+## Page requirements
+
+| Role | Page | Required remote domains |
+|---|---|---|
+| Admin | Combined | Quotes, broker account, portfolio checkpoint |
+| Admin | Balance / Cash Cushion | Quotes, broker account, portfolio checkpoint |
+| Admin | Instrument desk | Quotes, portfolio checkpoint |
+| Admin | Trades | Closed History/cashflows |
+| Admin | Settings | None during background navigation/scheduled refresh |
+| Guest | Balance / Cash Cushion | Guest projection, then assigned quotes |
+| Guest | Guest History | Guest projection |
+| Guest | Settings | None during background navigation/scheduled refresh |
+
+Section demand is narrower: Cash Activity requests the Trades history domain; broker reconciliation requests broker account/history; Performance reads the accepted portfolio snapshot and does not require a separate remote fetch. Market Insights and Settings retain their internal tab/disclosure-specific loaders.
+
+## Freshness and failure semantics
+
+- The first post-snapshot startup pass requests only quotes for the restored page. Broker/history/checkpoint work waits for the existing full workspace-ready gate.
+- Quotes and dependent portfolio checkpoints follow the selected role interval.
+- Broker account snapshots, Closed History/cashflows, and guest projections use independent 60-second freshness windows.
+- Navigation reuses accepted data while its freshness window is valid; returning to a visible tab forces active-page revalidation.
+- Guest projection is applied before quotes for its newly assigned ticker set.
+- Requests are coalesced per authenticated account/session generation and resource domain.
+- Failed requests do not advance freshness; the next demand retries.
+- A previous session generation cannot mark a current resource fresh.
+- A portfolio checkpoint runs after its page's primary work and passes through the canonical store fingerprint, encryption, revision, idempotency, startup-write gate, and conflict handling.
+- Leaving a page stops its scheduled domain refresh. In-flight requests may finish only under their existing session guards.
+
+## Financial and security boundaries
+
+The portfolio snapshot remains atomic for financially coupled state: positions, tranches, cash/debt, and transaction-journal changes are not split into independently mergeable fragments. Closed History/cashflows remain a separately revisioned record with their existing deterministic reconciliation owner. Guest projections remain server-filtered, account-scoped, and read-only. Broker records remain read-only evidence; the coordinator does not create app-owned financial postings.
+
+Missing, malformed, stale, or unavailable data is never converted to zero or an empty snapshot. Last-known-good data remains visible as stale/unavailable and failed requests do not appear successful.
+
+## Validation
+
+`src/services/pageDataLoadingCoordinator.test.ts` covers page/role/section mapping, coalescing, independent freshness, failure retry, visibility revalidation, session-generation isolation, and guest projection-before-quotes ordering. `src/services/portfolioAutoRefresh.test.ts` verifies scheduled/visibility use the active-page path while explicit Manual Sync remains comprehensive. `src/components/ClosedHistoryDesk.test.ts` verifies hidden Trades subscriptions pause.
+
+The exact-head GitHub Actions merge gate and Operations Browser Journey remain required. Mocked CI is not production multi-device or live-broker proof.

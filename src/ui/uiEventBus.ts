@@ -26,6 +26,7 @@ export interface UiEventPayloads {
     view: string;
     trigger: 'navigation' | 'section';
     section?: 'performance-history' | 'market-insights' | 'cash-activity' | 'broker-reconciliation' | 'settings-user-management';
+    resolve?: (succeeded: boolean) => void;
   };
   'portfolio:refresh-live-prices': { resolve: () => void };
   'portfolio:sync-request': { resolve: (result: ManualPortfolioSyncResult) => void };

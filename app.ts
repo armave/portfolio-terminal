@@ -2189,7 +2189,9 @@ const portfolioAuthenticatedStartupRuntime = createPortfolioAuthenticatedStartup
   getAccountRole: () => currentAccountRole,
   pullGuestPortfolioSnapshot: async () => {
     try {
-      return await pullGuestPortfolioSnapshot();
+      const succeeded = await pullGuestPortfolioSnapshot();
+      if (succeeded) pageDataLoadingCoordinator.markResourceFresh('guest-projection');
+      return succeeded;
     } finally {
       settleInitialWorkspaceSync();
     }
@@ -2227,7 +2229,6 @@ const portfolioAuthenticatedStartupRuntime = createPortfolioAuthenticatedStartup
   refreshLivePrices: () => {
     // The accepted workspace snapshot is ready. Load only the restored page's
     // resources in the background; do not make the shell wait for providers.
-    if (currentAccountRole === 'guest') pageDataLoadingCoordinator.markResourceFresh('guest-projection');
     launchBackgroundTask(
       () => pageDataLoadingCoordinator.requestPage(portfolioStore.getState().activeView, 'startup'),
       (error) => logSafeDiagnostic('warn', 'startup', error)
@@ -2345,7 +2346,12 @@ function bindStartupActions() {
     setSyncStatus: setCloudSyncStatus
   });
   addUiEventListener('portfolio:page-data-demand', (event) => {
-    void pageDataLoadingCoordinator.requestPage(event.detail.view, event.detail.trigger, event.detail.section);
+    const request = pageDataLoadingCoordinator.requestPage(
+      event.detail.view,
+      event.detail.trigger,
+      event.detail.section
+    );
+    if (event.detail.resolve) void request.then(event.detail.resolve, () => event.detail.resolve?.(false));
   });
   addUiEventListener('settings:save-portfolio-settings', (event) => {
     void requireAdmin('change portfolio planning settings').then((allowed) => {

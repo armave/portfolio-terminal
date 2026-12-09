@@ -377,9 +377,9 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
   const previousDeskViewRef = useRef(activeDeskView);
 
   useEffect(() => {
-    if (!currentUser || startupState.visible || authOpen) return;
+    if (!currentUser || !workspaceSyncReady || startupState.visible || authOpen) return;
     emitUiEvent('portfolio:page-data-demand', { view: activeDeskView, trigger: 'navigation' });
-  }, [activeDeskView, authOpen, currentUser?.id, currentUser?.role, startupState.visible]);
+  }, [activeDeskView, authOpen, currentUser?.id, currentUser?.role, startupState.visible, workspaceSyncReady]);
 
   useEffect(() => {
     const previousView = previousDeskViewRef.current;

@@ -79,3 +79,13 @@ Add or update focused Vitest coverage for the changed lifecycle, persistence, fi
 - [Session-scoped browser storage](session-scoped-browser-storage.md)
 - [Account session policy](account-sessions.md)
 - [Current audit and improvement plan](plan.md)
+
+## Page-aware initial data loading and synchronization
+
+The browser restores the account-scoped last-known-good workspace, validates the existing authenticated portfolio or guest snapshot, then requests only the resource domains required by the active page. `src/services/pageDataLoadingCoordinator.ts` owns the page/section resource map, in-memory per-session freshness, in-flight coalescing, and navigation/scheduled/visibility demand. `PortfolioStore` remains the canonical portfolio-state owner. Positions, tranches, cash balances/debt and transaction-journal state remain in the financially atomic encrypted portfolio snapshot; Closed History/cashflows and guest projections retain their existing separate record and server-side ownership boundaries.
+
+Scheduled refresh follows the active page: Combined and Balance request quotes and broker account snapshots; Trades requests its separate history domain; guest Balance/History request only their authenticated guest projection and quotes needed by Balance; Settings requests no background portfolio, broker, or history data. Domain freshness windows are independent. Returning to a visible tab revalidates the active page; navigating between pages reuses fresh accepted data. Explicit Settings Manual Sync remains comprehensive. The first quote pass after the accepted cloud snapshot remains quote-only; broker/history/checkpoint work waits until the existing full workspace-ready gate settles.
+
+Existing section owners remain authoritative: Performance history mounts on disclosure open and reads the accepted portfolio snapshot; Market Insights fetches by active tab; Settings account-directory data is requested only while its disclosure is open; broker reconciliation is lazy-loaded when opened; and Cash Activity demands the Trades history domain when activated. A hidden Trades desk remains mounted for presentation continuity but pauses its execution-history subscriptions and automatic history reconciliation until it becomes active again.
+
+This client-side coordinator introduces no Worker endpoint, encryption-format change, or persisted portfolio schema. Existing authenticated `/api/state`, `/api/history`, guest-projection and broker interfaces retain their authorization, encryption, revision/ETag, idempotency, recovery, and last-known-good contracts.

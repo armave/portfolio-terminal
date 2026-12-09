@@ -265,7 +265,7 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
     void import('./BrokerTransactionReconciliation')
       .then(module => setBrokerReconciliationView(() => module.BrokerTransactionReconciliationPanel))
       .catch(() => setBrokerReconciliationOpen(false));
-  }, [reconciliationRequestId]);
+  }, [reconciliationRequestId, isActive]);
   const [cashflowSyncMessage, setCashflowSyncMessage] = useState('');
   const [cloudHistoryWarning, setCloudHistoryWarning] = useState('');
   const [cloudHistoryRetrying, setCloudHistoryRetrying] = useState(false);
@@ -426,14 +426,19 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
     cashflowSyncStarted.current = true;
     let active = true;
     setCashflowSyncReady(false);
-    void requestClosedHistorySync('refresh').then((success) => {
-      if (active && isSessionCurrent()) reportClosedHistorySync(success);
+    emitUiEvent('portfolio:page-data-demand', {
+      view: 'CLOSED_HISTORY',
+      trigger: 'navigation',
+      resolve: (success) => {
+        if (active && isSessionCurrent()) reportClosedHistorySync(success);
+      }
     });
-    return () => {
-      active = false;
-      if (!isActive) cashflowSyncStarted.current = false;
-    };
-  }, [isActive, isWorkspaceSyncReady, cashflowHistoryReady, brokerTradesLoading, brokerTradesRefreshing, brokerTrades]);
+    return () => { active = false; };
+  }, [isActive, isWorkspaceSyncReady, cashflowHistoryReady, brokerTradesLoading, brokerTradesRefreshing]);
+
+  useEffect(() => {
+    if (!isActive) cashflowSyncStarted.current = false;
+  }, [isActive]);
 
   // Allocation-input changes are recalculated by the same owner with cached
   // source cashflows, preserving the single write/revision-conflict boundary.
