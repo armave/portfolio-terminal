@@ -5,7 +5,6 @@ import { sentimentLabel, SentimentDirection, calculateTargetUpsidePercent } from
 import type { ActiveTrancheMix, ActiveTrancheType, QuoteDetails } from '../types/portfolio';
 import { getActiveTrancheType, getActiveTranchesFromTrades, normalizeActiveTrancheMix, FreedomExecutedTradeLike } from '../domain/freedomPortfolio';
 import { addBrokerEventListener, emitBrokerEvent } from '../services/brokerEventBus';
-import { emitUiEvent } from '../ui/uiEventBus';
 import { useQuoteRefreshInterval } from '../ui/useQuoteRefreshInterval';
 import { DEFAULT_ADMIN_REFRESH_INTERVAL_MS, DEFAULT_GUEST_REFRESH_INTERVAL_MS } from '../services/portfolioAutoRefresh';
 import { getCachedUsers, listUsers, fetchYahooDeepStockData, type AuthUser } from '../services/api';
