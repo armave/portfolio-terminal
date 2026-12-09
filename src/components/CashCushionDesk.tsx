@@ -145,6 +145,7 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
     undefined,
     () => createBalanceSyncState(Boolean(state.brokerAccountInfo?.loaded), isAdmin)
   );
+  const initialBrokerHistoryRequestStarted = useRef(false);
   const [brokerExecutionHistory, dispatchBrokerExecutionHistory] = useReducer(
     brokerExecutionHistoryReducer<FreedomExecutedTradeLike>,
     undefined,
@@ -286,8 +287,13 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
         trades: brokerExecutionHistoryRef.current.trades
       });
     });
-    // Initial broker executions are requested by the page data coordinator;
-    // keep this desk subscribed to validated updates rather than duplicating work.
+    // Keep one validated first-open execution request so an empty history is
+    // distinguishable from a history snapshot that has never loaded.
+    if (!initialBrokerHistoryRequestStarted.current) {
+      dispatchBrokerExecutionHistory({ type: 'refresh' });
+      emitBrokerEvent('broker:request-executed-trades', { priority: 'interactive' });
+      initialBrokerHistoryRequestStarted.current = true;
+    }
     return () => {
       removeTradesListener();
       removeErrorListener();
