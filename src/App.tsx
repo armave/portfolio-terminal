@@ -377,6 +377,11 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
   const previousDeskViewRef = useRef(activeDeskView);
 
   useEffect(() => {
+    if (!currentUser || startupState.visible || authOpen) return;
+    emitUiEvent('portfolio:page-data-demand', { view: activeDeskView, trigger: 'navigation' });
+  }, [activeDeskView, authOpen, currentUser?.id, currentUser?.role, startupState.visible]);
+
+  useEffect(() => {
     const previousView = previousDeskViewRef.current;
     previousDeskViewRef.current = activeDeskView;
     if (previousView === activeDeskView || startupState.visible || authOpen) return;
@@ -602,7 +607,12 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
                   onToggle={(event) => {
                     const open = (event.currentTarget as HTMLDetailsElement).open;
                     updateWorkspaceDisclosurePreference('performanceOpen', open);
-                    if (open) setPerformanceHasOpened(true);
+                    if (open) {
+                      setPerformanceHasOpened(true);
+                      emitUiEvent('portfolio:page-data-demand', {
+                        view: activeDeskView, trigger: 'section', section: 'performance-history'
+                      });
+                    }
                   }}
                 >
                   <summary>
@@ -718,6 +728,7 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
                 canViewCashActivity={currentUser?.role === 'admin'}
                 isSessionCurrent={isAccountSessionCurrent}
                 isWorkspaceSyncReady={workspaceSyncReady}
+                isActive={activeDeskView === 'CLOSED_HISTORY'}
                 reconciliationRequestId={reconciliationRequest.sessionIdentity === accountSession?.identity && reconciliationRequest.sessionGeneration === accountSession?.generation ? reconciliationRequest.requestId : 0}
               />
             </Suspense></div>

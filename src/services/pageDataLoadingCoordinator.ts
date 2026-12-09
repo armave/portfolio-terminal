@@ -1,0 +1,187 @@
+export type PageDataRole = 'admin' | 'guest' | null;
+export type PageDataDomain =
+  | 'quotes'
+  | 'broker-account'
+  | 'closed-history'
+  | 'guest-projection'
+  | 'portfolio-checkpoint';
+export type PageDataTrigger = 'startup' | 'navigation' | 'section' | 'scheduled' | 'visibility';
+export type PageDataSection =
+  | 'performance-history'
+  | 'market-insights'
+  | 'cash-activity'
+  | 'broker-reconciliation'
+  | 'settings-user-management';
+
+export const PAGE_DATA_SUPPLEMENTAL_REFRESH_INTERVAL_MS = 60_000;
+
+export interface PageDataLoadingDependencies {
+  getRole: () => PageDataRole;
+  getSessionKey: () => string | null;
+  getActiveView: () => string;
+  isVisible: () => boolean;
+  isWorkspaceReady: () => boolean;
+  getQuoteRefreshInterval: () => number;
+  loaders: Partial<Record<PageDataDomain, () => void | boolean | Promise<void | boolean>>>;
+  now?: () => number;
+  onError?: (domain: PageDataDomain, error: unknown) => void;
+}
+
+export interface PageDataLoadingCoordinator {
+  requestPage: (view: string, trigger?: PageDataTrigger, section?: PageDataSection) => Promise<boolean>;
+  refreshActivePage: (trigger: 'scheduled' | 'visibility') => Promise<boolean>;
+  markResourceFresh: (domain: PageDataDomain) => void;
+  getLastSuccessfulAt: (domain: PageDataDomain) => number | null;
+  clear: () => void;
+}
+
+export function getRequiredPageDataDomains(
+  role: PageDataRole,
+  view: string,
+  section?: PageDataSection
+): PageDataDomain[] {
+  if (role === null) return [];
+  if (section) {
+    if (section === 'cash-activity' && role === 'admin' && view === 'CLOSED_HISTORY') {
+      return ['closed-history'];
+    }
+    if (section === 'broker-reconciliation' && role === 'admin' && view === 'CLOSED_HISTORY') {
+      return ['broker-account', 'closed-history'];
+    }
+    return [];
+  }
+  if (role === 'guest') {
+    if (view === 'BALANCE' || view === 'CASH_CUSHION') return ['guest-projection', 'quotes'];
+    if (view === 'GUEST_HISTORY') return ['guest-projection'];
+    return [];
+  }
+  if (view === 'SETTINGS' || view === 'GUEST_HISTORY') return [];
+  if (view === 'CLOSED_HISTORY') return ['closed-history'];
+  if (view === 'COMBINED' || view === 'BALANCE' || view === 'CASH_CUSHION') {
+    return ['quotes', 'broker-account', 'portfolio-checkpoint'];
+  }
+  return ['quotes', 'portfolio-checkpoint'];
+}
+
+export function createPageDataLoadingCoordinator(
+  dependencies: PageDataLoadingDependencies
+): PageDataLoadingCoordinator {
+  const now = dependencies.now ?? (() => Date.now());
+  const inFlight = new Map<string, Promise<boolean>>();
+  const lastSuccess = new Map<string, number>();
+  let activeSessionKey: string | null = null;
+
+  const captureSession = (): { role: Exclude<PageDataRole, null>; key: string } | null => {
+    const role = dependencies.getRole();
+    const key = dependencies.getSessionKey();
+    if (!role || !key) return null;
+    if (activeSessionKey !== key) {
+      activeSessionKey = key;
+      lastSuccess.clear();
+    }
+    return { role, key };
+  };
+
+  const isCurrentSession = (session: { role: Exclude<PageDataRole, null>; key: string }): boolean =>
+    dependencies.getRole() === session.role && dependencies.getSessionKey() === session.key;
+
+  const freshnessWindow = (domain: PageDataDomain): number => {
+    if (domain === 'quotes' || domain === 'portfolio-checkpoint') {
+      const interval = dependencies.getQuoteRefreshInterval();
+      return Number.isFinite(interval) && interval > 0
+        ? interval
+        : PAGE_DATA_SUPPLEMENTAL_REFRESH_INTERVAL_MS;
+    }
+    return PAGE_DATA_SUPPLEMENTAL_REFRESH_INTERVAL_MS;
+  };
+
+  const runResource = (
+    domain: PageDataDomain,
+    trigger: PageDataTrigger,
+    session: { role: Exclude<PageDataRole, null>; key: string }
+  ): Promise<boolean> => {
+    const key = session.key + ':' + domain;
+    const existing = inFlight.get(key);
+    if (existing) return existing;
+    const previousSuccess = lastSuccess.get(key);
+    if (trigger !== 'visibility' && previousSuccess !== undefined &&
+      now() - previousSuccess < freshnessWindow(domain)) {
+      return Promise.resolve(true);
+    }
+    const loader = dependencies.loaders[domain];
+    if (!loader) return Promise.resolve(false);
+
+    let request: Promise<boolean>;
+    request = Promise.resolve()
+      .then(() => {
+        if (!isCurrentSession(session) || !dependencies.isVisible()) return false;
+        return loader();
+      })
+      .then((result) => {
+        const succeeded = result !== false;
+        if (succeeded && isCurrentSession(session)) lastSuccess.set(key, now());
+        return succeeded;
+      })
+      .catch((error) => {
+        dependencies.onError?.(domain, error);
+        return false;
+      })
+      .finally(() => {
+        if (inFlight.get(key) === request) inFlight.delete(key);
+      });
+    inFlight.set(key, request);
+    return request;
+  };
+
+  const requestPage = async (
+    view: string,
+    trigger: PageDataTrigger = 'navigation',
+    section?: PageDataSection
+  ): Promise<boolean> => {
+    const session = captureSession();
+    if (!session || !dependencies.isVisible()) return false;
+    if (trigger !== 'startup' && !dependencies.isWorkspaceReady()) return false;
+    const domains = getRequiredPageDataDomains(session.role, view, section);
+    if (domains.length === 0) return true;
+
+    if (session.role === 'guest') {
+      const projectionSucceeded = domains.includes('guest-projection')
+        ? await runResource('guest-projection', trigger, session)
+        : true;
+      if (!isCurrentSession(session)) return false;
+      const quotesSucceeded = domains.includes('quotes')
+        ? await runResource('quotes', trigger, session)
+        : true;
+      return projectionSucceeded && quotesSucceeded;
+    }
+
+    const primaryDomains = domains.filter((domain) => domain !== 'portfolio-checkpoint');
+    const primaryResults = await Promise.all(
+      primaryDomains.map((domain) => runResource(domain, trigger, session))
+    );
+    if (!isCurrentSession(session)) return false;
+
+    let checkpointSucceeded = true;
+    if (domains.includes('portfolio-checkpoint') && primaryResults.some(Boolean)) {
+      checkpointSucceeded = await runResource('portfolio-checkpoint', trigger, session);
+    }
+    return primaryResults.every(Boolean) && checkpointSucceeded;
+  };
+
+  return {
+    requestPage,
+    refreshActivePage: (trigger) => requestPage(dependencies.getActiveView(), trigger),
+    markResourceFresh: (domain) => {
+      const session = captureSession();
+      if (session) lastSuccess.set(session.key + ':' + domain, now());
+    },
+    getLastSuccessfulAt: (domain) => {
+      const session = captureSession();
+      return session ? lastSuccess.get(session.key + ':' + domain) ?? null : null;
+    },
+    clear: () => {
+      lastSuccess.clear();
+      activeSessionKey = null;
+    }
+  };
+}

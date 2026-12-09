@@ -418,6 +418,17 @@ describe('Closed history allocation quantity safety', () => {
   });
 });
 
+describe('page-aware Trades loading', () => {
+  it('pauses external data subscriptions and automatic reconciliation while inactive', () => {
+    const source = readSource();
+    expect(source).toContain('isActive = true');
+    expect(source).toContain('if (!isActive) return;');
+    expect(source).toContain('if (!isActive || !isWorkspaceSyncReady');
+    expect(source).toContain("section: 'cash-activity'");
+    expect(source).toContain("section: 'broker-reconciliation'");
+  });
+});
+
 describe('Trades history UX', () => {
   it('filters before pagination and scopes the summary to the visible filter set', () => {
     const source = readSource();

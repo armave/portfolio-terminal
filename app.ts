@@ -43,6 +43,7 @@ import { createPortfolioEquitySyncRuntime } from './src/services/portfolioEquity
 import { createTradesHistorySyncRuntime, type TradesHistorySyncMode, type TradesHistorySyncSource } from './src/services/tradesHistorySyncRuntime';
 import { createPortfolioStartupRuntime } from './src/services/portfolioStartupRuntime';
 import { createPortfolioAuthenticatedStartupRuntime } from './src/services/portfolioAuthenticatedStartupRuntime';
+import { createPageDataLoadingCoordinator } from './src/services/pageDataLoadingCoordinator';
 import { createStartupCloudWriteGate } from './src/services/startupCloudWriteGate';
 import { createPortfolioSessionRuntime } from './src/services/portfolioSessionRuntime';
 import { createPortfolioAuthenticationRuntime } from './src/services/portfolioAuthenticationRuntime';
@@ -1914,10 +1915,35 @@ addBrokerEventListener('broker:request-closed-history-sync-and-wait', (request) 
   );
 });
 
+const pageDataLoadingCoordinator = createPageDataLoadingCoordinator({
+  getRole: () => currentAccountRole,
+  getSessionKey: () => {
+    const session = currentAccountSessionGuard.capture();
+    return session ? session.identity + ':' + session.generation : null;
+  },
+  getActiveView: () => portfolioStore.getState().activeView,
+  isVisible: () => !document.hidden,
+  isWorkspaceReady: () => initialWorkspaceSyncSettled,
+  getQuoteRefreshInterval: () => getQuoteRefreshInterval(
+    currentAccountRole === 'guest' ? DEFAULT_GUEST_REFRESH_INTERVAL_MS : DEFAULT_ADMIN_REFRESH_INTERVAL_MS,
+    currentAccountRole === 'guest' ? 'guest' : 'admin'
+  ),
+  loaders: {
+    quotes: () => refreshAllLivePrices(),
+    'broker-account': () => refreshSupplementalPortfolioData(),
+    'closed-history': () => currentAccountRole === 'admin' ? syncAdminClosedHistory('scheduler') : false,
+    'guest-projection': () => currentAccountRole === 'guest' ? pullGuestPortfolioSnapshot() : false,
+    'portfolio-checkpoint': () => currentAccountRole === 'admin' ? pushStateToCloud(true, false) : false
+  },
+  onError: (_domain, error) => logSafeDiagnostic('warn', 'startup', error)
+});
+
 const portfolioAutoRefresh = createPortfolioAutoRefreshScheduler({
   getRole: () => currentAccountRole,
   isVisible: () => !document.hidden,
   isWorkspaceReady: () => initialWorkspaceSyncSettled,
+  refreshActivePage: (trigger) => pageDataLoadingCoordinator.refreshActivePage(trigger),
+  // Preserve the existing comprehensive role-specific Manual Sync callbacks.
   refreshQuotes: () => refreshAllLivePrices(),
   refreshSupplemental: () => refreshSupplementalPortfolioData(),
   syncState: () => currentAccountRole === 'admin' ? pushStateToCloud(true, false) : undefined,
@@ -2199,16 +2225,22 @@ const portfolioAuthenticatedStartupRuntime = createPortfolioAuthenticatedStartup
   showSavedAdminView: () => switchView(state.activeView),
   scrollWorkspace: () => emitUiEvent('app:scroll-workspace'),
   refreshLivePrices: () => {
-    // Show the restored workspace promptly; provider snapshots are independent
-    // background refreshes and can take several seconds across fallback sources.
+    // The accepted workspace snapshot is ready. Load only the restored page's
+    // resources in the background; do not make the shell wait for providers.
+    if (currentAccountRole === 'guest') pageDataLoadingCoordinator.markResourceFresh('guest-projection');
     launchBackgroundTask(
-      () => refreshAllLivePrices(true),
+      () => pageDataLoadingCoordinator.requestPage(portfolioStore.getState().activeView, 'startup'),
       (error) => logSafeDiagnostic('warn', 'startup', error)
     );
     return Promise.resolve();
   },
   finishInitialQuoteRefresh: () => { initialQuoteRefreshPending = false; },
-  renderBoardAnalystConsensus: () => renderBoardAnalystConsensus(getMarketInsightsTicker(state)),
+  renderBoardAnalystConsensus: () => {
+    const activeView = portfolioStore.getState().activeView;
+    if (!['COMBINED', 'CASH_CUSHION', 'BALANCE', 'CLOSED_HISTORY', 'GUEST_HISTORY', 'SETTINGS'].includes(activeView)) {
+      renderBoardAnalystConsensus(getMarketInsightsTicker(portfolioStore.getState()));
+    }
+  },
   recoverPendingCloudWrites: async () => {
     // Only the owner workspace may release its deferred cloud writes.
     if (currentAccountRole === 'admin') releaseStartupCloudWrites();
@@ -2311,6 +2343,9 @@ function bindStartupActions() {
     logAppMessage,
     getSyncStatus: getCloudSyncStatus,
     setSyncStatus: setCloudSyncStatus
+  });
+  addUiEventListener('portfolio:page-data-demand', (event) => {
+    void pageDataLoadingCoordinator.requestPage(event.detail.view, event.detail.trigger, event.detail.section);
   });
   addUiEventListener('settings:save-portfolio-settings', (event) => {
     void requireAdmin('change portfolio planning settings').then((allowed) => {

@@ -4,6 +4,7 @@ import { usePortfolioSelector, portfolioStore } from '../store/portfolioStore';
 import { formatUSD } from '../utils/formatters';
 import { formatRelativeTime } from '../utils/relativeTime';
 import { getAppLanguage, translateText } from '../services/i18n';
+import { emitUiEvent } from '../ui/uiEventBus';
 import { listUsers, type AuthUser } from '../services/api';
 import { brokerAdapterRegistry } from '../services/brokerAdapters/registry';
 import { loadSavedHistory } from '../services/storage';
@@ -217,7 +218,7 @@ function ClosedTradeAllocationControls({
   );
 }
 
-export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSessionCurrent = () => true, isWorkspaceSyncReady, reconciliationRequestId = 0 }: { accountId: string; canViewCashActivity?: boolean; isSessionCurrent?: () => boolean; isWorkspaceSyncReady: boolean; reconciliationRequestId?: number }) {
+export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSessionCurrent = () => true, isWorkspaceSyncReady, isActive = true, reconciliationRequestId = 0 }: { accountId: string; canViewCashActivity?: boolean; isSessionCurrent?: () => boolean; isWorkspaceSyncReady: boolean; isActive?: boolean; reconciliationRequestId?: number }) {
   const [brokerExecutionHistory, dispatchBrokerExecutionHistory] = useReducer(
     brokerExecutionHistoryReducer<FreedomExecutedTrade>,
     undefined,
@@ -235,6 +236,10 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
   const [brokerReconciliationOpen, setBrokerReconciliationOpen] = useState(false);
   const [tradesWorkspaceTab, setTradesWorkspaceTab] = useState<'closed' | 'cash'>('closed');
   const showCashActivity = canViewCashActivity && tradesWorkspaceTab === 'cash';
+  useEffect(() => {
+    if (!isActive || !showCashActivity || !isWorkspaceSyncReady || !isSessionCurrent()) return;
+    emitUiEvent('portfolio:page-data-demand', { view: 'CLOSED_HISTORY', trigger: 'section', section: 'cash-activity' });
+  }, [isActive, showCashActivity, isWorkspaceSyncReady]);
   const [cashActivityViewState, setCashActivityViewState] = useState<CashActivityLedgerViewState>(
     () => createInitialCashActivityLedgerViewState()
   );
@@ -246,13 +251,15 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
   >(null);
   const openBrokerReconciliation = async () => {
     setBrokerReconciliationOpen(true);
+    emitUiEvent('portfolio:page-data-demand', { view: 'CLOSED_HISTORY', trigger: 'section', section: 'broker-reconciliation' });
     if (BrokerReconciliationView) return;
     void import('./BrokerTransactionReconciliation')
       .then(module => setBrokerReconciliationView(() => module.BrokerTransactionReconciliationPanel))
       .catch(() => setBrokerReconciliationOpen(false));
   };
   useEffect(() => {
-    if (reconciliationRequestId <= 0) return;
+    if (!isActive || reconciliationRequestId <= 0) return;
+    emitUiEvent('portfolio:page-data-demand', { view: 'CLOSED_HISTORY', trigger: 'section', section: 'broker-reconciliation' });
     setBrokerReconciliationOpen(true);
     if (BrokerReconciliationView) return;
     void import('./BrokerTransactionReconciliation')
@@ -306,6 +313,7 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
     }
   }), [accountId]);
   useEffect(() => {
+    if (!isActive) return;
     let active = true;
     void listUsers().then((users) => {
       if (active && isSessionCurrent()) setGuestUsers(users.filter((user) => user.role === 'guest'));
@@ -313,7 +321,7 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
       logSafeDiagnostic('warn', 'closed-history', error);
     });
     return () => { active = false; };
-  }, []);
+  }, [accountId, isActive]);
   // The app-owned coordinator hydrates cloud history and persists its merge.
   // This desk becomes ready only after the initial workspace pull has settled.
   useEffect(() => {
@@ -393,7 +401,7 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
   // Explicit cashflow refreshes own their progress independently from the
   // TradeNet execution-history request. Background hydration remains quiet.
   const runForegroundCashflowRefresh = (forceRefresh = false) => {
-    if (!isSessionCurrent()) return;
+    if (!isActive || !isSessionCurrent()) return;
     setCashflowRefreshPending(true);
     void requestClosedHistorySync('refresh', forceRefresh)
       .then(reportClosedHistorySync)
@@ -407,6 +415,7 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
   // and Manual Sync; no cashflow fetching or persistence remains in this desk.
   useEffect(() => {
     if (
+      !isActive ||
       !isWorkspaceSyncReady ||
       !isSessionCurrent() ||
       !cashflowHistoryReady ||
@@ -420,13 +429,16 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
     void requestClosedHistorySync('refresh').then((success) => {
       if (active && isSessionCurrent()) reportClosedHistorySync(success);
     });
-    return () => { active = false; };
-  }, [isWorkspaceSyncReady, cashflowHistoryReady, brokerTradesLoading, brokerTradesRefreshing, brokerTrades]);
+    return () => {
+      active = false;
+      if (!isActive) cashflowSyncStarted.current = false;
+    };
+  }, [isActive, isWorkspaceSyncReady, cashflowHistoryReady, brokerTradesLoading, brokerTradesRefreshing, brokerTrades]);
 
   // Allocation-input changes are recalculated by the same owner with cached
   // source cashflows, preserving the single write/revision-conflict boundary.
   useEffect(() => {
-    if (!isWorkspaceSyncReady || !isSessionCurrent() || !cashflowHistoryReady || !cashflowSyncReady || brokerTradesLoading) return;
+    if (!isActive || !isWorkspaceSyncReady || !isSessionCurrent() || !cashflowHistoryReady || !cashflowSyncReady || brokerTradesLoading) return;
     const key = allocationInputKey;
     if (key === lastRecalculationKey.current) return;
     let active = true;
@@ -444,10 +456,10 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
       }
     });
     return () => { active = false; };
-  }, [isWorkspaceSyncReady, cashflowHistoryReady, cashflowSyncReady, brokerTradesLoading, allocationInputKey]);
+  }, [isActive, isWorkspaceSyncReady, cashflowHistoryReady, cashflowSyncReady, brokerTradesLoading, allocationInputKey]);
 
   const retryCashflowSync = () => {
-    if (!isWorkspaceSyncReady || !isSessionCurrent() || cashflowSyncStarted.current) return;
+    if (!isActive || !isWorkspaceSyncReady || !isSessionCurrent() || cashflowSyncStarted.current) return;
     cashflowSyncStarted.current = true;
     setCashflowSyncMessage('');
     setCashflowSyncReady(false);
@@ -455,7 +467,7 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
   };
 
   const retryCloudHistoryMigration = async () => {
-    if (!isSessionCurrent() || cloudHistoryRetrying) return;
+    if (!isActive || !isSessionCurrent() || cloudHistoryRetrying) return;
     setCloudHistoryRetrying(true);
     setCloudHistoryWarning('');
     try {
@@ -472,7 +484,10 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
   };
 
   useEffect(() => {
+    if (!isActive) return;
+    let effectActive = true;
     const persistBrokerTrades = (trades: FreedomExecutedTrade[]) => {
+      if (!effectActive || !isActive || !isSessionCurrent()) return;
       if (!isSessionCurrent()) return;
       const stored = portfolioStore.getState().brokerExecutedTrades || [];
       const storedById = new Map<string, FreedomExecutedTrade>(stored.map((trade) => [String(trade.id ?? ''), trade]));
@@ -555,10 +570,11 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
     // With no cached rows the initial loading state remains visible until this read settles.
     emitBrokerEvent('broker:request-executed-trades', { priority: 'interactive' });
     return () => {
+      effectActive = false;
       removeTradesListener();
       removeErrorListener();
     };
-  }, []);
+  }, [accountId, isActive]);
   const appTrades = useMemo(() => (state.closedTrades || []).map((trade, index) => {
     const feeBreakdown = resolveClosedTradeFeeBreakdown(trade);
     const exactProfit = resolveClosedTradeNetProfit(trade, feeBreakdown);
