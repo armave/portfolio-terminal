@@ -19,7 +19,7 @@ Implemented as client-side orchestration using existing encrypted portfolio/hist
 | Admin | Combined | Quotes, broker account, portfolio checkpoint |
 | Admin | Balance / Cash Cushion | Quotes, broker account, portfolio checkpoint |
 | Admin | Instrument desk | Quotes, portfolio checkpoint |
-| Admin | Trades | Closed History/cashflows |
+| Admin | Trades | Broker execution history plus Closed History/cashflows |
 | Admin | Settings | None during background navigation/scheduled refresh |
 | Guest | Balance / Cash Cushion | Guest projection, then assigned quotes |
 | Guest | Guest History | Guest projection |

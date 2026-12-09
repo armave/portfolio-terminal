@@ -90,9 +90,9 @@ describe('page-aware resource lifecycle', () => {
     await expect(Promise.all([first, second])).resolves.toEqual([true, true]);
   });
 
-  it('reuses fresh records and refreshes them after the 60-second window', async () => {
+  it('reuses a fresh resource on navigation and refreshes it after the 60-second window', async () => {
     const fixture = createFixture('admin');
-    await fixture.coordinator.requestPage('CLOSED_HISTORY', 'startup');
+    await fixture.coordinator.requestPage('CLOSED_HISTORY', 'navigation');
     await fixture.coordinator.requestPage('CLOSED_HISTORY', 'navigation');
     expect(fixture.loaders['closed-history']).toHaveBeenCalledTimes(1);
     fixture.advance(60_001);
@@ -110,7 +110,7 @@ describe('page-aware resource lifecycle', () => {
 
   it('forces revalidation after a page becomes visible', async () => {
     const fixture = createFixture('admin');
-    await fixture.coordinator.requestPage('CLOSED_HISTORY', 'startup');
+    await fixture.coordinator.requestPage('CLOSED_HISTORY', 'navigation');
     await fixture.coordinator.requestPage('CLOSED_HISTORY', 'visibility');
     expect(fixture.loaders['closed-history']).toHaveBeenCalledTimes(2);
   });
@@ -123,9 +123,34 @@ describe('page-aware resource lifecycle', () => {
 
   it('resets freshness when the account session generation changes', async () => {
     const fixture = createFixture('admin');
-    await fixture.coordinator.requestPage('CLOSED_HISTORY', 'startup');
+    await fixture.coordinator.requestPage('CLOSED_HISTORY', 'navigation');
     fixture.setRole('admin', 'admin:account:1:generation-2');
     await fixture.coordinator.requestPage('CLOSED_HISTORY', 'navigation');
     expect(fixture.loaders['closed-history']).toHaveBeenCalledTimes(2);
+  });
+
+  it('waits for the workspace-ready gate before loading non-startup domains', async () => {
+    let ready = false;
+    const quotes = vi.fn(async () => true);
+    const broker = vi.fn(async () => true);
+    const checkpoint = vi.fn(async () => true);
+    const coordinator = createPageDataLoadingCoordinator({
+      getRole: () => 'admin',
+      getSessionKey: () => 'admin:1:generation-1',
+      getActiveView: () => 'COMBINED',
+      isVisible: () => true,
+      isWorkspaceReady: () => ready,
+      getQuoteRefreshInterval: () => 60_000,
+      loaders: { quotes, 'broker-account': broker, 'portfolio-checkpoint': checkpoint }
+    });
+    await expect(coordinator.requestPage('COMBINED', 'startup')).resolves.toBe(true);
+    expect(quotes).toHaveBeenCalledTimes(1);
+    expect(broker).not.toHaveBeenCalled();
+    await expect(coordinator.requestPage('COMBINED', 'navigation')).resolves.toBe(false);
+    expect(broker).not.toHaveBeenCalled();
+    ready = true;
+    await expect(coordinator.requestPage('COMBINED', 'navigation')).resolves.toBe(true);
+    expect(broker).toHaveBeenCalledTimes(1);
+    expect(checkpoint).toHaveBeenCalledTimes(1);
   });
 });
