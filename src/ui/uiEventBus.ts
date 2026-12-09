@@ -22,6 +22,12 @@ export interface UiEventPayloads {
   'app:initial-workspace-sync-settled': undefined;
   'app:scroll-workspace': undefined;
   'portfolio:set-active-view': { view: string };
+  'portfolio:page-data-demand': {
+    view: string;
+    trigger: 'navigation' | 'section';
+    section?: 'performance-history' | 'market-insights' | 'cash-activity' | 'broker-reconciliation' | 'settings-user-management';
+    resolve?: (succeeded: boolean) => void;
+  };
   'portfolio:refresh-live-prices': { resolve: () => void };
   'portfolio:sync-request': { resolve: (result: ManualPortfolioSyncResult) => void };
   'settings:gateway-secret-authenticated': { secret: string };

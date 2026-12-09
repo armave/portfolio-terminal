@@ -356,6 +356,35 @@ describe('portfolio automatic refresh policy', () => {
     scheduler.stop();
   });
 
+  it('uses active-page resources for scheduled and visibility work while keeping Manual Sync comprehensive', async () => {
+    vi.useFakeTimers();
+    const triggers: string[] = [];
+    const refreshActivePage = vi.fn(async (trigger: 'scheduled' | 'visibility') => { triggers.push(trigger); });
+    const refreshQuotes = vi.fn();
+    const refreshSupplemental = vi.fn();
+    const syncState = vi.fn();
+    const syncHistory = vi.fn();
+    const scheduler = createPortfolioAutoRefreshScheduler({
+      getRole: () => 'admin', isVisible: () => true, refreshActivePage,
+      refreshQuotes, refreshSupplemental, syncState, syncHistory
+    });
+    scheduler.configure(15_000, 'admin');
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(triggers).toEqual(['scheduled', 'scheduled']);
+    expect(refreshQuotes).not.toHaveBeenCalled();
+    expect(refreshSupplemental).not.toHaveBeenCalled();
+    expect(syncHistory).not.toHaveBeenCalled();
+    expect(syncState).not.toHaveBeenCalled();
+    await scheduler.onVisibilityChange();
+    expect(triggers.at(-1)).toBe('visibility');
+    await expect(scheduler.refreshNow()).resolves.toBe(true);
+    expect(refreshQuotes).toHaveBeenCalledTimes(1);
+    expect(refreshSupplemental).toHaveBeenCalledTimes(1);
+    expect(syncHistory).toHaveBeenCalledTimes(1);
+    expect(syncState).toHaveBeenCalledTimes(1);
+    scheduler.stop();
+  });
+
   it('coalesces overlapping complete cycles and reports task errors', async () => {
     let resolveSupplemental: (() => void) | undefined;
     const refreshSupplemental = vi.fn(() => new Promise<void>((resolve) => { resolveSupplemental = resolve; }));

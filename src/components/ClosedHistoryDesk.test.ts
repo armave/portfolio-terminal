@@ -76,7 +76,7 @@ describe('Combined workspace reconciliation shortcut', () => {
     expect(app).toContain('sessionGeneration: accountSession?.generation ?? -1');
     expect(app).toContain('reconciliationRequest.sessionGeneration === accountSession?.generation');
     expect(source).toContain('reconciliationRequestId?: number');
-    expect(source).toContain('if (reconciliationRequestId <= 0) return;');
+    expect(source).toContain('if (!isActive || reconciliationRequestId <= 0) return;');
     expect(source).toContain("void import('./BrokerTransactionReconciliation')");
     expect(source).toContain("translateText('Reconcile broker activity', getAppLanguage())");
   });
@@ -372,7 +372,7 @@ describe('Trades cache-first rendering', () => {
       source.indexOf('const requestClosedHistorySync'),
       source.indexOf('const retryCloudHistoryMigration')
     );
-    expect(source).toContain('}, [isWorkspaceSyncReady, cashflowHistoryReady, cashflowSyncReady, brokerTradesLoading, allocationInputKey]);');
+    expect(source).toContain('}, [isActive, isWorkspaceSyncReady, cashflowHistoryReady, cashflowSyncReady, brokerTradesLoading, allocationInputKey]);');
     expect(allocationEffect).toContain("requestClosedHistorySync('recalculate')");
     expect(source).not.toContain('<svg viewBox="0 0 16 16"');
     expect(source).not.toContain('strokeDasharray="24 14"');
@@ -415,6 +415,17 @@ describe('Closed history allocation quantity safety', () => {
     expect(persistEvent).toBeGreaterThan(quantityGuard);
     expect(controls).toContain('Funding allocation cannot be changed because the trade quantity is unknown.');
     expect(controls).not.toContain('Math.max(0, Number(trade.shares) || 0)');
+  });
+});
+
+describe('page-aware Trades loading', () => {
+  it('pauses external data subscriptions and automatic reconciliation while inactive', () => {
+    const source = readSource();
+    expect(source).toContain('isActive = true');
+    expect(source).toContain('if (!isActive) return;');
+    expect(source).toContain('if (!isActive || !isWorkspaceSyncReady');
+    expect(source).toContain("section: 'cash-activity'");
+    expect(source).toContain("section: 'broker-reconciliation'");
   });
 });
 

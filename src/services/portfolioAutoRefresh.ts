@@ -5,7 +5,7 @@ export const DEFAULT_ADMIN_REFRESH_INTERVAL_MS = 60_000;
 export const DEFAULT_GUEST_REFRESH_INTERVAL_MS = 15_000;
 
 type PortfolioAutoRefreshRole = 'admin' | 'guest' | null;
-type QuoteRefreshSource = 'quotes' | 'supplemental' | 'state-sync' | 'history-sync';
+type QuoteRefreshSource = 'quotes' | 'supplemental' | 'state-sync' | 'history-sync' | 'page-refresh';
 
 export function isSupportedQuoteRefreshInterval(value: unknown): boolean {
   if (value === null || value === undefined) return false;
@@ -34,6 +34,8 @@ interface PortfolioAutoRefreshSchedulerOptions {
   syncState?: () => void | Promise<unknown>;
   /** Checkpoint the independent admin Closed History record on the 60-second cadence. */
   syncHistory?: () => void | Promise<unknown>;
+  /** Refresh only the resource domains required by the active page. */
+  refreshActivePage?: (trigger: 'scheduled' | 'visibility') => void | Promise<unknown>;
   onError?: (source: QuoteRefreshSource, error: unknown) => void;
   setIntervalFn?: (callback: () => void, intervalMs: number) => ReturnType<typeof setInterval>;
   clearIntervalFn?: (timer: ReturnType<typeof setInterval>) => void;
@@ -63,6 +65,7 @@ export function createPortfolioAutoRefreshScheduler(
   let stateSyncInFlight: Promise<boolean> | null = null;
   let historySyncInFlight: Promise<boolean> | null = null;
   let cycleInFlight: Promise<boolean> | null = null;
+  let pageRefreshInFlight: Promise<boolean> | null = null;
 
   const stopTimer = () => {
     if (timer !== null) clearIntervalFn(timer);
@@ -75,6 +78,24 @@ export function createPortfolioAutoRefreshScheduler(
     options.getRole() === activeRole &&
     options.isVisible() &&
     (options.isWorkspaceReady?.() ?? true);
+
+  const runActivePageRefresh = (trigger: 'scheduled' | 'visibility'): Promise<boolean> => {
+    if (!options.refreshActivePage || !canRefresh()) return Promise.resolve(false);
+    if (pageRefreshInFlight) return pageRefreshInFlight;
+    let request: Promise<boolean>;
+    request = Promise.resolve()
+      .then(() => options.refreshActivePage?.(trigger))
+      .then((result) => result !== false)
+      .catch((error) => {
+        options.onError?.('page-refresh', error);
+        return false;
+      })
+      .finally(() => {
+        if (pageRefreshInFlight === request) pageRefreshInFlight = null;
+      });
+    pageRefreshInFlight = request;
+    return request;
+  };
 
   const runTask = (
     source: QuoteRefreshSource,
@@ -195,6 +216,7 @@ export function createPortfolioAutoRefreshScheduler(
     stateSyncInFlight = null;
     historySyncInFlight = null;
     cycleInFlight = null;
+    pageRefreshInFlight = null;
     quoteTickCount = 0;
     configuredAt = Date.now();
     activeRole = role;
@@ -215,7 +237,10 @@ export function createPortfolioAutoRefreshScheduler(
       );
       const supplementalDue =
         (quoteTickCount * activeInterval) % SUPPLEMENTAL_REFRESH_INTERVAL_MS === 0;
-      if (activeRole === 'admin') {
+      if (options.refreshActivePage) {
+        // Page requirements and per-domain freshness are resolved separately.
+        void runActivePageRefresh('scheduled');
+      } else if (activeRole === 'admin') {
         void refreshAdminScheduledCheckpoint(supplementalDue);
       } else {
         void refreshGuestScheduledCheckpoint(supplementalDue);
@@ -227,8 +252,10 @@ export function createPortfolioAutoRefreshScheduler(
 
   const onVisibilityChange = async (): Promise<boolean> => {
     if (!options.isVisible()) return false;
-    const refreshed = await refreshNow();
-    // Re-align the next automatic tick after this full visibility catch-up.
+    const refreshed = options.refreshActivePage
+      ? await runActivePageRefresh('visibility')
+      : await refreshNow();
+    // Re-align the next automatic tick after active-page visibility catch-up.
     if (activeInterval > 0) {
       quoteTickCount = Math.max(
         quoteTickCount,
@@ -245,6 +272,7 @@ export function createPortfolioAutoRefreshScheduler(
     quoteTickCount = 0;
     configuredAt = 0;
     cycleInFlight = null;
+    pageRefreshInFlight = null;
   };
 
   return { configure, refreshNow, onVisibilityChange, stop };
