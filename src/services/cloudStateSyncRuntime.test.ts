@@ -373,6 +373,21 @@ describe('startup cloud snapshot revision cache', () => {
     expect(cache.values.has(key)).toBe(true);
   }
 
+  async function waitForAcceptedSnapshotRevision(
+    cache: ReturnType<typeof createCacheStorage>,
+    scope: string,
+    revision: number
+  ): Promise<void> {
+    const key = `portfolio_cloud_snapshot_cache_v1::${scope}`;
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      const raw = cache.values.get(key);
+      if (raw && JSON.parse(raw).revision === revision) return;
+      await new Promise<void>(resolve => setTimeout(resolve, 0));
+    }
+    const raw = cache.values.get(key);
+    expect(raw ? JSON.parse(raw).revision : null).toBe(revision);
+  }
+
   function createRuntime(
     fetchImpl: typeof fetch,
     storage: Pick<Storage, 'getItem' | 'setItem'>,
@@ -387,11 +402,15 @@ describe('startup cloud snapshot revision cache', () => {
         const etag = headers?.get('ETag');
         return etag ? Number(etag.replaceAll('"', '')) : null;
       },
-      revisionCoordinator: {
-        recordPulledRevision: () => {},
-        setRevision: () => {},
-        enqueueWrite: operation => operation(0)
-      },
+      revisionCoordinator: (() => {
+        let revision = 0;
+        return {
+          getRevision: () => revision,
+          recordPulledRevision: (next: number) => { revision = next; },
+          setRevision: (next: number) => { revision = next; },
+          enqueueWrite: <T>(operation: (expectedRevision: number) => Promise<T>) => operation(revision)
+        };
+      })(),
       processRollovers: () => false,
       loadSavedState: fallback => fallback,
       loadSavedHistory: () => ({ brokerExecutedTrades: [], cashflows: [] }),
@@ -458,6 +477,100 @@ describe('startup cloud snapshot revision cache', () => {
     expect(pullSucceeded).toBe(true);
     expect(statuses).toEqual(['synced']);
     expect(applied).toHaveBeenCalledTimes(1);
+  });
+
+  it('refreshes the startup marker after a successful revisioned portfolio write', async () => {
+    const cache = createCacheStorage();
+    const initialState = { balance: 400, activeView: 'AAPL' };
+    const updatedState = { balance: 425, activeView: 'AAPL' };
+    const requests: string[] = [];
+    const fetchImpl = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const method = String(init?.method || 'GET').toUpperCase();
+      requests.push(method);
+      if (method === 'GET') {
+        return new Response(JSON.stringify({ encryptedPayload: JSON.stringify(initialState) }), {
+          status: 200, headers: { 'Content-Type': 'application/json', ETag: '"12"' }
+        });
+      }
+      if (method === 'POST') {
+        expect(new Headers(init?.headers).get('If-Match')).toBe('"12"');
+        return new Response(JSON.stringify({ success: true }), { status: 200, headers: { ETag: '"13"' } });
+      }
+      throw new Error('Unexpected request method: ' + method);
+    }) as unknown as typeof fetch;
+    const runtime = createRuntime(fetchImpl, cache.storage, () => 'owner');
+
+    await runtime.pullCloudState({
+      secret: 'test-secret', state: initialState, showToast: () => {}, logAppMessage: () => {}
+    });
+    await waitForAcceptedSnapshotRevision(cache, 'owner', 12);
+    await expect(runtime.pushCloudState(updatedState, {
+      secret: 'test-secret', showToast: () => {}, logAppMessage: () => {}
+    })).resolves.toBe(true);
+    await waitForAcceptedSnapshotRevision(cache, 'owner', 13);
+
+    const startupRequests: string[] = [];
+    const startupFetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      startupRequests.push(String(init?.method || 'GET').toUpperCase());
+      return new Response(null, { status: 200, headers: { ETag: '"13"' } });
+    }) as unknown as typeof fetch;
+    await createRuntime(startupFetch, cache.storage, () => 'owner').pullCloudState({
+      secret: 'test-secret', state: updatedState, getState: () => updatedState,
+      cloudAuthoritative: true, skipUnchangedSnapshotOnStartup: true,
+      showToast: () => {}, logAppMessage: () => {}
+    });
+
+    expect(requests).toEqual(['GET', 'POST']);
+    expect(startupRequests).toEqual(['HEAD']);
+  });
+
+  it('does not advance the startup marker when a successful write has no response revision', async () => {
+    const cache = createCacheStorage();
+    const initialState = { balance: 400, activeView: 'AAPL' };
+    const updatedState = { balance: 425, activeView: 'AAPL' };
+    const fetchImpl = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(init?.method || 'GET').toUpperCase() === 'GET') {
+        return new Response(JSON.stringify({ encryptedPayload: JSON.stringify(initialState) }), {
+          status: 200, headers: { 'Content-Type': 'application/json', ETag: '"12"' }
+        });
+      }
+      return new Response(JSON.stringify({ success: true }), { status: 200 });
+    }) as unknown as typeof fetch;
+    const runtime = createRuntime(fetchImpl, cache.storage, () => 'owner');
+    await runtime.pullCloudState({
+      secret: 'test-secret', state: initialState, showToast: () => {}, logAppMessage: () => {}
+    });
+    await waitForAcceptedSnapshotRevision(cache, 'owner', 12);
+    await expect(runtime.pushCloudState(updatedState, {
+      secret: 'test-secret', showToast: () => {}, logAppMessage: () => {}
+    })).resolves.toBe(true);
+    const key = 'portfolio_cloud_snapshot_cache_v1::owner';
+    expect(JSON.parse(cache.values.get(key) as string).revision).toBe(12);
+  });
+
+  it('does not refresh the startup marker for writes that require separate verification', async () => {
+    const cache = createCacheStorage();
+    const initialState = { balance: 400, activeView: 'AAPL' };
+    const updatedState = { balance: 425, activeView: 'AAPL' };
+    const fetchImpl = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(init?.method || 'GET').toUpperCase() === 'GET') {
+        return new Response(JSON.stringify({ encryptedPayload: JSON.stringify(initialState) }), {
+          status: 200, headers: { 'Content-Type': 'application/json', ETag: '"12"' }
+        });
+      }
+      return new Response(JSON.stringify({ success: true }), { status: 200, headers: { ETag: '"13"' } });
+    }) as unknown as typeof fetch;
+    const runtime = createRuntime(fetchImpl, cache.storage, () => 'owner');
+    await runtime.pullCloudState({
+      secret: 'test-secret', state: initialState, showToast: () => {}, logAppMessage: () => {}
+    });
+    await waitForAcceptedSnapshotRevision(cache, 'owner', 12);
+    await expect(runtime.pushCloudState(updatedState, {
+      secret: 'test-secret', persistAcceptedSnapshotCache: false,
+      showToast: () => {}, logAppMessage: () => {}
+    })).resolves.toBe(true);
+    const key = 'portfolio_cloud_snapshot_cache_v1::owner';
+    expect(JSON.parse(cache.values.get(key) as string).revision).toBe(12);
   });
 
   it('falls back to a full GET when the server revision changes or the active account scope differs', async () => {
