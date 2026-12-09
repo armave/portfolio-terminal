@@ -35,7 +35,7 @@ function createFixture(role: 'admin' | 'guest' | null = 'admin') {
 
 describe('page-aware resource mapping', () => {
   it('selects only resources required by the active role and page', () => {
-    expect(getRequiredPageDataDomains('admin', 'COMBINED')).toEqual(['quotes', 'broker-account', 'portfolio-checkpoint']);
+    expect(getRequiredPageDataDomains('admin', 'COMBINED')).toEqual(['quotes', 'portfolio-checkpoint']);
     expect(getRequiredPageDataDomains('admin', 'BALANCE')).toEqual(['quotes', 'broker-account', 'portfolio-checkpoint']);
     expect(getRequiredPageDataDomains('admin', 'CLOSED_HISTORY')).toEqual(['closed-history']);
     expect(getRequiredPageDataDomains('admin', 'SETTINGS')).toEqual([]);
@@ -64,7 +64,7 @@ describe('page-aware resource lifecycle', () => {
     await expect(fixture.coordinator.requestPage('COMBINED', 'startup')).resolves.toBe(true);
     expect(fixture.calls).toEqual(['quotes']);
     await expect(fixture.coordinator.requestPage('COMBINED', 'navigation')).resolves.toBe(true);
-    expect(fixture.calls).toEqual(['quotes', 'broker-account']);
+    expect(fixture.calls).toEqual(['quotes']);
     await expect(fixture.coordinator.requestPage('COMBINED', 'scheduled')).resolves.toBe(true);
     expect(fixture.calls.at(-1)).toBe('portfolio-checkpoint');
   });
@@ -105,9 +105,9 @@ describe('page-aware resource lifecycle', () => {
       loaders: { quotes, 'broker-account': broker, 'portfolio-checkpoint': checkpoint },
       now: () => currentTime
     });
-    await coordinator.requestPage('COMBINED', 'scheduled');
+    await coordinator.requestPage('BALANCE', 'scheduled');
     currentTime += 60_001;
-    await coordinator.requestPage('COMBINED', 'scheduled');
+    await coordinator.requestPage('BALANCE', 'scheduled');
     expect(quotes).toHaveBeenCalledTimes(1);
     expect(broker).toHaveBeenCalledTimes(2);
     expect(checkpoint).toHaveBeenCalledTimes(2);
@@ -173,20 +173,22 @@ describe('page-aware resource lifecycle', () => {
     const coordinator = createPageDataLoadingCoordinator({
       getRole: () => 'admin',
       getSessionKey: () => 'admin:1:generation-1',
-      getActiveView: () => 'COMBINED',
+      getActiveView: () => 'BALANCE',
       isVisible: () => true,
       isWorkspaceReady: () => ready,
       getQuoteRefreshInterval: () => 60_000,
       loaders: { quotes, 'broker-account': broker, 'portfolio-checkpoint': checkpoint }
     });
-    await expect(coordinator.requestPage('COMBINED', 'startup')).resolves.toBe(true);
+    await expect(coordinator.requestPage('BALANCE', 'startup')).resolves.toBe(true);
     expect(quotes).toHaveBeenCalledTimes(1);
     expect(broker).not.toHaveBeenCalled();
-    await expect(coordinator.requestPage('COMBINED', 'navigation')).resolves.toBe(false);
+    await expect(coordinator.requestPage('BALANCE', 'navigation')).resolves.toBe(false);
     expect(broker).not.toHaveBeenCalled();
     ready = true;
-    await expect(coordinator.requestPage('COMBINED', 'navigation')).resolves.toBe(true);
+    await expect(coordinator.requestPage('BALANCE', 'navigation')).resolves.toBe(true);
     expect(broker).toHaveBeenCalledTimes(1);
+    expect(checkpoint).not.toHaveBeenCalled();
+    await expect(coordinator.requestPage('BALANCE', 'scheduled')).resolves.toBe(true);
     expect(checkpoint).toHaveBeenCalledTimes(1);
   });
 });

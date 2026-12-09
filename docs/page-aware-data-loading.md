@@ -16,7 +16,7 @@ Implemented as client-side orchestration using existing encrypted portfolio/hist
 
 | Role | Page | Required remote domains |
 |---|---|---|
-| Admin | Combined | Quotes, broker account, portfolio checkpoint |
+| Admin | Combined | Quotes, portfolio checkpoint; broker account uses its own Balance/reconciliation demand |
 | Admin | Balance / Cash Cushion | Quotes, broker account, portfolio checkpoint |
 | Admin | Instrument desk | Quotes, portfolio checkpoint |
 | Admin | Trades | Broker execution history plus Closed History/cashflows |

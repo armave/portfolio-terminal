@@ -57,7 +57,8 @@ export function getRequiredPageDataDomains(
   }
   if (view === 'SETTINGS' || view === 'GUEST_HISTORY') return [];
   if (view === 'CLOSED_HISTORY') return ['closed-history'];
-  if (view === 'COMBINED' || view === 'BALANCE' || view === 'CASH_CUSHION') {
+  if (view === 'COMBINED') return ['quotes', 'portfolio-checkpoint'];
+  if (view === 'BALANCE' || view === 'CASH_CUSHION') {
     return ['quotes', 'broker-account', 'portfolio-checkpoint'];
   }
   return ['quotes', 'portfolio-checkpoint'];
