@@ -100,7 +100,7 @@ function renderDailyQuoteSubtext(details?: QuoteDetails | null) {
   );
 }
 
-export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, guestUserId }: { showActiveTranches?: boolean; isAdmin?: boolean; guestUserId?: string } = {}) {
+export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, guestUserId, isActive = true }: { showActiveTranches?: boolean; isAdmin?: boolean; guestUserId?: string; isActive?: boolean } = {}) {
   const state = usePortfolioSelector(selectCashCushionPortfolioState, areCashCushionPortfolioStatesEqual);
   const guestSyncStatus = useCloudSyncStatus();
   const [balanceAdjustmentReasons, setBalanceAdjustmentReasons] = useState<Record<string, string>>({});
@@ -129,6 +129,7 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
   const shouldReadBrokerHistory = !guestUserId && (showActiveTranches || isAdmin);
   const [marketDepthAvailable, setMarketDepthAvailable] = useState(() => shouldShowCashHoldingMarketDepth());
   useEffect(() => {
+    if (!isActive) return;
     const refreshMarketSession = () => setMarketDepthAvailable(shouldShowCashHoldingMarketDepth());
     refreshMarketSession();
     const intervalId = window.setInterval(refreshMarketSession, 30_000);
@@ -137,12 +138,13 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
       window.clearInterval(intervalId);
       window.removeEventListener('focus', refreshMarketSession);
     };
-  }, []);
+  }, [isActive]);
   const [balanceSync, dispatchBalanceSync] = useReducer(
     balanceSyncReducer,
     undefined,
     () => createBalanceSyncState(Boolean(state.brokerAccountInfo?.loaded), isAdmin)
   );
+  const initialBrokerHistoryRequestStarted = useRef(false);
   const [brokerExecutionHistory, dispatchBrokerExecutionHistory] = useReducer(
     brokerExecutionHistoryReducer<FreedomExecutedTradeLike>,
     undefined,
@@ -233,7 +235,7 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
   }, [isAdmin, state.brokerAccountInfo?.loaded, state.brokerAccountInfo?.receivedAt, state.brokerAccountInfo?.status]);
 
   useEffect(() => {
-    if (!isAdmin) return;
+    if (!isActive || !isAdmin) return;
     const removeRefreshingListener = addBrokerEventListener('broker:account-info-refreshing', () => {
       dispatchBalanceSync({ type: 'refresh' });
     });
@@ -247,19 +249,26 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
       dispatchBalanceSync({ type: 'failure' });
     });
     dispatchBalanceSync({ type: 'refresh' });
-    emitBrokerEvent('broker:request-account-info');
+    emitUiEvent('portfolio:page-data-demand', {
+      view: 'BALANCE',
+      trigger: 'navigation',
+      resolve: (succeeded) => {
+        if (!isActive) return;
+        dispatchBalanceSync({ type: succeeded ? 'success' : 'failure' });
+      }
+    });
     return () => {
       removeRefreshingListener();
       removeAccountListener();
       removeRefreshCompleteListener();
       removeAccountErrorListener();
     };
-  }, [isAdmin]);
+  }, [isAdmin, isActive]);
 
   useEffect(() => {
     // Guests use their assigned portfolio snapshot and must not subscribe to
     // account-wide broker execution events or restore the administrator's history.
-    if (!shouldReadBrokerHistory) return;
+    if (!isActive || !shouldReadBrokerHistory) return;
     const removeTradesListener = addBrokerEventListener('broker:executed-trades', (trades) => {
       const mergedTrades = mergeBrokerExecutionHistory(
         brokerExecutionHistoryRef.current.trades,
@@ -277,20 +286,25 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
         trades: brokerExecutionHistoryRef.current.trades
       });
     });
-    dispatchBrokerExecutionHistory({ type: 'refresh' });
-    emitBrokerEvent('broker:request-executed-trades', { priority: 'interactive' });
+    // Keep one validated first-open execution request so a valid empty history is
+    // distinguishable from a snapshot that has never loaded.
+    if (!initialBrokerHistoryRequestStarted.current) {
+      dispatchBrokerExecutionHistory({ type: 'refresh' });
+      emitBrokerEvent('broker:request-executed-trades', { priority: 'interactive' });
+      initialBrokerHistoryRequestStarted.current = true;
+    }
     return () => {
       removeTradesListener();
       removeErrorListener();
       removeOrdersListener();
     };
-  }, [shouldReadBrokerHistory]);
+  }, [isActive, shouldReadBrokerHistory]);
 
   // App startup may finish broker hydration before this lazily mounted desk has
   // installed its event listener. usePortfolio replays the current store snapshot
   // after subscribing; reconcile that snapshot into this reducer as well.
   useEffect(() => {
-    if (!shouldReadBrokerHistory) return;
+    if (!isActive || !shouldReadBrokerHistory) return;
     const currentTrades = state.brokerExecutedTrades;
     if (Array.isArray(currentTrades) && currentTrades.length > 0) {
       dispatchBrokerExecutionHistory({
@@ -301,16 +315,16 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
         )
       });
     }
-  }, [state.brokerExecutedTrades, shouldReadBrokerHistory]);
+  }, [state.brokerExecutedTrades, shouldReadBrokerHistory, isActive]);
 
   useEffect(() => {
-    if (!showActiveTranches) return;
+    if (!isActive || !showActiveTranches) return;
     loadGuestUsers();
     return () => {
       // Ignore a late response after the active-tranche desk unmounts.
       guestUsersRequestGeneration.current += 1;
     };
-  }, [showActiveTranches]);
+  }, [showActiveTranches, isActive]);
 
   const cashHoldings = state.cashHoldings || [];
   const positions = state.positions || {};
@@ -361,6 +375,7 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
   const [guestAnalystTargets, setGuestAnalystTargets] = useState<Record<string, GuestAnalystTarget>>({});
 
   useEffect(() => {
+    if (!isActive) return;
     const tickers = guestAnalystTickerKey ? guestAnalystTickerKey.split('|').filter(Boolean) : [];
     if (!guestUserId || tickers.length === 0) {
       setGuestAnalystTargets({});
@@ -401,7 +416,7 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
     });
 
     return () => controller.abort();
-  }, [guestUserId, guestAnalystTickerKey]);
+  }, [guestUserId, guestAnalystTickerKey, isActive]);
 
   const setActiveTrancheType = (
     ticker: string,

@@ -17,6 +17,18 @@ import { mergeBrokerExecutionHistory } from '../domain/closedHistoryFees';
 import type { PortfolioTransactionEvent } from '../types/portfolioTransaction';
 import { translateText } from '../services/i18n';
 
+describe('page-aware Balance data lifecycle', () => {
+  const deskSource = readFileSync(new URL('./CashCushionDesk.tsx', import.meta.url), 'utf8');
+  it('pauses broker listeners, optional analyst reads, and market-session polling while Balance is hidden', () => {
+    expect(deskSource).toContain('isActive = true');
+    expect(deskSource).toContain('if (!isActive || !isAdmin) return;');
+    expect(deskSource).toContain('if (!isActive || !shouldReadBrokerHistory) return;');
+    expect(deskSource).toContain('}, [isActive, shouldReadBrokerHistory]);');
+    expect(deskSource).toContain('if (!isActive || !showActiveTranches) return;');
+    expect(deskSource).toContain('if (!isActive) return;');
+  });
+});
+
 describe('active tranche operation accessibility', () => {
   const deskSource = readFileSync(new URL('./CashCushionDesk.tsx', import.meta.url), 'utf8');
 
@@ -410,7 +422,7 @@ describe('Balance cache-first rendering wiring', () => {
   it('isolates Balance reducer and warning state to the authenticated account session', () => {
     expect(appSource).toContain('const accountSession = brokerSessionIdentityRef.current.capture()');
     expect(appSource).toContain('key={`balance-${accountSession?.identity ?? \'none\'}-${accountSession?.generation ?? -1}`}');
-    expect(deskSource).toContain('}, [shouldReadBrokerHistory]);');
+    expect(deskSource).toContain('}, [isActive, shouldReadBrokerHistory]);');
     expect(deskSource).toContain('isAdmin && (balanceSync.status === \'stale\' || balanceSync.status === \'error\')');
     expect(deskSource).toContain('shouldReadBrokerHistory && (brokerExecutionHistory.status === \'stale\' || brokerExecutionHistory.status === \'error\')');
   });
