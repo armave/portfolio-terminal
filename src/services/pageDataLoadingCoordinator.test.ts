@@ -80,7 +80,9 @@ describe('page-aware resource lifecycle', () => {
   it('re-quotes newly assigned guest tickers after refresh and does not quote stale assignments on failure', async () => {
     const fixture = createFixture('guest');
     await fixture.coordinator.requestPage('BALANCE', 'startup');
-    fixture.loaders['guest-projection'].mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    fixture.loaders['guest-projection']
+      .mockImplementationOnce(async () => { fixture.calls.push('guest-projection'); return false; })
+      .mockImplementationOnce(async () => { fixture.calls.push('guest-projection'); return true; });
     await expect(fixture.coordinator.requestPage('BALANCE', 'navigation')).resolves.toBe(false);
     expect(fixture.calls).toEqual(['quotes', 'guest-projection']);
     await expect(fixture.coordinator.requestPage('BALANCE', 'navigation')).resolves.toBe(true);

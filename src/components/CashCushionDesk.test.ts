@@ -23,6 +23,7 @@ describe('page-aware Balance data lifecycle', () => {
     expect(deskSource).toContain('isActive = true');
     expect(deskSource).toContain('if (!isActive || !isAdmin) return;');
     expect(deskSource).toContain('if (!isActive || !shouldReadBrokerHistory) return;');
+    expect(deskSource).toContain('}, [isActive, shouldReadBrokerHistory]);');
     expect(deskSource).toContain('if (!isActive || !showActiveTranches) return;');
     expect(deskSource).toContain('if (!isActive) return;');
   });

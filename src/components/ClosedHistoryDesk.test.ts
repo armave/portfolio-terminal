@@ -76,7 +76,7 @@ describe('Combined workspace reconciliation shortcut', () => {
     expect(app).toContain('sessionGeneration: accountSession?.generation ?? -1');
     expect(app).toContain('reconciliationRequest.sessionGeneration === accountSession?.generation');
     expect(source).toContain('reconciliationRequestId?: number');
-    expect(source).toContain('if (reconciliationRequestId <= 0) return;');
+    expect(source).toContain('if (!isActive || reconciliationRequestId <= 0) return;');
     expect(source).toContain("void import('./BrokerTransactionReconciliation')");
     expect(source).toContain("translateText('Reconcile broker activity', getAppLanguage())");
   });
@@ -372,7 +372,7 @@ describe('Trades cache-first rendering', () => {
       source.indexOf('const requestClosedHistorySync'),
       source.indexOf('const retryCloudHistoryMigration')
     );
-    expect(source).toContain('}, [isWorkspaceSyncReady, cashflowHistoryReady, cashflowSyncReady, brokerTradesLoading, allocationInputKey]);');
+    expect(source).toContain('}, [isActive, isWorkspaceSyncReady, cashflowHistoryReady, cashflowSyncReady, brokerTradesLoading, allocationInputKey]);');
     expect(allocationEffect).toContain("requestClosedHistorySync('recalculate')");
     expect(source).not.toContain('<svg viewBox="0 0 16 16"');
     expect(source).not.toContain('strokeDasharray="24 14"');
