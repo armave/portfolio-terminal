@@ -77,6 +77,16 @@ describe('page-aware resource lifecycle', () => {
     expect(fixture.loaders['portfolio-checkpoint']).not.toHaveBeenCalled();
   });
 
+  it('re-quotes newly assigned guest tickers after refresh and does not quote stale assignments on failure', async () => {
+    const fixture = createFixture('guest');
+    await fixture.coordinator.requestPage('BALANCE', 'startup');
+    fixture.loaders['guest-projection'].mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    await expect(fixture.coordinator.requestPage('BALANCE', 'navigation')).resolves.toBe(false);
+    expect(fixture.calls).toEqual(['quotes', 'guest-projection']);
+    await expect(fixture.coordinator.requestPage('BALANCE', 'navigation')).resolves.toBe(true);
+    expect(fixture.calls.slice(-2)).toEqual(['guest-projection', 'quotes']);
+  });
+
   it('coalesces simultaneous requests for one resource', async () => {
     const fixture = createFixture('admin');
     let release!: (value: boolean) => void;

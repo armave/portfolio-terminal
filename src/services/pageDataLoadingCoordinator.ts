@@ -151,14 +151,28 @@ export function createPageDataLoadingCoordinator(
     if (domains.length === 0) return true;
 
     if (session.role === 'guest') {
+      const projectionKey = session.key + ':guest-projection';
+      const previousProjectionSuccess = lastSuccess.get(projectionKey);
+      const projectionNeedsRefresh = domains.includes('guest-projection') && (
+        trigger === 'visibility' || previousProjectionSuccess === undefined ||
+        now() - previousProjectionSuccess >= freshnessWindow('guest-projection')
+      );
       const projectionSucceeded = domains.includes('guest-projection')
         ? await runResource('guest-projection', trigger, session)
         : true;
-      if (!isCurrentSession(session)) return false;
+      if (!projectionSucceeded || !isCurrentSession(session)) return false;
+      if (projectionNeedsRefresh && domains.includes('quotes')) {
+        // An assignment refresh can change the ticker set. Wait for older quote
+        // work, then invalidate its freshness before fetching the new assigned set.
+        const priorQuoteRequest = inFlight.get(session.key + ':quotes');
+        if (priorQuoteRequest) await priorQuoteRequest;
+        if (!isCurrentSession(session)) return false;
+        lastSuccess.delete(session.key + ':quotes');
+      }
       const quotesSucceeded = domains.includes('quotes')
         ? await runResource('quotes', trigger, session)
         : true;
-      return isCurrentSession(session) && projectionSucceeded && quotesSucceeded;
+      return isCurrentSession(session) && quotesSucceeded;
     }
 
     const primaryDomains = domains.filter((domain) => domain !== 'portfolio-checkpoint');

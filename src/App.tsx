@@ -687,6 +687,7 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
                   showActiveTranches={permissions.canViewActiveTranches}
                   isAdmin={permissions.isAdmin}
                   guestUserId={currentUser?.role === 'guest' ? currentUser.id : undefined}
+                  isActive={activeDeskView === 'CASH_CUSHION' || activeDeskView === 'BALANCE'}
                 />
               </Suspense></div>
               : <DeskLoading title={translateText('Preparing balance', getAppLanguage())} message={translateText('Loading holdings and account allocations…', getAppLanguage())} accent="cyan" />}
