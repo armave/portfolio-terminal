@@ -93,7 +93,7 @@ npm run build
 3. **Monitor Active Positions:** Use ticker tabs to inspect tranches, unrealized profit/loss, daily carry costs, and breakeven horizons.
 
 
-4. **Automatic Portfolio Sync:** Each signed-in admin or guest has a mandatory 15s, 30s, or 60s quote cadence in Settings. When the authenticated q stream is unavailable, REST quote fallback follows that selected cadence; while q is healthy, REST catch-up remains bounded to once per 60 seconds. Closed History/cashflows and guest assigned-holdings projections refresh independently every 60 seconds. The **Sync portfolio** action in Settings remains available for immediate full sync.
+4. **Automatic Portfolio Sync:** Each signed-in admin or guest has a mandatory 15s, 30s, or 60s quote cadence in Settings. When the authenticated q stream is unavailable, REST quote fallback follows that selected cadence; while q is healthy, REST catch-up remains bounded to once per 60 seconds. Initial and scheduled requests follow the active page: broker account data is loaded on relevant portfolio pages, Trades loads execution history and Closed History/cashflows on demand, and guest projections load only for the authenticated guest's pages. Unchanged resources reuse accepted local data until their own freshness window expires. The **Sync portfolio** action in Settings remains available for comprehensive role-scoped sync.
 
 
 5. **Review Market Tools:** Use Compare Exits and Buy More to model hypothetical prices, fees, average entry, and margin exposure without changing portfolio state.
