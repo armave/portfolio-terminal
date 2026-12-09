@@ -422,7 +422,7 @@ describe('Balance cache-first rendering wiring', () => {
   it('isolates Balance reducer and warning state to the authenticated account session', () => {
     expect(appSource).toContain('const accountSession = brokerSessionIdentityRef.current.capture()');
     expect(appSource).toContain('key={`balance-${accountSession?.identity ?? \'none\'}-${accountSession?.generation ?? -1}`}');
-    expect(deskSource).toContain('}, [shouldReadBrokerHistory]);');
+    expect(deskSource).toContain('}, [isActive, shouldReadBrokerHistory]);');
     expect(deskSource).toContain('isAdmin && (balanceSync.status === \'stale\' || balanceSync.status === \'error\')');
     expect(deskSource).toContain('shouldReadBrokerHistory && (brokerExecutionHistory.status === \'stale\' || brokerExecutionHistory.status === \'error\')');
   });
