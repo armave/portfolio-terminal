@@ -181,6 +181,8 @@ export interface SyncOptions {
   skipUnchangedSnapshotOnStartup?: boolean;
   /** Enqueue a follow-up push when a pull preserves newer local edits. */
   onLocalChangesPreserved?: () => void;
+  /** Disable startup-cache writes for uploads that require a separate verification step. */
+  persistAcceptedSnapshotCache?: boolean;
 }
 export interface CloudStateSyncRuntimeDependencies {
   workerProxyUrl: string;
@@ -354,12 +356,41 @@ export function createCloudStateSyncRuntime({
     ]);
     if (!fingerprint || !credentialFingerprint || !isCurrentSession()) return;
     try {
-      getLocalStorage()?.setItem(key, JSON.stringify({
+      const storage = getLocalStorage();
+      const existingRaw = storage?.getItem(key);
+      if (existingRaw) {
+        try {
+          const existing: unknown = JSON.parse(existingRaw);
+          if (isRecord(existing) &&
+              existing.version === 1 &&
+              existing.credentialFingerprint === credentialFingerprint &&
+              Number.isSafeInteger(existing.revision) &&
+              Number(existing.revision) > revision) {
+            // A slower digest from an older accepted write must not replace
+            // a newer startup marker for this same credential.
+            return;
+          }
+        } catch {
+          // Replace malformed optional cache metadata with a fresh accepted record.
+        }
+      }
+      if (!isCurrentSession()) return;
+      storage?.setItem(key, JSON.stringify({
         version: 1, revision, fingerprint, credentialFingerprint
       }));
     } catch (error) {
       logSafeDiagnostic('warn', 'cloud-sync', error);
     }
+  };
+  const refreshAcceptedCloudSnapshotCache = (
+    revision: number,
+    snapshot: CloudStateRecord,
+    secret: string,
+    isCurrentSession: () => boolean
+  ): void => {
+    void persistAcceptedCloudSnapshotCache(revision, snapshot, secret, isCurrentSession).catch((error) => {
+      logSafeDiagnostic('warn', 'cloud-sync', error);
+    });
   };
 
   const apiUrl = (path: string): string => new URL(path, workerProxyUrl).toString();
@@ -804,6 +835,9 @@ async function pullCloudState(
         const saved = await pushCloudState(handlers.getState?.() || stateToPersist, {
           ...handlers,
           secret: currentSecret,
+          // Encryption migration is not startup-cache eligible until the separate
+          // authenticated read-back verification below has completed.
+          persistAcceptedSnapshotCache: false,
           showToast: () => { }
         });
         if (!isCurrentSession()) return stalePullFallback();
@@ -952,6 +986,7 @@ async function tryAutoReconcileCloudConflict(
 
       cloudStateBaseSnapshots.set(secret, remoteState);
       cloudStatePushFingerprints.set(secret, remoteFingerprint);
+      refreshAcceptedCloudSnapshotCache(latestRevision, remoteState, secret, isCurrentSession);
       if (cloudStateConflictSecret === secret) cloudStateConflictSecret = null;
       recordCloudSyncDiagnostic({
         operation: 'reconcile', outcome: 'success', reason: 'auto-reconciled',
@@ -971,6 +1006,7 @@ async function tryAutoReconcileCloudConflict(
 
     const mergedFingerprint = cloudStateFingerprint(merged);
     let encryptedMerged: string | null = null;
+    let acceptedCacheRevision: number | null = latestRevision;
     if (mergedFingerprint !== remoteFingerprint) {
       const serialized = JSON.stringify(merged);
       const serializedBytes = new TextEncoder().encode(serialized).byteLength;
@@ -1004,12 +1040,18 @@ async function tryAutoReconcileCloudConflict(
       }, isCurrentSession);
       if (!isCurrentSession()) return false;
       if (!retry.ok) return fail('conditional-retry-failed', retry.status, latestRevision);
-      const savedRevision = readCloudRevision(retry.headers) ?? latestRevision + 1;
+      const responseRevision = readCloudRevision(retry.headers);
+      const savedRevision = responseRevision ?? latestRevision + 1;
       revisionCoordinator.setRevision(savedRevision);
+      // Persist only an explicit server revision for a newly written merged state.
+      acceptedCacheRevision = responseRevision;
     }
 
     cloudStateBaseSnapshots.set(secret, merged);
     cloudStatePushFingerprints.set(secret, mergedFingerprint);
+    if (acceptedCacheRevision !== null) {
+      refreshAcceptedCloudSnapshotCache(acceptedCacheRevision, merged, secret, isCurrentSession);
+    }
     if (cloudStateConflictSecret === secret) cloudStateConflictSecret = null;
     recordCloudSyncDiagnostic({
       operation: 'reconcile', outcome: 'success', reason: 'auto-reconciled',
@@ -1375,7 +1417,12 @@ async function performPushCloudState(
     }
 
     const savedRevision = readCloudRevision(res.headers);
-    if (savedRevision !== null) revisionCoordinator.setRevision(savedRevision);
+    if (savedRevision !== null) {
+      revisionCoordinator.setRevision(savedRevision);
+      if (handlers.persistAcceptedSnapshotCache !== false) {
+        refreshAcceptedCloudSnapshotCache(savedRevision, stateToEncrypt, currentSecret, isCurrentSession);
+      }
+    }
     cloudStatePushFingerprints.set(currentSecret, stateFingerprint);
     cloudStateBaseSnapshots.set(currentSecret, stateToEncrypt);
     recordCloudSyncDiagnostic({
