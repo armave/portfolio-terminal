@@ -372,7 +372,7 @@ describe('Trades cache-first rendering', () => {
       source.indexOf('const requestClosedHistorySync'),
       source.indexOf('const retryCloudHistoryMigration')
     );
-    expect(source).toContain('}, [isActive, isWorkspaceSyncReady, cashflowHistoryReady, cashflowSyncReady, brokerTradesLoading, allocationInputKey]);
+    expect(source).toContain('}, [isActive, isWorkspaceSyncReady, cashflowHistoryReady, cashflowSyncReady, brokerTradesLoading, allocationInputKey]);');
     expect(allocationEffect).toContain("requestClosedHistorySync('recalculate')");
     expect(source).not.toContain('<svg viewBox="0 0 16 16"');
     expect(source).not.toContain('strokeDasharray="24 14"');

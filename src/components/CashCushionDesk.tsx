@@ -101,7 +101,7 @@ function renderDailyQuoteSubtext(details?: QuoteDetails | null) {
   );
 }
 
-export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, guestUserId, isActive = true }: { showActiveTranches?: boolean; isAdmin?: boolean; guestUserId?: string; isActive?: boolean } = {})
+export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, guestUserId, isActive = true }: { showActiveTranches?: boolean; isAdmin?: boolean; guestUserId?: string; isActive?: boolean } = {}) {
   const state = usePortfolioSelector(selectCashCushionPortfolioState, areCashCushionPortfolioStatesEqual);
   const guestSyncStatus = useCloudSyncStatus();
   const [balanceAdjustmentReasons, setBalanceAdjustmentReasons] = useState<Record<string, string>>({});
