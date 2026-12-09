@@ -188,10 +188,15 @@ export function createPageDataLoadingCoordinator(
 
     let checkpointSucceeded = true;
     const primaryDataChanged = primaryResults.some((succeeded, index) => succeeded && primaryNeedsRefresh[index]);
-    if (domains.includes('portfolio-checkpoint') && primaryResults.some(Boolean)) {
-      // A successful new broker/quote snapshot may change canonical portfolio
-      // fields. Checkpoint that accepted change even if the checkpoint TTL itself
-      // has not elapsed; the cloud fingerprint keeps unchanged writes as no-ops.
+    if (
+      domains.includes('portfolio-checkpoint') &&
+      primaryResults.some(Boolean) &&
+      (trigger === 'scheduled' || trigger === 'visibility')
+    ) {
+      // Navigation fetches data but must not create a cloud snapshot as a side
+      // effect of opening a page. Durable store mutations and Manual Sync retain
+      // their own write owners. Scheduled/visibility refreshes checkpoint any
+      // newly accepted broker/quote changes even when the checkpoint TTL is fresh.
       const checkpointTrigger = primaryDataChanged ? 'visibility' : trigger;
       checkpointSucceeded = await runResource('portfolio-checkpoint', checkpointTrigger, session);
     }

@@ -64,7 +64,8 @@ describe('page-aware resource lifecycle', () => {
     await expect(fixture.coordinator.requestPage('COMBINED', 'startup')).resolves.toBe(true);
     expect(fixture.calls).toEqual(['quotes']);
     await expect(fixture.coordinator.requestPage('COMBINED', 'navigation')).resolves.toBe(true);
-    expect(fixture.calls[1]).toBe('broker-account');
+    expect(fixture.calls).toEqual(['quotes', 'broker-account']);
+    await expect(fixture.coordinator.requestPage('COMBINED', 'scheduled')).resolves.toBe(true);
     expect(fixture.calls.at(-1)).toBe('portfolio-checkpoint');
   });
 
@@ -104,9 +105,9 @@ describe('page-aware resource lifecycle', () => {
       loaders: { quotes, 'broker-account': broker, 'portfolio-checkpoint': checkpoint },
       now: () => currentTime
     });
-    await coordinator.requestPage('COMBINED', 'navigation');
+    await coordinator.requestPage('COMBINED', 'scheduled');
     currentTime += 60_001;
-    await coordinator.requestPage('COMBINED', 'navigation');
+    await coordinator.requestPage('COMBINED', 'scheduled');
     expect(quotes).toHaveBeenCalledTimes(1);
     expect(broker).toHaveBeenCalledTimes(2);
     expect(checkpoint).toHaveBeenCalledTimes(2);

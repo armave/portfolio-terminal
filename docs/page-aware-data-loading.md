@@ -37,7 +37,7 @@ Section demand is narrower: Cash Activity requests the Trades history domain; br
 - Requests are coalesced per authenticated account/session generation and resource domain.
 - Failed requests do not advance freshness; the next demand retries.
 - A previous session generation cannot mark a current resource fresh.
-- A portfolio checkpoint runs after its page's primary work and passes through the canonical store fingerprint, encryption, revision, idempotency, startup-write gate, and conflict handling.
+- Page navigation fetches required resources but does not create a portfolio cloud record as a side effect. Portfolio checkpoints run on scheduled/visibility refreshes after accepted primary data, and durable mutations/Manual Sync retain their existing write owners. Every checkpoint still passes through the canonical store fingerprint, encryption, revision, idempotency, startup-write gate, and conflict handling.
 - Leaving a page stops its scheduled domain refresh. In-flight requests may finish only under their existing session guards.
 
 ## Financial and security boundaries
