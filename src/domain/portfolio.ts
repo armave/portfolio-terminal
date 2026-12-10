@@ -972,6 +972,7 @@ export function normalizePortfolioState(candidate: unknown, now = Date.now()): L
 export function createPortfolioBackupSnapshot<T extends object>(state: T): Partial<T> {
   const snapshot = { ...state } as Record<string, unknown>;
   delete snapshot.gatewaySecret;
+  delete snapshot.apiKeys;
   delete snapshot.marginBalance;
   return snapshot as Partial<T>;
 }
@@ -1119,7 +1120,12 @@ export function normalizePortfolioBackup(candidate: unknown, now = Date.now()): 
     }
   }
 
-  return normalizePortfolioState(candidateRecord, now);
+  const backupState = { ...candidateRecord };
+  // Provider API keys belong to this browser profile, not to an imported portfolio.
+  delete backupState.apiKeys;
+  delete backupState.gatewaySecret;
+  delete backupState.marginBalance;
+  return normalizePortfolioState(backupState, now);
 }
 
 export function resolveSaleQuantity(availableShares: number, requestedShares: number | null): number {

@@ -32,6 +32,15 @@ describe('cloud state compact serialization', () => {
 
     const result = await runtime.pushCloudState({
       gatewaySecret: 'must-not-sync',
+      apiKeys: {
+        finnhub: 'finnhub-secret',
+        twelveData: 'twelve-data-secret',
+        alphaVantage: 'alpha-vantage-secret',
+        rapidApiYahoo: 'rapidapi-secret',
+        gemini: 'gemini-secret',
+        gistToken: 'github-pat-secret',
+        gistId: 'private-gist-id'
+      },
       brokerExecutedTrades: [{ id: 'history-trade-1', raw: { providerPayload: 'history-only' } }],
       cashflows: [{ id: 'history-cashflow-1', amount: 50 }],
       closedHistory: [{ id: 'duplicate-history-row' }],
@@ -64,6 +73,7 @@ describe('cloud state compact serialization', () => {
       netProfit: 38.8
     });
     expect(serialized).not.toHaveProperty('gatewaySecret');
+    expect(serialized).not.toHaveProperty('apiKeys');
     expect(serialized).not.toHaveProperty('brokerExecutedTrades');
     expect(serialized).not.toHaveProperty('cashflows');
     expect(serialized).not.toHaveProperty('closedHistory');
