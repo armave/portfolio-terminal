@@ -134,15 +134,26 @@ describe('portfolio metric quote updates', () => {
     expect(source).toContain('quoteMetaText');
   });
 
-  it('shows available per-ticker volume and quote metadata in both margin views', () => {
+  it('keeps combined quote context and moves selected-ticker quote metadata beside the title', () => {
     const source = readFileSync(new URL('./SummaryMetricsGrid.tsx', import.meta.url), 'utf8');
+    const riskStart = source.indexOf('<div id="tickerRiskTools"');
+    const marketToolsStart = source.indexOf('<div id="tickerMarketTools"', riskStart);
+    const selectedRiskSummary = source.slice(riskStart, marketToolsStart);
+    const styles = readFileSync(new URL('../../style.css', import.meta.url), 'utf8');
 
     expect(source).toContain('Ticker market context');
     expect(source).toContain('<QuoteVolumeBadge volumeValue={position.quoteDetails?.volumeValue} currency={position.quoteDetails?.currency} lastTradeTime={position.quoteDetails?.lastTradeTime} serverTime={position.quoteDetails?.serverTime} isAdmin={isAdmin} />');
-    expect(source).toContain('<QuoteVolumeBadge volumeValue={pos.quoteDetails?.volumeValue} currency={pos.quoteDetails?.currency} lastTradeTime={pos.quoteDetails?.lastTradeTime} serverTime={pos.quoteDetails?.serverTime} isAdmin={isAdmin} />');
-    expect(source).not.toContain('formatQuoteVolume');
+    expect(source).toContain('export function MarginQuoteHeaderMeta');
     expect(source).toContain('formatQuoteMetadata(position, refreshIntervalMs)');
-    expect(source).toContain('id="boardDailyQuote" class="mt-0.5 flex flex-wrap items-center justify-end gap-1.5 text-[10px]"');
+    expect(source).toContain('formatRelativeTime(position.quoteUpdatedAt)');
+    expect(selectedRiskSummary).not.toContain("translateText('Quote status'");
+    expect(selectedRiskSummary).not.toContain('id="boardQuoteMeta"');
+    expect(selectedRiskSummary).not.toContain('id="boardDailyQuote"');
+    expect(selectedRiskSummary).toContain('portfolio-micro-summary--basis-only');
+    expect(source).not.toContain("detail={translateText(quoteFreshness, getAppLanguage())}");
+    expect(styles).toContain('.ticker-quote-header-meta');
+    expect(styles).toContain('.portfolio-micro-summary--basis-only');
+    expect(source).not.toContain('formatQuoteVolume');
   });
 });
 
@@ -716,5 +727,23 @@ describe('selected Margin navigation and progressive disclosure', () => {
   it('removes the repeated share-count badge from the selected ticker header', () => {
     expect(appSource).not.toContain('ticker-share-count');
     expect(appSource).not.toContain('shareCount, dailyMovePercent');
+  });
+});
+
+describe('Margin navigation interaction latency', () => {
+  it('uses immediate tab feedback and immediate active-item reveal while preserving visible focus', () => {
+    const source = readFileSync(new URL('./SummaryMetricsGrid.tsx', import.meta.url), 'utf8');
+    const styles = readFileSync(new URL('../../style.css', import.meta.url), 'utf8');
+    const navStart = styles.indexOf('.margin-section-nav {');
+    const navEnd = styles.indexOf('.ticker-scenario-outlook__header>p', navStart);
+    const navStyles = styles.slice(navStart, navEnd);
+
+    expect(navStyles).toContain('backdrop-filter: none;');
+    expect(navStyles).toContain('box-shadow: none;');
+    expect(navStyles).toContain('transition: none;');
+    expect(navStyles).toContain('.margin-section-nav a:active');
+    expect(navStyles).toContain('.margin-section-nav a:focus-visible');
+    expect(navStyles).toContain('outline: 2px solid var(--border-focus);');
+    expect(source).toContain("behavior: 'auto'");
   });
 });

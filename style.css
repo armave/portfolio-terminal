@@ -6058,6 +6058,15 @@ table tbody tr:hover {
   padding-left: 1rem;
 }
 
+.portfolio-health-summary-column>.portfolio-micro-summary--redesigned.portfolio-micro-summary--basis-only {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "basis";
+}
+.portfolio-micro-summary--redesigned.portfolio-micro-summary--basis-only>.portfolio-micro-basis {
+  border-left: 0 !important;
+  padding-left: 0.25rem;
+}
+
 .portfolio-micro-summary--redesigned .portfolio-micro-costs {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -7174,7 +7183,7 @@ table tbody tr:hover {
   }
 }
 
-/* Selected ticker section navigation and source-confidence summary. */
+/* Selected ticker section navigation: immediate, low-paint interaction feedback. */
 .margin-section-nav {
   position: sticky;
   top: calc(env(safe-area-inset-top, 0px) + 0.35rem);
@@ -7191,9 +7200,9 @@ table tbody tr:hover {
   border: 1px solid rgba(100, 116, 139, 0.26);
   border-radius: 0.8rem;
   padding: 0.3rem;
-  background: rgba(11, 18, 32, 0.94);
-  backdrop-filter: blur(14px);
-  box-shadow: 0 0.55rem 1.25rem rgba(0, 0, 0, 0.22);
+  background: rgba(11, 18, 32, 0.98);
+  box-shadow: none;
+  backdrop-filter: none;
   overscroll-behavior-x: contain;
   -webkit-overflow-scrolling: touch;
   scrollbar-width: thin;
@@ -7214,11 +7223,18 @@ table tbody tr:hover {
   font-weight: 700;
   text-decoration: none;
   scroll-snap-align: start;
-  transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
+  transition: none;
 }
-.margin-section-nav a:hover {
-  border-color: rgba(45, 212, 191, 0.55);
-  background: rgba(15, 118, 110, 0.14);
+@media (hover: hover) and (pointer: fine) {
+  .margin-section-nav a:hover {
+    border-color: rgba(45, 212, 191, 0.55);
+    background: rgba(15, 118, 110, 0.14);
+    color: #f0fdfa;
+  }
+}
+.margin-section-nav a:active {
+  border-color: rgba(45, 212, 191, 0.8);
+  background: rgba(13, 148, 136, 0.22);
   color: #f0fdfa;
 }
 .margin-section-nav a[aria-current="location"] {
@@ -7263,4 +7279,63 @@ table tbody tr:hover {
 @media (max-width: 767px) {
   .margin-section-nav { margin-inline: -0.1rem; }
   .ticker-scenario-outlook { padding: 0.65rem; }
+}
+
+
+/* Compact selected-ticker quote metadata shares the symbol line, not the risk summary. */
+.ticker-quote-header-meta {
+  display: inline-flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+  max-width: 100%;
+}
+.ticker-quote-header-meta__status {
+  display: inline-flex;
+  min-height: 1.65rem;
+  max-width: min(100%, 15rem);
+  align-items: center;
+  padding: 0.18rem 0.58rem;
+  overflow: hidden;
+  border: 1px solid rgba(100, 116, 139, 0.42);
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.6);
+  color: #cbd5e1;
+  font-size: 0.62rem;
+  font-weight: 750;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.ticker-quote-header-meta__status[data-freshness="fresh"] {
+  border-color: rgba(16, 185, 129, 0.38);
+  color: #6ee7b7;
+}
+.ticker-quote-header-meta__status[data-freshness="stale"],
+.ticker-quote-header-meta__status[data-freshness="unavailable"] {
+  border-color: rgba(245, 158, 11, 0.42);
+  color: #fbbf24;
+}
+.ticker-quote-header-meta__status[data-freshness="delayed"] {
+  border-color: rgba(56, 189, 248, 0.42);
+  color: #7dd3fc;
+}
+.ticker-quote-header-meta__status[data-freshness="unknown"] {
+  border-color: rgba(148, 163, 184, 0.38);
+  color: #cbd5e1;
+}
+.ticker-quote-header-meta .quote-volume-badge {
+  min-height: 1.65rem;
+  margin: 0;
+}
+@media (max-width: 480px) {
+  .ticker-quote-header-meta {
+    gap: 0.28rem;
+  }
+  .ticker-quote-header-meta__status {
+    max-width: min(100%, 12rem);
+  }
 }
