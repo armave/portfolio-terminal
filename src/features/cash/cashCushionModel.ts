@@ -164,6 +164,88 @@ export function getCashHoldingDisplayMetrics(
   };
 }
 
+export type CashHoldingSortKey = 'ticker' | 'marketValue' | 'unrealizedPnl' | 'allocation';
+export type CashHoldingSortDirection = 'asc' | 'desc';
+
+export interface CashHoldingDisplayRow<T extends { ticker: string }> {
+  group: { key: string; label: string };
+  holding: T;
+}
+
+/**
+ * Filter and sort the administrator Balance table without changing its source
+ * records. Existing guest-assignment groups stay intact; unknown numeric
+ * metrics remain last in both sort directions.
+ */
+export function filterAndSortCashHoldingDisplayRows<
+  T extends {
+    ticker: string;
+    shares: unknown;
+    currentPrice?: unknown;
+    price?: unknown;
+    averagePrice?: unknown;
+  }
+>(
+  rows: ReadonlyArray<CashHoldingDisplayRow<T>>,
+  options: {
+    searchQuery: string;
+    unpricedOnly: boolean;
+    sortKey: CashHoldingSortKey;
+    sortDirection: CashHoldingSortDirection;
+    pricedMarketValueTotal: number;
+    unpricedHoldingCount: number;
+  }
+): CashHoldingDisplayRow<T>[] {
+  const query = options.searchQuery.trim().toUpperCase();
+  const groups = new Map<string, {
+    rows: Array<{
+      row: CashHoldingDisplayRow<T>;
+      sortValue: string | number | null;
+      originalIndex: number;
+    }>;
+  }>();
+
+  rows.forEach((row, originalIndex) => {
+    const ticker = row.holding.ticker.trim();
+    if (query && !ticker.toUpperCase().includes(query)) return;
+
+    const metrics = getCashHoldingDisplayMetrics(
+      row.holding,
+      options.pricedMarketValueTotal,
+      options.unpricedHoldingCount
+    );
+    if (options.unpricedOnly && metrics.price !== null) return;
+
+    const sortValue: string | number | null = options.sortKey === 'ticker'
+      ? ticker.toUpperCase()
+      : metrics[options.sortKey];
+
+    let group = groups.get(row.group.key);
+    if (!group) {
+      group = { rows: [] };
+      groups.set(row.group.key, group);
+    }
+    group.rows.push({ row, sortValue, originalIndex });
+  });
+
+  return Array.from(groups.values()).flatMap(({ rows: groupRows }) => {
+    groupRows.sort((left, right) => {
+      if (left.sortValue === null && right.sortValue !== null) return 1;
+      if (left.sortValue !== null && right.sortValue === null) return -1;
+      if (left.sortValue === null && right.sortValue === null) {
+        return left.originalIndex - right.originalIndex;
+      }
+
+      const comparison = typeof left.sortValue === 'string' && typeof right.sortValue === 'string'
+        ? left.sortValue.localeCompare(right.sortValue)
+        : Number(left.sortValue) - Number(right.sortValue);
+      const directedComparison = options.sortDirection === 'desc' ? -comparison : comparison;
+      return directedComparison || left.originalIndex - right.originalIndex;
+    });
+    return groupRows.map(({ row }) => row);
+  });
+}
+
 /**
  * Return only unreversed cash/margin balance adjustments that the store's
  * guarded reversal command explicitly supports. Trade, lot and corporate

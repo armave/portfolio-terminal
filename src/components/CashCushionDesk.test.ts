@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   buildCashHoldingTableRows,
+  filterAndSortCashHoldingDisplayRows,
   getReversibleBalanceAdjustmentEvents,
   formatDailyQuoteRange,
   getActiveTrancheMarketPrice,
@@ -782,5 +783,125 @@ describe('guest My Stocks presentation', () => {
     expect(deskSource).toContain("translateText('upside to target', getAppLanguage())");
     expect(deskSource).toContain('analystTarget.analystCount');
     expect(deskSource).not.toContain('Analyst price targets are third-party estimates, not forecasts or guaranteed outcomes.');
+  });
+});
+
+
+describe('Balance holdings workbench', () => {
+  const deskSource = readFileSync(new URL('./CashCushionDesk.tsx', import.meta.url), 'utf8');
+
+  const rows: Array<{
+    group: { key: string; label: string };
+    holding: { ticker: string; shares: number; currentPrice: number | null; averagePrice: number | null };
+  }> = [
+    { group: { key: 'guest-a', label: 'Guest A' }, holding: { ticker: 'TSLA', shares: 1, currentPrice: null, averagePrice: 100 } },
+    { group: { key: 'guest-a', label: 'Guest A' }, holding: { ticker: 'AAPL', shares: 2, currentPrice: 50, averagePrice: 60 } },
+    { group: { key: 'guest-a', label: 'Guest A' }, holding: { ticker: 'NVDA', shares: 2, currentPrice: 100, averagePrice: 50 } },
+    { group: { key: 'guest-a', label: 'Guest A' }, holding: { ticker: 'MSFT', shares: 1, currentPrice: 70, averagePrice: null } },
+    { group: { key: 'guest-b', label: 'Guest B' }, holding: { ticker: 'AMD', shares: 1, currentPrice: 20, averagePrice: 10 } }
+  ];
+
+  const options = {
+    searchQuery: '',
+    unpricedOnly: false,
+    sortKey: 'ticker' as const,
+    sortDirection: 'asc' as const,
+    pricedMarketValueTotal: 390,
+    unpricedHoldingCount: 1
+  };
+
+  it('searches tickers case-insensitively and preserves the existing assignment group', () => {
+    const result = filterAndSortCashHoldingDisplayRows(rows, {
+      ...options,
+      searchQuery: ' aAp '
+    });
+    expect(result.map(({ group, holding }) => [group.key, holding.ticker])).toEqual([
+      ['guest-a', 'AAPL']
+    ]);
+  });
+
+  it('sorts market value in either direction while keeping unavailable values last', () => {
+    const descending = filterAndSortCashHoldingDisplayRows(rows.slice(0, 4), {
+      ...options,
+      sortKey: 'marketValue',
+      sortDirection: 'desc'
+    });
+    expect(descending.map(({ holding }) => holding.ticker)).toEqual(['NVDA', 'AAPL', 'MSFT', 'TSLA']);
+
+    const ascending = filterAndSortCashHoldingDisplayRows(rows.slice(0, 4), {
+      ...options,
+      sortKey: 'marketValue',
+      sortDirection: 'asc'
+    });
+    expect(ascending.map(({ holding }) => holding.ticker)).toEqual(['MSFT', 'AAPL', 'NVDA', 'TSLA']);
+  });
+
+  it('keeps unknown P&L at the end when sorting in either direction', () => {
+    const descending = filterAndSortCashHoldingDisplayRows(rows.slice(0, 4), {
+      ...options,
+      sortKey: 'unrealizedPnl',
+      sortDirection: 'desc'
+    });
+    expect(descending.map(({ holding }) => holding.ticker)).toEqual(['NVDA', 'AAPL', 'MSFT', 'TSLA']);
+
+    const ascending = filterAndSortCashHoldingDisplayRows(rows.slice(0, 4), {
+      ...options,
+      sortKey: 'unrealizedPnl',
+      sortDirection: 'asc'
+    });
+    expect(ascending.map(({ holding }) => holding.ticker)).toEqual(['AAPL', 'NVDA', 'MSFT', 'TSLA']);
+  });
+
+  it('sorts allocation only from the existing complete allocation metrics', () => {
+    const pricedRows = [rows[1], rows[2], rows[3]];
+    const descending = filterAndSortCashHoldingDisplayRows(pricedRows, {
+      ...options,
+      sortKey: 'allocation',
+      sortDirection: 'desc',
+      pricedMarketValueTotal: 370,
+      unpricedHoldingCount: 0
+    });
+    expect(descending.map(({ holding }) => holding.ticker)).toEqual(['NVDA', 'AAPL', 'MSFT']);
+
+    const ascending = filterAndSortCashHoldingDisplayRows(pricedRows, {
+      ...options,
+      sortKey: 'allocation',
+      sortDirection: 'asc',
+      pricedMarketValueTotal: 370,
+      unpricedHoldingCount: 0
+    });
+    expect(ascending.map(({ holding }) => holding.ticker)).toEqual(['MSFT', 'AAPL', 'NVDA']);
+  });
+
+  it('filters only holdings without a usable market quote', () => {
+    const result = filterAndSortCashHoldingDisplayRows(rows, {
+      ...options,
+      unpricedOnly: true
+    });
+    expect(result.map(({ holding }) => holding.ticker)).toEqual(['TSLA']);
+  });
+
+  it('sorts within groups and keeps group order stable', () => {
+    const result = filterAndSortCashHoldingDisplayRows(rows, {
+      ...options,
+      sortKey: 'ticker',
+      sortDirection: 'desc'
+    });
+    expect(result.map(({ group, holding }) => [group.key, holding.ticker])).toEqual([
+      ['guest-a', 'TSLA'],
+      ['guest-a', 'NVDA'],
+      ['guest-a', 'MSFT'],
+      ['guest-a', 'AAPL'],
+      ['guest-b', 'AMD']
+    ]);
+  });
+
+  it('uses filtered rows for pagination and resets the page when workbench criteria change', () => {
+    expect(deskSource).toContain("useTablePagination('cash-holdings', filteredDisplayHoldingRows.length, 10)");
+    expect(deskSource).toContain('sliceTablePage(\n      filteredDisplayHoldingRows,');
+    expect(deskSource).toContain("translateText('Search holdings', getAppLanguage())");
+    expect(deskSource).toContain('aria-pressed={unpricedOnly}');
+    expect(deskSource).toContain('cashHoldingsPagination.setPage(1)');
+    expect(deskSource).toContain("translateText('No holdings match the current search or filters.', getAppLanguage())");
   });
 });
