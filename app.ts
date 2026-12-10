@@ -800,6 +800,12 @@ async function pullCloudAndRewriteLocal(
       closedHistory: state.closedHistory
     }
     : { ...state, ...compatibleCloudState };
+  // Older encrypted cloud records may contain provider keys. Keep this device's
+  // values instead; credentials are not shared portfolio state.
+  const currentDeviceCredentials = portfolioStore.getState();
+  mergedState.apiKeys = currentDeviceCredentials.apiKeys;
+  mergedState.gatewaySecret = currentDeviceCredentials.gatewaySecret;
+
   if (currentAccountRole === 'guest') {
     mergedState.activeView = 'CASH_CUSHION';
   } else if (!cloudAuthoritative && !parsedState?.activeView && currentView) {

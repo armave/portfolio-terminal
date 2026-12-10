@@ -21,6 +21,8 @@ Portfolio snapshot readers accept both legacy plain JSON and the versioned `pt-s
 
 Device-level preferences such as the selected desk and the administrator/guest quote-refresh interval remain device preferences. The Gateway Secret remains in its existing device-secure credential store; it is not copied into portfolio workspace snapshots.
 
+The legacy `PortfolioState.apiKeys` map is device-local configuration, not shared portfolio data. Existing values remain in their active browser storage scope for backward compatibility. New encrypted cloud snapshots and JSON backups omit the field; backup import strips it, and same-workspace cloud adoption preserves the current device's values while ignoring copies in older cloud records. `replaceWorkspace()` still replaces the map with the destination scope's values, so account switching does not carry credentials across workspaces. The provider-key map remains ordinary browser-origin data and is not protected by the Gateway Secret's device-encryption mechanism. The optional encrypted Gist copy remains a separate user-enabled external path.
+
 ## Identity transition
 
 1. Cancel pending provider reads and pending cloud writes for the previous session.

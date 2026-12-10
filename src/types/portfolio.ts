@@ -401,6 +401,7 @@ export interface PortfolioState {
   /** @deprecated Legacy bridge; derive from positions instead of treating as source data. */
   holdings: Holding[];
   cashStocks?: CashStock[];
+  /** Legacy device-local provider credentials; excluded from cloud and JSON backup snapshots. */
   apiKeys: ApiKeys;
   selectedTicker?: string | null;
   autoRefreshInterval?: number;
