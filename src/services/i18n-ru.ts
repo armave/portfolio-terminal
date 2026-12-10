@@ -1087,6 +1087,7 @@ export const RU_TRANSLATIONS: Record<string, string> = {
   "Open shares": "Остаток акций",
   "Position overview": "Обзор позиции",
   "Risk & financing estimates": "Оценки риска и финансирования",
+  "Allocated margin debt unavailable": "Распределённый маржинальный долг недоступен",
   "Quote context": "Контекст котировки",
   "Gross unrealized P&L is before commissions and financing.": "Валовая нереализованная прибыль/убыток не учитывает комиссии и расходы на финансирование.",
   "Avg. cost": "Средняя цена",

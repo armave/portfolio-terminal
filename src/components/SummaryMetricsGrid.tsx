@@ -1342,10 +1342,14 @@ function SummaryMetricsGridView({ isAdmin }: { isAdmin: boolean }) {
           <PortfolioHeaderMetric
             metric="margin-debt"
             label={translateText('Margin Debt', getAppLanguage())}
-            value={allocatedDebt > 0 ? '-' + formatUSD(allocatedDebt) : formatUSD(0)}
+            value={Number.isFinite(allocatedDebt)
+              ? allocatedDebt > 0 ? '-' + formatUSD(allocatedDebt) : formatUSD(0)
+              : '—'}
             valueId="boardMargin"
-            valueClass={allocatedDebt > 0 ? 'is-negative' : 'is-muted'}
-            detail={formatUSD(allocatedDailyAccrual) + ' ' + translateText('per day', getAppLanguage()) + (totalAccountDebt > 0 ? ' · ' + ((allocatedDebt / totalAccountDebt) * 100).toFixed(0) + '% ' + translateText('of total debt', getAppLanguage()) : '')}
+            valueClass={!Number.isFinite(allocatedDebt) ? 'is-muted' : allocatedDebt > 0 ? 'is-negative' : 'is-muted'}
+            detail={Number.isFinite(allocatedDailyAccrual)
+              ? formatUSD(allocatedDailyAccrual) + ' ' + translateText('per day', getAppLanguage()) + (totalAccountDebt > 0 ? ' · ' + ((allocatedDebt / totalAccountDebt) * 100).toFixed(0) + '% ' + translateText('of total debt', getAppLanguage()) : '')
+              : translateText('Allocated margin debt unavailable', getAppLanguage())}
           />
           <PortfolioHeaderMetric
             metric="margin-risk"

@@ -447,6 +447,8 @@ describe('cross-device financial header hierarchy', () => {
     expect(accountContext).toContain('metric="carry-break-even"');
     expect(accountContext).toContain('metric="allocated-equity"');
     expect(accountContext).toContain('metric="margin-debt"');
+    expect(accountContext).toContain('Number.isFinite(allocatedDebt)');
+    expect(accountContext).toContain("valueClass={!Number.isFinite(allocatedDebt) ? 'is-muted'");
     expect(accountContext).toContain('metric="margin-risk"');
     expect(accountContext).toContain('Single-ticker figures allocate account-level cash and debt by invested-cost weight. They are estimates, not broker-reported per-position margin.');
 
