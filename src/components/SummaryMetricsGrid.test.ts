@@ -646,7 +646,7 @@ describe('selected Margin navigation and progressive disclosure', () => {
     const navigation = marginSource.slice(navStart, navEnd);
     const destinations = [
       '#tickerPositionOverview',
-      '#tickerRiskTools',
+      '#tickerAccountContext',
       '#tickerMarketTools',
       '#tickerProjectionsSection',
       '#marketInsightsPanel'
