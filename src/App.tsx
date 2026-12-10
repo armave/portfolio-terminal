@@ -450,6 +450,7 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
       <main
         ref={mainWorkspaceRef}
         id="mainTerminalView"
+        data-workspace-sync-ready={workspaceSyncReady ? 'true' : 'false'}
         aria-label={translateText('Portfolio workspace', getAppLanguage())}
         class="border-card p-4 sm:p-6 rounded-xl space-y-2 max-w-6xl mx-auto"
       >
