@@ -91,7 +91,7 @@ describe('browser security source boundaries', () => {
       .match(/<a\b[^>]*href="[^"]+"/g) || [];
     expect(marginNavigationAnchors).toHaveLength(5);
     expect(marginNavigationAnchors.every(link =>
-      /href="#(?:tickerPositionOverview|tickerRiskTools|tickerMarketTools|tickerProjectionsSection|marketInsightsPanel)"/.test(link)
+      /href="#(?:tickerPositionOverview|tickerAccountContext|tickerMarketTools|tickerProjectionsSection|marketInsightsPanel)"/.test(link)
     )).toBe(true);
   });
 
