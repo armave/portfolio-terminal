@@ -88,7 +88,7 @@ describe('browser security source boundaries', () => {
     ]);
 
     const marginNavigationAnchors = readFileSync(join(componentRoot, 'SummaryMetricsGrid.tsx'), 'utf8')
-      .match(/<a\\b[^>]*href="[^"]+"/g) || [];
+      .match(/<a\b[^>]*href="[^"]+"/g) || [];
     expect(marginNavigationAnchors).toHaveLength(5);
     expect(marginNavigationAnchors.every(link =>
       /href="#(?:tickerPositionOverview|tickerRiskTools|tickerMarketTools|projectionTableContainer|marketInsightsPanel)"/.test(link)
