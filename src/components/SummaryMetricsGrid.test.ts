@@ -27,7 +27,8 @@ describe('Margin risk confidence and scope disclosures', () => {
     expect(source).toContain('freeCashAvailable: valuation.freeCashAvailable');
     expect(source).toContain('    freeCashAvailable,');
     expect(source).toContain('isValidSignedAccountBalance(state.balance)');
-    expect(source).toContain('isValidFreeCashInput(state.cashCushion?.freeCash)');
+    expect(source).toContain('const freeCashInput = state.cashCushion?.freeCash === undefined');
+    expect(source).toContain('const freeCashAvailable = isValidFreeCashInput(freeCashInput);');
     expect(source).toContain("translateText('Account balance or free cash unavailable'");
   });
   it('keeps provisional risk styling while avoiding redundant status and period labels', () => {
@@ -35,7 +36,7 @@ describe('Margin risk confidence and scope disclosures', () => {
     expect(source).toContain("const isProvisionalEstimate = risk.status === 'provisional' || valuationStatus === 'provisional';");
     expect(source).not.toContain("translateText('Provisional estimate', language)");
     expect(source).not.toContain("translateText('Position to date', getAppLanguage())");
-    expect(source).toContain("const marginChargedText = formatUSD(posMarginCharged);");
+    expect(source).toContain("const marginChargedText = Number.isFinite(posMarginCharged) ? formatUSD(posMarginCharged) : '—';");
     expect(source).toContain('scope="account"');
     expect(source).toContain('scope="allocated-ticker"');
     expect(source).not.toContain('margin-risk-scope-note');
@@ -70,7 +71,7 @@ describe('Margin hardcode centralization', () => {
     const source = readFileSync(new URL('./SummaryMetricsGrid.tsx', import.meta.url), 'utf8');
 
     expect(source).toContain("translateText('STOP-OUT BUFFER', language)");
-    expect(source).toContain("translateText('Account equity percentage', language)");
+    expect(source).toContain("translateText(isAllocatedTicker ? 'Allocated equity ratio' : 'Account equity percentage', language)");
     expect(source).toContain("translateText('Across {count} assets', getAppLanguage())");
     expect(source).toContain("translateText('View {count} tranches', getAppLanguage())");
   });
@@ -458,8 +459,8 @@ describe('cross-device financial header hierarchy', () => {
 
     const scenarioOutlook = singleTickerView.slice(scenarioStart, accountContextStart);
     expect(scenarioOutlook).toContain('metric="carry-break-even"');
-    expect(scenarioOutlook).toContain("translateText('Time to balance floor'");
-    expect(scenarioOutlook).toContain("translateText('Target-sale scenario'");
+    expect(scenarioOutlook).toContain("translateMarginText('Time to balance floor', getAppLanguage())");
+    expect(scenarioOutlook).toContain("translateMarginText('Target-sale scenario', getAppLanguage())");
 
     const accountContext = singleTickerView.slice(accountContextStart, riskToolsStart);
     expect(accountContext).not.toContain('metric="carry-break-even"');
