@@ -1107,7 +1107,7 @@ async function assertFinancialHeaderLayout(page, view) {
         'position-gross-unrealized-pnl'
       ];
       const accountMetrics = ['allocated-equity', 'margin-debt', 'margin-risk'];
-      const scenarioTargets = ['#tickerPositionOverview', '#tickerRiskTools', '#tickerMarketTools', '#tickerProjectionsSection', '#marketInsightsPanel'];
+      const scenarioTargets = ['#tickerPositionOverview', '#tickerAccountContext', '#tickerMarketTools', '#tickerProjectionsSection', '#marketInsightsPanel'];
       if (!layout.positionOverviewVisible || !layout.accountContextVisible ||
           !layout.tickerScenarioOutlookVisible || !layout.marginSectionNavigationVisible ||
           JSON.stringify(layout.marginSectionNavigationTargets) !== JSON.stringify(scenarioTargets) ||
@@ -1280,7 +1280,7 @@ async function assertFinancialHeaderLayout(page, view) {
     if (!actionsTargetVisible) throw new Error('The Margin section navigation must jump to the existing Market Tools actions.');
 
     await page.evaluate(() => {
-      document.querySelector('#tickerRiskTools')?.scrollIntoView({ block: 'start', behavior: 'auto' });
+      document.querySelector('#tickerAccountContext')?.scrollIntoView({ block: 'start', behavior: 'auto' });
     });
     await page.waitForFunction(() =>
       document.querySelector('.margin-section-nav a[aria-current="location"]')?.getAttribute('href') === '#tickerRiskTools',
