@@ -662,7 +662,10 @@ describe('selected Margin navigation and progressive disclosure', () => {
     expect(marginSource).toContain("document.removeEventListener('scroll', updateActiveSection, true)");
     expect(marginSource).toContain('window.cancelAnimationFrame(pendingFrame)');
     expect(marginSource).toContain("const activeSectionPreferenceRef = useRef<'tickerProjectionsSection' | 'marketInsightsPanel' | null>(null)");
+    expect(marginSource).toContain("section.bottom > 0 && section.top < window.innerHeight");
+    expect(marginSource).toContain("Math.abs(left.top - activationTop) - Math.abs(right.top - activationTop)");
     expect(marginSource).toContain("Math.abs(projections.top - research.top) < 24");
+    expect(marginSource).toContain("projections.bottom > 0 && research.bottom > 0");
     expect(marginSource).toContain("activeSectionPreferenceRef.current ?? 'tickerProjectionsSection'");
     expect(marginSource).toContain("activeSectionPreferenceRef.current = 'marketInsightsPanel'");
     expect(marginSource).toContain("activeSectionPreferenceRef.current = 'tickerProjectionsSection'");
