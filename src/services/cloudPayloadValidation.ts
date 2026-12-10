@@ -65,7 +65,9 @@ export function assertValidCloudPortfolioPayload(value: unknown): asserts value 
   validateOptionalRecord(value, 'activeTrancheGuestAssignmentDetails', 'guest assignment details');
   validateOptionalRecord(value, 'closedTradeAllocations', 'closed-trade allocations');
   validateOptionalRecord(value, 'brokerAssumptions', 'broker assumptions');
-  validateOptionalRecord(value, 'apiKeys', 'API keys');
+  // Older encrypted snapshots may contain this device-local field. Keep accepting
+  // its shape for read compatibility; current cloud writers and adopters ignore it.
+  validateOptionalRecord(value, 'apiKeys', 'legacy device API keys');
 
   if (isRecord(value.positions)) {
     for (const [ticker, position] of Object.entries(value.positions)) {

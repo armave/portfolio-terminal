@@ -1342,7 +1342,12 @@ export class PortfolioStore {
           newState.cashflows || []
         )) return false;
     return this.update((state) => {
-      const candidate = { ...newState };
+      // Ignore legacy credential copies in cloud records; these belong to this device.
+      const candidate = {
+        ...newState,
+        apiKeys: state.apiKeys,
+        gatewaySecret: state.gatewaySecret
+      };
       const transactionEvents = Array.isArray(candidate.transactionEvents)
         ? candidate.transactionEvents
         : [];
@@ -1372,7 +1377,11 @@ export class PortfolioStore {
           newState.closedTrades || [],
           newState.cashflows || []
         )) return false;
-    return this.update(() => ({ ...newState }), true, 'derived');
+    return this.update((state) => ({
+      ...newState,
+      apiKeys: state.apiKeys,
+      gatewaySecret: state.gatewaySecret
+    }), true, 'derived');
   }
 
   /**
@@ -1396,6 +1405,9 @@ export class PortfolioStore {
     const previousState = this.state;
     const candidate = this.normalizeState({
       ...newState,
+      // The cloud record is authoritative for portfolio data, never credentials.
+      apiKeys: previousState.apiKeys,
+      gatewaySecret: previousState.gatewaySecret,
       lastUpdated: Date.now()
     });
     if ((!Object.is(candidate.balance, previousState.balance) &&

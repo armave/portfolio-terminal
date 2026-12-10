@@ -3390,6 +3390,54 @@ describe('confirmed cloud snapshot replacement', () => {
     expect(store.replaceFromAuthoritativeCloudSnapshot(cloudSnapshot)).toBe(true);
     expect(store.getState().transactionEvents).toEqual([cloudEvent]);
   });
+  it('keeps credentials device-local during same-workspace cloud adoption only', async () => {
+    const store = new PortfolioStore();
+    const localApiKeys = {
+      finnhub: 'local-finnhub',
+      gemini: 'local-gemini',
+      gistToken: 'local-github-pat'
+    };
+    const legacyCloudApiKeys = {
+      finnhub: 'cloud-finnhub',
+      gemini: 'cloud-gemini',
+      gistToken: 'cloud-github-pat'
+    };
+    const localGatewaySecret = 'local-device-gateway-secret';
+
+    expect(store.importState({
+      apiKeys: localApiKeys,
+      gatewaySecret: localGatewaySecret
+    } as Partial<PortfolioState>)).toBe(true);
+
+    const cloudSnapshot = (): PortfolioState => ({
+      ...store.getState(),
+      positions: {},
+      apiKeys: legacyCloudApiKeys,
+      gatewaySecret: 'legacy-cloud-gateway-secret'
+    });
+
+    expect(store.replaceFromAuthoritativeCloudSnapshot(cloudSnapshot())).toBe(true);
+    expect(store.getState().apiKeys).toEqual(localApiKeys);
+    expect(store.getState().gatewaySecret).toBe(localGatewaySecret);
+
+    expect(store.replaceFromConfirmedCloudPull(cloudSnapshot())).toBe(true);
+    expect(store.getState().apiKeys).toEqual(localApiKeys);
+    expect(store.getState().gatewaySecret).toBe(localGatewaySecret);
+
+    await expect(
+      store.replaceFromAuthoritativeCloudSnapshotWithRecovery(cloudSnapshot())
+    ).resolves.toBe(true);
+    expect(store.getState().apiKeys).toEqual(localApiKeys);
+    expect(store.getState().gatewaySecret).toBe(localGatewaySecret);
+
+    expect(store.replaceWorkspace({
+      ...store.getState(),
+      apiKeys: {},
+      gatewaySecret: ''
+    }, false)).toBe(true);
+    expect(store.getState().apiKeys).toEqual({});
+    expect(store.getState().gatewaySecret).toBe('');
+  });
 });
 
 describe('portfolio transaction journal integration', () => {
