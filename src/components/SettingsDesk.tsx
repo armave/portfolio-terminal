@@ -35,6 +35,31 @@ const SETTINGS_SECTION_IDS = [
   'settings-help-section'
 ] as const;
 
+type SettingsSectionId = (typeof SETTINGS_SECTION_IDS)[number];
+
+export interface SettingsSectionSearchCandidate {
+  id: SettingsSectionId;
+  title: string;
+  searchableText: string;
+}
+
+export interface SettingsSectionSearchResult {
+  id: SettingsSectionId;
+  title: string;
+}
+
+export function findSettingsSectionMatches(
+  query: string,
+  sections: readonly SettingsSectionSearchCandidate[]
+): SettingsSectionSearchResult[] {
+  const normalizedQuery = query.trim().replace(/\s+/g, ' ').toLocaleLowerCase();
+  if (!normalizedQuery) return [];
+
+  return sections
+    .filter(section => section.searchableText.replace(/\s+/g, ' ').toLocaleLowerCase().includes(normalizedQuery))
+    .map(({ id, title }) => ({ id, title }));
+}
+
 type PortfolioSettingsFormValues = {
   breakevenMinimumRemainingBalanceUsd: string;
   buyMoreMinimumEquityPercent: string;
@@ -204,6 +229,8 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
   const [manualSyncResult, setManualSyncResult] = useState<ManualPortfolioSyncResult | null>(null);
   const [manualSyncCompletedAt, setManualSyncCompletedAt] = useState<number | null>(null);
   const [activeSettingsSection, setActiveSettingsSection] = useState<string>('settings-account-section');
+  const [settingsSearchQuery, setSettingsSearchQuery] = useState('');
+  const [settingsSearchResults, setSettingsSearchResults] = useState<SettingsSectionSearchResult[]>([]);
   const portfolioSyncPromise = useRef<Promise<ManualPortfolioSyncResult> | null>(null);
   const [editValues, setEditValues] = useState<Record<string, { name: string; role: "guest" | "admin"; language: AppLanguage; password: string }>>({});
   const usersPagination = useTablePagination('settings-users', users.length, 10);
@@ -234,6 +261,11 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
   useEffect(() => {
     setAccount(currentUser);
   }, [currentUser]);
+
+  useEffect(() => {
+    setSettingsSearchQuery('');
+    setSettingsSearchResults([]);
+  }, [currentUser?.id, currentUser?.role]);
 
   useEffect(() => {
     if (typeof IntersectionObserver === 'undefined') return;
@@ -536,6 +568,24 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
     navigateToSettingsSection(sectionId);
   };
 
+  const handleSettingsSearchInput = (event: Event) => {
+    const query = (event.currentTarget as HTMLInputElement).value;
+    setSettingsSearchQuery(query);
+    const candidates = SETTINGS_SECTION_IDS.flatMap(id => {
+      const section = document.getElementById(id);
+      if (!section) return [];
+      const searchableText = Array.from(
+        section.querySelectorAll('h2, h3, h4, label, p, summary')
+      ).map(element => element.textContent || '').join(' ');
+      return [{
+        id,
+        title: section.querySelector('h2')?.textContent?.trim() || id,
+        searchableText
+      }];
+    });
+    setSettingsSearchResults(findSettingsSectionMatches(query, candidates));
+  };
+
   const renderSettingsSectionLink = (
     sectionId: (typeof SETTINGS_SECTION_IDS)[number],
     title: string,
@@ -560,6 +610,47 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
       />
 
       <nav class="settings-section-nav" aria-label={translateText('Settings sections')}>
+        <div class="mb-3 rounded-lg border border-slate-800 bg-slate-950/60 p-3">
+          <label class="flex flex-col gap-1.5" htmlFor="settingsQuickFind">
+            <span class="text-[11px] font-semibold text-slate-300">{translateText('Find a setting')}</span>
+            <input
+              id="settingsQuickFind"
+              type="search"
+              value={settingsSearchQuery}
+              onInput={handleSettingsSearchInput}
+              aria-label={translateText('Search settings and fields')}
+              placeholder={translateText('Search settings and fields')}
+              autoComplete="off"
+              class="min-h-11 w-full rounded-md border border-slate-700 bg-slate-900 px-3 text-xs text-slate-100 placeholder:text-slate-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400"
+            />
+          </label>
+          {settingsSearchQuery.trim() && (
+            <div class="mt-2 space-y-1" role="region" aria-label={translateText('Settings search results')} aria-live="polite">
+              {settingsSearchResults.length > 0 ? (
+                <ul class="space-y-1">
+                  {settingsSearchResults.map(result => (
+                    <li key={result.id}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigateToSettingsSection(result.id);
+                          setSettingsSearchQuery('');
+                          setSettingsSearchResults([]);
+                        }}
+                        class="flex min-h-11 w-full items-center justify-between gap-3 rounded-md border border-slate-800 px-3 py-2 text-left text-xs text-slate-200 hover:border-cyan-800 hover:bg-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400"
+                      >
+                        <span>{result.title}</span>
+                        <span class="shrink-0 text-[10px] text-cyan-300">{translateText('Go to section')}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p class="px-1 py-2 text-[11px] text-slate-500" role="status">{translateText('No matching settings found.')}</p>
+              )}
+            </div>
+          )}
+        </div>
         <div class={`settings-section-nav-groups ${account?.role === 'guest' ? 'settings-section-nav-groups--guest' : ''}`}>
           <div class="settings-section-nav-group" role="group" aria-label={translateText('Workspace')}>
             <h3>{translateText('Workspace')}</h3>
