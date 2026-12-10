@@ -1503,6 +1503,7 @@ export function MarginSectionNavigation() {
   const activeView = useActiveView();
   const [activeMarginSection, setActiveMarginSection] = useState('tickerPositionOverview');
   const marginSectionNavRef = useRef<HTMLElement | null>(null);
+  const activeSectionPreferenceRef = useRef<'tickerProjectionsSection' | 'marketInsightsPanel' | null>(null);
 
   useEffect(() => {
     const sectionIds = [
@@ -1519,13 +1520,34 @@ export function MarginSectionNavigation() {
       pendingFrame = window.requestAnimationFrame(() => {
         const navBottom = marginSectionNavRef.current?.getBoundingClientRect().bottom ?? 0;
         const activationTop = Math.max(80, navBottom + 16);
-        let nextActiveSection: typeof sectionIds[number] = sectionIds[0];
+        const sectionPositions: Array<{ id: typeof sectionIds[number]; top: number }> = [];
 
         for (const sectionId of sectionIds) {
           const section = document.getElementById(sectionId);
-          if (section && section.getBoundingClientRect().top <= activationTop) {
-            nextActiveSection = sectionId;
-          }
+          if (section) sectionPositions.push({
+            id: sectionId,
+            top: section.getBoundingClientRect().top
+          });
+        }
+
+        let nextActiveSection: typeof sectionIds[number] = sectionIds[0];
+        for (const section of sectionPositions) {
+          if (section.top <= activationTop) nextActiveSection = section.id;
+        }
+
+        // Projections and Research share a two-column row on wider screens.
+        // Their vertical positions can therefore be identical; keep the
+        // explicitly chosen peer active instead of letting DOM order win.
+        const projections = sectionPositions.find(section => section.id === 'tickerProjectionsSection');
+        const research = sectionPositions.find(section => section.id === 'marketInsightsPanel');
+        const peersShareRow = projections && research &&
+          Math.abs(projections.top - research.top) < 24 &&
+          Math.min(projections.top, research.top) <= activationTop;
+
+        if (peersShareRow) {
+          nextActiveSection = activeSectionPreferenceRef.current ?? 'tickerProjectionsSection';
+        } else {
+          activeSectionPreferenceRef.current = null;
         }
 
         setActiveMarginSection(nextActiveSection);
@@ -1575,27 +1597,42 @@ export function MarginSectionNavigation() {
       <a
         href="#tickerPositionOverview"
         aria-current={activeMarginSection === 'tickerPositionOverview' ? 'location' : undefined}
-        onClick={() => setActiveMarginSection('tickerPositionOverview')}
+        onClick={() => {
+          activeSectionPreferenceRef.current = null;
+          setActiveMarginSection('tickerPositionOverview');
+        }}
       >{translateMarginText('Overview', getAppLanguage())}</a>
       <a
         href="#tickerAccountContext"
         aria-current={activeMarginSection === 'tickerAccountContext' ? 'location' : undefined}
-        onClick={() => setActiveMarginSection('tickerAccountContext')}
+        onClick={() => {
+          activeSectionPreferenceRef.current = null;
+          setActiveMarginSection('tickerAccountContext');
+        }}
       >{translateMarginText('Risk', getAppLanguage())}</a>
       <a
         href="#tickerMarketTools"
         aria-current={activeMarginSection === 'tickerMarketTools' ? 'location' : undefined}
-        onClick={() => setActiveMarginSection('tickerMarketTools')}
+        onClick={() => {
+          activeSectionPreferenceRef.current = null;
+          setActiveMarginSection('tickerMarketTools');
+        }}
       >{translateMarginText('Actions', getAppLanguage())}</a>
       <a
         href="#tickerProjectionsSection"
         aria-current={activeMarginSection === 'tickerProjectionsSection' ? 'location' : undefined}
-        onClick={() => setActiveMarginSection('tickerProjectionsSection')}
+        onClick={() => {
+          activeSectionPreferenceRef.current = 'tickerProjectionsSection';
+          setActiveMarginSection('tickerProjectionsSection');
+        }}
       >{translateMarginText('Projections', getAppLanguage())}</a>
       <a
         href="#marketInsightsPanel"
         aria-current={activeMarginSection === 'marketInsightsPanel' ? 'location' : undefined}
-        onClick={() => setActiveMarginSection('marketInsightsPanel')}
+        onClick={() => {
+          activeSectionPreferenceRef.current = 'marketInsightsPanel';
+          setActiveMarginSection('marketInsightsPanel');
+        }}
       >{translateMarginText('Research', getAppLanguage())}</a>
     </nav>
   );
