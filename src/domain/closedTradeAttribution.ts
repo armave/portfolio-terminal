@@ -16,6 +16,21 @@ interface ClosedTradeGuestMetrics {
   assignedAt: number | null;
 }
 
+export interface ClosedTradeMatchedPurchaseLot {
+  /** Stable ID of the original broker buy execution. */
+  sourceExecutionId: string;
+  /** Portion of this buy execution consumed by the sale. */
+  quantity: number;
+  purchasePrice: number | null;
+  purchasedAt: number | null;
+  currency: string;
+  fundingType: ActiveTrancheType;
+  cashQuantity: number;
+  marginQuantity: number;
+  /** Present only when the guest assignment was active at the sale timestamp. */
+  guestId: string | null;
+}
+
 type ClosedTradeFundingType = ActiveTrancheType | 'unclassified';
 
 export interface ClosedTradeAttribution {
@@ -30,6 +45,8 @@ export interface ClosedTradeAttribution {
   /** FIFO-weighted acquisition price and earliest source purchase date for this sale. */
   averagePrice: number | null;
   purchasedAt: number | null;
+  /** Exact buy-execution portions consumed by this sale, in FIFO order. */
+  matchedLots: ClosedTradeMatchedPurchaseLot[];
   /** Shares whose opening purchase could not be matched to the available history. */
   unmatchedQuantity: number;
 }
@@ -43,6 +60,7 @@ interface ExecutionLike {
   quantity?: unknown;
   qty?: unknown;
   price?: unknown;
+  currency?: unknown;
   tradeValue?: unknown;
   executedAt?: unknown;
   date?: unknown;
@@ -66,6 +84,7 @@ interface BuyLot<T extends ExecutionLike> {
   quantity: number;
   price: number | null;
   purchasedAt: number | null;
+  currency: string;
   rowIndex: number;
   metadata?: AssignmentMetadata;
 }
@@ -193,6 +212,7 @@ export function attributeClosedTradeExecutions<T extends ExecutionLike>(
         quantity: event.quantity,
         price: event.price,
         purchasedAt: event.at,
+        currency: String(event.trade.currency ?? '').trim().toUpperCase(),
         rowIndex: event.rowIndex
       });
       continue;
@@ -281,6 +301,7 @@ export function attributeClosedTradeExecutions<T extends ExecutionLike>(
     let matchedCostKnown = true;
     let earliestPurchasedAt: number | null = null;
     let matchedPurchaseDatesKnown = true;
+    const matchedLots: ClosedTradeMatchedPurchaseLot[] = [];
     const eligibleLots = lots.filter((lot) =>
       lot.ticker === event.ticker &&
       lot.quantity > EPSILON &&
@@ -313,6 +334,17 @@ export function attributeClosedTradeExecutions<T extends ExecutionLike>(
 
       const assignmentIsActive = Boolean(metadata?.guestId) &&
         (metadata?.assignedAt === null || event.at === null || event.at >= metadata!.assignedAt);
+      matchedLots.push({
+        sourceExecutionId: lot.id,
+        quantity: sold,
+        purchasePrice: lot.price,
+        purchasedAt: lot.purchasedAt,
+        currency: lot.currency,
+        fundingType,
+        cashQuantity: sold * cashRatio,
+        marginQuantity: sold * (1 - cashRatio),
+        guestId: assignmentIsActive ? metadata?.guestId ?? null : null
+      });
       if (assignmentIsActive && metadata?.guestId) {
         const assignmentKey = metadata.assignmentKey;
         const alreadySold = guestQuantitySold.get(assignmentKey) || 0;
@@ -381,6 +413,7 @@ export function attributeClosedTradeExecutions<T extends ExecutionLike>(
           purchasedAt: metrics.purchaseDateKnown ? metrics.purchasedAt : null,
           assignedAt: metrics.assignedAt
         }])),
+      matchedLots,
       unmatchedQuantity: Math.max(0, remainingToSell)
     });
   }
