@@ -682,6 +682,67 @@ function SummaryMetricsGridView({ isAdmin }: { isAdmin: boolean }) {
     areCombinedCalculationStoreSlicesEqual
   );
   const activeView = useActiveView();
+  const [activeMarginSection, setActiveMarginSection] = useState('tickerPositionOverview');
+  const marginSectionNavRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const sectionIds = [
+      'tickerPositionOverview',
+      'tickerRiskTools',
+      'tickerMarketTools',
+      'tickerProjectionsSection',
+      'marketInsightsPanel'
+    ] as const;
+    setActiveMarginSection(sectionIds[0]);
+    const sections = sectionIds
+      .map((id) => document.getElementById(id))
+      .filter((section): section is HTMLElement => section !== null);
+    if (sections.length === 0 || typeof IntersectionObserver === 'undefined') return;
+
+    const visibleSections = new Set<Element>();
+    const observer = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) visibleSections.add(entry.target);
+        else visibleSections.delete(entry.target);
+      }
+      const current = [...visibleSections]
+        .map((section) => ({
+          id: (section as HTMLElement).id,
+          top: section.getBoundingClientRect().top
+        }))
+        .sort((left, right) => left.top - right.top)[0];
+      if (current) setActiveMarginSection(current.id);
+    }, {
+      root: null,
+      rootMargin: '-12% 0px -72% 0px',
+      threshold: 0
+    });
+    sections.forEach((section) => observer.observe(section));
+    return () => {
+      observer.disconnect();
+      visibleSections.clear();
+    };
+  }, [activeView]);
+
+  useEffect(() => {
+    const nav = marginSectionNavRef.current;
+    const activeLink = nav
+      ? Array.from(nav.querySelectorAll<HTMLAnchorElement>('a'))
+        .find((link) => link.hash === `#${activeMarginSection}`)
+      : null;
+    if (!nav || !activeLink) return;
+
+    const navBounds = nav.getBoundingClientRect();
+    const linkBounds = activeLink.getBoundingClientRect();
+    if (linkBounds.left >= navBounds.left && linkBounds.right <= navBounds.right) return;
+
+    const desiredLeft = nav.scrollLeft + linkBounds.left - navBounds.left -
+      (nav.clientWidth - linkBounds.width) / 2;
+    nav.scrollTo({
+      left: Math.max(0, Math.min(nav.scrollWidth - nav.clientWidth, desiredLeft)),
+      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
+    });
+  }, [activeMarginSection]);
+
   const rules = state.brokerAssumptions;
   const refreshIntervalMs = useQuoteRefreshInterval();
   const breakevenText = useBreakevenText();
@@ -1317,12 +1378,36 @@ function SummaryMetricsGridView({ isAdmin }: { isAdmin: boolean }) {
 
   return (
     <>
-      <nav class="margin-section-nav" aria-label={translateMarginText('Margin section navigation', getAppLanguage())}>
-        <a href="#tickerPositionOverview">{translateMarginText('Overview', getAppLanguage())}</a>
-        <a href="#tickerRiskTools">{translateMarginText('Risk', getAppLanguage())}</a>
-        <a href="#tickerMarketTools">{translateMarginText('Actions', getAppLanguage())}</a>
-        <a href="#projectionTableContainer">{translateMarginText('Projections', getAppLanguage())}</a>
-        <a href="#marketInsightsPanel">{translateMarginText('Research', getAppLanguage())}</a>
+      <nav
+        ref={marginSectionNavRef}
+        class="margin-section-nav"
+        aria-label={translateMarginText('Margin section navigation', getAppLanguage())}
+      >
+        <a
+          href="#tickerPositionOverview"
+          aria-current={activeMarginSection === 'tickerPositionOverview' ? 'location' : undefined}
+          onClick={() => setActiveMarginSection('tickerPositionOverview')}
+        >{translateMarginText('Overview', getAppLanguage())}</a>
+        <a
+          href="#tickerRiskTools"
+          aria-current={activeMarginSection === 'tickerRiskTools' ? 'location' : undefined}
+          onClick={() => setActiveMarginSection('tickerRiskTools')}
+        >{translateMarginText('Risk', getAppLanguage())}</a>
+        <a
+          href="#tickerMarketTools"
+          aria-current={activeMarginSection === 'tickerMarketTools' ? 'location' : undefined}
+          onClick={() => setActiveMarginSection('tickerMarketTools')}
+        >{translateMarginText('Actions', getAppLanguage())}</a>
+        <a
+          href="#tickerProjectionsSection"
+          aria-current={activeMarginSection === 'tickerProjectionsSection' ? 'location' : undefined}
+          onClick={() => setActiveMarginSection('tickerProjectionsSection')}
+        >{translateMarginText('Projections', getAppLanguage())}</a>
+        <a
+          href="#marketInsightsPanel"
+          aria-current={activeMarginSection === 'marketInsightsPanel' ? 'location' : undefined}
+          onClick={() => setActiveMarginSection('marketInsightsPanel')}
+        >{translateMarginText('Research', getAppLanguage())}</a>
       </nav>
       <section id="tickerPositionOverview" class="ticker-position-overview" aria-labelledby="tickerPositionOverviewTitle">
         <h2 id="tickerPositionOverviewTitle" class="portfolio-section-heading">{translateText('Position overview', getAppLanguage())}</h2>
@@ -1366,11 +1451,15 @@ function SummaryMetricsGridView({ isAdmin }: { isAdmin: boolean }) {
           <span class="ticker-data-quality__item"><span>{translateMarginText('Allocation basis', getAppLanguage())}</span><strong>{translateMarginText(allocationBasisQuality, getAppLanguage())}</strong></span>
           <span class="ticker-data-quality__item"><span>{translateText('Account balance', getAppLanguage())}</span><strong>{translateText(accountBalanceQuality, getAppLanguage())}</strong></span>
           <span class="ticker-data-quality__item"><span>{translateText('Free cash', getAppLanguage())}</span><strong>{translateText(freeCashQuality, getAppLanguage())}</strong></span>
-          <span class="ticker-data-quality__item"><span>{translateMarginText('Selected quote', getAppLanguage())}</span><strong>{translateText(quoteFreshness, getAppLanguage())}</strong></span>
-          <span class="ticker-data-quality__item"><span>{translateMarginText('Quote source', getAppLanguage())}</span><strong>{quoteSourceText}</strong></span>
-          <span class="ticker-data-quality__item"><span>{translateMarginText('Provider observation', getAppLanguage())}</span><strong>{quoteObservedAtText}</strong></span>
-          <span class="ticker-data-quality__item"><span>{translateMarginText('Client receipt', getAppLanguage())}</span><strong>{quoteReceivedAtText}</strong></span>
         </div>
+        <details class="ticker-data-quality__provenance">
+          <summary>{translateMarginText('Quote provenance', getAppLanguage())}</summary>
+          <div class="ticker-data-quality__provenance-items">
+            <span class="ticker-data-quality__item"><span>{translateMarginText('Quote source', getAppLanguage())}</span><strong>{quoteSourceText}</strong></span>
+            <span class="ticker-data-quality__item"><span>{translateMarginText('Provider observation', getAppLanguage())}</span><strong>{quoteObservedAtText}</strong></span>
+            <span class="ticker-data-quality__item"><span>{translateMarginText('Client receipt', getAppLanguage())}</span><strong>{quoteReceivedAtText}</strong></span>
+          </div>
+        </details>
         {selectedCostBasis.status !== 'complete' && (
           <p>{translateMarginText('Selected position cost basis is unavailable because its open lots are missing or do not match the recorded shares.', getAppLanguage())}</p>
         )}
@@ -1378,23 +1467,7 @@ function SummaryMetricsGridView({ isAdmin }: { isAdmin: boolean }) {
           <p>{translateMarginText('Position allocations require complete, quantity-matched open lots across all Margin positions.', getAppLanguage())}</p>
         )}
       </section>
-      <section id="tickerScenarioOutlook" class="ticker-scenario-outlook" aria-label={translateMarginText('Target-sale scenario', getAppLanguage())}>
-        <div class="ticker-scenario-outlook__header">
-          <h2 class="portfolio-section-heading">{translateMarginText('Target-sale scenario', getAppLanguage())}</h2>
-          <p>{translateMarginText('This is a target-sale scenario horizon, not current margin risk or net-P&L breakeven.', getAppLanguage())}</p>
-        </div>
-        <div class="portfolio-header-kpis text-center">
-          <PortfolioHeaderMetric
-            metric="carry-break-even"
-            label={translateMarginText('Time to balance floor', getAppLanguage())}
-            value={getHeaderBreakevenValue(breakevenText)}
-            valueId="daysToBreakeven"
-            valueTitle={translateMarginText('Estimated time until target-sale balance breaches the configured floor', getAppLanguage())}
-            valueClass="is-carry"
-            detail={translateMarginText('At configured target prices, after modeled sell commission and daily margin interest.', getAppLanguage())}
-          />
-        </div>
-      </section>
+
       <section id="tickerAccountContext" class="ticker-account-context" aria-labelledby="tickerAccountContextTitle">
         <div class="ticker-account-context__header">
           <h2 id="tickerAccountContextTitle" class="portfolio-section-heading">{translateText('Risk & financing estimates', getAppLanguage())}</h2>
@@ -1514,6 +1587,31 @@ function SummaryMetricsGridView({ isAdmin }: { isAdmin: boolean }) {
         </Suspense>
       )}
     </>
+  );
+}
+
+export function MarginScenarioOutlook() {
+  const breakevenText = useBreakevenText();
+  const language = getAppLanguage();
+
+  return (
+    <section id="tickerScenarioOutlook" class="ticker-scenario-outlook" aria-label={translateMarginText('Target-sale scenario', language)}>
+      <div class="ticker-scenario-outlook__header">
+        <h2 class="portfolio-section-heading">{translateMarginText('Target-sale scenario', language)}</h2>
+        <p>{translateMarginText('This is a target-sale scenario horizon, not current margin risk or net-P&L breakeven.', language)}</p>
+      </div>
+      <div class="portfolio-header-kpis text-center">
+        <PortfolioHeaderMetric
+          metric="carry-break-even"
+          label={translateMarginText('Time to balance floor', language)}
+          value={getHeaderBreakevenValue(breakevenText)}
+          valueId="daysToBreakeven"
+          valueTitle={translateMarginText('Estimated time until target-sale balance breaches the configured floor', language)}
+          valueClass="is-carry"
+          detail={translateMarginText('At configured target prices, after modeled sell commission and daily margin interest.', language)}
+        />
+      </div>
+    </section>
   );
 }
 
