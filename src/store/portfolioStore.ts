@@ -115,6 +115,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
+function preserveDeviceLocalCredentials(incoming: PortfolioState, current: PortfolioState): PortfolioState {
+  return { ...incoming, apiKeys: current.apiKeys, gatewaySecret: current.gatewaySecret };
+}
+
 function normalizeAccountingDetailForComparison(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(normalizeAccountingDetailForComparison);
   if (!isRecord(value)) return value;
@@ -1343,11 +1347,7 @@ export class PortfolioStore {
         )) return false;
     return this.update((state) => {
       // Ignore legacy credential copies in cloud records; these belong to this device.
-      const candidate = {
-        ...newState,
-        apiKeys: state.apiKeys,
-        gatewaySecret: state.gatewaySecret
-      };
+      const candidate = preserveDeviceLocalCredentials(newState, state);
       const transactionEvents = Array.isArray(candidate.transactionEvents)
         ? candidate.transactionEvents
         : [];
@@ -1377,11 +1377,7 @@ export class PortfolioStore {
           newState.closedTrades || [],
           newState.cashflows || []
         )) return false;
-    return this.update((state) => ({
-      ...newState,
-      apiKeys: state.apiKeys,
-      gatewaySecret: state.gatewaySecret
-    }), true, 'derived');
+    return this.update((state) => preserveDeviceLocalCredentials(newState, state), true, 'derived');
   }
 
   /**
@@ -1404,10 +1400,7 @@ export class PortfolioStore {
 
     const previousState = this.state;
     const candidate = this.normalizeState({
-      ...newState,
-      // The cloud record is authoritative for portfolio data, never credentials.
-      apiKeys: previousState.apiKeys,
-      gatewaySecret: previousState.gatewaySecret,
+      ...preserveDeviceLocalCredentials(newState, previousState),
       lastUpdated: Date.now()
     });
     if ((!Object.is(candidate.balance, previousState.balance) &&
