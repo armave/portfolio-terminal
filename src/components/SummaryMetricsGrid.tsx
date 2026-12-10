@@ -1187,19 +1187,10 @@ function SummaryMetricsGridView({ isAdmin }: { isAdmin: boolean }) {
     ? (unrealizedPct! > 0 ? '+' : unrealizedPct! < 0 ? '−' : '') +
       Math.abs(unrealizedPct!).toFixed(2) + '% ' + translateText('on cost basis', getAppLanguage())
     : '';
-  const dailyQuoteMeta = getDailyQuoteMeta(pos.quoteDetails);
-
-
   const commsText = `${formatUSD(totalComms)} (${formatUSD(pos.commBuy)} ${translateText('buy', getAppLanguage())} / ${formatUSD(
     commSell
   )} ${translateText('sell', getAppLanguage())})`;
   const marginChargedText = Number.isFinite(posMarginCharged) ? formatUSD(posMarginCharged) : '—';
-  const quoteMetaText = usableMarketPrice === null
-    ? translateText('Quote unavailable', getAppLanguage())
-    : formatQuoteMetadata(pos, refreshIntervalMs);
-  const quoteFreshness = usableMarketPrice === null
-    ? 'unavailable'
-    : getQuoteFreshness(pos, Date.now(), refreshIntervalMs);
   const cashUnpricedHoldingCount = (state.cashCushion?.holdings || []).filter((holding) => {
     const shares = Number(holding.shares);
     const marketPrice = getUsableMarketPrice(holding.currentPrice) ?? getUsableMarketPrice(holding.price);
@@ -1314,7 +1305,6 @@ function SummaryMetricsGridView({ isAdmin }: { isAdmin: boolean }) {
             label={translateText('Last price', getAppLanguage())}
             value={usableMarketPrice !== null ? formatUSD(usableMarketPrice) : '—'}
             valueClass={usableMarketPrice === null ? 'is-muted' : ''}
-            detail={translateText(quoteFreshness, getAppLanguage())}
           />
           <PortfolioHeaderMetric
             metric="position-market-value"
@@ -1371,19 +1361,7 @@ function SummaryMetricsGridView({ isAdmin }: { isAdmin: boolean }) {
 
       <div id="tickerRiskTools" class="portfolio-risk-tools-row">
         <div class="portfolio-health-summary-column">
-          <section class="portfolio-micro-summary portfolio-micro-summary--redesigned" aria-label={translateText('Portfolio financial summary', getAppLanguage())}>
-            <div class="portfolio-micro-column portfolio-micro-market" role="group" aria-label={translateText('Quote context', getAppLanguage())}>
-              <div class="portfolio-micro-row portfolio-micro-market-primary">
-                <span class="portfolio-metric-label text-[10px]">{translateText('Quote status', getAppLanguage())}</span>
-                <span id="boardQuoteMeta" class="portfolio-metric-value portfolio-micro-quote-meta text-[10px]" aria-label={translateText('Quote status', getAppLanguage()) + ': ' + translateText(quoteFreshness, getAppLanguage())}>
-                  {quoteMetaText} {pos.quoteUpdatedAt ? ' · ' + formatRelativeTime(pos.quoteUpdatedAt) : ''}
-                </span>
-              </div>
-              <span id="boardDailyQuote" class="mt-0.5 flex flex-wrap items-center justify-end gap-1.5 text-[10px]">
-                {dailyQuoteMeta?.text && <span class={dailyQuoteMeta.className}>{dailyQuoteMeta.text}</span>}
-                <QuoteVolumeBadge volumeValue={pos.quoteDetails?.volumeValue} currency={pos.quoteDetails?.currency} lastTradeTime={pos.quoteDetails?.lastTradeTime} serverTime={pos.quoteDetails?.serverTime} isAdmin={isAdmin} />
-              </span>
-            </div>
+          <section class="portfolio-micro-summary portfolio-micro-summary--redesigned portfolio-micro-summary--basis-only" aria-label={translateText('Portfolio financial summary', getAppLanguage())}>
             <div class="portfolio-micro-column portfolio-micro-basis" role="group" aria-label={translateText('POSITION BASIS', getAppLanguage())}>
               <div class="portfolio-micro-row portfolio-micro-tranches-row">
                 <span class="portfolio-metric-label text-[10px]">{translateText('Tranches', getAppLanguage())}</span>
@@ -1455,6 +1433,64 @@ function SummaryMetricsGridView({ isAdmin }: { isAdmin: boolean }) {
         </Suspense>
       )}
     </>
+  );
+}
+
+export function MarginQuoteHeaderMeta({ ticker }: { ticker: string }) {
+  const position = usePortfolioSelector((state) => state.positions?.[ticker] ?? null);
+  const refreshIntervalMs = useQuoteRefreshInterval();
+  if (!position) return null;
+
+  const usableMarketPrice = getUsableMarketPrice(position.currentPrice);
+  const freshness = usableMarketPrice === null
+    ? 'unavailable'
+    : getQuoteFreshness(position, Date.now(), refreshIntervalMs);
+  const language = getAppLanguage();
+  const freshnessLabel = freshness === 'fresh'
+    ? 'Fresh'
+    : freshness === 'stale'
+      ? 'Stale'
+      : freshness === 'delayed'
+        ? 'Delayed'
+        : freshness === 'unknown'
+          ? 'Time unknown'
+          : 'Not fetched';
+  const statusText = usableMarketPrice === null
+    ? translateText('Quote unavailable', language)
+    : formatQuoteMetadata(position, refreshIntervalMs);
+  const sourceTimestamp = position.quoteDetails?.sourceTimestamp;
+  const hasProviderObservation = typeof sourceTimestamp === 'number' &&
+    Number.isSafeInteger(sourceTimestamp) && sourceTimestamp > 0;
+  const receiptAgeText = freshness === 'unknown' && !hasProviderObservation &&
+    typeof position.quoteUpdatedAt === 'number' &&
+    Number.isSafeInteger(position.quoteUpdatedAt) && position.quoteUpdatedAt > 0
+    ? formatRelativeTime(position.quoteUpdatedAt)
+    : '';
+  const visibleFreshnessLabel = freshness === 'unknown'
+    ? translateText(freshnessLabel, language)
+    : '';
+  const displayText = [statusText, visibleFreshnessLabel, receiptAgeText].filter(Boolean).join(' · ');
+  const accessibleStatus = translateText('Quote status', language) + ': ' +
+    translateText(freshnessLabel, language) + ' · ' +
+    [statusText, receiptAgeText].filter(Boolean).join(' · ');
+
+  return (
+    <span class="ticker-quote-header-meta" role="group" aria-label={accessibleStatus}>
+      <span
+        class="ticker-quote-header-meta__status"
+        data-freshness={freshness}
+        title={accessibleStatus}
+      >
+        {displayText}
+      </span>
+      <QuoteVolumeBadge
+        volumeValue={position.quoteDetails?.volumeValue}
+        currency={position.quoteDetails?.currency}
+        lastTradeTime={position.quoteDetails?.lastTradeTime}
+        serverTime={position.quoteDetails?.serverTime}
+        isAdmin
+      />
+    </span>
   );
 }
 
@@ -1563,7 +1599,7 @@ export function MarginSectionNavigation() {
       (nav.clientWidth - linkBounds.width) / 2;
     nav.scrollTo({
       left: Math.max(0, Math.min(nav.scrollWidth - nav.clientWidth, desiredLeft)),
-      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
+      behavior: 'auto'
     });
   }, [activeMarginSection]);
 
