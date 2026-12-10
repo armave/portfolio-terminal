@@ -1910,6 +1910,14 @@ try {
   if (process.env.UX_EXPECT_NEW_HEADER !== 'false') {
     await page.locator('#closedTradesHistory article').first().waitFor({ state: 'visible', timeout: 20_000 });
 
+    const syntheticClosedTrade = page.locator('#closedTradesHistory article').filter({ hasText: 'TSLA' }).first();
+    await syntheticClosedTrade.waitFor({ state: 'visible', timeout: 10_000 });
+    const executionDetails = syntheticClosedTrade.locator('details').filter({ hasText: 'Execution and FIFO details' }).first();
+    await executionDetails.locator('summary').click();
+    await executionDetails.getByText('smoke-sell-tsla-1', { exact: true }).waitFor({ state: 'visible', timeout: 10_000 });
+    await executionDetails.getByText('smoke-buy-tsla-1', { exact: true }).waitFor({ state: 'visible', timeout: 10_000 });
+    await assertResponsiveSurface(page, '#closedHistoryContainer', 'Closed-trade execution audit details');
+
     // Cash Activity review controls must survive the conditional tab unmount.
     const cashActivityTab = page.getByRole('button', { name: 'Cash Activity', exact: true });
     await cashActivityTab.click();

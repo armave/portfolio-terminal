@@ -13,6 +13,16 @@ The Trades desk presents cached records immediately while keeping broker freshne
 - The global cloud indicator represents encrypted cloud workspace synchronization, not broker freshness. Background checkpoint writes and scheduled guest-projection reads do not enter an animated pending state; explicit/manual operations own the aggregate progress state. Errors and revision conflicts remain visible. A successful quiet checkpoint also cannot clear an explicit Manual Sync that is still in progress; errors and revision conflicts continue to surface immediately.
 - Repeated Manual Sync requests within one authenticated session join the active request instead of launching duplicate provider calls. Requests from a different account session or a later authentication generation of the same account remain isolated, and late results from an old session cannot overwrite the current session's status.
 
+## Closed-trade execution evidence
+
+Broker-backed closed-history cards preserve the individual sell executions even when nearby same-ticker fills are grouped into one summary card. The **Execution and FIFO details** disclosure exposes each sell execution ID, timestamp, quantity, resolved sell price, broker-reported gross P&L when supplied, reported sell commission/currency, allocated buy commission and allocated financing evidence.
+
+Each execution also shows the original buy executions consumed by the existing FIFO attribution, including source execution ID, purchase timestamp, matched quantity, available purchase price/currency, and the funding split recorded by that attribution. The buy-lot list is evidence for the already-calculated sale attribution; the inspector does not run a second FIFO pass or recalculate P&L. App-owned historical rows do not receive synthetic broker execution details.
+
+Unmatched sale quantity is shown separately when the loaded execution history cannot match the full sale to opening purchases. Missing buy price, currency, timestamp, execution quantity, broker-reported profit, commission or financing evidence remains unavailable rather than being filled with zero or inferred. Grouped sell cards retain separate per-fill details so different source facts or funding states are not flattened into one assumed execution.
+
+The inspector is read-only. It does not mutate saved allocations, transaction records, `PortfolioState.positions`, broker history, cashflows, or financial formulas. All labels use the English/Russian localization dictionaries.
+
 ## Shared synchronization ownership
 
 Scheduled Closed History refresh, Manual Sync, Trades-page initialization/recalculation, and follow-up work after a new broker fill enter the same account/session-generation-scoped coordinator. Compatible same-session requests join one active operation; a stronger provider refresh queues behind a cache-only Trades pass. A late result from a previous account session cannot update the active session.

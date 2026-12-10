@@ -1,6 +1,6 @@
 import { deduplicateClosedHistoryRows } from '../../domain/closedHistoryFees';
 import { normalizeExecutionTicker, type BrokerExecutionMetrics } from '../../domain/brokerExecutionMetrics';
-import type { ClosedTradeAttribution } from '../../domain/closedTradeAttribution';
+import type { ClosedTradeAttribution, ClosedTradeMatchedPurchaseLot } from '../../domain/closedTradeAttribution';
 import { resolveClosedTradeAllocation } from '../../domain/closedTradeAllocation';
 import type { ClosedTradeAllocation } from '../../types/portfolio';
 import type { FreedomExecutedTrade } from '../../types/freedomTrade';
@@ -24,6 +24,21 @@ type ClosedHistoryAppRow = {
   trade: object;
   [key: string]: any;
 };
+
+export interface ClosedTradeSaleExecutionDetail {
+  executionId: string;
+  executedAt: string | null;
+  quantity: number | null;
+  price: number | null;
+  currency: string;
+  brokerReportedGrossProfit: number | null;
+  sellCommission: number | null;
+  sellCommissionCurrency: string;
+  allocatedBuyCommission: number | null;
+  allocatedFinancingFee: number | null;
+  matchedLots: ClosedTradeMatchedPurchaseLot[];
+  unmatchedQuantity: number | null;
+}
 
 export interface ClosedHistoryRowsInput {
   brokerTrades: FreedomExecutedTrade[];
@@ -150,7 +165,23 @@ export function buildClosedHistoryRows({
         cashQuantity: attribution?.cashQuantity || 0,
         marginQuantity: attribution?.marginQuantity || 0,
         guestAllocations: attribution?.guestAllocations || [],
-        unmatchedQuantity: attribution?.unmatchedQuantity || 0
+        unmatchedQuantity: attribution?.unmatchedQuantity || 0,
+        saleExecutions: [{
+          executionId: String(broker.id ?? ('tradenet-' + index)),
+          executedAt: broker.executedAt ?? null,
+          quantity: finiteNumberOrNull(broker.quantity) === null
+            ? null
+            : Math.abs(finiteNumberOrNull(broker.quantity)!),
+          price: sellPrice,
+          currency: String(broker.currency ?? '').trim().toUpperCase(),
+          brokerReportedGrossProfit: finiteNumberOrNull(broker.profit),
+          sellCommission: finiteNumberOrNull(broker.commission),
+          sellCommissionCurrency: String(broker.commissionCurrency ?? broker.currency ?? '').trim().toUpperCase(),
+          allocatedBuyCommission: finiteNumberOrNull(metrics?.buyCommission),
+          allocatedFinancingFee: fees,
+          matchedLots: attribution?.matchedLots || [],
+          unmatchedQuantity: attribution ? Math.max(0, attribution.unmatchedQuantity) : null
+        }]
       };
     });
 
@@ -230,6 +261,7 @@ export function buildClosedHistoryRows({
         // fee lower bound as an exact aggregate.
         (previous.trade as any).netProfit = previous.profit;
         (previous.trade as any).feesAndCommissions = previous.feesComplete ? previous.feesTotal : null;
+        previous.saleExecutions = [...(previous.saleExecutions || []), ...(row.saleExecutions || [])];
         previous.cashQuantity = (previous.cashQuantity || 0) + (row.cashQuantity || 0);
         previous.marginQuantity = (previous.marginQuantity || 0) + (row.marginQuantity || 0);
         const allocationTypes = Array.from(new Set([
@@ -260,7 +292,8 @@ export function buildClosedHistoryRows({
           ...row,
           trade: { ...(row.trade as any) },
           allocationTypes: [...(row.allocationTypes || [row.allocationType])],
-          guestAllocations: [...(row.guestAllocations || [])]
+          guestAllocations: [...(row.guestAllocations || [])],
+          saleExecutions: [...(row.saleExecutions || [])]
         });
       }
     }
