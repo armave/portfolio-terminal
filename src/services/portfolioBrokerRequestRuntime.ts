@@ -13,6 +13,24 @@ export interface PortfolioBrokerRequestRuntimeDependencies {
 }
 
 /**
+ * Starts the independent administrator broker snapshots in user-visible
+ * priority order. All operations remain concurrent; invocation order lets the
+ * account and active-orders loaders claim the shared bounded stream handshake
+ * before the complete execution-history backfill.
+ */
+export function refreshBrokerSnapshotsInPriorityOrder(loaders: {
+  accountInfo: () => Promise<boolean>;
+  activeOrders: () => Promise<boolean>;
+  executionHistory: () => Promise<boolean>;
+}): Promise<[boolean, boolean, boolean]> {
+  return Promise.all([
+    loaders.accountInfo(),
+    loaders.activeOrders(),
+    loaders.executionHistory()
+  ]);
+}
+
+/**
  * Binds administrator broker request channels to their session-scoped loaders.
  * Provider calls and response shaping remain with the caller; this adapter owns
  * event registration, waitable completion, initial refresh ordering, and cleanup.
@@ -57,11 +75,12 @@ export function bindPortfolioBrokerRequestRuntime(
     })
   ];
 
-  // Preserve the existing account-switch startup sequence: executions,
-  // active orders, then account balances and positions.
-  run(dependencies.refreshExecutedTrades);
-  run(dependencies.refreshActiveOrders);
+  // Start the portfolio and active-orders snapshots before the full
+  // execution-history backfill. These remain concurrent and share the same
+  // account/session-scoped stream startup grace.
   run(dependencies.refreshAccountInfo);
+  run(dependencies.refreshActiveOrders);
+  run(dependencies.refreshExecutedTrades);
 
   let disposed = false;
   return () => {
