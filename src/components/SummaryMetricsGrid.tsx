@@ -1512,55 +1512,35 @@ export function MarginSectionNavigation() {
       'tickerProjectionsSection',
       'marketInsightsPanel'
     ] as const;
-    setActiveMarginSection(sectionIds[0]);
-    if (typeof IntersectionObserver === 'undefined') return;
+    let pendingFrame: number | null = null;
 
-    const visibleSections = new Set<Element>();
-    const observedSections = new Set<Element>();
-    const observer = new IntersectionObserver((entries) => {
-      for (const entry of entries) {
-        if (entry.isIntersecting) visibleSections.add(entry.target);
-        else visibleSections.delete(entry.target);
-      }
-      const current = [...visibleSections]
-        .map((section) => ({
-          id: (section as HTMLElement).id,
-          top: section.getBoundingClientRect().top
-        }))
-        .sort((left, right) => right.top - left.top)[0];
-      if (current) setActiveMarginSection(current.id);
-    }, {
-      root: null,
-      rootMargin: '-64px 0px 0px 0px',
-      threshold: 0
-    });
+    const updateActiveSection = () => {
+      if (pendingFrame !== null) window.cancelAnimationFrame(pendingFrame);
+      pendingFrame = window.requestAnimationFrame(() => {
+        const navBottom = marginSectionNavRef.current?.getBoundingClientRect().bottom ?? 0;
+        const activationTop = Math.max(80, navBottom + 16);
+        let nextActiveSection: typeof sectionIds[number] = sectionIds[0];
 
-    const observeAvailableSections = () => {
-      for (const id of sectionIds) {
-        const section = document.getElementById(id);
-        if (section && !observedSections.has(section)) {
-          observedSections.add(section);
-          observer.observe(section);
+        for (const sectionId of sectionIds) {
+          const section = document.getElementById(sectionId);
+          if (section && section.getBoundingClientRect().top <= activationTop) {
+            nextActiveSection = sectionId;
+          }
         }
-      }
+
+        setActiveMarginSection(nextActiveSection);
+        pendingFrame = null;
+      });
     };
 
-    observeAvailableSections();
-    let mutationObserver: MutationObserver | null = null;
-    if (observedSections.size < sectionIds.length && typeof MutationObserver !== 'undefined') {
-      const root = document.getElementById('mainDeskContainer') ?? document.body;
-      mutationObserver = new MutationObserver(() => {
-        observeAvailableSections();
-        if (observedSections.size === sectionIds.length) mutationObserver?.disconnect();
-      });
-      mutationObserver.observe(root, { childList: true, subtree: true });
-    }
+    window.addEventListener('scroll', updateActiveSection, { passive: true });
+    window.addEventListener('resize', updateActiveSection);
+    updateActiveSection();
 
     return () => {
-      observer.disconnect();
-      mutationObserver?.disconnect();
-      visibleSections.clear();
-      observedSections.clear();
+      window.removeEventListener('scroll', updateActiveSection);
+      window.removeEventListener('resize', updateActiveSection);
+      if (pendingFrame !== null) window.cancelAnimationFrame(pendingFrame);
     };
   }, [activeView]);
 
