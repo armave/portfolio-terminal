@@ -1041,9 +1041,9 @@ async function captureAuthenticatedPortfolioPerformance(browser) {
           bootstrapSecret: 'operations-smoke-secret'
         });
         await waitForAuthOverlay(page, false);
+        stageTimings.authenticationMs = Date.now() - authenticationStartedAt;
         await waitForWorkspaceSyncReady(page);
         stageTimings.workspaceSyncReadyMs = Date.now() - authenticationStartedAt;
-        stageTimings.authenticationMs = stageTimings.workspaceSyncReadyMs;
 
         const combinedPortfolio = page.getByRole('button', { name: 'COMBINED PORTFOLIO' });
         if (await combinedPortfolio.count()) await combinedPortfolio.click();
