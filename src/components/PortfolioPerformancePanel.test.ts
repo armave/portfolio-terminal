@@ -1,6 +1,33 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { translatePortfolioPerformanceText } from './PortfolioPerformancePanel';
+import { buildMonthlyTrendGeometry, translatePortfolioPerformanceText } from './PortfolioPerformancePanel';
+
+describe('monthly performance trend geometry', () => {
+  it('uses the supplied cumulative-return observations and includes a zero baseline', () => {
+    const geometry = buildMonthlyTrendGeometry([
+      { period: 'Jan 2026', cumulativeReturn: -0.08 },
+      { period: 'Feb 2026', cumulativeReturn: 0.02 },
+      { period: 'Mar 2026', cumulativeReturn: 0.11 }
+    ]);
+
+    expect(geometry).not.toBeNull();
+    expect(geometry?.points).toHaveLength(3);
+    expect(geometry?.points[0].x).toBe(20);
+    expect(geometry?.points[2].x).toBe(620);
+    expect(geometry?.zeroY).toBeGreaterThan(10);
+    expect(geometry?.zeroY).toBeLessThan(92);
+    expect(geometry?.points[0].y).toBeGreaterThan(geometry?.zeroY ?? 0);
+    expect(geometry?.points[2].y).toBeLessThan(geometry?.zeroY ?? 0);
+  });
+
+  it('suppresses the chart for fewer than two points or non-finite returns', () => {
+    expect(buildMonthlyTrendGeometry([{ period: 'Jan 2026', cumulativeReturn: 0.1 }])).toBeNull();
+    expect(buildMonthlyTrendGeometry([
+      { period: 'Jan 2026', cumulativeReturn: 0.1 },
+      { period: 'Feb 2026', cumulativeReturn: Number.NaN }
+    ])).toBeNull();
+  });
+});
 
 describe('Portfolio Performance panel integration', () => {
   it('keeps the performance panel restricted to the administrator combined desk', () => {
@@ -15,6 +42,9 @@ describe('Portfolio Performance panel integration', () => {
     expect(source).toContain('Annualized XIRR · ACT/365');
     expect(source).toContain('Historical FX and benchmark comparison are not enabled.');
     expect(source).toContain('Performance methodology in Settings');
+    expect(source).toContain('data-testid="performance-cumulative-trend"');
+    expect(source).toContain('report.monthlySeries?.value.points.slice(-12)');
+    expect(source).toContain('buildMonthlyTrendGeometry(monthlyTrendPoints)');
   });
 
   it('does not expose a benchmark number or imply exact subperiod TWR', () => {
@@ -26,6 +56,8 @@ describe('Portfolio Performance panel integration', () => {
     expect(translatePortfolioPerformanceText('Portfolio performance', 'ru')).toBe('Доходность портфеля');
     expect(translatePortfolioPerformanceText('History collecting', 'ru')).toBe('Сбор истории');
     expect(translatePortfolioPerformanceText('Annualized XIRR · ACT/365', 'ru')).toBe('Годовая XIRR · ACT/365');
+    expect(translatePortfolioPerformanceText('Cumulative return trend', 'ru')).toBe('Динамика накопленной доходности');
+    expect(translatePortfolioPerformanceText('Monthly cumulative return trend', 'ru')).toBe('Динамика накопленной доходности по месяцам');
     expect(translatePortfolioPerformanceText(
       'A broker income/cost row ambiguously matches multiple manual Cash Activity postings; the summary is withheld until the records are reviewed.',
       'ru'

@@ -1858,4 +1858,11 @@ export const RU_TRANSLATIONS: Record<string, string> = {
   'Broker login blocked': 'Вход в брокерский счёт заблокирован',
   'TradeNet has blocked broker login. Use broker password recovery or contact broker support. Automatic retries are paused until the provider retry window ends.': 'TradeNet заблокировал вход в брокерский счёт. Восстановите пароль брокера или обратитесь в поддержку. Автоматические попытки подключения приостановлены до окончания периода блокировки.',
   'Unknown observation time is not evidence of a fresh quote.': 'Неизвестное время наблюдения не подтверждает актуальность котировки.',
+  'Find a setting': 'Найти настройку',
+  'Search settings and fields': 'Поиск по настройкам и полям',
+  'Settings search results': 'Результаты поиска настроек',
+  'No matching settings found.': 'Настройки не найдены.',
+  'Go to section': 'Перейти к разделу',
+  'Refresh failed; showing previously loaded events.': 'Не удалось обновить события; показаны ранее загруженные данные.',
+  'Refresh failed; showing previously loaded daily history.': 'Не удалось обновить историю; показаны ранее загруженные данные.',
 };
