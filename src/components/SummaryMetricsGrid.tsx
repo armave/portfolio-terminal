@@ -1475,12 +1475,11 @@ export function MarginQuoteHeaderMeta({ ticker }: { ticker: string }) {
     [statusText, receiptAgeText].filter(Boolean).join(' · ');
 
   return (
-    <span class="ticker-quote-header-meta" aria-label={accessibleStatus}>
+    <span class="ticker-quote-header-meta" role="group" aria-label={accessibleStatus}>
       <span
         class="ticker-quote-header-meta__status"
         data-freshness={freshness}
         title={accessibleStatus}
-        aria-label={accessibleStatus}
       >
         {displayText}
       </span>
