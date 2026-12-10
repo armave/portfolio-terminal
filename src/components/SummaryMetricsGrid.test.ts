@@ -443,11 +443,11 @@ describe('cross-device financial header hierarchy', () => {
     const accountContextStart = singleTickerView.indexOf('class="ticker-account-context"');
     const riskToolsStart = singleTickerView.indexOf('id="tickerRiskTools"');
     expect(positionStart).toBeGreaterThan(-1);
-    expect(scenarioStart).toBeGreaterThan(positionStart);
-    expect(accountContextStart).toBeGreaterThan(scenarioStart);
+    expect(accountContextStart).toBeGreaterThan(positionStart);
     expect(riskToolsStart).toBeGreaterThan(accountContextStart);
+    expect(scenarioStart).toBeGreaterThan(riskToolsStart);
 
-    const positionOverview = singleTickerView.slice(positionStart, scenarioStart);
+    const positionOverview = singleTickerView.slice(positionStart, accountContextStart);
     expect(positionOverview).toContain('metric="position-open-shares"');
     expect(positionOverview).toContain('metric="position-last-price"');
     expect(positionOverview).toContain('metric="position-market-value"');
@@ -457,7 +457,7 @@ describe('cross-device financial header hierarchy', () => {
     expect(positionOverview).toContain('Gross unrealized P&L is before commissions and financing.');
     expect(singleTickerView).toContain('const unrealizedValueAvailable = unrealized !== null && Number.isFinite(unrealized)');
 
-    const scenarioOutlook = singleTickerView.slice(scenarioStart, accountContextStart);
+    const scenarioOutlook = singleTickerView.slice(scenarioStart);
     expect(scenarioOutlook).toContain('metric="carry-break-even"');
     expect(scenarioOutlook).toContain("translateMarginText('Time to balance floor', getAppLanguage())");
     expect(scenarioOutlook).toContain("translateMarginText('Target-sale scenario', getAppLanguage())");
