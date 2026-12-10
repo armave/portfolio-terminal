@@ -61,12 +61,39 @@ describe('portfolio startup runtime', () => {
   it('validates a restored credential before starting the authenticated app', async () => {
     const fixture = createFixture({ secret: 'valid-secret', credentialValid: true });
 
-    await fixture.runtime.initApp();
+    const preparation = fixture.runtime.prepareStartup();
+    await expect(preparation).resolves.toEqual({ status: 'authenticated', secret: 'valid-secret' });
+    expect(fixture.calls).toEqual(['restore']);
+    expect(fixture.dependencies.hideAuthContainer).not.toHaveBeenCalled();
+
+    await fixture.runtime.initApp(preparation);
 
     expect(fixture.calls).toEqual(['restore', 'initialized:true', 'hide-auth', 'start-app']);
     expect(fixture.isInitialized()).toBe(true);
     expect(fixture.dependencies.onUnauthenticatedStartupSettled).not.toHaveBeenCalled();
     expect(fixture.dependencies.onStartupFailure).not.toHaveBeenCalled();
+  });
+
+  it('performs invalid-credential checks during preparation but defers workspace and credential changes', async () => {
+    const fixture = createFixture({ secret: 'expired-secret' });
+
+    const preparation = fixture.runtime.prepareStartup();
+    await expect(preparation).resolves.toEqual({
+      status: 'unauthenticated',
+      secret: 'expired-secret',
+      setupRequired: false
+    });
+
+    expect(fixture.calls).toEqual(['restore']);
+    expect(fixture.dependencies.clearSavedGatewaySecret).not.toHaveBeenCalled();
+    expect(fixture.dependencies.clearUnresolvedWorkspace).not.toHaveBeenCalled();
+
+    await fixture.runtime.initApp(preparation);
+
+    expect(fixture.calls).toEqual([
+      'restore', 'clear-secret', 'persist-secret', 'load-rules',
+      'clear-workspace', 'balance', 'hide-loading', 'show-auth', 'unauthenticated-startup-settled'
+    ]);
   });
 
   it('retains a saved credential when the validation service is unavailable', async () => {
@@ -75,7 +102,9 @@ describe('portfolio startup runtime', () => {
       validationError: new TypeError('gateway temporarily unavailable')
     });
 
-    await fixture.runtime.initApp();
+    const preparation = fixture.runtime.prepareStartup();
+    await expect(preparation).resolves.toMatchObject({ status: 'failed' });
+    await fixture.runtime.initApp(preparation);
 
     expect(fixture.dependencies.clearSavedGatewaySecret).not.toHaveBeenCalled();
     expect(fixture.dependencies.persistGatewaySecret).not.toHaveBeenCalled();
