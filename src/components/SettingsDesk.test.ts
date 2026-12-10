@@ -85,8 +85,9 @@ describe('PWA update status placement', () => {
     expect(settingsSource).toContain("import { PwaUpdateStatus } from './PwaUpdateStatus';");
     expect(settingsSource).toContain('<PwaUpdateStatus />');
     expect(settingsSource.indexOf('<PwaUpdateStatus />')).toBeLessThan(
-      settingsSource.indexOf('<DeviceCheckSummary />')
+      settingsSource.indexOf('<LoadedDeviceCheckSummary getActiveStorageScope={getActivePortfolioStorageScope} />')
     );
+    expect(settingsSource).toContain("void import('./DeviceCheckSummary')");
   });
 });
 
@@ -95,8 +96,10 @@ describe('Device Check placement', () => {
     const settingsSource = readFileSync(new URL('./SettingsDesk.tsx', import.meta.url), 'utf8');
     const cashSource = readFileSync(new URL('./CashCushionDesk.tsx', import.meta.url), 'utf8');
 
-    expect(settingsSource).toContain("import { DeviceCheckSummary } from './DeviceCheckSummary';");
-    expect(settingsSource).toContain('<DeviceCheckSummary />');
+    expect(settingsSource).not.toContain("import { DeviceCheckSummary } from './DeviceCheckSummary';");
+    expect(settingsSource).toContain("void import('./DeviceCheckSummary')");
+    expect(settingsSource).toContain('<LoadedDeviceCheckSummary getActiveStorageScope={getActivePortfolioStorageScope} />');
+    expect(settingsSource).toContain("useState<typeof import('./DeviceCheckSummary') | null>(null)");
     expect(cashSource).not.toContain('AccountIntegrityCenter');
     expect(cashSource).not.toContain('BrokerReconciliationPanel');
   });

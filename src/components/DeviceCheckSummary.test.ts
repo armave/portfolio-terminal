@@ -9,6 +9,8 @@ import {
   getDeviceTypeLabel,
   getOperatingSystemLabel,
   getPortfolioSyncLabel,
+  getLocalPersistenceRecordLabel,
+  getIndexedDbPersistenceLabel,
   hasCompleteAppShellPrecache
 } from './DeviceCheckSummary';
 
@@ -74,6 +76,17 @@ describe('Device Check summary diagnostics', () => {
     expect(getPortfolioSyncLabel({ status: 'synced', text: 'Assigned data refreshed' })).toBe('Synced');
   });
 
+  it('labels local persistence record states without implying data validation', () => {
+    expect(getLocalPersistenceRecordLabel('present')).toBe('Present');
+    expect(getLocalPersistenceRecordLabel('missing')).toBe('Not found');
+    expect(getLocalPersistenceRecordLabel('unreadable')).toBe('Unreadable');
+    expect(getLocalPersistenceRecordLabel('unavailable')).toBe('Could not inspect');
+    expect(getIndexedDbPersistenceLabel('available')).toBe('Available');
+    expect(getIndexedDbPersistenceLabel('not_initialized')).toBe('Not initialized');
+    expect(getIndexedDbPersistenceLabel('unsupported')).toBe('Unsupported');
+    expect(getIndexedDbPersistenceLabel('error')).toBe('Error');
+  });
+
   it('recognizes a complete app-scoped document, script and stylesheet precache', () => {
     const scope = 'https://example.test/portfolio-terminal/';
     const completeCache = {
@@ -123,6 +136,28 @@ describe('Device Check summary diagnostics', () => {
     expect(getDeviceHealth(readyDevice, { status: 'synced', text: 'READY' }, { status: 'conflict', text: 'Conflict' })).toBe('attention');
     expect(getDeviceHealth(readyDevice, { status: 'synced', text: 'READY' }, { status: 'error', text: 'Sync failed' })).toBe('attention');
     expect(getDeviceHealth(readyDevice, { status: 'error', text: 'UNAVAILABLE' }, { status: 'idle', text: '' })).toBe('attention');
+    expect(getDeviceHealth({
+      ...readyDevice,
+      localPersistence: {
+        portfolioSnapshot: 'unreadable',
+        portfolioRecovery: 'missing',
+        closedHistory: 'missing',
+        closedHistoryRecovery: 'missing',
+        indexedDbStatus: 'available',
+        checkedAt: 1
+      }
+    }, { status: 'idle', text: '' }, { status: 'idle', text: '' })).toBe('attention');
+    expect(getDeviceHealth({
+      ...readyDevice,
+      localPersistence: {
+        portfolioSnapshot: 'present',
+        portfolioRecovery: 'missing',
+        closedHistory: 'missing',
+        closedHistoryRecovery: 'missing',
+        indexedDbStatus: 'unsupported',
+        checkedAt: 1
+      }
+    }, { status: 'idle', text: '' }, { status: 'idle', text: '' })).toBe('attention');
   });
 
 
@@ -139,6 +174,13 @@ describe('Device Check progressive disclosure', () => {
     expect(source).toContain("['Cloud portfolio', getPortfolioSyncLabel(cloudSyncStatus)]");
     expect(source).toContain("['App shell cache', appShellCacheLabel(diagnostics.appShellCache)]");
     expect(source).toContain("label('Cloud synchronization diagnostics')");
+    expect(source).toContain("label('Local persistence & recovery')");
+    expect(source).toContain("['Portfolio snapshot', getLocalPersistenceRecordLabel(diagnostics.localPersistence.portfolioSnapshot)]");
+    expect(source).toContain("['History recovery', getLocalPersistenceRecordLabel(diagnostics.localPersistence.closedHistoryRecovery)]");
+    expect(source).toContain('getLocalPersistenceDiagnostics(scope, getActiveStorageScope)');
+    const diagnosticsSource = readFileSync(new URL('../services/localPersistenceDiagnostics.ts', import.meta.url), 'utf8');
+    expect(diagnosticsSource).toContain('getCurrentScope() !== scope');
+    expect(source).toContain("await import('../services/localPersistenceDiagnostics')");
     expect(source).toContain('cloudSyncDiagnostics.slice(0, 3)');
     expect(source).toContain('subscribeCloudSyncDiagnostics(setCloudSyncDiagnostics)');
   });
