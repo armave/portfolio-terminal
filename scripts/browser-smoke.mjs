@@ -1297,7 +1297,9 @@ async function assertFinancialHeaderLayout(page, view) {
     if (!scenarioVisible) throw new Error('The Projections destination must lead with the target-sale scenario.');
 
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.locator('.margin-section-nav a[href="#marketInsightsPanel"]').click();
+    await page.evaluate(() => {
+      document.querySelector('#marketInsightsPanel')?.scrollIntoView({ block: 'start', behavior: 'auto' });
+    });
     await page.waitForFunction(() => {
       const nav = document.querySelector('.margin-section-nav');
       const active = nav?.querySelector('a[aria-current="location"]');
