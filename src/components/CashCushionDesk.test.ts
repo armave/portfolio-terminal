@@ -404,6 +404,22 @@ describe('Balance cache-first rendering wiring', () => {
       deskSource.indexOf(';', deskSource.indexOf('const balanceRefreshing ='))
     );
     expect(spinnerCondition).not.toContain('guestUsersLoading');
+    expect(spinnerCondition).not.toContain('shouldReadBrokerHistory');
+  });
+
+  it('renders separate delayed shared indicators for account balance and execution-history activity', () => {
+    expect(deskSource).toContain("const balanceRefreshing = isAdmin && balanceSync.status === 'refreshing';");
+    expect(deskSource).toContain("const executionHistoryBusy = shouldReadBrokerHistory &&");
+    expect(deskSource).toContain('const showBalanceRefreshIndicator = useDelayedActivityVisibility(balanceRefreshing, {');
+    expect(deskSource).toContain('const showExecutionHistoryIndicator = useDelayedActivityVisibility(executionHistoryBusy, {');
+    expect(deskSource).toContain('showDelayMs: WORKSPACE_ACTIVITY_INDICATOR_SHOW_DELAY_MS');
+    expect(deskSource).toContain('minimumVisibleMs: ACTIVITY_INDICATOR_MIN_VISIBLE_MS');
+    expect(deskSource).toContain('<OperationActivityIndicator');
+    expect(deskSource).toContain('visible={showBalanceRefreshIndicator}');
+    expect(deskSource).toContain('visible={showExecutionHistoryIndicator}');
+    expect(deskSource).toContain("'Loading TradeNet execution history…'");
+    expect(deskSource).toContain("'Refreshing TradeNet execution history…'");
+    expect(deskSource).not.toContain('<svg viewBox="0 0 24 24" aria-hidden="true" class="h-3.5 w-3.5 animate-spin">');
   });
 
   it('shows unpriced admin holdings as unavailable instead of zero-valued assets', () => {
