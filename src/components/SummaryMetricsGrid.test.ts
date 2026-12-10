@@ -458,9 +458,10 @@ describe('cross-device financial header hierarchy', () => {
     expect(accountContext).toContain("valueClass={!Number.isFinite(allocatedDebt) ? 'is-muted'");
     expect(accountContext).toContain('metric="margin-risk"');
     expect(accountContext).toContain("translateText('Position risk estimate'");
+    expect(accountContext).toContain("translateText('Allocated margin debt'");
     expect(accountContext).toContain('Single-ticker figures allocate account-level cash and debt by invested-cost weight. They are estimates, not broker-reported per-position margin.');
     expect(singleTickerView).toContain('resolveMarginPositionCostBasis(pos)');
-    expect(singleTickerView).toContain('resolveMarginPositionAllocationBasis(state.positions, pos.ticker)');
+    expect(singleTickerView).toContain('resolveMarginPositionAllocationBasis(state.positions, selectedTicker)');
     expect(singleTickerView).toContain("const riskValuationStatus = allocationBasis.status !== 'complete'");
     expect(singleTickerView).toContain("const freeCashAvailable = isValidFreeCashInput(freeCashInput)");
     expect(singleTickerView).toContain('class="ticker-data-quality"');
@@ -486,6 +487,8 @@ describe('cross-device financial header hierarchy', () => {
     expect(singleTickerView).toContain('<TrancheDetailsModal');
     expect(singleTickerView).toContain('scope="allocated-ticker"');
     expect(singleTickerView).toContain('inputUnavailableReason={inputUnavailableReason}');
+    expect(singleTickerView).toContain("const allocatedDebt = Number.isFinite(totalAccountDebt) && Number.isFinite(weight) ? totalAccountDebt * weight : Number.NaN");
+    expect(singleTickerView).toContain("const investedText = selectedCostBasis.status === 'complete' ?");
   });
 
   it('keeps the financial summary and Account Equity Health in the first column beside Market Tools', () => {

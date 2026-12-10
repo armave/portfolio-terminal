@@ -165,7 +165,9 @@ function MarginRiskGaugeCard({ equityPct, risk, equityText, collateralText, rule
         ? 'margin-risk-status healthy'
         : 'margin-risk-status elevated';
   const stopOutTitle = translateText(
-    'Configured stop-out threshold and account cash are used as assumptions for this estimate; actual broker requirements may differ.',
+    isAllocatedTicker
+      ? 'Configured stop-out threshold and allocated cash are used as assumptions for this estimate; actual broker requirements may differ.'
+      : 'Configured stop-out threshold and account cash are used as assumptions for this estimate; actual broker requirements may differ.',
     language
   ).replace('{threshold}', (rules.stopOutRatio * 100).toFixed(2));
   const equity = Number.isFinite(equityPct) ? equityPct : 0;
@@ -1106,13 +1108,12 @@ function SummaryMetricsGridView({ isAdmin }: { isAdmin: boolean }) {
   }
 
   // Single Ticker View
-  const pos =
-    (activeView ? state.positions?.[activeView] : undefined) ||
-    state.positions?.[tickers[0]];
+  const selectedTicker = activeView && state.positions?.[activeView] ? activeView : tickers[0];
+  const pos = state.positions?.[selectedTicker];
   if (!pos) return null;
 
   const selectedCostBasis = resolveMarginPositionCostBasis(pos);
-  const allocationBasis = resolveMarginPositionAllocationBasis(state.positions, pos.ticker);
+  const allocationBasis = resolveMarginPositionAllocationBasis(state.positions, selectedTicker);
   const totalInvested = selectedCostBasis.costBasis ?? Number.NaN;
   const avgPrice = selectedCostBasis.averageEntryPrice ?? Number.NaN;
   const valSell = pos.shares * pos.pt;
@@ -1354,7 +1355,7 @@ function SummaryMetricsGridView({ isAdmin }: { isAdmin: boolean }) {
         {selectedCostBasis.status !== 'complete' && (
           <p>{translateText('Selected position cost basis is unavailable because its open lots are missing or do not match the recorded shares.', getAppLanguage())}</p>
         )}
-        {allocationBasis.status !== 'complete' && (
+        {allocationBasis.status !== 'complete' && selectedCostBasis.status === 'complete' && (
           <p>{translateText('Position allocations require complete, quantity-matched open lots across all Margin positions.', getAppLanguage())}</p>
         )}
       </section>
@@ -1383,12 +1384,12 @@ function SummaryMetricsGridView({ isAdmin }: { isAdmin: boolean }) {
         <div class="portfolio-header-kpis text-center" aria-label={translateText('Risk & financing estimates', getAppLanguage())}>
           <PortfolioHeaderMetric
             metric="allocated-equity"
-            label={translateText('Allocated Equity', getAppLanguage())}
+            label={translateText('Allocated equity', getAppLanguage())}
             value={equityText}
           />
           <PortfolioHeaderMetric
             metric="margin-debt"
-            label={translateText('Margin Debt', getAppLanguage())}
+            label={translateText('Allocated margin debt', getAppLanguage())}
             value={Number.isFinite(allocatedDebt)
               ? allocatedDebt > 0 ? '-' + formatUSD(allocatedDebt) : formatUSD(0)
               : '—'}

@@ -394,6 +394,20 @@ describe('Combined Margin position market summaries', () => {
     expect(rows[0].costBasis).toBeNull();
     expect(rows[0].unrealizedPnl).toBeNull();
   });
+
+  it('keeps cost basis and P&L unavailable when open lot quantities do not reconcile to recorded shares', () => {
+    const rows = getMarginPositionMarketSummaries({
+      AAPL: { ticker: 'AAPL', shares: 5, currentPrice: 60, pt: 70, tranches: [{ qty: 4, price: 50 }] }
+    } as unknown as BoardState['positions']);
+    expect(rows[0]).toMatchObject({
+      shares: 5,
+      costBasis: null,
+      averageEntryPrice: null,
+      marketValue: 300,
+      unrealizedPnl: null,
+      unrealizedPnlPct: null
+    });
+  });
 });
 
 describe('Margin cost-basis completeness and allocation', () => {

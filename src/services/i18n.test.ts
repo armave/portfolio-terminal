@@ -1331,7 +1331,18 @@ describe('new financial header copy localization', () => {
       'This is a target-sale scenario horizon, not current margin risk or net-P&L breakeven.',
       'Selected position cost basis is unavailable because its open lots are missing or do not match the recorded shares.',
       'Position allocations require complete, quantity-matched open lots across all Margin positions.',
-      'Allocated position risk is unavailable because complete, quantity-matched cost basis is required for every open Margin position.'
+      'Allocated position risk is unavailable because complete, quantity-matched cost basis is required for every open Margin position.',
+      'Estimated time until target-sale balance breaches the configured floor',
+      'Configured stop-out threshold and allocated cash are used as assumptions for this estimate; actual broker requirements may differ.',
+      'Estimated allocated daily financing',
+      'Estimated allocated annual financing',
+      'Allocated configured stop-out cushion',
+      'Allocated total maintenance buffer',
+      'Allocated base maintenance buffer (before concentration add-on)',
+      'Allocated total maintenance requirement',
+      'Allocated concentration add-on',
+      'Allocated maintenance requirement',
+      'Allocated initial margin requirement'
     ];
     for (const label of copy) {
       expect(translateText(label, 'ru'), label).not.toBe(label);
