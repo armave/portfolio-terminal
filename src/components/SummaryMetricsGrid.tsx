@@ -1565,7 +1565,8 @@ export function MarginSectionNavigation() {
           projections.bottom > 0 && research.bottom > 0 &&
           projections.top < window.innerHeight && research.top < window.innerHeight;
 
-        if (peersShareRow && !hasVisiblePreference) {
+        if (peersShareRow && !hasVisiblePreference &&
+            projections!.top <= activationTop && research!.top <= activationTop) {
           nextActiveSection = 'tickerProjectionsSection';
         }
 
