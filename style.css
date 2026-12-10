@@ -7343,3 +7343,50 @@ table tbody tr:hover {
     max-width: min(100%, 12rem);
   }
 }
+
+
+/* Keep the remaining Position Basis summary multi-column on wide desks after quote-context removal. */
+.portfolio-health-summary-column>.portfolio-micro-summary--redesigned.portfolio-micro-summary--basis-only {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-areas: "basis basis";
+  min-height: 14rem;
+}
+.portfolio-micro-summary--redesigned.portfolio-micro-summary--basis-only>.portfolio-micro-basis {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: auto 1fr;
+  grid-template-areas:
+    "tranches invested"
+    "costs costs";
+  align-content: space-between;
+  gap: 0.6rem 0.85rem;
+  min-height: 12rem;
+  border-left: 0 !important;
+  padding-left: 0.25rem;
+}
+.portfolio-micro-summary--basis-only .portfolio-micro-tranches-row {
+  grid-area: tranches;
+}
+.portfolio-micro-summary--basis-only>.portfolio-micro-basis>.portfolio-micro-row:not(.portfolio-micro-tranches-row) {
+  grid-area: invested;
+}
+.portfolio-micro-summary--basis-only .portfolio-micro-costs {
+  grid-area: costs;
+  align-self: end;
+}
+@container portfolio-health-summary (max-width: 30rem) {
+  .portfolio-health-summary-column>.portfolio-micro-summary--redesigned.portfolio-micro-summary--basis-only {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "basis";
+    min-height: 0;
+  }
+  .portfolio-micro-summary--redesigned.portfolio-micro-summary--basis-only>.portfolio-micro-basis {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+    grid-template-areas:
+      "tranches"
+      "invested"
+      "costs";
+    min-height: 0;
+  }
+}
