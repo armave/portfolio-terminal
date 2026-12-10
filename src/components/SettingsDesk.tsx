@@ -609,8 +609,7 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
         description={translateText('Manage account, data, and application preferences.', getAppLanguage())}
       />
 
-      <nav class="settings-section-nav" aria-label={translateText('Settings sections')}>
-        <div class="mb-3 rounded-lg border border-slate-800 bg-slate-950/60 p-3">
+      <div class="settings-quick-find mb-3 rounded-lg border border-slate-800 bg-slate-950/60 p-3">
           <label class="flex flex-col gap-1.5" htmlFor="settingsQuickFind">
             <span class="text-[11px] font-semibold text-slate-300">{translateText('Find a setting')}</span>
             <input
@@ -651,6 +650,7 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
             </div>
           )}
         </div>
+      <nav class="settings-section-nav" aria-label={translateText('Settings sections')}>
         <div class={`settings-section-nav-groups ${account?.role === 'guest' ? 'settings-section-nav-groups--guest' : ''}`}>
           <div class="settings-section-nav-group" role="group" aria-label={translateText('Workspace')}>
             <h3>{translateText('Workspace')}</h3>
