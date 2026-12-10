@@ -1295,6 +1295,14 @@ async function assertFinancialHeaderLayout(page, view) {
       return bounds.top < window.innerHeight && bounds.bottom > 0;
     });
     if (!scenarioVisible) throw new Error('The Projections destination must lead with the target-sale scenario.');
+    const projectionsStickyPosition = await page.locator('.margin-section-nav').evaluate((element) => ({
+      position: getComputedStyle(element).position,
+      top: element.getBoundingClientRect().top
+    }));
+    if (projectionsStickyPosition.position !== 'sticky' ||
+        projectionsStickyPosition.top < -1 || projectionsStickyPosition.top > 12) {
+      throw new Error('Margin navigation must remain sticky across the Projections section: ' + JSON.stringify(projectionsStickyPosition));
+    }
 
     await page.setViewportSize({ width: 390, height: 844 });
     await page.evaluate(() => {
@@ -1308,6 +1316,14 @@ async function assertFinancialHeaderLayout(page, view) {
       const activeBounds = active.getBoundingClientRect();
       return activeBounds.left >= navBounds.left - 1 && activeBounds.right <= navBounds.right + 1;
     }, null, { timeout: 5_000 });
+    const researchStickyPosition = await page.locator('.margin-section-nav').evaluate((element) => ({
+      position: getComputedStyle(element).position,
+      top: element.getBoundingClientRect().top
+    }));
+    if (researchStickyPosition.position !== 'sticky' ||
+        researchStickyPosition.top < -1 || researchStickyPosition.top > 12) {
+      throw new Error('Margin navigation must remain sticky through the Research section: ' + JSON.stringify(researchStickyPosition));
+    }
     const trigger = page.locator('[data-tranche-details-trigger]');
     await trigger.waitFor({ state: 'visible', timeout: 10_000 });
     const expectedCount = Number(await trigger.getAttribute('data-tranche-count'));
