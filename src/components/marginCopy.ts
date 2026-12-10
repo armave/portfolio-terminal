@@ -47,6 +47,7 @@ const MARGIN_RU_COPY: Record<string, string> = {
   "Estimated allocated daily financing": "Расчётные ежедневные расходы на распределённое финансирование",
   "Configured stop-out threshold and allocated cash are used as assumptions for this estimate; actual broker requirements may differ.": "Для этой оценки используются заданный порог принудительного закрытия и распределённые денежные средства; фактические требования брокера могут отличаться.",
   "Estimated time until target-sale balance breaches the configured floor": "Расчётное время до нарушения минимального баланса при продаже по целевым ценам.",
+  "Quote provenance": "Происхождение котировки",
   "Quote source": "Источник котировки",
   "Provider observation": "Наблюдение поставщика",
   "Client receipt": "Получение клиентом",
