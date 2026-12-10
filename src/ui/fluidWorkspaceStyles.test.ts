@@ -14,12 +14,13 @@ describe('fluid workspace styles', () => {
   });
 
   it('adapts financial summary columns to their own available width', () => {
+    const appSource = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
     expect(fluidStyles).toMatch(/\.board-title-row\s*\{[^}]*flex-direction:\s*row;[^}]*flex-wrap:\s*wrap;/s);
     expect(fluidStyles).toMatch(/#boardTitle\s*\{[^}]*flex:\s*1\s+1\s+0;[^}]*width:\s*auto;/s);
     expect(fluidStyles).toMatch(/#boardAnalystConsensus\s*\{[^}]*white-space:\s*nowrap;/s);
     expect(appSource).toContain('board-target-section--identity-only');
     expect(stylesheet).toMatch(/\.board-target-section--identity-only\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/s);
-        const adminAnalystRule = fluidStyles.match(/\.board-target-section #boardAnalystConsensus\.board-analyst-consensus--admin-compact\s*\{([^}]*)\}/)?.[1] ?? '';
+    const adminAnalystRule = fluidStyles.match(/\.board-target-section #boardAnalystConsensus\.board-analyst-consensus--admin-compact\s*\{([^}]*)\}/)?.[1] ?? '';
     expect(adminAnalystRule).toContain('flex-wrap: nowrap;');
     expect(adminAnalystRule).toContain('white-space: nowrap;');
     expect(adminAnalystRule).toContain('justify-content: center;');
