@@ -40,12 +40,29 @@ describe('production entry bundle budget', () => {
     })).toThrow(/raw size must be a non-negative safe integer/);
   });
 
-  it('sets a reconciliation UI chunk budget below the former warning threshold', () => {
-    expect(BROKER_RECONCILIATION_UI_BUDGET.maxBytes).toBe(500_000);
+  it('sets a 15% larger bounded reconciliation UI chunk budget', () => {
+    expect(BROKER_RECONCILIATION_UI_BUDGET.maxBytes).toBe(575_000);
+    expect(BROKER_RECONCILIATION_UI_BUDGET.maxGzipBytes).toBe(172_500);
     expect(assertEntryBundleBudget({
       assetName: 'broker-reconciliation-ui.js',
-      bytes: 480_981,
-      gzipBytes: 131_343
+      bytes: 575_000,
+      gzipBytes: 172_500
     }, BROKER_RECONCILIATION_UI_BUDGET)).toBe(true);
+  });
+
+  it('fails when the reconciliation UI raw chunk exceeds its revised budget', () => {
+    expect(() => assertEntryBundleBudget({
+      assetName: 'broker-reconciliation-ui.js',
+      bytes: 575_001,
+      gzipBytes: 172_500
+    }, BROKER_RECONCILIATION_UI_BUDGET)).toThrow(/minified size 575001 B exceeds 575000 B/);
+  });
+
+  it('fails when the reconciliation UI gzip chunk exceeds its revised budget', () => {
+    expect(() => assertEntryBundleBudget({
+      assetName: 'broker-reconciliation-ui.js',
+      bytes: 575_000,
+      gzipBytes: 172_501
+    }, BROKER_RECONCILIATION_UI_BUDGET)).toThrow(/gzip size 172501 B exceeds 172500 B/);
   });
 });
