@@ -1520,20 +1520,22 @@ export function MarginSectionNavigation() {
       pendingFrame = window.requestAnimationFrame(() => {
         const navBottom = marginSectionNavRef.current?.getBoundingClientRect().bottom ?? 0;
         const activationTop = Math.max(80, navBottom + 16);
-        const sectionPositions: Array<{ id: typeof sectionIds[number]; top: number }> = [];
+        const sectionPositions: Array<{ id: typeof sectionIds[number]; top: number; bottom: number }> = [];
 
         for (const sectionId of sectionIds) {
           const section = document.getElementById(sectionId);
-          if (section) sectionPositions.push({
-            id: sectionId,
-            top: section.getBoundingClientRect().top
-          });
+          if (section) {
+            const bounds = section.getBoundingClientRect();
+            sectionPositions.push({ id: sectionId, top: bounds.top, bottom: bounds.bottom });
+          }
         }
 
-        let nextActiveSection: typeof sectionIds[number] = sectionIds[0];
-        for (const section of sectionPositions) {
-          if (section.top <= activationTop) nextActiveSection = section.id;
-        }
+        const visibleSections = sectionPositions
+          .filter(section => section.bottom > 0 && section.top < window.innerHeight)
+          .sort((left, right) =>
+            Math.abs(left.top - activationTop) - Math.abs(right.top - activationTop)
+          );
+        let nextActiveSection: typeof sectionIds[number] = visibleSections[0]?.id ?? sectionIds[0];
 
         // Projections and Research share a two-column row on wider screens.
         // Their vertical positions can therefore be identical; keep the
@@ -1542,7 +1544,8 @@ export function MarginSectionNavigation() {
         const research = sectionPositions.find(section => section.id === 'marketInsightsPanel');
         const peersShareRow = projections && research &&
           Math.abs(projections.top - research.top) < 24 &&
-          Math.min(projections.top, research.top) <= activationTop;
+          projections.bottom > 0 && research.bottom > 0 &&
+          projections.top < window.innerHeight && research.top < window.innerHeight;
 
         if (peersShareRow) {
           nextActiveSection = activeSectionPreferenceRef.current ?? 'tickerProjectionsSection';
