@@ -1507,7 +1507,7 @@ export function MarginSectionNavigation() {
   useEffect(() => {
     const sectionIds = [
       'tickerPositionOverview',
-      'tickerRiskTools',
+      'tickerAccountContext',
       'tickerMarketTools',
       'tickerProjectionsSection',
       'marketInsightsPanel'
@@ -1578,9 +1578,9 @@ export function MarginSectionNavigation() {
         onClick={() => setActiveMarginSection('tickerPositionOverview')}
       >{translateMarginText('Overview', getAppLanguage())}</a>
       <a
-        href="#tickerRiskTools"
-        aria-current={activeMarginSection === 'tickerRiskTools' ? 'location' : undefined}
-        onClick={() => setActiveMarginSection('tickerRiskTools')}
+        href="#tickerAccountContext"
+        aria-current={activeMarginSection === 'tickerAccountContext' ? 'location' : undefined}
+        onClick={() => setActiveMarginSection('tickerAccountContext')}
       >{translateMarginText('Risk', getAppLanguage())}</a>
       <a
         href="#tickerMarketTools"
