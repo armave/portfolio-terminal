@@ -1527,7 +1527,7 @@ export function MarginSectionNavigation() {
           id: (section as HTMLElement).id,
           top: section.getBoundingClientRect().top
         }))
-        .sort((left, right) => left.top - right.top)[0];
+        .sort((left, right) => right.top - left.top)[0];
       if (current) setActiveMarginSection(current.id);
     }, {
       root: null,
