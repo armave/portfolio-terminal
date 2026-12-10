@@ -427,13 +427,15 @@ describe('cross-device financial header hierarchy', () => {
   it('prioritizes selected position facts and separates allocated account estimates', () => {
     const singleTickerView = source.slice(source.indexOf('// Single Ticker View'));
     const positionStart = singleTickerView.indexOf('class="ticker-position-overview"');
+    const scenarioStart = singleTickerView.indexOf('class="ticker-scenario-outlook"');
     const accountContextStart = singleTickerView.indexOf('class="ticker-account-context"');
-    const riskToolsStart = singleTickerView.indexOf('<div class="portfolio-risk-tools-row">');
+    const riskToolsStart = singleTickerView.indexOf('id="tickerRiskTools"');
     expect(positionStart).toBeGreaterThan(-1);
-    expect(accountContextStart).toBeGreaterThan(positionStart);
+    expect(scenarioStart).toBeGreaterThan(positionStart);
+    expect(accountContextStart).toBeGreaterThan(scenarioStart);
     expect(riskToolsStart).toBeGreaterThan(accountContextStart);
 
-    const positionOverview = singleTickerView.slice(positionStart, accountContextStart);
+    const positionOverview = singleTickerView.slice(positionStart, scenarioStart);
     expect(positionOverview).toContain('metric="position-open-shares"');
     expect(positionOverview).toContain('metric="position-last-price"');
     expect(positionOverview).toContain('metric="position-market-value"');
@@ -443,18 +445,33 @@ describe('cross-device financial header hierarchy', () => {
     expect(positionOverview).toContain('Gross unrealized P&L is before commissions and financing.');
     expect(singleTickerView).toContain('const unrealizedValueAvailable = unrealized !== null && Number.isFinite(unrealized)');
 
+    const scenarioOutlook = singleTickerView.slice(scenarioStart, accountContextStart);
+    expect(scenarioOutlook).toContain('metric="carry-break-even"');
+    expect(scenarioOutlook).toContain("translateText('Time to balance floor'");
+    expect(scenarioOutlook).toContain("translateText('Target-sale scenario'");
+
     const accountContext = singleTickerView.slice(accountContextStart, riskToolsStart);
-    expect(accountContext).toContain('metric="carry-break-even"');
+    expect(accountContext).not.toContain('metric="carry-break-even"');
     expect(accountContext).toContain('metric="allocated-equity"');
     expect(accountContext).toContain('metric="margin-debt"');
     expect(accountContext).toContain('Number.isFinite(allocatedDebt)');
     expect(accountContext).toContain("valueClass={!Number.isFinite(allocatedDebt) ? 'is-muted'");
     expect(accountContext).toContain('metric="margin-risk"');
+    expect(accountContext).toContain("translateText('Position risk estimate'");
     expect(accountContext).toContain('Single-ticker figures allocate account-level cash and debt by invested-cost weight. They are estimates, not broker-reported per-position margin.');
+    expect(singleTickerView).toContain('resolveMarginPositionCostBasis(pos)');
+    expect(singleTickerView).toContain('resolveMarginPositionAllocationBasis(state.positions, pos.ticker)');
+    expect(singleTickerView).toContain("const riskValuationStatus = allocationBasis.status !== 'complete'");
+    expect(singleTickerView).toContain("const freeCashAvailable = isValidFreeCashInput(freeCashInput)");
+    expect(singleTickerView).toContain('class="ticker-data-quality"');
+    expect(singleTickerView).toContain('Position allocations require complete, quantity-matched open lots across all Margin positions.');
+    expect(singleTickerView).toContain('id="tickerMarketTools"');
+    expect(singleTickerView).toContain('id="tickerRiskTools"');
+    expect(singleTickerView).toContain('class="margin-section-nav"');
 
     const healthColumn = singleTickerView.slice(
       riskToolsStart,
-      singleTickerView.indexOf('<div class="portfolio-market-tools-row">')
+      singleTickerView.indexOf('id="tickerMarketTools"')
     );
     expect(healthColumn).toContain("aria-label={translateText('Quote context', getAppLanguage())}");
     expect(healthColumn).toContain('{quoteMetaText}');
@@ -467,6 +484,8 @@ describe('cross-device financial header hierarchy', () => {
 
     expect(singleTickerView).toContain('data-tranche-details-trigger');
     expect(singleTickerView).toContain('<TrancheDetailsModal');
+    expect(singleTickerView).toContain('scope="allocated-ticker"');
+    expect(singleTickerView).toContain('inputUnavailableReason={inputUnavailableReason}');
   });
 
   it('keeps the financial summary and Account Equity Health in the first column beside Market Tools', () => {

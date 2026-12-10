@@ -102,6 +102,7 @@ export function MarginRiskOverviewModal({
   riskReason?: string;
 }) {
   const language = getAppLanguage();
+  const isAllocatedTicker = scope === 'allocated-ticker';
   const dialogRef = useRef<HTMLElement | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const closeRef = useRef<(() => void) | null>(null);
@@ -134,7 +135,7 @@ export function MarginRiskOverviewModal({
     >
         <header class="margin-risk-overview-header">
           <div>
-            <span class="margin-risk-label">{translateText('ACCOUNT EQUITY HEALTH', language)}</span>
+            <span class="margin-risk-label">{translateText(isAllocatedTicker ? 'ALLOCATED POSITION RISK' : 'ACCOUNT EQUITY HEALTH', language)}</span>
             <h2 id="marginRiskOverviewTitle">{translateText('Margin risk overview', language)}</h2>
           </div>
           <button
@@ -151,10 +152,10 @@ export function MarginRiskOverviewModal({
             <p class="margin-risk-overview-warning">{translateText('Single-ticker figures allocate account-level cash and debt by invested-cost weight. They are estimates, not broker-reported per-position margin.', language)}</p>
           )}
           <div class="margin-risk-overview-grid">
-            <OverviewItem label={translateText('Account equity', language)} value={equityText} />
+            <OverviewItem label={translateText(isAllocatedTicker ? 'Allocated equity' : 'Account equity', language)} value={equityText} />
             <OverviewItem label={translateText('Risk status', language)} value={translateText(riskLabel, language)} tone={riskLabel === 'Stop-out level' || riskLabel === 'Margin-call level' ? 'danger' : dataQuality === 'Current' ? 'positive' : 'warning'} />
-            <OverviewItem label={translateText('Equity ratio', language)} value={formatPercentage(equityPct)} />
-            <OverviewItem label={translateText('Cash / collateral', language)} value={collateralText} />
+            <OverviewItem label={translateText(isAllocatedTicker ? 'Allocated equity ratio' : 'Equity ratio', language)} value={formatPercentage(equityPct)} />
+            <OverviewItem label={translateText(isAllocatedTicker ? 'Allocated cash / collateral' : 'Cash / collateral', language)} value={collateralText} />
             <OverviewItem label={translateText('Configured maintenance threshold', language)} value={formatPercentage(maintenanceThresholdPct)} />
             <OverviewItem label={translateText('MARGIN-CALL BUFFER', language)} value={formatPercentage(marginCallBufferPct)} tone="warning" />
             <OverviewItem label={translateText('Configured stop-out buffer', language)} value={formatPercentage(stopOutBufferPct)} tone="warning" />
@@ -165,11 +166,11 @@ export function MarginRiskOverviewModal({
             <section class="mt-4" aria-label={translateText('Margin input details', language)}>
               <h3 class="margin-risk-label mb-2">{translateText('Margin input details', language)}</h3>
               <div class="margin-risk-overview-grid">
-                <OverviewItem label={translateText('Long exposure', language)} value={formatMoney(riskSnapshot.longExposure, riskSnapshot.currency, language)} />
-                <OverviewItem label={translateText('Short exposure', language)} value={formatMoney(riskSnapshot.shortExposure, riskSnapshot.currency, language)} />
-                <OverviewItem label={translateText('Cash balance', language)} value={formatMoney(riskSnapshot.cashBalance, riskSnapshot.currency, language)} />
-                <OverviewItem label={translateText('Margin debit', language)} value={formatMoney(riskSnapshot.marginDebt, riskSnapshot.currency, language)} />
-                <OverviewItem label={translateText('Eligible collateral', language)} value={`${sourcedMoneyText(riskSnapshot.eligibleCollateral, riskSnapshot.eligibleCollateralSource, riskSnapshot.currency, language)}`} />
+                <OverviewItem label={translateText(isAllocatedTicker ? 'Allocated long exposure' : 'Long exposure', language)} value={formatMoney(riskSnapshot.longExposure, riskSnapshot.currency, language)} />
+                <OverviewItem label={translateText(isAllocatedTicker ? 'Allocated short exposure' : 'Short exposure', language)} value={formatMoney(riskSnapshot.shortExposure, riskSnapshot.currency, language)} />
+                <OverviewItem label={translateText(isAllocatedTicker ? 'Allocated cash balance' : 'Cash balance', language)} value={formatMoney(riskSnapshot.cashBalance, riskSnapshot.currency, language)} />
+                <OverviewItem label={translateText(isAllocatedTicker ? 'Allocated margin debt' : 'Margin debit', language)} value={formatMoney(riskSnapshot.marginDebt, riskSnapshot.currency, language)} />
+                <OverviewItem label={translateText(isAllocatedTicker ? 'Allocated eligible collateral' : 'Eligible collateral', language)} value={`${sourcedMoneyText(riskSnapshot.eligibleCollateral, riskSnapshot.eligibleCollateralSource, riskSnapshot.currency, language)}`} />
                 <OverviewItem label={translateText('Initial margin requirement', language)} value={sourcedMoneyText(riskSnapshot.initialMarginRequirement.amount, riskSnapshot.initialMarginRequirement.source, riskSnapshot.currency, language)} />
                 <OverviewItem label={translateText('Broker maintenance requirement', language)} value={sourcedMoneyText(riskSnapshot.maintenanceMarginRequirement.amount, riskSnapshot.maintenanceMarginRequirement.source, riskSnapshot.currency, language)} />
                 <OverviewItem label={translateText('Concentration add-on', language)} value={sourcedMoneyText(riskSnapshot.concentrationAddOn.amount, riskSnapshot.concentrationAddOn.source, riskSnapshot.currency, language)} />

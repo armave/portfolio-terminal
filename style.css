@@ -7167,3 +7167,110 @@ table tbody tr:hover {
     padding: 0.65rem;
   }
 }
+
+/* Selected ticker section navigation and source-confidence summary. */
+.margin-section-nav {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0.1rem 0 0.35rem;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scroll-snap-type: x proximity;
+}
+.margin-section-nav a {
+  display: inline-flex;
+  min-height: 2.5rem;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  padding: 0.45rem 0.75rem;
+  border: 1px solid rgba(100, 116, 139, 0.3);
+  border-radius: 0.65rem;
+  background: rgba(15, 23, 42, 0.48);
+  color: #cbd5e1;
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-decoration: none;
+  scroll-snap-align: start;
+}
+.margin-section-nav a:hover {
+  border-color: rgba(45, 212, 191, 0.55);
+  background: rgba(15, 118, 110, 0.14);
+  color: #f0fdfa;
+}
+.margin-section-nav a:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}
+#tickerPositionOverview,
+#tickerAccountContext,
+#tickerScenarioOutlook,
+#tickerRiskTools,
+#tickerMarketTools,
+#projectionTableContainer,
+#marketInsightsPanel {
+  scroll-margin-top: 6.5rem;
+}
+.ticker-data-quality {
+  display: grid;
+  gap: 0.45rem;
+  min-width: 0;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid rgba(148, 163, 184, 0.13);
+  border-radius: 0.7rem;
+  background: rgba(2, 6, 23, 0.24);
+}
+.ticker-data-quality__items {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 1rem;
+  min-width: 0;
+}
+.ticker-data-quality__item {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.3rem;
+  color: #94a3b8;
+  font-size: 0.64rem;
+  line-height: 1.4;
+}
+.ticker-data-quality__item strong {
+  color: #e2e8f0;
+  font-size: 0.66rem;
+  font-weight: 700;
+}
+.ticker-data-quality>p,
+.ticker-scenario-outlook__header>p {
+  margin: 0;
+  color: #94a3b8;
+  font-size: 0.65rem;
+  line-height: 1.45;
+}
+.ticker-scenario-outlook {
+  display: grid;
+  gap: 0.45rem;
+  min-width: 0;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid rgba(148, 163, 184, 0.13);
+  border-radius: 0.75rem;
+  background: rgba(15, 23, 42, 0.22);
+}
+.ticker-scenario-outlook__header {
+  display: grid;
+  gap: 0.25rem;
+}
+@media (max-width: 767px) {
+  .margin-section-nav { margin-inline: -0.1rem; }
+  .ticker-data-quality { padding: 0.6rem; }
+  .ticker-data-quality__items { gap: 0.45rem 0.7rem; }
+  .ticker-scenario-outlook { padding: 0.65rem; }
+}

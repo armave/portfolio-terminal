@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { BoardState, BrokerAssumptions, PortfolioState, QuoteDetails } from '../types/portfolio';
 import { useActiveView, usePortfolioSelector } from '../store/portfolioStore';
 import { formatUSD, formatQuoteFreshnessSummary, formatQuoteMetadata, formatRiskTrigger, getQuoteFreshness, summarizeQuoteFreshness } from '../utils/formatters';
-import { arePortfolioPositionsFinanciallyEqual, calculateCombinedMetrics, getTotalPortfolioInvested } from '../domain/portfolioSelectors';
+import { arePortfolioPositionsFinanciallyEqual, calculateCombinedMetrics, resolveMarginPositionAllocationBasis, resolveMarginPositionCostBasis } from '../domain/portfolioSelectors';
 import { FREEDOM_BROKER_TIME_ZONE } from '../domain/brokerAssumptions';
 import { getAppLanguage, translateText } from '../services/i18n';
 import { getUsEquityMarketSession } from '../services/marketSession';
@@ -70,7 +70,7 @@ function getCashCushionValueFromState(state: BoardState): number {
   }, 0);
 }
 
-function MarginRiskGaugeCard({ equityPct, risk, equityText, collateralText, rules, valuationStatus = 'current', accountBalanceAvailable = true, unpricedHoldings = 0, scope, healthReferenceRatio }: {
+function MarginRiskGaugeCard({ equityPct, risk, equityText, collateralText, rules, valuationStatus = 'current', accountBalanceAvailable = true, unpricedHoldings = 0, scope, healthReferenceRatio, inputUnavailableReason }: {
   equityPct: number;
   risk: MarginRiskDisplay;
   equityText: string;
@@ -81,8 +81,11 @@ function MarginRiskGaugeCard({ equityPct, risk, equityText, collateralText, rule
   unpricedHoldings?: number;
   scope: 'account' | 'allocated-ticker';
   healthReferenceRatio?: number;
+  inputUnavailableReason?: string;
 }) {
   const language = getAppLanguage();
+  const isAllocatedTicker = scope === 'allocated-ticker';
+  const scopeTitle = isAllocatedTicker ? 'ALLOCATED POSITION RISK' : 'ACCOUNT EQUITY HEALTH';
   const [overviewOpen, setOverviewOpen] = useState(false);
   const openOverview = () => setOverviewOpen(true);
   const closeOverview = () => setOverviewOpen(false);
@@ -104,7 +107,7 @@ function MarginRiskGaugeCard({ equityPct, risk, equityText, collateralText, rule
         : risk.baseMaintenanceBufferPct}
       stopOutBufferPct={risk.stopOutBufferPct}
       warnings={risk.warnings}
-      riskReason={risk.reason}
+      riskReason={inputUnavailableReason || risk.reason}
     />
   ) : null;
 
@@ -113,9 +116,9 @@ function MarginRiskGaugeCard({ equityPct, risk, equityText, collateralText, rule
   if (valuationStatus === 'incomplete' || risk.status === 'unavailable') {
     return (
       <>
-        <section class="margin-risk-gauge-card" aria-label={translateText('ACCOUNT EQUITY HEALTH', language)}>
+        <section class="margin-risk-gauge-card" aria-label={translateText(scopeTitle, language)}>
           <div class="margin-risk-gauge-heading">
-            <div><span class="margin-risk-label">{translateText('ACCOUNT EQUITY HEALTH', language)}</span><strong class="margin-risk-equity">—</strong></div>
+            <div><span class="margin-risk-label">{translateText(scopeTitle, language)}</span><strong class="margin-risk-equity">—</strong></div>
             <button
               type="button" class="margin-risk-overview-trigger"
               onClick={openOverview}
@@ -124,12 +127,14 @@ function MarginRiskGaugeCard({ equityPct, risk, equityText, collateralText, rule
               title={translateText('Click to view margin risk overview', language)}
             >
               <span class="margin-risk-status elevated">
-                {translateText(valuationStatus === 'incomplete' ? 'Market valuation incomplete' : 'Margin inputs unavailable', language)}
+                {isAllocatedTicker ? translateText('View risk details', language) : translateText(valuationStatus === 'incomplete' ? 'Market valuation incomplete' : 'Margin inputs unavailable', language)}
               </span>
             </button>
           </div>
           <p class="mt-2 text-xs leading-relaxed text-amber-200">
-            {risk.reason?.includes('position integrity')
+            {inputUnavailableReason
+              ? translateText(inputUnavailableReason, language)
+              : risk.reason?.includes('position integrity')
               ? translateText('Margin risk is unavailable because broker position direction or execution history needs review.', language)
               : risk.status === 'unavailable' && valuationStatus !== 'incomplete'
                 ? translateText('Margin risk estimate unavailable because required collateral or broker inputs are missing.', language)
@@ -171,9 +176,9 @@ function MarginRiskGaugeCard({ equityPct, risk, equityText, collateralText, rule
   const referencePercent = (referenceRatio * 100).toFixed(0);
   return (
     <>
-      <section class="margin-risk-gauge-card" aria-label={translateText('ACCOUNT EQUITY HEALTH', language)}>
+      <section class="margin-risk-gauge-card" aria-label={translateText(scopeTitle, language)}>
         <div class="margin-risk-gauge-heading">
-          <div><span class="margin-risk-label">{translateText('ACCOUNT EQUITY HEALTH', language)}</span><strong class="margin-risk-equity">{equityText}</strong></div>
+          <div><span class="margin-risk-label">{translateText(scopeTitle, language)}</span><strong class="margin-risk-equity">{equityText}</strong></div>
           <button
             type="button" class="margin-risk-overview-trigger"
             onClick={openOverview}
@@ -182,11 +187,11 @@ function MarginRiskGaugeCard({ equityPct, risk, equityText, collateralText, rule
             title={translateText('Click to view margin risk overview', language)}
           >
             <span class={riskStatusClass}>
-              {risk.summaryText.split(' · ')[0]}
+              {isAllocatedTicker ? translateText('View risk details', language) : risk.summaryText.split(' · ')[0]}
             </span>
           </button>
         </div>
-        <div class="margin-risk-meter" role="progressbar" aria-label={translateText('Account equity percentage', language)} aria-valuemin={0} aria-valuemax={100} aria-valuenow={equityWidth} aria-valuetext={equityWidth.toFixed(1) + '% ' + translateText('Account equity', language)}>
+        <div class="margin-risk-meter" role="progressbar" aria-label={translateText(isAllocatedTicker ? 'Allocated equity ratio' : 'Account equity percentage', language)} aria-valuemin={0} aria-valuemax={100} aria-valuenow={equityWidth} aria-valuetext={equityWidth.toFixed(1) + '% ' + translateText(isAllocatedTicker ? 'Allocated equity' : 'Account equity', language)}>
           <span class="margin-risk-segment-floor" style={{ width: Math.min(100, Math.max(0, rules.maintenanceEquityRatio * 100)) + '%' }}></span><span class="margin-risk-segment-buffer" style={{ width: Math.max(0, referenceRatio * 100 - Math.min(100, Math.max(0, rules.maintenanceEquityRatio * 100))) + '%' }}></span><span class="margin-risk-segment-capacity"></span>
           <span class="margin-risk-marker" style={{ left: equityWidth + '%' }}></span>
         </div>
@@ -1106,14 +1111,15 @@ function SummaryMetricsGridView({ isAdmin }: { isAdmin: boolean }) {
     state.positions?.[tickers[0]];
   if (!pos) return null;
 
-  const totalInvested = (pos.tranches || []).reduce((sum, t) => sum + t.qty * t.price, 0);
-  const avgPrice = pos.shares > 0 ? totalInvested / pos.shares : 0;
+  const selectedCostBasis = resolveMarginPositionCostBasis(pos);
+  const allocationBasis = resolveMarginPositionAllocationBasis(state.positions, pos.ticker);
+  const totalInvested = selectedCostBasis.costBasis ?? Number.NaN;
+  const avgPrice = selectedCostBasis.averageEntryPrice ?? Number.NaN;
   const valSell = pos.shares * pos.pt;
   const commSell = calculateCommission(pos.shares, valSell, resolveCommissionConfig(rules));
   const totalComms = pos.commBuy + commSell;
 
-  const portfolioInvested = getTotalPortfolioInvested(state);
-  const weight = portfolioInvested > 0 ? totalInvested / portfolioInvested : 0;
+  const weight = allocationBasis.selectedWeight ?? Number.NaN;
 
   const signedAccountBalance = isValidSignedAccountBalance(state.balance)
     ? Number(state.balance)
@@ -1124,33 +1130,32 @@ function SummaryMetricsGridView({ isAdmin }: { isAdmin: boolean }) {
   const totalAccountDebt = Number.isFinite(signedAccountBalance)
     ? Math.max(0, -signedAccountBalance)
     : Number.NaN;
-  const allocatedDebt = totalAccountDebt * weight;
+  const allocatedDebt = Number.isFinite(totalAccountDebt) && Number.isFinite(weight) ? totalAccountDebt * weight : Number.NaN;
   const freeCashBalance = isValidFreeCashInput(freeCashInput)
     ? Math.max(0, Number(freeCashInput ?? 0))
     : Number.NaN;
   const brokerCashBalance = Number.isFinite(signedAccountBalance)
     ? Math.max(0, signedAccountBalance)
     : Number.NaN;
-  const cashHoldingsMarketValue = Math.max(0, getCashCushionValueFromState(state) - freeCashBalance);
-  const allocatedCashBalance = (freeCashBalance + brokerCashBalance) * weight;
-  const allocatedCashHoldingsValue = cashHoldingsMarketValue * weight;
-  const allocatedDailyAccrual = allocatedDebt * dailyRate;
+  const cashCushionValue = getCashCushionValueFromState(state);
+  const cashHoldingsMarketValue = Number.isFinite(cashCushionValue) && Number.isFinite(freeCashBalance) ? Math.max(0, cashCushionValue - freeCashBalance) : Number.NaN;
+  const allocatedCashBalance = Number.isFinite(weight) && Number.isFinite(freeCashBalance) && Number.isFinite(brokerCashBalance) ? (freeCashBalance + brokerCashBalance) * weight : Number.NaN;
+  const allocatedCashHoldingsValue = Number.isFinite(weight) && Number.isFinite(cashHoldingsMarketValue) ? cashHoldingsMarketValue * weight : Number.NaN;
+  const allocatedDailyAccrual = Number.isFinite(allocatedDebt) && Number.isFinite(dailyRate) ? allocatedDebt * dailyRate : Number.NaN;
   const tranches =
     pos.tranches && pos.tranches.length > 0
       ? pos.tranches
       : (state.tranches && state.tranches.length > 0 ? state.tranches : []);
-  const posMarginCharged = calculateMarginInterest(tranches, {
-    dailyRate,
-    marginDebt: allocatedDebt,
-    totalDebt: totalAccountDebt
-  });
+  const posMarginCharged = Number.isFinite(allocatedDebt) && Number.isFinite(totalAccountDebt)
+    ? calculateMarginInterest(tranches, { dailyRate, marginDebt: allocatedDebt, totalDebt: totalAccountDebt })
+    : Number.NaN;
 
   const usableMarketPrice = getUsableMarketPrice(pos.currentPrice);
   // Keep a zero market value for conservative risk calculations when no usable
   // quote exists, but never display that fallback as a real market price or P&L.
   const currentMktVal = usableMarketPrice === null ? 0 : pos.shares * usableMarketPrice;
-  const unrealized = usableMarketPrice === null ? null : currentMktVal - totalInvested;
-  const unrealizedPct = usableMarketPrice !== null && avgPrice > 0 ? ((usableMarketPrice - avgPrice) / avgPrice) * 100 : null;
+  const unrealized = usableMarketPrice === null || selectedCostBasis.status !== 'complete' ? null : currentMktVal - totalInvested;
+  const unrealizedPct = usableMarketPrice !== null && Number.isFinite(avgPrice) && avgPrice > 0 ? ((usableMarketPrice - avgPrice) / avgPrice) * 100 : null;
 
   const positionTranches = pos.tranches || [];
   const persistedBrokerTrades = freedomBrokerAdapter.normalizeExecutions(loadSavedHistory().brokerExecutedTrades, { source: 'cache' }).data;
@@ -1166,7 +1171,7 @@ function SummaryMetricsGridView({ isAdmin }: { isAdmin: boolean }) {
   const trancheQuantities = getMarginTrancheQuantities(positionTranches, brokerOpenLots, pos.ticker);
   const hiddenTrancheCount = positionTranches.length;
 
-  const investedText = `${formatUSD(totalInvested)} | ${formatUSD(avgPrice)}`;
+  const investedText = selectedCostBasis.status === 'complete' ? `${formatUSD(totalInvested)} | ${formatUSD(avgPrice)}` : '—';
   const unrealizedValueAvailable = unrealized !== null && Number.isFinite(unrealized) &&
     unrealizedPct !== null && Number.isFinite(unrealizedPct);
   const unrealizedText = unrealizedValueAvailable
@@ -1185,7 +1190,7 @@ function SummaryMetricsGridView({ isAdmin }: { isAdmin: boolean }) {
   const commsText = `${formatUSD(totalComms)} (${formatUSD(pos.commBuy)} ${translateText('buy', getAppLanguage())} / ${formatUSD(
     commSell
   )} ${translateText('sell', getAppLanguage())})`;
-  const marginChargedText = formatUSD(posMarginCharged);
+  const marginChargedText = Number.isFinite(posMarginCharged) ? formatUSD(posMarginCharged) : '—';
   const quoteMetaText = usableMarketPrice === null
     ? translateText('Quote unavailable', getAppLanguage())
     : formatQuoteMetadata(pos, refreshIntervalMs);
@@ -1215,7 +1220,7 @@ function SummaryMetricsGridView({ isAdmin }: { isAdmin: boolean }) {
     refreshIntervalMs
   );
   const accountBalanceAvailable = isValidSignedAccountBalance(state.balance);
-  const freeCashAvailable = isValidFreeCashInput(state.cashCushion?.freeCash);
+  const freeCashAvailable = isValidFreeCashInput(freeCashInput);
   const hasCurrentBrokerUsdBalance = state.brokerAccountInfo?.loaded === true &&
     Array.isArray(state.brokerAccountInfo.balances) &&
     state.brokerAccountInfo.balances.some((balance) =>
@@ -1238,16 +1243,23 @@ function SummaryMetricsGridView({ isAdmin }: { isAdmin: boolean }) {
     unknownQuotes: positionQuoteSummary.unknown,
     unavailableQuotes: positionQuoteSummary.unavailable
   });
+  const riskValuationStatus = allocationBasis.status !== 'complete' || !Number.isFinite(allocatedDebt) ? 'incomplete' : positionValuationStatus;
   const allocatedLongExposure = currentMktVal + allocatedCashHoldingsValue;
   const positionAssets = allocatedLongExposure + allocatedCashBalance;
   const positionEquity = positionAssets - allocatedDebt;
-  const equityInputsAvailable = accountBalanceAvailable && freeCashAvailable;
-  const equityPct = equityInputsAvailable && positionAssets > 0
-    ? (positionEquity / positionAssets) * 100
-    : Number.NaN;
+  const equityInputsAvailable = accountBalanceAvailable && freeCashAvailable && riskValuationStatus !== 'incomplete' &&
+    Number.isFinite(positionEquity) && Number.isFinite(positionAssets) && positionAssets > 0;
+  const equityPct = equityInputsAvailable ? (positionEquity / positionAssets) * 100 : Number.NaN;
   const equityText = equityInputsAvailable
     ? `${formatUSD(positionEquity)} (${Number.isFinite(equityPct) ? equityPct.toFixed(2) + "%" : "N/A"})`
-    : translateText('Account balance or free cash unavailable', getAppLanguage());
+    : translateText('Allocated equity unavailable', getAppLanguage());
+  const selectedCostBasisQuality = selectedCostBasis.status === 'complete' ? 'Complete' : 'Unavailable';
+  const allocationBasisQuality = allocationBasis.status === 'complete' ? 'Complete' : 'Unavailable';
+  const accountBalanceQuality = !accountBalanceAvailable ? 'Unavailable' : brokerBalanceIsStale ? 'Provisional' : 'Current';
+  const freeCashQuality = freeCashAvailable ? 'Available' : 'Unavailable';
+  const inputUnavailableReason = allocationBasis.status !== 'complete'
+    ? 'Allocated position risk is unavailable because complete, quantity-matched cost basis is required for every open Margin position.'
+    : undefined;
 
   const riskObservationValues: unknown[] = [
     state.brokerAccountInfo?.observedAt,
@@ -1276,15 +1288,26 @@ function SummaryMetricsGridView({ isAdmin }: { isAdmin: boolean }) {
     eligibleCollateralSource: 'configured-assumption',
     assumptions: rules,
     accountEquityHealthReferenceRatio: state.portfolioSettings?.accountEquityHealthReferenceRatio,
-    quality: positionValuationStatus,
+    quality: riskValuationStatus,
     freshness: riskFreshness,
     observedAt: riskObservedAt,
     calculatedAt: Date.now()
   });
+  const positionRiskValue = allocationBasis.status === 'complete' ? risk.summaryText.split(' · ')[0] : translateText('Unavailable', getAppLanguage());
+  const positionRiskDetail = allocationBasis.status === 'complete'
+    ? getHeaderRiskDetail(risk)
+    : translateText('Position allocations require complete, quantity-matched open lots across all Margin positions.', getAppLanguage());
 
   return (
     <>
-      <section class="ticker-position-overview" aria-labelledby="tickerPositionOverviewTitle">
+      <nav class="margin-section-nav" aria-label={translateText('Margin section navigation', getAppLanguage())}>
+        <a href="#tickerPositionOverview">{translateText('Overview', getAppLanguage())}</a>
+        <a href="#tickerRiskTools">{translateText('Risk', getAppLanguage())}</a>
+        <a href="#tickerMarketTools">{translateText('Actions', getAppLanguage())}</a>
+        <a href="#projectionTableContainer">{translateText('Projections', getAppLanguage())}</a>
+        <a href="#marketInsightsPanel">{translateText('Research', getAppLanguage())}</a>
+      </nav>
+      <section id="tickerPositionOverview" class="ticker-position-overview" aria-labelledby="tickerPositionOverviewTitle">
         <h2 id="tickerPositionOverviewTitle" class="portfolio-section-heading">{translateText('Position overview', getAppLanguage())}</h2>
         <div class="portfolio-header-kpis text-center" aria-label={translateText('Position overview', getAppLanguage())}>
           <PortfolioHeaderMetric
@@ -1320,20 +1343,44 @@ function SummaryMetricsGridView({ isAdmin }: { isAdmin: boolean }) {
         <p class="ticker-position-overview__note">{translateText('Gross unrealized P&L is before commissions and financing.', getAppLanguage())}</p>
       </section>
 
-      <section class="ticker-account-context" aria-labelledby="tickerAccountContextTitle">
+      <section class="ticker-data-quality" aria-label={translateText('Margin input quality', getAppLanguage())}>
+        <div class="ticker-data-quality__items">
+          <span class="ticker-data-quality__item"><span>{translateText('Position basis', getAppLanguage())}</span><strong>{translateText(selectedCostBasisQuality, getAppLanguage())}</strong></span>
+          <span class="ticker-data-quality__item"><span>{translateText('Allocation basis', getAppLanguage())}</span><strong>{translateText(allocationBasisQuality, getAppLanguage())}</strong></span>
+          <span class="ticker-data-quality__item"><span>{translateText('Account balance', getAppLanguage())}</span><strong>{translateText(accountBalanceQuality, getAppLanguage())}</strong></span>
+          <span class="ticker-data-quality__item"><span>{translateText('Free cash', getAppLanguage())}</span><strong>{translateText(freeCashQuality, getAppLanguage())}</strong></span>
+          <span class="ticker-data-quality__item"><span>{translateText('Selected quote', getAppLanguage())}</span><strong>{translateText(quoteFreshness, getAppLanguage())}</strong></span>
+        </div>
+        {selectedCostBasis.status !== 'complete' && (
+          <p>{translateText('Selected position cost basis is unavailable because its open lots are missing or do not match the recorded shares.', getAppLanguage())}</p>
+        )}
+        {allocationBasis.status !== 'complete' && (
+          <p>{translateText('Position allocations require complete, quantity-matched open lots across all Margin positions.', getAppLanguage())}</p>
+        )}
+      </section>
+      <section id="tickerScenarioOutlook" class="ticker-scenario-outlook" aria-label={translateText('Target-sale scenario', getAppLanguage())}>
+        <div class="ticker-scenario-outlook__header">
+          <h2 class="portfolio-section-heading">{translateText('Target-sale scenario', getAppLanguage())}</h2>
+          <p>{translateText('This is a target-sale scenario horizon, not current margin risk or net-P&L breakeven.', getAppLanguage())}</p>
+        </div>
+        <div class="portfolio-header-kpis text-center">
+          <PortfolioHeaderMetric
+            metric="carry-break-even"
+            label={translateText('Time to balance floor', getAppLanguage())}
+            value={getHeaderBreakevenValue(breakevenText)}
+            valueId="daysToBreakeven"
+            valueTitle={translateText('Estimated time until target-sale balance breaches the configured floor', getAppLanguage())}
+            valueClass="is-carry"
+            detail={translateText('At configured target prices, after modeled sell commission and daily margin interest.', getAppLanguage())}
+          />
+        </div>
+      </section>
+      <section id="tickerAccountContext" class="ticker-account-context" aria-labelledby="tickerAccountContextTitle">
         <div class="ticker-account-context__header">
           <h2 id="tickerAccountContextTitle" class="portfolio-section-heading">{translateText('Risk & financing estimates', getAppLanguage())}</h2>
           <p class="ticker-account-context__note">{translateText('Single-ticker figures allocate account-level cash and debt by invested-cost weight. They are estimates, not broker-reported per-position margin.', getAppLanguage())}</p>
         </div>
         <div class="portfolio-header-kpis text-center" aria-label={translateText('Risk & financing estimates', getAppLanguage())}>
-          <PortfolioHeaderMetric
-            metric="carry-break-even"
-            label={translateText('Post-sale balance floor', getAppLanguage())}
-            value={getHeaderBreakevenValue(breakevenText)}
-            valueId="daysToBreakeven"
-            valueTitle={translateText('Estimated time until post-sale balance breaches the configured floor', getAppLanguage())}
-            valueClass="is-carry"
-          />
           <PortfolioHeaderMetric
             metric="allocated-equity"
             label={translateText('Allocated Equity', getAppLanguage())}
@@ -1353,15 +1400,15 @@ function SummaryMetricsGridView({ isAdmin }: { isAdmin: boolean }) {
           />
           <PortfolioHeaderMetric
             metric="margin-risk"
-            label={translateText('Margin Risk', getAppLanguage())}
-            value={risk.summaryText.split(' · ')[0]}
-            valueClass={getHeaderRiskValueClass(risk)}
-            detail={getHeaderRiskDetail(risk)}
+            label={translateText('Position risk estimate', getAppLanguage())}
+            value={positionRiskValue}
+            valueClass={allocationBasis.status !== 'complete' ? 'is-muted' : getHeaderRiskValueClass(risk)}
+            detail={positionRiskDetail}
           />
         </div>
       </section>
 
-      <div class="portfolio-risk-tools-row">
+      <div id="tickerRiskTools" class="portfolio-risk-tools-row">
         <div class="portfolio-health-summary-column">
           <section class="portfolio-micro-summary portfolio-micro-summary--redesigned" aria-label={translateText('Portfolio financial summary', getAppLanguage())}>
             <div class="portfolio-micro-column portfolio-micro-market" role="group" aria-label={translateText('Quote context', getAppLanguage())}>
@@ -1422,15 +1469,16 @@ function SummaryMetricsGridView({ isAdmin }: { isAdmin: boolean }) {
             equityPct={equityPct}
             risk={risk}
             equityText={equityText}
-            collateralText={formatUSD(allocatedCashBalance)}
+            collateralText={Number.isFinite(allocatedCashBalance) ? formatUSD(allocatedCashBalance) : translateText('Not reported', getAppLanguage())}
             rules={rules}
             healthReferenceRatio={state.portfolioSettings?.accountEquityHealthReferenceRatio}
-            valuationStatus={positionValuationStatus}
+            valuationStatus={riskValuationStatus}
             accountBalanceAvailable={accountBalanceAvailable}
             unpricedHoldings={positionUnpricedHoldingCount}
+            inputUnavailableReason={inputUnavailableReason}
           />
         </div>
-        <div class="portfolio-market-tools-row">
+        <div id="tickerMarketTools" class="portfolio-market-tools-row">
           <MarginMarketTools ticker={pos.ticker} isAdmin={isAdmin} />
         </div>
       </div>

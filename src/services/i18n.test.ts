@@ -64,7 +64,12 @@ describe('app localization', () => {
       'Portfolio',
       'Management & help',
       'Jump to section',
-      'Jump to Settings section'
+      'Jump to Settings section',
+      'Find a setting',
+      'Search settings and fields',
+      'Settings search results',
+      'No matching settings found.',
+      'Go to section'
     ];
     for (const label of settingsNavigationLabels) {
       expect(translateText(label, 'ru'), label).not.toBe(label);
@@ -673,6 +678,10 @@ describe('app localization', () => {
     expect(translateText('Retry market data refresh', 'ru')).toBe('Повторить обновление рыночных данных');
     expect(translateText('Refresh failed; showing previously loaded market data.', 'ru'))
       .toBe('Не удалось обновить данные; показаны ранее загруженные рыночные данные.');
+    expect(translateText('Refresh failed; showing previously loaded events.', 'ru'))
+      .toBe('Не удалось обновить события; показаны ранее загруженные данные.');
+    expect(translateText('Refresh failed; showing previously loaded daily history.', 'ru'))
+      .toBe('Не удалось обновить историю; показаны ранее загруженные данные.');
   });
 
   it('localizes all remaining Market Insights status labels and provider sentiment', () => {
@@ -1311,7 +1320,18 @@ describe('new financial header copy localization', () => {
       'Allocated Equity',
       'Margin Risk',
       'Fees & accrued interest',
-      'of total debt'
+      'of total debt',
+      'Margin section navigation', 'Overview', 'Risk', 'Actions', 'Projections', 'Research',
+      'Margin input quality', 'Position basis', 'Allocation basis', 'Selected quote', 'Complete', 'Available',
+      'Position risk estimate', 'Allocated equity', 'Allocated equity ratio', 'Allocated cash / collateral',
+      'Allocated cash balance', 'Allocated margin debt', 'Allocated long exposure', 'Allocated short exposure',
+      'Allocated eligible collateral', 'Allocated equity unavailable', 'ALLOCATED POSITION RISK', 'View risk details',
+      'Time to balance floor', 'Target-sale scenario',
+      'At configured target prices, after modeled sell commission and daily margin interest.',
+      'This is a target-sale scenario horizon, not current margin risk or net-P&L breakeven.',
+      'Selected position cost basis is unavailable because its open lots are missing or do not match the recorded shares.',
+      'Position allocations require complete, quantity-matched open lots across all Margin positions.',
+      'Allocated position risk is unavailable because complete, quantity-matched cost basis is required for every open Margin position.'
     ];
     for (const label of copy) {
       expect(translateText(label, 'ru'), label).not.toBe(label);

@@ -26,7 +26,11 @@ The ticker-specific Margin view leads with the selected position's open shares, 
 
 Position Basis retains invested amount, average entry, fees, accrued margin interest and the existing read-only **Tranches** dialog. The dialog continues to use the saved lots and broker-resolved quantities with its responsive desktop/mobile presentation and focus restoration.
 
-Risk and financing estimates are presented separately from the position's own market facts. Single-ticker figures allocate account-level cash and debt by invested-cost weight; they are application estimates, not broker-reported per-position margin or buying power. The view reuses the existing deterministic values and allocation inputs. It does not introduce a new financial formula, modify saved lots, or change canonical `PortfolioState.positions`.
+Risk and financing estimates are presented separately from the position's own market facts. Single-ticker figures allocate account-level cash and debt by the existing invested-cost weight; they are application estimates, not broker-reported per-position margin or buying power. The allocation weight is shown only when every open Margin position has valid saved lots whose quantities reconcile to recorded open shares. If any open position has missing, malformed or mismatched cost basis, allocated equity, allocated debt and position-risk estimates are unavailable rather than zero. The selected position's own gross P&L also remains unavailable when its own open lots do not reconcile to recorded shares.
+
+The selected ticker's risk surface is titled **Allocated Position Risk** and its overview labels allocated equity, cash and debt explicitly; the Combined surface retains **Account Equity Health**. The main ticker KPI carries the concise position-risk status, while the gauge focuses on thresholds and buffers. Quote freshness, position cost-basis completeness, portfolio allocation-basis completeness, account-balance quality and free-cash availability are surfaced together. A compact in-page navigation links to the existing Overview, Risk, Actions, Projections and Research sections.
+
+The post-sale balance-floor horizon is kept in **Target-sale scenario** and labelled **Time to balance floor**. It remains a target-price sale scenario after modeled sell commission and daily margin interest—not a current risk reading or net-P&L breakeven. These are presentation and input-completeness guards only: the view reuses existing deterministic formulas and allocation inputs. It does not change financial formulas, saved lots, or canonical `PortfolioState.positions`.
 
 ## Risk data quality
 
@@ -35,6 +39,12 @@ The Combined page shows Current, Provisional estimate, Incomplete or Unavailable
 ## Research context
 
 Market Insights has a separate research ticker selector in Combined view. It uses the existing selectedTicker preference and does not change the active Combined desk. Company research remains ticker-scoped; AI Portfolio Review remains portfolio-wide.
+
+## Market Insights refresh and recovery
+
+Market Insights remains ticker-scoped. News, fundamentals, earnings events, analyst data and optional daily history keep their own request and source boundaries. A failed refresh must not clear a previously loaded same-ticker earnings-events or daily-history snapshot; the last successful result remains visible with an explicit refresh-failed notice. A ticker change must not display the previous ticker's snapshot.
+
+Event receipt time remains separate from provider observation/publication time. A receipt timestamp is not relabelled as an observation timestamp. News and Stocktwits retain their existing refresh timestamps and stale notices. These presentation changes do not change provider selection, request cadence, saved corrections, portfolio valuations or P&L.
 
 ## Progressive disclosure
 
