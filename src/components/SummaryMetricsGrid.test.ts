@@ -657,11 +657,11 @@ describe('selected Margin navigation and progressive disclosure', () => {
     expect(marginSource).toContain("window.addEventListener('scroll', updateActiveSection, { passive: true })");
     expect(marginSource).toContain("document.addEventListener('scroll', updateActiveSection, true)");
     expect(marginSource).toContain("window.addEventListener('resize', updateActiveSection)");
-    expect(marginSource).toContain('const activationTop = Math.max(80, navBottom + 16);');
+    expect(marginSource).toContain('const activationTop = Math.max(80, navBottom + 48);');
     expect(marginSource).toContain("window.removeEventListener('scroll', updateActiveSection)");
     expect(marginSource).toContain("document.removeEventListener('scroll', updateActiveSection, true)");
     expect(marginSource).toContain('window.cancelAnimationFrame(pendingFrame)');
-    expect(marginSource).toContain("const activeSectionPreferenceRef = useRef<'tickerPositionOverview' | 'tickerAccountContext' | 'tickerMarketTools' | 'tickerProjectionsSection' | 'marketInsightsPanel' | null>(null)");
+    expect(marginSource).toContain("const activeSectionPreferenceRef = useRef<'tickerProjectionsSection' | 'marketInsightsPanel' | null>(null)");
     expect(marginSource).toContain("section.bottom > 0 && section.top < window.innerHeight");
     expect(marginSource).toContain("Math.abs(left.top - activationTop) - Math.abs(right.top - activationTop)");
     expect(marginSource).toContain("Math.abs(projections.top - research.top) < 24");
@@ -673,11 +673,14 @@ describe('selected Margin navigation and progressive disclosure', () => {
     expect(marginSource).toContain("const nearestDistance = nearestSection");
     expect(marginSource).toContain("Math.abs(preferredSection.top - activationTop) <= nearestDistance + 48");
     expect(marginSource).toContain("const hasVisiblePreference = Boolean(preferredSection");
+    expect(marginSource).toContain("const crossedSections = sectionPositions.filter(section =>");
+    expect(marginSource).toContain("section.top <= activationTop && section.bottom > activationTop");
     expect(marginSource).toContain("let nextActiveSection: typeof sectionIds[number] = hasVisiblePreference");
+    expect(marginSource).toContain("crossedSections[crossedSections.length - 1]?.id ?? nearestSection?.id");
     expect(marginSource).toContain("if (!hasVisiblePreference) activeSectionPreferenceRef.current = null");
-    expect(marginSource).toContain("activeSectionPreferenceRef.current = 'tickerPositionOverview'");
-    expect(marginSource).toContain("activeSectionPreferenceRef.current = 'tickerAccountContext'");
-    expect(marginSource).toContain("activeSectionPreferenceRef.current = 'tickerMarketTools'");
+    expect(marginSource).toContain("activeSectionPreferenceRef.current = null;");
+    expect(marginSource).toContain("activeSectionPreferenceRef.current = null;");
+    expect(marginSource).toContain("activeSectionPreferenceRef.current = null;");
     expect(marginSource).toContain('nav.scrollTo({');
     expect(appSource.indexOf('<MemoMarginSectionNavigation />')).toBeLessThan(
       appSource.indexOf('id="portfolioMetricsGrid"')
