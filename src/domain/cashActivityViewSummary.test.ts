@@ -24,6 +24,19 @@ function row(overrides: Partial<CashActivityViewSummaryRow> & Pick<CashActivityV
 }
 
 describe('Cash Activity single-pass filtering and summaries', () => {
+  it('normalizes currency before separating USD from native-currency summaries', () => {
+    const result = filterAndSummarizeCashActivityRows([
+      row({ category: 'deposit', currency: ' usd ', amount: 15, timestamp: 0, signedCash: 15 })
+    ], () => true);
+
+    expect(result.summary.usdMovementCount).toBe(1);
+    expect(result.summary.usdInflows).toBe(15);
+    expect(result.summary.usdOutflows).toBe(0);
+    expect(result.summary.verifiedCurrencySummaries).toEqual([
+      { currency: 'USD', inflows: 15, outflows: 0, netMovement: 15, count: 1 }
+    ]);
+  });
+
   it('filters once and preserves full-filter USD, margin-interest and native-currency semantics', () => {
     const sourceRows = [
       row({ category: 'deposit', currency: 'USD', amount: 100, signedCash: 100 }),

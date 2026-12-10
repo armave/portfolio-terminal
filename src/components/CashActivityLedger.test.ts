@@ -182,8 +182,7 @@ describe('Cash Activity read-only ledger', () => {
     expect(source).not.toContain('{historyAmount(knownInflows');
     expect(source).not.toContain('{historyAmount(knownOutflows');
     expect(source).toContain('hasVerifiedUsdCashActivity ? currencyAmount(value, sign) :');
-    expect(readViewSummarySource().replace(/\s+/g, ' '))
-      .toContain("row.quality === 'verified' && row.currency === 'USD' && !row.debtOnly");
+    expect(readViewSummarySource()).toContain('movementEligibility.currency === \'USD\'');
     expect(source).toContain("translateText('verified USD cash movements included in totals.'");
     expect(source).toContain("translateText('records are excluded from verified USD totals");
     expect(source).toContain("translateText('order reservations / releases'");

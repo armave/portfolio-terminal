@@ -63,7 +63,7 @@ export function filterAndSummarizeCashActivityRows<T extends CashActivityViewSum
     filteredRows.push(row);
 
     const movementEligibility = resolveCashActivityMovementEligibility(row);
-    if (movementEligibility.eligible && row.currency === 'USD') {
+    if (movementEligibility.eligible && movementEligibility.currency === 'USD') {
       usdMovementCount += 1;
       usdInflows += Math.max(0, row.signedCash!);
       usdOutflows += Math.max(0, -row.signedCash!);

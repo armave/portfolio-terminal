@@ -175,7 +175,8 @@ describe('app localization', () => {
       "Excluded from verified cash totals.",
       "Only selected source fields are shown; full provider payload and actor IDs are hidden.",
       "No source fields retained."
-    ];    for (const copy of cashActivityCopy) expect(translateText(copy, 'ru'), copy).not.toBe(copy);
+    ];
+    for (const copy of cashActivityCopy) expect(translateText(copy, 'ru'), copy).not.toBe(copy);
   });
   it('localizes Portfolio Health Center source statuses and reconciliation entry in Russian', () => {
     const healthCopy = [

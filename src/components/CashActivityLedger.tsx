@@ -284,7 +284,11 @@ function buildLedgerRows(snapshot: CashActivitySnapshot): SearchableCashActivity
     const identityQuality = fallbackIdentity
       ? 'fallback'
       : row.identityQuality === 'provider' ? 'provider' : undefined;
-    const evidenceFields = buildBrokerCashActivityEvidence({ providerReference, identityQuality, raw });
+    const evidenceFields = buildBrokerCashActivityEvidence({
+      providerReference: identityQuality === 'provider' ? providerReference : undefined,
+      identityQuality,
+      raw
+    });
     const hasLegacyTradeSignedCashEvidence = classification.category === 'trade' &&
        !hasExplicitSignedCashAmount &&
       hasLegacyTradeCashDirectionEvidence({
