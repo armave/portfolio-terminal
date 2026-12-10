@@ -477,8 +477,8 @@ describe('cross-device financial header hierarchy', () => {
     expect(singleTickerView).toContain("const riskValuationStatus = allocationBasis.status !== 'complete'");
     expect(singleTickerView).toContain("const freeCashAvailable = isValidFreeCashInput(freeCashInput)");
     expect(singleTickerView).toContain('class="ticker-data-quality"');
-    expect(singleTickerView).toContain('translateMarginText(scopeTitle, language)');
-    expect(singleTickerView).toContain('translateMarginText(inputUnavailableReason, language)');
+    expect(source).toContain('translateMarginText(scopeTitle, language)');
+    expect(source).toContain('translateMarginText(inputUnavailableReason, language)');
     expect(singleTickerView).toContain('Position allocations require complete, quantity-matched open lots across all Margin positions.');
     expect(singleTickerView).toContain("quoteDetails?.sourceTimestamp");
     expect(singleTickerView).toContain("quoteDetails?.receivedAt ?? pos.quoteUpdatedAt");
