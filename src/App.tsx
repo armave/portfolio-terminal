@@ -48,6 +48,11 @@ const MemoMarginSectionNavigation = lazy(() =>
     default: memo(MarginSectionNavigation)
   }))
 );
+const MemoMarginQuoteHeaderMeta = lazy(() =>
+  import('./components/SummaryMetricsGrid').then(({ MarginQuoteHeaderMeta }) => ({
+    default: memo(MarginQuoteHeaderMeta)
+  }))
+);
 const PortfolioPerformancePanel = lazy(() =>
   import('./components/PortfolioPerformancePanel').then(({ PortfolioPerformancePanel }) => ({
     default: memo(PortfolioPerformancePanel)
@@ -510,7 +515,7 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
                 ) : (
                   <section
                     id="boardTargetSection"
-                    class={"instrument-target-section board-target-section " + (!marginPtValue && !analystConsensus.text ? 'hidden' : '') + (analystConsensus.text && analystConsensus.className !== 'hidden' ? ' has-analyst-target' : '')}
+                    class={"instrument-target-section board-target-section " + (!marginPtValue && !(analystConsensus.text && analystConsensus.className !== 'hidden') ? ' board-target-section--identity-only' : '') + (analystConsensus.text && analystConsensus.className !== 'hidden' ? ' has-analyst-target' : '')}
                     aria-label={translateText('Margin and analyst target information', getAppLanguage())}
                   >
                     <div id="boardTickerIdentity" class="instrument-target-segment board-ticker-identity md:justify-start justify-center">
@@ -521,6 +526,11 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
                         <span class={"ticker-daily-move ticker-daily-move--" + (dailyMovePercent > 0 ? 'positive' : dailyMovePercent < 0 ? 'negative' : 'neutral')}>
                           {(dailyMovePercent > 0 ? '+' : '') + dailyMovePercent.toFixed(2)}% {translateText('DAY', getAppLanguage())}
                         </span>
+                      )}
+                      {permissions.isAdmin && !["COMBINED", "CASH_CUSHION", "BALANCE", "CLOSED_HISTORY", "GUEST_HISTORY", "SETTINGS"].includes(activeDeskView) && (
+                        <Suspense fallback={null}>
+                          <MemoMarginQuoteHeaderMeta key={activeDeskView} ticker={activeDeskView} />
+                        </Suspense>
                       )}
                     </div>
                     {marginPtValue && (

@@ -134,15 +134,30 @@ describe('portfolio metric quote updates', () => {
     expect(source).toContain('quoteMetaText');
   });
 
-  it('shows available per-ticker volume and quote metadata in both margin views', () => {
+  it('keeps combined quote context and moves selected-ticker quote metadata beside the title', () => {
     const source = readFileSync(new URL('./SummaryMetricsGrid.tsx', import.meta.url), 'utf8');
+    const riskStart = source.indexOf('<div id="tickerRiskTools"');
+    const marketToolsStart = source.indexOf('<div id="tickerMarketTools"', riskStart);
+    const selectedRiskSummary = source.slice(riskStart, marketToolsStart);
+    const styles = readFileSync(new URL('../../style.css', import.meta.url), 'utf8');
 
     expect(source).toContain('Ticker market context');
     expect(source).toContain('<QuoteVolumeBadge volumeValue={position.quoteDetails?.volumeValue} currency={position.quoteDetails?.currency} lastTradeTime={position.quoteDetails?.lastTradeTime} serverTime={position.quoteDetails?.serverTime} isAdmin={isAdmin} />');
-    expect(source).toContain('<QuoteVolumeBadge volumeValue={pos.quoteDetails?.volumeValue} currency={pos.quoteDetails?.currency} lastTradeTime={pos.quoteDetails?.lastTradeTime} serverTime={pos.quoteDetails?.serverTime} isAdmin={isAdmin} />');
-    expect(source).not.toContain('formatQuoteVolume');
+    expect(source).toContain('export function MarginQuoteHeaderMeta');
     expect(source).toContain('formatQuoteMetadata(position, refreshIntervalMs)');
-    expect(source).toContain('id="boardDailyQuote" class="mt-0.5 flex flex-wrap items-center justify-end gap-1.5 text-[10px]"');
+    expect(source).toContain('translateText(freshnessLabel, language)');
+    expect(source).toContain('formatRelativeTime(position.quoteUpdatedAt)');
+    expect(selectedRiskSummary).not.toContain("translateText('Quote status'");
+    expect(selectedRiskSummary).not.toContain('id="boardQuoteMeta"');
+    expect(selectedRiskSummary).not.toContain('id="boardDailyQuote"');
+    expect(selectedRiskSummary).toContain('portfolio-micro-summary--basis-only');
+    expect(source).not.toContain("detail={translateText(quoteFreshness, getAppLanguage())}");
+    expect(styles).toContain('.ticker-quote-header-meta');
+    expect(styles).toContain('.portfolio-micro-summary--basis-only');
+    expect(styles).toMatch(/\.portfolio-health-summary-column>\.portfolio-micro-summary--redesigned\.portfolio-micro-summary--basis-only\s*\{[^}]*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/s);
+    expect(styles).toMatch(/\.portfolio-micro-summary--redesigned\.portfolio-micro-summary--basis-only>\.portfolio-micro-basis\s*\{[^}]*grid-template-areas:[^;]*tranches invested/s);
+    expect(styles).toMatch(/@container portfolio-health-summary\s*\(max-width:\s*30rem\)[\s\S]*?portfolio-micro-summary--basis-only[\s\S]*?grid-template-columns:\s*minmax\(0,\s*1fr\)/);
+    expect(source).not.toContain('formatQuoteVolume');
   });
 });
 
@@ -481,7 +496,10 @@ describe('cross-device financial header hierarchy', () => {
     expect(source).toContain('translateMarginText(scopeTitle, language)');
     expect(source).toContain('translateMarginText(inputUnavailableReason, language)');
     expect(source).toContain('Allocated position risk is unavailable because complete, quantity-matched cost basis is required for every open Margin position.');
-    expect(singleTickerView).toContain('detail={translateText(quoteFreshness, getAppLanguage())}');
+    expect(singleTickerView).not.toContain('detail={translateText(quoteFreshness, getAppLanguage())}');
+    expect(source).toContain('export function MarginQuoteHeaderMeta');
+    expect(source).toContain('role="group" aria-label={accessibleStatus}');
+    expect(source).toContain('data-freshness={freshness}');
     expect(singleTickerView).toContain('id="tickerMarketTools"');
     expect(singleTickerView).toContain('id="tickerRiskTools"');
     expect(singleTickerView).toContain('class="margin-section-nav"');
@@ -490,9 +508,10 @@ describe('cross-device financial header hierarchy', () => {
       riskToolsStart,
       singleTickerView.indexOf('id="tickerMarketTools"')
     );
-    expect(healthColumn).toContain("aria-label={translateText('Quote context', getAppLanguage())}");
-    expect(healthColumn).toContain('{quoteMetaText}');
-    expect(healthColumn).toContain('<QuoteVolumeBadge');
+    expect(healthColumn).not.toContain("aria-label={translateText('Quote context', getAppLanguage())}");
+    expect(healthColumn).not.toContain('{quoteMetaText}');
+    expect(healthColumn).not.toContain('<QuoteVolumeBadge');
+    expect(healthColumn).toContain('portfolio-micro-summary--basis-only');
     expect(healthColumn).toContain(`role="group" aria-label={translateText('POSITION BASIS', getAppLanguage())}`);
     expect(healthColumn).toContain('class="portfolio-micro-costs"');
     expect(healthColumn).toContain('id="boardComms"');
@@ -691,7 +710,8 @@ describe('selected Margin navigation and progressive disclosure', () => {
     expect(marginSource).not.toContain('class="ticker-data-quality"');
     expect(marginSource).not.toContain('ticker-data-quality__provenance');
     expect(marginSource).not.toContain('quoteSourceText');
-    expect(marginSource).toContain('detail={translateText(quoteFreshness, getAppLanguage())}');
+    expect(marginSource).toContain('data-freshness={freshness}');
+    expect(marginSource).toContain("translateText(freshnessLabel, language)");
     expect(marginSource).toContain('riskReason={inputUnavailableReason || risk.reason}');
     expect(marginSource).toContain("const inputUnavailableReason = allocationBasis.status !== 'complete'");
   });
@@ -716,5 +736,23 @@ describe('selected Margin navigation and progressive disclosure', () => {
   it('removes the repeated share-count badge from the selected ticker header', () => {
     expect(appSource).not.toContain('ticker-share-count');
     expect(appSource).not.toContain('shareCount, dailyMovePercent');
+  });
+});
+
+describe('Margin navigation interaction latency', () => {
+  it('uses immediate tab feedback and immediate active-item reveal while preserving visible focus', () => {
+    const source = readFileSync(new URL('./SummaryMetricsGrid.tsx', import.meta.url), 'utf8');
+    const styles = readFileSync(new URL('../../style.css', import.meta.url), 'utf8');
+    const navStart = styles.indexOf('.margin-section-nav {');
+    const navEnd = styles.indexOf('.ticker-scenario-outlook__header>p', navStart);
+    const navStyles = styles.slice(navStart, navEnd);
+
+    expect(navStyles).toContain('backdrop-filter: none;');
+    expect(navStyles).toContain('box-shadow: none;');
+    expect(navStyles).toContain('transition: none;');
+    expect(navStyles).toContain('.margin-section-nav a:active');
+    expect(navStyles).toContain('.margin-section-nav a:focus-visible');
+    expect(navStyles).toContain('outline: 2px solid var(--border-focus);');
+    expect(source).toContain("behavior: 'auto'");
   });
 });
