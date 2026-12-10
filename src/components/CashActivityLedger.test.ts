@@ -172,7 +172,7 @@ describe('Cash Activity read-only ledger', () => {
     expect(source).toContain("if (row.timestamp === null) return 'Missing date · provisional';");
     expect(source).toContain("return 'Provisional record';");
     expect(readViewSummarySource()).toContain("if (row.quality === 'provisional') provisionalCount += 1;");
-    expect(readViewSummarySource().replace(/\s+/g, ' ')).toContain("row.quality === 'verified' && row.currency === 'USD'");
+    expect(readViewSummarySource()).toContain('resolveCashActivityMovementEligibility(row)');
   });
 
   it('uses eligible verified USD rows only and shows coverage before interpreting totals', () => {
