@@ -482,8 +482,8 @@ describe('cross-device financial header hierarchy', () => {
     expect(singleTickerView).toContain('Position allocations require complete, quantity-matched open lots across all Margin positions.');
     expect(singleTickerView).toContain("quoteDetails?.sourceTimestamp");
     expect(singleTickerView).toContain("quoteDetails?.receivedAt ?? pos.quoteUpdatedAt");
-    expect(singleTickerView).toContain("translateText('Observation time unavailable'");
-    expect(singleTickerView).toContain("translateText('Receipt time unavailable'");
+    expect(singleTickerView).toContain("translateMarginText('Observation time unavailable', getAppLanguage())");
+    expect(singleTickerView).toContain("translateMarginText('Receipt time unavailable', getAppLanguage())");
     expect(singleTickerView).toContain('id="tickerMarketTools"');
     expect(singleTickerView).toContain('id="tickerRiskTools"');
     expect(singleTickerView).toContain('class="margin-section-nav"');
