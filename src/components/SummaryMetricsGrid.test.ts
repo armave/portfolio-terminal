@@ -666,7 +666,8 @@ describe('selected Margin navigation and progressive disclosure', () => {
     expect(marginSource).toContain("Math.abs(left.top - activationTop) - Math.abs(right.top - activationTop)");
     expect(marginSource).toContain("Math.abs(projections.top - research.top) < 24");
     expect(marginSource).toContain("projections.bottom > 0 && research.bottom > 0");
-    expect(marginSource).toContain("activeSectionPreferenceRef.current ?? 'tickerProjectionsSection'");
+    expect(marginSource).toContain("if (peersShareRow && !hasVisiblePreference)");
+    expect(marginSource).toContain("nextActiveSection = 'tickerProjectionsSection'");
     expect(marginSource).toContain("activeSectionPreferenceRef.current = 'marketInsightsPanel'");
     expect(marginSource).toContain("activeSectionPreferenceRef.current = 'tickerProjectionsSection'");
     expect(marginSource).toContain("const hasVisiblePreference = Boolean(preferredSection");
