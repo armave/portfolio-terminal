@@ -682,68 +682,7 @@ function SummaryMetricsGridView({ isAdmin }: { isAdmin: boolean }) {
     areCombinedCalculationStoreSlicesEqual
   );
   const activeView = useActiveView();
-  const [activeMarginSection, setActiveMarginSection] = useState('tickerPositionOverview');
-  const marginSectionNavRef = useRef<HTMLElement | null>(null);
-  useEffect(() => {
-    const sectionIds = [
-      'tickerPositionOverview',
-      'tickerRiskTools',
-      'tickerMarketTools',
-      'tickerProjectionsSection',
-      'marketInsightsPanel'
-    ] as const;
-    setActiveMarginSection(sectionIds[0]);
-    const sections = sectionIds
-      .map((id) => document.getElementById(id))
-      .filter((section): section is HTMLElement => section !== null);
-    if (sections.length === 0 || typeof IntersectionObserver === 'undefined') return;
 
-    const visibleSections = new Set<Element>();
-    const observer = new IntersectionObserver((entries) => {
-      for (const entry of entries) {
-        if (entry.isIntersecting) visibleSections.add(entry.target);
-        else visibleSections.delete(entry.target);
-      }
-      const current = [...visibleSections]
-        .map((section) => ({
-          id: (section as HTMLElement).id,
-          top: section.getBoundingClientRect().top
-        }))
-        .sort((left, right) => left.top - right.top)[0];
-      if (current) setActiveMarginSection(current.id);
-    }, {
-      root: null,
-      rootMargin: '-12% 0px -72% 0px',
-      threshold: 0
-    });
-    sections.forEach((section) => observer.observe(section));
-    return () => {
-      observer.disconnect();
-      visibleSections.clear();
-    };
-  }, [activeView]);
-
-  useEffect(() => {
-    const nav = marginSectionNavRef.current;
-    const activeLink = nav
-      ? Array.from(nav.querySelectorAll<HTMLAnchorElement>('a'))
-        .find((link) => link.hash === `#${activeMarginSection}`)
-      : null;
-    if (!nav || !activeLink) return;
-
-    const navBounds = nav.getBoundingClientRect();
-    const linkBounds = activeLink.getBoundingClientRect();
-    if (linkBounds.left >= navBounds.left && linkBounds.right <= navBounds.right) return;
-
-    const desiredLeft = nav.scrollLeft + linkBounds.left - navBounds.left -
-      (nav.clientWidth - linkBounds.width) / 2;
-    nav.scrollTo({
-      left: Math.max(0, Math.min(nav.scrollWidth - nav.clientWidth, desiredLeft)),
-      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
-    });
-  }, [activeMarginSection]);
-
-  const rules = state.brokerAssumptions;
   const refreshIntervalMs = useQuoteRefreshInterval();
   const breakevenText = useBreakevenText();
   const [trancheModalOpen, setTrancheModalOpen] = useState(false);
@@ -1378,37 +1317,7 @@ function SummaryMetricsGridView({ isAdmin }: { isAdmin: boolean }) {
 
   return (
     <>
-      <nav
-        ref={marginSectionNavRef}
-        class="margin-section-nav"
-        aria-label={translateMarginText('Margin section navigation', getAppLanguage())}
-      >
-        <a
-          href="#tickerPositionOverview"
-          aria-current={activeMarginSection === 'tickerPositionOverview' ? 'location' : undefined}
-          onClick={() => setActiveMarginSection('tickerPositionOverview')}
-        >{translateMarginText('Overview', getAppLanguage())}</a>
-        <a
-          href="#tickerRiskTools"
-          aria-current={activeMarginSection === 'tickerRiskTools' ? 'location' : undefined}
-          onClick={() => setActiveMarginSection('tickerRiskTools')}
-        >{translateMarginText('Risk', getAppLanguage())}</a>
-        <a
-          href="#tickerMarketTools"
-          aria-current={activeMarginSection === 'tickerMarketTools' ? 'location' : undefined}
-          onClick={() => setActiveMarginSection('tickerMarketTools')}
-        >{translateMarginText('Actions', getAppLanguage())}</a>
-        <a
-          href="#tickerProjectionsSection"
-          aria-current={activeMarginSection === 'tickerProjectionsSection' ? 'location' : undefined}
-          onClick={() => setActiveMarginSection('tickerProjectionsSection')}
-        >{translateMarginText('Projections', getAppLanguage())}</a>
-        <a
-          href="#marketInsightsPanel"
-          aria-current={activeMarginSection === 'marketInsightsPanel' ? 'location' : undefined}
-          onClick={() => setActiveMarginSection('marketInsightsPanel')}
-        >{translateMarginText('Research', getAppLanguage())}</a>
-      </nav>
+
       <section id="tickerPositionOverview" class="ticker-position-overview" aria-labelledby="tickerPositionOverviewTitle">
         <h2 id="tickerPositionOverviewTitle" class="portfolio-section-heading">{translateText('Position overview', getAppLanguage())}</h2>
         <div class="portfolio-header-kpis text-center" aria-label={translateText('Position overview', getAppLanguage())}>
@@ -1587,6 +1496,105 @@ function SummaryMetricsGridView({ isAdmin }: { isAdmin: boolean }) {
         </Suspense>
       )}
     </>
+  );
+}
+
+export function MarginSectionNavigation() {
+  const activeView = useActiveView();
+  const [activeMarginSection, setActiveMarginSection] = useState('tickerPositionOverview');
+  const marginSectionNavRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    const sectionIds = [
+      'tickerPositionOverview',
+      'tickerRiskTools',
+      'tickerMarketTools',
+      'tickerProjectionsSection',
+      'marketInsightsPanel'
+    ] as const;
+    setActiveMarginSection(sectionIds[0]);
+    const sections = sectionIds
+      .map((id) => document.getElementById(id))
+      .filter((section): section is HTMLElement => section !== null);
+    if (sections.length === 0 || typeof IntersectionObserver === 'undefined') return;
+
+    const visibleSections = new Set<Element>();
+    const observer = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) visibleSections.add(entry.target);
+        else visibleSections.delete(entry.target);
+      }
+      const current = [...visibleSections]
+        .map((section) => ({
+          id: (section as HTMLElement).id,
+          top: section.getBoundingClientRect().top
+        }))
+        .sort((left, right) => left.top - right.top)[0];
+      if (current) setActiveMarginSection(current.id);
+    }, {
+      root: null,
+      rootMargin: '-12% 0px -72% 0px',
+      threshold: 0
+    });
+    sections.forEach((section) => observer.observe(section));
+    return () => {
+      observer.disconnect();
+      visibleSections.clear();
+    };
+  }, [activeView]);
+
+  useEffect(() => {
+    const nav = marginSectionNavRef.current;
+    const activeLink = nav
+      ? Array.from(nav.querySelectorAll<HTMLAnchorElement>('a'))
+        .find((link) => link.hash === `#${activeMarginSection}`)
+      : null;
+    if (!nav || !activeLink) return;
+
+    const navBounds = nav.getBoundingClientRect();
+    const linkBounds = activeLink.getBoundingClientRect();
+    if (linkBounds.left >= navBounds.left && linkBounds.right <= navBounds.right) return;
+
+    const desiredLeft = nav.scrollLeft + linkBounds.left - navBounds.left -
+      (nav.clientWidth - linkBounds.width) / 2;
+    nav.scrollTo({
+      left: Math.max(0, Math.min(nav.scrollWidth - nav.clientWidth, desiredLeft)),
+      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
+    });
+  }, [activeMarginSection]);
+
+  return (
+    <nav
+      ref={marginSectionNavRef}
+      class="margin-section-nav"
+      aria-label={translateMarginText('Margin section navigation', getAppLanguage())}
+    >
+      <a
+        href="#tickerPositionOverview"
+        aria-current={activeMarginSection === 'tickerPositionOverview' ? 'location' : undefined}
+        onClick={() => setActiveMarginSection('tickerPositionOverview')}
+      >{translateMarginText('Overview', getAppLanguage())}</a>
+      <a
+        href="#tickerRiskTools"
+        aria-current={activeMarginSection === 'tickerRiskTools' ? 'location' : undefined}
+        onClick={() => setActiveMarginSection('tickerRiskTools')}
+      >{translateMarginText('Risk', getAppLanguage())}</a>
+      <a
+        href="#tickerMarketTools"
+        aria-current={activeMarginSection === 'tickerMarketTools' ? 'location' : undefined}
+        onClick={() => setActiveMarginSection('tickerMarketTools')}
+      >{translateMarginText('Actions', getAppLanguage())}</a>
+      <a
+        href="#tickerProjectionsSection"
+        aria-current={activeMarginSection === 'tickerProjectionsSection' ? 'location' : undefined}
+        onClick={() => setActiveMarginSection('tickerProjectionsSection')}
+      >{translateMarginText('Projections', getAppLanguage())}</a>
+      <a
+        href="#marketInsightsPanel"
+        aria-current={activeMarginSection === 'marketInsightsPanel' ? 'location' : undefined}
+        onClick={() => setActiveMarginSection('marketInsightsPanel')}
+      >{translateMarginText('Research', getAppLanguage())}</a>
+    </nav>
   );
 }
 
