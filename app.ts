@@ -41,7 +41,7 @@ import { resetPortfolioRuntime } from './src/services/portfolioResetRuntime';
 import { repairCurrentBrowserAppCache } from './src/services/browserProfileRepairRuntime';
 import { createPortfolioEquitySyncRuntime } from './src/services/portfolioEquitySyncRuntime';
 import { createTradesHistorySyncRuntime, type TradesHistorySyncMode, type TradesHistorySyncSource } from './src/services/tradesHistorySyncRuntime';
-import { createPortfolioStartupRuntime } from './src/services/portfolioStartupRuntime';
+import { createPortfolioStartupRuntime, type PortfolioStartupPreparation } from './src/services/portfolioStartupRuntime';
 import { createPortfolioAuthenticatedStartupRuntime } from './src/services/portfolioAuthenticatedStartupRuntime';
 import { createPageDataLoadingCoordinator } from './src/services/pageDataLoadingCoordinator';
 import { createStartupCloudWriteGate } from './src/services/startupCloudWriteGate';
@@ -2300,8 +2300,14 @@ const portfolioStartupRuntime = createPortfolioStartupRuntime({
   }
 });
 
-export async function initApp() {
-  await portfolioStartupRuntime.initApp();
+export function prepareStartup(): Promise<PortfolioStartupPreparation> {
+  return portfolioStartupRuntime.prepareStartup();
+}
+
+export async function initApp(
+  preparation?: Promise<PortfolioStartupPreparation>
+): Promise<void> {
+  await portfolioStartupRuntime.initApp(preparation);
 }
 
 function showStartupFailure() {
