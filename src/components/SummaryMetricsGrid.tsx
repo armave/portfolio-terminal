@@ -1503,7 +1503,7 @@ export function MarginSectionNavigation() {
   const activeView = useActiveView();
   const [activeMarginSection, setActiveMarginSection] = useState('tickerPositionOverview');
   const marginSectionNavRef = useRef<HTMLElement | null>(null);
-  const activeSectionPreferenceRef = useRef<'tickerPositionOverview' | 'tickerAccountContext' | 'tickerMarketTools' | 'tickerProjectionsSection' | 'marketInsightsPanel' | null>(null);
+  const activeSectionPreferenceRef = useRef<'tickerProjectionsSection' | 'marketInsightsPanel' | null>(null);
 
   useEffect(() => {
     const sectionIds = [
@@ -1519,7 +1519,7 @@ export function MarginSectionNavigation() {
       if (pendingFrame !== null) window.cancelAnimationFrame(pendingFrame);
       pendingFrame = window.requestAnimationFrame(() => {
         const navBottom = marginSectionNavRef.current?.getBoundingClientRect().bottom ?? 0;
-        const activationTop = Math.max(80, navBottom + 16);
+        const activationTop = Math.max(80, navBottom + 48);
         const sectionPositions: Array<{ id: typeof sectionIds[number]; top: number; bottom: number }> = [];
 
         for (const sectionId of sectionIds) {
@@ -1535,6 +1535,9 @@ export function MarginSectionNavigation() {
           .sort((left, right) =>
             Math.abs(left.top - activationTop) - Math.abs(right.top - activationTop)
           );
+        const crossedSections = sectionPositions.filter(section =>
+          section.top <= activationTop && section.bottom > activationTop
+        );
         const preferredSection = activeSectionPreferenceRef.current
           ? sectionPositions.find(section => section.id === activeSectionPreferenceRef.current)
           : undefined;
@@ -1548,7 +1551,7 @@ export function MarginSectionNavigation() {
           Math.abs(preferredSection.top - activationTop) <= nearestDistance + 48);
         let nextActiveSection: typeof sectionIds[number] = hasVisiblePreference
           ? preferredSection!.id
-          : nearestSection?.id ?? sectionIds[0];
+          : crossedSections[crossedSections.length - 1]?.id ?? nearestSection?.id ?? sectionIds[0];
 
         if (!hasVisiblePreference) activeSectionPreferenceRef.current = null;
 
@@ -1614,7 +1617,7 @@ export function MarginSectionNavigation() {
         href="#tickerPositionOverview"
         aria-current={activeMarginSection === 'tickerPositionOverview' ? 'location' : undefined}
         onClick={() => {
-          activeSectionPreferenceRef.current = 'tickerPositionOverview';
+          activeSectionPreferenceRef.current = null;
           setActiveMarginSection('tickerPositionOverview');
         }}
       >{translateMarginText('Overview', getAppLanguage())}</a>
@@ -1622,7 +1625,7 @@ export function MarginSectionNavigation() {
         href="#tickerAccountContext"
         aria-current={activeMarginSection === 'tickerAccountContext' ? 'location' : undefined}
         onClick={() => {
-          activeSectionPreferenceRef.current = 'tickerAccountContext';
+          activeSectionPreferenceRef.current = null;
           setActiveMarginSection('tickerAccountContext');
         }}
       >{translateMarginText('Risk', getAppLanguage())}</a>
@@ -1630,7 +1633,7 @@ export function MarginSectionNavigation() {
         href="#tickerMarketTools"
         aria-current={activeMarginSection === 'tickerMarketTools' ? 'location' : undefined}
         onClick={() => {
-          activeSectionPreferenceRef.current = 'tickerMarketTools';
+          activeSectionPreferenceRef.current = null;
           setActiveMarginSection('tickerMarketTools');
         }}
       >{translateMarginText('Actions', getAppLanguage())}</a>
