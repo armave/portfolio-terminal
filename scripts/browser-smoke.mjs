@@ -1285,6 +1285,17 @@ async function assertFinancialHeaderLayout(page, view) {
     await page.waitForFunction(() =>
       document.querySelector('.margin-section-nav a[aria-current="location"]')?.getAttribute('href') === '#tickerAccountContext',
     null, { timeout: 5_000 });
+    await page.locator('.margin-section-nav a[href="#tickerAccountContext"]').click();
+    const riskAnchorPosition = await page.locator('#tickerAccountContext').evaluate((element) => {
+      const nav = document.querySelector('.margin-section-nav');
+      return {
+        sectionTop: element.getBoundingClientRect().top,
+        navBottom: nav?.getBoundingClientRect().bottom ?? 0
+      };
+    });
+    if (riskAnchorPosition.sectionTop < riskAnchorPosition.navBottom - 1) {
+      throw new Error('The Risk summary heading must remain visible below the sticky Margin navigation: ' + JSON.stringify(riskAnchorPosition));
+    }
 
     await page.locator('.margin-section-nav a[href="#tickerProjectionsSection"]').click();
     await page.waitForFunction(() =>
