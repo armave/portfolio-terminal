@@ -154,6 +154,9 @@ describe('portfolio metric quote updates', () => {
     expect(source).not.toContain("detail={translateText(quoteFreshness, getAppLanguage())}");
     expect(styles).toContain('.ticker-quote-header-meta');
     expect(styles).toContain('.portfolio-micro-summary--basis-only');
+    expect(styles).toMatch(/\.portfolio-health-summary-column>\.portfolio-micro-summary--redesigned\.portfolio-micro-summary--basis-only\s*\{[^}]*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/s);
+    expect(styles).toMatch(/\.portfolio-micro-summary--redesigned\.portfolio-micro-summary--basis-only>\.portfolio-micro-basis\s*\{[^}]*grid-template-areas:[^;]*tranches invested/s);
+    expect(styles).toMatch(/@container portfolio-health-summary\s*\(max-width:\s*30rem\)[\s\S]*?portfolio-micro-summary--basis-only[\s\S]*?grid-template-columns:\s*minmax\(0,\s*1fr\)/);
     expect(source).not.toContain('formatQuoteVolume');
   });
 });
