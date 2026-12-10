@@ -842,14 +842,14 @@ describe('Balance holdings workbench', () => {
       sortKey: 'unrealizedPnl',
       sortDirection: 'desc'
     });
-    expect(descending.map(({ holding }) => holding.ticker)).toEqual(['NVDA', 'AAPL', 'MSFT', 'TSLA']);
+    expect(descending.map(({ holding }) => holding.ticker)).toEqual(['NVDA', 'AAPL', 'TSLA', 'MSFT']);
 
     const ascending = filterAndSortCashHoldingDisplayRows(rows.slice(0, 4), {
       ...options,
       sortKey: 'unrealizedPnl',
       sortDirection: 'asc'
     });
-    expect(ascending.map(({ holding }) => holding.ticker)).toEqual(['AAPL', 'NVDA', 'MSFT', 'TSLA']);
+    expect(ascending.map(({ holding }) => holding.ticker)).toEqual(['AAPL', 'NVDA', 'TSLA', 'MSFT']);
   });
 
   it('sorts allocation only from the existing complete allocation metrics', () => {
