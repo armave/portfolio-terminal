@@ -30,6 +30,10 @@ describe('closed trade tranche attribution', () => {
       purchasedAt: at(10),
       guestAllocations: [{ guestId: 'guest-a', quantity: 2 }],
       guestMetrics: { 'guest-a': { quantity: 2, averagePrice: null, purchasedAt: at(10), assignedAt: at(10, 30) } },
+      matchedLots: [
+        { sourceExecutionId: 'cash-buy', quantity: 2, purchasePrice: null, purchasedAt: at(10), currency: '', fundingType: 'cash', cashQuantity: 2, marginQuantity: 0, guestId: 'guest-a' },
+        { sourceExecutionId: 'margin-buy', quantity: 1, purchasePrice: null, purchasedAt: at(10, 10), currency: '', fundingType: 'margin', cashQuantity: 0, marginQuantity: 1, guestId: null }
+      ],
       unmatchedQuantity: 0
     });
   });
@@ -79,6 +83,10 @@ describe('closed trade tranche attribution', () => {
     }).get(sale);
 
     expect(result).toMatchObject({
+      matchedLots: [
+        { sourceExecutionId: 'buy-a', quantity: 2, purchasePrice: 100, purchasedAt: at(9), currency: '', fundingType: 'cash', cashQuantity: 2, marginQuantity: 0, guestId: 'guest-cost' },
+        { sourceExecutionId: 'buy-b', quantity: 1, purchasePrice: 120, purchasedAt: at(9, 4), currency: '', fundingType: 'cash', cashQuantity: 1, marginQuantity: 0, guestId: 'guest-cost' }
+      ],
       averagePrice: 106.66666666666667,
       purchasedAt: at(9),
       guestAllocations: [{ guestId: 'guest-cost', quantity: 3 }],
@@ -115,6 +123,9 @@ describe('closed trade tranche attribution', () => {
       purchasedAt: at(9),
       guestAllocations: [{ guestId: 'guest-mix', quantity: 2 }],
       guestMetrics: { 'guest-mix': { quantity: 2, averagePrice: null, purchasedAt: at(9), assignedAt: at(10) } },
+      matchedLots: [
+        { sourceExecutionId: 'mix-buy', quantity: 5, purchasePrice: null, purchasedAt: at(9), currency: '', fundingType: 'mix', cashQuantity: 2, marginQuantity: 3, guestId: 'guest-mix' }
+      ],
       unmatchedQuantity: 0
     });
   });
@@ -178,6 +189,9 @@ describe('closed trade tranche attribution', () => {
       purchasedAt: at(9),
       guestAllocations: [{ guestId: 'guest-tsla', quantity: 1 }],
       guestMetrics: { 'guest-tsla': { quantity: 1, averagePrice: null, purchasedAt: at(9), assignedAt: at(10) } },
+      matchedLots: [
+        { sourceExecutionId: 'buy-partial', quantity: 1, purchasePrice: null, purchasedAt: at(9), currency: '', fundingType: 'cash', cashQuantity: 1, marginQuantity: 0, guestId: 'guest-tsla' }
+      ],
       unmatchedQuantity: 1
     });
   });
@@ -193,6 +207,9 @@ describe('closed trade tranche attribution', () => {
       purchasedAt: at(9),
       guestAllocations: [],
       guestMetrics: {},
+      matchedLots: [
+        { sourceExecutionId: 'default-margin-buy', quantity: 2, purchasePrice: null, purchasedAt: at(9), currency: '', fundingType: 'margin', cashQuantity: 0, marginQuantity: 2, guestId: null }
+      ],
       unmatchedQuantity: 0
     });
   });
@@ -207,6 +224,7 @@ describe('closed trade tranche attribution', () => {
       purchasedAt: null,
       guestAllocations: [],
       guestMetrics: {},
+      matchedLots: [],
       unmatchedQuantity: 2
     });
   });

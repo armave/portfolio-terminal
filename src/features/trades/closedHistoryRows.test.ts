@@ -30,6 +30,7 @@ function createAttribution(overrides: Partial<ClosedTradeAttribution> = {}): Clo
     marginQuantity: 5,
     guestAllocations: [],
     guestMetrics: {},
+    matchedLots: [],
     averagePrice: 100,
     purchasedAt: Date.parse('2026-09-24T10:00:00.000Z'),
     unmatchedQuantity: 0,
@@ -110,6 +111,8 @@ describe('broker closed-history source reconciliation', () => {
     expect(rows[0].feesTotal).toBe(2.75);
     expect(rows[0].trade.netProfit).toBe(47.25);
     expect(rows[0].trade.feesAndCommissions).toBe(2.75);
+    expect(rows[0].saleExecutions.map((execution: any) => execution.executionId))
+      .toEqual(['broker-sell-2', 'broker-sell-3']);
   });
 
   it('does not synthesize zero quantity or weighted holding duration when a grouped sell lacks quantity', () => {
@@ -193,6 +196,73 @@ describe('broker closed-history source reconciliation', () => {
 });
 
 describe('broker closed-history net profit fallback', () => {
+  it('retains sell-fill evidence, allocated costs and FIFO purchase-lot matches for the audit view', () => {
+    const sell = createSell({ id: 'audit-sell', commission: 0.75, marginFee: 1.25, profit: 4 });
+    const attribution = createAttribution({
+      matchedLots: [{
+        sourceExecutionId: 'audit-buy',
+        quantity: 5,
+        purchasePrice: 100,
+        purchasedAt: Date.parse('2026-09-24T10:00:00.000Z'),
+        currency: 'USD',
+        fundingType: 'mix',
+        cashQuantity: 2,
+        marginQuantity: 3,
+        guestId: null
+      }]
+    });
+    const [row] = buildRows(sell, attribution);
+
+    expect(row.saleExecutions).toEqual([{
+      executionId: 'audit-sell',
+      executedAt: '2026-11-13T10:00:00.000Z',
+      quantity: 5,
+      price: 120,
+      currency: 'USD',
+      brokerReportedGrossProfit: 4,
+      sellCommission: 0.75,
+      sellCommissionCurrency: 'USD',
+      allocatedBuyCommission: 0.5,
+      allocatedFinancingFee: 1.25,
+      matchedLots: attribution.matchedLots,
+      unmatchedQuantity: 0
+    }]);
+  });
+
+  it('keeps non-USD sell commission evidence in its source currency without including it in USD totals', () => {
+    const sell = createSell({ commission: -2.5, commissionCurrency: 'EUR' });
+    const [row] = buildRows(sell, createAttribution());
+
+    expect(row.saleExecutions[0]).toMatchObject({
+      sellCommission: 2.5,
+      sellCommissionCurrency: 'EUR'
+    });
+    expect(row.commissions).toBe(0.5);
+    expect(row.commissionsComplete).toBe(false);
+    expect(row.profitIsUpperBound).toBe(true);
+  });
+
+  it('keeps unavailable source amounts and missing attribution unavailable', () => {
+    const sell = createSell({
+      id: 'audit-sell-incomplete', quantity: null, price: null, tradeValue: null,
+      profit: null, commission: null, marginFee: null, currency: ''
+    });
+    const [row] = buildRows(sell, createAttribution({ unmatchedQuantity: 2 }), {
+      holdingDays: null, buyCommission: null
+    });
+    expect(row.saleExecutions[0]).toMatchObject({
+      executionId: 'audit-sell-incomplete',
+      quantity: null,
+      price: null,
+      currency: '',
+      brokerReportedGrossProfit: null,
+      sellCommission: null,
+      allocatedBuyCommission: null,
+      allocatedFinancingFee: null,
+      unmatchedQuantity: 2
+    });
+  });
+
   it('derives net P&L from a complete FIFO cost basis when TradeNet omits profit', () => {
     const sell = createSell({ price: null, tradeValue: 600 });
     const [row] = buildRows(sell, createAttribution());

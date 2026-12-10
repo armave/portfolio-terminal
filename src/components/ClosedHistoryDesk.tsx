@@ -110,6 +110,39 @@ function formatClosedTradePrice(value: unknown, currency: unknown): string {
   return currencyCode ? `${formatted} ${currencyCode}` : formatted;
 }
 
+function formatClosedTradeTimestamp(value: string | number | null): string {
+  if (value === null || value === undefined || value === '') return '—';
+  const milliseconds = typeof value === 'number' ? value : Date.parse(value);
+  if (!Number.isFinite(milliseconds)) return '—';
+  return new Intl.DateTimeFormat(getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US', {
+    dateStyle: 'medium',
+    timeStyle: 'short'
+  }).format(new Date(milliseconds));
+}
+
+function formatClosedTradeQuantity(value: number | null): string {
+  if (value === null || !Number.isFinite(value)) return '—';
+  return new Intl.NumberFormat(getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US', {
+    maximumFractionDigits: 4
+  }).format(value);
+}
+
+function formatClosedTradeMoney(value: number | null, currency: string): string {
+  if (value === null || !Number.isFinite(value)) return '—';
+  const normalizedCurrency = String(currency || '').trim().toUpperCase();
+  if (!normalizedCurrency) return '—';
+  if (normalizedCurrency === 'USD') return formatUSD(value);
+  try {
+    return new Intl.NumberFormat(getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US', {
+      style: 'currency',
+      currency: normalizedCurrency,
+      maximumFractionDigits: 2
+    }).format(value);
+  } catch {
+    return '—';
+  }
+}
+
 function ClosedTradeAllocationControls({
   row,
   rowIndex,
@@ -945,6 +978,7 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
             : null;
           const allocationKey = String(row.allocationKey || ((row.source || 'trade') + ':' + String(trade.id || rowIndex)));
           const sourceLabel = row.source === 'tradenet' ? 'TradeNet' : translateText('App records', getAppLanguage());
+          const saleExecutions = Array.isArray(row.saleExecutions) ? row.saleExecutions : [];
           return (
             <article key={allocationKey} class="min-w-0 rounded-lg border border-slate-800 bg-slate-950/60 p-3">
               <div class="flex items-start justify-between gap-3">
@@ -972,6 +1006,70 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
                 <div><p class="text-[9px] uppercase tracking-wide text-slate-500">{translateText('Fees', getAppLanguage())}</p><p class="mt-0.5 font-mono text-slate-200">{row.fees == null ? '—' : formatUSD(Number(row.fees))}</p></div>
                 <div><p class="text-[9px] uppercase tracking-wide text-slate-500">{translateText('Commissions', getAppLanguage())}</p><p class="mt-0.5 font-mono text-slate-200">{row.commissionsKnown === false ? '—' : row.commissionsComplete === false ? '≥' : ''}{row.commissionsKnown === false ? '' : formatUSD(Number(row.commissions ?? 0))}</p></div>
               </div>
+              {saleExecutions.length > 0 && (
+                <details class="mt-3 border-t border-slate-800 pt-2" data-testid="closed-trade-execution-details">
+                  <summary class="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-xs font-semibold text-slate-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-400">
+                    <span>{translateText('Execution and FIFO details', getAppLanguage())}</span>
+                    <span class="shrink-0 text-[10px] font-normal text-slate-500">
+                      {translateText('Sell executions ({count})', getAppLanguage()).replace('{count}', String(saleExecutions.length))}
+                    </span>
+                  </summary>
+                  <div class="mt-2 space-y-3">
+                    <p class="text-[10px] leading-relaxed text-slate-500">
+                      {translateText('These details show source executions and the existing FIFO matches; they do not change accounting.', getAppLanguage())}
+                    </p>
+                    {saleExecutions.map((execution: any) => (
+                      <section key={execution.executionId} class="min-w-0 rounded-md border border-slate-800 bg-slate-900/50 p-2.5">
+                        <div class="flex min-w-0 flex-wrap items-start justify-between gap-2">
+                          <div class="min-w-0">
+                            <p class="text-[9px] font-semibold uppercase tracking-wide text-slate-500">{translateText('Execution ID', getAppLanguage())}</p>
+                            <code class="mt-1 block break-all text-[10px] text-slate-300">{execution.executionId || '—'}</code>
+                          </div>
+                          <div class="shrink-0 text-right">
+                            <p class="text-[9px] font-semibold uppercase tracking-wide text-slate-500">{translateText('Executed at', getAppLanguage())}</p>
+                            <p class="mt-1 text-[10px] text-slate-300">{formatClosedTradeTimestamp(execution.executedAt)}</p>
+                          </div>
+                        </div>
+                        <div class="mt-2 grid grid-cols-2 gap-2 text-[10px] sm:grid-cols-3">
+                          <div><p class="text-slate-500">{translateText('Sold shares', getAppLanguage())}</p><p class="mt-0.5 font-mono text-slate-200">{formatClosedTradeQuantity(execution.quantity)}</p></div>
+                          <div><p class="text-slate-500">{translateText('Sell price', getAppLanguage())}</p><p class="mt-0.5 font-mono text-slate-200">{formatClosedTradeMoney(execution.price, execution.currency)}</p></div>
+                          <div><p class="text-slate-500">{translateText('Broker-reported gross P&L', getAppLanguage())}</p><p class="mt-0.5 font-mono text-slate-200">{formatClosedTradeMoney(execution.brokerReportedGrossProfit, execution.currency)}</p></div>
+                          <div><p class="text-slate-500">{translateText('Sell commission', getAppLanguage())}</p><p class="mt-0.5 font-mono text-slate-200">{formatClosedTradeMoney(execution.sellCommission, execution.sellCommissionCurrency)}</p></div>
+                          <div><p class="text-slate-500">{translateText('Allocated buy commission', getAppLanguage())}</p><p class="mt-0.5 font-mono text-slate-200">{execution.allocatedBuyCommission === null ? '—' : formatUSD(execution.allocatedBuyCommission)}</p></div>
+                          <div><p class="text-slate-500">{translateText('Allocated financing', getAppLanguage())}</p><p class="mt-0.5 font-mono text-slate-200">{execution.allocatedFinancingFee === null ? '—' : formatUSD(execution.allocatedFinancingFee)}</p></div>
+                        </div>
+                        <div class="mt-3 border-t border-slate-800 pt-2">
+                          <h4 class="text-[10px] font-semibold uppercase tracking-wide text-slate-400">{translateText('FIFO-matched purchase lots', getAppLanguage())}</h4>
+                          {Array.isArray(execution.matchedLots) && execution.matchedLots.length > 0 ? (
+                            <div class="mt-2 space-y-2">
+                              {execution.matchedLots.map((lot: any) => (
+                                <div key={lot.sourceExecutionId} class="grid min-w-0 grid-cols-2 gap-x-3 gap-y-1 rounded bg-slate-950/60 p-2 text-[10px] sm:grid-cols-3">
+                                  <div class="col-span-2 min-w-0 sm:col-span-3">
+                                    <p class="text-slate-500">{translateText('Purchase execution', getAppLanguage())}</p>
+                                    <code class="mt-0.5 block break-all text-slate-300">{lot.sourceExecutionId || '—'}</code>
+                                  </div>
+                                  <div><p class="text-slate-500">{translateText('Purchased at', getAppLanguage())}</p><p class="mt-0.5 text-slate-200">{formatClosedTradeTimestamp(lot.purchasedAt)}</p></div>
+                                  <div><p class="text-slate-500">{translateText('Shares matched', getAppLanguage())}</p><p class="mt-0.5 font-mono text-slate-200">{formatClosedTradeQuantity(lot.quantity)}</p></div>
+                                  <div><p class="text-slate-500">{translateText('Purchase price', getAppLanguage())}</p><p class="mt-0.5 font-mono text-slate-200">{formatClosedTradeMoney(lot.purchasePrice, lot.currency)}</p></div>
+                                  <div><p class="text-slate-500">{translateText('Funding', getAppLanguage())}</p><p class="mt-0.5 text-slate-200">{translateText(lot.fundingType, getAppLanguage())}</p></div>
+                                  <div class="col-span-2 sm:col-span-2"><p class="text-slate-500">{translateText('Cash / margin shares', getAppLanguage())}</p><p class="mt-0.5 font-mono text-slate-200">{formatClosedTradeQuantity(lot.cashQuantity)} / {formatClosedTradeQuantity(lot.marginQuantity)}</p></div>
+                                </div>
+                              ))}
+                            </div>
+                          ) : (
+                            <p class="mt-2 text-[10px] text-slate-500">{translateText('No FIFO purchase lots are available in the loaded history.', getAppLanguage())}</p>
+                          )}
+                          {typeof execution.unmatchedQuantity === 'number' && Number.isFinite(execution.unmatchedQuantity) && execution.unmatchedQuantity > 0 && (
+                            <p class="mt-2 text-[10px] text-amber-300" role="status">
+                              {translateText('Unmatched shares', getAppLanguage())}: {formatClosedTradeQuantity(execution.unmatchedQuantity)}
+                            </p>
+                          )}
+                        </div>
+                      </section>
+                    ))}
+                  </div>
+                </details>
+              )}
               <details class="mt-3 border-t border-slate-800 pt-2">
                 <summary class="cursor-pointer list-none text-xs font-semibold text-slate-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-400">
                   {translateText('Funding and guest allocation', getAppLanguage())}
