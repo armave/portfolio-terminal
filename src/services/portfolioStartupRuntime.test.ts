@@ -64,6 +64,8 @@ describe('portfolio startup runtime', () => {
     const preparation = fixture.runtime.prepareStartup();
     await expect(preparation).resolves.toEqual({ status: 'authenticated', secret: 'valid-secret' });
     expect(fixture.calls).toEqual(['restore']);
+    expect(fixture.dependencies.validateGatewaySecret).toHaveBeenCalledTimes(1);
+    expect(fixture.dependencies.getAuthStatus).not.toHaveBeenCalled();
     expect(fixture.dependencies.hideAuthContainer).not.toHaveBeenCalled();
 
     await fixture.runtime.initApp(preparation);
@@ -85,6 +87,8 @@ describe('portfolio startup runtime', () => {
     });
 
     expect(fixture.calls).toEqual(['restore']);
+    expect(fixture.dependencies.validateGatewaySecret).toHaveBeenCalledTimes(1);
+    expect(fixture.dependencies.getAuthStatus).toHaveBeenCalledTimes(1);
     expect(fixture.dependencies.clearSavedGatewaySecret).not.toHaveBeenCalled();
     expect(fixture.dependencies.clearUnresolvedWorkspace).not.toHaveBeenCalled();
 
