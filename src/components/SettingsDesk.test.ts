@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { readBrokerRulesFormValues, toBrokerRulesFormValues } from './SettingsDesk';
+import { findSettingsSectionMatches, readBrokerRulesFormValues, toBrokerRulesFormValues } from './SettingsDesk';
 
 describe('toBrokerRulesFormValues', () => {
   it('formats persisted broker rules once for controlled form inputs', () => {
@@ -239,6 +239,59 @@ describe('guest Settings layout', () => {
   });
 });
 
+
+describe('Settings Quick Find', () => {
+  it('matches rendered setting labels case-insensitively and ignores whitespace differences', () => {
+    const candidates = [
+      {
+        id: 'settings-broker-section' as const,
+        title: 'Broker & Trading Model',
+        searchableText: 'Annual margin rate\nMaintenance equity threshold\nCommission minimum'
+      },
+      {
+        id: 'settings-account-section' as const,
+        title: 'Account & Preferences',
+        searchableText: 'Account language Profile'
+      }
+    ];
+
+    expect(findSettingsSectionMatches('  COMMISSION   minimum ', candidates)).toEqual([
+      { id: 'settings-broker-section', title: 'Broker & Trading Model' }
+    ]);
+    expect(findSettingsSectionMatches('   ', candidates)).toEqual([]);
+  });
+
+  it('only searches sections supplied by the current role-visible Settings document', () => {
+    const guestSections = [
+      {
+        id: 'settings-account-section' as const,
+        title: 'Account & Preferences',
+        searchableText: 'Account language'
+      },
+      {
+        id: 'settings-data-section' as const,
+        title: 'Data & synchronization',
+        searchableText: 'Refresh interval cloud status'
+      }
+    ];
+
+    expect(findSettingsSectionMatches('users and roles', guestSections)).toEqual([]);
+    expect(findSettingsSectionMatches('language', guestSections)).toEqual([
+      { id: 'settings-account-section', title: 'Account & Preferences' }
+    ]);
+  });
+
+  it('provides an accessible Quick Find control above the existing grouped navigation', () => {
+    const source = readFileSync(new URL('./SettingsDesk.tsx', import.meta.url), 'utf8');
+    expect(source).toContain('id="settingsQuickFind"');
+    expect(source).toContain("translateText('Search settings and fields')");
+    expect(source).toContain("section.querySelectorAll('h2, h3, h4, label, p, summary')");
+    expect(source).toContain('findSettingsSectionMatches(query, candidates)');
+    expect(source).toContain('navigateToSettingsSection(result.id)');
+    expect(source).toContain("currentUser?.id, currentUser?.role");
+    expect(source).toContain('settings-section-nav-groups');
+  });
+});
 
 describe('Settings section navigation layout', () => {
   it('keeps each section label informative with a compact supporting description', () => {
