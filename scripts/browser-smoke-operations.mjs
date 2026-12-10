@@ -692,6 +692,11 @@ async function mockWorkerApi(page, { portfolioPositions, portfolioTransactionEve
   };
 }
 
+async function waitForWorkspaceSyncReady(page) {
+  await page.locator('#mainTerminalView[data-workspace-sync-ready="true"]')
+    .waitFor({ state: 'attached', timeout: 20_000 });
+}
+
 async function waitForAuthOverlay(page, open, worker = null) {
   await page.waitForFunction(
     (shouldBeOpen) => document.querySelector('#auth-container')?.classList.contains('auth-overlay-open') === shouldBeOpen,
@@ -784,6 +789,10 @@ async function seedSyntheticPortfolio(page) {
 }
 
 async function seedAuthenticatedPerformancePortfolio(page, fixture, worker) {
+  // The startup overlay waits only for active-desk rendering. Do not seed
+  // account-scoped local storage while the initial cloud snapshot/migration
+  // can still settle and write a later canonical store snapshot.
+  await waitForWorkspaceSyncReady(page);
   const expectedFixtureEventIds = fixture.transactionEvents.map((event) => event.id);
   const fixtureHydrationStartedAt = Date.now();
   await page.evaluate(async (seed) => {
@@ -852,6 +861,7 @@ async function seedAuthenticatedPerformancePortfolio(page, fixture, worker) {
   const dashboardRenderStartedAt = Date.now();
   await page.reload({ waitUntil: 'domcontentloaded' });
   await waitForAuthOverlay(page, false);
+  await waitForWorkspaceSyncReady(page);
   const readPersistedFixtureCounts = (fixtureEventIds) => {
     try {
       const raw = localStorage.getItem('margin_portfolio_state_dynamic_v2::owner');
@@ -1032,6 +1042,8 @@ async function captureAuthenticatedPortfolioPerformance(browser) {
         });
         await waitForAuthOverlay(page, false);
         stageTimings.authenticationMs = Date.now() - authenticationStartedAt;
+        await waitForWorkspaceSyncReady(page);
+        stageTimings.workspaceSyncReadyMs = Date.now() - authenticationStartedAt;
 
         const combinedPortfolio = page.getByRole('button', { name: 'COMBINED PORTFOLIO' });
         if (await combinedPortfolio.count()) await combinedPortfolio.click();
