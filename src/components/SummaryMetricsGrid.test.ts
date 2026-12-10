@@ -655,9 +655,11 @@ describe('selected Margin navigation and progressive disclosure', () => {
     expect(navigation).toContain('aria-current=');
     expect(navigation).toContain('setActiveMarginSection');
     expect(marginSource).toContain("window.addEventListener('scroll', updateActiveSection, { passive: true })");
+    expect(marginSource).toContain("document.addEventListener('scroll', updateActiveSection, true)");
     expect(marginSource).toContain("window.addEventListener('resize', updateActiveSection)");
     expect(marginSource).toContain('const activationTop = Math.max(80, navBottom + 16);');
     expect(marginSource).toContain("window.removeEventListener('scroll', updateActiveSection)");
+    expect(marginSource).toContain("document.removeEventListener('scroll', updateActiveSection, true)");
     expect(marginSource).toContain('window.cancelAnimationFrame(pendingFrame)');
     expect(marginSource).toContain('nav.scrollTo({');
     expect(appSource.indexOf('<MemoMarginSectionNavigation />')).toBeLessThan(
