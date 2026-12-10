@@ -13,6 +13,7 @@ describe('PWA update registration policy', () => {
     const startupUpdateRuntime = readFileSync(new URL('./pwaStartupUpdateRuntime.ts', import.meta.url), 'utf8');
     const startupUpdateTest = readFileSync(new URL('./pwaStartupUpdateRuntime.test.ts', import.meta.url), 'utf8');
     const startupGate = entry.match(/async function startApplicationAfterPwaUpdateCheck\(\): Promise<void> \{([\s\S]*?)\n\}/)?.[1];
+    const bootstrap = entry.match(/async function bootstrapApplication\(\) \{([\s\S]*?)\n\}/)?.[1];
 
     expect(handler).toContain('markPwaUpdateAvailable()');
     expect(availabilityHelper).toContain('!initialServiceWorkerUpdateCheckSettled');
@@ -25,8 +26,11 @@ describe('PWA update registration policy', () => {
     expect(entry).toContain('window.requestAnimationFrame(() => {');
     expect(entry).toContain('preparePwaStartupUpdate<ServiceWorker>');
     expect(startupGate).toBeDefined();
-    expect(startupGate!.indexOf('await preparePwaStartupUpdate')).toBeLessThan(startupGate!.indexOf('initApp();'));
+    expect(startupGate!.indexOf('await preparePwaStartupUpdate')).toBeLessThan(startupGate!.indexOf('await initApp('));
     expect(startupGate).toContain('if (updateActivationRequested) return;');
+    expect(bootstrap).toBeDefined();
+    expect(bootstrap!.indexOf('mountPreactApplication()')).toBeLessThan(bootstrap!.indexOf('startupPreparation = prepareStartup()'));
+    expect(bootstrap!.indexOf('startupPreparation = prepareStartup()')).toBeLessThan(bootstrap!.indexOf('window.requestAnimationFrame'));
     expect(startupUpdateRuntime).toContain('PWA_STARTUP_UPDATE_CHECK_TIMEOUT_MS = 3_000');
     expect(startupUpdateRuntime).toContain('environment.isOnlyAppClient(waitingWorker)');
     expect(startupUpdateRuntime).toContain('environment.isWaitingWorkerCurrent(waitingWorker)');

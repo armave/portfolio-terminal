@@ -1,7 +1,7 @@
 import '../style.css';
 import { h, render } from 'preact';
 import { PwaShell } from './PwaShell';
-import { handleSaveGatewaySecret, initApp, startFreedomAccountStreamForSession } from '../app';
+import { handleSaveGatewaySecret, initApp, prepareStartup, startFreedomAccountStreamForSession } from '../app';
 import { pullCloudState, pushCloudState } from './services/api';
 import { registerSW } from 'virtual:pwa-register';
 import { addUiEventListener, emitUiEvent } from './ui/uiEventBus';
@@ -309,6 +309,8 @@ function mountPreactApplication() {
   }), root);
 }
 
+let startupPreparation: ReturnType<typeof prepareStartup> | null = null;
+
 async function startApplicationAfterPwaUpdateCheck(): Promise<void> {
   const updateActivationRequested = await preparePwaStartupUpdate<ServiceWorker>({
     waitForInitialCheck: (timeoutMs) =>
@@ -335,7 +337,7 @@ async function startApplicationAfterPwaUpdateCheck(): Promise<void> {
   // Activating the replacement worker triggers the existing controllerchange
   // reload. Do not initialize the old application while that navigation starts.
   if (updateActivationRequested) return;
-  initApp();
+  await initApp(startupPreparation ?? prepareStartup());
 }
 
 async function bootstrapApplication() {
@@ -344,9 +346,13 @@ async function bootstrapApplication() {
   mountPreactApplication();
   armStartupWatchdog();
 
-  // Give the startup overlay a paint, then wait for the bounded initial
-  // service-worker check before auth, workspace hydration, or app startup runs.
-  // App effects also get time to register their runtime event subscriptions.
+  // Credential restoration and read-only auth validation can overlap the
+  // bounded service-worker update check. No identity/storage activation occurs
+  // until the PWA decision has completed.
+  startupPreparation = prepareStartup();
+
+  // Give the startup overlay a paint before normal application startup. Preact
+  // effects still get time to register their runtime event subscriptions.
   window.requestAnimationFrame(() => {
     window.requestAnimationFrame(() => {
       void startApplicationAfterPwaUpdateCheck();
