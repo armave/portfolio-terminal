@@ -13,6 +13,7 @@ describe('PWA update registration policy', () => {
     const startupUpdateRuntime = readFileSync(new URL('./pwaStartupUpdateRuntime.ts', import.meta.url), 'utf8');
     const startupUpdateTest = readFileSync(new URL('./pwaStartupUpdateRuntime.test.ts', import.meta.url), 'utf8');
     const startupGate = entry.match(/async function startApplicationAfterPwaUpdateCheck\(\): Promise<void> \{([\s\S]*?)\n\}/)?.[1];
+    const bootstrap = entry.match(/async function bootstrapApplication\(\): Promise<void> \{([\s\S]*?)\n\}/)?.[1];
 
     expect(handler).toContain('markPwaUpdateAvailable()');
     expect(availabilityHelper).toContain('!initialServiceWorkerUpdateCheckSettled');
