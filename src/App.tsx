@@ -592,11 +592,12 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
                 </Suspense>
               )}
 
-              {activeDeskView !== 'COMBINED' && (
-                <Suspense fallback={null}>
-                  <MemoMarginSectionNavigation />
-                </Suspense>
-              )}
+              {permissions.canViewMarginDesk &&
+                !["CASH_CUSHION", "BALANCE", "CLOSED_HISTORY", "GUEST_HISTORY", "SETTINGS"].includes(activeDeskView) && (
+                  <Suspense fallback={null}>
+                    <MemoMarginSectionNavigation />
+                  </Suspense>
+                )}
 
               <div
                 id="portfolioMetricsGrid"
