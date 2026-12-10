@@ -155,6 +155,19 @@ describe('portfolio broker data runtime', () => {
     expect(fixture.dependencies.fetchExecutedTrades).toHaveBeenCalledWith(undefined, 'background');
   });
 
+  it('continues the first history backfill after the bounded stream startup grace expires', async () => {
+    const fixture = createFixture({
+      hasHistoryBaseline: vi.fn(() => false),
+      startAccountStream: vi.fn(() => new Promise<boolean>(() => undefined)),
+      accountStreamStartupGraceMs: 1
+    });
+
+    await expect(fixture.runtime.loadExecutedTrades(fixture.session)).resolves.toBe(true);
+
+    expect(fixture.dependencies.fetchExecutedTrades).toHaveBeenCalledOnce();
+    expect(fixture.dependencies.fetchExecutedTrades).toHaveBeenCalledWith(undefined, 'background');
+  });
+
   it('fetches the complete first history baseline even when the startup orders snapshot arrived', async () => {
     const startAccountStream = vi.fn(async (sessionKey: string) => {
       setFreedomAccountStreamStatus(sessionKey, 'connected');
