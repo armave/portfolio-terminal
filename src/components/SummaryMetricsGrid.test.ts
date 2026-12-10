@@ -459,8 +459,8 @@ describe('cross-device financial header hierarchy', () => {
 
     const scenarioOutlook = singleTickerView.slice(scenarioStart);
     expect(scenarioOutlook).toContain('metric="carry-break-even"');
-    expect(scenarioOutlook).toContain("translateMarginText('Time to balance floor', getAppLanguage())");
-    expect(scenarioOutlook).toContain("translateMarginText('Target-sale scenario', getAppLanguage())");
+    expect(scenarioOutlook).toContain("translateMarginText('Time to balance floor', language)");
+    expect(scenarioOutlook).toContain("translateMarginText('Target-sale scenario', language)");
 
     const accountContext = singleTickerView.slice(accountContextStart, riskToolsStart);
     expect(accountContext).not.toContain('metric="carry-break-even"');
