@@ -20,8 +20,7 @@ describe('Cash Activity source evidence disclosure', () => {
       }
     });
     expect(fields).toEqual([
-      { kind: 'label', label: 'Provider operation ID', value: 'operation-17' },
-      { kind: 'label', label: 'Source identity', value: 'Provider ID' },
+      { kind: 'raw', label: 'provider_operation_id', value: 'operation-17' },
       { kind: 'raw', label: 'type_code', value: 'trade' },
       { kind: 'raw', label: 'type_code_name', value: 'Trade settlement' },
       { kind: 'raw', label: 'sum', value: '-120.50' },
@@ -33,9 +32,8 @@ describe('Cash Activity source evidence disclosure', () => {
   });
 
   it('does not present fallback IDs as provider operation IDs', () => {
-    expect(buildBrokerCashActivityEvidence({ identityQuality: 'fallback', raw: {} })).toEqual([
-      { kind: 'label', label: 'Source identity', value: 'Fallback identity' }
-    ]);
+    const fields = buildBrokerCashActivityEvidence({ identityQuality: 'fallback', raw: {} });
+    expect(fields.some(field => field.label === 'provider_operation_id')).toBe(false);
   });
 
   it('shows app journal origin and safe references without exposing actor IDs', () => {
@@ -47,12 +45,12 @@ describe('Cash Activity source evidence disclosure', () => {
       externalOrderReferenceId: 'broker-order-4',
       relatedEventId: 'event-0'
     })).toEqual([
-      { kind: 'label', label: 'Event ID', value: 'event-1' },
-      { kind: 'label', label: 'Event source', value: 'manual-cash-adjustment' },
-      { kind: 'label', label: 'Actor type', value: 'user' },
-      { kind: 'label', label: 'External reference', value: 'broker-execution-9' },
-      { kind: 'label', label: 'Parent order reference', value: 'broker-order-4' },
-      { kind: 'label', label: 'Related event ID', value: 'event-0' }
+      { kind: 'raw', label: 'event_id', value: 'event-1' },
+      { kind: 'raw', label: 'event_source', value: 'manual-cash-adjustment' },
+      { kind: 'raw', label: 'actor_type', value: 'user' },
+      { kind: 'raw', label: 'external_reference', value: 'broker-execution-9' },
+      { kind: 'raw', label: 'parent_order_reference', value: 'broker-order-4' },
+      { kind: 'raw', label: 'related_event_id', value: 'event-0' }
     ]);
   });
 });

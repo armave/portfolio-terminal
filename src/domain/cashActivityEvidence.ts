@@ -42,14 +42,7 @@ export function buildBrokerCashActivityEvidence(
 ): CashActivityEvidenceField[] {
   const fields: CashActivityEvidenceField[] = [];
   if (input.providerReference) {
-    fields.push({ kind: 'label', label: 'Provider operation ID', value: input.providerReference });
-    fields.push({ kind: 'label', label: 'Source identity', value: 'Provider ID' });
-  } else if (input.identityQuality === 'fallback') {
-    fields.push({ kind: 'label', label: 'Source identity', value: 'Fallback identity' });
-  } else if (input.identityQuality === 'provider') {
-    fields.push({ kind: 'label', label: 'Source identity', value: 'Provider ID' });
-  } else {
-    fields.push({ kind: 'label', label: 'Source identity', value: 'Identity not recorded' });
+    fields.push({ kind: 'raw', label: 'provider_operation_id', value: input.providerReference });
   }
   for (const [key, value] of Object.entries(input.raw || {})) {
     if (!RAW_PROVIDER_EVIDENCE_KEYS.has(normalizeRawKey(key))) continue;
@@ -63,19 +56,18 @@ export function buildBrokerCashActivityEvidence(
 export function buildAppCashActivityEvidence(
   input: AppCashActivityEvidenceInput
 ): CashActivityEvidenceField[] {
-  const fields: CashActivityEvidenceField[] = [
-    { kind: 'label', label: 'Event ID', value: input.id },
-    { kind: 'label', label: 'Event source', value: input.source }
-  ];
+  const fields: CashActivityEvidenceField[] = [];
   const optionalFields: Array<[string, unknown]> = [
-    ['Actor type', input.actorType],
-    ['External reference', input.externalReferenceId],
-    ['Parent order reference', input.externalOrderReferenceId],
-    ['Related event ID', input.relatedEventId]
+    ['event_id', input.id],
+    ['event_source', input.source],
+    ['actor_type', input.actorType],
+    ['external_reference', input.externalReferenceId],
+    ['parent_order_reference', input.externalOrderReferenceId],
+    ['related_event_id', input.relatedEventId]
   ];
   for (const [label, value] of optionalFields) {
     const normalizedValue = sourceValue(value);
-    if (normalizedValue !== null) fields.push({ kind: 'label', label, value: normalizedValue });
+    if (normalizedValue !== null) fields.push({ kind: 'raw', label, value: normalizedValue });
   }
   return fields;
 }

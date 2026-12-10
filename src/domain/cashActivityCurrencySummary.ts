@@ -66,8 +66,8 @@ export function accumulateVerifiedCashMovementCurrencySummary(
     netMovement: 0,
     count: 0
   };
-  summary.inflows += Math.max(0, row.signedCash);
-  summary.outflows += Math.max(0, -row.signedCash);
+  summary.inflows += Math.max(0, row.signedCash!);
+  summary.outflows += Math.max(0, -row.signedCash!);
   summary.netMovement = summary.inflows - summary.outflows;
   summary.count += 1;
   summaries.set(currency, summary);

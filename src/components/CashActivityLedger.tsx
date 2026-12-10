@@ -187,29 +187,34 @@ function qualityLabel(row: CashActivityRow): string {
 }
 
 
-const EXCLUSION_REASON_COPY: Record<CashActivityMovementExclusionReason, string> = {
-  'not-verified': 'Classification or source identity is not verified.',
-  'debt-only': 'Debt-side record; reported separately from cash movement.',
-  'currency-unavailable': 'Currency is missing or invalid.',
-  'amount-unavailable': 'Amount is missing or invalid.',
-  'date-unavailable': 'Date is missing or invalid.',
-  'cash-direction-unavailable': 'Cash movement direction is unavailable.'
-};
+function exclusionReasonLabel(reason: CashActivityMovementExclusionReason, row: CashActivityRow): string {
+  switch (reason) {
+    case 'not-verified': return qualityLabel(row);
+    case 'debt-only': return 'Debt only';
+    case 'currency-unavailable': return 'Missing currency · provisional';
+    case 'amount-unavailable': return 'missing amounts';
+    case 'date-unavailable': return 'Missing date · provisional';
+    case 'cash-direction-unavailable': return 'Cash impact unavailable · provisional';
+  }
+}
 
 function summaryTreatment(row: CashActivityRow, eligibility: ReturnType<typeof resolveCashActivityMovementEligibility>): string {
   if (row.category === 'order_reservation') return 'Reservation only · no settled cash impact';
-  if (row.debtOnly) return 'Debt-side evidence; not included in cash movement summaries.';
-  if (!eligibility.eligible) return 'Excluded from verified settled-cash summaries.';
+  if (row.debtOnly) return 'Debt only';
+  if (!eligibility.eligible) return 'Excluded from verified cash totals.';
   return eligibility.currency === 'USD'
-    ? 'Included in the filtered USD net cash result.'
-    : 'Included in its native-currency subtotal; not converted to USD.';
+    ? 'Included in filtered USD cash summary.'
+    : 'Included in native-currency subtotal; no FX conversion.';
 }
 
 function CashActivityEvidenceDisclosure({ row }: { row: CashActivityRow }) {
   const language = getAppLanguage();
   const eligibility = resolveCashActivityMovementEligibility(row);
   const treatment = summaryTreatment(row, eligibility);
-  const showReasons = row.category !== 'order_reservation' && eligibility.reasons.length > 0;
+  const reasons = row.debtOnly
+    ? eligibility.reasons.filter(reason => reason !== 'debt-only')
+    : eligibility.reasons;
+  const showReasons = row.category !== 'order_reservation' && reasons.length > 0;
   return (
     <div class="mt-2 space-y-3 rounded-md border border-slate-800 bg-slate-950/70 p-3 text-[11px]">
       <div>
@@ -217,14 +222,14 @@ function CashActivityEvidenceDisclosure({ row }: { row: CashActivityRow }) {
         <p class="mt-1 text-slate-200">{translateText(treatment, language)}</p>
         {showReasons && (
           <ul class="mt-1 list-disc space-y-1 pl-4 text-slate-400">
-            {eligibility.reasons.map(reason => (
-              <li key={reason}>{translateText(EXCLUSION_REASON_COPY[reason], language)}</li>
+            {reasons.map(reason => (
+              <li key={reason}>{translateText(exclusionReasonLabel(reason, row), language)}</li>
             ))}
           </ul>
         )}
       </div>
       <div>
-        <p class="font-semibold uppercase tracking-wide text-slate-400">{translateText('Source evidence fields', language)}</p>
+        <p class="font-semibold uppercase tracking-wide text-slate-400">{translateText('Source / quality', language)}</p>
         {row.evidenceFields.length > 0 ? (
           <dl class="mt-2 grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2">
             {row.evidenceFields.map((field, index) => (
@@ -239,11 +244,11 @@ function CashActivityEvidenceDisclosure({ row }: { row: CashActivityRow }) {
             ))}
           </dl>
         ) : (
-          <p class="mt-1 text-slate-500">{translateText('No additional source fields were retained for this record.', language)}</p>
+          <p class="mt-1 text-slate-500">{translateText('No source fields retained.', language)}</p>
         )}
       </div>
       <p class="text-[10px] leading-relaxed text-slate-500">
-        {translateText('Only selected source fields are shown; the full provider payload and actor identifiers are not displayed.', language)}
+        {translateText('Only selected source fields are shown; full provider payload and actor IDs are hidden.', language)}
       </p>
     </div>
   );
