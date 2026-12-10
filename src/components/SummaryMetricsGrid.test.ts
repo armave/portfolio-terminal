@@ -661,6 +661,11 @@ describe('selected Margin navigation and progressive disclosure', () => {
     expect(marginSource).toContain("window.removeEventListener('scroll', updateActiveSection)");
     expect(marginSource).toContain("document.removeEventListener('scroll', updateActiveSection, true)");
     expect(marginSource).toContain('window.cancelAnimationFrame(pendingFrame)');
+    expect(marginSource).toContain("const activeSectionPreferenceRef = useRef<'tickerProjectionsSection' | 'marketInsightsPanel' | null>(null)");
+    expect(marginSource).toContain("Math.abs(projections.top - research.top) < 24");
+    expect(marginSource).toContain("activeSectionPreferenceRef.current ?? 'tickerProjectionsSection'");
+    expect(marginSource).toContain("activeSectionPreferenceRef.current = 'marketInsightsPanel'");
+    expect(marginSource).toContain("activeSectionPreferenceRef.current = 'tickerProjectionsSection'");
     expect(marginSource).toContain('nav.scrollTo({');
     expect(appSource.indexOf('<MemoMarginSectionNavigation />')).toBeLessThan(
       appSource.indexOf('id="portfolioMetricsGrid"')
