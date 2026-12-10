@@ -220,7 +220,6 @@ export const RU_TRANSLATIONS: Record<string, string> = {
   'Purchase execution': 'Исполнение покупки',
   'Purchased at': 'Время покупки',
   'Shares matched': 'Сопоставлено акций',
-  'Purchase price': 'Цена покупки',
   'Cash / margin shares': 'Денежные / маржинальные акции',
   'No FIFO purchase lots are available in the loaded history.': 'В загруженной истории нет лотов покупки, сопоставленных по FIFO.',
   'Unmatched shares': 'Несопоставленные акции',

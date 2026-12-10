@@ -575,12 +575,12 @@ describe('closed history row model', () => {
     const attributions = new Map<FreedomExecutedTrade, ClosedTradeAttribution>([
       [first, {
         fundingType: 'cash', cashQuantity: 2, marginQuantity: 0,
-        guestAllocations: [], guestMetrics: {}, averagePrice: 80,
+        guestAllocations: [], guestMetrics: {}, matchedLots: [], averagePrice: 80,
         purchasedAt: Date.parse('2026-10-01T10:00:00.000Z'), unmatchedQuantity: 0
       }],
       [second, {
         fundingType: 'cash', cashQuantity: 3, marginQuantity: 0,
-        guestAllocations: [], guestMetrics: {}, averagePrice: 90,
+        guestAllocations: [], guestMetrics: {}, matchedLots: [], averagePrice: 90,
         purchasedAt: Date.parse('2026-10-02T10:00:00.000Z'), unmatchedQuantity: 0
       }]
     ]);
@@ -662,6 +662,7 @@ describe('closed history row model', () => {
         marginQuantity: 0,
         guestAllocations: [],
         guestMetrics: {},
+        matchedLots: [],
         averagePrice: 80,
         purchasedAt: Date.parse('2026-10-01T10:00:00.000Z'),
         unmatchedQuantity: 0
