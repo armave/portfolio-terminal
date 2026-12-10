@@ -2,6 +2,15 @@ interface StartupAuthStatus {
   setupRequired: boolean;
 }
 
+/**
+ * Read-only startup work that can overlap with PWA update discovery.
+ * It deliberately does not publish identity or activate account-scoped storage.
+ */
+export type PortfolioStartupPreparation =
+  | { status: 'authenticated'; secret: string }
+  | { status: 'unauthenticated'; secret: string; setupRequired: boolean }
+  | { status: 'failed'; error: unknown };
+
 export interface PortfolioStartupRuntimeDependencies {
   isInitialized: () => boolean;
   setInitialized: (initialized: boolean) => void;
@@ -23,30 +32,52 @@ export interface PortfolioStartupRuntimeDependencies {
 }
 
 export interface PortfolioStartupRuntime {
-  initApp: () => Promise<void>;
+  prepareStartup: () => Promise<PortfolioStartupPreparation>;
+  initApp: (preparation?: Promise<PortfolioStartupPreparation>) => Promise<void>;
 }
 
 /**
- * Coordinates first-load credential restoration and auth fallback. Portfolio
- * hydration, quote bootstrap, cloud sync, and account switching remain app-owned.
+ * Coordinates first-load credential restoration and auth fallback. The
+ * read-only preparation may run alongside service-worker discovery; identity
+ * publication, workspace activation, and portfolio hydration remain ordered.
  */
 export function createPortfolioStartupRuntime(
   dependencies: PortfolioStartupRuntimeDependencies
 ): PortfolioStartupRuntime {
-  const initApp = async (): Promise<void> => {
-    if (dependencies.isInitialized()) return;
-
+  const prepareStartup = async (): Promise<PortfolioStartupPreparation> => {
     try {
       const secret = await dependencies.restoreGatewaySecret();
       if (secret && await dependencies.validateGatewaySecret(secret)) {
+        return { status: 'authenticated', secret };
+      }
+      const authStatus = await dependencies.getAuthStatus();
+      return { status: 'unauthenticated', secret, setupRequired: authStatus.setupRequired };
+    } catch (error) {
+      // Preserve the existing distinction between invalid credentials and an
+      // unavailable validation service. A transport failure never clears a secret.
+      return { status: 'failed', error };
+    }
+  };
+
+  const initApp = async (
+    preparation?: Promise<PortfolioStartupPreparation>
+  ): Promise<void> => {
+    if (dependencies.isInitialized()) return;
+
+    try {
+      const prepared = await (preparation ?? prepareStartup());
+      if (prepared.status === 'failed') throw prepared.error;
+
+      if (prepared.status === 'authenticated') {
         dependencies.setInitialized(true);
         dependencies.hideAuthContainer();
-        await dependencies.startApp(secret);
+        // validateGatewaySecret has already warmed the existing in-memory auth
+        // identity cache, so publishCurrentUser can reuse it without another /me read.
+        await dependencies.startApp(prepared.secret);
       } else {
-        const authStatus = await dependencies.getAuthStatus();
-        // During first account setup the old Gateway Secret is still needed to
-        // decrypt existing cloud state. Keep it until the admin bootstrap succeeds.
-        if (secret && !authStatus.setupRequired) {
+        // Delay credential cleanup and UI/workspace effects until the PWA update
+        // decision is complete and this prepared result is actually consumed.
+        if (prepared.secret && !prepared.setupRequired) {
           dependencies.clearSavedGatewaySecret();
           await dependencies.persistGatewaySecret();
         }
@@ -64,5 +95,5 @@ export function createPortfolioStartupRuntime(
     }
   };
 
-  return { initApp };
+  return { prepareStartup, initApp };
 }
