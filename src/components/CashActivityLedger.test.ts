@@ -30,6 +30,22 @@ describe('Cash Activity read-only ledger', () => {
     expect(source).toContain('<TablePagination');
   });
 
+  it('shows an expandable evidence and summary-treatment disclosure on mobile and desktop', () => {
+    const source = readSource();
+    const evidence = readFileSync(new URL('../domain/cashActivityEvidence.ts', import.meta.url), 'utf8');
+
+    expect(source).toContain("translateText('Evidence details'");
+    expect(source).toContain('<CashActivityEvidenceDisclosure row={row} />');
+    expect(source).toContain("translateText('Summary treatment'");
+    expect(source).toContain('row.evidenceFields.map');
+    expect(source).toContain('buildBrokerCashActivityEvidence');
+    expect(source).toContain('buildAppCashActivityEvidence');
+    expect(source).toContain('row.evidenceFields.flatMap');
+    expect(evidence).toContain('typecodename');
+    expect(source).toContain('resolveCashActivityMovementEligibility(row)');
+    expect(source).not.toContain('JSON.stringify(row.raw)');
+  });
+
   it('keeps Cash Activity filters collapsible on narrow screens and preserves active filter context', () => {
     const source = readSource();
     expect(source).toContain('history-filter-disclosure');
@@ -111,7 +127,7 @@ describe('Cash Activity read-only ledger', () => {
     expect(source).not.toContain("translateText('Filtered verified inflows · USD'");
     expect(source).not.toContain("translateText('Filtered verified outflows · USD'");
     expect(source).toContain('Math.max(0, -snapshot.balance)');
-    expect(readViewSummarySource().replace(/\s+/g, ' ')).toContain("row.quality === 'verified' && row.currency === 'USD' && !row.debtOnly");
+    expect(readViewSummarySource()).toContain('resolveCashActivityMovementEligibility(row)');
   });
 
   it('uses the shared broker date parser and preserves date-only display precision', () => {

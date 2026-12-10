@@ -117,7 +117,21 @@ describe('app localization', () => {
       'Unclassified · provider ID', 'Unclassified · provisional ID',
       'Broker-reported amount', 'Show full description', 'Data quality details:',
       'unclassified operations', 'provisional records', 'missing amounts', 'missing dates',
-      'missing currencies', 'Data-quality reason counts may overlap.', 'Debt only'
+      'missing currencies', 'Data-quality reason counts may overlap.', 'Debt only',
+      'Evidence details', 'Summary treatment', 'Source evidence fields',
+      'Only selected source fields are shown; the full provider payload and actor identifiers are not displayed.',
+      'No additional source fields were retained for this record.',
+      'Provider operation ID', 'Source identity', 'Provider ID', 'Fallback identity',
+      'Identity not recorded', 'Event ID', 'Event source', 'Actor type', 'External reference',
+      'Parent order reference', 'Related event ID',
+      'Included in the filtered USD net cash result.',
+      'Included in its native-currency subtotal; not converted to USD.',
+      'Excluded from verified settled-cash summaries.',
+      'Debt-side evidence; not included in cash movement summaries.',
+      'Classification or source identity is not verified.',
+      'Debt-side record; reported separately from cash movement.',
+      'Currency is missing or invalid.', 'Amount is missing or invalid.',
+      'Date is missing or invalid.', 'Cash movement direction is unavailable.'
     ];
     for (const copy of cashActivityCopy) expect(translateText(copy, 'ru'), copy).not.toBe(copy);
   });

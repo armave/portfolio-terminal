@@ -17,6 +17,35 @@ export interface CashActivityCurrencySummary {
 
 export type CashActivityCurrencySummaryAccumulator = Map<string, CashActivityCurrencySummary>;
 
+export type CashActivityMovementExclusionReason =
+  | 'not-verified' | 'debt-only' | 'currency-unavailable'
+  | 'amount-unavailable' | 'date-unavailable' | 'cash-direction-unavailable';
+
+export interface CashActivityMovementEligibility {
+  eligible: boolean;
+  currency: string | null;
+  reasons: CashActivityMovementExclusionReason[];
+}
+
+/** One fail-closed eligibility contract shared by row disclosures and both cash summaries. */
+export function resolveCashActivityMovementEligibility(
+  row: CashActivityCurrencySummaryInput
+): CashActivityMovementEligibility {
+  const currency = typeof row.currency === 'string' ? row.currency.trim().toUpperCase() : '';
+  const reasons: CashActivityMovementExclusionReason[] = [];
+  if (row.quality !== 'verified') reasons.push('not-verified');
+  if (row.debtOnly === true) reasons.push('debt-only');
+  if (!/^[A-Z]{3}$/.test(currency)) reasons.push('currency-unavailable');
+  if (typeof row.amount !== 'number' || !Number.isFinite(row.amount)) reasons.push('amount-unavailable');
+  if (typeof row.timestamp !== 'number' || !Number.isFinite(row.timestamp)) reasons.push('date-unavailable');
+  if (typeof row.signedCash !== 'number' || !Number.isFinite(row.signedCash)) reasons.push('cash-direction-unavailable');
+  return {
+    eligible: reasons.length === 0,
+    currency: /^[A-Z]{3}$/.test(currency) ? currency : null,
+    reasons
+  };
+}
+
 export function createCashActivityCurrencySummaryAccumulator(): CashActivityCurrencySummaryAccumulator {
   return new Map();
 }
@@ -26,15 +55,9 @@ export function accumulateVerifiedCashMovementCurrencySummary(
   summaries: CashActivityCurrencySummaryAccumulator,
   row: CashActivityCurrencySummaryInput
 ): void {
-  const currency = typeof row.currency === 'string' ? row.currency.trim().toUpperCase() : '';
-  if (
-    row.quality !== 'verified' ||
-    row.debtOnly === true ||
-    !/^[A-Z]{3}$/.test(currency) ||
-    typeof row.amount !== 'number' || !Number.isFinite(row.amount) ||
-    typeof row.timestamp !== 'number' || !Number.isFinite(row.timestamp) ||
-    typeof row.signedCash !== 'number' || !Number.isFinite(row.signedCash)
-  ) return;
+  const eligibility = resolveCashActivityMovementEligibility(row);
+  if (!eligibility.eligible || !eligibility.currency) return;
+  const currency = eligibility.currency;
 
   const summary = summaries.get(currency) || {
     currency,

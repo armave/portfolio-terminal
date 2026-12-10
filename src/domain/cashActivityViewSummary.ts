@@ -3,7 +3,8 @@ import {
   createCashActivityCurrencySummaryAccumulator,
   finalizeVerifiedCashMovementCurrencySummary,
   type CashActivityCurrencySummary,
-  type CashActivityCurrencySummaryInput
+  type CashActivityCurrencySummaryInput,
+  resolveCashActivityMovementEligibility
 } from './cashActivityCurrencySummary';
 
 export interface CashActivityViewSummaryRow extends CashActivityCurrencySummaryInput {
@@ -61,17 +62,11 @@ export function filterAndSummarizeCashActivityRows<T extends CashActivityViewSum
     if (!includeRow(row)) continue;
     filteredRows.push(row);
 
-    if (
-      row.quality === 'verified' &&
-      row.currency === 'USD' &&
-      !row.debtOnly &&
-      row.amount !== null &&
-      row.timestamp !== null &&
-      row.signedCash !== null
-    ) {
+    const movementEligibility = resolveCashActivityMovementEligibility(row);
+    if (movementEligibility.eligible && row.currency === 'USD') {
       usdMovementCount += 1;
-      usdInflows += Math.max(0, row.signedCash);
-      usdOutflows += Math.max(0, -row.signedCash);
+      usdInflows += Math.max(0, row.signedCash!);
+      usdOutflows += Math.max(0, -row.signedCash!);
     }
 
     if (
