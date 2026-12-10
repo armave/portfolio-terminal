@@ -35,6 +35,14 @@ There is one canonical state owner: `PortfolioStore`. Cash Activity does not cre
 
 The ledger combines broker source rows with app-owned events. Broker-authored journal copies are excluded from the app-owned event projection so a broker cashflow is not displayed twice.
 
+## Per-row evidence disclosure
+
+Each Cash Activity row has an opt-in **Evidence details** disclosure on mobile cards and desktop table rows. It shows the summary-treatment decision for that exact row and the reasons a row is excluded from settled-cash summaries. The USD and native-currency totals and the disclosure share the same fail-closed movement-eligibility helper, so the explanation follows the aggregation rule rather than a separate UI approximation.
+
+Broker evidence is deliberately whitelisted: the stable provider operation ID (or the explicit fallback-identity label), provider `type_code` and `type_code_name`, and retained signed/base amount, generic amount, debit and credit fields when present. App journal evidence shows the event ID, origin, actor type, and external execution/order/related-event references when present. The UI does not render the full raw provider object, account/session fields, or actor IDs. Search can match the displayed whitelisted source fields without rebuilding the projection on each keystroke.
+
+The disclosure is read-only and explanatory. It does not reclassify a row, infer a missing sign, change its summary eligibility, write a journal event, or alter cash, margin debt, cashflows, positions, or broker history.
+
 ## Classification contract
 
 `src/domain/cashflowClassification.ts` is shared by broker journal ingestion, broker cashflow reconciliation, performance income/cost reporting and the Cash Activity ledger.

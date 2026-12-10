@@ -12,6 +12,12 @@ import {
 import { getAppLanguage, translateText } from '../services/i18n';
 import { formatUSD } from '../utils/formatters';
 import { filterAndSummarizeCashActivityRows, type CashActivityViewSummaryRow } from '../domain/cashActivityViewSummary';
+import { resolveCashActivityMovementEligibility, type CashActivityMovementExclusionReason } from '../domain/cashActivityCurrencySummary';
+import {
+  buildAppCashActivityEvidence,
+  buildBrokerCashActivityEvidence,
+  type CashActivityEvidenceField
+} from '../domain/cashActivityEvidence';
 import { TablePagination } from './TablePagination';
 import { TableScrollRegion } from './TableScrollRegion';
 import {
@@ -40,6 +46,7 @@ interface CashActivityRow extends CashActivityViewSummaryRow {
   identityQuality?: 'provider' | 'fallback' | 'app';
   source: 'TradeNet' | 'App';
   legacyManual?: boolean;
+  evidenceFields: CashActivityEvidenceField[];
 }
 
 type SearchableCashActivityRow = CashActivityRow & { searchText: string };
@@ -179,6 +186,74 @@ function qualityLabel(row: CashActivityRow): string {
     : 'Unclassified · provisional ID';
 }
 
+
+function exclusionReasonLabel(reason: CashActivityMovementExclusionReason, row: CashActivityRow): string {
+  switch (reason) {
+    case 'not-verified': return qualityLabel(row);
+    case 'debt-only': return 'Debt only';
+    case 'currency-unavailable': return 'Missing currency · provisional';
+    case 'amount-unavailable': return 'missing amounts';
+    case 'date-unavailable': return 'Missing date · provisional';
+    case 'cash-direction-unavailable': return 'Cash impact unavailable · provisional';
+  }
+}
+
+function summaryTreatment(row: CashActivityRow, eligibility: ReturnType<typeof resolveCashActivityMovementEligibility>): string {
+  if (row.category === 'order_reservation') return 'Reservation only · no settled cash impact';
+  if (row.debtOnly) return 'Debt only';
+  if (!eligibility.eligible) return 'Excluded from verified cash totals.';
+  return eligibility.currency === 'USD'
+    ? 'Included in filtered USD cash summary.'
+    : 'Included in native-currency subtotal; no FX conversion.';
+}
+
+function CashActivityEvidenceDisclosure({ row }: { row: CashActivityRow }) {
+  const language = getAppLanguage();
+  const eligibility = resolveCashActivityMovementEligibility(row);
+  const treatment = summaryTreatment(row, eligibility);
+  const reasons = row.debtOnly
+    ? eligibility.reasons.filter(reason => reason !== 'debt-only')
+    : eligibility.reasons;
+  const showReasons = row.category !== 'order_reservation' && reasons.length > 0;
+  return (
+    <div class="mt-2 space-y-3 rounded-md border border-slate-800 bg-slate-950/70 p-3 text-[11px]">
+      <div>
+        <p class="font-semibold uppercase tracking-wide text-slate-400">{translateText('Summary treatment', language)}</p>
+        <p class="mt-1 text-slate-200">{translateText(treatment, language)}</p>
+        {showReasons && (
+          <ul class="mt-1 list-disc space-y-1 pl-4 text-slate-400">
+            {reasons.map(reason => (
+              <li key={reason}>{translateText(exclusionReasonLabel(reason, row), language)}</li>
+            ))}
+          </ul>
+        )}
+      </div>
+      <div>
+        <p class="font-semibold uppercase tracking-wide text-slate-400">{translateText('Source / quality', language)}</p>
+        {row.evidenceFields.length > 0 ? (
+          <dl class="mt-2 grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2">
+            {row.evidenceFields.map((field, index) => (
+              <div key={field.label + ':' + index} class="min-w-0">
+                <dt class="text-[10px] text-slate-500">
+                  {field.kind === 'raw'
+                    ? <code>{field.label}</code>
+                    : translateText(field.label, language)}
+                </dt>
+                <dd class="mt-0.5 break-all font-mono text-slate-200">{field.value}</dd>
+              </div>
+            ))}
+          </dl>
+        ) : (
+          <p class="mt-1 text-slate-500">{translateText('No source fields retained.', language)}</p>
+        )}
+      </div>
+      <p class="text-[10px] leading-relaxed text-slate-500">
+        {translateText('Only selected source fields are shown; full provider payload and actor IDs are hidden.', language)}
+      </p>
+    </div>
+  );
+}
+
 function buildLedgerRows(snapshot: CashActivitySnapshot): SearchableCashActivityRow[] {
   const rows: CashActivityRow[] = [];
   for (const row of snapshot.cashflows || []) {
@@ -209,8 +284,13 @@ function buildLedgerRows(snapshot: CashActivitySnapshot): SearchableCashActivity
     const identityQuality = fallbackIdentity
       ? 'fallback'
       : row.identityQuality === 'provider' ? 'provider' : undefined;
+    const evidenceFields = buildBrokerCashActivityEvidence({
+      providerReference: identityQuality === 'provider' ? providerReference : undefined,
+      identityQuality,
+      raw
+    });
     const hasLegacyTradeSignedCashEvidence = classification.category === 'trade' &&
-      !hasExplicitSignedCashAmount &&
+       !hasExplicitSignedCashAmount &&
       hasLegacyTradeCashDirectionEvidence({
         type: row.type,
         description: row.description,
@@ -240,6 +320,7 @@ function buildLedgerRows(snapshot: CashActivitySnapshot): SearchableCashActivity
       providerReference,
       identityQuality,
       currency: rowCurrency,
+      evidenceFields,
       signedCash,
       source: 'TradeNet',
       quality: !classification.classified
@@ -271,6 +352,14 @@ function buildLedgerRows(snapshot: CashActivitySnapshot): SearchableCashActivity
     const eventCurrency = typeof event.currency === 'string' && /^[A-Z]{3}$/i.test(event.currency.trim())
       ? event.currency.trim().toUpperCase()
       : undefined;
+    const evidenceFields = buildAppCashActivityEvidence({
+      id: event.id,
+      source: event.source,
+      actorType: event.actor?.type,
+      externalReferenceId: event.externalReferenceId,
+      externalOrderReferenceId: event.externalOrderReferenceId,
+      relatedEventId: event.relatedEventId
+    });
     rows.push({
       id: 'app:' + event.id,
       timestamp: event.effectiveAt,
@@ -282,6 +371,7 @@ function buildLedgerRows(snapshot: CashActivitySnapshot): SearchableCashActivity
       signedDebt,
       source: 'App',
       identityQuality: 'app',
+      evidenceFields,
       legacyManual: event.source === 'manual-cash-activity' ||
         event.source === 'manual-cash-adjustment' ||
         event.source === 'manual-margin-adjustment',
@@ -302,6 +392,7 @@ function buildLedgerRows(snapshot: CashActivitySnapshot): SearchableCashActivity
     searchText: [
       row.id, row.description, categoryLabel(row.category), row.currency || '',
       row.source, row.quality, row.providerReference || '',
+      ...row.evidenceFields.flatMap(field => [field.label, field.value]),
       row.legacyManual ? 'historical manual entry' : ''
     ].join(' ').toLowerCase()
   }));
@@ -667,6 +758,12 @@ export function CashActivityLedger({ viewState, onViewStateChange }: CashActivit
                       <summary class="cursor-pointer select-none py-1">{translateText('Show full description', getAppLanguage())}</summary>
                       <p class="break-words pb-1 text-slate-300">{row.description}</p>
                     </details>
+                    <details class="mt-2 text-[11px] text-slate-400" data-testid="cash-activity-evidence-details">
+                      <summary class="min-h-11 cursor-pointer select-none py-2 font-semibold text-slate-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-400">
+                        {translateText('Evidence details', getAppLanguage())}
+                      </summary>
+                      <CashActivityEvidenceDisclosure row={row} />
+                    </details>
                     <div class="mt-2 grid grid-cols-2 gap-3 border-t border-slate-800 pt-2 text-xs">
                       <div class="min-w-0">
                         <p class="text-[10px] uppercase tracking-wide text-slate-500">{translateText('Source / quality', getAppLanguage())}</p>
@@ -727,6 +824,12 @@ export function CashActivityLedger({ viewState, onViewStateChange }: CashActivit
                         <td class="whitespace-nowrap px-3 py-3 font-semibold text-slate-200">{categoryLabel(row.category)}</td>
                         <td class="max-w-[28rem] whitespace-normal px-3 py-3 text-slate-300">
                           <p class="break-words">{row.description}</p>
+                          <details class="mt-2" data-testid="cash-activity-evidence-details">
+                            <summary class="min-h-9 cursor-pointer select-none py-1 text-[11px] font-semibold text-slate-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-400">
+                              {translateText('Evidence details', getAppLanguage())}
+                            </summary>
+                            <CashActivityEvidenceDisclosure row={row} />
+                          </details>
                         </td>
                         <td class="whitespace-nowrap px-3 py-3">
                           <p class="text-slate-300">{row.source}</p>
