@@ -21,6 +21,12 @@ When a report is available, source coverage describes the latest usable valuatio
 
 Provider observation time and client receipt time are separate facts. A missing provider observation time remains unavailable even when a client receipt time exists; receipt time must not be interpreted as market observation freshness.
 
+## Monthly trend visualization
+
+The Combined workspace trend chart is a presentation of the existing monthly performance series. It plots cumulative monthly returns from the report without recalculating returns, smoothing values, interpolating missing periods, or introducing another performance engine. It shows up to the latest 12 available monthly observations; the existing monthly table remains the numerical reference.
+
+The chart is omitted when fewer than two finite monthly observations are available or the monthly series is unavailable. Provisional report status remains visible alongside the chart. The zero-return baseline is included in the visual range so positive and negative values retain an interpretable reference. No new portfolio observations are written and no history is synthesized.
+
 ## Financial and persistence boundaries
 
 These indicators do not change XIRR, linked Modified Dietz, attribution, fee treatment, FIFO, margin interest, cash/debt interpretation, historical FX, benchmark behavior, or any other financial formula. They do not write portfolio state, alter the canonical `PortfolioState.positions`, post cash, or write back to a broker. They do not introduce a persisted schema change or convert missing, stale, provisional, or unavailable data into zero.
