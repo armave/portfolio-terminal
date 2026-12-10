@@ -288,12 +288,15 @@ describe('desk transitions and supporting layouts', () => {
 
 
 describe('selected Margin ticker navigation and input quality styles', () => {
-  it('keeps section links touch-sized, horizontally scrollable and safely offset', () => {
+  it('keeps section navigation sticky, active, touch-sized and offset from its targets', () => {
     expect(stylesheet).toContain('.margin-section-nav {');
-    expect(stylesheet).toMatch(/\.margin-section-nav\s*\{[^}]*overflow-x:\s*auto;[^}]*scroll-snap-type:\s*x\s+proximity;/s);
-    expect(stylesheet).toMatch(/\.margin-section-nav\s+a\s*\{[^}]*min-height:\s*2\.5rem;[^}]*flex:\s*0\s+0\s+auto;/s);
-    expect(stylesheet).toContain('scroll-margin-top: 6.5rem;');
+    expect(stylesheet).toMatch(/\.margin-section-nav\s*\{[^}]*position:\s*sticky;[^}]*overflow-x:\s*auto;[^}]*scroll-snap-type:\s*x\s+proximity;/s);
+    expect(stylesheet).toMatch(/\.margin-section-nav\s+a\s*\{[^}]*min-height:\s*2\.75rem;[^}]*flex:\s*0\s+0\s+auto;/s);
+    expect(stylesheet).toContain('.margin-section-nav a[aria-current="location"]');
+    expect(stylesheet).toContain('scroll-margin-top: calc(env(safe-area-inset-top, 0px) + 4.5rem);');
+    expect(stylesheet).toMatch(/#tickerPositionOverview,\s*#tickerAccountContext,\s*#tickerScenarioOutlook,\s*#tickerRiskTools,/);
     expect(stylesheet).toContain('.ticker-data-quality__items');
+    expect(stylesheet).toContain('.ticker-data-quality__provenance');
     expect(stylesheet).toContain('.ticker-scenario-outlook');
   });
 });

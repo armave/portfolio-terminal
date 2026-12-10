@@ -38,6 +38,16 @@ const MemoSummaryMetricsGrid = lazy(() =>
     default: memo(SummaryMetricsGrid)
   }))
 );
+const MemoMarginScenarioOutlook = lazy(() =>
+  import('./components/SummaryMetricsGrid').then(({ MarginScenarioOutlook }) => ({
+    default: memo(MarginScenarioOutlook)
+  }))
+);
+const MemoMarginSectionNavigation = lazy(() =>
+  import('./components/SummaryMetricsGrid').then(({ MarginSectionNavigation }) => ({
+    default: memo(MarginSectionNavigation)
+  }))
+);
 const PortfolioPerformancePanel = lazy(() =>
   import('./components/PortfolioPerformancePanel').then(({ PortfolioPerformancePanel }) => ({
     default: memo(PortfolioPerformancePanel)
@@ -163,7 +173,7 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
 
 
 
-  const { title: boardTitle, showDailyMove, shareCount, dailyMovePercent, marginPtValue, marginPtReturnText, marginPtTitle } = useBoardTitle();
+  const { title: boardTitle, showDailyMove, dailyMovePercent, marginPtValue, marginPtReturnText, marginPtTitle } = useBoardTitle();
   const analystConsensus = useAnalystConsensus();
   const cloudStatus = useCloudStatus();
   const cloudSyncStatus = useCloudSyncStatus();
@@ -507,11 +517,6 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
                       <h1 class="board-title-text min-w-0 text-lg font-bold text-white" id="boardTitle">
                         {boardTitle}
                       </h1>
-                      {typeof shareCount === 'number' && Number.isFinite(shareCount) && (
-                        <span class="ticker-share-count">
-                          {shareCount.toLocaleString(getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US', { maximumFractionDigits: 3 })} {translateText(shareCount === 1 ? 'share' : 'shares', getAppLanguage())}
-                        </span>
-                      )}
                       {typeof dailyMovePercent === 'number' && Number.isFinite(dailyMovePercent) && (
                         <span class={"ticker-daily-move ticker-daily-move--" + (dailyMovePercent > 0 ? 'positive' : dailyMovePercent < 0 ? 'negative' : 'neutral')}>
                           {(dailyMovePercent > 0 ? '+' : '') + dailyMovePercent.toFixed(2)}% {translateText('DAY', getAppLanguage())}
@@ -587,6 +592,14 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
                 </Suspense>
               )}
 
+              {permissions.canViewMarginDesk &&
+                activeDeskView !== 'COMBINED' &&
+                !["CASH_CUSHION", "BALANCE", "CLOSED_HISTORY", "GUEST_HISTORY", "SETTINGS"].includes(activeDeskView) && (
+                  <Suspense fallback={null}>
+                    <MemoMarginSectionNavigation />
+                  </Suspense>
+                )}
+
               <div
                 id="portfolioMetricsGrid"
                 aria-label={translateText('Portfolio summary metrics', getAppLanguage())}
@@ -631,7 +644,12 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
               )}
 
               <div id="marginDataWorkspace" class="margin-data-workspace">
-                <div class="workspace-panel" data-workspace-panel="projections">
+                <div id="tickerProjectionsSection" class="workspace-panel" data-workspace-panel="projections">
+                {activeDeskView !== 'COMBINED' && (
+                  <Suspense fallback={null}>
+                    <MemoMarginScenarioOutlook />
+                  </Suspense>
+                )}
                 {/* Projection Table */}
                 <TableScrollRegion
                   label={translateText('Portfolio projection by date', getAppLanguage())}
