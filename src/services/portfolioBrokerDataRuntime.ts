@@ -272,10 +272,11 @@ export function createPortfolioBrokerDataRuntime(
     // Manual Sync may request one bounded catch-up only after a complete baseline
     // exists. Initial backfills continue to share the ordinary startup request.
     const forceProviderRefresh = forceRest && hasCompleteBaseline;
-    // A first history backfill is independent of the live order stream. Start
-    // the socket alongside it, but never let a connected socket skip the baseline.
-    const accountStreamStart = ensureAccountStream(session);
-    if (hasCompleteBaseline) await accountStreamStart;
+    // Give the account and active-orders snapshots the shared bounded stream
+    // startup grace before the execution-history request. The initial complete
+    // history baseline is still mandatory when no saved baseline exists, even
+    // when the live orders channel delivered a current snapshot during startup.
+    await ensureAccountStream(session);
     if (!dependencies.isSessionCurrent(session)) return false;
     const publishCachedExecutions = (): boolean => {
       if (!dependencies.isSessionCurrent(session)) return false;
