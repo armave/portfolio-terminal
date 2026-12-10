@@ -1,0 +1,17 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+
+const browserSmoke = readFileSync(new URL('./browser-smoke.mjs', import.meta.url), 'utf8');
+
+describe('Margin browser smoke quote-context ownership', () => {
+  it('keeps the selected-ticker summary free of Quote Context after it moves to the ticker header', () => {
+    expect(browserSmoke).toContain('marketSectionVisible: Boolean(marketSection?.getClientRects().length)');
+    expect(browserSmoke).toContain("if (view === 'ticker' && layout.marketSectionVisible)");
+    expect(browserSmoke).toContain('The selected-ticker summary must not reintroduce the removed Quote Context panel');
+  });
+
+  it('checks equal-height Quote Context and Position Basis panels only in Combined view', () => {
+    expect(browserSmoke).toContain("if (view === 'combined' && layout.summaryColumnCount > 1 && !layout.marketAndTranchesSameHeight)");
+    expect(browserSmoke).not.toContain('if (layout.summaryColumnCount > 1 && !layout.marketAndTranchesSameHeight)');
+  });
+});
