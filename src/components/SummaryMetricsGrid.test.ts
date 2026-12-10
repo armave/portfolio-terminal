@@ -424,33 +424,49 @@ describe('cross-device financial header hierarchy', () => {
     expect(combinedView).toContain('valueId="boardMargin"');
   });
 
-  it('keeps ticker PT in its title and stacks compact financial details above ticker equity health', () => {
+  it('prioritizes selected position facts and separates allocated account estimates', () => {
     const singleTickerView = source.slice(source.indexOf('// Single Ticker View'));
-    expect(source).toContain("translateText('Shares / Your PT', getAppLanguage())");
-    expect(singleTickerView).toContain('metric="carry-break-even"');
-    expect(singleTickerView).toContain('metric="allocated-equity"');
-    expect(singleTickerView).toContain('metric="margin-debt"');
-    expect(singleTickerView).toContain('metric="margin-risk"');
-    expect(singleTickerView).not.toContain('metric="net-target-return"');
-    expect(singleTickerView).not.toContain('id="boardNetTargetReturn"');
-    expect(singleTickerView).not.toContain('Your PT / Net return at target');
-    expect(singleTickerView).not.toContain('calculatePositionMetrics');
+    const positionStart = singleTickerView.indexOf('class="ticker-position-overview"');
+    const accountContextStart = singleTickerView.indexOf('class="ticker-account-context"');
+    const riskToolsStart = singleTickerView.indexOf('<div class="portfolio-risk-tools-row">');
+    expect(positionStart).toBeGreaterThan(-1);
+    expect(accountContextStart).toBeGreaterThan(positionStart);
+    expect(riskToolsStart).toBeGreaterThan(accountContextStart);
+
+    const positionOverview = singleTickerView.slice(positionStart, accountContextStart);
+    expect(positionOverview).toContain('metric="position-open-shares"');
+    expect(positionOverview).toContain('metric="position-last-price"');
+    expect(positionOverview).toContain('metric="position-market-value"');
+    expect(positionOverview).toContain('metric="position-gross-unrealized-pnl"');
+    expect(positionOverview).toContain("value={usableMarketPrice !== null ? formatUSD(currentMktVal) : '—'}");
+    expect(positionOverview).toContain('value={unrealizedText}');
+    expect(positionOverview).toContain('Gross unrealized P&L is before commissions and financing.');
+    expect(singleTickerView).toContain('const unrealizedValueAvailable = unrealized !== null && Number.isFinite(unrealized)');
+
+    const accountContext = singleTickerView.slice(accountContextStart, riskToolsStart);
+    expect(accountContext).toContain('metric="carry-break-even"');
+    expect(accountContext).toContain('metric="allocated-equity"');
+    expect(accountContext).toContain('metric="margin-debt"');
+    expect(accountContext).toContain('Number.isFinite(allocatedDebt)');
+    expect(accountContext).toContain("valueClass={!Number.isFinite(allocatedDebt) ? 'is-muted'");
+    expect(accountContext).toContain('metric="margin-risk"');
+    expect(accountContext).toContain('Single-ticker figures allocate account-level cash and debt by invested-cost weight. They are estimates, not broker-reported per-position margin.');
+
     const healthColumn = singleTickerView.slice(
-      singleTickerView.indexOf('class="portfolio-health-summary-column"'),
+      riskToolsStart,
       singleTickerView.indexOf('<div class="portfolio-market-tools-row">')
     );
-    expect(healthColumn.indexOf('class="portfolio-micro-summary"')).toBeLessThan(
-      healthColumn.indexOf('<MarginRiskGaugeCard')
-    );
-    expect(healthColumn).toContain(`role="group" aria-label={translateText('MARKET VALUATION', getAppLanguage())}`);
-    const tickerTranchesPanel = healthColumn.slice(
-      healthColumn.indexOf('class="portfolio-micro-column portfolio-micro-basis"'),
-      healthColumn.indexOf('<MarginRiskGaugeCard')
-    );
-    expect(tickerTranchesPanel).toContain('class="portfolio-micro-costs"');
-    expect(tickerTranchesPanel).toContain('id="boardComms"');
-    expect(tickerTranchesPanel).toContain('id="boardMarginCharged"');
-    expect(healthColumn).not.toContain('class="portfolio-micro-column portfolio-micro-costs"');
+    expect(healthColumn).toContain("aria-label={translateText('Quote context', getAppLanguage())}");
+    expect(healthColumn).toContain('{quoteMetaText}');
+    expect(healthColumn).toContain('<QuoteVolumeBadge');
+    expect(healthColumn).toContain(`role="group" aria-label={translateText('POSITION BASIS', getAppLanguage())}`);
+    expect(healthColumn).toContain('class="portfolio-micro-costs"');
+    expect(healthColumn).toContain('id="boardComms"');
+    expect(healthColumn).toContain('id="boardMarginCharged"');
+    expect(healthColumn).not.toContain('Share Price / Market Value');
+
+    expect(singleTickerView).toContain('data-tranche-details-trigger');
+    expect(singleTickerView).toContain('<TrancheDetailsModal');
   });
 
   it('keeps the financial summary and Account Equity Health in the first column beside Market Tools', () => {

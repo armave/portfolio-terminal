@@ -852,7 +852,16 @@ async function assertStandardizedWorkspaceNavigation(page, role) {
 async function assertFinancialHeaderLayout(page, view) {
   const expectedMetrics = view === 'combined'
     ? ['account-equity', 'margin-market-value', 'gross-unrealized-pnl', 'margin-debt', 'margin-risk']
-    : ['carry-break-even', 'allocated-equity', 'margin-debt', 'margin-risk'];
+    : [
+      'position-open-shares',
+      'position-last-price',
+      'position-market-value',
+      'position-gross-unrealized-pnl',
+      'carry-break-even',
+      'allocated-equity',
+      'margin-debt',
+      'margin-risk'
+    ];
 
   for (const viewport of [
     { width: 390, height: 844 },
@@ -864,6 +873,10 @@ async function assertFinancialHeaderLayout(page, view) {
     const layout = await page.evaluate(() => {
       const metrics = Array.from(document.querySelectorAll('.portfolio-header-kpis [data-header-metric]'))
         .map((element) => element.getAttribute('data-header-metric'));
+      const positionOverview = document.querySelector('.ticker-position-overview');
+      const accountContext = document.querySelector('.ticker-account-context');
+      const positionOverviewBounds = positionOverview?.getBoundingClientRect();
+      const accountContextBounds = accountContext?.getBoundingClientRect();
       const targetSection = document.querySelector('#boardTargetSection');
       const tickerIdentity = targetSection?.querySelector('#boardTickerIdentity');
       const marginTarget = targetSection?.querySelector('#boardMarginTarget');
@@ -944,6 +957,22 @@ async function assertFinancialHeaderLayout(page, view) {
       );
       return {
         metrics,
+        positionOverviewVisible: Boolean(positionOverview?.getClientRects().length),
+        accountContextVisible: Boolean(accountContext?.getClientRects().length),
+        positionOverviewBeforeAccountContext: Boolean(
+          positionOverviewBounds && accountContextBounds &&
+          positionOverviewBounds.bottom <= accountContextBounds.top + 1
+        ),
+        positionOverviewMetrics: Array.from(positionOverview?.querySelectorAll('[data-header-metric]') || [])
+          .map((element) => element.getAttribute('data-header-metric')),
+        accountContextMetrics: Array.from(accountContext?.querySelectorAll('[data-header-metric]') || [])
+          .map((element) => element.getAttribute('data-header-metric')),
+        positionGrossPnlCaveatVisible: Boolean(
+          positionOverview?.querySelector('.ticker-position-overview__note')?.getClientRects().length
+        ),
+        accountAllocationCaveatVisible: Boolean(
+          accountContext?.querySelector('.ticker-account-context__note')?.getClientRects().length
+        ),
         combinedPositionsVisible: Boolean(combinedPositions?.getClientRects().length),
         positionsTableVisible: Boolean(positionsTable?.getClientRects().length),
         positionsCardsVisible: Boolean(positionsCards?.getClientRects().length),
@@ -1052,6 +1081,22 @@ async function assertFinancialHeaderLayout(page, view) {
     if (JSON.stringify(layout.metrics) !== JSON.stringify(expectedMetrics)) {
       throw new Error('Unexpected ' + view + ' financial header KPI set at ' + viewport.width + 'px: ' + JSON.stringify(layout));
     }
+    if (view === 'ticker') {
+      const positionMetrics = [
+        'position-open-shares',
+        'position-last-price',
+        'position-market-value',
+        'position-gross-unrealized-pnl'
+      ];
+      const accountMetrics = ['carry-break-even', 'allocated-equity', 'margin-debt', 'margin-risk'];
+      if (!layout.positionOverviewVisible || !layout.accountContextVisible ||
+          !layout.positionOverviewBeforeAccountContext ||
+          JSON.stringify(layout.positionOverviewMetrics) !== JSON.stringify(positionMetrics) ||
+          JSON.stringify(layout.accountContextMetrics) !== JSON.stringify(accountMetrics) ||
+          !layout.positionGrossPnlCaveatVisible || !layout.accountAllocationCaveatVisible) {
+        throw new Error('Ticker view must lead with selected-position facts and qualify account-level estimates: ' + JSON.stringify(layout));
+      }
+    }
     if (view === 'combined') {
       if (!layout.combinedPositionsVisible || !layout.dataQualityVisible || !layout.scenarioOutlookVisible) {
         throw new Error('Combined view must show positions, data quality and scenario outlook: ' + JSON.stringify(layout));
@@ -1070,7 +1115,7 @@ async function assertFinancialHeaderLayout(page, view) {
       throw new Error('Total commission and accrued margin interest must be inside the Tranches panel: ' + JSON.stringify(layout));
     }
     if (layout.summaryColumnCount > 1 && !layout.marketAndTranchesSameHeight) {
-      throw new Error('Share/Market Valuation and Tranches panels must have equal heights when side-by-side: ' + JSON.stringify(layout));
+      throw new Error('Quote context and Position Basis panels must have equal heights when side-by-side: ' + JSON.stringify(layout));
     }
     if (view === 'ticker') {
       const target = layout.marginTargetBounds;
