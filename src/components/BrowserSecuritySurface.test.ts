@@ -83,8 +83,16 @@ describe('browser security source boundaries', () => {
       'MarginIntelligenceModal.tsx',
       'MarketInsightsPanel.tsx',
       'MarketNewsArticleDialog.tsx',
-      'SettingsDesk.tsx'
+      'SettingsDesk.tsx',
+      'SummaryMetricsGrid.tsx'
     ]);
+
+    const marginNavigationAnchors = readFileSync(join(componentRoot, 'SummaryMetricsGrid.tsx'), 'utf8')
+      .match(/<a\b[^>]*href="[^"]+"/g) || [];
+    expect(marginNavigationAnchors).toHaveLength(5);
+    expect(marginNavigationAnchors.every(link =>
+      /href="#(?:tickerPositionOverview|tickerRiskTools|tickerMarketTools|projectionTableContainer|marketInsightsPanel)"/.test(link)
+    )).toBe(true);
   });
 
   it('keeps portfolio-linked values and untrusted error details out of browser console diagnostics', () => {

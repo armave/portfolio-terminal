@@ -287,6 +287,17 @@ describe('desk transitions and supporting layouts', () => {
 });
 
 
+describe('selected Margin ticker navigation and input quality styles', () => {
+  it('keeps section links touch-sized, horizontally scrollable and safely offset', () => {
+    expect(stylesheet).toContain('.margin-section-nav {');
+    expect(stylesheet).toMatch(/\.margin-section-nav\s*\{[^}]*overflow-x:\s*auto;[^}]*scroll-snap-type:\s*x\s+proximity;/s);
+    expect(stylesheet).toMatch(/\.margin-section-nav\s+a\s*\{[^}]*min-height:\s*2\.5rem;[^}]*flex:\s*0\s+0\s+auto;/s);
+    expect(stylesheet).toContain('scroll-margin-top: 6.5rem;');
+    expect(stylesheet).toContain('.ticker-data-quality__items');
+    expect(stylesheet).toContain('.ticker-scenario-outlook');
+  });
+});
+
 describe('Margin desk localization', () => {
   const appSource = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
   const summarySource = readFileSync(new URL('../components/SummaryMetricsGrid.tsx', import.meta.url), 'utf8');
