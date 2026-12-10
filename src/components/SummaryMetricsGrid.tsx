@@ -1534,11 +1534,13 @@ export function MarginSectionNavigation() {
     };
 
     window.addEventListener('scroll', updateActiveSection, { passive: true });
+    document.addEventListener('scroll', updateActiveSection, true);
     window.addEventListener('resize', updateActiveSection);
     updateActiveSection();
 
     return () => {
       window.removeEventListener('scroll', updateActiveSection);
+      document.removeEventListener('scroll', updateActiveSection, true);
       window.removeEventListener('resize', updateActiveSection);
       if (pendingFrame !== null) window.cancelAnimationFrame(pendingFrame);
     };
