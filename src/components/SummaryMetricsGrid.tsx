@@ -1167,7 +1167,18 @@ function SummaryMetricsGridView({ isAdmin }: { isAdmin: boolean }) {
   const hiddenTrancheCount = positionTranches.length;
 
   const investedText = `${formatUSD(totalInvested)} | ${formatUSD(avgPrice)}`;
-  const unSign = (unrealized ?? 0) >= 0 ? '+' : '';
+  const unrealizedValueAvailable = unrealized !== null && Number.isFinite(unrealized) &&
+    unrealizedPct !== null && Number.isFinite(unrealizedPct);
+  const unrealizedText = unrealizedValueAvailable
+    ? (unrealized! > 0 ? '+' : unrealized! < 0 ? '−' : '') + formatUSD(Math.abs(unrealized!))
+    : '—';
+  const unrealizedValueClass = !unrealizedValueAvailable
+    ? 'is-muted'
+    : unrealized! > 0 ? 'is-positive' : unrealized! < 0 ? 'is-negative' : 'is-muted';
+  const unrealizedPercentText = unrealizedValueAvailable
+    ? (unrealizedPct! > 0 ? '+' : unrealizedPct! < 0 ? '−' : '') +
+      Math.abs(unrealizedPct!).toFixed(2) + '% ' + translateText('on cost basis', getAppLanguage())
+    : '';
   const dailyQuoteMeta = getDailyQuoteMeta(pos.quoteDetails);
 
 
@@ -1273,61 +1284,96 @@ function SummaryMetricsGridView({ isAdmin }: { isAdmin: boolean }) {
 
   return (
     <>
-      <section class="portfolio-header-kpis text-center" aria-label={translateText('Portfolio key indicators', getAppLanguage())}>
-        <PortfolioHeaderMetric
-          metric="carry-break-even"
-          label={translateText('Post-sale balance floor', getAppLanguage())}
-          value={getHeaderBreakevenValue(breakevenText)}
-          valueId="daysToBreakeven"
-          valueTitle={translateText('Estimated time until post-sale balance breaches the configured floor', getAppLanguage())}
-          valueClass="is-carry"
-        />
-        <PortfolioHeaderMetric
-          metric="allocated-equity"
-          label={translateText('Allocated Equity', getAppLanguage())}
-          value={equityText}
-        />
-        <PortfolioHeaderMetric
-          metric="margin-debt"
-          label={translateText('Margin Debt', getAppLanguage())}
-          value={allocatedDebt > 0 ? '-' + formatUSD(allocatedDebt) : formatUSD(0)}
-          valueId="boardMargin"
-          valueClass={allocatedDebt > 0 ? 'is-negative' : 'is-muted'}
-          detail={formatUSD(allocatedDailyAccrual) + ' ' + translateText('per day', getAppLanguage()) + (totalAccountDebt > 0 ? ' · ' + ((allocatedDebt / totalAccountDebt) * 100).toFixed(0) + '% ' + translateText('of total debt', getAppLanguage()) : '')}
-        />
-        <PortfolioHeaderMetric
-          metric="margin-risk"
-          label={translateText('Margin Risk', getAppLanguage())}
-          value={risk.summaryText.split(' · ')[0]}
-          valueClass={getHeaderRiskValueClass(risk)}
-          detail={getHeaderRiskDetail(risk)}
-        />
+      <section class="ticker-position-overview" aria-labelledby="tickerPositionOverviewTitle">
+        <h2 id="tickerPositionOverviewTitle" class="portfolio-section-heading">{translateText('Position overview', getAppLanguage())}</h2>
+        <div class="portfolio-header-kpis text-center" aria-label={translateText('Position overview', getAppLanguage())}>
+          <PortfolioHeaderMetric
+            metric="position-open-shares"
+            label={translateText('Open shares', getAppLanguage())}
+            value={Number.isFinite(pos.shares) && pos.shares > 0
+              ? pos.shares.toLocaleString(getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US', { maximumFractionDigits: 3 })
+              : '—'}
+          />
+          <PortfolioHeaderMetric
+            metric="position-last-price"
+            label={translateText('Last price', getAppLanguage())}
+            value={usableMarketPrice !== null ? formatUSD(usableMarketPrice) : '—'}
+            valueClass={usableMarketPrice === null ? 'is-muted' : ''}
+            detail={translateText(quoteFreshness, getAppLanguage())}
+          />
+          <PortfolioHeaderMetric
+            metric="position-market-value"
+            label={translateText('Market value', getAppLanguage())}
+            value={usableMarketPrice !== null ? formatUSD(currentMktVal) : '—'}
+            valueClass={usableMarketPrice === null ? 'is-muted' : ''}
+          />
+          <PortfolioHeaderMetric
+            metric="position-gross-unrealized-pnl"
+            label={translateText('Gross unrealized P&L', getAppLanguage())}
+            value={unrealizedText}
+            valueClass={unrealizedValueClass}
+            detail={unrealizedValueAvailable
+              ? unrealizedPercentText
+              : translateText('Requires complete quotes and cost basis', getAppLanguage())}
+          />
+        </div>
+        <p class="ticker-position-overview__note">{translateText('Gross unrealized P&L is before commissions and financing.', getAppLanguage())}</p>
       </section>
 
+      <section class="ticker-account-context" aria-labelledby="tickerAccountContextTitle">
+        <div class="ticker-account-context__header">
+          <h2 id="tickerAccountContextTitle" class="portfolio-section-heading">{translateText('Risk & financing estimates', getAppLanguage())}</h2>
+          <p class="ticker-account-context__note">{translateText('Single-ticker figures allocate account-level cash and debt by invested-cost weight. They are estimates, not broker-reported per-position margin.', getAppLanguage())}</p>
+        </div>
+        <div class="portfolio-header-kpis text-center" aria-label={translateText('Risk & financing estimates', getAppLanguage())}>
+          <PortfolioHeaderMetric
+            metric="carry-break-even"
+            label={translateText('Post-sale balance floor', getAppLanguage())}
+            value={getHeaderBreakevenValue(breakevenText)}
+            valueId="daysToBreakeven"
+            valueTitle={translateText('Estimated time until post-sale balance breaches the configured floor', getAppLanguage())}
+            valueClass="is-carry"
+          />
+          <PortfolioHeaderMetric
+            metric="allocated-equity"
+            label={translateText('Allocated Equity', getAppLanguage())}
+            value={equityText}
+          />
+          <PortfolioHeaderMetric
+            metric="margin-debt"
+            label={translateText('Margin Debt', getAppLanguage())}
+            value={Number.isFinite(allocatedDebt)
+              ? allocatedDebt > 0 ? '-' + formatUSD(allocatedDebt) : formatUSD(0)
+              : '—'}
+            valueId="boardMargin"
+            valueClass={!Number.isFinite(allocatedDebt) ? 'is-muted' : allocatedDebt > 0 ? 'is-negative' : 'is-muted'}
+            detail={Number.isFinite(allocatedDailyAccrual)
+              ? formatUSD(allocatedDailyAccrual) + ' ' + translateText('per day', getAppLanguage()) + (totalAccountDebt > 0 ? ' · ' + ((allocatedDebt / totalAccountDebt) * 100).toFixed(0) + '% ' + translateText('of total debt', getAppLanguage()) : '')
+              : translateText('Allocated margin debt unavailable', getAppLanguage())}
+          />
+          <PortfolioHeaderMetric
+            metric="margin-risk"
+            label={translateText('Margin Risk', getAppLanguage())}
+            value={risk.summaryText.split(' · ')[0]}
+            valueClass={getHeaderRiskValueClass(risk)}
+            detail={getHeaderRiskDetail(risk)}
+          />
+        </div>
+      </section>
 
       <div class="portfolio-risk-tools-row">
         <div class="portfolio-health-summary-column">
           <section class="portfolio-micro-summary portfolio-micro-summary--redesigned" aria-label={translateText('Portfolio financial summary', getAppLanguage())}>
-            <div class="portfolio-micro-column portfolio-micro-market" role="group" aria-label={translateText('MARKET VALUATION', getAppLanguage())}>
+            <div class="portfolio-micro-column portfolio-micro-market" role="group" aria-label={translateText('Quote context', getAppLanguage())}>
               <div class="portfolio-micro-row portfolio-micro-market-primary">
-                <span class="portfolio-metric-label text-[10px]">{translateText('Share Price / Market Value', getAppLanguage())}</span>
-                <span id="boardPrice" class="portfolio-metric-value text-xs sm:text-sm">
-                  {usableMarketPrice !== null ? formatUSD(usableMarketPrice) : '—'} | {usableMarketPrice !== null ? formatUSD(currentMktVal) : '—'}{' '}<br></br>
-                  {unrealized !== null && unrealizedPct !== null ? (
-                    <span class={unrealized >= 0 ? 'text-emerald-400' : 'text-rose-400'}>
-                      {unSign}{formatUSD(unrealized)} ({unSign}{unrealizedPct.toFixed(2)}%)
-                    </span>
-                  ) : (
-                    <span class="text-amber-300">{translateText('Unrealized return unavailable', getAppLanguage())}</span>
-                  )}
+                <span class="portfolio-metric-label text-[10px]">{translateText('Quote status', getAppLanguage())}</span>
+                <span id="boardQuoteMeta" class="portfolio-metric-value portfolio-micro-quote-meta text-[10px]" aria-label={translateText('Quote status', getAppLanguage()) + ': ' + translateText(quoteFreshness, getAppLanguage())}>
+                  {quoteMetaText} {pos.quoteUpdatedAt ? ' · ' + formatRelativeTime(pos.quoteUpdatedAt) : ''}
                 </span>
               </div>
               <span id="boardDailyQuote" class="mt-0.5 flex flex-wrap items-center justify-end gap-1.5 text-[10px]">
                 {dailyQuoteMeta?.text && <span class={dailyQuoteMeta.className}>{dailyQuoteMeta.text}</span>}
                 <QuoteVolumeBadge volumeValue={pos.quoteDetails?.volumeValue} currency={pos.quoteDetails?.currency} lastTradeTime={pos.quoteDetails?.lastTradeTime} serverTime={pos.quoteDetails?.serverTime} isAdmin={isAdmin} />
-                <span id="boardQuoteMeta" class="portfolio-micro-quote-meta inline-flex items-center gap-1.5 text-[10px] text-slate-500" aria-label={translateText('Quote status', getAppLanguage()) + ': ' + translateText(quoteFreshness, getAppLanguage())}>
-                  <span>{quoteMetaText} {pos.quoteUpdatedAt ? ' · ' + formatRelativeTime(pos.quoteUpdatedAt) : ''}</span>
-                </span>
               </span>
             </div>
             <div class="portfolio-micro-column portfolio-micro-basis" role="group" aria-label={translateText('POSITION BASIS', getAppLanguage())}>

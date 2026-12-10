@@ -7110,3 +7110,60 @@ table tbody tr:hover {
   .workspace-manual-sync { flex-wrap:wrap; justify-content:center; }
   .workspace-manual-sync__result { flex-basis:100%; text-align:center; }
 }
+
+
+/* Selected ticker economics lead the Margin desk; account allocations stay secondary and explicit. */
+.ticker-position-overview,
+.ticker-account-context {
+  display: grid;
+  gap: 0.55rem;
+  min-width: 0;
+  width: 100%;
+}
+
+.ticker-position-overview .portfolio-header-kpis {
+  gap: 0.55rem;
+}
+
+.ticker-position-overview__note {
+  margin: 0;
+  color: #94a3b8;
+  font-size: 0.66rem;
+  line-height: 1.45;
+}
+
+.ticker-account-context {
+  padding: 0.75rem 0.85rem;
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  border-radius: 0.8rem;
+  background: rgba(15, 23, 42, 0.3);
+}
+
+.ticker-account-context__header {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.ticker-account-context__note {
+  margin: 0;
+  max-width: 64rem;
+  color: #94a3b8;
+  font-size: 0.67rem;
+  line-height: 1.45;
+}
+
+.ticker-account-context .portfolio-header-kpis {
+  gap: 0.45rem;
+}
+
+.ticker-account-context .portfolio-header-metric {
+  min-height: 4rem;
+  background: rgba(2, 6, 23, 0.32);
+}
+
+@media (max-width: 767px) {
+  .ticker-account-context {
+    padding: 0.65rem;
+  }
+}
