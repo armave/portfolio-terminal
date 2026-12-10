@@ -335,7 +335,6 @@ describe('Margin desk localization', () => {
       'Market value',
       'Gross unrealized P&L',
       'Risk & financing estimates',
-      'Quote context',
       'Quote status',
       'Tranches',
       'Invested / Avg. Entry',
