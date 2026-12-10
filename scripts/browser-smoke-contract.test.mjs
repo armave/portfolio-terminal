@@ -14,4 +14,10 @@ describe('Margin browser smoke quote-context ownership', () => {
     expect(browserSmoke).toContain("if (view === 'combined' && layout.summaryColumnCount > 1 && !layout.marketAndTranchesSameHeight)");
     expect(browserSmoke).not.toContain('if (layout.summaryColumnCount > 1 && !layout.marketAndTranchesSameHeight)');
   });
+
+  it('selects the Trades workspace destination without matching duplicate page actions', () => {
+    const operationsSmoke = readFileSync(new URL('./browser-smoke-operations.mjs', import.meta.url), 'utf8');
+    expect(operationsSmoke).toContain("page.locator('#tickerTabs [data-nav-kind=\"trades\"]').click()");
+    expect(operationsSmoke).not.toContain("page.getByRole('button', { name: 'Trades' }).click()");
+  });
 });
