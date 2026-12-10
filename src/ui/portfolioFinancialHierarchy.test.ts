@@ -88,7 +88,9 @@ describe('financial title and KPI single-source presentation', () => {
     expect(appSource).toContain('id="boardMarginTarget"');
     expect(appSource).toContain('id="boardAnalystConsensus"');
     expect(appSource).toContain('analystConsensus.upsideText');
-    expect(appSource).toContain('translateText(shareCount === 1 ? \'share\' : \'shares\', getAppLanguage())');
+    expect(appSource).not.toContain('ticker-share-count');
+    expect(appSource).not.toContain('shareCount, dailyMovePercent');
+    expect(summarySource).toContain("translateText('Open shares', getAppLanguage())");
     expect(renderBoardSource).not.toContain('Margin PT ${formatUSD(pos.pt)} in the ticker title');
     expect(renderBoardSource).not.toContain('Guest PT');
   });
