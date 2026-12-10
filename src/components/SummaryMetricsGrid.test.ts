@@ -656,6 +656,7 @@ describe('selected Margin navigation and progressive disclosure', () => {
     expect(navigation).toContain('setActiveMarginSection');
     expect(marginSource).toContain('new IntersectionObserver');
     expect(marginSource).toContain('new MutationObserver');
+    expect(marginSource).toContain('.sort((left, right) => right.top - left.top)[0]');
     expect(marginSource).toContain("rootMargin: '-12% 0px -72% 0px'");
     expect(marginSource).toContain('nav.scrollTo({');
     expect(appSource.indexOf('<MemoMarginSectionNavigation />')).toBeLessThan(
