@@ -25,6 +25,8 @@ import { emitUiEvent } from '../ui/uiEventBus';
 import {
   areCashCushionPortfolioStatesEqual,
   buildCashHoldingDisplayGroups,
+  filterAndSortCashHoldingDisplayRows,
+  type CashHoldingSortKey,
   getActiveTrancheMarketPrice,
   getCashHoldingDisplayMetrics,
   getReversibleBalanceAdjustmentEvents,
@@ -102,6 +104,10 @@ function renderDailyQuoteSubtext(details?: QuoteDetails | null) {
 
 export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, guestUserId, isActive = true }: { showActiveTranches?: boolean; isAdmin?: boolean; guestUserId?: string; isActive?: boolean } = {}) {
   const state = usePortfolioSelector(selectCashCushionPortfolioState, areCashCushionPortfolioStatesEqual);
+  const [holdingSearchQuery, setHoldingSearchQuery] = useState('');
+  const [holdingSortKey, setHoldingSortKey] = useState<CashHoldingSortKey>('ticker');
+  const [holdingSortDirection, setHoldingSortDirection] = useState<'asc' | 'desc'>('asc');
+  const [unpricedOnly, setUnpricedOnly] = useState(false);
   const guestSyncStatus = useCloudSyncStatus();
   const [balanceAdjustmentReasons, setBalanceAdjustmentReasons] = useState<Record<string, string>>({});
   const [balanceAdjustmentNotice, setBalanceAdjustmentNotice] = useState('');
@@ -481,10 +487,26 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
     ),
     [displayHoldingGroups]
   );
-  const cashHoldingsPagination = useTablePagination('cash-holdings', displayHoldingRows.length, 10);
+  const filteredDisplayHoldingRows = useMemo(
+    () => isAdmin
+      ? filterAndSortCashHoldingDisplayRows(displayHoldingRows, {
+        searchQuery: holdingSearchQuery,
+        unpricedOnly,
+        sortKey: holdingSortKey,
+        sortDirection: holdingSortDirection,
+        pricedMarketValueTotal: stocksTotal,
+        unpricedHoldingCount
+      })
+      : displayHoldingRows,
+    [
+      isAdmin, displayHoldingRows, holdingSearchQuery, unpricedOnly, holdingSortKey,
+      holdingSortDirection, stocksTotal, unpricedHoldingCount
+    ]
+  );
+  const cashHoldingsPagination = useTablePagination('cash-holdings', filteredDisplayHoldingRows.length, 10);
   const visibleDisplayTableRows = useMemo(() => {
     const pageRows = sliceTablePage(
-      displayHoldingRows,
+      filteredDisplayHoldingRows,
       cashHoldingsPagination.currentPage,
       cashHoldingsPagination.pageSize
     );
@@ -497,7 +519,16 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
         { type: 'holding' as const, key: 'holding-' + item.group.key + '-' + item.holding.ticker, holding: item.holding }
       ];
     });
-  }, [displayHoldingRows, cashHoldingsPagination.currentPage, cashHoldingsPagination.pageSize, isAdmin]);
+  }, [filteredDisplayHoldingRows, cashHoldingsPagination.currentPage, cashHoldingsPagination.pageSize, isAdmin]);
+  const hasActiveHoldingFilters = holdingSearchQuery.trim().length > 0 ||
+    unpricedOnly || holdingSortKey !== 'ticker' || holdingSortDirection !== 'asc';
+  const resetHoldingFilters = () => {
+    setHoldingSearchQuery('');
+    setUnpricedOnly(false);
+    setHoldingSortKey('ticker');
+    setHoldingSortDirection('asc');
+    cashHoldingsPagination.setPage(1);
+  };
 
   if (isAdmin && balanceSync.status === 'loading' && !balanceSync.hasSnapshot) {
     return <DeskLoading
@@ -583,8 +614,21 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
 
       {isAdmin && unpricedHoldingCount > 0 && (
         <div role="status" class="flex flex-col gap-1 rounded-lg border border-amber-800/60 bg-amber-950/20 px-3 py-2 text-xs text-amber-200 sm:flex-row sm:items-center sm:justify-between">
-          <span class="font-semibold">{translateText('Unpriced holdings', getAppLanguage())}: {unpricedHoldingCount}</span>
-          <span>{translateText('Their market value and allocation are unavailable until a valid quote is received.', getAppLanguage())}</span>
+          <div>
+            <span class="font-semibold">{translateText('Unpriced holdings', getAppLanguage())}: {unpricedHoldingCount}</span>
+            <p class="mt-0.5">{translateText('Their market value and allocation are unavailable until a valid quote is received.', getAppLanguage())}</p>
+          </div>
+          <button
+            type="button"
+            aria-pressed={unpricedOnly}
+            onClick={() => {
+              setUnpricedOnly((current) => !current);
+              cashHoldingsPagination.setPage(1);
+            }}
+            class="inline-flex min-h-11 shrink-0 items-center justify-center rounded border border-amber-700/70 px-3 py-2 font-semibold text-amber-100 transition hover:bg-amber-900/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300"
+          >
+            {translateText(unpricedOnly ? 'Show all holdings' : 'Show unpriced holdings', getAppLanguage())}
+          </button>
         </div>
       )}
 
@@ -791,6 +835,84 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
           </div>
         ) : (
           <>
+            {isAdmin && (
+              <section class="space-y-3 rounded-lg border border-slate-800 bg-slate-950/40 p-3" aria-label={translateText('Holdings controls', getAppLanguage())}>
+                <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(10rem,0.7fr)_auto_auto]">
+                  <label class="flex min-w-0 flex-col gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                    {translateText('Search holdings', getAppLanguage())}
+                    <input
+                      type="search"
+                      value={holdingSearchQuery}
+                      aria-label={translateText('Search holdings', getAppLanguage())}
+                      placeholder={translateText('Search by ticker', getAppLanguage())}
+                      onInput={(event) => {
+                        setHoldingSearchQuery((event.currentTarget as HTMLInputElement).value);
+                        cashHoldingsPagination.setPage(1);
+                      }}
+                      class="min-h-11 w-full rounded border border-slate-700 bg-slate-950 px-3 text-xs font-normal normal-case tracking-normal text-slate-100 placeholder:text-slate-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400"
+                    />
+                  </label>
+                  <label class="flex min-w-0 flex-col gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                    {translateText('Sort by', getAppLanguage())}
+                    <select
+                      value={holdingSortKey}
+                      aria-label={translateText('Sort by', getAppLanguage())}
+                      onChange={(event) => {
+                        setHoldingSortKey((event.currentTarget as HTMLSelectElement).value as CashHoldingSortKey);
+                        cashHoldingsPagination.setPage(1);
+                      }}
+                      class="min-h-11 w-full rounded border border-slate-700 bg-slate-950 px-3 text-xs font-normal normal-case tracking-normal text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400"
+                    >
+                      <option value="ticker">{translateText('Ticker', getAppLanguage())}</option>
+                      <option value="marketValue">{translateText('Market Value', getAppLanguage())}</option>
+                      <option value="unrealizedPnl">{translateText('Unrealized P/L', getAppLanguage())}</option>
+                      <option value="allocation">{translateText('Allocation', getAppLanguage())}</option>
+                    </select>
+                  </label>
+                  <button
+                    type="button"
+                    aria-label={translateText(holdingSortDirection === 'asc' ? 'Sort descending' : 'Sort ascending', getAppLanguage())}
+                    title={translateText(holdingSortDirection === 'asc' ? 'Sort descending' : 'Sort ascending', getAppLanguage())}
+                    onClick={() => {
+                      setHoldingSortDirection((current) => current === 'asc' ? 'desc' : 'asc');
+                      cashHoldingsPagination.setPage(1);
+                    }}
+                    class="inline-flex min-h-11 items-center justify-center gap-2 self-end rounded border border-slate-700 px-3 text-xs font-semibold text-slate-200 transition hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400"
+                  >
+                    <span aria-hidden="true">{holdingSortDirection === 'asc' ? '↑' : '↓'}</span>
+                    {translateText(holdingSortDirection === 'asc' ? 'Ascending' : 'Descending', getAppLanguage())}
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={unpricedOnly}
+                    onClick={() => {
+                      setUnpricedOnly((current) => !current);
+                      cashHoldingsPagination.setPage(1);
+                    }}
+                    class={'inline-flex min-h-11 items-center justify-center rounded border px-3 text-xs font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400 ' + (unpricedOnly
+                      ? 'border-amber-700/70 bg-amber-950/30 text-amber-200'
+                      : 'border-slate-700 text-slate-300 hover:bg-slate-800')}
+                  >
+                    {translateText('Unpriced only', getAppLanguage())}
+                  </button>
+                </div>
+                <div class="flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-500">
+                  <span>{translateText('{count} of {total} holding rows', getAppLanguage())
+                    .replace('{count}', filteredDisplayHoldingRows.length.toLocaleString(getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US'))
+                    .replace('{total}', displayHoldingRows.length.toLocaleString(getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US'))}</span>
+                  {hasActiveHoldingFilters && (
+                    <button
+                      type="button"
+                      onClick={resetHoldingFilters}
+                      class="min-h-9 rounded border border-slate-700 px-3 font-semibold text-slate-300 transition hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400"
+                    >
+                      {translateText('Clear filters', getAppLanguage())}
+                    </button>
+                  )}
+                </div>
+                <p class="text-[10px] leading-relaxed text-slate-500">{translateText('Holdings stay grouped by guest assignment; sorting is applied within each group.', getAppLanguage())}</p>
+              </section>
+            )}
             <TableScrollRegion label={translateText('Cash-funded stock holdings', getAppLanguage())} className="table-scroll-wrapper">
               <table class="cash-holdings-table w-full min-w-[960px] table-fixed text-left text-xs border-collapse">
                 <caption class="sr-only">{translateText('Cash-funded stock holdings', getAppLanguage())}</caption>
@@ -811,6 +933,12 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
                     <tr class="cash-holding-empty-row">
                       <td colSpan={8} class="py-3 text-center text-slate-500 italic">
                         {translateText(!isAdmin && !guestUserId ? 'Verifying account access…' : guestUserId ? 'No active cash-funded stocks are linked to your account.' : 'No broker-reported cash holdings available.', getAppLanguage())}
+                      </td>
+                    </tr>
+                  ) : filteredDisplayHoldingRows.length === 0 ? (
+                    <tr class="cash-holding-empty-row">
+                      <td colSpan={8} class="py-3 text-center text-slate-500 italic" role="status">
+                        {translateText('No holdings match the current search or filters.', getAppLanguage())}
                       </td>
                     </tr>
                   ) : (
@@ -961,7 +1089,7 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
               pageSize={cashHoldingsPagination.pageSize}
               start={cashHoldingsPagination.start}
               end={cashHoldingsPagination.end}
-              total={displayHoldingRows.length}
+              total={filteredDisplayHoldingRows.length}
               onPageChange={cashHoldingsPagination.setPage}
               onPageSizeChange={cashHoldingsPagination.setPageSize}
               controlsId="cashStocksTableBody"

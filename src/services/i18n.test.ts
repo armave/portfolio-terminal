@@ -31,6 +31,18 @@ describe('app localization', () => {
     for (const item of copy) expect(translateText(item, 'ru'), item).not.toBe(item);
   });
 
+  it('localizes Balance holdings workbench controls in Russian', () => {
+    const balanceWorkbenchCopy = [
+      'Holdings controls', 'Search holdings', 'Search by ticker', 'Ticker', 'Sort by',
+      'Sort descending', 'Sort ascending', 'Ascending', 'Descending', 'Market Value', 'Unrealized P/L', 'Allocation',
+      'Unpriced only', 'Show unpriced holdings', 'Show all holdings',
+      '{count} of {total} holding rows',
+      'Holdings stay grouped by guest assignment; sorting is applied within each group.',
+      'No holdings match the current search or filters.', 'Clear filters'
+    ];
+    for (const copy of balanceWorkbenchCopy) expect(translateText(copy, 'ru'), copy).not.toBe(copy);
+  });
+
   it('localizes grouped Settings navigation labels in Russian', () => {
     const settingsNavigationLabels = [
       'Workspace',
