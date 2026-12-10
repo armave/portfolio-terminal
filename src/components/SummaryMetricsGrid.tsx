@@ -1538,11 +1538,17 @@ export function MarginSectionNavigation() {
         const preferredSection = activeSectionPreferenceRef.current
           ? sectionPositions.find(section => section.id === activeSectionPreferenceRef.current)
           : undefined;
+        const nearestSection = visibleSections[0];
+        const nearestDistance = nearestSection
+          ? Math.abs(nearestSection.top - activationTop)
+          : Number.POSITIVE_INFINITY;
         const hasVisiblePreference = Boolean(preferredSection &&
-          preferredSection.bottom > 0 && preferredSection.top < window.innerHeight);
+          preferredSection.bottom > 0 &&
+          preferredSection.top < window.innerHeight &&
+          Math.abs(preferredSection.top - activationTop) <= nearestDistance + 48);
         let nextActiveSection: typeof sectionIds[number] = hasVisiblePreference
           ? preferredSection!.id
-          : visibleSections[0]?.id ?? sectionIds[0];
+          : nearestSection?.id ?? sectionIds[0];
 
         if (!hasVisiblePreference) activeSectionPreferenceRef.current = null;
 
