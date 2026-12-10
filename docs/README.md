@@ -14,7 +14,7 @@ This directory contains maintained product and engineering references, current o
 
 - [Account sessions](account-sessions.md) — server-enforced session expiry, per-account session cap, and revocation behavior.
 - [Portfolio planning settings](portfolio-settings.md) — admin-managed app guardrails, defaults, scope, and validation boundaries.
-- [Cash Activity ledger](cash-activity-ledger.md) — read-only broker cashflow review, evidence-only imports, single-pass full-filter summaries, verified native-currency reporting, and reconciliation/performance rules.
+- [Cash Activity ledger](cash-activity-ledger.md) — read-only broker cashflow review, evidence-only imports, per-row whitelisted source provenance and summary-eligibility explanations, single-pass full-filter summaries, verified native-currency reporting, and reconciliation/performance rules.
 - [Balance holdings and purchase-lot UX](balance-holdings-ux.md) — holdings summary semantics, open purchase-lot layout, explicit funding allocation editing, responsive behavior, and accounting boundaries.
 - [Role-based portfolio synchronization](ROLE_SYNC_POLICY.md) — role-specific refresh policy and data visibility.
 - [Page-aware data loading and synchronization](page-aware-data-loading.md) — page/section resource requirements, domain freshness, demand-driven refresh, and revision-verified startup snapshot reuse.
