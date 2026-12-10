@@ -515,7 +515,7 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
                 ) : (
                   <section
                     id="boardTargetSection"
-                    class={"instrument-target-section board-target-section " + (analystConsensus.text && analystConsensus.className !== 'hidden' ? ' has-analyst-target' : '')}
+                    class={"instrument-target-section board-target-section " + (!marginPtValue && !(analystConsensus.text && analystConsensus.className !== 'hidden') ? ' board-target-section--identity-only' : '') + (analystConsensus.text && analystConsensus.className !== 'hidden' ? ' has-analyst-target' : '')}
                     aria-label={translateText('Margin and analyst target information', getAppLanguage())}
                   >
                     <div id="boardTickerIdentity" class="instrument-target-segment board-ticker-identity md:justify-start justify-center">
