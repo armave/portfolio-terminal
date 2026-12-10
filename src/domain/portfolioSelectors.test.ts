@@ -13,6 +13,7 @@ import {
   resolvePositionEntryDate
 } from './portfolioSelectors';
 import { calculateMarginInterest } from './portfolio';
+import { resolveMarginPositionCostBasis, resolveMarginPositionAllocationBasis } from './marginCostBasis';
 import type { BoardState } from '../types/portfolio';
 
 
@@ -391,5 +392,55 @@ describe('Combined Margin position market summaries', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0].costBasis).toBeNull();
     expect(rows[0].unrealizedPnl).toBeNull();
+  });
+
+});
+
+describe('Margin cost-basis completeness and allocation', () => {
+  it('resolves invested-cost weights only from quantity-matched lots', () => {
+    const positions = {
+      AAPL: { ticker: 'AAPL', shares: 10, currentPrice: 120, pt: 135, commBuy: 0, tranches: [{ qty: 4, price: 100 }, { qty: 6, price: 110 }] },
+      MSFT: { ticker: 'MSFT', shares: 5, currentPrice: 210, pt: 220, commBuy: 0, tranches: [{ qty: 5, price: 200 }] },
+      CLOSED: { ticker: 'CLOSED', shares: 0, currentPrice: 50, pt: 55, commBuy: 0, tranches: [] }
+    } as NonNullable<BoardState['positions']>;
+    expect(resolveMarginPositionCostBasis(positions.AAPL)).toMatchObject({
+      status: 'complete', shares: 10, totalQuantity: 10, costBasis: 1_060, averageEntryPrice: 106
+    });
+    const allocation = resolveMarginPositionAllocationBasis(positions, 'AAPL');
+    expect(allocation).toMatchObject({ status: 'complete', selectedCostBasis: 1_060, portfolioCostBasis: 2_060 });
+    expect(allocation.selectedWeight).toBeCloseTo(1_060 / 2_060, 12);
+  });
+
+  it('keeps missing, malformed or mismatched selected basis unavailable', () => {
+    const basePosition = { ticker: 'AAPL', shares: 5, currentPrice: 50, pt: 60, commBuy: 0 };
+    expect(resolveMarginPositionCostBasis({ ...basePosition, tranches: [] }))
+      .toMatchObject({ status: 'unavailable', costBasis: null, reason: 'open-lots-unavailable' });
+    expect(resolveMarginPositionCostBasis({ ...basePosition, tranches: [{ qty: 5, price: Number.NaN }] }))
+      .toMatchObject({ status: 'unavailable', costBasis: null, reason: 'invalid-open-lot' });
+    expect(resolveMarginPositionCostBasis({ ...basePosition, tranches: [{ qty: 4, price: 100 }] }))
+      .toMatchObject({ status: 'unavailable', costBasis: null, reason: 'lot-quantity-mismatch' });
+  });
+
+  it('invalidates every selected allocation when another open position has incomplete lots', () => {
+    const positions = {
+      AAPL: { ticker: 'AAPL', shares: 10, currentPrice: 120, pt: 130, commBuy: 0, tranches: [{ qty: 10, price: 100 }] },
+      MSFT: { ticker: 'MSFT', shares: 5, currentPrice: 200, pt: 220, commBuy: 0, tranches: [] }
+    } as NonNullable<BoardState['positions']>;
+    expect(resolveMarginPositionAllocationBasis(positions, 'AAPL')).toMatchObject({
+      status: 'unavailable', selectedCostBasis: 1_000, portfolioCostBasis: null,
+      selectedWeight: null, reason: 'portfolio-open-lots-incomplete'
+    });
+  });
+
+  it('does not silently exclude zero-share records that still retain lots from the allocation denominator', () => {
+    const positions = {
+      AAPL: { ticker: 'AAPL', shares: 10, currentPrice: 120, pt: 130, commBuy: 0, tranches: [{ qty: 10, price: 100 }] },
+      MSFT: { ticker: 'MSFT', shares: 0, currentPrice: 200, pt: 220, commBuy: 0, tranches: [{ qty: 2, price: 200 }] }
+    } as NonNullable<BoardState['positions']>;
+    expect(resolveMarginPositionAllocationBasis(positions, 'AAPL')).toMatchObject({
+      status: 'unavailable',
+      selectedWeight: null,
+      reason: 'zero-share-position-retains-lots'
+    });
   });
 });
