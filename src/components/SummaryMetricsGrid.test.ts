@@ -469,8 +469,8 @@ describe('cross-device financial header hierarchy', () => {
     expect(accountContext).toContain('Number.isFinite(allocatedDebt)');
     expect(accountContext).toContain("valueClass={!Number.isFinite(allocatedDebt) ? 'is-muted'");
     expect(accountContext).toContain('metric="margin-risk"');
-    expect(accountContext).toContain("translateText('Position risk estimate'");
-    expect(accountContext).toContain("translateText('Allocated margin debt'");
+    expect(accountContext).toContain("translateMarginText('Position risk estimate', getAppLanguage())");
+    expect(accountContext).toContain("translateMarginText('Allocated margin debt', getAppLanguage())");
     expect(accountContext).toContain('Single-ticker figures allocate account-level cash and debt by invested-cost weight. They are estimates, not broker-reported per-position margin.');
     expect(singleTickerView).toContain('resolveMarginPositionCostBasis(pos)');
     expect(singleTickerView).toContain('resolveMarginPositionAllocationBasis(state.positions, selectedTicker)');
