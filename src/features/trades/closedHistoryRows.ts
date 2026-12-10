@@ -131,6 +131,22 @@ export function buildClosedHistoryRows({
         : Number((grossProfit - totalFees).toFixed(2));
       const profitIsUpperBound = profit !== null && !feesComplete;
       const allocationType = attribution?.fundingType || 'unclassified';
+      const executionQuantity = finiteNumberOrNull(broker.quantity);
+      const reportedSellCommission = finiteNumberOrNull(broker.commission);
+      const saleExecutionDetail: ClosedTradeSaleExecutionDetail = {
+        executionId: String(broker.id ?? ('tradenet-' + index)),
+        executedAt: broker.executedAt ?? null,
+        quantity: executionQuantity === null ? null : Math.abs(executionQuantity),
+        price: sellPrice,
+        currency: String(broker.currency ?? '').trim().toUpperCase(),
+        brokerReportedGrossProfit: finiteNumberOrNull(broker.profit),
+        sellCommission: reportedSellCommission === null ? null : Math.abs(reportedSellCommission),
+        sellCommissionCurrency: String(broker.commissionCurrency ?? broker.currency ?? '').trim().toUpperCase(),
+        allocatedBuyCommission: finiteNumberOrNull(metrics?.buyCommission),
+        allocatedFinancingFee: fees,
+        matchedLots: attribution?.matchedLots || [],
+        unmatchedQuantity: attribution ? Math.max(0, attribution.unmatchedQuantity) : null
+      };
       return {
         trade: {
           id: broker.id ?? ('tradenet-' + index),
@@ -166,22 +182,7 @@ export function buildClosedHistoryRows({
         marginQuantity: attribution?.marginQuantity || 0,
         guestAllocations: attribution?.guestAllocations || [],
         unmatchedQuantity: attribution?.unmatchedQuantity || 0,
-        saleExecutions: [{
-          executionId: String(broker.id ?? ('tradenet-' + index)),
-          executedAt: broker.executedAt ?? null,
-          quantity: finiteNumberOrNull(broker.quantity) === null
-            ? null
-            : Math.abs(finiteNumberOrNull(broker.quantity)!),
-          price: sellPrice,
-          currency: String(broker.currency ?? '').trim().toUpperCase(),
-          brokerReportedGrossProfit: finiteNumberOrNull(broker.profit),
-          sellCommission: finiteNumberOrNull(broker.commission),
-          sellCommissionCurrency: String(broker.commissionCurrency ?? broker.currency ?? '').trim().toUpperCase(),
-          allocatedBuyCommission: finiteNumberOrNull(metrics?.buyCommission),
-          allocatedFinancingFee: fees,
-          matchedLots: attribution?.matchedLots || [],
-          unmatchedQuantity: attribution ? Math.max(0, attribution.unmatchedQuantity) : null
-        }]
+        saleExecutions: [saleExecutionDetail]
       };
     });
 

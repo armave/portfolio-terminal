@@ -229,6 +229,19 @@ describe('broker closed-history net profit fallback', () => {
     }]);
   });
 
+  it('keeps non-USD sell commission evidence in its source currency without including it in USD totals', () => {
+    const sell = createSell({ commission: -2.5, commissionCurrency: 'EUR' });
+    const [row] = buildRows(sell, createAttribution());
+
+    expect(row.saleExecutions[0]).toMatchObject({
+      sellCommission: 2.5,
+      sellCommissionCurrency: 'EUR'
+    });
+    expect(row.commissions).toBe(0.5);
+    expect(row.commissionsComplete).toBe(false);
+    expect(row.profitIsUpperBound).toBe(true);
+  });
+
   it('keeps unavailable source amounts and missing attribution unavailable', () => {
     const sell = createSell({
       id: 'audit-sell-incomplete', quantity: null, price: null, tradeValue: null,
