@@ -294,6 +294,7 @@ describe('selected Margin ticker navigation and input quality styles', () => {
     expect(stylesheet).toMatch(/\.margin-section-nav\s+a\s*\{[^}]*min-height:\s*2\.75rem;[^}]*flex:\s*0\s+0\s+auto;/s);
     expect(stylesheet).toContain('.margin-section-nav a[aria-current="location"]');
     expect(stylesheet).toContain('scroll-margin-top: calc(env(safe-area-inset-top, 0px) + 4.5rem);');
+    expect(stylesheet).toMatch(/#tickerAccountContext,\s*#tickerRiskTools,/);
     expect(stylesheet).toContain('.ticker-data-quality__items');
     expect(stylesheet).toContain('.ticker-data-quality__provenance');
     expect(stylesheet).toContain('.ticker-scenario-outlook');
