@@ -1283,7 +1283,7 @@ async function assertFinancialHeaderLayout(page, view) {
       document.querySelector('#tickerAccountContext')?.scrollIntoView({ block: 'start', behavior: 'auto' });
     });
     await page.waitForFunction(() =>
-      document.querySelector('.margin-section-nav a[aria-current="location"]')?.getAttribute('href') === '#tickerRiskTools',
+      document.querySelector('.margin-section-nav a[aria-current="location"]')?.getAttribute('href') === '#tickerAccountContext',
     null, { timeout: 5_000 });
 
     await page.locator('.margin-section-nav a[href="#tickerProjectionsSection"]').click();
