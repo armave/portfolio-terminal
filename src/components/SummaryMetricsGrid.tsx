@@ -682,7 +682,7 @@ function SummaryMetricsGridView({ isAdmin }: { isAdmin: boolean }) {
     areCombinedCalculationStoreSlicesEqual
   );
   const activeView = useActiveView();
-
+  const rules = state.brokerAssumptions;
   const refreshIntervalMs = useQuoteRefreshInterval();
   const breakevenText = useBreakevenText();
   const [trancheModalOpen, setTrancheModalOpen] = useState(false);
