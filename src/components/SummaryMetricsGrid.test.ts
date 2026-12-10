@@ -492,7 +492,9 @@ describe('cross-device financial header hierarchy', () => {
     expect(source).toContain('translateMarginText(scopeTitle, language)');
     expect(source).toContain('translateMarginText(inputUnavailableReason, language)');
     expect(source).toContain('Allocated position risk is unavailable because complete, quantity-matched cost basis is required for every open Margin position.');
-    expect(singleTickerView).toContain('detail={translateText(quoteFreshness, getAppLanguage())}');
+    expect(singleTickerView).not.toContain('detail={translateText(quoteFreshness, getAppLanguage())}');
+    expect(source).toContain('export function MarginQuoteHeaderMeta');
+    expect(source).toContain('data-freshness={freshness}');
     expect(singleTickerView).toContain('id="tickerMarketTools"');
     expect(singleTickerView).toContain('id="tickerRiskTools"');
     expect(singleTickerView).toContain('class="margin-section-nav"');
@@ -501,9 +503,10 @@ describe('cross-device financial header hierarchy', () => {
       riskToolsStart,
       singleTickerView.indexOf('id="tickerMarketTools"')
     );
-    expect(healthColumn).toContain("aria-label={translateText('Quote context', getAppLanguage())}");
-    expect(healthColumn).toContain('{quoteMetaText}');
-    expect(healthColumn).toContain('<QuoteVolumeBadge');
+    expect(healthColumn).not.toContain("aria-label={translateText('Quote context', getAppLanguage())}");
+    expect(healthColumn).not.toContain('{quoteMetaText}');
+    expect(healthColumn).not.toContain('<QuoteVolumeBadge');
+    expect(healthColumn).toContain('portfolio-micro-summary--basis-only');
     expect(healthColumn).toContain(`role="group" aria-label={translateText('POSITION BASIS', getAppLanguage())}`);
     expect(healthColumn).toContain('class="portfolio-micro-costs"');
     expect(healthColumn).toContain('id="boardComms"');
@@ -702,7 +705,8 @@ describe('selected Margin navigation and progressive disclosure', () => {
     expect(marginSource).not.toContain('class="ticker-data-quality"');
     expect(marginSource).not.toContain('ticker-data-quality__provenance');
     expect(marginSource).not.toContain('quoteSourceText');
-    expect(marginSource).toContain('detail={translateText(quoteFreshness, getAppLanguage())}');
+    expect(marginSource).toContain('data-freshness={freshness}');
+    expect(marginSource).toContain("translateText(freshnessLabel, language)");
     expect(marginSource).toContain('riskReason={inputUnavailableReason || risk.reason}');
     expect(marginSource).toContain("const inputUnavailableReason = allocationBasis.status !== 'complete'");
   });
