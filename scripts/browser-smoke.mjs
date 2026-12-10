@@ -1053,6 +1053,7 @@ async function assertFinancialHeaderLayout(page, view) {
         summaryColumnCount: summary ? getComputedStyle(summary).gridTemplateColumns.split(/\s+/).filter(Boolean).length : 0,
         costsInsideTranches: Boolean(feesSection && feesSection.parentElement === basisSection),
         costsRowCount: feesSection?.querySelectorAll('.portfolio-micro-row').length ?? 0,
+        marketSectionVisible: Boolean(marketSection?.getClientRects().length),
         marketAndTranchesSameHeight: Boolean(
           marketSectionBounds && basisSectionBounds &&
           Math.abs(marketSectionBounds.height - basisSectionBounds.height) <= 3
@@ -1138,8 +1139,11 @@ async function assertFinancialHeaderLayout(page, view) {
     if (!layout.costsInsideTranches || layout.costsRowCount !== 2) {
       throw new Error('Total commission and accrued margin interest must be inside the Tranches panel: ' + JSON.stringify(layout));
     }
-    if (layout.summaryColumnCount > 1 && !layout.marketAndTranchesSameHeight) {
-      throw new Error('Quote context and Position Basis panels must have equal heights when side-by-side: ' + JSON.stringify(layout));
+    if (view === 'ticker' && layout.marketSectionVisible) {
+      throw new Error('The selected-ticker summary must not reintroduce the removed Quote Context panel: ' + JSON.stringify(layout));
+    }
+    if (view === 'combined' && layout.summaryColumnCount > 1 && !layout.marketAndTranchesSameHeight) {
+      throw new Error('Combined Quote Context and Position Basis panels must have equal heights when side-by-side: ' + JSON.stringify(layout));
     }
     if (view === 'ticker') {
       const target = layout.marginTargetBounds;

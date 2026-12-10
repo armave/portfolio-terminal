@@ -1111,7 +1111,7 @@ async function captureAuthenticatedPortfolioPerformance(browser) {
         stageTimings.portfolioRenderReadyMs = Date.now() - portfolioRenderStartedAt;
         const elapsedToPortfolioReadyMs = Date.now() - startedAt;
         const tradesStartedAt = Date.now();
-        await page.getByRole('button', { name: 'Trades' }).click();
+        await page.locator('#tickerTabs [data-nav-kind="trades"]').click();
         await page.locator('#closedHistoryContainer .desk-page-header__title').waitFor({ state: 'visible', timeout: 20_000 });
         await page.waitForFunction(() =>
           document.querySelectorAll('#closedTradesHistory article').length > 0,
