@@ -43,6 +43,11 @@ const MemoMarginScenarioOutlook = lazy(() =>
     default: memo(MarginScenarioOutlook)
   }))
 );
+const MemoMarginSectionNavigation = lazy(() =>
+  import('./components/SummaryMetricsGrid').then(({ MarginSectionNavigation }) => ({
+    default: memo(MarginSectionNavigation)
+  }))
+);
 const PortfolioPerformancePanel = lazy(() =>
   import('./components/PortfolioPerformancePanel').then(({ PortfolioPerformancePanel }) => ({
     default: memo(PortfolioPerformancePanel)
@@ -584,6 +589,12 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
                       emitUiEvent('portfolio:set-active-view', { view: 'CLOSED_HISTORY' });
                     }}
                   />
+                </Suspense>
+              )}
+
+              {activeDeskView !== 'COMBINED' && (
+                <Suspense fallback={null}>
+                  <MemoMarginSectionNavigation />
                 </Suspense>
               )}
 
