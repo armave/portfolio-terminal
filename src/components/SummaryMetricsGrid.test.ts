@@ -654,10 +654,11 @@ describe('selected Margin navigation and progressive disclosure', () => {
     for (const destination of destinations) expect(navigation).toContain(`href="${destination}"`);
     expect(navigation).toContain('aria-current=');
     expect(navigation).toContain('setActiveMarginSection');
-    expect(marginSource).toContain('new IntersectionObserver');
-    expect(marginSource).toContain('new MutationObserver');
-    expect(marginSource).toContain('.sort((left, right) => right.top - left.top)[0]');
-    expect(marginSource).toContain("rootMargin: '-64px 0px 0px 0px'");
+    expect(marginSource).toContain("window.addEventListener('scroll', updateActiveSection, { passive: true })");
+    expect(marginSource).toContain("window.addEventListener('resize', updateActiveSection)");
+    expect(marginSource).toContain('const activationTop = Math.max(80, navBottom + 16);');
+    expect(marginSource).toContain("window.removeEventListener('scroll', updateActiveSection)");
+    expect(marginSource).toContain('window.cancelAnimationFrame(pendingFrame)');
     expect(marginSource).toContain('nav.scrollTo({');
     expect(appSource.indexOf('<MemoMarginSectionNavigation />')).toBeLessThan(
       appSource.indexOf('id="portfolioMetricsGrid"')
