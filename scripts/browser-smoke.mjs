@@ -875,6 +875,9 @@ async function assertFinancialHeaderLayout(page, view) {
         .map((element) => element.getAttribute('data-header-metric'));
       const positionOverview = document.querySelector('.ticker-position-overview');
       const accountContext = document.querySelector('.ticker-account-context');
+      const tickerScenarioOutlook = document.querySelector('.ticker-scenario-outlook');
+      const marginSectionNav = document.querySelector('.margin-section-nav');
+      const marginSectionNavLinks = Array.from(marginSectionNav?.querySelectorAll('a') || []);
       const positionOverviewBounds = positionOverview?.getBoundingClientRect();
       const accountContextBounds = accountContext?.getBoundingClientRect();
       const targetSection = document.querySelector('#boardTargetSection');
@@ -959,6 +962,10 @@ async function assertFinancialHeaderLayout(page, view) {
         metrics,
         positionOverviewVisible: Boolean(positionOverview?.getClientRects().length),
         accountContextVisible: Boolean(accountContext?.getClientRects().length),
+        tickerScenarioOutlookVisible: Boolean(tickerScenarioOutlook?.getClientRects().length),
+        marginSectionNavigationVisible: Boolean(marginSectionNav?.getClientRects().length),
+        marginSectionNavigationTargets: marginSectionNavLinks.map((link) => link.getAttribute('href')),
+        marginSectionNavigationOverflowX: marginSectionNav ? getComputedStyle(marginSectionNav).overflowX : null,
         positionOverviewBeforeAccountContext: Boolean(
           positionOverviewBounds && accountContextBounds &&
           positionOverviewBounds.bottom <= accountContextBounds.top + 1
@@ -1088,8 +1095,12 @@ async function assertFinancialHeaderLayout(page, view) {
         'position-market-value',
         'position-gross-unrealized-pnl'
       ];
-      const accountMetrics = ['carry-break-even', 'allocated-equity', 'margin-debt', 'margin-risk'];
+      const accountMetrics = ['allocated-equity', 'margin-debt', 'margin-risk'];
+      const scenarioTargets = ['#tickerPositionOverview', '#tickerRiskTools', '#tickerMarketTools', '#projectionTableContainer', '#marketInsightsPanel'];
       if (!layout.positionOverviewVisible || !layout.accountContextVisible ||
+          !layout.tickerScenarioOutlookVisible || !layout.marginSectionNavigationVisible ||
+          JSON.stringify(layout.marginSectionNavigationTargets) !== JSON.stringify(scenarioTargets) ||
+          layout.marginSectionNavigationOverflowX !== 'auto' ||
           !layout.positionOverviewBeforeAccountContext ||
           JSON.stringify(layout.positionOverviewMetrics) !== JSON.stringify(positionMetrics) ||
           JSON.stringify(layout.accountContextMetrics) !== JSON.stringify(accountMetrics) ||
@@ -1225,6 +1236,12 @@ async function assertFinancialHeaderLayout(page, view) {
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => resolve())));
 
   if (view === 'ticker') {
+    await page.locator('.margin-section-nav a[href="#tickerMarketTools"]').click();
+    const actionsTargetVisible = await page.locator('#tickerMarketTools').evaluate((element) => {
+      const bounds = element.getBoundingClientRect();
+      return bounds.top < window.innerHeight && bounds.bottom > 0;
+    });
+    if (!actionsTargetVisible) throw new Error('The Margin section navigation must jump to the existing Market Tools actions.');
     const trigger = page.locator('[data-tranche-details-trigger]');
     await trigger.waitFor({ state: 'visible', timeout: 10_000 });
     const expectedCount = Number(await trigger.getAttribute('data-tranche-count'));

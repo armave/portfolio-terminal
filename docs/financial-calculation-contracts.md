@@ -135,6 +135,8 @@ Unclassified active tranches default to Margin. An explicit saved operation- or 
 ### Margin-position and combined-view unrealized P&L
 
 - Open cost basis is the sum of each valid open tranche's quantity × entry price.
+- A selected Margin position's cost basis is usable only when every open lot has a finite positive quantity and entry price, the summed lot quantity reconciles to recorded open shares within a small numeric tolerance, and the resulting cost basis is finite and positive. Otherwise the selected position's average entry and gross unrealized P&L remain unavailable.
+- Invested-cost-weighted per-position financing allocations require the same complete, quantity-matched cost basis for **every** open Margin position. If any open position is incomplete, malformed or quantity-mismatched, per-position allocated equity, debt and risk are unavailable; the existing allocation formula is not changed and missing basis is never treated as zero.
 - For a single margin-position view, market value = recorded open shares × selected positive current price; gross unrealized P&L = market value − open tranche cost basis.
 - The single-position P&L percentage uses (current market price − weighted average entry price) / weighted average entry price × 100, where weighted average entry price = open tranche cost basis / recorded open shares.
 - In the combined margin view, total market value is summed only for positions with a usable positive quote; combined gross unrealized P&L is market value − total open cost basis only when there are no unpriced positive-share margin positions. If one or more such positions are unpriced, combined unrealized P&L is unavailable rather than a partial total presented as complete.
