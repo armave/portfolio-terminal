@@ -476,14 +476,12 @@ describe('cross-device financial header hierarchy', () => {
     expect(singleTickerView).toContain('resolveMarginPositionAllocationBasis(state.positions, selectedTicker)');
     expect(singleTickerView).toContain("const riskValuationStatus = allocationBasis.status !== 'complete'");
     expect(singleTickerView).toContain("const freeCashAvailable = isValidFreeCashInput(freeCashInput)");
-    expect(singleTickerView).toContain('class="ticker-data-quality"');
+    expect(singleTickerView).not.toContain('ticker-data-quality');
+    expect(singleTickerView).toContain('inputUnavailableReason={inputUnavailableReason}');
     expect(source).toContain('translateMarginText(scopeTitle, language)');
     expect(source).toContain('translateMarginText(inputUnavailableReason, language)');
-    expect(singleTickerView).toContain('Position allocations require complete, quantity-matched open lots across all Margin positions.');
-    expect(singleTickerView).toContain("quoteDetails?.sourceTimestamp");
-    expect(singleTickerView).toContain("quoteDetails?.receivedAt ?? pos.quoteUpdatedAt");
-    expect(singleTickerView).toContain("translateMarginText('Observation time unavailable', getAppLanguage())");
-    expect(singleTickerView).toContain("translateMarginText('Receipt time unavailable', getAppLanguage())");
+    expect(source).toContain('Allocated position risk is unavailable because complete, quantity-matched cost basis is required for every open Margin position.');
+    expect(singleTickerView).toContain('detail={translateText(quoteFreshness, getAppLanguage())}');
     expect(singleTickerView).toContain('id="tickerMarketTools"');
     expect(singleTickerView).toContain('id="tickerRiskTools"');
     expect(singleTickerView).toContain('class="margin-section-nav"');
@@ -689,20 +687,13 @@ describe('selected Margin navigation and progressive disclosure', () => {
     expect(appSource).toContain("activeDeskView !== 'COMBINED'");
   });
 
-  it('keeps four core quality states visible and quote provenance collapsed until requested', () => {
-    const qualityStart = marginSource.indexOf('<section class="ticker-data-quality"');
-    const qualityEnd = marginSource.indexOf('</section>', qualityStart) + '</section>'.length;
-    const quality = marginSource.slice(qualityStart, qualityEnd);
-    for (const field of ['Position basis', 'Allocation basis', 'Account balance', 'Free cash']) {
-      expect(quality).toContain(field);
-    }
-    expect(quality).toContain('<details class="ticker-data-quality__provenance">');
-    expect(quality).toContain("translateMarginText('Quote provenance'");
-    expect(quality).toContain('quoteSourceText');
-    expect(quality).toContain('quoteObservedAtText');
-    expect(quality).toContain('quoteReceivedAtText');
-    expect(quality).not.toContain("translateMarginText('Selected quote'");
+  it('omits the standalone input-quality panel while retaining quote freshness and risk warnings', () => {
+    expect(marginSource).not.toContain('class="ticker-data-quality"');
+    expect(marginSource).not.toContain('ticker-data-quality__provenance');
+    expect(marginSource).not.toContain('quoteSourceText');
     expect(marginSource).toContain('detail={translateText(quoteFreshness, getAppLanguage())}');
+    expect(marginSource).toContain('riskReason={inputUnavailableReason || risk.reason}');
+    expect(marginSource).toContain("const inputUnavailableReason = allocationBasis.status !== 'complete'");
   });
 
   it('places the target-sale horizon before the projection table, not in the position overview', () => {

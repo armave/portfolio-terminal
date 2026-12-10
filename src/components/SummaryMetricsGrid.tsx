@@ -1200,21 +1200,6 @@ function SummaryMetricsGridView({ isAdmin }: { isAdmin: boolean }) {
   const quoteFreshness = usableMarketPrice === null
     ? 'unavailable'
     : getQuoteFreshness(pos, Date.now(), refreshIntervalMs);
-  const quoteLocale = getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US';
-  const quoteSourceValue = [pos.quoteDetails?.provider, pos.quoteSource]
-    .find(value => typeof value === 'string' && value.trim().length > 0);
-  const quoteSourceText = quoteSourceValue || translateMarginText('Source unavailable', getAppLanguage());
-  const quoteObservationTimestamp = pos.quoteDetails?.sourceTimestamp;
-  const quoteObservedAtText = typeof quoteObservationTimestamp === 'number' &&
-    Number.isSafeInteger(quoteObservationTimestamp) && quoteObservationTimestamp >= 0
-    ? new Intl.DateTimeFormat(quoteLocale, { dateStyle: 'medium', timeStyle: 'short' }).format(quoteObservationTimestamp)
-    : translateMarginText('Observation time unavailable', getAppLanguage());
-  const quoteReceiptTimestamp = pos.quoteDetails?.receivedAt ?? pos.quoteUpdatedAt;
-  const quoteReceivedAtText = typeof quoteReceiptTimestamp === 'number' &&
-    Number.isSafeInteger(quoteReceiptTimestamp) && quoteReceiptTimestamp >= 0
-    ? new Intl.DateTimeFormat(quoteLocale, { dateStyle: 'medium', timeStyle: 'short' }).format(quoteReceiptTimestamp)
-    : translateMarginText('Receipt time unavailable', getAppLanguage());
-
   const cashUnpricedHoldingCount = (state.cashCushion?.holdings || []).filter((holding) => {
     const shares = Number(holding.shares);
     const marketPrice = getUsableMarketPrice(holding.currentPrice) ?? getUsableMarketPrice(holding.price);
@@ -1270,10 +1255,6 @@ function SummaryMetricsGridView({ isAdmin }: { isAdmin: boolean }) {
   const equityText = equityInputsAvailable
     ? `${formatUSD(positionEquity)} (${Number.isFinite(equityPct) ? equityPct.toFixed(2) + "%" : "N/A"})`
     : translateMarginText('Allocated equity unavailable', getAppLanguage());
-  const selectedCostBasisQuality = selectedCostBasis.status === 'complete' ? 'Complete' : 'Unavailable';
-  const allocationBasisQuality = allocationBasis.status === 'complete' ? 'Complete' : 'Unavailable';
-  const accountBalanceQuality = !accountBalanceAvailable ? 'Unavailable' : brokerBalanceIsStale ? 'Provisional' : 'Current';
-  const freeCashQuality = freeCashAvailable ? 'Available' : 'Unavailable';
   const inputUnavailableReason = allocationBasis.status !== 'complete'
     ? 'Allocated position risk is unavailable because complete, quantity-matched cost basis is required for every open Margin position.'
     : undefined;
@@ -1354,28 +1335,6 @@ function SummaryMetricsGridView({ isAdmin }: { isAdmin: boolean }) {
         <p class="ticker-position-overview__note">{translateText('Gross unrealized P&L is before commissions and financing.', getAppLanguage())}</p>
       </section>
 
-      <section class="ticker-data-quality" aria-label={translateMarginText('Margin input quality', getAppLanguage())}>
-        <div class="ticker-data-quality__items">
-          <span class="ticker-data-quality__item"><span>{translateMarginText('Position basis', getAppLanguage())}</span><strong>{translateMarginText(selectedCostBasisQuality, getAppLanguage())}</strong></span>
-          <span class="ticker-data-quality__item"><span>{translateMarginText('Allocation basis', getAppLanguage())}</span><strong>{translateMarginText(allocationBasisQuality, getAppLanguage())}</strong></span>
-          <span class="ticker-data-quality__item"><span>{translateText('Account balance', getAppLanguage())}</span><strong>{translateText(accountBalanceQuality, getAppLanguage())}</strong></span>
-          <span class="ticker-data-quality__item"><span>{translateText('Free cash', getAppLanguage())}</span><strong>{translateText(freeCashQuality, getAppLanguage())}</strong></span>
-        </div>
-        <details class="ticker-data-quality__provenance">
-          <summary>{translateMarginText('Quote provenance', getAppLanguage())}</summary>
-          <div class="ticker-data-quality__provenance-items">
-            <span class="ticker-data-quality__item"><span>{translateMarginText('Quote source', getAppLanguage())}</span><strong>{quoteSourceText}</strong></span>
-            <span class="ticker-data-quality__item"><span>{translateMarginText('Provider observation', getAppLanguage())}</span><strong>{quoteObservedAtText}</strong></span>
-            <span class="ticker-data-quality__item"><span>{translateMarginText('Client receipt', getAppLanguage())}</span><strong>{quoteReceivedAtText}</strong></span>
-          </div>
-        </details>
-        {selectedCostBasis.status !== 'complete' && (
-          <p>{translateMarginText('Selected position cost basis is unavailable because its open lots are missing or do not match the recorded shares.', getAppLanguage())}</p>
-        )}
-        {allocationBasis.status !== 'complete' && selectedCostBasis.status === 'complete' && (
-          <p>{translateMarginText('Position allocations require complete, quantity-matched open lots across all Margin positions.', getAppLanguage())}</p>
-        )}
-      </section>
 
       <section id="tickerAccountContext" class="ticker-account-context" aria-labelledby="tickerAccountContextTitle">
         <div class="ticker-account-context__header">

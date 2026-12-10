@@ -7241,67 +7241,6 @@ table tbody tr:hover {
 #marketInsightsPanel {
   scroll-margin-top: calc(env(safe-area-inset-top, 0px) + 4.5rem);
 }
-.ticker-data-quality {
-  display: grid;
-  gap: 0.4rem;
-  min-width: 0;
-  padding: 0.55rem 0.7rem;
-  border: 1px solid rgba(148, 163, 184, 0.13);
-  border-radius: 0.7rem;
-  background: rgba(2, 6, 23, 0.24);
-}
-.ticker-data-quality__items {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.35rem;
-  min-width: 0;
-}
-.ticker-data-quality__item {
-  display: grid;
-  gap: 0.08rem;
-  min-width: 0;
-  color: #94a3b8;
-  font-size: 0.62rem;
-  line-height: 1.35;
-}
-.ticker-data-quality__item strong {
-  color: #e2e8f0;
-  font-size: 0.66rem;
-  font-weight: 700;
-  overflow-wrap: anywhere;
-}
-.ticker-data-quality__provenance {
-  border-top: 1px solid rgba(148, 163, 184, 0.12);
-}
-.ticker-data-quality__provenance > summary {
-  display: flex;
-  min-height: 2.35rem;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  color: #cbd5e1;
-  cursor: pointer;
-  font-size: 0.66rem;
-  font-weight: 700;
-  list-style-position: inside;
-}
-.ticker-data-quality__provenance > summary:focus-visible {
-  outline: 2px solid var(--border-focus);
-  outline-offset: 2px;
-  border-radius: 0.35rem;
-}
-.ticker-data-quality__provenance-items {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
-  gap: 0.35rem;
-  padding: 0.15rem 0 0.25rem;
-}
-@media (min-width: 768px) {
-  .ticker-data-quality__items {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-}
-.ticker-data-quality>p,
 .ticker-scenario-outlook__header>p {
   margin: 0;
   color: #94a3b8;
@@ -7323,7 +7262,5 @@ table tbody tr:hover {
 }
 @media (max-width: 767px) {
   .margin-section-nav { margin-inline: -0.1rem; }
-  .ticker-data-quality { padding: 0.6rem; }
-  .ticker-data-quality__items { gap: 0.45rem 0.7rem; }
   .ticker-scenario-outlook { padding: 0.65rem; }
 }
