@@ -881,7 +881,6 @@ async function assertFinancialHeaderLayout(page, view) {
       const accountContext = document.querySelector('.ticker-account-context');
       const tickerScenarioOutlook = document.querySelector('.ticker-scenario-outlook');
       const projectionSection = document.querySelector('#tickerProjectionsSection');
-      const quoteProvenance = document.querySelector('.ticker-data-quality__provenance');
       const marginSectionNav = document.querySelector('.margin-section-nav');
       const marginSectionNavLinks = Array.from(marginSectionNav?.querySelectorAll('a') || []);
       const positionOverviewBounds = positionOverview?.getBoundingClientRect();
@@ -976,7 +975,7 @@ async function assertFinancialHeaderLayout(page, view) {
         tickerScenarioInsideProjections: Boolean(
           tickerScenarioOutlook && projectionSection && tickerScenarioOutlook.parentElement === projectionSection
         ),
-        quoteProvenanceCollapsed: Boolean(quoteProvenance && !quoteProvenance.open),
+        tickerDataQualityPanelAbsent: !document.querySelector('.ticker-data-quality'),
         positionOverviewBeforeAccountContext: Boolean(
           positionOverviewBounds && accountContextBounds &&
           positionOverviewBounds.bottom <= accountContextBounds.top + 1
@@ -1114,7 +1113,7 @@ async function assertFinancialHeaderLayout(page, view) {
           layout.marginSectionNavigationOverflowX !== 'auto' ||
           layout.marginSectionNavigationPosition !== 'sticky' ||
           !layout.tickerScenarioInsideProjections ||
-          !layout.quoteProvenanceCollapsed ||
+          !layout.tickerDataQualityPanelAbsent ||
           !layout.positionOverviewBeforeAccountContext ||
           JSON.stringify(layout.positionOverviewMetrics) !== JSON.stringify(positionMetrics) ||
           JSON.stringify(layout.accountContextMetrics) !== JSON.stringify(accountMetrics) ||
@@ -1251,16 +1250,6 @@ async function assertFinancialHeaderLayout(page, view) {
 
   if (view === 'ticker') {
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'auto' }));
-
-    const quoteProvenance = page.locator('.ticker-data-quality__provenance');
-    if (await quoteProvenance.getAttribute('open') !== null) {
-      throw new Error('Quote provenance should be collapsed by default to keep the position overview compact.');
-    }
-    await quoteProvenance.locator('summary').click();
-    await page.locator('.ticker-data-quality__provenance-items').waitFor({ state: 'visible', timeout: 5_000 });
-    const provenanceValues = await page.locator('.ticker-data-quality__provenance-items .ticker-data-quality__item').count();
-    if (provenanceValues !== 3) throw new Error('Quote provenance must retain source, provider observation and client receipt details.');
-    await quoteProvenance.locator('summary').click();
 
     await page.locator('.margin-section-nav a[href="#tickerMarketTools"]').click();
     await page.waitForFunction(() =>

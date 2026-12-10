@@ -287,7 +287,7 @@ describe('desk transitions and supporting layouts', () => {
 });
 
 
-describe('selected Margin ticker navigation and input quality styles', () => {
+describe('selected Margin ticker navigation styles', () => {
   it('keeps section navigation sticky, active, touch-sized and offset from its targets', () => {
     expect(stylesheet).toContain('.margin-section-nav {');
     expect(stylesheet).toMatch(/\.margin-section-nav\s*\{[^}]*position:\s*sticky;[^}]*overflow-x:\s*auto;[^}]*scroll-snap-type:\s*x\s+proximity;/s);
@@ -295,8 +295,7 @@ describe('selected Margin ticker navigation and input quality styles', () => {
     expect(stylesheet).toContain('.margin-section-nav a[aria-current="location"]');
     expect(stylesheet).toContain('scroll-margin-top: calc(env(safe-area-inset-top, 0px) + 4.5rem);');
     expect(stylesheet).toMatch(/#tickerPositionOverview,\s*#tickerAccountContext,\s*#tickerScenarioOutlook,\s*#tickerRiskTools,/);
-    expect(stylesheet).toContain('.ticker-data-quality__items');
-    expect(stylesheet).toContain('.ticker-data-quality__provenance');
+    expect(stylesheet).not.toContain('.ticker-data-quality');
     expect(stylesheet).toContain('.ticker-scenario-outlook');
   });
 });
