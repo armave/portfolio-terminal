@@ -1466,9 +1466,13 @@ export function MarginQuoteHeaderMeta({ ticker }: { ticker: string }) {
     Number.isSafeInteger(position.quoteUpdatedAt) && position.quoteUpdatedAt > 0
     ? formatRelativeTime(position.quoteUpdatedAt)
     : '';
-  const displayText = [statusText, receiptAgeText].filter(Boolean).join(' · ');
+  const visibleFreshnessLabel = freshness === 'unknown'
+    ? translateText(freshnessLabel, language)
+    : '';
+  const displayText = [statusText, visibleFreshnessLabel, receiptAgeText].filter(Boolean).join(' · ');
   const accessibleStatus = translateText('Quote status', language) + ': ' +
-    translateText(freshnessLabel, language) + ' · ' + displayText;
+    translateText(freshnessLabel, language) + ' · ' +
+    [statusText, receiptAgeText].filter(Boolean).join(' · ');
 
   return (
     <span class="ticker-quote-header-meta" aria-label={accessibleStatus}>
