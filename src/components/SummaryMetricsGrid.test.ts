@@ -6,7 +6,7 @@ import { translateMarginText } from './marginCopy';
 
 describe('Margin-only Russian copy localization', () => {
   it('keeps selected ticker copy localized within the lazy Margin feature', () => {
-    const labels = ["Margin section navigation","Overview","Risk","Actions","Projections","Research","Margin input quality","Position basis","Allocation basis","Selected quote","Complete","Available","Position risk estimate","Allocated equity","Allocated equity ratio","Allocated cash / collateral","Allocated cash balance","Allocated margin debt","Allocated long exposure","Allocated short exposure","Allocated eligible collateral","Allocated equity unavailable","ALLOCATED POSITION RISK","View risk details","Time to balance floor","Target-sale scenario","At configured target prices, after modeled sell commission and daily margin interest.","This is a target-sale scenario horizon, not current margin risk or net-P&L breakeven.","Selected position cost basis is unavailable because its open lots are missing or do not match the recorded shares.","Position allocations require complete, quantity-matched open lots across all Margin positions.","Allocated position risk is unavailable because complete, quantity-matched cost basis is required for every open Margin position.","Allocated initial margin requirement","Allocated maintenance requirement","Allocated concentration add-on","Allocated total maintenance requirement","Allocated base maintenance buffer (before concentration add-on)","Allocated total maintenance buffer","Allocated configured stop-out cushion","Estimated allocated annual financing","Estimated allocated daily financing","Configured stop-out threshold and allocated cash are used as assumptions for this estimate; actual broker requirements may differ.","Estimated time until target-sale balance breaches the configured floor","Quote source","Provider observation","Client receipt","Source unavailable","Observation time unavailable","Receipt time unavailable"];
+    const labels = ["Margin section navigation","Overview","Risk","Actions","Projections","Research","Quote provenance","Margin input quality","Position basis","Allocation basis","Selected quote","Complete","Available","Position risk estimate","Allocated equity","Allocated equity ratio","Allocated cash / collateral","Allocated cash balance","Allocated margin debt","Allocated long exposure","Allocated short exposure","Allocated eligible collateral","Allocated equity unavailable","ALLOCATED POSITION RISK","View risk details","Time to balance floor","Target-sale scenario","At configured target prices, after modeled sell commission and daily margin interest.","This is a target-sale scenario horizon, not current margin risk or net-P&L breakeven.","Selected position cost basis is unavailable because its open lots are missing or do not match the recorded shares.","Position allocations require complete, quantity-matched open lots across all Margin positions.","Allocated position risk is unavailable because complete, quantity-matched cost basis is required for every open Margin position.","Allocated initial margin requirement","Allocated maintenance requirement","Allocated concentration add-on","Allocated total maintenance requirement","Allocated base maintenance buffer (before concentration add-on)","Allocated total maintenance buffer","Allocated configured stop-out cushion","Estimated allocated annual financing","Estimated allocated daily financing","Configured stop-out threshold and allocated cash are used as assumptions for this estimate; actual broker requirements may differ.","Estimated time until target-sale balance breaches the configured floor","Quote source","Provider observation","Client receipt","Source unavailable","Observation time unavailable","Receipt time unavailable"];
     for (const label of labels) {
       expect(translateMarginText(label, 'ru'), label).not.toBe(label);
     }
@@ -632,5 +632,68 @@ describe('Combined admin dashboard calculation efficiency', () => {
     expect(source).toContain('const combinedMetrics = useMemo(');
     expect(source).toContain('combinedMetrics.totalMarginCharged');
     expect(source).not.toContain('const openMarginCharged = calculateMarginInterest(tranchesForCombined');
+  });
+});
+
+
+describe('selected Margin navigation and progressive disclosure', () => {
+  const marginSource = readFileSync(new URL('./SummaryMetricsGrid.tsx', import.meta.url), 'utf8');
+  const appSource = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
+
+  it('keeps all five internal destinations active and synchronized with scrolling', () => {
+    const navStart = marginSource.indexOf('<nav');
+    const navEnd = marginSource.indexOf('</nav>', navStart) + '</nav>'.length;
+    const navigation = marginSource.slice(navStart, navEnd);
+    const destinations = [
+      '#tickerPositionOverview',
+      '#tickerRiskTools',
+      '#tickerMarketTools',
+      '#tickerProjectionsSection',
+      '#marketInsightsPanel'
+    ];
+    for (const destination of destinations) expect(navigation).toContain(`href="${destination}"`);
+    expect(navigation).toContain('aria-current=');
+    expect(navigation).toContain('setActiveMarginSection');
+    expect(marginSource).toContain('new IntersectionObserver');
+    expect(marginSource).toContain("rootMargin: '-12% 0px -72% 0px'");
+    expect(marginSource).toContain('nav.scrollTo({');
+  });
+
+  it('keeps four core quality states visible and quote provenance collapsed until requested', () => {
+    const qualityStart = marginSource.indexOf('<section class="ticker-data-quality"');
+    const qualityEnd = marginSource.indexOf('</section>', qualityStart) + '</section>'.length;
+    const quality = marginSource.slice(qualityStart, qualityEnd);
+    for (const field of ['Position basis', 'Allocation basis', 'Account balance', 'Free cash']) {
+      expect(quality).toContain(field);
+    }
+    expect(quality).toContain('<details class="ticker-data-quality__provenance">');
+    expect(quality).toContain("translateMarginText('Quote provenance'");
+    expect(quality).toContain('quoteSourceText');
+    expect(quality).toContain('quoteObservedAtText');
+    expect(quality).toContain('quoteReceivedAtText');
+    expect(quality).not.toContain("translateMarginText('Selected quote'");
+    expect(marginSource).toContain('detail={translateText(quoteFreshness, getAppLanguage())}');
+  });
+
+  it('places the target-sale horizon before the projection table, not in the position overview', () => {
+    const summaryView = marginSource.slice(
+      marginSource.indexOf('function SummaryMetricsGridView'),
+      marginSource.indexOf('export function MarginScenarioOutlook')
+    );
+    const projectionPanelStart = appSource.indexOf('id="tickerProjectionsSection"');
+    const researchPanelStart = appSource.indexOf('data-workspace-panel="research"', projectionPanelStart);
+    const projectionPanel = appSource.slice(projectionPanelStart, researchPanelStart);
+    expect(summaryView).not.toContain('id="tickerScenarioOutlook"');
+    expect(projectionPanel).toContain('<MemoMarginScenarioOutlook />');
+    expect(projectionPanel.indexOf('<MemoMarginScenarioOutlook />')).toBeLessThan(
+      projectionPanel.indexOf('<TableScrollRegion')
+    );
+    expect(projectionPanel).toContain('id="tickerProjectionsSection"');
+    expect(marginSource).toContain('export function MarginScenarioOutlook()');
+  });
+
+  it('removes the repeated share-count badge from the selected ticker header', () => {
+    expect(appSource).not.toContain('ticker-share-count');
+    expect(appSource).not.toContain('shareCount, dailyMovePercent');
   });
 });
