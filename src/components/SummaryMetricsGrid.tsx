@@ -1531,7 +1531,7 @@ export function MarginSectionNavigation() {
       if (current) setActiveMarginSection(current.id);
     }, {
       root: null,
-      rootMargin: '-4rem 0px -70% 0px',
+      rootMargin: '-64px 0px -70% 0px',
       threshold: 0
     });
 
