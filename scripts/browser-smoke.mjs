@@ -857,11 +857,15 @@ async function assertFinancialHeaderLayout(page, view) {
       'position-last-price',
       'position-market-value',
       'position-gross-unrealized-pnl',
-      'carry-break-even',
       'allocated-equity',
       'margin-debt',
-      'margin-risk'
+      'margin-risk',
+      'carry-break-even'
     ];
+
+  if (view === 'ticker') {
+    await page.locator('#tickerScenarioOutlook').waitFor({ state: 'attached', timeout: 10_000 });
+  }
 
   for (const viewport of [
     { width: 390, height: 844 },
@@ -876,6 +880,8 @@ async function assertFinancialHeaderLayout(page, view) {
       const positionOverview = document.querySelector('.ticker-position-overview');
       const accountContext = document.querySelector('.ticker-account-context');
       const tickerScenarioOutlook = document.querySelector('.ticker-scenario-outlook');
+      const projectionSection = document.querySelector('#tickerProjectionsSection');
+      const quoteProvenance = document.querySelector('.ticker-data-quality__provenance');
       const marginSectionNav = document.querySelector('.margin-section-nav');
       const marginSectionNavLinks = Array.from(marginSectionNav?.querySelectorAll('a') || []);
       const positionOverviewBounds = positionOverview?.getBoundingClientRect();
@@ -966,6 +972,11 @@ async function assertFinancialHeaderLayout(page, view) {
         marginSectionNavigationVisible: Boolean(marginSectionNav?.getClientRects().length),
         marginSectionNavigationTargets: marginSectionNavLinks.map((link) => link.getAttribute('href')),
         marginSectionNavigationOverflowX: marginSectionNav ? getComputedStyle(marginSectionNav).overflowX : null,
+        marginSectionNavigationPosition: marginSectionNav ? getComputedStyle(marginSectionNav).position : null,
+        tickerScenarioInsideProjections: Boolean(
+          tickerScenarioOutlook && projectionSection && tickerScenarioOutlook.parentElement === projectionSection
+        ),
+        quoteProvenanceCollapsed: Boolean(quoteProvenance && !quoteProvenance.open),
         positionOverviewBeforeAccountContext: Boolean(
           positionOverviewBounds && accountContextBounds &&
           positionOverviewBounds.bottom <= accountContextBounds.top + 1
@@ -998,7 +1009,7 @@ async function assertFinancialHeaderLayout(page, view) {
         ),
         titleContainsMarginPt: boardTitle?.textContent?.includes('Margin PT') ?? false,
         tickerTitle: boardTitle?.textContent?.trim() ?? '',
-        shareCountText: tickerIdentity?.querySelector('.ticker-share-count')?.textContent?.trim() ?? '',
+        tickerShareCountVisible: Boolean(tickerIdentity?.querySelector('.ticker-share-count')?.getClientRects().length),
         dailyMoveText: tickerIdentity?.querySelector('.ticker-daily-move')?.textContent?.trim() ?? '',
         marginTargetText: marginTarget?.textContent?.trim() ?? '',
         analystTargetText: analystTarget?.textContent?.trim() ?? '',
@@ -1096,11 +1107,14 @@ async function assertFinancialHeaderLayout(page, view) {
         'position-gross-unrealized-pnl'
       ];
       const accountMetrics = ['allocated-equity', 'margin-debt', 'margin-risk'];
-      const scenarioTargets = ['#tickerPositionOverview', '#tickerRiskTools', '#tickerMarketTools', '#projectionTableContainer', '#marketInsightsPanel'];
+      const scenarioTargets = ['#tickerPositionOverview', '#tickerRiskTools', '#tickerMarketTools', '#tickerProjectionsSection', '#marketInsightsPanel'];
       if (!layout.positionOverviewVisible || !layout.accountContextVisible ||
           !layout.tickerScenarioOutlookVisible || !layout.marginSectionNavigationVisible ||
           JSON.stringify(layout.marginSectionNavigationTargets) !== JSON.stringify(scenarioTargets) ||
           layout.marginSectionNavigationOverflowX !== 'auto' ||
+          layout.marginSectionNavigationPosition !== 'sticky' ||
+          !layout.tickerScenarioInsideProjections ||
+          !layout.quoteProvenanceCollapsed ||
           !layout.positionOverviewBeforeAccountContext ||
           JSON.stringify(layout.positionOverviewMetrics) !== JSON.stringify(positionMetrics) ||
           JSON.stringify(layout.accountContextMetrics) !== JSON.stringify(accountMetrics) ||
@@ -1133,7 +1147,7 @@ async function assertFinancialHeaderLayout(page, view) {
       const analyst = layout.analystTargetBounds;
       const identity = layout.tickerIdentityBounds;
       if (!layout.targetSectionVisible || !layout.targetSegmentsShareSection || layout.titleContainsMarginPt ||
-          !layout.tickerTitle || !layout.shareCountText || !layout.marginTargetText.includes('Margin PT') ||
+          !layout.tickerTitle || layout.tickerShareCountVisible || !layout.marginTargetText.includes('Margin PT') ||
           !/\d/.test(layout.marginTargetText) ||
           !layout.analystTargetText.toLowerCase().includes('analyst') ||
           !/\d/.test(layout.analystTargetText) || !identity || !target || !analyst) {
@@ -1236,12 +1250,62 @@ async function assertFinancialHeaderLayout(page, view) {
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => resolve())));
 
   if (view === 'ticker') {
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'auto' }));
+
+    const quoteProvenance = page.locator('.ticker-data-quality__provenance');
+    if (await quoteProvenance.getAttribute('open') !== null) {
+      throw new Error('Quote provenance should be collapsed by default to keep the position overview compact.');
+    }
+    await quoteProvenance.locator('summary').click();
+    await page.locator('.ticker-data-quality__provenance-items').waitFor({ state: 'visible', timeout: 5_000 });
+    const provenanceValues = await page.locator('.ticker-data-quality__provenance-items .ticker-data-quality__item').count();
+    if (provenanceValues !== 3) throw new Error('Quote provenance must retain source, provider observation and client receipt details.');
+    await quoteProvenance.locator('summary').click();
+
     await page.locator('.margin-section-nav a[href="#tickerMarketTools"]').click();
+    await page.waitForFunction(() =>
+      document.querySelector('.margin-section-nav a[aria-current="location"]')?.getAttribute('href') === '#tickerMarketTools',
+    null, { timeout: 5_000 });
+    const stickyPosition = await page.locator('.margin-section-nav').evaluate((element) => ({
+      position: getComputedStyle(element).position,
+      top: element.getBoundingClientRect().top
+    }));
+    if (stickyPosition.position !== 'sticky' || stickyPosition.top < -1 || stickyPosition.top > 12) {
+      throw new Error('Margin section navigation must remain pinned near the viewport top after navigation: ' + JSON.stringify(stickyPosition));
+    }
     const actionsTargetVisible = await page.locator('#tickerMarketTools').evaluate((element) => {
       const bounds = element.getBoundingClientRect();
       return bounds.top < window.innerHeight && bounds.bottom > 0;
     });
     if (!actionsTargetVisible) throw new Error('The Margin section navigation must jump to the existing Market Tools actions.');
+
+    await page.evaluate(() => {
+      document.querySelector('#tickerRiskTools')?.scrollIntoView({ block: 'start', behavior: 'auto' });
+    });
+    await page.waitForFunction(() =>
+      document.querySelector('.margin-section-nav a[aria-current="location"]')?.getAttribute('href') === '#tickerRiskTools',
+    null, { timeout: 5_000 });
+
+    await page.locator('.margin-section-nav a[href="#tickerProjectionsSection"]').click();
+    await page.waitForFunction(() =>
+      document.querySelector('.margin-section-nav a[aria-current="location"]')?.getAttribute('href') === '#tickerProjectionsSection',
+    null, { timeout: 5_000 });
+    const scenarioVisible = await page.locator('#tickerScenarioOutlook').evaluate((element) => {
+      const bounds = element.getBoundingClientRect();
+      return bounds.top < window.innerHeight && bounds.bottom > 0;
+    });
+    if (!scenarioVisible) throw new Error('The Projections destination must lead with the target-sale scenario.');
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.locator('.margin-section-nav a[href="#marketInsightsPanel"]').click();
+    await page.waitForFunction(() => {
+      const nav = document.querySelector('.margin-section-nav');
+      const active = nav?.querySelector('a[aria-current="location"]');
+      if (!nav || !active) return false;
+      const navBounds = nav.getBoundingClientRect();
+      const activeBounds = active.getBoundingClientRect();
+      return activeBounds.left >= navBounds.left - 1 && activeBounds.right <= navBounds.right + 1;
+    }, null, { timeout: 5_000 });
     const trigger = page.locator('[data-tranche-details-trigger]');
     await trigger.waitFor({ state: 'visible', timeout: 10_000 });
     const expectedCount = Number(await trigger.getAttribute('data-tranche-count'));
