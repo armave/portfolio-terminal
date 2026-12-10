@@ -145,6 +145,7 @@ describe('portfolio metric quote updates', () => {
     expect(source).toContain('<QuoteVolumeBadge volumeValue={position.quoteDetails?.volumeValue} currency={position.quoteDetails?.currency} lastTradeTime={position.quoteDetails?.lastTradeTime} serverTime={position.quoteDetails?.serverTime} isAdmin={isAdmin} />');
     expect(source).toContain('export function MarginQuoteHeaderMeta');
     expect(source).toContain('formatQuoteMetadata(position, refreshIntervalMs)');
+    expect(source).toContain('translateText(freshnessLabel, language)');
     expect(source).toContain('formatRelativeTime(position.quoteUpdatedAt)');
     expect(selectedRiskSummary).not.toContain("translateText('Quote status'");
     expect(selectedRiskSummary).not.toContain('id="boardQuoteMeta"');
