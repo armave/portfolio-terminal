@@ -14,6 +14,14 @@ The summary cards deliberately contain no leverage or borrowing metrics. Funding
 
 The metric cards do not calculate consolidated account equity, cash balance, portfolio P/L, or cross-account totals.
 
+## Holdings search, quality filtering and sorting
+
+The administrator cash-holdings table provides case-insensitive ticker search, an **Unpriced only** filter, and sorting by ticker, market value, unrealized P&L, or allocation. The existing unpriced-holdings notice is also a shortcut to that filter. Clearing the workbench controls restores the default ticker-ascending view.
+
+Holdings remain grouped by their existing guest-assignment group; sorting is applied within each group so ownership context is not lost. Unavailable market value, unrealized P&L, and allocation metrics remain at the bottom in both sort directions. Allocation continues to use the existing display-metric contract and remains unavailable when the overall holding set is not fully priced.
+
+Pagination applies after search and filtering, and a changed query, filter, or sort returns the table to its first page. The filtered record count is shown separately from the account-wide holdings summary. These controls are presentation-only: they do not change portfolio totals, quote state, cash holdings, guest assignments, or purchase lots. Guest stock cards are unchanged.
+
 ## Funding allocation editor
 
 The purchase-lot table displays a compact current funding summary and one **Edit allocation** action per lot. Editing opens a dedicated inline panel with Cash, Margin, and Split choices. Split requires explicit cash and margin share quantities. Save is enabled only when both quantities are finite, non-negative, within the lot quantity, and sum to the exact open-lot quantity (within a small IEEE-754 precision tolerance). The editor keeps drafts local until Save; Cancel discards them. A lot quantity change invalidates the open draft and requires reopening the editor.
