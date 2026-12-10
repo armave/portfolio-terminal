@@ -202,6 +202,7 @@ export const RU_TRANSLATIONS: Record<string, string> = {
   'App records': 'Записи приложения',
   'Summary reflects current filters': 'Сводка рассчитана по текущим фильтрам',
   'Clear filters': 'Сбросить фильтры',
+  'Loading TradeNet execution history…': 'Загрузка истории исполнений TradeNet…',
   'Refreshing TradeNet execution history…': 'Обновление истории исполнений TradeNet…',
   'No trades match the current filters': 'По текущим фильтрам сделки не найдены',
   'Funding and guest allocation': 'Тип финансирования и назначение гостю',

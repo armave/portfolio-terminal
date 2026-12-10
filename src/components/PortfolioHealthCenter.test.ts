@@ -38,10 +38,10 @@ describe('Portfolio Health Center', () => {
     expect(app).toContain('key={`portfolio-health-${accountSession?.identity ?? \'none\'}-${accountSession?.generation ?? -1}`}');
   });
 
-  it('keeps the four source cards and read-only reconciliation entry in the Combined workspace', () => {
+  it('keeps the three detailed source cards and read-only reconciliation entry in the Combined workspace', () => {
     const source = readSource();
     for (const label of [
-      'TradeNet account stream', 'Market quotes', 'Trade history', 'Cloud portfolio',
+      'TradeNet account stream', 'Market quotes', 'Trade history',
       'Broker reconciliation', 'Review broker activity'
     ]) {
       expect(source).toContain(label);
@@ -57,7 +57,22 @@ describe('Portfolio Health Center', () => {
     expect(source).toContain('subscribeFreedomQuoteStreamStatus(setQuoteStreamStatus)');
     expect(source).toContain("actionLabel={tradeState !== 'confirmed' ? translateText('Open Trades', language) : undefined}");
     expect(source).toContain("actionLabel={quoteState === 'attention' || quoteState === 'delayed' ? translateText('Review holdings', language) : undefined}");
-    expect(source).toContain("actionLabel={cloudTone === 'conflict' || cloudTone === 'error' || cloudTone === 'warning' ? translateText('Open Settings', language) : undefined}");
+    expect(source).toContain('xl:grid-cols-3');
+  });
+
+  it('keeps cloud failures in attention accounting and provides a contextual Settings recovery route without a duplicate card', () => {
+    const source = readSource();
+    expect(source).toContain('const cloudTone = resolveCloudSyncTone(cloudStatus, cloudSyncStatus);');
+    expect(source).toContain("const needsCloudRecovery = cloudTone === 'conflict' || cloudTone === 'error' || cloudTone === 'warning';");
+    const attentionCriteria = source.slice(
+      source.indexOf('const attentionCount ='),
+      source.indexOf('].filter(Boolean).length', source.indexOf('const attentionCount ='))
+    );
+    expect(attentionCriteria).toContain('needsCloudRecovery');
+    expect(source).toContain('{needsCloudRecovery && (');
+    expect(source).toContain('data-testid="portfolio-health-cloud-recovery"');
+    expect(source).toContain('onClick={onOpenSettings}');
+    expect(source).not.toContain("title={translateText('Cloud portfolio', language)}");
   });
   it('shows distinct quote freshness counts and never describes unknown observation time as fresh', () => {
     const source = readSource();

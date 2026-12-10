@@ -16,12 +16,7 @@ import {
   formatQuoteFreshnessSummary,
   summarizeQuoteFreshness
 } from '../utils/formatters';
-import {
-  formatExactSyncTimestamp,
-  formatRelativeSyncTime,
-  resolveCloudSyncLabel,
-  resolveCloudSyncTone
-} from './CloudSyncIndicator';
+import { formatRelativeSyncTime, resolveCloudSyncTone } from './CloudSyncIndicator';
 import {
   resolveAccountStreamHealthState,
   resolvePortfolioQuoteHealthState,
@@ -162,10 +157,7 @@ export function PortfolioHealthCenter({
   });
   const tradeState = resolveTradeHistoryHealthState(lastTradeRefreshAt, portfolioSnapshot.brokerExecutionCount);
   const cloudTone = resolveCloudSyncTone(cloudStatus, cloudSyncStatus);
-  const cloudLabel = resolveCloudSyncLabel(cloudStatus, cloudTone, language);
-  const lastCloudSyncAt = cloudSyncStatus.lastSyncedAt ?? cloudStatus.lastSyncedAt ?? null;
-  const lastCloudSyncRelative = formatRelativeSyncTime(lastCloudSyncAt, now, language);
-  const lastCloudSyncExact = formatExactSyncTimestamp(lastCloudSyncAt, language);
+  const needsCloudRecovery = cloudTone === 'conflict' || cloudTone === 'error' || cloudTone === 'warning';
 
   const streamStatus = streamState === 'verified' ? translateText('Connected · REST verified', language)
     : streamState === 'live' ? translateText('Live', language)
@@ -217,22 +209,11 @@ export function PortfolioHealthCenter({
       ? translateText('Saved execution history is available, but no provider refresh is confirmed.', language)
       : translateText('No provider refresh has been confirmed yet.', language);
 
-  const cloudVisualTone: HealthTone = cloudTone === 'success' ? 'current'
-    : cloudTone === 'pending' ? 'pending'
-      : cloudTone === 'conflict' || cloudTone === 'error' ? 'error'
-        : cloudTone === 'warning' ? 'attention' : 'neutral';
-  const cloudDetail = cloudTone === 'conflict'
-    ? translateText('Cloud sync conflict — recovery required', language)
-    : cloudTone === 'error'
-      ? translateText('The last confirmed cloud save is retained after a sync error.', language)
-      : lastCloudSyncRelative
-        ? translateText('Last confirmed save', language) + ': ' + lastCloudSyncRelative
-        : translateText('No confirmed cloud save yet.', language);
   const attentionCount = [
     quoteState === 'attention' || quoteState === 'delayed',
     streamState === 'fallback' || streamState === 'blocked',
     tradeState !== 'confirmed',
-    cloudTone === 'conflict' || cloudTone === 'error' || cloudTone === 'warning'
+    needsCloudRecovery
   ].filter(Boolean).length;
 
   return (
@@ -246,13 +227,25 @@ export function PortfolioHealthCenter({
         </div>
       </div>
       {attentionCount > 0 && (
-        <div class="flex flex-wrap items-center gap-2 rounded-lg border border-amber-800/60 bg-amber-950/20 px-3 py-2" role="status" aria-live="polite">
-          <strong class="text-xs text-amber-200">
-            {translateText('Needs attention', language)} · {translateText('{count} sources need attention', language).replace('{count}', String(attentionCount))}
-          </strong>
-          <span class="text-[11px] text-slate-400">
-            {translateText('Review the affected source below to see what needs attention.', language)}
-          </span>
+        <div class="flex flex-wrap items-center gap-2 rounded-lg border border-amber-800/60 bg-amber-950/20 px-3 py-2">
+          <div class="min-w-0 flex-1" role="status" aria-live="polite">
+            <strong class="text-xs text-amber-200">
+              {translateText('Needs attention', language)} · {translateText('{count} sources need attention', language).replace('{count}', String(attentionCount))}
+            </strong>
+            <p class="text-[11px] text-slate-400">
+              {translateText('Review the affected source below to see what needs attention.', language)}
+            </p>
+          </div>
+          {needsCloudRecovery && (
+            <button
+              type="button"
+              data-testid="portfolio-health-cloud-recovery"
+              onClick={onOpenSettings}
+              class="inline-flex min-h-10 shrink-0 items-center justify-center rounded border border-amber-700/70 px-3 py-2 text-xs font-semibold text-amber-100 transition hover:bg-amber-900/30 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300"
+            >
+              {translateText('Open Settings', language)}
+            </button>
+          )}
         </div>
       )}
       {quoteSummary.total > 0 && (
@@ -275,7 +268,7 @@ export function PortfolioHealthCenter({
           <p class="mt-2 text-[10px] leading-4 text-slate-500">{translateText('Unknown observation time is not evidence of a fresh quote.', language)}</p>
         </div>
       )}
-      <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
+      <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
         <HealthItem
           title={translateText('TradeNet account stream', language)}
           status={streamStatus}
@@ -300,14 +293,6 @@ export function PortfolioHealthCenter({
           actionLabel={tradeState !== 'confirmed' ? translateText('Open Trades', language) : undefined}
           onAction={tradeState !== 'confirmed' ? onOpenTrades : undefined}
         />
-        <HealthItem
-          title={translateText('Cloud portfolio', language)}
-          status={cloudLabel}
-          detail={cloudDetail}
-          tone={cloudVisualTone}
-          actionLabel={cloudTone === 'conflict' || cloudTone === 'error' || cloudTone === 'warning' ? translateText('Open Settings', language) : undefined}
-          onAction={cloudTone === 'conflict' || cloudTone === 'error' || cloudTone === 'warning' ? onOpenSettings : undefined}
-        />
       </div>
       <div class="flex flex-col gap-2 border-t border-slate-800 pt-3 sm:flex-row sm:items-center sm:justify-between">
         <div class="min-w-0">
@@ -324,7 +309,6 @@ export function PortfolioHealthCenter({
           {translateText('Review broker activity', language)}
         </button>
       </div>
-      {lastCloudSyncExact && <span class="sr-only">{translateText('Last confirmed save', language)}: {lastCloudSyncExact}</span>}
     </section>
   );
 }
