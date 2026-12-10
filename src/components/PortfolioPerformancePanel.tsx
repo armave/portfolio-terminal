@@ -51,6 +51,9 @@ const PERFORMANCE_RU_COPY: Record<string, string> = {
   "Net income / costs": "Чистый доход / расходы",
   "Income and cost totals are explanatory and are not added again to return calculations.": "Суммы доходов и расходов приведены для справки и повторно не включаются в расчёт доходности.",
   "Latest period contribution": "Вклад за последний период",
+  "Cumulative return trend": "Динамика накопленной доходности",
+  "Monthly cumulative return trend": "Динамика накопленной доходности по месяцам",
+  "Up to the last 12 available monthly observations": "До 12 последних доступных месячных наблюдений",
   "Other holdings": "Прочие активы",
   "Margin debt": "Маржинальный долг",
   "Cash": "Денежные средства",
@@ -119,6 +122,51 @@ function displayItemKey(key: string): string {
   return key;
 }
 
+export interface MonthlyTrendInput {
+  period: string;
+  cumulativeReturn: number;
+}
+
+export interface MonthlyTrendCoordinate extends MonthlyTrendInput {
+  x: number;
+  y: number;
+}
+
+export interface MonthlyTrendGeometry {
+  points: MonthlyTrendCoordinate[];
+  zeroY: number;
+}
+
+/** Project existing cumulative monthly returns into a zero-inclusive SVG chart. */
+export function buildMonthlyTrendGeometry(
+  points: readonly MonthlyTrendInput[]
+): MonthlyTrendGeometry | null {
+  if (points.length < 2 || points.some(point =>
+    typeof point.period !== 'string' || !point.period.trim() || !Number.isFinite(point.cumulativeReturn)
+  )) return null;
+
+  const values = points.map(point => point.cumulativeReturn);
+  const minimum = Math.min(0, ...values);
+  const maximum = Math.max(0, ...values);
+  const padding = Math.max((maximum - minimum) * 0.12, 0.01);
+  const lowerBound = minimum - padding;
+  const upperBound = maximum + padding;
+  const left = 20;
+  const right = 620;
+  const top = 10;
+  const bottom = 92;
+  const yFor = (value: number) => bottom - ((value - lowerBound) / (upperBound - lowerBound)) * (bottom - top);
+
+  return {
+    points: points.map((point, index) => ({
+      ...point,
+      x: left + ((right - left) * index) / (points.length - 1),
+      y: yFor(point.cumulativeReturn)
+    })),
+    zeroY: yFor(0)
+  };
+}
+
 export function PortfolioPerformancePanel() {
   const history = usePortfolioSelector(
     (state) => ({
@@ -139,6 +187,10 @@ export function PortfolioPerformancePanel() {
       ? 'Provisional'
       : 'History collecting';
   const currency = report.currency || 'USD';
+  const monthlyTrendPoints = report.monthlySeries?.status === 'unavailable'
+    ? []
+    : report.monthlySeries?.value.points.slice(-12) || [];
+  const monthlyTrend = buildMonthlyTrendGeometry(monthlyTrendPoints);
   const monthlyPoints = report.monthlySeries?.status === 'unavailable'
     ? []
     : report.monthlySeries?.value.points.slice(-6) || [];
@@ -243,6 +295,42 @@ export function PortfolioPerformancePanel() {
             <span>{label('Period')}: {formatDate(report.startAt)} — {formatDate(report.endAt)}</span>
             <span>{label('Observations')}: {report.observationCount}</span>
           </div>
+
+          {monthlyTrend && (
+            <section class="mt-4 rounded-lg border border-slate-800 bg-slate-900/50 p-3" data-testid="performance-cumulative-trend">
+              <div class="flex flex-wrap items-start justify-between gap-2">
+                <h4 class="text-xs font-semibold text-slate-200">{label('Cumulative return trend')}</h4>
+                <span class="text-[10px] text-slate-500">{label('Up to the last 12 available monthly observations')}</span>
+              </div>
+              <svg
+                class="mt-2 h-28 w-full text-cyan-300"
+                viewBox="0 0 640 104"
+                role="img"
+                aria-label={label('Monthly cumulative return trend')}
+              >
+                <title>{label('Monthly cumulative return trend')}</title>
+                <line x1="20" x2="620" y1={monthlyTrend.zeroY} y2={monthlyTrend.zeroY} stroke="currentColor" strokeDasharray="4 5" class="text-slate-600" />
+                <polyline
+                  points={monthlyTrend.points.map(point => point.x + ',' + point.y).join(' ')}
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="3"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                {monthlyTrend.points.map(point => (
+                  <circle key={point.period} cx={point.x} cy={point.y} r="3.5" fill="currentColor" />
+                ))}
+              </svg>
+              <div class="flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-500">
+                <span>{monthlyTrendPoints[0].period}</span>
+                <span class="font-mono tabular-nums text-slate-300">
+                  {label('Cumulative return')}: {formatPercent(monthlyTrendPoints[0].cumulativeReturn)} → {formatPercent(monthlyTrendPoints[monthlyTrendPoints.length - 1].cumulativeReturn)}
+                </span>
+                <span>{monthlyTrendPoints[monthlyTrendPoints.length - 1].period}</span>
+              </div>
+            </section>
+          )}
 
           {monthlyPoints.length > 0 && (
             <div class="mt-4">
