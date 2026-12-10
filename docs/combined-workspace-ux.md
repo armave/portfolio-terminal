@@ -36,6 +36,12 @@ The Combined page shows Current, Provisional estimate, Incomplete or Unavailable
 
 Market Insights has a separate research ticker selector in Combined view. It uses the existing selectedTicker preference and does not change the active Combined desk. Company research remains ticker-scoped; AI Portfolio Review remains portfolio-wide.
 
+## Market Insights refresh and recovery
+
+Market Insights remains ticker-scoped. News, fundamentals, earnings events, analyst data and optional daily history keep their own request and source boundaries. A failed refresh must not clear a previously loaded same-ticker earnings-events or daily-history snapshot; the last successful result remains visible with an explicit refresh-failed notice. A ticker change must not display the previous ticker's snapshot.
+
+Event receipt time remains separate from provider observation/publication time. A receipt timestamp is not relabelled as an observation timestamp. News and Stocktwits retain their existing refresh timestamps and stale notices. These presentation changes do not change provider selection, request cadence, saved corrections, portfolio valuations or P&L.
+
 ## Progressive disclosure
 
 Risk & financing remains visible. Performance history is collapsible in Combined and its preference is stored as an allowlisted device preference in the active account storage scope, outside financial portfolio state and cloud accounting. Projections and Market research remain visible in the workspace; Market Insights mounts for the active workspace so its News tab and ticker-scoped research are available without a disclosure action.
