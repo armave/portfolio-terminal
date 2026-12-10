@@ -246,7 +246,8 @@ describe('Stage 10 accessibility wiring', () => {
     expect(source).toContain('unpricedMarginPositionCount > 0');
     expect(source).toContain("translateText('Unpriced positions', getAppLanguage())");
     expect(source).toContain('valuationStatus={valuationStatus}');
-    expect(source).toContain('valuationStatus={positionValuationStatus}');
+    expect(source).toContain("const riskValuationStatus = allocationBasis.status !== 'complete' || !Number.isFinite(allocatedDebt) ? 'incomplete' : positionValuationStatus;");
+    expect(source).toContain('valuationStatus={riskValuationStatus}');
     expect(source).toContain('cashHoldingsForQuotes');
     expect(source).toContain('accountBalanceStale: brokerBalanceIsStale');
     expect(source).toContain("valuationStatus === 'incomplete'");

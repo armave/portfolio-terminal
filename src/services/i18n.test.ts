@@ -1313,15 +1313,8 @@ describe('app localization', () => {
 
 
 describe('new financial header copy localization', () => {
-  it('localizes the new KPI and supporting-section labels in Russian', () => {
-    const copy = [
-      'Portfolio key indicators',
-      'Post-sale balance floor',
-      'Allocated Equity',
-      'Margin Risk',
-      'Fees & accrued interest',
-      'of total debt'
-    ];
+  it('keeps shared financial header copy localized in Russian', () => {
+    const copy = ["Portfolio key indicators","Post-sale balance floor","Allocated Equity","Margin Risk","Fees & accrued interest","of total debt"];
     for (const label of copy) {
       expect(translateText(label, 'ru'), label).not.toBe(label);
     }

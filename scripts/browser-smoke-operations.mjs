@@ -797,6 +797,7 @@ async function seedAuthenticatedPerformancePortfolio(page, fixture, worker) {
   const fixtureHydrationStartedAt = Date.now();
   await page.evaluate(async (seed) => {
     const key = 'margin_portfolio_state_dynamic_v2::owner';
+    const recoveryKey = 'margin_portfolio_state_dynamic_v2_recovery_v1::owner';
     const previous = localStorage.getItem(key);
     const state = previous ? JSON.parse(window.__decodePortfolioStateSnapshotJson(previous)) : {};
     state.positions = seed.positions;
@@ -807,9 +808,13 @@ async function seedAuthenticatedPerformancePortfolio(page, fixture, worker) {
     state.realizedMarginCharged = 0;
     state.startDate = seed.startDate;
     state.activeView = 'AAPL';
-    state.lastUpdated = seed.generatedAt;
+    state.lastUpdated = Math.max(Date.now(), Number(state.lastUpdated) || 0) + 1;
     const serialized = JSON.stringify(state);
     localStorage.setItem(key, serialized);
+    // Startup selects the newest valid snapshot across current and recovery
+    // copies. Keep the local recovery copy aligned with the seeded current row,
+    // just as the IndexedDB current/last-known-good rows below are aligned.
+    localStorage.setItem(recoveryKey, serialized);
     localStorage.setItem('portfolio_active_view', 'COMBINED');
 
     // Portfolio recovery is now mirrored in the account-scoped IndexedDB

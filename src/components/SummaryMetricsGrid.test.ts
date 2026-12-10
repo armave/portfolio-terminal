@@ -2,6 +2,17 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { getHeaderBreakevenValue, getMarginTrancheQuantity, getMarginTrancheQuantities, getUsableMarketPrice, shouldShowMarketDepthControls } from './SummaryMetricsGrid';
 
+import { translateMarginText } from './marginCopy';
+
+describe('Margin-only Russian copy localization', () => {
+  it('keeps selected ticker copy localized within the lazy Margin feature', () => {
+    const labels = ["Margin section navigation","Overview","Risk","Actions","Projections","Research","Margin input quality","Position basis","Allocation basis","Selected quote","Complete","Available","Position risk estimate","Allocated equity","Allocated equity ratio","Allocated cash / collateral","Allocated cash balance","Allocated margin debt","Allocated long exposure","Allocated short exposure","Allocated eligible collateral","Allocated equity unavailable","ALLOCATED POSITION RISK","View risk details","Time to balance floor","Target-sale scenario","At configured target prices, after modeled sell commission and daily margin interest.","This is a target-sale scenario horizon, not current margin risk or net-P&L breakeven.","Selected position cost basis is unavailable because its open lots are missing or do not match the recorded shares.","Position allocations require complete, quantity-matched open lots across all Margin positions.","Allocated position risk is unavailable because complete, quantity-matched cost basis is required for every open Margin position.","Allocated initial margin requirement","Allocated maintenance requirement","Allocated concentration add-on","Allocated total maintenance requirement","Allocated base maintenance buffer (before concentration add-on)","Allocated total maintenance buffer","Allocated configured stop-out cushion","Estimated allocated annual financing","Estimated allocated daily financing","Configured stop-out threshold and allocated cash are used as assumptions for this estimate; actual broker requirements may differ.","Estimated time until target-sale balance breaches the configured floor","Quote source","Provider observation","Client receipt","Source unavailable","Observation time unavailable","Receipt time unavailable"];
+    for (const label of labels) {
+      expect(translateMarginText(label, 'ru'), label).not.toBe(label);
+    }
+  });
+});
+
 describe('Margin risk confidence and scope disclosures', () => {
   it('does not collapse malformed cash or signed balance in single-ticker risk allocations', () => {
     const source = readFileSync(new URL('./SummaryMetricsGrid.tsx', import.meta.url), 'utf8');
@@ -16,7 +27,8 @@ describe('Margin risk confidence and scope disclosures', () => {
     expect(source).toContain('freeCashAvailable: valuation.freeCashAvailable');
     expect(source).toContain('    freeCashAvailable,');
     expect(source).toContain('isValidSignedAccountBalance(state.balance)');
-    expect(source).toContain('isValidFreeCashInput(state.cashCushion?.freeCash)');
+    expect(source).toContain('const freeCashInput = state.cashCushion?.freeCash === undefined');
+    expect(source).toContain('const freeCashAvailable = isValidFreeCashInput(freeCashInput);');
     expect(source).toContain("translateText('Account balance or free cash unavailable'");
   });
   it('keeps provisional risk styling while avoiding redundant status and period labels', () => {
@@ -24,7 +36,7 @@ describe('Margin risk confidence and scope disclosures', () => {
     expect(source).toContain("const isProvisionalEstimate = risk.status === 'provisional' || valuationStatus === 'provisional';");
     expect(source).not.toContain("translateText('Provisional estimate', language)");
     expect(source).not.toContain("translateText('Position to date', getAppLanguage())");
-    expect(source).toContain("const marginChargedText = formatUSD(posMarginCharged);");
+    expect(source).toContain("const marginChargedText = Number.isFinite(posMarginCharged) ? formatUSD(posMarginCharged) : '—';");
     expect(source).toContain('scope="account"');
     expect(source).toContain('scope="allocated-ticker"');
     expect(source).not.toContain('margin-risk-scope-note');
@@ -59,7 +71,7 @@ describe('Margin hardcode centralization', () => {
     const source = readFileSync(new URL('./SummaryMetricsGrid.tsx', import.meta.url), 'utf8');
 
     expect(source).toContain("translateText('STOP-OUT BUFFER', language)");
-    expect(source).toContain("translateText('Account equity percentage', language)");
+    expect(source).toContain("translateText(isAllocatedTicker ? 'Allocated equity ratio' : 'Account equity percentage', language)");
     expect(source).toContain("translateText('Across {count} assets', getAppLanguage())");
     expect(source).toContain("translateText('View {count} tranches', getAppLanguage())");
   });
@@ -427,13 +439,15 @@ describe('cross-device financial header hierarchy', () => {
   it('prioritizes selected position facts and separates allocated account estimates', () => {
     const singleTickerView = source.slice(source.indexOf('// Single Ticker View'));
     const positionStart = singleTickerView.indexOf('class="ticker-position-overview"');
+    const scenarioStart = singleTickerView.indexOf('class="ticker-scenario-outlook"');
     const accountContextStart = singleTickerView.indexOf('class="ticker-account-context"');
-    const riskToolsStart = singleTickerView.indexOf('<div class="portfolio-risk-tools-row">');
+    const riskToolsStart = singleTickerView.indexOf('id="tickerRiskTools"');
     expect(positionStart).toBeGreaterThan(-1);
-    expect(accountContextStart).toBeGreaterThan(positionStart);
+    expect(scenarioStart).toBeGreaterThan(positionStart);
+    expect(accountContextStart).toBeGreaterThan(scenarioStart);
     expect(riskToolsStart).toBeGreaterThan(accountContextStart);
 
-    const positionOverview = singleTickerView.slice(positionStart, accountContextStart);
+    const positionOverview = singleTickerView.slice(positionStart, scenarioStart);
     expect(positionOverview).toContain('metric="position-open-shares"');
     expect(positionOverview).toContain('metric="position-last-price"');
     expect(positionOverview).toContain('metric="position-market-value"');
@@ -443,18 +457,40 @@ describe('cross-device financial header hierarchy', () => {
     expect(positionOverview).toContain('Gross unrealized P&L is before commissions and financing.');
     expect(singleTickerView).toContain('const unrealizedValueAvailable = unrealized !== null && Number.isFinite(unrealized)');
 
+    const scenarioOutlook = singleTickerView.slice(scenarioStart, accountContextStart);
+    expect(scenarioOutlook).toContain('metric="carry-break-even"');
+    expect(scenarioOutlook).toContain("translateMarginText('Time to balance floor', getAppLanguage())");
+    expect(scenarioOutlook).toContain("translateMarginText('Target-sale scenario', getAppLanguage())");
+
     const accountContext = singleTickerView.slice(accountContextStart, riskToolsStart);
-    expect(accountContext).toContain('metric="carry-break-even"');
+    expect(accountContext).not.toContain('metric="carry-break-even"');
     expect(accountContext).toContain('metric="allocated-equity"');
     expect(accountContext).toContain('metric="margin-debt"');
     expect(accountContext).toContain('Number.isFinite(allocatedDebt)');
     expect(accountContext).toContain("valueClass={!Number.isFinite(allocatedDebt) ? 'is-muted'");
     expect(accountContext).toContain('metric="margin-risk"');
+    expect(accountContext).toContain("translateMarginText('Position risk estimate', getAppLanguage())");
+    expect(accountContext).toContain("translateMarginText('Allocated margin debt', getAppLanguage())");
     expect(accountContext).toContain('Single-ticker figures allocate account-level cash and debt by invested-cost weight. They are estimates, not broker-reported per-position margin.');
+    expect(singleTickerView).toContain('resolveMarginPositionCostBasis(pos)');
+    expect(singleTickerView).toContain('resolveMarginPositionAllocationBasis(state.positions, selectedTicker)');
+    expect(singleTickerView).toContain("const riskValuationStatus = allocationBasis.status !== 'complete'");
+    expect(singleTickerView).toContain("const freeCashAvailable = isValidFreeCashInput(freeCashInput)");
+    expect(singleTickerView).toContain('class="ticker-data-quality"');
+    expect(source).toContain('translateMarginText(scopeTitle, language)');
+    expect(source).toContain('translateMarginText(inputUnavailableReason, language)');
+    expect(singleTickerView).toContain('Position allocations require complete, quantity-matched open lots across all Margin positions.');
+    expect(singleTickerView).toContain("quoteDetails?.sourceTimestamp");
+    expect(singleTickerView).toContain("quoteDetails?.receivedAt ?? pos.quoteUpdatedAt");
+    expect(singleTickerView).toContain("translateMarginText('Observation time unavailable', getAppLanguage())");
+    expect(singleTickerView).toContain("translateMarginText('Receipt time unavailable', getAppLanguage())");
+    expect(singleTickerView).toContain('id="tickerMarketTools"');
+    expect(singleTickerView).toContain('id="tickerRiskTools"');
+    expect(singleTickerView).toContain('class="margin-section-nav"');
 
     const healthColumn = singleTickerView.slice(
       riskToolsStart,
-      singleTickerView.indexOf('<div class="portfolio-market-tools-row">')
+      singleTickerView.indexOf('id="tickerMarketTools"')
     );
     expect(healthColumn).toContain("aria-label={translateText('Quote context', getAppLanguage())}");
     expect(healthColumn).toContain('{quoteMetaText}');
@@ -467,6 +503,10 @@ describe('cross-device financial header hierarchy', () => {
 
     expect(singleTickerView).toContain('data-tranche-details-trigger');
     expect(singleTickerView).toContain('<TrancheDetailsModal');
+    expect(singleTickerView).toContain('scope="allocated-ticker"');
+    expect(singleTickerView).toContain('inputUnavailableReason={inputUnavailableReason}');
+    expect(singleTickerView).toContain("const allocatedDebt = Number.isFinite(totalAccountDebt) && Number.isFinite(weight) ? totalAccountDebt * weight : Number.NaN");
+    expect(singleTickerView).toContain("const investedText = selectedCostBasis.status === 'complete' ?");
   });
 
   it('keeps the financial summary and Account Equity Health in the first column beside Market Tools', () => {
