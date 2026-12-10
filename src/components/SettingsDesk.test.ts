@@ -281,6 +281,11 @@ describe('Settings Quick Find', () => {
     ]);
   });
 
+  it('keeps Quick Find outside the sticky navigation to preserve anchor spacing', () => {
+    const source = readFileSync(new URL('./SettingsDesk.tsx', import.meta.url), 'utf8');
+    expect(source.indexOf('class="settings-quick-find')).toBeLessThan(source.indexOf('<nav class="settings-section-nav"'));
+  });
+
   it('provides an accessible Quick Find control above the existing grouped navigation', () => {
     const source = readFileSync(new URL('./SettingsDesk.tsx', import.meta.url), 'utf8');
     expect(source).toContain('id="settingsQuickFind"');
