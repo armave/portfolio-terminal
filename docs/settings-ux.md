@@ -17,6 +17,10 @@ The Settings desk organizes preferences and administration without changing port
 
 The section navigation is sticky, grouped into Workspace, Portfolio, and Management & help on desktop/tablet, and uses a compact grouped section picker on mobile. Selecting a section scrolls smoothly to its heading, updates the URL fragment, and keeps the active section synchronized with scrolling. Reduced-motion preferences disable animated scrolling. Settings sections use consistent inner padding and sticky-navigation-aware anchor offsets.
 
+## Quick Find
+
+Quick Find searches section headings, field labels, summaries and explanatory text in the Settings sections currently rendered for the signed-in role. It returns section destinations only; it does not expose hidden administrator sections, field values, or mutate settings. Selecting a result uses the existing section-navigation handler and anchor behavior. Search state and results reset when the signed-in account or role changes. Quick Find works alongside the grouped desktop navigation and mobile section picker; it does not replace either one.
+
 ## Synchronization status semantics
 
 - Cloud/assigned-data status and its last-confirmed timestamp are sourced from the existing cloud synchronization state store. A successful timestamp is retained across later failures.
