@@ -36,6 +36,7 @@ import { launchBackgroundTask } from './src/services/launchBackgroundTask';
 import { bindPortfolioSyncRuntime } from './src/services/portfolioSyncRuntime';
 import { createCloudStatePushCoordinator } from './src/services/cloudStatePushCoordinator';
 import { createPortfolioBrokerRefreshRuntime } from './src/services/portfolioBrokerRefreshRuntime';
+import { refreshBrokerSnapshotsInPriorityOrder } from './src/services/portfolioBrokerRequestRuntime';
 import { createPortfolioStartupLifecycleRuntime } from './src/services/portfolioStartupLifecycleRuntime';
 import { resetPortfolioRuntime } from './src/services/portfolioResetRuntime';
 import { repairCurrentBrowserAppCache } from './src/services/browserProfileRepairRuntime';
@@ -1580,11 +1581,11 @@ async function refreshSupplementalPortfolioData(): Promise<boolean> {
     if (refreshMode === 'recover' || refreshMode === 'fallback' || refreshMode === 'probe') {
       let succeeded: boolean;
       try {
-        const results = await Promise.all([
-          portfolioBrokerRefreshRuntime.refreshAccountInfo(),
-          portfolioBrokerRefreshRuntime.refreshExecutedTrades('background'),
-          portfolioBrokerRefreshRuntime.refreshActiveOrders()
-        ]);
+        const results = await refreshBrokerSnapshotsInPriorityOrder({
+          accountInfo: () => portfolioBrokerRefreshRuntime.refreshAccountInfo(),
+          activeOrders: () => portfolioBrokerRefreshRuntime.refreshActiveOrders(),
+          executionHistory: () => portfolioBrokerRefreshRuntime.refreshExecutedTrades('background')
+        });
         succeeded = results.every(Boolean);
       } catch (error) {
         if (refreshMode === 'probe') {

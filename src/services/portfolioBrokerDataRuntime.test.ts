@@ -134,6 +134,59 @@ describe('portfolio broker data runtime', () => {
     expect(fixture.dependencies.fetchActiveOrders).not.toHaveBeenCalled();
   });
 
+  it('waits for the bounded account-stream startup handshake before the first history baseline fetch', async () => {
+    let resolveStreamStart!: (connected: boolean) => void;
+    const startAccountStream = vi.fn((_sessionKey: string) =>
+      new Promise<boolean>((resolve) => { resolveStreamStart = resolve; })
+    );
+    const fixture = createFixture({
+      hasHistoryBaseline: vi.fn(() => false),
+      startAccountStream,
+      accountStreamStartupGraceMs: 5_000
+    });
+
+    const request = fixture.runtime.loadExecutedTrades(fixture.session);
+    await vi.waitFor(() => expect(startAccountStream).toHaveBeenCalledOnce());
+    expect(fixture.dependencies.fetchExecutedTrades).not.toHaveBeenCalled();
+
+    resolveStreamStart(false);
+    await expect(request).resolves.toBe(true);
+    expect(fixture.dependencies.fetchExecutedTrades).toHaveBeenCalledOnce();
+    expect(fixture.dependencies.fetchExecutedTrades).toHaveBeenCalledWith(undefined, 'background');
+  });
+
+  it('continues the first history backfill after the bounded stream startup grace expires', async () => {
+    const fixture = createFixture({
+      hasHistoryBaseline: vi.fn(() => false),
+      startAccountStream: vi.fn(() => new Promise<boolean>(() => undefined)),
+      accountStreamStartupGraceMs: 1
+    });
+
+    await expect(fixture.runtime.loadExecutedTrades(fixture.session)).resolves.toBe(true);
+
+    expect(fixture.dependencies.fetchExecutedTrades).toHaveBeenCalledOnce();
+    expect(fixture.dependencies.fetchExecutedTrades).toHaveBeenCalledWith(undefined, 'background');
+  });
+
+  it('fetches the complete first history baseline even when the startup orders snapshot arrived', async () => {
+    const startAccountStream = vi.fn(async (sessionKey: string) => {
+      setFreedomAccountStreamStatus(sessionKey, 'connected');
+      markFreedomAccountStreamSnapshot(sessionKey, 'portfolio');
+      markFreedomAccountStreamSnapshot(sessionKey, 'orders');
+      return true;
+    });
+    const fixture = createFixture({
+      hasHistoryBaseline: vi.fn(() => false),
+      startAccountStream
+    });
+
+    await expect(fixture.runtime.loadExecutedTrades(fixture.session)).resolves.toBe(true);
+
+    expect(startAccountStream).toHaveBeenCalledOnce();
+    expect(fixture.dependencies.fetchExecutedTrades).toHaveBeenCalledOnce();
+    expect(fixture.dependencies.fetchExecutedTrades).toHaveBeenCalledWith(undefined, 'background');
+  });
+
   it('uses REST until a connected account socket has delivered the required channel snapshots', async () => {
     const startAccountStream = vi.fn(async (sessionKey: string) => {
       setFreedomAccountStreamStatus(sessionKey, 'connected');
