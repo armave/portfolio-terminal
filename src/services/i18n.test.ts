@@ -25,6 +25,8 @@ describe('app localization', () => {
       'Filters', '{count} active filters', 'No active filters', 'Active filters', 'Search',
       'Preparing market insights', 'Loading market data panels…', 'Preparing balance',
       'Preparing performance', 'Loading portfolio performance…', 'total records',
+      'Refreshing balance…', 'Loading TradeNet execution history…',
+      'Refreshing TradeNet execution history…', 'Refreshing history…',
       'Loading holdings and account allocations…', 'Preparing lots', 'Loading your assigned tranche history…',
       'Preparing settings', 'Loading account access and preferences…'
     ];

@@ -6,6 +6,11 @@ import type { ActiveTrancheMix, ActiveTrancheType, QuoteDetails } from '../types
 import { getActiveTrancheType, getActiveTranchesFromTrades, normalizeActiveTrancheMix, FreedomExecutedTradeLike } from '../domain/freedomPortfolio';
 import { addBrokerEventListener, emitBrokerEvent } from '../services/brokerEventBus';
 import { useQuoteRefreshInterval } from '../ui/useQuoteRefreshInterval';
+import {
+  ACTIVITY_INDICATOR_MIN_VISIBLE_MS,
+  WORKSPACE_ACTIVITY_INDICATOR_SHOW_DELAY_MS,
+  useDelayedActivityVisibility
+} from '../ui/delayedActivityVisibility';
 import { DEFAULT_ADMIN_REFRESH_INTERVAL_MS, DEFAULT_GUEST_REFRESH_INTERVAL_MS } from '../services/portfolioAutoRefresh';
 import { getCachedUsers, listUsers, fetchYahooDeepStockData, type AuthUser } from '../services/api';
 import { brokerAdapterRegistry } from '../services/brokerAdapters/registry';
@@ -39,6 +44,7 @@ import { DeskLoading } from './DeskLoading';
 import { TableScrollRegion } from './TableScrollRegion';
 import { TablePagination } from './TablePagination';
 import { DeskPageHeader } from './DeskPageHeader';
+import { OperationActivityIndicator } from './OperationActivityIndicator';
 import { sliceTablePage, useTablePagination } from '../ui/useTablePagination';
 
 const freedomBrokerAdapter = brokerAdapterRegistry.get('freedom-tradenet');
@@ -202,9 +208,17 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
   );
   const guestUsers = guestDirectory.users;
   const guestUsersLoading = guestDirectory.status === 'loading';
-  const balanceRefreshing =
-    (isAdmin && balanceSync.status === 'refreshing') ||
-    (shouldReadBrokerHistory && (brokerExecutionHistory.status === 'refreshing' || executedTradesLoading));
+  const balanceRefreshing = isAdmin && balanceSync.status === 'refreshing';
+  const executionHistoryBusy = shouldReadBrokerHistory &&
+    (brokerExecutionHistory.status === 'refreshing' || executedTradesLoading);
+  const showBalanceRefreshIndicator = useDelayedActivityVisibility(balanceRefreshing, {
+    showDelayMs: WORKSPACE_ACTIVITY_INDICATOR_SHOW_DELAY_MS,
+    minimumVisibleMs: ACTIVITY_INDICATOR_MIN_VISIBLE_MS
+  });
+  const showExecutionHistoryIndicator = useDelayedActivityVisibility(executionHistoryBusy, {
+    showDelayMs: WORKSPACE_ACTIVITY_INDICATOR_SHOW_DELAY_MS,
+    minimumVisibleMs: ACTIVITY_INDICATOR_MIN_VISIBLE_MS
+  });
   const guestUsersRequestGeneration = useRef(0);
   const loadGuestUsers = () => {
     const requestId = ++guestUsersRequestGeneration.current;
@@ -554,14 +568,33 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
       `}</style>
       <DeskPageHeader
         title={translateText(guestUserId ? 'MY STOCKS' : isAdmin ? 'Holdings' : 'BALANCE', getAppLanguage())}
-        trailing={balanceRefreshing && (
-          <span role="status" aria-label={translateText('Refreshing balance…', getAppLanguage())} title={translateText('Refreshing balance…', getAppLanguage())} class="inline-flex items-center gap-1.5 text-[10px] font-semibold text-cyan-300">
-            <svg viewBox="0 0 24 24" aria-hidden="true" class="h-3.5 w-3.5 animate-spin">
-              <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="3" opacity="0.25" />
-              <path d="M21 12a9 9 0 0 0-9-9" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" />
-            </svg>
-            {translateText('Syncing…', getAppLanguage())}
-          </span>
+        trailing={(showBalanceRefreshIndicator || showExecutionHistoryIndicator) && (
+          <div class="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 md:justify-end">
+            <OperationActivityIndicator
+              visible={showBalanceRefreshIndicator}
+              label={translateText('Refreshing balance…', getAppLanguage())}
+              ariaLabel={translateText('Refreshing balance…', getAppLanguage())}
+              tone="cyan"
+              size="inline"
+            />
+            <OperationActivityIndicator
+              visible={showExecutionHistoryIndicator}
+              label={translateText(
+                brokerExecutionHistory.status === 'loading'
+                  ? 'Loading TradeNet execution history…'
+                  : 'Refreshing history…',
+                getAppLanguage()
+              )}
+              ariaLabel={translateText(
+                brokerExecutionHistory.status === 'loading'
+                  ? 'Loading TradeNet execution history…'
+                  : 'Refreshing TradeNet execution history…',
+                getAppLanguage()
+              )}
+              tone="purple"
+              size="inline"
+            />
+          </div>
         )}
       />
 

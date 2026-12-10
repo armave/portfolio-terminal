@@ -5,11 +5,19 @@ These components standardize presentation across desks without introducing a sec
 ## OperationActivityIndicator
 
 - **Component:** `src/components/OperationActivityIndicator.tsx`
-- **Current callers:** `CloudSyncIndicator` and `ClosedHistoryDesk`
+- **Current callers:** `CloudSyncIndicator`, `ClosedHistoryDesk`, and `CashCushionDesk`
 - Renders an already-active operation as a compact or inline spinner with an optional visible label and accessible status announcement.
-- The caller supplies the visibility state. Cloud sync continues to own the header state; the Trades foreground broker request continues to own its request-scoped state.
+- The caller supplies the visibility state. Cloud sync, Balance account refresh, Balance execution-history loading/refresh, and Trades foreground requests retain separate state owners.
+- Balance renders account-balance and TradeNet execution-history activity independently, so concurrent work is never mislabeled as one generic balance refresh.
 - The component does not start requests, coalesce operations, subscribe to sync stores, or determine whether work has completed.
 - Workspace activity callers share a 700 ms appearance delay and 650 ms minimum visible duration through `useDelayedActivityVisibility`. The lower-level hook default remains 400 ms for other callers.
+
+## CloudSyncIndicator
+
+- **Component:** `src/components/CloudSyncIndicator.tsx`
+- **Current caller:** the application workspace header in `src/App.tsx`
+- Presents the single global cloud synchronization state and last-confirmed timestamp. It remains distinct from broker stream, quote, and execution-history freshness.
+- The Portfolio Health Center includes cloud conflicts/errors in its source-attention count and links to Settings for recovery, but does not repeat the full cloud status card or timestamp.
 
 ## DataQualityNotice
 
