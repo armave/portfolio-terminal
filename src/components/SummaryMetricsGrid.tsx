@@ -1513,12 +1513,10 @@ export function MarginSectionNavigation() {
       'marketInsightsPanel'
     ] as const;
     setActiveMarginSection(sectionIds[0]);
-    const sections = sectionIds
-      .map((id) => document.getElementById(id))
-      .filter((section): section is HTMLElement => section !== null);
-    if (sections.length === 0 || typeof IntersectionObserver === 'undefined') return;
+    if (typeof IntersectionObserver === 'undefined') return;
 
     const visibleSections = new Set<Element>();
+    const observedSections = new Set<Element>();
     const observer = new IntersectionObserver((entries) => {
       for (const entry of entries) {
         if (entry.isIntersecting) visibleSections.add(entry.target);
@@ -1536,10 +1534,33 @@ export function MarginSectionNavigation() {
       rootMargin: '-12% 0px -72% 0px',
       threshold: 0
     });
-    sections.forEach((section) => observer.observe(section));
+
+    const observeAvailableSections = () => {
+      for (const id of sectionIds) {
+        const section = document.getElementById(id);
+        if (section && !observedSections.has(section)) {
+          observedSections.add(section);
+          observer.observe(section);
+        }
+      }
+    };
+
+    observeAvailableSections();
+    let mutationObserver: MutationObserver | null = null;
+    if (observedSections.size < sectionIds.length && typeof MutationObserver !== 'undefined') {
+      const root = document.getElementById('mainDeskContainer') ?? document.body;
+      mutationObserver = new MutationObserver(() => {
+        observeAvailableSections();
+        if (observedSections.size === sectionIds.length) mutationObserver?.disconnect();
+      });
+      mutationObserver.observe(root, { childList: true, subtree: true });
+    }
+
     return () => {
       observer.disconnect();
+      mutationObserver?.disconnect();
       visibleSections.clear();
+      observedSections.clear();
     };
   }, [activeView]);
 
