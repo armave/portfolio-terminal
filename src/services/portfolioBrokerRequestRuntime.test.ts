@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { emitBrokerEvent } from './brokerEventBus';
 import {
   bindPortfolioBrokerRequestRuntime,
+  refreshBrokerSnapshotsInPriorityOrder,
   type PortfolioBrokerRequestRuntimeDependencies
 } from './portfolioBrokerRequestRuntime';
 
@@ -14,7 +15,7 @@ describe('portfolio broker request runtime', () => {
     vi.restoreAllMocks();
   });
 
-  it('starts account-scoped refreshes in the established startup order', () => {
+  it('starts account-scoped refreshes with account and orders before execution history', () => {
     const calls: string[] = [];
     const dependencies: PortfolioBrokerRequestRuntimeDependencies = {
       refreshExecutedTrades: vi.fn(async () => { calls.push('trades'); return true; }),
@@ -25,7 +26,19 @@ describe('portfolio broker request runtime', () => {
 
     dispose = bindPortfolioBrokerRequestRuntime(dependencies);
 
-    expect(calls).toEqual(['trades', 'orders', 'account']);
+    expect(calls).toEqual(['account', 'orders', 'trades']);
+  });
+
+  it('starts independent broker snapshots concurrently in account, orders, history priority order', async () => {
+    const calls: string[] = [];
+    const result = await refreshBrokerSnapshotsInPriorityOrder({
+      accountInfo: async () => { calls.push('account'); return true; },
+      activeOrders: async () => { calls.push('orders'); return true; },
+      executionHistory: async () => { calls.push('trades'); return true; }
+    });
+
+    expect(calls).toEqual(['account', 'orders', 'trades']);
+    expect(result).toEqual([true, true, true]);
   });
 
   it('routes ordinary refresh requests to the matching session-scoped loader', async () => {
