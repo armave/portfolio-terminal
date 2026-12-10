@@ -58,6 +58,26 @@ describe('Trades USD amount formatting', () => {
 });
 
 
+describe('Closed trade execution audit details', () => {
+  it('shows the underlying sell fills, FIFO-matched buy executions and unknown-value treatment', () => {
+    const source = readSource();
+    const model = readFileSync(new URL('../features/trades/closedHistoryRows.ts', import.meta.url), 'utf8');
+    const attribution = readFileSync(new URL('../domain/closedTradeAttribution.ts', import.meta.url), 'utf8');
+
+    expect(source).toContain("const saleExecutions = Array.isArray(row.saleExecutions) ? row.saleExecutions : [];");
+    expect(source).toContain("translateText('Execution and FIFO details', getAppLanguage())");
+    expect(source).toContain('execution.matchedLots.map');
+    expect(source).toContain('execution.unmatchedQuantity');
+    expect(source).toContain('formatClosedTradeMoney(execution.sellCommission, execution.sellCommissionCurrency)');
+    expect(source).toContain("execution.allocatedBuyCommission === null ? '—'");
+    expect(model).toContain('previous.saleExecutions = [...(previous.saleExecutions || []), ...(row.saleExecutions || [])]');
+    expect(attribution).toContain('matchedLots.push({');
+    expect(attribution).toContain('sourceExecutionId: lot.id');
+    expect(attribution).toContain('guestId: assignmentIsActive ? metadata?.guestId ?? null : null');
+    expect(source).not.toContain('Number(execution.sellCommission ?? 0)');
+  });
+});
+
 describe('Trades reconciliation audit review', () => {
   it('records reviewed findings through the audit-only PortfolioStore API', () => {
     const source = readSource();
@@ -555,12 +575,12 @@ describe('closed history row model', () => {
     const attributions = new Map<FreedomExecutedTrade, ClosedTradeAttribution>([
       [first, {
         fundingType: 'cash', cashQuantity: 2, marginQuantity: 0,
-        guestAllocations: [], guestMetrics: {}, averagePrice: 80,
+        guestAllocations: [], guestMetrics: {}, matchedLots: [], averagePrice: 80,
         purchasedAt: Date.parse('2026-10-01T10:00:00.000Z'), unmatchedQuantity: 0
       }],
       [second, {
         fundingType: 'cash', cashQuantity: 3, marginQuantity: 0,
-        guestAllocations: [], guestMetrics: {}, averagePrice: 90,
+        guestAllocations: [], guestMetrics: {}, matchedLots: [], averagePrice: 90,
         purchasedAt: Date.parse('2026-10-02T10:00:00.000Z'), unmatchedQuantity: 0
       }]
     ]);
@@ -642,6 +662,7 @@ describe('closed history row model', () => {
         marginQuantity: 0,
         guestAllocations: [],
         guestMetrics: {},
+        matchedLots: [],
         averagePrice: 80,
         purchasedAt: Date.parse('2026-10-01T10:00:00.000Z'),
         unmatchedQuantity: 0

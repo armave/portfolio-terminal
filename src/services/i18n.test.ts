@@ -43,6 +43,19 @@ describe('app localization', () => {
     for (const copy of balanceWorkbenchCopy) expect(translateText(copy, 'ru'), copy).not.toBe(copy);
   });
 
+  it('localizes Closed Trades execution audit details in Russian', () => {
+    const auditCopy = [
+      'Execution and FIFO details', 'Sell executions ({count})',
+      'These details show source executions and the existing FIFO matches; they do not change accounting.',
+      'Execution ID', 'Executed at', 'Sold shares', 'Sell price',
+      'Broker-reported gross P&L', 'Sell commission', 'Allocated buy commission',
+      'Allocated financing', 'FIFO-matched purchase lots', 'Purchase execution',
+      'Purchased at', 'Shares matched', 'Purchase price', 'Cash / margin shares',
+      'No FIFO purchase lots are available in the loaded history.', 'Unmatched shares'
+    ];
+    for (const copy of auditCopy) expect(translateText(copy, 'ru'), copy).not.toBe(copy);
+  });
+
   it('localizes grouped Settings navigation labels in Russian', () => {
     const settingsNavigationLabels = [
       'Workspace',
