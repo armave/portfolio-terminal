@@ -1503,7 +1503,7 @@ export function MarginSectionNavigation() {
   const activeView = useActiveView();
   const [activeMarginSection, setActiveMarginSection] = useState('tickerPositionOverview');
   const marginSectionNavRef = useRef<HTMLElement | null>(null);
-  const activeSectionPreferenceRef = useRef<'tickerProjectionsSection' | 'marketInsightsPanel' | null>(null);
+  const activeSectionPreferenceRef = useRef<'tickerPositionOverview' | 'tickerAccountContext' | 'tickerMarketTools' | 'tickerProjectionsSection' | 'marketInsightsPanel' | null>(null);
 
   useEffect(() => {
     const sectionIds = [
@@ -1535,7 +1535,16 @@ export function MarginSectionNavigation() {
           .sort((left, right) =>
             Math.abs(left.top - activationTop) - Math.abs(right.top - activationTop)
           );
-        let nextActiveSection: typeof sectionIds[number] = visibleSections[0]?.id ?? sectionIds[0];
+        const preferredSection = activeSectionPreferenceRef.current
+          ? sectionPositions.find(section => section.id === activeSectionPreferenceRef.current)
+          : undefined;
+        const hasVisiblePreference = Boolean(preferredSection &&
+          preferredSection.bottom > 0 && preferredSection.top < window.innerHeight);
+        let nextActiveSection: typeof sectionIds[number] = hasVisiblePreference
+          ? preferredSection!.id
+          : visibleSections[0]?.id ?? sectionIds[0];
+
+        if (!hasVisiblePreference) activeSectionPreferenceRef.current = null;
 
         // Projections and Research share a two-column row on wider screens.
         // Their vertical positions can therefore be identical; keep the
@@ -1547,10 +1556,8 @@ export function MarginSectionNavigation() {
           projections.bottom > 0 && research.bottom > 0 &&
           projections.top < window.innerHeight && research.top < window.innerHeight;
 
-        if (peersShareRow) {
-          nextActiveSection = activeSectionPreferenceRef.current ?? 'tickerProjectionsSection';
-        } else {
-          activeSectionPreferenceRef.current = null;
+        if (peersShareRow && !hasVisiblePreference) {
+          nextActiveSection = 'tickerProjectionsSection';
         }
 
         setActiveMarginSection(nextActiveSection);
@@ -1601,7 +1608,7 @@ export function MarginSectionNavigation() {
         href="#tickerPositionOverview"
         aria-current={activeMarginSection === 'tickerPositionOverview' ? 'location' : undefined}
         onClick={() => {
-          activeSectionPreferenceRef.current = null;
+          activeSectionPreferenceRef.current = 'tickerPositionOverview';
           setActiveMarginSection('tickerPositionOverview');
         }}
       >{translateMarginText('Overview', getAppLanguage())}</a>
@@ -1609,7 +1616,7 @@ export function MarginSectionNavigation() {
         href="#tickerAccountContext"
         aria-current={activeMarginSection === 'tickerAccountContext' ? 'location' : undefined}
         onClick={() => {
-          activeSectionPreferenceRef.current = null;
+          activeSectionPreferenceRef.current = 'tickerAccountContext';
           setActiveMarginSection('tickerAccountContext');
         }}
       >{translateMarginText('Risk', getAppLanguage())}</a>
@@ -1617,7 +1624,7 @@ export function MarginSectionNavigation() {
         href="#tickerMarketTools"
         aria-current={activeMarginSection === 'tickerMarketTools' ? 'location' : undefined}
         onClick={() => {
-          activeSectionPreferenceRef.current = null;
+          activeSectionPreferenceRef.current = 'tickerMarketTools';
           setActiveMarginSection('tickerMarketTools');
         }}
       >{translateMarginText('Actions', getAppLanguage())}</a>
