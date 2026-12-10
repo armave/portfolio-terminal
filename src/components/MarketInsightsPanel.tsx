@@ -276,12 +276,12 @@ function MarketInsightsPanelView() {
       })
       .catch((error: unknown) => {
         if (requestId !== marketEventsRequestIdRef.current || isAbortError(error)) return;
-        setMarketEventsState({
+        setMarketEventsState(current => ({
           ticker,
-          data: null,
+          data: current.ticker === ticker ? current.data : null,
           loading: false,
           error: error instanceof Error ? error.message : 'Events unavailable'
-        });
+        }));
       });
 
     return () => {
@@ -322,12 +322,12 @@ function MarketInsightsPanelView() {
       setMarketHistoryState({ ticker, data, loading: false, error: null });
     }).catch((error: unknown) => {
       if (requestId !== marketHistoryRequestIdRef.current || isAbortError(error)) return;
-      setMarketHistoryState({
+      setMarketHistoryState(current => ({
         ticker,
-        data: null,
+        data: current.ticker === ticker ? current.data : null,
         loading: false,
         error: error instanceof Error ? error.message : 'Daily history unavailable'
-      });
+      }));
     });
     return () => {
       controller.abort();
@@ -623,7 +623,12 @@ function MarketInsightsPanelView() {
               <p class="mb-2 text-[10px] text-amber-300">{marketEventLabel('Partial provider coverage')}</p>
             )}
             {currentEventsError && !currentEvents && (
-              <p class="mb-2 text-[10px] text-slate-500">{marketEventLabel('Events unavailable')}</p>
+              <p role="alert" class="mb-2 text-[10px] text-slate-500">{marketEventLabel('Events unavailable')}</p>
+            )}
+            {currentEventsError && currentEvents && (
+              <p role="alert" class="mb-2 text-[10px] text-amber-300">
+                {translateText('Refresh failed; showing previously loaded events.', getAppLanguage())}
+              </p>
             )}
 
             <div class="space-y-2">
@@ -769,7 +774,12 @@ function MarketInsightsPanelView() {
                 {historyLoading ? marketEventLabel('Loading history…') : marketEventLabel(currentHistory ? 'Refresh history' : 'Load daily history')}
               </button>
             </div>
-            {historyError && !currentHistory && <p class="text-[10px] text-slate-500">{marketEventLabel('Daily history unavailable')}</p>}
+            {historyError && !currentHistory && <p role="alert" class="text-[10px] text-slate-500">{marketEventLabel('Daily history unavailable')}</p>}
+            {historyError && currentHistory && (
+              <p role="alert" class="text-[10px] text-amber-300">
+                {translateText('Refresh failed; showing previously loaded daily history.', getAppLanguage())}
+              </p>
+            )}
             {!currentHistory && !historyError && !historyLoading && <p class="text-[10px] text-slate-500">{marketEventLabel('No historical prices loaded.')}</p>}
             {historyLoading && !currentHistory && <p class="text-[10px] text-slate-500" role="status">{marketEventLabel('Loading history…')}</p>}
             {latestHistory.length > 0 && (
