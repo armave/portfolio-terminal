@@ -202,6 +202,23 @@ describe('getClosestDatedMarketEvents', () => {
   });
 });
 
+describe('Market Insights last-known-good recovery', () => {
+  it('retains same-ticker earnings events and daily history when refresh requests fail', () => {
+    const source = readFileSync(new URL('./MarketInsightsPanel.tsx', import.meta.url), 'utf8');
+    expect(source.match(/data: current\.ticker === ticker \? current\.data : null/g)).toHaveLength(4);
+    expect(source).toContain("translateText('Refresh failed; showing previously loaded events.', getAppLanguage())");
+    expect(source).toContain("translateText('Refresh failed; showing previously loaded daily history.', getAppLanguage())");
+    expect(source).toContain('currentEventsError && currentEvents');
+    expect(source).toContain('historyError && currentHistory');
+  });
+
+  it('keeps event receipt time separate from unavailable provider observation time', () => {
+    const source = readFileSync(new URL('./MarketInsightsPanel.tsx', import.meta.url), 'utf8');
+    expect(source).toContain("marketEventLabel('Received')");
+    expect(source).toContain("marketEventLabel('Observed time unavailable')");
+  });
+});
+
 describe('earnings and daily history request wiring', () => {
   it('uses a bounded market-event date range and a source-aware daily history fallback', () => {
     const source = readFileSync(new URL('./MarketInsightsPanel.tsx', import.meta.url), 'utf8');

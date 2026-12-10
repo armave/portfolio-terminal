@@ -64,7 +64,12 @@ describe('app localization', () => {
       'Portfolio',
       'Management & help',
       'Jump to section',
-      'Jump to Settings section'
+      'Jump to Settings section',
+      'Find a setting',
+      'Search settings and fields',
+      'Settings search results',
+      'No matching settings found.',
+      'Go to section'
     ];
     for (const label of settingsNavigationLabels) {
       expect(translateText(label, 'ru'), label).not.toBe(label);
@@ -673,6 +678,10 @@ describe('app localization', () => {
     expect(translateText('Retry market data refresh', 'ru')).toBe('Повторить обновление рыночных данных');
     expect(translateText('Refresh failed; showing previously loaded market data.', 'ru'))
       .toBe('Не удалось обновить данные; показаны ранее загруженные рыночные данные.');
+    expect(translateText('Refresh failed; showing previously loaded events.', 'ru'))
+      .toBe('Не удалось обновить события; показаны ранее загруженные данные.');
+    expect(translateText('Refresh failed; showing previously loaded daily history.', 'ru'))
+      .toBe('Не удалось обновить историю; показаны ранее загруженные данные.');
   });
 
   it('localizes all remaining Market Insights status labels and provider sentiment', () => {
