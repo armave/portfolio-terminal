@@ -20,6 +20,14 @@ The Tranches action opens a read-only view of the saved lots. Desktop uses a cen
 
 Margin weight is calculated only when every displayed open position has a usable market value. It is the share of tracked Margin-position market value, not total account holdings or broker buying power. Missing quotes or incomplete open-lot cost basis remain unavailable, not zero. Desktop/tablet uses a keyboard-scrollable table with a sticky ticker column; mobile uses labelled position cards.
 
+## Single-ticker Margin view
+
+The ticker-specific Margin view leads with the selected position's open shares, last available price, market value and gross unrealized P&L. Quote freshness and provider/receipt context remain attached to that ticker. When no usable quote or complete cost-basis percentage is available, the corresponding market value or gross unrealized result remains unavailable rather than being displayed as zero.
+
+Position Basis retains invested amount, average entry, fees, accrued margin interest and the existing read-only **Tranches** dialog. The dialog continues to use the saved lots and broker-resolved quantities with its responsive desktop/mobile presentation and focus restoration.
+
+Risk and financing estimates are presented separately from the position's own market facts. Single-ticker figures allocate account-level cash and debt by invested-cost weight; they are application estimates, not broker-reported per-position margin or buying power. The view reuses the existing deterministic values and allocation inputs. It does not introduce a new financial formula, modify saved lots, or change canonical `PortfolioState.positions`.
+
 ## Risk data quality
 
 The Combined page shows Current, Provisional estimate, Incomplete or Unavailable status, affected Margin quote tickers, stale/delayed/unknown quote counts and a direct Balance destination when cash holdings are unpriced. Existing Margin Risk Overview assumptions and source attribution remain authoritative; configured collateral is not presented as broker-confirmed.

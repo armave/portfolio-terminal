@@ -314,10 +314,24 @@ describe('Margin desk localization', () => {
     expect(appSource).not.toContain('<th scope="col" class="py-2 px-3">M Fee</th>');
   });
 
-  it('localizes all static Margin summary metric labels', () => {
-    for (const label of ['Tranches', 'Invested / Avg. Entry', 'Share Price / Market Value']) {
+  it('localizes selected-position, quote, and financing summary metric labels', () => {
+    for (const label of [
+      'Position overview',
+      'Open shares',
+      'Last price',
+      'Market value',
+      'Gross unrealized P&L',
+      'Risk & financing estimates',
+      'Quote context',
+      'Quote status',
+      'Tranches',
+      'Invested / Avg. Entry',
+      'Total Comm.',
+      'Accrued Margin Interest'
+    ]) {
       expect(summarySource).toContain(`translateText('${label}', getAppLanguage())`);
     }
+    expect(summarySource).not.toContain("translateText('Share Price / Market Value', getAppLanguage())");
     expect(summarySource).not.toContain("translateText('Open Broker Margin Fees', getAppLanguage())");
   });
 
