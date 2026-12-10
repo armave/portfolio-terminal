@@ -593,6 +593,7 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
               )}
 
               {permissions.canViewMarginDesk &&
+                activeDeskView !== 'COMBINED' &&
                 !["CASH_CUSHION", "BALANCE", "CLOSED_HISTORY", "GUEST_HISTORY", "SETTINGS"].includes(activeDeskView) && (
                   <Suspense fallback={null}>
                     <MemoMarginSectionNavigation />
