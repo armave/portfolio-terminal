@@ -73,7 +73,7 @@ function normalizeHistorySnapshot(value: unknown): { brokerExecutedTrades: unkno
 }
 
 function readPortfolioSnapshotSilently(raw: string | null): Record<string, unknown> | null {
-  if (!raw) return null;
+  if (raw === null) return null;
   try {
     const value: unknown = JSON.parse(decodePortfolioStateSnapshotJson(raw));
     return value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -85,7 +85,7 @@ function readPortfolioSnapshotSilently(raw: string | null): Record<string, unkno
 }
 
 function readHistorySnapshotSilently(raw: string | null): { brokerExecutedTrades: unknown[]; cashflows: unknown[] } | null {
-  if (!raw) return null;
+  if (raw === null) return null;
   try {
     return normalizeHistorySnapshot(JSON.parse(raw));
   } catch {
