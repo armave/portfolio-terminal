@@ -158,7 +158,7 @@ describe('Trades cache-first rendering', () => {
     const source = readSource();
     const coordinator = readFileSync(new URL('../services/tradesHistorySyncRuntime.ts', import.meta.url), 'utf8');
     expect(readHistorySyncOperationSource()).toContain('dependencies.sessionGuard.isCurrent(session)');
-    expect(app).toContain('if (!isCurrentSession()) return false;');
+    expect(readHistorySyncOperationSource()).toContain('if (!isCurrentSession()) return false;');
     expect(coordinator).toContain('dependencies.getSessionKey() === sessionKey');
     expect(coordinator).toContain("status: 'stale'");
     expect(source).toContain('if (!isSessionCurrent()) return;');
