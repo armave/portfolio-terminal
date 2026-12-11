@@ -87,6 +87,7 @@ describe('reconcileBrokerQuotePrices', () => {
 
   it('uses the app-accepted quote update time before older nested receipt metadata', () => {
     const report = reconcile([appQuote({
+      price: 101,
       quoteUpdatedAt: now - 3_000,
       quoteDetails: {
         ...appQuote().quoteDetails,
