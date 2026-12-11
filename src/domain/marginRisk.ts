@@ -44,8 +44,10 @@ export interface MarginRiskInput {
   assumptions: BrokerAssumptions;
   quality: MarginRiskDataQuality;
   freshness: MarginRiskQuoteFreshness;
-  /** Provider observation time. Do not substitute client receipt time. */
+  /** Provider observation time used only for internal freshness classification. */
   observedAt: number | null;
+  /** Application's latest successful receipt time for the risk inputs. */
+  receivedAt?: number | null;
   calculatedAt: number;
   brokerRequirements?: BrokerReportedMarginRequirements | null;
   /** Workspace risk-presentation policy; does not alter broker maintenance or stop-out limits. */
@@ -60,8 +62,10 @@ interface MarginRequirementValue {
 export interface MarginRiskSnapshot {
   currency: string;
   calculatedAt: number;
-  /** Earliest source observation used by this calculation; null means unavailable. */
+  /** Earliest source observation used internally for freshness classification. */
   observedAt: number | null;
+  /** Earliest successful client receipt time across the supplied risk inputs. */
+  receivedAt: number | null;
   /** Freshness classification from the supplied quote/account inputs. */
   freshness: MarginRiskQuoteFreshness;
   longExposure: number;
@@ -254,6 +258,10 @@ export function calculateMarginRiskSnapshot(input: MarginRiskInput): MarginRiskC
       (!validTimestamp(input.observedAt) || input.observedAt > input.calculatedAt)) {
     return unavailable('The market/account observation timestamp is invalid or later than the calculation.');
   }
+  if (input.receivedAt !== undefined && input.receivedAt !== null &&
+      (!validTimestamp(input.receivedAt) || input.receivedAt > input.calculatedAt)) {
+    return unavailable('The client receipt timestamp is invalid or later than the calculation.');
+  }
 
   const currency = input.currency.trim().toUpperCase();
   const requirements = input.brokerRequirements ?? null;
@@ -393,7 +401,7 @@ export function calculateMarginRiskSnapshot(input: MarginRiskInput): MarginRiskC
     : stopOutBuffer <= 0 ? 'stop-out-breach' : 'above-stop-out';
   const value: MarginRiskSnapshot = {
     currency, calculatedAt: input.calculatedAt,
-    observedAt: input.observedAt, freshness: input.freshness,
+    observedAt: input.observedAt, receivedAt: input.receivedAt ?? null, freshness: input.freshness,
     longExposure: input.longExposure, shortExposure: input.shortExposure, grossExposure, netExposure,
     cashBalance: input.cashBalance, marginDebt: input.marginDebt, assets, equity, equityRatio,
     eligibleCollateral, eligibleCollateralSource: input.eligibleCollateralSource,

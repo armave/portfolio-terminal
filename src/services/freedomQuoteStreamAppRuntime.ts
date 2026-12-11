@@ -97,12 +97,13 @@ export function createFreedomQuoteStreamAppRuntime(
       const quote = normalizeFreedomQuote({ q: [message.data] }, ticker);
       if (!quote || !Number.isFinite(quote.price) || quote.price <= 0) return;
 
-      // Use this browser's arrival time as the ordering clock for live ticks.
-      // The server-provided receive time may be behind the browser clock; taking
-      // the maximum keeps a newly arrived q event newer than local trade writes.
-      const receivedAt = Math.max(Date.now(), Number(message.receivedAt) || 0);
+      // The local browser receipt is the user-facing fetch time. Keep the
+      // server-provided receive clock separate as an internal ordering signal;
+      // it may be behind or ahead of the local clock.
+      const receivedAt = Date.now();
+      const orderingAt = Math.max(receivedAt, Number(message.receivedAt) || 0);
       const sourceTimestamp = quote.sourceTimestamp ?? undefined;
-      const ageMs = sourceTimestamp === undefined ? null : receivedAt - sourceTimestamp;
+      const ageMs = sourceTimestamp === undefined ? null : orderingAt - sourceTimestamp;
       const freshness = ageMs === null ? 'unknown'
         : ageMs < 0 ? 'stale'
           : ageMs > 5 * 60 * 1000
@@ -114,7 +115,7 @@ export function createFreedomQuoteStreamAppRuntime(
         freshness,
         receivedAt,
         requestSequence,
-        requestStartedAt: receivedAt,
+        requestStartedAt: orderingAt,
         sourceTimestamp,
         transport: 'websocket',
         price: quote.price,
@@ -130,7 +131,7 @@ export function createFreedomQuoteStreamAppRuntime(
         ...(quote.utcOffset !== null && quote.utcOffset !== undefined ? { utcOffset: quote.utcOffset } : {}),
         ...(quote.serverTime ? { serverTime: quote.serverTime } : {})
       };
-      if (dependencies.recordQuote(ticker, quote.price, 'Freedom TradeNet', receivedAt, quoteDetails, receivedAt)) {
+      if (dependencies.recordQuote(ticker, quote.price, 'Freedom TradeNet', receivedAt, quoteDetails, orderingAt)) {
         renderScheduler.schedule();
       }
     }

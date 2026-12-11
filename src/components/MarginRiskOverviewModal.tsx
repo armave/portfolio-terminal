@@ -47,12 +47,11 @@ function sourcedMoneyText(
   return `${formatMoney(amount, currency, language)} · ${sourceLabel(source, language)}`;
 }
 
-function observedAtText(timestamp: number | null, language: AppLanguage): string {
-  if (timestamp === null) return translateText('Not reported', language);
+function lastFetchedText(timestamp: number | null, language: AppLanguage): string {
+  if (timestamp === null) return translateText('Last fetched time unavailable', language);
   return new Intl.DateTimeFormat(language === 'ru' ? 'ru-RU' : 'en-US', {
     dateStyle: 'medium',
-    timeStyle: 'short',
-    timeZone: 'Asia/Yerevan'
+    timeStyle: 'short'
   }).format(timestamp);
 }
 
@@ -182,7 +181,7 @@ export function MarginRiskOverviewModal({
                 <OverviewItem label={translateMarginText(isAllocatedTicker ? 'Estimated allocated annual financing' : 'Estimated annual financing', language)} value={sourcedMoneyText(riskSnapshot.annualInterestCost, 'configured-assumption', riskSnapshot.currency, language)} />
                 <OverviewItem label={translateMarginText(isAllocatedTicker ? 'Estimated allocated daily financing' : 'Estimated daily financing', language)} value={sourcedMoneyText(riskSnapshot.dailyInterestCost, 'configured-assumption', riskSnapshot.currency, language)} />
                 <OverviewItem label={translateText('Input freshness', language)} value={translateText(({ fresh: 'Fresh input', stale: 'Stale', delayed: 'Delayed', indicative: 'Indicative', unknown: 'Unknown' } as const)[riskSnapshot.freshness], language)} />
-                <OverviewItem label={translateText('Source observation', language)} value={observedAtText(riskSnapshot.observedAt, language)} />
+                <OverviewItem label={translateText('Last fetched', language)} value={lastFetchedText(riskSnapshot.receivedAt, language)} />
               </div>
             </section>
           )}

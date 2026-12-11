@@ -80,7 +80,24 @@ describe('reconcileBrokerQuotePrices', () => {
       appProvider: 'YAHOO',
       brokerProvider: 'FREEDOM',
       appObservedAt: now - 5_000,
+      appReceivedAt: now - 5_000,
       brokerObservedAt: now - 3_000
+    }));
+  });
+
+  it('uses the app-accepted quote update time before older nested receipt metadata', () => {
+    const report = reconcile([appQuote({
+      price: 101,
+      quoteUpdatedAt: now - 3_000,
+      quoteDetails: {
+        ...appQuote().quoteDetails,
+        receivedAt: now - 60_000
+      }
+    })]);
+    expect(report.findings).toContainEqual(expect.objectContaining({
+      type: 'price_mismatch',
+      appReceivedAt: now - 3_000,
+      confidence: 'confirmed'
     }));
   });
 

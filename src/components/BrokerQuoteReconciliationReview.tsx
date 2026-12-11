@@ -38,8 +38,7 @@ export function BrokerQuoteReconciliationReview({
       </div>
       <div class="flex flex-wrap gap-x-4 gap-y-1 font-mono text-slate-400">
         {report.provider && <span>{translate('Broker quote source')}: {report.provider}{report.source ? ' · ' + report.source : ''}</span>}
-        {report.observedAt && <span>{translate('Broker observation')}: {formatTimestamp(report.observedAt)}</span>}
-        {report.receivedAt && <span>{translate('Received')}: {formatTimestamp(report.receivedAt)}</span>}
+        {report.receivedAt && <span>{translate('Broker last fetched')}: {formatTimestamp(report.receivedAt)}</span>}
       </div>
       {report.warnings.length > 0 && (
         <ul class="list-disc space-y-1 pl-4 text-amber-200">
@@ -74,10 +73,8 @@ export function BrokerQuoteReconciliationReview({
                   {finding.brokerCurrency && <span>{translate('Broker currency')}: {finding.brokerCurrency}</span>}
                   {finding.appProvider && <span>{translate('App quote source')}: {finding.appProvider}</span>}
                   {finding.brokerProvider && <span>{translate('Broker quote source')}: {finding.brokerProvider}</span>}
-                  {finding.appObservedAt && <span>{translate('App observation')}: {formatTimestamp(finding.appObservedAt)}</span>}
-                  {finding.appReceivedAt && <span>{translate('App received')}: {formatTimestamp(finding.appReceivedAt)}</span>}
-                  {finding.brokerObservedAt && <span>{translate('Broker observation')}: {formatTimestamp(finding.brokerObservedAt)}</span>}
-                  {finding.brokerReceivedAt && <span>{translate('Broker received')}: {formatTimestamp(finding.brokerReceivedAt)}</span>}
+                  {finding.appReceivedAt && <span>{translate('App last fetched')}: {formatTimestamp(finding.appReceivedAt)}</span>}
+                  {finding.brokerReceivedAt && <span>{translate('Broker last fetched')}: {formatTimestamp(finding.brokerReceivedAt)}</span>}
                 </div>
                 {renderReviewControl('quote', finding.id, finding.type, finding.ticker)}
               </article>

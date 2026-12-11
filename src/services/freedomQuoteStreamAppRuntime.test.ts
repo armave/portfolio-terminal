@@ -67,6 +67,7 @@ describe('Freedom quote stream app adapter', () => {
     socket.receive({ type: 'ready' });
     await expect(start).resolves.toBe(true);
     expect(runtime.isConnected()).toBe(true);
+    const localClock = vi.spyOn(Date, 'now').mockReturnValue(1_799_999_999_000);
 
     socket.receive({
       type: 'quote',
@@ -94,9 +95,11 @@ describe('Freedom quote stream app adapter', () => {
       'GOOGL',
       280.55,
       'Freedom TradeNet',
-      1_800_000_000_000,
+      1_799_999_999_000,
       expect.objectContaining({
         transport: 'websocket',
+        receivedAt: 1_799_999_999_000,
+        requestStartedAt: 1_800_000_000_000,
         price: 280.55,
         previousClose: 279.84,
         bid: 280.51,
@@ -116,6 +119,7 @@ describe('Freedom quote stream app adapter', () => {
 
     // A second q event updates the canonical quote immediately, but reuses
     // the already queued render until the browser reaches the next frame.
+    localClock.mockReturnValue(1_800_000_000_500);
     socket.receive({
       type: 'quote',
       symbol: 'GOOGL.US',
@@ -140,9 +144,11 @@ describe('Freedom quote stream app adapter', () => {
       'GOOGL',
       281.25,
       'Freedom TradeNet',
-      1_800_000_001_000,
+      1_800_000_000_500,
       expect.objectContaining({
         transport: 'websocket',
+        receivedAt: 1_800_000_000_500,
+        requestStartedAt: 1_800_000_001_000,
         price: 281.25,
         bid: 281.2,
         ask: 281.3,
@@ -165,6 +171,7 @@ describe('Freedom quote stream app adapter', () => {
     expect(recordQuote).toHaveBeenCalledTimes(2);
     expect(renderAfterUpdate).toHaveBeenCalledTimes(2);
 
+    localClock.mockRestore();
     runtime.stop();
   });
 
