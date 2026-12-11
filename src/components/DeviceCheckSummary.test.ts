@@ -178,6 +178,10 @@ describe('Device Check progressive disclosure', () => {
     expect(source).toContain("['Portfolio snapshot', getLocalPersistenceRecordLabel(diagnostics.localPersistence.portfolioSnapshot)]");
     expect(source).toContain("['History recovery', getLocalPersistenceRecordLabel(diagnostics.localPersistence.closedHistoryRecovery)]");
     expect(source).toContain('getLocalPersistenceDiagnostics(scope, getActiveStorageScope)');
+    expect(source).toContain('const requestedScope = storageScope;');
+    expect(source).toContain('generation === checkGenerationRef.current');
+    expect(source).toContain('getActiveStorageScope() === requestedScope');
+    expect(source).toContain('}, [storageScope]);');
     const diagnosticsSource = readFileSync(new URL('../services/localPersistenceDiagnostics.ts', import.meta.url), 'utf8');
     expect(diagnosticsSource).toContain('getCurrentScope() !== scope');
     expect(source).toContain("await import('../services/localPersistenceDiagnostics')");
