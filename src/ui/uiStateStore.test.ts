@@ -98,6 +98,7 @@ describe('runtime presentation store subscriptions', () => {
       showDailyMove: false,
       shareCount: 68,
       dailyMovePercent: -0.62,
+      dailyMoveUsdText: '−$2.10',
       marginPtValue: '$335.00',
       marginPtReturnText: '+10.15%',
       marginPtTitle: 'Margin PT $335.00'
@@ -107,6 +108,7 @@ describe('runtime presentation store subscriptions', () => {
       showDailyMove: true,
       shareCount: undefined,
       dailyMovePercent: undefined,
+      dailyMoveUsdText: undefined,
       marginPtValue: '',
       marginPtReturnText: '',
       marginPtTitle: ''
@@ -115,6 +117,7 @@ describe('runtime presentation store subscriptions', () => {
       title: 'GOOGL',
       shareCount: 68,
       dailyMovePercent: -0.62,
+      dailyMoveUsdText: '−$2.10',
       marginPtValue: '$335.00',
       marginPtReturnText: '+10.15%'
     });
@@ -122,6 +125,7 @@ describe('runtime presentation store subscriptions', () => {
       title: 'COMBINED PORTFOLIO (2 Positions)',
       shareCount: undefined,
       dailyMovePercent: undefined,
+      dailyMoveUsdText: undefined,
       marginPtValue: '',
       marginPtReturnText: ''
     });

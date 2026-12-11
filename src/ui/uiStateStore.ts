@@ -144,6 +144,8 @@ export interface BoardTitleState {
   /** Position identity metadata, kept separate from target presentation. */
   shareCount?: number;
   dailyMovePercent?: number;
+  /** Provider-reported absolute daily move, formatted only when its quote currency is USD. */
+  dailyMoveUsdText?: string;
   /** Margin-only user target; never populate this for a guest Stocks desk. */
   marginPtValue?: string;
   marginPtReturnText?: string;
@@ -159,6 +161,7 @@ export function setBoardTitle(state: BoardTitleState): void {
     state.showDailyMove === boardTitle.showDailyMove &&
     state.shareCount === boardTitle.shareCount &&
     state.dailyMovePercent === boardTitle.dailyMovePercent &&
+    state.dailyMoveUsdText === boardTitle.dailyMoveUsdText &&
     state.marginPtValue === boardTitle.marginPtValue &&
     state.marginPtReturnText === boardTitle.marginPtReturnText &&
     state.marginPtTitle === boardTitle.marginPtTitle
