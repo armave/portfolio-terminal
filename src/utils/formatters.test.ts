@@ -175,7 +175,7 @@ describe('display formatters', () => {
   it('uses the accepted app update time when nested receipt metadata is absent and never invents one', () => {
     const timestamp = 1_800_000_000_000;
     expect(getQuoteLastFetchedAt({ quoteSource: 'Yahoo', quoteUpdatedAt: timestamp })).toBe(timestamp);
-    expect(formatQuoteMetadata({ quoteSource: 'Yahoo' })).toBe('Time unknown · Yahoo · Last fetched time unavailable');
+    expect(formatQuoteMetadata({ quoteSource: 'Yahoo' })).toBe('Unknown · Yahoo · Last fetched time unavailable');
     expect(formatQuoteLastFetched({ quoteSource: 'Yahoo' })).toBe('Last fetched time unavailable');
     expect(formatQuoteMetadata({})).toBe('Not fetched');
   });

@@ -187,7 +187,7 @@ export function ExitComparisonModal({ initialTicker, storageKey, onClose }: Exit
   const quoteFreshnessLabel = quoteFreshness === 'fresh' ? 'Fresh'
     : quoteFreshness === 'stale' ? 'Stale'
       : quoteFreshness === 'delayed' ? 'Delayed'
-        : quoteFreshness === 'unknown' ? 'Time unknown' : 'Not fetched';
+        : quoteFreshness === 'unknown' ? 'Unknown' : 'Not fetched';
   const quoteSource = position?.quoteSource || position?.quoteDetails?.provider || translateText('Quote source unknown', language);
   const quoteLastFetched = position
     ? formatQuoteLastFetched(position)

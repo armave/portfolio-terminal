@@ -53,6 +53,11 @@ const MemoMarginQuoteHeaderMeta = lazy(() =>
     default: memo(MarginQuoteHeaderMeta)
   }))
 );
+const MemoMarginQuoteProvenancePopover = lazy(() =>
+  import('./components/SummaryMetricsGrid').then(({ MarginQuoteProvenancePopover }) => ({
+    default: memo(MarginQuoteProvenancePopover)
+  }))
+);
 const PortfolioPerformancePanel = lazy(() =>
   import('./components/PortfolioPerformancePanel').then(({ PortfolioPerformancePanel }) => ({
     default: memo(PortfolioPerformancePanel)
@@ -553,6 +558,7 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
                             type="button"
                             class={"ticker-daily-move ticker-daily-move--" + (dailyMovePercent > 0 ? 'positive' : dailyMovePercent < 0 ? 'negative' : 'neutral') + ' ticker-daily-move-trigger'}
                             aria-controls="tickerQuoteDetails"
+                            aria-describedby={quoteProviderDetailsOpen ? 'tickerQuoteDetails' : undefined}
                             aria-expanded={quoteProviderDetailsOpen}
                             title={translateText('Click to view quote source and freshness', getAppLanguage())}
                             onClick={() => setQuoteProviderDetailsOpen((open) => !open)}
@@ -562,10 +568,15 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
                         )}
                         {permissions.isAdmin && !["COMBINED", "CASH_CUSHION", "BALANCE", "CLOSED_HISTORY", "GUEST_HISTORY", "SETTINGS"].includes(activeDeskView) && (
                           <Suspense fallback={null}>
-                            <MemoMarginQuoteHeaderMeta key={activeDeskView} ticker={activeDeskView} showProviderDetails={quoteProviderDetailsOpen} />
+                            <MemoMarginQuoteProvenancePopover key={activeDeskView} ticker={activeDeskView} open={quoteProviderDetailsOpen} />
                           </Suspense>
                         )}
                       </div>
+                      {permissions.isAdmin && !["COMBINED", "CASH_CUSHION", "BALANCE", "CLOSED_HISTORY", "GUEST_HISTORY", "SETTINGS"].includes(activeDeskView) && (
+                        <Suspense fallback={null}>
+                          <MemoMarginQuoteHeaderMeta key={activeDeskView} ticker={activeDeskView} />
+                        </Suspense>
+                      )}
                     </div>
                     {marginPtValue && (
                       <div id="boardMarginTarget" class="instrument-target-segment board-target-segment board-target-segment--margin md:justify-start justify-center" title={marginPtTitle}>

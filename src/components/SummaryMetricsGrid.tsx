@@ -1454,7 +1454,24 @@ function SummaryMetricsGridView({ isAdmin }: { isAdmin: boolean }) {
   );
 }
 
-export function MarginQuoteHeaderMeta({ ticker, showProviderDetails = false }: { ticker: string; showProviderDetails?: boolean }) {
+export function MarginQuoteHeaderMeta({ ticker }: { ticker: string }) {
+  const position = usePortfolioSelector((state) => state.positions?.[ticker] ?? null);
+  if (!position) return null;
+
+  return (
+    <span class="ticker-quote-header-meta" role="group" aria-label={translateText('Ticker market data', getAppLanguage())}>
+      <QuoteVolumeBadge
+        volumeValue={position.quoteDetails?.volumeValue}
+        currency={position.quoteDetails?.currency}
+        lastTradeTime={position.quoteDetails?.lastTradeTime}
+        serverTime={position.quoteDetails?.serverTime}
+        isAdmin
+      />
+    </span>
+  );
+}
+
+export function MarginQuoteProvenancePopover({ ticker, open }: { ticker: string; open: boolean }) {
   const position = usePortfolioSelector((state) => state.positions?.[ticker] ?? null);
   const refreshIntervalMs = useQuoteRefreshInterval();
   if (!position) return null;
@@ -1471,34 +1488,22 @@ export function MarginQuoteHeaderMeta({ ticker, showProviderDetails = false }: {
       : freshness === 'delayed'
         ? 'Delayed'
         : freshness === 'unknown'
-          ? 'Time unknown'
+          ? 'Unknown'
           : 'Not fetched';
   const provider = position.quoteSource || position.quoteDetails?.provider || translateText('Source unavailable', language);
-  const accessibleStatus = translateText('Quote status', language) + ': ' +
-    translateText(freshnessLabel, language) + ' · ' +
-    formatQuoteMetadata(position, refreshIntervalMs);
 
   return (
-    <div class="ticker-quote-header-meta" role="group" aria-label={translateText('Ticker market data', language)}>
-      <QuoteVolumeBadge
-        volumeValue={position.quoteDetails?.volumeValue}
-        currency={position.quoteDetails?.currency}
-        lastTradeTime={position.quoteDetails?.lastTradeTime}
-        serverTime={position.quoteDetails?.serverTime}
-        isAdmin
-      />
-      <div
-        id="tickerQuoteDetails"
-        class="ticker-quote-header-meta__popover"
-        data-freshness={freshness}
-        hidden={!showProviderDetails}
-        role="status"
-        aria-label={accessibleStatus}
-      >
-        <span><strong>{translateText('Provider', language)}</strong><span>{provider}</span></span>
-        <span><strong>{translateText('Freshness', language)}</strong><span>{translateText(freshnessLabel, language)}</span></span>
-        <span class="ticker-quote-header-meta__last-fetched">{formatQuoteLastFetched(position)}</span>
-      </div>
+    <div
+      id="tickerQuoteDetails"
+      class="ticker-quote-header-meta__popover"
+      data-freshness={freshness}
+      hidden={!open}
+      role="tooltip"
+      aria-label={translateText('Quote status', language) + ': ' + translateText(freshnessLabel, language)}
+    >
+      <span><strong>{translateText('Provider', language)}</strong><span>{provider}</span></span>
+      <span><strong>{translateText('Freshness', language)}</strong><span>{translateText(freshnessLabel, language)}</span></span>
+      <span class="ticker-quote-header-meta__last-fetched">{formatQuoteLastFetched(position)}</span>
     </div>
   );
 }

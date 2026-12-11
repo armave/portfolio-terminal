@@ -218,14 +218,17 @@ export function formatQuoteMetadata(
 ): string {
   const freshness = getQuoteFreshness(holding, Date.now(), refreshIntervalMs);
   if (freshness === 'unavailable') {
-    return holding.quoteSource || holding.quoteDetails?.provider || translateText('Not fetched');
+    const provider = holding.quoteSource || holding.quoteDetails?.provider;
+    return provider
+      ? [translateText('Unknown'), provider, formatQuoteLastFetched(holding)].join(' · ')
+      : translateText('Not fetched');
   }
 
   const freshnessLabels: Record<Exclude<QuoteFreshness, 'unavailable'>, string> = {
     fresh: 'Fresh',
     stale: 'Stale',
     delayed: 'Delayed',
-    unknown: 'Time unknown'
+    unknown: 'Unknown'
   };
   const provider = holding.quoteSource || holding.quoteDetails?.provider || translateText('Source unavailable');
   return [
