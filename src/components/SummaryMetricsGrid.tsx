@@ -1505,7 +1505,7 @@ export function MarginQuoteProvenancePopover({ ticker, open }: { ticker: string;
 
   return (
     <div
-      id="tickerQuoteDetails"
+      id="marginQuoteProvenancePopover"
       class="ticker-quote-header-meta__popover"
       data-freshness={freshness}
       hidden={!open}

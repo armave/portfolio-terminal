@@ -146,7 +146,7 @@ describe('portfolio metric quote updates', () => {
     expect(source).toContain('export function MarginQuoteHeaderMeta');
     expect(source).toContain('formatQuoteMetadata(position, refreshIntervalMs)');
     expect(source).toContain('export function MarginQuoteProvenancePopover');
-    expect(source).toContain('id="tickerQuoteDetails"');
+    expect(source).toContain('id="marginQuoteProvenancePopover"');
     expect(source).toContain('hidden={!open}');
     expect(source).toContain('role="tooltip"');
     expect(source).toContain('formatQuoteLastFetched(position)');
@@ -772,13 +772,13 @@ describe('selected ticker quote header disclosure', () => {
 
     expect(appSource).toContain('aria-expanded={quoteProviderDetailsOpen}');
     expect(appSource).toContain('open={quoteProviderDetailsOpen}');
-    expect(appSource).toContain("aria-describedby={quoteProviderDetailsOpen ? 'tickerQuoteDetails' : undefined}");
+    expect(appSource).toContain("aria-describedby={quoteProviderDetailsOpen ? 'marginQuoteProvenancePopover' : undefined}");
     expect(appSource).toContain("dailyMoveUsdText ? ' / ' + dailyMoveUsdText : ''");
     expect(componentSource).toContain('<QuoteVolumeBadge');
     expect(componentSource).toContain('export function MarginQuoteProvenancePopover');
     expect(componentSource).toContain('hidden={!open}');
     expect(componentSource).toContain('role="tooltip"');
-    expect(componentSource).toContain('id="tickerQuoteDetails"');
+    expect(componentSource).toContain('id="marginQuoteProvenancePopover"');
     expect(componentSource).toContain("aria-label={translateText('Ticker market data', getAppLanguage())}");
     expect(componentSource).toContain("translateText('Provider', language)");
     expect(componentSource).toContain("translateText('Freshness', language)");

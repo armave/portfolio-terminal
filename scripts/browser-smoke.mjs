@@ -1799,7 +1799,7 @@ try {
   // Quote provenance opens as an overlay on the daily-move badge, without changing header geometry.
   const quoteDisclosureTrigger = page.locator('.ticker-daily-move-trigger');
   await quoteDisclosureTrigger.waitFor({ state: 'visible', timeout: 10_000 });
-  const quoteDisclosure = page.locator('#tickerQuoteDetails');
+  const quoteDisclosure = page.locator('#marginQuoteProvenancePopover');
   const headerBeforeDisclosure = await page.locator('#boardTickerIdentity').boundingBox();
   await quoteDisclosureTrigger.click();
   await quoteDisclosure.waitFor({ state: 'visible', timeout: 10_000 });

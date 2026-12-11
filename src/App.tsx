@@ -557,8 +557,8 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
                           <button
                             type="button"
                             class={"ticker-daily-move ticker-daily-move--" + (dailyMovePercent > 0 ? 'positive' : dailyMovePercent < 0 ? 'negative' : 'neutral') + ' ticker-daily-move-trigger'}
-                            aria-controls="tickerQuoteDetails"
-                            aria-describedby={quoteProviderDetailsOpen ? 'tickerQuoteDetails' : undefined}
+                            aria-controls="marginQuoteProvenancePopover"
+                            aria-describedby={quoteProviderDetailsOpen ? 'marginQuoteProvenancePopover' : undefined}
                             aria-expanded={quoteProviderDetailsOpen}
                             title={translateText('Click to view quote source and freshness', getAppLanguage())}
                             onClick={() => setQuoteProviderDetailsOpen((open) => !open)}
