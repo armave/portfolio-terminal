@@ -9,10 +9,10 @@
 - `src/PwaShell.tsx` owns the app-wide PWA controls and forwards explicit runtime callbacks to `src/App.tsx`.
 - `src/App.tsx` owns the Preact application UI. It consumes runtime capabilities through props and typed event/service boundaries; it must not import the root `app.ts` composition module.
 - Root `app.ts` remains the runtime composition/orchestration layer for startup, authentication, navigation, broker and quote refresh, portfolio synchronization, and application workflows. Its size alone is not a reason to remove or rewrite it.
-- `src/domain/` owns deterministic portfolio calculations, selectors, normalization, and calendar logic.
+- `src/domain/` owns deterministic portfolio calculations, selectors, normalization, calendar logic, and quote-session metadata merging. `src/domain/quoteSessionMetadata.ts` keeps partial-tick daily-move and turnover carry-forward rules independent of store persistence.
 - Broker activity reconciliation keeps its public report/facade in `src/domain/brokerTransactionReconciliation.ts`; provider-row and journal-evidence normalization lives in the side-effect-free `src/domain/brokerTransactionReconciliation/normalization.ts` module, with direct unit coverage for that boundary.
 - Portfolio performance report assembly remains in `src/domain/portfolioPerformanceIntegration.ts`; transaction, attribution and income/cost adapters live in the side-effect-free `src/domain/portfolioPerformanceIntegration/adapters.ts` module and retain explicit incomplete-data failure paths.
-- `src/store/` owns canonical portfolio state and validated state transitions.
+- `src/store/` owns canonical portfolio state and validated state transitions. `src/store/portfolioSnapshotIntegrity.ts` isolates import-shape, persisted-valuation, closed-history correction, and transaction-lot parity guards used before snapshot replacement.
 - `src/services/` owns infrastructure integrations such as persistence, provider access, and synchronization. Device-bound Gateway Secret encryption and recovery live in `src/services/credentialStorage.ts`; `src/services/storage.ts` re-exports the established credential API for existing callers.
 - `src/features/` contains cohesive feature logic; `src/components/` and `src/ui/` own presentation and UI behavior.
 - `worker.js` is the Cloudflare Worker API boundary. `state-store.js` implements the Portfolio State Durable Object.
