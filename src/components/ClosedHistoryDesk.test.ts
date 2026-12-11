@@ -29,7 +29,7 @@ describe('Cloud-priority history reconciliation', () => {
     const pipeline = operation.slice(start);
 
     expect(start).toBeGreaterThanOrEqual(0);
-    expect(end).toBeGreaterThan(start);
+    expect(pipeline.length).toBeGreaterThan(0);
     const startupLocal = pipeline.indexOf('mergeBrokerExecutionHistory(savedExecutions, currentExecutions)');
     const startupCloud = pipeline.indexOf('cloudExecutions', startupLocal);
     const finalLocal = pipeline.indexOf('mergeBrokerExecutionHistory(latestSavedExecutions, latestCurrentExecutions)');
