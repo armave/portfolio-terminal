@@ -139,6 +139,28 @@ describe('local persistence diagnostics', () => {
     expect(storage.removeItem).not.toHaveBeenCalled();
   });
 
+  it('reports empty stored values as unreadable rather than missing', async () => {
+    const scope = 'guest:diagnostics-empty-records';
+    const values = new Map<string, string>([
+      [buildScopedStorageKey('margin_portfolio_state_dynamic_v2', scope), ''],
+      [buildScopedStorageKey('margin_portfolio_state_dynamic_v2_recovery_v1', scope), ''],
+      [buildScopedStorageKey('portfolio_closed_history_v1', scope), ''],
+      [buildScopedStorageKey('portfolio_closed_history_v1_recovery_v1', scope), '']
+    ]);
+    vi.stubGlobal('localStorage', createStorage(values));
+    vi.stubGlobal('indexedDB', createUninitializedIndexedDb().factory);
+
+    const diagnostics = await getLocalPersistenceDiagnostics(scope, () => scope);
+
+    expect(diagnostics).toMatchObject({
+      portfolioSnapshot: 'unreadable',
+      portfolioRecovery: 'unreadable',
+      closedHistory: 'unreadable',
+      closedHistoryRecovery: 'unreadable',
+      indexedDbStatus: 'not_initialized'
+    });
+  });
+
   it('uses key-only IndexedDB reads and exposes no record values', async () => {
     const scope = 'owner';
     const storage = createStorage(new Map());
