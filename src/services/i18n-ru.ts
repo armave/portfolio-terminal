@@ -1865,7 +1865,7 @@ export const RU_TRANSLATIONS: Record<string, string> = {
   'Go to section': 'Перейти к разделу',
   'Refresh failed; showing previously loaded events.': 'Не удалось обновить события; показаны ранее загруженные данные.',
   'Refresh failed; showing previously loaded daily history.': 'Не удалось обновить историю; показаны ранее загруженные данные.',
-    'Local persistence & recovery': 'Локальное хранение и восстановление',
+  'Local persistence & recovery': 'Локальное хранение и восстановление',
   'Last-known-good copy': 'Последняя проверенная копия',
   'Present': 'Есть',
   'Not found': 'Не найдено',
