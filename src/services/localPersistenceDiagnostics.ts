@@ -51,7 +51,7 @@ function getBrowserStorage(): Storage | null {
 }
 
 function parseJsonRecord(raw: string | null): Record<string, unknown> | null {
-  if (!raw) return null;
+  if (raw === null) return null;
   try {
     const value: unknown = JSON.parse(raw);
     return value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -246,7 +246,7 @@ export async function getLocalPersistenceDiagnostics(
 
       if (currentSnapshot || legacySnapshot) {
         localPortfolioSnapshot = 'present';
-      } else if (currentRaw || legacyRaw) {
+      } else if (currentRaw !== null || legacyRaw !== null) {
         localPortfolioSnapshot = 'unreadable';
       } else {
         localPortfolioSnapshot = 'missing';
@@ -255,7 +255,7 @@ export async function getLocalPersistenceDiagnostics(
       const recoveryRaw = storage.getItem(buildScopedStorageKey(STORAGE_KEY_STATE_RECOVERY, scope));
       if (readPortfolioSnapshotSilently(recoveryRaw)) {
         localPortfolioRecovery = 'present';
-      } else if (recoveryRaw) {
+      } else if (recoveryRaw !== null) {
         localPortfolioRecovery = 'unreadable';
       } else {
         localPortfolioRecovery = 'missing';
@@ -264,7 +264,7 @@ export async function getLocalPersistenceDiagnostics(
       const historyRaw = storage.getItem(buildScopedStorageKey(STORAGE_KEY_CLOSED_HISTORY, scope));
       if (readHistorySnapshotSilently(historyRaw)) {
         localClosedHistory = 'present';
-      } else if (historyRaw) {
+      } else if (historyRaw !== null) {
         localClosedHistory = 'unreadable';
       } else if ([currentSnapshot, legacySnapshot]
         .some((snapshot) => normalizeHistorySnapshot(snapshot) !== null)) {
@@ -276,7 +276,7 @@ export async function getLocalPersistenceDiagnostics(
       const historyRecoveryRaw = storage.getItem(buildScopedStorageKey(STORAGE_KEY_CLOSED_HISTORY_RECOVERY, scope));
       localClosedHistoryRecovery = readHistorySnapshotSilently(historyRecoveryRaw)
         ? 'present'
-        : historyRecoveryRaw ? 'unreadable' : 'missing';
+        : historyRecoveryRaw !== null ? 'unreadable' : 'missing';
     }
   } catch {
     localStorageReadable = false;
