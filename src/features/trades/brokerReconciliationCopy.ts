@@ -137,6 +137,8 @@ export const BROKER_RECONCILIATION_RU_COPY: Record<string, string> = {
   'Received': 'Получено',
   'App received': 'Получено приложением',
   'Broker received': 'Получено брокером',
+  'App last fetched': 'Последнее получение приложением',
+  'Broker last fetched': 'Последнее получение брокером',
   'App currency': 'Валюта приложения',
   'Broker currency': 'Валюта брокера',
   'The app and broker quotes use different or unverified currencies. No conversion was attempted.': 'Котировки приложения и брокера указаны в разных или неподтверждённых валютах. Конвертация не выполнялась.',

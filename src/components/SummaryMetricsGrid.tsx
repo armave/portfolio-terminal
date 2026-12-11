@@ -1,4 +1,3 @@
-import { formatRelativeTime } from '../utils/relativeTime';
 import { lazy, memo, Suspense } from 'preact/compat';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { BoardState, BrokerAssumptions, PortfolioState, QuoteDetails } from '../types/portfolio';
@@ -1480,7 +1479,7 @@ export function MarginQuoteHeaderMeta({ ticker, showProviderDetails = false }: {
     formatQuoteMetadata(position, refreshIntervalMs);
 
   return (
-    <span class="ticker-quote-header-meta" role="group" aria-label={translateText('Ticker market data', language)}>
+    <div class="ticker-quote-header-meta" role="group" aria-label={translateText('Ticker market data', language)}>
       <QuoteVolumeBadge
         volumeValue={position.quoteDetails?.volumeValue}
         currency={position.quoteDetails?.currency}
@@ -1500,7 +1499,7 @@ export function MarginQuoteHeaderMeta({ ticker, showProviderDetails = false }: {
         <span><strong>{translateText('Freshness', language)}</strong><span>{translateText(freshnessLabel, language)}</span></span>
         <span class="ticker-quote-header-meta__last-fetched">{formatQuoteLastFetched(position)}</span>
       </div>
-    </span>
+    </div>
   );
 }
 

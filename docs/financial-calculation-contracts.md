@@ -67,16 +67,17 @@ The function returns finite numeric fallback values, but also returns `accountBa
 Precedence matters: `incomplete` wins over `provisional`.
 
 Quote metadata contract in `src/types/portfolio.ts`:
-- `sourceTimestamp` is provider observation time when available.
-- `receivedAt` is client receipt time and is not an observation timestamp.
-- `freshness` is one of `fresh | stale | delayed | unknown`.
+- `sourceTimestamp` is provider observation time when available. It remains internal evidence for freshness validation and out-of-order quote safeguards; it is never presented as the application's fetch time.
+- `receivedAt` is the successful client receipt time. Quote provenance displays this as **Last fetched**, falling back only to the accepted app-side `quoteUpdatedAt` timestamp when nested receipt metadata is absent.
+- A failed refresh does not advance either displayed timestamp or replace last-known-good quote metadata.
+- `freshness` is one of `fresh | stale | delayed | unknown`; receiving a quote recently does not promote an unknown or stale market observation to fresh.
 - Broker account status is `current | stale | unavailable`; `receivedAt` records receipt time.
 
 For daily quote movement, a positive previous close is the canonical baseline in regular, pre-market, post-market, and closed sessions. Absolute change is selected quote price minus previous close; daily percent is that change divided by previous close, multiplied by 100. Provider-supplied change and percent fields are fallback values only when a usable previous close is unavailable. Missing change evidence remains unavailable rather than being converted to zero.
 
 A partial live quote may reuse the last accepted previous-close baseline only when both observations can be assigned to the same New York trading-date partition. Client receipt time determines the current session partition first, because a quote may arrive after rollover with an older provider trade timestamp; source time is a fallback only. During the configured 21:00–04:00 overnight window, evening quotes are assigned to the following calendar date, and after-midnight quotes remain on that date. Explicit previous-close metadata takes precedence. If the trading date changes, or either observation has no usable session identity, an inferred prior baseline is discarded and the daily change/percentage remain unavailable until new daily evidence arrives. Receipt time never becomes a provider observation timestamp and never upgrades quote freshness.
 
-A quote with unknown observation time must not be silently labelled fresh merely because it was recently received.
+A quote with unknown observation time must not be silently labelled fresh merely because it was recently received. Its user-facing provenance may still show when the application last received it, clearly labelled **Last fetched**.
 
 ### Required fields in normalized USD broker snapshots
 
