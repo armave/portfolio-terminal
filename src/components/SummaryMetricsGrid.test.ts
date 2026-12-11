@@ -505,6 +505,7 @@ describe('cross-device financial header hierarchy', () => {
     expect(singleTickerView).not.toContain('detail={translateText(quoteFreshness, getAppLanguage())}');
     expect(source).toContain('export function MarginQuoteHeaderMeta');
     expect(source).toContain("aria-label={translateText('Ticker market data', getAppLanguage())}");
+    expect(source).toContain('state.brokerAccountInfo?.loaded ? [state.brokerAccountInfo.receivedAt] : []');
     expect(source).toContain('export function MarginQuoteProvenancePopover');
     expect(source).toContain('data-freshness={freshness}');
     expect(singleTickerView).toContain('id="tickerMarketTools"');

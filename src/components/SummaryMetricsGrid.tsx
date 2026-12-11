@@ -848,7 +848,7 @@ function SummaryMetricsGridView({ isAdmin }: { isAdmin: boolean }) {
       ? Math.min(...riskObservationValues as number[])
       : null;
     const riskReceiptValues: unknown[] = [
-      state.brokerAccountInfo?.receivedAt,
+      ...(state.brokerAccountInfo?.loaded ? [state.brokerAccountInfo.receivedAt] : []),
       ...valuationQuoteHoldings.map(holding => holding.quoteUpdatedAt ?? holding.quoteDetails?.receivedAt)
     ];
     const riskReceivedAt = riskReceiptValues.length > 0 &&
@@ -1268,7 +1268,7 @@ function SummaryMetricsGridView({ isAdmin }: { isAdmin: boolean }) {
     ? Math.min(...riskObservationValues as number[])
     : null;
   const riskReceiptValues: unknown[] = [
-    state.brokerAccountInfo?.receivedAt,
+    ...(state.brokerAccountInfo?.loaded ? [state.brokerAccountInfo.receivedAt] : []),
     pos.quoteUpdatedAt ?? pos.quoteDetails?.receivedAt,
     ...cashHoldingsForQuotes.map(holding => holding.quoteUpdatedAt ?? holding.quoteDetails?.receivedAt)
   ];
