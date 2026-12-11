@@ -73,10 +73,12 @@ describe('on-demand application code splitting', () => {
 
   it('keeps logout on the statically injected API dependency behind the session runtime', () => {
     const appRuntime = readSource('../../app.ts');
+    const historyOperation = readSource('../services/adminClosedHistorySyncOperation.ts');
     const sessionRuntime = readSource('../services/portfolioSessionRuntime.ts');
     expect(appRuntime).toContain("import { brokerAdapterRegistry } from './src/services/brokerAdapters/registry';");
+    expect(appRuntime).toContain('brokerAdapter: freedomBrokerAdapter,');
     expect(appRuntime).toContain("freedomBrokerAdapter.normalizeExecutions(");
-    expect(appRuntime).toContain("freedomBrokerAdapter.normalizeCashflows(");
+    expect(historyOperation).toContain('dependencies.brokerAdapter.normalizeCashflows(');
     expect(appRuntime).not.toContain('normalizeFreedomTrades');
     expect(sessionRuntime).toContain('await dependencies.logoutAccount();');
     expect(sessionRuntime).toContain('dependencies.clearSavedGatewaySecret();');
