@@ -306,7 +306,7 @@ describe('canonical margin risk integration', () => {
     const modal = readFileSync(new URL('./MarginRiskOverviewModal.tsx', import.meta.url), 'utf8');
     expect(source).toContain('snapshot: metrics');
     expect(source).toContain('riskSnapshot={risk.snapshot}');
-    expect(modal).toContain('riskSnapshot.observedAt');
+    expect(modal).toContain('riskSnapshot.receivedAt');
     expect(modal).toContain('riskSnapshot.freshness');
     expect(modal).toContain('riskSnapshot.eligibleCollateralSource');
     expect(modal).toContain('riskSnapshot.initialMarginRequirement.source');
