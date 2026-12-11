@@ -21,6 +21,8 @@ Portfolio snapshot readers accept both legacy plain JSON and the versioned `pt-s
 
 Device-level preferences such as the selected desk and the administrator/guest quote-refresh interval remain device preferences. The Gateway Secret remains in its existing device-secure credential store; it is not copied into portfolio workspace snapshots.
 
+The legacy `PortfolioState.apiKeys` map is device-local configuration, not shared portfolio data. Existing values remain in their active browser storage scope for backward compatibility. New encrypted cloud snapshots and JSON backups omit the field; backup import strips it, and same-workspace cloud adoption preserves the current device's values while ignoring copies in older cloud records. `replaceWorkspace()` still replaces the map with the destination scope's values, so account switching does not carry credentials across workspaces. The provider-key map remains ordinary browser-origin data and is not protected by the Gateway Secret's device-encryption mechanism. The optional encrypted Gist copy remains a separate user-enabled external path.
+
 ## Identity transition
 
 1. Cancel pending provider reads and pending cloud writes for the previous session.
@@ -98,6 +100,12 @@ Recovery writes are best-effort and use the same browser storage origin as the a
 
 These local repairs do **not** reconcile divergent financial changes between devices. Cloud reconciliation still merges only the explicit non-financial UI preference allowlist; divergent financial/account snapshots, lots, journal arrays, balances, broker history, and unknown fields remain blocked for export/manual recovery. Arrays are never concatenated or guessed.
 
+## Local persistence diagnostics
+
+Settings → Diagnostics & Maintenance performs a read-only inspection of the active workspace. It reports whether the current portfolio snapshot, last-known-good portfolio recovery row, closed-history snapshot, and closed-history recovery row are present in that namespace, together with IndexedDB availability. IndexedDB is checked with a read-only transaction that requests record keys rather than financial values. If the database does not yet exist, the diagnostic aborts its upgrade request instead of creating an empty database.
+
+The status labels distinguish a missing record from an unreadable local fallback and from a storage surface that could not be inspected. If the active account namespace changes while the asynchronous IndexedDB check is pending, its result is discarded rather than displaying the previous workspace's status. A present IndexedDB key is a presence signal, not a full schema or financial-integrity validation. The diagnostic never triggers recovery, rewrites a snapshot, deletes data, or uploads device status. It does not replace JSON backups or cloud recovery.
+
 ## Security boundary and limitations
 
 This is browser-local data isolation for normal account switching. It is not a substitute for server-enforced tenant authorization, tenant-specific Durable Objects, tenant key management, migration/rollback review, or adversarial cross-tenant server tests. The current guest server projection remains read-only and the shared administrator workspace remains the authoritative server workspace.
@@ -118,6 +126,7 @@ Automated coverage verifies:
 - same-scope last-known-good recovery for corrupted/missing portfolio snapshots, broker assumptions, and closed-history storage;
 - explicit reset replacing recovery baselines so pre-reset financial records cannot reappear;
 - bounded secure device-key access and preservation of encrypted credentials when the original key is temporarily unavailable;
-- same-workspace backup/cloud journal merging remaining append-only.
+- same-workspace backup/cloud journal merging remaining append-only;
+- local persistence diagnostics reporting active-scope record presence without mutating localStorage or IndexedDB.
 
 The exact PR head must pass repository CI, including TypeScript, Vitest, production build, dead-code/dependency audits, and the production browser journey. Manual authenticated account-switch and multi-device checks remain separate release evidence.

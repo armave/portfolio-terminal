@@ -114,6 +114,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
+function preserveDeviceLocalCredentials(incoming: PortfolioState, current: PortfolioState): PortfolioState {
+  return { ...incoming, apiKeys: current.apiKeys, gatewaySecret: current.gatewaySecret };
+}
+
 function normalizeAccountingDetailForComparison(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(normalizeAccountingDetailForComparison);
   if (!isRecord(value)) return value;
@@ -1341,7 +1345,8 @@ export class PortfolioStore {
           newState.cashflows || []
         )) return false;
     return this.update((state) => {
-      const candidate = { ...newState };
+      // Ignore legacy credential copies in cloud records; these belong to this device.
+      const candidate = preserveDeviceLocalCredentials(newState, state);
       const transactionEvents = Array.isArray(candidate.transactionEvents)
         ? candidate.transactionEvents
         : [];
@@ -1371,7 +1376,7 @@ export class PortfolioStore {
           newState.closedTrades || [],
           newState.cashflows || []
         )) return false;
-    return this.update(() => ({ ...newState }), true, 'derived');
+    return this.update((state) => preserveDeviceLocalCredentials(newState, state), true, 'derived');
   }
 
   /**
@@ -1394,7 +1399,7 @@ export class PortfolioStore {
 
     const previousState = this.state;
     const candidate = this.normalizeState({
-      ...newState,
+      ...preserveDeviceLocalCredentials(newState, previousState),
       lastUpdated: Date.now()
     });
     if ((!Object.is(candidate.balance, previousState.balance) &&

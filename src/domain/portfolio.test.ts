@@ -86,6 +86,28 @@ describe('portfolio domain', () => {
     expect(normalizePortfolioBackup(exported, 1_800_000_000_002).transactionEvents).toEqual([event]);
   });
 
+  it('does not restore device-local provider credentials from legacy or versioned backups', () => {
+    const apiKeys = {
+      finnhub: 'finnhub-secret',
+      gemini: 'gemini-secret',
+      gistToken: 'github-pat-secret'
+    };
+    const legacy = normalizePortfolioBackup({
+      positions: {},
+      balance: 0,
+      apiKeys
+    }, 1_800_000_000_002);
+    const versioned = normalizePortfolioBackup({
+      format: 'portfolio-terminal-backup',
+      schemaVersion: 1,
+      exportedAt: '2026-12-10T12:00:00.000Z',
+      snapshot: { positions: {}, balance: 0, apiKeys }
+    }, 1_800_000_000_002);
+
+    expect(legacy).not.toHaveProperty('apiKeys');
+    expect(versioned).not.toHaveProperty('apiKeys');
+  });
+
   it('unwraps and validates versioned backup envelopes while preserving raw snapshot compatibility', () => {
     const snapshot = createPortfolioBackupSnapshot({
       positions: {},
@@ -284,6 +306,15 @@ describe('portfolio domain', () => {
       activeView: 'AAPL',
       balance: -100,
       gatewaySecret: 'must-not-be-exported',
+      apiKeys: {
+        finnhub: 'finnhub-secret',
+        twelveData: 'twelve-data-secret',
+        alphaVantage: 'alpha-vantage-secret',
+        rapidApiYahoo: 'rapidapi-secret',
+        gemini: 'gemini-secret',
+        gistToken: 'github-pat-secret',
+        gistId: 'private-gist-id'
+      },
       marginBalance: 500,
       positions: { AAPL: { shares: 10 } }
     };
@@ -298,6 +329,7 @@ describe('portfolio domain', () => {
       positions: { AAPL: { shares: 10 } }
     });
     expect(snapshot).not.toHaveProperty('gatewaySecret');
+    expect(snapshot).not.toHaveProperty('apiKeys');
     expect(snapshot).not.toHaveProperty('marginBalance');
   });
 

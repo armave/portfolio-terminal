@@ -163,7 +163,7 @@ Keys are configured in Settings:
 
 ### Key Storage & Gist Encryption
 
-* Market provider keys reside in browser `localStorage`.
+* Market provider keys reside in browser `localStorage`. The legacy `PortfolioState.apiKeys` map is device-local: new encrypted portfolio snapshots and JSON backups exclude it, and older cloud records containing the field are ignored during same-workspace adoption.
 
 
 * When GitHub Gist sync is active, provider keys are synced as an auxiliary file encrypted with AES-256-GCM (key derived from your Gemini key via PBKDF2-SHA-256).

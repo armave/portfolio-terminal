@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'preact/hooks';
 import { emitUiEvent } from '../ui/uiEventBus';
-import { getQuoteRefreshInterval } from '../services/storage';
+import { getActivePortfolioStorageScope, getQuoteRefreshInterval } from '../services/storage';
 import {
   DEFAULT_ADMIN_REFRESH_INTERVAL_MS,
   DEFAULT_GUEST_REFRESH_INTERVAL_MS
@@ -19,7 +19,6 @@ import { TablePagination } from './TablePagination';
 import { sliceTablePage, useTablePagination } from '../ui/useTablePagination';
 import { PortfolioMethodologyPanel } from './PortfolioMethodologyPanel';
 import { getStopOutValidationMessage } from '../domain/brokerRulesValidation';
-import { DeviceCheckSummary } from './DeviceCheckSummary';
 import { PwaUpdateStatus } from './PwaUpdateStatus';
 import { MarginDigestSecurityPanel } from './MarginDigestSecurityPanel';
 
@@ -190,6 +189,8 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
   const [account, setAccount] = useState<AuthUser | null>(currentUser);
   const [tenantDirectoryModule, setTenantDirectoryModule] = useState<typeof import('./TenantDirectoryPanel') | null>(null);
   const [tenantDirectoryLoadFailed, setTenantDirectoryLoadFailed] = useState(false);
+  const [deviceCheckModule, setDeviceCheckModule] = useState<typeof import('./DeviceCheckSummary') | null>(null);
+  const [deviceCheckLoadFailed, setDeviceCheckLoadFailed] = useState(false);
   useEffect(() => {
     let cancelled = false;
     if (currentUser?.role !== 'admin') {
@@ -205,6 +206,16 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
     return () => { cancelled = true; };
   }, [currentUser?.id, currentUser?.role]);
   const LoadedTenantDirectoryPanel = tenantDirectoryModule?.TenantDirectoryPanel;
+  useEffect(() => {
+    let cancelled = false;
+    void import('./DeviceCheckSummary').then((module) => {
+      if (!cancelled) setDeviceCheckModule(() => module);
+    }).catch(() => {
+      if (!cancelled) setDeviceCheckLoadFailed(true);
+    });
+    return () => { cancelled = true; };
+  }, []);
+  const LoadedDeviceCheckSummary = deviceCheckModule?.DeviceCheckSummary;
   const permissions = getAccountPermissions(account?.role);
   const cloudSyncStatus = useCloudSyncStatus();
   const hasCloudConflict = account?.role === 'admin' && cloudSyncStatus.status === 'conflict';
@@ -1316,7 +1327,11 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
           <p>{translateText('Check device health and application updates. Advanced encryption maintenance remains administrator-only.')}</p>
         </div>
         <PwaUpdateStatus />
-        <DeviceCheckSummary />
+        {LoadedDeviceCheckSummary
+          ? <LoadedDeviceCheckSummary storageScope={getActivePortfolioStorageScope()} getActiveStorageScope={getActivePortfolioStorageScope} />
+          : <p class="text-xs text-slate-500" role="status">{translateText(
+            deviceCheckLoadFailed ? 'Device diagnostics could not be loaded.' : 'Loading device diagnostics…'
+          )}</p>}
         {account?.role === 'admin' && <details
           class="settings-subsection settings-maintenance-advanced"
           open={advancedMaintenanceOpen}
