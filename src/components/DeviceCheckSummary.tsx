@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { getAppLanguage, translateText } from '../services/i18n';
 import { getAuthStatus } from '../services/api';
 import type {
@@ -221,21 +221,22 @@ async function checkApplicationApi(): Promise<DeviceDiagnostics['applicationApiS
 }
 
 async function readLocalPersistenceStatus(
+  scope: string,
   getActiveStorageScope: () => string
 ): Promise<LocalPersistenceDiagnostics> {
-  const scope = getActiveStorageScope();
   const { getLocalPersistenceDiagnostics } = await import('../services/localPersistenceDiagnostics');
   return await getLocalPersistenceDiagnostics(scope, getActiveStorageScope);
 }
 
 async function collectDeviceDiagnostics(
+  scope: string,
   getActiveStorageScope: () => string
 ): Promise<DeviceDiagnostics> {
   const [applicationApiStatus, serviceWorker, appShellCache, localPersistence] = await Promise.all([
     checkApplicationApi(),
     readServiceWorkerState(),
     readAppShellCacheState(),
-    readLocalPersistenceStatus(getActiveStorageScope)
+    readLocalPersistenceStatus(scope, getActiveStorageScope)
   ]);
   const userAgent = navigator.userAgent || '';
   const screenWidth = window.screen?.width || 0;
@@ -451,28 +452,37 @@ function diagnosticReasonLabel(reason: CloudSyncDiagnosticReason): string {
 }
 
 interface DeviceCheckSummaryProps {
+  storageScope: string;
   getActiveStorageScope: () => string;
 }
 
-export function DeviceCheckSummary({ getActiveStorageScope }: DeviceCheckSummaryProps) {
+export function DeviceCheckSummary({ storageScope, getActiveStorageScope }: DeviceCheckSummaryProps) {
   const cloudStatus = useCloudStatus();
   const cloudSyncStatus = useCloudSyncStatus();
   const [cloudSyncDiagnostics, setCloudSyncDiagnostics] = useState<CloudSyncDiagnostic[]>(() => getCloudSyncDiagnostics());
   const [diagnostics, setDiagnostics] = useState<DeviceDiagnostics | null>(null);
   const [checking, setChecking] = useState(false);
+  const checkGenerationRef = useRef(0);
 
   const runCheck = async () => {
+    const generation = ++checkGenerationRef.current;
+    const requestedScope = storageScope;
     setChecking(true);
     try {
-      setDiagnostics(await collectDeviceDiagnostics(getActiveStorageScope));
+      const result = await collectDeviceDiagnostics(requestedScope, getActiveStorageScope);
+      if (generation === checkGenerationRef.current &&
+          getActiveStorageScope() === requestedScope) {
+        setDiagnostics(result);
+      }
     } finally {
-      setChecking(false);
+      if (generation === checkGenerationRef.current) setChecking(false);
     }
   };
 
   useEffect(() => subscribeCloudSyncDiagnostics(setCloudSyncDiagnostics), []);
 
   useEffect(() => {
+    setDiagnostics(null);
     void runCheck();
     const updateNetwork = () => setDiagnostics(current => current
       ? { ...current, online: navigator.onLine }
@@ -495,6 +505,8 @@ export function DeviceCheckSummary({ getActiveStorageScope }: DeviceCheckSummary
       navigator.serviceWorker.addEventListener('controllerchange', updateServiceWorker);
     }
     return () => {
+      // Invalidate any previous-scope result before the next account check starts.
+      checkGenerationRef.current += 1;
       window.removeEventListener('online', updateNetwork);
       window.removeEventListener('offline', updateNetwork);
       window.removeEventListener('resize', updateDisplay);
@@ -502,7 +514,7 @@ export function DeviceCheckSummary({ getActiveStorageScope }: DeviceCheckSummary
         navigator.serviceWorker.removeEventListener('controllerchange', updateServiceWorker);
       }
     };
-  }, []);
+  }, [storageScope]);
 
   const health = getDeviceHealth(diagnostics, cloudStatus, cloudSyncStatus);
 
