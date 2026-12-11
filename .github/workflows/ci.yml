@@ -61,7 +61,6 @@ jobs:
           CI_JOB_STATUS: ${{ job.status }}
           CI_FAILURE_STAGES: >-
             [
-              {"name":"Production release acceptance","outcome":"${{ needs['production-release-acceptance'].result }}","category":"release"},
               {"name":"Repository checkout","outcome":"${{ steps.checkout.outcome || 'not-run' }}","category":"infrastructure"},
               {"name":"Changed-file API lookup and conservative classification","outcome":"${{ steps.classify.outcome || 'not-run' }}","category":"infrastructure"}
             ]
@@ -242,6 +241,7 @@ jobs:
           CI_JOB_STATUS: ${{ job.status }}
           CI_FAILURE_STAGES: >-
             [
+              {"name":"Production release acceptance","outcome":"${{ needs['production-release-acceptance'].result }}","category":"release"},
               {"name":"Repository checkout","outcome":"${{ steps.checkout.outcome || 'not-run' }}","category":"infrastructure"},
               {"name":"Node.js setup","outcome":"${{ steps.setup_node.outcome || 'not-run' }}","category":"infrastructure"},
               {"name":"Dependency installation (npm ci)","outcome":"${{ steps.install_dependencies.outcome || 'not-run' }}","category":"infrastructure"},

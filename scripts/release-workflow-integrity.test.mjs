@@ -96,6 +96,8 @@ describe('candidate-bound production release acceptance', () => {
     expect(guard).toBeGreaterThan(qualityStart);
     expect(guard).toBeLessThan(productionBuildStart);
     expect(workflow.slice(classifyStart, qualityStart)).not.toContain('Require production release acceptance');
+    expect(workflow.slice(classifyStart, qualityStart)).not.toContain('"name":"Production release acceptance"');
+    expect(workflow.slice(qualityStart, productionBuildStart)).toContain('"name":"Production release acceptance"');
     expect(workflow.slice(qualityStart, productionBuildStart)).toContain("ACCEPTANCE_RESULT: ${{ needs['production-release-acceptance'].result }}");
   });
 
