@@ -7351,6 +7351,9 @@ table tbody tr:hover {
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
+.ticker-quote-header-meta__status[hidden] {
+  display: none;
+}
 .ticker-quote-header-meta__status[data-freshness="fresh"] {
   border-color: rgba(16, 185, 129, 0.38);
   color: #6ee7b7;

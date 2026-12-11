@@ -774,6 +774,7 @@ describe('selected ticker quote header disclosure', () => {
     expect(componentSource).toContain("aria-label={translateText('Ticker market data', language)}");
     expect(styles).toContain('.board-ticker-identity--compact-quote');
     expect(styles).toContain('.ticker-daily-move-trigger:focus-visible');
+    expect(styles).toContain('.ticker-quote-header-meta__status[hidden] {\n  display: none;\n}');
   });
 });
 
