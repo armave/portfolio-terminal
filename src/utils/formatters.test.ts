@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { setAppLanguage } from '../services/i18n';
-import { decodeHtmlEntities, formatQuoteFreshnessSummary, formatQuoteMetadata, formatQuoteVolume, formatQuoteTurnover, formatRiskTrigger, formatTrancheDate, formatUSD, formatUSDDisplayValue, getQuoteFreshness, summarizeQuoteFreshness } from './formatters';
+import { decodeHtmlEntities, formatQuoteFreshnessSummary, formatQuoteLastFetched, formatQuoteMetadata, formatQuoteVolume, formatQuoteTurnover, formatRiskTrigger, formatTrancheDate, formatUSD, formatUSDDisplayValue, getQuoteFreshness, getQuoteLastFetchedAt, summarizeQuoteFreshness } from './formatters';
 
 afterEach(() => setAppLanguage('en'));
 
@@ -144,9 +144,39 @@ describe('display formatters', () => {
       .toBe('Fresh: 1 · Stale: 1 · Delayed: 1 · Time unknown: 1 · Not fetched: 2');
   });
 
-  it('omits an unverified timestamp from individual quote labels', () => {
-    expect(formatQuoteMetadata({ quoteSource: 'Yahoo' })).toBe('Yahoo');
-    expect(formatQuoteMetadata({ quoteSource: 'Twelve Data', quoteUpdatedAt: 1_800_000_000_000 })).toBe('Twelve Data');
+  it('shows application receipt time, never provider observation time, in quote provenance', () => {
+    const providerObservedAt = 1_799_999_900_000;
+    const receivedAt = 1_800_000_000_000;
+    const holding = {
+      quoteSource: 'Yahoo',
+      quoteUpdatedAt: receivedAt,
+      quoteDetails: {
+        provider: 'Yahoo',
+        sourceTimestamp: providerObservedAt,
+        receivedAt,
+        freshness: 'fresh' as const,
+        delayClass: 'live' as const
+      }
+    };
+    const expectedTime = new Intl.DateTimeFormat('en-US', {
+      dateStyle: 'medium',
+      timeStyle: 'short'
+    }).format(receivedAt);
+
+    expect(getQuoteLastFetchedAt(holding)).toBe(receivedAt);
+    expect(formatQuoteLastFetched(holding)).toBe('Last fetched: ' + expectedTime);
+    expect(formatQuoteMetadata(holding)).toContain('Fresh · Yahoo · Last fetched: ' + expectedTime);
+    expect(formatQuoteMetadata(holding)).not.toContain(new Intl.DateTimeFormat('en-US', {
+      dateStyle: 'medium',
+      timeStyle: 'short'
+    }).format(providerObservedAt));
+  });
+
+  it('uses the accepted app update time when nested receipt metadata is absent and never invents one', () => {
+    const timestamp = 1_800_000_000_000;
+    expect(getQuoteLastFetchedAt({ quoteSource: 'Yahoo', quoteUpdatedAt: timestamp })).toBe(timestamp);
+    expect(formatQuoteMetadata({ quoteSource: 'Yahoo' })).toBe('Time unknown · Yahoo · Last fetched time unavailable');
+    expect(formatQuoteLastFetched({ quoteSource: 'Yahoo' })).toBe('Last fetched time unavailable');
     expect(formatQuoteMetadata({})).toBe('Not fetched');
   });
 });

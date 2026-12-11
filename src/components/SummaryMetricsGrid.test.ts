@@ -148,7 +148,7 @@ describe('portfolio metric quote updates', () => {
     expect(source).toContain('translateText(freshnessLabel, language)');
     expect(source).toContain('id="tickerQuoteDetails"');
     expect(source).toContain('hidden={!showProviderDetails}');
-    expect(source).toContain('formatRelativeTime(position.quoteUpdatedAt)');
+    expect(source).toContain('formatQuoteLastFetched(position)');
     expect(selectedRiskSummary).not.toContain("translateText('Quote status'");
     expect(selectedRiskSummary).not.toContain('id="boardQuoteMeta"');
     expect(selectedRiskSummary).not.toContain('id="boardDailyQuote"');
@@ -775,9 +775,14 @@ describe('selected ticker quote header disclosure', () => {
     expect(componentSource).toContain('hidden={!showProviderDetails}');
     expect(componentSource).toContain('id="tickerQuoteDetails"');
     expect(componentSource).toContain("aria-label={translateText('Ticker market data', language)}");
-    expect(styles).toContain('.board-ticker-identity--compact-quote');
-    expect(styles).toContain('.ticker-daily-move-trigger:focus-visible');
-    expect(styles).toContain('.ticker-quote-header-meta__status[hidden] {\n  display: none;\n}');
+    expect(componentSource).toContain("translateText('Provider', language)");
+    expect(componentSource).toContain("translateText('Freshness', language)");
+    expect(componentSource).toContain('formatQuoteLastFetched(position)');
+    expect(appSource).toContain("document.addEventListener('pointerdown', closeOnOutsidePointer)");
+    expect(appSource).toContain("document.addEventListener('keydown', closeOnEscape)");
+    expect(appSource).toContain("event.key !== 'Escape'");
+    expect(styles).toContain('.ticker-quote-disclosure-anchor');
+    expect(styles).toContain('.ticker-quote-header-meta__popover[hidden] {\n  display: none;\n}');
   });
 });
 

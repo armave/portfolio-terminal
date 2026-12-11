@@ -3,7 +3,7 @@ import { lazy, memo, Suspense } from 'preact/compat';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { BoardState, BrokerAssumptions, PortfolioState, QuoteDetails } from '../types/portfolio';
 import { useActiveView, usePortfolioSelector } from '../store/portfolioStore';
-import { formatUSD, formatQuoteFreshnessSummary, formatQuoteMetadata, formatRiskTrigger, getQuoteFreshness, summarizeQuoteFreshness } from '../utils/formatters';
+import { formatUSD, formatQuoteFreshnessSummary, formatQuoteLastFetched, formatQuoteMetadata, formatRiskTrigger, getQuoteFreshness, summarizeQuoteFreshness } from '../utils/formatters';
 import { arePortfolioPositionsFinanciallyEqual, calculateCombinedMetrics } from '../domain/portfolioSelectors';
 import { resolveMarginPositionAllocationBasis, resolveMarginPositionCostBasis } from '../domain/marginCostBasis';
 import { FREEDOM_BROKER_TIME_ZONE } from '../domain/brokerAssumptions';
@@ -1455,24 +1455,10 @@ export function MarginQuoteHeaderMeta({ ticker, showProviderDetails = false }: {
         : freshness === 'unknown'
           ? 'Time unknown'
           : 'Not fetched';
-  const statusText = usableMarketPrice === null
-    ? translateText('Quote unavailable', language)
-    : formatQuoteMetadata(position, refreshIntervalMs);
-  const sourceTimestamp = position.quoteDetails?.sourceTimestamp;
-  const hasProviderObservation = typeof sourceTimestamp === 'number' &&
-    Number.isSafeInteger(sourceTimestamp) && sourceTimestamp > 0;
-  const receiptAgeText = freshness === 'unknown' && !hasProviderObservation &&
-    typeof position.quoteUpdatedAt === 'number' &&
-    Number.isSafeInteger(position.quoteUpdatedAt) && position.quoteUpdatedAt > 0
-    ? formatRelativeTime(position.quoteUpdatedAt)
-    : '';
-  const visibleFreshnessLabel = freshness === 'unknown'
-    ? translateText(freshnessLabel, language)
-    : '';
-  const displayText = [statusText, visibleFreshnessLabel, receiptAgeText].filter(Boolean).join(' · ');
+  const provider = position.quoteSource || position.quoteDetails?.provider || translateText('Source unavailable', language);
   const accessibleStatus = translateText('Quote status', language) + ': ' +
     translateText(freshnessLabel, language) + ' · ' +
-    [statusText, receiptAgeText].filter(Boolean).join(' · ');
+    formatQuoteMetadata(position, refreshIntervalMs);
 
   return (
     <span class="ticker-quote-header-meta" role="group" aria-label={translateText('Ticker market data', language)}>
@@ -1483,17 +1469,18 @@ export function MarginQuoteHeaderMeta({ ticker, showProviderDetails = false }: {
         serverTime={position.quoteDetails?.serverTime}
         isAdmin
       />
-      <span
+      <div
         id="tickerQuoteDetails"
-        class="ticker-quote-header-meta__status"
+        class="ticker-quote-header-meta__popover"
         data-freshness={freshness}
         hidden={!showProviderDetails}
         role="status"
         aria-label={accessibleStatus}
-        title={accessibleStatus}
       >
-        {displayText}
-      </span>
+        <span><strong>{translateText('Provider', language)}</strong><span>{provider}</span></span>
+        <span><strong>{translateText('Freshness', language)}</strong><span>{translateText(freshnessLabel, language)}</span></span>
+        <span class="ticker-quote-header-meta__last-fetched">{formatQuoteLastFetched(position)}</span>
+      </div>
     </span>
   );
 }

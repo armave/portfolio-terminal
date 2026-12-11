@@ -98,10 +98,13 @@ export type QuoteFreshness = 'fresh' | 'stale' | 'delayed' | 'unknown' | 'unavai
 
 interface QuoteFreshnessInput {
   quoteUpdatedAt?: number;
+  receivedAt?: number;
   quoteSource?: string;
   sourceTimestamp?: number;
   marketState?: string;
   quoteDetails?: {
+    receivedAt?: number;
+    provider?: string;
     sourceTimestamp?: number;
     marketState?: string;
     freshness?: 'fresh' | 'stale' | 'delayed' | 'indicative' | 'unknown';
@@ -185,24 +188,51 @@ export function formatQuoteFreshnessSummary(summary: QuoteFreshnessSummary): str
     .join(' · ');
 }
 
+export function getQuoteLastFetchedAt(holding: QuoteFreshnessInput): number | null {
+  const candidates = [
+    holding.quoteDetails?.receivedAt,
+    holding.receivedAt,
+    holding.quoteUpdatedAt
+  ];
+  const timestamp = candidates.find(value =>
+    typeof value === 'number' && Number.isSafeInteger(value) && value > 0
+  );
+  return typeof timestamp === 'number' ? timestamp : null;
+}
+
+/** Formats only the application's successful quote receipt time; never provider observation time. */
+export function formatQuoteLastFetched(holding: QuoteFreshnessInput): string {
+  const timestamp = getQuoteLastFetchedAt(holding);
+  if (timestamp === null) return translateText('Last fetched time unavailable');
+  const locale = getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US';
+  const time = new Intl.DateTimeFormat(locale, {
+    dateStyle: 'medium',
+    timeStyle: 'short'
+  }).format(timestamp);
+  return `${translateText('Last fetched')}: ${time}`;
+}
+
 export function formatQuoteMetadata(
   holding: QuoteFreshnessInput,
   refreshIntervalMs = DEFAULT_ADMIN_REFRESH_INTERVAL_MS
 ): string {
   const freshness = getQuoteFreshness(holding, Date.now(), refreshIntervalMs);
-  if (freshness === 'unavailable') return holding.quoteSource || translateText('Not fetched');
-  const source = holding.quoteSource ? `${holding.quoteSource} · ` : '';
-  // Aggregate quote coverage still reports unknown timestamps. Keep individual
-  // ticker labels focused on the usable source instead of repeating "Time unknown".
-  if (freshness === 'unknown') return holding.quoteSource || translateText('Source unavailable');
+  if (freshness === 'unavailable') {
+    return holding.quoteSource || holding.quoteDetails?.provider || translateText('Not fetched');
+  }
 
-  const sourceTimestamp = Number(holding.sourceTimestamp ?? holding.quoteDetails?.sourceTimestamp);
-  const locale = getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US';
-  const time = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' }).format(sourceTimestamp);
-  const freshnessLabel = freshness === 'stale'
-    ? `${translateText('Stale')} · `
-    : freshness === 'delayed' ? `${translateText('Delayed')} · ` : '';
-  return `${freshnessLabel}${source}${time}`;
+  const freshnessLabels: Record<Exclude<QuoteFreshness, 'unavailable'>, string> = {
+    fresh: 'Fresh',
+    stale: 'Stale',
+    delayed: 'Delayed',
+    unknown: 'Time unknown'
+  };
+  const provider = holding.quoteSource || holding.quoteDetails?.provider || translateText('Source unavailable');
+  return [
+    translateText(freshnessLabels[freshness]),
+    provider,
+    formatQuoteLastFetched(holding)
+  ].join(' · ');
 }
 
 export function formatRiskTrigger(triggerValue: number, currentValue: number): string {
