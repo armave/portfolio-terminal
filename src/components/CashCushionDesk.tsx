@@ -306,8 +306,8 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
         trades: brokerExecutionHistoryRef.current.trades
       });
     });
-    // Keep one validated first-open execution request so an empty history is
-    // distinguishable from a history snapshot that has never loaded.
+    // Keep one validated first-open execution request so a valid empty history is
+    // distinguishable from a snapshot that has never loaded.
     if (!initialBrokerHistoryRequestStarted.current) {
       dispatchBrokerExecutionHistory({ type: 'refresh' });
       emitBrokerEvent('broker:request-executed-trades', { priority: 'interactive' });

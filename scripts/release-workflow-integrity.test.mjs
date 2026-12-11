@@ -142,19 +142,20 @@ describe('actionable CI failure diagnostics', () => {
 
     for (const workflow of [ci, operations, security]) {
       expect(workflow).toContain('if: ${{ failure() || cancelled() }}');
-      expect(workflow).toContain('run: node scripts/ci-failure-summary.mjs');
+      expect(workflow).toContain('node scripts/ci-failure-summary.mjs');
+      expect(workflow).toContain('CI failure diagnostics (fallback)');
     }
     for (const jobName of [
       'Static validation and unit tests',
       'Production build and artifact',
       'Production browser smoke and performance',
-      'Coverage baseline and thresholds',
-      'Production release acceptance'
+      'Coverage baseline and thresholds'
     ]) {
       expect(ci).toContain('CI_JOB_NAME: ' + jobName);
     }
     for (const jobName of [
       'Workflow lint and security analysis',
+      'Full-history secret audit',
       'New-commit secret scan',
       'Scheduled npm dependency audit',
       'CodeQL JavaScript and TypeScript'

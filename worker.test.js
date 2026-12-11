@@ -54,6 +54,22 @@ describe('Worker deployment health endpoint', () => {
     });
   });
 
+  it('allows the authenticated cloud-history HEAD method through CORS preflight', async () => {
+    const response = await worker.fetch(new Request('https://worker.test/api/history', {
+      method: 'OPTIONS',
+      headers: {
+        Origin: 'https://armave.github.io',
+        'Access-Control-Request-Method': 'HEAD',
+        'Access-Control-Request-Headers': 'x-app-auth'
+      }
+    }), { ALLOWED_ORIGINS: 'https://armave.github.io' });
+
+    expect(response.status).toBe(204);
+    expect(response.headers.get('Access-Control-Allow-Methods')).toContain('HEAD');
+    expect(response.headers.get('Access-Control-Allow-Headers')).toContain('X-App-Auth');
+    expect(response.headers.get('Access-Control-Expose-Headers')).toContain('ETag');
+  });
+
   it('rejects non-GET requests to the public health endpoint', async () => {
     const response = await worker.fetch(new Request('https://worker.test/health', { method: 'POST' }), {
       ALLOWED_ORIGINS: 'https://armave.github.io',
@@ -2480,6 +2496,83 @@ describe('PortfolioStateDO optimistic concurrency', () => {
     );
   });
 
+  it('allows only authenticated administrators to read cloud-record revision metadata', async () => {
+    const { store, stateStub, env } = makeAuthenticatedDigestWorker();
+    const missing = await worker.fetch(new Request('https://worker.test/api/history', {
+      method: 'HEAD',
+      headers: { 'X-App-Auth': 'admin-session' }
+    }), env);
+    expect(missing.status).toBe(404);
+    expect(missing.headers.get('ETag')).toBe('"0"');
+    expect(await missing.text()).toBe('');
+
+    const write = await store.fetch(new Request('https://worker.test/api/history', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'If-Match': '"0"' },
+      body: JSON.stringify({ encryptedPayload: 'encrypted-history-fixture' })
+    }));
+    expect(write.status).toBe(200);
+
+    const current = await worker.fetch(new Request('https://worker.test/api/history', {
+      method: 'HEAD',
+      headers: { 'X-App-Auth': 'admin-session' }
+    }), env);
+    expect(current.status).toBe(200);
+    expect(current.headers.get('ETag')).toBe('"1"');
+    expect(current.headers.get('Cache-Control')).toBe('no-store');
+    expect(await current.text()).toBe('');
+    expect(stateStub.fetch.mock.calls.slice(-2).map(([request]) => new URL(request.url).pathname)).toEqual([
+      '/api/auth/verify',
+      '/api/history'
+    ]);
+
+    // The portfolio snapshot uses the same metadata-only contract. A missing
+    // record is a confirmed empty baseline only at revision zero.
+    const stateMissing = await worker.fetch(new Request('https://worker.test/api/state', {
+      method: 'HEAD',
+      headers: { 'X-App-Auth': 'admin-session' }
+    }), env);
+    expect(stateMissing.status).toBe(404);
+    expect(stateMissing.headers.get('ETag')).toBe('"0"');
+    expect(stateMissing.headers.get('Cache-Control')).toBe('no-store');
+    expect(await stateMissing.text()).toBe('');
+
+    const stateWrite = await store.fetch(new Request('https://worker.test/api/state', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'If-Match': '"0"' },
+      body: JSON.stringify({ encryptedPayload: 'encrypted-state-fixture' })
+    }));
+    expect(stateWrite.status).toBe(200);
+
+    const stateCurrent = await worker.fetch(new Request('https://worker.test/api/state', {
+      method: 'HEAD',
+      headers: { 'X-App-Auth': 'admin-session' }
+    }), env);
+    expect(stateCurrent.status).toBe(200);
+    expect(stateCurrent.headers.get('ETag')).toBe('"1"');
+    expect(stateCurrent.headers.get('Cache-Control')).toBe('no-store');
+    expect(await stateCurrent.text()).toBe('');
+    expect(stateStub.fetch.mock.calls.slice(-2).map(([request]) => new URL(request.url).pathname)).toEqual([
+      '/api/auth/verify',
+      '/api/state'
+    ]);
+
+    // Neither record's metadata probe bypasses authentication or guest role checks.
+    for (const path of ['/api/history', '/api/state']) {
+      const unauthenticated = await worker.fetch(new Request('https://worker.test' + path, {
+        method: 'HEAD'
+      }), env);
+      expect(unauthenticated.status).toBe(401);
+
+      const guest = makeAuthenticatedDigestWorker('guest');
+      const denied = await worker.fetch(new Request('https://worker.test' + path, {
+        method: 'HEAD',
+        headers: { 'X-App-Auth': 'guest-session' }
+      }), guest.env);
+      expect(denied.status).toBe(403);
+    }
+  });
+
   it('rejects unauthenticated and guest cloud snapshot writes at the public Worker boundary', async () => {
     const { stateStub, env } = makeAuthenticatedDigestWorker('guest');
     const body = JSON.stringify({ encryptedPayload: 'must-not-be-written' });
@@ -2552,6 +2645,83 @@ describe('PortfolioStateDO optimistic concurrency', () => {
     );
     expect(await store.ctx.storage.get('record')).toBeUndefined();
     expect(await store.ctx.storage.get('cloud-write-idempotency:record')).toBeUndefined();
+  });
+
+  it('serves a metadata-only HEAD for encrypted cloud history without reading chunk payloads', async () => {
+    const values = new Map([
+      ['historyRecord', {
+        format: 'cloud-record-chunks-v1',
+        revision: 1,
+        chunkCount: 1,
+        byteLength: 1,
+        sha256: '0'.repeat(64)
+      }],
+      ['historyRecord:chunk:1:0', 'corrupt-chunk']
+    ]);
+    const storage = {
+      get: vi.fn(async key => values.get(key)),
+      put: vi.fn(async (key, value) => values.set(key, value)),
+      delete: vi.fn(async key => values.delete(key)),
+      transaction: vi.fn(async callback => callback({
+        get: async key => values.get(key),
+        put: async (key, value) => values.set(key, value),
+        delete: async key => values.delete(key)
+      }))
+    };
+    const store = new PortfolioStateDO({ storage }, {});
+
+    // The manifest is readable, but a full read would fail closed on its
+    // corrupt chunk. HEAD must not load, decode, or checksum that payload.
+    const head = await store.fetch(new Request('https://worker.test/api/history', { method: 'HEAD' }));
+    expect(head.status).toBe(200);
+    expect(head.headers.get('ETag')).toBe('"1"');
+    expect(head.headers.get('Cache-Control')).toBe('no-store');
+    expect(await head.text()).toBe('');
+
+    const fullRead = await store.fetch(new Request('https://worker.test/api/history'));
+    expect(fullRead.status).toBe(503);
+  });
+
+  it('serves a metadata-only HEAD for encrypted portfolio state without reading chunk payloads', async () => {
+    const values = new Map([
+      ['record', {
+        format: 'cloud-record-chunks-v1',
+        revision: 1,
+        chunkCount: 1,
+        byteLength: 1,
+        sha256: '0'.repeat(64)
+      }],
+      ['record:chunk:1:0', 'corrupt-chunk']
+    ]);
+    const storage = {
+      get: vi.fn(async key => values.get(key)),
+      put: vi.fn(async (key, value) => values.set(key, value)),
+      delete: vi.fn(async key => values.delete(key)),
+      transaction: vi.fn(async callback => callback({
+        get: async key => values.get(key),
+        put: async (key, value) => values.set(key, value),
+        delete: async key => values.delete(key)
+      }))
+    };
+    const store = new PortfolioStateDO({ storage }, {});
+
+    const head = await store.fetch(new Request('https://worker.test/api/state', { method: 'HEAD' }));
+    expect(head.status).toBe(200);
+    expect(head.headers.get('ETag')).toBe('"1"');
+    expect(head.headers.get('Cache-Control')).toBe('no-store');
+    expect(await head.text()).toBe('');
+    // The first read checks the one-time migration marker; the record reads
+    // initialize the DO and return only the manifest, never its corrupt chunk.
+    expect(storage.get.mock.calls.map(([key]) => key)).toEqual([
+      'migration:market-depth-session-cleanup',
+      'record',
+      'record'
+    ]);
+
+    // A regular GET still validates the complete encrypted record and fails
+    // closed when a chunk is corrupt; HEAD never claims that payload is valid.
+    const fullRead = await store.fetch(new Request('https://worker.test/api/state'));
+    expect(fullRead.status).toBe(503);
   });
 
   it('marks empty, current, and stale cloud-state reads as non-cacheable', async () => {
@@ -7529,6 +7699,38 @@ describe('Freedom browser WebSocket data rate limiting', () => {
       { type: 'orders', data: { revision: 2 } },
       { type: 'portfolio', data: { revision: 3 } }
     ]));
+    store.clearFreedomSocketData(client);
+  });
+
+  it('flushes a pending batch from the next client heartbeat', () => {
+    const values = new Map();
+    const storage = {
+      get: vi.fn(async key => values.get(key)),
+      put: vi.fn(async (key, value) => values.set(key, value)),
+      delete: vi.fn(async key => values.delete(key)),
+      transaction: vi.fn(async callback => callback({
+        get: async key => values.get(key),
+        put: async (key, value) => values.set(key, value),
+        delete: async key => values.delete(key)
+      }))
+    };
+    const frames = [];
+    const client = {
+      readyState: 1,
+      deserializeAttachment: () => ({ stream: 'account', batchProtocolVersion: 1 }),
+      send: vi.fn(raw => frames.push(JSON.parse(raw)))
+    };
+    const store = new PortfolioStateDO({ storage }, {});
+    store.ensureFreedomAccountUpstream = vi.fn(async () => {});
+    store.queueFreedomSocketData(client, 'portfolio', {
+      type: 'portfolio', data: { revision: 3 }
+    });
+
+    // Drive the WebSocket event before advancing the queued timer.
+    store.webSocketMessage(client, 'ping');
+    const sent = frames.flatMap(frame => frame.type === 'batch' ? frame.messages : [frame]);
+    expect(sent).toContainEqual({ type: 'portfolio', data: { revision: 3 } });
+    expect(sent.some(frame => frame.type === 'pong')).toBe(true);
     store.clearFreedomSocketData(client);
   });
 

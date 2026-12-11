@@ -5,7 +5,7 @@ export const ENTRY_BUNDLE_BUDGET = Object.freeze({
 });
 
 export const BROKER_RECONCILIATION_UI_BUDGET = Object.freeze({
-  // 15% headroom for the on-demand reconciliation UI, with explicit raw and gzip ceilings.
+  // Allow 15% headroom for the on-demand reconciliation UI while retaining bounded raw and gzip sizes.
   maxBytes: 575_000,
   maxGzipBytes: 172_500
 });

@@ -4,7 +4,7 @@
 
 The initial per-module floors are measured from the successful **Pull Request CI** run [#6059](https://github.com/armave/portfolio-terminal/actions/runs/48032297267) on development commit [`d580b36f84663b4db7ad84554bdc6a65a6307d95`](https://github.com/armave/portfolio-terminal/commit/d580b36f84663b4db7ad84554bdc6a65a6307d95), captured on **2026-12-08**. The policy records both the measured baseline and the enforced minimum in [`module-coverage-gates.json`](module-coverage-gates.json).
 
-This is a fresh report from the exact development base used for the implementation. It supersedes the November per-file figures for the purpose of setting module-level gates; the older [aggregate coverage baseline](coverage-baseline-2026-11-17.md) remains a historical record.
+This is a fresh report from the exact development base used for the implementation. The production baseline was independently checked against [main CI run #6053](https://github.com/armave/portfolio-terminal/actions/runs/48031474995) on commit [`b1cea8d44b98c7fa1d8cabcab1c36b9d3cd67b62`](https://github.com/armave/portfolio-terminal/commit/b1cea8d44b98c7fa1d8cabcab1c36b9d3cd67b62); every configured main-branch module also met these minimums. The older [aggregate coverage baseline](coverage-baseline-2026-11-17.md) remains a historical record.
 
 ## Scope
 

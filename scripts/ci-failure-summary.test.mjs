@@ -72,6 +72,17 @@ describe('CI failure summary', () => {
     expect(summary).toContain('\\[unsafe label\\]\\(https://example.com\\)');
   });
 
+  it('escapes backslashes before Markdown punctuation so escaped text cannot reopen formatting', () => {
+    const hostile = 'Injected \\[link](https://example.com)';
+    const summary = renderCiFailureSummary({
+      ...baseReport,
+      job: hostile,
+      stages: [{ name: hostile, outcome: 'failure', category: 'unknown' }]
+    });
+
+    const escaped = 'Injected ' + '\\'.repeat(3) + '[link' + '\\]' + '\\(https://example.com\\)';
+    expect(summary).toContain(escaped);
+  });
   it('does not report skipped or missing stages as failures or passes', () => {
     const summary = renderCiFailureSummary({
       ...baseReport,
