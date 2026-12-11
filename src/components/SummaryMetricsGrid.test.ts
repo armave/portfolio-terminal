@@ -154,7 +154,10 @@ describe('portfolio metric quote updates', () => {
     expect(selectedRiskSummary).not.toContain('id="boardDailyQuote"');
     expect(selectedRiskSummary).toContain('portfolio-micro-summary--basis-only');
     expect(source).not.toContain("detail={translateText(quoteFreshness, getAppLanguage())}");
-    expect(styles).toContain('.ticker-quote-header-meta');
+    const app = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
+    expect(app).toContain('board-ticker-identity justify-center');
+    expect(app).not.toContain('board-ticker-identity md:justify-start justify-center');
+    expect(styles).toMatch(/\.board-ticker-identity--compact-quote\s*\{[^}]*justify-content:\s*center/s);
     expect(styles).toContain('.portfolio-micro-summary--basis-only');
     expect(styles).toMatch(/\.portfolio-health-summary-column>\.portfolio-micro-summary--redesigned\.portfolio-micro-summary--basis-only\s*\{[^}]*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/s);
     expect(styles).toMatch(/\.portfolio-micro-summary--redesigned\.portfolio-micro-summary--basis-only>\.portfolio-micro-basis\s*\{[^}]*grid-template-areas:[^;]*tranches invested/s);
