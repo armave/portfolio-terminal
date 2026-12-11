@@ -11,6 +11,8 @@ describe('Compare Exits modal presentation', () => {
     expect(source).toContain('formatQuoteLastFetched(position)');
     expect(source).not.toContain('position?.quoteDetails?.sourceTimestamp');
     expect(source).toContain("translateText('Last fetched time unavailable', language)");
+    expect(source).toContain("translateText('Manual / trade price', language)");
+    expect(source).not.toContain("[translateText('Manual / trade price', language), quoteSource]");
     expect(source).toContain("translateText('Based on complete tracked lots', language)");
   });
 

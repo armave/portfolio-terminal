@@ -158,11 +158,6 @@ describe('display formatters', () => {
         delayClass: 'live' as const
       }
     };
-    const expectedTime = new Intl.DateTimeFormat('en-US', {
-      dateStyle: 'medium',
-      timeStyle: 'short'
-    }).format(receivedAt);
-
     const acceptedAt = receivedAt + 30_000;
     const acceptedTime = new Intl.DateTimeFormat('en-US', {
       dateStyle: 'medium',
@@ -175,6 +170,25 @@ describe('display formatters', () => {
       dateStyle: 'medium',
       timeStyle: 'short'
     }).format(providerObservedAt));
+  });
+
+  it('uses nested client receipt time as fallback without exposing sourceTimestamp', () => {
+    const receivedAt = 1_800_000_000_000;
+    const sourceTimestamp = receivedAt - 60_000;
+    const holding = {
+      quoteDetails: {
+        provider: 'Freedom TradeNet',
+        receivedAt,
+        sourceTimestamp,
+        freshness: 'unknown' as const,
+        delayClass: 'unknown' as const
+      }
+    };
+    const receivedText = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short' }).format(receivedAt);
+    const sourceText = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short' }).format(sourceTimestamp);
+    expect(formatQuoteLastFetched(holding)).toBe('Last fetched: ' + receivedText);
+    expect(formatQuoteMetadata(holding)).toContain('Unknown · Freedom TradeNet · Last fetched: ' + receivedText);
+    expect(formatQuoteMetadata(holding)).not.toContain(sourceText);
   });
 
   it('uses the accepted app update time first and nested client receipt only for older records', () => {

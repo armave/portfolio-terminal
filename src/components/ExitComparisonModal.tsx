@@ -193,7 +193,7 @@ export function ExitComparisonModal({ initialTicker, storageKey, onClose }: Exit
     ? formatQuoteLastFetched(position)
     : translateText('Last fetched time unavailable', language);
   const referenceInfo = reference.source === 'manual'
-    ? [translateText('Manual / trade price', language), quoteSource].join(' · ')
+    ? translateText('Manual / trade price', language)
     : reference.source === 'quote'
       ? [
           translateText('Latest quote', language),

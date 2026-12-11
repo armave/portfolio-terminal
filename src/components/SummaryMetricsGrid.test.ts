@@ -798,6 +798,9 @@ describe('selected ticker quote header disclosure', () => {
     const riskModalSource = readFileSync(new URL('./MarginRiskOverviewModal.tsx', import.meta.url), 'utf8');
     expect(riskModalSource).toContain('lastFetchedText(riskSnapshot.receivedAt, language)');
     expect(riskModalSource).not.toContain('riskSnapshot.observedAt');
+    const exitModalSource = readFileSync(new URL('./ExitComparisonModal.tsx', import.meta.url), 'utf8');
+    expect(exitModalSource).not.toContain('position?.quoteDetails?.sourceTimestamp');
+    expect(exitModalSource).toContain('formatQuoteLastFetched(position)');
   });
 });
 
