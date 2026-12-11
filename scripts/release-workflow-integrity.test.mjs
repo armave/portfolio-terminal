@@ -83,6 +83,22 @@ describe('candidate-bound production release acceptance', () => {
   });
 });
 
+  it('places the release-acceptance guard inside quality validation, not change classification', () => {
+    const workflow = readRepoFile('.github/workflows/ci.yml');
+    const classifyStart = workflow.indexOf('  detect-changes:');
+    const qualityStart = workflow.indexOf('  quality:');
+    const productionBuildStart = workflow.indexOf('  production-build:');
+    const guard = workflow.indexOf('name: Require production release acceptance for main promotion PRs');
+
+    expect(classifyStart).toBeGreaterThan(-1);
+    expect(qualityStart).toBeGreaterThan(classifyStart);
+    expect(productionBuildStart).toBeGreaterThan(qualityStart);
+    expect(guard).toBeGreaterThan(qualityStart);
+    expect(guard).toBeLessThan(productionBuildStart);
+    expect(workflow.slice(classifyStart, qualityStart)).not.toContain('Require production release acceptance');
+    expect(workflow.slice(qualityStart, productionBuildStart)).toContain('ACCEPTANCE_RESULT: ${{ needs.production-release-acceptance.result }}');
+  });
+
 describe('production deployment security gates', () => {
   it('accepts only a successful security workflow run for the exact main push commit', () => {
     const script = readRepoFile('.github/scripts/require-main-push-security-success.sh');

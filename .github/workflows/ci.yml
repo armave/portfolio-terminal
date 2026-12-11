@@ -37,17 +37,6 @@ jobs:
       run_codeql: ${{ steps.classify.outputs.run_codeql }}
       run_workflow_security: ${{ steps.classify.outputs.run_workflow_security }}
     steps:
-      - name: Require production release acceptance for main promotion PRs
-        id: require_release_acceptance
-        env:
-          IS_MAIN_PROMOTION: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.ref == 'main' }}
-          ACCEPTANCE_RESULT: ${{ needs.production-release-acceptance.result }}
-        run: |
-          if [[ "$IS_MAIN_PROMOTION" == "true" && "$ACCEPTANCE_RESULT" != "success" ]]; then
-            echo "::error::Production release acceptance must pass before main promotion CI can pass."
-            exit 1
-          fi
-
       - name: Check out repository
         id: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -109,6 +98,17 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
+      - name: Require production release acceptance for main promotion PRs
+        id: require_release_acceptance
+        env:
+          IS_MAIN_PROMOTION: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.ref == 'main' }}
+          ACCEPTANCE_RESULT: ${{ needs.production-release-acceptance.result }}
+        run: |
+          if [[ "$IS_MAIN_PROMOTION" == "true" && "$ACCEPTANCE_RESULT" != "success" ]]; then
+            echo "::error::Production release acceptance must pass before main promotion CI can pass."
+            exit 1
+          fi
+
       - name: Check out repository
         id: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
