@@ -33,7 +33,7 @@ function createHarness() {
     normalizeCashflows: vi.fn((response: unknown) => ({ data: Array.isArray(response) ? response : [] }))
   } as unknown as BrokerAdapter;
   const dependencies = {
-    getAccountRole: vi.fn(() => 'admin' as const),
+    getAccountRole: vi.fn((): 'admin' | 'guest' | null => 'admin'),
     getAccountId: vi.fn(() => 'account'),
     sessionGuard: { capture: vi.fn(() => session), isCurrent: vi.fn(() => currentSession) },
     brokerAdapter: adapter,
