@@ -133,4 +133,60 @@ describe('Margin PT current-price distance', () => {
       unsubscribe();
     }
   });
+
+describe('ticker daily USD move', () => {
+  it('publishes the absolute daily change only when the quote explicitly confirms USD currency', () => {
+    const updates: BoardTitleState[] = [];
+    const unsubscribe = subscribeBoardTitle((value) => updates.push(value));
+
+    try {
+      renderBoard({
+        activeView: 'GOOGL',
+        positions: {
+          GOOGL: {
+            ticker: 'GOOGL',
+            shares: 10,
+            currentPrice: 200,
+            pt: 220,
+            commBuy: 0,
+            quoteDetails: { change: -1.23, changePercent: -0.61, currency: 'usd' }
+          }
+        }
+      } as any, { rules: {} as any });
+
+      expect(updates[updates.length - 1]).toMatchObject({
+        dailyMovePercent: -0.61,
+        dailyMoveUsdText: '−$1.23'
+      });
+    } finally {
+      unsubscribe();
+    }
+  });
+
+  it('does not label a non-USD provider change as dollars', () => {
+    const updates: BoardTitleState[] = [];
+    const unsubscribe = subscribeBoardTitle((value) => updates.push(value));
+
+    try {
+      renderBoard({
+        activeView: 'SAP',
+        positions: {
+          SAP: {
+            ticker: 'SAP',
+            shares: 10,
+            currentPrice: 200,
+            pt: 220,
+            commBuy: 0,
+            quoteDetails: { change: -1.23, changePercent: -0.61, currency: 'EUR' }
+          }
+        }
+      } as any, { rules: {} as any });
+
+      expect(updates[updates.length - 1]?.dailyMoveUsdText).toBeUndefined();
+    } finally {
+      unsubscribe();
+    }
+  });
+});
+
 });

@@ -593,6 +593,10 @@ describe('app localization', () => {
     expect(translateText('Volume', 'ru')).toBe('Объём');
     expect(translateText('Vol.', 'ru')).toBe('Объём');
     expect(translateText('Daily volume', 'ru')).toBe('За день');
+    expect(translateText('Daily price movement details', 'ru')).toBe('Детали дневного движения цены');
+    expect(translateText('Click to view quote source and freshness', 'ru'))
+      .toBe('Нажмите, чтобы посмотреть источник котировки и её актуальность');
+    expect(translateText('Ticker market data', 'ru')).toBe('Рыночные данные по тикеру');
     expect(translateText('Daily traded value reported by the data provider in USD.', 'ru'))
       .toBe('Денежный объём торгов за день в USD по данным поставщика.');
     expect(translateText('shares', 'ru')).toBe('акций');

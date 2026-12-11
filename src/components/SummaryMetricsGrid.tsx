@@ -1436,7 +1436,7 @@ function SummaryMetricsGridView({ isAdmin }: { isAdmin: boolean }) {
   );
 }
 
-export function MarginQuoteHeaderMeta({ ticker }: { ticker: string }) {
+export function MarginQuoteHeaderMeta({ ticker, showProviderDetails = false }: { ticker: string; showProviderDetails?: boolean }) {
   const position = usePortfolioSelector((state) => state.positions?.[ticker] ?? null);
   const refreshIntervalMs = useQuoteRefreshInterval();
   if (!position) return null;
@@ -1475,14 +1475,7 @@ export function MarginQuoteHeaderMeta({ ticker }: { ticker: string }) {
     [statusText, receiptAgeText].filter(Boolean).join(' · ');
 
   return (
-    <span class="ticker-quote-header-meta" role="group" aria-label={accessibleStatus}>
-      <span
-        class="ticker-quote-header-meta__status"
-        data-freshness={freshness}
-        title={accessibleStatus}
-      >
-        {displayText}
-      </span>
+    <span class="ticker-quote-header-meta" role="group" aria-label={translateText('Ticker market data', language)}>
       <QuoteVolumeBadge
         volumeValue={position.quoteDetails?.volumeValue}
         currency={position.quoteDetails?.currency}
@@ -1490,6 +1483,17 @@ export function MarginQuoteHeaderMeta({ ticker }: { ticker: string }) {
         serverTime={position.quoteDetails?.serverTime}
         isAdmin
       />
+      <span
+        id="tickerQuoteDetails"
+        class="ticker-quote-header-meta__status"
+        data-freshness={freshness}
+        hidden={!showProviderDetails}
+        role="status"
+        aria-label={accessibleStatus}
+        title={accessibleStatus}
+      >
+        {displayText}
+      </span>
     </span>
   );
 }
