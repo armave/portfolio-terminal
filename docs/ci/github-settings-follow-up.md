@@ -108,3 +108,9 @@ Exact push validation following diagnostics PR #925:
 These runs demonstrate that the checks ran on the exact merge commit. They do not make the missing dev required-check configuration effective.
 
 **Administrator actions still required:** populate and activate the dev-protection required-check and pull-request rules; decide whether main requires approval and latest-push approval; review or remove the always-bypass actor only with explicit owner approval; and inspect cloudflare-production branch restrictions/reviewers/secrets in Settings. These are live repository/environment settings and are not changed by the source PR described in this document.
+
+### Production release acceptance — implementation follow-up
+
+The **Production release acceptance** job in `.github/workflows/ci.yml` runs for main-targeting PR open, synchronize, reopen, and description-edit events. Description edits rerun full applicable CI in the same PR concurrency group, replacing any older run for that PR. The required **Static validation and unit tests** job waits for the gate and fails closed when the acceptance result is not `success`; validation runs again rather than reusing stale check results. PRs targeting `dev` remain evidence-free.
+
+The main ruleset reference includes **Production release acceptance** as an additional explicit context; the dev reference intentionally excludes it. The live main ruleset has not yet been updated with that standalone context, but merge enforcement is provided by the existing required quality context. Repository-content changes cannot mutate live GitHub rulesets or bypass actors.

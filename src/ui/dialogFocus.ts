@@ -145,6 +145,14 @@ export function resolveDialogRestoreTarget(
   return explicitTarget?.isConnected ? explicitTarget : activeElement;
 }
 
+/** Re-resolves the invoking control at close time in case its DOM node was replaced while the dialog was open. */
+export function resolveDialogRestoreTargetOnClose(
+  restoreFocusRef: DialogElementRef | undefined,
+  previouslyFocused: HTMLElement | null
+): HTMLElement | null {
+  return resolveDialogRestoreTarget(restoreFocusRef?.current, previouslyFocused);
+}
+
 export function focusElementWithoutScrolling(element: HTMLElement | null | undefined): void {
   element?.focus({ preventScroll: true });
 }
@@ -306,7 +314,8 @@ export function useDialogFocus(
       unregisterDialog();
       restoreDialogBackground();
       releaseScrollLock();
-      if (wasTopmostDialog && previousFocus?.isConnected) focusElementWithoutScrolling(previousFocus);
+      const restoreTarget = resolveDialogRestoreTargetOnClose(restoreFocusRef, previousFocus);
+      if (wasTopmostDialog && restoreTarget?.isConnected) focusElementWithoutScrolling(restoreTarget);
     };
   }, [active, dialogRef, initialFocusRef, restoreFocusRef]);
 }
