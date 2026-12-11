@@ -216,6 +216,9 @@ export function formatQuoteMetadata(
 ): string {
   const freshness = getQuoteFreshness(holding, Date.now(), refreshIntervalMs);
   if (freshness === 'unavailable') {
+    if (holding.quoteSource === 'Manual' || holding.quoteSource === 'Trade input') {
+      return translateText(holding.quoteSource);
+    }
     const provider = holding.quoteSource || holding.quoteDetails?.provider;
     return provider
       ? [translateText('Unknown'), provider, formatQuoteLastFetched(holding)].join(' · ')

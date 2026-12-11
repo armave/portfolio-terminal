@@ -1481,7 +1481,9 @@ export function MarginQuoteProvenancePopover({ ticker, open }: { ticker: string;
     ? 'unavailable'
     : getQuoteFreshness(position, Date.now(), refreshIntervalMs);
   const language = getAppLanguage();
-  const provider = position.quoteSource || position.quoteDetails?.provider;
+  const provider = position.quoteSource === 'Manual' || position.quoteSource === 'Trade input'
+    ? undefined
+    : position.quoteSource || position.quoteDetails?.provider;
   const hasSuccessfulReceipt = (typeof position.quoteUpdatedAt === 'number' && Number.isSafeInteger(position.quoteUpdatedAt) && position.quoteUpdatedAt > 0) ||
     (typeof position.quoteDetails?.receivedAt === 'number' && Number.isSafeInteger(position.quoteDetails.receivedAt) && position.quoteDetails.receivedAt > 0);
   const freshnessLabel = freshness === 'fresh'

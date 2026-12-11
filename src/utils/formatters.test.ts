@@ -184,6 +184,8 @@ describe('display formatters', () => {
     expect(formatQuoteMetadata({ quoteSource: 'Yahoo' })).toBe('Unknown · Yahoo · Last fetched time unavailable');
     expect(formatQuoteLastFetched({ quoteSource: 'Yahoo' })).toBe('Last fetched time unavailable');
     expect(formatQuoteMetadata({})).toBe('Not fetched');
+    expect(formatQuoteMetadata({ quoteSource: 'Manual' })).toBe('Manual');
+    expect(formatQuoteMetadata({ quoteSource: 'Trade input' })).toBe('Trade input');
   });
 
   it('can show provider and unknown freshness with a client receipt, but not a provider timestamp', () => {
