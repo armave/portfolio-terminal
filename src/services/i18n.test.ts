@@ -58,6 +58,25 @@ describe('app localization', () => {
     for (const copy of auditCopy) expect(translateText(copy, 'ru'), copy).not.toBe(copy);
   });
 
+  it('localizes local persistence and recovery diagnostics in Russian', () => {
+    const persistenceCopy = [
+      'Local persistence & recovery',
+      'Portfolio snapshot',
+      'Last-known-good copy',
+      'Closed history',
+      'History recovery',
+      'Present',
+      'Not found',
+      'Unreadable',
+      'Could not inspect',
+      'Not initialized',
+      'This check inspects record presence in the active workspace only. It does not modify portfolio or recovery records, repair or delete data, or upload results.',
+      'Loading device diagnostics…',
+      'Device diagnostics could not be loaded.'
+    ];
+    for (const copy of persistenceCopy) expect(translateText(copy, 'ru'), copy).not.toBe(copy);
+  });
+
   it('localizes grouped Settings navigation labels in Russian', () => {
     const settingsNavigationLabels = [
       'Workspace',

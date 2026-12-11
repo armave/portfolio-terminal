@@ -1,5 +1,21 @@
 import { logSafeDiagnostic } from './safeDiagnostics';
 import {
+  STORAGE_KEY_STATE,
+  STORAGE_KEY_STATE_RECOVERY,
+  STORAGE_KEY_CLOSED_HISTORY,
+  STORAGE_KEY_CLOSED_HISTORY_RECOVERY,
+  STORAGE_KEY_LEGACY_STATE,
+  HISTORY_DATABASE_VERSION,
+  HISTORY_OBJECT_STORE,
+  HISTORY_RECORD_KEY,
+  HISTORY_RECORD_RECOVERY_KEY,
+  PORTFOLIO_STATE_RECORD_KEY,
+  PORTFOLIO_STATE_RECOVERY_RECORD_KEY,
+  LEGACY_PORTFOLIO_STORAGE_SCOPE,
+  buildScopedStorageKey,
+  buildScopedHistoryDatabaseName
+} from './portfolioStorageNamespace';
+import {
   decodePortfolioStateSnapshotJson,
   encodePortfolioStateSnapshotJson
 } from './portfolioStateStorageCodec.js';
@@ -10,17 +26,7 @@ import {
   normalizeQuoteRefreshInterval
 } from './portfolioAutoRefresh';
 
-const STORAGE_KEY_STATE = 'margin_portfolio_state_dynamic_v2';
-const STORAGE_KEY_STATE_RECOVERY = 'margin_portfolio_state_dynamic_v2_recovery_v1';
-const STORAGE_KEY_CLOSED_HISTORY = 'portfolio_closed_history_v1';
-const STORAGE_KEY_CLOSED_HISTORY_RECOVERY = 'portfolio_closed_history_v1_recovery_v1';
-const HISTORY_DATABASE_NAME = 'portfolio-terminal-history-cache';
-const HISTORY_DATABASE_VERSION = 1;
-const HISTORY_OBJECT_STORE = 'history';
-const HISTORY_RECORD_KEY = 'closed-history-v1';
-const HISTORY_RECORD_RECOVERY_KEY = 'closed-history-v1:last-known-good';
-const PORTFOLIO_STATE_RECORD_KEY = 'portfolio-state-v1';
-const PORTFOLIO_STATE_RECOVERY_RECORD_KEY = 'portfolio-state-v1:last-known-good';
+
 const MAX_LOCAL_HISTORY_FALLBACK_CHARS = 512 * 1024;
 // Keep startup reads/opens short, but allow large account history snapshots more
 // time to be structured-cloned and committed by slower browser IndexedDB engines.
@@ -47,7 +53,6 @@ const portfolioStateRecoveryPendingWritesByScope = new Map<string, PendingPortfo
 const portfolioStateRecoveryScheduledWritesByScope = new Map<string, Promise<boolean>>();
 const portfolioStateRecoveryInitializationsByScope = new Map<string, Promise<void>>();
 
-const STORAGE_KEY_LEGACY_STATE = 'portfolio_state';
 const STORAGE_KEY_RULES = 'tradernet_rules_v1';
 const STORAGE_KEY_RULES_RECOVERY = 'tradernet_rules_v1_recovery_v1';
 const STORAGE_KEY_REFRESH_INTERVAL = 'quote_refresh_interval';
@@ -71,7 +76,6 @@ function getBrowserStorage(): Storage | null {
   return typeof localStorage !== 'undefined' && localStorage ? localStorage : null;
 }
 
-const LEGACY_PORTFOLIO_STORAGE_SCOPE = 'legacy';
 const PORTFOLIO_STORAGE_SCOPE_MARKER = 'portfolio_session_storage_v1';
 
 function initialPortfolioStorageScope(): string {
@@ -108,15 +112,11 @@ const historyWriteQueuesByScope = new Map<string, Promise<boolean>>();
 historyWriteQueuesByScope.set(activePortfolioStorageScope, historyWriteQueue);
 
 function scopedStorageKey(key: string, scope = activePortfolioStorageScope): string {
-  return scope === LEGACY_PORTFOLIO_STORAGE_SCOPE
-    ? key
-    : key + '::' + encodeURIComponent(scope);
+  return buildScopedStorageKey(key, scope);
 }
 
 function scopedHistoryDatabaseName(scope = activePortfolioStorageScope): string {
-  return scope === LEGACY_PORTFOLIO_STORAGE_SCOPE
-    ? HISTORY_DATABASE_NAME
-    : HISTORY_DATABASE_NAME + '::' + encodeURIComponent(scope);
+  return buildScopedHistoryDatabaseName(scope);
 }
 
 function historyStorageTimeout(message: string): Error {

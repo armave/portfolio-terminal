@@ -1873,4 +1873,15 @@ export const RU_TRANSLATIONS: Record<string, string> = {
   'Go to section': 'Перейти к разделу',
   'Refresh failed; showing previously loaded events.': 'Не удалось обновить события; показаны ранее загруженные данные.',
   'Refresh failed; showing previously loaded daily history.': 'Не удалось обновить историю; показаны ранее загруженные данные.',
+  'Local persistence & recovery': 'Локальное хранение и восстановление',
+  'Last-known-good copy': 'Последняя проверенная копия',
+  'Present': 'Есть',
+  'Not found': 'Не найдено',
+  'Unreadable': 'Не читается',
+  'Could not inspect': 'Не удалось проверить',
+  'Not initialized': 'Не инициализирована',
+  'History recovery': 'Копия истории',
+  'This check inspects record presence in the active workspace only. It does not modify portfolio or recovery records, repair or delete data, or upload results.': 'Эта проверка показывает только наличие записей в активной рабочей области. Она не изменяет записи портфеля или восстановления, не исправляет и не удаляет данные и не отправляет результаты.',
+  'Loading device diagnostics…': 'Загрузка диагностики устройства…',
+  'Device diagnostics could not be loaded.': 'Не удалось загрузить диагностику устройства.'
 };

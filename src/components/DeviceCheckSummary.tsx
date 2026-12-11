@@ -1,6 +1,11 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { getAppLanguage, translateText } from '../services/i18n';
 import { getAuthStatus } from '../services/api';
+import type {
+  LocalPersistenceDiagnostics,
+  LocalPersistenceIndexedDbStatus,
+  LocalPersistenceRecordStatus
+} from '../services/localPersistenceDiagnostics';
 import { getCloudSyncDiagnostics, subscribeCloudSyncDiagnostics } from '../services/cloudSyncDiagnostics';
 import type { CloudSyncDiagnostic, CloudSyncDiagnosticReason } from '../services/cloudSyncDiagnostics';
 import { useCloudStatus, useCloudSyncStatus } from '../ui/uiStateStore';
@@ -25,6 +30,7 @@ export interface DeviceDiagnostics {
   standalone: boolean;
   serviceWorker: ServiceWorkerState;
   appShellCache: AppShellCacheState;
+  localPersistence: LocalPersistenceDiagnostics;
   checkedAt: number;
 }
 
@@ -97,12 +103,26 @@ export function getPortfolioSyncLabel(status: { status: string; text: string }):
 }
 
 export function getDeviceHealth(
-  diagnostics: Pick<DeviceDiagnostics, 'online' | 'localStorageAvailable' | 'secureContext' | 'applicationApiStatus'> | null,
+  diagnostics: Pick<DeviceDiagnostics, 'online' | 'localStorageAvailable' | 'secureContext' | 'applicationApiStatus'> &
+    Partial<Pick<DeviceDiagnostics, 'localPersistence'>> | null,
   cloudStatus: { status: string; text: string },
   cloudSyncStatus: { status: string; text: string }
 ): DeviceHealth {
   if (!diagnostics) return 'checking';
+  const persistenceNeedsAttention = Boolean(diagnostics.localPersistence && (
+    diagnostics.localPersistence.portfolioSnapshot === 'unreadable' ||
+    diagnostics.localPersistence.portfolioSnapshot === 'unavailable' ||
+    diagnostics.localPersistence.portfolioRecovery === 'unreadable' ||
+    diagnostics.localPersistence.portfolioRecovery === 'unavailable' ||
+    diagnostics.localPersistence.closedHistory === 'unreadable' ||
+    diagnostics.localPersistence.closedHistory === 'unavailable' ||
+    diagnostics.localPersistence.closedHistoryRecovery === 'unreadable' ||
+    diagnostics.localPersistence.closedHistoryRecovery === 'unavailable' ||
+    diagnostics.localPersistence.indexedDbStatus === 'error' ||
+    diagnostics.localPersistence.indexedDbStatus === 'unsupported'
+  ));
   if (
+    persistenceNeedsAttention ||
     !diagnostics.localStorageAvailable ||
     !diagnostics.secureContext ||
     diagnostics.applicationApiStatus === 'unavailable' ||
@@ -200,8 +220,24 @@ async function checkApplicationApi(): Promise<DeviceDiagnostics['applicationApiS
   }
 }
 
-async function collectDeviceDiagnostics(): Promise<DeviceDiagnostics> {
-  const applicationApiStatus = await checkApplicationApi();
+async function readLocalPersistenceStatus(
+  scope: string,
+  getActiveStorageScope: () => string
+): Promise<LocalPersistenceDiagnostics> {
+  const { getLocalPersistenceDiagnostics } = await import('../services/localPersistenceDiagnostics');
+  return await getLocalPersistenceDiagnostics(scope, getActiveStorageScope);
+}
+
+async function collectDeviceDiagnostics(
+  scope: string,
+  getActiveStorageScope: () => string
+): Promise<DeviceDiagnostics> {
+  const [applicationApiStatus, serviceWorker, appShellCache, localPersistence] = await Promise.all([
+    checkApplicationApi(),
+    readServiceWorkerState(),
+    readAppShellCacheState(),
+    readLocalPersistenceStatus(scope, getActiveStorageScope)
+  ]);
   const userAgent = navigator.userAgent || '';
   const screenWidth = window.screen?.width || 0;
   const screenHeight = window.screen?.height || 0;
@@ -224,8 +260,9 @@ async function collectDeviceDiagnostics(): Promise<DeviceDiagnostics> {
     localStorageAvailable: readLocalStorage(),
     secureContext: window.isSecureContext === true,
     standalone,
-    serviceWorker: await readServiceWorkerState(),
-    appShellCache: await readAppShellCacheState(),
+    serviceWorker,
+    appShellCache,
+    localPersistence,
     checkedAt: Date.now()
   };
 }
@@ -330,13 +367,27 @@ function healthTone(health: DeviceHealth): string {
   return 'border-rose-800/70 bg-rose-950/20 text-rose-200';
 }
 
+export function getLocalPersistenceRecordLabel(status: LocalPersistenceRecordStatus): string {
+  if (status === 'present') return 'Present';
+  if (status === 'missing') return 'Not found';
+  if (status === 'unreadable') return 'Unreadable';
+  return 'Could not inspect';
+}
+
+export function getIndexedDbPersistenceLabel(status: LocalPersistenceIndexedDbStatus): string {
+  if (status === 'available') return 'Available';
+  if (status === 'not_initialized') return 'Not initialized';
+  if (status === 'unsupported') return 'Unsupported';
+  return 'Error';
+}
+
 function diagnosticTone(value: string): string {
-  if (['Available', 'Secure', 'Active', 'Synced', 'Reachable', 'Last request confirmed', 'Online (browser-reported)', 'Installed', 'Cached app shell available'].includes(value)) {
+  if (['Available', 'Present', 'Secure', 'Active', 'Synced', 'Reachable', 'Last request confirmed', 'Online (browser-reported)', 'Installed', 'Cached app shell available'].includes(value)) {
     return 'text-emerald-300';
   }
-  if (['Unavailable', 'Not secure', 'Error', 'Failed', 'Last request failed'].includes(value)) return 'text-rose-300';
+  if (['Unavailable', 'Unreadable', 'Could not inspect', 'Not secure', 'Error', 'Failed', 'Last request failed'].includes(value)) return 'text-rose-300';
   if (value === 'Conflict') return 'text-amber-200';
-  if (['Offline', 'Setup required', 'Not checked', 'No recent sync result', 'Request in progress', 'Not registered', 'Registered, not active', 'App shell cache incomplete', 'Service worker not registered'].includes(value)) {
+  if (['Offline', 'Not found', 'Not initialized', 'Setup required', 'Not checked', 'No recent sync result', 'Request in progress', 'Not registered', 'Registered, not active', 'App shell cache incomplete', 'Service worker not registered', 'Unsupported'].includes(value)) {
     return 'text-amber-200';
   }
   return 'text-slate-200';
@@ -400,25 +451,38 @@ function diagnosticReasonLabel(reason: CloudSyncDiagnosticReason): string {
   return label(DIAGNOSTIC_REASON_LABELS[reason]);
 }
 
-export function DeviceCheckSummary() {
+interface DeviceCheckSummaryProps {
+  storageScope: string;
+  getActiveStorageScope: () => string;
+}
+
+export function DeviceCheckSummary({ storageScope, getActiveStorageScope }: DeviceCheckSummaryProps) {
   const cloudStatus = useCloudStatus();
   const cloudSyncStatus = useCloudSyncStatus();
   const [cloudSyncDiagnostics, setCloudSyncDiagnostics] = useState<CloudSyncDiagnostic[]>(() => getCloudSyncDiagnostics());
   const [diagnostics, setDiagnostics] = useState<DeviceDiagnostics | null>(null);
   const [checking, setChecking] = useState(false);
+  const checkGenerationRef = useRef(0);
 
   const runCheck = async () => {
+    const generation = ++checkGenerationRef.current;
+    const requestedScope = storageScope;
     setChecking(true);
     try {
-      setDiagnostics(await collectDeviceDiagnostics());
+      const result = await collectDeviceDiagnostics(requestedScope, getActiveStorageScope);
+      if (generation === checkGenerationRef.current &&
+          getActiveStorageScope() === requestedScope) {
+        setDiagnostics(result);
+      }
     } finally {
-      setChecking(false);
+      if (generation === checkGenerationRef.current) setChecking(false);
     }
   };
 
   useEffect(() => subscribeCloudSyncDiagnostics(setCloudSyncDiagnostics), []);
 
   useEffect(() => {
+    setDiagnostics(null);
     void runCheck();
     const updateNetwork = () => setDiagnostics(current => current
       ? { ...current, online: navigator.onLine }
@@ -441,6 +505,8 @@ export function DeviceCheckSummary() {
       navigator.serviceWorker.addEventListener('controllerchange', updateServiceWorker);
     }
     return () => {
+      // Invalidate any previous-scope result before the next account check starts.
+      checkGenerationRef.current += 1;
       window.removeEventListener('online', updateNetwork);
       window.removeEventListener('offline', updateNetwork);
       window.removeEventListener('resize', updateDisplay);
@@ -448,7 +514,7 @@ export function DeviceCheckSummary() {
         navigator.serviceWorker.removeEventListener('controllerchange', updateServiceWorker);
       }
     };
-  }, []);
+  }, [storageScope]);
 
   const health = getDeviceHealth(diagnostics, cloudStatus, cloudSyncStatus);
 
@@ -458,6 +524,14 @@ export function DeviceCheckSummary() {
     ['Application API', getApplicationApiLabel(diagnostics.applicationApiStatus)],
     ['Cloud request', getCloudRequestLabel(cloudStatus)],
     ['Cloud portfolio', getPortfolioSyncLabel(cloudSyncStatus)]
+  ] : [];
+
+  const persistenceRows: Array<[string, string]> = diagnostics ? [
+    ['Portfolio snapshot', getLocalPersistenceRecordLabel(diagnostics.localPersistence.portfolioSnapshot)],
+    ['Last-known-good copy', getLocalPersistenceRecordLabel(diagnostics.localPersistence.portfolioRecovery)],
+    ['Closed history', getLocalPersistenceRecordLabel(diagnostics.localPersistence.closedHistory)],
+    ['History recovery', getLocalPersistenceRecordLabel(diagnostics.localPersistence.closedHistoryRecovery)],
+    ['IndexedDB', getIndexedDbPersistenceLabel(diagnostics.localPersistence.indexedDbStatus)]
   ] : [];
 
   const technicalRows: Array<[string, string]> = diagnostics ? [
@@ -527,6 +601,21 @@ export function DeviceCheckSummary() {
         </div>
         <p class="mt-3 border-t border-slate-800 pt-2 text-[10px] leading-4 text-slate-500">
           {label('Diagnostics are kept only in this browser tab session and contain status metadata, not portfolio data, credentials, or encrypted payloads.')}
+        </p>
+      </details>
+
+      <details class="settings-device-details">
+        <summary>{label('Local persistence & recovery')}</summary>
+        <div class="grid grid-cols-1 gap-2 pt-3 sm:grid-cols-2 lg:grid-cols-5">
+          {persistenceRows.map(([name, value]) => (
+            <div key={name} class="flex min-w-0 items-start justify-between gap-2 rounded-lg bg-slate-900/70 px-3 py-2">
+              <span class="text-[10px] text-slate-500">{label(name)}</span>
+              <span class={'min-w-0 text-right text-[11px] font-semibold ' + diagnosticTone(value)}>{label(value)}</span>
+            </div>
+          ))}
+        </div>
+        <p class="mt-3 text-[10px] leading-4 text-slate-500">
+          {label('This check inspects record presence in the active workspace only. It does not modify portfolio or recovery records, repair or delete data, or upload results.')}
         </p>
       </details>
 
