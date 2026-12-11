@@ -1328,7 +1328,7 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
         </div>
         <PwaUpdateStatus />
         {LoadedDeviceCheckSummary
-          ? <LoadedDeviceCheckSummary getActiveStorageScope={getActivePortfolioStorageScope} />
+          ? <LoadedDeviceCheckSummary storageScope={getActivePortfolioStorageScope()} getActiveStorageScope={getActivePortfolioStorageScope} />
           : <p class="text-xs text-slate-500" role="status">{translateText(
             deviceCheckLoadFailed ? 'Device diagnostics could not be loaded.' : 'Loading device diagnostics…'
           )}</p>}
