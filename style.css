@@ -7307,7 +7307,7 @@ table tbody tr:hover {
 @media (min-width: 1024px), (min-width: 380px) and (max-width: 767px) {
   .board-ticker-identity--compact-quote {
     flex-wrap: nowrap;
-    justify-content: flex-start;
+    justify-content: center;
     gap: 0.35rem;
   }
   .board-ticker-identity--compact-quote #boardTitle {
