@@ -154,7 +154,6 @@ describe('Trades cache-first rendering', () => {
   });
 
   it('rejects stale account-session work at the shared orchestration boundary', () => {
-    const app = readRuntimeSource();
     const source = readSource();
     const coordinator = readFileSync(new URL('../services/tradesHistorySyncRuntime.ts', import.meta.url), 'utf8');
     expect(readHistorySyncOperationSource()).toContain('dependencies.sessionGuard.isCurrent(session)');
