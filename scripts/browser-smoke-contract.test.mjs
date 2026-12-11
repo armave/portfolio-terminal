@@ -15,6 +15,15 @@ describe('Margin browser smoke quote-context ownership', () => {
     expect(browserSmoke).not.toContain('if (layout.summaryColumnCount > 1 && !layout.marketAndTranchesSameHeight)');
   });
 
+  it('exercises the ticker quote provenance tooltip without header layout shift', () => {
+    expect(browserSmoke).toContain("const quoteDisclosureTrigger = page.locator('.ticker-daily-move-trigger')");
+    expect(browserSmoke).toContain("quoteDisclosure.waitFor({ state: 'visible'");
+    expect(browserSmoke).toContain("quoteDisclosure.waitFor({ state: 'hidden'");
+    expect(browserSmoke).toContain('headerBeforeDisclosure.height - headerAfterDisclosure.height');
+    expect(browserSmoke).toContain("page.keyboard.press('Escape')");
+    expect(browserSmoke).toContain("page.locator('#boardTitle').click()");
+  });
+
   it('selects the Trades workspace destination without matching duplicate page actions', () => {
     const operationsSmoke = readFileSync(new URL('./browser-smoke-operations.mjs', import.meta.url), 'utf8');
     expect(operationsSmoke).toContain("page.locator('#tickerTabs [data-nav-kind=\"trades\"]').click()");

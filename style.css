@@ -5262,6 +5262,7 @@ table tbody tr:hover {
 .board-target-section {
   width: 100%;
   grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.94fr) minmax(0, 1fr);
+  overflow: visible;
 }
 
 .board-target-section:not(.has-analyst-target) {

@@ -790,6 +790,7 @@ describe('selected ticker quote header disclosure', () => {
     expect(appSource).toContain('<MemoMarginQuoteHeaderMeta key={activeDeskView} ticker={activeDeskView} />');
     expect(styles).toContain('.ticker-quote-disclosure-anchor');
     expect(styles).toContain('.ticker-quote-header-meta__popover[hidden] {\n  display: none;\n}');
+    expect(styles).toMatch(/\.board-target-section\s*\{[^}]*overflow:\s*visible;/s);
     const anchorStart = appSource.indexOf('<div ref={quoteProviderDisclosureRef}');
     const anchorEnd = appSource.indexOf('</div>', anchorStart);
     const disclosureAnchor = appSource.slice(anchorStart, anchorEnd);
