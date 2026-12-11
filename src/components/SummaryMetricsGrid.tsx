@@ -848,6 +848,14 @@ function SummaryMetricsGridView({ isAdmin }: { isAdmin: boolean }) {
       riskObservationValues.every(value => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0)
       ? Math.min(...riskObservationValues as number[])
       : null;
+    const riskReceiptValues: unknown[] = [
+      state.brokerAccountInfo?.receivedAt,
+      ...valuationQuoteHoldings.map(holding => holding.quoteDetails?.receivedAt ?? holding.quoteUpdatedAt)
+    ];
+    const riskReceivedAt = riskReceiptValues.length > 0 &&
+      riskReceiptValues.every(value => typeof value === 'number' && Number.isSafeInteger(value) && value > 0)
+      ? Math.min(...riskReceiptValues as number[])
+      : null;
     const riskFreshness = valuationQuoteSummary.stale > 0
       ? 'stale'
       : valuationQuoteSummary.delayed > 0
@@ -872,6 +880,7 @@ function SummaryMetricsGridView({ isAdmin }: { isAdmin: boolean }) {
       quality: valuationStatus,
       freshness: riskFreshness,
       observedAt: riskObservedAt,
+      receivedAt: riskReceivedAt,
       calculatedAt: Date.now()
     });
 
@@ -1259,6 +1268,15 @@ function SummaryMetricsGridView({ isAdmin }: { isAdmin: boolean }) {
     riskObservationValues.every(value => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0)
     ? Math.min(...riskObservationValues as number[])
     : null;
+  const riskReceiptValues: unknown[] = [
+    state.brokerAccountInfo?.receivedAt,
+    pos.quoteDetails?.receivedAt ?? pos.quoteUpdatedAt,
+    ...cashHoldingsForQuotes.map(holding => holding.quoteDetails?.receivedAt ?? holding.quoteUpdatedAt)
+  ];
+  const riskReceivedAt = riskReceiptValues.length > 0 &&
+    riskReceiptValues.every(value => typeof value === 'number' && Number.isSafeInteger(value) && value > 0)
+    ? Math.min(...riskReceiptValues as number[])
+    : null;
   const riskFreshness = positionQuoteSummary.stale > 0
     ? 'stale'
     : positionQuoteSummary.delayed > 0
@@ -1280,6 +1298,7 @@ function SummaryMetricsGridView({ isAdmin }: { isAdmin: boolean }) {
     quality: riskValuationStatus,
     freshness: riskFreshness,
     observedAt: riskObservedAt,
+    receivedAt: riskReceivedAt,
     calculatedAt: Date.now()
   });
   const positionRiskValue = allocationBasis.status === 'complete' ? risk.summaryText.split(' · ')[0] : translateText('Unavailable', getAppLanguage());
