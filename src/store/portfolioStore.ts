@@ -9,7 +9,6 @@ import {
 import {
   PortfolioState,
   ClosedTrade,
-  PortfolioPerformanceValuationSnapshot,
   PositionRecord,
   Holding,
   TrancheItem,
@@ -33,12 +32,10 @@ import {
   mergePortfolioTransactionEvents,
   freezePortfolioTransactionEventList,
   appendBrokerHistoryAuditEvents,
-  inspectPortfolioTransactionJournalReplayCoverage,
   verifyPortfolioTransactionParity
 } from '../domain/portfolioTransactionJournal';
-import { verifyClosedHistoryFeeCorrectionParity } from '../domain/closedHistoryFeeAudit';
 
-import { replayPortfolioTransactionLots, verifyPortfolioTransactionLotParity } from '../domain/portfolioLotJournal';
+import { replayPortfolioTransactionLots } from '../domain/portfolioLotJournal';
 import {
   adjustPositionForSplit,
   adjustCashHoldingForSplit,
@@ -71,6 +68,14 @@ export { migrateLegacyCloudHoldingsToPositions, migrateLegacyHoldingsToPositions
 import { DEFAULT_BROKER_ASSUMPTIONS, normalizeBrokerAssumptions } from '../domain/brokerAssumptions';
 import { normalizePortfolioSettings } from '../domain/portfolioSettings';
 import { logSafeDiagnostic } from '../services/safeDiagnostics';
+import {
+  appendCanonicalSnapshotAccountingDetailEvents,
+  hasValidClosedHistoryFeeAuditHistory,
+  hasValidPortfolioImportShape,
+  isPerformanceValuationSnapshot,
+  isRecord
+} from './portfolioSnapshotIntegrity';
+import { mergeLiveQuoteDetails } from '../domain/quoteSessionMetadata';
 
 export type PortfolioStoreChangeSource = 'durable' | 'live-quote' | 'derived';
 
@@ -85,286 +90,22 @@ const PORTFOLIO_PERSISTENCE_ERROR_MESSAGE =
  * Other legacy rows retain their existing compatibility rules and are not
  * upgraded to replayable financial events by this guard.
  */
-function hasValidClosedHistoryFeeAuditHistory(
-  events: readonly PortfolioTransactionEvent[],
-  closedTrades: readonly ClosedTrade[],
-  cashflows: readonly { id: string }[]
-): boolean {
-  const hasFeeCorrectionPayload = events.some((event) =>
-    isRecord(event) && event.historyFeeCorrection !== undefined
-  );
-  if (!hasFeeCorrectionPayload) return true;
-  if (!isPortfolioTransactionEventList(events)) return false;
 
-  const corrections = events.filter((event) => Boolean(event.historyFeeCorrection));
-  if (!corrections.length) return false;
-
-  const sourceCashflows = cashflows
-    .filter((cashflow) => cashflow && typeof cashflow.id === 'string' && Boolean(cashflow.id.trim()))
-    .map((cashflow) => ({ id: cashflow.id }));
-  if (!verifyClosedHistoryFeeCorrectionParity(events, closedTrades, sourceCashflows).matches) return false;
-
-  const coverage = inspectPortfolioTransactionJournalReplayCoverage(events);
-  const findingsById = new Map(coverage.findings
-    .filter((finding) => finding.eventId)
-    .map((finding) => [finding.eventId as string, finding]));
-  return corrections.every((event) => findingsById.get(event.id)?.disposition === 'audit-only');
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
-}
 
 function preserveDeviceLocalCredentials(incoming: PortfolioState, current: PortfolioState): PortfolioState {
   return { ...incoming, apiKeys: current.apiKeys, gatewaySecret: current.gatewaySecret };
 }
 
-function normalizeAccountingDetailForComparison(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(normalizeAccountingDetailForComparison);
-  if (!isRecord(value)) return value;
-  return Object.fromEntries(
-    Object.keys(value).sort().map((key) => [
-      key,
-      normalizeAccountingDetailForComparison(value[key])
-    ])
-  );
-}
-
-function serializeAccountingDetail(value: unknown): string {
-  return JSON.stringify(normalizeAccountingDetailForComparison(value)) ?? 'undefined';
-}
 
 /**
  * Extract only position fields that can affect acquisition cost, financing or
  * source-linked open fee attribution. Quote, target-price and presentation
  * metadata deliberately remain outside this audit comparison.
  */
-function getPositionAccountingDetails(position: PositionRecord | undefined): Record<string, unknown> | null {
-  if (!position) return null;
 
-  const tranches = Array.isArray(position.tranches) && position.tranches.length
-    ? position.tranches.map((tranche) => {
-        const lot: Record<string, unknown> = isRecord(tranche) ? tranche : {};
-        return {
-          lotId: lot.lotId,
-          quantity: lot.qty,
-          acquisitionPrice: lot.price,
-          acquisitionDate: lot.date,
-          acquiredAt: lot.acquiredAt,
-          buyCommission: lot.buyCommission
-        };
-      })
-    : undefined;
-  const brokerFeeAllocations = isRecord(position.brokerMarginFeeAllocations) &&
-      Object.keys(position.brokerMarginFeeAllocations).length
-    ? Object.fromEntries(
-        Object.entries(position.brokerMarginFeeAllocations).sort(([left], [right]) =>
-          left.localeCompare(right)
-        )
-      )
-    : undefined;
-  const hasMaterialDetail = Boolean(tranches?.length || brokerFeeAllocations) ||
-    (typeof position.commBuy === 'number' && Number.isFinite(position.commBuy) && position.commBuy !== 0) ||
-    (typeof position.marginCharged === 'number' && Number.isFinite(position.marginCharged) && position.marginCharged !== 0) ||
-    (typeof position.brokerMarginFee === 'number' && Number.isFinite(position.brokerMarginFee) && position.brokerMarginFee !== 0);
-  if (!hasMaterialDetail) return null;
-
-  return {
-    ...(position.commBuy !== undefined ? { buyCommissionTotal: position.commBuy } : {}),
-    ...(position.marginCharged !== undefined ? { modeledFinancingCharge: position.marginCharged } : {}),
-    ...(position.brokerMarginFee !== undefined ? { openBrokerFeeTotal: position.brokerMarginFee } : {}),
-    ...(brokerFeeAllocations ? { openBrokerFeeAllocations: brokerFeeAllocations } : {}),
-    ...(tranches ? { acquisitionLots: tranches } : {})
-  };
-}
-
-function getCashHoldingAccountingDetails(
-  holdings: readonly CashStockHolding[] | undefined
-): Map<string, Record<string, unknown>> {
-  const result = new Map<string, Record<string, unknown>>();
-  for (const holding of holdings || []) {
-    if (!holding || typeof holding.ticker !== 'string') continue;
-    const ticker = holding.ticker.trim().toUpperCase();
-    if (!ticker) continue;
-
-    const lots = Array.isArray(holding.lots) && holding.lots.length
-      ? holding.lots.map((lot) => {
-          const record: Record<string, unknown> = isRecord(lot) ? lot : {};
-          return {
-            lotId: record.lotId,
-            quantity: record.qty,
-            acquisitionPrice: record.price,
-            acquisitionDate: record.date,
-            acquiredAt: record.acquiredAt,
-            buyCommission: record.buyCommission
-          };
-        })
-      : undefined;
-    const hasAverageCost = typeof holding.averagePrice === 'number' &&
-      Number.isFinite(holding.averagePrice) && holding.averagePrice > 0;
-    if (!lots && !hasAverageCost) continue;
-
-    const detail = {
-      ...(lots ? { acquisitionLots: lots } : {}),
-      ...(holding.averagePrice !== undefined ? { averageCost: holding.averagePrice } : {})
-    };
-    const previous = result.get(ticker);
-    result.set(ticker, previous
-      ? { holdingRows: [...(Array.isArray(previous.holdingRows) ? previous.holdingRows : [previous]), detail] }
-      : detail);
-  }
-  return result;
-}
-
-function getChangedAccountingDetailFields(
-  previous: Record<string, unknown> | null,
-  next: Record<string, unknown> | null
-): string[] {
-  const keys = new Set([
-    ...Object.keys(previous || {}),
-    ...Object.keys(next || {})
-  ]);
-  return Array.from(keys).filter((key) =>
-    serializeAccountingDetail(previous?.[key]) !== serializeAccountingDetail(next?.[key])
-  );
-}
 
 /** Normalize ticker aliases to the same instrument identity for audit matching. */
-function normalizeAccountingTicker(value: string): string {
-  const ticker = value.trim().toUpperCase();
-  return ticker.endsWith('.US') ? ticker.slice(0, -3) : ticker;
-}
 
-function hasCompleteAccountingLotParity(
-  ticker: string,
-  scope: 'position' | 'cash-holding',
-  changedFields: readonly string[],
-  next: Pick<PortfolioState, 'positions' | 'cashCushion' | 'closedTrades'>,
-  previousEvents: readonly PortfolioTransactionEvent[] | undefined,
-  transactionEvents: readonly PortfolioTransactionEvent[]
-): boolean {
-  const explainableFields = scope === 'position'
-    ? new Set(['acquisitionLots', 'buyCommissionTotal'])
-    : new Set(['acquisitionLots', 'averageCost']);
-  if (changedFields.some((field) => !explainableFields.has(field))) return false;
-
-  const previousIds = new Set((previousEvents || []).map((event) => event.id));
-  const hasNewResetMarker = transactionEvents.some((event) =>
-    !previousIds.has(event.id) && event.type === 'portfolio.reset'
-  );
-  const hasNewTickerCommand = transactionEvents.some((event) => {
-    if (previousIds.has(event.id) || typeof event.ticker !== 'string' ||
-      normalizeAccountingTicker(event.ticker) !== ticker) return false;
-    if (scope === 'position') {
-      return event.type === 'trade.buy' || event.type === 'trade.sell' ||
-        event.type === 'position.adjustment' ||
-        (event.type === 'portfolio.reconciliation' && event.positionQuantityDelta !== undefined) ||
-        (event.type === 'correction' && event.positionQuantityDelta !== undefined) ||
-        (event.type === 'corporate-action' && (
-          event.positionQuantityDelta !== undefined ||
-          event.corporateActionLotAdjustments?.some((adjustment) => adjustment.ledger === 'position') === true
-        ));
-    }
-    return event.type === 'cash-holding.buy' || event.type === 'cash-holding.sell' ||
-      event.type === 'cash-holding.adjustment' ||
-      (event.type === 'portfolio.reconciliation' && event.cashHoldingQuantityDelta !== undefined) ||
-      (event.type === 'correction' && event.cashHoldingQuantityDelta !== undefined) ||
-      (event.type === 'corporate-action' && (
-        event.cashHoldingQuantityDelta !== undefined ||
-        event.corporateActionLotAdjustments?.some((adjustment) => adjustment.ledger === 'cash-holding') === true
-      ));
-  });
-  // An old transaction that happens to match a rewritten snapshot is not an
-  // explanation for a new snapshot mutation. Require a new command/reset marker
-  // and then prove complete parity against the candidate canonical state.
-  if (!hasNewResetMarker && !hasNewTickerCommand) return false;
-
-  const relevantEvents = transactionEvents.filter((event) => {
-    if (event.type === 'portfolio.reset') return true;
-    const eventTicker = typeof event.ticker === 'string'
-      ? normalizeAccountingTicker(event.ticker)
-      : '';
-    if (eventTicker !== ticker) return false;
-
-    if (scope === 'position') {
-      return event.type === 'trade.buy' ||
-        event.type === 'trade.sell' ||
-        event.type === 'position.adjustment' ||
-        (event.type === 'portfolio.reconciliation' && event.positionQuantityDelta !== undefined) ||
-        (event.type === 'correction' && event.positionQuantityDelta !== undefined) ||
-        (event.type === 'corporate-action' && (
-          event.positionQuantityDelta !== undefined ||
-          event.corporateActionLotAdjustments?.some((adjustment) => adjustment.ledger === 'position') === true
-        ));
-    }
-    return event.type === 'cash-holding.buy' ||
-      event.type === 'cash-holding.sell' ||
-      event.type === 'cash-holding.adjustment' ||
-      (event.type === 'portfolio.reconciliation' && event.cashHoldingQuantityDelta !== undefined) ||
-      (event.type === 'correction' && event.cashHoldingQuantityDelta !== undefined) ||
-      (event.type === 'corporate-action' && (
-        event.cashHoldingQuantityDelta !== undefined ||
-        event.corporateActionLotAdjustments?.some((adjustment) => adjustment.ledger === 'cash-holding') === true
-      ));
-  });
-
-  if (scope === 'position') {
-    const positions = new Map<string, PositionRecord>();
-    for (const [key, position] of Object.entries(next.positions || {})) {
-      if (!position || typeof position !== 'object') continue;
-      const positionTicker = normalizeAccountingTicker(String(position.ticker || key));
-      if (positionTicker) positions.set(positionTicker, position);
-    }
-    const position = positions.get(ticker);
-    const saleEventIds = new Set(relevantEvents
-      .filter((event) => event.type === 'trade.sell')
-      .map((event) => event.id));
-    const linkedClosedTrades = (next.closedTrades || []).filter((trade) =>
-      Boolean(trade.transactionEventId && saleEventIds.has(trade.transactionEventId))
-    );
-    const parity = verifyPortfolioTransactionLotParity(relevantEvents, {
-      positions: position ? { [ticker]: position } : {},
-      closedTrades: linkedClosedTrades
-    });
-    if (!parity.matches) return false;
-
-    const replayById = new Map(parity.replay.openLots.map((lot) => [lot.lotId, lot]));
-    for (const tranche of position?.tranches || []) {
-      if (tranche.acquiredAt === undefined) continue;
-      const replayedLot = tranche.lotId ? replayById.get(tranche.lotId) : undefined;
-      if (!replayedLot || !Number.isFinite(tranche.acquiredAt) ||
-        Math.abs(replayedLot.acquiredAt - tranche.acquiredAt) > 1) return false;
-    }
-    return true;
-  }
-
-  const holdings = (next.cashCushion?.holdings || []).filter((holding) =>
-    normalizeAccountingTicker(holding.ticker) === ticker
-  );
-  const parity = verifyPortfolioTransactionLotParity(relevantEvents, { cashHoldings: holdings });
-  if (!parity.matches) return false;
-
-  const replayById = new Map(parity.replay.cashHoldingOpenLots.map((lot) => [lot.lotId, lot]));
-  for (const holding of holdings) {
-    const lots = Array.isArray(holding.lots) ? holding.lots : [];
-    let quantity = 0;
-    let totalCost = 0;
-    for (const lot of lots) {
-      const replayedLot = lot.lotId ? replayById.get(lot.lotId) : undefined;
-      if (!replayedLot || !Number.isFinite(lot.acquiredAt) ||
-        Math.abs(replayedLot.acquiredAt - lot.acquiredAt) > 1) return false;
-      quantity += lot.qty;
-      totalCost += lot.qty * lot.price;
-    }
-    const shares = Number(holding.shares);
-    const averagePrice = Number(holding.averagePrice);
-    if (!lots.length || !Number.isFinite(shares) || shares <= 0 ||
-      Math.abs(quantity - shares) > 1e-8 ||
-      !Number.isFinite(averagePrice) || averagePrice <= 0 ||
-      Math.abs(Number((totalCost / quantity).toFixed(8)) - averagePrice) > 1e-7) return false;
-  }
-  return true;
-}
 
 /**
  * Record accounting-detail changes that cannot be fully explained by a
@@ -372,81 +113,7 @@ function hasCompleteAccountingLotParity(
  * The event has no synthetic financial delta and is intentionally classified
  * incomplete by the shadow replay contract.
  */
-function appendCanonicalSnapshotAccountingDetailEvents(
-  previous: Pick<PortfolioState, 'positions' | 'cashCushion' | 'transactionEvents' | 'closedTrades'>,
-  next: Pick<PortfolioState, 'positions' | 'cashCushion' | 'closedTrades'>,
-  transactionEvents: PortfolioTransactionEvent[],
-  source: string
-): PortfolioTransactionEvent[] {
-  if (!isPortfolioTransactionEventList(transactionEvents)) return transactionEvents;
 
-  const changes: Array<{ ticker: string; scope: 'position' | 'cash-holding'; fields: string[] }> = [];
-  const collectPositions = (positions: Record<string, PositionRecord> | undefined) => {
-    const result = new Map<string, PositionRecord>();
-    for (const [key, position] of Object.entries(positions || {})) {
-      if (!position || typeof position !== 'object') continue;
-      const ticker = normalizeAccountingTicker(String(position.ticker || key));
-      if (ticker) result.set(ticker, position);
-    }
-    return result;
-  };
-
-  const previousPositions = collectPositions(previous.positions);
-  const nextPositions = collectPositions(next.positions);
-  const positionTickers = new Set([...previousPositions.keys(), ...nextPositions.keys()]);
-  for (const ticker of Array.from(positionTickers).sort()) {
-    const fields = getChangedAccountingDetailFields(
-      getPositionAccountingDetails(previousPositions.get(ticker)),
-      getPositionAccountingDetails(nextPositions.get(ticker))
-    );
-    if (fields.length && !hasCompleteAccountingLotParity(
-      ticker,
-      'position',
-      fields,
-      next,
-      previous.transactionEvents,
-      transactionEvents
-    )) changes.push({ ticker, scope: 'position', fields });
-  }
-
-  const previousCashHoldings = getCashHoldingAccountingDetails(previous.cashCushion?.holdings);
-  const nextCashHoldings = getCashHoldingAccountingDetails(next.cashCushion?.holdings);
-  const cashTickers = new Set([...previousCashHoldings.keys(), ...nextCashHoldings.keys()]);
-  for (const ticker of Array.from(cashTickers).sort()) {
-    const fields = getChangedAccountingDetailFields(
-      previousCashHoldings.get(ticker) ?? null,
-      nextCashHoldings.get(ticker) ?? null
-    );
-    if (fields.length && !hasCompleteAccountingLotParity(
-      ticker,
-      'cash-holding',
-      fields,
-      next,
-      previous.transactionEvents,
-      transactionEvents
-    )) changes.push({ ticker, scope: 'cash-holding', fields });
-  }
-
-  if (!changes.length) return transactionEvents;
-
-  let events = transactionEvents;
-  for (const change of changes) {
-    const observedAt = Date.now();
-    const scope = change.scope === 'position' ? 'Position' : 'Cash-holding';
-    const event = createPortfolioTransactionEvent({
-      type: 'portfolio.reconciliation',
-      effectiveAt: observedAt,
-      ticker: change.ticker,
-      note: `Canonical ${scope.toLowerCase()} accounting details changed through a snapshot update (${change.fields.join(', ')}). The canonical snapshot remains authoritative; no execution, settlement, cost-basis adjustment, fee posting or realized P&L was inferred. Shadow replay remains incomplete pending source-backed transaction evidence.`
-    }, {
-      actor: { type: 'system' },
-      source,
-      recordedAt: observedAt
-    }, observedAt);
-    events = appendPortfolioTransactionEvent(events, event).events;
-  }
-  return events;
-}
 
 let fallbackTransactionIdSequence = 0;
 
@@ -462,20 +129,7 @@ function createPortfolioTransactionId(): string {
 }
 
 /** Validate persisted daily valuation rows before exposing them to calculations. */
-function isPerformanceValuationSnapshot(value: unknown): value is PortfolioPerformanceValuationSnapshot {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
-  const row = value as Record<string, unknown>;
-  return Number.isSafeInteger(row.timestamp) && Number(row.timestamp) > 0 &&
-    typeof row.equity === 'number' && Number.isFinite(row.equity) &&
-    typeof row.currency === 'string' && /^[A-Z]{3}$/.test(row.currency) &&
-    (row.quality === 'current' || row.quality === 'provisional') &&
-    typeof row.cashflowHistoryComplete === 'boolean' &&
-    Array.isArray(row.items) && row.items.length > 0 &&
-    row.items.every(item => item && typeof item === 'object' &&
-      typeof (item as Record<string, unknown>).key === 'string' &&
-      typeof (item as Record<string, unknown>).value === 'number' &&
-      Number.isFinite((item as Record<string, unknown>).value));
-}
+
 
 
 /**
@@ -483,104 +137,7 @@ function isPerformanceValuationSnapshot(value: unknown): value is PortfolioPerfo
  * A malformed collection must not be normalized to an empty collection and
  * accidentally replace recoverable portfolio data.
  */
-function hasValidPortfolioImportShape(value: unknown): boolean {
-  if (!isRecord(value)) return false;
-  if (Object.hasOwn(value, 'balance') && value.balance !== undefined &&
-      !isValidSignedAccountBalance(value.balance)) return false;
 
-  const requiredArrayFields = ['closedTrades'] as const;
-  for (const field of requiredArrayFields) {
-    if (Object.prototype.hasOwnProperty.call(value, field) && !Array.isArray(value[field])) {
-      return false;
-    }
-  }
-
-  const arrayFields = [
-    'brokerExecutedTrades',
-    'closedHistory',
-    'cashflows',
-    'tranches',
-    'cashStocks',
-    'guestTrancheLedger',
-    'transactionEvents',
-    'corporateActionEvents',
-    'marketHistoryCorrections',
-    'performanceValuations'
-  ] as const;
-  for (const field of arrayFields) {
-    if (Object.prototype.hasOwnProperty.call(value, field) &&
-        value[field] !== undefined && !Array.isArray(value[field])) {
-      return false;
-    }
-  }
-
-  const requiredRecordFields = ['positions', 'apiKeys', 'brokerAssumptions'] as const;
-  for (const field of requiredRecordFields) {
-    if (Object.prototype.hasOwnProperty.call(value, field) && !isRecord(value[field])) {
-      return false;
-    }
-  }
-
-  const recordFields = [
-    'activeTrancheTypes',
-    'activeTrancheMixes',
-    'activeTrancheGuestAssignments',
-    'activeTrancheGuestAssignmentDetails',
-    'closedTradeAllocations',
-    'apiKeys',
-    'brokerAssumptions'
-  ] as const;
-  for (const field of recordFields) {
-    if (Object.prototype.hasOwnProperty.call(value, field) &&
-        value[field] !== undefined && !isRecord(value[field])) {
-      return false;
-    }
-  }
-
-  if (Object.prototype.hasOwnProperty.call(value, 'transactionEvents') &&
-      value.transactionEvents !== undefined && !isPortfolioTransactionEventList(value.transactionEvents)) {
-    return false;
-  }
-  if (Object.prototype.hasOwnProperty.call(value, 'corporateActionEvents') &&
-      value.corporateActionEvents !== undefined && !isPortfolioCorporateActionEventList(value.corporateActionEvents)) {
-    return false;
-  }
-  if (Object.prototype.hasOwnProperty.call(value, 'marketHistoryCorrections') &&
-      value.marketHistoryCorrections !== undefined && !isMarketHistoryCorrectionEventList(value.marketHistoryCorrections)) {
-    return false;
-  }
-
-  if (Object.prototype.hasOwnProperty.call(value, 'cashCushion')) {
-    if (!isRecord(value.cashCushion)) return false;
-    if (Object.prototype.hasOwnProperty.call(value.cashCushion, 'holdings') &&
-        value.cashCushion.holdings !== undefined && !Array.isArray(value.cashCushion.holdings)) {
-      return false;
-    }
-    if (Object.prototype.hasOwnProperty.call(value.cashCushion, 'freeCash') &&
-        value.cashCushion.freeCash !== undefined && !isValidFreeCashInput(value.cashCushion.freeCash)) {
-      return false;
-    }
-  }
-
-  if (Object.prototype.hasOwnProperty.call(value, 'guestPortfolioSnapshot') &&
-      value.guestPortfolioSnapshot !== undefined) {
-    if (!isRecord(value.guestPortfolioSnapshot) ||
-        !Array.isArray(value.guestPortfolioSnapshot.tranches)) {
-      return false;
-    }
-  }
-
-  if (Object.prototype.hasOwnProperty.call(value, 'brokerAccountInfo') &&
-      value.brokerAccountInfo !== undefined) {
-    if (!isRecord(value.brokerAccountInfo) ||
-        !Array.isArray(value.brokerAccountInfo.balances) ||
-        !Array.isArray(value.brokerAccountInfo.positions)) {
-      return false;
-    }
-  }
-
-  return true;
-}
 
 function createMutationFingerprint(parts: readonly (string | number | null | undefined)[]): string {
   return JSON.stringify(parts);
@@ -598,98 +155,7 @@ function todayIso(): string {
  * Keep the last known provider turnover when a later q tick omits daily
  * volume fields. Do not carry a previous session's turnover into a new day.
  */
-function mergeLiveTurnoverDetails(
-  previous: Record<string, unknown> | undefined,
-  incoming: Record<string, unknown>
-): Record<string, unknown> {
-  if (!previous) return incoming;
 
-  const previousServerDate = typeof previous.serverTime === 'string'
-    ? /^(\d{4}-\d{2}-\d{2})/.exec(previous.serverTime.trim())?.[1]
-    : undefined;
-  const incomingServerDate = typeof incoming.serverTime === 'string'
-    ? /^(\d{4}-\d{2}-\d{2})/.exec(incoming.serverTime.trim())?.[1]
-    : undefined;
-  if (previousServerDate && incomingServerDate && previousServerDate !== incomingServerDate) {
-    return incoming;
-  }
-
-  const previousCurrency = typeof previous.currency === 'string' ? previous.currency : '';
-  const incomingCurrency = typeof incoming.currency === 'string' ? incoming.currency : '';
-  const hasPreviousTurnover = previous.volumeValue !== null && previous.volumeValue !== undefined &&
-    previousCurrency !== '';
-  const hasIncomingTurnover = incoming.volumeValue !== null && incoming.volumeValue !== undefined;
-
-  if (hasIncomingTurnover) {
-    return !incomingCurrency && previousCurrency
-      ? { ...incoming, currency: previousCurrency }
-      : incoming;
-  }
-  if (!hasPreviousTurnover || (incomingCurrency && incomingCurrency !== previousCurrency)) {
-    return incoming;
-  }
-
-  return {
-    ...incoming,
-    volumeValue: previous.volumeValue,
-    currency: incomingCurrency || previousCurrency,
-    ...(incoming.lastTradeTime ? {} : previous.lastTradeTime ? { lastTradeTime: previous.lastTradeTime } : {})
-  };
-}
-
-function finiteQuoteNumber(value: unknown): number | null {
-  if (
-    value === null ||
-    value === undefined ||
-    typeof value === 'boolean' ||
-    (typeof value === 'string' && !value.trim())
-  ) return null;
-  const parsed = Number(value);
-  return Number.isFinite(parsed) ? parsed : null;
-}
-
-function positiveQuoteNumber(value: unknown): number | null {
-  const parsed = finiteQuoteNumber(value);
-  return parsed !== null && parsed > 0 ? parsed : null;
-}
-
-function readQuoteDatePrefix(value: unknown): string | null {
-  if (typeof value !== 'string') return null;
-  const datePart = /^(\d{4}-\d{2}-\d{2})(?:$|[T\s])/.exec(value.trim())?.[1];
-  if (!datePart) return null;
-  const parsed = new Date(datePart + 'T00:00:00.000Z');
-  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === datePart
-    ? datePart
-    : null;
-}
-
-function quoteTradingDateFromTimestamp(timestamp: number): string | null {
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone: 'America/New_York',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23'
-  }).formatToParts(new Date(timestamp));
-  const part = (type: Intl.DateTimeFormatPartTypes) =>
-    parts.find(item => item.type === type)?.value ?? '';
-  const dateKey = part('year') + '-' + part('month') + '-' + part('day');
-  const minutes = Number(part('hour')) * 60 + Number(part('minute'));
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey) || !Number.isFinite(minutes)) return null;
-
-  // The post-21:00 window belongs to the following trading date. Calendar
-  // weekends are excluded; the after-midnight portion already has that date.
-  if (minutes >= 21 * 60 && dateKey >= '2026-12-06') {
-    const nextDate = new Date(dateKey + 'T00:00:00.000Z');
-    nextDate.setUTCDate(nextDate.getUTCDate() + 1);
-    if (nextDate.getUTCDay() > 0 && nextDate.getUTCDay() < 6) {
-      return nextDate.toISOString().slice(0, 10);
-    }
-  }
-  return dateKey;
-}
 
 /**
  * Return the US-equity trading date associated with a quote without upgrading
@@ -699,20 +165,7 @@ function quoteTradingDateFromTimestamp(timestamp: number): string | null {
  * rewritten or promoted by this calculation. The 21:00-04:00 overnight phase
  * belongs to its following trading date even when it crosses local midnight.
  */
-function quoteSessionDate(details: Record<string, unknown>): string | null {
-  const toTradingDate = (value: unknown): string | null => {
-    const rawTimestamp = positiveQuoteNumber(value);
-    if (rawTimestamp === null) return null;
-    const timestamp = rawTimestamp < 1e12 ? rawTimestamp * 1000 : rawTimestamp;
-    return quoteTradingDateFromTimestamp(timestamp);
-  };
 
-  return toTradingDate(details.receivedAt) ??
-    toTradingDate(details.sourceTimestamp) ??
-    readQuoteDatePrefix(details.marketSessionDate) ??
-    readQuoteDatePrefix(details.serverTime) ??
-    readQuoteDatePrefix(details.lastTradeTime);
-}
 
 /**
  * Preserve a partial-tick daily move only when the previous and incoming
@@ -723,58 +176,7 @@ function quoteSessionDate(details: Record<string, unknown>): string | null {
  * Freshness and timestamps always come from the incoming quote. Receipt time
  * may partition a session, but is never promoted to source observation time.
  */
-function mergeLiveQuoteDetails(
-  previous: Record<string, unknown> | undefined,
-  incoming: Record<string, unknown> | undefined,
-  previousPrice: unknown,
-  nextPrice: number
-): Record<string, unknown> | undefined {
-  if (!incoming) return previous;
 
-  const next = mergeLiveTurnoverDetails(previous, incoming);
-  const incomingPreviousClose = positiveQuoteNumber(incoming.previousClose);
-  if (incomingPreviousClose !== null) {
-    const change = nextPrice - incomingPreviousClose;
-    return {
-      ...next,
-      previousClose: incomingPreviousClose,
-      change,
-      changePercent: (change / incomingPreviousClose) * 100
-    };
-  }
-
-  const incomingChange = finiteQuoteNumber(incoming.change);
-  const incomingChangePercent = finiteQuoteNumber(incoming.changePercent);
-  if (incomingChange !== null && incomingChangePercent !== null) {
-    next.change = incomingChange;
-    next.changePercent = incomingChangePercent;
-    return next;
-  }
-
-  if (!previous) return next;
-
-  const previousSessionDate = quoteSessionDate(previous);
-  const incomingSessionDate = quoteSessionDate(incoming);
-  if (!previousSessionDate || !incomingSessionDate || previousSessionDate !== incomingSessionDate) {
-    return next;
-  }
-
-  const previousChange = finiteQuoteNumber(previous.change);
-  const priorQuotePrice = positiveQuoteNumber(previous.price) ?? positiveQuoteNumber(previousPrice);
-  const previousClose = positiveQuoteNumber(previous.previousClose) ??
-    (priorQuotePrice !== null && previousChange !== null
-      ? positiveQuoteNumber(priorQuotePrice - previousChange)
-      : null);
-  if (previousClose === null) return next;
-
-  const change = nextPrice - previousClose;
-  return {
-    ...next,
-    previousClose,
-    change,
-    changePercent: (change / previousClose) * 100
-  };
-}
 
 export class PortfolioStore {
   private state: PortfolioState;
