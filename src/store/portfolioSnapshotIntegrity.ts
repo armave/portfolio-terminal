@@ -18,7 +18,7 @@ import { isPortfolioCorporateActionEventList } from '../services/corporateAction
 import { isMarketHistoryCorrectionEventList } from '../services/marketHistoryCorrections';
 import { isValidFreeCashInput, isValidSignedAccountBalance } from '../domain/portfolioValuation';
 
-function hasValidClosedHistoryFeeAuditHistory(
+export function hasValidClosedHistoryFeeAuditHistory(
   events: readonly PortfolioTransactionEvent[],
   closedTrades: readonly ClosedTrade[],
   cashflows: readonly { id: string }[]
@@ -44,7 +44,7 @@ function hasValidClosedHistoryFeeAuditHistory(
   return corrections.every((event) => findingsById.get(event.id)?.disposition === 'audit-only');
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
@@ -289,7 +289,7 @@ function hasCompleteAccountingLotParity(
   return true;
 }
 
-function appendCanonicalSnapshotAccountingDetailEvents(
+export function appendCanonicalSnapshotAccountingDetailEvents(
   previous: Pick<PortfolioState, 'positions' | 'cashCushion' | 'transactionEvents' | 'closedTrades'>,
   next: Pick<PortfolioState, 'positions' | 'cashCushion' | 'closedTrades'>,
   transactionEvents: PortfolioTransactionEvent[],
@@ -365,7 +365,7 @@ function appendCanonicalSnapshotAccountingDetailEvents(
   return events;
 }
 
-function isPerformanceValuationSnapshot(value: unknown): value is PortfolioPerformanceValuationSnapshot {
+export function isPerformanceValuationSnapshot(value: unknown): value is PortfolioPerformanceValuationSnapshot {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   const row = value as Record<string, unknown>;
   return Number.isSafeInteger(row.timestamp) && Number(row.timestamp) > 0 &&
@@ -380,7 +380,7 @@ function isPerformanceValuationSnapshot(value: unknown): value is PortfolioPerfo
       Number.isFinite((item as Record<string, unknown>).value));
 }
 
-function hasValidPortfolioImportShape(value: unknown): boolean {
+export function hasValidPortfolioImportShape(value: unknown): boolean {
   if (!isRecord(value)) return false;
   if (Object.hasOwn(value, 'balance') && value.balance !== undefined &&
       !isValidSignedAccountBalance(value.balance)) return false;
