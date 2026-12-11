@@ -60,6 +60,7 @@ function toCloudStateRecord(value?: CloudStateInput): CloudStateRecord {
 function prepareCloudStateSnapshot(value?: CloudStateInput): CloudStateRecord {
   const snapshot = toCloudStateRecord(value);
   delete snapshot.gatewaySecret;
+  delete snapshot.apiKeys;
   delete snapshot.marginBalance;
   delete snapshot.brokerExecutedTrades;
   delete snapshot.cashflows;

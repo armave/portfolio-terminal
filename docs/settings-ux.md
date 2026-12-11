@@ -31,6 +31,12 @@ Quick Find searches section headings, field labels, summaries and explanatory te
 
 Keep the cadence text aligned with ROLE_SYNC_POLICY.md; update both this document and the policy only when scheduler behavior changes.
 
+## Local persistence diagnostics
+
+The Device Check panel in **Settings → Diagnostics & Maintenance** includes a collapsed **Local persistence & recovery** section. It reports only whether the active workspace's portfolio snapshot, last-known-good portfolio recovery record, closed-history snapshot, and closed-history recovery record are present, missing, unreadable, or not inspectable, plus the IndexedDB availability state. The Device Check panel is code-split and loads when Settings is opened; its local persistence inspection is fetched asynchronously, so it does not add the storage inspection module to the broker reconciliation UI chunk.
+
+The diagnostic reads only the active account-scoped namespace and checks IndexedDB record keys without loading stored financial payloads. It does not write a probe, trigger recovery, repair or delete records, expose account identifiers, or upload results. A missing record is distinct from a storage inspection failure; first-use workspaces may legitimately have no saved snapshot or history. Record presence does not validate the financial schema, guarantee browser retention, or confirm a cloud copy.
+
 ## Recovery and destructive actions
 
 - Routine synchronization and manual refresh remain in Data & Synchronization.

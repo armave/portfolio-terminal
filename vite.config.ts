@@ -179,6 +179,10 @@ export default defineConfig({
           if (id.endsWith('/src/domain/brokerTransactionReconciliation.ts')) {
             return 'broker-reconciliation-domain';
           }
+          // Keep quote reconciliation rules independently cacheable with the on-demand UI.
+          if (id.endsWith('/src/domain/brokerQuoteReconciliation.ts')) {
+            return 'broker-quote-reconciliation-domain';
+          }
           if (id.endsWith('/src/components/BrokerTransactionReconciliation.tsx')) {
             return 'broker-reconciliation-ui';
           }
