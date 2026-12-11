@@ -146,6 +146,8 @@ describe('portfolio metric quote updates', () => {
     expect(source).toContain('export function MarginQuoteHeaderMeta');
     expect(source).toContain('formatQuoteMetadata(position, refreshIntervalMs)');
     expect(source).toContain('translateText(freshnessLabel, language)');
+    expect(source).toContain('id="tickerQuoteDetails"');
+    expect(source).toContain('hidden={!showProviderDetails}');
     expect(source).toContain('formatRelativeTime(position.quoteUpdatedAt)');
     expect(selectedRiskSummary).not.toContain("translateText('Quote status'");
     expect(selectedRiskSummary).not.toContain('id="boardQuoteMeta"');
@@ -498,7 +500,8 @@ describe('cross-device financial header hierarchy', () => {
     expect(source).toContain('Allocated position risk is unavailable because complete, quantity-matched cost basis is required for every open Margin position.');
     expect(singleTickerView).not.toContain('detail={translateText(quoteFreshness, getAppLanguage())}');
     expect(source).toContain('export function MarginQuoteHeaderMeta');
-    expect(source).toContain('role="group" aria-label={accessibleStatus}');
+    expect(source).toContain("role=\"group\" aria-label={translateText('Ticker market data', language)}");
+    expect(source).toContain('hidden={!showProviderDetails}');
     expect(source).toContain('data-freshness={freshness}');
     expect(singleTickerView).toContain('id="tickerMarketTools"');
     expect(singleTickerView).toContain('id="tickerRiskTools"');
@@ -755,4 +758,23 @@ describe('Margin navigation interaction latency', () => {
     expect(navStyles).toContain('outline: 2px solid var(--border-focus);');
     expect(source).toContain("behavior: 'auto'");
   });
+
+describe('selected ticker quote header disclosure', () => {
+  it('keeps turnover visible while quote source and freshness are disclosed on demand', () => {
+    const componentSource = readFileSync(new URL('./SummaryMetricsGrid.tsx', import.meta.url), 'utf8');
+    const appSource = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
+    const styles = readFileSync(new URL('../../style.css', import.meta.url), 'utf8');
+
+    expect(appSource).toContain('aria-expanded={quoteProviderDetailsOpen}');
+    expect(appSource).toContain('showProviderDetails={quoteProviderDetailsOpen}');
+    expect(appSource).toContain("dailyMoveUsdText ? ' / ' + dailyMoveUsdText : ''");
+    expect(componentSource).toContain('<QuoteVolumeBadge');
+    expect(componentSource).toContain('hidden={!showProviderDetails}');
+    expect(componentSource).toContain('id="tickerQuoteDetails"');
+    expect(componentSource).toContain("aria-label={translateText('Ticker market data', language)}");
+    expect(styles).toContain('.board-ticker-identity--compact-quote');
+    expect(styles).toContain('.ticker-daily-move-trigger:focus-visible');
+  });
+});
+
 });

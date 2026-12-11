@@ -55,6 +55,7 @@ function renderSummaryCards(
       showDailyMove: true,
       shareCount: undefined,
       dailyMovePercent: undefined,
+      dailyMoveUsdText: undefined,
       marginPtValue: '',
       marginPtReturnText: '',
       marginPtTitle: ''
@@ -70,6 +71,11 @@ function renderSummaryCards(
     if (!pos) return;
 
 
+    const dailyMoveUsdText = pos.quoteDetails?.currency?.trim().toUpperCase() === 'USD' &&
+      typeof pos.quoteDetails?.change === 'number' && Number.isFinite(pos.quoteDetails.change)
+      ? `${pos.quoteDetails.change > 0 ? '+' : ''}${formatUSD(pos.quoteDetails.change)}`
+      : undefined;
+
     setBoardTitle({
       title: pos.ticker,
       showDailyMove: false,
@@ -77,6 +83,7 @@ function renderSummaryCards(
       dailyMovePercent: Number.isFinite(pos.quoteDetails?.changePercent)
         ? pos.quoteDetails?.changePercent
         : undefined,
+      dailyMoveUsdText,
       marginPtValue: formatUSD(pos.pt),
       marginPtReturnText: formatMarginTargetDifference(pos.pt, pos.currentPrice),
       marginPtTitle: `Margin position target price: ${formatUSD(pos.pt)}.`
