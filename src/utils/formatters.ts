@@ -98,7 +98,6 @@ export type QuoteFreshness = 'fresh' | 'stale' | 'delayed' | 'unknown' | 'unavai
 
 interface QuoteFreshnessInput {
   quoteUpdatedAt?: number;
-  receivedAt?: number;
   quoteSource?: string;
   sourceTimestamp?: number;
   marketState?: string;
@@ -190,9 +189,8 @@ export function formatQuoteFreshnessSummary(summary: QuoteFreshnessSummary): str
 
 export function getQuoteLastFetchedAt(holding: QuoteFreshnessInput): number | null {
   const candidates = [
-    holding.quoteDetails?.receivedAt,
-    holding.receivedAt,
-    holding.quoteUpdatedAt
+    holding.quoteUpdatedAt,
+    holding.quoteDetails?.receivedAt
   ];
   const timestamp = candidates.find(value =>
     typeof value === 'number' && Number.isSafeInteger(value) && value > 0

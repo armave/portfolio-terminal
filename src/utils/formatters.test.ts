@@ -149,7 +149,7 @@ describe('display formatters', () => {
     const receivedAt = 1_800_000_000_000;
     const holding = {
       quoteSource: 'Yahoo',
-      quoteUpdatedAt: receivedAt,
+      quoteUpdatedAt: receivedAt + 30_000,
       quoteDetails: {
         provider: 'Yahoo',
         sourceTimestamp: providerObservedAt,
@@ -163,18 +163,24 @@ describe('display formatters', () => {
       timeStyle: 'short'
     }).format(receivedAt);
 
-    expect(getQuoteLastFetchedAt(holding)).toBe(receivedAt);
-    expect(formatQuoteLastFetched(holding)).toBe('Last fetched: ' + expectedTime);
-    expect(formatQuoteMetadata(holding)).toContain('Fresh · Yahoo · Last fetched: ' + expectedTime);
+    const acceptedAt = receivedAt + 30_000;
+    const acceptedTime = new Intl.DateTimeFormat('en-US', {
+      dateStyle: 'medium',
+      timeStyle: 'short'
+    }).format(acceptedAt);
+    expect(getQuoteLastFetchedAt(holding)).toBe(acceptedAt);
+    expect(formatQuoteLastFetched(holding)).toBe('Last fetched: ' + acceptedTime);
+    expect(formatQuoteMetadata(holding)).toContain('Fresh · Yahoo · Last fetched: ' + acceptedTime);
     expect(formatQuoteMetadata(holding)).not.toContain(new Intl.DateTimeFormat('en-US', {
       dateStyle: 'medium',
       timeStyle: 'short'
     }).format(providerObservedAt));
   });
 
-  it('uses the accepted app update time when nested receipt metadata is absent and never invents one', () => {
+  it('uses the accepted app update time first and nested client receipt only for older records', () => {
     const timestamp = 1_800_000_000_000;
     expect(getQuoteLastFetchedAt({ quoteSource: 'Yahoo', quoteUpdatedAt: timestamp })).toBe(timestamp);
+    expect(getQuoteLastFetchedAt({ quoteDetails: { receivedAt: timestamp } })).toBe(timestamp);
     expect(formatQuoteMetadata({ quoteSource: 'Yahoo' })).toBe('Unknown · Yahoo · Last fetched time unavailable');
     expect(formatQuoteLastFetched({ quoteSource: 'Yahoo' })).toBe('Last fetched time unavailable');
     expect(formatQuoteMetadata({})).toBe('Not fetched');

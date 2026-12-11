@@ -978,6 +978,8 @@ export const RU_TRANSLATIONS: Record<string, string> = {
   "As of": "На момент",
   "Last fetched": "Последнее получение",
   "Last fetched time unavailable": "Время последнего получения недоступно",
+  "Provider": "Поставщик",
+  "Freshness": "Актуальность",
   "Freshness": "Актуальность",
   "App last fetched": "Последнее получение приложением",
   "Broker last fetched": "Последнее получение брокером",

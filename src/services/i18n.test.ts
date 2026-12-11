@@ -328,7 +328,7 @@ describe('app localization', () => {
       'Margin input details', 'Long exposure', 'Short exposure', 'Cash balance', 'Margin debit', 'Equity ratio',
       'Eligible collateral', 'Initial margin requirement', 'Broker maintenance requirement',
       'Concentration add-on', 'Total maintenance requirement', 'Estimated annual financing',
-      'Estimated daily financing', 'Input freshness', 'Source observation', 'Last fetched', 'Last fetched time unavailable', 'Broker reported',
+      'Estimated daily financing', 'Input freshness', 'Source observation', 'Provider', 'Freshness', 'Last fetched', 'Last fetched time unavailable', 'Broker reported',
       'Configured assumption', 'Not reported', 'Source unknown', 'Fresh', 'Fresh input', 'Stale', 'Delayed',
       'Indicative', 'Unknown', 'Configured maintenance threshold', 'Configured stop-out buffer',
       'Base maintenance buffer (before concentration add-on)', 'Total maintenance buffer', 'Configured stop-out cushion'
