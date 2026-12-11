@@ -14,16 +14,19 @@ function readRuntimeSource(): string {
   return readFileSync(new URL('../../app.ts', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 }
 
+function readHistorySyncOperationSource(): string {
+  return readFileSync(new URL('../services/adminClosedHistorySyncOperation.ts', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+}
+
 function readBrokerRuntimeSource(): string {
   return readFileSync(new URL('../services/portfolioBrokerDataRuntime.ts', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 }
 
 describe('Cloud-priority history reconciliation', () => {
   it('prefers cloud facts for duplicate execution and cashflow IDs while keeping fresh broker evidence last', () => {
-    const app = readRuntimeSource();
-    const start = app.indexOf('async function performAdminClosedHistorySync');
-    const end = app.indexOf('const tradesHistorySyncRuntime', start);
-    const pipeline = app.slice(start, end);
+    const operation = readHistorySyncOperationSource();
+    const start = operation.indexOf('async function performAdminClosedHistorySync');
+    const pipeline = operation.slice(start);
 
     expect(start).toBeGreaterThanOrEqual(0);
     expect(end).toBeGreaterThan(start);
@@ -154,7 +157,7 @@ describe('Trades cache-first rendering', () => {
     const app = readRuntimeSource();
     const source = readSource();
     const coordinator = readFileSync(new URL('../services/tradesHistorySyncRuntime.ts', import.meta.url), 'utf8');
-    expect(app).toContain('currentAccountSessionGuard.isCurrent(session)');
+    expect(readHistorySyncOperationSource()).toContain('dependencies.sessionGuard.isCurrent(session)');
     expect(app).toContain('if (!isCurrentSession()) return false;');
     expect(coordinator).toContain('dependencies.getSessionKey() === sessionKey');
     expect(coordinator).toContain("status: 'stale'");
@@ -313,13 +316,13 @@ describe('Trades cache-first rendering', () => {
 
   it('does not replace existing broker history with an incremental page and keeps a full cashflow baseline', () => {
     const source = readSource();
-    const app = readRuntimeSource();
+    const operation = readHistorySyncOperationSource();
     expect(source).toContain('...savedFeeRows, ...stored, ...brokerTrades');
-    expect(app).toContain('hasFreedomCashflowHistoryBaseline(accountId)');
-    expect(app).toContain('const latestCashflowDate = hasCashflowBaseline && !forceRefresh');
-    expect(app).toContain('shouldFetchCashflows');
-    expect(app).toContain('markFreedomCashflowHistoryBaseline(accountId)');
-    expect(app).toContain('markFreedomCashflowTradeCheckpoint(accountId, latestTradeCheckpoint)');
+    expect(operation).toContain('dependencies.hasFreedomCashflowHistoryBaseline(accountId)');
+    expect(operation).toContain('const latestCashflowDate = hasCashflowBaseline && !forceRefresh');
+    expect(operation).toContain('shouldFetchCashflows');
+    expect(operation).toContain('dependencies.markFreedomCashflowHistoryBaseline(accountId)');
+    expect(operation).toContain('dependencies.markFreedomCashflowTradeCheckpoint(accountId, latestTradeCheckpoint)');
   });
 
   it('performs a one-time full trades backfill before trusting a cached date cursor', () => {
@@ -337,41 +340,40 @@ describe('Trades cache-first rendering', () => {
   });
 
   it('rolls back a failed portfolio snapshot before any cloud-history write', () => {
-    const app = readRuntimeSource();
-    const start = app.indexOf('async function performAdminClosedHistorySync');
-    const end = app.indexOf('const tradesHistorySyncRuntime', start);
-    const pipeline = app.slice(start, end);
+    const operation = readHistorySyncOperationSource();
+    const start = operation.indexOf('async function performAdminClosedHistorySync');
+    const pipeline = operation.slice(start);
     const localSaveFailure = pipeline.indexOf('if (!persisted) {');
-    const cloudHistoryWrite = pipeline.indexOf('const pushed = await pushCloudHistory');
+    const cloudHistoryWrite = pipeline.indexOf('const pushed = await dependencies.pushCloudHistory');
 
     expect(start).toBeGreaterThanOrEqual(0);
     expect(localSaveFailure).toBeGreaterThanOrEqual(0);
     expect(cloudHistoryWrite).toBeGreaterThan(localSaveFailure);
-    expect(pipeline.slice(localSaveFailure, cloudHistoryWrite)).toContain('portfolioStore.restoreInMemorySnapshot(previousState)');
+    expect(pipeline.slice(localSaveFailure, cloudHistoryWrite)).toContain('dependencies.store.restoreInMemorySnapshot(previousState)');
     expect(pipeline).toContain('if (!pushed) {');
     expect(pipeline).not.toContain('force: true');
     expect(pipeline).toContain('isCurrentSession');
-    expect(pipeline).toContain('pushCloudHistory(mergedHistory, undefined, undefined, {');
+    expect(pipeline).toContain('dependencies.pushCloudHistory(mergedHistory, undefined, undefined, {');
   });
 
   it('advances the cashflow checkpoint only to the trade set included in the fetch window', () => {
-    const app = readRuntimeSource();
-    expect(app).toContain('getLatestClosedTradeDate(executionsWithFees, currentAtStart.closedTrades || [])');
-    expect(app).toContain('const latestTradeCheckpoint = getLatestClosedTradeCheckpoint(');
-    expect(app).toContain('freedomBrokerAdapter.fetchCashflows(latestCashflowDate)');
-    expect(app).toContain('markFreedomCashflowTradeCheckpoint(accountId, latestTradeCheckpoint)');
+    const operation = readHistorySyncOperationSource();
+    expect(operation).toContain('getLatestClosedTradeDate(executionsWithFees, currentAtStart.closedTrades || [])');
+    expect(operation).toContain('const latestTradeCheckpoint = getLatestClosedTradeCheckpoint(');
+    expect(operation).toContain('dependencies.brokerAdapter.fetchCashflows(latestCashflowDate)');
+    expect(operation).toContain('dependencies.markFreedomCashflowTradeCheckpoint(accountId, latestTradeCheckpoint)');
   });
 
   it('refreshes cashflows only for a baseline, a changed fill checkpoint, or an explicit force request', () => {
     const source = readSource();
-    const app = readRuntimeSource();
+    const operation = readHistorySyncOperationSource();
     expect(source).toContain('!cashflowHistoryReady');
     expect(source).toContain('brokerTradesRefreshing');
     expect(source).toContain("requestClosedHistorySync('refresh')");
-    expect(app).toContain('latestTradeCheckpoint !== previousTradeCheckpoint');
-    expect(app).toContain('forceRefresh ||');
-    expect(app).toContain('!hasCashflowBaseline');
-    expect(app).toContain('freedomBrokerAdapter.fetchCashflows(latestCashflowDate)');
+    expect(operation).toContain('latestTradeCheckpoint !== previousTradeCheckpoint');
+    expect(operation).toContain('forceRefresh ||');
+    expect(operation).toContain('!hasCashflowBaseline');
+    expect(operation).toContain('dependencies.brokerAdapter.fetchCashflows(latestCashflowDate)');
   });
 
   it('waits only when there is no cached broker or app-owned trade data', () => {
