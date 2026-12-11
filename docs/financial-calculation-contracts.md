@@ -68,7 +68,8 @@ Precedence matters: `incomplete` wins over `provisional`.
 
 Quote metadata contract in `src/types/portfolio.ts`:
 - `sourceTimestamp` is provider observation time when available. It remains internal evidence for freshness validation and out-of-order quote safeguards; it is never presented as the application's fetch time.
-- `quoteUpdatedAt` is the application's accepted quote update time and is the primary **Last fetched** timestamp. Nested `receivedAt` is a compatibility fallback only when the app-side timestamp is absent.
+- `quoteUpdatedAt` is the application's accepted client-side quote receipt time and is the primary **Last fetched** timestamp. Nested `QuoteDetails.receivedAt` records the same browser receipt for compatibility and is a fallback only when the app-side timestamp is absent.
+- For persistent q-stream updates, the server-provided receive clock remains an internal ordering/freshness signal; it is not copied into the displayed client receipt timestamp.
 - A failed refresh does not advance either displayed timestamp or replace last-known-good quote metadata.
 - `freshness` is one of `fresh | stale | delayed | unknown`; receiving a quote recently does not promote an unknown or stale market observation to fresh.
 - Broker account status is `current | stale | unavailable`; `receivedAt` records receipt time.
