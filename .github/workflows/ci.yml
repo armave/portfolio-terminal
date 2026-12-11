@@ -61,7 +61,7 @@ jobs:
           CI_JOB_STATUS: ${{ job.status }}
           CI_FAILURE_STAGES: >-
             [
-              {"name":"Production release acceptance","outcome":"${{ needs.production-release-acceptance.result }}","category":"release"},
+              {"name":"Production release acceptance","outcome":"${{ needs['production-release-acceptance'].result }}","category":"release"},
               {"name":"Repository checkout","outcome":"${{ steps.checkout.outcome || 'not-run' }}","category":"infrastructure"},
               {"name":"Changed-file API lookup and conservative classification","outcome":"${{ steps.classify.outcome || 'not-run' }}","category":"infrastructure"}
             ]
@@ -102,7 +102,7 @@ jobs:
         id: require_release_acceptance
         env:
           IS_MAIN_PROMOTION: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.ref == 'main' }}
-          ACCEPTANCE_RESULT: ${{ needs.production-release-acceptance.result }}
+          ACCEPTANCE_RESULT: ${{ needs['production-release-acceptance'].result }}
         run: |
           if [[ "$IS_MAIN_PROMOTION" == "true" && "$ACCEPTANCE_RESULT" != "success" ]]; then
             echo "::error::Production release acceptance must pass before main promotion CI can pass."
