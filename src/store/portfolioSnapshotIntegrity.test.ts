@@ -42,7 +42,7 @@ describe('portfolio snapshot integrity guards', () => {
     expect(isPerformanceValuationSnapshot({ ...valid, quality: 'unknown' })).toBe(false);
   });
 
-  it('accepts only plain record-shaped containers', () => {
+  it('rejects array and null values at record guards', () => {
     expect(isRecord({})).toBe(true);
     expect(isRecord([])).toBe(false);
     expect(isRecord(null)).toBe(false);
