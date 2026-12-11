@@ -783,6 +783,9 @@ describe('selected ticker quote header disclosure', () => {
     expect(componentSource).toContain("translateText('Provider', language)");
     expect(componentSource).toContain("translateText('Freshness', language)");
     expect(componentSource).toContain('formatQuoteLastFetched(position)');
+    expect(componentSource).toContain("position.quoteSource === 'Manual' || position.quoteSource === 'Trade input'");
+    expect(componentSource).toContain("translateText('Manual / trade price', language)");
+    expect(componentSource).toContain("translateText('Last fetched time unavailable', language)");
     expect(appSource).toContain("document.addEventListener('pointerdown', closeOnOutsidePointer)");
     expect(appSource).toContain("document.addEventListener('keydown', closeOnEscape)");
     expect(appSource).toContain("event.key !== 'Escape'");

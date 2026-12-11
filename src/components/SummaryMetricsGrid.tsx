@@ -1481,21 +1481,27 @@ export function MarginQuoteProvenancePopover({ ticker, open }: { ticker: string;
     ? 'unavailable'
     : getQuoteFreshness(position, Date.now(), refreshIntervalMs);
   const language = getAppLanguage();
-  const provider = position.quoteSource === 'Manual' || position.quoteSource === 'Trade input'
-    ? undefined
-    : position.quoteSource || position.quoteDetails?.provider;
+  const isManualQuote = position.quoteSource === 'Manual' || position.quoteSource === 'Trade input';
+  const provider = isManualQuote ? undefined : position.quoteSource || position.quoteDetails?.provider;
   const hasSuccessfulReceipt = (typeof position.quoteUpdatedAt === 'number' && Number.isSafeInteger(position.quoteUpdatedAt) && position.quoteUpdatedAt > 0) ||
     (typeof position.quoteDetails?.receivedAt === 'number' && Number.isSafeInteger(position.quoteDetails.receivedAt) && position.quoteDetails.receivedAt > 0);
-  const freshnessLabel = freshness === 'fresh'
-    ? 'Fresh'
-    : freshness === 'stale'
-      ? 'Stale'
-      : freshness === 'delayed'
-        ? 'Delayed'
-        : freshness === 'unknown' || (freshness === 'unavailable' && (provider || hasSuccessfulReceipt))
-          ? 'Unknown'
-          : 'Not fetched';
-  const providerLabel = provider || translateText('Source unavailable', language);
+  const freshnessLabel = isManualQuote
+    ? 'Not fetched'
+    : freshness === 'fresh'
+      ? 'Fresh'
+      : freshness === 'stale'
+        ? 'Stale'
+        : freshness === 'delayed'
+          ? 'Delayed'
+          : freshness === 'unknown' || (freshness === 'unavailable' && (provider || hasSuccessfulReceipt))
+            ? 'Unknown'
+            : 'Not fetched';
+  const providerLabel = isManualQuote
+    ? translateText('Manual / trade price', language)
+    : provider || translateText('Source unavailable', language);
+  const lastFetchedLabel = isManualQuote
+    ? translateText('Last fetched time unavailable', language)
+    : formatQuoteLastFetched(position);
 
   return (
     <div
@@ -1508,7 +1514,7 @@ export function MarginQuoteProvenancePopover({ ticker, open }: { ticker: string;
     >
       <span><strong>{translateText('Provider', language)}</strong><span>{providerLabel}</span></span>
       <span><strong>{translateText('Freshness', language)}</strong><span>{translateText(freshnessLabel, language)}</span></span>
-      <span class="ticker-quote-header-meta__last-fetched">{formatQuoteLastFetched(position)}</span>
+      <span class="ticker-quote-header-meta__last-fetched">{lastFetchedLabel}</span>
     </div>
   );
 }
