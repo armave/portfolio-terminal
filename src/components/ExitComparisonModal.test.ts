@@ -8,9 +8,12 @@ describe('Compare Exits modal presentation', () => {
   it('shows exact dates, quote provenance and a complete-lot fallback explanation', () => {
     expect(source).toContain('formatExitComparisonDate(period.date, language)');
     expect(source).toContain('getQuoteFreshness(position)');
-    expect(source).toContain('position?.quoteDetails?.sourceTimestamp');
+    expect(source).toContain('formatQuoteLastFetched(position)');
+    expect(source).not.toContain('position?.quoteDetails?.sourceTimestamp');
+    expect(source).toContain("translateText('Last fetched time unavailable', language)");
+    expect(source).toContain("translateText('Manual / trade price', language)");
+    expect(source).not.toContain("[translateText('Manual / trade price', language), quoteSource]");
     expect(source).toContain("translateText('Based on complete tracked lots', language)");
-    expect(source).toContain("translateText('Observation time unknown', language)");
   });
 
   it('uses explicit net-P&L winner language and retains the detailed fee breakdown', () => {

@@ -21,7 +21,7 @@ It is **not** a broker connection, order-entry system, source of official accoun
 
 * **Dynamic Projections:** Calculates projected End of Week (EOW) or Next Trading Day (NTD) timelines, carrying fees, and debt accruals.
 
-* **Valuation Data Quality:** Flags incomplete or provisional account-equity and margin-risk estimates; expandable per-holding details show quote source, freshness, provider observation time, and client receipt time when available. Scenario reports include matching quality warnings and provenance.
+* **Valuation Data Quality:** Flags incomplete or provisional account-equity and margin-risk estimates; expandable per-holding details show quote source, freshness, and the application's last successful fetch time. Provider observation timestamps remain internal to freshness validation. Scenario reports include matching quality warnings and provenance.
 
 
 * **Closed Trade Audit:** Retains closed margin trade history with net realized gains, holding durations, and commission costs.

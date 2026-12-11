@@ -347,7 +347,7 @@ describe('app localization', () => {
       'Margin input details', 'Long exposure', 'Short exposure', 'Cash balance', 'Margin debit', 'Equity ratio',
       'Eligible collateral', 'Initial margin requirement', 'Broker maintenance requirement',
       'Concentration add-on', 'Total maintenance requirement', 'Estimated annual financing',
-      'Estimated daily financing', 'Input freshness', 'Source observation', 'Broker reported',
+      'Estimated daily financing', 'Input freshness', 'Source observation', 'Provider', 'Freshness', 'Last fetched', 'Last fetched time unavailable', 'Broker reported',
       'Configured assumption', 'Not reported', 'Source unknown', 'Fresh', 'Fresh input', 'Stale', 'Delayed',
       'Indicative', 'Unknown', 'Configured maintenance threshold', 'Configured stop-out buffer',
       'Base maintenance buffer (before concentration add-on)', 'Total maintenance buffer', 'Configured stop-out cushion'
@@ -1479,8 +1479,8 @@ describe('Compare Exits localization parity', () => {
   it('localizes financial cost breakdown, result hierarchy, and quote provenance in Russian', () => {
     const copy = [
       'Latest quote', 'Average entry', 'Manual / trade price', 'Based on complete tracked lots',
-      'Quote source unknown', 'Observation time unknown', 'As of',
-      'Use the latest available quote and show its freshness and observation time; only use average entry when tracked lots are complete',
+      'Quote source unknown', 'Last fetched', 'Last fetched time unavailable', 'Observation time unknown', 'As of',
+      'Use the latest available quote and show its freshness and last fetched time; only use average entry when tracked lots are complete',
       'Projected Cash / Debt Balance', 'Remaining margin debt', 'Available cash balance',
       'No remaining cash or margin debt', 'Buy Commission', 'Sell Commission', 'Estimated Margin Interest',
       'Period B vs. Period A · net P&L', 'BEST NET P&L',

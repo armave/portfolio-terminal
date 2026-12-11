@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { setAppLanguage } from '../services/i18n';
-import { decodeHtmlEntities, formatQuoteFreshnessSummary, formatQuoteMetadata, formatQuoteVolume, formatQuoteTurnover, formatRiskTrigger, formatTrancheDate, formatUSD, formatUSDDisplayValue, getQuoteFreshness, summarizeQuoteFreshness } from './formatters';
+import { decodeHtmlEntities, formatQuoteFreshnessSummary, formatQuoteLastFetched, formatQuoteMetadata, formatQuoteVolume, formatQuoteTurnover, formatRiskTrigger, formatTrancheDate, formatUSD, formatUSDDisplayValue, getQuoteFreshness, getQuoteLastFetchedAt, summarizeQuoteFreshness } from './formatters';
 
 afterEach(() => setAppLanguage('en'));
 
@@ -144,9 +144,77 @@ describe('display formatters', () => {
       .toBe('Fresh: 1 · Stale: 1 · Delayed: 1 · Time unknown: 1 · Not fetched: 2');
   });
 
-  it('omits an unverified timestamp from individual quote labels', () => {
-    expect(formatQuoteMetadata({ quoteSource: 'Yahoo' })).toBe('Yahoo');
-    expect(formatQuoteMetadata({ quoteSource: 'Twelve Data', quoteUpdatedAt: 1_800_000_000_000 })).toBe('Twelve Data');
+  it('shows application receipt time, never provider observation time, in quote provenance', () => {
+    const now = Date.now();
+    const providerObservedAt = now - 30_000;
+    const receivedAt = now - 1_000;
+    const holding = {
+      quoteSource: 'Yahoo',
+      quoteUpdatedAt: receivedAt + 30_000,
+      quoteDetails: {
+        provider: 'Yahoo',
+        sourceTimestamp: providerObservedAt,
+        receivedAt,
+        freshness: 'fresh' as const,
+        delayClass: 'live' as const
+      }
+    };
+    const acceptedAt = receivedAt + 30_000;
+    const acceptedTime = new Intl.DateTimeFormat('en-US', {
+      dateStyle: 'medium',
+      timeStyle: 'short'
+    }).format(acceptedAt);
+    expect(getQuoteLastFetchedAt(holding)).toBe(acceptedAt);
+    expect(formatQuoteLastFetched(holding)).toBe('Last fetched: ' + acceptedTime);
+    expect(formatQuoteMetadata(holding)).toContain('Fresh · Yahoo · Last fetched: ' + acceptedTime);
+    expect(formatQuoteMetadata(holding)).not.toContain(new Intl.DateTimeFormat('en-US', {
+      dateStyle: 'medium',
+      timeStyle: 'short'
+    }).format(providerObservedAt));
+  });
+
+  it('uses nested client receipt time as fallback without exposing sourceTimestamp', () => {
+    const receivedAt = Date.now() - 1_000;
+    const sourceTimestamp = receivedAt - 60_000;
+    const holding = {
+      quoteDetails: {
+        provider: 'Freedom TradeNet',
+        receivedAt,
+        sourceTimestamp,
+        freshness: 'unknown' as const,
+        delayClass: 'unknown' as const
+      }
+    };
+    const receivedText = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short' }).format(receivedAt);
+    const sourceText = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short' }).format(sourceTimestamp);
+    expect(formatQuoteLastFetched(holding)).toBe('Last fetched: ' + receivedText);
+    expect(formatQuoteMetadata(holding)).toContain('Unknown · Freedom TradeNet · Last fetched: ' + receivedText);
+    expect(formatQuoteMetadata(holding)).not.toContain(sourceText);
+  });
+
+  it('uses the accepted app update time first and nested client receipt only for older records', () => {
+    const timestamp = 1_800_000_000_000;
+    expect(getQuoteLastFetchedAt({ quoteSource: 'Yahoo', quoteUpdatedAt: timestamp })).toBe(timestamp);
+    expect(getQuoteLastFetchedAt({ quoteDetails: { receivedAt: timestamp } })).toBe(timestamp);
+    expect(formatQuoteMetadata({ quoteSource: 'Yahoo' })).toBe('Unknown · Yahoo · Last fetched time unavailable');
+    expect(formatQuoteLastFetched({ quoteSource: 'Yahoo' })).toBe('Last fetched time unavailable');
     expect(formatQuoteMetadata({})).toBe('Not fetched');
+    expect(formatQuoteMetadata({ quoteSource: 'Manual' })).toBe('Manual');
+    expect(formatQuoteMetadata({ quoteSource: 'Trade input' })).toBe('Trade input');
+  });
+
+  it('can show provider and unknown freshness with a client receipt, but not a provider timestamp', () => {
+    const receivedAt = Date.now() - 1_000;
+    const holding = {
+      quoteDetails: {
+        provider: 'Freedom TradeNet',
+        receivedAt,
+        sourceTimestamp: receivedAt - 60_000,
+        freshness: 'unknown' as const,
+        delayClass: 'unknown' as const
+      }
+    };
+    expect(formatQuoteMetadata(holding)).toContain('Unknown · Freedom TradeNet · Last fetched:');
+    expect(formatQuoteMetadata(holding)).not.toContain(new Date(receivedAt - 60_000).toLocaleString('en-US'));
   });
 });
