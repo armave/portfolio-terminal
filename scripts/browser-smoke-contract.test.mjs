@@ -16,6 +16,7 @@ describe('Margin browser smoke quote-context ownership', () => {
   });
 
   it('exercises the ticker quote provenance tooltip without header layout shift', () => {
+    expect(browserSmoke).toContain("if (process.env.UX_EXPECT_NEW_HEADER !== 'false') {");
     expect(browserSmoke).toContain("const quoteDisclosureTrigger = page.locator('.ticker-daily-move-trigger')");
     expect(browserSmoke).toContain("quoteDisclosure.waitFor({ state: 'visible'");
     expect(browserSmoke).toContain("quoteDisclosure.waitFor({ state: 'hidden'");
