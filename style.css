@@ -5262,6 +5262,7 @@ table tbody tr:hover {
 .board-target-section {
   width: 100%;
   grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.94fr) minmax(0, 1fr);
+  overflow: visible;
 }
 
 .board-target-section:not(.has-analyst-target) {
@@ -7307,7 +7308,7 @@ table tbody tr:hover {
 @media (min-width: 1024px), (min-width: 380px) and (max-width: 767px) {
   .board-ticker-identity--compact-quote {
     flex-wrap: nowrap;
-    justify-content: flex-start;
+    justify-content: center;
     gap: 0.35rem;
   }
   .board-ticker-identity--compact-quote #boardTitle {
@@ -7323,7 +7324,16 @@ table tbody tr:hover {
   }
 }
 
-/* Compact selected-ticker quote metadata shares the symbol line, not the risk summary. */
+/* Quote provenance is disclosed in a click-triggered popover anchored to the daily move. */
+.ticker-quote-disclosure-anchor {
+  position: relative;
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+  max-width: 100%;
+}
 .ticker-quote-header-meta {
   display: inline-flex;
   flex: 0 1 auto;
@@ -7333,57 +7343,68 @@ table tbody tr:hover {
   min-width: 0;
   max-width: 100%;
 }
-.ticker-quote-header-meta__status {
-  display: inline-flex;
-  min-height: 1.65rem;
-  max-width: min(100%, 15rem);
-  align-items: center;
-  padding: 0.18rem 0.58rem;
-  overflow: hidden;
-  border: 1px solid rgba(100, 116, 139, 0.42);
-  border-radius: 999px;
-  background: rgba(15, 23, 42, 0.6);
-  color: #cbd5e1;
-  font-size: 0.62rem;
-  font-weight: 750;
-  line-height: 1.2;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
+.ticker-quote-header-meta__popover {
+  position: absolute;
+  z-index: 80;
+  top: calc(100% + 0.5rem);
+  left: 50%;
+  display: grid;
+  gap: 0.45rem;
+  width: max-content;
+  min-width: 14rem;
+  max-width: min(88vw, 22rem);
+  padding: 0.7rem 0.85rem;
+  transform: translateX(-50%);
+  border: 1px solid rgba(100, 116, 139, 0.55);
+  border-radius: 0.75rem;
+  background: rgba(15, 23, 42, 0.98);
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.38);
+  color: #e2e8f0;
+  font-size: 0.68rem;
+  line-height: 1.35;
+  text-align: left;
+  white-space: normal;
 }
-.ticker-quote-header-meta__status[hidden] {
+.ticker-quote-header-meta__popover[hidden] {
   display: none;
 }
-.ticker-quote-header-meta__status[data-freshness="fresh"] {
-  border-color: rgba(16, 185, 129, 0.38);
-  color: #6ee7b7;
+.ticker-quote-header-meta__popover>span:not(.ticker-quote-header-meta__last-fetched) {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.85rem;
 }
-.ticker-quote-header-meta__status[data-freshness="stale"],
-.ticker-quote-header-meta__status[data-freshness="unavailable"] {
-  border-color: rgba(245, 158, 11, 0.42);
-  color: #fbbf24;
+.ticker-quote-header-meta__popover strong {
+  color: #94a3b8;
+  font-weight: 650;
 }
-.ticker-quote-header-meta__status[data-freshness="delayed"] {
-  border-color: rgba(56, 189, 248, 0.42);
-  color: #7dd3fc;
-}
-.ticker-quote-header-meta__status[data-freshness="unknown"] {
-  border-color: rgba(148, 163, 184, 0.38);
+.ticker-quote-header-meta__last-fetched {
+  padding-top: 0.4rem;
+  border-top: 1px solid rgba(100, 116, 139, 0.32);
   color: #cbd5e1;
+  font-variant-numeric: tabular-nums;
+}
+.ticker-quote-header-meta__popover[data-freshness="fresh"] {
+  border-color: rgba(16, 185, 129, 0.5);
+}
+.ticker-quote-header-meta__popover[data-freshness="stale"],
+.ticker-quote-header-meta__popover[data-freshness="unavailable"] {
+  border-color: rgba(245, 158, 11, 0.5);
+}
+.ticker-quote-header-meta__popover[data-freshness="delayed"] {
+  border-color: rgba(56, 189, 248, 0.5);
 }
 .ticker-quote-header-meta .quote-volume-badge {
   min-height: 1.65rem;
   margin: 0;
 }
 @media (max-width: 480px) {
-  .ticker-quote-header-meta {
+  .ticker-quote-disclosure-anchor {
     gap: 0.28rem;
   }
-  .ticker-quote-header-meta__status {
-    max-width: min(100%, 12rem);
+  .ticker-quote-header-meta__popover {
+    max-width: min(88vw, 19rem);
   }
 }
-
 
 /* Keep the remaining Position Basis summary multi-column on wide desks after quote-context removal. */
 .portfolio-health-summary-column>.portfolio-micro-summary--redesigned.portfolio-micro-summary--basis-only {

@@ -53,6 +53,11 @@ const MemoMarginQuoteHeaderMeta = lazy(() =>
     default: memo(MarginQuoteHeaderMeta)
   }))
 );
+const MemoMarginQuoteProvenancePopover = lazy(() =>
+  import('./components/SummaryMetricsGrid').then(({ MarginQuoteProvenancePopover }) => ({
+    default: memo(MarginQuoteProvenancePopover)
+  }))
+);
 const PortfolioPerformancePanel = lazy(() =>
   import('./components/PortfolioPerformancePanel').then(({ PortfolioPerformancePanel }) => ({
     default: memo(PortfolioPerformancePanel)
@@ -180,7 +185,30 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
 
   const { title: boardTitle, showDailyMove, dailyMovePercent, dailyMoveUsdText, marginPtValue, marginPtReturnText, marginPtTitle } = useBoardTitle();
   const [quoteProviderDetailsOpen, setQuoteProviderDetailsOpen] = useState(false);
+  const quoteProviderDisclosureRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => setQuoteProviderDetailsOpen(false), [activeDeskView]);
+  useEffect(() => {
+    if (!quoteProviderDetailsOpen) return;
+    const closeOnOutsidePointer = (event: PointerEvent) => {
+      const anchor = quoteProviderDisclosureRef.current;
+      if (anchor && event.target instanceof Node && !anchor.contains(event.target)) {
+        setQuoteProviderDetailsOpen(false);
+      }
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setQuoteProviderDetailsOpen(false);
+      quoteProviderDisclosureRef.current
+        ?.querySelector<HTMLButtonElement>('.ticker-daily-move-trigger')
+        ?.focus();
+    };
+    document.addEventListener('pointerdown', closeOnOutsidePointer);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', closeOnOutsidePointer);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [quoteProviderDetailsOpen]);
   const analystConsensus = useAnalystConsensus();
   const cloudStatus = useCloudStatus();
   const cloudSyncStatus = useCloudSyncStatus();
@@ -520,25 +548,33 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
                     class={"instrument-target-section board-target-section " + (!marginPtValue && !(analystConsensus.text && analystConsensus.className !== 'hidden') ? ' board-target-section--identity-only' : '') + (analystConsensus.text && analystConsensus.className !== 'hidden' ? ' has-analyst-target' : '')}
                     aria-label={translateText('Margin and analyst target information', getAppLanguage())}
                   >
-                    <div id="boardTickerIdentity" class={"instrument-target-segment board-ticker-identity md:justify-start justify-center" + (permissions.isAdmin ? ' board-ticker-identity--compact-quote' : '')}>
+                    <div id="boardTickerIdentity" class={"instrument-target-segment board-ticker-identity justify-center" + (permissions.isAdmin ? ' board-ticker-identity--compact-quote' : '')}>
                       <h1 class="board-title-text min-w-0 text-lg font-bold text-white" id="boardTitle">
                         {boardTitle}
                       </h1>
-                      {typeof dailyMovePercent === 'number' && Number.isFinite(dailyMovePercent) && (
-                        <button
-                          type="button"
-                          class={"ticker-daily-move ticker-daily-move--" + (dailyMovePercent > 0 ? 'positive' : dailyMovePercent < 0 ? 'negative' : 'neutral') + ' ticker-daily-move-trigger'}
-                          aria-controls="tickerQuoteDetails"
-                          aria-expanded={quoteProviderDetailsOpen}
-                          title={translateText('Click to view quote source and freshness', getAppLanguage())}
-                          onClick={() => setQuoteProviderDetailsOpen((open) => !open)}
-                        >
-                          {(dailyMovePercent > 0 ? '+' : '') + dailyMovePercent.toFixed(2)}%{dailyMoveUsdText ? ' / ' + dailyMoveUsdText : ''} {translateText('DAY', getAppLanguage())}
-                        </button>
-                      )}
+                      <div ref={quoteProviderDisclosureRef} class="ticker-quote-disclosure-anchor">
+                        {typeof dailyMovePercent === 'number' && Number.isFinite(dailyMovePercent) && (
+                          <button
+                            type="button"
+                            class={"ticker-daily-move ticker-daily-move--" + (dailyMovePercent > 0 ? 'positive' : dailyMovePercent < 0 ? 'negative' : 'neutral') + ' ticker-daily-move-trigger'}
+                            aria-controls="marginQuoteProvenancePopover"
+                            aria-describedby={quoteProviderDetailsOpen ? 'marginQuoteProvenancePopover' : undefined}
+                            aria-expanded={quoteProviderDetailsOpen}
+                            title={translateText('Click to view quote source and freshness', getAppLanguage())}
+                            onClick={() => setQuoteProviderDetailsOpen((open) => !open)}
+                          >
+                            {(dailyMovePercent > 0 ? '+' : '') + dailyMovePercent.toFixed(2)}%{dailyMoveUsdText ? ' / ' + dailyMoveUsdText : ''} {translateText('DAY', getAppLanguage())}
+                          </button>
+                        )}
+                        {permissions.isAdmin && !["COMBINED", "CASH_CUSHION", "BALANCE", "CLOSED_HISTORY", "GUEST_HISTORY", "SETTINGS"].includes(activeDeskView) && (
+                          <Suspense fallback={null}>
+                            <MemoMarginQuoteProvenancePopover key={activeDeskView} ticker={activeDeskView} open={quoteProviderDetailsOpen} />
+                          </Suspense>
+                        )}
+                      </div>
                       {permissions.isAdmin && !["COMBINED", "CASH_CUSHION", "BALANCE", "CLOSED_HISTORY", "GUEST_HISTORY", "SETTINGS"].includes(activeDeskView) && (
                         <Suspense fallback={null}>
-                          <MemoMarginQuoteHeaderMeta key={activeDeskView} ticker={activeDeskView} showProviderDetails={quoteProviderDetailsOpen} />
+                          <MemoMarginQuoteHeaderMeta key={activeDeskView} ticker={activeDeskView} />
                         </Suspense>
                       )}
                     </div>

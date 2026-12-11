@@ -126,7 +126,7 @@ function normalizeAppQuote(row: AppQuoteHolding, now: number, maxAgeMs: number):
   if (!ticker || price === null) return null;
 
   const observedAt = finiteTimestamp(details?.sourceTimestamp);
-  const receivedAt = finiteTimestamp(details?.receivedAt ?? row?.quoteUpdatedAt);
+  const receivedAt = finiteTimestamp(row?.quoteUpdatedAt ?? details?.receivedAt);
   const provider = typeof (details?.provider || row?.quoteSource) === 'string'
     ? String(details?.provider || row?.quoteSource).trim().toUpperCase() || null
     : null;

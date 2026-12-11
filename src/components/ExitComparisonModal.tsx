@@ -14,7 +14,7 @@ import {
 import { usePortfolio } from '../store/portfolioStore';
 import { getExitComparisonReference, type ExitComparisonReferencePosition } from '../features/scenarios/exitComparisonReference';
 import { formatExitComparisonDate, getProjectedCashDebtStatus, parseScenarioSignedMoney } from '../features/scenarios/exitComparisonPresentation';
-import { formatUSD, formatUSDDisplayValue, getQuoteFreshness } from '../utils/formatters';
+import { formatQuoteLastFetched, formatUSD, formatUSDDisplayValue, getQuoteFreshness } from '../utils/formatters';
 import { getAppLanguage, translateText } from '../services/i18n';
 import { useDialogFocus } from '../ui/dialogFocus';
 import { ModalFrame } from './ModalFrame';
@@ -187,19 +187,19 @@ export function ExitComparisonModal({ initialTicker, storageKey, onClose }: Exit
   const quoteFreshnessLabel = quoteFreshness === 'fresh' ? 'Fresh'
     : quoteFreshness === 'stale' ? 'Stale'
       : quoteFreshness === 'delayed' ? 'Delayed'
-        : quoteFreshness === 'unknown' ? 'Time unknown' : 'Not fetched';
+        : quoteFreshness === 'unknown' ? 'Unknown' : 'Not fetched';
   const quoteSource = position?.quoteSource || position?.quoteDetails?.provider || translateText('Quote source unknown', language);
-  const quoteSourceTimestamp = Number(position?.quoteDetails?.sourceTimestamp);
+  const quoteLastFetched = position
+    ? formatQuoteLastFetched(position)
+    : translateText('Last fetched time unavailable', language);
   const referenceInfo = reference.source === 'manual'
-    ? [translateText('Manual / trade price', language), quoteSource].join(' · ')
+    ? translateText('Manual / trade price', language)
     : reference.source === 'quote'
       ? [
           translateText('Latest quote', language),
           quoteSource,
           translateText(quoteFreshnessLabel, language),
-          Number.isFinite(quoteSourceTimestamp) && quoteSourceTimestamp > 0
-            ? translateText('As of', language) + ' ' + formatSavedTime(quoteSourceTimestamp, language)
-            : translateText('Observation time unknown', language)
+          quoteLastFetched
         ].join(' · ')
       : reference.source === 'average-entry'
         ? translateText('Average entry', language) + ' · ' + translateText('Based on complete tracked lots', language)
