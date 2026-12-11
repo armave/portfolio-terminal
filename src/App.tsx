@@ -520,7 +520,7 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
                     class={"instrument-target-section board-target-section " + (!marginPtValue && !(analystConsensus.text && analystConsensus.className !== 'hidden') ? ' board-target-section--identity-only' : '') + (analystConsensus.text && analystConsensus.className !== 'hidden' ? ' has-analyst-target' : '')}
                     aria-label={translateText('Margin and analyst target information', getAppLanguage())}
                   >
-                    <div id="boardTickerIdentity" class={"instrument-target-segment board-ticker-identity md:justify-start justify-center" + (permissions.isAdmin ? ' board-ticker-identity--compact-quote' : '')}>
+                    <div id="boardTickerIdentity" class={"instrument-target-segment board-ticker-identity justify-center" + (permissions.isAdmin ? ' board-ticker-identity--compact-quote' : '')}>
                       <h1 class="board-title-text min-w-0 text-lg font-bold text-white" id="boardTitle">
                         {boardTitle}
                       </h1>
