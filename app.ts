@@ -1,3 +1,138 @@
+import { logSafeDiagnostic } from './src/services/safeDiagnostics';
+import { emitUiEvent, addUiEventListener } from './src/ui/uiEventBus';
+import { getAppLanguage, translateText } from './src/services/i18n';
+import { addBrokerEventListener, emitBrokerEvent } from './src/services/brokerEventBus';
+import { brokerAdapterRegistry } from './src/services/brokerAdapters/registry';
+import { setBreakevenText, setCloudStatusState, setCloudSyncStatus, getCloudSyncStatus, setAnalystConsensus } from './src/ui/uiStateStore';
+import { shouldApplyCloudSyncStatusOutcome } from './src/ui/cloudSyncStatus';
+import {
+  calculatePostSaleBalanceFloorHorizon,
+  resolveCommissionConfig,
+  calculateProjectedDebt,
+  calculateMarginInterest,
+  createPortfolioBackupSnapshot,
+  normalizePortfolioBackup,
+  MAX_POST_SALE_BALANCE_FLOOR_SEARCH_DAYS
+} from './src/domain/portfolio';
+import { bindPortfolioNavigationRuntime } from './src/services/portfolioNavigationRuntime';
+import {
+  calculateTargetUpsidePercent,
+} from './src/features/quotes/sentiment';
+import { nextLiveQuoteRequestSequence } from './src/services/quoteProvider';
+import type { FreedomQuoteStreamRuntime } from './src/services/freedomQuoteStreamRuntime';
+import { setFreedomQuoteStreamStatus } from './src/services/freedomQuoteStreamStatus';
+import type { FreedomAccountStreamRuntime } from './src/services/freedomAccountStreamRuntime';
+import {
+  recordFreedomAccountRestProbeResult,
+  resolveFreedomAccountRefreshMode
+} from './src/services/freedomAccountStreamHealth';
+import {
+  refreshTrackedQuotes,
+  QUOTE_SNAPSHOT_SUCCESS_TTL_MS,
+  QUOTE_SNAPSHOT_FALLBACK_SUCCESS_TTL_MS
+} from './src/services/quotePolling';
+import { createQuoteRefreshCoordinator } from './src/services/quoteRefreshCoordinator';
+import { launchBackgroundTask } from './src/services/launchBackgroundTask';
+import { bindPortfolioSyncRuntime } from './src/services/portfolioSyncRuntime';
+import { createCloudStatePushCoordinator } from './src/services/cloudStatePushCoordinator';
+import { createPortfolioBrokerRefreshRuntime } from './src/services/portfolioBrokerRefreshRuntime';
+import { refreshBrokerSnapshotsInPriorityOrder } from './src/services/portfolioBrokerRequestRuntime';
+import { createPortfolioStartupLifecycleRuntime } from './src/services/portfolioStartupLifecycleRuntime';
+import { resetPortfolioRuntime } from './src/services/portfolioResetRuntime';
+import { repairCurrentBrowserAppCache } from './src/services/browserProfileRepairRuntime';
+import { createPortfolioEquitySyncRuntime } from './src/services/portfolioEquitySyncRuntime';
+import { createTradesHistorySyncRuntime, type TradesHistorySyncMode, type TradesHistorySyncSource } from './src/services/tradesHistorySyncRuntime';
+import { createAdminClosedHistorySyncOperation } from './src/services/adminClosedHistorySyncOperation';
+import { createPortfolioStartupRuntime, type PortfolioStartupPreparation } from './src/services/portfolioStartupRuntime';
+import { createPortfolioAuthenticatedStartupRuntime } from './src/services/portfolioAuthenticatedStartupRuntime';
+import { createPageDataLoadingCoordinator } from './src/services/pageDataLoadingCoordinator';
+import { createStartupCloudWriteGate } from './src/services/startupCloudWriteGate';
+import { createPortfolioSessionRuntime } from './src/services/portfolioSessionRuntime';
+import { createPortfolioAuthenticationRuntime } from './src/services/portfolioAuthenticationRuntime';
+import { createAdminGuestPreviewRuntime } from './src/services/adminGuestPreviewRuntime';
+import {
+  createPortfolioAutoRefreshScheduler,
+  DEFAULT_ADMIN_REFRESH_INTERVAL_MS,
+  DEFAULT_GUEST_REFRESH_INTERVAL_MS,
+  normalizeQuoteRefreshInterval
+} from './src/services/portfolioAutoRefresh';
+import { getMarketInsightsTicker, getPortfolioNetSaleProceeds, getPortfolioProjectionTickers, isCurrentMarketInsightsTicker } from './src/domain/portfolioSelectors';
+import { DEFAULT_PORTFOLIO_SETTINGS, normalizePortfolioSettings } from './src/domain/portfolioSettings';
+import {
+  getPositiveMarketPrice,
+  isValidFreeCashInput,
+  isValidSignedAccountBalance
+} from './src/domain/portfolioValuation';
+import { commitPortfolioBackupImport } from './src/services/backupImport';
+import { buildPortfolioBackupFilename, createPortfolioBackupBlob, createPortfolioBackupEnvelope, validatePortfolioBackupFileSize } from './src/services/portfolioBackupFile';
+import { getLatestRolloverTimestamp, getRolloverTimestampForLocalDate, getZonedDateParts, shiftCalendarDate } from './src/domain/rolloverCalendar';
+import {
+  fetchYahooDeepStockData,
+  createFreedomQuoteStreamTicket,
+  buildFreedomQuoteStreamSocketUrl,
+  createFreedomAccountStreamTicket,
+  buildFreedomAccountStreamSocketUrl,
+  clearCloudHistory,
+  clearFreedomCashflowCache,
+  pullCloudHistory,
+  pushCloudHistory,
+  setSecretGetter,
+  syncCloudState as syncCloudStateService,
+  validateGatewaySecret,
+  getUserForGatewaySecret,
+  getAuthStatus,
+  getCurrentUser,
+  listUsers,
+  logoutAccount,
+  startAdminGuestPreviewSession,
+  endAdminGuestPreviewSession,
+  clearFreedomTradeNetStreamSnapshotCache,
+  getGuestPortfolioSnapshot,
+  publishGuestPortfolioSnapshots as publishGuestPortfolioSnapshotsBatch,
+  cancelPendingApiReads,
+  clearCloudEncryptionSecretCache
+} from './src/services/api';
+import {
+  activatePortfolioStorageScope,
+  areHeaderCredentialsConfigured,
+  clearBrokerRules,
+  getGatewaySecret,
+  getQuoteRefreshInterval,
+  loadBrokerRules,
+  restoreGatewaySecret,
+  persistGatewaySecret,
+  loadSavedState,
+  loadSavedHistory,
+  initializeSavedHistoryStorage,
+  hasFreedomCashflowHistoryBaseline,
+  markFreedomCashflowHistoryBaseline,
+  getFreedomCashflowTradeCheckpoint,
+  markFreedomCashflowTradeCheckpoint,
+  savePortfolioSnapshot,
+  savePortfolioStateSnapshot,
+  saveSavedHistory,
+  saveApiKeys,
+  saveGatewaySecret,
+  setGatewaySecret,
+  saveQuoteRefreshInterval,
+  saveState,
+} from './src/services/storage';
+import {
+  logAppMessage,
+  showToast
+} from './src/ui/notifications';
+import {
+  renderBoard as renderBoardUI,
+} from './src/ui/renderBoard';
+import { getTotalPortfolioInvested } from './src/domain/portfolioSelectors';
+import { DEFAULT_BROKER_ASSUMPTIONS, normalizeBrokerAssumptions } from './src/domain/brokerAssumptions';
+import { calculatePortfolioValuation } from './src/domain/portfolioValuation';
+import { formatUSD } from './src/utils/formatters';
+import { migrateLegacyCloudHoldingsToPositions, portfolioStore } from './src/store/portfolioStore';
+import { createBlankPortfolioState } from './src/store/portfolioDefaults';
+import { preservePersistedBrokerFeeAllocations } from './src/domain/closedHistoryFees';
+import { normalizeSavedFreedomCashflows } from './src/domain/freedomCashflows';
+import { createFreedomMarginFeeAllocationInputKey } from './src/domain/freedomMarginFees';
 import { applyActiveLimitSellTargets, canApplyFreedomBrokerBalance, classifyFreedomPortfolio, getActiveTrancheType, getActiveLimitSellTargets, getActiveTranchesFromTrades, normalizeActiveTrancheMix } from './src/domain/freedomPortfolio';
 import { getAssignableActiveTrancheCashQuantity } from './src/domain/activeTrancheGuestAssignment';
 import { createGuestPortfolioHydrationRuntime } from './src/services/guestPortfolioHydrationRuntime';
