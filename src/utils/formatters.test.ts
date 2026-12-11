@@ -185,4 +185,11 @@ describe('display formatters', () => {
     expect(formatQuoteLastFetched({ quoteSource: 'Yahoo' })).toBe('Last fetched time unavailable');
     expect(formatQuoteMetadata({})).toBe('Not fetched');
   });
+
+  it('can show provider and unknown freshness with a client receipt, but not a provider timestamp', () => {
+    const receivedAt = 1_800_000_000_000;
+    const holding = { quoteDetails: { provider: 'Freedom TradeNet', receivedAt, sourceTimestamp: receivedAt - 60_000 } };
+    expect(formatQuoteMetadata(holding)).toContain('Unknown · Freedom TradeNet · Last fetched:');
+    expect(formatQuoteMetadata(holding)).not.toContain(new Date(receivedAt - 60_000).toLocaleString('en-US'));
+  });
 });

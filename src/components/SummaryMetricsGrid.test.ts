@@ -789,6 +789,15 @@ describe('selected ticker quote header disclosure', () => {
     expect(appSource).toContain('<MemoMarginQuoteHeaderMeta key={activeDeskView} ticker={activeDeskView} />');
     expect(styles).toContain('.ticker-quote-disclosure-anchor');
     expect(styles).toContain('.ticker-quote-header-meta__popover[hidden] {\n  display: none;\n}');
+    const anchorStart = appSource.indexOf('<div ref={quoteProviderDisclosureRef}');
+    const anchorEnd = appSource.indexOf('</div>', anchorStart);
+    const disclosureAnchor = appSource.slice(anchorStart, anchorEnd);
+    expect(disclosureAnchor).toContain('<MemoMarginQuoteProvenancePopover');
+    expect(disclosureAnchor).not.toContain('<MemoMarginQuoteHeaderMeta');
+    expect(appSource).toContain('<MemoMarginQuoteHeaderMeta key={activeDeskView} ticker={activeDeskView} />');
+    const riskModalSource = readFileSync(new URL('./MarginRiskOverviewModal.tsx', import.meta.url), 'utf8');
+    expect(riskModalSource).toContain('lastFetchedText(riskSnapshot.receivedAt, language)');
+    expect(riskModalSource).not.toContain('riskSnapshot.observedAt');
   });
 });
 

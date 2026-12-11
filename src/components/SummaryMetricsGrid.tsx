@@ -1481,16 +1481,19 @@ export function MarginQuoteProvenancePopover({ ticker, open }: { ticker: string;
     ? 'unavailable'
     : getQuoteFreshness(position, Date.now(), refreshIntervalMs);
   const language = getAppLanguage();
+  const provider = position.quoteSource || position.quoteDetails?.provider;
+  const hasSuccessfulReceipt = (typeof position.quoteUpdatedAt === 'number' && Number.isSafeInteger(position.quoteUpdatedAt) && position.quoteUpdatedAt > 0) ||
+    (typeof position.quoteDetails?.receivedAt === 'number' && Number.isSafeInteger(position.quoteDetails.receivedAt) && position.quoteDetails.receivedAt > 0);
   const freshnessLabel = freshness === 'fresh'
     ? 'Fresh'
     : freshness === 'stale'
       ? 'Stale'
       : freshness === 'delayed'
         ? 'Delayed'
-        : freshness === 'unknown'
+        : freshness === 'unknown' || (freshness === 'unavailable' && (provider || hasSuccessfulReceipt))
           ? 'Unknown'
           : 'Not fetched';
-  const provider = position.quoteSource || position.quoteDetails?.provider || translateText('Source unavailable', language);
+  const providerLabel = provider || translateText('Source unavailable', language);
 
   return (
     <div
@@ -1501,7 +1504,7 @@ export function MarginQuoteProvenancePopover({ ticker, open }: { ticker: string;
       role="tooltip"
       aria-label={translateText('Quote status', language) + ': ' + translateText(freshnessLabel, language)}
     >
-      <span><strong>{translateText('Provider', language)}</strong><span>{provider}</span></span>
+      <span><strong>{translateText('Provider', language)}</strong><span>{providerLabel}</span></span>
       <span><strong>{translateText('Freshness', language)}</strong><span>{translateText(freshnessLabel, language)}</span></span>
       <span class="ticker-quote-header-meta__last-fetched">{formatQuoteLastFetched(position)}</span>
     </div>

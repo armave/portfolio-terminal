@@ -980,7 +980,6 @@ export const RU_TRANSLATIONS: Record<string, string> = {
   "Last fetched time unavailable": "Время последнего получения недоступно",
   "Provider": "Поставщик",
   "Freshness": "Актуальность",
-  "Freshness": "Актуальность",
   "App last fetched": "Последнее получение приложением",
   "Broker last fetched": "Последнее получение брокером",
   "Use the latest available quote and show its freshness and last fetched time; only use average entry when tracked lots are complete": "Использовать последнюю доступную котировку с указанием её актуальности и времени последнего получения; среднюю цену входа использовать только при полноте данных по всем лотам",
