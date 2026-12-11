@@ -20,7 +20,7 @@ Read-only inspection of the repository Rulesets API returned one active reposito
 
 No repository ruleset targeting `refs/heads/dev` was returned. This is a repository-level ruleset snapshot, not proof that no organization-level rules or classic branch-protection settings apply. The classic branch-protection endpoint and environment-settings endpoint were not readable through this GitHub connection, so their state remains unverified.
 
-The committed reference files `github-rulesets/main-protection.json` and `github-rulesets/dev-protection.json` list the intended stable CI contexts. The main reference additionally requires **Production release acceptance**, which is deliberately not required on `dev`. The pre-existing CI contexts were cross-checked against completed Actions checks on the latest main commit. The new Production release acceptance context will become selectable after this workflow change is promoted to main. The live `main-protection` ruleset does not yet contain a required-status-check rule, and there is no active `dev-protection` ruleset visible through the Rulesets API.
+The committed reference files `github-rulesets/main-protection.json` and `github-rulesets/dev-protection.json` already list the intended eight stable CI contexts. Those names were cross-checked against the completed Actions checks on the latest main commit. The live `main-protection` ruleset does not yet contain a required-status-check rule, and there is no active `dev-protection` ruleset visible through the Rulesets API.
 
 **Implication:** successful workflows currently provide evidence but are not enforced by the visible repository ruleset. The existing `main-protection` ruleset also permits a `RepositoryRole` bypass. Do not report #561 as complete until an administrator verifies the effective organization/classic rules, applies the required checks, creates the `dev` ruleset, reviews the bypass policy, and confirms the `cloudflare-production` environment controls.
 
@@ -58,7 +58,7 @@ These runs validate that exact base commit only. Since the live ruleset does not
 
 Use **Settings → Rules → Rulesets**.
 
-1. Edit the existing `main-protection` ruleset. Preserve deletion/non-fast-forward/PR rules, but add the required check contexts from `github-rulesets/main-protection.json`, including the **Coverage baseline and thresholds** and **Production release acceptance** jobs.
+1. Edit the existing `main-protection` ruleset. Preserve deletion/non-fast-forward/PR rules, but add the required check contexts from `github-rulesets/main-protection.json`, including the **Coverage baseline and thresholds** job.
 2. Configure a deliberate, minimal bypass policy. Review the currently observed `RepositoryRole` bypass actor and change it only with administrator approval.
 3. Create and activate a `dev-protection` ruleset for `refs/heads/dev` using `github-rulesets/dev-protection.json`.
 4. In the UI, select the exact status-check contexts GitHub reports. Depending on the UI, check names can be displayed with a workflow prefix; prefer the live check picker over blindly pasting a differently formatted context.
@@ -78,23 +78,36 @@ Use **Settings → Environments → cloudflare-production**:
 
 Environment reviewers and branch restrictions are repository settings and cannot be activated by committed YAML alone.
 
-
 ## Live recheck — 2026-12-08
 
-Read-only GitHub API inspection returned two active repository rulesets:
+A fresh read-only Rulesets API inspection supersedes the older snapshots above:
 
-| Setting | Live observation |
-|---|---|
-| `main-protection` | ID `25641648`, target `refs/heads/main`, active |
-| Main required checks | Eight contexts: Static validation and unit tests; Production build and artifact; Production browser smoke and performance; Operations Browser Journey / Account, Settings and guest browser journey; Workflow lint and security analysis; New-commit secret scan; CodeQL JavaScript and TypeScript; Coverage baseline and thresholds |
-| `dev-protection` | ID `29004837`, target `refs/heads/dev`, active |
-| Dev required checks | Empty `required_status_checks` list |
-| Bypass | `RepositoryRole` actor ID `5`, mode `always`, on `main-protection` |
-| Branch metadata | Both `main` and `dev` report `protected: true` |
+| Setting | main-protection (ID 25641648) | dev-protection (ID 29004837) |
+|---|---|---|
+| Target | refs/heads/main | refs/heads/dev |
+| Enforcement | Active | Active |
+| Required status checks | Eight configured; strict policy enabled | Empty list; strict policy enabled but no checks are required |
+| Pull-request rule | Present | Not present in this ruleset |
+| Deletion protection | Present | Present |
+| Non-fast-forward protection | Present | Not present in this ruleset |
+| Required approving reviews | 0 | Not configured |
+| Latest-push / code-owner / thread-resolution review | Disabled | Not configured |
+| Bypass actors | RepositoryRole actor ID 5, mode always | None |
+| Current connection bypass capability | always | never |
 
-The live main ruleset does **not** yet list the separate **Production release acceptance** context. To avoid relying on an unavailable ruleset write, the CI workflow now gates the already-required **Static validation and unit tests** job on production acceptance for every PR targeting `main`. The quality check fails when the manifest is missing or rejected, so the existing required context remains the merge blocker. A separate required context may still be added to the live main ruleset as defense-in-depth.
+The eight active main status contexts are **Static validation and unit tests**, **Production build and artifact**, **Production browser smoke and performance**, **Operations Browser Journey / Account, Settings and guest browser journey**, **Workflow lint and security analysis**, **New-commit secret scan**, **CodeQL JavaScript and TypeScript**, and **Coverage baseline and thresholds**. This confirms that main's required-check gate is now active. The zero-review requirement and always-bypass actor remain important residual risks and require deliberate administrator review.
 
-The classic branch-protection detail endpoint returned HTTP 403 to this GitHub connection. The connector can read repository rulesets but does not expose settings writes. Do not infer classic or organization-level branch protection details beyond the returned evidence. The always-bypass actor remains an administrator-controlled exception and was not changed.
+The active dev-protection ruleset currently requires no checks and contains no pull-request rule. Thus successful PR/push workflows on dev are CI evidence, but the current live ruleset does not require them before a branch update. Populate the existing dev-protection ruleset with the stable CI contexts in github-rulesets/dev-protection.json, and add the intended PR/update protections.
+
+The environment endpoint for cloudflare-production was not available through this connection. Its branch restriction, required reviewers, and secret scope remain **unverified**; do not infer those controls from the Worker workflow YAML or from a successful deployment.
+
+Exact push validation following diagnostics PR #925:
+- [Pull Request CI #6096](https://github.com/armave/portfolio-terminal/actions/runs/48045319880) passed on dev merge commit ac97bcb3fa0d5482e27ff92856e0ddbd9b9e0cbf.
+- [Security & Workflow Validation #1895](https://github.com/armave/portfolio-terminal/actions/runs/48045320179) passed on that same commit.
+
+These runs demonstrate that the checks ran on the exact merge commit. They do not make the missing dev required-check configuration effective.
+
+**Administrator actions still required:** populate and activate the dev-protection required-check and pull-request rules; decide whether main requires approval and latest-push approval; review or remove the always-bypass actor only with explicit owner approval; and inspect cloudflare-production branch restrictions/reviewers/secrets in Settings. These are live repository/environment settings and are not changed by the source PR described in this document.
 
 ### Production release acceptance — implementation follow-up
 

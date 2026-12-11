@@ -63,7 +63,7 @@ describe('candidate-bound production release acceptance', () => {
   it('reruns full required validation when production evidence is edited', () => {
     const workflow = readRepoFile('.github/workflows/ci.yml');
     expect(workflow).toContain('    name: Static validation and unit tests\n    needs:\n      - detect-changes\n      - production-release-acceptance');
-    expect(workflow).toContain('ACCEPTANCE_RESULT: ${{ needs.production-release-acceptance.result }}');
+    expect(workflow).toContain("ACCEPTANCE_RESULT: ${{ needs['production-release-acceptance'].result }}");
     expect(workflow).toContain('Production release acceptance must pass before main promotion CI can pass.');
     expect(workflow).toContain('run: npm run test:coverage');
     expect(workflow).toContain('if: always()');
@@ -82,6 +82,24 @@ describe('candidate-bound production release acceptance', () => {
     expect(devChecks).not.toContain('Production release acceptance');
   });
 });
+
+  it('places the release-acceptance guard inside quality validation, not change classification', () => {
+    const workflow = readRepoFile('.github/workflows/ci.yml');
+    const classifyStart = workflow.indexOf('  detect-changes:');
+    const qualityStart = workflow.indexOf('  quality:');
+    const productionBuildStart = workflow.indexOf('  production-build:');
+    const guard = workflow.indexOf('name: Require production release acceptance for main promotion PRs');
+
+    expect(classifyStart).toBeGreaterThan(-1);
+    expect(qualityStart).toBeGreaterThan(classifyStart);
+    expect(productionBuildStart).toBeGreaterThan(qualityStart);
+    expect(guard).toBeGreaterThan(qualityStart);
+    expect(guard).toBeLessThan(productionBuildStart);
+    expect(workflow.slice(classifyStart, qualityStart)).not.toContain('Require production release acceptance');
+    expect(workflow.slice(classifyStart, qualityStart)).not.toContain('"name":"Production release acceptance"');
+    expect(workflow.slice(qualityStart, productionBuildStart)).toContain('"name":"Production release acceptance"');
+    expect(workflow.slice(qualityStart, productionBuildStart)).toContain("ACCEPTANCE_RESULT: ${{ needs['production-release-acceptance'].result }}");
+  });
 
 describe('production deployment security gates', () => {
   it('accepts only a successful security workflow run for the exact main push commit', () => {
@@ -142,19 +160,20 @@ describe('actionable CI failure diagnostics', () => {
 
     for (const workflow of [ci, operations, security]) {
       expect(workflow).toContain('if: ${{ failure() || cancelled() }}');
-      expect(workflow).toContain('run: node scripts/ci-failure-summary.mjs');
+      expect(workflow).toContain('node scripts/ci-failure-summary.mjs');
+      expect(workflow).toContain('CI failure diagnostics (fallback)');
     }
     for (const jobName of [
       'Static validation and unit tests',
       'Production build and artifact',
       'Production browser smoke and performance',
-      'Coverage baseline and thresholds',
-      'Production release acceptance'
+      'Coverage baseline and thresholds'
     ]) {
       expect(ci).toContain('CI_JOB_NAME: ' + jobName);
     }
     for (const jobName of [
       'Workflow lint and security analysis',
+      'Full-history secret audit',
       'New-commit secret scan',
       'Scheduled npm dependency audit',
       'CodeQL JavaScript and TypeScript'

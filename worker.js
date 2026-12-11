@@ -388,7 +388,7 @@ function resolveCorsHeaders(request, env = {}) {
         "Content-Type": "application/json",
         "Access-Control-Allow-Origin": origin || configuredOrigins[0],
         "Vary": "Origin",
-        "Access-Control-Allow-Methods": "GET, POST, PUT, OPTIONS",
+        "Access-Control-Allow-Methods": "GET, HEAD, POST, PUT, OPTIONS",
         "Access-Control-Allow-Headers": "Content-Type, Authorization, X-App-Auth, If-Match, Idempotency-Key",
         "Access-Control-Expose-Headers": "ETag, Idempotency-Replayed, Retry-After"
     };
@@ -1636,10 +1636,14 @@ export default {
         const incomingUrl = new URL(request.url);
         const tenantStatePathForMethod = /^\/api\/tenants\/[A-Za-z0-9_-]{8,80}\/workspaces\/[A-Za-z0-9_-]{8,80}\/portfolios\/[A-Za-z0-9_-]{8,80}\/state$/.test(incomingUrl.pathname);
 
-        // PUT is allowed only for the exact tenant-state route. All other
-        // endpoints keep the existing GET/POST method boundary.
+        // PUT is allowed only for the exact tenant-state route. HEAD is
+        // allowed only for authenticated metadata-only probes of the shared
+        // portfolio state and history records; it never returns encrypted data.
+        const cloudRecordMetadataRead = request.method === "HEAD" &&
+            (incomingUrl.pathname === "/api/state" || incomingUrl.pathname === "/api/history");
         if (request.method !== "GET" && request.method !== "POST" &&
-            !(request.method === "PUT" && tenantStatePathForMethod)) {
+            !(request.method === "PUT" && tenantStatePathForMethod) &&
+            !cloudRecordMetadataRead) {
             return jsonError("Method not allowed.", 405, corsHeaders);
         }
 

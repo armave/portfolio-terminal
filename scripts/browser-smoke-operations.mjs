@@ -790,8 +790,8 @@ async function seedSyntheticPortfolio(page) {
 
 async function seedAuthenticatedPerformancePortfolio(page, fixture, worker) {
   // The startup overlay waits only for active-desk rendering. Do not seed
-  // account-scoped local storage while the initial cloud snapshot/migration
-  // can still settle and write a later canonical store snapshot.
+  // account-scoped local storage while initial cloud reconciliation can still
+  // settle and publish a later canonical portfolio snapshot.
   await waitForWorkspaceSyncReady(page);
   const expectedFixtureEventIds = fixture.transactionEvents.map((event) => event.id);
   const fixtureHydrationStartedAt = Date.now();

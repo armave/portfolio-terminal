@@ -976,11 +976,11 @@ export const RU_TRANSLATIONS: Record<string, string> = {
   "Quote source unknown": "Источник котировки неизвестен",
   "Observation time unknown": "Время наблюдения неизвестно",
   "As of": "На момент",
-  "Last fetched": "Последнее получение",
-  "Last fetched time unavailable": "Время последнего получения недоступно",
-  "Freshness": "Актуальность",
-  "App last fetched": "Последнее получение приложением",
-  "Broker last fetched": "Последнее получение брокером",
+"Last fetched": "Последнее получение",
+"Last fetched time unavailable": "Время последнего получения недоступно",
+"Freshness": "Актуальность",
+"App last fetched": "Последнее получение приложением",
+"Broker last fetched": "Последнее получение брокером",
   "Use the latest available quote and show its freshness and last fetched time; only use average entry when tracked lots are complete": "Использовать последнюю доступную котировку с указанием её актуальности и времени последнего получения; среднюю цену входа использовать только при полноте данных по всем лотам",
   "Projected Cash / Debt Balance": "Прогнозируемый денежный баланс / долг",
   "Remaining margin debt": "Остаток маржинального долга",
@@ -1883,5 +1883,5 @@ export const RU_TRANSLATIONS: Record<string, string> = {
   'History recovery': 'Копия истории',
   'This check inspects record presence in the active workspace only. It does not modify portfolio or recovery records, repair or delete data, or upload results.': 'Эта проверка показывает только наличие записей в активной рабочей области. Она не изменяет записи портфеля или восстановления, не исправляет и не удаляет данные и не отправляет результаты.',
   'Loading device diagnostics…': 'Загрузка диагностики устройства…',
-  'Device diagnostics could not be loaded.': 'Не удалось загрузить диагностику устройства.'
+  'Device diagnostics could not be loaded.': 'Не удалось загрузить диагностику устройства.',
 };
