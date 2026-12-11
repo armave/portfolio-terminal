@@ -145,8 +145,9 @@ describe('display formatters', () => {
   });
 
   it('shows application receipt time, never provider observation time, in quote provenance', () => {
-    const providerObservedAt = 1_799_999_900_000;
-    const receivedAt = 1_800_000_000_000;
+    const now = Date.now();
+    const providerObservedAt = now - 30_000;
+    const receivedAt = now - 1_000;
     const holding = {
       quoteSource: 'Yahoo',
       quoteUpdatedAt: receivedAt + 30_000,
@@ -173,7 +174,7 @@ describe('display formatters', () => {
   });
 
   it('uses nested client receipt time as fallback without exposing sourceTimestamp', () => {
-    const receivedAt = 1_800_000_000_000;
+    const receivedAt = Date.now() - 1_000;
     const sourceTimestamp = receivedAt - 60_000;
     const holding = {
       quoteDetails: {
@@ -203,8 +204,16 @@ describe('display formatters', () => {
   });
 
   it('can show provider and unknown freshness with a client receipt, but not a provider timestamp', () => {
-    const receivedAt = 1_800_000_000_000;
-    const holding = { quoteDetails: { provider: 'Freedom TradeNet', receivedAt, sourceTimestamp: receivedAt - 60_000 } };
+    const receivedAt = Date.now() - 1_000;
+    const holding = {
+      quoteDetails: {
+        provider: 'Freedom TradeNet',
+        receivedAt,
+        sourceTimestamp: receivedAt - 60_000,
+        freshness: 'unknown' as const,
+        delayClass: 'unknown' as const
+      }
+    };
     expect(formatQuoteMetadata(holding)).toContain('Unknown · Freedom TradeNet · Last fetched:');
     expect(formatQuoteMetadata(holding)).not.toContain(new Date(receivedAt - 60_000).toLocaleString('en-US'));
   });

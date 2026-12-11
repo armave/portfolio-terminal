@@ -849,7 +849,7 @@ function SummaryMetricsGridView({ isAdmin }: { isAdmin: boolean }) {
       : null;
     const riskReceiptValues: unknown[] = [
       state.brokerAccountInfo?.receivedAt,
-      ...valuationQuoteHoldings.map(holding => holding.quoteDetails?.receivedAt ?? holding.quoteUpdatedAt)
+      ...valuationQuoteHoldings.map(holding => holding.quoteUpdatedAt ?? holding.quoteDetails?.receivedAt)
     ];
     const riskReceivedAt = riskReceiptValues.length > 0 &&
       riskReceiptValues.every(value => typeof value === 'number' && Number.isSafeInteger(value) && value > 0)
@@ -1269,8 +1269,8 @@ function SummaryMetricsGridView({ isAdmin }: { isAdmin: boolean }) {
     : null;
   const riskReceiptValues: unknown[] = [
     state.brokerAccountInfo?.receivedAt,
-    pos.quoteDetails?.receivedAt ?? pos.quoteUpdatedAt,
-    ...cashHoldingsForQuotes.map(holding => holding.quoteDetails?.receivedAt ?? holding.quoteUpdatedAt)
+    pos.quoteUpdatedAt ?? pos.quoteDetails?.receivedAt,
+    ...cashHoldingsForQuotes.map(holding => holding.quoteUpdatedAt ?? holding.quoteDetails?.receivedAt)
   ];
   const riskReceivedAt = riskReceiptValues.length > 0 &&
     riskReceiptValues.every(value => typeof value === 'number' && Number.isSafeInteger(value) && value > 0)
