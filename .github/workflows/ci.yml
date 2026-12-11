@@ -795,7 +795,7 @@ jobs:
 
   pages-stage:
     name: Validate and stage exact GitHub Pages artifact
-    if: ${{ needs.detect-changes.outputs.run_browser == 'true' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+    if: ${{ always() && needs.detect-changes.result == 'success' && needs.detect-changes.outputs.run_browser == 'true' && needs.quality.result == 'success' && needs.production-build.result == 'success' && needs.browser-smoke.result == 'success' && needs.operations-browser.result == 'success' && needs.coverage.result == 'success' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
     needs:
       - detect-changes
       - quality
@@ -904,7 +904,7 @@ jobs:
 
   pages-deploy:
     name: Deploy validated GitHub Pages artifact
-    if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+    if: ${{ always() && needs.pages-stage.result == 'success' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
     needs:
       - pages-stage
     runs-on: ubuntu-24.04
