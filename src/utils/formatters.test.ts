@@ -146,7 +146,7 @@ describe('display formatters', () => {
 
   it('shows application receipt time, never provider observation time, in quote provenance', () => {
     const now = Date.now();
-    const providerObservedAt = now - 30_000;
+    const providerObservedAt = now - 2 * 60_000;
     const receivedAt = now - 1_000;
     const holding = {
       quoteSource: 'Yahoo',
