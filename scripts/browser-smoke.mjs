@@ -1796,41 +1796,45 @@ try {
   }
   await captureUxReviewScreenshots(page, 'admin-ticker');
 
-  // Quote provenance opens as an overlay on the daily-move badge, without changing header geometry.
-  const quoteDisclosureTrigger = page.locator('.ticker-daily-move-trigger');
-  await quoteDisclosureTrigger.waitFor({ state: 'visible', timeout: 10_000 });
-  const quoteDisclosure = page.locator('#marginQuoteProvenancePopover');
-  const headerBeforeDisclosure = await page.locator('#boardTickerIdentity').boundingBox();
-  await quoteDisclosureTrigger.click();
-  await quoteDisclosure.waitFor({ state: 'visible', timeout: 10_000 });
-  const disclosureText = await quoteDisclosure.innerText();
-  for (const label of ['Provider', 'Freshness', 'Last fetched']) {
-    if (!disclosureText.includes(label)) {
-      throw new Error('Ticker quote disclosure is missing the ' + label + ' field: ' + disclosureText);
+  // The before-worktree runs the dev baseline, which still owns the legacy tickerQuoteDetails disclosure.
+  // Exercise the new Last fetched popover only against the PR-head build.
+  if (process.env.UX_EXPECT_NEW_HEADER !== 'false') {
+    // Quote provenance opens as an overlay on the daily-move badge, without changing header geometry.
+    const quoteDisclosureTrigger = page.locator('.ticker-daily-move-trigger');
+    await quoteDisclosureTrigger.waitFor({ state: 'visible', timeout: 10_000 });
+    const quoteDisclosure = page.locator('#marginQuoteProvenancePopover');
+    const headerBeforeDisclosure = await page.locator('#boardTickerIdentity').boundingBox();
+    await quoteDisclosureTrigger.click();
+    await quoteDisclosure.waitFor({ state: 'visible', timeout: 10_000 });
+    const disclosureText = await quoteDisclosure.innerText();
+    for (const label of ['Provider', 'Freshness', 'Last fetched']) {
+      if (!disclosureText.includes(label)) {
+        throw new Error('Ticker quote disclosure is missing the ' + label + ' field: ' + disclosureText);
+      }
     }
+    if (disclosureText.includes('Source unavailable')) {
+      throw new Error('Ticker quote disclosure must identify the available quote provider.');
+    }
+    const headerAfterDisclosure = await page.locator('#boardTickerIdentity').boundingBox();
+    if (!headerBeforeDisclosure || !headerAfterDisclosure ||
+        Math.abs(headerBeforeDisclosure.height - headerAfterDisclosure.height) > 0.5 ||
+        Math.abs(headerBeforeDisclosure.width - headerAfterDisclosure.width) > 0.5) {
+      throw new Error('Opening quote provenance must not resize or reflow the selected ticker header.');
+    }
+    await page.keyboard.press('Escape');
+    await quoteDisclosure.waitFor({ state: 'hidden', timeout: 10_000 });
+    if (!(await quoteDisclosureTrigger.evaluate((element) => element === document.activeElement))) {
+      throw new Error('Closing quote provenance with Escape must restore focus to its daily-move trigger.');
+    }
+    await quoteDisclosureTrigger.click();
+    await quoteDisclosure.waitFor({ state: 'visible', timeout: 10_000 });
+    await quoteDisclosureTrigger.click();
+    await quoteDisclosure.waitFor({ state: 'hidden', timeout: 10_000 });
+    await quoteDisclosureTrigger.click();
+    await quoteDisclosure.waitFor({ state: 'visible', timeout: 10_000 });
+    await page.locator('#boardTitle').click();
+    await quoteDisclosure.waitFor({ state: 'hidden', timeout: 10_000 });
   }
-  if (disclosureText.includes('Source unavailable')) {
-    throw new Error('Ticker quote disclosure must identify the available quote provider.');
-  }
-  const headerAfterDisclosure = await page.locator('#boardTickerIdentity').boundingBox();
-  if (!headerBeforeDisclosure || !headerAfterDisclosure ||
-      Math.abs(headerBeforeDisclosure.height - headerAfterDisclosure.height) > 0.5 ||
-      Math.abs(headerBeforeDisclosure.width - headerAfterDisclosure.width) > 0.5) {
-    throw new Error('Opening quote provenance must not resize or reflow the selected ticker header.');
-  }
-  await page.keyboard.press('Escape');
-  await quoteDisclosure.waitFor({ state: 'hidden', timeout: 10_000 });
-  if (!(await quoteDisclosureTrigger.evaluate((element) => element === document.activeElement))) {
-    throw new Error('Closing quote provenance with Escape must restore focus to its daily-move trigger.');
-  }
-  await quoteDisclosureTrigger.click();
-  await quoteDisclosure.waitFor({ state: 'visible', timeout: 10_000 });
-  await quoteDisclosureTrigger.click();
-  await quoteDisclosure.waitFor({ state: 'hidden', timeout: 10_000 });
-  await quoteDisclosureTrigger.click();
-  await quoteDisclosure.waitFor({ state: 'visible', timeout: 10_000 });
-  await page.locator('#boardTitle').click();
-  await quoteDisclosure.waitFor({ state: 'hidden', timeout: 10_000 });
 
   // Review the actual read-only Compare Exits dialog at mobile, tablet and desktop widths.
   const exitComparisonTrigger = page.getByRole('button', { name: 'Compare Exits', exact: true });
