@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { acquireDialogScrollLock, focusElementWithoutScrolling, getDialogFocusableElements, isolateDialogBackground, isTopmostActiveDialog, registerActiveDialog, resolveDialogRestoreTarget, restoreScrollPositionImmediately, trapDialogTabKey } from './dialogFocus';
+import { acquireDialogScrollLock, focusElementWithoutScrolling, getDialogFocusableElements, isolateDialogBackground, isTopmostActiveDialog, registerActiveDialog, resolveDialogRestoreTarget, resolveDialogRestoreTargetOnClose, restoreScrollPositionImmediately, trapDialogTabKey } from './dialogFocus';
 
 interface FocusableOptions {
   rendered?: boolean;
@@ -237,6 +237,14 @@ describe('dialog focus management', () => {
     const trigger = { isConnected: true } as HTMLElement;
     const previouslyFocused = { isConnected: true } as HTMLElement;
     expect(resolveDialogRestoreTarget(trigger, previouslyFocused)).toBe(trigger);
+  });
+
+  it('uses the current connected trigger if the original trigger is replaced while the dialog is open', () => {
+    const originalTrigger = { isConnected: false } as HTMLElement;
+    const currentTrigger = { isConnected: true } as HTMLElement;
+    const restoreFocusRef = { current: currentTrigger };
+
+    expect(resolveDialogRestoreTargetOnClose(restoreFocusRef, originalTrigger)).toBe(currentTrigger);
   });
 
   it('falls back to the previously active element when the trigger is unavailable', () => {
