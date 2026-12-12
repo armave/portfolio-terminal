@@ -1776,9 +1776,17 @@ try {
   if (finalAdminCall.body.id !== 'admin-operations' || finalAdminCall.responseStatus !== 409) {
     throw new Error('Unexpected final-admin update request: ' + JSON.stringify({ body: finalAdminCall.body, responseStatus: finalAdminCall.responseStatus, users: worker.users.map(({ id, name, role }) => ({ id, name, role })) }));
   }
-  const adminError = visibleSettingsDesk().locator('[role="alert"]').filter({ hasText: 'At least one admin account must remain.' });
+  const adminError = visibleSettingsDesk().locator('[role="alert"]').filter({ hasText: 'Could not update user.' });
   await adminError.waitFor({ state: 'visible', timeout: 10_000 });
+  if (await visibleSettingsDesk().locator('[role="alert"]').filter({
+    hasText: 'At least one admin account must remain.'
+  }).count()) {
+    throw new Error('Settings must not display the raw Worker final-administrator rejection.');
+  }
   await adminRow.getByLabel('Role for Operations Admin').selectOption('admin');
+  if (await adminRow.getByLabel('Role for Operations Admin').inputValue() !== 'admin') {
+    throw new Error('A rejected final-administrator role change must preserve the administrator role.');
+  }
 
   // Role-specific cadence is persisted in its own browser preference.
   await visibleSettingsDesk().locator('#quoteRefreshInterval').selectOption('30000');

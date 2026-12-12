@@ -68,6 +68,26 @@ describe('manual sync in Settings', () => {
   });
 });
 
+describe('Settings account error redaction', () => {
+  it('never copies remote exception messages into account-management UI errors', () => {
+    const source = readFileSync(new URL('./SettingsDesk.tsx', import.meta.url), 'utf8');
+
+    expect(source).not.toContain('error.message');
+    expect(source).not.toContain('translateText(error.message)');
+    expect(source).toContain("logSafeDiagnostic('warn', 'auth', error)");
+    for (const message of [
+      'Could not load users.',
+      'Could not create user.',
+      'Could not update user.',
+      'Could not open guest preview.',
+      'Could not delete user.'
+    ]) {
+      expect(source).toContain(`setUsersError(translateText('${message}'))`);
+    }
+    expect(source).toContain("setLanguageError(translateText('Could not update language.'))");
+  });
+});
+
 describe('TradeNet Settings surface', () => {
   it('does not expose raw OPQ payload or unverified trading-limit diagnostic probes', () => {
     const source = readFileSync(new URL('./SettingsDesk.tsx', import.meta.url), 'utf8');

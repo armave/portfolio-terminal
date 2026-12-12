@@ -137,3 +137,7 @@ A source review of all 45 production TSX component files under `src/components` 
 `BrowserSecuritySurface.test.ts` now enumerates this set from the production component source tree. Adding a JSX anchor to another component fails the regression until the new destination is reviewed and the allowlist plus destination-specific assertions are updated. The existing checks continue to verify the current destinations and URL validator.
 
 This closes the **component JSX anchor inventory** slice only. It does not establish a complete inventory of every `src`, media, CSS, script, browser-navigation or generated-bundle sink; nor does it replace a production-artifact review, authenticated browser journey, active-origin XSS test, credential-exposure review or account-switch isolation test. The CSP hosting/header gate remains open.
+
+### Bounded Settings account-error redaction — 2026-12-12
+
+Administrator Settings user-directory and account actions no longer copy raw Worker exception/response text into inline error notices. Load/create/update/delete-user, language-update, and guest-preview failures use fixed English/Russian-localized messages, while the original exception is passed only to the safe authentication diagnostic classifier. The string-valued guest-preview result is also treated as untrusted and replaced with the fixed notice. No role checks, server authorization, user-management request payloads, or guest-preview lifecycle semantics changed. Regression coverage guards against reintroducing `error.message` into this component and checks both locales.
