@@ -366,13 +366,14 @@ describe('portfolio projection selectors', () => {
         }
       }
     } as unknown as BoardState;
+    const positions = state.positions!;
 
     expect(getPortfolioProjectionBasisStatus(state)).toEqual({ status: 'available', reason: null });
     expect(getPortfolioProjectionBasisStatus({
       ...state,
       positions: {
-        ...state.positions,
-        AAPL: { ...state.positions.AAPL, tranches: [] }
+        ...positions,
+        AAPL: { ...positions.AAPL, tranches: [] }
       }
     } as unknown as BoardState)).toMatchObject({
       status: 'unavailable',
@@ -381,8 +382,8 @@ describe('portfolio projection selectors', () => {
     expect(getPortfolioProjectionBasisStatus({
       ...state,
       positions: {
-        ...state.positions,
-        AAPL: { ...state.positions.AAPL, tranches: [{ qty: 9, price: 10 }] }
+        ...positions,
+        AAPL: { ...positions.AAPL, tranches: [{ qty: 9, price: 10 }] }
       }
     } as unknown as BoardState)).toMatchObject({
       status: 'unavailable',
@@ -391,8 +392,8 @@ describe('portfolio projection selectors', () => {
     expect(getPortfolioProjectionBasisStatus({
       ...state,
       positions: {
-        ...state.positions,
-        MSFT: { ...state.positions.MSFT, tranches: [] }
+        ...positions,
+        MSFT: { ...positions.MSFT, tranches: [] }
       }
     } as unknown as BoardState)).toMatchObject({
       status: 'unavailable',
@@ -408,13 +409,14 @@ describe('portfolio projection selectors', () => {
         MSFT: { ticker: 'MSFT', shares: 5, pt: 20, tranches: [{ qty: 5, price: 20 }] }
       }
     } as unknown as BoardState;
+    const positions = state.positions!;
 
     expect(getPortfolioProjectionBasisStatus(state)).toEqual({ status: 'available', reason: null });
     expect(getPortfolioProjectionBasisStatus({
       ...state,
       positions: {
-        ...state.positions,
-        MSFT: { ...state.positions.MSFT, tranches: [{ qty: 4, price: 20 }] }
+        ...positions,
+        MSFT: { ...positions.MSFT, tranches: [{ qty: 4, price: 20 }] }
       }
     } as unknown as BoardState)).toMatchObject({
       status: 'unavailable',
