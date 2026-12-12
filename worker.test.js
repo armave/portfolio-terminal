@@ -1379,8 +1379,9 @@ describe('stocktwits proxy', () => {
     );
   });
 
-  it('preserves upstream errors and rejects multiple symbols', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: 'Rate limited' }), {
+  it('redacts upstream error bodies, preserves status, and rejects multiple symbols', async () => {
+    const sensitiveMessage = 'Authorization: Bearer stocktwits-provider-secret https://upstream.example/stream?token=private';
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: sensitiveMessage }), {
       status: 429, headers: { 'Content-Type': 'application/json' }
     }));
     vi.stubGlobal('fetch', fetchMock);
@@ -1392,7 +1393,9 @@ describe('stocktwits proxy', () => {
       { GATEWAY_SECRET: 'test-secret' }
     );
     expect(response.status).toBe(429);
-    expect(await response.json()).toEqual({ error: 'Rate limited' });
+    const error = await response.json();
+    expect(error).toEqual({ error: 'Stocktwits is rate limited; retry later.' });
+    expect(JSON.stringify(error)).not.toContain(sensitiveMessage);
 
     const multiple = await worker.fetch(
       new Request('https://worker.test/?action=stocktwits&symbol=AAPL%2CMSFT', {
@@ -1401,6 +1404,22 @@ describe('stocktwits proxy', () => {
       { GATEWAY_SECRET: 'test-secret' }
     );
     expect(multiple.status).toBe(400);
+  });
+
+  it('returns a fixed error when the Stocktwits request fails before an HTTP response', async () => {
+    const sensitiveMessage = 'Authorization: Bearer stocktwits-provider-secret https://upstream.example/stream?token=private';
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error(sensitiveMessage)));
+
+    const response = await worker.fetch(
+      new Request('https://worker.test/?action=stocktwits&symbol=AAPL', {
+        headers: { 'X-App-Auth': 'test-secret' }
+      }),
+      { GATEWAY_SECRET: 'test-secret' }
+    );
+    expect(response.status).toBe(502);
+    const error = await response.json();
+    expect(error).toEqual({ error: 'Stocktwits stream is temporarily unavailable.' });
+    expect(JSON.stringify(error)).not.toContain(sensitiveMessage);
   });
 });
 
@@ -3413,14 +3432,27 @@ describe('news proxy validation', () => {
     headers: { 'X-App-Auth': 'test-secret' }
   });
 
-  it('preserves Finnhub upstream rate-limit errors', async () => {
+  it('redacts Finnhub upstream error bodies while preserving the rate-limit status', async () => {
+    const sensitiveMessage = 'Authorization: Bearer finnhub-provider-secret https://upstream.example/news?token=private';
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(
-      JSON.stringify({ error: 'rate limit exceeded' }),
+      JSON.stringify({ error: sensitiveMessage }),
       { status: 429, headers: { 'Content-Type': 'application/json' } }
     )));
     const response = await worker.fetch(request(), { GATEWAY_SECRET: 'test-secret', FINNHUB_KEY: 'provider-key' });
     expect(response.status).toBe(429);
-    expect(await response.json()).toEqual({ error: 'rate limit exceeded' });
+    const error = await response.json();
+    expect(error).toEqual({ error: 'Finnhub company news is rate limited; retry later.' });
+    expect(JSON.stringify(error)).not.toContain(sensitiveMessage);
+  });
+
+  it('returns a fixed error when the Finnhub news request fails before an HTTP response', async () => {
+    const sensitiveMessage = 'Authorization: Bearer finnhub-provider-secret https://upstream.example/news?token=private';
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error(sensitiveMessage)));
+    const response = await worker.fetch(request(), { GATEWAY_SECRET: 'test-secret', FINNHUB_KEY: 'provider-key' });
+    expect(response.status).toBe(502);
+    const error = await response.json();
+    expect(error).toEqual({ error: 'Finnhub company news is temporarily unavailable.' });
+    expect(JSON.stringify(error)).not.toContain(sensitiveMessage);
   });
 
   it('returns a configuration error without calling Finnhub when the key is missing', async () => {
