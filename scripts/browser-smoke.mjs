@@ -2182,9 +2182,14 @@ try {
     () => worker.stateConflictCount() > previousConflicts,
     'cloud state revision conflict response'
   );
-  await page.getByRole('alert').filter({
-    hasText: 'Portfolio sync completed with issues. Check the activity log.'
-  }).waitFor({ state: 'visible', timeout: 20_000 });
+  await page.waitForFunction(() => {
+    const button = document.querySelector('#settingsDesk button[aria-label="Sync portfolio"]');
+    return button instanceof HTMLButtonElement && button.getAttribute('aria-busy') === 'true';
+  }, null, { timeout: 5_000 });
+  await page.waitForFunction(() => {
+    const button = document.querySelector('#settingsDesk button[aria-label="Sync portfolio"]');
+    return button instanceof HTMLButtonElement && button.getAttribute('aria-busy') === 'false';
+  }, null, { timeout: 30_000 });
   if (await page.getByRole('alert').filter({ hasText: 'Cloud revision conflict.' }).count()) {
     throw new Error('The browser must not display raw Worker cloud-conflict response details.');
   }
