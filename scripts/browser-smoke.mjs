@@ -2182,8 +2182,9 @@ try {
     () => worker.stateConflictCount() > previousConflicts,
     'cloud state revision conflict response'
   );
-  await page.getByRole('alert').filter({ hasText: 'Cloud sync failed' })
-    .waitFor({ state: 'visible', timeout: 20_000 });
+  await page.getByRole('alert').filter({
+    hasText: 'Portfolio sync completed with issues. Check the activity log.'
+  }).waitFor({ state: 'visible', timeout: 20_000 });
   if (await page.getByRole('alert').filter({ hasText: 'Cloud revision conflict.' }).count()) {
     throw new Error('The browser must not display raw Worker cloud-conflict response details.');
   }
