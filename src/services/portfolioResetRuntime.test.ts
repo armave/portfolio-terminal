@@ -69,7 +69,7 @@ describe('portfolio reset runtime', () => {
       'The portfolio was reset locally, but cloud closed history could not be cleared. Restore cloud access and retry the reset.',
       'error'
     );
-    expect(JSON.stringify(fixtureValue.dependencies.logMessage.mock.calls)).not.toContain(sensitiveMessage);
+    expect(JSON.stringify(vi.mocked(fixtureValue.dependencies.logMessage).mock.calls)).not.toContain(sensitiveMessage);
   });
 
   it('does not apply a cloud-history result after session invalidation', async () => {

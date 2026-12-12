@@ -291,7 +291,7 @@ describe('portfolio session runtime', () => {
     expect(fixture.dependencies.logSafeDiagnostic).toHaveBeenCalledWith(remoteError);
     expect(fixture.dependencies.translate).toHaveBeenCalledWith('Could not sign out cleanly.');
     expect(fixture.dependencies.showToast).toHaveBeenCalledWith('Could not sign out cleanly.', 'error');
-    expect(JSON.stringify(fixture.dependencies.showToast.mock.calls)).not.toContain(sensitiveMessage);
+    expect(JSON.stringify(vi.mocked(fixture.dependencies.showToast).mock.calls)).not.toContain(sensitiveMessage);
     expect(fixture.calls.slice(-4)).toEqual([
       'clear-saved-secret',
       'persist-secret',
