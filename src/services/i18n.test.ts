@@ -17,6 +17,10 @@ describe('app localization', () => {
         .toEqual(placeholders(english));
     }
   });
+  it('localizes the fixed logout recovery notice in Russian', () => {
+    expect(translateText('Could not sign out cleanly.', 'ru')).not.toBe('Could not sign out cleanly.');
+  });
+
   it('localizes new workspace actions, source-card actions, mobile filters and lazy loading in Russian', () => {
     const copy = [
       'Cloud', 'Sync', 'Sync portfolio', 'Sync completed', 'Sync completed with issues',
