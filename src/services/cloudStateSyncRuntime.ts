@@ -879,7 +879,6 @@ async function pullCloudState(
     return stateToPersist;
   } catch (err: unknown) {
     if (!isCurrentSession()) return stalePullFallback();
-    const message = errorMessage(err);
     const failureReason = classifyCloudSyncFailure(err, diagnosticHttpStatus);
     recordCloudSyncDiagnostic({
       operation: 'pull', outcome: failureReason === 'transaction-history-conflict' ? 'conflict' : 'error',
@@ -889,8 +888,8 @@ async function pullCloudState(
     handlers.onStatusChange?.(cloudStateConflictSecret === currentSecret ? 'conflict' : 'error');
     reportResult?.(false);
     logSafeDiagnostic('error', 'cloud-sync', err);
-    showToast(`Cloud pull failed: ${message}`, 'error');
-    logAppMessage(`[KV Cloud Error]: ${message}. Retaining local state.`);
+    showToast(translateText('Cloud sync failed', getAppLanguage()), 'error');
+    logAppMessage('[KV Cloud Error]: Pull failed; local workspace was preserved.');
     return loadSavedState(toCloudStateRecord(state));
   }
 }
@@ -1394,7 +1393,6 @@ async function performPushCloudState(
           httpStatus: 409, expectedRevision
         });
         cloudStateConflictSecret = currentSecret;
-        const details = await responseError(res);
         const reconciled = await tryAutoReconcileCloudConflict(
           currentState,
           currentSecret,
@@ -1411,7 +1409,7 @@ async function performPushCloudState(
           getAppLanguage()
         );
         showToast(conflictMessage, 'error');
-        logAppMessage(`[Cloud Conflict]: ${details}`);
+        logAppMessage('[Cloud Conflict]: Shared cloud state changed; local edits were preserved pending reconciliation.');
         return false;
       }
       throw new Error(await responseError(res));
@@ -1435,7 +1433,6 @@ async function performPushCloudState(
     return true;
   } catch (err: unknown) {
     if (!isCurrentSession()) return false;
-    const message = errorMessage(err);
     recordCloudSyncDiagnostic({
       operation: 'push', outcome: 'error',
       reason: classifyCloudSyncFailure(err, diagnosticHttpStatus),
@@ -1443,7 +1440,7 @@ async function performPushCloudState(
     });
     logSafeDiagnostic('error', 'cloud-sync', err);
     handlers.onStatusChange?.(cloudStateConflictSecret === currentSecret ? 'conflict' : 'error');
-    showToast(`Cloud push failed: ${message}`, 'error');
+    showToast(translateText('Cloud sync failed', getAppLanguage()), 'error');
     return false;
   }
 }

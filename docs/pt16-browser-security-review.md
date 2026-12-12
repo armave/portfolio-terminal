@@ -140,9 +140,9 @@ This closes the **component JSX anchor inventory** slice only. It does not estab
 
 ### Bounded manual-sync exception redaction — 2026-12-12
 
-The manual portfolio sync coordinator now emits a fixed, non-identifying status when an unexpected exception escapes its adapter boundary. It no longer forwards an exception message or arbitrary thrown value to the application activity log/console. Ordinary per-source failures continue to use the existing boolean result and partial-sync status contract.
+The manual portfolio sync coordinator now emits a fixed, non-identifying status when an unexpected exception escapes its adapter boundary. It no longer forwards an exception message or arbitrary thrown value to the application activity log/console. Cloud-state pull, push, and revision-conflict paths also use fixed messages for user notifications and activity logs; raw Worker response bodies remain internal to error classification and never reach the browser console.
 
-A regression test injects a credential-bearing sentinel through a throwing adapter property and verifies that only the fixed diagnostic reaches the activity log.
+Regression tests inject credential-bearing sentinels through both unexpected adapter exceptions and cloud error responses, then verify that the activity log and toast messages contain only fixed diagnostics.
 
 This closes one error-reporting path only. It does not complete the broader credential, browser-sink, account-lifecycle, CSP, or production logging review described above.
 
