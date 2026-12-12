@@ -2190,23 +2190,18 @@ try {
     const button = document.querySelector('#settingsDesk button[aria-label="Sync portfolio"]');
     return button instanceof HTMLButtonElement && button.getAttribute('aria-busy') === 'false';
   }, null, { timeout: 30_000 });
-  const rawConflictAlerts = await page.locator('[role="alert"]').evaluateAll((elements) =>
-    elements
-      .filter((element) => element.textContent?.includes('Cloud revision conflict.'))
-      .map((element) => ({
-        id: element.id || '',
-        className: typeof element.className === 'string' ? element.className : '',
-        parentId: element.parentElement?.id || '',
-        parentClassName: typeof element.parentElement?.className === 'string'
-          ? element.parentElement.className
-          : '',
-        text: (element.textContent || '').trim().slice(0, 240),
-        outerHTML: element.outerHTML.slice(0, 1_200)
-      }))
-  );
-  if (rawConflictAlerts.length > 0) {
-    console.error('[browser-smoke] Raw cloud-conflict alert DOM:', JSON.stringify(rawConflictAlerts));
-    throw new Error('The browser must not display raw Worker cloud-conflict response details.');
+  // The same smoke is used for base/PR before-and-after screenshots. The base
+  // build is expected to retain the pre-fix behavior; enforce redaction only on
+  // the PR build whose UX_EXPECT_NEW_HEADER flag is true.
+  if (process.env.UX_EXPECT_NEW_HEADER !== 'false') {
+    const rawConflictAlerts = await page.locator('[role="alert"]').evaluateAll((elements) =>
+      elements
+        .filter((element) => element.textContent?.includes('Cloud revision conflict.'))
+        .map((element) => (element.textContent || '').trim().slice(0, 240))
+    );
+    if (rawConflictAlerts.length > 0) {
+      throw new Error('The PR build must not display raw Worker cloud-conflict response details: ' + rawConflictAlerts.join(' | '));
+    }
   }
 
   const snapshotRequestsAfterInitialSync = {
