@@ -2178,14 +2178,14 @@ try {
   const syncButton = page.locator('#settingsDesk button[aria-label="Sync portfolio"]');
   await syncButton.waitFor({ state: 'visible', timeout: 10_000 });
   await syncButton.click();
-  await waitForCondition(
-    () => worker.stateConflictCount() > previousConflicts,
-    'cloud state revision conflict response'
-  );
   await page.waitForFunction(() => {
     const button = document.querySelector('#settingsDesk button[aria-label="Sync portfolio"]');
     return button instanceof HTMLButtonElement && button.getAttribute('aria-busy') === 'true';
   }, null, { timeout: 5_000 });
+  await waitForCondition(
+    () => worker.stateConflictCount() > previousConflicts,
+    'cloud state revision conflict response'
+  );
   await page.waitForFunction(() => {
     const button = document.querySelector('#settingsDesk button[aria-label="Sync portfolio"]');
     return button instanceof HTMLButtonElement && button.getAttribute('aria-busy') === 'false';
