@@ -871,8 +871,8 @@ describe('app localization', () => {
   });
 
   it('localizes incomplete open-lot projection guidance', () => {
-    expect(translateText('NET and fee projections are unavailable because open lots are incomplete or do not match saved position quantities. Reconcile cost basis before relying on projected returns; post-sale account balance is shown separately when its inputs are available.', 'ru')).toBe(
-      'Прогноз чистого результата и комиссий недоступен: открытые лоты неполные или их количество не совпадает с сохранённым количеством акций. Сверьте себестоимость перед использованием прогнозируемой доходности; прогноз баланса после продажи рассчитывается отдельно при наличии необходимых данных.'
+    expect(translateText('NET and fee projections are unavailable because open lots are incomplete or do not match saved position quantities. Reconcile cost basis before relying on projected returns.', 'ru')).toBe(
+      'Прогноз чистого результата и комиссий недоступен: открытые лоты неполные или их количество не совпадает с сохранённым количеством акций. Сверьте себестоимость перед использованием прогнозируемой доходности.'
     );
   });
 

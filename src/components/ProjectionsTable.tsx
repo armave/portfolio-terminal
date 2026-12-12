@@ -18,7 +18,7 @@ import { normalizePortfolioSettings } from '../domain/portfolioSettings';
 import { isValidFreeCashInput, isValidSignedAccountBalance } from '../domain/portfolioValuation';
 import type { BoardState, PortfolioState } from '../types/portfolio';
 
-const PROJECTION_BASIS_UNAVAILABLE_COPY = 'NET and fee projections are unavailable because open lots are incomplete or do not match saved position quantities. Reconcile cost basis before relying on projected returns; post-sale account balance is shown separately when its inputs are available.';
+const PROJECTION_BASIS_UNAVAILABLE_COPY = 'NET and fee projections are unavailable because open lots are incomplete or do not match saved position quantities. Reconcile cost basis before relying on projected returns.';
 
 type ProjectionStoreSlice = Pick<
   PortfolioState,

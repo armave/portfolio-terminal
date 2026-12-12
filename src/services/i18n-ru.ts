@@ -810,7 +810,7 @@ export const RU_TRANSLATIONS: Record<string, string> = {
   'Portfolio summary metrics': 'Сводные показатели портфеля',
   'Estimated days to breakeven': 'Оценка дней до безубыточности',
   'Portfolio projection by date': 'Прогноз портфеля по датам',
-  'NET and fee projections are unavailable because open lots are incomplete or do not match saved position quantities. Reconcile cost basis before relying on projected returns; post-sale account balance is shown separately when its inputs are available.': 'Прогноз чистого результата и комиссий недоступен: открытые лоты неполные или их количество не совпадает с сохранённым количеством акций. Сверьте себестоимость перед использованием прогнозируемой доходности; прогноз баланса после продажи рассчитывается отдельно при наличии необходимых данных.',
+  'NET and fee projections are unavailable because open lots are incomplete or do not match saved position quantities. Reconcile cost basis before relying on projected returns.': 'Прогноз чистого результата и комиссий недоступен: открытые лоты неполные или их количество не совпадает с сохранённым количеством акций. Сверьте себестоимость перед использованием прогнозируемой доходности.',
   'Market insights': 'Рыночная аналитика',
   'New user role': 'Роль нового пользователя',
   'Name for ': 'Имя: ',
