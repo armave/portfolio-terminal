@@ -21,6 +21,19 @@ describe('app localization', () => {
     expect(translateText('Could not sign out cleanly.', 'ru')).not.toBe('Could not sign out cleanly.');
   });
 
+  it('localizes fixed account-management failure notices in Russian', () => {
+    for (const message of [
+      'Could not load users.',
+      'Could not create user.',
+      'Could not update user.',
+      'Could not update language.',
+      'Could not open guest preview.',
+      'Could not delete user.'
+    ]) {
+      expect(translateText(message, 'ru'), message).not.toBe(message);
+    }
+  });
+
   it('localizes the fixed guest verification failure notice in Russian', () => {
     expect(translateText('Could not verify guest account.', 'ru')).not.toBe('Could not verify guest account.');
   });
