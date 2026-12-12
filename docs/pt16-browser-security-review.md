@@ -152,3 +152,7 @@ The dedicated revision-recovery path remains scoped to the Worker’s HTTP 409 c
 Remote logout failures now use the fixed, localized “Could not sign out cleanly.” notice and a safe authentication diagnostic; local credentials are still cleared and persisted and the page still reloads in the existing `finally` sequence. Cloud closed-history reset failures continue to keep the successful local reset intact, show the existing fixed recovery notice, and log a fixed non-identifying activity message; the raw error is passed only to the safe diagnostic classifier.
 
 Regression tests inject credential-bearing sentinel strings into both remote failure paths and assert those strings cannot reach toasts or activity logs. This is a bounded error-surface fix; the wider account-switch/browser credential isolation review and CSP hosting gate remain open.
+
+### Bounded guest-assignment error redaction — 2026-12-12
+
+Both administrator guest-lookup flows (closed-trade cash allocation and active-tranche assignment) now route remote lookup failures through the existing safe broker-data diagnostic adapter and show the fixed localized `Could not verify guest account.` notice. No assignment or persistence mutation occurs after a failed lookup. Credential-bearing sentinel tests cover both handlers. The serialized guest-publication error path already logs through the injected safe error adapter and a fixed activity message; its retry queue remains unchanged.
