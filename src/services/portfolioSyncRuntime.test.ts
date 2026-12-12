@@ -272,7 +272,8 @@ describe('portfolio sync runtime bindings', () => {
 
   it('does not write unexpected adapter exceptions to the activity log', async () => {
     const sensitiveMessage = 'Authorization: Bearer secret-value https://broker.example/api?token=secret-value';
-    const dependencies = createDependencies();
+    const logAppMessage = vi.fn();
+    const dependencies = createDependencies({ logAppMessage });
     Object.defineProperty(dependencies, 'refreshBrokerAccount', {
       configurable: true,
       get: () => { throw new Error(sensitiveMessage); }
@@ -288,7 +289,7 @@ describe('portfolio sync runtime bindings', () => {
     expect(dependencies.logAppMessage).toHaveBeenCalledWith(
       '[Sync Error]: The manual synchronization coordinator failed unexpectedly.'
     );
-    expect(JSON.stringify(dependencies.logAppMessage.mock.calls)).not.toContain(sensitiveMessage);
+    expect(JSON.stringify(logAppMessage.mock.calls)).not.toContain(sensitiveMessage);
     expect(dependencies.setSyncStatus).toHaveBeenLastCalledWith({
       status: 'error', text: 'Sync failed'
     });
