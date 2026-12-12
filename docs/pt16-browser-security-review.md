@@ -145,5 +145,5 @@ The manual portfolio sync coordinator now emits a fixed, non-identifying status 
 Regression tests inject credential-bearing sentinels through both unexpected adapter exceptions and cloud error responses, then verify that the activity log and toast messages contain only fixed diagnostics.
 
 This closes one error-reporting path only. It does not complete the broader credential, browser-sink, account-lifecycle, CSP, or production logging review described above.
-The client also treats HTTP 412 (failed `If-Match` precondition) as the same stale-revision conflict as the documented Worker HTTP 409. Both statuses enter the revision-recovery flow and use fixed user-visible messages; provider/Worker response bodies remain private to the bounded error-classification path. Regression coverage includes credential-bearing response sentinels for both statuses.
+The dedicated revision-recovery path remains scoped to the Worker’s HTTP 409 conflict response. Other HTTP failures, including HTTP 412 precondition failures, retain the ordinary redacted error status and fixed notification rather than acquiring a new conflict latch. Regression coverage verifies credential-bearing response sentinels cannot reach browser-visible messages or activity logs.
 

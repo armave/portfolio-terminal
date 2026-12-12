@@ -1407,9 +1407,10 @@ describe('cloud sync error redaction', () => {
     expect(JSON.stringify({ shown, logged })).not.toContain(sensitiveServerMessage);
   });
 
-  it('treats HTTP 412 If-Match failures as redacted revision conflicts', async () => {
+  it('redacts HTTP 412 precondition failures without changing the established 409 conflict contract', async () => {
     const shown: string[] = [];
     const logged: string[] = [];
+    const statuses: string[] = [];
     const state = { positions: { AAPL: { ticker: 'AAPL', shares: 10 } }, balance: 500 };
     const runtime = createFailureRuntime(async () => new Response(
       JSON.stringify({ error: sensitiveServerMessage }),
@@ -1420,19 +1421,19 @@ describe('cloud sync error redaction', () => {
       secret: 'test-secret',
       state,
       showToast: (message: string) => shown.push(message),
-      logAppMessage: (message: string) => logged.push(message)
+      logAppMessage: (message: string) => logged.push(message),
+      onStatusChange: status => statuses.push(status)
     })).resolves.toBe(false);
 
-    expect(shown).toContain(
+    expect(shown).toContain('Cloud sync failed');
+    expect(shown).not.toContain(
       'Cloud data changed on another device. Export this device’s backup, pull the latest shared state, reconcile your changes, then sync again.'
     );
-    expect(logged).toContain(
-      '[Cloud Conflict]: Shared cloud state changed; local edits were preserved pending reconciliation.'
-    );
+    expect(statuses.at(-1)).toBe('error');
     expect(getCloudSyncDiagnostics()).toContainEqual(expect.objectContaining({
       operation: 'push',
-      outcome: 'conflict',
-      reason: 'revision-conflict',
+      outcome: 'error',
+      reason: 'http-error',
       httpStatus: 412
     }));
     expect(JSON.stringify({ shown, logged })).not.toContain(sensitiveServerMessage);
