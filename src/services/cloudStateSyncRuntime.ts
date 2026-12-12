@@ -1387,10 +1387,12 @@ async function performPushCloudState(
     diagnosticHttpStatus = res.status;
 
     if (!res.ok) {
-      if (res.status === 409) {
+      if (res.status === 409 || res.status === 412) {
+        // Both the documented Worker 409 and an HTTP If-Match 412 are stale-revision
+        // conflicts. Keep both on the same recovery path; never surface response bodies.
         recordCloudSyncDiagnostic({
           operation: 'push', outcome: 'conflict', reason: 'revision-conflict',
-          httpStatus: 409, expectedRevision
+          httpStatus: res.status, expectedRevision
         });
         cloudStateConflictSecret = currentSecret;
         const reconciled = await tryAutoReconcileCloudConflict(
