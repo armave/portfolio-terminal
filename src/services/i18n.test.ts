@@ -870,6 +870,12 @@ describe('app localization', () => {
     expect(translateText('Show 4 tranches', 'ru')).toBe('Показать 4 лота');
   });
 
+  it('localizes incomplete open-lot projection guidance', () => {
+    expect(translateText('NET and fee projections are unavailable because open lots are incomplete or do not match saved position quantities. Reconcile cost basis before relying on projected returns; post-sale account balance is shown separately when its inputs are available.', 'ru')).toBe(
+      'Прогноз чистого результата и комиссий недоступен: открытые лоты неполные или их количество не совпадает с сохранённым количеством акций. Сверьте себестоимость перед использованием прогнозируемой доходности; прогноз баланса после продажи рассчитывается отдельно при наличии необходимых данных.'
+    );
+  });
+
   it('localizes dynamic projection, sync, and risk labels', () => {
     expect(translateText('Synced: 12:30 PM', 'ru')).toBe('Синхронизировано: 12:30 PM');
     expect(translateText('Rows 1–8 of 16', 'ru')).toBe('Строки 1–8 из 16');
