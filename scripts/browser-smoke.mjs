@@ -2182,8 +2182,11 @@ try {
     () => worker.stateConflictCount() > previousConflicts,
     'cloud state revision conflict response'
   );
-  await page.getByRole('alert').filter({ hasText: 'Cloud push failed: Cloud revision conflict.' })
+  await page.getByRole('alert').filter({ hasText: 'Cloud sync failed' })
     .waitFor({ state: 'visible', timeout: 20_000 });
+  if (await page.getByRole('alert').filter({ hasText: 'Cloud revision conflict.' }).count()) {
+    throw new Error('The browser must not display raw Worker cloud-conflict response details.');
+  }
 
   const snapshotRequestsAfterInitialSync = {
     portfolio: worker.countAction('freedom-portfolio-snapshot') + worker.countAction('freedom-positions'),
