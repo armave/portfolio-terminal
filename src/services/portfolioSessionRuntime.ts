@@ -17,6 +17,8 @@ export interface PortfolioSessionRuntimeDependencies {
   clearWorkspaceOnAuthFailure: () => Promise<void>;
   emitUserChanged: (user: AuthUser | null) => void;
   showToast: (message: string, tone: 'error') => void;
+  translate: (message: string) => string;
+  logSafeDiagnostic: (error: unknown) => void;
   logoutAccount: () => Promise<void>;
   clearSavedGatewaySecret: () => void;
   persistGatewaySecret: () => Promise<boolean>;
@@ -142,8 +144,9 @@ export function createPortfolioSessionRuntime(
       try {
         await dependencies.logoutAccount();
       } catch (error) {
+        dependencies.logSafeDiagnostic(error);
         dependencies.showToast(
-          error instanceof Error ? error.message : 'Could not sign out cleanly.',
+          dependencies.translate('Could not sign out cleanly.'),
           'error'
         );
       } finally {

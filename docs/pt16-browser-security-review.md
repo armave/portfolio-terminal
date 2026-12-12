@@ -147,3 +147,8 @@ Regression tests inject credential-bearing sentinels through both unexpected ada
 This closes one error-reporting path only. It does not complete the broader credential, browser-sink, account-lifecycle, CSP, or production logging review described above.
 The dedicated revision-recovery path remains scoped to the Worker’s HTTP 409 conflict response. Other HTTP failures, including HTTP 412 precondition failures, retain the ordinary redacted error status and fixed notification rather than acquiring a new conflict latch. Regression coverage verifies credential-bearing response sentinels cannot reach browser-visible messages or activity logs.
 
+### Bounded session/reset error redaction — 2026-12-12
+
+Remote logout failures now use the fixed, localized “Could not sign out cleanly.” notice and a safe authentication diagnostic; local credentials are still cleared and persisted and the page still reloads in the existing `finally` sequence. Cloud closed-history reset failures continue to keep the successful local reset intact, show the existing fixed recovery notice, and log a fixed non-identifying activity message; the raw error is passed only to the safe diagnostic classifier.
+
+Regression tests inject credential-bearing sentinel strings into both remote failure paths and assert those strings cannot reach toasts or activity logs. This is a bounded error-surface fix; the wider account-switch/browser credential isolation review and CSP hosting gate remain open.

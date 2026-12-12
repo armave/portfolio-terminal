@@ -56,12 +56,11 @@ export async function resetPortfolioRuntime(dependencies: PortfolioResetRuntimeD
     dependencies.logMessage('[System]: Closed trade history cleared from KV cloud.');
   } catch (error) {
     if (!dependencies.isSessionCurrent()) return;
-    const detail = error instanceof Error ? error.message : 'Unknown cloud history error.';
     dependencies.logDiagnostic('error', 'cloud-sync', error);
     dependencies.showToast(
       'The portfolio was reset locally, but cloud closed history could not be cleared. Restore cloud access and retry the reset.',
       'error'
     );
-    dependencies.logMessage(`[KV Cloud Error]: Closed history reset failed: ${detail}`);
+    dependencies.logMessage('[KV Cloud Error]: Closed history reset failed; the local portfolio reset was saved and cloud history needs retry.');
   }
 }
