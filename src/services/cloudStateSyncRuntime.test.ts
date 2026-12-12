@@ -1396,18 +1396,16 @@ describe('cloud sync error redaction', () => {
       JSON.stringify({ error: sensitiveServerMessage }),
       { status: 409, headers: { 'Content-Type': 'application/json' } }
     ));
-    await expect(conflictRuntime.pushCloudState(state, {
-      ...options,
-      showToast: (message: string) => shown.push(message),
-      logAppMessage: (message: string) => logged.push(message)
-    })).resolves.toBe(false);
+    await expect(conflictRuntime.pushCloudState(state, options)).resolves.toBe(false);
 
     expect(shown.filter(message => message === 'Cloud sync failed')).toHaveLength(2);
+    expect(shown).toContain(
+      'Cloud data changed on another device. Export this device’s backup, pull the latest shared state, reconcile your changes, then sync again.'
+    );
     expect(logged).toContain('[KV Cloud Error]: Pull failed; local workspace was preserved.');
     expect(logged).toContain('[Cloud Conflict]: Shared cloud state changed; local edits were preserved pending reconciliation.');
     expect(JSON.stringify({ shown, logged })).not.toContain(sensitiveServerMessage);
   });
-});
 
   it('treats HTTP 412 If-Match failures as redacted revision conflicts', async () => {
     const shown: string[] = [];
@@ -1439,7 +1437,8 @@ describe('cloud sync error redaction', () => {
     }));
     expect(JSON.stringify({ shown, logged })).not.toContain(sensitiveServerMessage);
   });
-  
+});
+
 describe('cloud revision conflict recovery', () => {
   const response = (status: number, payload: unknown, revision?: number) => new Response(
     JSON.stringify(payload),
