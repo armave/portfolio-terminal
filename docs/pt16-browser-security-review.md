@@ -137,3 +137,13 @@ A source review of all 45 production TSX component files under `src/components` 
 `BrowserSecuritySurface.test.ts` now enumerates this set from the production component source tree. Adding a JSX anchor to another component fails the regression until the new destination is reviewed and the allowlist plus destination-specific assertions are updated. The existing checks continue to verify the current destinations and URL validator.
 
 This closes the **component JSX anchor inventory** slice only. It does not establish a complete inventory of every `src`, media, CSS, script, browser-navigation or generated-bundle sink; nor does it replace a production-artifact review, authenticated browser journey, active-origin XSS test, credential-exposure review or account-switch isolation test. The CSP hosting/header gate remains open.
+
+### Bounded manual-sync exception redaction — 2026-12-12
+
+The manual portfolio sync coordinator now emits a fixed, non-identifying status when an unexpected exception escapes its adapter boundary. It no longer forwards an exception message or arbitrary thrown value to the application activity log/console. Cloud-state pull, push, and revision-conflict paths also use fixed messages for user notifications and activity logs; raw Worker response bodies remain internal to error classification and never reach the browser console.
+
+Regression tests inject credential-bearing sentinels through both unexpected adapter exceptions and cloud error responses, then verify that the activity log and toast messages contain only fixed diagnostics.
+
+This closes one error-reporting path only. It does not complete the broader credential, browser-sink, account-lifecycle, CSP, or production logging review described above.
+The dedicated revision-recovery path remains scoped to the Worker’s HTTP 409 conflict response. Other HTTP failures, including HTTP 412 precondition failures, retain the ordinary redacted error status and fixed notification rather than acquiring a new conflict latch. Regression coverage verifies credential-bearing response sentinels cannot reach browser-visible messages or activity logs.
+

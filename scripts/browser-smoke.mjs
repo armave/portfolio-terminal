@@ -2178,12 +2178,31 @@ try {
   const syncButton = page.locator('#settingsDesk button[aria-label="Sync portfolio"]');
   await syncButton.waitFor({ state: 'visible', timeout: 10_000 });
   await syncButton.click();
+  await page.waitForFunction(() => {
+    const button = document.querySelector('#settingsDesk button[aria-label="Sync portfolio"]');
+    return button instanceof HTMLButtonElement && button.getAttribute('aria-busy') === 'true';
+  }, null, { timeout: 5_000 });
   await waitForCondition(
     () => worker.stateConflictCount() > previousConflicts,
     'cloud state revision conflict response'
   );
-  await page.getByRole('alert').filter({ hasText: 'Cloud push failed: Cloud revision conflict.' })
-    .waitFor({ state: 'visible', timeout: 20_000 });
+  await page.waitForFunction(() => {
+    const button = document.querySelector('#settingsDesk button[aria-label="Sync portfolio"]');
+    return button instanceof HTMLButtonElement && button.getAttribute('aria-busy') === 'false';
+  }, null, { timeout: 30_000 });
+  // The same smoke is used for base/PR before-and-after screenshots. The base
+  // build is expected to retain the pre-fix behavior; enforce redaction only on
+  // the PR build whose UX_EXPECT_NEW_HEADER flag is true.
+  if (process.env.UX_EXPECT_NEW_HEADER !== 'false') {
+    const rawConflictAlerts = await page.locator('[role="alert"]').evaluateAll((elements) =>
+      elements
+        .filter((element) => element.textContent?.includes('Cloud revision conflict.'))
+        .map((element) => (element.textContent || '').trim().slice(0, 240))
+    );
+    if (rawConflictAlerts.length > 0) {
+      throw new Error('The PR build must not display raw Worker cloud-conflict response details: ' + rawConflictAlerts.join(' | '));
+    }
+  }
 
   const snapshotRequestsAfterInitialSync = {
     portfolio: worker.countAction('freedom-portfolio-snapshot') + worker.countAction('freedom-positions'),
