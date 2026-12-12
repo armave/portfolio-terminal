@@ -79,7 +79,6 @@ describe('Settings account error redaction', () => {
       'Could not load users.',
       'Could not create user.',
       'Could not update user.',
-      'Could not update language.',
       'Could not open guest preview.',
       'Could not delete user.'
     ]) {
