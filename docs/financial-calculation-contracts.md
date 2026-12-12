@@ -261,6 +261,8 @@ Legacy rows may legitimately lack `date`, `shares`, `holdingDays`, `feesAndCommi
 - `calculateSaleAccounting` rounds allocated interest to cents. Lower-level `calculateMarginInterest` returns a floating-point result and should not be assumed to have already been rounded to cents.
 - `calculateAccruedFees` normalizes non-finite fee inputs to zero and rounds the aggregate to cents; this is an existing compatibility behavior, not a blanket rule for all financial helpers.
 
+**Projection open-lot availability:** target-price NET and fee projections require complete open-lot cost basis and quantity reconciliation for the selected position and every other open position contributing to the existing invested-cost debt allocation. The projection view uses `resolveMarginPositionAllocationBasis` for this availability check. When the lot ledger is missing, malformed, or does not reconcile to recorded shares, projected NET and fee cells remain unavailable rather than treating missing cost basis as zero. The post-sale account-balance projection remains independently calculable when its signed-balance, free-cash, target-price, and net-sale-proceeds inputs are valid. This is an availability guard only; it does not change target-price, commission, debt-allocation, accrued-interest, or rounding formulas.
+
 **Known compatibility boundary:** repository architecture/audit notes distinguish the active runtime rollover/accrual calculation from the legacy cloud-import `processRollovers` path. Their time-boundary and rounding history must remain separately covered until explicitly reconciled. Do not unify, re-timezone, or re-round them as part of PT-01 or a cleanup-only change.
 
 ### Post-sale account-balance floor horizon
