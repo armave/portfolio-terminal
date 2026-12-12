@@ -133,6 +133,49 @@ describe('guest portfolio assignment runtime', () => {
     );
   });
 
+  it('redacts guest lookup errors when allocating a closed trade', async () => {
+    const sensitiveMessage = 'Authorization: Bearer guest-secret https://worker.example/users?token=private';
+    const remoteError = new Error(sensitiveMessage);
+    const fixture = createFixture({
+      listUsers: vi.fn(async () => { throw remoteError; })
+    });
+
+    await fixture.runtime.handleSetClosedTradeAllocation({
+      rowId: 'trade-lookup-failure',
+      allocation: { fundingType: 'cash', cashQuantity: 1, marginQuantity: 0, guestId: 'guest-1' }
+    });
+
+    expect(fixture.dependencies.logError).toHaveBeenCalledWith(
+      'Could not verify guest account before updating closed-trade allocation:',
+      remoteError
+    );
+    expect(fixture.dependencies.showToast).toHaveBeenCalledWith('Could not verify guest account.', 'error');
+    expect(JSON.stringify(vi.mocked(fixture.dependencies.showToast).mock.calls)).not.toContain(sensitiveMessage);
+    expect(fixture.state.closedTradeAllocations?.['trade-lookup-failure']).toBeUndefined();
+    expect(fixture.dependencies.persistState).not.toHaveBeenCalled();
+  });
+
+  it('redacts guest lookup errors when assigning an active tranche', async () => {
+    const sensitiveMessage = 'Authorization: Bearer guest-secret https://worker.example/users?token=private';
+    const remoteError = new Error(sensitiveMessage);
+    const tranche = activeTranche();
+    const fixture = createFixture({
+      getActiveTranches: vi.fn(() => [tranche]),
+      listUsers: vi.fn(async () => { throw remoteError; })
+    });
+
+    await fixture.runtime.handleAssignActiveTrancheGuest({ trancheId: tranche.id, guestId: 'guest-1' });
+
+    expect(fixture.dependencies.logError).toHaveBeenCalledWith(
+      'Could not verify guest account before assigning an active tranche:',
+      remoteError
+    );
+    expect(fixture.dependencies.showToast).toHaveBeenCalledWith('Could not verify guest account.', 'error');
+    expect(JSON.stringify(vi.mocked(fixture.dependencies.showToast).mock.calls)).not.toContain(sensitiveMessage);
+    expect(fixture.state.activeTrancheGuestAssignments?.[tranche.id]).toBeUndefined();
+    expect(fixture.dependencies.persistState).not.toHaveBeenCalled();
+  });
+
   it('does not execute assignment commands when administrator authorization fails', async () => {
     const fixture = createFixture({ requireAdmin: vi.fn(async () => false) });
     await fixture.runtime.handleSetClosedTradeAllocation({

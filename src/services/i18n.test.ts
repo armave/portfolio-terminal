@@ -21,6 +21,10 @@ describe('app localization', () => {
     expect(translateText('Could not sign out cleanly.', 'ru')).not.toBe('Could not sign out cleanly.');
   });
 
+  it('localizes the fixed guest verification failure notice in Russian', () => {
+    expect(translateText('Could not verify guest account.', 'ru')).not.toBe('Could not verify guest account.');
+  });
+
   it('localizes new workspace actions, source-card actions, mobile filters and lazy loading in Russian', () => {
     const copy = [
       'Cloud', 'Sync', 'Sync portfolio', 'Sync completed', 'Sync completed with issues',
