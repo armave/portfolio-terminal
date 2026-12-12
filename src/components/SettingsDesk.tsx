@@ -11,6 +11,7 @@ import { usePortfolio } from '../store/portfolioStore';
 import { listUsers, createUser, updateUser, updateMyLanguage, deleteUser, type AuthUser } from '../services/api';
 import { getAccountPermissions } from '../domain/accountPermissions';
 import { getAppLanguage, translateText, type AppLanguage } from '../services/i18n';
+import { logSafeDiagnostic } from '../services/safeDiagnostics';
 import { useCloudSyncStatus } from '../ui/uiStateStore';
 import type { ManualPortfolioSyncResult } from '../services/manualPortfolioSync';
 import { TableScrollRegion } from './TableScrollRegion';
@@ -266,7 +267,8 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
       setUsersError("");
     } catch (error) {
       if (generation !== usersLoadGenerationRef.current) return;
-      setUsersError(error instanceof Error ? error.message : "Could not load users.");
+      logSafeDiagnostic('warn', 'auth', error);
+      setUsersError(translateText('Could not load users.'));
     }
   };
   useEffect(() => {
@@ -348,7 +350,8 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
       setNewLanguage("en");
       await refreshUsers();
     } catch (error) {
-      setUsersError(error instanceof Error ? error.message : "Could not create user.");
+      logSafeDiagnostic('warn', 'auth', error);
+      setUsersError(translateText('Could not create user.'));
     } finally {
       setSavingUser(false);
     }
@@ -378,7 +381,8 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
       }
       await refreshUsers();
     } catch (error) {
-      setUsersError(error instanceof Error ? error.message : "Could not update user.");
+      logSafeDiagnostic('warn', 'auth', error);
+      setUsersError(translateText('Could not update user.'));
     } finally {
       setSavingUser(false);
     }
@@ -394,7 +398,8 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
       setAccount(updated);
       emitUiEvent('auth:user-changed', { user: updated });
     } catch (error) {
-      setLanguageError(error instanceof Error ? error.message : "Could not update language.");
+      logSafeDiagnostic('warn', 'auth', error);
+      setLanguageError(translateText('Could not update language.'));
     } finally {
       setSavingLanguage(false);
     }
@@ -409,9 +414,13 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
       const error = await new Promise<string | undefined>((resolve) => {
         emitUiEvent('auth:admin-preview-start', { userId: user.id, resolve });
       });
-      if (error) setUsersError(error);
+      if (error) {
+        logSafeDiagnostic('warn', 'auth');
+        setUsersError(translateText('Could not open guest preview.'));
+      }
     } catch (error) {
-      setUsersError(error instanceof Error ? error.message : "Could not open guest preview.");
+      logSafeDiagnostic('warn', 'auth', error);
+      setUsersError(translateText('Could not open guest preview.'));
     } finally {
       setViewingUserId(null);
     }
@@ -444,7 +453,8 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
       setUsersSuccess(completed.join(' '));
       await refreshUsers();
     } catch (error) {
-      setUsersError(error instanceof Error ? translateText(error.message) : translateText('Could not delete user.'));
+      logSafeDiagnostic('warn', 'auth', error);
+      setUsersError(translateText('Could not delete user.'));
     } finally {
       setSavingUser(false);
     }
