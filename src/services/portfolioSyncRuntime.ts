@@ -110,13 +110,12 @@ export function bindPortfolioSyncRuntime(
           }
         }
         return result;
-      } catch (error) {
+      } catch {
         if (getCurrentSessionKey() === sessionKey) {
-          const message = error instanceof Error ? error.message : String(error);
           if (dependencies.getSyncStatus().status !== 'conflict') {
             dependencies.setSyncStatus({ status: 'error', text: 'Sync failed' });
           }
-          dependencies.logAppMessage(`[Sync Error]: ${message}`);
+          dependencies.logAppMessage('[Sync Error]: The manual synchronization coordinator failed unexpectedly.');
           dependencies.showToast(
             dependencies.translateText('Could not sync portfolio. Check your connection and try again.'),
             'error'

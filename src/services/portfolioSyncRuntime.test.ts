@@ -270,6 +270,30 @@ describe('portfolio sync runtime bindings', () => {
     );
   });
 
+  it('does not write unexpected adapter exceptions to the activity log', async () => {
+    const sensitiveMessage = 'Authorization: Bearer secret-value https://broker.example/api?token=secret-value';
+    const dependencies = createDependencies();
+    Object.defineProperty(dependencies, 'refreshBrokerAccount', {
+      configurable: true,
+      get: () => { throw new Error(sensitiveMessage); }
+    });
+    const resolve = vi.fn();
+
+    unbind = bindPortfolioSyncRuntime(dependencies);
+    emitUiEvent('portfolio:sync-request', { resolve });
+
+    await vi.waitFor(() => expect(resolve).toHaveBeenCalledTimes(1));
+
+    expect(resolve).toHaveBeenCalledWith({ role: 'admin', success: false, quotes: false });
+    expect(dependencies.logAppMessage).toHaveBeenCalledWith(
+      '[Sync Error]: The manual synchronization coordinator failed unexpectedly.'
+    );
+    expect(JSON.stringify(dependencies.logAppMessage.mock.calls)).not.toContain(sensitiveMessage);
+    expect(dependencies.setSyncStatus).toHaveBeenLastCalledWith({
+      status: 'error', text: 'Sync failed'
+    });
+  });
+
   it('removes the UI event listener when disposed', () => {
     const dependencies = createDependencies();
     const resolve = vi.fn();

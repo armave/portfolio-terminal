@@ -137,3 +137,12 @@ A source review of all 45 production TSX component files under `src/components` 
 `BrowserSecuritySurface.test.ts` now enumerates this set from the production component source tree. Adding a JSX anchor to another component fails the regression until the new destination is reviewed and the allowlist plus destination-specific assertions are updated. The existing checks continue to verify the current destinations and URL validator.
 
 This closes the **component JSX anchor inventory** slice only. It does not establish a complete inventory of every `src`, media, CSS, script, browser-navigation or generated-bundle sink; nor does it replace a production-artifact review, authenticated browser journey, active-origin XSS test, credential-exposure review or account-switch isolation test. The CSP hosting/header gate remains open.
+
+### Bounded manual-sync exception redaction — 2026-12-12
+
+The manual portfolio sync coordinator now emits a fixed, non-identifying status when an unexpected exception escapes its adapter boundary. It no longer forwards an exception message or arbitrary thrown value to the application activity log/console. Ordinary per-source failures continue to use the existing boolean result and partial-sync status contract.
+
+A regression test injects a credential-bearing sentinel through a throwing adapter property and verifies that only the fixed diagnostic reaches the activity log.
+
+This closes one error-reporting path only. It does not complete the broader credential, browser-sink, account-lifecycle, CSP, or production logging review described above.
+
