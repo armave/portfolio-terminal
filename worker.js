@@ -2954,15 +2954,22 @@ export default {
                     });
                 }
 
-                const res = await fetchWithTimeout(
-                    `https://finnhub.io/api/v1/company-news?symbol=${encodeURIComponent(symbol)}&from=${fromDate}&to=${toDate}&token=${encodeURIComponent(finnhubKey)}`
-                );
+                let res;
+                try {
+                    res = await fetchWithTimeout(
+                        `https://finnhub.io/api/v1/company-news?symbol=${encodeURIComponent(symbol)}&from=${fromDate}&to=${toDate}&token=${encodeURIComponent(finnhubKey)}`
+                    );
+                } catch {
+                    return jsonError("Finnhub company news is temporarily unavailable.", 502, corsHeaders);
+                }
                 const data = await res.json().catch(() => null);
                 if (!res.ok) {
-                    return new Response(JSON.stringify(data || { error: `Finnhub returned HTTP ${res.status}.` }), {
-                        status: res.status,
-                        headers: corsHeaders
-                    });
+                    const message = res.status === 429
+                        ? "Finnhub company news is rate limited; retry later."
+                        : res.status === 401 || res.status === 403
+                            ? "Finnhub company news is unavailable for the configured key or plan."
+                            : "Finnhub company news is temporarily unavailable.";
+                    return jsonError(message, res.status, corsHeaders);
                 }
                 if (!Array.isArray(data)) {
                     return new Response(JSON.stringify({ error: "Finnhub returned an invalid news response." }), {
@@ -2979,16 +2986,23 @@ export default {
                     return jsonError("A single valid symbol is required for Stocktwits.", 400, corsHeaders);
                 }
 
-                const res = await fetchWithTimeout(
-                    `https://api.stocktwits.com/api/2/streams/symbol/${encodeURIComponent(symbol)}.json`,
-                    { headers: { "Accept": "application/json", "User-Agent": USER_AGENT } }
-                );
+                let res;
+                try {
+                    res = await fetchWithTimeout(
+                        `https://api.stocktwits.com/api/2/streams/symbol/${encodeURIComponent(symbol)}.json`,
+                        { headers: { "Accept": "application/json", "User-Agent": USER_AGENT } }
+                    );
+                } catch {
+                    return jsonError("Stocktwits stream is temporarily unavailable.", 502, corsHeaders);
+                }
                 const data = await res.json().catch(() => null);
                 if (!res.ok) {
-                    return new Response(JSON.stringify(data || { error: `Stocktwits returned HTTP ${res.status}.` }), {
-                        status: res.status,
-                        headers: corsHeaders
-                    });
+                    const message = res.status === 429
+                        ? "Stocktwits is rate limited; retry later."
+                        : res.status === 401 || res.status === 403
+                            ? "Stocktwits stream is unavailable for this request."
+                            : "Stocktwits stream is temporarily unavailable.";
+                    return jsonError(message, res.status, corsHeaders);
                 }
                 if (!data || !Array.isArray(data.messages)) {
                     return jsonError("Stocktwits returned an invalid stream response.", 502, corsHeaders);
