@@ -167,7 +167,9 @@ describe('Device Check summary diagnostics', () => {
 describe('Device Check progressive disclosure', () => {
   it('keeps technical device diagnostics collapsed behind the health summary', () => {
     const source = readFileSync(new URL('./DeviceCheckSummary.tsx', import.meta.url), 'utf8');
-    expect(source).toContain('<details class="settings-device-details">');
+    expect(source).toContain('open={cloudSyncDetailsOpen}');
+    expect(source).toContain('open={localPersistenceDetailsOpen}');
+    expect(source).toContain('open={technicalDetailsOpen}');
     expect(source).toContain("label('Technical details')");
     expect(source).toContain("['Application API', getApplicationApiLabel(diagnostics.applicationApiStatus)]");
     expect(source).toContain("['Cloud request', getCloudRequestLabel(cloudStatus)]");

@@ -641,7 +641,7 @@ export function CashActivityLedger({ viewState, onViewStateChange }: CashActivit
           open={filtersExpanded}
           onToggle={(event) => {
             const open = (event.currentTarget as HTMLDetailsElement).open;
-            saveWorkspaceDisclosurePreference('trades.filters', open);
+            saveWorkspaceDisclosurePreference('cash-activity.filters', open);
             onViewStateChange({ filtersExpanded: open });
           }}
         >
