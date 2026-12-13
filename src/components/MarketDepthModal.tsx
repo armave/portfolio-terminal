@@ -456,6 +456,7 @@ export function MarketDepthModal({ ticker, sessionKey, onClose }: MarketDepthMod
 
           <details
             class="overflow-hidden rounded-xl border border-slate-800 bg-slate-950/60"
+            open={detailsOpen}
             onToggle={(event: Event) => setDetailsOpen((event.currentTarget as HTMLDetailsElement).open)}
           >
             <summary class="cursor-pointer list-none px-3 py-3 text-xs font-bold text-cyan-200 hover:bg-slate-900/70">
