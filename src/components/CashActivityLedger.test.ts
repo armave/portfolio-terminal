@@ -249,6 +249,6 @@ describe('device-persisted Cash Activity disclosures', () => {
   it('shares the Trades filter disclosure preference and saves native details toggles', () => {
     const source = readFileSync(new URL('./CashActivityLedger.tsx', import.meta.url), 'utf8');
     expect(source).toContain("getWorkspaceDisclosurePreference(");
-    expect(source).toContain("saveWorkspaceDisclosurePreference('trades.filters', open)");
+    expect(source).toContain("saveWorkspaceDisclosurePreference('cash-activity.filters', open)");
   });
 });

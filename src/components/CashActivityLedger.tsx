@@ -82,7 +82,7 @@ export function createInitialCashActivityLedgerViewState(): CashActivityLedgerVi
     sourceFilter: 'all',
     qualityFilter: 'all',
     filtersExpanded: getWorkspaceDisclosurePreference(
-      'trades.filters',
+      'cash-activity.filters',
       typeof window === 'undefined' || typeof window.matchMedia !== 'function' ||
         window.matchMedia('(min-width: 640px)').matches
     ),

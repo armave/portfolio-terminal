@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { useDeviceDisclosure } from '../ui/useDeviceDisclosure';
 import { buildFreedomMarketDepthStreamSocketUrl, createFreedomMarketDepthStreamTicket } from '../services/api';
 import { groupFreedomMarketDepthByPrice } from '../services/freedomMarketDepth.js';
 import { createFreedomMarketDepthStreamRuntime, type FreedomMarketDepthStreamRuntime, type FreedomMarketDepthStreamStatus } from '../services/freedomMarketDepthStreamRuntime';
@@ -223,7 +224,7 @@ function MarketDepthSide({ side, levels, displayLimit, maxQuantity }: {
 
 export function MarketDepthModal({ ticker, sessionKey, onClose }: MarketDepthModalProps) {
   const [snapshot, setSnapshot] = useState<MarketDepthSnapshot | null>(null);
-  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useDeviceDisclosure('market-depth.detail-level-table');
   const [ladderLimit, setLadderLimit] = useState<MarketDepthLadderLimit>(5);
   const snapshotPublisherRef = useRef<LatestFramePublisher<MarketDepthSnapshot> | null>(null);
   if (!snapshotPublisherRef.current) {
