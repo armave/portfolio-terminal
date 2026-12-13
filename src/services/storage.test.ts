@@ -240,7 +240,8 @@ describe('storage service', () => {
       expect(getWorkspaceDisclosurePreference('settings.portfolio-planning')).toBe(true);
     });
 
-    it('keeps legacy preferences and ignores malformed or non-boolean values', () => {
+    it('keeps legacy preferences and ignores malformed or non-boolean values', async () => {
+      await activatePortfolioStorageScope('guest:combined-disclosures-a');
       storageMap.set(
         'portfolio_workspace_disclosures_v1::guest:combined-disclosures-a',
         JSON.stringify({
