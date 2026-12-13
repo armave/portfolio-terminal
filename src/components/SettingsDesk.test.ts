@@ -168,7 +168,7 @@ describe('portfolio planning settings', () => {
 describe('broker rules disclosure state', () => {
   it('synchronizes native details toggles with Preact state across controlled form rerenders', () => {
     const source = readFileSync(new URL('./SettingsDesk.tsx', import.meta.url), 'utf8');
-    expect(source).toContain('const [brokerRulesOpen, setBrokerRulesOpen] = useState(false);');
+    expect(source).toContain("const [brokerRulesOpen, setBrokerRulesOpen] = useDeviceDisclosure('settings.broker-rules');");
     expect(source).toContain('open={brokerRulesOpen}');
     expect(source).toContain('onToggle={(event) => setBrokerRulesOpen((event.currentTarget as HTMLDetailsElement).open)}');
     expect(source).toContain("stopOutInput?.form?.querySelector<HTMLInputElement>('#maintenanceMarginInput')");
@@ -476,5 +476,20 @@ describe('Settings semantic markup', () => {
   it('does not nest paragraph elements in Settings content', () => {
     const source = readFileSync(new URL('./SettingsDesk.tsx', import.meta.url), 'utf8');
     expect(source).not.toMatch(/<p\b[^>]*>(?:(?!<\/p\s*>)[\s\S])*?<p\b/);
+  });
+});
+
+
+describe('device-persisted Settings disclosures', () => {
+  it('makes Portfolio planning settings collapsible and remembers its device-local state', () => {
+    const source = readFileSync(new URL('./SettingsDesk.tsx', import.meta.url), 'utf8');
+    expect(source).toContain("useDeviceDisclosure('settings.portfolio-planning')");
+    expect(source).toContain('open={portfolioPlanningOpen}');
+    expect(source).toContain("translateText('Planning controls')");
+    expect(source).toContain("useDeviceDisclosure('settings.user-management')");
+    expect(source).toContain("useDeviceDisclosure('settings.broker-rules')");
+    expect(source).toContain("useDeviceDisclosure('settings.advanced-maintenance')");
+    expect(source).toContain("useDeviceDisclosure('settings.danger-zone')");
+    expect(source).toContain("useDeviceDisclosure('settings.methodology-help')");
   });
 });

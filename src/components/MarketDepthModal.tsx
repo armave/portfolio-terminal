@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { useDeviceDisclosure } from '../ui/useDeviceDisclosure';
 import { buildFreedomMarketDepthStreamSocketUrl, createFreedomMarketDepthStreamTicket } from '../services/api';
 import { groupFreedomMarketDepthByPrice } from '../services/freedomMarketDepth.js';
 import { createFreedomMarketDepthStreamRuntime, type FreedomMarketDepthStreamRuntime, type FreedomMarketDepthStreamStatus } from '../services/freedomMarketDepthStreamRuntime';
@@ -223,7 +224,7 @@ function MarketDepthSide({ side, levels, displayLimit, maxQuantity }: {
 
 export function MarketDepthModal({ ticker, sessionKey, onClose }: MarketDepthModalProps) {
   const [snapshot, setSnapshot] = useState<MarketDepthSnapshot | null>(null);
-  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useDeviceDisclosure('market-depth.detail-level-table');
   const [ladderLimit, setLadderLimit] = useState<MarketDepthLadderLimit>(5);
   const snapshotPublisherRef = useRef<LatestFramePublisher<MarketDepthSnapshot> | null>(null);
   if (!snapshotPublisherRef.current) {
@@ -455,6 +456,7 @@ export function MarketDepthModal({ ticker, sessionKey, onClose }: MarketDepthMod
 
           <details
             class="overflow-hidden rounded-xl border border-slate-800 bg-slate-950/60"
+            open={detailsOpen}
             onToggle={(event: Event) => setDetailsOpen((event.currentTarget as HTMLDetailsElement).open)}
           >
             <summary class="cursor-pointer list-none px-3 py-3 text-xs font-bold text-cyan-200 hover:bg-slate-900/70">

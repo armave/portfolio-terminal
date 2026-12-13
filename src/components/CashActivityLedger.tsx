@@ -10,6 +10,7 @@ import {
   parseFreedomCashflowDate
 } from '../domain/freedomCashflows';
 import { getAppLanguage, translateText } from '../services/i18n';
+import { getWorkspaceDisclosurePreference, saveWorkspaceDisclosurePreference } from '../services/storage';
 import { formatUSD } from '../utils/formatters';
 import { filterAndSummarizeCashActivityRows, type CashActivityViewSummaryRow } from '../domain/cashActivityViewSummary';
 import { resolveCashActivityMovementEligibility, type CashActivityMovementExclusionReason } from '../domain/cashActivityCurrencySummary';
@@ -80,8 +81,11 @@ export function createInitialCashActivityLedgerViewState(): CashActivityLedgerVi
     periodFilter: 'all',
     sourceFilter: 'all',
     qualityFilter: 'all',
-    filtersExpanded: typeof window === 'undefined' || typeof window.matchMedia !== 'function' ||
-      window.matchMedia('(min-width: 640px)').matches,
+    filtersExpanded: getWorkspaceDisclosurePreference(
+      'cash-activity.filters',
+      typeof window === 'undefined' || typeof window.matchMedia !== 'function' ||
+        window.matchMedia('(min-width: 640px)').matches
+    ),
     page: 1,
     pageSize: readTablePageSize('cash-activity', 10)
   };
@@ -635,7 +639,11 @@ export function CashActivityLedger({ viewState, onViewStateChange }: CashActivit
         <details
           class="history-filter-disclosure"
           open={filtersExpanded}
-          onToggle={(event) => onViewStateChange({ filtersExpanded: (event.currentTarget as HTMLDetailsElement).open })}
+          onToggle={(event) => {
+            const open = (event.currentTarget as HTMLDetailsElement).open;
+            saveWorkspaceDisclosurePreference('cash-activity.filters', open);
+            onViewStateChange({ filtersExpanded: open });
+          }}
         >
           <summary class="history-filter-disclosure__summary">
             <span>{translateText('Filters', getAppLanguage())}</span>

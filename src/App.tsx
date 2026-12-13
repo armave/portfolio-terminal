@@ -126,7 +126,7 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
   }, [currentUser?.id, currentUser?.role]);
 
   const updateWorkspaceDisclosurePreference = (key: keyof WorkspaceDisclosurePreferences, open: boolean) => {
-    const next = { ...workspaceDisclosurePreferences, [key]: open };
+    const next = { ...getWorkspaceDisclosurePreferences(), [key]: open };
     setWorkspaceDisclosurePreferences(next);
     saveWorkspaceDisclosurePreferences(next);
   };

@@ -286,3 +286,12 @@ describe('Market Depth modal wiring', () => {
     expect(grouped.asks).toEqual([{ position: 0, price: 287.79, quantity: 27 }]);
   });
 });
+
+
+describe('device-persisted Market Depth disclosure', () => {
+  it('remembers the detailed level-table expansion state on the device', () => {
+    const source = readFileSync(new URL('./MarketDepthModal.tsx', import.meta.url), 'utf8');
+    expect(source).toContain("useDeviceDisclosure('market-depth.detail-level-table')");
+    expect(source).toContain('detailsOpen && <div');
+  });
+});

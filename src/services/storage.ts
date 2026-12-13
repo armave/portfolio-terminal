@@ -1867,35 +1867,55 @@ export interface WorkspaceDisclosurePreferences {
   performanceOpen?: boolean;
   projectionsOpen?: boolean;
   researchOpen?: boolean;
+  [preferenceKey: string]: boolean | undefined;
 }
 
-/** Read only allowlisted disclosure preferences from the active account storage scope. */
+const MAX_WORKSPACE_DISCLOSURE_PREFERENCES = 96;
+
+function isWorkspaceDisclosurePreferenceKey(value: string): boolean {
+  return /^[a-z][A-Za-z0-9.-]{0,95}$/.test(value);
+}
+
+function normalizeWorkspaceDisclosurePreferences(value: unknown): WorkspaceDisclosurePreferences {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  const entries = Object.entries(value as Record<string, unknown>)
+    .filter(([key, open]) => isWorkspaceDisclosurePreferenceKey(key) && typeof open === 'boolean')
+    .slice(-MAX_WORKSPACE_DISCLOSURE_PREFERENCES);
+  return Object.fromEntries(entries) as WorkspaceDisclosurePreferences;
+}
+
+/** Read validated disclosure preferences from the active device/account storage scope. */
 export function getWorkspaceDisclosurePreferences(): WorkspaceDisclosurePreferences {
   const storage = getBrowserStorage();
   if (!storage) return {};
   try {
-    const saved = parseJsonRecord(storage.getItem(scopedStorageKey(STORAGE_KEY_WORKSPACE_DISCLOSURES)));
-    if (!saved) return {};
-    return {
-      ...(typeof saved.performanceOpen === 'boolean' ? { performanceOpen: saved.performanceOpen } : {}),
-      ...(typeof saved.projectionsOpen === 'boolean' ? { projectionsOpen: saved.projectionsOpen } : {}),
-      ...(typeof saved.researchOpen === 'boolean' ? { researchOpen: saved.researchOpen } : {})
-    };
+    return normalizeWorkspaceDisclosurePreferences(
+      parseJsonRecord(storage.getItem(scopedStorageKey(STORAGE_KEY_WORKSPACE_DISCLOSURES)))
+    );
   } catch (error) {
     logSafeDiagnostic('warn', 'browser-storage', error);
     return {};
   }
 }
 
-/** Persist only allowlisted disclosure preferences in the active account storage scope. */
+export function getWorkspaceDisclosurePreference(key: string, defaultOpen = false): boolean {
+  if (!isWorkspaceDisclosurePreferenceKey(key)) return defaultOpen;
+  return getWorkspaceDisclosurePreferences()[key] ?? defaultOpen;
+}
+
+/** Persist a single presentation preference locally; it is never portfolio/cloud state. */
+export function saveWorkspaceDisclosurePreference(key: string, open: boolean): void {
+  if (!isWorkspaceDisclosurePreferenceKey(key) || typeof open !== 'boolean') return;
+  const next = getWorkspaceDisclosurePreferences();
+  next[key] = open;
+  saveWorkspaceDisclosurePreferences(next);
+}
+
+/** Persist validated disclosure preferences in the active device/account storage scope. */
 export function saveWorkspaceDisclosurePreferences(preferences: WorkspaceDisclosurePreferences): void {
   const storage = getBrowserStorage();
   if (!storage) return;
-  const safePreferences: WorkspaceDisclosurePreferences = {
-    ...(typeof preferences.performanceOpen === 'boolean' ? { performanceOpen: preferences.performanceOpen } : {}),
-    ...(typeof preferences.projectionsOpen === 'boolean' ? { projectionsOpen: preferences.projectionsOpen } : {}),
-    ...(typeof preferences.researchOpen === 'boolean' ? { researchOpen: preferences.researchOpen } : {})
-  };
+  const safePreferences = normalizeWorkspaceDisclosurePreferences(preferences);
   try {
     storage.setItem(scopedStorageKey(STORAGE_KEY_WORKSPACE_DISCLOSURES), JSON.stringify(safePreferences));
   } catch (error) {
