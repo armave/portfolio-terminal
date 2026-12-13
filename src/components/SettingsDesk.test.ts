@@ -478,3 +478,18 @@ describe('Settings semantic markup', () => {
     expect(source).not.toMatch(/<p\b[^>]*>(?:(?!<\/p\s*>)[\s\S])*?<p\b/);
   });
 });
+
+
+describe('device-persisted Settings disclosures', () => {
+  it('makes Portfolio planning settings collapsible and remembers its device-local state', () => {
+    const source = readFileSync(new URL('./SettingsDesk.tsx', import.meta.url), 'utf8');
+    expect(source).toContain("useDeviceDisclosure('settings.portfolio-planning')");
+    expect(source).toContain('open={portfolioPlanningOpen}');
+    expect(source).toContain("translateText('Planning controls')");
+    expect(source).toContain("useDeviceDisclosure('settings.user-management')");
+    expect(source).toContain("useDeviceDisclosure('settings.broker-rules')");
+    expect(source).toContain("useDeviceDisclosure('settings.advanced-maintenance')");
+    expect(source).toContain("useDeviceDisclosure('settings.danger-zone')");
+    expect(source).toContain("useDeviceDisclosure('settings.methodology-help')");
+  });
+});

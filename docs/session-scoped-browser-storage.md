@@ -130,3 +130,8 @@ Automated coverage verifies:
 - local persistence diagnostics reporting active-scope record presence without mutating localStorage or IndexedDB.
 
 The exact PR head must pass repository CI, including TypeScript, Vitest, production build, dead-code/dependency audits, and the production browser journey. Manual authenticated account-switch and multi-device checks remain separate release evidence.
+
+
+## Device-local presentation disclosures
+
+Expandable UI preferences share a small, validated localStorage record in the active account namespace. The record contains only stable disclosure identifiers and boolean open states, is bounded to a fixed number of entries, and remains separate from portfolio snapshots, broker assumptions, transaction journals, encrypted cloud state, and JSON backups. Legacy Performance History, Projections, and Research disclosure keys remain readable. Switching between owner, guest, and offline scopes cannot expose another scope's saved disclosure state. Clearing or recovering financial portfolio records does not reinterpret disclosure preferences as financial data.

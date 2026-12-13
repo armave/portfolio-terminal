@@ -64,3 +64,10 @@ No financial, broker, cloud-persistence, or Worker behavior is changed by this U
 ## Manual refresh entry point
 
 Manual Sync remains available in **Settings → Data & Synchronization** for administrators and guests. It invokes the existing role-scoped synchronization owner. The workspace header is reserved for market and cloud status; removing the duplicate header action does not change automatic refresh cadence, source boundaries, or the Settings diagnostics and recovery workflows.
+
+
+## Device-local disclosure preferences
+
+Portfolio Planning settings are collapsed by default and can be expanded independently of the section anchor. The open/closed state of persistent user-facing disclosure panels is remembered in the active browser's local storage scope. This includes Settings forms and diagnostics, methodology sections, the Balance purchase-lots panel, Trades/Cash Activity filters, tenant-administration forms, and PWA installation instructions. The existing Performance History preference remains compatible.
+
+These presentation preferences are not portfolio state: they are not included in encrypted cloud snapshots, JSON backups, broker settings, or financial records. They are device-local and isolated by the active browser storage scope. Transient popovers, modal-only controls, record-specific evidence/description expanders, and edit forms with unsaved drafts remain session-local so a reload cannot reopen an empty or stale editor.

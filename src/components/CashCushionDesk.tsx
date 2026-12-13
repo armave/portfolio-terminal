@@ -1,4 +1,5 @@
 import { useState, useEffect, useReducer, useRef, useMemo } from 'preact/hooks';
+import { useDeviceDisclosure } from '../ui/useDeviceDisclosure';
 import { portfolioStore, usePortfolioSelector } from '../store/portfolioStore';
 import { formatUSD, formatQuoteMetadata } from '../utils/formatters';
 import { sentimentLabel, SentimentDirection, calculateTargetUpsidePercent } from '../features/quotes/sentiment';
@@ -448,7 +449,7 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
     });
   };
 
-  const [activeTranchesExpanded, setActiveTranchesExpanded] = useState(true);
+  const [activeTranchesExpanded, setActiveTranchesExpanded] = useDeviceDisclosure('balance.active-tranches', true);
 
   const positionIntegrityIssues = state.brokerAccountInfo?.positionIntegrityIssues?.length
     ? state.brokerAccountInfo.positionIntegrityIssues

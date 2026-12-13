@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
+import { useDeviceDisclosure } from '../ui/useDeviceDisclosure';
 import {
   getAppLanguage,
   subscribeAppLanguage,
@@ -25,7 +26,7 @@ export function PwaInstallPrompt() {
     () => installRuntime?.getState() ?? unavailableState
   );
   const [language, setLanguage] = useState<AppLanguage>(() => getAppLanguage());
-  const [instructionsOpen, setInstructionsOpen] = useState(false);
+  const [instructionsOpen, setInstructionsOpen] = useDeviceDisclosure('pwa.install-instructions');
   const [dismissed, setDismissed] = useState(false);
 
   useEffect(() => installRuntime?.subscribe(setState), []);

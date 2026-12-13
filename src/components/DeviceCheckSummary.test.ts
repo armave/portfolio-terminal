@@ -189,3 +189,13 @@ describe('Device Check progressive disclosure', () => {
     expect(source).toContain('subscribeCloudSyncDiagnostics(setCloudSyncDiagnostics)');
   });
 });
+
+
+describe('device-persisted diagnostics disclosures', () => {
+  it('remembers each expandable diagnostics panel on the device', () => {
+    const source = readFileSync(new URL('./DeviceCheckSummary.tsx', import.meta.url), 'utf8');
+    expect(source).toContain("useDeviceDisclosure('settings.device-check.cloud-sync')");
+    expect(source).toContain("useDeviceDisclosure('settings.device-check.local-persistence')");
+    expect(source).toContain("useDeviceDisclosure('settings.device-check.technical-details')");
+  });
+});

@@ -32,6 +32,8 @@ import {
   getQuoteRefreshInterval,
   saveQuoteRefreshInterval,
   getWorkspaceDisclosurePreferences,
+  getWorkspaceDisclosurePreference,
+  saveWorkspaceDisclosurePreference,
   saveWorkspaceDisclosurePreferences,
   saveApiKeys,
   hasFreedomCashflowHistoryBaseline,
@@ -220,6 +222,41 @@ describe('storage service', () => {
     expect(console.warn).not.toHaveBeenCalledWith(
       'Recovered closed history from a scoped local recovery copy.'
     );
+  });
+
+  describe('device-local disclosure preferences', () => {
+    it('remembers each disclosure within its active device storage scope', async () => {
+      await activatePortfolioStorageScope('guest:combined-disclosures-a');
+      saveWorkspaceDisclosurePreference('settings.portfolio-planning', true);
+      saveWorkspaceDisclosurePreference('settings.user-management', false);
+
+      expect(getWorkspaceDisclosurePreference('settings.portfolio-planning')).toBe(true);
+      expect(getWorkspaceDisclosurePreference('settings.user-management', true)).toBe(false);
+
+      await activatePortfolioStorageScope('guest:combined-disclosures-b');
+      expect(getWorkspaceDisclosurePreference('settings.portfolio-planning')).toBe(false);
+
+      await activatePortfolioStorageScope('guest:combined-disclosures-a');
+      expect(getWorkspaceDisclosurePreference('settings.portfolio-planning')).toBe(true);
+    });
+
+    it('keeps legacy preferences and ignores malformed or non-boolean values', () => {
+      storageMap.set(
+        'portfolio_workspace_disclosures_v1::guest:combined-disclosures-a',
+        JSON.stringify({
+          performanceOpen: true,
+          'settings.portfolio-planning': true,
+          'settings.user-management': 'open',
+          'bad key': true
+        })
+      );
+
+      expect(getWorkspaceDisclosurePreferences()).toEqual({
+        performanceOpen: true,
+        'settings.portfolio-planning': true
+      });
+      expect(getWorkspaceDisclosurePreference('invalid key', true)).toBe(true);
+    });
   });
 
   describe('saveState', () => {
