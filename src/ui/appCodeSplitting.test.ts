@@ -85,3 +85,12 @@ describe('on-demand application code splitting', () => {
     expect(appRuntime).not.toContain("await import('./src/services/api')");
   });
 });
+
+
+describe('device-local disclosure preference updates', () => {
+  it('merges Performance History changes with the latest stored disclosure map', () => {
+    const app = readSource('../App.tsx');
+    expect(app).toContain('const next = { ...getWorkspaceDisclosurePreferences(), [key]: open };');
+    expect(app).toContain('saveWorkspaceDisclosurePreferences(next)');
+  });
+});

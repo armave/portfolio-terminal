@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'preact/hooks';
+import { useDeviceDisclosure } from '../ui/useDeviceDisclosure';
 import { listUsers, type AuthUser } from '../services/api';
 import {
   createTenantDirectory,
@@ -147,6 +148,8 @@ function TenantCard({
 }
 
 export function TenantDirectoryPanel({ currentUser }: TenantDirectoryPanelProps) {
+  const [createMetadataOpen, setCreateMetadataOpen] = useDeviceDisclosure('settings.tenant-directory.create-metadata');
+  const [grantAccessOpen, setGrantAccessOpen] = useDeviceDisclosure('settings.tenant-directory.grant-access');
   const [directory, setDirectory] = useState<TenantDirectoryResponse | null>(null);
   const [users, setUsers] = useState<AuthUser[]>([]);
   const [loading, setLoading] = useState(true);
@@ -303,7 +306,7 @@ export function TenantDirectoryPanel({ currentUser }: TenantDirectoryPanelProps)
       ))}
 
       {isAdmin && (
-        <details class="border-t border-slate-800 pt-3">
+        <details class="border-t border-slate-800 pt-3" open={createMetadataOpen} onToggle={(event) => setCreateMetadataOpen((event.currentTarget as HTMLDetailsElement).open)}>
           <summary class="cursor-pointer text-xs font-bold text-cyan-300">{label('Create tenant metadata')}</summary>
           <form onSubmit={handleCreate} class="mt-3 grid gap-2 sm:grid-cols-3">
             <label class="flex flex-col gap-1 text-[10px] text-slate-400">
@@ -328,7 +331,7 @@ export function TenantDirectoryPanel({ currentUser }: TenantDirectoryPanelProps)
       )}
 
       {selectedTenant && users.length > 0 && (
-        <details class="border-t border-slate-800 pt-3">
+        <details class="border-t border-slate-800 pt-3" open={grantAccessOpen} onToggle={(event) => setGrantAccessOpen((event.currentTarget as HTMLDetailsElement).open)}>
           <summary class="cursor-pointer text-xs font-bold text-cyan-300">{label('Grant access')}</summary>
           <form onSubmit={handleGrant} class="mt-3 space-y-3">
             <div class="grid gap-2 sm:grid-cols-3">

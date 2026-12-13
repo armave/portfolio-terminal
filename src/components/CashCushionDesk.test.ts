@@ -921,3 +921,13 @@ describe('Balance holdings workbench', () => {
     expect(deskSource).toContain("translateText('No holdings match the current search or filters.', getAppLanguage())");
   });
 });
+
+
+describe('device-persisted Balance disclosures', () => {
+  it('stores the active purchase-lots section state but leaves allocation editor drafts transient', () => {
+    const source = readFileSync(new URL('./CashCushionDesk.tsx', import.meta.url), 'utf8');
+    expect(source).toContain("useDeviceDisclosure('balance.active-tranches', true)");
+    expect(source).toContain('aria-expanded={activeTranchesExpanded}');
+    expect(source).toContain('const [allocationDrafts, setAllocationDrafts]');
+  });
+});

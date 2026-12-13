@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { useDeviceDisclosure } from '../ui/useDeviceDisclosure';
 import { getAppLanguage, translateText } from '../services/i18n';
 import { getAuthStatus } from '../services/api';
 import type {
@@ -461,6 +462,9 @@ export function DeviceCheckSummary({ storageScope, getActiveStorageScope }: Devi
   const cloudSyncStatus = useCloudSyncStatus();
   const [cloudSyncDiagnostics, setCloudSyncDiagnostics] = useState<CloudSyncDiagnostic[]>(() => getCloudSyncDiagnostics());
   const [diagnostics, setDiagnostics] = useState<DeviceDiagnostics | null>(null);
+  const [cloudSyncDetailsOpen, setCloudSyncDetailsOpen] = useDeviceDisclosure('settings.device-check.cloud-sync');
+  const [localPersistenceDetailsOpen, setLocalPersistenceDetailsOpen] = useDeviceDisclosure('settings.device-check.local-persistence');
+  const [technicalDetailsOpen, setTechnicalDetailsOpen] = useDeviceDisclosure('settings.device-check.technical-details');
   const [checking, setChecking] = useState(false);
   const checkGenerationRef = useRef(0);
 
@@ -576,7 +580,7 @@ export function DeviceCheckSummary({ storageScope, getActiveStorageScope }: Devi
         {!diagnostics && <p class="col-span-full text-xs text-slate-400" role="status">{label('Checking…')}</p>}
       </div>
 
-      <details class="settings-device-details">
+      <details class="settings-device-details" open={cloudSyncDetailsOpen} onToggle={(event) => setCloudSyncDetailsOpen((event.currentTarget as HTMLDetailsElement).open)}>
         <summary>{label('Cloud synchronization diagnostics')}</summary>
         <div class="space-y-2 pt-3">
           {cloudSyncDiagnostics.length === 0
@@ -604,7 +608,7 @@ export function DeviceCheckSummary({ storageScope, getActiveStorageScope }: Devi
         </p>
       </details>
 
-      <details class="settings-device-details">
+      <details class="settings-device-details" open={localPersistenceDetailsOpen} onToggle={(event) => setLocalPersistenceDetailsOpen((event.currentTarget as HTMLDetailsElement).open)}>
         <summary>{label('Local persistence & recovery')}</summary>
         <div class="grid grid-cols-1 gap-2 pt-3 sm:grid-cols-2 lg:grid-cols-5">
           {persistenceRows.map(([name, value]) => (
@@ -619,7 +623,7 @@ export function DeviceCheckSummary({ storageScope, getActiveStorageScope }: Devi
         </p>
       </details>
 
-      <details class="settings-device-details">
+      <details class="settings-device-details" open={technicalDetailsOpen} onToggle={(event) => setTechnicalDetailsOpen((event.currentTarget as HTMLDetailsElement).open)}>
         <summary>{label('Technical details')}</summary>
         <div class="grid grid-cols-1 gap-2 pt-3 sm:grid-cols-2 lg:grid-cols-3">
           {technicalRows.map(([name, value]) => (

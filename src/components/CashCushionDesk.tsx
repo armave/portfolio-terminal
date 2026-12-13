@@ -1,4 +1,5 @@
 import { useState, useEffect, useReducer, useRef, useMemo } from 'preact/hooks';
+import { useDeviceDisclosure } from '../ui/useDeviceDisclosure';
 import { portfolioStore, usePortfolioSelector } from '../store/portfolioStore';
 import { formatUSD, formatQuoteMetadata } from '../utils/formatters';
 import { sentimentLabel, SentimentDirection, calculateTargetUpsidePercent } from '../features/quotes/sentiment';
@@ -448,7 +449,7 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
     });
   };
 
-  const [activeTranchesExpanded, setActiveTranchesExpanded] = useState(true);
+  const [activeTranchesExpanded, setActiveTranchesExpanded] = useDeviceDisclosure('balance.active-tranches', true);
 
   const positionIntegrityIssues = state.brokerAccountInfo?.positionIntegrityIssues?.length
     ? state.brokerAccountInfo.positionIntegrityIssues
@@ -1239,7 +1240,7 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
               <span class={`text-[10px] font-bold uppercase tracking-wide ${state.brokerAccountInfo?.status === 'stale' ? 'text-amber-400' : state.brokerAccountInfo?.loaded ? 'text-emerald-400' : 'text-slate-500'}`}>
                 {translateText(state.brokerAccountInfo?.status === 'stale' ? 'Broker data stale' : executedTrades.length ? 'Trades synced' : 'Waiting for trade history', getAppLanguage())}
               </span>
-              <button type="button" aria-expanded={activeTranchesExpanded} aria-controls="activeTranchesPanel" onClick={() => setActiveTranchesExpanded((expanded) => !expanded)} class="inline-flex min-h-11 min-w-11 items-center justify-center rounded border border-slate-700 px-2 py-1 text-[10px] font-bold text-cyan-300 hover:bg-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400">
+              <button type="button" aria-expanded={activeTranchesExpanded} aria-controls="activeTranchesPanel" onClick={() => setActiveTranchesExpanded(!activeTranchesExpanded)} class="inline-flex min-h-11 min-w-11 items-center justify-center rounded border border-slate-700 px-2 py-1 text-[10px] font-bold text-cyan-300 hover:bg-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400">
                 {translateText(activeTranchesExpanded ? 'Collapse' : 'Expand', getAppLanguage())}
               </button>
             </div>

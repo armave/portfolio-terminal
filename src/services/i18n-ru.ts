@@ -1884,4 +1884,5 @@ export const RU_TRANSLATIONS: Record<string, string> = {
   'This check inspects record presence in the active workspace only. It does not modify portfolio or recovery records, repair or delete data, or upload results.': 'Эта проверка показывает только наличие записей в активной рабочей области. Она не изменяет записи портфеля или восстановления, не исправляет и не удаляет данные и не отправляет результаты.',
   'Loading device diagnostics…': 'Загрузка диагностики устройства…',
   'Device diagnostics could not be loaded.': 'Не удалось загрузить диагностику устройства.',
+  'Planning controls': 'Параметры планирования',
 };

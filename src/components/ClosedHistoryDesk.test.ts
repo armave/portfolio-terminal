@@ -853,3 +853,12 @@ describe('Trades freshness, sorting and transparency UX', () => {
     expect(source).toContain('Net P&L unavailable because required trade or cost-basis data is incomplete.');
   });
 });
+
+
+describe('device-persisted Trades disclosures', () => {
+  it('remembers the responsive filter-panel choice in the active device scope', () => {
+    const source = readFileSync(new URL('./ClosedHistoryDesk.tsx', import.meta.url), 'utf8');
+    expect(source).toContain("useDeviceDisclosure('trades.filters', defaultFiltersExpanded)");
+    expect(source).toContain('open={filtersExpanded}');
+  });
+});

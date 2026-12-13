@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'preact/hooks';
+import { useDeviceDisclosure } from '../ui/useDeviceDisclosure';
 import { emitUiEvent } from '../ui/uiEventBus';
 import { getActivePortfolioStorageScope, getQuoteRefreshInterval } from '../services/storage';
 import {
@@ -223,7 +224,7 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
   const [users, setUsers] = useState<AuthUser[]>([]);
   const [usersError, setUsersError] = useState("");
   const [usersSuccess, setUsersSuccess] = useState("");
-  const [userManagementOpen, setUserManagementOpen] = useState(false);
+  const [userManagementOpen, setUserManagementOpen] = useDeviceDisclosure('settings.user-management');
   const [initialUsersLoading, setInitialUsersLoading] = useState(false);
   const [viewingUserId, setViewingUserId] = useState<string | null>(null);
   const usersLoadGenerationRef = useRef(0);
@@ -235,9 +236,12 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
   const [savingLanguage, setSavingLanguage] = useState(false);
   const [languageError, setLanguageError] = useState("");
   const [syncingPortfolio, setSyncingPortfolio] = useState(false);
-  const [brokerRulesOpen, setBrokerRulesOpen] = useState(false);
-  const [tenantDirectoryOpen, setTenantDirectoryOpen] = useState(false);
-  const [advancedMaintenanceOpen, setAdvancedMaintenanceOpen] = useState(false);
+  const [brokerRulesOpen, setBrokerRulesOpen] = useDeviceDisclosure('settings.broker-rules');
+  const [tenantDirectoryOpen, setTenantDirectoryOpen] = useDeviceDisclosure('settings.portfolio-ownership');
+  const [advancedMaintenanceOpen, setAdvancedMaintenanceOpen] = useDeviceDisclosure('settings.advanced-maintenance');
+  const [portfolioPlanningOpen, setPortfolioPlanningOpen] = useDeviceDisclosure('settings.portfolio-planning');
+  const [dangerZoneOpen, setDangerZoneOpen] = useDeviceDisclosure('settings.danger-zone');
+  const [methodologyHelpOpen, setMethodologyHelpOpen] = useDeviceDisclosure('settings.methodology-help');
   const [manualSyncResult, setManualSyncResult] = useState<ManualPortfolioSyncResult | null>(null);
   const [manualSyncCompletedAt, setManualSyncCompletedAt] = useState<number | null>(null);
   const [activeSettingsSection, setActiveSettingsSection] = useState<string>('settings-account-section');
@@ -904,7 +908,7 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
               <p class="min-w-0 font-semibold text-left text-amber-200">{translateText("Export a JSON backup before pulling cloud state or resetting the portfolio.")}</p>
             </div>}
         </div>
-        <details class="settings-danger-zone">
+        <details class="settings-danger-zone" open={dangerZoneOpen} onToggle={(event) => setDangerZoneOpen((event.currentTarget as HTMLDetailsElement).open)}>
           <summary>{translateText('Danger zone')}</summary>
           <div class="settings-danger-zone-content">
             <div>
@@ -1077,7 +1081,15 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
           <h2 id="settingsPortfolioTitle">{translateText('Portfolio planning settings')}</h2>
           <p>{translateText('Configure app-side planning guardrails and defaults for newly observed broker positions.')}</p>
         </div>
-        <div class="settings-panel space-y-3">
+        <details
+          class="settings-panel space-y-3"
+          open={portfolioPlanningOpen}
+          onToggle={(event) => setPortfolioPlanningOpen((event.currentTarget as HTMLDetailsElement).open)}
+        >
+          <summary class="cursor-pointer text-xs font-semibold text-cyan-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400">
+            {translateText('Planning controls')}
+          </summary>
+          <div class="space-y-3">
           <div class="space-y-1">
             <p class="text-xs leading-relaxed text-slate-400">{translateText('These are application planning settings, not broker-reported limits or liquidation guarantees. Broker rules remain separate below.')}</p>
             <p class="settings-form-helper">{translateText('Planning defaults do not modify existing lots, cost basis, journal entries, or broker records.')}</p>
@@ -1147,6 +1159,7 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
             </div>
           </form>
         </div>
+        </details>
       </section>}
 
       {permissions.canEditBrokerRules && <section id="settings-broker-section" class="settings-section" aria-labelledby="settingsBrokerSectionTitle">
@@ -1359,7 +1372,11 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
           <h2 id="settingsHelpTitle">{translateText('Methodology & Help')}</h2>
           <p>{translateText('Understand how portfolio metrics are calculated, what data sources support them, and where model limitations apply.')}</p>
         </div>
-        <details class="settings-subsection">
+        <details
+          class="settings-subsection"
+          open={methodologyHelpOpen}
+          onToggle={(event) => setMethodologyHelpOpen((event.currentTarget as HTMLDetailsElement).open)}
+        >
           <summary>{translateText('Metric methodology and data notes')}</summary>
           <div class="pt-3"><PortfolioMethodologyPanel /></div>
         </details>
