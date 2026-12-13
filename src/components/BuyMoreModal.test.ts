@@ -49,3 +49,12 @@ describe('Buy More table amount formatting', () => {
     expect(formatBuyMoreTableAmount('-$22,363.64', 'en')).toBe('-$22,363.64');
   });
 });
+
+
+describe('device-persisted Buy More disclosure', () => {
+  it('remembers the read-only scenario summary expansion state on the device', () => {
+    const source = readFileSync(new URL('./BuyMoreModal.tsx', import.meta.url), 'utf8');
+    expect(source).toContain("useDeviceDisclosure('buy-more.scenario-summary')");
+    expect(source).toContain('open={scenarioSummaryOpen}');
+  });
+});

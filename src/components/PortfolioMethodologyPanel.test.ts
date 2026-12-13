@@ -27,3 +27,13 @@ describe('PortfolioMethodologyPanel', () => {
     expect(adminOnlyIndex).toBe(-1);
   });
 });
+
+
+describe('device-persisted methodology disclosures', () => {
+  it('uses a stable device preference for each methodology section', () => {
+    const source = readFileSync(new URL('./PortfolioMethodologyPanel.tsx', import.meta.url), 'utf8');
+    expect(source).toContain("useDeviceDisclosure('settings.methodology.' + section.id)");
+    expect(source).toContain('open={open}');
+    expect(source).toContain('data-methodology-section={section.id}');
+  });
+});

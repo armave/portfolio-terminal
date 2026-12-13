@@ -1,5 +1,6 @@
 import { logSafeDiagnostic } from '../services/safeDiagnostics';
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'preact/hooks';
+import { useDeviceDisclosure } from '../ui/useDeviceDisclosure';
 import { usePortfolioSelector, portfolioStore } from '../store/portfolioStore';
 import { formatUSD } from '../utils/formatters';
 import { formatRelativeTime } from '../utils/relativeTime';
@@ -693,10 +694,9 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
     fundingFilter !== 'all' ? translateText(({ cash: 'Cash', margin: 'Margin', mix: 'Mix' } as const)[fundingFilter], getAppLanguage()) : ''
   ].filter(Boolean);
   const hasActiveTradeFilters = activeTradeFilterLabels.length > 0;
-  const [filtersExpanded, setFiltersExpanded] = useState(() =>
-    typeof window === 'undefined' || typeof window.matchMedia !== 'function' ||
-    window.matchMedia('(min-width: 640px)').matches
-  );
+  const defaultFiltersExpanded = typeof window === 'undefined' || typeof window.matchMedia !== 'function' ||
+    window.matchMedia('(min-width: 640px)').matches;
+  const [filtersExpanded, setFiltersExpanded] = useDeviceDisclosure('trades.filters', defaultFiltersExpanded);
   const clearTradeFilters = () => {
     setTradeSearchQuery('');
     setDateRange('all');
