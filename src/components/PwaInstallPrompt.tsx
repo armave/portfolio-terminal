@@ -73,7 +73,7 @@ export function PwaInstallPrompt() {
             type="button"
             class="min-h-9 rounded-md border border-cyan-800 px-3 py-1.5 text-xs font-semibold text-cyan-200 hover:bg-cyan-950/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300"
             aria-expanded={instructionsOpen}
-            onClick={() => setInstructionsOpen((open) => !open)}
+            onClick={() => setInstructionsOpen(!instructionsOpen)}
           >
             {translateText('Add to Home Screen', language)}
           </button>
