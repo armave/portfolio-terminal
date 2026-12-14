@@ -138,6 +138,10 @@ A source review of all 45 production TSX component files under `src/components` 
 
 This closes the **component JSX anchor inventory** slice only. It does not establish a complete inventory of every `src`, media, CSS, script, browser-navigation or generated-bundle sink; nor does it replace a production-artifact review, authenticated browser journey, active-origin XSS test, credential-exposure review or account-switch isolation test. The CSP hosting/header gate remains open.
 
+### Bounded Settings account-error redaction — 2026-12-12
+
+Administrator Settings user-directory and account actions no longer copy raw Worker exception/response text into inline error notices. Load/create/update/delete-user, language-update, and guest-preview failures use fixed English/Russian-localized messages, while the original exception is passed only to the safe authentication diagnostic classifier. The string-valued guest-preview result is also treated as untrusted and replaced with the fixed notice. No role checks, server authorization, user-management request payloads, or guest-preview lifecycle semantics changed. Regression coverage guards against reintroducing `error.message` into this component and checks both locales.
+
 ### Bounded manual-sync exception redaction — 2026-12-12
 
 The manual portfolio sync coordinator now emits a fixed, non-identifying status when an unexpected exception escapes its adapter boundary. It no longer forwards an exception message or arbitrary thrown value to the application activity log/console. Cloud-state pull, push, and revision-conflict paths also use fixed messages for user notifications and activity logs; raw Worker response bodies remain internal to error classification and never reach the browser console.
@@ -156,7 +160,3 @@ Regression tests inject credential-bearing sentinel strings into both remote fai
 ### Bounded guest-assignment error redaction — 2026-12-12
 
 Both administrator guest-lookup flows (closed-trade cash allocation and active-tranche assignment) now route remote lookup failures through the existing safe broker-data diagnostic adapter and show the fixed localized `Could not verify guest account.` notice. No assignment or persistence mutation occurs after a failed lookup. Credential-bearing sentinel tests cover both handlers. The serialized guest-publication error path already logs through the injected safe error adapter and a fixed activity message; its retry queue remains unchanged.
-
-### Bounded Settings account-error redaction — 2026-12-12
-
-Administrator Settings user-directory and account actions no longer copy raw Worker exception/response text into inline error notices. Load/create/update/delete-user, language-update, and guest-preview failures use fixed English/Russian-localized messages, while the original exception is passed only to the safe authentication diagnostic classifier. The string-valued guest-preview result is also treated as untrusted and replaced with the fixed notice. No role checks, server authorization, user-management request payloads, or guest-preview lifecycle semantics changed. Regression coverage guards against reintroducing `error.message` into this component and checks both locales.

@@ -526,7 +526,7 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
         {/* Desk content and terminal share a responsive grid. It creates two columns only when both can fit. */}
         <div id="tradingWorkspaceGrid" class="trading-workspace-grid">
           {/* Main Board Content */}
-          {permissions.canViewMarginDesk && <div id="mainDeskContainer" class={"space-y-4 " + (!permissions.canViewMarginDesk || ["CASH_CUSHION", "BALANCE", "CLOSED_HISTORY", "GUEST_HISTORY", "RISK", "SETTINGS"].includes(activeDeskView) ? "hidden" : "")}>
+          {permissions.canViewMarginDesk && activeDeskView !== 'RISK' && <div id="mainDeskContainer" class={"space-y-4 " + (!permissions.canViewMarginDesk || ["CASH_CUSHION", "BALANCE", "CLOSED_HISTORY", "GUEST_HISTORY", "RISK", "SETTINGS"].includes(activeDeskView) ? "hidden" : "")}>
             <div class="desk-content-reveal">
 
               <div
@@ -763,6 +763,19 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
               </div>
             </div>
           </div>}
+
+          <div
+            id="riskDeskContainer"
+            class={'standard-desk-container desk-view-transition min-w-0 ' + (activeDeskView === 'RISK' ? '' : 'hidden')}
+          >
+            {permissions.isAdmin && activeDeskView === 'RISK' && (
+              <div class="desk-content-reveal">
+                <Suspense fallback={<DeskLoading title={translateText('Preparing risk desk', getAppLanguage())} message={translateText('Loading portfolio risk analytics…', getAppLanguage())} accent="cyan" />}>
+                  <RiskDesk key={`risk-${accountSession?.identity ?? 'none'}-${accountSession?.generation ?? -1}`} />
+                </Suspense>
+              </div>
+            )}
+          </div>
 
           {/* Cash Cushion Management Panel */}
           <div id="cashCushionContainer" class={"standard-desk-container desk-view-transition space-y-3 " + (["CASH_CUSHION", "BALANCE"].includes(activeDeskView) ? "" : "hidden")}>

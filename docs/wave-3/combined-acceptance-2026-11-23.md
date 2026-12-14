@@ -48,3 +48,20 @@ The project owner explicitly confirmed in the Portfolio Terminal project convers
 The confirmation covers the manual gates described by the linked issue criteria: authenticated backup/cloud recovery and two-device conflict/retry rehearsal; PT-02 mutation/replay owner review and financial-state preservation; live TradeNet account/history/stream/Market Depth lifecycle; human review of read-only reconciliation proposals against provider evidence; and the ten-sample desktop/mobile performance process with repeated comparable-run/variance review.
 
 The exact device/browser identifiers, UTC scenario timestamps, deployed Worker SHA/version and sanitized artifact URLs were not included in the conversation, so this record does not invent or claim to attach those details. The validations are marked **owner-confirmed PASS**, not independently reproduced by this code-review session. The automated evidence remains linked separately. Unsupported legacy history remains classified as unsupported/incomplete; passing acceptance does not authorize ledger cutover or guessed financial reconstruction.
+
+## Owner-confirmed production promotion checks — 2026-12-13
+
+The project owner confirmed in the Portfolio Terminal project conversation on 2026-12-13 that the manual checks required for this focused production promotion are validated. For this promotion, record the following five gates as **owner-attested PASS**:
+
+| Release gate | Owner-attested result | Validation date |
+|---|---|---|
+| Authenticated live broker | PASS | 2026-12-13 |
+| Live Market Depth | PASS | 2026-12-13 |
+| Production CSP response headers | PASS | 2026-12-13 |
+| Authenticated account switching | PASS | 2026-12-13 |
+| Account deletion | PASS | 2026-12-13 |
+
+This is an explicit owner attestation used for the release gate; it is not a claim that this code-review session independently repeated the live checks. The confirmation did not include separate sanitized artifact URLs, device/browser identifiers, exact UTC execution times, or the response-header/hosting configuration. Those details are not invented here. The PR acceptance manifest links to this owner-attestation record and binds it to the exact candidate commit SHA.
+
+The owner-attested PASS updates the status of these manual checks for this promotion. It does not change portfolio data, broker state, credentials, Worker/DO authorization, CSP source code, or hosting configuration.
+

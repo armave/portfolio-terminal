@@ -13,11 +13,22 @@ describe('standardized workspace navigation controls', () => {
     expect(tickerTabSource).toContain('workspaceNavigationButtonClass');
     expect(tickerTabSource).toContain('data-nav-kind="risk"');
     expect(tickerTabSource).toContain('data-nav-kind="balance"');
+    expect(tickerTabSource).toContain('data-nav-kind="risk"');
+    expect(tickerTabSource).toContain('<WorkspaceNavigationIcon name="risk" />');
     expect(tickerTabSource).toContain('data-nav-kind="trades"');
     expect(tickerTabSource).toContain('data-nav-kind="lots"');
     expect(tickerTabSource).toContain('data-nav-kind="settings"');
     expect(tickerTabSource).toContain('data-nav-kind="margin-ticker"');
     expect(tickerTabSource).toContain('aria-pressed={isCushionActive}');
+  });
+
+  it('adds Risk between Margin and Balance for administrators only', () => {
+    expect(getWorkspaceNavigationViews([], true, false))
+      .toEqual(['COMBINED', 'RISK', 'BALANCE', 'CLOSED_HISTORY', 'SETTINGS']);
+    expect(getWorkspaceNavigationViews(['AAPL'], true, false))
+      .toEqual(['AAPL', 'RISK', 'BALANCE', 'CLOSED_HISTORY', 'SETTINGS']);
+    expect(tickerTabSource).toContain("onClick={() => selectView('RISK')}");
+    expect(tickerTabSource).toContain("aria-pressed={isRiskDeskActive}");
   });
 
   it('keeps Margin destinations exclusive to admins while guests retain Balance, History and Settings', () => {
