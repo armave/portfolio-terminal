@@ -1,8 +1,6 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   preparePwaStartupUpdate,
-  PWA_STARTUP_UPDATE_CHECK_TIMEOUT_MS,
-  waitForPwaStartupUpdateCheck,
   type PwaStartupUpdateEnvironment
 } from './pwaStartupUpdateRuntime';
 
@@ -17,12 +15,10 @@ function createEnvironment() {
   let waiting: TestWorker | null = worker;
   let current = true;
   let onlyClient = true;
-  const waitForInitialCheck = vi.fn(async () => true);
   const isOnlyAppClient = vi.fn(async () => onlyClient);
   const activateWaitingUpdate = vi.fn(async () => undefined);
   const onError = vi.fn();
   const environment: PwaStartupUpdateEnvironment<TestWorker> = {
-    waitForInitialCheck,
     isVisible: () => visible,
     hasController: () => controlled,
     getWaitingWorker: () => waiting,
@@ -34,7 +30,6 @@ function createEnvironment() {
   return {
     environment,
     worker,
-    waitForInitialCheck,
     isOnlyAppClient,
     activateWaitingUpdate,
     onError,
@@ -46,44 +41,16 @@ function createEnvironment() {
   };
 }
 
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  let reject!: (error: unknown) => void;
-  const promise = new Promise<T>((res, rej) => {
-    resolve = res;
-    reject = rej;
-  });
-  return { promise, resolve, reject };
-}
-
-afterEach(() => {
-  vi.useRealTimers();
-});
-
 describe('PWA startup update gate', () => {
-  it('waits for the initial registration check and activates before app startup', async () => {
+  it('activates an already-staged worker without waiting for network update discovery', async () => {
     const test = createEnvironment();
-    const check = deferred<void>();
-    test.waitForInitialCheck.mockImplementation(() => check.promise.then(() => true));
-    const result = preparePwaStartupUpdate(test.environment);
 
-    expect(test.waitForInitialCheck).toHaveBeenCalledWith(PWA_STARTUP_UPDATE_CHECK_TIMEOUT_MS);
-    expect(test.isOnlyAppClient).not.toHaveBeenCalled();
-    check.resolve(undefined);
-    await expect(result).resolves.toBe(true);
+    await expect(preparePwaStartupUpdate(test.environment)).resolves.toBe(true);
     expect(test.isOnlyAppClient).toHaveBeenCalledWith(test.worker);
     expect(test.activateWaitingUpdate).toHaveBeenCalledTimes(1);
   });
 
-  it('can apply an already-waiting update when the initial check reaches its timeout', async () => {
-    const test = createEnvironment();
-    test.waitForInitialCheck.mockResolvedValue(false);
-
-    await expect(preparePwaStartupUpdate(test.environment)).resolves.toBe(true);
-    expect(test.activateWaitingUpdate).toHaveBeenCalledTimes(1);
-  });
-
-  it('continues startup when no update is waiting', async () => {
+  it('continues startup immediately when no worker is already staged', async () => {
     const test = createEnvironment();
     test.setWaiting(null);
 
@@ -136,19 +103,4 @@ describe('PWA startup update gate', () => {
     expect(activationFailure.onError).toHaveBeenCalledTimes(1);
   });
 
-  it('resolves the initial check as incomplete when the check fails or exceeds its deadline', async () => {
-    await expect(waitForPwaStartupUpdateCheck(Promise.reject(new Error('offline')))).resolves.toBe(false);
-
-    vi.useFakeTimers();
-    const pending = waitForPwaStartupUpdateCheck(new Promise(() => undefined));
-    await vi.advanceTimersByTimeAsync(PWA_STARTUP_UPDATE_CHECK_TIMEOUT_MS);
-    await expect(pending).resolves.toBe(false);
-  });
-
-  it('resolves the initial check as complete and cancels its timeout', async () => {
-    vi.useFakeTimers();
-    const pending = waitForPwaStartupUpdateCheck(Promise.resolve());
-    await expect(pending).resolves.toBe(true);
-    expect(vi.getTimerCount()).toBe(0);
-  });
 });
