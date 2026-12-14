@@ -46,6 +46,7 @@ describe('workspace desk prefetch', () => {
       trades: vi.fn().mockResolvedValue(undefined),
       'guest-history': vi.fn().mockResolvedValue(undefined),
       settings: vi.fn().mockResolvedValue(undefined),
+      risk: vi.fn().mockResolvedValue(undefined),
       margin: vi.fn().mockResolvedValue(undefined)
     });
 
@@ -66,6 +67,7 @@ describe('workspace desk prefetch', () => {
       trades: vi.fn().mockResolvedValue(undefined),
       'guest-history': vi.fn().mockResolvedValue(undefined),
       settings,
+      risk: vi.fn().mockResolvedValue(undefined),
       margin: vi.fn().mockResolvedValue(undefined)
     });
 
