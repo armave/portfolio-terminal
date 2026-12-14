@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 describe('PWA update registration policy', () => {
-  it('gates app startup on initialization updates while preserving later idle checks', () => {
+  it('keeps staged updates safe without gating startup on network discovery', () => {
     const entry = readFileSync(new URL('../main.ts', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
     const handler = entry.match(/onNeedRefresh: \(\) => \{([\s\S]*?)\n  \},\n  onNeedReload:/)?.[1];
     const availabilityHelper = entry.match(/function markPwaUpdateAvailable\(\): void \{([\s\S]*?)\n\}/)?.[1];
@@ -12,26 +12,26 @@ describe('PWA update registration policy', () => {
     const updateStatus = readFileSync(new URL('../components/PwaUpdateStatus.tsx', import.meta.url), 'utf8');
     const startupUpdateRuntime = readFileSync(new URL('./pwaStartupUpdateRuntime.ts', import.meta.url), 'utf8');
     const startupUpdateTest = readFileSync(new URL('./pwaStartupUpdateRuntime.test.ts', import.meta.url), 'utf8');
-    const startupGate = entry.match(/async function startApplicationAfterPwaUpdateCheck\(\): Promise<void> \{([\s\S]*?)\n\}/)?.[1];
+    const startupGate = entry.match(/async function startApplication\(\): Promise<void> \{([\s\S]*?)\n\}/)?.[1];
     const bootstrap = entry.match(/async function bootstrapApplication\(\) \{([\s\S]*?)\n\}/)?.[1];
 
     expect(handler).toContain('markPwaUpdateAvailable()');
-    expect(availabilityHelper).toContain('!initialServiceWorkerUpdateCheckSettled');
+    expect(availabilityHelper).not.toContain('initialServiceWorkerUpdateCheckSettled');
     expect(availabilityHelper).toContain('!startupOverlayDismissed');
     expect(availabilityHelper).toContain('!initialWorkspaceSyncSettled');
     expect(availabilityHelper).toContain('immediate: detectedDuringInitialization');
-    expect(entry).toContain('initialServiceWorkerUpdateCheckSettled = true');
-    expect(entry).toContain('markInitialServiceWorkerUpdateCheckSettled();');
-    expect(entry).toContain('waitForPwaStartupUpdateCheck(initialServiceWorkerUpdateCheck, timeoutMs)');
+    expect(entry).not.toContain('initialServiceWorkerUpdateCheckSettled');
+    expect(entry).not.toContain('waitForPwaStartupUpdateCheck');
     expect(entry).toContain('window.requestAnimationFrame(() => {');
     expect(entry).toContain('preparePwaStartupUpdate<ServiceWorker>');
     expect(startupGate).toBeDefined();
-    expect(startupGate!.indexOf('await preparePwaStartupUpdate')).toBeLessThan(startupGate!.indexOf('await initApp('));
+    expect(startupGate!.indexOf('await preparePwaStartupUpdate')).toBeLessThan(startupGate!.indexOf('await runtime.initApp('));
     expect(startupGate).toContain('if (updateActivationRequested) return;');
     expect(bootstrap).toBeDefined();
-    expect(bootstrap!.indexOf('mountPreactApplication()')).toBeLessThan(bootstrap!.indexOf('startupPreparation = prepareStartup()'));
-    expect(bootstrap!.indexOf('startupPreparation = prepareStartup()')).toBeLessThan(bootstrap!.indexOf('window.requestAnimationFrame'));
-    expect(startupUpdateRuntime).toContain('PWA_STARTUP_UPDATE_CHECK_TIMEOUT_MS = 3_000');
+    expect(bootstrap!.indexOf('mountPreactApplication()')).toBeLessThan(bootstrap!.indexOf('window.requestAnimationFrame'));
+    expect(bootstrap!.indexOf('startupPreparation = loadAppRuntime()')).toBeGreaterThan(bootstrap!.indexOf('window.requestAnimationFrame'));
+    expect(startupUpdateRuntime).not.toContain('PWA_STARTUP_UPDATE_CHECK_TIMEOUT_MS');
+    expect(startupUpdateRuntime).not.toContain('waitForInitialCheck');
     expect(startupUpdateRuntime).toContain('environment.isOnlyAppClient(waitingWorker)');
     expect(startupUpdateRuntime).toContain('environment.isWaitingWorkerCurrent(waitingWorker)');
     expect(startupUpdateRuntime).toContain('environment.activateWaitingUpdate()');
