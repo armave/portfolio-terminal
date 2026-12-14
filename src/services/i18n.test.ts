@@ -17,6 +17,40 @@ describe('app localization', () => {
         .toEqual(placeholders(english));
     }
   });
+  it('localizes the administrator Portfolio Risk & Stress desk in Russian', () => {
+    const riskDeskCopy = ["Concentration is unavailable for the current data snapshot.","Holdings concentration","{count} holdings","No priced holdings are available for concentration analysis.","Sector concentration","Sector classifications are not supplied by the accepted portfolio data.","Portfolio risk","Exposure, leverage, concentration and hypothetical stress scenarios. Read-only analytics.","Gross exposure","Net exposure","Gross leverage","A single-currency consolidated view is unavailable. Review the separate currency exposures in Risk.","Broker-specific margin requirements and eligible collateral are not inferred.","Open Risk & Stress","Portfolio Risk & Stress","Read-only exposure, concentration, historical risk and hypothetical price-shock analysis.","Refresh historical data","Risk uses canonical Margin positions, cash holdings, signed account balance and free cash. Quote observation time is never inferred from receipt time.","Some broker or quote inputs are provisional. Review their source and freshness before relying on the estimates.","Broker-specific margin requirements and eligible collateral are not inferred because a verified broker account identity and collateral snapshot are not available in the current portfolio contract.","Portfolio exposure & leverage","Gross market exposure divided by calculated equity.","Net leverage","Net market exposure divided by calculated equity.","Debt / gross exposure","Tracked margin debt divided by gross exposure; not broker margin utilization.","Consolidated portfolio metrics","A consolidated leverage or equity result is unavailable until all relevant cash, debt and holdings can be compared in one verified currency. Separate currency exposures remain available below.","Currency exposure","Currency buckets are reported separately. No implicit FX conversion or combined total is used.","Equity","Concentration","Top holdings are ranked within each currency bucket by absolute market exposure.","Historical risk","Daily history is requested only while this desk is open. Up to eight of the largest, currency-resolved holdings are loaded for a one-year window.","Loading history…","Some historical series could not be refreshed. Previously loaded results remain visible.","Historical risk is unavailable because no holdings have a verified instrument currency.","Retrieving daily price observations from supported providers.","No historical series have been loaded yet.","Historical risk metrics table","Volatility","Maximum drawdown","5th percentile daily loss","Insufficient or invalid history","Return correlation","Pearson correlation uses exactly aligned daily returns and a common currency. Missing dates are not interpolated.","Return correlation matrix","Unavailable cells indicate fewer than 20 exactly aligned return observations or an undefined correlation.","Historical requests are capped to the eight largest currency-resolved tickers to bound provider load.","Stress testing lab","Apply hypothetical price shocks to tracked holdings. The calculation is immediate, deterministic and does not change portfolio state.","Market price shock (%)","Market price shock percentage","This base shock is applied to every tracked holding unless an individual override is entered.","Correction −10%","Severe selloff −25%","Reset shocks","Individual holding overrides","Shock override for {ticker}","Clear individual overrides","Current calculated equity","Estimated shock impact","Stressed equity","Scenario drivers","Cash and debt are held constant. Trading costs, taxes, liquidity slippage and forced liquidation are not modeled.","Stress scenario unavailable","Enter price shocks between −100% and +1,000% to calculate a scenario.","Stress testing requires priced holdings in one currency. Mixed-currency shocks require an explicit, timestamped FX conversion contract.","Arithmetic stress scenario only. It is not a probability estimate, forecast, broker liquidation price or portfolio-state mutation.","Risk methodology & limitations","Positions and cash holdings come from the canonical portfolio state; broker aggregates do not replace app-owned quantities or cost basis.","Currencies are never combined without an explicit, timestamped FX conversion contract.","Historical risk requires at least 20 valid daily returns. Partial or stale series remain provisional.","Debt divided by gross exposure is an app-side ratio, not broker margin utilization or buying power.","Broker-specific maintenance, concentration add-ons, eligible collateral and stop-out requirements are not inferred or guaranteed.","Risk snapshot unavailable because required broker, balance, quote or currency evidence is missing or incomplete."];
+    for (const copy of riskDeskCopy) {
+      expect(translateText(copy, 'ru'), copy).not.toBe(copy);
+    }
+  });
+
+  it('localizes Risk navigation, loading and drawdown chart copy in Russian', () => {
+    for (const copy of [
+      'Risk',
+      'Preparing risk desk',
+      'Loading portfolio risk analytics…',
+      'Risk snapshot unavailable because required broker, balance, quote or currency evidence is missing or incomplete.',
+      'Drawdown path',
+      'Historical drawdown path for {ticker}',
+      'Daily history is requested only while this desk is open. Up to eight of the largest, currency-resolved holdings are loaded for a one-year window.',
+      'Historical requests are capped to the eight largest currency-resolved tickers to bound provider load.'
+    ]) {
+      expect(translateText(copy, 'ru'), copy).not.toBe(copy);
+    }
+  });
+
+  it('localizes Risk navigation, loading, asset-type and drawdown-chart copy in Russian', () => {
+    for (const copy of ["Risk","Preparing risk desk","Loading portfolio risk analytics…","Risk snapshot unavailable because required broker, balance, quote or currency evidence is missing or incomplete.","Drawdown path","Historical drawdown path for {ticker}","Asset-type concentration","Daily history is requested only while this desk is open. Up to eight holdings, ranked within each currency bucket, are loaded for a one-year window.","Historical requests are capped to eight tickers selected from the largest holdings within each currency bucket."]) {
+      expect(translateText(copy, 'ru'), copy).not.toBe(copy);
+    }
+  });
+
+  it('localizes Risk provenance and market-history correction states in Russian', () => {
+    for (const copy of ["Last successful refresh","Observed at","Received at","Historical corrections need review","Historical corrections applied"]) {
+      expect(translateText(copy, 'ru'), copy).not.toBe(copy);
+    }
+  });
+
   it('localizes the fixed logout recovery notice in Russian', () => {
     expect(translateText('Could not sign out cleanly.', 'ru')).not.toBe('Could not sign out cleanly.');
   });

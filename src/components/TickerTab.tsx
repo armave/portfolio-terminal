@@ -15,12 +15,13 @@ import { formatPortfolioEquityBadge } from '../ui/portfolioEquityBadge';
 import { prefetchWorkspaceDesk } from '../ui/workspaceDeskPrefetch';
 import type { PortfolioState } from '../types/portfolio';
 
-type WorkspaceNavigationIconName = 'margin' | 'portfolio' | 'balance' | 'trades' | 'lots' | 'settings';
+type WorkspaceNavigationIconName = 'margin' | 'portfolio' | 'risk' | 'balance' | 'trades' | 'lots' | 'settings';
 
 function WorkspaceNavigationIcon({ name }: { name: WorkspaceNavigationIconName }) {
   const paths: Record<WorkspaceNavigationIconName, string> = {
     margin: 'M4 19V5 M9 19V10 M14 19V6 M19 19V3 M3 19H21',
     portfolio: 'M4 4H11V11H4Z M13 4H20V11H13Z M4 13H11V20H4Z M13 13H20V20H13Z',
+    risk: 'M3 18L8 12L12 15L20 5 M15 5H20V10',
     balance: 'M4 7.5H20A1.5 1.5 0 0 1 21.5 9V18A2 2 0 0 1 19.5 20H4.5A2.5 2.5 0 0 1 2 17.5V6A2 2 0 0 1 4 4H18 M2 8H21.5 M16 14H18',
     trades: 'M4 7H20 M16 3L20 7L16 11 M20 17H4 M8 13L4 17L8 21',
     lots: 'M12 3L21 8L12 13L3 8L12 3Z M3 12L12 17L21 12 M3 16L12 21L21 16',
@@ -66,9 +67,11 @@ export const TickerTabs = memo(function TickerTabs({
 
   const canViewGuestHistory = !isAdmin && Boolean(userId);
   const navigationViews = getWorkspaceNavigationViews(tickers, isAdmin, canViewGuestHistory);
-  const balanceNavIndex = isAdmin ? navigationViews.length - 3 : 0;
-  const guestHistoryNavIndex = balanceNavIndex + 1;
-  const settingsNavIndex = navigationViews.length - 1;
+  const riskNavIndex = navigationViews.indexOf('RISK');
+  const balanceNavIndex = navigationViews.indexOf('BALANCE');
+  const guestHistoryNavIndex = navigationViews.indexOf('GUEST_HISTORY');
+  const closedHistoryNavIndex = navigationViews.indexOf('CLOSED_HISTORY');
+  const settingsNavIndex = navigationViews.indexOf('SETTINGS');
   const tabButtonRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   const handleTabKeyDown = (event: KeyboardEvent) => {
@@ -178,6 +181,27 @@ export const TickerTabs = memo(function TickerTabs({
         </button>
       )}
 
+      {isAdmin && (
+        <button
+          type="button"
+          onPointerEnter={() => prefetchView('RISK')}
+          onFocus={() => prefetchView('RISK')}
+          onClick={() => selectView('RISK')}
+          aria-label={translateText('Risk', getAppLanguage())}
+          aria-pressed={activeView === 'RISK'}
+          class={workspaceNavigationButtonClass(activeView === 'RISK')}
+          data-nav-tab="true"
+          data-nav-kind="risk"
+          data-nav-index={riskNavIndex}
+          ref={(element) => { tabButtonRefs.current[riskNavIndex] = element; }}
+          onKeyDown={handleTabKeyDown}
+          title={translateText('Risk', getAppLanguage())}
+        >
+          <WorkspaceNavigationIcon name="risk" />
+          <span class="workspace-nav-button__label">{translateText('Risk', getAppLanguage())}</span>
+        </button>
+      )}
+
       <button
         type="button"
         onPointerEnter={() => prefetchView('BALANCE')}
@@ -230,8 +254,8 @@ export const TickerTabs = memo(function TickerTabs({
           class={workspaceNavigationButtonClass(isClosedHistoryActive)}
           data-nav-tab="true"
           data-nav-kind="trades"
-          data-nav-index={balanceNavIndex + 1}
-          ref={(element) => { tabButtonRefs.current[balanceNavIndex + 1] = element; }}
+          data-nav-index={closedHistoryNavIndex}
+          ref={(element) => { tabButtonRefs.current[closedHistoryNavIndex] = element; }}
           onKeyDown={handleTabKeyDown}
           title={translateText('Trades', getAppLanguage())}
         >
