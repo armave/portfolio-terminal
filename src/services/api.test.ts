@@ -716,19 +716,20 @@ describe('cloud state sync', () => {
       cashflows: [{ id: 'legacy-cashflow-1' }],
       lastRolloverTimestamp: Date.now()
     }, secret);
-    const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => {
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(_input);
+      const method = String(init?.method || 'GET').toUpperCase();
       if (url.endsWith('/api/state')) {
         return new Response(JSON.stringify({ encryptedPayload }), {
           status: 200, headers: { 'Content-Type': 'application/json', ETag: '"8"' }
         });
       }
-      if (url.endsWith('/api/history')) {
-        return new Response(JSON.stringify({ error: 'Portfolio state not found.' }), {
+      if (url.endsWith('/api/history') && method === 'HEAD') {
+        return new Response(null, {
           status: 404, headers: { 'Content-Type': 'application/json', ETag: '"0"' }
         });
       }
-      throw new Error('Unexpected request: ' + url);
+      throw new Error('Unexpected request: ' + method + ' ' + url);
     });
     vi.stubGlobal('fetch', fetchMock);
     const rewriteLocal = vi.fn();
@@ -750,7 +751,7 @@ describe('cloud state sync', () => {
     expect(result.activeView).toBe('AAPL');
     expect(rewriteLocal).toHaveBeenCalledWith(expect.objectContaining({ activeView: 'AAPL' }), false);
     expect(reportResult).toHaveBeenCalledWith(true);
-    expect(fetchMock.mock.calls.map(call => (call[1] as RequestInit)?.method || 'GET')).toEqual(['GET', 'GET']);
+    expect(fetchMock.mock.calls.map(call => (call[1] as RequestInit)?.method || 'GET')).toEqual(['GET', 'HEAD']);
   });
 
   it('returns false when a failed cloud pull falls back to a truthy local state', async () => {
