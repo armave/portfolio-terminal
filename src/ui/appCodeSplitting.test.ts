@@ -14,6 +14,8 @@ describe('on-demand application code splitting', () => {
     expect(main).toContain("appRuntimePromise = import('../app')");
     expect(main).toContain("apiRuntimePromise = import('./services/api')");
     expect(main).toContain('startupPreparation = loadAppRuntime().then((runtime) => runtime.prepareStartup());');
+    expect(main).not.toContain('initialServiceWorkerUpdateCheckSettled');
+    expect(main).toContain('!startupOverlayDismissed ||\n    !initialWorkspaceSyncSettled');
     const shellMount = main.indexOf('mountPreactApplication();');
     const startupPreparation = main.indexOf('startupPreparation = loadAppRuntime()', shellMount);
     expect(shellMount).toBeGreaterThanOrEqual(0);
