@@ -310,12 +310,10 @@ export function createCloudStateSyncRuntime({
     if (migrationComplete) return snapshot;
 
     const pending = legacyHistoryPreservationPending;
-    const history = pending?.secret === getActiveGatewaySecret()
-      ? pending.history
-      : loadSavedHistory();
-    if (history.brokerExecutedTrades.length || history.cashflows.length) {
-      snapshot.brokerExecutedTrades = history.brokerExecutedTrades;
-      snapshot.cashflows = history.cashflows;
+    if (pending?.secret === getActiveGatewaySecret() &&
+        (pending.history.brokerExecutedTrades.length || pending.history.cashflows.length)) {
+      snapshot.brokerExecutedTrades = pending.history.brokerExecutedTrades;
+      snapshot.cashflows = pending.history.cashflows;
     }
     return snapshot;
   };
