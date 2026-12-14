@@ -409,6 +409,38 @@ describe('device-local desk navigation', () => {
   });
 });
 
+describe('device-local active-view migration', () => {
+  const riskTickerPosition: PositionRecord = {
+    ticker: 'RISK',
+    shares: 1,
+    currentPrice: 100,
+    pt: 110,
+    commBuy: 0,
+    tranches: [{ qty: 1, price: 90, date: '2026-12-01' }]
+  };
+
+  it.each(['device preference', 'saved snapshot'])('moves the retired Risk route from a %s to Combined without deleting its same-named position', (source) => {
+    expect(saveState({
+      positions: { RISK: riskTickerPosition },
+      activeView: 'RISK'
+    })).toBe(true);
+
+    if (source === 'device preference') {
+      sharedLocalStorage.setItem('portfolio_active_view', 'RISK');
+    }
+
+    const store = new PortfolioStore();
+
+    expect(store.getState().activeView).toBe('COMBINED');
+    expect(store.getState().positions.RISK).toMatchObject({
+      ticker: 'RISK',
+      shares: 1,
+      currentPrice: 100
+    });
+    expect(sharedLocalStorage.getItem('portfolio_active_view')).toBe('COMBINED');
+  });
+});
+
 describe('canonical portfolio-state migration', () => {
   it('migrates legacy holdings into positions with weighted cost basis and stable dates', () => {
     const legacy: Holding[] = [{

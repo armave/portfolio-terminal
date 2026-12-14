@@ -63,12 +63,6 @@ const PortfolioPerformancePanel = lazy(() =>
     default: memo(PortfolioPerformancePanel)
   }))
 );
-const RiskDesk = lazy(() =>
-  import('./components/RiskDesk').then(({ RiskDesk }) => ({ default: memo(RiskDesk) }))
-);
-const PortfolioRiskPreview = lazy(() =>
-  import('./components/PortfolioRiskPreview').then(({ PortfolioRiskPreview }) => ({ default: memo(PortfolioRiskPreview) }))
-);
 const PortfolioHealthCenter = lazy(() =>
   import('./components/PortfolioHealthCenter').then(({ PortfolioHealthCenter }) => ({
     default: memo(PortfolioHealthCenter)
@@ -526,7 +520,7 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
         {/* Desk content and terminal share a responsive grid. It creates two columns only when both can fit. */}
         <div id="tradingWorkspaceGrid" class="trading-workspace-grid">
           {/* Main Board Content */}
-          {permissions.canViewMarginDesk && activeDeskView !== 'RISK' && <div id="mainDeskContainer" class={"space-y-4 " + (!permissions.canViewMarginDesk || ["CASH_CUSHION", "BALANCE", "CLOSED_HISTORY", "GUEST_HISTORY", "RISK", "SETTINGS"].includes(activeDeskView) ? "hidden" : "")}>
+          {permissions.canViewMarginDesk && <div id="mainDeskContainer" class={"space-y-4 " + (!permissions.canViewMarginDesk || ["CASH_CUSHION", "BALANCE", "CLOSED_HISTORY", "GUEST_HISTORY", "SETTINGS"].includes(activeDeskView) ? "hidden" : "")}>
             <div class="desk-content-reveal">
 
               <div
@@ -572,13 +566,13 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
                             {(dailyMovePercent > 0 ? '+' : '') + dailyMovePercent.toFixed(2)}%{dailyMoveUsdText ? ' / ' + dailyMoveUsdText : ''} {translateText('DAY', getAppLanguage())}
                           </button>
                         )}
-                        {permissions.isAdmin && !["COMBINED", "CASH_CUSHION", "BALANCE", "CLOSED_HISTORY", "GUEST_HISTORY", "RISK", "SETTINGS"].includes(activeDeskView) && (
+                        {permissions.isAdmin && !["COMBINED", "CASH_CUSHION", "BALANCE", "CLOSED_HISTORY", "GUEST_HISTORY", "SETTINGS"].includes(activeDeskView) && (
                           <Suspense fallback={null}>
                             <MemoMarginQuoteProvenancePopover key={activeDeskView} ticker={activeDeskView} open={quoteProviderDetailsOpen} />
                           </Suspense>
                         )}
                       </div>
-                      {permissions.isAdmin && !["COMBINED", "CASH_CUSHION", "BALANCE", "CLOSED_HISTORY", "GUEST_HISTORY", "RISK", "SETTINGS"].includes(activeDeskView) && (
+                      {permissions.isAdmin && !["COMBINED", "CASH_CUSHION", "BALANCE", "CLOSED_HISTORY", "GUEST_HISTORY", "SETTINGS"].includes(activeDeskView) && (
                         <Suspense fallback={null}>
                           <MemoMarginQuoteHeaderMeta key={activeDeskView} ticker={activeDeskView} />
                         </Suspense>
@@ -653,15 +647,9 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
                 </Suspense>
               )}
 
-              {permissions.isAdmin && activeDeskView === 'COMBINED' && (
-                <Suspense fallback={null}>
-                  <PortfolioRiskPreview onOpen={() => emitUiEvent('portfolio:set-active-view', { view: 'RISK' })} />
-                </Suspense>
-              )}
-
               {permissions.canViewMarginDesk &&
                 activeDeskView !== 'COMBINED' &&
-                !["CASH_CUSHION", "BALANCE", "CLOSED_HISTORY", "GUEST_HISTORY", "RISK", "SETTINGS"].includes(activeDeskView) && (
+                !["CASH_CUSHION", "BALANCE", "CLOSED_HISTORY", "GUEST_HISTORY", "SETTINGS"].includes(activeDeskView) && (
                   <Suspense fallback={null}>
                     <MemoMarginSectionNavigation />
                   </Suspense>
@@ -673,7 +661,7 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
                 class={"portfolio-metrics-grid gap-2 text-xs text-slate-300 " + (emptyStateVisible ? "hidden" : "")}
               >
                 {permissions.canViewMarginDesk &&
-                  !["CASH_CUSHION", "BALANCE", "CLOSED_HISTORY", "GUEST_HISTORY", "RISK", "SETTINGS"].includes(activeDeskView) && (
+                  !["CASH_CUSHION", "BALANCE", "CLOSED_HISTORY", "GUEST_HISTORY", "SETTINGS"].includes(activeDeskView) && (
                     <Suspense fallback={<DeskLoading title={translateText('Preparing portfolio metrics', getAppLanguage())} message={translateText('Loading portfolio metrics…', getAppLanguage())} accent="cyan" />}>
                       <MemoSummaryMetricsGrid isAdmin={permissions.isAdmin} />
                     </Suspense>
@@ -750,10 +738,10 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
                 <div class="workspace-panel workspace-panel--research" data-workspace-panel="research">
                 <section
                   id="marketInsightsPanel"
-                  class={"market-insights-workspace space-y-4 rounded-lg border border-cyan-900/50 bg-gradient-to-br from-slate-900/80 to-slate-950/90 p-4 shadow-lg shadow-black/10 " + (["CASH_CUSHION", "BALANCE", "CLOSED_HISTORY", "GUEST_HISTORY", "RISK", "SETTINGS"].includes(activeDeskView) ? "hidden" : "")}
+                  class={"market-insights-workspace space-y-4 rounded-lg border border-cyan-900/50 bg-gradient-to-br from-slate-900/80 to-slate-950/90 p-4 shadow-lg shadow-black/10 " + (["CASH_CUSHION", "BALANCE", "CLOSED_HISTORY", "GUEST_HISTORY", "SETTINGS"].includes(activeDeskView) ? "hidden" : "")}
                   aria-label={translateText('Market insights', getAppLanguage())}
                 >
-                  {activeDeskView === 'COMBINED' || !['CASH_CUSHION', 'BALANCE', 'CLOSED_HISTORY', 'GUEST_HISTORY', 'RISK', 'SETTINGS'].includes(activeDeskView) ? (
+                  {activeDeskView === 'COMBINED' || !['CASH_CUSHION', 'BALANCE', 'CLOSED_HISTORY', 'GUEST_HISTORY', 'SETTINGS'].includes(activeDeskView) ? (
                     <Suspense fallback={<DeskLoading title={translateText('Preparing market insights', getAppLanguage())} message={translateText('Loading market data panels…', getAppLanguage())} accent="cyan" />}>
                       <MarketInsightsPanel />
                     </Suspense>
@@ -763,19 +751,6 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
               </div>
             </div>
           </div>}
-
-          <div
-            id="riskDeskContainer"
-            class={'standard-desk-container desk-view-transition min-w-0 ' + (activeDeskView === 'RISK' ? '' : 'hidden')}
-          >
-            {permissions.isAdmin && activeDeskView === 'RISK' && (
-              <div class="desk-content-reveal">
-                <Suspense fallback={<DeskLoading title={translateText('Preparing risk desk', getAppLanguage())} message={translateText('Loading portfolio risk analytics…', getAppLanguage())} accent="cyan" />}>
-                  <RiskDesk key={`risk-${accountSession?.identity ?? 'none'}-${accountSession?.generation ?? -1}`} />
-                </Suspense>
-              </div>
-            )}
-          </div>
 
           {/* Cash Cushion Management Panel */}
           <div id="cashCushionContainer" class={"standard-desk-container desk-view-transition space-y-3 " + (["CASH_CUSHION", "BALANCE"].includes(activeDeskView) ? "" : "hidden")}>
@@ -811,22 +786,6 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
 
 
         </div>
-        {/* Administrator Risk & Stress desk. Historical requests are scoped to this mounted view. */}
-        {permissions.isAdmin && (
-          <div
-            id="riskDeskContainer"
-            class={'standard-desk-container desk-view-transition min-w-0 ' + (activeDeskView === 'RISK' ? '' : 'hidden')}
-          >
-            {activeDeskView === 'RISK' && (
-              <div class="desk-content-reveal">
-                <Suspense fallback={<DeskLoading title={translateText('Preparing risk desk', getAppLanguage())} message={translateText('Loading portfolio risk analytics…', getAppLanguage())} accent="cyan" />}>
-                  <RiskDesk key={`risk-${accountSession?.identity ?? 'none'}-${accountSession?.generation ?? -1}`} />
-                </Suspense>
-              </div>
-            )}
-          </div>
-        )}
-
         {/* Trades */}
         <div
           id="closedHistoryContainer"

@@ -4,11 +4,11 @@ import { getWorkspaceNavigationViews, isBalanceDeskView, isMarginDeskView, resol
 describe('workspace destination ordering', () => {
   it('keeps administrator destinations after zero, one, or many ticker choices', () => {
     expect(getWorkspaceNavigationViews([], true, false))
-      .toEqual(['COMBINED', 'RISK', 'BALANCE', 'CLOSED_HISTORY', 'SETTINGS']);
+      .toEqual(['COMBINED', 'BALANCE', 'CLOSED_HISTORY', 'SETTINGS']);
     expect(getWorkspaceNavigationViews(['AAPL'], true, false))
-      .toEqual(['AAPL', 'RISK', 'BALANCE', 'CLOSED_HISTORY', 'SETTINGS']);
+      .toEqual(['AAPL', 'BALANCE', 'CLOSED_HISTORY', 'SETTINGS']);
     expect(getWorkspaceNavigationViews(['AAPL', 'MSFT'], true, false))
-      .toEqual(['COMBINED', 'AAPL', 'MSFT', 'RISK', 'BALANCE', 'CLOSED_HISTORY', 'SETTINGS']);
+      .toEqual(['COMBINED', 'AAPL', 'MSFT', 'BALANCE', 'CLOSED_HISTORY', 'SETTINGS']);
   });
 
   it('keeps guest destinations limited to Balance, History, and Settings', () => {
@@ -65,9 +65,8 @@ describe('workspace navigation quote refresh triggers', () => {
     expect(isMarginDeskView('COMBINED', false)).toBe(false);
     expect(shouldRefreshQuotesOnNavigation('BALANCE', 'COMBINED', false)).toBe(false);
     expect(isMarginDeskView('GUEST_HISTORY', true)).toBe(false);
-    expect(isMarginDeskView('RISK', true)).toBe(false);
-    expect(isMarginDeskView('RISK', false)).toBe(false);
-    expect(shouldRefreshQuotesOnNavigation('COMBINED', 'RISK', true)).toBe(false);
+    expect(isMarginDeskView('AAPL', true)).toBe(true);
+    expect(isMarginDeskView('AAPL', false)).toBe(false);
     expect(shouldRefreshQuotesOnNavigation('BALANCE', 'GUEST_HISTORY', true)).toBe(false);
   });
 });
