@@ -3,6 +3,7 @@ type WorkspaceDeskPrefetchKey =
   | 'trades'
   | 'guest-history'
   | 'settings'
+  | 'risk'
   | 'margin';
 
 type WorkspaceDeskModuleLoader = () => Promise<unknown>;
@@ -13,6 +14,7 @@ function resolveWorkspaceDeskPrefetchKey(view: string, isAdmin: boolean): Worksp
   if (view === 'CLOSED_HISTORY') return isAdmin ? 'trades' : null;
   if (view === 'GUEST_HISTORY') return isAdmin ? null : 'guest-history';
   if (view === 'SETTINGS') return 'settings';
+  if (view === 'RISK') return isAdmin ? 'risk' : null;
   return isAdmin ? 'margin' : null;
 }
 
@@ -48,6 +50,7 @@ const prefetchDesk = createWorkspaceDeskPrefetcher({
   trades: () => import('../components/ClosedHistoryDesk'),
   'guest-history': () => import('../components/GuestTrancheHistory'),
   settings: () => import('../components/SettingsDesk'),
+  risk: () => import('../components/RiskDesk'),
   margin: () => Promise.all([
     import('../components/SummaryMetricsGrid'),
     import('../components/PortfolioPerformancePanel'),
