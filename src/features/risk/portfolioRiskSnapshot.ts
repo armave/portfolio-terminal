@@ -420,12 +420,16 @@ export function createRiskStressShocks(
   }
   const tickers = [...new Set(snapshot.positions.map(position => position.ticker))].sort();
   if (tickers.length === 0) return [];
-  return tickers.map(ticker => {
+  const shocks: StressShockInput[] = [];
+  for (const ticker of tickers) {
     const rawOverride = overrides[ticker];
     const override = rawOverride === undefined || rawOverride.trim() === ''
       ? marketShockPercent
       : Number(rawOverride);
+    // Reject the entire scenario when any holding override is invalid. Silently
+    // dropping one holding would produce a misleading partial-portfolio stress.
     if (!Number.isFinite(override) || override < -100 || override > 1_000) return null;
-    return { ticker, priceShock: override / 100 };
-  }).filter((value): value is StressShockInput => value !== null);
+    shocks.push({ ticker, priceShock: override / 100 });
+  }
+  return shocks;
 }
