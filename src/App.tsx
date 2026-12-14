@@ -74,12 +74,6 @@ const PortfolioHealthCenter = lazy(() =>
     default: memo(PortfolioHealthCenter)
   }))
 );
-const RiskDesk = lazy(() =>
-  import('./components/RiskDesk').then(({ RiskDesk }) => ({ default: memo(RiskDesk) }))
-);
-const PortfolioRiskPreview = lazy(() =>
-  import('./components/PortfolioRiskPreview').then(({ PortfolioRiskPreview }) => ({ default: memo(PortfolioRiskPreview) }))
-);
 const MemoProjectionsTable = memo(ProjectionsTable);
 
 const ClosedHistoryDesk = lazy(() =>
