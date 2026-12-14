@@ -200,15 +200,18 @@ export class PortfolioStore {
     const savedRules = loadBrokerRules();
     const refreshInterval = getQuoteRefreshInterval();
     const deviceActiveView = this.readDeviceActiveView();
-    const requestedActiveView = deviceActiveView ||
-      (typeof saved?.activeView === 'string' ? saved.activeView : 'COMBINED');
+    const isRetiredRiskView = deviceActiveView === 'RISK' ||
+      (!deviceActiveView && saved?.activeView === 'RISK');
+    const requestedActiveView = isRetiredRiskView
+      ? 'COMBINED'
+      : deviceActiveView || (typeof saved?.activeView === 'string' ? saved.activeView : 'COMBINED');
     const supportedViews = ['COMBINED', 'CASH_CUSHION', 'BALANCE', 'CLOSED_HISTORY', 'GUEST_HISTORY', 'SETTINGS'];
     const activeView = supportedViews.includes(requestedActiveView) || Boolean(saved?.positions?.[requestedActiveView])
       ? requestedActiveView
       : 'COMBINED';
 
-    // Migrate the old device-local Risk route without touching portfolio or cloud state.
-    if (deviceActiveView === 'RISK' && activeView === 'COMBINED') {
+    // Migrate the retired Risk route without touching canonical positions or cloud financial data.
+    if (isRetiredRiskView) {
       try {
         if (typeof localStorage !== 'undefined') localStorage.setItem('portfolio_active_view', 'COMBINED');
       } catch {
