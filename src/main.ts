@@ -19,7 +19,6 @@ type ApiRuntime = typeof import('./services/api');
 
 let startupOverlayDismissed = false;
 let initialWorkspaceSyncSettled = false;
-let initialServiceWorkerUpdateCheckSettled = false;
 let appRuntimePromise: Promise<AppRuntime> | null = null;
 let apiRuntimePromise: Promise<ApiRuntime> | null = null;
 let registeredServiceWorker: ServiceWorkerRegistration | null = null;
@@ -50,11 +49,6 @@ const handleSaveGatewaySecret = (secret: string): Promise<boolean> =>
 const startFreedomAccountStreamForSession = (sessionKey: string): Promise<boolean> =>
   loadAppRuntime().then((runtime) => runtime.startFreedomAccountStreamForSession(sessionKey));
 let applyStagedServiceWorkerUpdate: ((reloadPage?: boolean) => Promise<void>) | null = null;
-
-function markInitialServiceWorkerUpdateCheckSettled(): void {
-  if (initialServiceWorkerUpdateCheckSettled) return;
-  initialServiceWorkerUpdateCheckSettled = true;
-}
 
 const pwaActivityEvents = ['pointerdown', 'pointermove', 'keydown', 'touchstart', 'wheel', 'input', 'change'] as const;
 const pwaSafeUpdateRuntime = createPwaSafeUpdateRuntime({
@@ -117,7 +111,6 @@ function markPwaUpdateStartupReadyIfSettled(): void {
 
 function markPwaUpdateAvailable(): void {
   const detectedDuringInitialization =
-    !initialServiceWorkerUpdateCheckSettled ||
     !startupOverlayDismissed ||
     !initialWorkspaceSyncSettled;
 
@@ -144,7 +137,6 @@ if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
 
 if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
   pwaUpdateRuntime.markUnsupported();
-  markInitialServiceWorkerUpdateCheckSettled();
 }
 
 applyStagedServiceWorkerUpdate = registerSW({
@@ -158,13 +150,11 @@ applyStagedServiceWorkerUpdate = registerSW({
   onRegisteredSW: (_serviceWorkerUrl, registration) => {
     if (!registration) {
       pwaUpdateRuntime.markUnsupported();
-      markInitialServiceWorkerUpdateCheckSettled();
       return;
     }
     registeredServiceWorker = registration;
     if (registration.waiting) {
       markPwaUpdateAvailable();
-      markInitialServiceWorkerUpdateCheckSettled();
     }
     // Update discovery runs in the background. A worker staged after app startup
     // is still applied by pwaSafeUpdateRuntime once the workspace is safe.
@@ -176,14 +166,12 @@ applyStagedServiceWorkerUpdate = registerSW({
         throw error;
       } finally {
         if (registration.waiting) markPwaUpdateAvailable();
-        markInitialServiceWorkerUpdateCheckSettled();
       }
     });
   },
   onRegisterError: (error) => {
     pwaUpdateRuntime.markError();
     logSafeDiagnostic('warn', 'startup', error);
-    markInitialServiceWorkerUpdateCheckSettled();
   }
 });
 
