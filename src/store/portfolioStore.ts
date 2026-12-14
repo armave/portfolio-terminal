@@ -199,6 +199,22 @@ export class PortfolioStore {
     const saved = loadSavedState({}) as Partial<PortfolioState> | null;
     const savedRules = loadBrokerRules();
     const refreshInterval = getQuoteRefreshInterval();
+    const deviceActiveView = this.readDeviceActiveView();
+    const requestedActiveView = deviceActiveView ||
+      (typeof saved?.activeView === 'string' ? saved.activeView : 'COMBINED');
+    const supportedViews = ['COMBINED', 'CASH_CUSHION', 'BALANCE', 'CLOSED_HISTORY', 'GUEST_HISTORY', 'SETTINGS'];
+    const activeView = supportedViews.includes(requestedActiveView) || Boolean(saved?.positions?.[requestedActiveView])
+      ? requestedActiveView
+      : 'COMBINED';
+
+    // Migrate the old device-local Risk route without touching portfolio or cloud state.
+    if (deviceActiveView === 'RISK' && activeView === 'COMBINED') {
+      try {
+        if (typeof localStorage !== 'undefined') localStorage.setItem('portfolio_active_view', 'COMBINED');
+      } catch {
+        // Keep the normalized in-memory view if browser preference storage is unavailable.
+      }
+    }
 
     const raw: PortfolioState = {
       ...defaults,
@@ -246,7 +262,7 @@ export class PortfolioStore {
       startDate: saved?.startDate || todayIso(),
       // Keep navigation preference local to this device; cloud state must not
       // overwrite the user's current view on another device.
-      activeView: this.readDeviceActiveView() || saved?.activeView || 'COMBINED',
+      activeView,
       closedTrades: Array.isArray(saved?.closedTrades) ? saved!.closedTrades : [],
       brokerExecutedTrades: Array.isArray(saved?.brokerExecutedTrades) ? saved!.brokerExecutedTrades : [],
       cashflows: Array.isArray(saved?.cashflows) ? saved!.cashflows : [],

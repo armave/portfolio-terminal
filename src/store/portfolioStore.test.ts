@@ -409,6 +409,17 @@ describe('device-local desk navigation', () => {
   });
 });
 
+describe('device-local active-view migration', () => {
+  it('moves a retired Risk page preference to Combined without changing portfolio data', () => {
+    sharedLocalStorage.setItem('portfolio_active_view', 'RISK');
+
+    const store = new PortfolioStore();
+
+    expect(store.getState().activeView).toBe('COMBINED');
+    expect(sharedLocalStorage.getItem('portfolio_active_view')).toBe('COMBINED');
+  });
+});
+
 describe('canonical portfolio-state migration', () => {
   it('migrates legacy holdings into positions with weighted cost basis and stable dates', () => {
     const legacy: Holding[] = [{

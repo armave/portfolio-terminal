@@ -8,7 +8,6 @@ describe('workspace desk prefetch', () => {
       trades: vi.fn().mockResolvedValue(undefined),
       'guest-history': vi.fn().mockResolvedValue(undefined),
       settings: vi.fn().mockResolvedValue(undefined),
-      risk: vi.fn().mockResolvedValue(undefined),
       margin: vi.fn().mockResolvedValue(undefined)
     };
     const prefetch = createWorkspaceDeskPrefetcher(loaders);
@@ -17,7 +16,6 @@ describe('workspace desk prefetch', () => {
     await prefetch('CASH_CUSHION', true);
     await prefetch('CLOSED_HISTORY', true);
     await prefetch('SETTINGS', true);
-    await prefetch('RISK', true);
     await prefetch('GUEST_HISTORY', true);
     await prefetch('COMBINED', true);
     await prefetch('AAPL', true);
@@ -26,13 +24,11 @@ describe('workspace desk prefetch', () => {
     await prefetch('GUEST_HISTORY', false);
     await prefetch('CLOSED_HISTORY', false);
     await prefetch('AAPL', false);
-    await prefetch('RISK', false);
 
     expect(loaders.balance).toHaveBeenCalledTimes(1);
     expect(loaders.trades).toHaveBeenCalledTimes(1);
     expect(loaders['guest-history']).toHaveBeenCalledTimes(1);
     expect(loaders.settings).toHaveBeenCalledTimes(1);
-    expect(loaders.risk).toHaveBeenCalledTimes(1);
     expect(loaders.margin).toHaveBeenCalledTimes(1);
   });
 
@@ -46,7 +42,6 @@ describe('workspace desk prefetch', () => {
       trades: vi.fn().mockResolvedValue(undefined),
       'guest-history': vi.fn().mockResolvedValue(undefined),
       settings: vi.fn().mockResolvedValue(undefined),
-      risk: vi.fn().mockResolvedValue(undefined),
       margin: vi.fn().mockResolvedValue(undefined)
     });
 
@@ -67,7 +62,6 @@ describe('workspace desk prefetch', () => {
       trades: vi.fn().mockResolvedValue(undefined),
       'guest-history': vi.fn().mockResolvedValue(undefined),
       settings,
-      risk: vi.fn().mockResolvedValue(undefined),
       margin: vi.fn().mockResolvedValue(undefined)
     });
 

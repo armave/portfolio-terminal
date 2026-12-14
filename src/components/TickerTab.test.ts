@@ -11,10 +11,7 @@ describe('standardized workspace navigation controls', () => {
     expect(tickerTabSource).toContain('workspace-nav-button__icon');
     expect(tickerTabSource).toContain('workspace-nav-button__label');
     expect(tickerTabSource).toContain('workspaceNavigationButtonClass');
-    expect(tickerTabSource).toContain('data-nav-kind="risk"');
     expect(tickerTabSource).toContain('data-nav-kind="balance"');
-    expect(tickerTabSource).toContain('data-nav-kind="risk"');
-    expect(tickerTabSource).toContain('<WorkspaceNavigationIcon name="risk" />');
     expect(tickerTabSource).toContain('data-nav-kind="trades"');
     expect(tickerTabSource).toContain('data-nav-kind="lots"');
     expect(tickerTabSource).toContain('data-nav-kind="settings"');
@@ -22,17 +19,16 @@ describe('standardized workspace navigation controls', () => {
     expect(tickerTabSource).toContain('aria-pressed={isCushionActive}');
   });
 
-  it('adds Risk between Margin and Balance for administrators only', () => {
-    expect(getWorkspaceNavigationViews([], true, false))
-      .toEqual(['COMBINED', 'RISK', 'BALANCE', 'CLOSED_HISTORY', 'SETTINGS']);
-    expect(getWorkspaceNavigationViews(['AAPL'], true, false))
-      .toEqual(['AAPL', 'RISK', 'BALANCE', 'CLOSED_HISTORY', 'SETTINGS']);
-    expect(tickerTabSource).toContain("onClick={() => selectView('RISK')}");
-    expect(tickerTabSource).toContain("aria-pressed={isRiskDeskActive}");
+  it('removes the standalone Risk destination from administrator and guest navigation', () => {
+    expect(getWorkspaceNavigationViews([], true, false)).not.toContain('RISK');
+    expect(getWorkspaceNavigationViews(['AAPL'], true, false)).not.toContain('RISK');
+    expect(getWorkspaceNavigationViews(['AAPL'], false, true)).not.toContain('RISK');
+    expect(tickerTabSource).not.toContain("selectView('RISK')");
+    expect(tickerTabSource).not.toContain('data-nav-kind="risk"');
   });
 
   it('keeps Margin destinations exclusive to admins while guests retain Balance, History and Settings', () => {
-    expect(getWorkspaceNavigationViews(['AAPL'], true, false)).toContain('RISK');
+    expect(getWorkspaceNavigationViews(['AAPL'], true, false)).not.toContain('RISK');
     expect(getWorkspaceNavigationViews(['AAPL'], false, true)).not.toContain('RISK');
     expect(getWorkspaceNavigationViews(['AAPL'], false, true))
       .toEqual(['BALANCE', 'GUEST_HISTORY', 'SETTINGS']);
