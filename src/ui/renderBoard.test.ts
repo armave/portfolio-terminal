@@ -51,6 +51,7 @@ describe('resolveActiveView', () => {
     expect(resolveActiveView({ activeView: 'CASH_CUSHION' })).toBe('CASH_CUSHION');
     expect(resolveActiveView({ activeView: 'CLOSED_HISTORY' })).toBe('CLOSED_HISTORY');
     expect(resolveActiveView({ activeView: 'GUEST_HISTORY' })).toBe('GUEST_HISTORY');
+    expect(resolveActiveView({ activeView: 'RISK' })).toBe('RISK');
   });
 
   it('treats LOTS as a standalone view without recalculating margin metrics', () => {
@@ -62,6 +63,17 @@ describe('resolveActiveView', () => {
       onUpdateLastDeskView: (view) => visited.push(view)
     });
     expect(visited).toEqual(['GUEST_HISTORY']);
+  });
+
+  it('keeps the Risk desk as a non-position destination without margin rendering', () => {
+    const visited: string[] = [];
+    renderBoard({ activeView: 'RISK', positions: { AAPL: {} as PositionRecord } }, {
+      rules: {} as any,
+      onUpdateCombinedBreakeven: () => { throw new Error('Margin metrics should remain idle on Risk.'); },
+      onRenderAnalystConsensus: () => { throw new Error('Ticker consensus should remain idle on Risk.'); },
+      onUpdateLastDeskView: (view) => visited.push(view)
+    });
+    expect(visited).toEqual(['RISK']);
   });
 
   it('keeps a selected ticker desk while that position exists', () => {
