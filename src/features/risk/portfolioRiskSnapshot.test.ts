@@ -285,5 +285,15 @@ describe('buildPortfolioRiskSnapshot', () => {
     ]);
     expect(createRiskStressShocks(built.snapshot, -101)).toBeNull();
     expect(createRiskStressShocks(built.snapshot, -10, { AAPL: '1001' })).toBeNull();
+
+    const multiHoldingSnapshot = {
+      ...built.snapshot,
+      positions: [
+        ...built.snapshot.positions,
+        { ...built.snapshot.positions[0], id: 'cash:MSFT', ticker: 'MSFT' }
+      ]
+    };
+    // A malformed override must not silently omit one holding from the scenario.
+    expect(createRiskStressShocks(multiHoldingSnapshot, -10, { AAPL: '-5', MSFT: '1001' })).toBeNull();
   });
 });
