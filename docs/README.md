@@ -33,6 +33,7 @@ This directory contains maintained product and engineering references, current o
 - [Trades history synchronization ownership](trades-history-sync-ownership.md) — account/session-scoped reconciliation, coalescing, request-owned progress, checkpoint safety, and persistence boundaries.
 - [Compare Exits UX](exit-comparison-ux.md) — scenario cost breakdown, quote provenance, signed cash/debt interpretation, exact dates, and responsive results presentation.
 - [Portfolio Health Center and reconciliation entry](portfolio-health-center-ux.md) — source-specific freshness/status semantics and the direct entry to read-only broker reconciliation.
+- [Portfolio Risk & Stress desk](portfolio-risk-desk.md) — read-only canonical-state risk snapshot, exposure/concentration, on-demand historical volatility/drawdown/correlation and price-shock stress testing.
 - [Combined Margin workspace UX](combined-workspace-ux.md) — selected-position KPI hierarchy, cost-basis and allocation safeguards, sticky active section navigation, projections and research disclosures.
 
 ## Security and release quality

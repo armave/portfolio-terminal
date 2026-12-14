@@ -28,7 +28,7 @@ export function resolveTabNavigationIndex(
   }
 }
 
-const NON_MARGIN_DESK_VIEWS = new Set(['CASH_CUSHION', 'BALANCE', 'CLOSED_HISTORY', 'GUEST_HISTORY', 'SETTINGS']);
+const NON_MARGIN_DESK_VIEWS = new Set(['CASH_CUSHION', 'BALANCE', 'CLOSED_HISTORY', 'GUEST_HISTORY', 'RISK', 'SETTINGS']);
 
 /** Whether the current session can see the administrator Margin workspace. */
 export function isMarginDeskView(view: string, isAdmin: boolean): boolean {
@@ -61,6 +61,6 @@ export function shouldRefreshQuotesOnNavigation(
 export function getWorkspaceNavigationViews(tickers: string[], isAdmin: boolean, canViewGuestHistory: boolean): string[] {
   const margin = tickers.length > 1 ? ['COMBINED', ...tickers] : [tickers[0] || 'COMBINED'];
   return isAdmin
-    ? [...margin, 'BALANCE', 'CLOSED_HISTORY', 'SETTINGS']
+    ? [...margin, 'RISK', 'BALANCE', 'CLOSED_HISTORY', 'SETTINGS']
     : ['BALANCE', ...(canViewGuestHistory ? ['GUEST_HISTORY'] : []), 'SETTINGS'];
 }
