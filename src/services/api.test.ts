@@ -959,10 +959,7 @@ describe('cloud pull persistence failures', () => {
     expect(applyCloudSnapshot).toHaveBeenCalledTimes(1);
     expect(reportResult).toHaveBeenCalledWith(false);
     expect(rewriteLocal).not.toHaveBeenCalled();
-    expect(showToast).toHaveBeenCalledWith(
-      expect.stringContaining('could not be saved to this device'),
-      'error'
-    );
+    expect(showToast).toHaveBeenCalledWith('Cloud sync failed', 'error');
   });
 });
 
@@ -999,7 +996,7 @@ describe('versioned cloud encryption', () => {
 
     expect(saveSpy).not.toHaveBeenCalled();
     expect(reportResult).toHaveBeenCalledWith(false);
-    expect(showToast).toHaveBeenCalledWith(expect.stringContaining('Failed to decrypt cloud state'), 'error');
+    expect(showToast).toHaveBeenCalledWith('Cloud sync failed', 'error');
   });
 
   it('rejects malformed decrypted portfolio containers before replacing local state', async () => {
@@ -1026,7 +1023,7 @@ describe('versioned cloud encryption', () => {
     });
 
     expect(saveSpy).not.toHaveBeenCalled();
-    expect(showToast).toHaveBeenCalledWith(expect.stringContaining('Invalid cloud portfolio'), 'error');
+    expect(showToast).toHaveBeenCalledWith('Cloud sync failed', 'error');
   });
 
   it('reads legacy CryptoJS ciphertext, writes AES-GCM, and verifies the saved replacement', async () => {

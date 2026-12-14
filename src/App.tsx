@@ -63,6 +63,12 @@ const PortfolioPerformancePanel = lazy(() =>
     default: memo(PortfolioPerformancePanel)
   }))
 );
+const RiskDesk = lazy(() =>
+  import('./components/RiskDesk').then(({ RiskDesk }) => ({ default: memo(RiskDesk) }))
+);
+const PortfolioRiskPreview = lazy(() =>
+  import('./components/PortfolioRiskPreview').then(({ PortfolioRiskPreview }) => ({ default: memo(PortfolioRiskPreview) }))
+);
 const PortfolioHealthCenter = lazy(() =>
   import('./components/PortfolioHealthCenter').then(({ PortfolioHealthCenter }) => ({
     default: memo(PortfolioHealthCenter)
@@ -753,7 +759,7 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
                   class={"market-insights-workspace space-y-4 rounded-lg border border-cyan-900/50 bg-gradient-to-br from-slate-900/80 to-slate-950/90 p-4 shadow-lg shadow-black/10 " + (["CASH_CUSHION", "BALANCE", "CLOSED_HISTORY", "GUEST_HISTORY", "RISK", "SETTINGS"].includes(activeDeskView) ? "hidden" : "")}
                   aria-label={translateText('Market insights', getAppLanguage())}
                 >
-                  {activeDeskView === 'COMBINED' || !['CASH_CUSHION', 'BALANCE', 'CLOSED_HISTORY', 'GUEST_HISTORY', 'SETTINGS'].includes(activeDeskView) ? (
+                  {activeDeskView === 'COMBINED' || !['CASH_CUSHION', 'BALANCE', 'CLOSED_HISTORY', 'GUEST_HISTORY', 'RISK', 'SETTINGS'].includes(activeDeskView) ? (
                     <Suspense fallback={<DeskLoading title={translateText('Preparing market insights', getAppLanguage())} message={translateText('Loading market data panels…', getAppLanguage())} accent="cyan" />}>
                       <MarketInsightsPanel />
                     </Suspense>
@@ -811,6 +817,22 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
 
 
         </div>
+        {/* Administrator Risk & Stress desk. Historical requests are scoped to this mounted view. */}
+        {permissions.isAdmin && (
+          <div
+            id="riskDeskContainer"
+            class={'standard-desk-container desk-view-transition min-w-0 ' + (activeDeskView === 'RISK' ? '' : 'hidden')}
+          >
+            {activeDeskView === 'RISK' && (
+              <div class="desk-content-reveal">
+                <Suspense fallback={<DeskLoading title={translateText('Preparing risk desk', getAppLanguage())} message={translateText('Loading portfolio risk analytics…', getAppLanguage())} accent="cyan" />}>
+                  <RiskDesk key={`risk-${accountSession?.identity ?? 'none'}-${accountSession?.generation ?? -1}`} />
+                </Suspense>
+              </div>
+            )}
+          </div>
+        )}
+
         {/* Trades */}
         <div
           id="closedHistoryContainer"

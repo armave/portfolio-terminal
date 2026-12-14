@@ -11,6 +11,7 @@ describe('standardized workspace navigation controls', () => {
     expect(tickerTabSource).toContain('workspace-nav-button__icon');
     expect(tickerTabSource).toContain('workspace-nav-button__label');
     expect(tickerTabSource).toContain('workspaceNavigationButtonClass');
+    expect(tickerTabSource).toContain('data-nav-kind="risk"');
     expect(tickerTabSource).toContain('data-nav-kind="balance"');
     expect(tickerTabSource).toContain('data-nav-kind="risk"');
     expect(tickerTabSource).toContain('<WorkspaceNavigationIcon name="risk" />');
@@ -31,6 +32,8 @@ describe('standardized workspace navigation controls', () => {
   });
 
   it('keeps Margin destinations exclusive to admins while guests retain Balance, History and Settings', () => {
+    expect(getWorkspaceNavigationViews(['AAPL'], true, false)).toContain('RISK');
+    expect(getWorkspaceNavigationViews(['AAPL'], false, true)).not.toContain('RISK');
     expect(getWorkspaceNavigationViews(['AAPL'], false, true))
       .toEqual(['BALANCE', 'GUEST_HISTORY', 'SETTINGS']);
     expect(getWorkspaceNavigationViews(['AAPL'], false, false))

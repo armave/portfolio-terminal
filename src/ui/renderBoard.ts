@@ -157,6 +157,11 @@ export function renderBoard(state: BoardState, options: RenderBoardOptions): voi
     return;
   }
 
+  if (isRiskDeskActive) {
+    onUpdateLastDeskView('RISK');
+    return;
+  }
+
   onUpdateLastDeskView(currentView);
 
 

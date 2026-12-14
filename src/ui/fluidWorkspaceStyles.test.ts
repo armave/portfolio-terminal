@@ -170,7 +170,8 @@ describe('Margin projection and insights layout', () => {
   it('combines the accrued fee total and daily margin interest in the Fee & Comm. column', () => {
     expect(appSource).toContain("translateText('Fee & Comm.', getAppLanguage())");
     expect(appSource).not.toContain("translateText('Margin fee', getAppLanguage())");
-    expect(projectionSource).toContain('{formatUSD(feesAndCommissions)} ({formatUSD(dailyFee)})');
+    expect(projectionSource).toContain('feesAndCommissions === null || dailyFee === null');
+    expect(projectionSource).toContain('`${formatUSD(feesAndCommissions)} (${formatUSD(dailyFee)})`');
     expect(projectionSource).not.toContain('marginFee');
     expect(projectionSource).toContain('colSpan={3}');
     expect(projectionSource).not.toContain('colSpan={5}');

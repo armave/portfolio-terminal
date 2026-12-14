@@ -53,6 +53,25 @@ describe('portfolio reset runtime', () => {
     expect(fixtureValue.dependencies.clearCloudHistory).toHaveBeenCalledOnce();
   });
 
+  it('keeps remote cloud-history error details out of the activity log after local reset', async () => {
+    const fixtureValue = fixture();
+    const sensitiveMessage = 'Authorization: Bearer cloud-secret https://worker.example/history?token=private';
+    const remoteError = new Error(sensitiveMessage);
+    vi.mocked(fixtureValue.dependencies.clearCloudHistory).mockRejectedValue(remoteError);
+
+    await resetPortfolioRuntime(fixtureValue.dependencies);
+
+    expect(fixtureValue.dependencies.logDiagnostic).toHaveBeenCalledWith('error', 'cloud-sync', remoteError);
+    expect(fixtureValue.dependencies.logMessage).toHaveBeenCalledWith(
+      '[KV Cloud Error]: Closed history reset failed; the local portfolio reset was saved and cloud history needs retry.'
+    );
+    expect(fixtureValue.dependencies.showToast).toHaveBeenCalledWith(
+      'The portfolio was reset locally, but cloud closed history could not be cleared. Restore cloud access and retry the reset.',
+      'error'
+    );
+    expect(JSON.stringify(vi.mocked(fixtureValue.dependencies.logMessage).mock.calls)).not.toContain(sensitiveMessage);
+  });
+
   it('does not apply a cloud-history result after session invalidation', async () => {
     const fixtureValue = fixture();
     vi.mocked(fixtureValue.dependencies.clearCloudHistory).mockImplementation(async () => {

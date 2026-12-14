@@ -10,7 +10,8 @@ import {
   getMarketInsightsTicker,
   getMarginPositionMarketSummaries,
   isCurrentMarketInsightsTicker,
-  resolvePositionEntryDate
+  resolvePositionEntryDate,
+  getPortfolioProjectionBasisStatus
 } from './portfolioSelectors';
 import { calculateMarginInterest } from './portfolio';
 import { resolveMarginPositionCostBasis, resolveMarginPositionAllocationBasis } from './marginCostBasis';
@@ -348,6 +349,83 @@ describe('portfolio projection selectors', () => {
       entryDate: '2026-10-01',
       dailyRate: 0
     });
+  });
+
+  it('requires complete quantity-matched open lots for selected-position projection returns and fees', () => {
+    const state = {
+      activeView: 'AAPL',
+      balance: -300,
+      positions: {
+        AAPL: {
+          ticker: 'AAPL', shares: 10, pt: 15, commBuy: 2,
+          tranches: [{ qty: 10, price: 10 }]
+        },
+        MSFT: {
+          ticker: 'MSFT', shares: 5, pt: 20, commBuy: 1,
+          tranches: [{ qty: 5, price: 20 }]
+        }
+      }
+    } as unknown as BoardState;
+    const positions = state.positions!;
+
+    expect(getPortfolioProjectionBasisStatus(state)).toEqual({ status: 'available', reason: null });
+    expect(getPortfolioProjectionBasisStatus({
+      ...state,
+      positions: {
+        ...positions,
+        AAPL: { ...positions.AAPL, tranches: [] }
+      }
+    } as unknown as BoardState)).toMatchObject({
+      status: 'unavailable',
+      reason: 'open-lots-unavailable'
+    });
+    expect(getPortfolioProjectionBasisStatus({
+      ...state,
+      positions: {
+        ...positions,
+        AAPL: { ...positions.AAPL, tranches: [{ qty: 9, price: 10 }] }
+      }
+    } as unknown as BoardState)).toMatchObject({
+      status: 'unavailable',
+      reason: 'lot-quantity-mismatch'
+    });
+    expect(getPortfolioProjectionBasisStatus({
+      ...state,
+      positions: {
+        ...positions,
+        MSFT: { ...positions.MSFT, tranches: [] }
+      }
+    } as unknown as BoardState)).toMatchObject({
+      status: 'unavailable',
+      reason: 'portfolio-open-lots-incomplete'
+    });
+  });
+
+  it('validates all open lots in combined projections and distinguishes a no-position state', () => {
+    const state = {
+      activeView: 'COMBINED',
+      positions: {
+        AAPL: { ticker: 'AAPL', shares: 10, pt: 15, tranches: [{ qty: 10, price: 10 }] },
+        MSFT: { ticker: 'MSFT', shares: 5, pt: 20, tranches: [{ qty: 5, price: 20 }] }
+      }
+    } as unknown as BoardState;
+    const positions = state.positions!;
+
+    expect(getPortfolioProjectionBasisStatus(state)).toEqual({ status: 'available', reason: null });
+    expect(getPortfolioProjectionBasisStatus({
+      ...state,
+      positions: {
+        ...positions,
+        MSFT: { ...positions.MSFT, tranches: [{ qty: 4, price: 20 }] }
+      }
+    } as unknown as BoardState)).toMatchObject({
+      status: 'unavailable',
+      reason: 'portfolio-open-lots-incomplete'
+    });
+    expect(getPortfolioProjectionBasisStatus({
+      activeView: 'COMBINED',
+      positions: { AAPL: { ticker: 'AAPL', shares: 0, pt: 15, tranches: [] } }
+    } as unknown as BoardState)).toEqual({ status: 'not-applicable', reason: null });
   });
 
   it('preserves the earliest-date and legacy tranche date rules in the domain selector', () => {

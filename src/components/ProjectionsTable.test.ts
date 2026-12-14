@@ -37,3 +37,14 @@ describe('Projection Table calculation subscriptions', () => {
     expect(source).toContain('setCalculationClock(Date.now())');
   });
 });
+
+describe('Projection Table cost-basis availability', () => {
+  it('guards NET and fee projections when the canonical open-lot ledger is incomplete', () => {
+    expect(source).toContain('getPortfolioProjectionBasisStatus(projectionState)');
+    expect(source).toContain('hasCompleteProjectionBasis');
+    expect(source).toContain("net === null ? '—'");
+    expect(source).toContain("feesAndCommissions === null || dailyFee === null");
+    expect(source).toContain('PROJECTION_BASIS_UNAVAILABLE_COPY');
+    expect(source).toContain('calculateProjectedAccountBalanceAfterSale');
+  });
+});

@@ -56,6 +56,8 @@ function createFixture(initialRole: AuthUser['role'] | null = 'admin', initialId
     }),
     emitUserChanged: vi.fn((user: AuthUser | null) => calls.push(user ? `user:${user.role}:${user.id}` : 'user:none')),
     showToast: vi.fn((message: string, tone: 'error') => calls.push(`toast:${tone}:${message}`)),
+    translate: vi.fn((message: string) => { calls.push(`translate:${message}`); return message; }),
+    logSafeDiagnostic: vi.fn(() => calls.push('safe-auth-diagnostic')),
     logoutAccount: vi.fn(async () => { calls.push('logout-api'); }),
     clearSavedGatewaySecret: vi.fn(() => calls.push('clear-saved-secret')),
     persistGatewaySecret: vi.fn(async () => {
@@ -271,11 +273,13 @@ describe('portfolio session runtime', () => {
     );
   });
 
-  it('logs out, clears the local credential, and reloads even when server logout fails', async () => {
+  it('redacts remote logout errors while safely diagnosing and completing local sign-out', async () => {
     const fixture = createFixture();
+    const sensitiveMessage = 'Authorization: Bearer secret-value https://worker.example/logout?token=private';
+    const remoteError = new Error(sensitiveMessage);
     fixture.dependencies.logoutAccount = vi.fn(async () => {
       fixture.calls.push('logout-api');
-      throw new Error('Remote logout failed');
+      throw remoteError;
     });
     const runtime = createPortfolioSessionRuntime(fixture.dependencies);
     unbindLogout = runtime.bindLogout();
@@ -284,9 +288,11 @@ describe('portfolio session runtime', () => {
 
     await vi.waitFor(() => expect(fixture.dependencies.reloadPage).toHaveBeenCalledTimes(1));
 
-    expect(fixture.calls).toEqual([
-      'logout-api',
-      'toast:error:Remote logout failed',
+    expect(fixture.dependencies.logSafeDiagnostic).toHaveBeenCalledWith(remoteError);
+    expect(fixture.dependencies.translate).toHaveBeenCalledWith('Could not sign out cleanly.');
+    expect(fixture.dependencies.showToast).toHaveBeenCalledWith('Could not sign out cleanly.', 'error');
+    expect(JSON.stringify(vi.mocked(fixture.dependencies.showToast).mock.calls)).not.toContain(sensitiveMessage);
+    expect(fixture.calls.slice(-4)).toEqual([
       'clear-saved-secret',
       'persist-secret',
       'clear-store-secret',

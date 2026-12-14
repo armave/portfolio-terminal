@@ -403,7 +403,8 @@ const handleSetClosedTradeAllocation = async (detail: BrokerEventPayloads['broke
     try {
       users = await dependencies.listUsers();
     } catch (error) {
-      dependencies.showToast(error instanceof Error ? error.message : 'Could not verify guest account.', 'error');
+      dependencies.logError('Could not verify guest account before updating closed-trade allocation:', error);
+      dependencies.showToast('Could not verify guest account.', 'error');
       return;
     }
     if (!users.some((user) => user.id === guestId && user.role === 'guest')) {
@@ -501,7 +502,8 @@ const handleAssignActiveTrancheGuest = async (detail: BrokerEventPayloads['broke
     try {
       users = await dependencies.listUsers();
     } catch (error) {
-      dependencies.showToast(error instanceof Error ? error.message : 'Could not verify guest account.', 'error');
+      dependencies.logError('Could not verify guest account before assigning an active tranche:', error);
+      dependencies.showToast('Could not verify guest account.', 'error');
       return;
     }
     if (!users.some((user) => user.id === guestId && user.role === 'guest')) {

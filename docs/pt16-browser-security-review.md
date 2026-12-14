@@ -141,3 +141,26 @@ This closes the **component JSX anchor inventory** slice only. It does not estab
 ### Bounded Settings account-error redaction — 2026-12-12
 
 Administrator Settings user-directory and account actions no longer copy raw Worker exception/response text into inline error notices. Load/create/update/delete-user, language-update, and guest-preview failures use fixed English/Russian-localized messages, while the original exception is passed only to the safe authentication diagnostic classifier. The string-valued guest-preview result is also treated as untrusted and replaced with the fixed notice. No role checks, server authorization, user-management request payloads, or guest-preview lifecycle semantics changed. Regression coverage guards against reintroducing `error.message` into this component and checks both locales.
+
+### Bounded manual-sync exception redaction — 2026-12-12
+
+The manual portfolio sync coordinator now emits a fixed, non-identifying status when an unexpected exception escapes its adapter boundary. It no longer forwards an exception message or arbitrary thrown value to the application activity log/console. Cloud-state pull, push, and revision-conflict paths also use fixed messages for user notifications and activity logs; raw Worker response bodies remain internal to error classification and never reach the browser console.
+
+Regression tests inject credential-bearing sentinels through both unexpected adapter exceptions and cloud error responses, then verify that the activity log and toast messages contain only fixed diagnostics.
+
+This closes one error-reporting path only. It does not complete the broader credential, browser-sink, account-lifecycle, CSP, or production logging review described above.
+The dedicated revision-recovery path remains scoped to the Worker’s HTTP 409 conflict response. Other HTTP failures, including HTTP 412 precondition failures, retain the ordinary redacted error status and fixed notification rather than acquiring a new conflict latch. Regression coverage verifies credential-bearing response sentinels cannot reach browser-visible messages or activity logs.
+
+### Bounded session/reset error redaction — 2026-12-12
+
+Remote logout failures now use the fixed, localized “Could not sign out cleanly.” notice and a safe authentication diagnostic; local credentials are still cleared and persisted and the page still reloads in the existing `finally` sequence. Cloud closed-history reset failures continue to keep the successful local reset intact, show the existing fixed recovery notice, and log a fixed non-identifying activity message; the raw error is passed only to the safe diagnostic classifier.
+
+Regression tests inject credential-bearing sentinel strings into both remote failure paths and assert those strings cannot reach toasts or activity logs. This is a bounded error-surface fix; the wider account-switch/browser credential isolation review and CSP hosting gate remain open.
+
+### Bounded guest-assignment error redaction — 2026-12-12
+
+Both administrator guest-lookup flows (closed-trade cash allocation and active-tranche assignment) now route remote lookup failures through the existing safe broker-data diagnostic adapter and show the fixed localized `Could not verify guest account.` notice. No assignment or persistence mutation occurs after a failed lookup. Credential-bearing sentinel tests cover both handlers. The serialized guest-publication error path already logs through the injected safe error adapter and a fixed activity message; its retry queue remains unchanged.
+
+### Bounded Settings account-error redaction — 2026-12-12
+
+Administrator Settings user-directory and account actions no longer copy raw Worker exception/response text into inline error notices. Load/create/update/delete-user, language-update, and guest-preview failures use fixed English/Russian-localized messages, while the original exception is passed only to the safe authentication diagnostic classifier. The string-valued guest-preview result is also treated as untrusted and replaced with the fixed notice. No role checks, server authorization, user-management request payloads, or guest-preview lifecycle semantics changed. Regression coverage guards against reintroducing `error.message` into this component and checks both locales.

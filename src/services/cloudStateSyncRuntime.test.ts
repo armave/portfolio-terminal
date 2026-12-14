@@ -1348,6 +1348,98 @@ describe('background cloud conflict reconciliation', () => {
   });
 });
 
+describe('cloud sync error redaction', () => {
+  const sensitiveServerMessage = 'Authorization: Bearer cloud-secret https://worker.example/api/state?token=private';
+
+  function createFailureRuntime(fetchImpl: typeof fetch) {
+    return createCloudStateSyncRuntime({
+      workerProxyUrl: 'https://portfolio.example.test',
+      getActiveGatewaySecret: () => 'test-secret',
+      encryptCloudPayload: async () => 'aesgcm:v2:test-ciphertext:test-nonce',
+      decryptCloudPayload: async payload => ({ plaintext: payload, legacy: false }),
+      readCloudRevision: () => 0,
+      revisionCoordinator: {
+        getRevision: () => 0,
+        recordPulledRevision: () => {},
+        setRevision: () => {},
+        enqueueWrite: operation => operation(0)
+      },
+      processRollovers: () => false,
+      loadSavedState: fallback => fallback,
+      loadSavedHistory: () => ({ brokerExecutedTrades: [], cashflows: [] }),
+      saveState: () => true,
+      normalizeFreedomTrades: () => [],
+      fetchImpl
+    });
+  }
+
+  it('keeps server error bodies out of cloud pull, push and conflict notifications', async () => {
+    const shown: string[] = [];
+    const logged: string[] = [];
+    const state = { positions: { AAPL: { ticker: 'AAPL', shares: 10 } }, balance: 500 };
+    const options = {
+      secret: 'test-secret',
+      state,
+      showToast: (message: string) => shown.push(message),
+      logAppMessage: (message: string) => logged.push(message)
+    };
+    const failureResponse: typeof fetch = async () => new Response(
+      JSON.stringify({ error: sensitiveServerMessage }),
+      { status: 400, headers: { 'Content-Type': 'application/json' } }
+    );
+    const runtime = createFailureRuntime(failureResponse);
+
+    await runtime.pullCloudState(options);
+    await expect(runtime.pushCloudState(state, options)).resolves.toBe(false);
+
+    const conflictRuntime = createFailureRuntime(async () => new Response(
+      JSON.stringify({ error: sensitiveServerMessage }),
+      { status: 409, headers: { 'Content-Type': 'application/json' } }
+    ));
+    await expect(conflictRuntime.pushCloudState(state, options)).resolves.toBe(false);
+
+    expect(shown.filter(message => message === 'Cloud sync failed')).toHaveLength(2);
+    expect(shown).toContain(
+      'Cloud data changed on another device. Export this device’s backup, pull the latest shared state, reconcile your changes, then sync again.'
+    );
+    expect(logged).toContain('[KV Cloud Error]: Pull failed; local workspace was preserved.');
+    expect(logged).toContain('[Cloud Conflict]: Shared cloud state changed; local edits were preserved pending reconciliation.');
+    expect(JSON.stringify({ shown, logged })).not.toContain(sensitiveServerMessage);
+  });
+
+  it('redacts HTTP 412 precondition failures without changing the established 409 conflict contract', async () => {
+    const shown: string[] = [];
+    const logged: string[] = [];
+    const statuses: string[] = [];
+    const state = { positions: { AAPL: { ticker: 'AAPL', shares: 10 } }, balance: 500 };
+    const runtime = createFailureRuntime(async () => new Response(
+      JSON.stringify({ error: sensitiveServerMessage }),
+      { status: 412, headers: { 'Content-Type': 'application/json', ETag: '"1"' } }
+    ));
+
+    await expect(runtime.pushCloudState(state, {
+      secret: 'test-secret',
+      state,
+      showToast: (message: string) => shown.push(message),
+      logAppMessage: (message: string) => logged.push(message),
+      onStatusChange: status => statuses.push(status)
+    })).resolves.toBe(false);
+
+    expect(shown).toContain('Cloud sync failed');
+    expect(shown).not.toContain(
+      'Cloud data changed on another device. Export this device’s backup, pull the latest shared state, reconcile your changes, then sync again.'
+    );
+    expect(statuses.at(-1)).toBe('error');
+    expect(getCloudSyncDiagnostics()).toContainEqual(expect.objectContaining({
+      operation: 'push',
+      outcome: 'error',
+      reason: 'http-error',
+      httpStatus: 412
+    }));
+    expect(JSON.stringify({ shown, logged })).not.toContain(sensitiveServerMessage);
+  });
+});
+
 describe('cloud revision conflict recovery', () => {
   const response = (status: number, payload: unknown, revision?: number) => new Response(
     JSON.stringify(payload),
