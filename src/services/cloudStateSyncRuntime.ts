@@ -190,6 +190,8 @@ export interface CloudStateSyncRuntimeDependencies {
   getActiveGatewaySecret: () => string;
   encryptCloudPayload: (plaintext: string, sessionToken: string) => Promise<string>;
   decryptCloudPayload: (payload: string, sessionToken: string) => Promise<{ plaintext: string; legacy: boolean }>;
+  /** Starts the shared-key lookup before the encrypted portfolio response finishes downloading. */
+  prepareCloudDecryptionKey?: (sessionToken: string) => Promise<void>;
   readCloudRevision: (headers?: Headers | null) => number | null;
   revisionCoordinator: Pick<CloudRevisionCoordinator, 'recordPulledRevision' | 'setRevision' | 'enqueueWrite'> &
     Partial<Pick<CloudRevisionCoordinator, 'getRevision'>>;
@@ -234,6 +236,7 @@ export function createCloudStateSyncRuntime({
   getActiveGatewaySecret,
   encryptCloudPayload,
   decryptCloudPayload,
+  prepareCloudDecryptionKey,
   readCloudRevision,
   revisionCoordinator,
   processRollovers,
@@ -286,6 +289,35 @@ export function createCloudStateSyncRuntime({
   const getLocalStorage = (): Pick<Storage, 'getItem' | 'setItem'> | null => {
     if (injectedStorage !== undefined) return injectedStorage;
     try { return typeof localStorage !== 'undefined' ? localStorage : null; } catch { return null; }
+  };
+
+  // Keep legacy embedded history in outgoing portfolio snapshots until the
+  // dedicated encrypted history record has actually been read or written.
+  // A metadata-only HEAD is not proof that its ciphertext can be decrypted.
+  let legacyHistoryPreservationPending: {
+    secret: string;
+    history: { brokerExecutedTrades: unknown[]; cashflows: unknown[] };
+  } | null = null;
+
+  const prepareCloudStateSnapshotForSync = (value?: CloudStateInput): CloudStateRecord => {
+    const snapshot = prepareCloudStateSnapshot(value);
+    let migrationComplete = false;
+    try {
+      migrationComplete = getLocalStorage()?.getItem(CLOSED_HISTORY_MIGRATION_KEY) === '1';
+    } catch {
+      // Unavailable local metadata must preserve, not discard, legacy history.
+    }
+    if (migrationComplete) return snapshot;
+
+    const pending = legacyHistoryPreservationPending;
+    const history = pending?.secret === getActiveGatewaySecret()
+      ? pending.history
+      : loadSavedHistory();
+    if (history.brokerExecutedTrades.length || history.cashflows.length) {
+      snapshot.brokerExecutedTrades = history.brokerExecutedTrades;
+      snapshot.cashflows = history.cashflows;
+    }
+    return snapshot;
   };
 
   const getCloudSnapshotCacheStorageKey = (): string | null => {
@@ -513,7 +545,7 @@ async function pullCloudState(
     if (!isCurrentSession()) return stalePullFallback();
     if (cachedSnapshot) {
       const localStateAtProbeStart = handlers.getState?.() || state;
-      const localSnapshotAtProbeStart = prepareCloudStateSnapshot(localStateAtProbeStart);
+      const localSnapshotAtProbeStart = prepareCloudStateSnapshotForSync(localStateAtProbeStart);
       const localFingerprintAtProbeStart = await digestCloudSnapshot(localSnapshotAtProbeStart);
       if (!isCurrentSession()) return stalePullFallback();
 
@@ -546,7 +578,7 @@ async function pullCloudState(
 
         if (metadataResponse !== null && probedRevision !== null && unchangedRevision) {
           const latestLocalState = handlers.getState?.() || localStateAtProbeStart;
-          const latestLocalSnapshot = prepareCloudStateSnapshot(latestLocalState);
+          const latestLocalSnapshot = prepareCloudStateSnapshotForSync(latestLocalState);
           const latestLocalFingerprint = await digestCloudSnapshot(latestLocalSnapshot);
           if (!isCurrentSession()) return stalePullFallback();
 
@@ -570,6 +602,21 @@ async function pullCloudState(
           }
         }
       }
+    }
+  }
+
+  // Resolve the administrator workspace key while the encrypted portfolio
+  // response is in flight. Keep the rejection handled until we know the response
+  // actually contains ciphertext; a confirmed empty cloud baseline needs no key.
+  let decryptionKeyPreparation: Promise<{ ok: true } | { ok: false; error: unknown }> | null = null;
+  if (prepareCloudDecryptionKey) {
+    try {
+      decryptionKeyPreparation = Promise.resolve(prepareCloudDecryptionKey(currentSecret)).then(
+        () => ({ ok: true as const }),
+        (error: unknown) => ({ ok: false as const, error })
+      );
+    } catch (error) {
+      decryptionKeyPreparation = Promise.resolve({ ok: false as const, error });
     }
   }
 
@@ -655,6 +702,10 @@ async function pullCloudState(
     let requiresEncryptionUpgrade = false;
     if (typeof data.encryptedPayload === 'string') {
       try {
+        if (decryptionKeyPreparation) {
+          const prepared = await decryptionKeyPreparation;
+          if (!prepared.ok) throw prepared.error;
+        }
         const decrypted = await decryptCloudPayload(data.encryptedPayload, currentSecret);
         if (!isCurrentSession()) return stalePullFallback();
         requiresEncryptionUpgrade = decrypted.legacy;
@@ -719,28 +770,78 @@ async function pullCloudState(
     const hasHistory = legacyHistory.brokerExecutedTrades.length > 0 || legacyHistory.cashflows.length > 0;
     let historyMigrationComplete = false;
     try { historyMigrationComplete = getLocalStorage()?.getItem(CLOSED_HISTORY_MIGRATION_KEY) === '1'; } catch { /* migrate safely when storage is unavailable */ }
+    let historyMigrationDeferred = false;
     if (hasHistory && !historyMigrationComplete) {
-      // A dedicated history record may already have newer data. Never overwrite
-      // it with the legacy copy embedded in an older portfolio snapshot. Only
-      // migrate legacy rows when the dedicated record does not exist yet.
-      const historySnapshot = await pullCloudHistorySnapshot(currentSecret);
+      // The history endpoint already exposes authenticated revision-only HEAD.
+      // Use it to avoid downloading multi-megabyte history merely to learn
+      // whether a dedicated record exists. A 200 does not validate ciphertext,
+      // so preserve the embedded legacy rows in later portfolio writes until
+      // the Trades history owner actually reads/decrypts the dedicated record.
+      let historyMetadata: Response | null = null;
+      try {
+        historyMetadata = await fetchWithTimeout(apiUrl('/api/history'), {
+          method: 'HEAD',
+          headers: authHeaders(currentSecret),
+          cache: 'no-store'
+        });
+      } catch (metadataError) {
+        // Older Worker deployments and transient failures retain the validated
+        // full-GET fallback below.
+        logSafeDiagnostic('warn', 'cloud-sync', metadataError);
+      }
       if (!isCurrentSession()) return stalePullFallback();
-      if (!historySnapshot.history && (legacyHistory.brokerExecutedTrades.length || legacyHistory.cashflows.length)) {
-        // Guest sessions are read-only. Do not attempt the legacy-history POST:
-        // a 403 here would abort the portfolio pull before the guest UI is updated.
+
+      const historyRevision = historyMetadata ? readCloudRevision(historyMetadata.headers) : null;
+      const dedicatedHistoryExists = historyMetadata?.status === 200 &&
+        historyMetadata.ok && historyRevision !== null;
+      const dedicatedHistoryMissing = historyMetadata?.status === 404 && historyRevision === 0;
+
+      if (dedicatedHistoryExists) {
+        legacyHistoryPreservationPending = { secret: currentSecret, history: legacyHistory };
+        historyMigrationDeferred = true;
+      } else if (dedicatedHistoryMissing) {
         if (handlers.allowCloudWrites !== false) {
-          // Reuse the 404's revision (normally 0) for the migration POST instead of
-          // issuing a second GET solely to discover the same ETag.
-          await pushCloudHistory(legacyHistory, currentSecret, historySnapshot.revision);
+          const migrated = await pushCloudHistory(legacyHistory, currentSecret, historyRevision);
           if (!isCurrentSession()) return stalePullFallback();
+          if (!migrated) {
+            // An unconfirmed write must not authorize compaction of the only
+            // remaining copy embedded in the portfolio record.
+            legacyHistoryPreservationPending = { secret: currentSecret, history: legacyHistory };
+            historyMigrationDeferred = true;
+          }
+        } else {
+          legacyHistoryPreservationPending = { secret: currentSecret, history: legacyHistory };
+          historyMigrationDeferred = true;
         }
-      } else if (historySnapshot.history && handlers.allowCloudWrites !== false) {
-        try { getLocalStorage()?.setItem(CLOSED_HISTORY_MIGRATION_KEY, '1'); } catch { /* migration can be rechecked next session */ }
+      } else {
+        // Missing/invalid metadata is not a trustworthy existence check. Retain
+        // the original full read/decrypt/validate migration for compatibility.
+        const historySnapshot = await pullCloudHistorySnapshot(currentSecret);
+        if (!isCurrentSession()) return stalePullFallback();
+        if (!historySnapshot.history &&
+            (legacyHistory.brokerExecutedTrades.length || legacyHistory.cashflows.length)) {
+          if (handlers.allowCloudWrites !== false) {
+            const migrated = await pushCloudHistory(legacyHistory, currentSecret, historySnapshot.revision);
+            if (!isCurrentSession()) return stalePullFallback();
+            if (!migrated) {
+              legacyHistoryPreservationPending = { secret: currentSecret, history: legacyHistory };
+              historyMigrationDeferred = true;
+            }
+          } else {
+            legacyHistoryPreservationPending = { secret: currentSecret, history: legacyHistory };
+            historyMigrationDeferred = true;
+          }
+        } else if (historySnapshot.history && historySnapshot.requiresEncryptionUpgrade) {
+          legacyHistoryPreservationPending = { secret: currentSecret, history: legacyHistory };
+          historyMigrationDeferred = true;
+        } else if (historySnapshot.history) {
+          markClosedHistoryMigrationComplete(currentSecret);
+        }
       }
     }
     delete parsedState.brokerExecutedTrades;
     delete parsedState.cashflows;
-    const mergedLocalData = hasHistory;
+    const mergedLocalData = hasHistory && !historyMigrationDeferred;
 
     if (!isCurrentSession()) return stalePullFallback();
     const wasUpdated = processRollovers(parsedState);
@@ -1079,6 +1180,20 @@ async function tryAutoReconcileCloudConflict(
  */
 const CLOSED_HISTORY_MIGRATION_KEY = 'closed_history_cloud_migrated_v1';
 
+  const markClosedHistoryMigrationComplete = (secret: string): void => {
+    try {
+      const storage = getLocalStorage();
+      if (!storage) return;
+      storage.setItem(CLOSED_HISTORY_MIGRATION_KEY, '1');
+      if (legacyHistoryPreservationPending?.secret === secret) {
+        legacyHistoryPreservationPending = null;
+      }
+    } catch {
+      // Keep the legacy embedded copy eligible for outgoing snapshots unless
+      // the successful migration marker can be persisted on this device.
+    }
+  };
+
 // History has an independent Durable Object revision from portfolio state. Share
 // concurrent reads and serialize writes, coalescing structurally identical snapshots.
 type CloudHistory = { brokerExecutedTrades: unknown[]; cashflows: unknown[] };
@@ -1193,7 +1308,7 @@ async function performPushCloudHistory(
     revision: savedRevision
   });
   lastSyncedHistoryFingerprint = fingerprint;
-  try { getLocalStorage()?.setItem(CLOSED_HISTORY_MIGRATION_KEY, '1'); } catch { /* session cache remains valid */ }
+  markClosedHistoryMigrationComplete(secret);
   return true;
 }
 
@@ -1243,11 +1358,17 @@ function pullCloudHistorySnapshot(
       if (!metadata.ok) {
         throw new Error(`Closed history revision check failed (HTTP ${metadata.status}).`);
       }
-      if (cached.revision === metadataRevision) return cached;
+      if (cached.revision === metadataRevision) {
+        if (cached.history) markClosedHistoryMigrationComplete(secret);
+        return cached;
+      }
     }
 
     const snapshot = await performPullCloudHistory(secret, isCurrentSession);
     if (!isCurrentSession()) return snapshot;
+    if (snapshot.history && !snapshot.requiresEncryptionUpgrade) {
+      markClosedHistoryMigrationComplete(secret);
+    }
 
     if (snapshot.history && snapshot.requiresEncryptionUpgrade) {
       try {
@@ -1354,7 +1475,7 @@ async function performPushCloudState(
     // Closed history has its own record and is synchronized only by its data
     // owner when source history or calculated fee metadata actually changes.
     // Portfolio UI/state writes must never implicitly trigger history GET/POST pairs.
-    const stateToEncrypt = prepareCloudStateSnapshot(currentState);
+    const stateToEncrypt = prepareCloudStateSnapshotForSync(currentState);
     const stateFingerprint = cloudStateFingerprint(stateToEncrypt);
     if (cloudStatePushFingerprints.get(currentSecret) === stateFingerprint) {
       recordCloudSyncDiagnostic({
@@ -1467,6 +1588,7 @@ async function syncCloudState(mode = 'push', options: SyncOptions = {}): Promise
     cloudStateBaseSnapshots.clear();
     cloudHistoryPulls.clear();
     cloudHistorySnapshotCache.clear();
+    legacyHistoryPreservationPending = null;
     lastSyncedHistoryFingerprint = undefined;
   };
   return {

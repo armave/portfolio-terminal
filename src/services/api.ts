@@ -13,7 +13,7 @@ export type { AuthUser, AuthSession } from './authTransportRuntime';
 export type { SyncOptions, CloudHistoryPushOptions } from './cloudStateSyncRuntime';
 import { processRollovers } from '../domain/portfolio';
 import type { RolloverState } from '../domain/portfolio';
-import { getActivePortfolioStorageScope, getGatewaySecret, loadSavedHistory, loadSavedState, saveState } from './storage';
+import { getActivePortfolioStorageScope, getGatewaySecret, loadSavedHistory, loadSavedState, saveSavedHistory, saveState } from './storage';
 import { ActiveBrokerTranche, GuestTrancheLedgerRecord, PortfolioState } from '../types/portfolio';
 import { normalizeFreedomTrades } from './freedomTradeContracts';
 export type {
@@ -118,6 +118,7 @@ const cloudStateSyncRuntime = createCloudStateSyncRuntime({
   getActiveGatewaySecret,
   encryptCloudPayload,
   decryptCloudPayload,
+  prepareCloudDecryptionKey: (sessionToken) => cloudStateSecurity.prepareCloudEncryptionKey(sessionToken),
   readCloudRevision,
   revisionCoordinator: cloudRevisionCoordinator,
   getSnapshotCacheScope: getActivePortfolioStorageScope,
