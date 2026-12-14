@@ -1,20 +1,21 @@
 import '../style.css';
 import { h, render } from 'preact';
 import { PwaShell } from './PwaShell';
-type AppRuntime = typeof import('../app');
-type ApiRuntime = typeof import('./services/api');
 import { registerSW } from 'virtual:pwa-register';
 import { addUiEventListener, emitUiEvent } from './ui/uiEventBus';
 import { createStartupRecoveryWatchdog } from './services/startupRecoveryWatchdog';
 import { pwaUpdateRuntime } from './services/pwaUpdateRuntime';
 import { createPwaSafeUpdateRuntime } from './services/pwaSafeUpdateRuntime';
 import { isOnlyOpenAppClient } from './services/pwaRefreshUpdate';
-import { preparePwaStartupUpdate, waitForPwaStartupUpdateCheck } from './services/pwaStartupUpdateRuntime';
+import { preparePwaStartupUpdate } from './services/pwaStartupUpdateRuntime';
 import { logSafeDiagnostic } from './services/safeDiagnostics';
 import {
   consumeAutomaticRepairAttemptMarker,
   repairCurrentBrowserAppCache
 } from './services/browserProfileRepairRuntime';
+
+type AppRuntime = typeof import('../app');
+type ApiRuntime = typeof import('./services/api');
 
 let startupOverlayDismissed = false;
 let initialWorkspaceSyncSettled = false;

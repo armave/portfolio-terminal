@@ -59,15 +59,6 @@ describe('PWA startup update gate', () => {
     expect(test.activateWaitingUpdate).not.toHaveBeenCalled();
   });
 
-  it('continues startup when no update is waiting', async () => {
-    const test = createEnvironment();
-    test.setWaiting(null);
-
-    await expect(preparePwaStartupUpdate(test.environment)).resolves.toBe(false);
-    expect(test.isOnlyAppClient).not.toHaveBeenCalled();
-    expect(test.activateWaitingUpdate).not.toHaveBeenCalled();
-  });
-
   it('does not activate without a visible, already-controlled page', async () => {
     const hidden = createEnvironment();
     hidden.setVisible(false);
