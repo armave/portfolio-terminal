@@ -2114,7 +2114,10 @@ describe('cold administrator cloud startup performance', () => {
       },
       processRollovers: () => false,
       loadSavedState: fallback => fallback,
-      loadSavedHistory: () => ({ brokerExecutedTrades: [], cashflows: [] }),
+      loadSavedHistory: () => ({
+        brokerExecutedTrades: [{ id: 'local-only-trade', ticker: 'TSLA', shares: 1, price: 200 }],
+        cashflows: [{ id: 'local-only-cashflow', amount: 3, currency: 'USD' }]
+      }),
       saveState: () => true,
       normalizeFreedomTrades: trades => Array.isArray(trades) ? trades as never[] : [],
       getSnapshotCacheScope: () => 'owner',
@@ -2151,6 +2154,12 @@ describe('cold administrator cloud startup performance', () => {
     const firstPortfolioWrite = JSON.parse(encryptedPlaintexts[0]);
     expect(firstPortfolioWrite.brokerExecutedTrades).toEqual(remoteState.brokerExecutedTrades);
     expect(firstPortfolioWrite.cashflows).toEqual(remoteState.cashflows);
+    expect(firstPortfolioWrite.brokerExecutedTrades).not.toContainEqual(
+      expect.objectContaining({ id: 'local-only-trade' })
+    );
+    expect(firstPortfolioWrite.cashflows).not.toContainEqual(
+      expect.objectContaining({ id: 'local-only-cashflow' })
+    );
 
     await expect(runtime.pullCloudHistory('test-secret')).resolves.toEqual(modernHistory);
     expect(requests).toContain('GET /api/history');

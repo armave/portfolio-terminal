@@ -759,13 +759,19 @@ async function pullCloudState(
       preserved.netProfit = local.netProfit ?? trade.netProfit;
       return preserved;
     });
+    const embeddedLegacyHistory = {
+      brokerExecutedTrades: migratedExecutions,
+      cashflows: Array.isArray(parsedState.cashflows) ? parsedState.cashflows : []
+    };
     const legacyHistory = {
       brokerExecutedTrades: migratedExecutions.length ? migratedExecutions : localHistory.brokerExecutedTrades,
       cashflows: localHistory.cashflows.length
         ? localHistory.cashflows
-        : (Array.isArray(parsedState.cashflows) ? parsedState.cashflows : [])
+        : embeddedLegacyHistory.cashflows
     };
     const hasHistory = legacyHistory.brokerExecutedTrades.length > 0 || legacyHistory.cashflows.length > 0;
+    const hasEmbeddedLegacyHistory =
+      embeddedLegacyHistory.brokerExecutedTrades.length > 0 || embeddedLegacyHistory.cashflows.length > 0;
     let historyMigrationComplete = false;
     try { historyMigrationComplete = getLocalStorage()?.getItem(CLOSED_HISTORY_MIGRATION_KEY) === '1'; } catch { /* migrate safely when storage is unavailable */ }
     let historyMigrationDeferred = false;
@@ -795,8 +801,10 @@ async function pullCloudState(
       const dedicatedHistoryMissing = historyMetadata?.status === 404 && historyRevision === 0;
 
       if (dedicatedHistoryExists) {
-        legacyHistoryPreservationPending = { secret: currentSecret, history: legacyHistory };
-        historyMigrationDeferred = true;
+        if (hasEmbeddedLegacyHistory) {
+          legacyHistoryPreservationPending = { secret: currentSecret, history: embeddedLegacyHistory };
+          historyMigrationDeferred = true;
+        }
       } else if (dedicatedHistoryMissing) {
         if (handlers.allowCloudWrites !== false) {
           const migrated = await pushCloudHistory(legacyHistory, currentSecret, historyRevision);
@@ -804,11 +812,11 @@ async function pullCloudState(
           if (!migrated) {
             // An unconfirmed write must not authorize compaction of the only
             // remaining copy embedded in the portfolio record.
-            legacyHistoryPreservationPending = { secret: currentSecret, history: legacyHistory };
+            legacyHistoryPreservationPending = { secret: currentSecret, history: embeddedLegacyHistory };
             historyMigrationDeferred = true;
           }
         } else {
-          legacyHistoryPreservationPending = { secret: currentSecret, history: legacyHistory };
+          legacyHistoryPreservationPending = { secret: currentSecret, history: embeddedLegacyHistory };
           historyMigrationDeferred = true;
         }
       } else {
@@ -822,17 +830,16 @@ async function pullCloudState(
             const migrated = await pushCloudHistory(legacyHistory, currentSecret, historySnapshot.revision);
             if (!isCurrentSession()) return stalePullFallback();
             if (!migrated) {
-              legacyHistoryPreservationPending = { secret: currentSecret, history: legacyHistory };
+              legacyHistoryPreservationPending = { secret: currentSecret, history: embeddedLegacyHistory };
               historyMigrationDeferred = true;
             }
           } else {
-            legacyHistoryPreservationPending = { secret: currentSecret, history: legacyHistory };
+            legacyHistoryPreservationPending = { secret: currentSecret, history: embeddedLegacyHistory };
             historyMigrationDeferred = true;
           }
-        } else if (historySnapshot.history && historySnapshot.requiresEncryptionUpgrade) {
-          legacyHistoryPreservationPending = { secret: currentSecret, history: legacyHistory };
-          historyMigrationDeferred = true;
         } else if (historySnapshot.history) {
+          // The payload was successfully decrypted and normalized, even when a
+          // best-effort legacy-encryption rewrite remains pending.
           markClosedHistoryMigrationComplete(currentSecret);
         }
       }
