@@ -6,6 +6,29 @@ function readSource(path: string): string {
 }
 
 describe('on-demand application code splitting', () => {
+  it('defers root application orchestration until after the PWA shell paints', () => {
+    const main = readSource('../main.ts');
+
+    expect(main).not.toMatch(/^import\s+.*from\s+['"]\.\.\/app['"];?$/m);
+    expect(main).not.toContain("import { pullCloudState, pushCloudState } from './services/api';");
+    expect(main).toContain("appRuntimePromise = import('../app')");
+    expect(main).toContain("apiRuntimePromise = import('./services/api')");
+    expect(main).toContain('startupPreparation = startupPreparation ?? runtime.prepareStartup();');
+    expect(main).toContain('window.requestAnimationFrame(() => {');
+    expect(main).toContain('void startApplication();');
+    expect(main).not.toContain('initialServiceWorkerUpdateCheckSettled');
+    expect(main).toContain('!startupOverlayDismissed ||\n    !initialWorkspaceSyncSettled');
+    const bootstrapStart = main.indexOf('async function bootstrapApplication()');
+    const bootstrap = main.slice(bootstrapStart);
+    const shellMount = bootstrap.indexOf('mountPreactApplication();');
+    const animationFrame = bootstrap.indexOf('window.requestAnimationFrame(() => {');
+    const applicationStart = bootstrap.indexOf('void startApplication();');
+    expect(bootstrapStart).toBeGreaterThanOrEqual(0);
+    expect(shellMount).toBeGreaterThanOrEqual(0);
+    expect(animationFrame).toBeGreaterThan(shellMount);
+    expect(applicationStart).toBeGreaterThan(animationFrame);
+  });
+
   it('loads infrequently used desks and market insights through lazy component imports', () => {
     const app = readSource('../App.tsx');
     const components = [
