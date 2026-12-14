@@ -2048,6 +2048,9 @@ describe('cold administrator cloud startup performance', () => {
     const requests: string[] = [];
     const encryptedPlaintexts: string[] = [];
     const storageValues = new Map<string, string>();
+    let releaseKeyPreparation!: () => void;
+    let keyPrepared = false;
+    const keyPreparationGate = new Promise<void>(resolve => { releaseKeyPreparation = resolve; });
     let stateRevision = 4;
     const remoteState = {
       activeView: 'BALANCE',
@@ -2093,7 +2096,11 @@ describe('cold administrator cloud startup performance', () => {
     const runtime = createCloudStateSyncRuntime({
       workerProxyUrl: 'https://portfolio.example.test',
       getActiveGatewaySecret: () => 'test-secret',
-      prepareCloudDecryptionKey: async () => { requests.push('PREPARE CLOUD KEY'); },
+      prepareCloudDecryptionKey: async () => {
+        requests.push('PREPARE CLOUD KEY');
+        await keyPreparationGate;
+        keyPrepared = true;
+      },
       encryptCloudPayload: async plaintext => {
         encryptedPlaintexts.push(plaintext);
         return 'state-ciphertext-' + encryptedPlaintexts.length;
@@ -2129,7 +2136,7 @@ describe('cold administrator cloud startup performance', () => {
     });
 
     const applied = vi.fn();
-    await runtime.pullCloudState({
+    const startupPull = runtime.pullCloudState({
       secret: 'test-secret',
       state: { balance: 400 },
       getState: () => ({ balance: 400 }),
@@ -2139,6 +2146,11 @@ describe('cold administrator cloud startup performance', () => {
       showToast: () => {},
       logAppMessage: () => {}
     });
+    await vi.waitFor(() => expect(requests).toContain('GET /api/state'));
+    expect(keyPrepared).toBe(false);
+    releaseKeyPreparation();
+    await startupPull;
+    expect(keyPrepared).toBe(true);
 
     expect(requests.slice(0, 3)).toEqual([
       'PREPARE CLOUD KEY',
