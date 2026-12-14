@@ -25,6 +25,8 @@ describe('administrator Risk & Stress desk', () => {
     expect(source).toContain('colSpan={4}');
     expect(source).toContain("formatRiskTimestamp(record.series.observedAt, language)");
     expect(source).toContain("formatRiskTimestamp(record.receivedAt, language)");
+    expect(source).toContain('receivedAt: sourceResult.receivedAt ?? null');
+    expect(source).not.toContain('receivedAt: sourceResult.receivedAt || Date.now()');
     expect(source).toContain("record.correctionStatus === 'review_required'");
     expect(source).toContain("colSpan={4}");
   });
