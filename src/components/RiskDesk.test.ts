@@ -54,7 +54,8 @@ describe('administrator Risk & Stress desk', () => {
     const app = readSource('../App.tsx');
     const navigation = readSource('./TickerTab.tsx');
     expect(app).toContain("permissions.isAdmin && activeDeskView === 'COMBINED'");
-    expect(app).toContain("{permissions.isAdmin && (");
+    expect(app).toContain("{permissions.isAdmin && activeDeskView === 'COMBINED' && (");
+    expect(app).toContain("{permissions.isAdmin && activeDeskView === 'RISK' && (");
     expect(app).toContain("activeDeskView === 'RISK' && (");
     expect(app).toContain('id="riskDeskContainer"');
     expect(app).toContain("import('./components/RiskDesk')");
