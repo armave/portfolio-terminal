@@ -25,6 +25,7 @@ export interface RiskPositionInput {
   freshness: RiskQuoteFreshness;
   /** Provider observation time, never replaced by client receipt time. */
   observedAt: number | null;
+  exchange?: string | null;
   sector?: string | null;
   assetType?: string | null;
   brokerId?: string | null;
