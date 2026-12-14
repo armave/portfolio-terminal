@@ -920,9 +920,9 @@ async function pullCloudState(
     // application/persistence. A failed pull must not authorize a later overwrite.
     if (pulledRevision !== null) {
       revisionCoordinator.recordPulledRevision(pulledRevision);
-      // Legacy embedded history needs one more compaction write. Leave the cache
-      // cold in that case so an interrupted write is retried by the next startup.
-      if (!requiresEncryptionUpgrade && !mergedLocalData) {
+      // Keep the accepted-snapshot cache cold while legacy history is pending:
+      // a revision-only history probe does not authenticate the history ciphertext.
+      if (!requiresEncryptionUpgrade && !mergedLocalData && !historyMigrationDeferred) {
         void persistAcceptedCloudSnapshotCache(pulledRevision, fetchedRemoteSnapshot, currentSecret, isCurrentSession).catch((error) => {
           logSafeDiagnostic('warn', 'cloud-sync', error);
         });
