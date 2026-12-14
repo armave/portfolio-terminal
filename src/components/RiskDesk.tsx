@@ -25,7 +25,7 @@ type RiskHistoryRecord = {
   series: RiskHistoricalSeriesInput;
   provider: string;
   correctionStatus: 'none' | 'applied' | 'review_required';
-  receivedAt: number;
+  receivedAt: number | null;
 };
 const EMPTY_CORRECTIONS: NonNullable<PortfolioState['marketHistoryCorrections']> = [];
 
@@ -334,7 +334,7 @@ export function RiskDesk() {
           series: getRiskHistorySeries(target.ticker, target.currency, corrected.result),
           provider: sourceResult.provider || 'Unknown',
           correctionStatus: corrected.status,
-          receivedAt: sourceResult.receivedAt || Date.now()
+          receivedAt: sourceResult.receivedAt ?? null
         };
       } catch (error) {
         if (!isAbortError(error)) failed = true;
