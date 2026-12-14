@@ -141,4 +141,18 @@ describe('cloud state security runtime', () => {
     security.setSecretGetter(() => { throw new Error('getter unavailable'); });
     expect(security.getActiveGatewaySecret()).toBe('');
   });
+
+  it('prepares the shared cloud key once so the later decrypt does not add a sequential request', async () => {
+    const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ key: 'shared-workspace-key' }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' }
+    })) as unknown as typeof fetch;
+    const { security } = createSecurity(fetchImpl);
+    security.setSecretGetter(() => 'stored-session-secret');
+
+    await security.prepareCloudEncryptionKey('session-token');
+    await expect(security.decryptCloudPayload('aesgcm:v2:AA==:AA==', 'session-token')).rejects.toThrow();
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
 });
