@@ -13,7 +13,9 @@ describe('on-demand application code splitting', () => {
     expect(main).not.toContain("import { pullCloudState, pushCloudState } from './services/api';");
     expect(main).toContain("appRuntimePromise = import('../app')");
     expect(main).toContain("apiRuntimePromise = import('./services/api')");
-    expect(main).toContain('startupPreparation = loadAppRuntime().then((runtime) => runtime.prepareStartup());');
+    expect(main).toContain('startupPreparation = startupPreparation ?? runtime.prepareStartup();');
+    expect(main).toContain('window.requestAnimationFrame(() => {');
+    expect(main).toContain('void startApplication();');
     expect(main).not.toContain('initialServiceWorkerUpdateCheckSettled');
     expect(main).toContain('!startupOverlayDismissed ||\n    !initialWorkspaceSyncSettled');
     const shellMount = main.indexOf('mountPreactApplication();');

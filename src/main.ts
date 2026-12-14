@@ -355,7 +355,8 @@ async function startApplication(): Promise<void> {
   try {
     const runtime = await loadAppRuntime();
     startupRuntimeImportFailed = false;
-    await runtime.initApp(startupPreparation ?? runtime.prepareStartup());
+    startupPreparation = startupPreparation ?? runtime.prepareStartup();
+    await runtime.initApp(startupPreparation);
   } catch (error) {
     // A transient chunk/network failure must leave the recovery shell usable.
     // The retry action below can request a fresh module load without a reload.
@@ -369,8 +370,6 @@ async function startApplication(): Promise<void> {
 addUiEventListener('app:startup-retry', () => {
   if (!startupRuntimeImportFailed) return;
   startupRuntimeImportFailed = false;
-  startupPreparation = loadAppRuntime().then((runtime) => runtime.prepareStartup());
-  void startupPreparation.catch(() => undefined);
   void startApplication();
 });
 
@@ -384,8 +383,6 @@ async function bootstrapApplication() {
   // first paint. Credential restoration then overlaps the rest of bootstrap.
   window.requestAnimationFrame(() => {
     window.requestAnimationFrame(() => {
-      startupPreparation = loadAppRuntime().then((runtime) => runtime.prepareStartup());
-      void startupPreparation.catch(() => undefined);
       void startApplication();
     });
   });

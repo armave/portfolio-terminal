@@ -25,7 +25,8 @@ describe('PWA update registration policy', () => {
     expect(entry).toContain('window.requestAnimationFrame(() => {');
     expect(entry).toContain('preparePwaStartupUpdate<ServiceWorker>');
     expect(startupGate).toBeDefined();
-    expect(startupGate!.indexOf('await preparePwaStartupUpdate')).toBeLessThan(startupGate!.indexOf('await runtime.initApp('));
+    expect(startupGate!.indexOf('await preparePwaStartupUpdate')).toBeLessThan(startupGate!.indexOf('runtime.prepareStartup()'));
+    expect(startupGate!.indexOf('runtime.prepareStartup()')).toBeLessThan(startupGate!.indexOf('await runtime.initApp('));
     expect(startupGate).toContain('if (updateActivationRequested) return;');
     expect(bootstrap).toBeDefined();
     expect(bootstrap!.indexOf('mountPreactApplication()')).toBeLessThan(bootstrap!.indexOf('window.requestAnimationFrame'));
