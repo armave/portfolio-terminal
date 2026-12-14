@@ -410,7 +410,7 @@ describe('device-local desk navigation', () => {
 });
 
 describe('device-local active-view migration', () => {
-  it('moves a retired Risk page preference to Combined without changing portfolio data', () => {
+  it('moves a retired Risk page preference to Combined during initialization', () => {
     sharedLocalStorage.setItem('portfolio_active_view', 'RISK');
 
     const store = new PortfolioStore();

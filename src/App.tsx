@@ -786,7 +786,6 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
 
 
         </div>
-        {/* Administrator Risk & Stress desk. Historical requests are scoped to this mounted view. */}
         {/* Trades */}
         <div
           id="closedHistoryContainer"
