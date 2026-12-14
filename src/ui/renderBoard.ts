@@ -10,7 +10,7 @@ export type {
   BoardState
 };
 
-const NON_POSITION_VIEWS = new Set(['COMBINED', 'CASH_CUSHION', 'BALANCE', 'CLOSED_HISTORY', 'GUEST_HISTORY', 'SETTINGS']);
+const NON_POSITION_VIEWS = new Set(['COMBINED', 'CASH_CUSHION', 'BALANCE', 'CLOSED_HISTORY', 'GUEST_HISTORY', 'RISK', 'SETTINGS']);
 
 function formatMarginTargetDifference(targetPrice: number, currentPrice: number): string {
   if (!Number.isFinite(targetPrice) || targetPrice <= 0 ||
@@ -121,11 +121,12 @@ export function renderBoard(state: BoardState, options: RenderBoardOptions): voi
   const isCushionActive = currentView === 'CASH_CUSHION' || currentView === 'BALANCE';
   const isClosedHistoryActive = currentView === 'CLOSED_HISTORY';
   const isGuestHistoryActive = currentView === 'GUEST_HISTORY';
+  const isRiskDeskActive = currentView === 'RISK';
   const isSettingsActive = currentView === 'SETTINGS';
 
   // Hidden desks do not need their derived metrics or insights panel refreshed.
   // They will be updated when the user returns to a position/combined desk.
-  if (!isCushionActive && !isClosedHistoryActive && !isGuestHistoryActive && !isSettingsActive) {
+  if (!isCushionActive && !isClosedHistoryActive && !isGuestHistoryActive && !isRiskDeskActive && !isSettingsActive) {
     onUpdateCombinedBreakeven();
   }
 
@@ -143,6 +144,11 @@ export function renderBoard(state: BoardState, options: RenderBoardOptions): voi
 
   if (isGuestHistoryActive) {
     onUpdateLastDeskView('GUEST_HISTORY');
+    return;
+  }
+
+  if (isRiskDeskActive) {
+    onUpdateLastDeskView('RISK');
     return;
   }
 
