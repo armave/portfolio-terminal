@@ -39,6 +39,8 @@ describe('page-aware resource mapping', () => {
     expect(getRequiredPageDataDomains('admin', 'BALANCE')).toEqual(['quotes', 'broker-account', 'portfolio-checkpoint']);
     expect(getRequiredPageDataDomains('admin', 'CLOSED_HISTORY')).toEqual(['closed-history']);
     expect(getRequiredPageDataDomains('admin', 'SETTINGS')).toEqual([]);
+    expect(getRequiredPageDataDomains('admin', 'RISK')).toEqual([]);
+    expect(getRequiredPageDataDomains('guest', 'RISK')).toEqual([]);
     expect(getRequiredPageDataDomains('guest', 'BALANCE')).toEqual(['guest-projection', 'quotes']);
     expect(getRequiredPageDataDomains('guest', 'GUEST_HISTORY')).toEqual(['guest-projection']);
     expect(getRequiredPageDataDomains('guest', 'CLOSED_HISTORY')).toEqual([]);
@@ -49,6 +51,13 @@ describe('page-aware resource mapping', () => {
     expect(getRequiredPageDataDomains('admin', 'CLOSED_HISTORY', 'broker-reconciliation')).toEqual(['broker-account', 'closed-history']);
     expect(getRequiredPageDataDomains('admin', 'COMBINED', 'performance-history')).toEqual([]);
     expect(getRequiredPageDataDomains('admin', 'SETTINGS', 'settings-user-management')).toEqual([]);
+  });
+
+  it('keeps historical-risk desk out of automatic broker/quote/checkpoint refresh', async () => {
+    const fixture = createFixture('admin');
+    await expect(fixture.coordinator.requestPage('RISK', 'navigation')).resolves.toBe(true);
+    await expect(fixture.coordinator.requestPage('RISK', 'scheduled')).resolves.toBe(true);
+    expect(fixture.calls).toEqual([]);
   });
 
   it('does not load remote resources for Settings', async () => {

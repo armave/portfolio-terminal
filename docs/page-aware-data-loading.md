@@ -55,3 +55,8 @@ Missing, malformed, stale, or unavailable data is never converted to zero or an 
 `src/services/pageDataLoadingCoordinator.test.ts` covers page/role/section mapping, coalescing, independent freshness, failure retry, visibility revalidation, session-generation isolation, and guest projection-before-quotes ordering. `src/services/portfolioAutoRefresh.test.ts` verifies scheduled/visibility use the active-page path while explicit Manual Sync remains comprehensive. `src/components/ClosedHistoryDesk.test.ts` verifies hidden Trades subscriptions pause.
 
 The exact-head GitHub Actions merge gate and Operations Browser Journey remain required. Mocked CI is not production multi-device or live-broker proof.
+
+
+## Administrator Risk desk
+
+The administrator \`RISK\` view maps to no automatic quote, broker, portfolio-checkpoint, or closed-history resource. Its bounded historical series are fetched on demand only while the Risk desk is mounted. The UI uses the existing daily-history provider registry and correction journal, selects up to eight tickers ranked within currency buckets, and aborts requests on desk unmount or request-input changes. Historical analytics do not write to the financial portfolio snapshot.

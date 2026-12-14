@@ -101,4 +101,29 @@ describe('portfolio navigation runtime bindings', () => {
 
     expect(refreshLivePrices).not.toHaveBeenCalled();
   });
+  it('allows the Risk desk for administrators without a quote refresh and rejects it for guests', () => {
+    let activeView = 'COMBINED';
+    let role: 'admin' | 'guest' = 'admin';
+    const setActiveView = vi.fn((view: string) => { activeView = view; });
+    const refreshLivePrices = vi.fn().mockResolvedValue(undefined);
+
+    unbind = bindPortfolioNavigationRuntime({
+      getAccountRole: () => role,
+      getActiveView: () => activeView,
+      setActiveView,
+      refreshLivePrices
+    });
+
+    emitUiEvent('portfolio:set-active-view', { view: 'RISK' });
+    expect(setActiveView).toHaveBeenLastCalledWith('RISK');
+    expect(activeView).toBe('RISK');
+    expect(refreshLivePrices).not.toHaveBeenCalled();
+
+    role = 'guest';
+    activeView = 'SETTINGS';
+    emitUiEvent('portfolio:set-active-view', { view: 'RISK' });
+    expect(setActiveView).toHaveBeenLastCalledWith('BALANCE');
+    expect(activeView).toBe('BALANCE');
+  });
+
 });
