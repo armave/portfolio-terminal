@@ -55,7 +55,7 @@ export function getRequiredPageDataDomains(
     if (view === 'GUEST_HISTORY') return ['guest-projection'];
     return [];
   }
-  if (view === 'SETTINGS' || view === 'GUEST_HISTORY') return [];
+  if (view === 'SETTINGS' || view === 'GUEST_HISTORY' || view === 'RISK') return [];
   if (view === 'CLOSED_HISTORY') return ['closed-history'];
   if (view === 'COMBINED') return ['quotes', 'portfolio-checkpoint'];
   if (view === 'BALANCE' || view === 'CASH_CUSHION') {
