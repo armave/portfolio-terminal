@@ -10,6 +10,8 @@ export interface CloudStateSecurity {
   setSecretGetter: (getter: () => string) => void;
   clearCloudEncryptionSecretCache: () => void;
   getActiveGatewaySecret: () => string;
+  /** Resolve the shared workspace key before an encrypted cloud payload is ready to decrypt. */
+  prepareCloudEncryptionKey: (sessionToken: string) => Promise<void>;
   encryptCloudPayload: (plaintext: string, sessionToken: string) => Promise<string>;
   decryptCloudPayload: (payload: string, sessionToken: string) => Promise<{ plaintext: string; legacy: boolean }>;
 }
@@ -151,6 +153,9 @@ export function createCloudStateSecurity(
     setSecretGetter: (getter) => { activeSecretGetter = getter; },
     clearCloudEncryptionSecretCache: () => { cloudEncryptionSecretPromise = null; },
     getActiveGatewaySecret,
+    prepareCloudEncryptionKey: async (sessionToken) => {
+      await resolveCloudEncryptionSecret(sessionToken);
+    },
     encryptCloudPayload,
     decryptCloudPayload
   };

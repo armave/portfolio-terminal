@@ -2041,3 +2041,145 @@ describe('cloud history revision cache', () => {
     }
   });
 });
+
+
+describe('cold administrator cloud startup performance', () => {
+  it('overlaps key preparation, skips an unnecessary history body read, and preserves embedded rows until history is verified', async () => {
+    const requests: string[] = [];
+    const encryptedPlaintexts: string[] = [];
+    const storageValues = new Map<string, string>();
+    let releaseKeyPreparation!: () => void;
+    let keyPrepared = false;
+    const keyPreparationGate = new Promise<void>(resolve => { releaseKeyPreparation = resolve; });
+    let stateRevision = 4;
+    const remoteState = {
+      activeView: 'BALANCE',
+      balance: 700,
+      positions: { AAPL: { ticker: 'AAPL', shares: 10 } },
+      brokerExecutedTrades: [{ id: 'legacy-trade-1', ticker: 'AAPL', shares: 10, price: 50 }],
+      cashflows: [{ id: 'legacy-cashflow-1', amount: 5, currency: 'USD' }]
+    };
+    const modernHistory = {
+      brokerExecutedTrades: [{ id: 'dedicated-trade-1', ticker: 'MSFT', shares: 2, price: 100 }],
+      cashflows: [{ id: 'dedicated-cashflow-1', amount: 8, currency: 'USD' }]
+    };
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(input instanceof Request ? input.url : String(input));
+      const method = String(init?.method || (input instanceof Request ? input.method : 'GET')).toUpperCase();
+      requests.push(method + ' ' + url.pathname);
+
+      if (url.pathname === '/api/state' && method === 'GET') {
+        return new Response(JSON.stringify({ encryptedPayload: 'state-ciphertext' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json', ETag: '"4"' }
+        });
+      }
+      if (url.pathname === '/api/history' && method === 'HEAD') {
+        return new Response(null, { status: 200, headers: { ETag: '"9"' } });
+      }
+      if (url.pathname === '/api/history' && method === 'GET') {
+        return new Response(JSON.stringify({ encryptedPayload: 'history-ciphertext' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json', ETag: '"9"' }
+        });
+      }
+      if (url.pathname === '/api/state' && method === 'POST') {
+        stateRevision += 1;
+        return new Response(JSON.stringify({ success: true, revision: stateRevision }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json', ETag: '"' + stateRevision + '"' }
+        });
+      }
+      throw new Error('Unexpected request: ' + method + ' ' + url.pathname);
+    }) as unknown as typeof fetch;
+
+    const runtime = createCloudStateSyncRuntime({
+      workerProxyUrl: 'https://portfolio.example.test',
+      getActiveGatewaySecret: () => 'test-secret',
+      prepareCloudDecryptionKey: async () => {
+        requests.push('PREPARE CLOUD KEY');
+        await keyPreparationGate;
+        keyPrepared = true;
+      },
+      encryptCloudPayload: async plaintext => {
+        encryptedPlaintexts.push(plaintext);
+        return 'state-ciphertext-' + encryptedPlaintexts.length;
+      },
+      decryptCloudPayload: async payload => ({
+        plaintext: JSON.stringify(payload === 'state-ciphertext' ? remoteState : modernHistory),
+        legacy: false
+      }),
+      readCloudRevision: headers => {
+        const etag = headers?.get('ETag');
+        return etag ? Number(etag.replaceAll('"', '')) : null;
+      },
+      revisionCoordinator: {
+        getRevision: () => stateRevision,
+        recordPulledRevision: revision => { stateRevision = revision; },
+        setRevision: revision => { stateRevision = revision; },
+        enqueueWrite: operation => operation(stateRevision)
+      },
+      processRollovers: () => false,
+      loadSavedState: fallback => fallback,
+      loadSavedHistory: () => ({
+        brokerExecutedTrades: [{ id: 'local-only-trade', ticker: 'TSLA', shares: 1, price: 200 }],
+        cashflows: [{ id: 'local-only-cashflow', amount: 3, currency: 'USD' }]
+      }),
+      saveState: () => true,
+      normalizeFreedomTrades: trades => Array.isArray(trades) ? trades as never[] : [],
+      getSnapshotCacheScope: () => 'owner',
+      storage: {
+        getItem: key => storageValues.get(key) ?? null,
+        setItem: (key, value) => { storageValues.set(key, value); }
+      },
+      fetchImpl
+    });
+
+    const applied = vi.fn();
+    const startupPull = runtime.pullCloudState({
+      secret: 'test-secret',
+      state: { balance: 400 },
+      getState: () => ({ balance: 400 }),
+      cloudAuthoritative: true,
+      skipUnchangedSnapshotOnStartup: true,
+      pullCloudAndRewriteLocal: applied,
+      showToast: () => {},
+      logAppMessage: () => {}
+    });
+    await vi.waitFor(() => expect(requests).toContain('GET /api/state'));
+    expect(keyPrepared).toBe(false);
+    releaseKeyPreparation();
+    await startupPull;
+    expect(keyPrepared).toBe(true);
+
+    expect(requests.slice(0, 3)).toEqual([
+      'PREPARE CLOUD KEY',
+      'GET /api/state',
+      'HEAD /api/history'
+    ]);
+    expect(requests).not.toContain('GET /api/history');
+    expect(applied).toHaveBeenCalledTimes(1);
+    expect(storageValues.get('closed_history_cloud_migrated_v1')).toBeUndefined();
+    expect([...storageValues.keys()].some(key => key.startsWith('portfolio_cloud_snapshot_cache_v1::'))).toBe(false);
+
+    await expect(runtime.pushCloudState({ balance: 701 }, { secret: 'test-secret' })).resolves.toBe(true);
+    const firstPortfolioWrite = JSON.parse(encryptedPlaintexts[0]);
+    expect(firstPortfolioWrite.brokerExecutedTrades).toEqual(remoteState.brokerExecutedTrades);
+    expect(firstPortfolioWrite.cashflows).toEqual(remoteState.cashflows);
+    expect(firstPortfolioWrite.brokerExecutedTrades).not.toContainEqual(
+      expect.objectContaining({ id: 'local-only-trade' })
+    );
+    expect(firstPortfolioWrite.cashflows).not.toContainEqual(
+      expect.objectContaining({ id: 'local-only-cashflow' })
+    );
+
+    await expect(runtime.pullCloudHistory('test-secret')).resolves.toEqual(modernHistory);
+    expect(requests).toContain('GET /api/history');
+    expect(storageValues.get('closed_history_cloud_migrated_v1')).toBe('1');
+
+    await expect(runtime.pushCloudState({ balance: 702 }, { secret: 'test-secret' })).resolves.toBe(true);
+    const secondPortfolioWrite = JSON.parse(encryptedPlaintexts[1]);
+    expect(secondPortfolioWrite).not.toHaveProperty('brokerExecutedTrades');
+    expect(secondPortfolioWrite).not.toHaveProperty('cashflows');
+  });
+});
