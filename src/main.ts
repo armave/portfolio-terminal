@@ -1,36 +1,54 @@
 import '../style.css';
 import { h, render } from 'preact';
 import { PwaShell } from './PwaShell';
-import { handleSaveGatewaySecret, initApp, prepareStartup, startFreedomAccountStreamForSession } from '../app';
-import { pullCloudState, pushCloudState } from './services/api';
 import { registerSW } from 'virtual:pwa-register';
 import { addUiEventListener, emitUiEvent } from './ui/uiEventBus';
 import { createStartupRecoveryWatchdog } from './services/startupRecoveryWatchdog';
 import { pwaUpdateRuntime } from './services/pwaUpdateRuntime';
 import { createPwaSafeUpdateRuntime } from './services/pwaSafeUpdateRuntime';
 import { isOnlyOpenAppClient } from './services/pwaRefreshUpdate';
-import { preparePwaStartupUpdate, waitForPwaStartupUpdateCheck } from './services/pwaStartupUpdateRuntime';
+import { preparePwaStartupUpdate } from './services/pwaStartupUpdateRuntime';
 import { logSafeDiagnostic } from './services/safeDiagnostics';
 import {
   consumeAutomaticRepairAttemptMarker,
   repairCurrentBrowserAppCache
 } from './services/browserProfileRepairRuntime';
 
+type AppRuntime = typeof import('../app');
+type ApiRuntime = typeof import('./services/api');
+
 let startupOverlayDismissed = false;
 let initialWorkspaceSyncSettled = false;
-let initialServiceWorkerUpdateCheckSettled = false;
-let resolveInitialServiceWorkerUpdateCheck: () => void = () => undefined;
-const initialServiceWorkerUpdateCheck = new Promise<void>((resolve) => {
-  resolveInitialServiceWorkerUpdateCheck = resolve;
-});
+let appRuntimePromise: Promise<AppRuntime> | null = null;
+let apiRuntimePromise: Promise<ApiRuntime> | null = null;
 let registeredServiceWorker: ServiceWorkerRegistration | null = null;
-let applyStagedServiceWorkerUpdate: ((reloadPage?: boolean) => Promise<void>) | null = null;
 
-function markInitialServiceWorkerUpdateCheckSettled(): void {
-  if (initialServiceWorkerUpdateCheckSettled) return;
-  initialServiceWorkerUpdateCheckSettled = true;
-  resolveInitialServiceWorkerUpdateCheck();
+function loadAppRuntime(): Promise<AppRuntime> {
+  if (!appRuntimePromise) {
+    appRuntimePromise = import('../app').catch((error) => {
+      appRuntimePromise = null;
+      throw error;
+    });
+  }
+  return appRuntimePromise;
 }
+
+function loadApiRuntime(): Promise<ApiRuntime> {
+  if (!apiRuntimePromise) {
+    apiRuntimePromise = import('./services/api').catch((error) => {
+      apiRuntimePromise = null;
+      throw error;
+    });
+  }
+  return apiRuntimePromise;
+}
+
+const handleSaveGatewaySecret = (secret: string): Promise<boolean> =>
+  loadAppRuntime().then((runtime) => runtime.handleSaveGatewaySecret(secret));
+
+const startFreedomAccountStreamForSession = (sessionKey: string): Promise<boolean> =>
+  loadAppRuntime().then((runtime) => runtime.startFreedomAccountStreamForSession(sessionKey));
+let applyStagedServiceWorkerUpdate: ((reloadPage?: boolean) => Promise<void>) | null = null;
 
 const pwaActivityEvents = ['pointerdown', 'pointermove', 'keydown', 'touchstart', 'wheel', 'input', 'change'] as const;
 const pwaSafeUpdateRuntime = createPwaSafeUpdateRuntime({
@@ -93,7 +111,6 @@ function markPwaUpdateStartupReadyIfSettled(): void {
 
 function markPwaUpdateAvailable(): void {
   const detectedDuringInitialization =
-    !initialServiceWorkerUpdateCheckSettled ||
     !startupOverlayDismissed ||
     !initialWorkspaceSyncSettled;
 
@@ -120,7 +137,6 @@ if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
 
 if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
   pwaUpdateRuntime.markUnsupported();
-  markInitialServiceWorkerUpdateCheckSettled();
 }
 
 applyStagedServiceWorkerUpdate = registerSW({
@@ -134,20 +150,14 @@ applyStagedServiceWorkerUpdate = registerSW({
   onRegisteredSW: (_serviceWorkerUrl, registration) => {
     if (!registration) {
       pwaUpdateRuntime.markUnsupported();
-      markInitialServiceWorkerUpdateCheckSettled();
       return;
     }
     registeredServiceWorker = registration;
     if (registration.waiting) {
       markPwaUpdateAvailable();
-      // A worker already waiting is a completed initial discovery; do not
-      // wait for pwaUpdateRuntime's check, which is correctly suppressed while
-      // an update is already staged.
-      markInitialServiceWorkerUpdateCheckSettled();
     }
-    // The first registration update is part of initialization. A waiting worker
-    // found by this check is tagged for immediate application after safe startup.
-    // Later 30-minute checks keep the normal idle requirement.
+    // Update discovery runs in the background. A worker staged after app startup
+    // is still applied by pwaSafeUpdateRuntime once the workspace is safe.
     pwaUpdateRuntime.start(async () => {
       try {
         await registration.update();
@@ -156,14 +166,12 @@ applyStagedServiceWorkerUpdate = registerSW({
         throw error;
       } finally {
         if (registration.waiting) markPwaUpdateAvailable();
-        markInitialServiceWorkerUpdateCheckSettled();
       }
     });
   },
   onRegisterError: (error) => {
     pwaUpdateRuntime.markError();
     logSafeDiagnostic('warn', 'startup', error);
-    markInitialServiceWorkerUpdateCheckSettled();
   }
 });
 
@@ -293,8 +301,15 @@ if (typeof document !== 'undefined') {
 }
 
 if (typeof window !== 'undefined') {
-  (window as unknown as Record<string, unknown>).pullCloudState = pullCloudState;
-  (window as unknown as Record<string, unknown>).pushCloudState = pushCloudState;
+  const browserGlobal = window as unknown as Record<string, unknown>;
+  browserGlobal.pullCloudState = (...args: unknown[]) =>
+    loadApiRuntime().then((runtime) =>
+      (runtime.pullCloudState as (...values: unknown[]) => unknown)(...args)
+    );
+  browserGlobal.pushCloudState = (...args: unknown[]) =>
+    loadApiRuntime().then((runtime) =>
+      (runtime.pushCloudState as (...values: unknown[]) => unknown)(...args)
+    );
 }
 
 
@@ -309,12 +324,11 @@ function mountPreactApplication() {
   }), root);
 }
 
-let startupPreparation: ReturnType<typeof prepareStartup> | null = null;
+let startupPreparation: ReturnType<AppRuntime['prepareStartup']> | null = null;
+let startupRuntimeImportFailed = false;
 
-async function startApplicationAfterPwaUpdateCheck(): Promise<void> {
+async function startApplication(): Promise<void> {
   const updateActivationRequested = await preparePwaStartupUpdate<ServiceWorker>({
-    waitForInitialCheck: (timeoutMs) =>
-      waitForPwaStartupUpdateCheck(initialServiceWorkerUpdateCheck, timeoutMs),
     isVisible: () => document.visibilityState === 'visible',
     hasController: () => Boolean(navigator.serviceWorker?.controller),
     getWaitingWorker: () => registeredServiceWorker?.waiting ?? null,
@@ -337,8 +351,27 @@ async function startApplicationAfterPwaUpdateCheck(): Promise<void> {
   // Activating the replacement worker triggers the existing controllerchange
   // reload. Do not initialize the old application while that navigation starts.
   if (updateActivationRequested) return;
-  await initApp(startupPreparation ?? prepareStartup());
+
+  try {
+    const runtime = await loadAppRuntime();
+    startupRuntimeImportFailed = false;
+    startupPreparation = startupPreparation ?? runtime.prepareStartup();
+    await runtime.initApp(startupPreparation);
+  } catch (error) {
+    // A transient chunk/network failure must leave the recovery shell usable.
+    // The retry action below can request a fresh module load without a reload.
+    startupRuntimeImportFailed = true;
+    startupPreparation = null;
+    logSafeDiagnostic('error', 'startup', error);
+    emitUiEvent('app:startup-state', { visible: true, failed: true });
+  }
 }
+
+addUiEventListener('app:startup-retry', () => {
+  if (!startupRuntimeImportFailed) return;
+  startupRuntimeImportFailed = false;
+  void startApplication();
+});
 
 async function bootstrapApplication() {
   // Mount the recovery-capable shell first. A blocked profile database must not
@@ -346,16 +379,11 @@ async function bootstrapApplication() {
   mountPreactApplication();
   armStartupWatchdog();
 
-  // Credential restoration and read-only auth validation can overlap the
-  // bounded service-worker update check. No identity/storage activation occurs
-  // until the PWA decision has completed.
-  startupPreparation = prepareStartup();
-
-  // Give the startup overlay a paint before normal application startup. Preact
-  // effects still get time to register their runtime event subscriptions.
+  // The root orchestration module is fetched only after the shell has had its
+  // first paint. Credential restoration then overlaps the rest of bootstrap.
   window.requestAnimationFrame(() => {
     window.requestAnimationFrame(() => {
-      void startApplicationAfterPwaUpdateCheck();
+      void startApplication();
     });
   });
 }
