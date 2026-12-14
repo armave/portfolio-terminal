@@ -14,8 +14,10 @@ describe('on-demand application code splitting', () => {
     expect(main).toContain("appRuntimePromise = import('../app')");
     expect(main).toContain("apiRuntimePromise = import('./services/api')");
     expect(main).toContain('startupPreparation = loadAppRuntime().then((runtime) => runtime.prepareStartup());');
-    expect(main.indexOf('mountPreactApplication();'))
-      .toBeLessThan(main.indexOf('startupPreparation = loadAppRuntime()'));
+    const shellMount = main.indexOf('mountPreactApplication();');
+    const startupPreparation = main.indexOf('startupPreparation = loadAppRuntime()', shellMount);
+    expect(shellMount).toBeGreaterThanOrEqual(0);
+    expect(startupPreparation).toBeGreaterThan(shellMount);
   });
 
   it('loads infrequently used desks and market insights through lazy component imports', () => {
