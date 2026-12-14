@@ -189,8 +189,8 @@ export const TickerTabs = memo(function TickerTabs({
           onFocus={() => prefetchView('RISK')}
           onClick={() => selectView('RISK')}
           aria-label={translateText('Risk', getAppLanguage())}
-          aria-pressed={activeView === 'RISK'}
-          class={workspaceNavigationButtonClass(activeView === 'RISK')}
+          aria-pressed={isRiskDeskActive}
+          class={workspaceNavigationButtonClass(isRiskDeskActive)}
           data-nav-tab="true"
           data-nav-kind="risk"
           data-nav-index={riskNavIndex}
