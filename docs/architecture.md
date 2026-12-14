@@ -15,6 +15,7 @@
 - `src/store/` owns canonical portfolio state and validated state transitions. `src/store/portfolioSnapshotIntegrity.ts` isolates import-shape, persisted-valuation, closed-history correction, and transaction-lot parity guards used before snapshot replacement.
 - `src/services/` owns infrastructure integrations such as persistence, provider access, and synchronization. Device-bound Gateway Secret encryption and recovery live in `src/services/credentialStorage.ts`; `src/services/storage.ts` re-exports the established credential API for existing callers.
 - `src/features/` contains cohesive feature logic; `src/components/` and `src/ui/` own presentation and UI behavior.
+- The administrator Risk & Stress feature adapts canonical portfolio inputs in `src/features/risk/portfolioRiskSnapshot.ts` and presents the existing pure risk engine in `src/domain/portfolioRisk.ts`; it does not add financial persistence or broker write paths.
 - `worker.js` is the Cloudflare Worker API boundary. `state-store.js` implements the Portfolio State Durable Object.
 
 ## State and responsibility boundaries
