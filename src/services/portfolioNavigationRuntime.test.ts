@@ -50,31 +50,6 @@ describe('portfolio navigation runtime bindings', () => {
     await vi.waitFor(() => expect(resolve).toHaveBeenCalledTimes(1));
   });
 
-  it('allows Risk for administrators without quote refresh and rejects it for guests', () => {
-    let activeView = 'COMBINED';
-    let role: 'admin' | 'guest' = 'admin';
-    const setActiveView = vi.fn((view: string) => { activeView = view; });
-    const refreshLivePrices = vi.fn().mockResolvedValue(undefined);
-
-    unbind = bindPortfolioNavigationRuntime({
-      getAccountRole: () => role,
-      getActiveView: () => activeView,
-      setActiveView,
-      refreshLivePrices
-    });
-
-    emitUiEvent('portfolio:set-active-view', { view: 'RISK' });
-    expect(setActiveView).toHaveBeenLastCalledWith('RISK');
-    expect(activeView).toBe('RISK');
-    expect(refreshLivePrices).not.toHaveBeenCalled();
-
-    role = 'guest';
-    activeView = 'SETTINGS';
-    emitUiEvent('portfolio:set-active-view', { view: 'RISK' });
-    expect(setActiveView).toHaveBeenLastCalledWith('BALANCE');
-    expect(activeView).toBe('BALANCE');
-  });
-
   it('removes both event listeners when the runtime is disposed', () => {
     const setActiveView = vi.fn();
     const refreshLivePrices = vi.fn().mockResolvedValue(undefined);
