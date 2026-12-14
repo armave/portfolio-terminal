@@ -64,4 +64,4 @@ The exact-head GitHub Actions merge gate and Operations Browser Journey remain r
 
 ## Administrator Risk desk
 
-The administrator \`RISK\` view maps to no automatic quote, broker, portfolio-checkpoint, or closed-history resource. Its bounded historical series are fetched on demand only while the Risk desk is mounted. The UI uses the existing daily-history provider registry and correction journal, selects up to eight tickers ranked within currency buckets, and aborts requests on desk unmount or request-input changes. Historical analytics do not write to the financial portfolio snapshot.
+The administrator `RISK` view maps to no automatic quote, broker, portfolio-checkpoint, or closed-history resource. Its bounded historical series are fetched on demand only while the Risk desk is mounted. The UI uses the existing daily-history provider registry and correction journal, selects up to eight tickers ranked within currency buckets, and aborts requests on desk unmount or request-input changes. Historical analytics do not write to the financial portfolio snapshot.
