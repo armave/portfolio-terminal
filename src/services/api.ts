@@ -118,6 +118,7 @@ const cloudStateSyncRuntime = createCloudStateSyncRuntime({
   getActiveGatewaySecret,
   encryptCloudPayload,
   decryptCloudPayload,
+  prepareCloudDecryptionKey: (sessionToken) => cloudStateSecurity.prepareCloudEncryptionKey(sessionToken),
   readCloudRevision,
   revisionCoordinator: cloudRevisionCoordinator,
   getSnapshotCacheScope: getActivePortfolioStorageScope,
