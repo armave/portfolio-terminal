@@ -6,6 +6,18 @@ function readSource(path: string): string {
 }
 
 describe('on-demand application code splitting', () => {
+  it('defers root application orchestration until after the PWA shell paints', () => {
+    const main = readSource('../main.ts');
+
+    expect(main).not.toMatch(/^import\s+.*from\s+['"]\.\.\/app['"];?$/m);
+    expect(main).not.toContain("import { pullCloudState, pushCloudState } from './services/api';");
+    expect(main).toContain("appRuntimePromise = import('../app')");
+    expect(main).toContain("apiRuntimePromise = import('./services/api')");
+    expect(main).toContain('startupPreparation = loadAppRuntime().then((runtime) => runtime.prepareStartup());');
+    expect(main.indexOf('mountPreactApplication();'))
+      .toBeLessThan(main.indexOf('startupPreparation = loadAppRuntime()'));
+  });
+
   it('loads infrequently used desks and market insights through lazy component imports', () => {
     const app = readSource('../App.tsx');
     const components = [

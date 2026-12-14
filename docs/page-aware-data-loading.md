@@ -27,6 +27,12 @@ Implemented as client-side orchestration using existing encrypted portfolio/hist
 
 Section demand is narrower: Cash Activity requests the Trades history domain; broker reconciliation requests broker account/history; Performance reads the accepted portfolio snapshot and does not require a separate remote fetch. Market Insights and Settings retain their internal tab/disclosure-specific loaders.
 
+## Startup delivery and PWA update discovery
+
+The browser entry in `src/main.ts` keeps the first-load graph small: it mounts the recovery-capable Preact/PWA shell first, then dynamically loads the root orchestration module (`app.ts`) after the shell's initial paint. Startup, sign-in, and account-stream callbacks share one cached module promise; the browser-exposed cloud helpers load the API module on demand. Keep the root orchestrator out of static imports from the entry point so its dependency graph does not delay initial shell delivery.
+
+PWA update discovery is non-blocking. Startup may apply a worker that is already staged, but it does not wait for the service worker's network update check. A worker discovered later remains staged and is handled by `pwaSafeUpdateRuntime`; activation remains gated on the startup overlay being dismissed, initial workspace synchronization settling, a visible tab, no active editor/dialog/cloud write, and confirmation that this is the only app client. This preserves the existing safe-update and cross-tab behavior without placing network update discovery on the critical startup path.
+
 ## Freshness and failure semantics
 
 - The first post-snapshot startup pass requests only quotes for the restored page. Broker/history/checkpoint work waits for the existing full workspace-ready gate.
