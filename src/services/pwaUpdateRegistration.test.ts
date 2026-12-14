@@ -30,7 +30,8 @@ describe('PWA update registration policy', () => {
     expect(startupGate).toContain('if (updateActivationRequested) return;');
     expect(bootstrap).toBeDefined();
     expect(bootstrap!.indexOf('mountPreactApplication()')).toBeLessThan(bootstrap!.indexOf('window.requestAnimationFrame'));
-    expect(bootstrap!.indexOf('startupPreparation = loadAppRuntime()')).toBeGreaterThan(bootstrap!.indexOf('window.requestAnimationFrame'));
+    expect(bootstrap!.indexOf('window.requestAnimationFrame')).toBeLessThan(bootstrap!.indexOf('void startApplication()'));
+    expect(bootstrap).not.toContain('runtime.prepareStartup()');
     expect(startupUpdateRuntime).not.toContain('PWA_STARTUP_UPDATE_CHECK_TIMEOUT_MS');
     expect(startupUpdateRuntime).not.toContain('waitForInitialCheck');
     expect(startupUpdateRuntime).toContain('environment.isOnlyAppClient(waitingWorker)');

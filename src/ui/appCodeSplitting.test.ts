@@ -18,10 +18,15 @@ describe('on-demand application code splitting', () => {
     expect(main).toContain('void startApplication();');
     expect(main).not.toContain('initialServiceWorkerUpdateCheckSettled');
     expect(main).toContain('!startupOverlayDismissed ||\n    !initialWorkspaceSyncSettled');
-    const shellMount = main.indexOf('mountPreactApplication();');
-    const startupPreparation = main.indexOf('startupPreparation = loadAppRuntime()', shellMount);
+    const bootstrapStart = main.indexOf('async function bootstrapApplication()');
+    const bootstrap = main.slice(bootstrapStart);
+    const shellMount = bootstrap.indexOf('mountPreactApplication();');
+    const animationFrame = bootstrap.indexOf('window.requestAnimationFrame(() => {');
+    const applicationStart = bootstrap.indexOf('void startApplication();');
+    expect(bootstrapStart).toBeGreaterThanOrEqual(0);
     expect(shellMount).toBeGreaterThanOrEqual(0);
-    expect(startupPreparation).toBeGreaterThan(shellMount);
+    expect(animationFrame).toBeGreaterThan(shellMount);
+    expect(applicationStart).toBeGreaterThan(animationFrame);
   });
 
   it('loads infrequently used desks and market insights through lazy component imports', () => {
