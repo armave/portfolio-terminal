@@ -120,6 +120,13 @@ function mergeLiveQuoteDetails(
   if (!incoming) return previous;
 
   const next = mergeLiveTurnoverDetails(previous, incoming);
+  if (incoming.dailyMoveBaselineVerified === false) {
+    delete next.previousClose;
+    delete next.change;
+    delete next.changePercent;
+    return next;
+  }
+
   const incomingPreviousClose = positiveQuoteNumber(incoming.previousClose);
   if (incomingPreviousClose !== null) {
     const change = nextPrice - incomingPreviousClose;

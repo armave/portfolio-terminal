@@ -56,6 +56,12 @@ describe('Freedom quote stream app adapter', () => {
       createSocket: () => socket,
       getCurrentSessionKey: () => currentSessionKey,
       nextRequestSequence: () => ++requestSequence,
+      resolveDailyBaseline: async quote => ({
+        ...quote,
+        previousClose: 279.84,
+        change: quote.price - 279.84,
+        changePercent: ((quote.price - 279.84) / 279.84) * 100
+      }),
       recordQuote,
       renderAfterUpdate,
       scheduleRenderFrame: frameQueue.schedule
@@ -90,28 +96,27 @@ describe('Freedom quote stream app adapter', () => {
       receivedAt: 1_800_000_000_000
     });
 
-    expect(recordQuote).toHaveBeenCalledTimes(1);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(recordQuote).toHaveBeenCalledTimes(2);
     expect(recordQuote).toHaveBeenCalledWith(
-      'GOOGL',
-      280.55,
-      'Freedom TradeNet',
-      1_799_999_999_000,
+      'GOOGL', 280.55, 'Freedom TradeNet', 1_799_999_999_000,
       expect.objectContaining({
-        transport: 'websocket',
-        receivedAt: 1_799_999_999_000,
-        requestStartedAt: 1_800_000_000_000,
-        price: 280.55,
-        previousClose: 279.84,
-        bid: 280.51,
-        ask: 280.6,
-        volume: 123456,
-        volumeValue: 987654321,
-        currency: 'USD',
-        freshness: 'unknown',
-        requestSequence: 123
+        transport: 'websocket', price: 280.55,
+        dailyMoveBaselineVerified: false,
+        currency: 'USD', freshness: 'unknown', requestSequence: 123
       }),
       1_800_000_000_000
     );
+    expect(recordQuote.mock.calls[0][4]).not.toHaveProperty('previousClose');
+
+    await Promise.resolve();
+    expect(recordQuote).toHaveBeenCalledTimes(2);
+    expect(recordQuote.mock.calls[1][4]).toMatchObject({
+      previousClose: 279.84, changePercent: expect.any(Number),
+      dailyMoveBaselineVerified: true
+    });
+    expect(recordQuote.mock.calls[1][4].change).toBeCloseTo(0.71, 8);
     expect(renderAfterUpdate).not.toHaveBeenCalled();
     expect(frameQueue.frames).toHaveLength(1);
     frameQueue.frames.shift()?.callback();
@@ -138,21 +143,21 @@ describe('Freedom quote stream app adapter', () => {
       receivedAt: 1_800_000_001_000
     });
 
-    expect(recordQuote).toHaveBeenCalledTimes(2);
+    await Promise.resolve();
+    expect(recordQuote).toHaveBeenCalledTimes(4);
+    expect(recordQuote.mock.calls[2][4]).toMatchObject({
+      price: 281.25, dailyMoveBaselineVerified: false, requestSequence: 124
+    });
+    expect(recordQuote.mock.calls[3][4]).toMatchObject({
+      price: 281.25, dailyMoveBaselineVerified: true, requestSequence: 124
+    });
     expect(recordQuote).toHaveBeenNthCalledWith(
-      2,
-      'GOOGL',
-      281.25,
-      'Freedom TradeNet',
-      1_800_000_000_500,
+      4,
+      'GOOGL', 281.25, 'Freedom TradeNet', 1_800_000_000_500,
       expect.objectContaining({
-        transport: 'websocket',
-        receivedAt: 1_800_000_000_500,
-        requestStartedAt: 1_800_000_001_000,
-        price: 281.25,
-        bid: 281.2,
-        ask: 281.3,
-        requestSequence: 124
+        transport: 'websocket', requestStartedAt: 1_800_000_001_000,
+        price: 281.25, bid: 281.2, ask: 281.3, requestSequence: 124,
+        dailyMoveBaselineVerified: true
       }),
       1_800_000_001_000
     );
@@ -168,7 +173,7 @@ describe('Freedom quote stream app adapter', () => {
       data: { c: 'GOOGL.US', ltp: 281 },
       receivedAt: 1_800_000_001_000
     });
-    expect(recordQuote).toHaveBeenCalledTimes(2);
+    expect(recordQuote).toHaveBeenCalledTimes(4);
     expect(renderAfterUpdate).toHaveBeenCalledTimes(2);
 
     localClock.mockRestore();
@@ -192,6 +197,7 @@ describe('Freedom quote stream app adapter', () => {
       },
       getCurrentSessionKey: () => 'admin:account-12',
       nextRequestSequence: () => 1,
+      resolveDailyBaseline: async quote => quote,
       recordQuote: vi.fn().mockReturnValue(true),
       renderAfterUpdate: vi.fn(),
       onStatus
@@ -241,6 +247,7 @@ describe('Freedom quote stream app adapter', () => {
       },
       getCurrentSessionKey: () => 'admin:account-4',
       nextRequestSequence: () => 1,
+      resolveDailyBaseline: async quote => quote,
       recordQuote: vi.fn().mockReturnValue(true),
       renderAfterUpdate: vi.fn()
     });
@@ -293,6 +300,7 @@ describe('Freedom quote stream app adapter', () => {
       createSocket: () => socket,
       getCurrentSessionKey: () => 'guest:guest-1',
       nextRequestSequence: () => 456,
+      resolveDailyBaseline: async quote => quote,
       recordQuote,
       renderAfterUpdate
     });
@@ -309,6 +317,7 @@ describe('Freedom quote stream app adapter', () => {
       receivedAt: 1_800_000_000_000
     });
 
+    await Promise.resolve();
     expect(recordQuote).toHaveBeenCalledTimes(1);
     expect(renderAfterUpdate).not.toHaveBeenCalled();
     runtime.stop();
@@ -325,6 +334,7 @@ describe('Freedom quote stream app adapter', () => {
       createSocket: () => socket,
       getCurrentSessionKey: () => 'admin:account-3',
       nextRequestSequence: () => 789,
+      resolveDailyBaseline: async quote => quote,
       recordQuote,
       renderAfterUpdate,
       scheduleRenderFrame: frameQueue.schedule
@@ -342,6 +352,7 @@ describe('Freedom quote stream app adapter', () => {
       receivedAt: 1_800_000_001_000
     });
 
+    await Promise.resolve();
     expect(recordQuote).toHaveBeenCalledTimes(1);
     expect(frameQueue.frames).toHaveLength(1);
     const pendingFrame = frameQueue.frames[0];
@@ -350,4 +361,66 @@ describe('Freedom quote stream app adapter', () => {
     pendingFrame.callback();
     expect(renderAfterUpdate).not.toHaveBeenCalled();
   });
+
+  it('ignores a historical baseline that resolves after a newer q tick', async () => {
+    const recordQuote = vi.fn().mockReturnValue(true);
+    const socket = new FakeSocket();
+    const pendingBaselines: Array<() => void> = [];
+    let requestSequence = 300;
+    const runtime = createFreedomQuoteStreamAppRuntime({
+      createTicket: vi.fn(async () => ({ ticket: 'd'.repeat(64) })),
+      buildSocketUrl: (ticket) => `wss://worker.test/?ticket=${ticket}`,
+      createSocket: () => socket,
+      getCurrentSessionKey: () => 'admin:account-race',
+      nextRequestSequence: () => ++requestSequence,
+      resolveDailyBaseline: quote => new Promise(resolve => {
+        pendingBaselines.push(() => {
+          const previousClose = quote.price === 100 ? 90 : 100;
+          resolve({
+            ...quote,
+            previousClose,
+            change: quote.price - previousClose,
+            changePercent: ((quote.price - previousClose) / previousClose) * 100
+          });
+        });
+      }),
+      recordQuote,
+      renderAfterUpdate: vi.fn()
+    });
+
+    const start = runtime.start(['AAPL'], 'admin:account-race');
+    await Promise.resolve();
+    socket.open();
+    socket.receive({ type: 'ready' });
+    await expect(start).resolves.toBe(true);
+
+    socket.receive({
+      type: 'quote', symbol: 'AAPL.US',
+      data: { c: 'AAPL.US', ltp: 100, pp: 90 },
+      receivedAt: 1_800_000_000_000
+    });
+    socket.receive({
+      type: 'quote', symbol: 'AAPL.US',
+      data: { c: 'AAPL.US', ltp: 101, pp: 100 },
+      receivedAt: 1_800_000_001_000
+    });
+
+    expect(recordQuote).toHaveBeenCalledTimes(2);
+    pendingBaselines[0]();
+    await Promise.resolve();
+    expect(recordQuote).toHaveBeenCalledTimes(2);
+
+    pendingBaselines[1]();
+    await Promise.resolve();
+    expect(recordQuote).toHaveBeenCalledTimes(3);
+    expect(recordQuote.mock.calls[2][1]).toBe(101);
+    expect(recordQuote.mock.calls[2][4]).toMatchObject({
+      previousClose: 100,
+      change: 1,
+      dailyMoveBaselineVerified: true,
+      requestSequence: 302
+    });
+    runtime.stop();
+  });
+
 });
