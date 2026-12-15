@@ -40,7 +40,7 @@ This candidate does **not** activate tenant financial writes. Production AWS con
 
 - `state-store.js` stores the account directory at `auth:users`.
 - Current account records include a stable user ID, name/normalized name, `role` (`admin` or `guest`), language, password salt/hash metadata, and creation time.
-- The initial bootstrap creates one administrator and stores a shared cloud-encryption key at `auth:cloud-encryption-key`. The Worker generates that key as independent random 256-bit material; the one-time `GATEWAY_SECRET` authorizes bootstrap only and is never reused as encryption key material.
+- The initial bootstrap creates one administrator and stores a shared cloud-encryption key at `auth:cloud-encryption-key`. For new bootstraps, the Worker generates that key as independent random 256-bit material; the one-time `GATEWAY_SECRET` authorizes bootstrap only and is never reused as the new key. Existing installations retain their currently stored key for ciphertext compatibility, including any legacy key originally derived from `GATEWAY_SECRET`, until a separately approved client-assisted re-encryption and key-rotation migration is completed.
 - Account management is administrator-only. The role API currently accepts only `admin` and `guest`.
 - The Worker verifies the session and obtains the authenticated account role and ID before handling protected requests.
 - Guest sessions are read-only at the public Worker boundary. Guests cannot read the administrator's shared state/history/margin-digest records or private account/order/cashflow paths.

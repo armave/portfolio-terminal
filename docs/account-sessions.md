@@ -48,6 +48,6 @@ Expired, orphaned, and stale-generation session records are removed by resumable
 
 Session expiry, indexing, and revocation are enforced by the Durable Object. Client-side session state is not authorization evidence. The Durable Object stores hashed token keys; application code must not log or expose raw session tokens.
 
-The first-admin bootstrap secret is only an authorization credential. The Worker generates a separate random 256-bit workspace encryption key for the initial account store; it never derives or reuses that key from `GATEWAY_SECRET`. The generated key is persisted by the Durable Object and is returned only to an authenticated administrator through the cloud-key route.
+For a new first-admin bootstrap, the Gateway Secret is only an authorization credential. The Worker generates a separate random 256-bit workspace encryption key, persists it in the Durable Object, and returns it only to an authenticated administrator through the cloud-key route. This change does not rotate encryption keys already stored by existing installations. Some older installations may still have a workspace key originally derived from the legacy Gateway Secret; preserve that key so existing ciphertext remains decryptable until a separately approved, client-assisted re-encryption and key-rotation migration is complete.
 
 This policy documents the behavior currently implemented in `state-store.js`. Re-check the code and session tests before changing limits, expiry, or migration behavior.
