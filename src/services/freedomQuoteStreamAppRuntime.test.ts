@@ -354,4 +354,66 @@ describe('Freedom quote stream app adapter', () => {
     pendingFrame.callback();
     expect(renderAfterUpdate).not.toHaveBeenCalled();
   });
+
+  it('ignores a historical baseline that resolves after a newer q tick', async () => {
+    const recordQuote = vi.fn().mockReturnValue(true);
+    const socket = new FakeSocket();
+    const pendingBaselines: Array<() => void> = [];
+    let requestSequence = 300;
+    const runtime = createFreedomQuoteStreamAppRuntime({
+      createTicket: vi.fn(async () => ({ ticket: 'd'.repeat(64) })),
+      buildSocketUrl: (ticket) => `wss://worker.test/?ticket=${ticket}`,
+      createSocket: () => socket,
+      getCurrentSessionKey: () => 'admin:account-race',
+      nextRequestSequence: () => ++requestSequence,
+      resolveDailyBaseline: quote => new Promise(resolve => {
+        pendingBaselines.push(() => {
+          const previousClose = quote.price === 100 ? 90 : 100;
+          resolve({
+            ...quote,
+            previousClose,
+            change: quote.price - previousClose,
+            changePercent: ((quote.price - previousClose) / previousClose) * 100
+          });
+        });
+      }),
+      recordQuote,
+      renderAfterUpdate: vi.fn()
+    });
+
+    const start = runtime.start(['AAPL'], 'admin:account-race');
+    await Promise.resolve();
+    socket.open();
+    socket.receive({ type: 'ready' });
+    await expect(start).resolves.toBe(true);
+
+    socket.receive({
+      type: 'quote', symbol: 'AAPL.US',
+      data: { c: 'AAPL.US', ltp: 100, pp: 90 },
+      receivedAt: 1_800_000_000_000
+    });
+    socket.receive({
+      type: 'quote', symbol: 'AAPL.US',
+      data: { c: 'AAPL.US', ltp: 101, pp: 100 },
+      receivedAt: 1_800_000_001_000
+    });
+
+    expect(recordQuote).toHaveBeenCalledTimes(2);
+    pendingBaselines[0]();
+    await Promise.resolve();
+    expect(recordQuote).toHaveBeenCalledTimes(2);
+
+    pendingBaselines[1]();
+    await Promise.resolve();
+    expect(recordQuote).toHaveBeenCalledTimes(3);
+    expect(recordQuote.mock.calls[2][1]).toBe(101);
+    expect(recordQuote.mock.calls[2][4]).toMatchObject({
+      previousClose: 100,
+      change: 1,
+      dailyMoveBaselineVerified: true,
+      requestSequence: 302
+    });
+    runtime.stop();
+  });
+
 });
