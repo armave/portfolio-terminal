@@ -954,10 +954,14 @@ export class PortfolioStateDO {
   async scheduleStorageMaintenance(deadline = Date.now() + 60_000) {
     const storage = this.ctx.storage;
     if (typeof storage?.setAlarm !== "function") return;
-    const target = Math.max(Date.now() + 1_000, Number(deadline) || Date.now() + 60_000);
-    const current = typeof storage.getAlarm === "function" ? await storage.getAlarm() : null;
-    if (Number.isFinite(current) && current <= target) return;
-    await storage.setAlarm(target);
+    try {
+      const target = Math.max(Date.now() + 1_000, Number(deadline) || Date.now() + 60_000);
+      const current = typeof storage.getAlarm === "function" ? await storage.getAlarm() : null;
+      if (Number.isFinite(current) && current <= target) return;
+      await storage.setAlarm(target);
+    } catch (error) {
+      logServerDiagnostic("warn", "durable_object_storage_cleanup_deferred", error);
+    }
   }
 
   async cleanupExpiredFreedomStreamTickets(now = Date.now()) {
@@ -1578,14 +1582,14 @@ export class PortfolioStateDO {
     if (typeof this.ctx.storage?.setAlarm !== "function") return;
     const now = Date.now();
     const deadlines = [...this.freedomDepthStreams.values()].map(session =>
-      Math.min(session.createdAt + FREEDOM_DEPTH_STREAM_MAX_LIFETIME_MS,
-        session.lastActivityAt + FREEDOM_DEPTH_STREAM_IDLE_TIMEOUT_MS)
+      Math.min(
+        session.createdAt + FREEDOM_DEPTH_STREAM_MAX_LIFETIME_MS,
+        session.lastActivityAt + FREEDOM_DEPTH_STREAM_IDLE_TIMEOUT_MS
+      )
     );
-    if (deadlines.length === 0) {
-      if (typeof this.ctx.storage.deleteAlarm === "function") await this.ctx.storage.deleteAlarm();
-      return;
-    }
-    const currentAlarm = typeof this.ctx.storage.getAlarm === "function" ? await this.ctx.storage.getAlarm() : null;
+    const currentAlarm = typeof this.ctx.storage.getAlarm === "function"
+      ? await this.ctx.storage.getAlarm()
+      : null;
     if (Number.isFinite(currentAlarm) && currentAlarm > now) deadlines.push(currentAlarm);
     if (deadlines.length === 0) {
       if (typeof this.ctx.storage.deleteAlarm === "function") await this.ctx.storage.deleteAlarm();
