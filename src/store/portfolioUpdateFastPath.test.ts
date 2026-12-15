@@ -59,7 +59,8 @@ describe('PortfolioStore volatile update fast path', () => {
       commBuy: 1,
       tranches: [{ qty: 2, price: 80 }]
     });
-    expect(current.holdings.find(holding => holding.ticker === 'AAPL')?.price).toBe(80);
+    expect(current.holdings.find(holding => holding.ticker === 'AAPL')?.currentPrice).toBe(110);
+    expect(current.holdings.find(holding => holding.ticker === 'AAPL')?.tranches[0].entryPrice).toBe(80);
     expect(current.transactionEvents).toBe(previousEvents);
     expect(normalize).not.toHaveBeenCalled();
     expect(storage.getItem).not.toHaveBeenCalled();
