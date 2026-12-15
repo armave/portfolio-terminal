@@ -43,7 +43,7 @@ describe('browser security source boundaries', () => {
       ...productionSourceFiles(SOURCE_ROOT),
       join(SOURCE_ROOT, '..', 'app.ts')
     ];
-    const frameCreation = /<iframe\\b|(?:document\\.)?createElement\\s*\\(\\s*['"]iframe['"]\\s*\\)/i;
+    const frameCreation = /<iframe\b|(?:document\.)?createElement\s*\(\s*['"]iframe['"]\s*\)/i;
     const iframeEmbeds = applicationFiles.filter(path =>
       frameCreation.test(readFileSync(path, 'utf8'))
     );
