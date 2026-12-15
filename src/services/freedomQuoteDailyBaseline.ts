@@ -9,12 +9,14 @@ const baselineCache = new Map<string, BaselineCacheEntry>();
 
 function newYorkDateKey(timestamp: number): string | null {
   if (!Number.isFinite(timestamp) || timestamp <= 0) return null;
+  const date = new Date(timestamp);
+  if (!Number.isFinite(date.getTime())) return null;
   const parts = new Intl.DateTimeFormat('en-US', {
     timeZone: 'America/New_York',
     year: 'numeric',
     month: '2-digit',
     day: '2-digit'
-  }).formatToParts(new Date(timestamp));
+  }).formatToParts(date);
   const value = (type: Intl.DateTimeFormatPartTypes) => parts.find(part => part.type === type)?.value ?? '';
   const key = value('year') + '-' + value('month') + '-' + value('day');
   return /^\d{4}-\d{2}-\d{2}$/.test(key) ? key : null;
@@ -22,7 +24,8 @@ function newYorkDateKey(timestamp: number): string | null {
 
 function utcDateKey(timestamp: number): string | null {
   if (!Number.isFinite(timestamp) || timestamp <= 0) return null;
-  return new Date(timestamp).toISOString().slice(0, 10);
+  const date = new Date(timestamp);
+  return Number.isFinite(date.getTime()) ? date.toISOString().slice(0, 10) : null;
 }
 
 /** Resolve the last exchange session before this NY trade date through the shared market calendar. */
@@ -92,6 +95,9 @@ export async function resolveFreedomQuoteDailyBaseline(quote: FreedomQuote, now 
   const cacheKey = symbol + ':' + (currency || 'UNKNOWN') + ':' + sessionDate;
   let entry = baselineCache.get(cacheKey);
   if (!entry || entry.expiresAt <= now) {
+    for (const [key, cached] of baselineCache) {
+      if (cached.expiresAt <= now) baselineCache.delete(key);
+    }
     const promise = fetchPreviousRegularClose(symbol, sessionDate, now, currency || undefined).catch(() => null);
     entry = { expiresAt: now + VALID_CACHE_MS, promise };
     baselineCache.set(cacheKey, entry);
