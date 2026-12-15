@@ -170,7 +170,6 @@ function jsonError(message, status, headers) {
 }
 
 const AUTH_EDGE_RATE_LIMIT_PERIOD_SECONDS = 60;
-const PORTFOLIO_STATE_INTERNAL_ASSERTION_TTL_MS = 60_000;
 const PORTFOLIO_STATE_INTERNAL_BODY_MAX_BYTES = 1024 * 1024;
 const GUEST_ACCOUNT_RATE_LIMIT_PERIOD_SECONDS = 60;
 const EXPENSIVE_PROXY_ACTIONS = new Set(["gemini", "news", "stocktwits"]);
@@ -213,7 +212,7 @@ async function signPortfolioStateInternalRequest(request, env) {
 function getPortfolioStateStub(env) {
     const namespace = env?.PORTFOLIO_STATE_DO;
     if (!namespace || typeof namespace.idFromName !== "function" || typeof namespace.get !== "function") return null;
-    const stub = getPortfolioStateStub(env);
+    const stub = namespace.get(namespace.idFromName("portfolio_state"));
     return {
         fetch: async (input, init) => {
             const request = input instanceof Request ? input : new Request(input, init);
@@ -2877,9 +2876,13 @@ async function handleWorkerRequest(request, env) {
                     const newsSymbol = symbol.endsWith(".US") ? symbol.slice(0, -3) : symbol;
                     const toDate = new Date().toISOString().split("T")[0];
                     const fromDate = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString().split("T")[0];
-                    const fallbackResponse = await fetchWithTimeout(
-                        `https://finnhub.io/api/v1/company-news?symbol=${encodeURIComponent(newsSymbol)}&from=${fromDate}&to=${toDate}&token=${encodeURIComponent(finnhubKey)}`
-                    );
+                    const fallbackUrl = new URL("https://finnhub.io/api/v1/company-news");
+                    fallbackUrl.searchParams.set("symbol", newsSymbol);
+                    fallbackUrl.searchParams.set("from", fromDate);
+                    fallbackUrl.searchParams.set("to", toDate);
+                    const fallbackResponse = await fetchWithTimeout(fallbackUrl.toString(), {
+                        headers: { "X-Finnhub-Token": finnhubKey, "Accept": "application/json" }
+                    });
                     const fallbackData = await fallbackResponse.json().catch(() => null);
                     if (!fallbackResponse.ok || !Array.isArray(fallbackData)) {
                         return jsonError("TradeNet news returned HTTP 404 and the Finnhub fallback failed.", 502, corsHeaders);
