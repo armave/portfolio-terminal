@@ -2140,9 +2140,38 @@ describe("Margin Intelligence encryption migration Worker boundary", () => {
       headers: { "X-App-Auth": "qa-session", Authorization: "Bearer qa-session" }
     }), { PORTFOLIO_STATE_DO: namespace });
     expect(qaTenant.status).toBe(403);
-    expect(stateStub.fetch.mock.calls.map(([request]) => new URL(request.url).pathname)).toEqual([
-      "/api/auth/verify", "/api/auth/verify", "/api/auth/verify"
-    ]);
+
+    const restrictedQaUrls = [
+      "https://worker.test/api/history",
+      "https://worker.test/api/margin-digest?key=portfolio",
+      "https://worker.test/?action=freedom-cashflows",
+      "https://worker.test/?action=freedom-orders-stream",
+      "https://worker.test/?action=freedom-account-stream-ticket",
+      "https://worker.test/?action=freedom-market-depth-stream-ticket",
+      "https://worker.test/?action=freedom-event-stream",
+      "https://worker.test/?action=gemini"
+    ];
+    for (const restrictedUrl of restrictedQaUrls) {
+      const denied = await worker.fetch(new Request(restrictedUrl, {
+        headers: { "X-App-Auth": "qa-session", Authorization: "Bearer qa-session" }
+      }), { PORTFOLIO_STATE_DO: namespace });
+      expect(denied.status).toBe(403);
+    }
+
+    const qaPost = await worker.fetch(new Request("https://worker.test/?action=freedom-quote", {
+      method: "POST",
+      headers: {
+        "X-App-Auth": "qa-session",
+        Authorization: "Bearer qa-session",
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ symbol: "AAPL.US" })
+    }), { PORTFOLIO_STATE_DO: namespace });
+    expect(qaPost.status).toBe(403);
+
+    expect(stateStub.fetch.mock.calls.map(([request]) => new URL(request.url).pathname)).toEqual(
+      Array.from({ length: 12 }, () => "/api/auth/verify")
+    );
   });
 });
 

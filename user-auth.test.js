@@ -205,6 +205,33 @@ describe("Durable Object account authentication", () => {
     expect(denied.status).toBe(401);
   });
 
+  it("rejects sign-in when a stored account role is unsupported", async () => {
+    vi.stubGlobal("crypto", webcrypto);
+    const { store, storage } = createStore();
+    const admin = await bootstrap(store);
+    const created = await request(store, "/api/auth/users", {
+      action: "create",
+      name: "Invalid Role Account",
+      password: "another-long-password-123",
+      role: "guest"
+    }, admin.token);
+    expect(created.status).toBe(201);
+    const account = (await created.json()).user;
+
+    const users = await storage.get("auth:users");
+    await storage.put("auth:users", users.map((user) =>
+      user.id === account.id ? { ...user, role: "unsupported" } : user
+    ));
+
+    const login = await request(store, "/api/auth/login", {
+      name: account.name,
+      password: "another-long-password-123"
+    });
+    expect(login.status).toBe(401);
+    await expect(login.json()).resolves.toEqual({ error: "Invalid name or password." });
+    expect((await storage.list({ prefix: "auth:session:" })).size).toBe(0);
+  });
+
   it("creates short-lived QA identities that cannot retrieve the shared workspace key", async () => {
     vi.stubGlobal("crypto", webcrypto);
     const { store, storage } = createStore();
@@ -228,7 +255,7 @@ describe("Durable Object account authentication", () => {
     const qaSession = await login.json();
     expect(qaSession.user.role).toBe("qa");
     const qaSessionRecord = await storage.get(await sessionStorageKey(qaSession.token));
-    expect(qaSessionRecord.expiresAt - qaSessionRecord.issuedAt).toBe(12 * 60 * 60 * 1000);
+    expect(qaSessionRecord.expiresAt - qaSessionRecord.issuedAt).toBe(12 * 60 * 60 * 1_000);
 
     const cloudKey = await store.fetch(new Request("https://durable.test/api/auth/cloud-key", {
       headers: { Authorization: "Bearer " + qaSession.token }

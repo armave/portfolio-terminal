@@ -17,6 +17,7 @@
 - `src/features/` contains cohesive feature logic; `src/components/` and `src/ui/` own presentation and UI behavior.
 - The pure portfolio risk calculation engine in `src/domain/portfolioRisk.ts` remains isolated from portfolio persistence and broker write paths; the standalone Risk & Stress destination has been removed.
 - `worker.js` is the Cloudflare Worker API boundary. `state-store.js` implements the Portfolio State Durable Object.
+- After session verification, the Worker applies server-side account-role route policy. `admin` accesses the owner workspace, `guest` reads only its assigned projection, and `qa` is limited to an explicit GET-only public market-data allowlist and the scoped quote stream; QA has no cloud portfolio, tenant financial data, or private broker-account access. See [account sessions](account-sessions.md) for the current session and role policy.
 
 ## State and responsibility boundaries
 

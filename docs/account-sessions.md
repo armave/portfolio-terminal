@@ -40,6 +40,7 @@ This is account/access deletion, not complete personal-data erasure or cryptogra
 - The public Worker permits QA identities only the explicit, GET-only market-data allowlist and the public quote stream. It denies shared portfolio state/history, margin digests, tenant routes, cloud-key retrieval, AI prompts, broker balances/positions, orders, executions, cashflows, account streams, Market Depth, and every other data-plane route.
 - The Durable Object accepts the QA role for public quote-stream ticket binding only. Private account and Market Depth tickets remain administrator-only.
 - This backend slice does not create an independent cloud portfolio. QA portfolio data must remain in a client-side account-scoped local workspace; the dependent client workspace and management UI must not be released until this Worker boundary is deployed and verified.
+- The current browser client does not yet offer QA in sign-in or User management and does not recognize QA as a supported workspace role. Do not provision or use a QA account until the dependent client PR is merged after this backend is deployed and verified.
 
 ## Administrator guest preview
 

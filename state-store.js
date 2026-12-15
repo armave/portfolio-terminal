@@ -160,7 +160,7 @@ const AUTH_LOGIN_RATE_LIMIT_MAX_IPS = 1024;
 const AUTH_LOGIN_FAILURE_CLEANUP_BATCH = 128;
 const AUTH_GUEST_SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const AUTH_ADMIN_SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
-const AUTH_QA_SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+const AUTH_QA_SESSION_TTL_MS = 12 * 60 * 60 * 1_000;
 const AUTH_ADMIN_PREVIEW_SESSION_TTL_MS = 30 * 60 * 1000;
 const AUTH_LEGACY_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const AUTH_SESSION_MAX_PER_USER = 5;
@@ -2795,7 +2795,7 @@ export class PortfolioStateDO {
       const salt = user?.salt || "portfolio-terminal-login-validation";
       const expected = user?.passwordHash || await derivePasswordHash("invalid-password", salt);
       const actual = await derivePasswordHash(body.password, salt);
-      if (!user || !secureEqual(actual, expected)) {
+      if (!user || !["admin", "guest", "qa"].includes(user.role) || !secureEqual(actual, expected)) {
         return authJson({ error: "Invalid name or password." }, 401);
       }
 
