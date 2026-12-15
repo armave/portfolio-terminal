@@ -132,4 +132,21 @@ describe('resolveFreedomQuoteDailyBaseline', () => {
     expect(resolved.change).toBeCloseTo(-0.47, 8);
   });
 
+  it('uses the most recent completed trading date across a weekend', async () => {
+    vi.mocked(fetchFreedomHistory).mockResolvedValue({
+      quality: 'complete',
+      points: [
+        { timestamp: Date.parse('2026-12-17T12:00:00Z'), price: 270.1 },
+        { timestamp: Date.parse('2026-12-18T12:00:00Z'), price: 272.4 }
+      ],
+      observedAt: Date.parse('2026-12-18T12:00:00Z'),
+      freshness: 'delayed', session: 'CLOSED', delayClass: 'delayed', issues: []
+    } as never);
+
+    const resolved = await resolveFreedomQuoteDailyBaseline(quote, Date.parse('2026-12-19T16:00:00Z'));
+
+    expect(resolved.previousClose).toBe(270.1);
+    expect(resolved.change).toBeCloseTo(-1.72, 8);
+  });
+
 });
