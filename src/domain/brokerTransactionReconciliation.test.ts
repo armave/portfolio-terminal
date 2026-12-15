@@ -389,6 +389,30 @@ describe('reconcileBrokerActivity', () => {
     ]));
   });
 
+  it('does not compare fee amounts when a missing fee currency resolves to a different trade currency', () => {
+    const missingBrokerFeeCurrency = reconcile(
+      [execution({ commission: 1.5, commissionCurrency: undefined })],
+      [appEvent('trade.buy', { fees: 1, feeCurrency: 'EUR' })]
+    );
+    expect(missingBrokerFeeCurrency.findings).toContainEqual(expect.objectContaining({
+      type: 'execution_fee_currency_mismatch'
+    }));
+    expect(missingBrokerFeeCurrency.findings).not.toContainEqual(expect.objectContaining({
+      type: 'execution_fee_mismatch'
+    }));
+
+    const missingAppFeeCurrency = reconcile(
+      [execution({ commission: 1.5, commissionCurrency: 'EUR' })],
+      [appEvent('trade.buy', { fees: 1, feeCurrency: undefined, currency: 'USD' })]
+    );
+    expect(missingAppFeeCurrency.findings).toContainEqual(expect.objectContaining({
+      type: 'execution_fee_currency_mismatch'
+    }));
+    expect(missingAppFeeCurrency.findings).not.toContainEqual(expect.objectContaining({
+      type: 'execution_fee_mismatch'
+    }));
+  });
+
   it('reports execution fee currency differences without attempting FX conversion', () => {
     const report = reconcile(
       [execution({ commission: 1, commissionCurrency: 'USD' })],
