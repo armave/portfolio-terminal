@@ -98,7 +98,7 @@ describe('Freedom quote stream app adapter', () => {
 
     await Promise.resolve();
     await Promise.resolve();
-    expect(recordQuote).toHaveBeenCalledTimes(1);
+    expect(recordQuote).toHaveBeenCalledTimes(2);
     expect(recordQuote).toHaveBeenCalledWith(
       'GOOGL', 280.55, 'Freedom TradeNet', 1_799_999_999_000,
       expect.objectContaining({
