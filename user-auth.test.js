@@ -942,7 +942,9 @@ describe("Worker session endpoints", () => {
     expect(response.status).toBe(201);
     expect(forwarded).toHaveLength(1);
     expect(forwarded[0].headers.get("X-Bootstrap-Authorized")).toBe("true");
-    expect(forwarded[0].headers.get("X-Workspace-Encryption-Key")).toBe("expected-gateway-secret");
+    const workspaceKey = forwarded[0].headers.get("X-Workspace-Encryption-Key");
+    expect(workspaceKey).toMatch(/^[a-f0-9]{64}$/);
+    expect(workspaceKey).not.toBe("expected-gateway-secret");
     expect(await forwarded[0].json()).toEqual({
       name: "First Admin",
       password: "a-long-password-123"
