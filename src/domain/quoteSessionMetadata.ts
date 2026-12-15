@@ -41,6 +41,7 @@ function mergeLiveTurnoverDetails(
     ...(incoming.lastTradeTime ? {} : previous.lastTradeTime ? { lastTradeTime: previous.lastTradeTime } : {})
   };
 }
+
 function finiteQuoteNumber(value: unknown): number | null {
   if (
     value === null ||
