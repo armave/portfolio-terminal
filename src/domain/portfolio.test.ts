@@ -731,10 +731,10 @@ describe('portfolio domain', () => {
 
   it('parses short trade dates deterministically without host-local timezone shifts', () => {
     const ts = resolveTradeDateTimestamp('05 Oct 2026');
-    expect(ts).toBe(Date.UTC(2026, 9, 5));
-    expect(resolveTradeDateTimestamp('15 Jan 2026')).toBe(Date.UTC(2026, 0, 15));
+    expect(ts).toBe(Date.UTC(2026, 9, 5, 12));
+    expect(resolveTradeDateTimestamp('15 Jan 2026')).toBe(Date.UTC(2026, 0, 15, 12));
     expect(resolveTradeDateTimestamp('20 Feb', Date.parse('2026-01-15T12:00:00.000Z')))
-      .toBe(Date.UTC(2025, 1, 20));
+      .toBe(Date.UTC(2025, 1, 20, 12));
     expect(resolveTradeDateTimestamp('not a date', 1234)).toBe(1234);
   });
 
@@ -993,6 +993,16 @@ describe('portfolio domain', () => {
         parameters.maxDays
       )).toBe(referenceBreakeven(parameters));
     }
+  });
+
+  it('resolves date-only trade values on the New York calendar across midnight', () => {
+    expect(resolveTradeDateTimestamp('2026-10-05')).toBe(Date.UTC(2026, 9, 5, 12));
+
+    const beforeNewYorkMidnight = Date.parse('2026-01-01T04:59:59.000Z');
+    const afterNewYorkMidnight = Date.parse('2026-01-01T05:00:00.000Z');
+    expect(resolveTradeDateTimestamp('31 Dec', beforeNewYorkMidnight)).toBe(Date.UTC(2025, 11, 31, 12));
+    expect(resolveTradeDateTimestamp('31 Dec', afterNewYorkMidnight)).toBe(Date.UTC(2025, 11, 31, 12));
+    expect(resolveTradeDateTimestamp('01 Jan', afterNewYorkMidnight)).toBe(Date.UTC(2026, 0, 1, 12));
   });
 
   it('returns unavailable when projected debt exceeds the finite number range', () => {
