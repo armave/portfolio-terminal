@@ -856,6 +856,37 @@ async function assertStandardizedWorkspaceNavigation(page, role) {
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => resolve())));
 }
 
+async function waitForTrancheTriggerFocus(page, surface) {
+  try {
+    // DOM detachment is observed at the render commit; useDialogFocus restores
+    // focus in its passive-effect cleanup, which can run just after that commit.
+    await page.waitForFunction(() => {
+      const trigger = document.querySelector('[data-tranche-details-trigger]');
+      return trigger instanceof HTMLElement && document.activeElement === trigger;
+    }, null, { timeout: 2_000 });
+  } catch (error) {
+    const focusState = await page.evaluate(() => {
+      const active = document.activeElement;
+      const trigger = document.querySelector('[data-tranche-details-trigger]');
+      const describe = (element) => element instanceof HTMLElement
+        ? {
+          tagName: element.tagName,
+          id: element.id || null,
+          className: typeof element.className === 'string' ? element.className : '',
+          ariaLabel: element.getAttribute('aria-label')
+        }
+        : null;
+      return {
+        activeElement: describe(active),
+        trigger: describe(trigger),
+        dialogPresent: Boolean(document.querySelector('#trancheDetailsDialog'))
+      };
+    });
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new Error(`Closing the ${surface} tranche details modal did not restore focus to its trigger: ${JSON.stringify(focusState)}; ${reason}`);
+  }
+}
+
 async function assertFinancialHeaderLayout(page, view) {
   const expectedMetrics = view === 'combined'
     ? ['account-equity', 'margin-market-value', 'gross-unrealized-pnl', 'margin-debt', 'margin-risk']
@@ -1394,8 +1425,7 @@ async function assertFinancialHeaderLayout(page, view) {
     }
     await page.keyboard.press('Escape');
     await dialog.waitFor({ state: 'detached', timeout: 5_000 });
-    const focusRestored = await trigger.evaluate((element) => document.activeElement === element);
-    if (!focusRestored) throw new Error('Closing the tranche details modal must restore focus to its trigger.');
+    await waitForTrancheTriggerFocus(page, 'mobile');
 
     await page.setViewportSize({ width: 1440, height: 900 });
     await trigger.click();
@@ -1416,8 +1446,7 @@ async function assertFinancialHeaderLayout(page, view) {
     }
     await page.keyboard.press('Escape');
     await dialog.waitFor({ state: 'detached', timeout: 5_000 });
-    const desktopFocusRestored = await trigger.evaluate((element) => document.activeElement === element);
-    if (!desktopFocusRestored) throw new Error('Closing the desktop tranche details modal must restore focus to its trigger.');
+    await waitForTrancheTriggerFocus(page, 'desktop');
   }
 
 }
