@@ -2333,7 +2333,9 @@ describe('PortfolioStateDO optimistic concurrency', () => {
       PORTFOLIO_KV: { get: async (key) => key === 'portfolio_state' ? legacyPayload : null },
       ...envOverrides
     };
-    return new PortfolioStateDO(ctx, env);
+    const store = new PortfolioStateDO(ctx, env);
+    store.resolveSession = async () => ({ user: { id: 'storage-test-admin', role: 'admin' } });
+    return store;
   }
 
   function makeAuthenticatedDigestWorker(role = 'admin') {
@@ -2697,6 +2699,7 @@ describe('PortfolioStateDO optimistic concurrency', () => {
       }))
     };
     const store = new PortfolioStateDO({ storage }, {});
+    store.resolveSession = async () => ({ user: { id: 'storage-test-admin', role: 'admin' } });
 
     // The manifest is readable, but a full read would fail closed on its
     // corrupt chunk. HEAD must not load, decode, or checksum that payload.
@@ -2732,6 +2735,7 @@ describe('PortfolioStateDO optimistic concurrency', () => {
       }))
     };
     const store = new PortfolioStateDO({ storage }, {});
+    store.resolveSession = async () => ({ user: { id: 'storage-test-admin', role: 'admin' } });
 
     const head = await store.fetch(new Request('https://worker.test/api/state', { method: 'HEAD' }));
     expect(head.status).toBe(200);
@@ -2928,6 +2932,7 @@ describe('PortfolioStateDO optimistic concurrency', () => {
       }
     };
     const store = new PortfolioStateDO({ storage }, {});
+    store.resolveSession = async () => ({ user: { id: 'storage-test-admin', role: 'admin' } });
     const write = (encryptedPayload) => store.fetch(new Request('https://worker.test/api/state', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'If-Match': '"0"' },
@@ -2960,6 +2965,7 @@ describe('PortfolioStateDO optimistic concurrency', () => {
       }
     };
     const store = new PortfolioStateDO({ storage }, {});
+    store.resolveSession = async () => ({ user: { id: 'storage-test-admin', role: 'admin' } });
     const body = JSON.stringify({ encryptedPayload: 'same-tab-retry-snapshot' });
     const write = () => store.fetch(new Request('https://worker.test/api/state', {
       method: 'POST',
@@ -3618,6 +3624,9 @@ describe('PortfolioStateDO payload validation', () => {
       })
     };
     return new PortfolioStateDO({ storage }, {});
+    const store = new PortfolioStateDO({ storage }, {});
+    store.resolveSession = async () => ({ user: { id: 'storage-test-admin', role: 'admin' } });
+    return store;
   }
 
   it('rejects missing or empty encrypted payloads without creating a revision', async () => {
@@ -3670,6 +3679,9 @@ describe('PortfolioStateDO payload validation', () => {
       }
     };
     return { store: new PortfolioStateDO({ storage }, {}), values };
+    const store = new PortfolioStateDO({ storage }, {});
+    store.resolveSession = async () => ({ user: { id: 'storage-test-admin', role: 'admin' } });
+    return { store, values };
   }
 
   it('chunks large encrypted history below the SQLite row ceiling and reassembles it with its revision', async () => {
@@ -4165,6 +4177,7 @@ describe('gateway authentication and request contract', () => {
       })
     }), {
       GATEWAY_SECRET: 'test-gateway-secret',
+      ALLOWED_ORIGINS: 'http://localhost:5173',
       PORTFOLIO_STATE_DO: {
         idFromName: vi.fn().mockReturnValue('portfolio_state'),
         get: vi.fn().mockReturnValue({
@@ -4207,6 +4220,7 @@ describe('gateway authentication and request contract', () => {
       })
     }), {
       GATEWAY_SECRET: 'test-gateway-secret',
+      ALLOWED_ORIGINS: 'http://localhost:5173',
       PORTFOLIO_STATE_DO: {
         idFromName: vi.fn().mockReturnValue('portfolio_state'),
         get: vi.fn().mockReturnValue({
