@@ -4,39 +4,43 @@ function mergeLiveTurnoverDetails(
 ): Record<string, unknown> {
   if (!previous) return incoming;
 
-  const previousServerDate = typeof previous.serverTime === 'string'
-    ? /^(\d{4}-\d{2}-\d{2})/.exec(previous.serverTime.trim())?.[1]
-    : undefined;
-  const incomingServerDate = typeof incoming.serverTime === 'string'
-    ? /^(\d{4}-\d{2}-\d{2})/.exec(incoming.serverTime.trim())?.[1]
-    : undefined;
-  if (previousServerDate && incomingServerDate && previousServerDate !== incomingServerDate) {
-    return incoming;
-  }
+  const previousCurrency = typeof previous.currency === 'string' ? previous.currency.trim() : '';
+  const incomingCurrency = typeof incoming.currency === 'string' ? incoming.currency.trim() : '';
 
-  const previousCurrency = typeof previous.currency === 'string' ? previous.currency : '';
-  const incomingCurrency = typeof incoming.currency === 'string' ? incoming.currency : '';
+  // Currency is instrument metadata, not session data. Keep it when a partial
+  // tick omits it, even when the daily turnover baseline must be cleared.
+  const next = !incomingCurrency && previousCurrency
+    ? { ...incoming, currency: previousCurrency }
+    : incoming;
+
+  const hasIncomingTurnover = incoming.volumeValue !== null && incoming.volumeValue !== undefined;
+  if (hasIncomingTurnover) return next;
+
+  // Daily turnover and trade time may only roll forward within the same known
+  // New York trading-date partition. Calendar dates differ during the overnight
+  // session, while the 21:00 transition can change trading dates on one date.
+  const previousSessionDate = quoteSessionDate(previous);
+  const incomingSessionDate = quoteSessionDate(incoming);
+  const sameSession = previousSessionDate !== null &&
+    incomingSessionDate !== null &&
+    previousSessionDate === incomingSessionDate;
   const hasPreviousTurnover = previous.volumeValue !== null && previous.volumeValue !== undefined &&
     previousCurrency !== '';
-  const hasIncomingTurnover = incoming.volumeValue !== null && incoming.volumeValue !== undefined;
+  const currencyChanged = Boolean(
+    incomingCurrency &&
+    previousCurrency &&
+    incomingCurrency.toUpperCase() !== previousCurrency.toUpperCase()
+  );
 
-  if (hasIncomingTurnover) {
-    return !incomingCurrency && previousCurrency
-      ? { ...incoming, currency: previousCurrency }
-      : incoming;
-  }
-  if (!hasPreviousTurnover || (incomingCurrency && incomingCurrency !== previousCurrency)) {
-    return incoming;
-  }
+  if (!sameSession || !hasPreviousTurnover || currencyChanged) return next;
 
   return {
-    ...incoming,
+    ...next,
     volumeValue: previous.volumeValue,
     currency: incomingCurrency || previousCurrency,
     ...(incoming.lastTradeTime ? {} : previous.lastTradeTime ? { lastTradeTime: previous.lastTradeTime } : {})
   };
 }
-
 function finiteQuoteNumber(value: unknown): number | null {
   if (
     value === null ||
