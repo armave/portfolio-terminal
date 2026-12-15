@@ -121,7 +121,7 @@ This enforcement change closes the **new plaintext-write** path; it does not by 
 
 ## Worker and Durable Object request hardening
 
-The Worker applies `X-Content-Type-Options: nosniff`, `Strict-Transport-Security: max-age=31536000; includeSubDomains`, `X-Frame-Options: DENY`, `Content-Security-Policy: frame-ancestors 'none'`, and `Referrer-Policy: no-referrer` to HTTP responses. WebSocket upgrades are not rewritten. These headers protect Worker responses only; the GitHub Pages/static frontend requires its own host-level header policy.
+The Worker applies `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Content-Security-Policy: frame-ancestors 'none'`, and `Referrer-Policy: no-referrer` to HTTP responses. It adds `Strict-Transport-Security: max-age=31536000; includeSubDomains` only on HTTPS responses; local HTTP development responses omit HSTS to avoid pinning localhost to HTTPS. WebSocket upgrades are not rewritten. These headers protect Worker responses only; the GitHub Pages/static frontend requires its own host-level header policy.
 
 CORS emits `Access-Control-Allow-Origin` only for an actual request Origin that matches `ALLOWED_ORIGINS`, or the exact local Vite origins when `ALLOW_LOCAL_DEV_ORIGINS=true` and `ENVIRONMENT` is explicitly non-production. Requests without an Origin do not receive an allow-origin header. CORS remains defense in depth and is not authentication.
 
