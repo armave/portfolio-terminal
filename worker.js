@@ -1924,7 +1924,7 @@ async function handleWorkerRequest(request, env) {
 
             if (!env.PORTFOLIO_STATE_DO) return jsonError("PORTFOLIO_STATE_DO binding is missing.", 500, corsHeaders);
             const authStub = getPortfolioStateStub(env);
-            if (["/api/auth/me", "/api/auth/cloud-key"].includes(incomingUrl.pathname) && (env.GUEST_ACCOUNT_RATE_LIMITER || env.PROXY_RATE_LIMITER_REQUIRED === "true")) {
+            if (["/api/auth/verify", "/api/auth/me", "/api/auth/cloud-key"].includes(incomingUrl.pathname) && (env.GUEST_ACCOUNT_RATE_LIMITER || env.PROXY_RATE_LIMITER_REQUIRED === "true")) {
                 const principal = await resolveAuthPrincipal(authStub, request);
                 if (principal?.role === "guest") {
                     const guestLimit = await enforceAccountRateLimit(
