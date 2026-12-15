@@ -2027,7 +2027,7 @@ describe('canonical trade lifecycle and persistence', () => {
     })).toBe(false);
   });
 
-  it('preserves and recalculates the daily move when a WebSocket tick omits change fields', () => {
+  it('preserves provider-reported daily movement when a WebSocket tick omits change fields', () => {
     vi.stubGlobal('localStorage', localStorageMock);
     const store = new PortfolioStore();
     store.buyStock('AAPL', 2, 100, '2026-10-15');
@@ -2091,28 +2091,28 @@ describe('canonical trade lifecycle and persistence', () => {
         freshness: 'unknown',
         receivedAt: secondReceivedAt,
         previousClose: 102,
-        change: -1,
-        changePercent: -0.9803921568627451
+        change: -2,
+        changePercent: -1.9607843137254901
       }
     });
     expect(state.positions.AAPL.quoteDetails?.sourceTimestamp).toBeUndefined();
     expect(state.cashCushion.holdings[0]).toMatchObject({
       currentPrice: 101,
       price: 101,
-      quoteDetails: { change: -1, changePercent: -0.9803921568627451 }
+      quoteDetails: { change: -2, changePercent: -1.9607843137254901 }
     });
     expect(state.cashStocks?.[0]).toMatchObject({
       currentPrice: 101,
-      quoteDetails: { change: -1, changePercent: -0.9803921568627451 }
+      quoteDetails: { change: -2, changePercent: -1.9607843137254901 }
     });
     expect(state.guestPortfolioSnapshot?.tranches[0]).toMatchObject({
       marketPrice: 101,
       marketValue: 101,
-      quoteDetails: { change: -1, changePercent: -0.9803921568627451 }
+      quoteDetails: { change: -2, changePercent: -1.9607843137254901 }
     });
   });
 
-  it('withholds an inferred daily move across a market-date rollover, then uses the new explicit close', () => {
+  it('retains previous close as metadata without inferring movement after a market-date rollover', () => {
     vi.stubGlobal('localStorage', localStorageMock);
     const store = new PortfolioStore();
     store.buyStock('AAPL', 2, 100, '2026-10-15');
@@ -2184,13 +2184,13 @@ describe('canonical trade lifecycle and persistence', () => {
 
     expect(store.getState().positions.AAPL.quoteDetails).toMatchObject({
       price: 112,
-      previousClose: 110,
-      change: 2,
-      changePercent: (2 / 110) * 100
+      previousClose: 110
     });
+    expect(store.getState().positions.AAPL.quoteDetails).not.toHaveProperty('change');
+    expect(store.getState().positions.AAPL.quoteDetails).not.toHaveProperty('changePercent');
   });
 
-  it('keeps the same daily baseline across midnight within one overnight trading date', () => {
+  it('keeps the last provider-reported daily movement across midnight within one overnight trading date', () => {
     vi.stubGlobal('localStorage', localStorageMock);
     const store = new PortfolioStore();
     store.buyStock('AAPL', 2, 100, '2026-10-15');
@@ -2232,8 +2232,8 @@ describe('canonical trade lifecycle and persistence', () => {
     expect(store.getState().positions.AAPL.quoteDetails).toMatchObject({
       price: 111,
       previousClose: 100,
-      change: 11,
-      changePercent: 11
+      change: 10,
+      changePercent: 10
     });
     expect(store.getState().positions.AAPL.quoteDetails?.sourceTimestamp).toBeUndefined();
     expect(store.getState().positions.AAPL.quoteDetails?.freshness).toBe('unknown');

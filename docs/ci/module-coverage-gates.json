@@ -249,20 +249,6 @@
         "functions": 98,
         "branches": 77
       }
-    },
-    "src/services/freedomQuoteDailyBaseline.ts": {
-      "baseline": {
-        "lines": 96.92,
-        "statements": 86.41,
-        "functions": 92.3,
-        "branches": 76.71
-      },
-      "minimum": {
-        "lines": 94,
-        "statements": 83,
-        "functions": 90,
-        "branches": 73
-      }
     }
   }
 }

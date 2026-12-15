@@ -27,10 +27,8 @@ export interface TrancheItem {
 }
 
 export interface QuoteDetails {
-  /** Positive regular-session close used as the baseline for the current daily move, when supplied. */
+  /** Provider-reported previous close retained as reference metadata; never used to calculate daily movement. */
   previousClose?: number;
-  /** True only when the daily baseline was checked against a completed session candle. */
-  dailyMoveBaselineVerified?: boolean;
   change?: number;
   changePercent?: number;
   high?: number;

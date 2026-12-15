@@ -279,7 +279,14 @@ async function mockWorkerApi(page) {
           const symbols = String(url.searchParams.get('symbol') || '').split(',').filter(Boolean);
           await json(route, 200, symbols.map((symbol) => ({
             symbol: symbol.toUpperCase(),
-            price: { current: 11, previousClose: 10, marketState: 'REGULAR' }
+            // Deterministic provider-owned daily move for the Yahoo quote fixture.
+            price: {
+              current: 11,
+              previousClose: 10,
+              change: 1,
+              changePercent: 10,
+              marketState: 'REGULAR'
+            }
           })), {}, call);
           return;
         }

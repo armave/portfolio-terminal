@@ -1710,7 +1710,7 @@ describe('fallback provider quote normalization', () => {
     expect(fetchMock.mock.calls[0][0]).toContain('provider=finnhub');
   });
 
-  it('normalizes Twelve Data quotes and derives missing change values', async () => {
+  it('does not infer Twelve Data movement when the provider omits it', async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
       headers: new Headers({ 'Content-Type': 'application/json' }),
@@ -1722,8 +1722,8 @@ describe('fallback provider quote normalization', () => {
       symbol: 'MSFT',
       price: 210,
       previousClose: 200,
-      change: 10,
-      changePercent: 5,
+      change: null,
+      changePercent: null,
       sourceName: 'Twelve Data'
     });
   });
