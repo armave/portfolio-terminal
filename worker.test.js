@@ -8039,6 +8039,46 @@ describe('Phase 2 Worker security and proxy hardening', () => {
     expect(JSON.stringify(payload)).not.toContain(sentinel);
   });
 
+  it('applies the guest-specific limiter to auth verify, session me, and cloud-key reads', async () => {
+    const authEdgeLimiter = { limit: vi.fn(async () => ({ success: true })) };
+    const guestLimiter = { limit: vi.fn(async () => ({ success: false })) };
+    const stateStub = {
+      fetch: vi.fn(async () => new Response(JSON.stringify({
+        user: { id: 'guest-account-1', role: 'guest' }
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+    };
+    const env = {
+      AUTH_EDGE_LIMITER_REQUIRED: 'true',
+      AUTH_EDGE_RATE_LIMITER: authEdgeLimiter,
+      PROXY_RATE_LIMITER_REQUIRED: 'true',
+      GUEST_ACCOUNT_RATE_LIMITER: guestLimiter,
+      PORTFOLIO_STATE_DO: {
+        idFromName: vi.fn(() => 'portfolio_state'),
+        get: vi.fn(() => stateStub)
+      }
+    };
+
+    for (const path of ['/api/auth/verify', '/api/auth/me', '/api/auth/cloud-key']) {
+      const response = await worker.fetch(new Request('https://worker.test' + path, {
+        method: 'POST',
+        headers: {
+          'X-App-Auth': 'guest-session',
+          'CF-Connecting-IP': '198.51.100.18',
+          'Content-Type': 'application/json'
+        },
+        body: '{}'
+      }), env);
+      expect(response.status, path).toBe(429);
+    }
+
+    expect(guestLimiter.limit).toHaveBeenCalledTimes(3);
+    expect(guestLimiter.limit.mock.calls.map(([argument]) => argument.key)).toEqual([
+      'proxy:verify:guest-account-1:198.51.100.18',
+      'proxy:me:guest-account-1:198.51.100.18',
+      'proxy:cloud-key:guest-account-1:198.51.100.18'
+    ]);
+  });
+
   it('applies the stricter guest proxy limiter and a separate administrator limiter', async () => {
     const makeRequest = (role) => {
       const stateStub = {
