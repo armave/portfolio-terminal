@@ -97,4 +97,22 @@ describe('resolveFreedomQuoteDailyBaseline', () => {
     expect(fetchFreedomHistory).toHaveBeenNthCalledWith(2, 'GOOGL', expect.objectContaining({ currency: 'EUR' }));
   });
 
+  it('does not fall back to an older candle when the immediately preceding trading day is missing', async () => {
+    vi.mocked(fetchFreedomHistory).mockResolvedValue({
+      quality: 'complete',
+      points: [
+        { timestamp: Date.parse('2026-12-11T12:00:00Z'), price: 268.85 },
+        { timestamp: Date.parse('2026-12-10T12:00:00Z'), price: 267.25 }
+      ],
+      observedAt: Date.parse('2026-12-11T12:00:00Z'),
+      freshness: 'delayed', session: 'CLOSED', delayClass: 'delayed', issues: []
+    } as never);
+
+    const resolved = await resolveFreedomQuoteDailyBaseline(quote, Date.parse('2026-12-15T05:37:00Z'));
+
+    expect(resolved.previousClose).toBeNull();
+    expect(resolved.change).toBeNull();
+    expect(resolved.changePercent).toBeNull();
+  });
+
 });
