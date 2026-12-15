@@ -1098,10 +1098,15 @@ export function normalizePortfolioBackup(candidate: unknown, now = Date.now()): 
           if (!isRecord(rawTranche)) {
             throw new Error(`Invalid tranche ${index + 1} for ${ticker} in portfolio backup.`);
           }
-          validateNonNegativeField(rawTranche, 'qty', `${ticker} tranche quantity`, true);
-          validateNonNegativeField(rawTranche, 'price', `${ticker} tranche price`, true);
+          // Validate the same legacy aliases that normalizePortfolioTranche
+          // accepts. A missing canonical qty must not turn the total into NaN,
+          // because NaN would make the share-total comparison fail open.
+          const trancheQuantity = rawTranche.qty ?? rawTranche.shares ?? rawTranche.quantity;
+          const tranchePrice = rawTranche.price ?? rawTranche.entryPrice ?? rawTranche.averagePrice;
+          validateNonNegativeField({ value: trancheQuantity }, 'value', `${ticker} tranche quantity`, true);
+          validateNonNegativeField({ value: tranchePrice }, 'value', `${ticker} tranche price`, true);
           validateNonNegativeField(rawTranche, 'buyCommission', `${ticker} tranche commission`);
-          trancheShares += Number(rawTranche.qty);
+          trancheShares += Number(trancheQuantity);
         });
 
         // Canonical positions use both the aggregate share count and FIFO lots.

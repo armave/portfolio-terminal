@@ -245,20 +245,31 @@ nextSocket.addEventListener('error', () => {
       });
 
       nextSocket.addEventListener('close', (event: any) => {
+        // A retired socket may close after its replacement has installed a new
+        // heartbeat. It may settle its own connect promise, but cannot mutate
+        // shared connection state owned by the current generation.
+        if (runGeneration !== generation || socket !== nextSocket) {
+          if (!settled) finish(new Error('The TradeNet account stream closed before it became ready.'));
+          return;
+        }
         clearHeartbeat();
         connected = false;
         lastPongAt = 0;
-        if (socket === nextSocket) socket = null;
+        socket = null;
         if (!settled) finish(new Error('The TradeNet account stream closed before it became ready.'));
-        if (active && runGeneration === generation) {
+        if (active) {
           reportStatus('disconnected', typeof event?.reason === 'string' ? event.reason : undefined);
           scheduleReconnect(runGeneration);
         }
       });
     }).catch((error: unknown) => {
-      clearHeartbeat();
-      if (socket === nextSocket) socket = null;
-      if (active && runGeneration === generation) scheduleReconnect(runGeneration);
+      if (runGeneration === generation && socket === nextSocket) {
+        clearHeartbeat();
+        connected = false;
+        lastPongAt = 0;
+        socket = null;
+        if (active) scheduleReconnect(runGeneration);
+      }
       throw error instanceof Error ? error : new Error(String(error));
     });
   };
