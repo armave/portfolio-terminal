@@ -7,17 +7,35 @@ const UNAVAILABLE_CACHE_MS = 60 * 1000;
 interface BaselineCacheEntry { expiresAt: number; promise: Promise<number | null>; }
 const baselineCache = new Map<string, BaselineCacheEntry>();
 
-function newYorkDateKey(timestamp: number): string | null {
+function utcDateKey(timestamp: number): string | null {
   if (!Number.isFinite(timestamp) || timestamp <= 0) return null;
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit'
-  }).formatToParts(new Date(timestamp));
-  const value = (type: Intl.DateTimeFormatPartTypes) => parts.find(part => part.type === type)?.value ?? '';
-  const key = value('year') + '-' + value('month') + '-' + value('day');
-  return /^\d{4}-\d{2}-\d{2}$/.test(key) ? key : null;
+  return new Date(timestamp).toISOString().slice(0, 10);
+}
+
+/** Resolve the last exchange session before this NY trade date through the shared market calendar. */
+function previousUsEquityTradingDate(sessionDate: string): string | null {
+  const match = /^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(sessionDate);
+  if (!match) return null;
+  const [year, month, day] = match.slice(1).map(Number);
+  const cursor = new Date(Date.UTC(year, month - 1, day));
+  if (cursor.toISOString().slice(0, 10) !== sessionDate) return null;
+
+  for (let offset = 0; offset < 10; offset += 1) {
+    cursor.setUTCDate(cursor.getUTCDate() - 1);
+    const candidate = cursor.toISOString().slice(0, 10);
+    // Noon UTC is always within the New York pre-market window, so the shared
+    // session resolver tells us whether this date is an actual exchange day.
+    const candidateSession = getUsEquityMarketSessionKey(new Date(Date.parse(candidate + 'T12:00:00.000Z')));
+    if (candidateSession.startsWith(candidate + ':') && !candidateSession.endsWith(':CLOSED')) {
+      return candidate;
+    }
+  }
+  return null;
 }
 
 async function fetchPreviousRegularClose(symbol: string, sessionDate: string, now: number, currency?: string): Promise<number | null> {
+  const previousTradingDate = previousUsEquityTradingDate(sessionDate);
+  if (!previousTradingDate) return null;
   const history = await fetchFreedomHistory(symbol, {
     startAt: now - 10 * DAY_MS,
     endAt: now,
@@ -28,8 +46,8 @@ async function fetchPreviousRegularClose(symbol: string, sessionDate: string, no
   if (history.quality !== 'complete' || history.points.length === 0) return null;
   const eligible = history.points
     .filter(point => {
-      const date = newYorkDateKey(point.timestamp);
-      return date !== null && date < sessionDate && Number.isFinite(point.price) && point.price > 0;
+      const date = utcDateKey(point.timestamp);
+      return date === previousTradingDate && Number.isFinite(point.price) && point.price > 0;
     })
     .sort((left, right) => right.timestamp - left.timestamp);
   return eligible[0]?.price ?? null;
