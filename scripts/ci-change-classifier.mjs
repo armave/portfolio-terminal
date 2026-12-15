@@ -24,7 +24,7 @@ const CI_INFRASTRUCTURE_FILES = new Set([
 ]);
 
 function isDocumentationPath(path) {
-  if (path.startsWith('.github/')) return false;
+  if (CI_INFRASTRUCTURE_FILES.has(path) || path.startsWith('.github/')) return false;
   return DOCUMENTATION_FILES.has(path) ||
     DOCUMENTATION_ROOTS.some(root => path.startsWith(root)) ||
     /\.(?:md|mdx)$/i.test(path);
