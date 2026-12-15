@@ -19,7 +19,7 @@ function newYorkDateKey(timestamp: number): string | null {
 
 async function fetchPreviousRegularClose(symbol: string, sessionDate: string, now: number): Promise<number | null> {
   const history = await fetchFreedomHistory(symbol, { startAt: now - 10 * DAY_MS, endAt: now, force: true });
-  if (history.quality === 'unavailable' || history.points.length === 0) return null;
+  // A partial candle set is not sufficient evidence for a daily close: fail closed.\n  if (history.quality !== 'complete' || history.points.length === 0) return null;
   const eligible = history.points
     .filter(point => {
       const date = newYorkDateKey(point.timestamp);
