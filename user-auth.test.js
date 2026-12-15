@@ -1359,6 +1359,19 @@ describe("PortfolioStateDO authorization and bounded maintenance", () => {
     expect(replay.status).toBe(401);
   });
 
+  it("fails closed when the internal signing secret is missing", async () => {
+    vi.stubGlobal("crypto", webcrypto);
+    const { store } = createStore({ TENANT_INTERNAL_AUTH_SECRET: "" });
+    const unsignedRequest = new Request("https://durable.test/internal/freedom-account-stream-ticket", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ accountId: "admin-1", role: "admin" })
+    });
+    const signed = await signInternalRequest(unsignedRequest);
+    const response = await store.fetch(signed);
+    expect(response.status).toBe(401);
+  });
+
   it("rejects a signed internal assertion when the route or request body is changed", async () => {
     vi.stubGlobal("crypto", webcrypto);
     const { store } = createStore();
@@ -1402,7 +1415,7 @@ describe("PortfolioStateDO authorization and bounded maintenance", () => {
     expect(await storage.get("maintenance:freedom-stream-ticket-cleanup:v1")).toBeUndefined();
   });
 
-  it("prunes expired stream tickets and retains no more than the configured audit history", async () => {
+  it("cleans expired stream tickets without truncating tenant audit history", async () => {
     vi.stubGlobal("crypto", webcrypto);
     const { store, storage } = createStore();
     const now = Date.now();
@@ -1426,8 +1439,9 @@ describe("PortfolioStateDO authorization and bounded maintenance", () => {
     expect(remainingTickets.get("freedom:quote-stream-ticket:9999")).toMatchObject({ accountId: "keep" });
 
     const audit = await storage.list({ prefix: "tenant:audit:v1:" });
-    expect(audit.size).toBe(1_000);
-    expect(audit.has("tenant:audit:v1:0000000000000:event")).toBe(false);
+    expect(audit.size).toBe(1_105);
+    expect(audit.has("tenant:audit:v1:0000000000000:event")).toBe(true);
+    expect(audit.has("tenant:audit:v1:0000000001104:event")).toBe(true);
   });
 });
 

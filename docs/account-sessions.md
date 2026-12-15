@@ -52,7 +52,7 @@ Every `/internal/*` request to `PortfolioStateDO` now requires a one-use HMAC-SH
 
 The Worker applies an additional 30-requests-per-minute IP-scoped edge limit to login, bootstrap, user management, preview, `/api/auth/verify`, `/api/auth/me`, and `/api/auth/cloud-key`. Guest verify/me/cloud-key requests are additionally limited to 10 requests per minute per guest account and trusted client IP. Expensive Gemini, Finnhub news, Stocktwits, and Yahoo quoteSummary proxy actions use separate 60-per-minute administrator and 10-per-minute guest limiters. Production requires these bindings and fails closed when a required limiter is unavailable.
 
-The Durable Object's alarm performs paginated cleanup of expired 60-second Freedom stream tickets. Tenant audit records are retained up to 1,000 entries; cleanup is bounded and resumes through subsequent alarm invocations. This is an operational retention cap, not a deletion guarantee for other account, cloud, backup, or external records.
+The Durable Object's alarm performs paginated cleanup of expired 60-second Freedom stream tickets. This ticket cleanup does not prune tenant audit events. The audit retention and deletion policy remains subject to data-owner/privacy review; this change does not select a retention duration or delete historical audit entries.
 
 ## Security boundary
 

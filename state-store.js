@@ -53,8 +53,6 @@ const FREEDOM_STREAM_TICKET_PREFIXES = [
 ];
 const FREEDOM_STREAM_TICKET_CLEANUP_BATCH_SIZE = 256;
 const FREEDOM_STREAM_TICKET_CLEANUP_CURSOR_KEY = "maintenance:freedom-stream-ticket-cleanup:v1";
-const TENANT_AUDIT_RETENTION_MAX_ENTRIES = 1_000;
-const TENANT_AUDIT_PRUNE_BATCH_SIZE = 100;
 
 function hasFreedomMarketDepthSnapshot(payload, requestedSymbol) {
   const symbol = String(requestedSymbol || "").trim().toUpperCase();
@@ -1011,21 +1009,6 @@ export class PortfolioStateDO {
     return { nextDeadline, more };
   }
 
-  async pruneTenantAuditEntries() {
-    const storage = this.ctx.storage;
-    if (typeof storage?.list !== "function") return false;
-    const limit = TENANT_AUDIT_RETENTION_MAX_ENTRIES + TENANT_AUDIT_PRUNE_BATCH_SIZE;
-    const entries = await storage.list({ prefix: TENANT_AUDIT_PREFIX, limit });
-    const excess = Math.max(0, entries.size - TENANT_AUDIT_RETENTION_MAX_ENTRIES);
-    let deleted = 0;
-    for (const key of entries.keys()) {
-      if (deleted >= excess) break;
-      await storage.delete(key);
-      deleted += 1;
-    }
-    return entries.size >= limit;
-  }
-
   invalidateFreedomTradeNetSession(sid) {
     if (!sid || this.freedomTradeNetSession?.sid !== sid) return false;
     this.freedomTradeNetSession = null;
@@ -1638,8 +1621,7 @@ export class PortfolioStateDO {
     let maintenanceDeadline = null;
     try {
       const tickets = await this.cleanupExpiredFreedomStreamTickets(now);
-      const auditMore = await this.pruneTenantAuditEntries();
-      if (tickets.more || auditMore) maintenanceDeadline = now + 1_000;
+      if (tickets.more) maintenanceDeadline = now + 1_000;
       else if (tickets.nextDeadline !== null) maintenanceDeadline = tickets.nextDeadline;
     } catch (error) {
       logServerDiagnostic("warn", "durable_object_storage_cleanup_deferred", error);
@@ -3199,7 +3181,6 @@ export class PortfolioStateDO {
           };
         });
         if (removed.error) return authJson({ error: removed.error }, removed.status);
-        await this.scheduleStorageMaintenance(Date.now() + 1_000);
         return authJson(removed);
       }
     }
@@ -4051,7 +4032,6 @@ export class PortfolioStateDO {
       });
       return jsonResponse({ error: committed.error }, committed.status);
     }
-    if (!committed.alreadyProvisioned) await this.scheduleStorageMaintenance(Date.now() + 1_000);
     return jsonResponse({
       success: true,
       key: {
@@ -4197,7 +4177,6 @@ export class PortfolioStateDO {
         return { tenant, workspace, portfolio, revision: current.revision };
       });
       if (result.error) return jsonResponse({ error: result.error }, result.status);
-      await this.scheduleStorageMaintenance(Date.now() + 1_000);
       return jsonResponse({
         success: true,
         revision: result.revision,
@@ -4337,7 +4316,6 @@ export class PortfolioStateDO {
       };
     });
     if (result.error) return jsonResponse({ error: result.error }, result.status);
-    await this.scheduleStorageMaintenance(Date.now() + 1_000);
     return jsonResponse(result);
   }
 

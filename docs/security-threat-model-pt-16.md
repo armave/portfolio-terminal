@@ -129,7 +129,7 @@ The Worker sends Gemini credentials in `x-goog-api-key` and Finnhub credentials 
 
 `PortfolioStateDO` independently requires an authenticated administrator for `/api/state`, `/api/history`, and `/api/margin-digest`. It rejects every `/internal/*` call without a valid one-use HMAC-SHA256 assertion signed with `TENANT_INTERNAL_AUTH_SECRET`; signatures bind method, path, query, request-body digest, timestamp, and nonce, with a 60-second acceptance window. Production Wrangler configuration requires separate auth-edge, administrator proxy, and guest proxy rate-limit bindings. The defined limits are 30 requests per minute per IP for the auth edge, 60 per minute for the selected expensive admin proxy actions, and 10 per minute for guests; guest verify/me/cloud-key requests also receive the guest-specific limit.
 
-The Durable Object alarm incrementally deletes expired 60-second Freedom quote/account/Market Depth stream tickets and caps `tenant:audit:v1:` retention at 1,000 entries. Cleanup is paginated and retried by subsequent alarms. This retention policy applies only to these specified records; it does not imply account-wide or backup deletion.
+The Durable Object alarm incrementally deletes expired 60-second Freedom quote/account/Market Depth stream tickets. Ticket cleanup is paginated and retried by subsequent alarms. It does not prune `tenant:audit:v1:` entries; audit retention and deletion remain unresolved pending data-owner/privacy approval.
 
 ## 7. Abuse-case validation matrix
 
