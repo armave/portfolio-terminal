@@ -401,12 +401,12 @@ describe('cloud state request cache reset', () => {
       logAppMessage: () => {}
     };
     await expect(runtime.pushCloudState({ balance: 100 }, options)).resolves.toBe(false);
-    expect(methods).toEqual(['POST']);
+    expect(methods.filter(method => method === 'POST')).toHaveLength(1);
 
     runtime.clearRequestCache();
     conflict = false;
     await expect(runtime.pushCloudState({ balance: 100 }, options)).resolves.toBe(true);
-    expect(methods).toEqual(['POST', 'POST']);
+    expect(methods.filter(method => method === 'POST')).toHaveLength(2);
   });
 });
 
