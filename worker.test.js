@@ -3623,7 +3623,6 @@ describe('PortfolioStateDO payload validation', () => {
         delete: async (key) => values.delete(key)
       })
     };
-    return new PortfolioStateDO({ storage }, {});
     const store = new PortfolioStateDO({ storage }, {});
     store.resolveSession = async () => ({ user: { id: 'storage-test-admin', role: 'admin' } });
     return store;
@@ -3678,7 +3677,6 @@ describe('PortfolioStateDO payload validation', () => {
         return result;
       }
     };
-    return { store: new PortfolioStateDO({ storage }, {}), values };
     const store = new PortfolioStateDO({ storage }, {});
     store.resolveSession = async () => ({ user: { id: 'storage-test-admin', role: 'admin' } });
     return { store, values };
@@ -4064,17 +4062,21 @@ describe('Cloudflare authentication edge rate limiting', () => {
   it('uses independent route keys for login and account/password mutations', async () => {
     const env = buildEnv();
     await worker.fetch(authRequest('/api/auth/login'), env);
+    await worker.fetch(authRequest('/api/auth/verify'), env);
     await worker.fetch(authRequest('/api/auth/me'), env);
+    await worker.fetch(authRequest('/api/auth/cloud-key'), env);
     await worker.fetch(authRequest('/api/auth/users'), env);
     await worker.fetch(authRequest('/api/auth/preview'), env);
 
     expect(env.limiter.limit.mock.calls.map(([argument]) => argument.key)).toEqual([
       `auth:/api/auth/login:${clientIp}`,
+      `auth:/api/auth/verify:${clientIp}`,
       `auth:/api/auth/me:${clientIp}`,
+      `auth:/api/auth/cloud-key:${clientIp}`,
       `auth:/api/auth/users:${clientIp}`,
       `auth:/api/auth/preview:${clientIp}`
     ]);
-    expect(env.doFetch).toHaveBeenCalledTimes(4);
+    expect(env.doFetch).toHaveBeenCalledTimes(6);
   });
 
   it('fails closed in production when the required binding is missing', async () => {
