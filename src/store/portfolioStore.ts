@@ -1987,9 +1987,7 @@ export class PortfolioStore {
         if (holding.ticker.toUpperCase() !== clean) return holding;
         const quoteDetails = mergeLiveQuoteDetails(
           holding.quoteDetails,
-          quote.quoteDetails,
-          holding.currentPrice ?? holding.price,
-          price
+          quote.quoteDetails
         );
         return {
           ...holding,
@@ -2006,9 +2004,7 @@ export class PortfolioStore {
         if (holding.ticker.toUpperCase() !== clean) return holding;
         const quoteDetails = mergeLiveQuoteDetails(
           holding.quoteDetails,
-          quote.quoteDetails,
-          holding.currentPrice,
-          price
+          quote.quoteDetails
         );
         return {
           ...holding,
@@ -2030,9 +2026,7 @@ export class PortfolioStore {
             if (tranche.ticker.trim().toUpperCase() !== clean) return tranche;
             const quoteDetails = mergeLiveQuoteDetails(
               tranche.quoteDetails,
-              quote.quoteDetails,
-              tranche.marketPrice,
-              price
+              quote.quoteDetails
             );
             return {
               ...tranche,
