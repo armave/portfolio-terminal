@@ -216,7 +216,9 @@ function getPortfolioStateStub(env) {
     return {
         fetch: async (input, init) => {
             const request = input instanceof Request ? input : new Request(input, init);
-            if (new URL(request.url).pathname.startsWith("/internal/")) {
+            if (new URL(request.url).pathname.startsWith("/internal/") &&
+                typeof env?.TENANT_INTERNAL_AUTH_SECRET === "string" &&
+                env.TENANT_INTERNAL_AUTH_SECRET.length >= 32) {
                 return stub.fetch(await signPortfolioStateInternalRequest(request, env));
             }
             return stub.fetch(input, init);
