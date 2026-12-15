@@ -2275,28 +2275,30 @@ describe('canonical trade lifecycle and persistence', () => {
     store.setState({
       cashStocks: [{ ticker: 'AAPL', shares: 1, currentPrice: 100 }]
     });
-    const firstReceivedAt = Date.now() + 1_000;
+    const firstRequestStartedAt = Date.now() + 1_000;
+    const firstSessionReceivedAt = Date.parse('2026-11-18T15:30:01-05:00');
 
     store.updateLiveQuote('AAPL', {
       price: 100,
-      requestStartedAt: firstReceivedAt,
+      requestStartedAt: firstRequestStartedAt,
       quoteDetails: {
         transport: 'websocket',
         volumeValue: 9_100_000_000,
         currency: 'USD',
         lastTradeTime: '2026-11-18T15:30:00',
-        serverTime: '2026-11-18 15:30:01.000'
+        serverTime: '2026-11-18 15:30:01.000',
+        receivedAt: firstSessionReceivedAt
       }
     });
 
     store.updateLiveQuote('AAPL', {
       price: 101,
-      requestStartedAt: firstReceivedAt + 1_000,
+      requestStartedAt: firstRequestStartedAt + 1_000,
       quoteDetails: {
         transport: 'websocket',
         price: 101,
         freshness: 'unknown',
-        receivedAt: firstReceivedAt + 1_000,
+        receivedAt: firstSessionReceivedAt + 1_000,
         serverTime: '2026-11-18 15:30:02.000'
       }
     });
@@ -2319,34 +2321,37 @@ describe('canonical trade lifecycle and persistence', () => {
     });
   });
 
-  it('does not carry daily turnover into a new provider session date', () => {
+  it('clears daily turnover when the New York trading-date partition changes', () => {
     const store = new PortfolioStore();
     store.buyStock('AAPL', 2, 100, '2026-10-15');
-    const firstReceivedAt = Date.now() + 1_000;
+    const firstRequestStartedAt = Date.now() + 1_000;
+    const firstSessionReceivedAt = Date.parse('2026-12-13T20:59:59-05:00');
 
     store.updateLiveQuote('AAPL', {
       price: 100,
-      requestStartedAt: firstReceivedAt,
+      requestStartedAt: firstRequestStartedAt,
       quoteDetails: {
         transport: 'websocket',
         volumeValue: 9_100_000_000,
         currency: 'USD',
-        serverTime: '2026-11-17 23:59:59.000'
+        receivedAt: firstSessionReceivedAt,
+        serverTime: '2026-12-13 20:59:59.000'
       }
     });
 
     store.updateLiveQuote('AAPL', {
       price: 101,
-      requestStartedAt: firstReceivedAt + 1_000,
+      requestStartedAt: firstRequestStartedAt + 2 * 60 * 1000,
       quoteDetails: {
         transport: 'websocket',
         price: 101,
-        serverTime: '2026-11-18 00:00:01.000'
+        receivedAt: firstSessionReceivedAt + 2 * 60 * 1000,
+        serverTime: '2026-12-13 21:01:59.000'
       }
     });
 
     expect(store.getState().positions.AAPL.quoteDetails).not.toHaveProperty('volumeValue');
-    expect(store.getState().positions.AAPL.quoteDetails).not.toHaveProperty('currency');
+    expect(store.getState().positions.AAPL.quoteDetails).toMatchObject({ currency: 'USD' });
   });
 
   it('rewrites the matching local ticker for every newly received WebSocket quote even when source time regresses', () => {
