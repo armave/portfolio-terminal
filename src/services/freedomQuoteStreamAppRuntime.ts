@@ -1,5 +1,38 @@
 import { normalizeFreedomQuote, type FreedomQuote } from './freedomMarketData';
 import { resolveFreedomQuoteDailyBaseline } from './freedomQuoteDailyBaseline';
+function buildStreamQuoteDetails(
+  quote: FreedomQuote,
+  freshness: 'fresh' | 'stale' | 'delayed' | 'unknown',
+  receivedAt: number,
+  requestStartedAt: number,
+  requestSequence: number,
+  baselineVerified: boolean
+): Record<string, unknown> {
+  return {
+    marketState: quote.marketState || 'UNKNOWN',
+    freshness,
+    receivedAt,
+    requestSequence,
+    requestStartedAt,
+    sourceTimestamp: quote.sourceTimestamp ?? undefined,
+    transport: 'websocket',
+    price: quote.price,
+    dailyMoveBaselineVerified: baselineVerified,
+    ...(baselineVerified && quote.previousClose !== null && quote.previousClose > 0
+      ? { previousClose: quote.previousClose } : {}),
+    ...(baselineVerified && quote.change !== null ? { change: quote.change } : {}),
+    ...(baselineVerified && quote.changePercent !== null ? { changePercent: quote.changePercent } : {}),
+    ...(quote.bid !== null && quote.bid !== undefined ? { bid: quote.bid } : {}),
+    ...(quote.ask !== null && quote.ask !== undefined ? { ask: quote.ask } : {}),
+    ...(quote.volume !== null && quote.volume !== undefined ? { volume: quote.volume } : {}),
+    ...(quote.volumeValue !== null && quote.volumeValue !== undefined ? { volumeValue: quote.volumeValue } : {}),
+    ...(quote.currency ? { currency: quote.currency } : {}),
+    ...(quote.lastTradeTime ? { lastTradeTime: quote.lastTradeTime } : {}),
+    ...(quote.utcOffset !== null && quote.utcOffset !== undefined ? { utcOffset: quote.utcOffset } : {}),
+    ...(quote.serverTime ? { serverTime: quote.serverTime } : {})
+  };
+}
+
 import { getQuoteStreamPauseResolution } from './marketSessionStatus';
 import { createCoalescedFrameCallback, type FrameSchedule } from '../utils/coalescedFrameCallback';
 import {
@@ -114,34 +147,32 @@ export function createFreedomQuoteStreamAppRuntime(
             : 'fresh';
       const requestSequence = dependencies.nextRequestSequence();
       latestQuoteSequenceByTicker.set(ticker, requestSequence);
+      // Publish the latest price immediately. Until the historical close is
+      // verified, explicitly clear any prior day's movement in the store.
+      const unverifiedQuote = { ...quote, previousClose: null, change: null, changePercent: null };
+      const initialDetails = buildStreamQuoteDetails(
+        unverifiedQuote, freshness, receivedAt, orderingAt, requestSequence, false
+      );
+      if (dependencies.recordQuote(ticker, quote.price, 'Freedom TradeNet', receivedAt, initialDetails, orderingAt)) {
+        renderScheduler.schedule();
+      }
+
       const resolveBaseline = dependencies.resolveDailyBaseline ?? resolveFreedomQuoteDailyBaseline;
       void resolveBaseline(quote, receivedAt).then(verifiedQuote => {
         if (generation !== runtimeGeneration || sessionKey !== dependencies.getCurrentSessionKey()) return;
         if (latestQuoteSequenceByTicker.get(ticker) !== requestSequence) return;
-        const quoteDetails = {
-          marketState: verifiedQuote.marketState || 'UNKNOWN', freshness, receivedAt, requestSequence,
-          requestStartedAt: orderingAt, sourceTimestamp, transport: 'websocket', price: verifiedQuote.price,
-          dailyMoveBaselineVerified: verifiedQuote.previousClose !== null && verifiedQuote.previousClose > 0,
-          ...(verifiedQuote.previousClose !== null && verifiedQuote.previousClose > 0 ? { previousClose: verifiedQuote.previousClose } : {}),
-          ...(verifiedQuote.change !== null ? { change: verifiedQuote.change } : {}),
-          ...(verifiedQuote.changePercent !== null ? { changePercent: verifiedQuote.changePercent } : {}),
-          ...(verifiedQuote.bid !== null && verifiedQuote.bid !== undefined ? { bid: verifiedQuote.bid } : {}),
-          ...(verifiedQuote.ask !== null && verifiedQuote.ask !== undefined ? { ask: verifiedQuote.ask } : {}),
-          ...(verifiedQuote.volume !== null && verifiedQuote.volume !== undefined ? { volume: verifiedQuote.volume } : {}),
-          ...(verifiedQuote.volumeValue !== null && verifiedQuote.volumeValue !== undefined ? { volumeValue: verifiedQuote.volumeValue } : {}),
-          ...(verifiedQuote.currency ? { currency: verifiedQuote.currency } : {}),
-          ...(verifiedQuote.lastTradeTime ? { lastTradeTime: verifiedQuote.lastTradeTime } : {}),
-          ...(verifiedQuote.utcOffset !== null && verifiedQuote.utcOffset !== undefined ? { utcOffset: verifiedQuote.utcOffset } : {}),
-          ...(verifiedQuote.serverTime ? { serverTime: verifiedQuote.serverTime } : {})
-        };
-        if (dependencies.recordQuote(ticker, verifiedQuote.price, 'Freedom TradeNet', receivedAt, quoteDetails, orderingAt)) renderScheduler.schedule();
+        if (verifiedQuote.previousClose === null || verifiedQuote.previousClose <= 0) return;
+        const verifiedDetails = buildStreamQuoteDetails(
+          verifiedQuote, freshness, receivedAt, orderingAt, requestSequence, true
+        );
+        // Same request start/sequence is intentionally reused: this refines
+        // metadata for the accepted tick and cannot outrank a later q event.
+        if (dependencies.recordQuote(ticker, verifiedQuote.price, 'Freedom TradeNet', receivedAt, verifiedDetails, orderingAt)) {
+          renderScheduler.schedule();
+        }
       }).catch(() => {
-        if (generation !== runtimeGeneration || sessionKey !== dependencies.getCurrentSessionKey()) return;
-        if (latestQuoteSequenceByTicker.get(ticker) !== requestSequence) return;
-        const quoteDetails = { marketState: quote.marketState || 'UNKNOWN', freshness, receivedAt, requestSequence,
-          requestStartedAt: orderingAt, sourceTimestamp, transport: 'websocket', price: quote.price,
-          dailyMoveBaselineVerified: false };
-        if (dependencies.recordQuote(ticker, quote.price, 'Freedom TradeNet', receivedAt, quoteDetails, orderingAt)) renderScheduler.schedule();
+        // The immediate price remains valid; an unavailable baseline means
+        // daily movement stays unavailable until a later verified lookup.
       });
     }
   });
