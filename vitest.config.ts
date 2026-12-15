@@ -23,6 +23,7 @@ export default defineConfig({
         'src/store/portfolioDefaults.ts',
         'src/store/portfolioMigrations.ts',
         'src/store/portfolioStore.ts',
+        'src/store/portfolioUpdateFastPath.ts',
         'src/store/portfolioSubscriptions.ts',
         'src/services/tradesHistorySyncRuntime.ts',
         'src/services/freedomQuoteDailyBaseline.ts',
