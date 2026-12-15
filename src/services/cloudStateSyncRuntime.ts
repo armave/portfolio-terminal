@@ -447,6 +447,9 @@ export function createCloudStateSyncRuntime({
   // revision. Block writes until a later pull is accepted locally.
   let cloudStateConflictSecret: string | null = null;
 
+  // QA is local-only: derive policy from the authoritative active scope.
+  const isCloudSyncAllowed = (): boolean => injectedSnapshotCacheScope?.() !== 'qa';
+
   function hasAesGcmV2Envelope(value: unknown): value is string {
     if (typeof value !== 'string' || !value.startsWith('aesgcm:v2:')) return false;
     const parts = value.slice('aesgcm:v2:'.length).split(':');
@@ -502,6 +505,12 @@ async function pullCloudState(
     showToast = (_msg: string, _type: string) => logSafeDiagnostic('info', 'cloud-sync'),
     logAppMessage = (_msg: string) => logSafeDiagnostic('info', 'cloud-sync')
   } = handlers;
+
+  if (!isCloudSyncAllowed()) {
+    handlers.onStatusChange?.('offline');
+    reportResult?.(false);
+    return loadSavedState(toCloudStateRecord(state));
+  }
 
   const currentSecret = handlers.secret || getActiveGatewaySecret();
   const isCurrentSession = handlers.isCurrentSession || (() => true);
@@ -1234,6 +1243,7 @@ function pushCloudHistory(
   knownRevision?: number,
   options: CloudHistoryPushOptions = {}
 ): Promise<boolean> {
+  if (!isCloudSyncAllowed()) return Promise.resolve(false);
   const normalizedHistory = {
     brokerExecutedTrades: Array.isArray(history.brokerExecutedTrades) ? history.brokerExecutedTrades : [],
     cashflows: Array.isArray(history.cashflows) ? history.cashflows : []
@@ -1269,6 +1279,7 @@ function clearCloudHistory(
   secret = getActiveGatewaySecret(),
   options: Pick<SyncOptions, 'isCurrentSession'> = {}
 ): Promise<boolean> {
+  if (!isCloudSyncAllowed()) return Promise.resolve(false);
   return enqueueCloudHistoryWrite({
     brokerExecutedTrades: [],
     cashflows: []
@@ -1322,6 +1333,7 @@ async function pullCloudHistory(
   secret = getActiveGatewaySecret(),
   options: Pick<SyncOptions, 'isCurrentSession' | 'onEncryptionMigrationFailure'> = {}
 ): Promise<CloudHistory | null> {
+  if (!isCloudSyncAllowed()) return null;
   if (!secret) return null;
   const snapshot = await pullCloudHistorySnapshot(secret, options);
   if (snapshot.history) return snapshot.history;
@@ -1443,6 +1455,7 @@ async function performPullCloudHistory(
 }
 
 function pushCloudState(state?: CloudStateInput, options: SyncOptions = {}): Promise<boolean> {
+  if (!isCloudSyncAllowed()) return Promise.resolve(false);
   return revisionCoordinator.enqueueWrite((expectedRevision) =>
     performPushCloudState(state, options, expectedRevision)
   );
@@ -1575,6 +1588,7 @@ async function performPushCloudState(
 }
 
 async function syncCloudState(mode = 'push', options: SyncOptions = {}): Promise<boolean> {
+  if (!isCloudSyncAllowed()) return false;
   const handlers = options;
   if (mode === 'push') {
     const currentState = handlers.state || handlers.getState?.() || {};

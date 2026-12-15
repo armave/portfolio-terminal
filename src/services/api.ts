@@ -311,6 +311,9 @@ async function performProxyFetch(
   queryParams: Record<string, string | number | boolean | undefined | null> = {},
   fetchOptions: ProxyFetchOptions = {}
 ): Promise<any> {
+  if (getActivePortfolioStorageScope() === 'qa') {
+    throw new Error('Network requests are disabled in the local QA workspace.');
+  }
   const requestInit = { ...fetchOptions };
   const timeoutMs = requestInit.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
   delete requestInit.timeoutMs;
