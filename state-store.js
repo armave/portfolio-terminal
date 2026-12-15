@@ -52,6 +52,7 @@ const FREEDOM_STREAM_TICKET_PREFIXES = [
   "freedom:market-depth-stream-ticket:"
 ];
 const FREEDOM_STREAM_TICKET_CLEANUP_BATCH_SIZE = 256;
+const FREEDOM_STREAM_TICKET_CLEANUP_CURSOR_KEY = "maintenance:freedom-stream-ticket-cleanup:v1";
 const TENANT_AUDIT_RETENTION_MAX_ENTRIES = 1_000;
 const TENANT_AUDIT_PRUNE_BATCH_SIZE = 100;
 
@@ -967,19 +968,43 @@ export class PortfolioStateDO {
   async cleanupExpiredFreedomStreamTickets(now = Date.now()) {
     const storage = this.ctx.storage;
     if (typeof storage?.list !== "function") return { nextDeadline: null, more: false };
+    const saved = await storage.get(FREEDOM_STREAM_TICKET_CLEANUP_CURSOR_KEY);
+    const cursors = saved && typeof saved === "object" && !Array.isArray(saved) &&
+      saved.cursors && typeof saved.cursors === "object" && !Array.isArray(saved.cursors)
+      ? { ...saved.cursors }
+      : {};
     let nextDeadline = null;
     let more = false;
+
     for (const prefix of FREEDOM_STREAM_TICKET_PREFIXES) {
-      const entries = await storage.list({ prefix, limit: FREEDOM_STREAM_TICKET_CLEANUP_BATCH_SIZE });
-      let expiredCount = 0;
+      const startAfter = typeof cursors[prefix] === "string" ? cursors[prefix] : undefined;
+      const entries = await storage.list({
+        prefix,
+        limit: FREEDOM_STREAM_TICKET_CLEANUP_BATCH_SIZE,
+        ...(startAfter ? { startAfter } : {})
+      });
+      let lastKey = null;
       for (const [key, value] of entries) {
+        lastKey = key;
         const expiresAt = Number(value?.expiresAt);
         if (!Number.isSafeInteger(expiresAt) || expiresAt <= now) {
           await storage.delete(key);
-          expiredCount += 1;
-        } else if (nextDeadline === null || expiresAt < nextDeadline) nextDeadline = expiresAt;
+        } else if (nextDeadline === null || expiresAt < nextDeadline) {
+          nextDeadline = expiresAt;
+        }
       }
-      if (entries.size >= FREEDOM_STREAM_TICKET_CLEANUP_BATCH_SIZE && expiredCount > 0) more = true;
+      if (entries.size >= FREEDOM_STREAM_TICKET_CLEANUP_BATCH_SIZE && lastKey) {
+        cursors[prefix] = lastKey;
+        more = true;
+      } else {
+        delete cursors[prefix];
+      }
+    }
+
+    if (more) {
+      await storage.put(FREEDOM_STREAM_TICKET_CLEANUP_CURSOR_KEY, { cursors });
+    } else {
+      await storage.delete(FREEDOM_STREAM_TICKET_CLEANUP_CURSOR_KEY);
     }
     return { nextDeadline, more };
   }
@@ -3172,6 +3197,7 @@ export class PortfolioStateDO {
           };
         });
         if (removed.error) return authJson({ error: removed.error }, removed.status);
+        await this.scheduleStorageMaintenance(Date.now() + 1_000);
         return authJson(removed);
       }
     }
