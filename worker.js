@@ -226,11 +226,16 @@ function getPortfolioStateStub(env) {
     };
 }
 
-function applyWorkerSecurityHeaders(response) {
+function applyWorkerSecurityHeaders(response, request) {
     if (response.status === 101 || response.webSocket) return response;
     const headers = new Headers(response.headers);
     headers.set("X-Content-Type-Options", "nosniff");
-    headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+    if (new URL(request.url).protocol === "https:") {
+        headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+    } else {
+        // HSTS on local HTTP development hosts can pin the browser to HTTPS.
+        headers.delete("Strict-Transport-Security");
+    }
     headers.set("X-Frame-Options", "DENY");
     headers.set("Content-Security-Policy", "frame-ancestors 'none'");
     headers.set("Referrer-Policy", "no-referrer");
@@ -3734,7 +3739,7 @@ async function handleWorkerRequest(request, env) {
 export default {
     async fetch(request, env) {
         try {
-            return applyWorkerSecurityHeaders(await handleWorkerRequest(request, env));
+            return applyWorkerSecurityHeaders(await handleWorkerRequest(request, env), request);
         } catch (error) {
             logServerDiagnostic("error", "worker_request_failed", error);
             let corsHeaders = {};
@@ -3743,7 +3748,7 @@ export default {
             } catch {
                 // A broken origin configuration must not prevent a generic error response.
             }
-            return applyWorkerSecurityHeaders(jsonError("The request could not be completed. Please try again.", 500, corsHeaders));
+            return applyWorkerSecurityHeaders(jsonError("The request could not be completed. Please try again.", 500, corsHeaders), request);
         }
     }
 };
