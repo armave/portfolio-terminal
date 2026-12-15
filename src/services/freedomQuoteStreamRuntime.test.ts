@@ -398,6 +398,7 @@ describe('Freedom persistent quote stream runtime', () => {
 
     // The 50-second pong timeout is evaluated on each 20-second heartbeat tick.
     await vi.advanceTimersByTimeAsync(60_000);
+    await vi.advanceTimersByTimeAsync(1_000); // reconnect is intentionally delayed after timeout
 
     expect(sockets[0].closed).toBe(true);
     expect(onStatus).toHaveBeenCalledWith(
