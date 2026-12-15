@@ -56,6 +56,7 @@ describe('Freedom quote stream app adapter', () => {
       createSocket: () => socket,
       getCurrentSessionKey: () => currentSessionKey,
       nextRequestSequence: () => ++requestSequence,
+      resolveDailyBaseline: async quote => quote,
       recordQuote,
       renderAfterUpdate,
       scheduleRenderFrame: frameQueue.schedule
@@ -90,6 +91,7 @@ describe('Freedom quote stream app adapter', () => {
       receivedAt: 1_800_000_000_000
     });
 
+    await Promise.resolve();
     expect(recordQuote).toHaveBeenCalledTimes(1);
     expect(recordQuote).toHaveBeenCalledWith(
       'GOOGL',
@@ -138,6 +140,7 @@ describe('Freedom quote stream app adapter', () => {
       receivedAt: 1_800_000_001_000
     });
 
+    await Promise.resolve();
     expect(recordQuote).toHaveBeenCalledTimes(2);
     expect(recordQuote).toHaveBeenNthCalledWith(
       2,
@@ -192,6 +195,7 @@ describe('Freedom quote stream app adapter', () => {
       },
       getCurrentSessionKey: () => 'admin:account-12',
       nextRequestSequence: () => 1,
+      resolveDailyBaseline: async quote => quote,
       recordQuote: vi.fn().mockReturnValue(true),
       renderAfterUpdate: vi.fn(),
       onStatus
