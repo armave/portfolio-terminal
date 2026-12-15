@@ -13,6 +13,11 @@ export const PORTFOLIO_STATE_RECORD_KEY = 'portfolio-state-v1';
 export const PORTFOLIO_STATE_RECOVERY_RECORD_KEY = 'portfolio-state-v1:last-known-good';
 
 export const LEGACY_PORTFOLIO_STORAGE_SCOPE = 'legacy';
+export const QA_PORTFOLIO_STORAGE_SCOPE = 'qa';
+
+export function isPortfolioStorageScope(value: string): boolean {
+  return /^(legacy|offline|owner|qa|guest:.+)$/.test(value);
+}
 
 export function buildScopedStorageKey(key: string, scope: string): string {
   return scope === LEGACY_PORTFOLIO_STORAGE_SCOPE

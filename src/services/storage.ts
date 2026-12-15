@@ -12,6 +12,7 @@ import {
   PORTFOLIO_STATE_RECORD_KEY,
   PORTFOLIO_STATE_RECOVERY_RECORD_KEY,
   LEGACY_PORTFOLIO_STORAGE_SCOPE,
+  isPortfolioStorageScope,
   buildScopedStorageKey,
   buildScopedHistoryDatabaseName
 } from './portfolioStorageNamespace';
@@ -956,8 +957,7 @@ async function activatePortfolioStorageScopeNow(
   options: { migrateLegacy?: boolean } = {}
 ): Promise<void> {
   const nextScope = typeof scope === 'string' ? scope.trim() : '';
-  if (!nextScope || nextScope.length > 512 ||
-      !/^(legacy|offline|owner|guest:.+)$/.test(nextScope)) {
+  if (!nextScope || nextScope.length > 512 || !isPortfolioStorageScope(nextScope)) {
     throw new Error('A supported portfolio storage scope is required.');
   }
 
