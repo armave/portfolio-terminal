@@ -5,7 +5,6 @@ import { createTenantKeyRecord, isTenantKeyRecordValid, isTenantKmsConfigured } 
 
 const CORS_HEADERS = {
   "Content-Type": "application/json",
-  "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type, Authorization, X-App-Auth, If-Match, Idempotency-Key",
   "Access-Control-Expose-Headers": "ETag, Idempotency-Replayed",
@@ -43,6 +42,18 @@ const FREEDOM_DEPTH_STREAM_MAX_MESSAGE_BYTES = 256 * 1024;
 const FREEDOM_DEPTH_STREAM_MAX_PENDING_UPDATES = 20;
 const FREEDOM_DEPTH_STREAM_MAX_RESYNC_ATTEMPTS = 3;
 const FREEDOM_SOCKET_DATA_MIN_INTERVAL_MS = 1_000;
+const PORTFOLIO_STATE_INTERNAL_ASSERTION_TTL_MS = 60_000;
+const PORTFOLIO_STATE_INTERNAL_ASSERTION_NONCES_KEY = "portfolio-state:internal-assertion-nonces:v1";
+const PORTFOLIO_STATE_INTERNAL_ASSERTION_MAX_NONCES = 4_096;
+const PORTFOLIO_STATE_INTERNAL_BODY_MAX_BYTES = 1024 * 1024;
+const FREEDOM_STREAM_TICKET_PREFIXES = [
+  "freedom:quote-stream-ticket:",
+  "freedom:account-stream-ticket:",
+  "freedom:market-depth-stream-ticket:"
+];
+const FREEDOM_STREAM_TICKET_CLEANUP_BATCH_SIZE = 256;
+const TENANT_AUDIT_RETENTION_MAX_ENTRIES = 1_000;
+const TENANT_AUDIT_PRUNE_BATCH_SIZE = 100;
 
 function hasFreedomMarketDepthSnapshot(payload, requestedSymbol) {
   const symbol = String(requestedSymbol || "").trim().toUpperCase();
@@ -415,6 +426,15 @@ function toHex(bytes) {
 }
 async function digestHex(value) {
   return toHex(await crypto.subtle.digest("SHA-256", authEncoder.encode(value)));
+}
+
+function decodePortfolioStateAssertion(value) {
+  if (typeof value !== "string" || !/^[a-f0-9]{64}$/i.test(value)) return null;
+  const bytes = new Uint8Array(32);
+  for (let index = 0; index < bytes.length; index += 1) {
+    bytes[index] = Number.parseInt(value.slice(index * 2, index * 2 + 2), 16);
+  }
+  return bytes;
 }
 
 function cloudRecordChunkKey(recordKey, revision, index) {
@@ -880,6 +900,101 @@ export class PortfolioStateDO {
     }
   }
 
+  async authorizeInternalRequest(request) {
+    const secret = typeof this.env?.TENANT_INTERNAL_AUTH_SECRET === "string" ? this.env.TENANT_INTERNAL_AUTH_SECRET : "";
+    if (secret.length < 32) return false;
+    const url = new URL(request.url);
+    if (!url.pathname.startsWith("/internal/")) return false;
+    const timestamp = Number(request.headers.get("X-Portfolio-State-Timestamp"));
+    const nonce = request.headers.get("X-Portfolio-State-Nonce");
+    const supplied = decodePortfolioStateAssertion(request.headers.get("X-Portfolio-State-Assertion"));
+    const now = Date.now();
+    if (!Number.isSafeInteger(timestamp) || Math.abs(now - timestamp) > PORTFOLIO_STATE_INTERNAL_ASSERTION_TTL_MS ||
+        !/^[a-f0-9]{32}$/i.test(nonce || "") || !supplied) return false;
+    let body;
+    try { body = await request.clone().arrayBuffer(); } catch { return false; }
+    if (body.byteLength > PORTFOLIO_STATE_INTERNAL_BODY_MAX_BYTES) return false;
+    const bodyDigest = toHex(await crypto.subtle.digest("SHA-256", body));
+    const canonical = [
+      request.method.toUpperCase(), url.pathname, url.search,
+      bodyDigest, String(timestamp), nonce
+    ].join("\n");
+    let key;
+    try {
+      key = await crypto.subtle.importKey("raw", authEncoder.encode(secret),
+        { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
+    } catch { return false; }
+    let valid = false;
+    try { valid = await crypto.subtle.verify("HMAC", key, supplied, authEncoder.encode(canonical)); }
+    catch { return false; }
+    if (!valid) return false;
+    return this.consumePortfolioStateInternalNonce(nonce, Math.max(now, timestamp) + PORTFOLIO_STATE_INTERNAL_ASSERTION_TTL_MS);
+  }
+
+  async consumePortfolioStateInternalNonce(nonce, expiresAt) {
+    return this.ctx.storage.transaction(async (transaction) => {
+      const stored = await transaction.get(PORTFOLIO_STATE_INTERNAL_ASSERTION_NONCES_KEY);
+      if (stored !== undefined &&
+          (!Array.isArray(stored) || stored.length > PORTFOLIO_STATE_INTERNAL_ASSERTION_MAX_NONCES)) return false;
+      const now = Date.now();
+      const active = [];
+      for (const entry of stored || []) {
+        if (!entry || typeof entry.nonce !== "string" ||
+            !Number.isSafeInteger(entry.expiresAt) || entry.expiresAt <= 0) return false;
+        if (entry.expiresAt > now) active.push(entry);
+      }
+      if (active.some((entry) => entry.nonce === nonce) ||
+          active.length >= PORTFOLIO_STATE_INTERNAL_ASSERTION_MAX_NONCES) return false;
+      active.push({ nonce, expiresAt });
+      await transaction.put(PORTFOLIO_STATE_INTERNAL_ASSERTION_NONCES_KEY, active);
+      return true;
+    });
+  }
+
+  async scheduleStorageMaintenance(deadline = Date.now() + 60_000) {
+    const storage = this.ctx.storage;
+    if (typeof storage?.setAlarm !== "function") return;
+    const target = Math.max(Date.now() + 1_000, Number(deadline) || Date.now() + 60_000);
+    const current = typeof storage.getAlarm === "function" ? await storage.getAlarm() : null;
+    if (Number.isFinite(current) && current <= target) return;
+    await storage.setAlarm(target);
+  }
+
+  async cleanupExpiredFreedomStreamTickets(now = Date.now()) {
+    const storage = this.ctx.storage;
+    if (typeof storage?.list !== "function") return { nextDeadline: null, more: false };
+    let nextDeadline = null;
+    let more = false;
+    for (const prefix of FREEDOM_STREAM_TICKET_PREFIXES) {
+      const entries = await storage.list({ prefix, limit: FREEDOM_STREAM_TICKET_CLEANUP_BATCH_SIZE });
+      let expiredCount = 0;
+      for (const [key, value] of entries) {
+        const expiresAt = Number(value?.expiresAt);
+        if (!Number.isSafeInteger(expiresAt) || expiresAt <= now) {
+          await storage.delete(key);
+          expiredCount += 1;
+        } else if (nextDeadline === null || expiresAt < nextDeadline) nextDeadline = expiresAt;
+      }
+      if (entries.size >= FREEDOM_STREAM_TICKET_CLEANUP_BATCH_SIZE && expiredCount > 0) more = true;
+    }
+    return { nextDeadline, more };
+  }
+
+  async pruneTenantAuditEntries() {
+    const storage = this.ctx.storage;
+    if (typeof storage?.list !== "function") return false;
+    const limit = TENANT_AUDIT_RETENTION_MAX_ENTRIES + TENANT_AUDIT_PRUNE_BATCH_SIZE;
+    const entries = await storage.list({ prefix: TENANT_AUDIT_PREFIX, limit });
+    const excess = Math.max(0, entries.size - TENANT_AUDIT_RETENTION_MAX_ENTRIES);
+    let deleted = 0;
+    for (const key of entries.keys()) {
+      if (deleted >= excess) break;
+      await storage.delete(key);
+      deleted += 1;
+    }
+    return entries.size >= limit;
+  }
+
   invalidateFreedomTradeNetSession(sid) {
     if (!sid || this.freedomTradeNetSession?.sid !== sid) return false;
     this.freedomTradeNetSession = null;
@@ -956,6 +1071,7 @@ export class PortfolioStateDO {
       ...(body.batchProtocolVersion === 1 ? { batchProtocolVersion: 1 } : {}),
       expiresAt
     });
+    await this.scheduleStorageMaintenance(expiresAt);
     return authJson({ ok: true, ticket, expiresAt });
   }
 
@@ -1047,6 +1163,7 @@ export class PortfolioStateDO {
       ...(body.batchProtocolVersion === 1 ? { batchProtocolVersion: 1 } : {}),
       expiresAt
     });
+    await this.scheduleStorageMaintenance(expiresAt);
     return authJson({ ok: true, ticket, expiresAt });
   }
 
@@ -1139,6 +1256,7 @@ export class PortfolioStateDO {
       ...(body.batchProtocolVersion === 1 ? { batchProtocolVersion: 1 } : {}),
       expiresAt
     });
+    await this.scheduleStorageMaintenance(expiresAt);
     return authJson({ ok: true, ticket, expiresAt, symbol });
   }
 
@@ -1467,7 +1585,13 @@ export class PortfolioStateDO {
       if (typeof this.ctx.storage.deleteAlarm === "function") await this.ctx.storage.deleteAlarm();
       return;
     }
-    await this.ctx.storage.setAlarm(Math.max(now + 1000, Math.min(...deadlines)));
+    const currentAlarm = typeof this.ctx.storage.getAlarm === "function" ? await this.ctx.storage.getAlarm() : null;
+    if (Number.isFinite(currentAlarm) && currentAlarm > now) deadlines.push(currentAlarm);
+    if (deadlines.length === 0) {
+      if (typeof this.ctx.storage.deleteAlarm === "function") await this.ctx.storage.deleteAlarm();
+      return;
+    }
+    await this.ctx.storage.setAlarm(Math.max(now + 1_000, Math.min(...deadlines)));
   }
 
   async alarm() {
@@ -1480,6 +1604,17 @@ export class PortfolioStateDO {
         this.closeFreedomMarketDepthSession(session.streamId, "Market Depth session idle timeout");
       }
     }
+    let maintenanceDeadline = null;
+    try {
+      const tickets = await this.cleanupExpiredFreedomStreamTickets(now);
+      const auditMore = await this.pruneTenantAuditEntries();
+      if (tickets.more || auditMore) maintenanceDeadline = now + 1_000;
+      else if (tickets.nextDeadline !== null) maintenanceDeadline = tickets.nextDeadline;
+    } catch (error) {
+      logServerDiagnostic("warn", "durable_object_storage_cleanup_deferred", error);
+      maintenanceDeadline = now + 60_000;
+    }
+    if (maintenanceDeadline !== null) await this.scheduleStorageMaintenance(maintenanceDeadline);
     await this.scheduleFreedomMarketDepthAlarm();
   }
 
@@ -3884,6 +4019,7 @@ export class PortfolioStateDO {
       });
       return jsonResponse({ error: committed.error }, committed.status);
     }
+    if (!committed.alreadyProvisioned) await this.scheduleStorageMaintenance(Date.now() + 1_000);
     return jsonResponse({
       success: true,
       key: {
@@ -4029,6 +4165,7 @@ export class PortfolioStateDO {
         return { tenant, workspace, portfolio, revision: current.revision };
       });
       if (result.error) return jsonResponse({ error: result.error }, result.status);
+      await this.scheduleStorageMaintenance(Date.now() + 1_000);
       return jsonResponse({
         success: true,
         revision: result.revision,
@@ -4168,6 +4305,7 @@ export class PortfolioStateDO {
       };
     });
     if (result.error) return jsonResponse({ error: result.error }, result.status);
+    await this.scheduleStorageMaintenance(Date.now() + 1_000);
     return jsonResponse(result);
   }
 
@@ -4453,11 +4591,22 @@ export class PortfolioStateDO {
   }
 
   async fetch(request) {
+    const requestUrl = new URL(request.url);
+    if (requestUrl.pathname.startsWith("/internal/")) {
+      const authorized = await this.authorizeInternalRequest(request);
+      if (!authorized) return jsonResponse({ error: "Internal request authorization is invalid or expired." }, 401);
+    }
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: CORS_HEADERS });
     }
 
-    const requestUrl = new URL(request.url);
+    const adminProtectedPaths = new Set(["/api/state", "/api/history", "/api/margin-digest"]);
+    if (adminProtectedPaths.has(requestUrl.pathname)) {
+      const session = await this.resolveSession(request);
+      if (!session) return jsonResponse({ error: "Authentication required." }, 401);
+      if (session.user.role !== "admin") return jsonResponse({ error: "Administrator access is required." }, 403);
+    }
+
     const cloudRecordMetadataRead = request.method === "HEAD" &&
       (requestUrl.pathname === "/api/state" || requestUrl.pathname === "/api/history");
     if (request.method !== "GET" && request.method !== "POST" && !cloudRecordMetadataRead) {
