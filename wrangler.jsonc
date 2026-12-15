@@ -67,6 +67,7 @@
     }
   ],
   "vars": {
+    "ENVIRONMENT": "production",
     "AUTH_EDGE_LIMITER_REQUIRED": "true",
     "PROXY_RATE_LIMITER_REQUIRED": "true",
     "MARGIN_DIGEST_ENCRYPTION_REQUIRED": "true"
