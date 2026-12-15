@@ -741,7 +741,7 @@ describe('portfolio domain', () => {
   it('rejects impossible calendar dates instead of normalizing into another month', () => {
     expect(resolveTradeDateTimestamp('2026-02-31', 1234)).toBe(1234);
     expect(resolveTradeDateTimestamp('31 Feb 2026', 1234)).toBe(1234);
-    expect(resolveTradeDateTimestamp('2024-02-29', 1234)).toBe(Date.UTC(2024, 1, 29));
+    expect(resolveTradeDateTimestamp('2024-02-29', 1234)).toBe(Date.UTC(2024, 1, 29, 12));
   });
 
   it('does not accrue rollover cycles from an impossible purchase date', () => {
