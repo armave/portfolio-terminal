@@ -283,7 +283,10 @@ describe('Freedom authenticated orders WebSocket diagnostic', () => {
 });
 
 describe('Freedom authenticated portfolio and market WebSocket event diagnostics', () => {
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
 
   function makeEventSocket(expectedEvent, payload, userData = { mode: 'prod' }, subscriptionData) {
     const listeners = new Map();
@@ -336,6 +339,16 @@ describe('Freedom authenticated portfolio and market WebSocket event diagnostics
       FREEDOM_PASSWORD: 'broker-password'
     });
     if (action === 'freedom-market-depth' && vi.isFakeTimers()) {
+      // Let the async login/connect path finish and the mock socket subscribe
+      // before advancing the bounded depth-capture window. Advancing time
+      // before this point can skip the timer that the Worker schedules later.
+      for (let attempt = 0; attempt < 20 && !socket.send.mock.calls.length; attempt += 1) {
+        await Promise.resolve();
+      }
+      if (!socket.send.mock.calls.length) {
+        throw new Error('Market Depth diagnostic did not subscribe before the capture window.');
+      }
+      await Promise.resolve();
       await vi.advanceTimersByTimeAsync(8000);
     }
     const response = await responsePromise;
