@@ -8065,7 +8065,7 @@ describe('Phase 2 Worker security and proxy hardening', () => {
       };
       return {
         response: worker.fetch(new Request('https://worker.test/?action=stocktwits&symbol=AAPL', {
-          headers: { 'X-App-Auth': role + '-session' }
+          headers: { 'X-App-Auth': role + '-session', 'CF-Connecting-IP': '198.51.100.17' }
         }), env),
         adminLimiter,
         guestLimiter
@@ -8076,7 +8076,7 @@ describe('Phase 2 Worker security and proxy hardening', () => {
     const guestResponse = await guest.response;
     expect(guestResponse.status).toBe(429);
     expect(guest.guestLimiter.limit).toHaveBeenCalledWith({
-      key: 'proxy:stocktwits:guest:guest-account:undefined'
+      key: 'proxy:stocktwits:guest:guest-account:198.51.100.17'
     });
     expect(guest.adminLimiter.limit).not.toHaveBeenCalled();
 
