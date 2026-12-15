@@ -88,6 +88,7 @@ jobs:
 
       - name: Install Chromium
         id: install_chromium
+        if: steps.cache_chromium.outputs.cache-hit != 'true'
         run: node node_modules/playwright/cli.js install chromium
 
       - name: Exercise account and Settings journeys in production browser
