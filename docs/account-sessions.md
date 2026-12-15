@@ -44,6 +44,16 @@ This is account/access deletion, not complete personal-data erasure or cryptogra
 
 Expired, orphaned, and stale-generation session records are removed by resumable cleanup. Each cleanup pass examines at most 100 session records, and automatic cleanup is throttled to at most one pass every five minutes. Cleanup is best-effort and does not replace the per-request session validation.
 
+## Durable Object route authorization and Worker assertions
+
+The Worker perimeter continues to authenticate public requests, but `PortfolioStateDO` independently resolves the session and requires `role === "admin"` for `/api/state`, `/api/history`, and `/api/margin-digest`. This includes metadata-only HEAD requests. A missing, expired, revoked, or guest session cannot read these records by calling the Durable Object directly.
+
+Every `/internal/*` request to `PortfolioStateDO` now requires a one-use HMAC-SHA256 assertion signed by the Worker with `TENANT_INTERNAL_AUTH_SECRET`. The assertion covers the method, path, query, body digest, timestamp, and nonce. The Durable Object rejects invalid or replayed assertions and assertions outside the 60-second acceptance window. The secret must be at least 32 characters and must be configured for both Worker and Durable Object execution; there is no unsigned internal fallback.
+
+The Worker applies an additional 30-requests-per-minute IP-scoped edge limit to login, bootstrap, user management, preview, `/api/auth/verify`, `/api/auth/me`, and `/api/auth/cloud-key`. Guest verify/me/cloud-key requests are additionally limited to 10 requests per minute per guest account and trusted client IP. Expensive Gemini, Finnhub news, Stocktwits, and Yahoo quoteSummary proxy actions use separate 60-per-minute administrator and 10-per-minute guest limiters. Production requires these bindings and fails closed when a required limiter is unavailable.
+
+The Durable Object's alarm performs paginated cleanup of expired 60-second Freedom stream tickets. Tenant audit records are retained up to 1,000 entries; cleanup is bounded and resumes through subsequent alarm invocations. This is an operational retention cap, not a deletion guarantee for other account, cloud, backup, or external records.
+
 ## Security boundary
 
 Session expiry, indexing, and revocation are enforced by the Durable Object. Client-side session state is not authorization evidence. The Durable Object stores hashed token keys; application code must not log or expose raw session tokens.
