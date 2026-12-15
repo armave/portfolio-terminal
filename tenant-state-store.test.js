@@ -240,6 +240,40 @@ describe("PortfolioTenantDO encrypted state boundary", () => {
     expect((await replacedRead.json()).envelope).toEqual(replacement);
   });
 
+  it("serializes concurrent chunked writes with the same expected revision", async () => {
+    const storage = new MemoryStorage();
+    const store = new PortfolioTenantDO({ storage }, { TENANT_INTERNAL_AUTH_SECRET: SECRET });
+    const envelopes = [
+      { ...makeEnvelope(), ciphertext: "E".repeat(300 * 1024) },
+      { ...makeEnvelope(), keyVersion: 2, ciphertext: "F".repeat(300 * 1024) }
+    ];
+
+    const responses = await Promise.all(envelopes.map((envelope) => signedRequest(store, {
+      method: "PUT",
+      body: { envelope },
+      revision: 0
+    })));
+    expect(responses.map((response) => response.status).sort()).toEqual([200, 409]);
+
+    const conflict = responses.find((response) => response.status === 409);
+    expect(await conflict.json()).toMatchObject({
+      error: "Tenant state revision conflict.",
+      currentRevision: 1
+    });
+
+    const recordKey = "tenant-state:v1:" + IDS.join(":");
+    const manifest = await storage.get(recordKey);
+    expect(manifest.revision).toBe(1);
+    const chunks = [...storage.values.keys()].filter((key) => key.startsWith(recordKey + ":chunk:"));
+    expect(chunks).toHaveLength(manifest.chunkCount);
+    expect(chunks.every((key) => key.includes(":chunk:1:"))).toBe(true);
+
+    const read = await signedRequest(store, { nonce: "e0000000000000000000000000000000" });
+    expect(read.status).toBe(200);
+    const stored = (await read.json()).envelope;
+    expect(envelopes).toContainEqual(stored);
+  });
+
   it("fails closed when a chunk is missing or its digest no longer matches", async () => {
     const missingStorage = new MemoryStorage();
     const missingStore = new PortfolioTenantDO(
