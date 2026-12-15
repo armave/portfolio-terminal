@@ -61,4 +61,21 @@ describe('resolveFreedomQuoteDailyBaseline', () => {
 
     expect(fetchFreedomHistory).toHaveBeenCalledTimes(1);
   });
+  it('rejects partial history even when it contains a plausible prior-day candle', async () => {
+    vi.mocked(fetchFreedomHistory).mockResolvedValue({
+      quality: 'partial',
+      points: [{ timestamp: Date.parse('2026-12-14T12:00:00Z'), price: 266.59 }],
+      observedAt: Date.parse('2026-12-14T12:00:00Z'),
+      freshness: 'delayed', session: 'CLOSED', delayClass: 'delayed',
+      issues: ['Historical series is incomplete.']
+    } as never);
+
+    const resolved = await resolveFreedomQuoteDailyBaseline(quote, Date.parse('2026-12-15T05:37:00Z'));
+
+    expect(resolved.previousClose).toBeNull();
+    expect(resolved.change).toBeNull();
+    expect(resolved.changePercent).toBeNull();
+    expect(resolved.price).toBe(268.38);
+  });
+
 });
