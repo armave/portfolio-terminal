@@ -2012,7 +2012,7 @@ describe('provider-quote proxy validation', () => {
 
     expect(response.status).toBe(429);
     expect(response.headers.get('Retry-After')).toBe('7');
-    expect(await response.json()).toEqual({ error: 'rate limit exceeded' });
+    expect(await response.json()).toEqual({ error: 'Finnhub quote is rate limited; retry later.' });
   });
 
   it('keeps symbol-specific failures scoped to one ticker and returns cooldown hints', async () => {
@@ -3576,7 +3576,7 @@ describe('Worker request hardening', () => {
 
     expect(response.status).toBe(502);
     const body = await response.text();
-    expect(body).toMatch(/"error":"Model models\/[a-z0-9.-]+ fetch failed\."/);
+    expect(body).toBe(JSON.stringify({ error: 'Gemini provider is temporarily unavailable.' }));
     expect(body).not.toContain('generativelanguage.googleapis.com');
     expect(body).not.toContain('provider-secret');
     expect(body).not.toContain('AAPL');
@@ -7410,7 +7410,8 @@ describe('TradeNet historical FX reference action', () => {
         delete: async (key) => values.delete(key)
       })
     };
-    const store = new PortfolioStateDO({ storage }, {});
+    const internalSecret = 'historical-fx-internal-secret-at-least-32-bytes';
+    const store = new PortfolioStateDO({ storage }, { TENANT_INTERNAL_AUTH_SECRET: internalSecret });
     const stateStub = {
       fetch: async (request) => {
         const pathname = new URL(request.url).pathname;
@@ -7430,6 +7431,7 @@ describe('TradeNet historical FX reference action', () => {
     return {
       env: {
         PORTFOLIO_STATE_DO: namespace,
+        TENANT_INTERNAL_AUTH_SECRET: internalSecret,
         FREEDOM_PUBLIC_KEY: 'test-public-key',
         FREEDOM_PRIVATE_KEY: 'test-private-key'
       },
@@ -8124,7 +8126,7 @@ describe('Phase 2 Worker security and proxy hardening', () => {
     const guestResponse = await guest.response;
     expect(guestResponse.status).toBe(429);
     expect(guest.guestLimiter.limit).toHaveBeenCalledWith({
-      key: 'proxy:stocktwits:guest:guest-account:198.51.100.17'
+      key: 'proxy:stocktwits:guest-account:198.51.100.17'
     });
     expect(guest.adminLimiter.limit).not.toHaveBeenCalled();
 
