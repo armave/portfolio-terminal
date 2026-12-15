@@ -15,7 +15,7 @@ async function signInternalRequest(request, secret = INTERNAL_AUTH_SECRET) {
   const canonical = [
     request.method.toUpperCase(), url.pathname, url.search,
     bodyDigest, String(timestamp), nonce
-  ].join("\\n");
+  ].join("\n");
   const key = await webcrypto.subtle.importKey(
     "raw", new TextEncoder().encode(secret),
     { name: "HMAC", hash: "SHA-256" }, false, ["sign"]
