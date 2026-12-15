@@ -7,7 +7,7 @@ vi.mock('./freedomMarketData', () => ({ fetchFreedomHistory: vi.fn() }));
 const quote = {
   symbol: 'GOOGL', price: 268.38, previousClose: 285.17,
   change: -16.79, changePercent: -5.887,
-  sourceTimestamp: null, raw: {}
+  sourceTimestamp: null, currency: 'USD', raw: {}
 };
 
 describe('resolveFreedomQuoteDailyBaseline', () => {
@@ -30,6 +30,7 @@ describe('resolveFreedomQuoteDailyBaseline', () => {
 
     const resolved = await resolveFreedomQuoteDailyBaseline(quote, Date.parse('2026-12-15T05:37:00Z'));
 
+    expect(fetchFreedomHistory).toHaveBeenCalledWith('GOOGL', expect.objectContaining({ currency: 'USD', force: true }));
     expect(resolved.previousClose).toBe(266.59);
     expect(resolved.change).toBeCloseTo(1.79, 8);
     expect(resolved.changePercent).toBeCloseTo((1.79 / 266.59) * 100, 8);
@@ -76,6 +77,24 @@ describe('resolveFreedomQuoteDailyBaseline', () => {
     expect(resolved.change).toBeNull();
     expect(resolved.changePercent).toBeNull();
     expect(resolved.price).toBe(268.38);
+  });
+
+  it('does not share a cached baseline across different quote currencies', async () => {
+    vi.mocked(fetchFreedomHistory).mockResolvedValue({
+      quality: 'complete',
+      points: [{ timestamp: Date.parse('2026-12-14T12:00:00Z'), price: 266.59 }],
+      observedAt: Date.parse('2026-12-14T12:00:00Z'),
+      freshness: 'delayed', session: 'CLOSED', delayClass: 'delayed', issues: []
+    } as never);
+
+    await Promise.all([
+      resolveFreedomQuoteDailyBaseline(quote, Date.parse('2026-12-15T05:37:00Z')),
+      resolveFreedomQuoteDailyBaseline({ ...quote, currency: 'EUR' }, Date.parse('2026-12-15T05:38:00Z'))
+    ]);
+
+    expect(fetchFreedomHistory).toHaveBeenCalledTimes(2);
+    expect(fetchFreedomHistory).toHaveBeenNthCalledWith(1, 'GOOGL', expect.objectContaining({ currency: 'USD' }));
+    expect(fetchFreedomHistory).toHaveBeenNthCalledWith(2, 'GOOGL', expect.objectContaining({ currency: 'EUR' }));
   });
 
 });
