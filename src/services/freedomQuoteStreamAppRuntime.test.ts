@@ -93,6 +93,7 @@ describe('Freedom quote stream app adapter', () => {
 
     await Promise.resolve();
     await Promise.resolve();
+    await Promise.resolve();
     expect(recordQuote).toHaveBeenCalledTimes(1);
     expect(recordQuote).toHaveBeenCalledWith(
       'GOOGL',
@@ -141,6 +142,7 @@ describe('Freedom quote stream app adapter', () => {
       receivedAt: 1_800_000_001_000
     });
 
+    await Promise.resolve();
     await Promise.resolve();
     await Promise.resolve();
     expect(recordQuote).toHaveBeenCalledTimes(2);
