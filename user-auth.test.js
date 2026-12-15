@@ -1299,6 +1299,115 @@ describe("account language preferences", () => {
 });
 
 
+describe("PortfolioStateDO authorization and bounded maintenance", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("enforces admin RBAC inside the Durable Object for state, history, and margin digest", async () => {
+    vi.stubGlobal("crypto", webcrypto);
+    const { store } = createStore();
+    const admin = await bootstrap(store);
+    const created = await request(store, "/api/auth/users", {
+      action: "create",
+      name: "RBAC Guest",
+      password: "another-long-password-123"
+    }, admin.token);
+    expect(created.status).toBe(201);
+    const guestUser = (await created.json()).user;
+    const login = await request(store, "/api/auth/login", {
+      name: guestUser.name,
+      password: "another-long-password-123"
+    });
+    expect(login.status).toBe(200);
+    const guest = await login.json();
+
+    for (const path of ["/api/state", "/api/history", "/api/margin-digest?key=portfolio"]) {
+      const anonymous = await store.fetch(new Request("https://durable.test" + path));
+      expect(anonymous.status, path + " anonymous").toBe(401);
+
+      const guestRead = await store.fetch(new Request("https://durable.test" + path, {
+        headers: { Authorization: "Bearer " + guest.token }
+      }));
+      expect(guestRead.status, path + " guest").toBe(403);
+
+      const adminRead = await store.fetch(new Request("https://durable.test" + path, {
+        headers: { Authorization: "Bearer " + admin.token }
+      }));
+      expect(adminRead.status, path + " admin").toBe(404);
+    }
+  });
+
+  it("rejects unsigned internal requests and consumes signed HMAC assertions exactly once", async () => {
+    vi.stubGlobal("crypto", webcrypto);
+    const { store } = createStore();
+    const url = "https://durable.test/internal/freedom-account-stream-ticket";
+    const body = JSON.stringify({ accountId: "admin-1", role: "admin" });
+    const raw = new Request(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body
+    });
+
+    const unsigned = await store.fetch(raw.clone());
+    expect(unsigned.status).toBe(401);
+
+    const signed = await signInternalRequest(raw);
+    const first = await store.fetch(signed.clone());
+    expect(first.status).toBe(200);
+    await expect(first.json()).resolves.toMatchObject({ ok: true });
+
+    const replay = await store.fetch(signed.clone());
+    expect(replay.status).toBe(401);
+  });
+
+  it("rejects a signed internal assertion when the route or request body is changed", async () => {
+    vi.stubGlobal("crypto", webcrypto);
+    const { store } = createStore();
+    const signed = await signInternalRequest(new Request(
+      "https://durable.test/internal/freedom-account-stream-ticket",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ accountId: "admin-1", role: "admin" })
+      }
+    ));
+    const tampered = new Request("https://durable.test/internal/freedom-quote-stream-ticket", {
+      method: "POST",
+      headers: signed.headers,
+      body: JSON.stringify({ accountId: "guest-1", role: "guest", symbols: ["AAPL.US"] })
+    });
+    const response = await store.fetch(tampered);
+    expect(response.status).toBe(401);
+  });
+
+  it("prunes expired stream tickets and retains no more than the configured audit history", async () => {
+    vi.stubGlobal("crypto", webcrypto);
+    const { store, storage } = createStore();
+    const now = Date.now();
+    for (let index = 0; index < 300; index += 1) {
+      const suffix = String(index).padStart(4, "0");
+      await storage.put("freedom:quote-stream-ticket:" + suffix, { expiresAt: now - 1 });
+    }
+    await storage.put("freedom:quote-stream-ticket:9999", { expiresAt: now + 60_000, accountId: "keep" });
+    for (let index = 0; index < 1_105; index += 1) {
+      const suffix = String(index).padStart(13, "0");
+      await storage.put("tenant:audit:v1:" + suffix + ":event", {
+        version: 1, eventId: "event-" + suffix, recordedAt: now
+      });
+    }
+
+    await store.alarm();
+    await store.alarm();
+
+    const remainingTickets = await storage.list({ prefix: "freedom:quote-stream-ticket:" });
+    expect(remainingTickets.size).toBe(1);
+    expect(remainingTickets.get("freedom:quote-stream-ticket:9999")).toMatchObject({ accountId: "keep" });
+
+    const audit = await storage.list({ prefix: "tenant:audit:v1:" });
+    expect(audit.size).toBe(1_000);
+    expect(audit.has("tenant:audit:v1:0000000000000:event")).toBe(false);
+  });
+});
+
 describe("Durable Object TradeNet SID broker", () => {
   afterEach(() => {
     vi.useRealTimers();
