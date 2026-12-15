@@ -1379,6 +1379,29 @@ describe("PortfolioStateDO authorization and bounded maintenance", () => {
     expect(response.status).toBe(401);
   });
 
+  it("preserves the earliest ticket expiry across paginated cleanup passes", async () => {
+    vi.stubGlobal("crypto", webcrypto);
+    const { store, storage } = createStore();
+    const now = Date.now();
+    const earliestExpiry = now + 5_000;
+    for (let index = 0; index < 256; index += 1) {
+      const suffix = String(index).padStart(4, "0");
+      await storage.put("freedom:quote-stream-ticket:" + suffix, {
+        expiresAt: index === 10 ? earliestExpiry : now + 60_000
+      });
+    }
+    await storage.put("freedom:quote-stream-ticket:9999", { expiresAt: now + 90_000 });
+
+    const firstPage = await store.cleanupExpiredFreedomStreamTickets(now);
+    expect(firstPage.more).toBe(true);
+    expect(firstPage.nextDeadline).toBe(earliestExpiry);
+
+    const finalPage = await store.cleanupExpiredFreedomStreamTickets(now);
+    expect(finalPage.more).toBe(false);
+    expect(finalPage.nextDeadline).toBe(earliestExpiry);
+    expect(await storage.get("maintenance:freedom-stream-ticket-cleanup:v1")).toBeUndefined();
+  });
+
   it("prunes expired stream tickets and retains no more than the configured audit history", async () => {
     vi.stubGlobal("crypto", webcrypto);
     const { store, storage } = createStore();
