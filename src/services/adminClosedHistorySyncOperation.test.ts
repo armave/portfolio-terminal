@@ -48,7 +48,6 @@ function createHarness() {
     getFreedomCashflowTradeCheckpoint: vi.fn(() => 'no-trades'),
     markFreedomCashflowTradeCheckpoint: vi.fn(() => true),
     store,
-    onStateUpdated: vi.fn(),
     onEncryptionMigrationFailure: vi.fn(),
     logAppMessage: vi.fn(),
     logSafeDiagnostic: vi.fn()
@@ -89,7 +88,6 @@ describe('administrator Closed History sync operation', () => {
     expect(h.dependencies.clearFreedomCashflowCache).not.toHaveBeenCalled();
     expect(h.dependencies.savePortfolioStateSnapshot).toHaveBeenCalledTimes(1);
     expect(h.dependencies.saveSavedHistory).toHaveBeenCalledTimes(1);
-    expect(h.dependencies.onStateUpdated).toHaveBeenCalledTimes(1);
     expect(h.dependencies.pushCloudHistory).not.toHaveBeenCalled();
   });
 
