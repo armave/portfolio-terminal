@@ -205,6 +205,50 @@ describe("Durable Object account authentication", () => {
     expect(denied.status).toBe(401);
   });
 
+  it("creates short-lived QA identities that cannot retrieve the shared workspace key", async () => {
+    vi.stubGlobal("crypto", webcrypto);
+    const { store, storage } = createStore();
+    const admin = await bootstrap(store);
+
+    const created = await request(store, "/api/auth/users", {
+      action: "create",
+      name: "Isolated QA",
+      password: "another-long-password-123",
+      role: "qa"
+    }, admin.token);
+    expect(created.status).toBe(201);
+    const qaUser = (await created.json()).user;
+    expect(qaUser).toMatchObject({ name: "Isolated QA", role: "qa" });
+
+    const login = await request(store, "/api/auth/login", {
+      name: qaUser.name,
+      password: "another-long-password-123"
+    });
+    expect(login.status).toBe(200);
+    const qaSession = await login.json();
+    expect(qaSession.user.role).toBe("qa");
+    const qaSessionRecord = await storage.get(await sessionStorageKey(qaSession.token));
+    expect(qaSessionRecord.expiresAt - qaSessionRecord.issuedAt).toBe(12 * 60 * 60 * 1000);
+
+    const cloudKey = await store.fetch(new Request("https://durable.test/api/auth/cloud-key", {
+      headers: { Authorization: "Bearer " + qaSession.token }
+    }));
+    expect(cloudKey.status).toBe(403);
+    expect(await cloudKey.json()).toEqual({ error: "Administrator access required." });
+
+    const downgraded = await request(store, "/api/auth/users", {
+      action: "update",
+      id: qaUser.id,
+      role: "guest"
+    }, admin.token);
+    expect(downgraded.status).toBe(200);
+    expect((await request(store, "/api/auth/verify", {}, qaSession.token)).status).toBe(401);
+
+    const persisted = (await storage.get("auth:users")).find((user) => user.id === qaUser.id);
+    expect(persisted.role).toBe("guest");
+    expect(persisted).not.toHaveProperty("password");
+  });
+
   it("shares the bounded login throttle across different usernames from the same IP", async () => {
     vi.stubGlobal("crypto", webcrypto);
     const { store, storage } = createStore();

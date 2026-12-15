@@ -6,7 +6,7 @@
 
 ## Active session policy
 
-- Administrator and guest sessions have a 30-day absolute lifetime from issuance. The server checks expiry on authenticated requests; the lifetime is not extended by routine activity.
+- Administrator and guest sessions have a 30-day absolute lifetime from issuance. QA sessions have a 12-hour absolute lifetime. The server checks expiry on authenticated requests; the lifetime is not extended by routine activity.
 - Each account can have at most five active sessions. A new sign-in that exceeds the limit evicts the oldest session for that account. Sessions created on different devices or browser profiles share the same per-account limit.
 - Logging out invalidates the current session.
 - Changing a password revokes the account's other sessions while retaining the current session.
@@ -32,6 +32,14 @@ This is account/access deletion, not complete personal-data erasure or cryptogra
 - Legacy administrator sessions with a trustworthy `issuedAt` are assigned the 30-day policy expiry. Administrator records without a trustworthy issue time fail closed.
 - Older guest records that used the historical seven-day expiry are upgraded using their original issue time to preserve the 30-day guest lifetime policy.
 - On the first sign-in after session indexing is introduced for an account, the server establishes that account's session generation. Previously unindexed or older-generation sessions may then be invalidated on their next use; other devices may need to sign in again.
+
+## QA role
+
+- Administrators may create, change, or delete a QA account through the same server-authorized account lifecycle endpoint used for other roles. QA role changes revoke existing sessions atomically.
+- A QA session is limited to 12 hours and shares the existing five-session per-account cap.
+- The public Worker permits QA identities only the explicit, GET-only market-data allowlist and the public quote stream. It denies shared portfolio state/history, margin digests, tenant routes, cloud-key retrieval, AI prompts, broker balances/positions, orders, executions, cashflows, account streams, Market Depth, and every other data-plane route.
+- The Durable Object accepts the QA role for public quote-stream ticket binding only. Private account and Market Depth tickets remain administrator-only.
+- This backend slice does not create an independent cloud portfolio. QA portfolio data must remain in a client-side account-scoped local workspace; the dependent client workspace and management UI must not be released until this Worker boundary is deployed and verified.
 
 ## Administrator guest preview
 
