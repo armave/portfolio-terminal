@@ -92,7 +92,7 @@ describe("Durable Object account authentication", () => {
 
   it("uses the Durable Object transaction handle for every account mutation transaction", async () => {
     vi.stubGlobal("crypto", webcrypto);
-    const { store, storage } = createStore({}, true);
+    const { store } = createStore({}, true);
     const admin = await bootstrap(store);
 
     const language = await request(store, "/api/auth/me", { language: "ru" }, admin.token);
@@ -107,6 +107,21 @@ describe("Durable Object account authentication", () => {
     expect(created.status).toBe(201);
 
     const guest = (await created.json()).user;
+    const guestLogin = await request(store, "/api/auth/login", {
+      name: guest.name,
+      password: "another-long-password-123"
+    });
+    expect(guestLogin.status).toBe(200);
+    const guestSession = await guestLogin.json();
+
+    const roleUpdated = await request(store, "/api/auth/users", {
+      action: "update",
+      id: guest.id,
+      role: "admin"
+    }, admin.token);
+    expect(roleUpdated.status).toBe(200);
+    expect((await request(store, "/api/auth/verify", {}, guestSession.token)).status).toBe(401);
+
     const updated = await request(store, "/api/auth/users", {
       action: "update",
       id: guest.id,

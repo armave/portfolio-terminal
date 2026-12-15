@@ -4114,6 +4114,33 @@ describe('Cloudflare authentication edge rate limiting', () => {
 
 describe('gateway authentication and request contract', () => {
 
+  it('rejects a mismatched bootstrap secret without forwarding the request', async () => {
+    const forwarded = [];
+    const response = await worker.fetch(new Request('https://worker.test/api/auth/bootstrap', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: 'Primary Admin',
+        password: 'a-long-password-123',
+        bootstrapSecret: 'incorrect-gateway-secret'
+      })
+    }), {
+      GATEWAY_SECRET: 'configured-gateway-secret',
+      PORTFOLIO_STATE_DO: {
+        idFromName: vi.fn().mockReturnValue('portfolio_state'),
+        get: vi.fn().mockReturnValue({
+          fetch: vi.fn(async (request) => {
+            forwarded.push(request);
+            return new Response(JSON.stringify({ token: 'unexpected-token' }), { status: 201 });
+          })
+        })
+      }
+    });
+
+    expect(response.status).toBe(401);
+    expect(forwarded).toHaveLength(0);
+  });
+
   it('allows the exact local Vite origin for initial admin bootstrap', async () => {
     const forwarded = [];
     const response = await worker.fetch(new Request('https://worker.test/api/auth/bootstrap', {
