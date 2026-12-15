@@ -28,14 +28,22 @@ function newYorkParts(date: Date) {
   };
 }
 
+/** Calendar dates are stored at UTC noon so their identity survives every host timezone. */
+function calendarDate(year: number, month: number, day: number): Date {
+  return new Date(Date.UTC(year, month - 1, day, 12));
+}
+
 function marketDateKey(date: Date): string {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}-${String(date.getUTCDate()).padStart(2, '0')}`;
 }
 
 function addCalendarDays(date: Date, days: number): Date {
-  const result = new Date(date.getFullYear(), date.getMonth(), date.getDate());
-  result.setDate(result.getDate() + days);
-  return result;
+  return new Date(Date.UTC(
+    date.getUTCFullYear(),
+    date.getUTCMonth(),
+    date.getUTCDate() + days,
+    12
+  ));
 }
 
 function isOvernightSessionEnabled(sessionStartDate: Date): boolean {
@@ -72,22 +80,22 @@ function getRegularCloseMinutes(year: number, month: number, day: number): numbe
 }
 
 function isEarlyCloseDay(year: number, month: number, day: number): boolean {
-  const date = new Date(year, month - 1, day);
+  const date = calendarDate(year, month, day);
   if (month === 11) {
-    const thanksgiving = new Date(year, 10, 1);
-    thanksgiving.setDate(1 + (4 - thanksgiving.getDay() + 7) % 7 + 3 * 7);
+    const thanksgiving = calendarDate(year, 11, 1);
+    thanksgiving.setUTCDate(1 + (4 - thanksgiving.getUTCDay() + 7) % 7 + 3 * 7);
     const fridayAfter = new Date(thanksgiving);
-    fridayAfter.setDate(fridayAfter.getDate() + 1);
+    fridayAfter.setUTCDate(fridayAfter.getUTCDate() + 1);
     if (date.getTime() === fridayAfter.getTime()) return true;
   }
   if (month === 12 && day === 24) return true;
   if (month === 7) {
     // Early close on the final trading session before Independence Day,
     // including years when the observed holiday moves the close to July 1 or 2.
-    const julyFourth = new Date(year, 6, 4);
+    const julyFourth = calendarDate(year, 7, 4);
     const previousTradingDay = new Date(julyFourth);
     do {
-      previousTradingDay.setDate(previousTradingDay.getDate() - 1);
+      previousTradingDay.setUTCDate(previousTradingDay.getUTCDate() - 1);
     } while (!isUsEquityTradingDay(previousTradingDay));
     if (date.getTime() === previousTradingDay.getTime()) return true;
   }
@@ -102,7 +110,7 @@ function isEarlyCloseDay(year: number, month: number, day: number): boolean {
  */
 export function getUsEquityMarketSession(date = new Date()): UsEquityMarketSession {
   const parts = newYorkParts(date);
-  const localDate = new Date(parts.year, parts.month - 1, parts.day);
+  const localDate = calendarDate(parts.year, parts.month, parts.day);
   const minutes = parts.hour * 60 + parts.minute;
 
   // The after-midnight portion belongs to the same valid trade date.
@@ -138,7 +146,7 @@ export function getUsEquityMarketSession(date = new Date()): UsEquityMarketSessi
 /** Returns the scheduled start of the next phase for the supplied session state. */
 export function getUsEquityNextTransitionAt(session: UsEquityMarketSession, date = new Date()): Date {
   const parts = newYorkParts(date);
-  const localDate = new Date(parts.year, parts.month - 1, parts.day);
+  const localDate = calendarDate(parts.year, parts.month, parts.day);
   const minutes = parts.hour * 60 + parts.minute;
 
   if (session === 'CLOSED') {
@@ -150,9 +158,9 @@ export function getUsEquityNextTransitionAt(session: UsEquityMarketSession, date
 
     const nextTradingDate = getNextTradingDateAfter(localDate);
     return getDateAtNewYorkTime(
-      nextTradingDate.getFullYear(),
-      nextTradingDate.getMonth() + 1,
-      nextTradingDate.getDate(),
+      nextTradingDate.getUTCFullYear(),
+      nextTradingDate.getUTCMonth() + 1,
+      nextTradingDate.getUTCDate(),
       OVERNIGHT_END_MINUTES
     );
   }
@@ -162,9 +170,9 @@ export function getUsEquityNextTransitionAt(session: UsEquityMarketSession, date
       ? addCalendarDays(localDate, 1)
       : localDate;
     return getDateAtNewYorkTime(
-      tradeDate.getFullYear(),
-      tradeDate.getMonth() + 1,
-      tradeDate.getDate(),
+      tradeDate.getUTCFullYear(),
+      tradeDate.getUTCMonth() + 1,
+      tradeDate.getUTCDate(),
       OVERNIGHT_END_MINUTES
     );
   }
@@ -185,7 +193,7 @@ export function getUsEquityNextTransitionAt(session: UsEquityMarketSession, date
  */
 export function getUsEquityNextQuoteRefreshAt(date = new Date()): Date | null {
   const parts = newYorkParts(date);
-  const localDate = new Date(parts.year, parts.month - 1, parts.day);
+  const localDate = calendarDate(parts.year, parts.month, parts.day);
   const candidates: Date[] = [];
 
   for (let offset = 0; offset <= 14; offset += 1) {
@@ -193,9 +201,9 @@ export function getUsEquityNextQuoteRefreshAt(date = new Date()): Date | null {
     if (!isUsEquityTradingDay(tradingDate)) continue;
 
     const premarketAt = getDateAtNewYorkTime(
-      tradingDate.getFullYear(),
-      tradingDate.getMonth() + 1,
-      tradingDate.getDate(),
+      tradingDate.getUTCFullYear(),
+      tradingDate.getUTCMonth() + 1,
+      tradingDate.getUTCDate(),
       4 * 60
     );
     if (premarketAt.getTime() > date.getTime()) candidates.push(premarketAt);
@@ -203,9 +211,9 @@ export function getUsEquityNextQuoteRefreshAt(date = new Date()): Date | null {
     const overnightStartDate = addCalendarDays(tradingDate, -1);
     if (isOvernightSessionEnabled(overnightStartDate)) {
       const overnightAt = getDateAtNewYorkTime(
-        overnightStartDate.getFullYear(),
-        overnightStartDate.getMonth() + 1,
-        overnightStartDate.getDate(),
+        overnightStartDate.getUTCFullYear(),
+        overnightStartDate.getUTCMonth() + 1,
+        overnightStartDate.getUTCDate(),
         OVERNIGHT_START_MINUTES
       );
       if (overnightAt.getTime() > date.getTime()) candidates.push(overnightAt);
@@ -218,7 +226,7 @@ export function getUsEquityNextQuoteRefreshAt(date = new Date()): Date | null {
 /** Stable identity for a market session, including one continuous closed interval. */
 export function getUsEquityMarketSessionKey(date = new Date()): string {
   const parts = newYorkParts(date);
-  const localDate = new Date(parts.year, parts.month - 1, parts.day);
+  const localDate = calendarDate(parts.year, parts.month, parts.day);
   const minutes = parts.hour * 60 + parts.minute;
   const session = getUsEquityMarketSession(date);
 
