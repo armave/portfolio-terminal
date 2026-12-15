@@ -17,7 +17,7 @@ function newYorkDateKey(timestamp: number): string | null {
   }).formatToParts(new Date(timestamp));
   const value = (type: Intl.DateTimeFormatPartTypes) => parts.find(part => part.type === type)?.value ?? '';
   const key = value('year') + '-' + value('month') + '-' + value('day');
-  return /^\\d{4}-\\d{2}-\\d{2}$/.test(key) ? key : null;
+  return /^\d{4}-\d{2}-\d{2}$/.test(key) ? key : null;
 }
 
 function utcDateKey(timestamp: number): string | null {
