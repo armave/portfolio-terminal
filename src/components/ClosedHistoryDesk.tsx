@@ -785,6 +785,7 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
       </div>
       {!showCashActivity ? (
         <>
+          <div id="cashActivityPanel" hidden aria-hidden="true" />
           {brokerTradesLoading && brokerTrades.length === 0 && appTrades.length === 0 && (
             <DeskLoading
               title={translateText('Preparing trades', getAppLanguage())}
@@ -1106,10 +1107,13 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
       />
         </>
       ) : (
-        <CashActivityLedger
-          viewState={cashActivityViewState}
-          onViewStateChange={updateCashActivityViewState}
-        />
+        <>
+          <div id="closedTradesHistory" hidden aria-hidden="true" />
+          <CashActivityLedger
+            viewState={cashActivityViewState}
+            onViewStateChange={updateCashActivityViewState}
+          />
+        </>
       )}
     </section>
   );
