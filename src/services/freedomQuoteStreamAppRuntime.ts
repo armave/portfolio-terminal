@@ -1,4 +1,5 @@
-import { normalizeFreedomQuote } from './freedomMarketData';
+import { normalizeFreedomQuote, type FreedomQuote } from './freedomMarketData';
+import { resolveFreedomQuoteDailyBaseline } from './freedomQuoteDailyBaseline';
 import { getQuoteStreamPauseResolution } from './marketSessionStatus';
 import { createCoalescedFrameCallback, type FrameSchedule } from '../utils/coalescedFrameCallback';
 import {
@@ -14,6 +15,7 @@ export interface FreedomQuoteStreamAppRuntimeDependencies {
   createSocket?: (url: string) => FreedomQuoteSocketLike;
   getCurrentSessionKey: () => string;
   nextRequestSequence: () => number;
+  resolveDailyBaseline?: (quote: FreedomQuote, now: number) => Promise<FreedomQuote>;
   recordQuote: (
     ticker: string,
     price: number,
@@ -45,6 +47,7 @@ export function createFreedomQuoteStreamAppRuntime(
   let runtimeGeneration = 0;
   let streamStatuses: FreedomQuoteStreamStatus[] = [];
   let streamMessages: Array<string | undefined> = [];
+  const latestQuoteSequenceByTicker = new Map<string, number>();
 
   const publishAggregateStatus = (): void => {
     if (streamStatuses.length === 0) {
@@ -110,30 +113,36 @@ export function createFreedomQuoteStreamAppRuntime(
             ? quote.marketState === 'CLOSED' ? 'delayed' : 'stale'
             : 'fresh';
       const requestSequence = dependencies.nextRequestSequence();
-      const quoteDetails = {
-        marketState: quote.marketState || 'UNKNOWN',
-        freshness,
-        receivedAt,
-        requestSequence,
-        requestStartedAt: orderingAt,
-        sourceTimestamp,
-        transport: 'websocket',
-        price: quote.price,
-        ...(quote.previousClose !== null && quote.previousClose > 0 ? { previousClose: quote.previousClose } : {}),
-        ...(quote.change !== null ? { change: quote.change } : {}),
-        ...(quote.changePercent !== null ? { changePercent: quote.changePercent } : {}),
-        ...(quote.bid !== null && quote.bid !== undefined ? { bid: quote.bid } : {}),
-        ...(quote.ask !== null && quote.ask !== undefined ? { ask: quote.ask } : {}),
-        ...(quote.volume !== null && quote.volume !== undefined ? { volume: quote.volume } : {}),
-        ...(quote.volumeValue !== null && quote.volumeValue !== undefined ? { volumeValue: quote.volumeValue } : {}),
-        ...(quote.currency ? { currency: quote.currency } : {}),
-        ...(quote.lastTradeTime ? { lastTradeTime: quote.lastTradeTime } : {}),
-        ...(quote.utcOffset !== null && quote.utcOffset !== undefined ? { utcOffset: quote.utcOffset } : {}),
-        ...(quote.serverTime ? { serverTime: quote.serverTime } : {})
-      };
-      if (dependencies.recordQuote(ticker, quote.price, 'Freedom TradeNet', receivedAt, quoteDetails, orderingAt)) {
-        renderScheduler.schedule();
-      }
+      latestQuoteSequenceByTicker.set(ticker, requestSequence);
+      const resolveBaseline = dependencies.resolveDailyBaseline ?? resolveFreedomQuoteDailyBaseline;
+      void resolveBaseline(quote, receivedAt).then(verifiedQuote => {
+        if (generation !== runtimeGeneration || sessionKey !== dependencies.getCurrentSessionKey()) return;
+        if (latestQuoteSequenceByTicker.get(ticker) !== requestSequence) return;
+        const quoteDetails = {
+          marketState: verifiedQuote.marketState || 'UNKNOWN', freshness, receivedAt, requestSequence,
+          requestStartedAt: orderingAt, sourceTimestamp, transport: 'websocket', price: verifiedQuote.price,
+          dailyMoveBaselineVerified: verifiedQuote.previousClose !== null && verifiedQuote.previousClose > 0,
+          ...(verifiedQuote.previousClose !== null && verifiedQuote.previousClose > 0 ? { previousClose: verifiedQuote.previousClose } : {}),
+          ...(verifiedQuote.change !== null ? { change: verifiedQuote.change } : {}),
+          ...(verifiedQuote.changePercent !== null ? { changePercent: verifiedQuote.changePercent } : {}),
+          ...(verifiedQuote.bid !== null && verifiedQuote.bid !== undefined ? { bid: verifiedQuote.bid } : {}),
+          ...(verifiedQuote.ask !== null && verifiedQuote.ask !== undefined ? { ask: verifiedQuote.ask } : {}),
+          ...(verifiedQuote.volume !== null && verifiedQuote.volume !== undefined ? { volume: verifiedQuote.volume } : {}),
+          ...(verifiedQuote.volumeValue !== null && verifiedQuote.volumeValue !== undefined ? { volumeValue: verifiedQuote.volumeValue } : {}),
+          ...(verifiedQuote.currency ? { currency: verifiedQuote.currency } : {}),
+          ...(verifiedQuote.lastTradeTime ? { lastTradeTime: verifiedQuote.lastTradeTime } : {}),
+          ...(verifiedQuote.utcOffset !== null && verifiedQuote.utcOffset !== undefined ? { utcOffset: verifiedQuote.utcOffset } : {}),
+          ...(verifiedQuote.serverTime ? { serverTime: verifiedQuote.serverTime } : {})
+        };
+        if (dependencies.recordQuote(ticker, verifiedQuote.price, 'Freedom TradeNet', receivedAt, quoteDetails, orderingAt)) renderScheduler.schedule();
+      }).catch(() => {
+        if (generation !== runtimeGeneration || sessionKey !== dependencies.getCurrentSessionKey()) return;
+        if (latestQuoteSequenceByTicker.get(ticker) !== requestSequence) return;
+        const quoteDetails = { marketState: quote.marketState || 'UNKNOWN', freshness, receivedAt, requestSequence,
+          requestStartedAt: orderingAt, sourceTimestamp, transport: 'websocket', price: quote.price,
+          dailyMoveBaselineVerified: false };
+        if (dependencies.recordQuote(ticker, quote.price, 'Freedom TradeNet', receivedAt, quoteDetails, orderingAt)) renderScheduler.schedule();
+      });
     }
   });
 
@@ -143,6 +152,7 @@ export function createFreedomQuoteStreamAppRuntime(
     streams = [];
     activeTickers = [];
     activeSessionKey = '';
+    latestQuoteSequenceByTicker.clear();
     streamStatuses = [];
     streamMessages = [];
     previousStreams.forEach((stream) => stream.stop());
