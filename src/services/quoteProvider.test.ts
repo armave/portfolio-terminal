@@ -9,6 +9,10 @@ vi.mock('./api', () => ({
   fetchFallbackQuote: vi.fn()
 }));
 
+vi.mock('./freedomQuoteDailyBaseline', () => ({
+  resolveFreedomQuoteDailyBaseline: vi.fn(async (quote: unknown) => quote)
+}));
+
 vi.mock('./freedomMarketData', () => ({
   fetchFreedomQuote: vi.fn(),
   fetchFreedomQuoteWebSocket: vi.fn()
