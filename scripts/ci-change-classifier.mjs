@@ -19,7 +19,8 @@ const CI_INFRASTRUCTURE_FILES = new Set([
   'scripts/ci-failure-summary.test.mjs',
   'scripts/browser-failure-diagnostics.mjs',
   'scripts/browser-failure-diagnostics.test.mjs',
-  'scripts/release-workflow-integrity.test.mjs'
+  'scripts/release-workflow-integrity.test.mjs',
+  'docs/ci/module-coverage-gates.json'
 ]);
 
 function isDocumentationPath(path) {
@@ -101,7 +102,7 @@ export function classifyChangedFiles(input, { forceFullValidation = false } = {}
       changedFileCount: files.length,
       runQuality: true,
       // The primary CI entry workflow must validate its own build/artifact/browser graph.
-      runBrowser: files.includes('.github/workflows/ci.yml'),
+      runBrowser: files.includes('.github/workflows/ci.yml') || files.includes('.github/workflows/operations-browser.yml'),
       runCodeql: files.some(isCodePath),
       runWorkflowSecurity: true
     };
