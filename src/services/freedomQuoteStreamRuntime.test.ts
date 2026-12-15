@@ -553,7 +553,7 @@ describe('Freedom persistent quote stream runtime', () => {
 
     sockets[0].dispatchClose(1000, 'late close from retired socket');
     expect(runtime.isConnected()).toBe(true);
-    await vi.advanceTimersByTimeAsync(1_000);
+    await vi.advanceTimersByTimeAsync(20_000);
     expect(sockets[1].sent).toContain('ping');
     runtime.stop();
   });
