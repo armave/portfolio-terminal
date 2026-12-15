@@ -1194,7 +1194,7 @@ function resolveUtcNoonTradeDateTimestamp(year: number, month: number, day: numb
 export function resolveTradeDateTimestamp(value: unknown, fallbackTimestamp = Date.now()): number {
   if (typeof value !== 'string' || !value.trim()) return fallbackTimestamp;
   const normalizedValue = value.trim();
-  const isoDate = normalizedValue.match(/^(\\d{4})-(\\d{2})-(\\d{2})$/);
+  const isoDate = normalizedValue.match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (isoDate) {
     const timestamp = resolveUtcNoonTradeDateTimestamp(
       Number(isoDate[1]),
@@ -1204,7 +1204,7 @@ export function resolveTradeDateTimestamp(value: unknown, fallbackTimestamp = Da
     return timestamp ?? fallbackTimestamp;
   }
 
-  const shortDate = normalizedValue.match(/^(\\d{1,2})\\s+([a-z]{3,})(?:\\s+(\\d{4}))?$/i);
+  const shortDate = normalizedValue.match(/^(\d{1,2})\s+([a-z]{3,})(?:\s+(\d{4}))?$/i);
   if (shortDate) {
     const monthNames = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
     const month = monthNames.indexOf(shortDate[2].slice(0, 3).toLowerCase()) + 1;
