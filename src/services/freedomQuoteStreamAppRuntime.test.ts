@@ -92,6 +92,7 @@ describe('Freedom quote stream app adapter', () => {
     });
 
     await Promise.resolve();
+    await Promise.resolve();
     expect(recordQuote).toHaveBeenCalledTimes(1);
     expect(recordQuote).toHaveBeenCalledWith(
       'GOOGL',
@@ -140,6 +141,7 @@ describe('Freedom quote stream app adapter', () => {
       receivedAt: 1_800_000_001_000
     });
 
+    await Promise.resolve();
     await Promise.resolve();
     expect(recordQuote).toHaveBeenCalledTimes(2);
     expect(recordQuote).toHaveBeenNthCalledWith(
@@ -245,6 +247,7 @@ describe('Freedom quote stream app adapter', () => {
       },
       getCurrentSessionKey: () => 'admin:account-4',
       nextRequestSequence: () => 1,
+      resolveDailyBaseline: async quote => quote,
       recordQuote: vi.fn().mockReturnValue(true),
       renderAfterUpdate: vi.fn()
     });
