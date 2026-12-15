@@ -113,62 +113,40 @@ function quoteSessionDate(details: Record<string, unknown>): string | null {
 
 function mergeLiveQuoteDetails(
   previous: Record<string, unknown> | undefined,
-  incoming: Record<string, unknown> | undefined,
-  previousPrice: unknown,
-  nextPrice: number
+  incoming: Record<string, unknown> | undefined
 ): Record<string, unknown> | undefined {
   if (!incoming) return previous;
-
   const next = mergeLiveTurnoverDetails(previous, incoming);
-  if (incoming.dailyMoveBaselineVerified === false) {
-    delete next.previousClose;
-    delete next.change;
-    delete next.changePercent;
-    return next;
-  }
-
-  const incomingPreviousClose = positiveQuoteNumber(incoming.previousClose);
-  if (incomingPreviousClose !== null) {
-    const change = nextPrice - incomingPreviousClose;
-    return {
-      ...next,
-      previousClose: incomingPreviousClose,
-      change,
-      changePercent: (change / incomingPreviousClose) * 100
-    };
-  }
-
-  const incomingChange = finiteQuoteNumber(incoming.change);
-  const incomingChangePercent = finiteQuoteNumber(incoming.changePercent);
-  if (incomingChange !== null && incomingChangePercent !== null) {
-    next.change = incomingChange;
-    next.changePercent = incomingChangePercent;
-    return next;
-  }
-
   if (!previous) return next;
 
   const previousSessionDate = quoteSessionDate(previous);
   const incomingSessionDate = quoteSessionDate(incoming);
-  if (!previousSessionDate || !incomingSessionDate || previousSessionDate !== incomingSessionDate) {
-    return next;
+  const previousCurrency = typeof previous.currency === 'string' ? previous.currency.trim().toUpperCase() : '';
+  const incomingCurrency = typeof incoming.currency === 'string' ? incoming.currency.trim().toUpperCase() : '';
+  const sameSession = previousSessionDate !== null &&
+    incomingSessionDate !== null &&
+    previousSessionDate === incomingSessionDate &&
+    !(previousCurrency && incomingCurrency && previousCurrency !== incomingCurrency);
+
+  for (const field of ['previousClose', 'change', 'changePercent'] as const) {
+    if (incoming[field] !== undefined) {
+      const value = field === 'previousClose'
+        ? positiveQuoteNumber(incoming[field])
+        : finiteQuoteNumber(incoming[field]);
+      if (value === null) delete next[field];
+      else next[field] = value;
+      continue;
+    }
+    if (!sameSession) {
+      delete next[field];
+      continue;
+    }
+    const previousValue = field === 'previousClose'
+      ? positiveQuoteNumber(previous[field])
+      : finiteQuoteNumber(previous[field]);
+    if (previousValue === null) delete next[field];
+    else next[field] = previousValue;
   }
-
-  const previousChange = finiteQuoteNumber(previous.change);
-  const priorQuotePrice = positiveQuoteNumber(previous.price) ?? positiveQuoteNumber(previousPrice);
-  const previousClose = positiveQuoteNumber(previous.previousClose) ??
-    (priorQuotePrice !== null && previousChange !== null
-      ? positiveQuoteNumber(priorQuotePrice - previousChange)
-      : null);
-  if (previousClose === null) return next;
-
-  const change = nextPrice - previousClose;
-  return {
-    ...next,
-    previousClose,
-    change,
-    changePercent: (change / previousClose) * 100
-  };
+  return next;
 }
-
 export { mergeLiveQuoteDetails };

@@ -1,12 +1,10 @@
 import { normalizeFreedomQuote, type FreedomQuote } from './freedomMarketData';
-import { resolveFreedomQuoteDailyBaseline } from './freedomQuoteDailyBaseline';
 function buildStreamQuoteDetails(
   quote: FreedomQuote,
   freshness: 'fresh' | 'stale' | 'delayed' | 'unknown',
   receivedAt: number,
   requestStartedAt: number,
-  requestSequence: number,
-  baselineVerified: boolean
+  requestSequence: number
 ): Record<string, unknown> {
   return {
     marketState: quote.marketState || 'UNKNOWN',
@@ -17,11 +15,9 @@ function buildStreamQuoteDetails(
     sourceTimestamp: quote.sourceTimestamp ?? undefined,
     transport: 'websocket',
     price: quote.price,
-    dailyMoveBaselineVerified: baselineVerified,
-    ...(baselineVerified && quote.previousClose !== null && quote.previousClose > 0
-      ? { previousClose: quote.previousClose } : {}),
-    ...(baselineVerified && quote.change !== null ? { change: quote.change } : {}),
-    ...(baselineVerified && quote.changePercent !== null ? { changePercent: quote.changePercent } : {}),
+    ...(quote.previousClose !== null && quote.previousClose > 0 ? { previousClose: quote.previousClose } : {}),
+    ...(quote.change !== null ? { change: quote.change } : {}),
+    ...(quote.changePercent !== null ? { changePercent: quote.changePercent } : {}),
     ...(quote.bid !== null && quote.bid !== undefined ? { bid: quote.bid } : {}),
     ...(quote.ask !== null && quote.ask !== undefined ? { ask: quote.ask } : {}),
     ...(quote.volume !== null && quote.volume !== undefined ? { volume: quote.volume } : {}),
@@ -48,7 +44,6 @@ export interface FreedomQuoteStreamAppRuntimeDependencies {
   createSocket?: (url: string) => FreedomQuoteSocketLike;
   getCurrentSessionKey: () => string;
   nextRequestSequence: () => number;
-  resolveDailyBaseline?: (quote: FreedomQuote, now: number) => Promise<FreedomQuote>;
   recordQuote: (
     ticker: string,
     price: number,
@@ -80,7 +75,6 @@ export function createFreedomQuoteStreamAppRuntime(
   let runtimeGeneration = 0;
   let streamStatuses: FreedomQuoteStreamStatus[] = [];
   let streamMessages: Array<string | undefined> = [];
-  const latestQuoteSequenceByTicker = new Map<string, number>();
 
   const publishAggregateStatus = (): void => {
     if (streamStatuses.length === 0) {
@@ -146,34 +140,12 @@ export function createFreedomQuoteStreamAppRuntime(
             ? quote.marketState === 'CLOSED' ? 'delayed' : 'stale'
             : 'fresh';
       const requestSequence = dependencies.nextRequestSequence();
-      latestQuoteSequenceByTicker.set(ticker, requestSequence);
-      // Publish the latest price immediately. Until the historical close is
-      // verified, explicitly clear any prior day's movement in the store.
-      const unverifiedQuote = { ...quote, previousClose: null, change: null, changePercent: null };
-      const initialDetails = buildStreamQuoteDetails(
-        unverifiedQuote, freshness, receivedAt, orderingAt, requestSequence, false
+      const quoteDetails = buildStreamQuoteDetails(
+        quote, freshness, receivedAt, orderingAt, requestSequence
       );
-      if (dependencies.recordQuote(ticker, quote.price, 'Freedom TradeNet', receivedAt, initialDetails, orderingAt)) {
+      if (dependencies.recordQuote(ticker, quote.price, 'Freedom TradeNet', receivedAt, quoteDetails, orderingAt)) {
         renderScheduler.schedule();
       }
-
-      const resolveBaseline = dependencies.resolveDailyBaseline ?? resolveFreedomQuoteDailyBaseline;
-      void resolveBaseline(quote, receivedAt).then(verifiedQuote => {
-        if (generation !== runtimeGeneration || sessionKey !== dependencies.getCurrentSessionKey()) return;
-        if (latestQuoteSequenceByTicker.get(ticker) !== requestSequence) return;
-        if (verifiedQuote.previousClose === null || verifiedQuote.previousClose <= 0) return;
-        const verifiedDetails = buildStreamQuoteDetails(
-          verifiedQuote, freshness, receivedAt, orderingAt, requestSequence, true
-        );
-        // Same request start/sequence is intentionally reused: this refines
-        // metadata for the accepted tick and cannot outrank a later q event.
-        if (dependencies.recordQuote(ticker, verifiedQuote.price, 'Freedom TradeNet', receivedAt, verifiedDetails, orderingAt)) {
-          renderScheduler.schedule();
-        }
-      }).catch(() => {
-        // The immediate price remains valid; an unavailable baseline means
-        // daily movement stays unavailable until a later verified lookup.
-      });
     }
   });
 
@@ -183,7 +155,6 @@ export function createFreedomQuoteStreamAppRuntime(
     streams = [];
     activeTickers = [];
     activeSessionKey = '';
-    latestQuoteSequenceByTicker.clear();
     streamStatuses = [];
     streamMessages = [];
     previousStreams.forEach((stream) => stream.stop());
