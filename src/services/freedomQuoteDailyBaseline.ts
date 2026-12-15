@@ -14,7 +14,7 @@ function utcDateKey(timestamp: number): string | null {
 
 /** Resolve the last exchange session before this NY trade date through the shared market calendar. */
 function previousUsEquityTradingDate(sessionDate: string): string | null {
-  const match = /^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(sessionDate);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(sessionDate);
   if (!match) return null;
   const [year, month, day] = match.slice(1).map(Number);
   const cursor = new Date(Date.UTC(year, month - 1, day));
