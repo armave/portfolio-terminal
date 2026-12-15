@@ -28,7 +28,11 @@ A healthy quote socket remains idle while the feed is quiet; absence of quote me
 
 ## Boundaries and financial semantics
 
-The market-session resolver does not change `src/domain/tradingCalendar.ts`, which continues to provide date-only trading-day and projection milestones for financial planning. This change does not modify margin-interest accrual, commission calculations, trade-date accounting, settlement, FIFO, cashflows, or persisted portfolio state.
+The market-session resolver and `src/domain/tradingCalendar.ts` both interpret instants using the IANA `America/New_York` timezone when deriving a U.S.-equity calendar date. Calendar-date values used for date-only arithmetic are represented at UTC noon and advanced with UTC calendar operations, so the same market date is obtained on browsers and servers in different host timezones. This avoids host-local midnight and DST shifts in both session boundaries and projection rows.
+
+
+
+The trading calendar includes the observed Juneteenth market closure beginning in 2022, when NYSE began observing the holiday. Earlier dates are not retroactively marked as exchange holidays. The calendar change affects U.S.-equity trading-day and projection-date classification only; it does not modify margin-interest accrual, commission calculations, trade-date accounting, settlement, FIFO, cashflows, or persisted portfolio state.
 
 The TradeNet `markets` event is the source for the shared status badge. Fresh recognized phases are displayed as supplied; stale or unavailable status falls back to the conservative calendar, which reports the local overnight interval as `CLOSED`. Schedule values `o`, `c`, and `dt` remain raw because their units/timezone semantics are unverified. A mixed Nasdaq/NYSE provider report remains `MIXED`. The generic overnight quote-refresh window is not a representation of venue or instrument tradability and does not enable Market Depth.
 

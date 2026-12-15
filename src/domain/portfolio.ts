@@ -617,7 +617,7 @@ export function findProjectionBreakevenDay(
   let projectedDebt = principal;
   for (let day = 1; day <= maxDays; day++) {
     projectedDebt = Number((projectedDebt * (1 + dailyRate)).toFixed(2));
-    if (!Number.isFinite(projectedDebt)) projectedDebt = 0;
+    if (!Number.isFinite(projectedDebt)) return undefined;
     const projectedFees = calculateAccruedFees(
       totalComms,
       marginCharged,
@@ -1147,48 +1147,90 @@ export function resolveSaleQuantity(availableShares: number, requestedShares: nu
   return Math.min(availableShares, requestedShares);
 }
 
+const newYorkTradeDateFormatter = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'America/New_York',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit'
+});
+
+function getNewYorkTradeDateParts(timestamp: number): {
+  year: number;
+  month: number;
+  day: number;
+  key: string;
+} | null {
+  if (!Number.isFinite(timestamp)) return null;
+  const values = new Map(
+    newYorkTradeDateFormatter.formatToParts(new Date(timestamp))
+      .map(part => [part.type, part.value])
+  );
+  const year = Number(values.get('year'));
+  const month = Number(values.get('month'));
+  const day = Number(values.get('day'));
+  if (![year, month, day].every(Number.isInteger) || month < 1 || month > 12 || day < 1 || day > 31) {
+    return null;
+  }
+  return {
+    year,
+    month,
+    day,
+    key: `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+  };
+}
+
+function resolveUtcTradeDateTimestamp(year: number, month: number, day: number): number | undefined {
+  if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day) ||
+      month < 1 || month > 12 || day < 1 || day > 31) return undefined;
+  const timestamp = Date.UTC(year, month - 1, day);
+  const parsedDate = new Date(timestamp);
+  return parsedDate.getUTCFullYear() === year &&
+    parsedDate.getUTCMonth() === month - 1 &&
+    parsedDate.getUTCDate() === day
+    ? timestamp
+    : undefined;
+}
+
 export function resolveTradeDateTimestamp(value: unknown, fallbackTimestamp = Date.now()): number {
   if (typeof value !== 'string' || !value.trim()) return fallbackTimestamp;
   const normalizedValue = value.trim();
   const isoDate = normalizedValue.match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (isoDate) {
-    const year = Number(isoDate[1]);
-    const month = Number(isoDate[2]);
-    const day = Number(isoDate[3]);
-    const timestamp = Date.UTC(year, month - 1, day);
-    const parsedDate = new Date(timestamp);
-    if (
-      month < 1 || month > 12 || day < 1 ||
-      parsedDate.getUTCFullYear() !== year ||
-      parsedDate.getUTCMonth() !== month - 1 ||
-      parsedDate.getUTCDate() !== day
-    ) return fallbackTimestamp;
-    return timestamp;
+    const timestamp = resolveUtcTradeDateTimestamp(
+      Number(isoDate[1]),
+      Number(isoDate[2]),
+      Number(isoDate[3])
+    );
+    return timestamp ?? fallbackTimestamp;
   }
 
   const shortDate = normalizedValue.match(/^(\d{1,2})\s+([a-z]{3,})(?:\s+(\d{4}))?$/i);
   if (shortDate) {
-    const monthIndex = new Date(`${shortDate[2]} 1, 2000`).getMonth();
-    if (!Number.isNaN(monthIndex)) {
-      let year = shortDate[3] ? Number(shortDate[3]) : new Date(fallbackTimestamp).getFullYear();
-      const day = Number(shortDate[1]);
-      let date = new Date(year, monthIndex, day);
-      if (date.getMonth() !== monthIndex || date.getDate() !== day) return fallbackTimestamp;
-      let timestamp = date.getTime();
-      if (!shortDate[3] && timestamp > fallbackTimestamp) {
-        year -= 1;
-        date = new Date(year, monthIndex, day);
-        if (date.getMonth() !== monthIndex || date.getDate() !== day) return fallbackTimestamp;
-        timestamp = date.getTime();
+    const monthNames = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+    const month = monthNames.indexOf(shortDate[2].slice(0, 3).toLowerCase()) + 1;
+    const day = Number(shortDate[1]);
+    const fallbackDate = getNewYorkTradeDateParts(fallbackTimestamp);
+    let year = shortDate[3] ? Number(shortDate[3]) : fallbackDate?.year;
+    if (!Number.isInteger(year) || month < 1) return fallbackTimestamp;
+
+    let timestamp = resolveUtcTradeDateTimestamp(year as number, month, day);
+    if (timestamp === undefined) return fallbackTimestamp;
+
+    // An omitted year means the latest occurrence on or before the New York
+    // market date, not a comparison against the current instant or host timezone.
+    if (!shortDate[3] && fallbackDate) {
+      const candidateKey = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      if (candidateKey > fallbackDate.key) {
+        year = (year as number) - 1;
+        timestamp = resolveUtcTradeDateTimestamp(year, month, day);
       }
-      return timestamp;
     }
+    return timestamp ?? fallbackTimestamp;
   }
 
   const parsed = Date.parse(normalizedValue);
   return Number.isFinite(parsed) ? parsed : fallbackTimestamp;
 }
-
 function resolveTrancheAcquiredAt(tranche: TradeTranche, fallbackDate: string | undefined, now: number): number {
   const acquiredAt = Number(tranche.acquiredAt);
   if (Number.isFinite(acquiredAt) && acquiredAt > 0) return acquiredAt;

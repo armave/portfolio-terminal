@@ -209,7 +209,7 @@ describe('desk transitions and supporting layouts', () => {
   const toastViewportSource = readFileSync(new URL('../components/ToastViewport.tsx', import.meta.url), 'utf8');
 
   it('animates Trades pagination on the responsive card list', () => {
-    expect(closedSource).toContain('<div key={pagination.currentPage} id="closedTradesHistory" class="closed-history-page-transition grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3"');
+    expect(closedSource).toContain('<section key={pagination.currentPage} id="closedTradesHistory" class="closed-history-page-transition grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3"');
     expect(closedSource).not.toContain('<tbody id="closedTradesTableBody"');
     expect(closedSource).toContain('className="closed-history-pagination pt-2"');
     expect(closedSource).toContain('controlsClassName="closed-history-pagination-controls"');

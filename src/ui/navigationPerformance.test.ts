@@ -42,7 +42,8 @@ describe('navigation performance wiring', () => {
   it('routes desk changes through the lightweight device-local store path', () => {
     const runtime = readSource('../../app.ts');
     expect(runtime).toContain('portfolioStore.setActiveView(normalizedView);');
-    expect(runtime).toContain('state = portfolioStore.getState();');
+    expect(runtime).toContain('switchView(portfolioStore.getState().activeView);');
+    expect(runtime).not.toContain('let state: PortfolioState = portfolioStore.getState();');
     expect(runtime).not.toContain('portfolioStore.setState({ activeView: normalizedView });');
   });
 });

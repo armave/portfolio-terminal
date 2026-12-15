@@ -1589,6 +1589,7 @@ async function syncCloudState(mode = 'push', options: SyncOptions = {}): Promise
   return false;
 }
   const clearRequestCache = (): void => {
+    cloudStateConflictSecret = null;
     cloudStatePushFingerprints.clear();
     cloudStateBaseSnapshots.clear();
     cloudHistoryPulls.clear();

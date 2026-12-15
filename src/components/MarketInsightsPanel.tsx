@@ -1036,7 +1036,6 @@ function MarketInsightsPanelView() {
               id={tab.domId}
               data-insight={tab.id}
               onClick={() => setActiveSection(tab.id)}
-              onKeyDown={handleTabKeyDown}
               role="tab"
               aria-controls="marketInsightsContent"
               aria-selected={selected}

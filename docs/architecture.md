@@ -15,7 +15,7 @@
 - `src/store/` owns canonical portfolio state and validated state transitions. `src/store/portfolioSnapshotIntegrity.ts` isolates import-shape, persisted-valuation, closed-history correction, and transaction-lot parity guards used before snapshot replacement.
 - `src/services/` owns infrastructure integrations such as persistence, provider access, and synchronization. Device-bound Gateway Secret encryption and recovery live in `src/services/credentialStorage.ts`; `src/services/storage.ts` re-exports the established credential API for existing callers.
 - `src/features/` contains cohesive feature logic; `src/components/` and `src/ui/` own presentation and UI behavior.
-- The pure portfolio risk calculation engine in `src/domain/portfolioRisk.ts` remains isolated from portfolio persistence and broker write paths; the standalone Risk & Stress destination has been removed.
+- The standalone Risk & Stress destination and its unreferenced `src/domain/portfolioRisk.ts` engine have been removed. The active broker-margin risk overview remains in `src/domain/marginRisk.ts` and `src/components/MarginRiskOverviewModal.tsx`.
 - `worker.js` is the Cloudflare Worker API boundary. `state-store.js` implements the Portfolio State Durable Object.
 
 ## State and responsibility boundaries
@@ -27,6 +27,10 @@
 5. **Infrastructure:** isolate browser storage, encryption, cloud revision handling, broker APIs, and market-data providers behind service/Worker boundaries.
 
 `PortfolioState.positions` is the canonical active margin-position collection. The legacy `holdings` shape is a compatibility projection, not an independent source of truth. Preserve that distinction in import, persistence, and UI work.
+
+For non-persisted store notifications, `src/store/portfolioUpdateFastPath.ts` permits a narrow live-quote or display-derived fast path only when all non-volatile and accounting-bearing fields remain unchanged. Quote updates rebuild the legacy `holdings` projection from canonical `positions`; durable writes, persisted updates, and any uncertain candidate continue through full normalization and the existing journal/parity checks. The predicate is deliberately fail-closed for unknown fields.
+
+`src/services/storage.ts` caches each active storage scope's last successful comparable snapshot together with the exact encoded value committed to localStorage. A matching byte-for-byte stored value avoids decoding and serializing the previous snapshot on the next write. An external value change, missing cache, or storage-scope mismatch falls back to normal decoding; failed writes do not advance the cache.
 
 ## Financial and asynchronous safety
 
