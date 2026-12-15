@@ -113,9 +113,10 @@ describe('Freedom quote stream app adapter', () => {
     await Promise.resolve();
     expect(recordQuote).toHaveBeenCalledTimes(2);
     expect(recordQuote.mock.calls[1][4]).toMatchObject({
-      previousClose: 279.84, change: 0.71, changePercent: expect.any(Number),
+      previousClose: 279.84, changePercent: expect.any(Number),
       dailyMoveBaselineVerified: true
     });
+    expect(recordQuote.mock.calls[1][4].change).toBeCloseTo(0.71, 8);
     expect(renderAfterUpdate).not.toHaveBeenCalled();
     expect(frameQueue.frames).toHaveLength(1);
     frameQueue.frames.shift()?.callback();
