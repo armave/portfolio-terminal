@@ -11,6 +11,7 @@
 - Logging out invalidates the current session.
 - Changing a password revokes the account's other sessions while retaining the current session.
 - Changing an account's role or deleting the account invalidates that account's sessions.
+- Login attempts are counted per Cloudflare client IP over a 15-minute window. A successful login releases only its own attempt reservation; it does not erase earlier failed attempts from the same address. The bounded 1,024-IP map prunes expired entries and evicts the least-recently-used entry when a new address arrives, so a full map cannot globally lock out new IPs. The Worker edge limiter remains an additional per-route control.
 
 ## Account deletion scope
 
@@ -46,5 +47,7 @@ Expired, orphaned, and stale-generation session records are removed by resumable
 ## Security boundary
 
 Session expiry, indexing, and revocation are enforced by the Durable Object. Client-side session state is not authorization evidence. The Durable Object stores hashed token keys; application code must not log or expose raw session tokens.
+
+The first-admin bootstrap secret is only an authorization credential. The Worker generates a separate random 256-bit workspace encryption key for the initial account store; it never derives or reuses that key from `GATEWAY_SECRET`. The generated key is persisted by the Durable Object and is returned only to an authenticated administrator through the cloud-key route.
 
 This policy documents the behavior currently implemented in `state-store.js`. Re-check the code and session tests before changing limits, expiry, or migration behavior.

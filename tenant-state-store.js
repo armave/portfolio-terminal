@@ -2,6 +2,8 @@ const STATE_PREFIX = "tenant-state:v1:";
 const STATE_REVISION_PREFIX = "tenant-state-revision:v1:";
 const MAX_ENVELOPE_BODY_BYTES = 28 * 1024 * 1024;
 const MAX_CIPHERTEXT_BASE64_CHARS = 27 * 1024 * 1024;
+const TENANT_STATE_CHUNK_FORMAT = "tenant-state-encrypted-chunks-v1";
+const TENANT_STATE_CHUNK_CHARS = 256 * 1024;
 const ASSERTION_NONCES_KEY = "tenant-state:assertion-nonces:v1";
 const MAX_ACTIVE_ASSERTION_NONCES = 4_096;
 const ASSERTION_TTL_MS = 60_000;
@@ -35,21 +37,60 @@ function decodeCanonicalBase64(value) {
   }
 }
 
+function hasValidEncryptedEnvelopeMetadata(value) {
+  return isRecord(value) &&
+    value.envelopeVersion === 1 &&
+    value.algorithm === "AES-256-GCM" &&
+    typeof value.keyId === "string" &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value.keyId) &&
+    Number.isSafeInteger(value.keyVersion) && value.keyVersion >= 1 &&
+    decodeCanonicalBase64(value.nonce)?.byteLength === 12;
+}
+
 function isEncryptedTenantEnvelope(value) {
   if (!isRecord(value) || Object.keys(value).sort().join(",") !== ENVELOPE_KEYS ||
-      value.envelopeVersion !== 1 || value.algorithm !== "AES-256-GCM" ||
-      typeof value.keyId !== "string" ||
-      !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value.keyId) ||
-      !Number.isSafeInteger(value.keyVersion) || value.keyVersion < 1 ||
+      !hasValidEncryptedEnvelopeMetadata(value) ||
       typeof value.ciphertext !== "string" || value.ciphertext.length > MAX_CIPHERTEXT_BASE64_CHARS) {
     return false;
   }
-  const nonce = decodeCanonicalBase64(value.nonce);
   const ciphertext = decodeCanonicalBase64(value.ciphertext);
-  return nonce?.byteLength === 12 &&
-    ciphertext !== null &&
+  return ciphertext !== null &&
     ciphertext.byteLength >= 16 &&
     ciphertext.byteLength <= MAX_ENVELOPE_BODY_BYTES;
+}
+
+const TENANT_STATE_MANIFEST_KEYS =
+  "algorithm,chunkCount,ciphertextLength,ciphertextSha256,envelopeVersion,format,keyId,keyVersion,nonce,revision";
+
+function isChunkedTenantStateManifest(value) {
+  return isRecord(value) &&
+    Object.keys(value).sort().join(",") === TENANT_STATE_MANIFEST_KEYS &&
+    value.format === TENANT_STATE_CHUNK_FORMAT &&
+    Number.isSafeInteger(value.revision) && value.revision > 0 &&
+    hasValidEncryptedEnvelopeMetadata(value) &&
+    Number.isSafeInteger(value.ciphertextLength) &&
+    value.ciphertextLength > TENANT_STATE_CHUNK_CHARS &&
+    value.ciphertextLength <= MAX_CIPHERTEXT_BASE64_CHARS &&
+    Number.isSafeInteger(value.chunkCount) &&
+    value.chunkCount === Math.ceil(value.ciphertextLength / TENANT_STATE_CHUNK_CHARS) &&
+    typeof value.ciphertextSha256 === "string" &&
+    /^[a-f0-9]{64}$/.test(value.ciphertextSha256);
+}
+
+function tenantStateChunkKey(record, revision, index) {
+  return STATE_PREFIX + record.key + ":chunk:" + revision + ":" + index;
+}
+
+function splitCiphertext(ciphertext) {
+  const chunks = [];
+  for (let offset = 0; offset < ciphertext.length; offset += TENANT_STATE_CHUNK_CHARS) {
+    chunks.push(ciphertext.slice(offset, offset + TENANT_STATE_CHUNK_CHARS));
+  }
+  return chunks;
+}
+
+function hexDigest(bytes) {
+  return Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 function decodeSignatureHex(value) {
@@ -169,21 +210,63 @@ export class PortfolioTenantDO {
     }
 
     if (request.method === "GET") {
-      const envelope = await this.ctx.storage.get(stateKey(record));
-      if (envelope === undefined) {
-        const orphanRevision = await this.ctx.storage.get(revisionKey(record));
-        if (orphanRevision !== undefined && orphanRevision !== 0) {
+      const stored = await this.ctx.storage.transaction(async (transaction) => {
+        const envelope = await transaction.get(stateKey(record));
+        const revision = await transaction.get(revisionKey(record));
+        if (isChunkedTenantStateManifest(envelope)) {
+          const chunks = [];
+          if (envelope.revision === revision) {
+            for (let index = 0; index < envelope.chunkCount; index += 1) {
+              chunks.push(await transaction.get(tenantStateChunkKey(record, envelope.revision, index)));
+            }
+          }
+          return { envelope, revision, chunks };
+        }
+        return { envelope, revision, chunks: null };
+      });
+      if (stored.envelope === undefined) {
+        if (stored.revision !== undefined && stored.revision !== 0) {
           return jsonResponse({ error: "Tenant state revision exists without an encrypted envelope; recovery is required." }, 503);
         }
         return jsonResponse({ error: "Tenant portfolio snapshot not found." }, 404);
       }
-      const revision = await this.ctx.storage.get(revisionKey(record));
-      if (!isEncryptedTenantEnvelope(envelope) || !Number.isSafeInteger(revision) || revision < 1) {
+      if (!Number.isSafeInteger(stored.revision) || stored.revision < 1) {
+        return jsonResponse({ error: "Tenant state is not a valid encrypted envelope; recovery is required." }, 503);
+      }
+
+      let envelope = stored.envelope;
+      if (isChunkedTenantStateManifest(stored.envelope)) {
+        if (stored.envelope.revision !== stored.revision || !Array.isArray(stored.chunks) ||
+            stored.chunks.some((chunk, index) => {
+              const expectedLength = Math.min(
+                TENANT_STATE_CHUNK_CHARS,
+                stored.envelope.ciphertextLength - index * TENANT_STATE_CHUNK_CHARS
+              );
+              return typeof chunk !== "string" || chunk.length !== expectedLength;
+            })) {
+          return jsonResponse({ error: "Tenant state chunks are incomplete or inconsistent; recovery is required." }, 503);
+        }
+        const ciphertext = stored.chunks.join("");
+        const digest = hexDigest(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ciphertext)));
+        if (ciphertext.length !== stored.envelope.ciphertextLength ||
+            digest !== stored.envelope.ciphertextSha256) {
+          return jsonResponse({ error: "Tenant state chunks failed integrity validation; recovery is required." }, 503);
+        }
+        envelope = {
+          envelopeVersion: stored.envelope.envelopeVersion,
+          algorithm: stored.envelope.algorithm,
+          keyId: stored.envelope.keyId,
+          keyVersion: stored.envelope.keyVersion,
+          nonce: stored.envelope.nonce,
+          ciphertext
+        };
+      }
+      if (!isEncryptedTenantEnvelope(envelope)) {
         // Never return a previous prototype/plaintext record. Preserve it for
         // deliberate recovery rather than translating corruption into an empty state.
         return jsonResponse({ error: "Tenant state is not a valid encrypted envelope; recovery is required." }, 503);
       }
-      return jsonResponse({ envelope }, 200, { ETag: `"${revision}"` });
+      return jsonResponse({ envelope }, 200, { ETag: `"${stored.revision}"` });
     }
 
     if (request.method === "PUT") {
@@ -193,13 +276,31 @@ export class PortfolioTenantDO {
       if (request.headers.get("Content-Type")?.toLowerCase().split(";")[0] !== "application/json") {
         return jsonResponse({ error: "Tenant state writes must use application/json." }, 415);
       }
-      const contentLength = Number(request.headers.get("Content-Length"));
-      if (Number.isFinite(contentLength) && contentLength > MAX_ENVELOPE_BODY_BYTES) {
+      const contentLengthHeader = request.headers.get("Content-Length");
+      const contentLength = contentLengthHeader === null ? null : Number(contentLengthHeader);
+      if (contentLength !== null && Number.isFinite(contentLength) && contentLength > MAX_ENVELOPE_BODY_BYTES) {
         return jsonResponse({ error: "Encrypted tenant state exceeds the supported payload size." }, 413);
       }
-      const rawBody = await request.text();
-      if (new TextEncoder().encode(rawBody).byteLength > MAX_ENVELOPE_BODY_BYTES) {
-        return jsonResponse({ error: "Encrypted tenant state exceeds the supported payload size." }, 413);
+      let rawBody = "";
+      let receivedBytes = 0;
+      const decoder = new TextDecoder();
+      const reader = request.body?.getReader();
+      if (reader) {
+        try {
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            receivedBytes += value.byteLength;
+            if (receivedBytes > MAX_ENVELOPE_BODY_BYTES) {
+              await reader.cancel("Encrypted tenant state exceeds the supported payload size.");
+              return jsonResponse({ error: "Encrypted tenant state exceeds the supported payload size." }, 413);
+            }
+            rawBody += decoder.decode(value, { stream: true });
+          }
+          rawBody += decoder.decode();
+        } finally {
+          reader.releaseLock();
+        }
       }
       let body;
       try {
@@ -216,6 +317,12 @@ export class PortfolioTenantDO {
       if (expectedRevision === null) {
         return jsonResponse({ error: "Tenant state If-Match revision is invalid." }, 400);
       }
+      const nextChunks = body.envelope.ciphertext.length > TENANT_STATE_CHUNK_CHARS
+        ? splitCiphertext(body.envelope.ciphertext)
+        : null;
+      const ciphertextSha256 = nextChunks
+        ? hexDigest(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body.envelope.ciphertext)))
+        : null;
       const result = await this.ctx.storage.transaction(async (transaction) => {
         const currentEnvelope = await transaction.get(stateKey(record));
         const storedRevision = await transaction.get(revisionKey(record));
@@ -228,12 +335,47 @@ export class PortfolioTenantDO {
             };
           }
         } else {
-          if (!isEncryptedTenantEnvelope(currentEnvelope) ||
-              !Number.isSafeInteger(storedRevision) || storedRevision < 1) {
+          const validExisting = isEncryptedTenantEnvelope(currentEnvelope) ||
+            (isChunkedTenantStateManifest(currentEnvelope) &&
+              currentEnvelope.revision === storedRevision);
+          if (!validExisting || !Number.isSafeInteger(storedRevision) || storedRevision < 1) {
             return {
               status: 503,
               error: "Existing tenant state is not a valid encrypted envelope; recovery is required."
             };
+          }
+          if (isChunkedTenantStateManifest(currentEnvelope)) {
+            const existingChunks = [];
+            for (let index = 0; index < currentEnvelope.chunkCount; index += 1) {
+              existingChunks.push(await transaction.get(
+                tenantStateChunkKey(record, currentEnvelope.revision, index)
+              ));
+            }
+            const expectedLengths = existingChunks.map((chunk, index) =>
+              Math.min(
+                TENANT_STATE_CHUNK_CHARS,
+                currentEnvelope.ciphertextLength - index * TENANT_STATE_CHUNK_CHARS
+              )
+            );
+            if (existingChunks.some((chunk, index) =>
+              typeof chunk !== "string" || chunk.length !== expectedLengths[index]
+            )) {
+              return {
+                status: 503,
+                error: "Existing tenant state chunks are incomplete; recovery is required."
+              };
+            }
+            const existingCiphertext = existingChunks.join("");
+            const existingDigest = hexDigest(await crypto.subtle.digest(
+              "SHA-256", new TextEncoder().encode(existingCiphertext)
+            ));
+            if (existingCiphertext.length !== currentEnvelope.ciphertextLength ||
+                existingDigest !== currentEnvelope.ciphertextSha256) {
+              return {
+                status: 503,
+                error: "Existing tenant state chunks failed integrity validation; recovery is required."
+              };
+            }
           }
           currentRevision = storedRevision;
         }
@@ -253,8 +395,37 @@ export class PortfolioTenantDO {
         }
 
         const nextRevision = currentRevision + 1;
-        await transaction.put(stateKey(record), body.envelope);
+        if (nextChunks) {
+          for (let index = 0; index < nextChunks.length; index += 1) {
+            await transaction.put(
+              tenantStateChunkKey(record, nextRevision, index),
+              nextChunks[index]
+            );
+          }
+          await transaction.put(stateKey(record), {
+            format: TENANT_STATE_CHUNK_FORMAT,
+            revision: nextRevision,
+            envelopeVersion: body.envelope.envelopeVersion,
+            algorithm: body.envelope.algorithm,
+            keyId: body.envelope.keyId,
+            keyVersion: body.envelope.keyVersion,
+            nonce: body.envelope.nonce,
+            ciphertextLength: body.envelope.ciphertext.length,
+            chunkCount: nextChunks.length,
+            ciphertextSha256
+          });
+        } else {
+          await transaction.put(stateKey(record), body.envelope);
+        }
         await transaction.put(revisionKey(record), nextRevision);
+
+        if (isChunkedTenantStateManifest(currentEnvelope)) {
+          for (let index = 0; index < currentEnvelope.chunkCount; index += 1) {
+            await transaction.delete(
+              tenantStateChunkKey(record, currentEnvelope.revision, index)
+            );
+          }
+        }
         return { status: 200, revision: nextRevision };
       });
       if (result.status !== 200) {

@@ -4148,7 +4148,9 @@ describe('gateway authentication and request contract', () => {
     expect(await response.json()).toEqual({ token: 'session-token' });
     expect(forwarded).toHaveLength(1);
     expect(forwarded[0].headers.get('X-Bootstrap-Authorized')).toBe('true');
-    expect(forwarded[0].headers.get('X-Workspace-Encryption-Key')).toBe('test-gateway-secret');
+    const workspaceKey = forwarded[0].headers.get('X-Workspace-Encryption-Key');
+    expect(workspaceKey).toMatch(/^[a-f0-9]{64}$/);
+    expect(workspaceKey).not.toBe('test-gateway-secret');
     expect(await forwarded[0].json()).toEqual({
       name: 'Primary Admin',
       password: 'a-long-password-123'

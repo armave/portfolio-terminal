@@ -9,22 +9,44 @@ import { decryptTenantRecord, encryptTenantRecord, TenantKeyServiceError } from 
 export { sanitizeFreedomMarketDepth };
 
 async function createTenantAuthorizationAssertion(secret, {
-    tenantId, workspaceId, portfolioId, action, method, userId, membershipVersion, directoryRevision
+    tenantId, workspaceId, portfolioId, action, method, userId,
+    membershipVersion, directoryRevision, role, canRead, canWrite
 }) {
     if (typeof secret !== "string" || secret.length < 32 ||
         !["GET", "PUT"].includes(method) || action !== (method === "PUT" ? "write" : "read") ||
         !/^[A-Za-z0-9_-]{1,128}$/.test(userId || "") ||
         !Number.isSafeInteger(membershipVersion) || membershipVersion < 1 ||
-        !Number.isSafeInteger(directoryRevision) || directoryRevision < 1) return null;
+        !Number.isSafeInteger(directoryRevision) || directoryRevision < 1 ||
+        !["owner", "manager", "investor", "guest"].includes(role) ||
+        typeof canRead !== "boolean" || typeof canWrite !== "boolean" ||
+        (action === "read" && (!canRead || role === "guest")) ||
+        (action === "write" && (role !== "owner" || !canWrite))) return null;
     const timestamp = Date.now();
     const nonce = crypto.randomUUID().replaceAll("-", "");
     const canonical = [tenantId, workspaceId, portfolioId, action, method,
-        userId, membershipVersion, directoryRevision, timestamp, nonce].join(":");
+        userId, membershipVersion, directoryRevision, role,
+        String(canRead), String(canWrite), timestamp, nonce].join(":");
     const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret),
         { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
     const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(canonical));
     const assertion = Array.from(new Uint8Array(signature), (byte) => byte.toString(16).padStart(2, "0")).join("");
     return { assertion, timestamp, nonce };
+}
+
+async function constantTimeSecretEquals(candidate, expected) {
+    if (typeof candidate !== "string" || typeof expected !== "string") return false;
+    const encoder = new TextEncoder();
+    const [candidateDigest, expectedDigest] = await Promise.all([
+        crypto.subtle.digest("SHA-256", encoder.encode(candidate)),
+        crypto.subtle.digest("SHA-256", encoder.encode(expected))
+    ]);
+    const left = new Uint8Array(candidateDigest);
+    const right = new Uint8Array(expectedDigest);
+    let mismatch = candidate.length === expected.length ? 0 : 1;
+    for (let index = 0; index < left.length; index += 1) {
+        mismatch |= left[index] ^ right[index];
+    }
+    return mismatch === 0;
 }
 
 const MAX_REQUEST_BYTES = 20 * 1024 * 1024;
@@ -1826,12 +1848,18 @@ export default {
                 const headers = new Headers(request.headers);
                 headers.delete("Content-Length");
                 if (incomingUrl.pathname === "/api/auth/bootstrap") {
-                    if (!env.GATEWAY_SECRET || payload.bootstrapSecret !== env.GATEWAY_SECRET) {
+                    if (!env.GATEWAY_SECRET ||
+                        !(await constantTimeSecretEquals(payload.bootstrapSecret, env.GATEWAY_SECRET))) {
                         return jsonError("Initial setup requires the configured Gateway Secret.", 401, corsHeaders);
                     }
                     delete payload.bootstrapSecret;
+                    const workspaceKeyBytes = crypto.getRandomValues(new Uint8Array(32));
+                    const workspaceEncryptionKey = Array.from(
+                        workspaceKeyBytes,
+                        (byte) => byte.toString(16).padStart(2, "0")
+                    ).join("");
                     headers.set("X-Bootstrap-Authorized", "true");
-                    headers.set("X-Workspace-Encryption-Key", env.GATEWAY_SECRET);
+                    headers.set("X-Workspace-Encryption-Key", workspaceEncryptionKey);
                 }
                 headers.set("Content-Type", "application/json");
                 forwardedRequest = new Request(request.url, { method: "POST", headers, body: JSON.stringify(payload) });
@@ -1855,7 +1883,9 @@ export default {
         const authHeader = request.headers.get("Authorization") || "";
         const bearerToken = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : authHeader.trim();
         const clientSecret = request.headers.get("X-App-Auth") || bearerToken;
-        const isBootstrapCredential = Boolean(env.GATEWAY_SECRET && clientSecret === env.GATEWAY_SECRET);
+        const isBootstrapCredential = Boolean(
+            env.GATEWAY_SECRET && await constantTimeSecretEquals(clientSecret, env.GATEWAY_SECRET)
+        );
         let legacyBootstrapAccess = false;
         let accountRole = "";
         let accountId = "";
@@ -2856,9 +2886,13 @@ export default {
                 const keyRecord = keyPayload?.keyRecord;
                 if (!keyRecord || keyRecord.tenantId !== tenantId) return new Response(JSON.stringify({ error: "Tenant encryption key is unavailable." }), { status: 503, headers: corsHeaders });
 
+                const tenantCapabilities = Array.isArray(portfolio.capabilities) ? portfolio.capabilities : [];
+                const canRead = tenantCapabilities.includes("portfolio.read");
+                const canWrite = tenantCapabilities.includes("portfolio.update");
                 const signed = await createTenantAuthorizationAssertion(env.TENANT_INTERNAL_AUTH_SECRET, {
                     tenantId, workspaceId, portfolioId, action, method: request.method, userId,
-                    membershipVersion: membership.membershipVersion, directoryRevision: directory.revision
+                    membershipVersion: membership.membershipVersion, directoryRevision: directory.revision,
+                    role: membership.role, canRead, canWrite
                 });
                 if (!signed) return new Response(JSON.stringify({ error: "Tenant state signing secret is unavailable." }), { status: 503, headers: corsHeaders });
                 const assertionHeaders = new Headers(request.headers);
@@ -2869,6 +2903,9 @@ export default {
                 assertionHeaders.set("X-Tenant-User-Id", userId);
                 assertionHeaders.set("X-Tenant-Membership-Version", String(membership.membershipVersion));
                 assertionHeaders.set("X-Tenant-Directory-Revision", String(directory.revision));
+                assertionHeaders.set("X-Tenant-Role", membership.role);
+                assertionHeaders.set("X-Tenant-Can-Read", String(canRead));
+                assertionHeaders.set("X-Tenant-Can-Write", String(canWrite));
                 assertionHeaders.set("X-Tenant-Timestamp", String(signed.timestamp));
                 assertionHeaders.set("X-Tenant-Nonce", signed.nonce);
                 assertionHeaders.set("X-Tenant-Assertion", signed.assertion);

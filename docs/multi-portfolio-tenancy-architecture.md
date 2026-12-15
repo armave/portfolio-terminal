@@ -32,7 +32,7 @@ The Worker route remains fail-closed. It returns HTTP 503 unless the identity di
 
 If a separately approved deployment enables the route, raw snapshot reads require the server-resolved `portfolio.read` capability; guest projection-only grants are denied. Writes are owner-only. The Worker resolves the wrapped DEK through a private identity-DO binding call that is absent from the public route allowlist, then encrypts writes and decrypts reads with the existing AWS KMS / AES-256-GCM helpers using tenant, workspace, portfolio and record metadata as authenticated additional data. The tenant DO stores only opaque envelopes and revisions; AES-GCM authentication is verified before plaintext is returned.
 
-The Worker-to-tenant-DO assertion binds method, action, user ID, membership version, directory revision and resource scope. The tenant DO verifies the HMAC and atomically consumes a bounded, expiring nonce record; duplicate and concurrent replay attempts fail closed. Revision compare-and-swap remains atomic with envelope writes. Invalid, orphaned, legacy plaintext or inconsistent records fail closed and are preserved for deliberate recovery.
+The Worker-to-tenant-DO assertion binds method, action, user ID, membership version, directory revision, resource scope, membership role and resolved read/write capability claims. The tenant DO verifies the HMAC, independently denies guest full-snapshot reads and non-owner writes, and atomically consumes a bounded, expiring nonce record; duplicate and concurrent replay attempts fail closed. Revision compare-and-swap remains atomic with envelope writes. Large ciphertexts are split into 256 KiB encrypted chunks under a small manifest, all written and revisioned in one storage transaction; each individual Durable Object storage key stays below 2 MiB. Chunk lengths and SHA-256 digest are verified before returning an envelope. Invalid, orphaned, legacy plaintext or inconsistent records fail closed and are preserved for deliberate recovery.
 
 This candidate does **not** activate tenant financial writes. Production AWS configuration and live KMS verification, PT-02 transaction/journal ownership, full snapshot-schema acceptance, privacy approval, migration parity, restore/rollback rehearsal and adversarial isolation review remain activation gates. Keep `financialDataEnabled` false; this is not an independently usable production portfolio service.
 
@@ -40,7 +40,7 @@ This candidate does **not** activate tenant financial writes. Production AWS con
 
 - `state-store.js` stores the account directory at `auth:users`.
 - Current account records include a stable user ID, name/normalized name, `role` (`admin` or `guest`), language, password salt/hash metadata, and creation time.
-- The initial bootstrap creates one administrator and stores a shared cloud-encryption key at `auth:cloud-encryption-key`.
+- The initial bootstrap creates one administrator and stores a shared cloud-encryption key at `auth:cloud-encryption-key`. The Worker generates that key as independent random 256-bit material; the one-time `GATEWAY_SECRET` authorizes bootstrap only and is never reused as encryption key material.
 - Account management is administrator-only. The role API currently accepts only `admin` and `guest`.
 - The Worker verifies the session and obtains the authenticated account role and ID before handling protected requests.
 - Guest sessions are read-only at the public Worker boundary. Guests cannot read the administrator's shared state/history/margin-digest records or private account/order/cashflow paths.

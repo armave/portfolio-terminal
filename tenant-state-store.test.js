@@ -1,24 +1,38 @@
 import { describe, expect, it, vi } from "vitest";
 import { PortfolioTenantDO } from "./tenant-state-store.js";
 
+const MAX_TEST_STORAGE_KEY_BYTES = 2 * 1024 * 1024;
+
+function assertStorageKeySize(key, value) {
+  const size = new TextEncoder().encode(JSON.stringify(value)).byteLength;
+  if (size > MAX_TEST_STORAGE_KEY_BYTES) {
+    throw new Error("Durable Object storage key exceeds 2 MiB: " + key);
+  }
+}
+
 class MemoryTransaction {
   constructor(values) { this.values = values; }
   async get(key) { return this.values.get(key); }
-  async put(key, value) { this.values.set(key, value); }
+  async put(key, value) { assertStorageKeySize(key, value); this.values.set(key, value); }
   async delete(key) { this.values.delete(key); }
 }
 
 class MemoryStorage {
   constructor() { this.values = new Map(); this.tail = Promise.resolve(); }
   async get(key) { return this.values.get(key); }
-  async put(key, value) { this.values.set(key, value); }
+  async put(key, value) { assertStorageKeySize(key, value); this.values.set(key, value); }
+  async delete(key) { this.values.delete(key); }
   async transaction(callback) {
     const previous = this.tail;
     let release;
     this.tail = new Promise((resolve) => { release = resolve; });
     await previous;
-    try { return await callback(new MemoryTransaction(this.values)); }
-    finally { release(); }
+    const working = new Map(this.values);
+    try {
+      const result = await callback(new MemoryTransaction(working));
+      this.values = working;
+      return result;
+    } finally { release(); }
   }
 }
 
@@ -134,6 +148,68 @@ describe("PortfolioTenantDO encrypted state boundary", () => {
     expect(read.status).toBe(200);
     expect(await read.json()).toEqual({ envelope });
     expect(read.headers.get("ETag")).toBe('"1"');
+  });
+
+  it("stores large encrypted tenant envelopes in bounded chunks and reconstructs them", async () => {
+    const storage = new MemoryStorage();
+    const store = new PortfolioTenantDO({ storage }, { TENANT_INTERNAL_AUTH_SECRET: SECRET });
+    const envelope = { ...makeEnvelope(), ciphertext: "A".repeat(3 * 1024 * 1024) };
+
+    const write = await signedRequest(store, { method: "PUT", body: { envelope }, revision: 0 });
+    expect(write.status).toBe(200);
+    expect(await write.json()).toMatchObject({ success: true, revision: 1 });
+
+    const recordKey = "tenant-state:v1:" + IDS.join(":");
+    const manifest = await storage.get(recordKey);
+    expect(manifest).toMatchObject({
+      format: "tenant-state-encrypted-chunks-v1",
+      revision: 1,
+      ciphertextLength: envelope.ciphertext.length
+    });
+    expect(manifest).not.toHaveProperty("ciphertext");
+
+    const storedChunks = [...storage.values.entries()].filter(([key]) => key.startsWith(recordKey + ":chunk:"));
+    expect(storedChunks.length).toBe(manifest.chunkCount);
+    for (const [key, value] of storage.values.entries()) {
+      expect(new TextEncoder().encode(JSON.stringify(value)).byteLength, key)
+        .toBeLessThanOrEqual(MAX_TEST_STORAGE_KEY_BYTES);
+    }
+
+    const read = await signedRequest(store, { nonce: "abcdef0123456789abcdef0123456789" });
+    expect(read.status).toBe(200);
+    expect((await read.json()).envelope).toEqual(envelope);
+
+    const replacement = { ...makeEnvelope(), keyVersion: 2, ciphertext: "B".repeat(3 * 1024 * 1024) };
+    const replaceResponse = await signedRequest(store, {
+      method: "PUT",
+      body: { envelope: replacement },
+      revision: 1
+    });
+    expect(replaceResponse.status).toBe(200);
+    expect(await replaceResponse.json()).toMatchObject({ revision: 2 });
+    const remainingChunks = [...storage.values.keys()].filter((key) => key.startsWith(recordKey + ":chunk:"));
+    expect(remainingChunks).toHaveLength(manifest.chunkCount);
+    expect(remainingChunks.every((key) => key.includes(":chunk:2:"))).toBe(true);
+
+    const replacedRead = await signedRequest(store, { nonce: "bcdef0123456789abcdef0123456789a" });
+    expect(replacedRead.status).toBe(200);
+    expect((await replacedRead.json()).envelope).toEqual(replacement);
+  });
+
+  it("fails closed when a chunk is missing or its digest no longer matches", async () => {
+    const storage = new MemoryStorage();
+    const store = new PortfolioTenantDO({ storage }, { TENANT_INTERNAL_AUTH_SECRET: SECRET });
+    const envelope = { ...makeEnvelope(), ciphertext: "C".repeat(3 * 1024 * 1024) };
+    const write = await signedRequest(store, { method: "PUT", body: { envelope }, revision: 0 });
+    expect(write.status).toBe(200);
+
+    const recordKey = "tenant-state:v1:" + IDS.join(":");
+    const manifest = await storage.get(recordKey);
+    await storage.delete(recordKey + ":chunk:" + manifest.revision + ":0");
+
+    const read = await signedRequest(store, { nonce: "cdef0123456789abcdef0123456789ab" });
+    expect(read.status).toBe(503);
+    expect(await read.json()).not.toHaveProperty("envelope");
   });
 
   it("rejects raw portfolio snapshots and malformed AES-GCM envelopes without writing", async () => {

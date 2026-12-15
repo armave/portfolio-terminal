@@ -2241,10 +2241,10 @@ export class PortfolioStateDO {
       ? await this.env.PORTFOLIO_KV.get("portfolio_state")
       : null;
 
-    await this.ctx.storage.transaction(async () => {
-      const current = await this.ctx.storage.get("record");
+    await this.ctx.storage.transaction(async (transaction) => {
+      const current = await transaction.get("record");
       if (!current && legacyPayload) {
-        await this.ctx.storage.put("record", { payload: legacyPayload, revision: 1 });
+        await transaction.put("record", { payload: legacyPayload, revision: 1 });
       }
     });
   }
@@ -2278,16 +2278,18 @@ export class PortfolioStateDO {
       activeEntries.sort((left, right) =>
         (Number(right[1].lastAttemptAt) || 0) - (Number(left[1].lastAttemptAt) || 0)
       );
-      const buckets = Object.fromEntries(activeEntries.slice(0, AUTH_LOGIN_RATE_LIMIT_MAX_IPS));
+      const retainedEntries = activeEntries.slice(0, AUTH_LOGIN_RATE_LIMIT_MAX_IPS);
+      const retainedIps = new Set(retainedEntries.map(([key]) => key));
+      if (!retainedIps.has(ipHash) && retainedEntries.length >= AUTH_LOGIN_RATE_LIMIT_MAX_IPS) {
+        // The map is a bounded LRU cache, not a global admission gate. Evict
+        // only the least-recently-used IP when a new address arrives.
+        retainedEntries.pop();
+      }
+      const buckets = Object.fromEntries(retainedEntries);
       const current = buckets[ipHash];
       if (current && current.count >= AUTH_LOGIN_RATE_LIMIT_LIMIT) {
         await transaction.put(AUTH_LOGIN_RATE_LIMIT_KEY, { version: 1, buckets });
         return { limited: true, ipHash, retryAfter: Math.max(1, Math.ceil((current.expiresAt - now) / 1000)) };
-      }
-      if (!current && Object.keys(buckets).length >= AUTH_LOGIN_RATE_LIMIT_MAX_IPS) {
-        const earliestExpiry = Math.min(...Object.values(buckets).map((bucket) => bucket.expiresAt));
-        await transaction.put(AUTH_LOGIN_RATE_LIMIT_KEY, { version: 1, buckets });
-        return { limited: true, ipHash, retryAfter: Math.max(1, Math.ceil((earliestExpiry - now) / 1000)) };
       }
       buckets[ipHash] = {
         count: (current?.count || 0) + 1,
@@ -2299,13 +2301,16 @@ export class PortfolioStateDO {
     });
   }
 
-  async clearLoginRateLimit(ipHash) {
+  async releaseLoginRateLimitAttempt(ipHash) {
     await this.ctx.storage.transaction(async (transaction) => {
       const stored = await transaction.get(AUTH_LOGIN_RATE_LIMIT_KEY);
       if (!stored || typeof stored !== "object" || !stored.buckets ||
           typeof stored.buckets !== "object" || Array.isArray(stored.buckets)) return;
+      const current = stored.buckets[ipHash];
+      if (!current || !Number.isSafeInteger(current.count) || current.count < 1) return;
       const buckets = { ...stored.buckets };
-      delete buckets[ipHash];
+      if (current.count === 1) delete buckets[ipHash];
+      else buckets[ipHash] = { ...current, count: current.count - 1 };
       if (Object.keys(buckets).length) await transaction.put(AUTH_LOGIN_RATE_LIMIT_KEY, { version: 1, buckets });
       else await transaction.delete(AUTH_LOGIN_RATE_LIMIT_KEY);
     });
@@ -2727,11 +2732,11 @@ export class PortfolioStateDO {
         id: crypto.randomUUID(), name, normalizedName: name.toLocaleLowerCase("en-US"),
         role: "admin", language: "en", salt, passwordHash, passwordHashVersion: PASSWORD_HASH_VERSION, createdAt: new Date().toISOString()
       };
-      const created = await this.ctx.storage.transaction(async () => {
-        const users = await this.ctx.storage.get(AUTH_USERS_KEY) || [];
+      const created = await this.ctx.storage.transaction(async (transaction) => {
+        const users = await transaction.get(AUTH_USERS_KEY) || [];
         if (users.length) return false;
-        await this.ctx.storage.put(AUTH_USERS_KEY, [user]);
-        await this.ctx.storage.put(AUTH_CLOUD_KEY_KEY, workspaceEncryptionKey);
+        await transaction.put(AUTH_USERS_KEY, [user]);
+        await transaction.put(AUTH_CLOUD_KEY_KEY, workspaceEncryptionKey);
         return true;
       });
       if (!created) return authJson({ error: "Initial admin account has already been created." }, 409);
@@ -2788,7 +2793,7 @@ export class PortfolioStateDO {
         return authJson({ error: "Invalid name or password." }, 401);
       }
 
-      await this.clearLoginRateLimit(rateLimit.ipHash);
+      await this.releaseLoginRateLimitAttempt(rateLimit.ipHash);
       return authJson(await this.issueSession(user));
     }
 
@@ -2837,14 +2842,14 @@ export class PortfolioStateDO {
       if (!isSupportedLanguage(body.language)) {
         return authJson({ error: "Language must be either en or ru." }, 400);
       }
-      const updated = await this.ctx.storage.transaction(async () => {
-        const users = await this.ctx.storage.get(AUTH_USERS_KEY) || [];
+      const updated = await this.ctx.storage.transaction(async (transaction) => {
+        const users = await transaction.get(AUTH_USERS_KEY) || [];
         const index = users.findIndex((item) => item.id === session.user.id);
         if (index < 0) return null;
         const next = { ...users[index], language: body.language };
         const nextUsers = [...users];
         nextUsers[index] = next;
-        await this.ctx.storage.put(AUTH_USERS_KEY, nextUsers);
+        await transaction.put(AUTH_USERS_KEY, nextUsers);
         return next;
       });
       if (!updated) return authJson({ error: "User not found." }, 404);
@@ -2877,10 +2882,10 @@ export class PortfolioStateDO {
           id: crypto.randomUUID(), name, normalizedName: name.toLocaleLowerCase("en-US"),
           role, language, salt, passwordHash, passwordHashVersion: PASSWORD_HASH_VERSION, createdAt: new Date().toISOString()
         };
-        const created = await this.ctx.storage.transaction(async () => {
-          const users = await this.ctx.storage.get(AUTH_USERS_KEY) || [];
+        const created = await this.ctx.storage.transaction(async (transaction) => {
+          const users = await transaction.get(AUTH_USERS_KEY) || [];
           if (users.some((item) => item.normalizedName === user.normalizedName)) return false;
-          await this.ctx.storage.put(AUTH_USERS_KEY, [...users, user]);
+          await transaction.put(AUTH_USERS_KEY, [...users, user]);
           return true;
         });
         if (!created) return authJson({ error: "A user with this name already exists." }, 409);
@@ -2900,8 +2905,8 @@ export class PortfolioStateDO {
         const passwordSalt = typeof password === "string" && password
           ? toHex(crypto.getRandomValues(new Uint8Array(16))) : undefined;
         const passwordHash = passwordSalt ? await derivePasswordHash(password, passwordSalt) : undefined;
-        const updated = await this.ctx.storage.transaction(async () => {
-          const users = await this.ctx.storage.get(AUTH_USERS_KEY) || [];
+        const updated = await this.ctx.storage.transaction(async (transaction) => {
+          const users = await transaction.get(AUTH_USERS_KEY) || [];
           const index = users.findIndex((item) => item.id === id);
           if (index < 0) return { error: "User not found.", status: 404 };
           const current = users[index];
@@ -2915,24 +2920,27 @@ export class PortfolioStateDO {
             ...(language ? { language } : {}),
             ...(passwordSalt && passwordHash ? { salt: passwordSalt, passwordHash, passwordHashVersion: PASSWORD_HASH_VERSION } : {})
           };
+          const passwordChanged = Boolean(passwordSalt);
+          const roleChanged = nextRole !== current.role;
+          const identityChanged = Boolean(name && name !== current.name);
           const nextUsers = [...users];
           nextUsers[index] = next;
-          await this.ctx.storage.put(AUTH_USERS_KEY, nextUsers);
-          return {
-            user: next,
-            passwordChanged: Boolean(passwordSalt),
-            roleChanged: nextRole !== current.role
-          };
+          await transaction.put(AUTH_USERS_KEY, nextUsers);
+
+          // Account identity, projection invalidation and session revocation are
+          // one atomic operation. A failed revocation must not leave a changed
+          // role/password paired with the previous sessions or guest projection.
+          if (roleChanged || passwordChanged || identityChanged) {
+            await transaction.delete("guest-portfolio:" + id);
+          }
+          if (roleChanged) {
+            await this.revokeUserSessionsInTransaction(transaction, id);
+          } else if (passwordChanged) {
+            await this.revokeUserSessionsInTransaction(transaction, id, session.sessionKey);
+          }
+          return { user: next, passwordChanged, roleChanged };
         });
         if (updated.error) return authJson({ error: updated.error }, updated.status);
-        // A role/name/password change invalidates any previously published
-        // guest projection until the administrator republishes the current assignment.
-        await this.ctx.storage.delete("guest-portfolio:" + id);
-        if (updated.roleChanged) {
-          await this.revokeUserSessions(id);
-        } else if (updated.passwordChanged) {
-          await this.revokeUserSessions(id, session.sessionKey);
-        }
         return authJson({ user: publicUser(updated.user) });
       }
 
