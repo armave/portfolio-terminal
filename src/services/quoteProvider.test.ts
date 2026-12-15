@@ -207,9 +207,9 @@ describe('fetchLivePriceFromProviders', () => {
       delayClass: 'unknown',
       price: 100,
       previousClose: 95,
-      change: 5,
-      changePercent: expect.any(Number)
+      change: 5
     });
+    expect(result.quoteDetails).not.toHaveProperty('changePercent');
     expect(fetchFallbackQuote).not.toHaveBeenCalled();
     expect(result.error).toBeNull();
   });
