@@ -1,6 +1,7 @@
 import { logSafeDiagnostic } from './safeDiagnostics';
 import { fetchYahooQuoteData, fetchFallbackQuote } from './api';
 import { fetchFreedomQuote, fetchFreedomQuoteWebSocket } from './freedomMarketData';
+import { resolveFreedomQuoteDailyBaseline } from './freedomQuoteDailyBaseline';
 import { resolveMarketSessionChange, resolveMarketSessionPrice } from '../domain/quotes';
 import type { QuoteDetails } from '../types/portfolio';
 import { normalizeMarketQuoteObservation, type MarketDelayClass } from './marketDataContracts';
@@ -204,6 +205,7 @@ export async function fetchLivePriceFromProviders(
   }
 
   if (freedomQuote && Number.isFinite(freedomQuote.price) && freedomQuote.price > 0) {
+    freedomQuote = await resolveFreedomQuoteDailyBaseline(freedomQuote);
     const freedomAge = freedomQuote.sourceTimestamp === null
       ? null
       : Date.now() - freedomQuote.sourceTimestamp;
