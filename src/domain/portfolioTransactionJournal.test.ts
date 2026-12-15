@@ -355,6 +355,34 @@ describe('portfolio transaction journal imports', () => {
 
 
 describe('broker history audit events', () => {
+  it('parses 10-digit seconds and 13-digit milliseconds in numeric-string broker timestamps', () => {
+    const events = appendBrokerHistoryAuditEvents([], [
+      {
+        id: 'epoch-seconds',
+        ticker: 'AAPL',
+        side: 'BUY',
+        quantity: 1,
+        price: 10,
+        currency: 'USD',
+        executedAt: '1700000000'
+      },
+      {
+        id: 'epoch-milliseconds',
+        ticker: 'MSFT',
+        side: 'BUY',
+        quantity: 1,
+        price: 10,
+        currency: 'USD',
+        executedAt: '1700000000000'
+      }
+    ], [], 1_800_000_000_000);
+
+    expect(events.map(event => event.effectiveAt)).toEqual([
+      1_700_000_000_000,
+      1_700_000_000_000
+    ]);
+  });
+
   it('imports read-only broker executions exactly once and links source revisions', () => {
     const firstRows = [{
       id: 'exec-100',
@@ -1137,6 +1165,17 @@ describe('transaction journal replay and parity', () => {
       balance: -13,
       realizedMarginCharged: 1.5
     })).toEqual({ matches: true, discrepancies: [] });
+  });
+
+  it('treats a positive signed account balance as cash rather than margin debt', () => {
+    const result = verifyPortfolioTransactionParity([], {
+      positions: {},
+      cashCushion: { freeCash: 0, holdings: [] },
+      balance: 125,
+      realizedMarginCharged: 0
+    });
+
+    expect(result).toEqual({ matches: true, discrepancies: [] });
   });
 
   it('marks malformed canonical cash and signed-balance inputs as parity failures', () => {
