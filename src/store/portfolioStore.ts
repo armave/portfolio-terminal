@@ -1966,7 +1966,7 @@ export class PortfolioStore {
       }
 
       const positionQuoteDetails = position
-        ? mergeLiveQuoteDetails(position.quoteDetails, quote.quoteDetails, position.currentPrice, price)
+        ? mergeLiveQuoteDetails(position.quoteDetails, quote.quoteDetails)
         : undefined;
       if (position) {
         positions[clean] = {

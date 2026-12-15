@@ -1,8 +1,7 @@
 import { logSafeDiagnostic } from './safeDiagnostics';
 import { fetchYahooQuoteData, fetchFallbackQuote } from './api';
 import { fetchFreedomQuote, fetchFreedomQuoteWebSocket } from './freedomMarketData';
-import { resolveFreedomQuoteDailyBaseline } from './freedomQuoteDailyBaseline';
-import { resolveMarketSessionChange, resolveMarketSessionPrice } from '../domain/quotes';
+import { resolveMarketSessionPrice } from '../domain/quotes';
 import type { QuoteDetails } from '../types/portfolio';
 import { normalizeMarketQuoteObservation, type MarketDelayClass } from './marketDataContracts';
 import { marketDataProviderHealth } from './marketDataProviderHealth';
@@ -205,7 +204,6 @@ export async function fetchLivePriceFromProviders(
   }
 
   if (freedomQuote && Number.isFinite(freedomQuote.price) && freedomQuote.price > 0) {
-    freedomQuote = await resolveFreedomQuoteDailyBaseline(freedomQuote);
     const freedomAge = freedomQuote.sourceTimestamp === null
       ? null
       : Date.now() - freedomQuote.sourceTimestamp;
@@ -245,7 +243,6 @@ export async function fetchLivePriceFromProviders(
       ...(typeof freedomQuote.changePercent === 'number' && Number.isFinite(freedomQuote.changePercent)
         ? { changePercent: freedomQuote.changePercent }
         : {}),
-      dailyMoveBaselineVerified: freedomQuote.previousClose !== null && freedomQuote.previousClose > 0
     }, {
       symbol,
       provider: sourceName,
@@ -285,22 +282,16 @@ export async function fetchLivePriceFromProviders(
           marketDataProviderHealth.recordSuccess('YAHOO', Date.now(), symbol);
           price = current;
           sourceName = 'Yahoo';
-          const change = resolveMarketSessionChange({
-            currentPrice: current,
-            previousClose: prevClose,
-            suppliedChange: data.price.change ?? data.price.regularMarketChange ?? data.regularMarketChange,
-            marketState
-          });
+          const change = usableQuoteNumber(
+            data.price.change ?? data.price.regularMarketChange ?? data.regularMarketChange
+          );
           const previousClose = usableQuoteNumber(prevClose);
           const hasPreviousClose = previousClose !== null && previousClose > 0;
-          const suppliedChangePercent = usableQuoteNumber(
+          const changePercent = usableQuoteNumber(
             data.price.changePercent ??
             data.price.regularMarketChangePercent ??
             data.regularMarketChangePercent
           );
-          const changePercent = hasPreviousClose && change !== null
-            ? (change / previousClose) * 100
-            : suppliedChangePercent;
           const sourceTime = marketState === 'PRE'
             ? (data.price.preMarketTime ?? data.price.regularMarketTime)
             : marketState === 'POST'
