@@ -94,7 +94,7 @@ describe('Freedom persistent quote stream runtime', () => {
     runtime.stop();
   });
 
-  it('uses a 15-second quote heartbeat cadence', async () => {
+  it('uses a 20-second quote heartbeat cadence', async () => {
     const socket = new FakeSocket();
     const runtime = createFreedomQuoteStreamRuntime({
       createTicket: async () => ({ ticket: 'q'.repeat(64) }),
@@ -107,7 +107,7 @@ describe('Freedom persistent quote stream runtime', () => {
     socket.open();
     socket.receive({ type: 'ready' });
     await expect(started).resolves.toBe(true);
-    await vi.advanceTimersByTimeAsync(14_999);
+    await vi.advanceTimersByTimeAsync(19_999);
     expect(socket.sent).not.toContain('ping');
     await vi.advanceTimersByTimeAsync(1);
     expect(socket.sent).toContain('ping');
@@ -134,7 +134,7 @@ describe('Freedom persistent quote stream runtime', () => {
     await expect(started).resolves.toBe(true);
 
     for (let index = 0; index < 4; index += 1) {
-      await vi.advanceTimersByTimeAsync(1_000);
+      await vi.advanceTimersByTimeAsync(20_000);
       expect(socket.sent).toContain('ping');
       socket.receive({ type: 'pong' });
     }
@@ -333,7 +333,7 @@ describe('Freedom persistent quote stream runtime', () => {
       data: expect.objectContaining({ ltp: 213 })
     }), 'admin:account-1');
 
-    await vi.advanceTimersByTimeAsync(1_000);
+    await vi.advanceTimersByTimeAsync(20_000);
     expect(sockets[0].sent).toContain('ping');
     sockets[0].receive({ type: 'pong' });
     expect(runtime.isConnected()).toBe(true);
@@ -396,8 +396,8 @@ describe('Freedom persistent quote stream runtime', () => {
     sockets[0].receive({ type: 'ready' });
     await expect(start).resolves.toBe(true);
 
-    // The 15-second timeout is checked on each one-second heartbeat tick.
-    await vi.advanceTimersByTimeAsync(17_000);
+    // The 50-second pong timeout is evaluated on each 20-second heartbeat tick.
+    await vi.advanceTimersByTimeAsync(60_000);
 
     expect(sockets[0].closed).toBe(true);
     expect(onStatus).toHaveBeenCalledWith(
