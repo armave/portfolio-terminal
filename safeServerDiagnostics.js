@@ -4,6 +4,14 @@ const SAFE_SERVER_DIAGNOSTIC_CATEGORIES = new Set([
   "tradenet_market_depth_stream_failed",
   "account_durable_object_request_failed",
   "gemini_provider_failed",
+  "provider_quote_failed",
+  "tradenet_quote_request_failed",
+  "yahoo_quote_failed",
+  "yahoo_quote_summary_failed",
+  "worker_request_failed",
+  "durable_object_storage_cleanup_deferred",
+  "historical_fx_cache_reservation_failed",
+  "historical_fx_cache_store_failed",
   "session_cleanup_deferred",
   "session_cleanup_deferred_during_issuance"
 ]);

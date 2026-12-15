@@ -169,14 +169,136 @@ function jsonError(message, status, headers) {
     return new Response(JSON.stringify({ error: message }), { status, headers });
 }
 
+const AUTH_EDGE_RATE_LIMIT_PERIOD_SECONDS = 60;
+const PORTFOLIO_STATE_INTERNAL_BODY_MAX_BYTES = 1024 * 1024;
+const GUEST_ACCOUNT_RATE_LIMIT_PERIOD_SECONDS = 60;
+const EXPENSIVE_PROXY_ACTIONS = new Set(["gemini", "news", "stocktwits"]);
+
+function bytesToHex(bytes) {
+    return Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+async function signPortfolioStateInternalRequest(request, env) {
+    const secret = typeof env?.TENANT_INTERNAL_AUTH_SECRET === "string"
+        ? env.TENANT_INTERNAL_AUTH_SECRET
+        : "";
+    if (secret.length < 32) throw new Error("Portfolio State internal signing is not configured.");
+
+    const url = new URL(request.url);
+    if (!url.pathname.startsWith("/internal/")) return request;
+    const body = await request.clone().arrayBuffer();
+    if (body.byteLength > PORTFOLIO_STATE_INTERNAL_BODY_MAX_BYTES) {
+        throw new Error("Portfolio State internal request exceeds its size limit.");
+    }
+    const bodyDigest = bytesToHex(await crypto.subtle.digest("SHA-256", body));
+    const timestamp = Date.now();
+    const nonce = crypto.randomUUID().replaceAll("-", "");
+    const canonical = [
+        request.method.toUpperCase(), url.pathname, url.search,
+        bodyDigest, String(timestamp), nonce
+    ].join("\n");
+    const key = await crypto.subtle.importKey(
+        "raw", new TextEncoder().encode(secret),
+        { name: "HMAC", hash: "SHA-256" }, false, ["sign"]
+    );
+    const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(canonical));
+    const headers = new Headers(request.headers);
+    headers.set("X-Portfolio-State-Timestamp", String(timestamp));
+    headers.set("X-Portfolio-State-Nonce", nonce);
+    headers.set("X-Portfolio-State-Assertion", bytesToHex(signature));
+    return new Request(request, { headers });
+}
+
+function getPortfolioStateStub(env) {
+    const namespace = env?.PORTFOLIO_STATE_DO;
+    if (!namespace || typeof namespace.idFromName !== "function" || typeof namespace.get !== "function") return null;
+    const stub = namespace.get(namespace.idFromName("portfolio_state"));
+    return {
+        fetch: async (input, init) => {
+            const request = input instanceof Request ? input : new Request(input, init);
+            if (new URL(request.url).pathname.startsWith("/internal/") &&
+                typeof env?.TENANT_INTERNAL_AUTH_SECRET === "string" &&
+                env.TENANT_INTERNAL_AUTH_SECRET.length >= 32) {
+                return stub.fetch(await signPortfolioStateInternalRequest(request, env));
+            }
+            return stub.fetch(input, init);
+        }
+    };
+}
+
+function applyWorkerSecurityHeaders(response, request) {
+    if (response.status === 101 || response.webSocket) return response;
+    const headers = new Headers(response.headers);
+    headers.set("X-Content-Type-Options", "nosniff");
+    if (new URL(request.url).protocol === "https:") {
+        headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+    } else {
+        // HSTS on local HTTP development hosts can pin the browser to HTTPS.
+        headers.delete("Strict-Transport-Security");
+    }
+    headers.set("X-Frame-Options", "DENY");
+    headers.set("Content-Security-Policy", "frame-ancestors 'none'");
+    headers.set("Referrer-Policy", "no-referrer");
+    return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+}
+
+async function enforceAccountRateLimit(request, env, action, role, accountId, corsHeaders) {
+    const required = env.PROXY_RATE_LIMITER_REQUIRED === "true";
+    const limiter = role === "guest" ? env.GUEST_ACCOUNT_RATE_LIMITER : env.PROXY_RATE_LIMITER;
+    if (!limiter || typeof limiter.limit !== "function") {
+        if (!required) return null;
+        return jsonError("Request protection is temporarily unavailable.", 503, { ...corsHeaders, "Cache-Control": "no-store" });
+    }
+    const clientIp = request.headers.get("CF-Connecting-IP")?.trim();
+    if (!isTrustedCloudflareClientIp(clientIp)) {
+        if (!required) return null;
+        return jsonError("Request protection is temporarily unavailable.", 503, { ...corsHeaders, "Cache-Control": "no-store" });
+    }
+    try {
+        const identity = role === "guest" ? String(accountId || "unknown") : "admin";
+        const { success } = await limiter.limit({ key: `proxy:${action}:${identity}:${clientIp}` });
+        if (typeof success !== "boolean") throw new Error("Invalid proxy rate-limit decision.");
+        if (success) return null;
+        return jsonError("Too many requests. Try again shortly.", 429, {
+            ...corsHeaders, "Cache-Control": "no-store", "Retry-After": String(GUEST_ACCOUNT_RATE_LIMIT_PERIOD_SECONDS)
+        });
+    } catch {
+        if (!required) return null;
+        return jsonError("Request protection is temporarily unavailable.", 503, { ...corsHeaders, "Cache-Control": "no-store" });
+    }
+}
+
+async function resolveAuthPrincipal(authStub, request) {
+    const headers = new Headers({ "Content-Type": "application/json" });
+    const appAuth = request.headers.get("X-App-Auth");
+    const authorization = request.headers.get("Authorization");
+    if (appAuth) headers.set("X-App-Auth", appAuth);
+    if (authorization) headers.set("Authorization", authorization);
+    if (!appAuth && !authorization) return null;
+    try {
+        const response = await authStub.fetch(new Request("https://auth.internal/api/auth/verify", {
+            method: "POST", headers, body: "{}"
+        }));
+        if (!response.ok) return null;
+        const payload = await response.json().catch(() => null);
+        return payload?.user && typeof payload.user.id === "string"
+            ? { id: payload.user.id, role: payload.user.role }
+            : null;
+    } catch {
+        return null;
+    }
+}
+
+
 const AUTH_EDGE_RATE_LIMITED_PATHS = new Set([
     "/api/auth/login",
     "/api/auth/bootstrap",
     "/api/auth/users",
+    "/api/auth/verify",
     "/api/auth/me",
+    "/api/auth/cloud-key",
     "/api/auth/preview"
 ]);
-const AUTH_EDGE_RATE_LIMIT_PERIOD_SECONDS = 60;
 
 function isTrustedCloudflareClientIp(value) {
     // CF-Connecting-IP is injected by Cloudflare for inbound requests. Do not
@@ -399,21 +521,23 @@ function resolveCorsHeaders(request, env = {}) {
         ? env.ALLOWED_ORIGINS.split(",").map(origin => origin.trim()).filter(Boolean)
         : [];
     const origin = request.headers.get("Origin");
-    // Permit the exact local Vite development origins used by this project.
-    // All other browser origins must still be explicitly configured.
     const localDevelopmentOrigins = new Set([
         "http://localhost:5173",
         "http://127.0.0.1:5173"
     ]);
-    if (origin && !configuredOrigins.includes(origin) && !localDevelopmentOrigins.has(origin)) return null;
-    return {
+    const nonProduction = ["development", "test", "local"].includes(env.ENVIRONMENT);
+    const localOriginsEnabled = env.ALLOW_LOCAL_DEV_ORIGINS === "true" && nonProduction;
+    const allowed = Boolean(origin && (configuredOrigins.includes(origin) || (localOriginsEnabled && localDevelopmentOrigins.has(origin))));
+    if (origin && !allowed) return null;
+    const headers = {
         "Content-Type": "application/json",
-        "Access-Control-Allow-Origin": origin || configuredOrigins[0],
         "Vary": "Origin",
         "Access-Control-Allow-Methods": "GET, HEAD, POST, PUT, OPTIONS",
         "Access-Control-Allow-Headers": "Content-Type, Authorization, X-App-Auth, If-Match, Idempotency-Key",
         "Access-Control-Expose-Headers": "ETag, Idempotency-Replayed, Retry-After"
     };
+    if (allowed) headers["Access-Control-Allow-Origin"] = origin;
+    return headers;
 }
 
 export function normalizeMarketState(value) {
@@ -661,7 +785,7 @@ async function ensureFreedomTradeNetSession(env, corsHeaders) {
     }
 
     try {
-        const stub = namespace.get(namespace.idFromName("portfolio_state"));
+        const stub = getPortfolioStateStub(env);
         const response = await stub.fetch("https://portfolio-state.internal/internal/freedom-tradenet-session", {
             method: "GET",
             headers: { "Cache-Control": "no-store" }
@@ -705,7 +829,7 @@ async function createFreedomDiagnosticSession(env) {
         // Worker deployments always use the shared Durable Object session broker.
         return createFreedomDiagnosticSessionDirect(env);
     }
-    const stub = namespace.get(namespace.idFromName("portfolio_state"));
+    const stub = getPortfolioStateStub(env);
     const response = await stub.fetch("https://portfolio-state.internal/internal/freedom-tradenet-session", {
         method: "GET",
         headers: { "Cache-Control": "no-store" }
@@ -726,7 +850,7 @@ async function invalidateFreedomDiagnosticSession(env, sid) {
     const namespace = env.PORTFOLIO_STATE_DO;
     if (!sid || !namespace || typeof namespace.idFromName !== "function" || typeof namespace.get !== "function") return;
     try {
-        const stub = namespace.get(namespace.idFromName("portfolio_state"));
+        const stub = getPortfolioStateStub(env);
         await stub.fetch("https://portfolio-state.internal/internal/freedom-tradenet-session/invalidate", {
             method: "POST",
             headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
@@ -1640,8 +1764,7 @@ export function sanitizeFreedomPositions(response) {
     };
 }
 
-export default {
-    async fetch(request, env) {
+async function handleWorkerRequest(request, env) {
 
         const corsHeaders = resolveCorsHeaders(request, env);
         if (!corsHeaders) {
@@ -1708,7 +1831,7 @@ export default {
             }
             if (!env.PORTFOLIO_STATE_DO) return jsonError("PORTFOLIO_STATE_DO binding is missing.", 500, corsHeaders);
             try {
-                const streamStub = env.PORTFOLIO_STATE_DO.get(env.PORTFOLIO_STATE_DO.idFromName("portfolio_state"));
+                const streamStub = getPortfolioStateStub(env);
                 const socketUrl = new URL("https://portfolio-state.internal/internal/freedom-quote-stream-socket");
                 socketUrl.searchParams.set("ticket", ticket);
                 const response = await streamStub.fetch(new Request(socketUrl.toString(), {
@@ -1740,7 +1863,7 @@ export default {
             }
             if (!env.PORTFOLIO_STATE_DO) return jsonError("PORTFOLIO_STATE_DO binding is missing.", 500, corsHeaders);
             try {
-                const streamStub = env.PORTFOLIO_STATE_DO.get(env.PORTFOLIO_STATE_DO.idFromName("portfolio_state"));
+                const streamStub = getPortfolioStateStub(env);
                 const socketUrl = new URL("https://portfolio-state.internal/internal/freedom-account-stream-socket");
                 socketUrl.searchParams.set("ticket", ticket);
                 const response = await streamStub.fetch(new Request(socketUrl.toString(), {
@@ -1771,7 +1894,7 @@ export default {
             }
             if (!env.PORTFOLIO_STATE_DO) return jsonError("PORTFOLIO_STATE_DO binding is missing.", 500, corsHeaders);
             try {
-                const streamStub = env.PORTFOLIO_STATE_DO.get(env.PORTFOLIO_STATE_DO.idFromName("portfolio_state"));
+                const streamStub = getPortfolioStateStub(env);
                 const socketUrl = new URL("https://portfolio-state.internal/internal/freedom-market-depth-stream-socket");
                 socketUrl.searchParams.set("ticket", ticket);
                 const response = await streamStub.fetch(new Request(socketUrl.toString(), {
@@ -1794,7 +1917,7 @@ export default {
 
 
         if (incomingUrl.pathname.startsWith("/api/auth/")) {
-            if (request.method === "POST" && AUTH_EDGE_RATE_LIMITED_PATHS.has(incomingUrl.pathname)) {
+            if (request.method !== "OPTIONS" && AUTH_EDGE_RATE_LIMITED_PATHS.has(incomingUrl.pathname)) {
                 const rateLimitResponse = await enforceAuthEdgeRateLimit(
                     request,
                     env,
@@ -1805,6 +1928,16 @@ export default {
             }
 
             if (!env.PORTFOLIO_STATE_DO) return jsonError("PORTFOLIO_STATE_DO binding is missing.", 500, corsHeaders);
+            const authStub = getPortfolioStateStub(env);
+            if (["/api/auth/verify", "/api/auth/me", "/api/auth/cloud-key"].includes(incomingUrl.pathname) && (env.GUEST_ACCOUNT_RATE_LIMITER || env.PROXY_RATE_LIMITER_REQUIRED === "true")) {
+                const principal = await resolveAuthPrincipal(authStub, request);
+                if (principal?.role === "guest") {
+                    const guestLimit = await enforceAccountRateLimit(
+                        request, env, incomingUrl.pathname.slice("/api/auth/".length), "guest", principal.id, corsHeaders
+                    );
+                    if (guestLimit) return guestLimit;
+                }
+            }
 
             let forwardedRequest = request;
             if (request.method === "POST") {
@@ -1866,7 +1999,6 @@ export default {
             }
             let authResponse;
             try {
-                const authStub = env.PORTFOLIO_STATE_DO.get(env.PORTFOLIO_STATE_DO.idFromName("portfolio_state"));
                 authResponse = await authStub.fetch(forwardedRequest);
             } catch (error) {
                 // Preserve CORS headers so the browser can display a useful
@@ -1890,7 +2022,7 @@ export default {
         let accountRole = "";
         let accountId = "";
         if (env.PORTFOLIO_STATE_DO && isBootstrapCredential) {
-            const authStub = env.PORTFOLIO_STATE_DO.get(env.PORTFOLIO_STATE_DO.idFromName("portfolio_state"));
+            const authStub = getPortfolioStateStub(env);
             const statusResponse = await authStub.fetch(new Request("https://auth.internal/api/auth/status"));
             const authStatus = statusResponse.ok ? await statusResponse.json().catch(() => null) : null;
             // Keep existing Gateway-Secret-only clients working until the first
@@ -1898,7 +2030,7 @@ export default {
             legacyBootstrapAccess = authStatus?.setupRequired === true;
         }
         if (env.PORTFOLIO_STATE_DO && clientSecret) {
-            const authStub = env.PORTFOLIO_STATE_DO.get(env.PORTFOLIO_STATE_DO.idFromName("portfolio_state"));
+            const authStub = getPortfolioStateStub(env);
             const verifyResponse = await authStub.fetch(new Request("https://auth.internal/api/auth/verify", {
                 method: "POST",
                 headers: { Authorization: "Bearer " + clientSecret, "Content-Type": "application/json" },
@@ -1975,6 +2107,14 @@ export default {
             }
         }
 
+        const expensiveProxyAction = EXPENSIVE_PROXY_ACTIONS.has(action)
+            ? action
+            : (!action && pathname === "/" && symbol ? "quoteSummary" : null);
+        if (expensiveProxyAction) {
+            const rateLimitResponse = await enforceAccountRateLimit(request, env, expensiveProxyAction, accountRole, accountId, corsHeaders);
+            if (rateLimitResponse) return rateLimitResponse;
+        }
+
         if (action && !["state", "history", "news", "gemini", "provider-quote", "provider-history", "market-events", "market-calendar", "stocktwits", "freedom-test", "freedom-positions", "freedom-trades", "freedom-quote", "freedom-news", "freedom-history", "freedom-cashflows", "freedom-orders", "freedom-orders-stream", "freedom-market-depth", "freedom-event-stream", "freedom-portfolio-snapshot", "freedom-quote-stream", "freedom-quote-stream-ticket", "freedom-account-stream-ticket", "freedom-market-depth-stream-ticket", "freedom-market-status", "freedom-fx-rates", "quote"].includes(action)) {
             return jsonError("Unsupported action.", 400, corsHeaders);
         }
@@ -1993,7 +2133,7 @@ export default {
             }
             const sessionUnavailable = await ensureFreedomTradeNetSession(env, corsHeaders);
             if (sessionUnavailable) return sessionUnavailable;
-            const streamStub = env.PORTFOLIO_STATE_DO.get(env.PORTFOLIO_STATE_DO.idFromName("portfolio_state"));
+            const streamStub = getPortfolioStateStub(env);
             const ticketResponse = await streamStub.fetch(new Request(
                 "https://portfolio-state.internal/internal/freedom-account-stream-ticket",
                 {
@@ -2031,7 +2171,7 @@ export default {
             }
             const sessionUnavailable = await ensureFreedomTradeNetSession(env, corsHeaders);
             if (sessionUnavailable) return sessionUnavailable;
-            const streamStub = env.PORTFOLIO_STATE_DO.get(env.PORTFOLIO_STATE_DO.idFromName("portfolio_state"));
+            const streamStub = getPortfolioStateStub(env);
             const ticketResponse = await streamStub.fetch(new Request(
                 "https://portfolio-state.internal/internal/freedom-market-depth-stream-ticket",
                 {
@@ -2073,7 +2213,7 @@ export default {
             }))];
             const sessionUnavailable = await ensureFreedomTradeNetSession(env, corsHeaders);
             if (sessionUnavailable) return sessionUnavailable;
-            const streamStub = env.PORTFOLIO_STATE_DO.get(env.PORTFOLIO_STATE_DO.idFromName("portfolio_state"));
+            const streamStub = getPortfolioStateStub(env);
             const ticketResponse = await streamStub.fetch(new Request(
                 "https://portfolio-state.internal/internal/freedom-quote-stream-ticket",
                 {
@@ -2178,7 +2318,7 @@ export default {
                 );
                 const cacheKey = Array.from(new Uint8Array(requestDigest))
                     .map(byte => byte.toString(16).padStart(2, "0")).join("");
-                const fxStub = env.PORTFOLIO_STATE_DO.get(env.PORTFOLIO_STATE_DO.idFromName("portfolio_state"));
+                const fxStub = getPortfolioStateStub(env);
                 let prepareResponse;
                 try {
                     prepareResponse = await fxStub.fetch(new Request(
@@ -2725,7 +2865,7 @@ export default {
                     // TradeNet's getNews endpoint currently returns HTTP 404 on some
                     // deployments/accounts. Keep the news UI usable via the existing
                     // Finnhub provider, but do not mask quote/history errors.
-                    const message = error instanceof Error ? error.message : "";
+                    const upstreamMessage = error instanceof Error ? error.message : "";
                     if (action === "freedom-quote") {
                         const status = Number(error?.status);
                         const safeStatus = [400, 401, 403, 408, 425, 429, 500, 502, 503, 504].includes(status) ? status : 502;
@@ -2733,9 +2873,10 @@ export default {
                         if (Number.isFinite(Number(error?.retryAfterSeconds)) && Number(error.retryAfterSeconds) > 0) {
                             headers["Retry-After"] = String(Math.min(60, Math.ceil(Number(error.retryAfterSeconds))));
                         }
-                        return jsonError(message || "Freedom TradeNet quote is temporarily unavailable.", safeStatus, headers);
+                        logServerDiagnostic("warn", "tradenet_quote_request_failed", error);
+                        return jsonError("Freedom TradeNet quote is temporarily unavailable.", safeStatus, headers);
                     }
-                    if (action !== "freedom-news" || !message.includes("HTTP 404")) throw error;
+                    if (action !== "freedom-news" || !upstreamMessage.includes("HTTP 404")) throw error;
                     const finnhubKey = env.FINNHUB_KEY || env.FINNHUB_API_KEY;
                     if (!finnhubKey) {
                         return jsonError("TradeNet news is unavailable (HTTP 404), and the Finnhub fallback key is not configured.", 502, corsHeaders);
@@ -2743,9 +2884,13 @@ export default {
                     const newsSymbol = symbol.endsWith(".US") ? symbol.slice(0, -3) : symbol;
                     const toDate = new Date().toISOString().split("T")[0];
                     const fromDate = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString().split("T")[0];
-                    const fallbackResponse = await fetchWithTimeout(
-                        `https://finnhub.io/api/v1/company-news?symbol=${encodeURIComponent(newsSymbol)}&from=${fromDate}&to=${toDate}&token=${encodeURIComponent(finnhubKey)}`
-                    );
+                    const fallbackUrl = new URL("https://finnhub.io/api/v1/company-news");
+                    fallbackUrl.searchParams.set("symbol", newsSymbol);
+                    fallbackUrl.searchParams.set("from", fromDate);
+                    fallbackUrl.searchParams.set("to", toDate);
+                    const fallbackResponse = await fetchWithTimeout(fallbackUrl.toString(), {
+                        headers: { "X-Finnhub-Token": finnhubKey, "Accept": "application/json" }
+                    });
                     const fallbackData = await fallbackResponse.json().catch(() => null);
                     if (!fallbackResponse.ok || !Array.isArray(fallbackData)) {
                         return jsonError("TradeNet news returned HTTP 404 and the Finnhub fallback failed.", 502, corsHeaders);
@@ -2836,7 +2981,7 @@ export default {
             if (tenantStateRoute) {
                 if (!env.PORTFOLIO_STATE_DO || !env.PORTFOLIO_TENANT_DO) return new Response(JSON.stringify({ error: "Tenant portfolio storage is not configured." }), { status: 404, headers: corsHeaders });
                 const [_, tenantId, workspaceId, portfolioId] = tenantStateRoute;
-                const identityStub = env.PORTFOLIO_STATE_DO.get(env.PORTFOLIO_STATE_DO.idFromName("portfolio_state"));
+                const identityStub = getPortfolioStateStub(env);
                 const authResponse = await identityStub.fetch(new Request(new URL("/api/auth/verify", request.url), { method: "POST", headers: request.headers, body: "{}" }));
                 if (!authResponse.ok) return new Response(JSON.stringify({ error: "Authentication required." }), { status: 401, headers: corsHeaders });
                 const authPayload = await authResponse.json().catch(() => null);
@@ -2957,8 +3102,7 @@ export default {
                 // Financial tenant data is not routed here; do not derive any DO ID from
                 // untrusted tenant/workspace/portfolio identifiers.
                 // The legacy portfolio remains on its fixed canonical identity.
-                const id = env.PORTFOLIO_STATE_DO.idFromName("portfolio_state");
-                const stub = env.PORTFOLIO_STATE_DO.get(id);
+                const stub = getPortfolioStateStub(env);
                 const stateResponse = await stub.fetch(new Request(request.url, {
                     method: request.method,
                     headers: request.headers,
@@ -2993,9 +3137,13 @@ export default {
 
                 let res;
                 try {
-                    res = await fetchWithTimeout(
-                        `https://finnhub.io/api/v1/company-news?symbol=${encodeURIComponent(symbol)}&from=${fromDate}&to=${toDate}&token=${encodeURIComponent(finnhubKey)}`
-                    );
+                    const endpoint = new URL("https://finnhub.io/api/v1/company-news");
+                    endpoint.searchParams.set("symbol", symbol);
+                    endpoint.searchParams.set("from", fromDate);
+                    endpoint.searchParams.set("to", toDate);
+                    res = await fetchWithTimeout(endpoint.toString(), {
+                        headers: { "X-Finnhub-Token": finnhubKey, "Accept": "application/json" }
+                    });
                 } catch {
                     return jsonError("Finnhub company news is temporarily unavailable.", 502, corsHeaders);
                 }
@@ -3100,7 +3248,6 @@ export default {
                 const candidateModels = Array.from(new Set(rawCandidates)).slice(0, 3);
 
                 let lastResponse = null;
-                let lastData = null;
 
                 for (const rawModel of candidateModels) {
                     const modelName = rawModel.startsWith("models/") ? rawModel : `models/${rawModel}`;
@@ -3111,10 +3258,10 @@ export default {
                         // Keep the timeout active until the response body has been consumed.
                         timeoutId = setTimeout(() => controller.abort(new Error('Gemini upstream request timed out after 10 seconds')), 10_000);
                         const res = await fetch(
-                            `https://generativelanguage.googleapis.com/v1beta/${modelName}:generateContent?key=${encodeURIComponent(geminiKey.trim())}`,
+                            `https://generativelanguage.googleapis.com/v1beta/${modelName}:generateContent`,
                             {
                                 method: "POST",
-                                headers: { "Content-Type": "application/json" },
+                                headers: { "Content-Type": "application/json", "x-goog-api-key": geminiKey.trim() },
                                 body: JSON.stringify({
                                     contents: [{ parts: [{ text: prompt }] }]
                                 }),
@@ -3133,21 +3280,18 @@ export default {
 
                         // Save error details and proceed to the next model for ANY failure
                         lastResponse = res;
-                        lastData = data || { error: `Model ${modelName} returned HTTP ${res.status}` };
-                        console.warn(`[Gemini Proxy]: ${modelName} failed (HTTP ${res.status}). Trying next candidate...`);
+                        logServerDiagnostic("warn", "gemini_provider_failed", new Error("Gemini upstream response was unsuccessful."));
 
                     } catch (err) {
                         logServerDiagnostic("error", "gemini_provider_failed", err);
-                        lastData = { error: `Model ${modelName} fetch failed.` };
                     } finally {
                         if (timeoutId !== undefined) clearTimeout(timeoutId);
                     }
                 }
 
-                return new Response(JSON.stringify(lastData || { error: "All candidate models exhausted or failed." }), {
-                    status: lastResponse ? lastResponse.status : 502,
-                    headers: corsHeaders
-                });
+                return jsonError("Gemini provider is temporarily unavailable.",
+                    lastResponse && Number.isInteger(lastResponse.status) && lastResponse.status >= 400 && lastResponse.status <= 599
+                        ? lastResponse.status : 502, corsHeaders);
             }
 
             // --- ACTION 3: Fallback Provider Quote (Finnhub / TwelveData) ---
@@ -3161,6 +3305,7 @@ export default {
                 }
 
                 let endpoint;
+                let providerHeaders = { "Accept": "application/json", "User-Agent": USER_AGENT };
                 let providerName;
                 if (provider === "finnhub") {
                     const finnhubKey = env.FINNHUB_KEY || env.FINNHUB_API_KEY;
@@ -3171,7 +3316,8 @@ export default {
                         });
                     }
                     providerName = "Finnhub";
-                    endpoint = `https://finnhub.io/api/v1/quote?symbol=${encodeURIComponent(symbol)}&token=${encodeURIComponent(finnhubKey)}`;
+                    endpoint = `https://finnhub.io/api/v1/quote?symbol=${encodeURIComponent(symbol)}`;
+                    providerHeaders["X-Finnhub-Token"] = finnhubKey;
                 } else if (provider === "twelvedata") {
                     const tdKey = env.TWELVE_KEY || env.TWELVEDATA_KEY;
                     if (!tdKey) {
@@ -3192,7 +3338,7 @@ export default {
                 try {
                     const cacheProvider = provider === "finnhub" ? "finnhub" : "twelvedata";
                     const data = await withProviderCache(cacheProvider, symbol, async () => {
-                        const res = await fetchWithTimeout(endpoint);
+                        const res = await fetchWithTimeout(endpoint, { headers: providerHeaders });
                         const payload = await res.json().catch(() => null);
                         if (!res.ok) throw Object.assign(new Error(payload?.error || `${providerName} returned HTTP ${res.status}.`), {
                             status: res.status,
@@ -3208,7 +3354,11 @@ export default {
                     if (Number.isFinite(Number(error?.retryAfterSeconds)) && Number(error.retryAfterSeconds) > 0) {
                         headers["Retry-After"] = String(Math.min(60, Math.ceil(Number(error.retryAfterSeconds))));
                     }
-                    return jsonError(error instanceof Error ? error.message : `${providerName} quote failed.`, status, headers);
+                    logServerDiagnostic("warn", "provider_quote_failed", error);
+                    const message = status === 429
+                        ? `${providerName} quote is rate limited; retry later.`
+                        : `${providerName} quote is temporarily unavailable.`;
+                    return jsonError(message, status, headers);
                 }
             }
 
@@ -3230,8 +3380,7 @@ export default {
                         endpoint.searchParams.set("resolution", resolution);
                         endpoint.searchParams.set("from", String(from));
                         endpoint.searchParams.set("to", String(to));
-                        endpoint.searchParams.set("token", key);
-                        const response = await fetchWithTimeout(endpoint.toString(), { headers: { "Accept": "application/json", "User-Agent": USER_AGENT } });
+                        const response = await fetchWithTimeout(endpoint.toString(), { headers: { "Accept": "application/json", "User-Agent": USER_AGENT, "X-Finnhub-Token": key } });
                         const raw = await response.json().catch(() => null);
                         if (!response.ok) throw Object.assign(new Error("Finnhub historical data is temporarily unavailable."), { status: response.status });
                         if (!raw || raw.s !== "ok" || !Array.isArray(raw.t) || !Array.isArray(raw.c) || raw.t.length !== raw.c.length || raw.t.length > 20000) throw Object.assign(new Error("Finnhub returned invalid historical candles."), { status: 502 });
@@ -3274,9 +3423,8 @@ export default {
                         withProviderCache("finnhub_calendar", providerExchange, async () => {
                             const endpoint = new URL("https://finnhub.io/api/v1/stock/market-holiday");
                             endpoint.searchParams.set("exchange", providerExchange);
-                            endpoint.searchParams.set("token", key);
                             const response = await fetchWithTimeout(endpoint.toString(), {
-                                headers: { "Accept": "application/json", "User-Agent": USER_AGENT }
+                                headers: { "Accept": "application/json", "User-Agent": USER_AGENT, "X-Finnhub-Token": key }
                             });
                             const raw = await response.json().catch(() => null);
                             if (!response.ok || !raw || raw.exchange !== providerExchange ||
@@ -3290,9 +3438,8 @@ export default {
                         withProviderCache("finnhub_market_status", providerExchange, async () => {
                             const endpoint = new URL("https://finnhub.io/api/v1/stock/market-status");
                             endpoint.searchParams.set("exchange", providerExchange);
-                            endpoint.searchParams.set("token", key);
                             const response = await fetchWithTimeout(endpoint.toString(), {
-                                headers: { "Accept": "application/json", "User-Agent": USER_AGENT }
+                                headers: { "Accept": "application/json", "User-Agent": USER_AGENT, "X-Finnhub-Token": key }
                             });
                             const raw = await response.json().catch(() => null);
                             if (!response.ok || !raw || raw.exchange !== providerExchange ||
@@ -3373,8 +3520,8 @@ export default {
                 const safeNumber=v=>{if(v===null||v===undefined||v==="")return null;const n=Number(v);return Number.isFinite(n)?n:null;};
                 const fetchFeed=feed=>withProviderCache("finnhub_events",[feed,ticker,fromDate,toDate].join(":"),async()=>{
                     const endpoint=new URL(feed==="earnings"?"https://finnhub.io/api/v1/calendar/earnings":feed==="dividends"?"https://finnhub.io/api/v1/stock/dividend":"https://finnhub.io/api/v1/stock/split");
-                    endpoint.searchParams.set("symbol",ticker);endpoint.searchParams.set("from",fromDate);endpoint.searchParams.set("to",toDate);endpoint.searchParams.set("token",key);
-                    const response=await fetchWithTimeout(endpoint.toString(),{headers:{"Accept":"application/json","User-Agent":USER_AGENT}});
+                    endpoint.searchParams.set("symbol",ticker);endpoint.searchParams.set("from",fromDate);endpoint.searchParams.set("to",toDate);
+                    const response=await fetchWithTimeout(endpoint.toString(),{headers:{"Accept":"application/json","User-Agent":USER_AGENT,"X-Finnhub-Token":key}});
                     if(!response.ok)throw new Error("Finnhub event feed unavailable");
                     const raw=await response.json().catch(()=>null);
                     if(feed==="earnings"){if(!Array.isArray(raw?.earningsCalendar))throw new Error("Invalid earnings response");return raw.earningsCalendar;}
@@ -3466,7 +3613,8 @@ export default {
                             };
                         });
                     } catch (error) {
-                        return { symbol: ticker, error: error instanceof Error ? error.message : "Yahoo quote failed" };
+                        logServerDiagnostic("warn", "yahoo_quote_failed", error);
+                        return { symbol: ticker, error: "Yahoo quote is temporarily unavailable." };
                     }
                 }));
                 return new Response(JSON.stringify(tickers.length === 1 ? results[0] : results), { headers: corsHeaders });
@@ -3506,7 +3654,8 @@ export default {
                     });
 
                     if (!response.ok) {
-                        return { symbol: ticker, error: `Yahoo returned HTTP ${response.status}` };
+                        logServerDiagnostic("warn", "yahoo_quote_summary_failed", new Error("Yahoo quoteSummary upstream response was unsuccessful."));
+                        return { symbol: ticker, error: "Yahoo quote details are temporarily unavailable." };
                     }
 
                     const raw = await response.json();
@@ -3569,7 +3718,8 @@ export default {
                         }))
                     };
                 } catch (err) {
-                    return { symbol: ticker, error: err.message };
+                    logServerDiagnostic("warn", "yahoo_quote_summary_failed", err);
+                    return { symbol: ticker, error: "Yahoo quote details are temporarily unavailable." };
                 }
             });
 
@@ -3583,14 +3733,27 @@ export default {
             return new Response(JSON.stringify(finalPayload), { headers: corsHeaders });
 
         } catch (err) {
-            return new Response(JSON.stringify({ error: err.message }), {
-                status: 500,
-                headers: corsHeaders
-            });
+            logServerDiagnostic("error", "worker_request_failed", err);
+            return jsonError("The request could not be completed. Please try again.", 500, corsHeaders);
+        }
+}
+
+export default {
+    async fetch(request, env) {
+        try {
+            return applyWorkerSecurityHeaders(await handleWorkerRequest(request, env), request);
+        } catch (error) {
+            logServerDiagnostic("error", "worker_request_failed", error);
+            let corsHeaders = {};
+            try {
+                corsHeaders = resolveCorsHeaders(request, env) || {};
+            } catch {
+                // A broken origin configuration must not prevent a generic error response.
+            }
+            return applyWorkerSecurityHeaders(jsonError("The request could not be completed. Please try again.", 500, corsHeaders), request);
         }
     }
 };
-
 
 export { PortfolioStateDO } from "./state-store.js";
 export { PortfolioTenantDO } from "./tenant-state-store.js";

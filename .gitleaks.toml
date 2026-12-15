@@ -16,3 +16,16 @@ commits = [
 paths = ['''^tenant-key-service\.test\.js$''']
 regexTarget = "line"
 regexes = ['''ASIAEXAMPLEACCESSKEY''']
+
+# This exact phrase was used only as a synthetic Worker test signing key. It
+# is not a credential. The marker has been removed from the current tree; keep
+# the historical exception limited to its one introduced commit, file, and line.
+[[allowlists]]
+description = "Historical synthetic internal-auth test marker in worker.test.js only."
+condition = "AND"
+commits = [
+  "24a1fa732b262ac0b297244c618dd6fdfb478139"
+]
+paths = ['''^worker\.test\.js$''']
+regexTarget = "line"
+regexes = ['''historical-fx-internal-secret-at-least-32-bytes''']

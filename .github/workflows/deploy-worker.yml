@@ -92,6 +92,27 @@ jobs:
           wranglerVersion: '4.156.0'
           command: deploy --var DEPLOYMENT_SHA:${{ github.sha }} --dry-run
 
+      - name: Verify required Worker internal signing secret is configured
+        env:
+          CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${CF_API_TOKEN:-}" || -z "${CF_ACCOUNT_ID:-}" ]]; then
+            echo "::error::Cloudflare credentials are unavailable for the required secret-presence check."
+            exit 1
+          fi
+
+          response="$(curl --fail --silent --show-error --max-time 20 \
+            --header "Authorization: Bearer ${CF_API_TOKEN}" \
+            "https://api.cloudflare.com/client/v4/accounts/${CF_ACCOUNT_ID}/workers/scripts/trading-proxy/secrets")"
+          if ! jq -e '.success == true and any(.result[]?; .name == "TENANT_INTERNAL_AUTH_SECRET" and .type == "secret_text")' <<< "$response" > /dev/null; then
+            echo "::error::TENANT_INTERNAL_AUTH_SECRET is not configured as a Worker secret. No secret value was accessed."
+            exit 1
+          fi
+          unset response CF_API_TOKEN
+          echo "TENANT_INTERNAL_AUTH_SECRET binding is present; its value was not read."
+
       - name: Require successful security validation for this exact main commit
         id: require_security_success
         env:

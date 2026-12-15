@@ -73,6 +73,9 @@ npm run dev
 
 Open the local development URL displayed by Vite (default: `http://localhost:5173/`).
 
+For local Worker/Durable Object development, create an untracked `.dev.vars` file when running Wrangler. Set `ENVIRONMENT=development`, `ALLOW_LOCAL_DEV_ORIGINS=true`, and a local `TENANT_INTERNAL_AUTH_SECRET` with at least 32 characters. The secret must match between the Worker and `PortfolioStateDO`; it is also used by the tenant-state assertion flow. Configure the same value as the production Worker secret before deployment. The deployment workflow verifies only that the secret binding exists and never reads its value. Keep `.dev.vars` out of version control. Alternatively, explicitly allow the exact local origin in `ALLOWED_ORIGINS`. Production Wrangler configuration sets `ENVIRONMENT=production`; do not enable local-origin trust in production.
+
+
 To compile a production build:
 
 ```sh

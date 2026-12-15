@@ -48,10 +48,29 @@
         "limit": 30,
         "period": 60
       }
+    },
+    {
+      "name": "PROXY_RATE_LIMITER",
+      "namespace_id": "28103110320261104",
+      "simple": {
+        "limit": 60,
+        "period": 60
+      }
+    },
+    {
+      "name": "GUEST_ACCOUNT_RATE_LIMITER",
+      "namespace_id": "28103110320261105",
+      "simple": {
+        "limit": 10,
+        "period": 60
+      }
     }
   ],
   "vars": {
+    "ENVIRONMENT": "production",
+    "ALLOWED_ORIGINS": "https://armave.github.io",
     "AUTH_EDGE_LIMITER_REQUIRED": "true",
+    "PROXY_RATE_LIMITER_REQUIRED": "true",
     "MARGIN_DIGEST_ENCRYPTION_REQUIRED": "true"
   }
 }

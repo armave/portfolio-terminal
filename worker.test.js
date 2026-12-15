@@ -96,6 +96,9 @@ describe('production Margin Intelligence digest enforcement', () => {
   it('keeps encrypted-only digest writes enabled in the production Wrangler configuration', () => {
     const config = readFileSync(new URL('./wrangler.jsonc', import.meta.url), 'utf8');
     expect(config).toContain('"MARGIN_DIGEST_ENCRYPTION_REQUIRED": "true"');
+    expect(config).toContain('"ENVIRONMENT": "production"');
+    expect(config).toContain('"ALLOWED_ORIGINS": "https://armave.github.io"');
+    expect(config).toContain('"PROXY_RATE_LIMITER_REQUIRED": "true"');
   });
 });
 
@@ -2009,7 +2012,7 @@ describe('provider-quote proxy validation', () => {
 
     expect(response.status).toBe(429);
     expect(response.headers.get('Retry-After')).toBe('7');
-    expect(await response.json()).toEqual({ error: 'rate limit exceeded' });
+    expect(await response.json()).toEqual({ error: 'Finnhub quote is rate limited; retry later.' });
   });
 
   it('keeps symbol-specific failures scoped to one ticker and returns cooldown hints', async () => {
@@ -2333,7 +2336,9 @@ describe('PortfolioStateDO optimistic concurrency', () => {
       PORTFOLIO_KV: { get: async (key) => key === 'portfolio_state' ? legacyPayload : null },
       ...envOverrides
     };
-    return new PortfolioStateDO(ctx, env);
+    const store = new PortfolioStateDO(ctx, env);
+    store.resolveSession = async () => ({ user: { id: 'storage-test-admin', role: 'admin' } });
+    return store;
   }
 
   function makeAuthenticatedDigestWorker(role = 'admin') {
@@ -2697,6 +2702,7 @@ describe('PortfolioStateDO optimistic concurrency', () => {
       }))
     };
     const store = new PortfolioStateDO({ storage }, {});
+    store.resolveSession = async () => ({ user: { id: 'storage-test-admin', role: 'admin' } });
 
     // The manifest is readable, but a full read would fail closed on its
     // corrupt chunk. HEAD must not load, decode, or checksum that payload.
@@ -2732,6 +2738,7 @@ describe('PortfolioStateDO optimistic concurrency', () => {
       }))
     };
     const store = new PortfolioStateDO({ storage }, {});
+    store.resolveSession = async () => ({ user: { id: 'storage-test-admin', role: 'admin' } });
 
     const head = await store.fetch(new Request('https://worker.test/api/state', { method: 'HEAD' }));
     expect(head.status).toBe(200);
@@ -2928,6 +2935,7 @@ describe('PortfolioStateDO optimistic concurrency', () => {
       }
     };
     const store = new PortfolioStateDO({ storage }, {});
+    store.resolveSession = async () => ({ user: { id: 'storage-test-admin', role: 'admin' } });
     const write = (encryptedPayload) => store.fetch(new Request('https://worker.test/api/state', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'If-Match': '"0"' },
@@ -2960,6 +2968,7 @@ describe('PortfolioStateDO optimistic concurrency', () => {
       }
     };
     const store = new PortfolioStateDO({ storage }, {});
+    store.resolveSession = async () => ({ user: { id: 'storage-test-admin', role: 'admin' } });
     const body = JSON.stringify({ encryptedPayload: 'same-tab-retry-snapshot' });
     const write = () => store.fetch(new Request('https://worker.test/api/state', {
       method: 'POST',
@@ -3567,7 +3576,7 @@ describe('Worker request hardening', () => {
 
     expect(response.status).toBe(502);
     const body = await response.text();
-    expect(body).toMatch(/"error":"Model models\/[a-z0-9.-]+ fetch failed\."/);
+    expect(body).toBe(JSON.stringify({ error: 'Gemini provider is temporarily unavailable.' }));
     expect(body).not.toContain('generativelanguage.googleapis.com');
     expect(body).not.toContain('provider-secret');
     expect(body).not.toContain('AAPL');
@@ -3617,7 +3626,9 @@ describe('PortfolioStateDO payload validation', () => {
         delete: async (key) => values.delete(key)
       })
     };
-    return new PortfolioStateDO({ storage }, {});
+    const store = new PortfolioStateDO({ storage }, {});
+    store.resolveSession = async () => ({ user: { id: 'storage-test-admin', role: 'admin' } });
+    return store;
   }
 
   it('rejects missing or empty encrypted payloads without creating a revision', async () => {
@@ -3669,7 +3680,9 @@ describe('PortfolioStateDO payload validation', () => {
         return result;
       }
     };
-    return { store: new PortfolioStateDO({ storage }, {}), values };
+    const store = new PortfolioStateDO({ storage }, {});
+    store.resolveSession = async () => ({ user: { id: 'storage-test-admin', role: 'admin' } });
+    return { store, values };
   }
 
   it('chunks large encrypted history below the SQLite row ceiling and reassembles it with its revision', async () => {
@@ -4052,17 +4065,21 @@ describe('Cloudflare authentication edge rate limiting', () => {
   it('uses independent route keys for login and account/password mutations', async () => {
     const env = buildEnv();
     await worker.fetch(authRequest('/api/auth/login'), env);
+    await worker.fetch(authRequest('/api/auth/verify'), env);
     await worker.fetch(authRequest('/api/auth/me'), env);
+    await worker.fetch(authRequest('/api/auth/cloud-key'), env);
     await worker.fetch(authRequest('/api/auth/users'), env);
     await worker.fetch(authRequest('/api/auth/preview'), env);
 
     expect(env.limiter.limit.mock.calls.map(([argument]) => argument.key)).toEqual([
       `auth:/api/auth/login:${clientIp}`,
+      `auth:/api/auth/verify:${clientIp}`,
       `auth:/api/auth/me:${clientIp}`,
+      `auth:/api/auth/cloud-key:${clientIp}`,
       `auth:/api/auth/users:${clientIp}`,
       `auth:/api/auth/preview:${clientIp}`
     ]);
-    expect(env.doFetch).toHaveBeenCalledTimes(4);
+    expect(env.doFetch).toHaveBeenCalledTimes(6);
   });
 
   it('fails closed in production when the required binding is missing', async () => {
@@ -4165,6 +4182,7 @@ describe('gateway authentication and request contract', () => {
       })
     }), {
       GATEWAY_SECRET: 'test-gateway-secret',
+      ALLOWED_ORIGINS: 'http://localhost:5173',
       PORTFOLIO_STATE_DO: {
         idFromName: vi.fn().mockReturnValue('portfolio_state'),
         get: vi.fn().mockReturnValue({
@@ -4207,6 +4225,7 @@ describe('gateway authentication and request contract', () => {
       })
     }), {
       GATEWAY_SECRET: 'test-gateway-secret',
+      ALLOWED_ORIGINS: 'http://localhost:5173',
       PORTFOLIO_STATE_DO: {
         idFromName: vi.fn().mockReturnValue('portfolio_state'),
         get: vi.fn().mockReturnValue({
@@ -7391,7 +7410,8 @@ describe('TradeNet historical FX reference action', () => {
         delete: async (key) => values.delete(key)
       })
     };
-    const store = new PortfolioStateDO({ storage }, {});
+    const internalSecret = 'local-test-marker-' + 'x'.repeat(40);
+    const store = new PortfolioStateDO({ storage }, { TENANT_INTERNAL_AUTH_SECRET: internalSecret });
     const stateStub = {
       fetch: async (request) => {
         const pathname = new URL(request.url).pathname;
@@ -7411,6 +7431,7 @@ describe('TradeNet historical FX reference action', () => {
     return {
       env: {
         PORTFOLIO_STATE_DO: namespace,
+        TENANT_INTERNAL_AUTH_SECRET: internalSecret,
         FREEDOM_PUBLIC_KEY: 'test-public-key',
         FREEDOM_PRIVATE_KEY: 'test-private-key'
       },
@@ -7882,5 +7903,284 @@ describe('Freedom browser socket send failure cleanup', () => {
     store.queueFreedomSocketData(client, 'depth', { type: 'depth', symbol: 'AAPL.US', data: {} });
 
     expect(closeSession).toHaveBeenCalledWith('depth-session-1', 'Market Depth client disconnected');
+  });
+});
+
+
+describe('Phase 2 Worker security and proxy hardening', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it('adds security headers to Worker responses and omits ACAO when no Origin is present', async () => {
+    const response = await worker.fetch(new Request('https://worker.test/health'), {
+      ALLOWED_ORIGINS: 'https://portfolio.example.test'
+    });
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Access-Control-Allow-Origin')).toBeNull();
+    expect(response.headers.get('X-Content-Type-Options')).toBe('nosniff');
+    expect(response.headers.get('Strict-Transport-Security')).toBe('max-age=31536000; includeSubDomains');
+    expect(response.headers.get('X-Frame-Options')).toBe('DENY');
+    expect(response.headers.get('Content-Security-Policy')).toBe("frame-ancestors 'none'");
+    expect(response.headers.get('Referrer-Policy')).toBe('no-referrer');
+
+    const localHttpResponse = await worker.fetch(new Request('http://localhost:8787/health'), {});
+    expect(localHttpResponse.status).toBe(200);
+    expect(localHttpResponse.headers.get('Strict-Transport-Security')).toBeNull();
+    expect(localHttpResponse.headers.get('X-Content-Type-Options')).toBe('nosniff');
+  });
+
+  it('blocks local Vite origins by default and trusts them only with the explicit non-production flag', async () => {
+    const request = () => new Request('https://worker.test/health', {
+      headers: { Origin: 'http://localhost:5173' }
+    });
+    const blocked = await worker.fetch(request(), {});
+    expect(blocked.status).toBe(403);
+    expect(blocked.headers.get('Access-Control-Allow-Origin')).toBeNull();
+
+    const allowed = await worker.fetch(request(), {
+      ENVIRONMENT: 'test',
+      ALLOW_LOCAL_DEV_ORIGINS: 'true'
+    });
+    expect(allowed.status).toBe(200);
+    expect(allowed.headers.get('Access-Control-Allow-Origin')).toBe('http://localhost:5173');
+
+    const productionFlagDoesNotTrustLocalOrigins = await worker.fetch(request(), {
+      ENVIRONMENT: 'production',
+      ALLOW_LOCAL_DEV_ORIGINS: 'true'
+    });
+    expect(productionFlagDoesNotTrustLocalOrigins.status).toBe(403);
+  });
+
+  it('sends Gemini credentials in x-goog-api-key and never in the URL', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      candidates: [{ content: { parts: [{ text: 'ok' }] } }]
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const response = await worker.fetch(new Request('https://worker.test/?action=gemini', {
+      method: 'POST',
+      headers: { 'X-App-Auth': 'test-secret', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt: 'Summarize this portfolio.', model: 'gemini-3.8-flash' })
+    }), { GATEWAY_SECRET: 'test-secret', GEMINI_KEY: 'private-gemini-key' });
+
+    expect(response.status).toBe(200);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(String(url)).not.toContain('private-gemini-key');
+    expect(new URL(String(url)).searchParams.has('key')).toBe(false);
+    expect(new Headers(init.headers).get('x-goog-api-key')).toBe('private-gemini-key');
+  });
+
+  it('does not return raw Gemini upstream error payloads', async () => {
+    const sentinel = 'provider-private-error https://provider.example/?key=gemini-secret';
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      error: { message: sentinel, status: 'PERMISSION_DENIED' }
+    }), { status: 403, headers: { 'Content-Type': 'application/json' } })));
+
+    const response = await worker.fetch(new Request('https://worker.test/?action=gemini', {
+      method: 'POST',
+      headers: { 'X-App-Auth': 'test-secret', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt: 'hello', model: 'gemini-3.8-flash' })
+    }), { GATEWAY_SECRET: 'test-secret', GEMINI_KEY: 'private-gemini-key' });
+
+    expect(response.status).toBe(403);
+    const payload = await response.json();
+    expect(payload).toEqual({ error: 'Gemini provider is temporarily unavailable.' });
+    expect(JSON.stringify(payload)).not.toContain(sentinel);
+    expect(JSON.stringify(payload)).not.toContain('private-gemini-key');
+  });
+
+  it('sends Finnhub company-news credentials in X-Finnhub-Token and keeps them out of the URL', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response('[]', {
+      status: 200, headers: { 'Content-Type': 'application/json' }
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const response = await worker.fetch(new Request('https://worker.test/?action=news&symbol=AAPL', {
+      headers: { 'X-App-Auth': 'test-secret' }
+    }), { GATEWAY_SECRET: 'test-secret', FINNHUB_KEY: 'private-finnhub-key' });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual([]);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(String(url)).not.toContain('private-finnhub-key');
+    expect(new URL(String(url)).searchParams.has('token')).toBe(false);
+    expect(new Headers(init.headers).get('X-Finnhub-Token')).toBe('private-finnhub-key');
+  });
+
+  it('returns a generic per-ticker Yahoo quoteSummary error instead of an uncaught provider message', async () => {
+    const sentinel = 'private yahoo exception https://query1.finance.yahoo.com/?crumb=secret';
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response('', {
+        status: 200, headers: { 'Set-Cookie': 'A1=test-cookie; Path=/' }
+      }))
+      .mockResolvedValueOnce(new Response('test-crumb', { status: 200 }))
+      .mockRejectedValueOnce(new Error(sentinel));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const response = await worker.fetch(new Request('https://worker.test/?symbol=AAPL', {
+      headers: { 'X-App-Auth': 'test-secret' }
+    }), { GATEWAY_SECRET: 'test-secret' });
+
+    expect(response.status).toBe(200);
+    const payload = await response.json();
+    expect(payload).toEqual({
+      symbol: 'AAPL',
+      error: 'Yahoo quote details are temporarily unavailable.'
+    });
+    expect(JSON.stringify(payload)).not.toContain(sentinel);
+  });
+
+  it('keeps the outer Worker catch generic even when CORS configuration throws', async () => {
+    const sentinel = 'untrusted CORS binding failure token=never-return';
+    let reads = 0;
+    const env = {
+      get ALLOWED_ORIGINS() {
+        reads += 1;
+        if (reads === 1) throw new Error(sentinel);
+        return '';
+      }
+    };
+    const response = await worker.fetch(new Request('https://worker.test/health'), env);
+    expect(response.status).toBe(500);
+    const payload = await response.json();
+    expect(payload).toEqual({ error: 'The request could not be completed. Please try again.' });
+    expect(JSON.stringify(payload)).not.toContain(sentinel);
+  });
+
+  it('applies the guest-specific limiter to auth verify, session me, and cloud-key reads', async () => {
+    const authEdgeLimiter = { limit: vi.fn(async () => ({ success: true })) };
+    const guestLimiter = { limit: vi.fn(async () => ({ success: false })) };
+    const stateStub = {
+      fetch: vi.fn(async () => new Response(JSON.stringify({
+        user: { id: 'guest-account-1', role: 'guest' }
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+    };
+    const env = {
+      AUTH_EDGE_LIMITER_REQUIRED: 'true',
+      AUTH_EDGE_RATE_LIMITER: authEdgeLimiter,
+      PROXY_RATE_LIMITER_REQUIRED: 'true',
+      GUEST_ACCOUNT_RATE_LIMITER: guestLimiter,
+      PORTFOLIO_STATE_DO: {
+        idFromName: vi.fn(() => 'portfolio_state'),
+        get: vi.fn(() => stateStub)
+      }
+    };
+
+    for (const path of ['/api/auth/verify', '/api/auth/me', '/api/auth/cloud-key']) {
+      const response = await worker.fetch(new Request('https://worker.test' + path, {
+        method: 'POST',
+        headers: {
+          'X-App-Auth': 'guest-session',
+          'CF-Connecting-IP': '198.51.100.18',
+          'Content-Type': 'application/json'
+        },
+        body: '{}'
+      }), env);
+      expect(response.status, path).toBe(429);
+    }
+
+    expect(guestLimiter.limit).toHaveBeenCalledTimes(3);
+    expect(guestLimiter.limit.mock.calls.map(([argument]) => argument.key)).toEqual([
+      'proxy:verify:guest-account-1:198.51.100.18',
+      'proxy:me:guest-account-1:198.51.100.18',
+      'proxy:cloud-key:guest-account-1:198.51.100.18'
+    ]);
+  });
+
+  it('applies the stricter guest proxy limiter and a separate administrator limiter', async () => {
+    const makeRequest = (role) => {
+      const stateStub = {
+        fetch: vi.fn(async request => {
+          if (new URL(request.url).pathname === '/api/auth/verify') {
+            return new Response(JSON.stringify({ user: { id: role + '-account', role } }), {
+              status: 200, headers: { 'Content-Type': 'application/json' }
+            });
+          }
+          throw new Error('Proxy must not run after a denied rate-limit decision.');
+        })
+      };
+      const adminLimiter = { limit: vi.fn(async () => ({ success: false })) };
+      const guestLimiter = { limit: vi.fn(async () => ({ success: false })) };
+      const env = {
+        GATEWAY_SECRET: 'different-bootstrap-secret',
+        PROXY_RATE_LIMITER_REQUIRED: 'true',
+        PROXY_RATE_LIMITER: adminLimiter,
+        GUEST_ACCOUNT_RATE_LIMITER: guestLimiter,
+        PORTFOLIO_STATE_DO: {
+          idFromName: vi.fn(() => 'portfolio_state'),
+          get: vi.fn(() => stateStub)
+        }
+      };
+      return {
+        response: worker.fetch(new Request('https://worker.test/?action=stocktwits&symbol=AAPL', {
+          headers: { 'X-App-Auth': role + '-session', 'CF-Connecting-IP': '198.51.100.17' }
+        }), env),
+        adminLimiter,
+        guestLimiter
+      };
+    };
+
+    const guest = makeRequest('guest');
+    const guestResponse = await guest.response;
+    expect(guestResponse.status).toBe(429);
+    expect(guest.guestLimiter.limit).toHaveBeenCalledWith({
+      key: 'proxy:stocktwits:guest-account:198.51.100.17'
+    });
+    expect(guest.adminLimiter.limit).not.toHaveBeenCalled();
+
+    const admin = makeRequest('admin');
+    const adminResponse = await admin.response;
+    expect(adminResponse.status).toBe(429);
+    expect(admin.adminLimiter.limit).toHaveBeenCalledOnce();
+    expect(admin.guestLimiter.limit).not.toHaveBeenCalled();
+  });
+
+  it('signs Worker-originated /internal calls with HMAC-SHA256 assertions', async () => {
+    const secret = 'worker-to-state-do-internal-secret-with-at-least-32-bytes';
+    const internalRequests = [];
+    const stateStub = {
+      fetch: vi.fn(async request => {
+        const pathname = new URL(request.url).pathname;
+        if (pathname === '/api/auth/verify') {
+          return new Response(JSON.stringify({ user: { id: 'signed-admin', role: 'admin' } }), {
+            status: 200, headers: { 'Content-Type': 'application/json' }
+          });
+        }
+        if (pathname.startsWith('/internal/')) {
+          internalRequests.push(request);
+          if (pathname === '/internal/freedom-tradenet-session') {
+            return new Response(JSON.stringify({ ok: true, sid: 's'.repeat(48), expiresInSeconds: 1800 }), {
+              status: 200, headers: { 'Content-Type': 'application/json' }
+            });
+          }
+          if (pathname === '/internal/freedom-quote-stream-ticket') {
+            return new Response(JSON.stringify({ ok: true, ticket: 't'.repeat(64), expiresAt: Date.now() + 60_000 }), {
+              status: 200, headers: { 'Content-Type': 'application/json' }
+            });
+          }
+        }
+        throw new Error('Unexpected signed Durable Object request: ' + pathname);
+      })
+    };
+    const response = await worker.fetch(new Request('https://worker.test/?action=freedom-quote-stream-ticket&symbols=AAPL.US', {
+      headers: { 'X-App-Auth': 'admin-session' }
+    }), {
+      TENANT_INTERNAL_AUTH_SECRET: secret,
+      PORTFOLIO_STATE_DO: {
+        idFromName: vi.fn(() => 'portfolio_state'),
+        get: vi.fn(() => stateStub)
+      }
+    });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ ok: true, ticket: 't'.repeat(64) });
+    expect(internalRequests.length).toBeGreaterThanOrEqual(2);
+    for (const request of internalRequests) {
+      expect(request.headers.get('X-Portfolio-State-Timestamp')).toMatch(/^\d+$/);
+      expect(request.headers.get('X-Portfolio-State-Nonce')).toMatch(/^[a-f0-9]{32}$/);
+      expect(request.headers.get('X-Portfolio-State-Assertion')).toMatch(/^[a-f0-9]{64}$/);
+    }
   });
 });
