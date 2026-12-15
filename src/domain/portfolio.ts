@@ -1179,10 +1179,10 @@ function getNewYorkTradeDateParts(timestamp: number): {
   };
 }
 
-function resolveUtcNoonTradeDateTimestamp(year: number, month: number, day: number): number | undefined {
+function resolveUtcTradeDateTimestamp(year: number, month: number, day: number): number | undefined {
   if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day) ||
       month < 1 || month > 12 || day < 1 || day > 31) return undefined;
-  const timestamp = Date.UTC(year, month - 1, day, 12);
+  const timestamp = Date.UTC(year, month - 1, day);
   const parsedDate = new Date(timestamp);
   return parsedDate.getUTCFullYear() === year &&
     parsedDate.getUTCMonth() === month - 1 &&
@@ -1196,7 +1196,7 @@ export function resolveTradeDateTimestamp(value: unknown, fallbackTimestamp = Da
   const normalizedValue = value.trim();
   const isoDate = normalizedValue.match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (isoDate) {
-    const timestamp = resolveUtcNoonTradeDateTimestamp(
+    const timestamp = resolveUtcTradeDateTimestamp(
       Number(isoDate[1]),
       Number(isoDate[2]),
       Number(isoDate[3])
@@ -1213,7 +1213,7 @@ export function resolveTradeDateTimestamp(value: unknown, fallbackTimestamp = Da
     let year = shortDate[3] ? Number(shortDate[3]) : fallbackDate?.year;
     if (!Number.isInteger(year) || month < 1) return fallbackTimestamp;
 
-    let timestamp = resolveUtcNoonTradeDateTimestamp(year as number, month, day);
+    let timestamp = resolveUtcTradeDateTimestamp(year as number, month, day);
     if (timestamp === undefined) return fallbackTimestamp;
 
     // An omitted year means the latest occurrence on or before the New York
@@ -1222,7 +1222,7 @@ export function resolveTradeDateTimestamp(value: unknown, fallbackTimestamp = Da
       const candidateKey = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
       if (candidateKey > fallbackDate.key) {
         year = (year as number) - 1;
-        timestamp = resolveUtcNoonTradeDateTimestamp(year, month, day);
+        timestamp = resolveUtcTradeDateTimestamp(year, month, day);
       }
     }
     return timestamp ?? fallbackTimestamp;
