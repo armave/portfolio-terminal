@@ -48,8 +48,7 @@ describe('quote session metadata merging', () => {
     };
     const incoming = {
       serverTime: '2030-06-11T13:30:00.000Z',
-      receivedAt: Date.parse('2030-06-11T09:30:00-04:00'),
-      currency: 'USD'
+      receivedAt: Date.parse('2030-06-11T09:30:00-04:00')
     };
 
     const merged = mergeLiveQuoteDetails(previous, incoming, 100, 101);
@@ -58,6 +57,65 @@ describe('quote session metadata merging', () => {
     expect(merged).not.toHaveProperty('changePercent');
     expect(merged).not.toHaveProperty('previousClose');
     expect(merged).not.toHaveProperty('volumeValue');
+    expect(merged).toMatchObject({ currency: 'USD' });
+  });
+
+  it('keeps daily movement, turnover and currency across midnight within one overnight trading date', () => {
+    const previous = {
+      price: 100,
+      previousClose: 98,
+      change: 2,
+      changePercent: (2 / 98) * 100,
+      volumeValue: 2_500_000,
+      currency: 'USD',
+      lastTradeTime: '2026-12-13T23:54:00-05:00',
+      serverTime: '2026-12-13T23:55:00-05:00',
+      receivedAt: Date.parse('2026-12-13T23:55:00-05:00'),
+      sourceTimestamp: Date.parse('2026-12-13T23:54:00-05:00')
+    };
+    const incoming = {
+      serverTime: '2026-12-14T00:05:00-05:00',
+      receivedAt: Date.parse('2026-12-14T00:05:00-05:00'),
+      // A delayed provider timestamp belongs to the prior calendar date. The
+      // receipt-time trading date remains authoritative for partitioning.
+      sourceTimestamp: Date.parse('2026-12-13T23:59:00-05:00')
+    };
+
+    const merged = mergeLiveQuoteDetails(previous, incoming, 100, 101);
+
+    expect(merged).toMatchObject({
+      previousClose: 98,
+      change: 3,
+      volumeValue: 2_500_000,
+      currency: 'USD',
+      lastTradeTime: '2026-12-13T23:54:00-05:00'
+    });
+    expect(merged?.changePercent).toBeCloseTo((3 / 98) * 100);
+  });
+
+  it('clears daily turnover at the 21:00 trading-date boundary but retains quote currency', () => {
+    const previous = {
+      price: 100,
+      previousClose: 98,
+      change: 2,
+      changePercent: (2 / 98) * 100,
+      volumeValue: 2_500_000,
+      currency: 'USD',
+      serverTime: '2026-12-13T20:59:00-05:00',
+      receivedAt: Date.parse('2026-12-13T20:59:00-05:00')
+    };
+    const incoming = {
+      serverTime: '2026-12-13T21:01:00-05:00',
+      receivedAt: Date.parse('2026-12-13T21:01:00-05:00')
+    };
+
+    const merged = mergeLiveQuoteDetails(previous, incoming, 100, 101);
+
+    expect(merged).toMatchObject({ currency: 'USD' });
+    expect(merged).not.toHaveProperty('volumeValue');
+    expect(merged).not.toHaveProperty('previousClose');
+    expect(merged).not.toHaveProperty('change');
+    expect(merged).not.toHaveProperty('changePercent');
   });
 
   it('uses an explicit incoming close even when the session changes', () => {
@@ -78,13 +136,21 @@ describe('quote session metadata merging', () => {
     });
   });
 
-  it('does not infer a daily baseline without matching session identity', () => {
-    const previous = { price: 100, previousClose: 95, change: 5 };
+  it('does not carry turnover or infer a daily baseline without matching session identity', () => {
+    const previous = {
+      price: 100,
+      previousClose: 95,
+      change: 5,
+      volumeValue: 2_500_000,
+      currency: 'USD'
+    };
     const incoming = { currency: 'USD' };
 
     const merged = mergeLiveQuoteDetails(previous, incoming, 100, 105);
 
     expect(merged).not.toHaveProperty('change');
     expect(merged).not.toHaveProperty('previousClose');
+    expect(merged).not.toHaveProperty('volumeValue');
+    expect(merged).toMatchObject({ currency: 'USD' });
   });
 });
