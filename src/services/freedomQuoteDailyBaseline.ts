@@ -1,11 +1,24 @@
 import { fetchFreedomHistory, type FreedomQuote } from './freedomMarketData';
-import { getUsEquityMarketSessionKey } from './marketSession';
+import { getUsEquityMarketSession, getUsEquityMarketSessionKey } from './marketSession';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const VALID_CACHE_MS = 15 * 60 * 1000;
 const UNAVAILABLE_CACHE_MS = 60 * 1000;
 interface BaselineCacheEntry { expiresAt: number; promise: Promise<number | null>; }
 const baselineCache = new Map<string, BaselineCacheEntry>();
+
+function newYorkDateKey(timestamp: number): string | null {
+  if (!Number.isFinite(timestamp) || timestamp <= 0) return null;
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/New_York',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).formatToParts(new Date(timestamp));
+  const value = (type: Intl.DateTimeFormatPartTypes) => parts.find(part => part.type === type)?.value ?? '';
+  const key = value('year') + '-' + value('month') + '-' + value('day');
+  return /^\\d{4}-\\d{2}-\\d{2}$/.test(key) ? key : null;
+}
 
 function utcDateKey(timestamp: number): string | null {
   if (!Number.isFinite(timestamp) || timestamp <= 0) return null;
@@ -33,6 +46,23 @@ function previousUsEquityTradingDate(sessionDate: string): string | null {
   return null;
 }
 
+/** Resolve the latest active daily quote date, not the future refresh date in a CLOSED session key. */
+function resolveDailySessionDate(now: number): string | null {
+  const date = newYorkDateKey(now);
+  if (!date) return null;
+  const marketSession = getUsEquityMarketSession(new Date(now));
+  const sessionKey = getUsEquityMarketSessionKey(new Date(now));
+  if (marketSession !== 'CLOSED') {
+    return /^([0-9]{4}-[0-9]{2}-[0-9]{2}):/.exec(sessionKey)?.[1] ?? null;
+  }
+
+  // In the 20:00–21:00 ET gap on a trading day, the last completed date is
+  // still today. On a weekend or full-market holiday, use the prior exchange day.
+  const noonKey = getUsEquityMarketSessionKey(new Date(Date.parse(date + 'T12:00:00.000Z')));
+  if (noonKey.startsWith(date + ':') && !noonKey.endsWith(':CLOSED')) return date;
+  return previousUsEquityTradingDate(date);
+}
+
 async function fetchPreviousRegularClose(symbol: string, sessionDate: string, now: number, currency?: string): Promise<number | null> {
   const previousTradingDate = previousUsEquityTradingDate(sessionDate);
   if (!previousTradingDate) return null;
@@ -55,8 +85,7 @@ async function fetchPreviousRegularClose(symbol: string, sessionDate: string, no
 
 /** Replace the unverified provider baseline with the latest completed daily candle before this NY trading date. */
 export async function resolveFreedomQuoteDailyBaseline(quote: FreedomQuote, now = Date.now()): Promise<FreedomQuote> {
-  const sessionKey = getUsEquityMarketSessionKey(new Date(now));
-  const sessionDate = /^([0-9]{4}-[0-9]{2}-[0-9]{2}):/.exec(sessionKey)?.[1];
+  const sessionDate = resolveDailySessionDate(now);
   const symbol = quote.symbol.trim().toUpperCase();
   if (!sessionDate || !symbol) return { ...quote, previousClose: null, change: null, changePercent: null };
   const currency = typeof quote.currency === 'string' ? quote.currency.trim().toUpperCase() : '';
