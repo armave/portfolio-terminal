@@ -144,12 +144,13 @@ describe('Freedom quote stream app adapter', () => {
     });
 
     await Promise.resolve();
-    expect(recordQuote).toHaveBeenCalledTimes(3);
+    expect(recordQuote).toHaveBeenCalledTimes(4);
     expect(recordQuote.mock.calls[2][4]).toMatchObject({
       price: 281.25, dailyMoveBaselineVerified: false, requestSequence: 124
     });
-    await Promise.resolve();
-    expect(recordQuote).toHaveBeenCalledTimes(4);
+    expect(recordQuote.mock.calls[3][4]).toMatchObject({
+      price: 281.25, dailyMoveBaselineVerified: true, requestSequence: 124
+    });
     expect(recordQuote).toHaveBeenNthCalledWith(
       4,
       'GOOGL', 281.25, 'Freedom TradeNet', 1_800_000_000_500,
