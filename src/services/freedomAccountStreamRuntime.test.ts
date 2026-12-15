@@ -171,7 +171,7 @@ describe('Freedom persistent account stream runtime', () => {
       1_800_000_001_000
     );
 
-    await vi.advanceTimersByTimeAsync(1_000);
+    await vi.advanceTimersByTimeAsync(20_000);
     expect(sockets[0].sent).toContain('ping');
     expect(runtime.isConnected()).toBe(true);
   });
@@ -271,7 +271,7 @@ describe('Freedom persistent account stream runtime', () => {
 
     sockets[0].dispatchClose(1000, 'late close from retired session');
     expect(runtime.isConnected()).toBe(true);
-    await vi.advanceTimersByTimeAsync(1_000);
+    await vi.advanceTimersByTimeAsync(20_000);
     expect(sockets[1].sent).toContain('ping');
     runtime.stop();
   });
@@ -314,7 +314,7 @@ describe('Freedom persistent account stream runtime', () => {
     runtime.stop();
   });
 
-  it('uses a 15-second account heartbeat cadence', async () => {
+  it('uses a 20-second account heartbeat cadence', async () => {
     const socket = new FakeSocket();
     const runtime = createFreedomAccountStreamRuntime({
       createTicket: async () => ({ ticket: 'z'.repeat(64) }),
@@ -329,7 +329,7 @@ describe('Freedom persistent account stream runtime', () => {
     socket.open();
     socket.receive({ type: 'ready' });
     await expect(started).resolves.toBe(true);
-    await vi.advanceTimersByTimeAsync(14_999);
+    await vi.advanceTimersByTimeAsync(19_999);
     expect(socket.sent).not.toContain('ping');
     await vi.advanceTimersByTimeAsync(1);
     expect(socket.sent).toContain('ping');
@@ -359,8 +359,8 @@ describe('Freedom persistent account stream runtime', () => {
     sockets[0].receive({ type: 'ready' });
     await expect(start).resolves.toBe(true);
 
-    // The 45-second pong timeout is checked on each 15-second heartbeat tick.
-    await vi.advanceTimersByTimeAsync(46_000);
+    // The 50-second pong timeout is evaluated on each 20-second heartbeat tick.
+    await vi.advanceTimersByTimeAsync(60_000);
 
     expect(sockets[0].readyState).toBe(3);
     expect(runtime.isConnected()).toBe(false);
