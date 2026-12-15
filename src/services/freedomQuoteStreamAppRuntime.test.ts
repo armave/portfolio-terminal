@@ -56,7 +56,12 @@ describe('Freedom quote stream app adapter', () => {
       createSocket: () => socket,
       getCurrentSessionKey: () => currentSessionKey,
       nextRequestSequence: () => ++requestSequence,
-      resolveDailyBaseline: async quote => quote,
+      resolveDailyBaseline: async quote => ({
+        ...quote,
+        previousClose: 279.84,
+        change: quote.price - 279.84,
+        changePercent: ((quote.price - 279.84) / 279.84) * 100
+      }),
       recordQuote,
       renderAfterUpdate,
       scheduleRenderFrame: frameQueue.schedule
