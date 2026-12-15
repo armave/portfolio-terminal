@@ -3,6 +3,32 @@ import { webcrypto } from "node:crypto";
 import worker from "./worker.js";
 import { PortfolioStateDO } from "./state-store.js";
 
+const INTERNAL_AUTH_SECRET = "durable-object-internal-test-secret-at-least-32-bytes";
+
+async function signInternalRequest(request, secret = INTERNAL_AUTH_SECRET) {
+  const url = new URL(request.url);
+  const body = await request.clone().arrayBuffer();
+  const digest = await webcrypto.subtle.digest("SHA-256", body);
+  const bodyDigest = Array.from(new Uint8Array(digest), value => value.toString(16).padStart(2, "0")).join("");
+  const timestamp = Date.now();
+  const nonce = webcrypto.randomUUID().replaceAll("-", "");
+  const canonical = [
+    request.method.toUpperCase(), url.pathname, url.search,
+    bodyDigest, String(timestamp), nonce
+  ].join("\\n");
+  const key = await webcrypto.subtle.importKey(
+    "raw", new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" }, false, ["sign"]
+  );
+  const signature = await webcrypto.subtle.sign("HMAC", key, new TextEncoder().encode(canonical));
+  const assertion = Array.from(new Uint8Array(signature), value => value.toString(16).padStart(2, "0")).join("");
+  const headers = new Headers(request.headers);
+  headers.set("X-Portfolio-State-Timestamp", String(timestamp));
+  headers.set("X-Portfolio-State-Nonce", nonce);
+  headers.set("X-Portfolio-State-Assertion", assertion);
+  return new Request(request, { headers });
+}
+
 class MemoryDurableStorage {
   constructor({ strictTransactions = false } = {}) {
     this.values = new Map();
@@ -10,7 +36,11 @@ class MemoryDurableStorage {
     this.transactionActive = false;
     this.tail = Promise.resolve();
     this.failOnTransactionKey = null;
+    this.alarmAt = null;
   }
+  async getAlarm() { return this.alarmAt; }
+  async setAlarm(timestamp) { this.alarmAt = timestamp; }
+  async deleteAlarm() { this.alarmAt = null; }
   assertOutsideTransaction() {
     if (this.strictTransactions && this.transactionActive) {
       throw new Error("Direct Durable Object storage access inside a transaction is forbidden.");
@@ -56,7 +86,8 @@ class MemoryDurableStorage {
 
 function createStore(env = {}, strictTransactions = false) {
   const storage = new MemoryDurableStorage({ strictTransactions });
-  return { store: new PortfolioStateDO({ storage }, env), storage };
+  const storeEnv = { TENANT_INTERNAL_AUTH_SECRET: INTERNAL_AUTH_SECRET, ...env };
+  return { store: new PortfolioStateDO({ storage }, storeEnv), storage };
 }
 
 function request(store, path, body, token, headers = {}) {
@@ -132,7 +163,9 @@ describe("Durable Object account authentication", () => {
 
     // The read path triggers lazy shared-record initialization and its
     // conditional migration transaction.
-    const initialized = await store.fetch(new Request("https://durable.test/api/state"));
+    const initialized = await store.fetch(new Request("https://durable.test/api/state", {
+      headers: { Authorization: "Bearer " + admin.token }
+    }));
     expect(initialized.status).toBe(404);
   });
 
@@ -1272,14 +1305,17 @@ describe("Durable Object TradeNet SID broker", () => {
     vi.unstubAllGlobals();
   });
 
-  const sessionRequest = (store, method = "GET", body = undefined) => store.fetch(new Request(
-    "https://durable.test/internal/freedom-tradenet-session" + (method === "POST" ? "/invalidate" : ""),
-    {
-      method,
-      headers: body === undefined ? {} : { "Content-Type": "application/json" },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) })
-    }
-  ));
+  const sessionRequest = async (store, method = "GET", body = undefined) => {
+    const request = new Request(
+      "https://durable.test/internal/freedom-tradenet-session" + (method === "POST" ? "/invalidate" : ""),
+      {
+        method,
+        headers: body === undefined ? {} : { "Content-Type": "application/json" },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) })
+      }
+    );
+    return store.fetch(await signInternalRequest(request));
+  };
 
   it("coalesces concurrent logins and reuses the SID from memory without persisting it", async () => {
     const sid = "s".repeat(48);
