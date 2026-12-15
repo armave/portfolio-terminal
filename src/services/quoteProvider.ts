@@ -244,7 +244,8 @@ export async function fetchLivePriceFromProviders(
         : {}),
       ...(typeof freedomQuote.changePercent === 'number' && Number.isFinite(freedomQuote.changePercent)
         ? { changePercent: freedomQuote.changePercent }
-        : {})
+        : {}),
+      dailyMoveBaselineVerified: freedomQuote.previousClose !== null && freedomQuote.previousClose > 0
     }, {
       symbol,
       provider: sourceName,
