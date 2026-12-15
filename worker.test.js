@@ -288,7 +288,7 @@ describe('Freedom authenticated portfolio and market WebSocket event diagnostics
     vi.unstubAllGlobals();
   });
 
-  function makeEventSocket(expectedEvent, payload, userData = { mode: 'prod' }, subscriptionData) {
+  function makeEventSocket(expectedEvent, payload, userData = { mode: 'prod' }, subscriptionData, onSubscribed) {
     const listeners = new Map();
     const socket = {
       addEventListener: vi.fn((name, callback) => {
@@ -310,6 +310,7 @@ describe('Freedom authenticated portfolio and market WebSocket event diagnostics
               callback({ data: JSON.stringify([expectedEvent, eventPayload]) });
             }
           }
+          onSubscribed?.();
         });
       }),
       close: vi.fn()
@@ -321,7 +322,9 @@ describe('Freedom authenticated portfolio and market WebSocket event diagnostics
     const subscriptionData = eventName === 'b' && symbol
       ? [symbol.includes('.') ? symbol : `${symbol}.US`]
       : undefined;
-    const socket = makeEventSocket(eventName, payload, userData, subscriptionData);
+    let resolveSubscribed;
+    const subscriptionReady = new Promise(resolve => { resolveSubscribed = resolve; });
+    const socket = makeEventSocket(eventName, payload, userData, subscriptionData, resolveSubscribed);
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(new Response(JSON.stringify({
         success: true, logged: true, SID: 's'.repeat(48), real: true
@@ -339,16 +342,9 @@ describe('Freedom authenticated portfolio and market WebSocket event diagnostics
       FREEDOM_PASSWORD: 'broker-password'
     });
     if (action === 'freedom-market-depth' && vi.isFakeTimers()) {
-      // Let the async login/connect path finish and the mock socket subscribe
-      // before advancing the bounded depth-capture window. Advancing time
-      // before this point can skip the timer that the Worker schedules later.
-      for (let attempt = 0; attempt < 20 && !socket.send.mock.calls.length; attempt += 1) {
-        await Promise.resolve();
-      }
-      if (!socket.send.mock.calls.length) {
-        throw new Error('Market Depth diagnostic did not subscribe before the capture window.');
-      }
-      await Promise.resolve();
+      // Advance only after the mocked handshake has opened the socket,
+      // sent its subscription, and dispatched the initial event messages.
+      await subscriptionReady;
       await vi.advanceTimersByTimeAsync(8000);
     }
     const response = await responsePromise;
