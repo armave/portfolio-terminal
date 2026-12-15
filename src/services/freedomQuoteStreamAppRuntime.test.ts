@@ -95,26 +95,22 @@ describe('Freedom quote stream app adapter', () => {
     await Promise.resolve();
     expect(recordQuote).toHaveBeenCalledTimes(1);
     expect(recordQuote).toHaveBeenCalledWith(
-      'GOOGL',
-      280.55,
-      'Freedom TradeNet',
-      1_799_999_999_000,
+      'GOOGL', 280.55, 'Freedom TradeNet', 1_799_999_999_000,
       expect.objectContaining({
-        transport: 'websocket',
-        receivedAt: 1_799_999_999_000,
-        requestStartedAt: 1_800_000_000_000,
-        price: 280.55,
-        previousClose: 279.84,
-        bid: 280.51,
-        ask: 280.6,
-        volume: 123456,
-        volumeValue: 987654321,
-        currency: 'USD',
-        freshness: 'unknown',
-        requestSequence: 123
+        transport: 'websocket', price: 280.55,
+        dailyMoveBaselineVerified: false,
+        currency: 'USD', freshness: 'unknown', requestSequence: 123
       }),
       1_800_000_000_000
     );
+    expect(recordQuote.mock.calls[0][4]).not.toHaveProperty('previousClose');
+
+    await Promise.resolve();
+    expect(recordQuote).toHaveBeenCalledTimes(2);
+    expect(recordQuote.mock.calls[1][4]).toMatchObject({
+      previousClose: 279.84, change: 0.71, changePercent: expect.any(Number),
+      dailyMoveBaselineVerified: true
+    });
     expect(renderAfterUpdate).not.toHaveBeenCalled();
     expect(frameQueue.frames).toHaveLength(1);
     frameQueue.frames.shift()?.callback();
@@ -142,21 +138,19 @@ describe('Freedom quote stream app adapter', () => {
     });
 
     await Promise.resolve();
-    expect(recordQuote).toHaveBeenCalledTimes(2);
+    expect(recordQuote).toHaveBeenCalledTimes(3);
+    expect(recordQuote.mock.calls[2][4]).toMatchObject({
+      price: 281.25, dailyMoveBaselineVerified: false, requestSequence: 124
+    });
+    await Promise.resolve();
+    expect(recordQuote).toHaveBeenCalledTimes(4);
     expect(recordQuote).toHaveBeenNthCalledWith(
-      2,
-      'GOOGL',
-      281.25,
-      'Freedom TradeNet',
-      1_800_000_000_500,
+      4,
+      'GOOGL', 281.25, 'Freedom TradeNet', 1_800_000_000_500,
       expect.objectContaining({
-        transport: 'websocket',
-        receivedAt: 1_800_000_000_500,
-        requestStartedAt: 1_800_000_001_000,
-        price: 281.25,
-        bid: 281.2,
-        ask: 281.3,
-        requestSequence: 124
+        transport: 'websocket', requestStartedAt: 1_800_000_001_000,
+        price: 281.25, bid: 281.2, ask: 281.3, requestSequence: 124,
+        dailyMoveBaselineVerified: true
       }),
       1_800_000_001_000
     );
@@ -172,7 +166,7 @@ describe('Freedom quote stream app adapter', () => {
       data: { c: 'GOOGL.US', ltp: 281 },
       receivedAt: 1_800_000_001_000
     });
-    expect(recordQuote).toHaveBeenCalledTimes(2);
+    expect(recordQuote).toHaveBeenCalledTimes(4);
     expect(renderAfterUpdate).toHaveBeenCalledTimes(2);
 
     localClock.mockRestore();
