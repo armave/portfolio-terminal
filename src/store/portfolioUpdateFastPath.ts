@@ -1,5 +1,4 @@
 import type { PortfolioState } from '../types/portfolio';
-import type { PortfolioStoreChangeSource } from './portfolioStore';
 
 type RecordValue = Record<string, unknown>;
 
@@ -44,10 +43,7 @@ function samePositionMapExcept(previous: unknown, next: unknown): boolean {
 
 function sameCashCushionExceptQuotes(previous: unknown, next: unknown): boolean {
   if (!isRecord(previous) || !isRecord(next)) return false;
-  const volatile = new Set([
-    'holdings', 'price', 'currentPrice', 'quoteUpdatedAt',
-    'quoteRequestStartedAt', 'quoteRequestSequence', 'quoteSource', 'quoteDetails'
-  ]);
+  const volatile = new Set(['holdings']);
   const previousKeys = Object.keys(previous).filter(key => !volatile.has(key)).sort();
   const nextKeys = Object.keys(next).filter(key => !volatile.has(key)).sort();
   if (previousKeys.length !== nextKeys.length ||
@@ -98,7 +94,7 @@ function sameTopLevelExcept(
 export function canUsePortfolioUpdateFastPath(
   previous: PortfolioState,
   next: PortfolioState,
-  source: PortfolioStoreChangeSource
+  source: 'durable' | 'live-quote' | 'derived'
 ): boolean {
   if (source === 'live-quote') {
     const volatileTopLevel = new Set([
@@ -118,7 +114,7 @@ export function canUsePortfolioUpdateFastPath(
     // Only display/navigation projections may bypass normalization. Durable or
     // unknown derived fields remain on the full validation path.
     return sameTopLevelExcept(previous, next, new Set([
-      'activeView', 'selectedTicker', 'performanceValuations'
+      'activeView', 'selectedTicker', 'performanceValuations', 'portfolioEquity', 'portfolioEquityUpdatedAt'
     ]));
   }
 
