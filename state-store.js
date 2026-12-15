@@ -973,7 +973,9 @@ export class PortfolioStateDO {
       saved.cursors && typeof saved.cursors === "object" && !Array.isArray(saved.cursors)
       ? { ...saved.cursors }
       : {};
-    let nextDeadline = null;
+    let nextDeadline = Number.isSafeInteger(saved?.nextDeadline) && saved.nextDeadline > now
+      ? saved.nextDeadline
+      : null;
     let more = false;
 
     for (const prefix of FREEDOM_STREAM_TICKET_PREFIXES) {
@@ -1002,7 +1004,7 @@ export class PortfolioStateDO {
     }
 
     if (more) {
-      await storage.put(FREEDOM_STREAM_TICKET_CLEANUP_CURSOR_KEY, { cursors });
+      await storage.put(FREEDOM_STREAM_TICKET_CLEANUP_CURSOR_KEY, { cursors, nextDeadline });
     } else {
       await storage.delete(FREEDOM_STREAM_TICKET_CLEANUP_CURSOR_KEY);
     }
