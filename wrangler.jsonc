@@ -68,6 +68,7 @@
   ],
   "vars": {
     "ENVIRONMENT": "production",
+    "ALLOWED_ORIGINS": "https://armave.github.io",
     "AUTH_EDGE_LIMITER_REQUIRED": "true",
     "PROXY_RATE_LIMITER_REQUIRED": "true",
     "MARGIN_DIGEST_ENCRYPTION_REQUIRED": "true"
