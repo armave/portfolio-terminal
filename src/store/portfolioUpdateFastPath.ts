@@ -34,7 +34,7 @@ function samePositionMapExcept(previous: unknown, next: unknown): boolean {
   if (previousKeys.length !== nextKeys.length) return false;
   const volatile = new Set([
     'currentPrice', 'quoteUpdatedAt', 'quoteRequestStartedAt',
-    'quoteRequestSequence', 'quoteSource', 'quoteDetails', 'lastTradeAt'
+    'quoteRequestSequence', 'quoteSource', 'quoteDetails'
   ]);
   return previousKeys.every((ticker, index) =>
     ticker === nextKeys[index] && sameRecordExcept(previous[ticker], next[ticker], volatile)
