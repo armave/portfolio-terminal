@@ -169,6 +169,7 @@ function jsonError(message, status, headers) {
     return new Response(JSON.stringify({ error: message }), { status, headers });
 }
 
+const AUTH_EDGE_RATE_LIMIT_PERIOD_SECONDS = 60;
 const PORTFOLIO_STATE_INTERNAL_ASSERTION_TTL_MS = 60_000;
 const PORTFOLIO_STATE_INTERNAL_BODY_MAX_BYTES = 1024 * 1024;
 const GUEST_ACCOUNT_RATE_LIMIT_PERIOD_SECONDS = 60;
@@ -1922,7 +1923,7 @@ async function handleWorkerRequest(request, env) {
 
             if (!env.PORTFOLIO_STATE_DO) return jsonError("PORTFOLIO_STATE_DO binding is missing.", 500, corsHeaders);
             const authStub = getPortfolioStateStub(env);
-            if (["/api/auth/me", "/api/auth/cloud-key"].includes(incomingUrl.pathname) && env.GUEST_ACCOUNT_RATE_LIMITER) {
+            if (["/api/auth/me", "/api/auth/cloud-key"].includes(incomingUrl.pathname) && (env.GUEST_ACCOUNT_RATE_LIMITER || env.PROXY_RATE_LIMITER_REQUIRED === "true")) {
                 const principal = await resolveAuthPrincipal(authStub, request);
                 if (principal?.role === "guest") {
                     const guestLimit = await enforceAccountRateLimit(
@@ -3236,7 +3237,6 @@ async function handleWorkerRequest(request, env) {
                 const candidateModels = Array.from(new Set(rawCandidates)).slice(0, 3);
 
                 let lastResponse = null;
-                let lastData = null;
 
                 for (const rawModel of candidateModels) {
                     const modelName = rawModel.startsWith("models/") ? rawModel : `models/${rawModel}`;
@@ -3269,12 +3269,10 @@ async function handleWorkerRequest(request, env) {
 
                         // Save error details and proceed to the next model for ANY failure
                         lastResponse = res;
-                        lastData = null;
                         logServerDiagnostic("warn", "gemini_provider_failed", new Error("Gemini upstream response was unsuccessful."));
 
                     } catch (err) {
                         logServerDiagnostic("error", "gemini_provider_failed", err);
-                        lastData = null;
                     } finally {
                         if (timeoutId !== undefined) clearTimeout(timeoutId);
                     }
@@ -3345,7 +3343,11 @@ async function handleWorkerRequest(request, env) {
                     if (Number.isFinite(Number(error?.retryAfterSeconds)) && Number(error.retryAfterSeconds) > 0) {
                         headers["Retry-After"] = String(Math.min(60, Math.ceil(Number(error.retryAfterSeconds))));
                     }
-                    return jsonError(error instanceof Error ? error.message : `${providerName} quote failed.`, status, headers);
+                    logServerDiagnostic("warn", "provider_quote_failed", error);
+                    const message = status === 429
+                        ? `${providerName} quote is rate limited; retry later.`
+                        : `${providerName} quote is temporarily unavailable.`;
+                    return jsonError(message, status, headers);
                 }
             }
 
