@@ -17,8 +17,13 @@ function newYorkDateKey(timestamp: number): string | null {
   return /^\d{4}-\d{2}-\d{2}$/.test(key) ? key : null;
 }
 
-async function fetchPreviousRegularClose(symbol: string, sessionDate: string, now: number): Promise<number | null> {
-  const history = await fetchFreedomHistory(symbol, { startAt: now - 10 * DAY_MS, endAt: now, force: true });
+async function fetchPreviousRegularClose(symbol: string, sessionDate: string, now: number, currency?: string): Promise<number | null> {
+  const history = await fetchFreedomHistory(symbol, {
+    startAt: now - 10 * DAY_MS,
+    endAt: now,
+    force: true,
+    ...(currency ? { currency } : {})
+  });
   // A partial candle set is not sufficient evidence for a daily close: fail closed.
   if (history.quality !== 'complete' || history.points.length === 0) return null;
   const eligible = history.points
@@ -36,10 +41,11 @@ export async function resolveFreedomQuoteDailyBaseline(quote: FreedomQuote, now 
   const sessionDate = /^([0-9]{4}-[0-9]{2}-[0-9]{2}):/.exec(sessionKey)?.[1];
   const symbol = quote.symbol.trim().toUpperCase();
   if (!sessionDate || !symbol) return { ...quote, previousClose: null, change: null, changePercent: null };
-  const cacheKey = symbol + ':' + sessionDate;
+  const currency = typeof quote.currency === 'string' ? quote.currency.trim().toUpperCase() : '';
+  const cacheKey = symbol + ':' + (currency || 'UNKNOWN') + ':' + sessionDate;
   let entry = baselineCache.get(cacheKey);
   if (!entry || entry.expiresAt <= now) {
-    const promise = fetchPreviousRegularClose(symbol, sessionDate, now).catch(() => null);
+    const promise = fetchPreviousRegularClose(symbol, sessionDate, now, currency || undefined).catch(() => null);
     entry = { expiresAt: now + VALID_CACHE_MS, promise };
     baselineCache.set(cacheKey, entry);
     void promise.then(value => {
