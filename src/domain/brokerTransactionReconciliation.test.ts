@@ -391,7 +391,7 @@ describe('reconcileBrokerActivity', () => {
 
   it('does not compare fee amounts when a missing fee currency resolves to a different trade currency', () => {
     const missingBrokerFeeCurrency = reconcile(
-      [execution({ commission: 1.5, commissionCurrency: undefined })],
+      [execution({ commission: 1.5, commissionCurrency: '' })],
       [appEvent('trade.buy', { fees: 1, feeCurrency: 'EUR' })]
     );
     expect(missingBrokerFeeCurrency.findings).toContainEqual(expect.objectContaining({
