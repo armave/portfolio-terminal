@@ -46,6 +46,14 @@ describe('market event presentation', () => {
   });
 });
 
+describe('Market Insights tab keyboard wiring', () => {
+  it('registers one bubbling key handler on the tablist, not each tab', () => {
+    const source = readFileSync(new URL('./MarketInsightsPanel.tsx', import.meta.url), 'utf8');
+    expect(source.match(/onKeyDown={handleTabKeyDown}/g) ?? []).toHaveLength(1);
+    expect(source).toContain('id="marketInsightsTabs"');
+  });
+});
+
 describe('formatNewsRelativeTime', () => {
   it('converts positive provider Unix seconds into relative time', () => {
     const now = 1_800_000_000_000;
