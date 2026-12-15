@@ -5,6 +5,7 @@ const SAFE_SERVER_DIAGNOSTIC_CATEGORIES = new Set([
   "account_durable_object_request_failed",
   "gemini_provider_failed",
   "provider_quote_failed",
+  "tradenet_quote_request_failed",
   "yahoo_quote_failed",
   "yahoo_quote_summary_failed",
   "worker_request_failed",
