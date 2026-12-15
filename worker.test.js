@@ -7410,7 +7410,7 @@ describe('TradeNet historical FX reference action', () => {
         delete: async (key) => values.delete(key)
       })
     };
-    const internalSecret = 'historical-fx-internal-secret-at-least-32-bytes';
+    const internalSecret = 'local-test-marker-' + 'x'.repeat(40);
     const store = new PortfolioStateDO({ storage }, { TENANT_INTERNAL_AUTH_SECRET: internalSecret });
     const stateStub = {
       fetch: async (request) => {
