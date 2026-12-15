@@ -60,6 +60,7 @@ The following controls were present in the inspected code/documentation. Their p
 - The browser secret store uses a non-extractable device key in IndexedDB to encrypt the locally persisted Gateway/session secret; unavailable secure storage is surfaced rather than silently treating the secret as safely persisted.
 - TradeNet login credentials are configured as Worker secrets; the short-lived broker SID is retained in Durable Object memory and is not intended to be persisted or returned to the client.
 - The Worker sanitizes selected broker response fields before returning them and existing hardening work removed full decrypted portfolio objects from sync success logs.
+- QA identities are server-authorized as a separate role with a 12-hour absolute session and a default-deny Worker policy. Only explicitly allowlisted GET-only public market-data actions and the sanitized public quote stream are permitted; shared cloud records, tenant data, AI prompts, and private broker-account routes remain inaccessible.
 - AI-interpreted financial mutations require explicit application confirmation; AI is not the financial calculation authority.
 - Cloud writes use revision checks, request-size limits, and explicit conflict responses.
 

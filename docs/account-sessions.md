@@ -6,7 +6,7 @@
 
 ## Active session policy
 
-- Administrator and guest sessions have a 30-day absolute lifetime from issuance. The server checks expiry on authenticated requests; the lifetime is not extended by routine activity.
+- Administrator and guest sessions have a 30-day absolute lifetime from issuance. QA sessions have a 12-hour absolute lifetime. The server checks expiry on authenticated requests; the lifetime is not extended by routine activity.
 - Each account can have at most five active sessions. A new sign-in that exceeds the limit evicts the oldest session for that account. Sessions created on different devices or browser profiles share the same per-account limit.
 - Logging out invalidates the current session.
 - Changing a password revokes the account's other sessions while retaining the current session.
@@ -32,6 +32,15 @@ This is account/access deletion, not complete personal-data erasure or cryptogra
 - Legacy administrator sessions with a trustworthy `issuedAt` are assigned the 30-day policy expiry. Administrator records without a trustworthy issue time fail closed.
 - Older guest records that used the historical seven-day expiry are upgraded using their original issue time to preserve the 30-day guest lifetime policy.
 - On the first sign-in after session indexing is introduced for an account, the server establishes that account's session generation. Previously unindexed or older-generation sessions may then be invalidated on their next use; other devices may need to sign in again.
+
+## QA role
+
+- Administrators may create, change, or delete QA accounts through the server-authorized account lifecycle endpoint. Role changes revoke all existing QA sessions atomically.
+- QA sessions have a 12-hour absolute lifetime and share the existing five-session per-account cap.
+- The public Worker allows QA identities only an explicit GET-only public market-data allowlist and the sanitized ticker-scoped public quote stream. Shared portfolio state/history, margin digests, tenant routes, cloud-key retrieval, AI prompts, broker balances/positions, orders, executions, cashflows, account streams and Market Depth are denied.
+- The Durable Object accepts QA only for public quote-stream ticket binding. Private account and Market Depth stream tickets remain administrator-only.
+- QA does not own an independent cloud portfolio. A future QA workspace must use an account-scoped local browser namespace and synthetic fixtures; no financial data is written to the shared admin workspace or tenant stores.
+- The current browser client does not expose QA in sign-in or User management and does not yet recognize it as a workspace role. Do not provision or use QA accounts until the dependent client workspace, fixture/reset tooling, and localized UI are delivered after this backend is deployed and verified.
 
 ## Administrator guest preview
 

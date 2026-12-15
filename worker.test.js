@@ -4544,6 +4544,65 @@ describe('guest read-only Yahoo deep-data access', () => {
 });
 
 
+describe('QA data-plane isolation at the Worker boundary', () => {
+  it('denies all shared, tenant, account-specific broker, AI and write routes', async () => {
+    const stateStub = {
+      fetch: vi.fn(async (request) => {
+        if (new URL(request.url).pathname === '/api/auth/verify') {
+          return new Response(JSON.stringify({ user: { id: 'qa-1', role: 'qa' } }), {
+            status: 200, headers: { 'Content-Type': 'application/json' }
+          });
+        }
+        throw new Error('A QA request reached a protected Durable Object route.');
+      })
+    };
+    const namespace = {
+      idFromName: vi.fn((name) => name),
+      get: vi.fn(() => stateStub)
+    };
+    const headers = {
+      'X-App-Auth': 'qa-session-token',
+      Authorization: 'Bearer qa-session-token'
+    };
+    const privateUrls = [
+      'https://worker.test/api/state',
+      'https://worker.test/api/history',
+      'https://worker.test/api/margin-digest?key=portfolio',
+      'https://worker.test/api/tenants',
+      'https://worker.test/?action=freedom-positions',
+      'https://worker.test/?action=freedom-trades',
+      'https://worker.test/?action=freedom-orders',
+      'https://worker.test/?action=freedom-cashflows',
+      'https://worker.test/?action=freedom-portfolio-snapshot',
+      'https://worker.test/?action=freedom-orders-stream',
+      'https://worker.test/?action=freedom-account-stream-ticket',
+      'https://worker.test/?action=freedom-market-depth-stream-ticket',
+      'https://worker.test/?action=freedom-event-stream',
+      'https://worker.test/?action=gemini'
+    ];
+
+    for (const url of privateUrls) {
+      const response = await worker.fetch(new Request(url, { headers }), {
+        PORTFOLIO_STATE_DO: namespace
+      });
+      expect(response.status, url).toBe(403);
+      await expect(response.json()).resolves.toEqual({
+        error: 'QA accounts are restricted to public, read-only market data.'
+      });
+    }
+
+    const post = await worker.fetch(new Request('https://worker.test/?action=freedom-quote', {
+      method: 'POST',
+      headers: { ...headers, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ symbol: 'AAPL.US' })
+    }), { PORTFOLIO_STATE_DO: namespace });
+    expect(post.status).toBe(403);
+    expect(stateStub.fetch.mock.calls.map(([request]) => new URL(request.url).pathname)).toEqual(
+      Array.from({ length: privateUrls.length + 1 }, () => '/api/auth/verify')
+    );
+  });
+});
+
 describe('guest data isolation at the Worker boundary', () => {
   it('denies guest access to shared portfolio state and account-wide broker reads', async () => {
     const stateStub = {
@@ -4638,12 +4697,14 @@ describe('guest data isolation at the Worker boundary', () => {
     expect(requestedPaths.some(path => path.includes('stream-ticket'))).toBe(false);
   });
 
-  it('issues a one-use public quote socket ticket for the authenticated guest account', async () => {
+  it('issues one-use public quote socket tickets for guest and QA accounts', async () => {
+    let role = 'guest';
     const stateStub = {
       fetch: vi.fn(async (request) => {
         const url = new URL(typeof request === 'string' ? request : request.url);
         if (url.pathname === '/api/auth/verify') {
-          return new Response(JSON.stringify({ user: { id: 'guest-7', role: 'guest' } }), {
+          const id = role === 'qa' ? 'qa-7' : 'guest-7';
+          return new Response(JSON.stringify({ user: { id, role } }), {
             status: 200, headers: { 'Content-Type': 'application/json' }
           });
         }
@@ -4655,8 +4716,8 @@ describe('guest data isolation at the Worker boundary', () => {
         if (url.pathname === '/internal/freedom-quote-stream-ticket') {
           const body = await request.json();
           expect(body).toEqual({
-            accountId: 'guest-7',
-            role: 'guest',
+            accountId: role === 'qa' ? 'qa-7' : 'guest-7',
+            role,
             symbols: ['GOOGL.US', 'AAPL.US'],
             batchProtocolVersion: 1
           });
@@ -4671,19 +4732,33 @@ describe('guest data isolation at the Worker boundary', () => {
       idFromName: vi.fn((name) => name),
       get: vi.fn(() => stateStub)
     };
-    const response = await worker.fetch(new Request(
+    const requestTicket = (token) => worker.fetch(new Request(
       'https://worker.test/?action=freedom-quote-stream-ticket&symbols=GOOGL.US%2CAAPL.US&batchProtocolVersion=1',
-      { headers: { 'X-App-Auth': 'guest-session-token', Authorization: 'Bearer guest-session-token' } }
-    ), { PORTFOLIO_STATE_DO: namespace });
+      { headers: { 'X-App-Auth': token, Authorization: 'Bearer ' + token } }
+    ), {
+      PORTFOLIO_STATE_DO: namespace,
+      TENANT_INTERNAL_AUTH_SECRET: 'qa-test-internal-secret-32-bytes-minimum'
+    });
 
-    expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toMatchObject({
-      ok: true,
-      provider: 'Freedom TradeNet',
-      ticket: 'a'.repeat(64),
+    const guestResponse = await requestTicket('guest-session-token');
+    expect(guestResponse.status).toBe(200);
+    await expect(guestResponse.json()).resolves.toMatchObject({
+      ok: true, provider: 'Freedom TradeNet', ticket: 'a'.repeat(64),
+      symbols: ['GOOGL.US', 'AAPL.US']
+    });
+
+    role = 'qa';
+    const qaResponse = await requestTicket('qa-session-token');
+    expect(qaResponse.status).toBe(200);
+    await expect(qaResponse.json()).resolves.toMatchObject({
+      ok: true, provider: 'Freedom TradeNet', ticket: 'a'.repeat(64),
       symbols: ['GOOGL.US', 'AAPL.US']
     });
     expect(namespace.idFromName).toHaveBeenCalledWith('portfolio_state');
+    expect(stateStub.fetch.mock.calls.some(([request]) =>
+      new URL(request.url).pathname === '/internal/freedom-quote-stream-ticket' &&
+      request.headers.get('X-Portfolio-State-Assertion') !== null
+    )).toBe(true);
   });
 
   it('issues a ticker-scoped Market Depth socket ticket only for authenticated administrators', async () => {
@@ -5044,6 +5119,22 @@ describe('Durable Object persistent quote stream tickets and q forwarding', () =
       role: 'guest',
       symbols: ['GOOGL.US'],
       batchProtocolVersion: 1
+    });
+
+    const qaResponse = await store.handleFreedomQuoteStreamTicketRequest(new Request(
+      'https://state.test/internal/freedom-quote-stream-ticket',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ accountId: 'qa-1', role: 'qa', symbols: ['MSFT.US'] })
+      }
+    ));
+    expect(qaResponse.status).toBe(200);
+    const qaTicket = await qaResponse.json();
+    await expect(store.consumeFreedomQuoteStreamTicket(qaTicket.ticket)).resolves.toEqual({
+      accountId: 'qa-1',
+      role: 'qa',
+      symbols: ['MSFT.US']
     });
   });
 

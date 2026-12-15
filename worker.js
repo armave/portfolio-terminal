@@ -60,6 +60,22 @@ const providerSymbolCooldowns = new Map();
 
 const SAFE_PROVIDER_METRIC_NAMES = new Set(["cache_hit", "provider_cooldown", "provider_request", "provider_failure"]);
 const SAFE_PROVIDER_METRIC_PROVIDERS = new Set(["freedom_quote", "finnhub", "twelvedata", "finnhub_history", "finnhub_calendar", "finnhub_market_status", "finnhub_events", "yahoo_quote"]);
+const QA_PUBLIC_MARKET_ACTIONS = new Set([
+    "news",
+    "provider-quote",
+    "provider-history",
+    "market-events",
+    "market-calendar",
+    "stocktwits",
+    "freedom-quote",
+    "freedom-news",
+    "freedom-history",
+    "freedom-quote-stream",
+    "freedom-quote-stream-ticket",
+    "freedom-market-status",
+    "freedom-fx-rates",
+    "quote"
+]);
 
 function providerMetric(metric, fields = {}) {
     // Metrics are intentionally non-identifying: never spread caller fields.
@@ -2054,6 +2070,17 @@ async function handleWorkerRequest(request, env) {
         const url = new URL(request.url);
         const action = url.searchParams.get("action");
         const pathname = url.pathname;
+
+        // QA identities are intentionally not portfolio owners. Only explicitly
+        // public, read-only market-data GET actions may cross the Worker boundary.
+        // The browser client does not yet expose a QA workspace or sign-in flow.
+        if (accountRole === "qa" && (
+            request.method !== "GET" ||
+            pathname !== "/" ||
+            !QA_PUBLIC_MARKET_ACTIONS.has(action)
+        )) {
+            return jsonError("QA accounts are restricted to public, read-only market data.", 403, corsHeaders);
+        }
         // Parse and validate the request contract before reading any POST body.
         // Authenticated but invalid requests should not consume the body budget.
         const symbol = (url.searchParams.get("symbol") || url.searchParams.get("ticker") || "").toUpperCase();
@@ -2204,7 +2231,7 @@ async function handleWorkerRequest(request, env) {
             if (!validSymbolList(rawSymbols)) {
                 return jsonError("Provide 1–10 valid ticker symbols for the quote stream.", 400, corsHeaders);
             }
-            if (!env.PORTFOLIO_STATE_DO || !accountId || !["admin", "guest"].includes(accountRole)) {
+            if (!env.PORTFOLIO_STATE_DO || !accountId || !["admin", "guest", "qa"].includes(accountRole)) {
                 return jsonError("An authenticated portfolio account is required for the quote stream.", 401, corsHeaders);
             }
             const symbols = [...new Set(rawSymbols.split(",").map(value => {

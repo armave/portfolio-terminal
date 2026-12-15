@@ -170,6 +170,7 @@ const AUTH_LOGIN_RATE_LIMIT_MAX_IPS = 1024;
 const AUTH_LOGIN_FAILURE_CLEANUP_BATCH = 128;
 const AUTH_GUEST_SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const AUTH_ADMIN_SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const AUTH_QA_SESSION_TTL_MS = 12 * 60 * 60 * 1_000;
 const AUTH_ADMIN_PREVIEW_SESSION_TTL_MS = 30 * 60 * 1000;
 const AUTH_LEGACY_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const AUTH_SESSION_MAX_PER_USER = 5;
@@ -1064,7 +1065,7 @@ export class PortfolioStateDO {
     if (request.method !== "POST") return authJson({ error: "Method not allowed." }, 405);
     const body = await request.json().catch(() => null);
     if (!body || typeof body !== "object" || Array.isArray(body) ||
-        !["admin", "guest"].includes(body.role) ||
+        !["admin", "guest", "qa"].includes(body.role) ||
         typeof body.accountId !== "string" || !body.accountId.trim() || body.accountId.length > 128 ||
         (body.batchProtocolVersion !== undefined && body.batchProtocolVersion !== 1)) {
       return authJson({ error: "Invalid quote stream ticket request." }, 400);
@@ -1097,7 +1098,7 @@ export class PortfolioStateDO {
       if (!stored) return null;
       await transaction.delete(ticketKey);
       if (!Number.isFinite(stored.expiresAt) || stored.expiresAt <= Date.now()) return null;
-      if (!["admin", "guest"].includes(stored.role) ||
+      if (!["admin", "guest", "qa"].includes(stored.role) ||
           typeof stored.accountId !== "string" || !Array.isArray(stored.symbols)) return null;
       try {
         return {
@@ -2562,7 +2563,7 @@ export class PortfolioStateDO {
 
     for (const [key, session] of batch.entries()) {
       const user = session && usersById.get(session.userId);
-      let invalid = !user;
+      let invalid = !user || !["admin", "guest", "qa"].includes(user.role);
       let index = null;
       const isPreviewSession = session?.sessionType === "admin-preview";
       if (user && !isPreviewSession) {
@@ -2597,7 +2598,9 @@ export class PortfolioStateDO {
             : NaN;
         const ttl = isPreviewSession
           ? AUTH_ADMIN_PREVIEW_SESSION_TTL_MS
-          : user.role === "guest" ? AUTH_GUEST_SESSION_TTL_MS : AUTH_ADMIN_SESSION_TTL_MS;
+          : user.role === "guest" ? AUTH_GUEST_SESSION_TTL_MS
+            : user.role === "qa" ? AUTH_QA_SESSION_TTL_MS
+              : AUTH_ADMIN_SESSION_TTL_MS;
         const policyExpiry = issuedAt + ttl;
         const expiresAt = isPreviewSession
           ? Number.isFinite(session.expiresAt) ? Math.min(session.expiresAt, policyExpiry) : NaN
@@ -2654,8 +2657,9 @@ export class PortfolioStateDO {
     if (!session) return null;
 
     const user = (await this.getAuthUsers()).find((item) => item.id === session.userId);
-    if (!user) {
+    if (!user || !["admin", "guest", "qa"].includes(user.role)) {
       await this.ctx.storage.delete(sessionKey);
+      if (user) await this.removeSessionFromIndex(user.id, sessionKey);
       return null;
     }
 
@@ -2711,7 +2715,8 @@ export class PortfolioStateDO {
       // Legacy administrator records always stored issuedAt, even though their
       // expiresAt was null. Missing/untrustworthy issue times fail closed.
       issuedAt = Number.isFinite(session.issuedAt) ? session.issuedAt : NaN;
-      const policyExpiry = issuedAt + AUTH_ADMIN_SESSION_TTL_MS;
+      const sessionTtl = user.role === "qa" ? AUTH_QA_SESSION_TTL_MS : AUTH_ADMIN_SESSION_TTL_MS;
+      const policyExpiry = issuedAt + sessionTtl;
       expiresAt = Number.isFinite(session.expiresAt)
         ? Math.min(session.expiresAt, policyExpiry)
         : policyExpiry;
@@ -2755,7 +2760,8 @@ export class PortfolioStateDO {
     const issuedAt = Date.now();
     const expiresAt = issuedAt + (user.role === "guest"
       ? AUTH_GUEST_SESSION_TTL_MS
-      : AUTH_ADMIN_SESSION_TTL_MS);
+      : user.role === "qa" ? AUTH_QA_SESSION_TTL_MS
+        : AUTH_ADMIN_SESSION_TTL_MS);
     const sessionKey = AUTH_SESSION_PREFIX + await digestHex(token);
     const indexKey = userSessionIndexKey(user.id);
 
@@ -2937,7 +2943,7 @@ export class PortfolioStateDO {
       const salt = user?.salt || "portfolio-terminal-login-validation";
       const expected = user?.passwordHash || await derivePasswordHash("invalid-password", salt);
       const actual = await derivePasswordHash(body.password, salt);
-      if (!user || !secureEqual(actual, expected)) {
+      if (!user || !["admin", "guest", "qa"].includes(user.role) || !secureEqual(actual, expected)) {
         return authJson({ error: "Invalid name or password." }, 401);
       }
 
@@ -3019,9 +3025,9 @@ export class PortfolioStateDO {
 
       if (body.action === "create") {
         const name = normalizeAccountName(body.name);
-        if (body.role !== undefined && body.role !== "admin" && body.role !== "guest") return authJson({ error: "Role must be either admin or guest." }, 400);
+        if (body.role !== undefined && !["admin", "guest", "qa"].includes(body.role)) return authJson({ error: "Role must be admin, guest, or qa." }, 400);
         if (body.language !== undefined && !isSupportedLanguage(body.language)) return authJson({ error: "Language must be either en or ru." }, 400);
-        const role = body.role === "admin" ? "admin" : "guest";
+        const role = body.role === "admin" || body.role === "qa" ? body.role : "guest";
         const language = body.language === "ru" ? "ru" : "en";
         if (!validAccountInput(name, body.password)) return authJson({ error: "Use a name of 2–60 characters and a password of 6–128 characters." }, 400);
         const salt = toHex(crypto.getRandomValues(new Uint8Array(16)));
@@ -3043,7 +3049,7 @@ export class PortfolioStateDO {
       if (body.action === "update") {
         const id = typeof body.id === "string" ? body.id : "";
         const name = body.name === undefined ? undefined : normalizeAccountName(body.name);
-        const role = body.role === undefined ? undefined : (body.role === "admin" || body.role === "guest" ? body.role : null);
+        const role = body.role === undefined ? undefined : (["admin", "guest", "qa"].includes(body.role) ? body.role : null);
         const language = body.language === undefined ? undefined : (isSupportedLanguage(body.language) ? body.language : null);
         const password = body.password;
         if (!id || (name !== undefined && (name.length < 2 || name.length > 60)) || role === null || language === null ||
