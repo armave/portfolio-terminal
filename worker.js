@@ -3653,7 +3653,8 @@ async function handleWorkerRequest(request, env) {
                     });
 
                     if (!response.ok) {
-                        return { symbol: ticker, error: `Yahoo returned HTTP ${response.status}` };
+                        logServerDiagnostic("warn", "yahoo_quote_summary_failed", new Error("Yahoo quoteSummary upstream response was unsuccessful."));
+                        return { symbol: ticker, error: "Yahoo quote details are temporarily unavailable." };
                     }
 
                     const raw = await response.json();
