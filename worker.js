@@ -3595,14 +3595,25 @@ async function handleWorkerRequest(request, env) {
                                     : (regularPrice ?? lastPrice);
                             if (!Number.isFinite(sessionPrice) || sessionPrice <= 0) throw new Error("Yahoo returned no valid quote price.");
                             const previousClose = meta.chartPreviousClose ?? meta.previousClose ?? null;
-                            const change = Number.isFinite(previousClose) ? sessionPrice - previousClose : null;
+                            const providerChange = marketState === "PRE"
+                                ? meta.preMarketChange
+                                : marketState === "POST"
+                                    ? meta.postMarketChange
+                                    : meta.regularMarketChange;
+                            const providerChangePercent = marketState === "PRE"
+                                ? meta.preMarketChangePercent
+                                : marketState === "POST"
+                                    ? meta.postMarketChangePercent
+                                    : meta.regularMarketChangePercent;
+                            const change = Number.isFinite(providerChange) ? providerChange : null;
+                            const changePercent = Number.isFinite(providerChangePercent) ? providerChangePercent : null;
                             return {
                                 symbol: ticker,
                                 price: {
                                     current: sessionPrice,
                                     previousClose,
                                     change,
-                                    changePercent: Number.isFinite(previousClose) && previousClose !== 0 && change !== null ? change / previousClose * 100 : null,
+                                    changePercent,
                                     preMarketPrice,
                                     postMarketPrice,
                                     regularMarketTime: meta.regularMarketTime ?? lastTimestamp ?? null,

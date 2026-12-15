@@ -3821,6 +3821,85 @@ describe('legacy Yahoo quote POST compatibility', () => {
 });
 
  
+describe('Yahoo chart quote daily movement', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('uses only session-matched provider movement and leaves missing provider fields unavailable', async () => {
+    const quoteMeta = {
+      AAPL: {
+        marketState: 'REGULAR',
+        regularMarketPrice: 110,
+        chartPreviousClose: 100,
+        regularMarketChange: 1.25,
+        regularMarketChangePercent: 1.2
+      },
+      MSFT: {
+        marketState: 'REGULAR',
+        regularMarketPrice: 220,
+        chartPreviousClose: 210
+      },
+      GOOGL: {
+        marketState: 'PRE',
+        regularMarketPrice: 102,
+        preMarketPrice: 105,
+        chartPreviousClose: 100,
+        regularMarketChange: 2.4,
+        regularMarketChangePercent: 2.3,
+        preMarketChange: 1.7,
+        preMarketChangePercent: 1.65
+      },
+      NVDA: {
+        marketState: 'POST',
+        regularMarketPrice: 98,
+        postMarketPrice: 99,
+        chartPreviousClose: 100,
+        regularMarketChange: -2,
+        regularMarketChangePercent: -2,
+        postMarketChange: -0.6,
+        postMarketChangePercent: -0.61
+      }
+    };
+    const fetchMock = vi.fn(async input => {
+      const ticker = new URL(String(input)).pathname.split('/').at(-1);
+      return new Response(JSON.stringify({
+        chart: {
+          result: [{
+            meta: { symbol: ticker, ...quoteMeta[ticker] },
+            timestamp: [1_800_000_000],
+            indicators: { quote: [{ close: [quoteMeta[ticker].regularMarketPrice] }] }
+          }],
+          error: null
+        }
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const response = await worker.fetch(new Request(
+      'https://worker.test/?action=quote&symbol=AAPL,MSFT,GOOGL,NVDA',
+      { headers: { 'X-App-Auth': 'test-secret' } }
+    ), { GATEWAY_SECRET: 'test-secret' });
+
+    expect(response.status).toBe(200);
+    const quotes = await response.json();
+    expect(quotes).toHaveLength(4);
+    expect(quotes[0].price).toMatchObject({
+      current: 110, previousClose: 100, change: 1.25, changePercent: 1.2
+    });
+    expect(quotes[1].price).toMatchObject({
+      current: 220, previousClose: 210, change: null, changePercent: null
+    });
+    expect(quotes[2].price).toMatchObject({
+      current: 105, previousClose: 100, change: 1.7, changePercent: 1.65,
+      marketState: 'PRE'
+    });
+    expect(quotes[3].price).toMatchObject({
+      current: 99, previousClose: 100, change: -0.6, changePercent: -0.61,
+      marketState: 'POST'
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+});
+
 describe('Freedom cashflows Worker action', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
