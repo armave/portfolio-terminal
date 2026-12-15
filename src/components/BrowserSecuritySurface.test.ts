@@ -26,6 +26,7 @@ describe('browser security source boundaries', () => {
     expect(index).toContain("default-src 'self'");
     expect(index).toContain("script-src 'self'");
     expect(index).toContain("style-src 'self' 'unsafe-inline'");
+    expect(index).toContain("frame-src 'none'");
     expect(index).toContain("object-src 'none'");
     expect(index).toContain("base-uri 'self'");
     expect(index).not.toContain('frame-ancestors');
@@ -34,6 +35,21 @@ describe('browser security source boundaries', () => {
     expect(index).toContain('https://finnhub.io');
     expect(index).not.toContain("connect-src https:");
     expect(index).not.toContain("script-src https:");
+  });
+
+  it('denies embedded frame loads because the application has no frame embedding surface', () => {
+    const index = readFileSync(join(SOURCE_ROOT, '..', 'index.html'), 'utf8');
+    const applicationFiles = [
+      ...productionSourceFiles(SOURCE_ROOT),
+      join(SOURCE_ROOT, '..', 'app.ts')
+    ];
+    const frameCreation = /<iframe\b|(?:document\.)?createElement\s*\(\s*['"]iframe['"]\s*\)/i;
+    const iframeEmbeds = applicationFiles.filter(path =>
+      frameCreation.test(readFileSync(path, 'utf8'))
+    );
+
+    expect(index).toContain("frame-src 'none'");
+    expect(iframeEmbeds).toEqual([]);
   });
 
   it('keeps raw HTML insertion APIs out of production application source', () => {
