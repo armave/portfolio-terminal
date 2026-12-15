@@ -8,6 +8,7 @@ class FakeSocket implements FreedomQuoteSocketLike {
   readyState = 0;
   sent: string[] = [];
   closed = false;
+  deferCloseEvent = false;
   private listeners = new Map<string, Array<(event: any) => void>>();
 
   addEventListener(type: string, listener: (event: any) => void): void {
@@ -24,6 +25,10 @@ class FakeSocket implements FreedomQuoteSocketLike {
     if (this.readyState === 3) return;
     this.closed = true;
     this.readyState = 3;
+    if (!this.deferCloseEvent) this.dispatchClose(code, reason);
+  }
+
+  dispatchClose(code = 1000, reason = ''): void {
     this.emit('close', { code, reason });
   }
 
@@ -514,6 +519,8 @@ describe('Freedom persistent quote stream runtime', () => {
     sockets[0].receive({ type: 'ready' });
     await first;
 
+    // The old socket's close event can arrive after the new socket is live.
+    sockets[0].deferCloseEvent = true;
     const second = runtime.start(['AAPL', 'MSFT'], 'guest:guest-2');
     await Promise.resolve();
     expect(sockets[0].closed).toBe(true);
@@ -522,6 +529,12 @@ describe('Freedom persistent quote stream runtime', () => {
     sockets[1].receive({ type: 'ready' });
     await expect(second).resolves.toBe(true);
     expect(runtime.isConnected()).toBe(true);
+
+    sockets[0].dispatchClose(1000, 'late close from retired socket');
+    expect(runtime.isConnected()).toBe(true);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(sockets[1].sent).toContain('ping');
+    runtime.stop();
   });
 
   it('stops heartbeat and reconnect attempts when stopped', async () => {
