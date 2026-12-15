@@ -2,7 +2,7 @@
 
 **Enforcement:** Cloudflare Worker / Portfolio State Durable Object  
 **Implementation reference:** `state-store.js`  
-**Reviewed against:** `dev`, 2026-11-16
+**Reviewed against:** `main`, 2026-12-15
 
 ## Active session policy
 
