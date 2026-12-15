@@ -729,14 +729,12 @@ describe('portfolio domain', () => {
     ], rules)).toBe(3);
   });
 
-  it('parses short buy dates and falls back for invalid dates', () => {
+  it('parses short trade dates deterministically without host-local timezone shifts', () => {
     const ts = resolveTradeDateTimestamp('05 Oct 2026');
-    const d = new Date(ts);
-
-    // Extract local timezone year, month, and day to prevent UTC drift
-    const localStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-
-    expect(localStr).toBe('2026-10-05');
+    expect(ts).toBe(Date.UTC(2026, 9, 5));
+    expect(resolveTradeDateTimestamp('15 Jan 2026')).toBe(Date.UTC(2026, 0, 15));
+    expect(resolveTradeDateTimestamp('20 Feb', Date.parse('2026-01-15T12:00:00.000Z')))
+      .toBe(Date.UTC(2025, 1, 20));
     expect(resolveTradeDateTimestamp('not a date', 1234)).toBe(1234);
   });
 
@@ -995,6 +993,12 @@ describe('portfolio domain', () => {
         parameters.maxDays
       )).toBe(referenceBreakeven(parameters));
     }
+  });
+
+  it('returns unavailable when projected debt exceeds the finite number range', () => {
+    expect(findProjectionBreakevenDay(
+      1_000_000_000, 0, 0, Number.MAX_VALUE, Number.MAX_VALUE, 2
+    )).toBeUndefined();
   });
 
   it('finds when the target-price post-sale account balance first falls below the configured floor', () => {
