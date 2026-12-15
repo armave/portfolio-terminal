@@ -1290,6 +1290,7 @@ function persistPortfolioSnapshot(
 
   const savedAt = Date.now();
   let persistedState: Record<string, unknown>;
+  let nextStateSnapshot: Record<string, unknown>;
   let persistedStateJson: string;
   let brokerRulesJson: string | null = null;
   let nextComparable: string;
@@ -1301,6 +1302,8 @@ function persistPortfolioSnapshot(
     delete persistedState.brokerExecutedTrades;
     delete persistedState.cashflows;
     const serializedState = JSON.stringify(persistedState);
+    // Keep an isolated recovery snapshot without decompressing and parsing the encoded payload.
+    nextStateSnapshot = JSON.parse(serializedState) as Record<string, unknown>;
     persistedStateJson = encodePortfolioStateSnapshotJson(serializedState);
     const comparableState = { ...persistedState };
     delete comparableState.lastUpdated;
@@ -1371,9 +1374,7 @@ function persistPortfolioSnapshot(
 
   const stateChanged = previousComparable !== nextComparable;
   previousStateSnapshot ??= portfolioStateSnapshotCacheByScope.get(scope) ?? null;
-  // The in-memory object is identical to the validated JSON snapshot just encoded;
-  // do not decompress and parse our own write back into a second object.
-  const nextStateSnapshot = persistedState;
+  // The cache uses a detached JSON snapshot; later caller-side nested mutations cannot alter recovery state.
 
   const attemptedKeys: string[] = [];
   try {
