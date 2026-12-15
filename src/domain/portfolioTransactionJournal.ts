@@ -698,7 +698,9 @@ export function verifyPortfolioTransactionParity(
     : isValidSignedAccountBalance(rawSignedBalance) ? Number(rawSignedBalance) : Number.NaN;
   compare('free-cash', undefined, r.freeCash, canonicalFreeCash);
   compare('margin-debt', undefined, r.marginDebt,
-    Number.isFinite(canonicalSignedBalance) ? Math.abs(canonicalSignedBalance) : Number.NaN);
+    Number.isFinite(canonicalSignedBalance)
+      ? (canonicalSignedBalance < 0 ? Math.abs(canonicalSignedBalance) : 0)
+      : Number.NaN);
   compare('realized-margin-charged', undefined, r.realizedMarginCharged, Number(canonical.realizedMarginCharged) || 0);
   return { matches: !discrepancies.length, discrepancies };
 }
@@ -1130,7 +1132,7 @@ function timestamp(value: unknown, fallback: number): number {
   if (typeof value === 'string' && value.trim()) {
     const v = value.trim(), parsed = Date.parse(v);
     if (Number.isFinite(parsed) && parsed > 0) return parsed;
-    if (/^\\d{10,13}$/.test(v)) return timestamp(Number(v), fallback);
+    if (/^\d{10,13}$/.test(v)) return timestamp(Number(v), fallback);
   }
   return fallback;
 }

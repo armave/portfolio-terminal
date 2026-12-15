@@ -652,13 +652,13 @@ export function reconcileBrokerActivity(
       }, confidence));
     }
     if (candidate.event.type !== 'trade.sell' && candidate.broker.fee !== null && appFee !== null &&
-      (!candidate.broker.feeCurrency || !candidate.event.feeCurrency || candidate.broker.feeCurrency === currency(candidate.event.feeCurrency)) &&
+      hasSameKnownCurrency(brokerFeeCurrency, appFeeCurrency) &&
       Math.abs(Math.abs(candidate.broker.fee) - Math.abs(appFee)) > amountTolerance) {
       findings.push(makeFinding({
         id: `execution-fee:${candidate.broker.id}:${candidate.event.id}`,
         type: 'execution_fee_mismatch',
         subject: `${candidate.broker.ticker} ${candidate.broker.side.toUpperCase()}`,
-        currency: candidate.broker.feeCurrency || currency(candidate.event.feeCurrency) || undefined,
+        currency: brokerFeeCurrency || undefined,
         brokerValue: Math.abs(candidate.broker.fee),
         appValue: Math.abs(appFee),
         difference: Math.abs(candidate.broker.fee) - Math.abs(appFee),

@@ -345,6 +345,60 @@ describe('legacy margin metrics adapter', () => {
 });
 
 describe('account equity health status', () => {
+  it('does not report a stop-out breach for an empty debt-free account', () => {
+    const result = calculateMarginRiskSnapshot(riskInput({
+      longExposure: 0,
+      shortExposure: 0,
+      cashBalance: 0,
+      marginDebt: 0,
+      eligibleCollateral: 0,
+      brokerRequirements: null
+    }));
+    expect(result.status).not.toBe('unavailable');
+    if (result.status === 'unavailable') return;
+    expect(result.value.stopOutState).toBe('unknown');
+    expect(result.value.showStopOut).toBe(false);
+  });
+
+  it('promotes long-only broker maintenance and concentration breaches to margin-call risk', () => {
+    const observedAt = Date.UTC(2026, 10, 8, 7, 0);
+    const brokerMaintenanceBreach = calculateMarginRiskSnapshot(riskInput({
+      longExposure: 1_000,
+      cashBalance: 0,
+      marginDebt: 100,
+      eligibleCollateral: 100,
+      brokerRequirements: {
+        currency: 'USD',
+        initialMarginRequired: 100,
+        maintenanceMarginRequired: 950,
+        concentrationAddOn: 0,
+        observedAt
+      }
+    }));
+    const concentrationBreach = calculateMarginRiskSnapshot(riskInput({
+      longExposure: 1_000,
+      cashBalance: 0,
+      marginDebt: 100,
+      eligibleCollateral: 100,
+      brokerRequirements: {
+        currency: 'USD',
+        initialMarginRequired: 100,
+        maintenanceMarginRequired: 800,
+        concentrationAddOn: 200,
+        observedAt
+      }
+    }));
+
+    for (const result of [brokerMaintenanceBreach, concentrationBreach]) {
+      expect(result.status).toBe('available');
+      if (result.status === 'unavailable') continue;
+      expect(result.value.maintenanceState).toBe('maintenance-breach');
+      expect(result.value.riskLevel).toBe('Margin-call level');
+      expect(result.value.showMarginCall).toBe(true);
+      expect(result.value.showStopOut).toBe(false);
+    }
+  });
+
   it('matches the 40% reference shown on the account-health meter', () => {
     expect(ACCOUNT_EQUITY_HEALTH_REFERENCE).toBe(0.4);
     expect(getMarginRiskLevel(0.2618, DEFAULT_BROKER_ASSUMPTIONS)).toBe('Elevated');
