@@ -7919,6 +7919,11 @@ describe('Phase 2 Worker security and proxy hardening', () => {
     expect(response.headers.get('X-Frame-Options')).toBe('DENY');
     expect(response.headers.get('Content-Security-Policy')).toBe("frame-ancestors 'none'");
     expect(response.headers.get('Referrer-Policy')).toBe('no-referrer');
+
+    const localHttpResponse = await worker.fetch(new Request('http://localhost:8787/health'), {});
+    expect(localHttpResponse.status).toBe(200);
+    expect(localHttpResponse.headers.get('Strict-Transport-Security')).toBeNull();
+    expect(localHttpResponse.headers.get('X-Content-Type-Options')).toBe('nosniff');
   });
 
   it('blocks local Vite origins by default and trusts them only with the explicit non-production flag', async () => {
