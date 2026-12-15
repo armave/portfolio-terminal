@@ -141,6 +141,16 @@ describe('Trades cache-first rendering', () => {
     expect(model).toContain('resolveClosedTradeAllocation(');
   });
 
+  it('wires Trades workspace tabs to semantic content regions', () => {
+    const source = readSource();
+    const ledger = readFileSync(new URL('../components/CashActivityLedger.tsx', import.meta.url), 'utf8');
+    expect(source).toContain('aria-controls="closedTradesHistory"');
+    expect(source).toContain('aria-controls="cashActivityPanel"');
+    expect(source).toContain('<section key={pagination.currentPage} id="closedTradesHistory"');
+    expect(ledger).toContain('<section id="cashActivityPanel"');
+    expect(source).toContain("translateText('days', getAppLanguage())");
+  });
+
   it('binds the Trades desk to the active account session and remounts after an identity change', () => {
     const app = readAppSource();
     const source = readSource();
