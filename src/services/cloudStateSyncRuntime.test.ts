@@ -358,6 +358,58 @@ describe('bounded cloud startup requests', () => {
   });
 });
 
+describe('cloud state request cache reset', () => {
+  it('clears the latched conflict so a new authenticated session can push', async () => {
+    let conflict = true;
+    const methods: string[] = [];
+    const runtime = createCloudStateSyncRuntime({
+      workerProxyUrl: 'https://portfolio.example.test',
+      getActiveGatewaySecret: () => 'test-secret',
+      encryptCloudPayload: async plaintext => plaintext,
+      decryptCloudPayload: async payload => ({ plaintext: payload, legacy: false }),
+      readCloudRevision: headers => {
+        const etag = headers?.get('ETag');
+        return etag ? Number(etag.replaceAll('"', '')) : null;
+      },
+      revisionCoordinator: {
+        recordPulledRevision: () => {},
+        setRevision: () => {},
+        enqueueWrite: operation => operation(0)
+      },
+      processRollovers: () => false,
+      loadSavedState: fallback => fallback,
+      loadSavedHistory: () => ({ brokerExecutedTrades: [], cashflows: [] }),
+      saveState: () => true,
+      normalizeFreedomTrades: () => [],
+      fetchImpl: async (_input, init) => {
+        const method = String(init?.method || 'GET').toUpperCase();
+        methods.push(method);
+        if (method === 'POST' && conflict) {
+          return new Response(JSON.stringify({ error: 'stale revision' }), {
+            status: 409, headers: { ETag: '"1"' }
+          });
+        }
+        return new Response(JSON.stringify({ success: true, revision: 2 }), {
+          status: 200, headers: { 'Content-Type': 'application/json', ETag: '"2"' }
+        });
+      }
+    });
+
+    const options = {
+      secret: 'test-secret',
+      showToast: () => {},
+      logAppMessage: () => {}
+    };
+    await expect(runtime.pushCloudState({ balance: 100 }, options)).resolves.toBe(false);
+    expect(methods).toEqual(['POST']);
+
+    runtime.clearRequestCache();
+    conflict = false;
+    await expect(runtime.pushCloudState({ balance: 100 }, options)).resolves.toBe(true);
+    expect(methods).toEqual(['POST', 'POST']);
+  });
+});
+
 describe('startup cloud snapshot revision cache', () => {
   const remoteState = { balance: 400, activeView: 'AAPL' };
 
