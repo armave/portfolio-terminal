@@ -2865,7 +2865,7 @@ async function handleWorkerRequest(request, env) {
                     // TradeNet's getNews endpoint currently returns HTTP 404 on some
                     // deployments/accounts. Keep the news UI usable via the existing
                     // Finnhub provider, but do not mask quote/history errors.
-                    const message = error instanceof Error ? error.message : "";
+                    const upstreamMessage = error instanceof Error ? error.message : "";
                     if (action === "freedom-quote") {
                         const status = Number(error?.status);
                         const safeStatus = [400, 401, 403, 408, 425, 429, 500, 502, 503, 504].includes(status) ? status : 502;
@@ -2873,9 +2873,10 @@ async function handleWorkerRequest(request, env) {
                         if (Number.isFinite(Number(error?.retryAfterSeconds)) && Number(error.retryAfterSeconds) > 0) {
                             headers["Retry-After"] = String(Math.min(60, Math.ceil(Number(error.retryAfterSeconds))));
                         }
-                        return jsonError(message || "Freedom TradeNet quote is temporarily unavailable.", safeStatus, headers);
+                        logServerDiagnostic("warn", "tradenet_quote_request_failed", error);
+                        return jsonError("Freedom TradeNet quote is temporarily unavailable.", safeStatus, headers);
                     }
-                    if (action !== "freedom-news" || !message.includes("HTTP 404")) throw error;
+                    if (action !== "freedom-news" || !upstreamMessage.includes("HTTP 404")) throw error;
                     const finnhubKey = env.FINNHUB_KEY || env.FINNHUB_API_KEY;
                     if (!finnhubKey) {
                         return jsonError("TradeNet news is unavailable (HTTP 404), and the Finnhub fallback key is not configured.", 502, corsHeaders);
