@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import * as portfolioStateStorageCodec from './portfolioStateStorageCodec.js';
 import { encodePortfolioStateSnapshotJson } from './portfolioStateStorageCodec.js';
 import {
   activatePortfolioStorageScope,
@@ -129,6 +130,33 @@ describe('storage service', () => {
       vi.stubGlobal('localStorage', localStorageMock);
       await activatePortfolioStorageScope('legacy');
     }
+  });
+
+  it('reuses the per-scope comparable cache but decodes after an external snapshot change', async () => {
+    vi.stubGlobal('indexedDB', undefined);
+    const decode = vi.spyOn(portfolioStateStorageCodec, 'decodePortfolioStateSnapshotJson');
+    const original = {
+      activeView: 'COMBINED',
+      balance: 100,
+      positions: {},
+      cashCushion: { freeCash: 25, holdings: [] }
+    };
+    const updated = { ...original, balance: 125 };
+
+    expect(saveState(original)).toBe(true);
+    decode.mockClear();
+    expect(saveState(updated)).toBe(true);
+    expect(decode).not.toHaveBeenCalled();
+
+    const stateKey = [...storageMap.keys()].find(key => key.startsWith('margin_portfolio_state_dynamic_v2'));
+    expect(stateKey).toBeTruthy();
+    const external = { ...updated, balance: 150, lastUpdated: Date.now() + 10 };
+    storageMap.set(stateKey!, encodePortfolioStateSnapshotJson(JSON.stringify(external)));
+    decode.mockClear();
+
+    expect(saveState({ ...updated, balance: 175 })).toBe(true);
+    expect(decode).toHaveBeenCalledTimes(1);
+    decode.mockRestore();
   });
 
   it('completes authenticated scope activation when IndexedDB open requests stall', async () => {
