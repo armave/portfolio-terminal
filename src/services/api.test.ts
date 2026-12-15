@@ -40,18 +40,21 @@ import {
   migrateMarginDigestBatch
 } from './api';
 import * as storage from './storage';
+import { activatePortfolioStorageScope } from './storage';
 import { setMarketRequestSessionForTests } from './marketRequestGate';
 import { normalizeYahooDeepStockData } from './yahooDeepDataContracts';
 import { createPortfolioTransactionEvent, verifyPortfolioTransactionParity } from '../domain/portfolioTransactionJournal';
 
 // Most API tests exercise successful proxy requests; give them a deterministic
 // credential. Tests for missing credentials explicitly override this value.
-beforeEach(() => {
+beforeEach(async () => {
+  await activatePortfolioStorageScope('legacy');
   clearApiRequestCaches();
   setMarketRequestSessionForTests('REGULAR');
   storage.setGatewaySecret('test-gateway-secret');
 });
-afterEach(() => {
+afterEach(async () => {
+  await activatePortfolioStorageScope('legacy');
   vi.useRealTimers();
   clearApiRequestCaches();
   setMarketRequestSessionForTests(null);
@@ -76,6 +79,22 @@ async function encryptV2Fixture(value: unknown, secret: string): Promise<string>
 }
 
 
+
+describe('QA workspace network isolation', () => {
+  it('blocks authenticated Worker requests even when an owner credential remains stored', async () => {
+    await activatePortfolioStorageScope('qa');
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(proxyFetch('freedom-positions')).rejects.toThrow(
+      'Network requests are disabled in the local QA workspace.'
+    );
+    await expect(proxyFetch('quote', { symbol: 'AAPL' })).rejects.toThrow(
+      'Network requests are disabled in the local QA workspace.'
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
 
 describe('proxy HTTP error metadata', () => {
   it('preserves status and Retry-After headers for bounded provider retries', async () => {

@@ -13,6 +13,7 @@ This contract scopes browser-local portfolio data. It does **not** create indepe
 | `owner` | Shared administrator workspace | All authenticated administrator identities use the same local owner workspace, matching the current shared-owner product model |
 | `guest:<account-id>` | One guest identity | Each guest identity has a separate local snapshot, journal, broker-history cache, and broker-rules record |
 | `offline` | Unauthenticated use after scoped storage has been activated | Starts empty and cannot fall back to the previous authenticated workspace |
+| `qa` | One local synthetic test workspace | Starts isolated from every account scope; cloud sync and authenticated Worker requests are blocked at the service boundary |
 | `legacy` | Pre-migration browser data | Used only before scoped storage has been activated; copied into `owner` on the first administrator activation |
 
 Snapshots, broker rules, and the broker-execution/cashflow history sidecar use the active scope. Portfolio snapshot recovery and closed history share the same account-scoped IndexedDB database but use separate records. The compact active portfolio snapshot remains in localStorage for the synchronous PortfolioStore commit boundary; its full last-known-good copy is stored in IndexedDB rather than duplicated in localStorage. The first administrator migration also moves retained pre-scope copies into that same IndexedDB database before reclaiming their old localStorage keys. The broker-execution/cashflow history sidecar also uses IndexedDB, with its existing bounded localStorage fallback using the same namespace.
@@ -22,6 +23,14 @@ Portfolio snapshot readers accept both legacy plain JSON and the versioned `pt-s
 Device-level preferences such as the selected desk and the administrator/guest quote-refresh interval remain device preferences. The Gateway Secret remains in its existing device-secure credential store; it is not copied into portfolio workspace snapshots.
 
 The legacy `PortfolioState.apiKeys` map is device-local configuration, not shared portfolio data. Existing values remain in their active browser storage scope for backward compatibility. New encrypted cloud snapshots and JSON backups omit the field; backup import strips it, and same-workspace cloud adoption preserves the current device's values while ignoring copies in older cloud records. `replaceWorkspace()` still replaces the map with the destination scope's values, so account switching does not carry credentials across workspaces. The provider-key map remains ordinary browser-origin data and is not protected by the Gateway Secret's device-encryption mechanism. The optional encrypted Gist copy remains a separate user-enabled external path.
+
+## QA test workspace
+
+The singleton `qa` scope is a local-only workspace for synthetic test data. It is not an account, server-side tenant, login role, or cloud identity. It has no username, password, Gateway Secret, broker session, or cloud encryption key of its own. QA data uses the same localStorage/IndexedDB persistence adapter and recovery semantics as other scopes but a distinct namespace and database name.
+
+The cloud synchronization runtime refuses portfolio and closed-history reads/writes while `qa` is active, derived from the active storage scope rather than a UI-provided flag. The generic authenticated Worker proxy transport also fails closed before reading or sending the stored Gateway Secret, so QA cannot reach portfolio, broker, market-data, account, or other Worker APIs. Tests verify the guards even when an owner credential remains in browser storage.
+
+GitHub Actions test jobs can activate the same `qa` storage scope with synthetic fixtures and clear it between test cases. This storage isolation slice does not yet establish remote hosted-agent authorization. A hosted test interface must remain disabled until a trusted agent identity issuer can authenticate non-Actions agents; GitHub Actions OIDC alone is not a browser-agent credential. No public or reusable QA bearer token is permitted.
 
 ## Identity transition
 

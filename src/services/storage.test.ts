@@ -66,7 +66,6 @@ describe('storage service', () => {
     'legacy',
     'offline',
     'owner',
-    'qa',
     'guest:local-recovery-a',
     'guest:combined-disclosures-a',
     'guest:combined-disclosures-b',

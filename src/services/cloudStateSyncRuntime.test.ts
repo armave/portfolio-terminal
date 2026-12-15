@@ -2,6 +2,41 @@ import { describe, expect, it, vi } from 'vitest';
 import { createCloudStateSyncRuntime } from './cloudStateSyncRuntime';
 import { getCloudSyncDiagnostics } from './cloudSyncDiagnostics';
 
+describe('QA workspace cloud isolation', () => {
+  it('blocks cloud reads, writes, and history sync even when an owner credential remains', async () => {
+    const fetchImpl = vi.fn(async () => new Response(null, { status: 500 }));
+    const runtime = createCloudStateSyncRuntime({
+      workerProxyUrl: 'https://portfolio.example.test',
+      getActiveGatewaySecret: () => 'owner-secret-still-present',
+      encryptCloudPayload: async () => 'ciphertext',
+      decryptCloudPayload: async () => ({ plaintext: '{}', legacy: false }),
+      readCloudRevision: () => 0,
+      revisionCoordinator: {
+        recordPulledRevision: () => {},
+        setRevision: () => {},
+        enqueueWrite: (operation) => operation(0)
+      },
+      processRollovers: () => false,
+      loadSavedState: (fallback) => fallback,
+      loadSavedHistory: () => ({ brokerExecutedTrades: [], cashflows: [] }),
+      saveState: () => true,
+      normalizeFreedomTrades: () => [],
+      fetchImpl,
+      getSnapshotCacheScope: () => 'qa'
+    });
+
+    await expect(runtime.pushCloudState({ balance: 100 })).resolves.toBe(false);
+    await expect(runtime.syncCloudState('push', { state: { balance: 100 } })).resolves.toBe(false);
+    await expect(runtime.syncCloudState('pull')).resolves.toBe(false);
+    await expect(runtime.pullCloudHistory()).resolves.toBeNull();
+    await expect(runtime.pushCloudHistory({ brokerExecutedTrades: [{ id: 'synthetic-fill' }] })).resolves.toBe(false);
+    await expect(runtime.clearCloudHistory()).resolves.toBe(false);
+    await expect(runtime.pullCloudState({ state: { balance: 100 } })).resolves.toEqual({ balance: 100 });
+
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+});
+
 describe('cloud state compact serialization', () => {
   it('preserves the immutable source sale-event link when compacting closed trades', async () => {
     let encryptedPlaintext = '';
