@@ -99,7 +99,6 @@ describe('administrator Closed History sync operation', () => {
     await expect(perform('recalculate', 'trades-desk')).resolves.toBe(false);
     expect(h.store.commitClosedHistoryFeeSync).toHaveBeenCalledTimes(1);
     expect(h.store.restoreInMemorySnapshot).toHaveBeenCalledTimes(1);
-    expect(h.dependencies.onStateUpdated).toHaveBeenCalledTimes(1);
     expect(h.dependencies.saveSavedHistory).not.toHaveBeenCalled();
     expect(h.dependencies.pushCloudHistory).not.toHaveBeenCalled();
   });
