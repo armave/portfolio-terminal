@@ -118,6 +118,17 @@ describe('quote session metadata merging', () => {
     expect(merged).not.toHaveProperty('changePercent');
   });
 
+  it('clears an older daily move when the incoming baseline could not be verified', () => {
+    const previous = { price: 285.17, previousClose: 285.17, change: -16.79, changePercent: -5.89,
+      receivedAt: Date.parse('2026-12-15T00:30:00-05:00') };
+    const incoming = { price: 268.38, dailyMoveBaselineVerified: false,
+      receivedAt: Date.parse('2026-12-15T00:37:00-05:00') };
+    const merged = mergeLiveQuoteDetails(previous, incoming, 285.17, 268.38);
+    expect(merged).not.toHaveProperty('previousClose');
+    expect(merged).not.toHaveProperty('change');
+    expect(merged).not.toHaveProperty('changePercent');
+  });
+
   it('uses an explicit incoming close even when the session changes', () => {
     const previous = {
       price: 100,
