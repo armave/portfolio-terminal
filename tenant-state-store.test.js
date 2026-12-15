@@ -241,19 +241,45 @@ describe("PortfolioTenantDO encrypted state boundary", () => {
   });
 
   it("fails closed when a chunk is missing or its digest no longer matches", async () => {
-    const storage = new MemoryStorage();
-    const store = new PortfolioTenantDO({ storage }, { TENANT_INTERNAL_AUTH_SECRET: SECRET });
+    const missingStorage = new MemoryStorage();
+    const missingStore = new PortfolioTenantDO(
+      { storage: missingStorage }, { TENANT_INTERNAL_AUTH_SECRET: SECRET }
+    );
     const envelope = { ...makeEnvelope(), ciphertext: "C".repeat(3 * 1024 * 1024) };
-    const write = await signedRequest(store, { method: "PUT", body: { envelope }, revision: 0 });
-    expect(write.status).toBe(200);
+    const missingWrite = await signedRequest(missingStore, {
+      method: "PUT", body: { envelope }, revision: 0
+    });
+    expect(missingWrite.status).toBe(200);
 
     const recordKey = "tenant-state:v1:" + IDS.join(":");
-    const manifest = await storage.get(recordKey);
-    await storage.delete(recordKey + ":chunk:" + manifest.revision + ":0");
+    const manifest = await missingStorage.get(recordKey);
+    await missingStorage.delete(recordKey + ":chunk:" + manifest.revision + ":0");
 
-    const read = await signedRequest(store, { nonce: "cdef0123456789abcdef0123456789ab" });
-    expect(read.status).toBe(503);
-    expect(await read.json()).not.toHaveProperty("envelope");
+    const missingRead = await signedRequest(missingStore, {
+      nonce: "cdef0123456789abcdef0123456789ab"
+    });
+    expect(missingRead.status).toBe(503);
+    expect(await missingRead.json()).not.toHaveProperty("envelope");
+
+    const tamperedStorage = new MemoryStorage();
+    const tamperedStore = new PortfolioTenantDO(
+      { storage: tamperedStorage }, { TENANT_INTERNAL_AUTH_SECRET: SECRET }
+    );
+    const tamperedWrite = await signedRequest(tamperedStore, {
+      method: "PUT", body: { envelope }, revision: 0
+    });
+    expect(tamperedWrite.status).toBe(200);
+
+    const tamperedManifest = await tamperedStorage.get(recordKey);
+    const firstChunkKey = recordKey + ":chunk:" + tamperedManifest.revision + ":0";
+    const firstChunk = await tamperedStorage.get(firstChunkKey);
+    await tamperedStorage.put(firstChunkKey, "D".repeat(firstChunk.length));
+
+    const tamperedRead = await signedRequest(tamperedStore, {
+      nonce: "def0123456789abcdef0123456789abc"
+    });
+    expect(tamperedRead.status).toBe(503);
+    expect(await tamperedRead.json()).not.toHaveProperty("envelope");
   });
 
   it("rejects raw portfolio snapshots and malformed AES-GCM envelopes without writing", async () => {
