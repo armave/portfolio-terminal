@@ -25,6 +25,7 @@ export default defineConfig({
         'src/store/portfolioStore.ts',
         'src/store/portfolioSubscriptions.ts',
         'src/services/tradesHistorySyncRuntime.ts',
+        'src/services/freedomQuoteDailyBaseline.ts',
         'worker.js',
         'state-store.js'
       ],
