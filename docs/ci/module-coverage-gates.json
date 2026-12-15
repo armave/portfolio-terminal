@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "baseline": {
-    "commit": "d580b36f84663b4db7ad84554bdc6a65a6307d95",
-    "workflowRunId": 48032297267,
-    "capturedAt": "2026-12-08T09:44:23Z"
+    "commit": "aee44b8de7b9d367458c809ba810fa690f7ee886",
+    "workflowRunId": 49480013261,
+    "capturedAt": "2026-12-15T06:32:54Z"
   },
   "metrics": [
     "lines",
@@ -248,6 +248,20 @@
         "statements": 94,
         "functions": 98,
         "branches": 77
+      }
+    },
+    "src/services/freedomQuoteDailyBaseline.ts": {
+      "baseline": {
+        "lines": 96.92,
+        "statements": 86.41,
+        "functions": 92.3,
+        "branches": 76.71
+      },
+      "minimum": {
+        "lines": 94,
+        "statements": 83,
+        "functions": 90,
+        "branches": 73
       }
     }
   }
