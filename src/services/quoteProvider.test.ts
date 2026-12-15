@@ -9,10 +9,6 @@ vi.mock('./api', () => ({
   fetchFallbackQuote: vi.fn()
 }));
 
-vi.mock('./freedomQuoteDailyBaseline', () => ({
-  resolveFreedomQuoteDailyBaseline: vi.fn(async (quote: unknown) => quote)
-}));
-
 vi.mock('./freedomMarketData', () => ({
   fetchFreedomQuote: vi.fn(),
   fetchFreedomQuoteWebSocket: vi.fn()
@@ -211,14 +207,14 @@ describe('fetchLivePriceFromProviders', () => {
       delayClass: 'unknown',
       price: 100,
       previousClose: 95,
-      change: 5,
-      changePercent: expect.any(Number)
+      change: 5
     });
+    expect(result.quoteDetails).not.toHaveProperty('changePercent');
     expect(fetchFallbackQuote).not.toHaveBeenCalled();
     expect(result.error).toBeNull();
   });
 
-  it('derives Yahoo daily change and percent from price and previous close when supplied values disagree', async () => {
+  it('preserves Yahoo provider-reported daily change and percent when they differ from the price difference', async () => {
     vi.mocked(fetchYahooQuoteData).mockResolvedValue({
       price: {
         current: 288.26,
@@ -231,8 +227,8 @@ describe('fetchLivePriceFromProviders', () => {
 
     const result = await fetchLivePriceFromProviders('GOOGL');
 
-    expect(result.quoteDetails?.change).toBeCloseTo(-3.44, 8);
-    expect(result.quoteDetails?.changePercent).toBeCloseTo((-3.44 / 291.70) * 100, 8);
+    expect(result.quoteDetails?.change).toBe(-3.20);
+    expect(result.quoteDetails?.changePercent).toBe(-1.10);
   });
 
   it('retains normalized provider, instrument, exchange, currency, and freshness metadata on the quote', async () => {

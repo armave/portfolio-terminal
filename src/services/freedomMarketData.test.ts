@@ -134,7 +134,7 @@ describe("normalizeFreedomQuote", () => {
       sourceTimestamp: 1760000000000
     });
     expect(quote?.change).toBeCloseTo(5.5, 10);
-    expect(quote?.changePercent).toBeCloseTo((5.5 / 205) * 100, 10);
+    expect(quote?.changePercent).toBeCloseTo(2.68, 10);
   });
 
   it("normalizes the documented TradeNet stock-quote response fields", () => {
@@ -155,7 +155,7 @@ describe("normalizeFreedomQuote", () => {
       sourceTimestamp: 1793450000000
     });
     expect(quote?.change).toBeCloseTo(5.84, 10);
-    expect(quote?.changePercent).toBeCloseTo(((279.84 - 274) / 274) * 100, 10);
+    expect(quote?.changePercent).toBeCloseTo(2.1314, 10);
   });
 
   it("keeps TradeNet share volume separate from daily traded value and explicit currency", () => {
@@ -203,7 +203,7 @@ describe("normalizeFreedomQuote", () => {
       previousClose: 274
     });
     expect(quote?.change).toBeCloseTo(5.84, 10);
-    expect(quote?.changePercent).toBeCloseTo(((279.84 - 274) / 274) * 100, 10);
+    expect(quote?.changePercent).toBeCloseTo(2.1314, 10);
   });
 
   it("normalizes a q-array nested inside the API response data envelope", () => {
@@ -217,34 +217,34 @@ describe("normalizeFreedomQuote", () => {
       previousClose: 274
     });
     expect(quote?.change).toBeCloseTo(5.84, 10);
-    expect(quote?.changePercent).toBeCloseTo(((279.84 - 274) / 274) * 100, 10);
+    expect(quote?.changePercent).toBeCloseTo(2.1314, 10);
   });
 
-  it("derives change from previous close when the API omits it", () => {
+  it("does not invent daily movement when the provider omits it", () => {
     expect(normalizeFreedomQuote({ lastPrice: 110, previous_close: 100 }, "XYZ")).toMatchObject({
       price: 110,
       previousClose: 100,
-      change: 10,
-      changePercent: 10
+      change: null,
+      changePercent: null
     });
   });
 
-  it("derives daily change and percent from last price and previous close when provider fields disagree", () => {
+  it("uses provider daily movement without recalculating it from previous close", () => {
     const quote = normalizeFreedomQuote({
       q: [{ c: "GOOGL.US", ltp: 288.26, pp: 291.70, chg: -3.20, pcp: -1.10 }]
     }, "GOOGL");
 
-    expect(quote).toMatchObject({ price: 288.26, previousClose: 291.70 });
-    expect(quote?.change).toBeCloseTo(-3.44, 8);
-    expect(quote?.changePercent).toBeCloseTo((-3.44 / 291.70) * 100, 8);
+    expect(quote).toMatchObject({
+      price: 288.26, previousClose: 291.70, change: -3.20, changePercent: -1.10
+    });
   });
 
-  it("uses provider daily fields only when previous close is unavailable", () => {
+  it("uses provider daily fields whether or not previous close is available", () => {
     expect(normalizeFreedomQuote({
-      q: [{ c: "GOOGL.US", ltp: 288.26, chg: -3.44, pcp: -1.18 }]
+      q: [{ c: "GOOGL.US", ltp: 288.26, pp: 291.70, chg: -3.44, pcp: -1.18 }]
     }, "GOOGL")).toMatchObject({
       price: 288.26,
-      previousClose: null,
+      previousClose: 291.70,
       change: -3.44,
       changePercent: -1.18
     });
