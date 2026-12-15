@@ -316,6 +316,7 @@ describe('Freedom quote stream app adapter', () => {
       receivedAt: 1_800_000_000_000
     });
 
+    await Promise.resolve();
     expect(recordQuote).toHaveBeenCalledTimes(1);
     expect(renderAfterUpdate).not.toHaveBeenCalled();
     runtime.stop();
@@ -350,6 +351,7 @@ describe('Freedom quote stream app adapter', () => {
       receivedAt: 1_800_000_001_000
     });
 
+    await Promise.resolve();
     expect(recordQuote).toHaveBeenCalledTimes(1);
     expect(frameQueue.frames).toHaveLength(1);
     const pendingFrame = frameQueue.frames[0];
