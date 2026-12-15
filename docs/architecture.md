@@ -28,6 +28,10 @@
 
 `PortfolioState.positions` is the canonical active margin-position collection. The legacy `holdings` shape is a compatibility projection, not an independent source of truth. Preserve that distinction in import, persistence, and UI work.
 
+For non-persisted store notifications, `src/store/portfolioUpdateFastPath.ts` permits a narrow live-quote or display-derived fast path only when all non-volatile and accounting-bearing fields remain unchanged. Quote updates rebuild the legacy `holdings` projection from canonical `positions`; durable writes, persisted updates, and any uncertain candidate continue through full normalization and the existing journal/parity checks. The predicate is deliberately fail-closed for unknown fields.
+
+`src/services/storage.ts` caches each active storage scope's last successful comparable snapshot together with the exact encoded value committed to localStorage. A matching byte-for-byte stored value avoids decoding and serializing the previous snapshot on the next write. An external value change, missing cache, or storage-scope mismatch falls back to normal decoding; failed writes do not advance the cache.
+
 ## Financial and asynchronous safety
 
 - Validate imported or provider-supplied data before it can replace accepted portfolio state.
