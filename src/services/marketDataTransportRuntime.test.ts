@@ -178,17 +178,17 @@ describe('market data transport runtime', () => {
     expect(msft).toEqual({ symbol: 'MSFT', error: 'Yahoo batch response omitted this symbol.' });
   });
 
-  it('normalizes Finnhub fallback quote values and derives missing change fields', async () => {
+  it('normalizes Finnhub fallback quote values and leaves missing provider movement unavailable', async () => {
     const proxyFetch = vi.fn().mockResolvedValue({ c: '101.5', pc: '100', d: null, dp: null });
     const { runtime } = createRuntime(proxyFetch);
     await expect(runtime.fetchFallbackQuote(' aapl ', 'finnhub')).resolves.toEqual({
       symbol: 'AAPL', price: 101.5, previousClose: 100,
-      change: 1.5, changePercent: 1.5, sourceName: 'Finnhub'
+      change: null, changePercent: null, sourceName: 'Finnhub'
     });
     expect(proxyFetch).toHaveBeenCalledWith('provider-quote', { symbol: 'AAPL', provider: 'finnhub' }, expect.objectContaining({ signal: expect.any(AbortSignal) }));
   });
 
-  it('recomputes fallback daily change and percent from price and previous close when provider values disagree', async () => {
+  it('preserves Finnhub daily movement values reported by the provider', async () => {
     const proxyFetch = vi.fn().mockResolvedValue({ c: '101.5', pc: '100', d: 1.2, dp: 1.1 });
     const { runtime } = createRuntime(proxyFetch);
 
@@ -196,8 +196,8 @@ describe('market data transport runtime', () => {
       symbol: 'AAPL',
       price: 101.5,
       previousClose: 100,
-      change: 1.5,
-      changePercent: 1.5,
+      change: 1.2,
+      changePercent: 1.1,
       sourceName: 'Finnhub'
     });
   });

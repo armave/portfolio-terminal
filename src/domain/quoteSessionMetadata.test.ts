@@ -22,16 +22,16 @@ describe('quote session metadata merging', () => {
       currency: 'USD'
     };
 
-    const merged = mergeLiveQuoteDetails(previous, incoming, 100, 105);
+    const merged = mergeLiveQuoteDetails(previous, incoming);
 
     expect(merged).toMatchObject({
       previousClose: 95,
-      change: 10,
+      change: 5,
       volumeValue: 2_500_000,
       currency: 'USD',
       lastTradeTime: '2030-06-10T14:00:00.000Z'
     });
-    expect(merged?.changePercent).toBeCloseTo((10 / 95) * 100);
+    expect(merged?.changePercent).toBeCloseTo((5 / 95) * 100);
     expect(merged?.receivedAt).toBe(incoming.receivedAt);
     expect(merged?.sourceTimestamp).toBe(incoming.sourceTimestamp);
   });
@@ -51,7 +51,7 @@ describe('quote session metadata merging', () => {
       receivedAt: Date.parse('2030-06-11T09:30:00-04:00')
     };
 
-    const merged = mergeLiveQuoteDetails(previous, incoming, 100, 101);
+    const merged = mergeLiveQuoteDetails(previous, incoming);
 
     expect(merged).not.toHaveProperty('change');
     expect(merged).not.toHaveProperty('changePercent');
@@ -81,16 +81,16 @@ describe('quote session metadata merging', () => {
       sourceTimestamp: Date.parse('2026-12-13T23:59:00-05:00')
     };
 
-    const merged = mergeLiveQuoteDetails(previous, incoming, 100, 101);
+    const merged = mergeLiveQuoteDetails(previous, incoming);
 
     expect(merged).toMatchObject({
       previousClose: 98,
-      change: 3,
+      change: 2,
       volumeValue: 2_500_000,
       currency: 'USD',
       lastTradeTime: '2026-12-13T23:54:00-05:00'
     });
-    expect(merged?.changePercent).toBeCloseTo((3 / 98) * 100);
+    expect(merged?.changePercent).toBeCloseTo((2 / 98) * 100);
   });
 
   it('clears daily turnover at the 21:00 trading-date boundary but retains quote currency', () => {
@@ -109,7 +109,7 @@ describe('quote session metadata merging', () => {
       receivedAt: Date.parse('2026-12-13T21:01:00-05:00')
     };
 
-    const merged = mergeLiveQuoteDetails(previous, incoming, 100, 101);
+    const merged = mergeLiveQuoteDetails(previous, incoming);
 
     expect(merged).toMatchObject({ currency: 'USD' });
     expect(merged).not.toHaveProperty('volumeValue');
@@ -118,15 +118,17 @@ describe('quote session metadata merging', () => {
     expect(merged).not.toHaveProperty('changePercent');
   });
 
-  it('clears an older daily move when the incoming baseline could not be verified', () => {
-    const previous = { price: 285.17, previousClose: 285.17, change: -16.79, changePercent: -5.89,
-      receivedAt: Date.parse('2026-12-15T00:30:00-05:00') };
-    const incoming = { price: 268.38, dailyMoveBaselineVerified: false,
-      receivedAt: Date.parse('2026-12-15T00:37:00-05:00') };
-    const merged = mergeLiveQuoteDetails(previous, incoming, 285.17, 268.38);
-    expect(merged).not.toHaveProperty('previousClose');
-    expect(merged).not.toHaveProperty('change');
-    expect(merged).not.toHaveProperty('changePercent');
+  it('keeps provider-reported movement without recomputing it from previous close', () => {
+    const previous = {
+      price: 285.17, previousClose: 285.17, change: -16.79, changePercent: -5.89,
+      receivedAt: Date.parse('2026-12-15T00:30:00-05:00')
+    };
+    const incoming = {
+      price: 268.38, previousClose: 260, change: 8.2, changePercent: 3.15,
+      receivedAt: Date.parse('2026-12-15T00:37:00-05:00')
+    };
+    const merged = mergeLiveQuoteDetails(previous, incoming);
+    expect(merged).toMatchObject({ previousClose: 260, change: 8.2, changePercent: 3.15 });
   });
 
   it('uses an explicit incoming close even when the session changes', () => {
@@ -138,12 +140,15 @@ describe('quote session metadata merging', () => {
     };
     const incoming = {
       receivedAt: Date.parse('2030-06-11T09:30:00-04:00'),
-      previousClose: 102
+      previousClose: 102,
+      change: 5.6,
+      changePercent: 5.49
     };
 
-    expect(mergeLiveQuoteDetails(previous, incoming, 100, 103)).toMatchObject({
+    expect(mergeLiveQuoteDetails(previous, incoming)).toMatchObject({
       previousClose: 102,
-      change: 1
+      change: 5.6,
+      changePercent: 5.49
     });
   });
 
@@ -157,7 +162,7 @@ describe('quote session metadata merging', () => {
     };
     const incoming = { currency: 'USD' };
 
-    const merged = mergeLiveQuoteDetails(previous, incoming, 100, 105);
+    const merged = mergeLiveQuoteDetails(previous, incoming);
 
     expect(merged).not.toHaveProperty('change');
     expect(merged).not.toHaveProperty('previousClose');
