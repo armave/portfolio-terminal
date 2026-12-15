@@ -2,7 +2,7 @@
 
 **Enforcement:** Cloudflare Worker / Portfolio State Durable Object  
 **Implementation reference:** `state-store.js`  
-**Reviewed against:** `dev`, 2026-11-16
+**Reviewed against:** `main`, 2026-12-15
 
 ## Active session policy
 
@@ -11,6 +11,7 @@
 - Logging out invalidates the current session.
 - Changing a password revokes the account's other sessions while retaining the current session.
 - Changing an account's role or deleting the account invalidates that account's sessions.
+- Login attempts are counted per Cloudflare client IP over a 15-minute window. A successful login releases only its own attempt reservation; it does not erase earlier failed attempts from the same address. The bounded 1,024-IP map prunes expired entries and evicts the least-recently-used entry when a new address arrives, so a full map cannot globally lock out new IPs. The Worker edge limiter remains an additional per-route control.
 
 ## Account deletion scope
 
@@ -46,5 +47,7 @@ Expired, orphaned, and stale-generation session records are removed by resumable
 ## Security boundary
 
 Session expiry, indexing, and revocation are enforced by the Durable Object. Client-side session state is not authorization evidence. The Durable Object stores hashed token keys; application code must not log or expose raw session tokens.
+
+For a new first-admin bootstrap, the Gateway Secret is only an authorization credential. The Worker generates a separate random 256-bit workspace encryption key, persists it in the Durable Object, and returns it only to an authenticated administrator through the cloud-key route. This change does not rotate encryption keys already stored by existing installations. Some older installations may still have a workspace key originally derived from the legacy Gateway Secret; preserve that key so existing ciphertext remains decryptable until a separately approved, client-assisted re-encryption and key-rotation migration is complete.
 
 This policy documents the behavior currently implemented in `state-store.js`. Re-check the code and session tests before changing limits, expiry, or migration behavior.

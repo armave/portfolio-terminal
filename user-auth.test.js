@@ -4,27 +4,58 @@ import worker from "./worker.js";
 import { PortfolioStateDO } from "./state-store.js";
 
 class MemoryDurableStorage {
-  values = new Map();
-  async get(key) { return this.values.get(key); }
-  async put(key, value) { this.values.set(key, value); }
-  async delete(key) { return this.values.delete(key); }
+  constructor({ strictTransactions = false } = {}) {
+    this.values = new Map();
+    this.strictTransactions = strictTransactions;
+    this.transactionActive = false;
+    this.tail = Promise.resolve();
+    this.failOnTransactionKey = null;
+  }
+  assertOutsideTransaction() {
+    if (this.strictTransactions && this.transactionActive) {
+      throw new Error("Direct Durable Object storage access inside a transaction is forbidden.");
+    }
+  }
+  async get(key) { this.assertOutsideTransaction(); return this.values.get(key); }
+  async put(key, value) { this.assertOutsideTransaction(); this.values.set(key, value); }
+  async delete(key) { this.assertOutsideTransaction(); return this.values.delete(key); }
   async list({ prefix = "", limit = Number.POSITIVE_INFINITY, startAfter } = {}) {
+    this.assertOutsideTransaction();
     return new Map([...this.values.entries()]
       .filter(([key]) => key.startsWith(prefix) && (typeof startAfter !== "string" || key > startAfter))
       .sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0)
       .slice(0, limit));
   }
   async transaction(callback) {
-    return callback({
-      get: async (key) => this.values.get(key),
-      put: async (key, value) => { this.values.set(key, value); },
-      delete: async (key) => { this.values.delete(key); }
-    });
+    const previous = this.tail;
+    let release;
+    this.tail = new Promise((resolve) => { release = resolve; });
+    await previous;
+    const working = new Map(this.values);
+    this.transactionActive = true;
+    const assertCanWrite = (key) => {
+      if (this.failOnTransactionKey === key) {
+        this.failOnTransactionKey = null;
+        throw new Error("Injected Durable Object transaction failure.");
+      }
+    };
+    try {
+      const result = await callback({
+        get: async (key) => working.get(key),
+        put: async (key, value) => { assertCanWrite(key); working.set(key, value); },
+        delete: async (key) => { assertCanWrite(key); working.delete(key); }
+      });
+      this.values = working;
+      return result;
+    } finally {
+      this.transactionActive = false;
+      release();
+    }
   }
 }
 
-function createStore(env = {}) {
-  const storage = new MemoryDurableStorage();
+function createStore(env = {}, strictTransactions = false) {
+  const storage = new MemoryDurableStorage({ strictTransactions });
   return { store: new PortfolioStateDO({ storage }, env), storage };
 }
 
@@ -58,6 +89,83 @@ async function sessionStorageKey(token) {
 
 describe("Durable Object account authentication", () => {
   afterEach(() => vi.unstubAllGlobals());
+
+  it("uses the Durable Object transaction handle for every account mutation transaction", async () => {
+    vi.stubGlobal("crypto", webcrypto);
+    const { store } = createStore({}, true);
+    const admin = await bootstrap(store);
+
+    const language = await request(store, "/api/auth/me", { language: "ru" }, admin.token);
+    expect(language.status).toBe(200);
+    expect((await language.json()).user.language).toBe("ru");
+
+    const created = await request(store, "/api/auth/users", {
+      action: "create",
+      name: "Strict Transaction Guest",
+      password: "another-long-password-123"
+    }, admin.token);
+    expect(created.status).toBe(201);
+
+    const guest = (await created.json()).user;
+    const guestLogin = await request(store, "/api/auth/login", {
+      name: guest.name,
+      password: "another-long-password-123"
+    });
+    expect(guestLogin.status).toBe(200);
+    const guestSession = await guestLogin.json();
+
+    const roleUpdated = await request(store, "/api/auth/users", {
+      action: "update",
+      id: guest.id,
+      role: "admin"
+    }, admin.token);
+    expect(roleUpdated.status).toBe(200);
+    expect((await request(store, "/api/auth/verify", {}, guestSession.token)).status).toBe(401);
+
+    const updated = await request(store, "/api/auth/users", {
+      action: "update",
+      id: guest.id,
+      language: "ru"
+    }, admin.token);
+    expect(updated.status).toBe(200);
+    expect((await updated.json()).user.language).toBe("ru");
+
+    // The read path triggers lazy shared-record initialization and its
+    // conditional migration transaction.
+    const initialized = await store.fetch(new Request("https://durable.test/api/state"));
+    expect(initialized.status).toBe(404);
+  });
+
+  it("rolls back user, guest projection and sessions together when account update fails", async () => {
+    vi.stubGlobal("crypto", webcrypto);
+    const { store, storage } = createStore();
+    const admin = await bootstrap(store);
+    const created = await request(store, "/api/auth/users", {
+      action: "create",
+      name: "Atomic Update Guest",
+      password: "another-long-password-123"
+    }, admin.token);
+    const guest = (await created.json()).user;
+    const login = await request(store, "/api/auth/login", {
+      name: guest.name,
+      password: "another-long-password-123"
+    });
+    const guestSession = await login.json();
+    const projectionKey = "guest-portfolio:" + guest.id;
+    await storage.put(projectionKey, { encryptedSnapshot: "preserve-me" });
+
+    storage.failOnTransactionKey = projectionKey;
+    await expect(request(store, "/api/auth/users", {
+      action: "update",
+      id: guest.id,
+      role: "admin"
+    }, admin.token)).rejects.toThrow("Injected Durable Object transaction failure.");
+
+    const storedGuest = (await storage.get("auth:users")).find((user) => user.id === guest.id);
+    expect(storedGuest.role).toBe("guest");
+    expect(await storage.get(projectionKey)).toEqual({ encryptedSnapshot: "preserve-me" });
+    expect((await request(store, "/api/auth/verify", {}, guestSession.token)).status).toBe(200);
+  });
 
   it("creates one initial admin account and persists only a salted password hash", async () => {
     vi.stubGlobal("crypto", webcrypto);
@@ -129,9 +237,10 @@ describe("Durable Object account authentication", () => {
     expect([...storage.values.keys()].filter((key) => key.startsWith("auth:login-failure:"))).toHaveLength(0);
   });
 
-  it("rejects new IP buckets when the fixed login-throttle capacity is full", async () => {
+  it("admits a new IP by evicting only the least-recently-used throttle bucket", async () => {
     vi.stubGlobal("crypto", webcrypto);
     const { store, storage } = createStore();
+    await bootstrap(store);
     const buckets = {};
     for (let index = 0; index < 1024; index++) {
       buckets["ip-" + index] = {
@@ -141,13 +250,40 @@ describe("Durable Object account authentication", () => {
       };
     }
     await storage.put("auth:login-rate-limit:v1", { version: 1, buckets });
+    const ipAddress = "203.0.113.250";
 
     const response = await request(store, "/api/auth/login", {
       name: "Primary Admin",
       password: "a-long-password-123"
-    }, undefined, { "CF-Connecting-IP": "203.0.113.250" });
-    expect(response.status).toBe(429);
-    expect(Object.keys((await storage.get("auth:login-rate-limit:v1")).buckets)).toHaveLength(1024);
+    }, undefined, { "CF-Connecting-IP": ipAddress });
+    expect(response.status).toBe(200);
+    const stored = await storage.get("auth:login-rate-limit:v1");
+    expect(Object.keys(stored.buckets)).toHaveLength(1023);
+    expect(stored.buckets).not.toHaveProperty("ip-1023");
+    expect(stored.buckets).toHaveProperty("ip-0");
+  });
+
+  it("releases only the successful login attempt and preserves earlier failed attempts", async () => {
+    vi.stubGlobal("crypto", webcrypto);
+    const { store, storage } = createStore();
+    await bootstrap(store);
+    const ipAddress = "198.51.100.88";
+    const digest = await webcrypto.subtle.digest("SHA-256", new TextEncoder().encode(ipAddress));
+    const ipHash = Array.from(new Uint8Array(digest), value => value.toString(16).padStart(2, "0")).join("");
+    await storage.put("auth:login-rate-limit:v1", {
+      version: 1,
+      buckets: {
+        [ipHash]: { count: 4, expiresAt: Date.now() + 15 * 60 * 1000, lastAttemptAt: Date.now() - 1_000 }
+      }
+    });
+
+    const response = await request(store, "/api/auth/login", {
+      name: "Primary Admin",
+      password: "a-long-password-123"
+    }, undefined, { "CF-Connecting-IP": ipAddress });
+
+    expect(response.status).toBe(200);
+    expect((await storage.get("auth:login-rate-limit:v1")).buckets[ipHash].count).toBe(4);
   });
 
   it("cleans old unbounded username/IP lockout keys in bounded batches", async () => {
@@ -806,7 +942,9 @@ describe("Worker session endpoints", () => {
     expect(response.status).toBe(201);
     expect(forwarded).toHaveLength(1);
     expect(forwarded[0].headers.get("X-Bootstrap-Authorized")).toBe("true");
-    expect(forwarded[0].headers.get("X-Workspace-Encryption-Key")).toBe("expected-gateway-secret");
+    const workspaceKey = forwarded[0].headers.get("X-Workspace-Encryption-Key");
+    expect(workspaceKey).toMatch(/^[a-f0-9]{64}$/);
+    expect(workspaceKey).not.toBe("expected-gateway-secret");
     expect(await forwarded[0].json()).toEqual({
       name: "First Admin",
       password: "a-long-password-123"
