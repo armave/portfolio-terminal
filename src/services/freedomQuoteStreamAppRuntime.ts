@@ -121,6 +121,7 @@ export function createFreedomQuoteStreamAppRuntime(
         const quoteDetails = {
           marketState: verifiedQuote.marketState || 'UNKNOWN', freshness, receivedAt, requestSequence,
           requestStartedAt: orderingAt, sourceTimestamp, transport: 'websocket', price: verifiedQuote.price,
+          dailyMoveBaselineVerified: verifiedQuote.previousClose !== null && verifiedQuote.previousClose > 0,
           ...(verifiedQuote.previousClose !== null && verifiedQuote.previousClose > 0 ? { previousClose: verifiedQuote.previousClose } : {}),
           ...(verifiedQuote.change !== null ? { change: verifiedQuote.change } : {}),
           ...(verifiedQuote.changePercent !== null ? { changePercent: verifiedQuote.changePercent } : {}),
@@ -138,7 +139,8 @@ export function createFreedomQuoteStreamAppRuntime(
         if (generation !== runtimeGeneration || sessionKey !== dependencies.getCurrentSessionKey()) return;
         if (latestQuoteSequenceByTicker.get(ticker) !== requestSequence) return;
         const quoteDetails = { marketState: quote.marketState || 'UNKNOWN', freshness, receivedAt, requestSequence,
-          requestStartedAt: orderingAt, sourceTimestamp, transport: 'websocket', price: quote.price };
+          requestStartedAt: orderingAt, sourceTimestamp, transport: 'websocket', price: quote.price,
+          dailyMoveBaselineVerified: false };
         if (dependencies.recordQuote(ticker, quote.price, 'Freedom TradeNet', receivedAt, quoteDetails, orderingAt)) renderScheduler.schedule();
       });
     }
