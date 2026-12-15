@@ -3737,7 +3737,12 @@ export default {
             return applyWorkerSecurityHeaders(await handleWorkerRequest(request, env));
         } catch (error) {
             logServerDiagnostic("error", "worker_request_failed", error);
-            const corsHeaders = resolveCorsHeaders(request, env) || {};
+            let corsHeaders = {};
+            try {
+                corsHeaders = resolveCorsHeaders(request, env) || {};
+            } catch {
+                // A broken origin configuration must not prevent a generic error response.
+            }
             return applyWorkerSecurityHeaders(jsonError("The request could not be completed. Please try again.", 500, corsHeaders));
         }
     }
