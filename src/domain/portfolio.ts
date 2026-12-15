@@ -617,7 +617,7 @@ export function findProjectionBreakevenDay(
   let projectedDebt = principal;
   for (let day = 1; day <= maxDays; day++) {
     projectedDebt = Number((projectedDebt * (1 + dailyRate)).toFixed(2));
-    if (!Number.isFinite(projectedDebt)) projectedDebt = 0;
+    if (!Number.isFinite(projectedDebt)) return undefined;
     const projectedFees = calculateAccruedFees(
       totalComms,
       marginCharged,
@@ -1168,20 +1168,30 @@ export function resolveTradeDateTimestamp(value: unknown, fallbackTimestamp = Da
 
   const shortDate = normalizedValue.match(/^(\d{1,2})\s+([a-z]{3,})(?:\s+(\d{4}))?$/i);
   if (shortDate) {
-    const monthIndex = new Date(`${shortDate[2]} 1, 2000`).getMonth();
-    if (!Number.isNaN(monthIndex)) {
-      let year = shortDate[3] ? Number(shortDate[3]) : new Date(fallbackTimestamp).getFullYear();
-      const day = Number(shortDate[1]);
-      let date = new Date(year, monthIndex, day);
-      if (date.getMonth() !== monthIndex || date.getDate() !== day) return fallbackTimestamp;
-      let timestamp = date.getTime();
+    const monthNames = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+    const monthIndex = monthNames.indexOf(shortDate[2].slice(0, 3).toLowerCase());
+    const day = Number(shortDate[1]);
+    let year = shortDate[3]
+      ? Number(shortDate[3])
+      : new Date(fallbackTimestamp).getUTCFullYear();
+    const resolveUtcTimestamp = (candidateYear: number): number | undefined => {
+      if (!Number.isInteger(candidateYear) || !Number.isInteger(day) || day < 1 || day > 31) return undefined;
+      const timestamp = Date.UTC(candidateYear, monthIndex, day);
+      const parsedDate = new Date(timestamp);
+      return parsedDate.getUTCFullYear() === candidateYear &&
+        parsedDate.getUTCMonth() === monthIndex &&
+        parsedDate.getUTCDate() === day
+        ? timestamp
+        : undefined;
+    };
+    if (monthIndex >= 0) {
+      let timestamp = resolveUtcTimestamp(year);
+      if (timestamp === undefined) return fallbackTimestamp;
       if (!shortDate[3] && timestamp > fallbackTimestamp) {
         year -= 1;
-        date = new Date(year, monthIndex, day);
-        if (date.getMonth() !== monthIndex || date.getDate() !== day) return fallbackTimestamp;
-        timestamp = date.getTime();
+        timestamp = resolveUtcTimestamp(year);
       }
-      return timestamp;
+      return timestamp ?? fallbackTimestamp;
     }
   }
 

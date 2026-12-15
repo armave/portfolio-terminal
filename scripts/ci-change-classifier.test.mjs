@@ -117,6 +117,20 @@ describe('CI changed-file classification', () => {
     });
   });
 
+  it('runs the browser journey when the reusable operations workflow changes', () => {
+    expect(classifyChangedFiles(['.github/workflows/operations-browser.yml'])).toMatchObject({
+      classification: 'workflow-only', runQuality: true, runBrowser: true,
+      runCodeql: false, runWorkflowSecurity: true
+    });
+  });
+
+  it('classifies module coverage gate JSON as CI infrastructure', () => {
+    expect(classifyChangedFiles(['docs/ci/module-coverage-gates.json'])).toMatchObject({
+      classification: 'workflow-only', runQuality: true, runBrowser: false,
+      runCodeql: false, runWorkflowSecurity: true
+    });
+  });
+
   it('runs the union of application and workflow gates for mixed source and workflow changes', () => {
     expect(classifyChangedFiles([
       '.github/workflows/security.yml',
