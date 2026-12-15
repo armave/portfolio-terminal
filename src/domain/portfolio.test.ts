@@ -565,6 +565,29 @@ describe('portfolio domain', () => {
     });
   });
 
+  it('validates legacy tranche aliases without allowing a missing quantity to bypass totals', () => {
+    const backup = normalizePortfolioBackup({
+      positions: {
+        AAPL: {
+          shares: 2,
+          tranches: [{ quantity: 2, averagePrice: 150 }]
+        }
+      }
+    }, 10_000);
+
+    expect(backup.positions.AAPL.tranches).toMatchObject([
+      { qty: 2, price: 150 }
+    ]);
+    expect(() => normalizePortfolioBackup({
+      positions: {
+        AAPL: {
+          shares: 2,
+          tranches: [{ price: 150 }]
+        }
+      }
+    }, 10_000)).toThrow('AAPL tranche quantity');
+  });
+
   it('rejects canonical backups whose position share count disagrees with its trade lots', () => {
     expect(() => normalizePortfolioBackup({
       positions: {

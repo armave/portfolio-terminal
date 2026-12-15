@@ -381,22 +381,28 @@ export function calculateMarginRiskSnapshot(input: MarginRiskInput): MarginRiskC
     warnings.push('Broker margin-requirement observation time is unavailable.');
   }
 
+  const noMarginExposure = input.marginDebt <= 0 && input.shortExposure === 0;
+  const maintenanceState: MarginRiskSnapshot['maintenanceState'] = noMarginExposure
+    ? 'above-maintenance'
+    : maintenanceBuffer === null
+      ? (baseMaintenanceBuffer !== null && baseMaintenanceBuffer <= 0 ? 'maintenance-breach' : 'unknown')
+      : maintenanceBuffer <= 0 ? 'maintenance-breach' : 'above-maintenance';
+
   const ratioForClassification = equityRatio ?? Number.NEGATIVE_INFINITY;
   let riskLevel = input.marginDebt <= 0 ? 'Healthy' : getMarginRiskLevel(ratioForClassification, input.assumptions, healthReferenceRatio);
   if (input.shortExposure > 0) {
     if (equity <= 0) riskLevel = 'Stop-out level';
     else if (maintenanceBuffer !== null && maintenanceBuffer <= 0) riskLevel = 'Margin-call level';
     else riskLevel = 'Elevated';
+  } else if (maintenanceState === 'maintenance-breach' && riskLevel !== 'Stop-out level') {
+    // Broker maintenance and concentration add-ons can breach before the
+    // configured equity-ratio thresholds do. Never label that state healthy.
+    riskLevel = 'Margin-call level';
   } else if (quality === 'provisional' && riskLevel === 'Healthy' && input.marginDebt > 0) {
     riskLevel = 'Elevated';
   }
 
-  const maintenanceState: MarginRiskSnapshot['maintenanceState'] = input.marginDebt <= 0 && input.shortExposure === 0
-    ? 'above-maintenance'
-    : maintenanceBuffer === null
-      ? (baseMaintenanceBuffer !== null && baseMaintenanceBuffer <= 0 ? 'maintenance-breach' : 'unknown')
-      : maintenanceBuffer <= 0 ? 'maintenance-breach' : 'above-maintenance';
-  const stopOutState: MarginRiskSnapshot['stopOutState'] = stopOutBuffer === null
+  const stopOutState: MarginRiskSnapshot['stopOutState'] = noMarginExposure || stopOutBuffer === null
     ? 'unknown'
     : stopOutBuffer <= 0 ? 'stop-out-breach' : 'above-stop-out';
   const value: MarginRiskSnapshot = {
@@ -423,7 +429,7 @@ export function calculateMarginRiskSnapshot(input: MarginRiskInput): MarginRiskC
     stopOutBuffer, stopOutBufferPct, marginCallValue, stopOutValue,
     marginCallBufferPct, stopOutBufferPctOfLongExposure,
     showMarginCall: maintenanceState === 'maintenance-breach',
-    showStopOut: stopOutBuffer !== null && stopOutBuffer <= 0,
+    showStopOut: !noMarginExposure && stopOutBuffer !== null && stopOutBuffer <= 0,
     maintenanceState, stopOutState,
     annualInterestCost, dailyInterestCost, riskLevel, quality, warnings,
     disclaimer: 'This is an estimate from the supplied snapshot and configured assumptions, not a broker maintenance calculation, buying-power result, liquidation quote, or forecast.'

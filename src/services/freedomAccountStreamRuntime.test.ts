@@ -7,6 +7,7 @@ import {
 class FakeSocket implements FreedomAccountSocketLike {
   readyState = 0;
   sent: string[] = [];
+  deferCloseEvent = false;
   private listeners = new Map<string, Array<(event: any) => void>>();
 
   addEventListener(type: string, listener: (event: any) => void): void {
@@ -22,6 +23,10 @@ class FakeSocket implements FreedomAccountSocketLike {
   close(code = 1000, reason = ''): void {
     if (this.readyState === 3) return;
     this.readyState = 3;
+    if (!this.deferCloseEvent) this.dispatchClose(code, reason);
+  }
+
+  dispatchClose(code = 1000, reason = ''): void {
     this.emit('close', { code, reason });
   }
 
@@ -231,6 +236,44 @@ describe('Freedom persistent account stream runtime', () => {
     currentSessionKey = 'admin:account-2';
     sockets[0].receive({ type: 'portfolio', data: { loaded: true, positions: [] } });
     expect(onPortfolio).not.toHaveBeenCalled();
+  });
+
+  it('ignores a delayed close from the previous account session after rotation', async () => {
+    const sockets: FakeSocket[] = [];
+    let currentSessionKey = 'admin:account-1';
+    const runtime = createFreedomAccountStreamRuntime({
+      createTicket: vi.fn(async () => ({ ticket: 'c'.repeat(64) })),
+      buildSocketUrl: (ticket) => `wss://worker.test/?ticket=${ticket}`,
+      createSocket: () => {
+        const socket = new FakeSocket();
+        sockets.push(socket);
+        return socket;
+      },
+      getCurrentSessionKey: () => currentSessionKey,
+      onPortfolio: vi.fn(),
+      onOrders: vi.fn()
+    });
+
+    const first = runtime.start(currentSessionKey);
+    await Promise.resolve();
+    sockets[0].open();
+    sockets[0].receive({ type: 'ready' });
+    await expect(first).resolves.toBe(true);
+
+    sockets[0].deferCloseEvent = true;
+    currentSessionKey = 'admin:account-2';
+    const second = runtime.start(currentSessionKey);
+    await Promise.resolve();
+    sockets[1].open();
+    sockets[1].receive({ type: 'ready' });
+    await expect(second).resolves.toBe(true);
+    expect(runtime.isConnected()).toBe(true);
+
+    sockets[0].dispatchClose(1000, 'late close from retired session');
+    expect(runtime.isConnected()).toBe(true);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(sockets[1].sent).toContain('ping');
+    runtime.stop();
   });
 
   it('reconnects with a fresh ticket after an upstream stream error', async () => {
