@@ -18,6 +18,29 @@ function dateLabel(date: Date): string {
 }
 
 describe('US equity trading calendar', () => {
+  it('anchors US equity trading dates to New York across UTC and host-timezone boundaries', () => {
+    const previousTimezone = process.env.TZ;
+    const beforeNewYorkMidnight = new Date('2026-10-12T03:59:59.999Z');
+    const atNewYorkMidnight = new Date('2026-10-12T04:00:00.000Z');
+    const beforeRegularOpen = new Date('2026-10-12T13:29:59.999Z');
+    const regularOpen = new Date('2026-10-12T13:30:00.000Z');
+    const regularClose = new Date('2026-10-12T20:00:00.000Z');
+
+    try {
+      for (const timezone of ['Asia/Yerevan', 'Pacific/Honolulu']) {
+        process.env.TZ = timezone;
+        expect(isUsEquityTradingDay(beforeNewYorkMidnight), timezone).toBe(false);
+        expect(isUsEquityTradingDay(atNewYorkMidnight), timezone).toBe(true);
+        expect(isUsEquityTradingDay(beforeRegularOpen), timezone).toBe(true);
+        expect(isUsEquityTradingDay(regularOpen), timezone).toBe(true);
+        expect(isUsEquityTradingDay(regularClose), timezone).toBe(true);
+      }
+    } finally {
+      if (previousTimezone === undefined) delete process.env.TZ;
+      else process.env.TZ = previousTimezone;
+    }
+  });
+
   it('identifies stock holidays and excludes weekends and scheduled exchange holidays', () => {
     expect(isTradingDay(localDate(2026, 10, 10))).toBe(false);
     expect(isTradingDay(localDate(2026, 10, 12))).toBe(true);
