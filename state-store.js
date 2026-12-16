@@ -3925,7 +3925,8 @@ export class PortfolioStateDO {
       keyRecord = await createTenantKeyRecord(this.env, tenantId);
     } catch {
       await this.ctx.storage.transaction(async (transaction) => {
-        const pending = await transaction.get(pendingKey);
+        const pendingValue = await transaction.get(pendingKey);
+        const pending = isStoreRecord(pendingValue) ? pendingValue : null;
         if (pending && pending.operationId === reservation.operationId) await transaction.delete(pendingKey);
       });
       return jsonResponse({ error: "Tenant key provisioning failed; existing data was not changed." }, 503);
@@ -3987,8 +3988,9 @@ export class PortfolioStateDO {
     });
     if (committed.error) {
       await this.ctx.storage.transaction(async (transaction) => {
-        const pending = await transaction.get(pendingKey);
-        if (pending?.operationId === reservation.operationId) await transaction.delete(pendingKey);
+        const pendingValue = await transaction.get(pendingKey);
+        const pending = isStoreRecord(pendingValue) ? pendingValue : null;
+        if (pending && pending.operationId === reservation.operationId) await transaction.delete(pendingKey);
       });
       return jsonResponse({ error: committed.error }, committed.status);
     }
@@ -4308,8 +4310,10 @@ export class PortfolioStateDO {
       let snapshot = { updatedAt: 0, tranches: [] };
       let ledger = { updatedAt: 0, records: [] };
       try {
-        if (record?.encryptedSnapshot) snapshot = await this.decryptGuestProjection(record.encryptedSnapshot);
-        if (record?.encryptedLedger) {
+        if (record && typeof record.encryptedSnapshot === "string") {
+          snapshot = await this.decryptGuestProjection(record.encryptedSnapshot);
+        }
+        if (record && typeof record.encryptedLedger === "string") {
           const decryptedLedger = await this.decryptGuestPayload(record.encryptedLedger);
           if (!Array.isArray(decryptedLedger.records)) throw new Error("Invalid guest tranche ledger.");
           ledger = { updatedAt: Number(decryptedLedger.updatedAt) || 0, records: decryptedLedger.records };
@@ -4413,9 +4417,10 @@ export class PortfolioStateDO {
       let encryptedLedger;
       if (hasLedgerUpserts || hasRetainedIds) {
         let existingLedger = { updatedAt: 0, records: [] };
-        if (previous !== null && previous.encryptedLedger) {
+        const previousLedger = previous === null ? null : previous.encryptedLedger;
+        if (typeof previousLedger === "string") {
           try {
-            existingLedger = await this.decryptGuestPayload(previous.encryptedLedger);
+            existingLedger = await this.decryptGuestPayload(previousLedger);
             if (!Array.isArray(existingLedger.records)) throw new Error("Invalid guest tranche ledger.");
           } catch {
             return authJson({ error: "Existing guest tranche ledger could not be decrypted." }, 500);
@@ -4473,7 +4478,8 @@ export class PortfolioStateDO {
         await transaction.put(item.key, {
           encryptedSnapshot: item.encryptedSnapshot,
           ...(item.encryptedLedger ? { encryptedLedger: item.encryptedLedger } :
-            current && current.encryptedLedger ? { encryptedLedger: current.encryptedLedger } : {}),
+            current !== null && typeof current.encryptedLedger === "string"
+              ? { encryptedLedger: current.encryptedLedger } : {}),
           revision: nextRevision
         });
         revisions[item.guestId] = nextRevision;
