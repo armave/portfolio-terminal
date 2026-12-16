@@ -147,7 +147,6 @@ function jsonError(message, status, headers) {
     return new Response(JSON.stringify({ error: message }), { status, headers });
 }
 
-const AUTH_EDGE_RATE_LIMIT_PERIOD_SECONDS = 60;
 const PORTFOLIO_STATE_INTERNAL_BODY_MAX_BYTES = 1024 * 1024;
 const GUEST_ACCOUNT_RATE_LIMIT_PERIOD_SECONDS = 60;
 const EXPENSIVE_PROXY_ACTIONS = new Set(["gemini", "news", "stocktwits"]);
