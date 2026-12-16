@@ -91,7 +91,7 @@ Controls to verify:
 ## 6. Open work and release gates
 
 - Revalidate the direct Finnhub Insights origin and Worker HTTPS/WebSocket origins against the production artifact and browser network journeys whenever provider transports change.
-- Determine a static-host response-header strategy or an approved hosting change for report-only CSP and `frame-ancestors`.
+- Keep response-header CSP, report-only CSP, and anti-framing enforcement recorded as unresolved GitHub Pages limitations; any proxy or host change requires separate approval.
 - Decide the minimal inline-style strategy compatible with Vite's startup-critical CSS.
 - Audit all external URL and HTML sinks beyond the news dialog.
 - Complete credential inventory and session/account-switch browser tests.
@@ -128,11 +128,12 @@ This is a partial mitigation, not a complete hosting-header rollout:
 
 ## 8. Component JSX anchor inventory — 2026-12-06
 
-A source review of all 45 production TSX component files under `src/components` found JSX anchors in exactly five components:
+A source review of all 45 production TSX component files under `src/components` found JSX anchors in exactly six components:
 
 - `BoardExternalLinks.tsx` — fixed Finviz, Stocktwits and TradingView destinations with an encoded ticker.
 - `MarketNewsArticleDialog.tsx`, `MarginIntelligenceModal.tsx` and `MarketInsightsPanel.tsx` — provider-derived destinations pass through the shared absolute HTTP(S)-only validator and use `noopener noreferrer`.
-- `SettingsDesk.tsx` — same-document `#settings-*` section links only.
+- `SettingsDesk.tsx` — same-document `#settings-*` section navigation only.
+- `SummaryMetricsGrid.tsx` — five same-document Margin workspace section links (Overview, Risk, Actions, Projections and Research).
 
 `BrowserSecuritySurface.test.ts` now enumerates this set from the production component source tree. Adding a JSX anchor to another component fails the regression until the new destination is reviewed and the allowlist plus destination-specific assertions are updated. The existing checks continue to verify the current destinations and URL validator.
 
@@ -141,3 +142,14 @@ This closes the **component JSX anchor inventory** slice only. It does not estab
 ### Bounded Settings account-error redaction — 2026-12-12
 
 Administrator Settings user-directory and account actions no longer copy raw Worker exception/response text into inline error notices. Load/create/update/delete-user, language-update, and guest-preview failures use fixed English/Russian-localized messages, while the original exception is passed only to the safe authentication diagnostic classifier. The string-valued guest-preview result is also treated as untrusted and replaced with the fixed notice. No role checks, server authorization, user-management request payloads, or guest-preview lifecycle semantics changed. Regression coverage guards against reintroducing `error.message` into this component and checks both locales.
+
+
+## 9. Hosting decision — retain GitHub Pages (2026-12-15)
+
+The product decision is to keep Portfolio Navigator on GitHub Pages. This work does not authorize a hosting migration or a proxy/CDN in front of the Pages site. The current GitHub Actions Pages publication path remains the deployment owner.
+
+GitHub Pages does not expose a repository-level mechanism for attaching arbitrary HTTP response headers to this published site. The existing `index.html` meta CSP remains the available repository-controlled policy. This change adds `frame-src 'none'` because the production application has no iframe/embed creation surface. That directive prevents the application from loading framed content; it does **not** prevent another site from framing Portfolio Navigator.
+
+A meta-delivered CSP cannot enforce `frame-ancestors`, `sandbox`, `report-uri`, or `Content-Security-Policy-Report-Only`. Those response-header-only protections remain unresolved on the selected host. Keep the limitation explicit; do not add ineffective meta directives or frame-busting JavaScript.
+
+This hosting decision is **not** a security risk acceptance, CSP completion, or sign-off for the remaining credential, XSS, privacy, or data-lifecycle findings. Revisit response-header protections only through a separately approved proxy/host decision that preserves the GitHub-hosting requirement.

@@ -23,16 +23,18 @@ I would **not** start with a framework rewrite, microservice split, wholesale UI
 
 **Why it matters:** Portfolio information and credentials are available to the browser application. The current CSP in `index.html` is an interim meta policy, not a complete response-header policy; it permits inline styles, and meta CSP cannot enforce `frame-ancestors`. The app is hosted on GitHub Pages, for which the repository has no response-header configuration. The broader URL/HTML sink, account-switch, provider-key, backup, and AI-data lifecycle reviews remain incomplete.
 
+**Hosting decision (2026-12-15):** Keep GitHub Pages. A hosting migration or proxy/CDN in front of Pages is not authorized by this decision. Continue the narrow, measured meta CSP and source-level sink controls; keep response-header-only protections explicitly unresolved. This is not a security risk acceptance or closure of PT-16.
+
 **Implement / decide:**
 
-1. Select an approved hosting/header strategy that can deliver and operate a response-header CSP, or explicitly document the residual protection available if GitHub Pages remains the host. Do not claim report-only rollout or `frame-ancestors` enforcement from the current meta tag.
-2. Inventory actual production-build script, style, image, font, connect, worker, frame, media, navigation, and external-link sinks. Roll out the narrowest viable CSP against measured endpoints; keep `unsafe-eval` and broad wildcard sources out.
+1. Preserve the current GitHub Pages deployment path and the supported in-document CSP. Do not claim report-only CSP, `frame-ancestors`, or other response-header controls from the meta policy. The meta policy also denies page-initiated frame loads with `frame-src 'none'`; this does not prevent other sites from framing the app.
+2. Keep the production-artifact script, style, image, font, connect, worker, frame, media, navigation, and external-link sink inventory current. Extend the meta policy only for measured, supported directives; keep `unsafe-eval` and broad wildcard sources out.
 3. Complete hostile-content and credential-exposure checks for imported/provider content, links, DOM, URLs, logs, logout, session revocation, and account switching.
 4. Record data-owner/privacy decisions for backups and exports, account/workspace deletion, external copies, Gemini prompt/provider handling, and diagnostic retention. Keep any new telemetry sink disabled until purpose, fields, access, retention, and deletion are approved.
 
-**Acceptance:** Production browser journeys pass under the selected enforced policy; response-header-only directives are actually delivered by the host; security tests cover the reviewed sinks and account lifecycle; data-retention claims match implemented behavior and approved policy.
+**Acceptance:** Production browser journeys pass under the supported meta policy; source and browser tests cover the reviewed sinks and account lifecycle; unsupported response-header protections remain explicitly recorded as unresolved; data-retention claims match implemented behavior and approved policy.
 
-**Gate:** Hosting, security, and data-owner/privacy decisions are required. See the [browser security review](pt16-browser-security-review.md), [security threat model](security-threat-model-pt-16.md), and [data-lifecycle inventory](pt16-data-lifecycle-inventory.md).
+**Gate:** The GitHub Pages hosting decision is settled; response-header-only protections remain a documented platform limitation. Security and data-owner/privacy decisions are still required. See the [browser security review](pt16-browser-security-review.md), [security threat model](security-threat-model-pt-16.md), and [data-lifecycle inventory](pt16-data-lifecycle-inventory.md).
 
 ### 2. Verify release protections and make evidence reproducible
 
