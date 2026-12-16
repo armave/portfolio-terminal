@@ -7,10 +7,11 @@
     "dev": "vite",
     "build": "tsc --noEmit && node scripts/build.js",
     "typecheck": "tsc --noEmit",
+    "generate:worker-types": "wrangler types",
     "test": "vitest run",
     "test:dev-server": "node scripts/dev-server-smoke.mjs",
     "test:pwa": "node scripts/pwa-smoke.mjs",
-    "knip": "npx --yes knip@6.45.1",
+    "knip": "knip",
     "validate:dead-code": "npm run knip && npm run audit:complexity",
     "audit:dependencies": "npm audit --audit-level=high",
     "audit:production": "npm audit --omit=dev --audit-level=high",
@@ -35,9 +36,10 @@
   },
   "devDependencies": {
     "@preact/preset-vite": "^2.10.6",
+    "@tailwindcss/postcss": "4.3.5",
     "@types/crypto-js": "^4.2.2",
     "@types/node": "^26.6.12",
-    "autoprefixer": "^10.7.1",
+    "knip": "6.56.0",
     "postcss": "^8.5.34",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2",
@@ -48,7 +50,8 @@
     "workbox-routing": "7.4.1",
     "@vitest/coverage-v8": "5.1.2",
     "oxlint": "1.97.0",
-    "picomatch": "file:vendor/picomatch-v4"
+    "picomatch": "file:vendor/picomatch-v4",
+    "wrangler": "4.156.0"
   },
   "dependencies": {
     "crypto-js": "^4.2.0",
