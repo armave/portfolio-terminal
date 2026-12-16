@@ -2331,7 +2331,10 @@ try {
   await page.getByRole('button', { name: 'Sign out' }).click();
   await waitForAuthOverlay(page, true);
   await page.waitForFunction(
-    () => document.querySelector('#authModalTitle')?.textContent?.includes('Portfolio Navigator sign in'),
+    () => {
+      const title = document.querySelector('#authModalTitle')?.textContent?.trim() || '';
+      return title.includes('Portfolio Navigator sign in') || title.includes('Вход в Portfolio Navigator');
+    },
     null,
     { timeout: 20_000 }
   );
