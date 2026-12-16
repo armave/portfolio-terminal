@@ -3,7 +3,7 @@ import { normalizeTradeNetHistoricalFxResponse } from "./src/services/tradeNetHi
 import { sanitizeFreedomMarketDepth } from "./src/services/freedomMarketDepth.js";
 import { logServerDiagnostic } from "./safeServerDiagnostics.js";
 import { createTenantAuthorizationAssertion } from "./worker/auth.js";
-import { AUTH_EDGE_RATE_LIMITED_PATHS, enforceAuthEdgeRateLimit } from "./worker/rateLimit.js";
+import { AUTH_EDGE_RATE_LIMITED_PATHS, enforceAuthEdgeRateLimit, isTrustedCloudflareClientIp } from "./worker/rateLimit.js";
 import { createTradeNetWebSocketHandshakeError, getTradeNetWebSocketHandshakeStatus, openTradeNetWebSocket } from "./worker/tradenetWs.js";
 import { decryptTenantRecord, encryptTenantRecord, TenantKeyServiceError } from "./tenant-key-service.js";
 
