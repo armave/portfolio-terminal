@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { setAppLanguage } from '../services/i18n';
-import { decodeHtmlEntities, formatQuoteFreshnessSummary, formatQuoteLastFetched, formatQuoteMetadata, formatQuoteVolume, formatQuoteTurnover, formatRiskTrigger, formatTrancheDate, formatUSD, formatUSDDisplayValue, getQuoteFreshness, getQuoteLastFetchedAt, summarizeQuoteFreshness } from './formatters';
+import { decodeHtmlEntities, formatQuoteFreshnessSummary, formatQuoteLastFetched, formatQuoteMetadata, formatQuoteProviderName, formatQuoteVolume, formatQuoteTurnover, formatRiskTrigger, formatTrancheDate, formatUSD, formatUSDDisplayValue, getQuoteFreshness, getQuoteLastFetchedAt, summarizeQuoteFreshness } from './formatters';
 
 afterEach(() => setAppLanguage('en'));
 
@@ -190,6 +190,21 @@ describe('display formatters', () => {
     expect(formatQuoteLastFetched(holding)).toBe('Last fetched: ' + receivedText);
     expect(formatQuoteMetadata(holding)).toContain('Unknown · Freedom TradeNet · Last fetched: ' + receivedText);
     expect(formatQuoteMetadata(holding)).not.toContain(sourceText);
+  });
+
+  it('returns only provider attribution without freshness or receipt-time details', () => {
+    const timestamp = 1_800_000_000_000;
+    expect(formatQuoteProviderName({
+      quoteSource: 'Yahoo',
+      quoteUpdatedAt: timestamp,
+      quoteDetails: { provider: 'Fallback provider', receivedAt: timestamp }
+    })).toBe('Yahoo');
+    expect(formatQuoteProviderName({
+      quoteDetails: { provider: 'Freedom TradeNet', receivedAt: timestamp }
+    })).toBe('Freedom TradeNet');
+    expect(formatQuoteProviderName({ quoteSource: 'Manual' })).toBe('Manual');
+    expect(formatQuoteProviderName({ quoteSource: 'Trade input' })).toBe('Trade input');
+    expect(formatQuoteProviderName({})).toBe('Source unavailable');
   });
 
   it('uses the accepted app update time first and nested client receipt only for older records', () => {

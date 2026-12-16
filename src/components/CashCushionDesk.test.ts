@@ -298,7 +298,7 @@ describe('cash holdings quote context', () => {
     expect(deskSource).toContain('<QuoteVolumeBadge volumeValue={h.quoteDetails?.volumeValue} currency={h.quoteDetails?.currency} lastTradeTime={h.quoteDetails?.lastTradeTime} serverTime={h.quoteDetails?.serverTime} isAdmin={isAdmin} />');
     expect(deskSource).not.toContain('formatQuoteVolume');
     expect(deskSource).toContain('Number.isFinite(h.quoteDetails?.changePercent)');
-    expect(deskSource).toContain('formatQuoteMetadata(holding, refreshIntervalMs)');
+    expect(deskSource).toContain('isAdmin ? formatQuoteMetadata(holding, refreshIntervalMs) : formatQuoteProviderName(holding)');
     expect(deskSource).toContain('renderDailyQuoteSubtext(holding.quoteDetails)');
   });
 

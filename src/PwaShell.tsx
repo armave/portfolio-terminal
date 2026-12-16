@@ -12,7 +12,7 @@ export function PwaShell({ onSaveGatewaySecret, onStartFreedomAccountStream }: P
   return (
     <>
       <header
-        class="mx-auto mb-2 flex w-full max-w-6xl items-center gap-3 px-1 py-2"
+        class="mx-auto mb-2 flex w-full max-w-6xl items-center justify-center gap-3 px-1 py-2 md:justify-start"
         data-app-brand="true"
         aria-label="Portfolio Navigator"
       >
