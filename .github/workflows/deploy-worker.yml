@@ -12,6 +12,8 @@ on:
       - 'tenant-key-service.test.js'
       - 'package.json'
       - 'package-lock.json'
+      - 'worker-env.d.ts'
+      - 'tsconfig.worker.json'
       - 'src/services/freedomTradeNet.ts'
       - 'state-store.js'
       - 'tenant-state-store.js'
