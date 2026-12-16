@@ -335,7 +335,6 @@ describe('app localization', () => {
       'Open the app again to retry update detection.'
     ];
     const startupCopy = [
-      'PORTFOLIO NAVIGATOR',
       'WORKSPACE STARTUP',
       'STARTUP NEEDS ATTENTION',
       'Preparing your workspace',
@@ -350,6 +349,7 @@ describe('app localization', () => {
     for (const copy of pwaCopy) {
       expect(translateText(copy, 'ru'), copy).not.toBe(copy);
     }
+    expect(translateText('PORTFOLIO NAVIGATOR', 'ru')).toBe('PORTFOLIO NAVIGATOR');
   });
 
   it('localizes the breakeven remaining-balance floor in Russian', () => {
