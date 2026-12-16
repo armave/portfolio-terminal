@@ -1389,7 +1389,7 @@ async function diagnoseFreedomEventStream(
                             } catch (error) {
                                 diagnostics.phase = "payload_processing_failed";
                                 const payloadError = error instanceof Error
-                                    ? error
+                                    ? /** @type {WorkerError} */ (error)
                                     : createWorkerError("TradeNet stream payload could not be processed.");
                                 if (!Number.isFinite(Number(payloadError.status))) payloadError.status = 502;
                                 finish(payloadError);
