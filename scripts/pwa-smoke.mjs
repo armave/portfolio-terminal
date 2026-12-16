@@ -119,7 +119,11 @@ try {
   await appBrand.waitFor({ state: 'visible', timeout: 5_000 });
   const brandText = await appBrand.innerText();
   assert.ok(brandText.includes('Portfolio Navigator'), 'app shell must display the new product name');
-  assert.ok(brandText.includes('Investment intelligence workspace'), 'app shell must display the product descriptor');
+  assert.ok(
+    brandText.includes('Investment intelligence workspace') ||
+    brandText.includes('Рабочее пространство инвестиционной аналитики'),
+    'app shell must display the product descriptor in the active language'
+  );
   await page.waitForFunction(async (scope) => {
     const registrations = await navigator.serviceWorker.getRegistrations();
     return registrations.some((registration) =>
