@@ -39,6 +39,19 @@ describe('privacy-safe operational metrics', () => {
     expect(store.getSnapshot()).toEqual([]);
   });
 
+  it('records legacy crypto usage without storing payload or vault identifiers', () => {
+    const storage = memoryStorage();
+    const store = createPrivacySafeMetricsStore(() => storage);
+    store.record('legacy-crypto', 'success', 0, 1_800_000_000_123);
+    expect(store.getSnapshot()).toEqual([{
+      timestamp: 1_800_000_000_123,
+      category: 'legacy-crypto',
+      outcome: 'success',
+      durationBucket: 'under-100ms'
+    }]);
+    expect(JSON.stringify(store.getSnapshot())).not.toMatch(/vault|account|payload|ciphertext|token/i);
+  });
+
   it('rejects unknown categories and outcomes', () => {
     const store = createPrivacySafeMetricsStore(() => null);
     expect(() => store.record('provider', 'error', -1)).not.toThrow();

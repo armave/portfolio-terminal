@@ -1,4 +1,5 @@
 import { DEFAULT_REQUEST_TIMEOUT_MS, fetchAndConsumeWithTimeout } from './requestTimeout';
+import { privacySafeOperationalMetrics } from './privacySafeOperationalMetrics';
 export interface CloudStateSecurityDependencies {
   workerProxyUrl: string;
   getStoredGatewaySecret: () => string;
@@ -126,6 +127,8 @@ export function createCloudStateSecurity(
       const bytes = CryptoJS.AES.decrypt(payload, encryptionSecret);
       const plaintext = bytes ? bytes.toString(CryptoJS.enc.Utf8) : '';
       if (!plaintext) throw new Error('Legacy decryption failed — verify the Gateway Secret.');
+      // Count successful legacy decrypts only; no vault, account, key, or payload data is recorded.
+      privacySafeOperationalMetrics.record('legacy-crypto', 'success', 0);
       return { plaintext, legacy: true };
     }
 

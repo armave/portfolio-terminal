@@ -1297,18 +1297,27 @@ function persistPortfolioSnapshot(
   const stateKey = scopedStorageKey(STORAGE_KEY_STATE, scope);
   const brokerRulesKey = scopedStorageKey(STORAGE_KEY_RULES, scope);
   try {
-    persistedState = { ...state, lastUpdated: savedAt };
+    persistedState = { ...state };
     delete persistedState.gatewaySecret;
     delete persistedState.brokerExecutedTrades;
     delete persistedState.cashflows;
+    // Keep the timestamp as the final root property so the comparable snapshot
+    // can be derived from this one serialization without a second deep stringify.
+    delete persistedState.lastUpdated;
+    persistedState.lastUpdated = savedAt;
     const serializedState = JSON.stringify(persistedState);
     // Recovery snapshots must match the persisted JSON representation exactly:
     // JSON.stringify normalizes dates/non-finite values and omits undefined fields.
     nextStateSnapshot = JSON.parse(serializedState) as Record<string, unknown>;
     persistedStateJson = encodePortfolioStateSnapshotJson(serializedState);
-    const comparableState = { ...persistedState };
-    delete comparableState.lastUpdated;
-    nextComparable = JSON.stringify(comparableState);
+    const timestampSuffix = `,"lastUpdated":${savedAt}}`;
+    if (serializedState.endsWith(timestampSuffix)) {
+      nextComparable = serializedState.slice(0, -timestampSuffix.length) + '}';
+    } else if (serializedState === `{"lastUpdated":${savedAt}}`) {
+      nextComparable = '{}';
+    } else {
+      throw new Error('Portfolio snapshot serialization did not preserve its timestamp suffix.');
+    }
     if (options.brokerRules) brokerRulesJson = JSON.stringify(options.brokerRules);
   } catch (err) {
     logSafeDiagnostic('error', 'browser-storage', err);
@@ -1526,11 +1535,15 @@ export async function saveAuthoritativeCloudPortfolioSnapshot<TState extends obj
   const scope = activePortfolioStorageScope;
   const toStoredSnapshot = (value: object): Record<string, unknown> | null => {
     try {
-      const snapshot: Record<string, unknown> = { ...value };
+      const cloned = typeof structuredClone === 'function'
+        ? structuredClone(value)
+        : JSON.parse(JSON.stringify(value)) as Record<string, unknown>;
+      if (cloned === null || typeof cloned !== 'object' || Array.isArray(cloned)) return null;
+      const snapshot = cloned as Record<string, unknown>;
       delete snapshot.gatewaySecret;
       delete snapshot.brokerExecutedTrades;
       delete snapshot.cashflows;
-      return parseJsonRecord(JSON.stringify(snapshot));
+      return snapshot;
     } catch (error) {
       logSafeDiagnostic('error', 'browser-storage', error);
       return null;
