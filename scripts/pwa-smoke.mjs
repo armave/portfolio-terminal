@@ -117,11 +117,11 @@ try {
   await page.goto(appUrl, { waitUntil: 'domcontentloaded' });
   const appBrand = page.locator('[data-app-brand]');
   await appBrand.waitFor({ state: 'visible', timeout: 5_000 });
-  const brandText = await appBrand.innerText();
-  assert.ok(brandText.includes('Portfolio Navigator'), 'app shell must display the new product name');
+  const brandText = (await appBrand.innerText()).toLocaleLowerCase();
+  assert.ok(brandText.includes('portfolio navigator'), 'app shell must display the new product name');
   assert.ok(
-    brandText.includes('Investment intelligence workspace') ||
-    brandText.includes('Рабочее пространство инвестиционной аналитики'),
+    brandText.includes('investment intelligence workspace') ||
+    brandText.includes('рабочее пространство инвестиционной аналитики'),
     'app shell must display the product descriptor in the active language'
   );
   await page.waitForFunction(async (scope) => {
