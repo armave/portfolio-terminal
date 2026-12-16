@@ -1,6 +1,4 @@
-// @ts-ignore
 import fs from 'node:fs';
-// @ts-ignore
 import path from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
@@ -146,10 +144,9 @@ export default defineConfig({
     })
   ],
   server: {
-    watch: {
-      usePolling: true,
-      interval: 100
-    }
+    watch: process.env.CHOKIDAR_USEPOLLING === '1'
+      ? { usePolling: true, interval: 100 }
+      : {}
   },
   build: {
     target: 'es2022',

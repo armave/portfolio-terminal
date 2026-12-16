@@ -7,6 +7,11 @@ on:
     # Rollback commits must still pass through this exact-SHA production deploy gate.
     paths:
       - 'worker.js'
+      - 'worker/**'
+      - 'safeServerDiagnostics.js'
+      - 'tenant-key-service.test.js'
+      - 'package.json'
+      - 'package-lock.json'
       - 'src/services/freedomTradeNet.ts'
       - 'state-store.js'
       - 'tenant-state-store.js'
@@ -75,10 +80,24 @@ jobs:
         run: npm run typecheck
 
       - name: Validate Worker and authentication tests
-        run: npx vitest run worker.test.js user-auth.test.js tenant-state-store.test.js tenant-key-service.test.js src/services/freedomMarketDepth.test.ts src/services/tradeNetHistoricalFx.test.ts
+        run: node node_modules/vitest/vitest.mjs run worker.test.js user-auth.test.js tenant-state-store.test.js tenant-key-service.test.js src/services/freedomMarketDepth.test.ts src/services/tradeNetHistoricalFx.test.ts
 
-      - name: Audit all dependencies
+      - name: Audit all dependencies (advisory)
+        id: full_audit
+        continue-on-error: true
         run: npm run audit:dependencies
+
+      - name: Publish development dependency audit result
+        if: always()
+        env:
+          FULL_AUDIT_RESULT: ${{ steps.full_audit.outcome || 'not-run' }}
+        run: |
+          {
+            echo "## Advisory development dependency audit"
+            echo
+            echo "- npm run audit:dependencies: $FULL_AUDIT_RESULT"
+            echo "- Full dependency auditing remains enforced by the scheduled security workflow."
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Audit production dependencies
         run: npm run audit:production

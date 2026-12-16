@@ -22,8 +22,8 @@
     "**/*.spec.js"
   ],
   "categories": {
-    "correctness": "off",
-    "suspicious": "off",
+    "correctness": "error",
+    "suspicious": "warn",
     "perf": "off",
     "pedantic": "off",
     "style": "off",

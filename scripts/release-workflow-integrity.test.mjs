@@ -107,7 +107,7 @@ describe('production deployment security gates', () => {
     expect(script).toContain('.head_sha == $sha');
     expect(script).toContain('.head_branch == "main"');
     expect(script).toContain('.head_repository.full_name == $repository');
-    expect(script).toContain('.event == "push"');
+    expect(script).toContain('(.event == "push" or .event == "workflow_dispatch")');
     expect(script).toContain('.conclusion');
     expect(script).toContain('"success"');
     expect(script).toContain('within 15 minutes');
@@ -149,6 +149,9 @@ describe('production deployment security gates', () => {
     expect(workerGate).toBeLessThan(workerDeploy);
     expect(worker).toContain('bash .github/scripts/require-main-push-security-success.sh');
     expect(worker).toContain('actions: read');
+    for (const requiredPath of ['safeServerDiagnostics.js', 'tenant-key-service.test.js', 'package.json', 'package-lock.json', 'worker/**']) {
+      expect(worker).toContain("- '" + requiredPath + "'");
+    }
   });
 });
 

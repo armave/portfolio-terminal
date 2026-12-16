@@ -84,7 +84,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
-          key: ${{ runner.os }}-ubuntu-24.04-playwright-1.56.1-chromium
+          key: ${{ runner.os }}-ubuntu-24.04-playwright-${{ steps.install_playwright.outputs.version }}-chromium
 
       - name: Install Chromium
         id: install_chromium

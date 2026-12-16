@@ -50,6 +50,15 @@ function node(...args) {
   execute(`node ${args.join(' ')}`, process.execPath, args);
 }
 
+function npmAdvisory(...args) {
+  try {
+    npm(...args);
+    console.log('Advisory dependency audit completed successfully.');
+  } catch (error) {
+    console.warn(`Advisory dependency audit reported findings or could not complete: ${error.message}`);
+  }
+}
+
 const steps = [
   ...(!skipInstall ? [{ label: 'Install exact lockfile dependencies', run: () => npm('ci') }] : []),
   { label: 'TypeScript typecheck', run: () => npm('run', 'typecheck') },
@@ -64,7 +73,7 @@ const steps = [
   { label: 'Desktop and mobile performance baseline', run: () => node('scripts/browser-performance-baseline.mjs') },
   { label: 'Operations browser journey', run: () => node('scripts/browser-smoke-operations.mjs') },
   { label: 'Dead-code validation', run: () => npm('run', 'validate:dead-code') },
-  { label: 'Full dependency audit', run: () => npm('run', 'audit:dependencies') },
+  { label: 'Advisory full dependency audit (development dependencies)', run: () => npmAdvisory('run', 'audit:dependencies') },
   { label: 'Production dependency audit', run: () => npm('run', 'audit:production') }
 ];
 
