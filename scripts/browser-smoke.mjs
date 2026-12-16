@@ -1677,8 +1677,12 @@ async function assertVisibleControlsHaveNames(page, surface) {
 try {
   await waitForPreview();
   browser = await chromium.launch({ headless: true });
-  page = await browser.newPage();
-  tracing = page.context().tracing;
+  // Authentication/workspace journeys must always exercise the exact build
+  // under test. The dedicated PWA smoke covers service-worker behavior; leaving
+  // it enabled here can let a prior cached shell survive the sign-out reload.
+  const context = await browser.newContext({ serviceWorkers: 'block' });
+  page = await context.newPage();
+  tracing = context.tracing;
   await tracing.start({ screenshots: true, snapshots: true, sources: true });
   traceStarted = true;
   const pageErrors = [];
