@@ -1677,8 +1677,12 @@ async function assertVisibleControlsHaveNames(page, surface) {
 try {
   await waitForPreview();
   browser = await chromium.launch({ headless: true });
-  page = await browser.newPage();
-  tracing = page.context().tracing;
+  // Authentication/workspace journeys must always exercise the exact build
+  // under test. The dedicated PWA smoke covers service-worker behavior; leaving
+  // it enabled here can let a prior cached shell survive the sign-out reload.
+  const context = await browser.newContext({ serviceWorkers: 'block' });
+  page = await context.newPage();
+  tracing = context.tracing;
   await tracing.start({ screenshots: true, snapshots: true, sources: true });
   traceStarted = true;
   const pageErrors = [];
@@ -2328,13 +2332,26 @@ try {
   // Reset returns the app to its default desk; reopen Settings for sign-out.
   await page.locator('#settingsBtn').click();
   await page.locator('#settingsDesk').waitFor({ state: 'visible', timeout: 20_000 });
+  const authStatusChecksBeforeSignOut = worker.count('GET', '/api/auth/status');
   await page.getByRole('button', { name: 'Sign out' }).click();
   await waitForAuthOverlay(page, true);
-  await page.waitForFunction(
-    () => document.querySelector('#authModalTitle')?.textContent?.includes('Portfolio Terminal sign in'),
-    null,
-    { timeout: 20_000 }
+  await waitForCondition(
+    () => worker.count('GET', '/api/auth/status') > authStatusChecksBeforeSignOut,
+    'authentication status refresh after sign-out'
   );
+  const authModalTitle = (await page.locator('#authModalTitle').textContent())?.trim() || '';
+  const expectsNavigatorBrand = process.env.UX_EXPECT_NEW_HEADER !== 'false';
+  const hasExpectedSignInTitle = expectsNavigatorBrand
+    ? authModalTitle.includes('Portfolio Navigator sign in') ||
+      authModalTitle.includes('Вход в Portfolio Navigator')
+    : authModalTitle.includes('Portfolio Terminal sign in');
+  if (!hasExpectedSignInTitle) {
+    throw new Error(
+      'Sign-out reopened authentication with an unexpected brand. ' +
+      'Expected ' + (expectsNavigatorBrand ? 'Portfolio Navigator' : 'Portfolio Terminal') +
+      '. Observed title: "' + authModalTitle + '".'
+    );
+  }
   await assertVisibleControlsHaveNames(page, 'sign-in dialog');
 
   const workspaceIsIsolated = await page.locator('#mainTerminalView').evaluate((element) => {

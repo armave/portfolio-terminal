@@ -48,6 +48,9 @@ try {
   assert.equal(manifest.id, '/portfolio-terminal/', 'manifest ID must be stable and app-scoped');
   assert.equal(manifest.scope, '/portfolio-terminal/', 'manifest scope must match GitHub Pages base path');
   assert.equal(manifest.start_url, '/portfolio-terminal/', 'manifest start URL must match GitHub Pages base path');
+  assert.equal(manifest.name, 'Portfolio Navigator', 'installed app must use the Portfolio Navigator product name');
+  assert.equal(manifest.short_name, 'Navigator', 'installed app short name must use the rebranded name');
+  assert.equal(manifest.description, 'Investment intelligence workspace for portfolio tracking, risk visibility, and scenario analysis', 'installed app description must reflect the product positioning');
   assert.equal(manifest.display, 'standalone', 'installed app must open in standalone mode');
   assert.ok(Array.isArray(manifest.icons), 'manifest must declare icons');
   assert.ok(manifest.icons.some((icon) => icon.sizes === '192x192' && icon.type === 'image/png'), 'manifest must include a 192px PNG icon');
@@ -100,6 +103,9 @@ try {
 
   const htmlResponse = await fetch(appUrl);
   const html = await htmlResponse.text();
+  assert.ok(html.includes('<title>Portfolio Navigator — Investment Intelligence Workspace</title>'), 'HTML title must use the new product name');
+  assert.ok(html.includes('name="application-name" content="Portfolio Navigator"'), 'HTML application name must use the new product name');
+  assert.ok(html.includes('name="description" content="Investment intelligence workspace'), 'HTML description must use the new product positioning');
   assert.match(html, /rel=["']apple-touch-icon["']/i, 'HTML must declare an Apple touch icon');
   const appleIconResponse = await fetch(new URL('/portfolio-terminal/pwa-180.png', appUrl));
   assert.equal(appleIconResponse.status, 200, 'Apple touch icon must be reachable');
@@ -109,6 +115,15 @@ try {
   const page = await context.newPage();
 
   await page.goto(appUrl, { waitUntil: 'domcontentloaded' });
+  const appBrand = page.locator('[data-app-brand]');
+  await appBrand.waitFor({ state: 'visible', timeout: 5_000 });
+  const brandText = (await appBrand.innerText()).toLocaleLowerCase();
+  assert.ok(brandText.includes('portfolio navigator'), 'app shell must display the new product name');
+  assert.ok(
+    brandText.includes('investment intelligence workspace') ||
+    brandText.includes('рабочее пространство инвестиционной аналитики'),
+    'app shell must display the product descriptor in the active language'
+  );
   await page.waitForFunction(async (scope) => {
     const registrations = await navigator.serviceWorker.getRegistrations();
     return registrations.some((registration) =>

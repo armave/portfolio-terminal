@@ -3,8 +3,8 @@ import { RU_TRANSLATIONS } from './i18n-ru';
 
 export type AppLanguage = 'en' | 'ru';
 
-const EN_DOCUMENT_TITLE = 'Margin Portfolio Terminal — Tradernet Armenia Edition';
-const RU_DOCUMENT_TITLE = 'Маржинальный портфель — терминал Tradernet (Армения)';
+const EN_DOCUMENT_TITLE = 'Portfolio Navigator — Investment Intelligence Workspace';
+const RU_DOCUMENT_TITLE = 'Portfolio Navigator — инвестиционное аналитическое пространство';
 
 /** Exact UI copy translations. Dynamic portfolio values and user-entered data are left untouched. */
 const RU = RU_TRANSLATIONS;

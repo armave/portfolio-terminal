@@ -303,7 +303,8 @@ describe('app localization', () => {
 
   it('localizes PWA installation, offline and app-shell diagnostics in Russian', () => {
     const pwaCopy = [
-      'Install Portfolio Terminal',
+      'Install Portfolio Navigator',
+      'Investment intelligence workspace',
       'Keep your workspace one tap away.',
       'Install app',
       'Add to Home Screen',
@@ -328,7 +329,7 @@ describe('app localization', () => {
       'Automatically checks every 30 minutes',
       'Last checked',
       'Not checked yet',
-      'The app applies this update automatically when it is safe: startup has settled, no dialog, active edit, or cloud write is running, and this is the only open Portfolio Terminal tab. Updates detected after startup also wait for 30 seconds without activity.',
+      'The app applies this update automatically when it is safe: startup has settled, no dialog, active edit, or cloud write is running, and this is the only open Portfolio Navigator tab. Updates detected after startup also wait for 30 seconds without activity.',
       'The app will retry automatically. You can also check again now.',
       'Check now',
       'Open the app again to retry update detection.'
@@ -348,6 +349,7 @@ describe('app localization', () => {
     for (const copy of pwaCopy) {
       expect(translateText(copy, 'ru'), copy).not.toBe(copy);
     }
+    expect(translateText('PORTFOLIO NAVIGATOR', 'ru')).toBe('PORTFOLIO NAVIGATOR');
   });
 
   it('localizes the breakeven remaining-balance floor in Russian', () => {
@@ -507,7 +509,7 @@ describe('app localization', () => {
   it('keeps authentication modal copy localized in Russian', () => {
     const authenticationCopy = [
       'Create administrator account',
-      'Portfolio Terminal sign in',
+      'Portfolio Navigator sign in',
       'Initial setup is one-time. Use the Worker Gateway Secret to create the first admin account.',
       'Sign in with the account created by an administrator.',
       'Could not connect to the authentication service.',
@@ -1239,7 +1241,7 @@ describe('app localization', () => {
 
   it('localizes Settings user-management and broker-rule controls in Russian', () => {
     const settingsCopy = [
-      'TERMINAL SETTINGS & SYNC',
+      'WORKSPACE SETTINGS & SYNC',
       'Manage your account and mandatory portfolio sync preferences.',
       'Configure broker assumptions, mandatory portfolio synchronization, and account access.',
       'User management',

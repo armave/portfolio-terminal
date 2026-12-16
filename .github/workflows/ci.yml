@@ -936,7 +936,7 @@ jobs:
           curl --fail --location --silent --show-error \
             --retry 8 --retry-delay 5 --retry-connrefused --max-time 20 \
             "$PAGE_URL" --output "$RUNNER_TEMP/pages-index.html"
-          grep -qi "Portfolio Terminal" "$RUNNER_TEMP/pages-index.html"
+          grep -qi "Portfolio Navigator" "$RUNNER_TEMP/pages-index.html"
 
       - name: Publish exact-artifact deployment evidence
         if: always()

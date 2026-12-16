@@ -118,7 +118,7 @@ export async function repairBrowserProfile(
   };
 }
 
-/** Repair the current Portfolio Terminal shell without touching saved portfolio data. */
+/** Repair the current Portfolio Navigator shell without touching saved portfolio data. */
 export async function repairCurrentBrowserAppCache(
   options: { automatic?: boolean } = {}
 ): Promise<BrowserProfileRepairResult> {
