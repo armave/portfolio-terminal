@@ -10,3 +10,4 @@ dist/
 .wrangler/
 .wrangler-*
 artifacts/
+worker-configuration.d.ts

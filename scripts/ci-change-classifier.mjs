@@ -6,10 +6,11 @@ const DEPENDENCY_FILES = new Set([
 const ROOT_APPLICATION_FILES = new Set([
   'app.ts', 'worker.js', 'state-store.js', 'style.css', 'startup-critical.css',
   'index.html', 'vite.config.ts', 'vitest.config.ts', 'tsconfig.json',
-  'wrangler.jsonc', 'postcss.config.js', 'tailwind.config.js', 'knip.json',
+  'wrangler.jsonc', 'postcss.config.js', 'knip.json', 'tsconfig.worker.json',
   '.oxlintrc.json'
 ]);
 const CI_INFRASTRUCTURE_FILES = new Set([
+  '.github/actions/ci-failure-summary/action.yml',
   'scripts/ci-local.mjs',
   'scripts/ci-change-detection.mjs',
   'scripts/ci-change-detection-core.mjs',

@@ -905,7 +905,7 @@ async function diagnoseFreedomOrdersStream(env) {
                         sanitizedTrades = sanitizedSnapshot.trades;
                         const safeOrders = sanitizedOrders.order;
                         diagnostics.ordersPreviewCount = safeOrders.length;
-                        diagnostics.ordersPreview = safeOrders.slice(0, 10).map(({ order_id, ...order }) => order);
+                        diagnostics.ordersPreview = safeOrders.slice(0, 10).map(({ order_id: _order_id, ...order }) => order);
                     } else if (eventName === "error") {
                         const payloadText = typeof packet[1] === "string" ? packet[1] : "";
                         diagnostics.serverErrorCategory = /sid|session|auth|login|unauthori[sz]ed|expired/i.test(payloadText)
@@ -1618,7 +1618,8 @@ export function sanitizeFreedomPositions(response) {
     };
 }
 
-export default {
+/** @type {ExportedHandler<Env>} */
+const worker = {
     async fetch(request, env) {
 
         const corsHeaders = resolveCorsHeaders(request, env);
@@ -2268,7 +2269,6 @@ export default {
                     if (error?.freedomDiagnosticSid) {
                         await invalidateFreedomDiagnosticSession(env, error.freedomDiagnosticSid);
                     }
-                    const status = Number(error?.status);
                     return new Response(JSON.stringify({
                         ok: false,
                         error: error instanceof Error ? error.message : "TradeNet orders stream diagnostic failed.",
@@ -3554,6 +3554,7 @@ export default {
     }
 };
 
+export default worker;
 
 export { PortfolioStateDO } from "./state-store.js";
 export { PortfolioTenantDO } from "./tenant-state-store.js";

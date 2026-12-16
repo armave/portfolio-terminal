@@ -1302,7 +1302,8 @@ function persistPortfolioSnapshot(
     delete persistedState.brokerExecutedTrades;
     delete persistedState.cashflows;
     const serializedState = JSON.stringify(persistedState);
-    // Keep an isolated recovery snapshot without decompressing and parsing the encoded payload.
+    // Recovery snapshots must match the persisted JSON representation exactly:
+    // JSON.stringify normalizes dates/non-finite values and omits undefined fields.
     nextStateSnapshot = JSON.parse(serializedState) as Record<string, unknown>;
     persistedStateJson = encodePortfolioStateSnapshotJson(serializedState);
     const comparableState = { ...persistedState };

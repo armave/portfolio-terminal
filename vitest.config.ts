@@ -27,7 +27,10 @@ export default defineConfig({
         'src/store/portfolioSubscriptions.ts',
         'src/services/tradesHistorySyncRuntime.ts',
         'worker.js',
-        'state-store.js'
+        'state-store.js',
+        'tenant-state-store.js',
+        'tenant-key-service.js',
+        'safeServerDiagnostics.js'
       ],
       reporter: ['text', 'json', 'json-summary'],
       reportsDirectory: './coverage',

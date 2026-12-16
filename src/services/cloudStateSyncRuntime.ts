@@ -959,7 +959,7 @@ async function pullCloudState(
         );
         if (!isCurrentSession()) return stalePullFallback();
         if (!verified) throw new Error('The encrypted cloud replacement could not be verified.');
-      } catch (migrationError) {
+      } catch {
         if (!isCurrentSession()) return stalePullFallback();
         const notice = translateText(
           'Cloud encryption upgrade could not be verified. Your local portfolio is safe; retry cloud sync.',
@@ -1302,7 +1302,7 @@ async function performPushCloudHistory(
   if (!isCurrentSession()) return false;
   const res = await pushCloudWrite(apiUrl('/api/history'), {
     method: 'POST',
-    headers: authHeaders(secret, `\"${revision}\"`),
+    headers: authHeaders(secret, `"${revision}"`),
     body: JSON.stringify({ encryptedPayload })
   }, isCurrentSession);
   if (!isCurrentSession()) return false;
@@ -1506,7 +1506,7 @@ async function performPushCloudState(
     const url = new URL('/api/state', workerProxyUrl);
     const res = await pushCloudWrite(url.toString(), {
       method: 'POST',
-      headers: authHeaders(currentSecret, `\"${expectedRevision}\"`),
+      headers: authHeaders(currentSecret, `"${expectedRevision}"`),
       body: JSON.stringify(payload)
     }, isCurrentSession);
     if (!isCurrentSession()) return false;
