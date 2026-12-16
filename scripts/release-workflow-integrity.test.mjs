@@ -141,6 +141,23 @@ describe('production deployment security gates', () => {
     expect(deploy).not.toContain('artifact_name:');
   });
 
+  it('keeps full and production dependency audits blocking in CI and local validation', () => {
+    const ci = readRepoFile('.github/workflows/ci.yml');
+    const worker = readRepoFile('.github/workflows/deploy-worker.yml');
+    const local = readRepoFile('scripts/ci-local.mjs');
+
+    expect(ci).toContain('name: Audit all dependencies');
+    expect(ci).toContain('name: Audit production dependencies');
+    expect(ci).toContain('name: Enforce dependency audit results');
+    expect(ci).toContain('steps.enforce_dependency_audits.outcome');
+    expect(ci).not.toContain('Audit all dependencies (advisory)');
+    expect(worker).toContain('name: Audit all dependencies');
+    expect(worker).toContain('run: npm run audit:dependencies');
+    expect(worker).not.toContain('continue-on-error: true\n        run: npm run audit:dependencies');
+    expect(local).toContain("label: 'Full dependency audit'");
+    expect(local).not.toContain('npmAdvisory');
+  });
+
   it('keeps Worker deployment behind the same-commit security gate', () => {
     const worker = readRepoFile('.github/workflows/deploy-worker.yml');
     const workerGate = worker.indexOf('Require successful security validation for this exact main commit');

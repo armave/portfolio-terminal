@@ -142,7 +142,7 @@ jobs:
         id: dead_code
         run: npm run validate:dead-code
 
-      - name: Audit all dependencies (advisory)
+      - name: Audit all dependencies
         id: dependency_audit
         if: ${{ always() && steps.install_dependencies.outcome == 'success' }}
         continue-on-error: true
@@ -151,19 +151,26 @@ jobs:
       - name: Audit production dependencies
         id: production_audit
         if: ${{ always() && steps.install_dependencies.outcome == 'success' }}
+        continue-on-error: true
         run: npm run audit:production
 
-      - name: Publish development dependency audit result
+      - name: Enforce dependency audit results
+        id: enforce_dependency_audits
         if: ${{ always() && steps.install_dependencies.outcome == 'success' }}
         env:
           FULL_AUDIT_RESULT: ${{ steps.dependency_audit.outcome || 'not-run' }}
+          PRODUCTION_AUDIT_RESULT: ${{ steps.production_audit.outcome || 'not-run' }}
         run: |
-          {
-            echo "## Advisory development dependency audit"
-            echo
-            echo "- npm run audit:dependencies: $FULL_AUDIT_RESULT"
-            echo "- Full dependency auditing remains enforced by the scheduled security workflow."
-          } >> "$GITHUB_STEP_SUMMARY"
+          failed=0
+          if [[ "$FULL_AUDIT_RESULT" != "success" ]]; then
+            echo "::error::Full dependency audit did not pass (outcome: $FULL_AUDIT_RESULT)."
+            failed=1
+          fi
+          if [[ "$PRODUCTION_AUDIT_RESULT" != "success" ]]; then
+            echo "::error::Production dependency audit did not pass (outcome: $PRODUCTION_AUDIT_RESULT)."
+            failed=1
+          fi
+          exit "$failed"
 
       - name: Publish exact-head quality evidence
         if: always()
@@ -224,7 +231,8 @@ jobs:
               {"name":"Vite development-server smoke","outcome":"${{ steps.dev_server.outcome || 'not-run' }}","category":"test"},
               {"name":"Dead-code validation","outcome":"${{ steps.dead_code.outcome || 'not-run' }}","category":"test"},
               {"name":"Full dependency audit","outcome":"${{ steps.dependency_audit.outcome || 'not-run' }}","category":"security"},
-              {"name":"Production dependency audit","outcome":"${{ steps.production_audit.outcome || 'not-run' }}","category":"security"}
+              {"name":"Production dependency audit","outcome":"${{ steps.production_audit.outcome || 'not-run' }}","category":"security"},
+              {"name":"Dependency audit enforcement","outcome":"${{ steps.enforce_dependency_audits.outcome || 'not-run' }}","category":"security"}
             ]
           failure-artifacts: >-
             [{"label":"V8 coverage report","url":"${{ steps.upload_coverage.outputs.artifact-url || '' }}"}]

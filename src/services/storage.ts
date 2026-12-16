@@ -1302,15 +1302,9 @@ function persistPortfolioSnapshot(
     delete persistedState.brokerExecutedTrades;
     delete persistedState.cashflows;
     const serializedState = JSON.stringify(persistedState);
-    // Keep an isolated recovery snapshot without reparsing the encoded payload.
-    // JSON serialization above remains the persistence validation boundary; use
-    // structuredClone for the in-memory copy and retain the JSON fallback only
-    // for snapshots containing values the structured clone algorithm rejects.
-    try {
-      nextStateSnapshot = structuredClone(persistedState);
-    } catch {
-      nextStateSnapshot = JSON.parse(serializedState) as Record<string, unknown>;
-    }
+    // Recovery snapshots must match the persisted JSON representation exactly:
+    // JSON.stringify normalizes dates/non-finite values and omits undefined fields.
+    nextStateSnapshot = JSON.parse(serializedState) as Record<string, unknown>;
     persistedStateJson = encodePortfolioStateSnapshotJson(serializedState);
     const comparableState = { ...persistedState };
     delete comparableState.lastUpdated;
@@ -1536,15 +1530,7 @@ export async function saveAuthoritativeCloudPortfolioSnapshot<TState extends obj
       delete snapshot.gatewaySecret;
       delete snapshot.brokerExecutedTrades;
       delete snapshot.cashflows;
-      let cloned: unknown;
-      try {
-        cloned = structuredClone(snapshot);
-      } catch {
-        cloned = JSON.parse(JSON.stringify(snapshot));
-      }
-      return cloned !== null && typeof cloned === 'object' && !Array.isArray(cloned)
-        ? cloned as Record<string, unknown>
-        : null;
+      return parseJsonRecord(JSON.stringify(snapshot));
     } catch (error) {
       logSafeDiagnostic('error', 'browser-storage', error);
       return null;

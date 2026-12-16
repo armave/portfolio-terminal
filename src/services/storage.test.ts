@@ -313,6 +313,46 @@ describe('storage service', () => {
       expect(parsed.lastUpdated).toBe(state.lastUpdated);
     });
 
+    it('keeps IndexedDB recovery snapshots aligned with the JSON-persisted representation', async () => {
+      if (typeof indexedDB === 'undefined') return;
+
+      const state = {
+        activeView: 'AAPL',
+        balance: 1200,
+        metadata: {
+          createdAt: new Date('2026-12-01T12:00:00.000Z'),
+          omitted: undefined,
+          nonFinite: Number.NaN
+        }
+      };
+
+      expect(saveState(state)).toBe(true);
+      await flushPortfolioStateRecoveryPersistence();
+
+      const persisted = JSON.parse(storageMap.get('margin_portfolio_state_dynamic_v2') || 'null');
+      expect(persisted.metadata).toEqual({
+        createdAt: '2026-12-01T12:00:00.000Z',
+        nonFinite: null
+      });
+
+      const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        const request = indexedDB.open('portfolio-terminal-history-cache');
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error || new Error('Could not open portfolio recovery test database.'));
+      });
+      try {
+        const current = await new Promise<unknown>((resolve, reject) => {
+          const transaction = db.transaction('history', 'readonly');
+          const request = transaction.objectStore('history').get('portfolio-state-v1');
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => reject(request.error || new Error('Could not read the current recovery snapshot.'));
+        });
+        expect(current).toEqual(persisted);
+      } finally {
+        db.close();
+      }
+    });
+
     it('never persists gatewaySecret from the runtime state', () => {
       const state = { activeView: 'AAPL', gatewaySecret: 'plaintext-sensitive-secret' };
       expect(saveState(state)).toBe(true);
