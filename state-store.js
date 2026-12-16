@@ -4306,7 +4306,7 @@ export class PortfolioStateDO {
       if (session.user.role !== "guest") return authJson({ error: "Guest account required." }, 403);
       const recordValue = await this.ctx.storage.get("guest-portfolio:" + session.user.id);
       const record = isStoreRecord(recordValue) ? recordValue : null;
-      const revision = Number.isSafeInteger(record?.revision) ? record.revision : 0;
+      const revision = record !== null && Number.isSafeInteger(record.revision) ? record.revision : 0;
       let snapshot = { updatedAt: 0, tranches: [] };
       let ledger = { updatedAt: 0, records: [] };
       try {
@@ -4413,7 +4413,7 @@ export class PortfolioStateDO {
       const key = "guest-portfolio:" + guestId;
       const previousValue = await this.ctx.storage.get(key);
       const previous = isStoreRecord(previousValue) ? previousValue : null;
-      const previousRevision = Number.isSafeInteger(previous?.revision) ? previous.revision : 0;
+      const previousRevision = previous !== null && Number.isSafeInteger(previous.revision) ? previous.revision : 0;
       let encryptedLedger;
       if (hasLedgerUpserts || hasRetainedIds) {
         let existingLedger = { updatedAt: 0, records: [] };
@@ -4466,7 +4466,7 @@ export class PortfolioStateDO {
       for (const item of prepared) {
         const currentValue = await transaction.get(item.key);
         const current = isStoreRecord(currentValue) ? currentValue : null;
-        const revision = Number.isSafeInteger(current?.revision) ? current.revision : 0;
+        const revision = current !== null && Number.isSafeInteger(current.revision) ? current.revision : 0;
         if (revision !== item.previousRevision) {
           return { error: "Guest portfolio changed while the update was being prepared. Refresh and retry.", status: 409 };
         }
