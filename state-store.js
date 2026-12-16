@@ -525,6 +525,10 @@ function validAccountInput(name, password) {
 }
 
 export class PortfolioStateDO {
+  /**
+   * @param {DurableObjectState} ctx
+   * @param {Env} env
+   */
   constructor(ctx, env) {
     this.ctx = ctx;
     this.env = env;
