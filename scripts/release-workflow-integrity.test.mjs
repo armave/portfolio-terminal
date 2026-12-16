@@ -197,11 +197,13 @@ describe('production deployment security gates', () => {
     }
     expect(workerConfig.compilerOptions.types).toContain('./worker-configuration.d.ts');
     expect(workerConfig.include).toContain('worker/**/*.js');
+    expect(workerConfig.include).toContain('worker/**/*.js');
     for (const helper of ['worker/auth.js', 'worker/rateLimit.js', 'worker/tradenetWs.js']) {
       expect(readRepoFile(helper)).toMatch(/^\\/\\/ @ts-check\\n/);
     }
     expect(workerEnvironment).toContain('interface Env');
     expect(workerEnvironment).toContain('ALLOW_LOCAL_DEV_ORIGINS?: string;');
+    expect(workerEnvironment).toContain('PORTFOLIO_KV');
     expect(worker).toContain('@type {ExportedHandler<Env>}');
     expect(stateStore).toContain('@param {DurableObjectState} ctx');
     expect(tenantStore).toContain('@param {DurableObjectState} ctx');
