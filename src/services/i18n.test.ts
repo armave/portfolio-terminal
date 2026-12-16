@@ -1240,7 +1240,7 @@ describe('app localization', () => {
 
   it('localizes Settings user-management and broker-rule controls in Russian', () => {
     const settingsCopy = [
-      'TERMINAL SETTINGS & SYNC',
+      'WORKSPACE SETTINGS & SYNC',
       'Manage your account and mandatory portfolio sync preferences.',
       'Configure broker assumptions, mandatory portfolio synchronization, and account access.',
       'User management',
