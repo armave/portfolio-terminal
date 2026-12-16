@@ -12,7 +12,7 @@
 
 ## 1. Executive decision
 
-Portfolio Terminal must evolve from one administrator-owned shared portfolio with read-only guest projections into a multi-user platform where users can own or participate in multiple workspaces and portfolios.
+Portfolio Navigator must evolve from one administrator-owned shared portfolio with read-only guest projections into a multi-user platform where users can own or participate in multiple workspaces and portfolios.
 
 **Recommended design:** introduce a stable tenant/workspace ownership model and portfolio-level grants, with server-authoritative authorization at every data boundary. Keep the current account directory/session authority separate from tenant portfolio data. Use explicit resource scope for every portfolio read, write, export, stream, and share operation.
 
