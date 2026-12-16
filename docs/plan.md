@@ -1,4 +1,4 @@
-# Portfolio Terminal audit and prioritized improvement plan
+# Portfolio Navigator audit and prioritized improvement plan
 
 - **Reviewed:** 2026-12-06
 - **Code baseline:** `dev` at `9d7b2523112d4a29b05d1d7bf8d4d498f5914ba7`

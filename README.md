@@ -1,6 +1,8 @@
-# Portfolio Terminal
+# Portfolio Navigator
 
-Portfolio Terminal is a browser-based personal tracker and scenario calculator for margin and non-margin stock holdings. It models a configurable broker margin interest schedule, commission formulas, debt balances, and risk thresholds to provide portfolio estimates and simulate hypothetical exit strategies.
+**Know your portfolio. Understand your risk. Navigate what comes next.**
+
+Portfolio Navigator is an investment intelligence workspace for portfolio tracking, cash and margin visibility, broker-data reconciliation, market context, and scenario analysis. It brings app-owned records and read-only broker data together with transparent estimates and data-quality context.
 
 It is **not** a broker connection, order-entry system, source of official account data, or investment advice. It does not place or route trades. Verify holdings, quotes, fees, margin requirements, and risk calculations with your broker before acting.
 
