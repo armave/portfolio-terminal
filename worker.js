@@ -1866,7 +1866,7 @@ const worker = {
         // against the caller's stored tenant-owner membership. Do not treat the
         // current global admin/guest role as tenant authorization.
         const url = new URL(request.url);
-        const action = url.searchParams.get("action");
+        const action = url.searchParams.get("action") || "";
         const pathname = url.pathname;
         // Parse and validate the request contract before reading any POST body.
         // Authenticated but invalid requests should not consume the body budget.
@@ -2450,12 +2450,13 @@ const worker = {
                     const message = [401, 403, 423, 429, 503].includes(status) && upstreamMessage
                         ? upstreamMessage
                         : "US equity market status is temporarily unavailable.";
+                    const errorDiagnostics = asWorkerError(error).diagnostics;
                     return new Response(JSON.stringify({
                         ok: false,
                         error: message,
-                        ...(asWorkerError(error).diagnostics?.phase ? {
+                        ...(errorDiagnostics && errorDiagnostics.phase ? {
                             diagnostics: {
-                                phase: asWorkerError(error).diagnostics.phase,
+                                phase: errorDiagnostics.phase,
                                 ...(Number.isSafeInteger(retryAfterSeconds) ? { retryAfterSeconds } : {})
                             }
                         } : {})
@@ -2508,12 +2509,13 @@ const worker = {
                     if (Number.isSafeInteger(retryAfterSeconds) && retryAfterSeconds > 0) {
                         headers.set("Retry-After", String(retryAfterSeconds));
                     }
+                    const errorDiagnostics = asWorkerError(error).diagnostics;
                     return new Response(JSON.stringify({
                         ok: false,
                         error: error instanceof Error ? error.message : "TradeNet portfolio snapshot failed.",
-                        ...(asWorkerError(error).diagnostics?.phase ? {
+                        ...(errorDiagnostics && errorDiagnostics.phase ? {
                             diagnostics: {
-                                phase: asWorkerError(error).diagnostics.phase,
+                                phase: errorDiagnostics.phase,
                                 ...(Number.isSafeInteger(retryAfterSeconds) ? { retryAfterSeconds } : {})
                             }
                         } : {})
@@ -2581,13 +2583,14 @@ const worker = {
                     }
                     const upstreamStatus = Number(asWorkerError(error).status);
                     const status = [401, 403, 429, 503].includes(upstreamStatus) ? upstreamStatus : 502;
+                    const errorDiagnostics = asWorkerError(error).diagnostics;
                     return new Response(JSON.stringify({
                         ok: false,
                         provider: "Freedom TradeNet",
                         symbol: quoteSymbol,
                         error: error instanceof Error ? error.message : "TradeNet quote stream failed.",
-                        diagnostics: asWorkerError(error).diagnostics
-                            ? Object.fromEntries(Object.entries(asWorkerError(error).diagnostics).filter(([key]) => !["eventPayload"].includes(key)))
+                        diagnostics: errorDiagnostics
+                            ? Object.fromEntries(Object.entries(errorDiagnostics).filter(([key]) => key !== "eventPayload"))
                             : quoteStreamDiagnostics
                     }), { status, headers: { ...corsHeaders, "Cache-Control": "no-store" } });
                 }
@@ -3356,7 +3359,10 @@ const worker = {
                 const corporateActions=(corporateActionsAvailable?splitsResult.value:[]).slice(0,200).flatMap(row=>{
                     if(!row||typeof row!=="object"||Array.isArray(row))return[];
                     const rowSymbol=safeText(row.symbol)?.trim().toUpperCase(),date=safeText(row.date),fromFactor=safeNumber(row.fromFactor),toFactor=safeNumber(row.toFactor);
-                    if(rowSymbol!==ticker.toUpperCase()||!date||!isValidDateOnly(date)||!Number.isFinite(fromFactor)||fromFactor<=0||!Number.isFinite(toFactor)||toFactor<=0||fromFactor===toFactor)return[];
+                    if(rowSymbol!==ticker.toUpperCase()||!date||!isValidDateOnly(date)||
+                       typeof fromFactor !== "number" || !Number.isFinite(fromFactor) || fromFactor<=0 ||
+                       typeof toFactor !== "number" || !Number.isFinite(toFactor) || toFactor<=0 ||
+                       fromFactor===toFactor)return[];
                     return[{symbol:rowSymbol,date,fromFactor,toFactor}];
                 });
                 return new Response(JSON.stringify({ok:true,provider:"Finnhub",symbol:ticker,from:fromDate,to:toDate,receivedAt:Date.now(),earnings,dividends,corporateActions,earningsAvailable,dividendsAvailable,corporateActionsAvailable}),{headers:corsHeaders});

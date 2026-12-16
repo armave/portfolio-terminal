@@ -1565,6 +1565,7 @@ export class PortfolioStateDO {
     return error;
   }
 
+  /** @param {"account" | "quotes"} stream @param {unknown} [error] */
   recordFreedomUpstreamFailure(stream, error = null) {
     // Provider lockouts/throttles own their Retry-After policy; do not replace it
     // with an application-generated recovery window.
@@ -3848,14 +3849,16 @@ export class PortfolioStateDO {
         return { error: "Tenant not found or key administration is not permitted.", status: 404 };
       }
       const pointerValue = await transaction.get(pointerKey);
-      const pointer = isStoreRecord(pointerValue) ? pointerValue : null;
-      if (pointerValue !== undefined) {
-        if (!pointer) return { error: "Tenant key metadata requires recovery; no changes were made.", status: 503 };
+      if (pointerValue !== undefined && !isStoreRecord(pointerValue)) {
+        return { error: "Tenant key metadata requires recovery; no changes were made.", status: 503 };
+      }
+      const pointer = pointerValue === undefined ? null : /** @type {Record<string, any>} */ (pointerValue);
+      if (pointer) {
         const recordValue = await transaction.get(
           TENANT_KEY_RECORD_PREFIX + tenantId + ":" + pointer.keyVersion
         );
         const record = isStoreRecord(recordValue) ? recordValue : null;
-        if (!pointer || pointer.version !== 1 || pointer.status !== "active" ||
+        if (!record || pointer.version !== 1 || pointer.status !== "active" ||
             pointer.tenantId !== tenantId || !/^[0-9a-f-]{36}$/i.test(pointer.keyId || "") ||
             !Number.isSafeInteger(pointer.keyVersion) || pointer.keyVersion < 1 ||
             !isTenantKeyRecordValid(record, tenantId) ||
@@ -3866,9 +3869,12 @@ export class PortfolioStateDO {
         return { existing: pointer };
       }
       const pendingValue = await transaction.get(pendingKey);
-      const pending = isStoreRecord(pendingValue) ? pendingValue : null;
-      if (pendingValue !== undefined) {
-        if (!pending || pending.version !== 1 ||
+      if (pendingValue !== undefined && !isStoreRecord(pendingValue)) {
+        return { error: "Tenant key provisioning state requires recovery.", status: 503 };
+      }
+      const pending = pendingValue === undefined ? null : /** @type {Record<string, any>} */ (pendingValue);
+      if (pending) {
+        if (pending.version !== 1 ||
             typeof pending.operationId !== "string" || !Number.isFinite(pending.createdAt)) {
           return { error: "Tenant key provisioning state requires recovery.", status: 503 };
         }
@@ -3901,14 +3907,15 @@ export class PortfolioStateDO {
       await this.ctx.storage.transaction(async (transaction) => {
         const pendingValue = await transaction.get(pendingKey);
         const pending = isStoreRecord(pendingValue) ? pendingValue : null;
-        if (pending?.operationId === reservation.operationId) await transaction.delete(pendingKey);
+        if (pending && pending.operationId === reservation.operationId) await transaction.delete(pendingKey);
       });
       return jsonResponse({ error: "Managed tenant key custody is not configured correctly." }, 503);
     }
     if (!configured) {
       await this.ctx.storage.transaction(async (transaction) => {
-        const pending = await transaction.get(pendingKey);
-        if (pending?.operationId === reservation.operationId) await transaction.delete(pendingKey);
+        const pendingValue = await transaction.get(pendingKey);
+        const pending = isStoreRecord(pendingValue) ? pendingValue : null;
+        if (pending && pending.operationId === reservation.operationId) await transaction.delete(pendingKey);
       });
       return jsonResponse({ error: "Managed tenant key custody is not configured." }, 503);
     }
@@ -3919,7 +3926,7 @@ export class PortfolioStateDO {
     } catch {
       await this.ctx.storage.transaction(async (transaction) => {
         const pending = await transaction.get(pendingKey);
-        if (pending?.operationId === reservation.operationId) await transaction.delete(pendingKey);
+        if (pending && pending.operationId === reservation.operationId) await transaction.delete(pendingKey);
       });
       return jsonResponse({ error: "Tenant key provisioning failed; existing data was not changed." }, 503);
     }
@@ -3930,7 +3937,7 @@ export class PortfolioStateDO {
       const pendingValue = await transaction.get(pendingKey);
       const pending = isStoreRecord(pendingValue) ? pendingValue : null;
       if (!directory) {
-        if (pending?.operationId === reservation.operationId) await transaction.delete(pendingKey);
+        if (pending && pending.operationId === reservation.operationId) await transaction.delete(pendingKey);
         return { error: "Tenant directory is unavailable or requires recovery.", status: 503 };
       }
       const tenant = directory.tenants.find((item) => item.id === tenantId && item.status === "active");
@@ -3943,13 +3950,16 @@ export class PortfolioStateDO {
         if (pending?.operationId === reservation.operationId) await transaction.delete(pendingKey);
         return { error: "Tenant not found or key administration is not permitted.", status: 404 };
       }
-      if (pending?.operationId !== reservation.operationId) {
+      if (!pending || pending.operationId !== reservation.operationId) {
         return { error: "Tenant key provisioning changed; refresh and retry.", status: 409 };
       }
       const pointerValue = await transaction.get(pointerKey);
-      const pointer = isStoreRecord(pointerValue) ? pointerValue : null;
-      if (pointerValue !== undefined) {
-        if (!pointer || pointer.version !== 1 || pointer.status !== "active" ||
+      if (pointerValue !== undefined && !isStoreRecord(pointerValue)) {
+        return { error: "Tenant key metadata requires recovery; no changes were made.", status: 503 };
+      }
+      const pointer = pointerValue === undefined ? null : /** @type {Record<string, any>} */ (pointerValue);
+      if (pointer) {
+        if (pointer.version !== 1 || pointer.status !== "active" ||
             pointer.tenantId !== tenantId || !/^[0-9a-f-]{36}$/i.test(pointer.keyId || "") ||
             !Number.isSafeInteger(pointer.keyVersion) || pointer.keyVersion < 1) {
           return { error: "Tenant key metadata requires recovery; no changes were made.", status: 503 };
@@ -4010,14 +4020,18 @@ export class PortfolioStateDO {
     if (!portfolio || !Array.isArray(portfolio.capabilities) || !portfolio.capabilities.includes("portfolio.read")) {
       return jsonResponse({ error: "Tenant portfolio access denied." }, 404);
     }
-    const pointer = await this.ctx.storage.get(TENANT_KEY_ACTIVE_PREFIX + tenantId);
-    if (!pointer || pointer.version !== 1 || pointer.status !== "active" || pointer.tenantId !== tenantId ||
+    const pointerValue = await this.ctx.storage.get(TENANT_KEY_ACTIVE_PREFIX + tenantId);
+    if (!isStoreRecord(pointerValue)) {
+      return jsonResponse({ error: "Tenant encryption key is unavailable or requires recovery." }, 503);
+    }
+    const pointer = pointerValue;
+    if (pointer.version !== 1 || pointer.status !== "active" || pointer.tenantId !== tenantId ||
         !/^[0-9a-f-]{36}$/i.test(pointer.keyId || "") || !Number.isSafeInteger(pointer.keyVersion) || pointer.keyVersion < 1) {
       return jsonResponse({ error: "Tenant encryption key is unavailable or requires recovery." }, 503);
     }
     const keyRecordValue = await this.ctx.storage.get(TENANT_KEY_RECORD_PREFIX + tenantId + ":" + pointer.keyVersion);
     const keyRecord = isStoreRecord(keyRecordValue) ? keyRecordValue : null;
-    if (!isTenantKeyRecordValid(keyRecord, tenantId) || keyRecord.keyId !== pointer.keyId ||
+    if (!keyRecord || !isTenantKeyRecordValid(keyRecord, tenantId) || keyRecord.keyId !== pointer.keyId ||
         keyRecord.keyVersion !== pointer.keyVersion || keyRecord.kmsKeyArn !== pointer.kmsKeyArn) {
       return jsonResponse({ error: "Tenant encryption key is unavailable or requires recovery." }, 503);
     }
@@ -4399,7 +4413,7 @@ export class PortfolioStateDO {
       let encryptedLedger;
       if (hasLedgerUpserts || hasRetainedIds) {
         let existingLedger = { updatedAt: 0, records: [] };
-        if (previous && previous.encryptedLedger) {
+        if (previous !== null && previous.encryptedLedger) {
           try {
             existingLedger = await this.decryptGuestPayload(previous.encryptedLedger);
             if (!Array.isArray(existingLedger.records)) throw new Error("Invalid guest tranche ledger.");
@@ -4459,7 +4473,7 @@ export class PortfolioStateDO {
         await transaction.put(item.key, {
           encryptedSnapshot: item.encryptedSnapshot,
           ...(item.encryptedLedger ? { encryptedLedger: item.encryptedLedger } :
-            current?.encryptedLedger ? { encryptedLedger: current.encryptedLedger } : {}),
+            current && current.encryptedLedger ? { encryptedLedger: current.encryptedLedger } : {}),
           revision: nextRevision
         });
         revisions[item.guestId] = nextRevision;
@@ -4467,9 +4481,12 @@ export class PortfolioStateDO {
       return { revisions };
     });
     if (result.error) return authJson({ error: result.error }, result.status || 409);
+    if (!isStoreRecord(result.revisions)) return authJson({ error: "Guest portfolio revision receipt is unavailable." }, 503);
+    /** @type {Record<string, string>} */
     const responseHeaders = { ...CORS_HEADERS, "Cache-Control": "no-store" };
     if (prepared.length === 1) {
-      responseHeaders.ETag = `"${result.revisions[prepared[0].guestId]}"`;
+      const revision = result.revisions[prepared[0].guestId];
+      if (Number.isSafeInteger(revision)) responseHeaders.ETag = `"${revision}"`;
     }
     return new Response(JSON.stringify({ success: true, revisions: result.revisions }), {
       status: 200,
@@ -4632,7 +4649,7 @@ export class PortfolioStateDO {
       // require loading, joining, decoding or hashing their encrypted chunks.
       const recordValue = await this.ctx.storage.get(recordKey);
       const record = isStoreRecord(recordValue) ? recordValue : null;
-      const revision = Number.isSafeInteger(record?.revision) && record.revision >= 0
+      const revision = record !== null && Number.isSafeInteger(record.revision) && record.revision >= 0
         ? record.revision : 0;
       const headers = new Headers({
         ...CORS_HEADERS,
