@@ -35,7 +35,6 @@ if (await readInstalledVersion(installedPackage) !== PLAYWRIGHT_VERSION) {
       '--prefix',
       installRoot,
       '--no-save',
-      '--no-package-lock',
       '--no-audit',
       '--no-fund',
       `playwright@${PLAYWRIGHT_VERSION}`
