@@ -302,13 +302,14 @@ export class PortfolioTenantDO {
         return jsonResponse({ error: "Tenant state is not a valid encrypted envelope; recovery is required." }, 503);
       }
 
-      let envelope = stored.envelope;
-      if (isChunkedTenantStateManifest(stored.envelope)) {
-        if (stored.envelope.revision !== stored.revision || !Array.isArray(stored.chunks) ||
+      const storedEnvelope = stored.envelope;
+      let envelope = storedEnvelope;
+      if (isChunkedTenantStateManifest(storedEnvelope)) {
+        if (storedEnvelope.revision !== stored.revision || !Array.isArray(stored.chunks) ||
             stored.chunks.some((chunk, index) => {
               const expectedLength = Math.min(
                 TENANT_STATE_CHUNK_CHARS,
-                stored.envelope.ciphertextLength - index * TENANT_STATE_CHUNK_CHARS
+                storedEnvelope.ciphertextLength - index * TENANT_STATE_CHUNK_CHARS
               );
               return typeof chunk !== "string" || chunk.length !== expectedLength;
             })) {
@@ -316,16 +317,16 @@ export class PortfolioTenantDO {
         }
         const ciphertext = stored.chunks.join("");
         const digest = hexDigest(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ciphertext)));
-        if (ciphertext.length !== stored.envelope.ciphertextLength ||
-            digest !== stored.envelope.ciphertextSha256) {
+        if (ciphertext.length !== storedEnvelope.ciphertextLength ||
+            digest !== storedEnvelope.ciphertextSha256) {
           return jsonResponse({ error: "Tenant state chunks failed integrity validation; recovery is required." }, 503);
         }
         envelope = {
-          envelopeVersion: stored.envelope.envelopeVersion,
-          algorithm: stored.envelope.algorithm,
-          keyId: stored.envelope.keyId,
-          keyVersion: stored.envelope.keyVersion,
-          nonce: stored.envelope.nonce,
+          envelopeVersion: storedEnvelope.envelopeVersion,
+          algorithm: storedEnvelope.algorithm,
+          keyId: storedEnvelope.keyId,
+          keyVersion: storedEnvelope.keyVersion,
+          nonce: storedEnvelope.nonce,
           ciphertext
         };
       }
@@ -376,20 +377,24 @@ export class PortfolioTenantDO {
       } catch {
         return jsonResponse({ error: "A valid JSON encrypted tenant envelope is required." }, 400);
       }
-      if (!isRecord(body) || Object.keys(body).length !== 1 ||
-          !isEncryptedTenantEnvelope(body.envelope)) {
+      if (!isRecord(body) || Object.keys(body).length !== 1) {
         return jsonResponse({ error: "Tenant state must be an authenticated AES-256-GCM envelope." }, 400);
       }
+      const suppliedEnvelope = body.envelope;
+      if (!isEncryptedTenantEnvelope(suppliedEnvelope)) {
+        return jsonResponse({ error: "Tenant state must be an authenticated AES-256-GCM envelope." }, 400);
+      }
+      const envelope = suppliedEnvelope;
 
       const expectedRevision = exactIfMatchRevision(request.headers.get("If-Match"));
       if (expectedRevision === null) {
         return jsonResponse({ error: "Tenant state If-Match revision is invalid." }, 400);
       }
-      const nextChunks = body.envelope.ciphertext.length > TENANT_STATE_CHUNK_CHARS
-        ? splitCiphertext(body.envelope.ciphertext)
+      const nextChunks = envelope.ciphertext.length > TENANT_STATE_CHUNK_CHARS
+        ? splitCiphertext(envelope.ciphertext)
         : null;
       const ciphertextSha256 = nextChunks
-        ? hexDigest(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body.envelope.ciphertext)))
+        ? hexDigest(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(envelope.ciphertext)))
         : null;
       const result = await this.ctx.storage.transaction(async (transaction) => {
         const currentEnvelope = await transaction.get(stateKey(record));
@@ -473,17 +478,17 @@ export class PortfolioTenantDO {
           await transaction.put(stateKey(record), {
             format: TENANT_STATE_CHUNK_FORMAT,
             revision: nextRevision,
-            envelopeVersion: body.envelope.envelopeVersion,
-            algorithm: body.envelope.algorithm,
-            keyId: body.envelope.keyId,
-            keyVersion: body.envelope.keyVersion,
-            nonce: body.envelope.nonce,
-            ciphertextLength: body.envelope.ciphertext.length,
+            envelopeVersion: envelope.envelopeVersion,
+            algorithm: envelope.algorithm,
+            keyId: envelope.keyId,
+            keyVersion: envelope.keyVersion,
+            nonce: envelope.nonce,
+            ciphertextLength: envelope.ciphertext.length,
             chunkCount: nextChunks.length,
             ciphertextSha256
           });
         } else {
-          await transaction.put(stateKey(record), body.envelope);
+          await transaction.put(stateKey(record), envelope);
         }
         await transaction.put(revisionKey(record), nextRevision);
 
