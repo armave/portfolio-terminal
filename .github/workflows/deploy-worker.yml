@@ -94,7 +94,7 @@ jobs:
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          wranglerVersion: '4.156.0'
+          wranglerVersion: '4.173.1'
           command: deploy --var DEPLOYMENT_SHA:${{ github.sha }} --dry-run
 
       - name: Require successful security validation for this exact main commit
@@ -110,7 +110,7 @@ jobs:
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          wranglerVersion: '4.156.0'
+          wranglerVersion: '4.173.1'
           command: deploy --var DEPLOYMENT_SHA:${{ github.sha }}
 
       - name: Verify deployed Worker health and exact commit
