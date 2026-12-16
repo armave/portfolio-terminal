@@ -28,9 +28,9 @@ export function StartupOverlay({
     >
       <section class={`startup-loading__content${failed ? ' is-failed' : ''}`}>
         <header class="startup-loading__header">
-          <div class="startup-loading__mark" aria-hidden="true">PT</div>
+          <div class="startup-loading__mark" aria-hidden="true">PN</div>
           <div class="startup-loading__identity">
-            <p class="startup-loading__brand">{t('PORTFOLIO TERMINAL')}</p>
+            <p class="startup-loading__brand">{t('PORTFOLIO NAVIGATOR')}</p>
             <p class="startup-loading__eyebrow">
               {t(failed ? 'STARTUP NEEDS ATTENTION' : 'WORKSPACE STARTUP')}
             </p>
