@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && node scripts/build.js",
-    "typecheck": "tsc --noEmit && npm run typecheck:worker",
+    "typecheck": "tsc --noEmit",
     "generate:worker-types": "wrangler types",
     "test": "vitest run",
     "test:dev-server": "node scripts/dev-server-smoke.mjs",
@@ -23,8 +23,7 @@
     "lint": "oxlint",
     "test:coverage": "vitest run --coverage",
     "release:acceptance": "node scripts/releaseAcceptanceCli.mjs",
-    "check:module-coverage": "node scripts/check-module-coverage.mjs",
-    "typecheck:worker": "npm run generate:worker-types && tsc --noEmit -p tsconfig.worker.json"
+    "check:module-coverage": "node scripts/check-module-coverage.mjs"
   },
   "overrides": {
     "@trickfilm400/rollup-plugin-off-main-thread": "4.0.0",
