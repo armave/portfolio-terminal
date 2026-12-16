@@ -117,7 +117,7 @@ async function withProviderCache(provider, key, fetcher) {
     const cached = providerResponseCache.get(cacheKey);
     if (cached && cached.expiresAt > now) {
         providerMetric("cache_hit", { provider });
-        return cached.value;
+        return /** @type {T} */ (cached.value);
     }
 
     const providerCooldownUntil = providerCooldowns.get(provider) || 0;
@@ -3197,7 +3197,8 @@ const worker = {
                     });
                     return new Response(JSON.stringify({...data,receivedAt:Date.now()}),{headers:corsHeaders});
                 } catch(error) {
-                    const status=Number.isInteger(asWorkerError(error).status)&&asWorkerError(error).status>=400&&asWorkerError(error).status<=599?asWorkerError(error).status:502;
+                    const errorStatus = asWorkerError(error).status;
+                    const status = typeof errorStatus === "number" && Number.isInteger(errorStatus) && errorStatus >= 400 && errorStatus <= 599 ? errorStatus : 502;
                     return jsonError(status===429?"Finnhub historical data is rate limited; retry later.":"Finnhub historical data is temporarily unavailable.",status,corsHeaders);
                 }
             }

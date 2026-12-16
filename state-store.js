@@ -833,7 +833,7 @@ export class PortfolioStateDO {
         Number(providerErrorCode) === 429 ||
         /request limit has been exceeded|too many requests|rate.?limit/i.test(providerErrorMessage || "")
       );
-      const retryAfterSeconds = Number.isFinite(retryAfterMs)
+      const retryAfterSeconds = typeof retryAfterMs === "number" && Number.isFinite(retryAfterMs)
         ? Math.ceil(retryAfterMs / 1000)
         : null;
       if (isLoginBlocked) {
@@ -886,7 +886,7 @@ export class PortfolioStateDO {
         providerErrorMessage,
         ...(retryAfterSeconds !== null ? { retryAfterSeconds } : {}),
         ...(isLoginBlocked || isRateLimited
-          ? { retryWindowSource: Number.isFinite(retryAfterMs) ? "tradenet" : "not_provided" }
+          ? { retryWindowSource: typeof retryAfterMs === "number" && Number.isFinite(retryAfterMs) ? "tradenet" : "not_provided" }
           : {}),
         failedChecks
       };
@@ -907,7 +907,7 @@ export class PortfolioStateDO {
     const cooldown = await this.readFreedomTradeNetLoginCooldown();
     if (cooldown) {
       const loginBlocked = cooldown.kind === "login_blocked";
-      const retryAfterSeconds = Number.isFinite(cooldown.until)
+      const retryAfterSeconds = typeof cooldown.until === "number" && Number.isFinite(cooldown.until)
         ? Math.max(1, Math.ceil((cooldown.until - now) / 1000))
         : null;
       const error = new Error(loginBlocked
@@ -1242,6 +1242,7 @@ export class PortfolioStateDO {
     }
 
     const streamId = toHex(crypto.getRandomValues(new Uint8Array(16)));
+    /** @type {Record<string, any>} */
     /** @type {Record<string, any>} */
     const session = {
       streamId,
@@ -2448,7 +2449,7 @@ export class PortfolioStateDO {
     if (!force) {
       const claimed = await this.ctx.storage.transaction(async (transaction) => {
         const lastRun = await transaction.get(AUTH_SESSION_CLEANUP_LAST_RUN_KEY);
-        if (Number.isFinite(lastRun) && now - lastRun < AUTH_SESSION_CLEANUP_INTERVAL_MS) return false;
+        if (typeof lastRun === "number" && Number.isFinite(lastRun) && now - lastRun < AUTH_SESSION_CLEANUP_INTERVAL_MS) return false;
         await transaction.put(AUTH_SESSION_CLEANUP_LAST_RUN_KEY, now);
         return true;
       });
@@ -2698,7 +2699,8 @@ export class PortfolioStateDO {
 
       for (const entry of indexedSessions) {
         if (!entry || typeof entry.key !== "string" || entry.key === sessionKey) continue;
-        const existing = await transaction.get(entry.key);
+        const existingValue = await transaction.get(entry.key);
+        const existing = isStoreRecord(existingValue) ? existingValue : null;
         if (!existing || existing.userId !== user.id ||
             existing.sessionVersion !== generation ||
             !Number.isFinite(existing.issuedAt) ||
@@ -3333,13 +3335,16 @@ export class PortfolioStateDO {
   }
 
 
+  /** @returns {Promise<Record<string, any> | null>} */
   async ensureTenantDirectory() {
     return this.ctx.storage.transaction(async (transaction) => {
       const users = await transaction.get(AUTH_USERS_KEY);
       const accountUsers = Array.isArray(users) ? users.filter((user) =>
-        user && typeof user.id === "string" && (user.role === "admin" || user.role === "guest")
+        isStoreRecord(user) && typeof user.id === "string" &&
+        (user.role === "admin" || user.role === "guest")
       ) : [];
-      let directory = await transaction.get(TENANT_DIRECTORY_KEY);
+      /** @type {Record<string, any> | undefined} */
+      let directory = /** @type {Record<string, any> | undefined} */ (await transaction.get(TENANT_DIRECTORY_KEY));
       const now = new Date().toISOString();
       let created = false;
       let changedUsers = 0;
@@ -3842,8 +3847,10 @@ export class PortfolioStateDO {
       if (!tenant || !owner) {
         return { error: "Tenant not found or key administration is not permitted.", status: 404 };
       }
-      const pointer = await transaction.get(pointerKey);
-      if (pointer !== undefined) {
+      const pointerValue = await transaction.get(pointerKey);
+      const pointer = isStoreRecord(pointerValue) ? pointerValue : null;
+      if (pointerValue !== undefined) {
+        if (!pointer) return { error: "Tenant key metadata requires recovery; no changes were made.", status: 503 };
         const recordValue = await transaction.get(
           TENANT_KEY_RECORD_PREFIX + tenantId + ":" + pointer.keyVersion
         );
@@ -3858,8 +3865,9 @@ export class PortfolioStateDO {
         }
         return { existing: pointer };
       }
-      const pending = await transaction.get(pendingKey);
-      if (pending !== undefined) {
+      const pendingValue = await transaction.get(pendingKey);
+      const pending = isStoreRecord(pendingValue) ? pendingValue : null;
+      if (pendingValue !== undefined) {
         if (!pending || pending.version !== 1 ||
             typeof pending.operationId !== "string" || !Number.isFinite(pending.createdAt)) {
           return { error: "Tenant key provisioning state requires recovery.", status: 503 };
@@ -3938,8 +3946,9 @@ export class PortfolioStateDO {
       if (pending?.operationId !== reservation.operationId) {
         return { error: "Tenant key provisioning changed; refresh and retry.", status: 409 };
       }
-      const pointer = await transaction.get(pointerKey);
-      if (pointer !== undefined) {
+      const pointerValue = await transaction.get(pointerKey);
+      const pointer = isStoreRecord(pointerValue) ? pointerValue : null;
+      if (pointerValue !== undefined) {
         if (!pointer || pointer.version !== 1 || pointer.status !== "active" ||
             pointer.tenantId !== tenantId || !/^[0-9a-f-]{36}$/i.test(pointer.keyId || "") ||
             !Number.isSafeInteger(pointer.keyVersion) || pointer.keyVersion < 1) {
@@ -3973,18 +3982,27 @@ export class PortfolioStateDO {
       });
       return jsonResponse({ error: committed.error }, committed.status);
     }
+    const committedPointer = isStoreRecord(committed.pointer) ? committed.pointer : null;
+    if (!committedPointer) return jsonResponse({ error: "Tenant key provisioning requires recovery." }, 503);
     return jsonResponse({
       success: true,
       key: {
         provider: "aws-kms", custody: "managed", encryptionMode: "server-mediated",
-        status: "active", keyId: committed.pointer.keyId,
-        keyVersion: committed.pointer.keyVersion
+        status: "active", keyId: committedPointer.keyId,
+        keyVersion: committedPointer.keyVersion
       },
       financialDataEnabled: false,
       alreadyProvisioned: Boolean(committed.alreadyProvisioned)
     }, committed.alreadyProvisioned ? 200 : 201);
   }
 
+  /**
+   * @param {Record<string, any>} session
+   * @param {string} tenantId
+   * @param {string} workspaceId
+   * @param {string} portfolioId
+   * @param {Record<string, any>} directory
+   */
   async handleTenantKeyRecord(session, tenantId, workspaceId, portfolioId, directory) {
     const directoryView = this.buildTenantDirectoryView(directory, session.user.id);
     const tenantView = directoryView?.tenants?.find((item) => item?.tenant?.id === tenantId);
@@ -4270,7 +4288,8 @@ export class PortfolioStateDO {
 
     if (request.method === "GET") {
       if (session.user.role !== "guest") return authJson({ error: "Guest account required." }, 403);
-      const record = await this.ctx.storage.get("guest-portfolio:" + session.user.id);
+      const recordValue = await this.ctx.storage.get("guest-portfolio:" + session.user.id);
+      const record = isStoreRecord(recordValue) ? recordValue : null;
       const revision = Number.isSafeInteger(record?.revision) ? record.revision : 0;
       let snapshot = { updatedAt: 0, tranches: [] };
       let ledger = { updatedAt: 0, records: [] };
@@ -4380,7 +4399,7 @@ export class PortfolioStateDO {
       let encryptedLedger;
       if (hasLedgerUpserts || hasRetainedIds) {
         let existingLedger = { updatedAt: 0, records: [] };
-        if (previous?.encryptedLedger) {
+        if (previous && previous.encryptedLedger) {
           try {
             existingLedger = await this.decryptGuestPayload(previous.encryptedLedger);
             if (!Array.isArray(existingLedger.records)) throw new Error("Invalid guest tranche ledger.");
@@ -4388,7 +4407,8 @@ export class PortfolioStateDO {
             return authJson({ error: "Existing guest tranche ledger could not be decrypted." }, 500);
           }
         }
-        const updatedAt = Number(normalizedSnapshot.snapshot.updatedAt) || Date.now();
+        if (!normalizedSnapshot.snapshot) return authJson({ error: "Guest portfolio snapshot is invalid." }, 400);
+      const updatedAt = Number(normalizedSnapshot.snapshot.updatedAt) || Date.now();
         const mergedLedger = this.mergeGuestTrancheLedger(
           existingLedger, ledgerUpserts, retainedAssignmentIds, updatedAt
         );
@@ -4417,7 +4437,8 @@ export class PortfolioStateDO {
     // Re-check roles and revisions in the same transaction as the writes. A user
     // who was deleted/changed, or a concurrent publisher, cannot silently win.
     const result = await this.ctx.storage.transaction(async (transaction) => {
-      const users = await transaction.get(AUTH_USERS_KEY) || [];
+      const usersValue = await transaction.get(AUTH_USERS_KEY);
+      const users = Array.isArray(usersValue) ? usersValue.filter(isStoreRecord) : [];
       const stillGuests = new Set(users.filter((user) => user.role === "guest").map((user) => user.id));
       if (prepared.some((item) => !stillGuests.has(item.guestId))) {
         return { error: "A target guest account changed while the update was being prepared.", status: 409 };
@@ -4476,9 +4497,10 @@ export class PortfolioStateDO {
     if (body.mode === "prepare") {
       const result = await this.ctx.storage.transaction(async (transaction) => {
         const now = Date.now();
-        const cached = await transaction.get(cacheStorageKey);
+        const cachedValue = await transaction.get(cacheStorageKey);
+        const cached = isStoreRecord(cachedValue) ? cachedValue : null;
         if (cached && Number.isSafeInteger(cached.expiresAt) && cached.expiresAt > now &&
-            cached.value && typeof cached.value === "object" && !Array.isArray(cached.value)) {
+            isStoreRecord(cached.value)) {
           return { status: "cached", value: cached.value };
         }
         if (cached) await transaction.delete(cacheStorageKey);
@@ -4617,7 +4639,7 @@ export class PortfolioStateDO {
         "Cache-Control": "no-store",
         ETag: `"${revision}"`
       });
-      if (!record) return new Response(null, { status: 404, headers });
+      if (record === null) return new Response(null, { status: 404, headers });
       if (!Number.isSafeInteger(record.revision) || record.revision < 0) {
         return new Response(null, { status: 503, headers });
       }
@@ -4760,7 +4782,8 @@ export class PortfolioStateDO {
     const receiptStorageKey = "cloud-write-idempotency:" + recordKey;
 
     const result = await this.ctx.storage.transaction(async (transactionStorage) => {
-      const current = await transactionStorage.get(recordKey);
+      const currentValue = await transactionStorage.get(recordKey);
+      const current = isStoreRecord(currentValue) ? currentValue : null;
       const currentRevision = current?.revision ?? 0;
       const now = Date.now();
       const storedReceipts = idempotencyKey
