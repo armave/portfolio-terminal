@@ -158,7 +158,7 @@ describe('production deployment security gates', () => {
     expect(local).not.toContain('npmAdvisory');
   });
 
-  it('uses repository-pinned Knip and checks Worker bindings with generated Wrangler types', () => {
+  it('uses repository-pinned Knip and checks generated Wrangler bindings plus scoped security-module JS', () => {
     const manifest = JSON.parse(readRepoFile('package.json'));
     const workerConfig = JSON.parse(readRepoFile('tsconfig.worker.json'));
     const workerEnvironment = readRepoFile('worker-env.d.ts');
