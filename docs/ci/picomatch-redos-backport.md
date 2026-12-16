@@ -42,3 +42,8 @@ The standard full npm audit --audit-level=high and production-only audit remain 
 ## Retirement
 
 Replace both local backports with a maintainer-published upstream release only after the fix is present in the release tarball, the advisory's affected/fixed version metadata is accurate, and the lockfile and complete test suite pass. Remove the corresponding vendor directories, overrides, lockfile links and this temporary record together.
+
+
+## Vite 8 and the remaining v2 override
+
+The root toolchain currently pins Vite 8.4.2, but that does not retire the nested `@rollup/pluginutils@4.2.1` dependency selected by the installed Prefresh Vite integration. The `src/domain/picomatchRedos.test.ts` resolution assertion still resolves that exact nested pluginutils copy to `vendor/picomatch-v2`; removing the relative override without replacing or upgrading that nested dependency would silently restore the vulnerable registry copy. Keep the override until the Prefresh dependency tree no longer includes pluginutils 4.2.1 and the resolution test proves the v2 backport is no longer required.
