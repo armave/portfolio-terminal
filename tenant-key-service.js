@@ -193,7 +193,8 @@ function certificateChainHeader(chainPem) {
 
 async function importRolesAnywhereSigningKey(configuration) {
   const cacheKey = configuration.privateKey;
-  if (cachedSigningKey?.cacheKey === cacheKey) return cachedSigningKey.key;
+  const currentCachedSigningKey = cachedSigningKey;
+  if (currentCachedSigningKey && currentCachedSigningKey.cacheKey === cacheKey) return currentCachedSigningKey.key;
   if (!configuration.privateKey.startsWith("-----BEGIN PRIVATE KEY-----")) {
     throw new TenantKeyServiceError("kms_identity_invalid", 503);
   }
