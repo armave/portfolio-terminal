@@ -9,6 +9,7 @@ describe('change-aware CI execution', () => {
     const security = readRepoFile('.github/workflows/security.yml');
     expect(ci).toContain("needs.detect-changes.outputs.run_quality == 'true'");
     expect(ci).toContain("needs.detect-changes.outputs.run_browser == 'true'");
+    expect(security).toContain('workflow_dispatch:');
     expect(security).toContain('name: New-commit secret scan');
     expect(security).toContain('name: Scheduled npm dependency audit');
     expect(security).toContain('run: npm run audit:dependencies');
@@ -198,7 +199,7 @@ describe('production deployment security gates', () => {
     expect(workerConfig.compilerOptions.types).toContain('./worker-configuration.d.ts');
     expect(workerConfig.include).toContain('worker/**/*.js');
     for (const helper of ['worker/auth.js', 'worker/rateLimit.js', 'worker/tradenetWs.js']) {
-      expect(readRepoFile(helper)).toMatch(/^\\/\\/ @ts-check\\n/);
+      expect(readRepoFile(helper).startsWith(['// @ts-check', ''].join(String.fromCharCode(10)))).toBe(true);
     }
     expect(workerEnvironment).toContain('interface Env');
     expect(workerEnvironment).toContain('ALLOW_LOCAL_DEV_ORIGINS?: string;');

@@ -1307,7 +1307,6 @@ function omitTopLevelJsonProperty(serialized: string, propertyName: string): str
     cursor += 1;
     while (/\s/.test(serialized[cursor] ?? '')) cursor += 1;
 
-    const valueStart = cursor;
     let depth = 0;
     let quote = false;
     while (cursor < serialized.length) {
