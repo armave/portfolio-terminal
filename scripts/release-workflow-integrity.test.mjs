@@ -107,7 +107,8 @@ describe('production deployment security gates', () => {
     expect(script).toContain('.head_sha == $sha');
     expect(script).toContain('.head_branch == "main"');
     expect(script).toContain('.head_repository.full_name == $repository');
-    expect(script).toContain('(.event == "push" or .event == "workflow_dispatch")');
+    expect(script).toContain('.event == "push"');
+    expect(script).not.toContain('workflow_dispatch');
     expect(script).toContain('.conclusion');
     expect(script).toContain('"success"');
     expect(script).toContain('within 15 minutes');
