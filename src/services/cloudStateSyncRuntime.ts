@@ -959,7 +959,7 @@ async function pullCloudState(
         );
         if (!isCurrentSession()) return stalePullFallback();
         if (!verified) throw new Error('The encrypted cloud replacement could not be verified.');
-      } catch (_migrationError) {
+      } catch {
         if (!isCurrentSession()) return stalePullFallback();
         const notice = translateText(
           'Cloud encryption upgrade could not be verified. Your local portfolio is safe; retry cloud sync.',
