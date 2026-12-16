@@ -147,7 +147,7 @@ function parseAmount(value: unknown): number | null {
   let numeric = original
     .replace(/[\s\u00a0]/g, "")
     .replace(/[−–]/g, "-")
-    .replace(/[^0-9,.+\-]/g, "");
+    .replace(/[^0-9,.+-]/g, "");
   if (!/[0-9]/.test(numeric)) return null;
 
   const lastComma = numeric.lastIndexOf(",");

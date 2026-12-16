@@ -22,7 +22,7 @@ function collectCandidates(dir, candidates) {
             if (name) candidates.add(name);
           }
         }
-        const tokens = content.match(/[!a-zA-Z0-9_\-\/\[\]\:\#\.\%]+/g);
+        const tokens = content.match(/[!a-zA-Z0-9_./:\x5b\x5d#%+-]+/g);
         if (tokens) {
           for (let token of tokens) {
             token = token.replace(/^[.:,]+|[.:,]+$/g, '');

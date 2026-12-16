@@ -1411,15 +1411,13 @@ export function processRollovers(state: RolloverState | null | undefined): boole
   }
 
   let rolloversApplied = 0;
-  let totalDeducted = 0;
-  let lastProcessedBoundary = lastTimestamp;
+    let lastProcessedBoundary = lastTimestamp;
 
   while (boundary <= now.getTime()) {
     if (state.balance < 0 && dailyRate > 0) {
       const before = Math.abs(Number(state.balance) || 0);
       const after = Number((before * (1 + dailyRate)).toFixed(2));
       state.balance = -after;
-      totalDeducted += after - before;
     }
     rolloversApplied++;
     lastProcessedBoundary = boundary;

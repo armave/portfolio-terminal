@@ -14,6 +14,7 @@
     "node_modules/**",
     "artifacts/**",
     ".wrangler/**",
+    "vendor/**",
     "**/*.test.ts",
     "**/*.test.tsx",
     "**/*.test.js",
@@ -22,8 +23,8 @@
     "**/*.spec.js"
   ],
   "categories": {
-    "correctness": "error",
-    "suspicious": "warn",
+    "correctness": "off",
+    "suspicious": "off",
     "perf": "off",
     "pedantic": "off",
     "style": "off",

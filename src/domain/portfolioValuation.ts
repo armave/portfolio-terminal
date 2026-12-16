@@ -145,12 +145,18 @@ export function calculatePortfolioValuation(input: PortfolioValuationInput): Por
   for (const position of Array.isArray(input.marginPositions) ? input.marginPositions : []) {
     const result = marketValue(position);
     marginHoldingsValue += result.value;
-    if (result.hasShares) result.priced ? pricedHoldings++ : unpricedHoldings++;
+    if (result.hasShares) {
+      if (result.priced) pricedHoldings++;
+      else unpricedHoldings++;
+    }
   }
   for (const holding of Array.isArray(input.cashHoldings) ? input.cashHoldings : []) {
     const result = marketValue(holding, true);
     cashHoldingsValue += result.value;
-    if (result.hasShares) result.priced ? pricedHoldings++ : unpricedHoldings++;
+    if (result.hasShares) {
+      if (result.priced) pricedHoldings++;
+      else unpricedHoldings++;
+    }
   }
 
   const totalHoldingsValue = marginHoldingsValue + cashHoldingsValue;
