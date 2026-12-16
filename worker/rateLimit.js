@@ -22,7 +22,7 @@ export const AUTH_EDGE_RATE_LIMITED_PATHS = new Set([
 const AUTH_EDGE_RATE_LIMIT_PERIOD_SECONDS = 60;
 
 /** @param {unknown} value */
-function isTrustedCloudflareClientIp(value) {
+export function isTrustedCloudflareClientIp(value) {
     // CF-Connecting-IP is injected by Cloudflare for inbound requests. Do not
     // fall back to X-Forwarded-For or other caller-controlled proxy headers.
     return typeof value === "string" &&
