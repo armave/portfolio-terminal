@@ -1,0 +1,21 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2022", "WebWorker"],
+    "allowJs": true,
+    "checkJs": true,
+    "strict": true,
+    "noImplicitAny": false,
+    "noUnusedLocals": false,
+    "noUnusedParameters": false,
+    "types": ["./worker-configuration.d.ts", "node"]
+  },
+  "include": [
+    "worker.js",
+    "state-store.js",
+    "tenant-state-store.js",
+    "tenant-key-service.js",
+    "safeServerDiagnostics.js",
+    "worker-env.d.ts"
+  ]
+}
