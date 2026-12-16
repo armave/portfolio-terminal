@@ -470,7 +470,7 @@ export const RU_TRANSLATIONS: Record<string, string> = {
   'Settings': 'Настройки',
   'PORTFOLIO NAVIGATOR': 'PORTFOLIO NAVIGATOR',
   'Portfolio Navigator — Investment Intelligence Workspace': 'Portfolio Navigator — инвестиционное аналитическое пространство',
-  'TERMINAL SETTINGS & SYNC': 'НАСТРОЙКИ ТЕРМИНАЛА И СИНХРОНИЗАЦИЯ',
+  'WORKSPACE SETTINGS & SYNC': 'НАСТРОЙКИ РАБОЧЕГО ПРОСТРАНСТВА И СИНХРОНИЗАЦИЯ',
   'Manage your account and mandatory portfolio sync preferences.': 'Управляйте учётной записью и обязательной синхронизацией портфеля.',
   'Configure broker assumptions, mandatory portfolio synchronization, and account access.': 'Настройте параметры брокера, обязательную синхронизацию портфеля и доступ к учётным записям.',
   'Account information unavailable': 'Информация об учётной записи недоступна',
