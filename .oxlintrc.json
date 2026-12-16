@@ -20,11 +20,12 @@
     "**/*.test.js",
     "**/*.spec.ts",
     "**/*.spec.tsx",
-    "**/*.spec.js"
+    "**/*.spec.js",
+    "worker-configuration.d.ts"
   ],
   "categories": {
-    "correctness": "off",
-    "suspicious": "off",
+    "correctness": "error",
+    "suspicious": "warn",
     "perf": "off",
     "pedantic": "off",
     "style": "off",
