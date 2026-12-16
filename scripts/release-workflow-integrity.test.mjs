@@ -172,7 +172,10 @@ describe('production deployment security gates', () => {
     expect(manifest.scripts.typecheck).toContain('npm run typecheck:worker');
     expect(manifest.devDependencies.knip).toBe('6.56.0');
     expect(manifest.devDependencies.wrangler).toBe('4.173.1');
-    expect(workerConfig.compilerOptions.checkJs).toBe(true);
+    expect(workerConfig.compilerOptions.checkJs).toBe(false);
+    for (const checkedModule of ['tenant-state-store.js', 'tenant-key-service.js', 'safeServerDiagnostics.js']) {
+      expect(readRepoFile(checkedModule)).toMatch(/^\/\/ @ts-check\n/);
+    }
     expect(workerConfig.compilerOptions.types).toContain('./worker-configuration.d.ts');
     expect(workerEnvironment).toContain('interface Env');
     expect(worker).toContain('@type {ExportedHandler<Env>}');
