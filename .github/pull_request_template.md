@@ -5,7 +5,7 @@ Describe the user-visible or operational outcome and why this change is needed.
 ## Workstream
 
 - Issue: #
-- Parent roadmap: [Portfolio Terminal product roadmap](https://github.com/armave/portfolio-terminal/pull/347)
+- Parent roadmap: [Portfolio Navigator product roadmap](https://github.com/armave/portfolio-terminal/pull/347)
 - Change type: [ ] frontend/client [ ] financial/domain [ ] Worker/server [ ] docs/CI [ ] dependencies
 
 ## Scope and impact

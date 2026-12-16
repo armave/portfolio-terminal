@@ -1,4 +1,4 @@
-# Portfolio Terminal — Product Vision & Delivery Roadmap
+# Portfolio Navigator — Product Vision & Delivery Roadmap
 
 **Status:** Umbrella product roadmap  
 **Target branch for this roadmap PR:** `dev`  
@@ -10,19 +10,23 @@
 
 ## 1. Executive product vision
 
-Portfolio Terminal is to become a **comprehensive investment-management and portfolio-intelligence platform**. It must do more than display current holdings: it should explain portfolio condition and performance, project plausible futures, identify and quantify risk, monitor relevant market and account events, and help each user make better-informed decisions.
+**Brand promise**
+
+> Know your portfolio. Understand your risk. Navigate what comes next.
+
+Portfolio Navigator is to become a **comprehensive investment-management and portfolio-intelligence platform**. It must do more than display current holdings: it should explain portfolio condition and performance, project plausible futures, identify and quantify risk, monitor relevant market and account events, and help each user make better-informed decisions.
 
 ### Product promise
 
 > From current portfolio state to future portfolio trajectory — with accurate financial data, transparent calculations, proactive risk monitoring, and actionable investment intelligence.
 
-Portfolio Terminal should become the investor's primary source of financial understanding across connected broker accounts, while the assets and any actual order execution may remain at external brokers.
+Portfolio Navigator should become the investor's primary source of financial understanding across connected broker accounts, while the assets and any actual order execution may remain at external brokers.
 
 ### Product positioning
 
 **An investment operating system, not merely a portfolio dashboard.**
 
-| Traditional portfolio tools | Portfolio Terminal target |
+| Traditional portfolio tools | Portfolio Navigator target |
 |---|---|
 | Display holdings | Explain the complete investment picture |
 | Show headline P&L | Explain performance, cash flows, and contribution |
@@ -33,7 +37,7 @@ Portfolio Terminal should become the investor's primary source of financial unde
 | Focus on one broker | Consolidate authorized data across multiple accounts/providers |
 | Present information | Help users interpret it and decide what to do |
 
-The competitive standard is that Portfolio Terminal should be **more reliable, transparent, comprehensive, and analytically useful than broker-provided portfolio tools**. Reliability is a release gate, not a marketing claim.
+The competitive standard is that Portfolio Navigator should be **more reliable, transparent, comprehensive, and analytically useful than broker-provided portfolio tools**. Reliability is a release gate, not a marketing claim.
 
 ---
 
@@ -498,6 +502,6 @@ Update this document as tasks finish. For every PT item, record: issue link, imp
 
 ## 13. Definition of done for the product vision
 
-Portfolio Terminal has reached the intended product state when an authorized user can connect or maintain one or more investment accounts, understand current and historical portfolio condition, reconcile app and broker data, evaluate performance and risk, model future scenarios, receive proactive and explainable alerts, query the same trusted data through AI, and generate reports — all within role-appropriate workspaces and without compromising financial integrity, privacy, or user control.
+Portfolio Navigator has reached the intended product state when an authorized user can connect or maintain one or more investment accounts, understand current and historical portfolio condition, reconcile app and broker data, evaluate performance and risk, model future scenarios, receive proactive and explainable alerts, query the same trusted data through AI, and generate reports — all within role-appropriate workspaces and without compromising financial integrity, privacy, or user control.
 
-That is the long-term definition of **Portfolio Terminal as the complete investment-management and intelligence platform**.
+That is the long-term definition of **Portfolio Navigator as the complete investment-management and intelligence platform**.
