@@ -2340,13 +2340,16 @@ try {
     'authentication status refresh after sign-out'
   );
   const authModalTitle = (await page.locator('#authModalTitle').textContent())?.trim() || '';
-  if (
-    !authModalTitle.includes('Portfolio Navigator sign in') &&
-    !authModalTitle.includes('Вход в Portfolio Navigator')
-  ) {
+  const expectsNavigatorBrand = process.env.UX_EXPECT_NEW_HEADER !== 'false';
+  const hasExpectedSignInTitle = expectsNavigatorBrand
+    ? authModalTitle.includes('Portfolio Navigator sign in') ||
+      authModalTitle.includes('Вход в Portfolio Navigator')
+    : authModalTitle.includes('Portfolio Terminal sign in');
+  if (!hasExpectedSignInTitle) {
     throw new Error(
-      'Sign-out reopened authentication in an unexpected mode. ' +
-      'Observed title: "' + authModalTitle + '".'
+      'Sign-out reopened authentication with an unexpected brand. ' +
+      'Expected ' + (expectsNavigatorBrand ? 'Portfolio Navigator' : 'Portfolio Terminal') +
+      '. Observed title: "' + authModalTitle + '".'
     );
   }
   await assertVisibleControlsHaveNames(page, 'sign-in dialog');
