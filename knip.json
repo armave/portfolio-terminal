@@ -2,7 +2,8 @@
   "$schema": "https://unpkg.com/knip@6.56.0/schema.json",
   "entry": [
     "src/**/*.test.{ts,tsx}",
-    "startup-critical.css"
+    "startup-critical.css",
+    "worker.js"
   ],
   "project": [
     "src/**/*.{ts,tsx}",
@@ -12,7 +13,8 @@
     "tenant-state-store.js",
     "tenant-key-service.js",
     "safeServerDiagnostics.js",
-    "worker-env.d.ts"
+    "worker-env.d.ts",
+    "worker/**/*.js"
   ],
   "ignoreDependencies": [
     "playwright"
