@@ -53,7 +53,7 @@ function isEncryptedTenantEnvelope(value) {
       value.envelopeVersion !== 1 || value.algorithm !== "AES-256-GCM" ||
       typeof value.keyId !== "string" ||
       !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value.keyId) ||
-      !Number.isSafeInteger(value.keyVersion) || value.keyVersion < 1 ||
+      typeof value.keyVersion !== "number" || !Number.isSafeInteger(value.keyVersion) || value.keyVersion < 1 ||
       typeof value.ciphertext !== "string" || value.ciphertext.length > MAX_CIPHERTEXT_BASE64_CHARS) {
     return false;
   }
