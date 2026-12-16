@@ -2331,7 +2331,7 @@ try {
   await page.getByRole('button', { name: 'Sign out' }).click();
   await waitForAuthOverlay(page, true);
   await page.waitForFunction(
-    () => document.querySelector('#authModalTitle')?.textContent?.includes('Portfolio Terminal sign in'),
+    () => document.querySelector('#authModalTitle')?.textContent?.includes('Portfolio Navigator sign in'),
     null,
     { timeout: 20_000 }
   );
