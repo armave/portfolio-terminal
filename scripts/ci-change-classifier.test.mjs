@@ -7,7 +7,8 @@ const EXPECTED_FULL_VALIDATION = {
   runQuality: true,
   runBrowser: true,
   runCodeql: true,
-  runWorkflowSecurity: true
+  runWorkflowSecurity: true,
+  runVisualDiff: true
 };
 
 function expectFullValidation(detection) {
@@ -206,6 +207,23 @@ describe('CI changed-file classification', () => {
     });
   });
 
+  it('classifies reusable GitHub Actions as workflow infrastructure', () => {
+    expect(classifyChangedFiles(['.github/actions/custom-check/action.yml'])).toMatchObject({
+      classification: 'workflow-only', runQuality: true, runBrowser: false,
+      runWorkflowSecurity: true, runVisualDiff: false
+    });
+  });
+
+  it.each(['index.html', 'style.css', 'src/components/PortfolioPanel.tsx', 'src/ui/workspace.ts',
+    'src/App.tsx', 'src/PwaShell.tsx', 'app.ts', 'public/icons/icon.svg'])(
+    'requests before/after visual review for UI changes: %s', (path) => {
+      expect(classifyChangedFiles([path]).runVisualDiff).toBe(true);
+    }
+  );
+
+  it('does not request visual review for non-visual source changes', () => {
+    expect(classifyChangedFiles(['src/domain/portfolioValuation.ts']).runVisualDiff).toBe(false);
+  });
   it('defaults to the complete suite for unrecognized paths, including unknown directories', () => {
     expect(classifyChangedFiles(['.editorconfig'])).toMatchObject(EXPECTED_FULL_VALIDATION);
     expect(classifyChangedFiles(['config/new-feature-flags.yaml'])).toMatchObject(EXPECTED_FULL_VALIDATION);
