@@ -13,7 +13,7 @@ export function PwaShell({ onSaveGatewaySecret, onStartFreedomAccountStream }: P
     <>
       <header
         class="mx-auto mb-2 flex w-full max-w-6xl items-center gap-3 px-1 py-2"
-        data-app-brand
+        data-app-brand="true"
         aria-label="Portfolio Navigator"
       >
         <svg viewBox="0 0 40 40" class="h-9 w-9 shrink-0" aria-hidden="true" focusable="false">
