@@ -2623,7 +2623,7 @@ const worker = {
             // validated WebSocket snapshot and bounded getPositionJson fallback.
             // Read-only market data. Commands are fixed server-side; callers cannot submit
             // arbitrary TradeNet commands or access trading operations.
-            if (["freedom-quote", "freedom-news", "freedom-history"].includes(action)) {
+            if (["freedom-quote", "freedom-news", "freedom-history"].includes(action || "")) {
                 if (!symbol || symbol.includes(",")) {
                     return jsonError("A single valid symbol is required for Freedom market data.", 400, corsHeaders);
                 }
