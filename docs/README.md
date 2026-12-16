@@ -2,6 +2,10 @@
 
 This directory contains maintained product and engineering references, current operational policies, and multi-PR workstream contracts. It is not an archive of completed pull-request plans or dated audit snapshots.
 
+## AI agent guidance
+
+- [AI agent instructions](../AGENTS.md) — mandatory repository-wide instructions for AI coding agents, including inspection, financial correctness, data integrity, security, testing, release, and handoff requirements.
+
 ## Product and architecture
 
 - [Product vision and delivery roadmap](product-vision-roadmap.md) — product direction, capability map, and delivery dependencies.
