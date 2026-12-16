@@ -1,9 +1,14 @@
+// @ts-check
 const encoder = new TextEncoder();
 const MAX_TENANT_RECORD_BYTES = 20 * 1024 * 1024;
 const AWS_SESSION_DURATION_SECONDS = 900;
 const AWS_CREDENTIAL_REFRESH_SKEW_MS = 60_000;
 
+/** @typedef {{accessKeyId: string, secretAccessKey: string, sessionToken: string, expiresAt: number}} AwsSessionCredentials */
+
+/** @type {{cacheKey: string, credentials: AwsSessionCredentials} | null} */
 let cachedCredentials = null;
+/** @type {{cacheKey: string, key: CryptoKey} | null} */
 let cachedSigningKey = null;
 
 export class TenantKeyServiceError extends Error {
@@ -533,7 +538,7 @@ export async function encryptTenantRecord({ env, keyRecord, context, plaintext }
   const encrypted = await crypto.subtle.encrypt(
     { name: "AES-GCM", iv: nonce, additionalData: encoder.encode(JSON.stringify(aad)), tagLength: 128 },
     key,
-    bytes
+    new Uint8Array(bytes)
   );
   return {
     envelopeVersion: 1,
