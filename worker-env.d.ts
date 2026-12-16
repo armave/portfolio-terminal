@@ -1,5 +1,10 @@
 interface Env {
+  AUTH_EDGE_LIMITER_REQUIRED?: string;
+  AUTH_EDGE_RATE_LIMITER?: {
+    limit: (options: {key: string}) => Promise<{success: boolean}>;
+  };
   ALLOWED_ORIGINS?: string;
+  ALLOW_LOCAL_DEV_ORIGINS?: string;
   AWS_KMS_KEY_ARN?: string;
   AWS_KMS_REGION?: string;
   AWS_ROLESANYWHERE_CERTIFICATE?: string;

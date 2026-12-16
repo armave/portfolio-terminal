@@ -96,6 +96,7 @@ describe('production Margin Intelligence digest enforcement', () => {
   it('keeps encrypted-only digest writes enabled in the production Wrangler configuration', () => {
     const config = readFileSync(new URL('./wrangler.jsonc', import.meta.url), 'utf8');
     expect(config).toContain('"MARGIN_DIGEST_ENCRYPTION_REQUIRED": "true"');
+    expect(config).toContain('"name": "trading-proxy-staging"');
   });
 });
 

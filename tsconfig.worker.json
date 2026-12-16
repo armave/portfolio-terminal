@@ -22,6 +22,7 @@
     "tenant-state-store.js",
     "tenant-key-service.js",
     "safeServerDiagnostics.js",
-    "worker-env.d.ts"
+    "worker-env.d.ts",
+    "worker/**/*.js"
   ]
 }

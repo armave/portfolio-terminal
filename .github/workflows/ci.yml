@@ -34,6 +34,7 @@ jobs:
       classification: ${{ steps.classify.outputs.classification }}
       run_quality: ${{ steps.classify.outputs.run_quality }}
       run_browser: ${{ steps.classify.outputs.run_browser }}
+      run_visual_diff: ${{ steps.classify.outputs.run_visual_diff }}
       run_codeql: ${{ steps.classify.outputs.run_codeql }}
       run_workflow_security: ${{ steps.classify.outputs.run_workflow_security }}
     steps:
@@ -162,9 +163,16 @@ jobs:
           PRODUCTION_AUDIT_RESULT: ${{ steps.production_audit.outcome || 'not-run' }}
         run: |
           failed=0
+          {
+            echo "## Dependency audit results"
+            echo
+            echo "| Audit | Outcome | Enforcement |"
+            echo "|---|---|---|"
+            echo "| Full dependency audit (including devDependencies) | $FULL_AUDIT_RESULT | Advisory on PR CI |"
+            echo "| Production dependency audit | $PRODUCTION_AUDIT_RESULT | Blocking |"
+          } >> "$GITHUB_STEP_SUMMARY"
           if [[ "$FULL_AUDIT_RESULT" != "success" ]]; then
-            echo "::error::Full dependency audit did not pass (outcome: $FULL_AUDIT_RESULT)."
-            failed=1
+            echo "::warning::Full dependency audit reported advisories or an audit error (outcome: $FULL_AUDIT_RESULT). The scheduled security audit remains blocking."
           fi
           if [[ "$PRODUCTION_AUDIT_RESULT" != "success" ]]; then
             echo "::error::Production dependency audit did not pass (outcome: $PRODUCTION_AUDIT_RESULT)."
@@ -380,8 +388,9 @@ jobs:
         env:
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha || '' }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          RUN_VISUAL_DIFF: ${{ needs.detect-changes.outputs.run_visual_diff }}
         run: |
-          if [[ "$GITHUB_EVENT_NAME" == "pull_request" && -n "$PR_BASE_SHA" ]]; then
+          if [[ "$RUN_VISUAL_DIFF" == "true" && "$GITHUB_EVENT_NAME" == "pull_request" && -n "$PR_BASE_SHA" ]]; then
             BEFORE_WORKTREE="$RUNNER_TEMP/ux-visual-before"
             mkdir -p artifacts/ux-visual-review/before artifacts/ux-visual-review/after
             git fetch --no-tags --depth=1 origin "$PR_BASE_SHA"
@@ -442,7 +451,7 @@ jobs:
 
       - name: Upload before/after UX visual review screenshots
         id: upload_ux_review
-        if: always() && github.event_name == 'pull_request'
+        if: always() && github.event_name == 'pull_request' && needs.detect-changes.outputs.run_visual_diff == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ux-visual-review-${{ github.event.pull_request.number }}-${{ github.run_id }}

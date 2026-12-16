@@ -32,6 +32,7 @@ function isDocumentationPath(path) {
 }
 function isWorkflowPath(path) {
   return path.startsWith('.github/workflows/') ||
+    path.startsWith('.github/actions/') ||
     path.startsWith('.github/scripts/') ||
     CI_INFRASTRUCTURE_FILES.has(path);
 }
@@ -45,6 +46,15 @@ function isKnownApplicationPath(path) {
 }
 function isCodePath(path) {
   return /\.(?:[cm]?[jt]sx?)$/i.test(path);
+}
+function isVisualPath(path) {
+  return path === 'index.html' || /\.css$/i.test(path) ||
+    path.startsWith('src/components/') || path.startsWith('src/ui/') ||
+    path === 'src/App.tsx' || path === 'src/PwaShell.tsx' ||
+    path === 'app.ts' || path.startsWith('public/');
+}
+function runVisualDiffFor(classification, files) {
+  return classification === 'conservative-full' || files.some(isVisualPath);
 }
 
 /** Unknown paths and incomplete change sets always request full validation. */
@@ -61,7 +71,8 @@ export function classifyChangedFiles(input, { forceFullValidation = false } = {}
       classification: 'conservative-full',
       reason: forceFullValidation ? 'Change metadata unavailable or full validation requested' : 'No changed files were identified',
       changedFileCount: files.length,
-      runQuality: true, runBrowser: true, runCodeql: true, runWorkflowSecurity: true
+      runQuality: true, runBrowser: true, runCodeql: true, runWorkflowSecurity: true,
+      runVisualDiff: true
     };
   }
 
@@ -85,7 +96,8 @@ export function classifyChangedFiles(input, { forceFullValidation = false } = {}
       classification: 'conservative-full',
       reason: 'Unclassified paths require the complete validation suite',
       changedFileCount: files.length,
-      runQuality: true, runBrowser: true, runCodeql: true, runWorkflowSecurity: true
+      runQuality: true, runBrowser: true, runCodeql: true, runWorkflowSecurity: true,
+      runVisualDiff: true
     };
   }
   if (docsOnly) {
@@ -93,7 +105,8 @@ export function classifyChangedFiles(input, { forceFullValidation = false } = {}
       classification: 'documentation-only',
       reason: 'Only documentation files changed',
       changedFileCount: files.length,
-      runQuality: false, runBrowser: false, runCodeql: false, runWorkflowSecurity: false
+      runQuality: false, runBrowser: false, runCodeql: false, runWorkflowSecurity: false,
+      runVisualDiff: false
     };
   }
   if (workflowOnly) {
@@ -105,7 +118,8 @@ export function classifyChangedFiles(input, { forceFullValidation = false } = {}
       // The primary CI entry workflow must validate its own build/artifact/browser graph.
       runBrowser: files.includes('.github/workflows/ci.yml') || files.includes('.github/workflows/operations-browser.yml'),
       runCodeql: files.some(isCodePath),
-      runWorkflowSecurity: true
+      runWorkflowSecurity: true,
+      runVisualDiff: runVisualDiffFor('workflow-only', files)
     };
   }
 
@@ -118,6 +132,7 @@ export function classifyChangedFiles(input, { forceFullValidation = false } = {}
     reason: 'Application or dependency changes require full application validation',
     changedFileCount: files.length,
     runQuality: true, runBrowser: true,
-    runCodeql: codeChanges, runWorkflowSecurity: workflowFiles.length > 0
+    runCodeql: codeChanges, runWorkflowSecurity: workflowFiles.length > 0,
+    runVisualDiff: runVisualDiffFor(classification, files)
   };
 }

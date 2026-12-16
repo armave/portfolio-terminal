@@ -66,7 +66,7 @@ This baseline must remain the compatibility contract until an approved migration
 
 - **PT-01 — PR #349 merged:** `docs/financial-calculation-contracts.md` and independent reference fixtures now document the financial source-of-truth and calculation contracts. `PortfolioState.positions` remains canonical; PT-01 did not change production formulas or persistence.
 - **PT-03 — PR #352 merged:** the read-only Freedom TradeNet adapter and normalized broker contracts are now part of `dev`. This does not change portfolio ownership, tenant isolation, or Worker storage routing.
-- **PT-16 — PR #351 merged:** the client encrypts Margin Intelligence digests using the existing AES-GCM v2 shared-workspace-key envelope. Its companion Worker change was deployed directly to `main`; `MARGIN_DIGEST_ENCRYPTION_REQUIRED` remains `false`, so legacy plaintext write compatibility is still enabled. This is not per-tenant key isolation and does not establish that all historical digests have been migrated.
+- **PT-16 — PR #351 merged:** the client encrypts Margin Intelligence digests using the existing AES-GCM v2 shared-workspace-key envelope. Its companion Worker change was deployed directly to `main`; `MARGIN_DIGEST_ENCRYPTION_REQUIRED` is `true` in the production Wrangler configuration, so new plaintext digest writes are rejected. This is not per-tenant key isolation and does not establish that all historical digests have been migrated.
 - **PT-17 — PR #350 merged:** exact-candidate CI and browser/release workflows are in place. The PR did not configure repository branch protection.
 - **PT-02 — issue #330 remains open:** transaction/audit ownership and mutation contracts are still outstanding and remain a prerequisite for independent tenant financial writes.
 
@@ -255,7 +255,7 @@ The exact storage layout is an implementation decision. Avoid embedding raw user
 
 ### Encryption and key lifecycle
 
-The current system has a shared `auth:cloud-encryption-key` and uses it to encrypt guest projection/ledger payloads. That is a legacy compatibility constraint, not a suitable final per-tenant key hierarchy. PT-16's digest-encryption slice also uses this existing shared-workspace-key envelope; because the production Worker flag `MARGIN_DIGEST_ENCRYPTION_REQUIRED` remains `false`, legacy plaintext writes are still accepted during rollout. Neither change supplies tenant-specific DEKs/KEKs or proves that historical digest records have all been re-encrypted.
+The current system has a shared `auth:cloud-encryption-key` and uses it to encrypt guest projection/ledger payloads. That is a legacy compatibility constraint, not a suitable final per-tenant key hierarchy. PT-16's digest-encryption slice also uses this existing shared-workspace-key envelope; because the production Worker flag `MARGIN_DIGEST_ENCRYPTION_REQUIRED` is `true`, new legacy plaintext writes are rejected. Neither change supplies tenant-specific DEKs/KEKs or proves that historical digest records have all been re-encrypted.
 
 Target requirements:
 - Unique tenant-scoped data encryption keys (DEKs), with versioned key metadata.

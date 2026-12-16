@@ -1267,6 +1267,101 @@ export {
   saveApiKeys
 } from './credentialStorage';
 
+/**
+ * Remove one root JSON object field without parsing and reserializing the
+ * entire snapshot. This preserves the original property order and JSON-normalized
+ * values while allowing comparable state to ignore lastUpdated.
+ */
+function omitTopLevelJsonProperty(serialized: string, propertyName: string): string {
+  if (!serialized.startsWith('{') || !serialized.endsWith('}')) {
+    throw new Error('Portfolio snapshot must serialize to a JSON object.');
+  }
+
+  let cursor = 1;
+  let previousComma = -1;
+  while (cursor < serialized.length - 1) {
+    while (/\s/.test(serialized[cursor] ?? '')) cursor += 1;
+    if (serialized[cursor] === ',') {
+      previousComma = cursor;
+      cursor += 1;
+      while (/\s/.test(serialized[cursor] ?? '')) cursor += 1;
+    }
+    if (serialized[cursor] === '}') break;
+    if (serialized[cursor] !== '"') throw new Error('Portfolio snapshot contains an invalid JSON key.');
+
+    const keyStart = cursor;
+    cursor += 1;
+    while (cursor < serialized.length) {
+      if (serialized[cursor] === '\\') {
+        cursor += 2;
+      } else if (serialized[cursor] === '"') {
+        cursor += 1;
+        break;
+      } else {
+        cursor += 1;
+      }
+    }
+    const key = JSON.parse(serialized.slice(keyStart, cursor)) as string;
+    while (/\s/.test(serialized[cursor] ?? '')) cursor += 1;
+    if (serialized[cursor] !== ':') throw new Error('Portfolio snapshot contains an invalid JSON property.');
+    cursor += 1;
+    while (/\s/.test(serialized[cursor] ?? '')) cursor += 1;
+
+    let depth = 0;
+    let quote = false;
+    while (cursor < serialized.length) {
+      const character = serialized[cursor];
+      if (quote) {
+        if (character === '\\') cursor += 2;
+        else {
+          if (character === '"') quote = false;
+          cursor += 1;
+        }
+        continue;
+      }
+      if (character === '"') {
+        quote = true;
+        cursor += 1;
+        continue;
+      }
+      if (character === '{' || character === '[') {
+        depth += 1;
+        cursor += 1;
+        continue;
+      }
+      if (character === '}' || character === ']') {
+        if (depth === 0) break;
+        depth -= 1;
+        cursor += 1;
+        if (depth === 0) break;
+        continue;
+      }
+      if (character === ',' && depth === 0) break;
+      cursor += 1;
+    }
+    const valueEnd = cursor;
+
+    if (key === propertyName) {
+      if (previousComma >= 0) {
+        return serialized.slice(0, previousComma) + serialized.slice(valueEnd);
+      }
+      if (serialized[valueEnd] === ',') {
+        return serialized.slice(0, keyStart) + serialized.slice(valueEnd + 1);
+      }
+      return '{}';
+    }
+
+    if (serialized[cursor] === ',') {
+      previousComma = cursor;
+      cursor += 1;
+    } else {
+      break;
+    }
+  }
+
+  return serialized;
+}
+
 interface PortfolioSnapshotPersistResult {
   success: boolean;
   stateChanged: boolean;
@@ -1301,14 +1396,14 @@ function persistPortfolioSnapshot(
     delete persistedState.gatewaySecret;
     delete persistedState.brokerExecutedTrades;
     delete persistedState.cashflows;
+    // One JSON pass supplies both the persisted representation and the
+    // comparable representation, without changing root property ordering.
     const serializedState = JSON.stringify(persistedState);
     // Recovery snapshots must match the persisted JSON representation exactly:
     // JSON.stringify normalizes dates/non-finite values and omits undefined fields.
     nextStateSnapshot = JSON.parse(serializedState) as Record<string, unknown>;
     persistedStateJson = encodePortfolioStateSnapshotJson(serializedState);
-    const comparableState = { ...persistedState };
-    delete comparableState.lastUpdated;
-    nextComparable = JSON.stringify(comparableState);
+    nextComparable = omitTopLevelJsonProperty(serializedState, 'lastUpdated');
     if (options.brokerRules) brokerRulesJson = JSON.stringify(options.brokerRules);
   } catch (err) {
     logSafeDiagnostic('error', 'browser-storage', err);
@@ -1526,11 +1621,15 @@ export async function saveAuthoritativeCloudPortfolioSnapshot<TState extends obj
   const scope = activePortfolioStorageScope;
   const toStoredSnapshot = (value: object): Record<string, unknown> | null => {
     try {
-      const snapshot: Record<string, unknown> = { ...value };
+      const cloned = typeof structuredClone === 'function'
+        ? structuredClone(value)
+        : JSON.parse(JSON.stringify(value)) as Record<string, unknown>;
+      if (cloned === null || typeof cloned !== 'object' || Array.isArray(cloned)) return null;
+      const snapshot = cloned as Record<string, unknown>;
       delete snapshot.gatewaySecret;
       delete snapshot.brokerExecutedTrades;
       delete snapshot.cashflows;
-      return parseJsonRecord(JSON.stringify(snapshot));
+      return snapshot;
     } catch (error) {
       logSafeDiagnostic('error', 'browser-storage', error);
       return null;

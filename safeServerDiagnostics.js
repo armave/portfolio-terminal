@@ -13,7 +13,12 @@ const SAFE_SERVER_DIAGNOSTIC_CATEGORIES = new Set([
  * Emit only a fixed event category. Never serialize provider errors, messages,
  * stacks, broker payloads, request URLs, account identifiers or credentials.
  */
-export function logServerDiagnostic(level, category) {
+/**
+ * @param {"warn"|"error"} level
+ * @param {string} category
+ * @param {unknown} [_error] Ignored by design; the diagnostic never logs error content.
+ */
+export function logServerDiagnostic(level, category, _error) {
   const safeCategory = SAFE_SERVER_DIAGNOSTIC_CATEGORIES.has(category) ? category : "unknown";
   const entry = JSON.stringify({ type: "server_diagnostic", category: safeCategory });
   if (level === "warn") console.warn(entry);

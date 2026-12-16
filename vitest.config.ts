@@ -30,7 +30,8 @@ export default defineConfig({
         'state-store.js',
         'tenant-state-store.js',
         'tenant-key-service.js',
-        'safeServerDiagnostics.js'
+        'safeServerDiagnostics.js',
+        'worker/**/*.js'
       ],
       reporter: ['text', 'json', 'json-summary'],
       reportsDirectory: './coverage',
