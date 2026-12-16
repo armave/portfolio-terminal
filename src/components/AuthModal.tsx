@@ -70,7 +70,7 @@ export function AuthModal({ isOpen, onSaveSecret }: AuthModalProps) {
     <div ref={dialogRef} class="auth-card auth-dialog-surface border-card" role="dialog" aria-modal="true" aria-labelledby="authModalTitle" aria-busy={submitting} tabIndex={-1}>
       <div class="space-y-1">
         <h2 id="authModalTitle" class="text-sm font-bold text-emerald-400 tracking-wider uppercase">
-          {setupRequired ? "Create administrator account" : "Portfolio Terminal sign in"}
+          {setupRequired ? "Create administrator account" : "Portfolio Navigator sign in"}
         </h2>
         <p class="text-xs text-slate-400">
           {setupRequired
