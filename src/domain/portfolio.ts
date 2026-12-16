@@ -1411,7 +1411,7 @@ export function processRollovers(state: RolloverState | null | undefined): boole
   }
 
   let rolloversApplied = 0;
-    let lastProcessedBoundary = lastTimestamp;
+  let lastProcessedBoundary = lastTimestamp;
 
   while (boundary <= now.getTime()) {
     if (state.balance < 0 && dailyRate > 0) {
