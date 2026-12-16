@@ -205,6 +205,16 @@ describe('production deployment security gates', () => {
     expect(classifier).not.toContain("'tailwind.config.js'");
   });
 
+  it('requires a push-triggered security run because manual dispatch skips new-commit Gitleaks', () => {
+    const gate = readRepoFile('.github/scripts/require-main-push-security-success.sh');
+    const security = readRepoFile('.github/workflows/security.yml');
+
+    expect(gate).toContain('.event == "push"');
+    expect(gate).not.toContain('workflow_dispatch');
+    expect(security).toContain('name: New-commit secret scan');
+    expect(security).toContain("github.event_name == 'push' || github.event_name == 'pull_request'");
+  });
+
   it('keeps Worker deployment behind the same-commit security gate', () => {
     const worker = readRepoFile('.github/workflows/deploy-worker.yml');
     const workerGate = worker.indexOf('Require successful security validation for this exact main commit');
