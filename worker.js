@@ -2,36 +2,14 @@ import { requestTradeNet } from "./src/services/freedomTradeNet.js";
 import { normalizeTradeNetHistoricalFxResponse } from "./src/services/tradeNetHistoricalFx.js";
 import { sanitizeFreedomMarketDepth } from "./src/services/freedomMarketDepth.js";
 import { logServerDiagnostic } from "./safeServerDiagnostics.js";
+import { createTenantAuthorizationAssertion } from "./worker/auth.js";
+import { AUTH_EDGE_RATE_LIMITED_PATHS, enforceAuthEdgeRateLimit, isTrustedCloudflareClientIp } from "./worker/rateLimit.js";
+import { createTradeNetWebSocketHandshakeError, getTradeNetWebSocketHandshakeStatus, openTradeNetWebSocket } from "./worker/tradenetWs.js";
 import { decryptTenantRecord, encryptTenantRecord, TenantKeyServiceError } from "./tenant-key-service.js";
 
 // Production rollback keeps the December 3 Worker routes and Durable Object contract.
 // Keep the live stream and one-shot diagnostic on the same global-position book model.
 export { sanitizeFreedomMarketDepth };
-
-async function createTenantAuthorizationAssertion(secret, {
-    tenantId, workspaceId, portfolioId, action, method, userId,
-    membershipVersion, directoryRevision, role, canRead, canWrite
-}) {
-    if (typeof secret !== "string" || secret.length < 32 ||
-        !["GET", "PUT"].includes(method) || action !== (method === "PUT" ? "write" : "read") ||
-        !/^[A-Za-z0-9_-]{1,128}$/.test(userId || "") ||
-        !Number.isSafeInteger(membershipVersion) || membershipVersion < 1 ||
-        !Number.isSafeInteger(directoryRevision) || directoryRevision < 1 ||
-        !["owner", "manager", "investor", "guest"].includes(role) ||
-        typeof canRead !== "boolean" || typeof canWrite !== "boolean" ||
-        (action === "read" && (!canRead || role === "guest")) ||
-        (action === "write" && (role !== "owner" || !canWrite))) return null;
-    const timestamp = Date.now();
-    const nonce = crypto.randomUUID().replaceAll("-", "");
-    const canonical = [tenantId, workspaceId, portfolioId, action, method,
-        userId, membershipVersion, directoryRevision, role,
-        String(canRead), String(canWrite), timestamp, nonce].join(":");
-    const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret),
-        { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-    const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(canonical));
-    const assertion = Array.from(new Uint8Array(signature), (byte) => byte.toString(16).padStart(2, "0")).join("");
-    return { assertion, timestamp, nonce };
-}
 
 async function constantTimeSecretEquals(candidate, expected) {
     if (typeof candidate !== "string" || typeof expected !== "string") return false;
@@ -169,7 +147,6 @@ function jsonError(message, status, headers) {
     return new Response(JSON.stringify({ error: message }), { status, headers });
 }
 
-const AUTH_EDGE_RATE_LIMIT_PERIOD_SECONDS = 60;
 const PORTFOLIO_STATE_INTERNAL_BODY_MAX_BYTES = 1024 * 1024;
 const GUEST_ACCOUNT_RATE_LIMIT_PERIOD_SECONDS = 60;
 const EXPENSIVE_PROXY_ACTIONS = new Set(["gemini", "news", "stocktwits"]);
@@ -289,75 +266,6 @@ async function resolveAuthPrincipal(authStub, request) {
     }
 }
 
-
-const AUTH_EDGE_RATE_LIMITED_PATHS = new Set([
-    "/api/auth/login",
-    "/api/auth/bootstrap",
-    "/api/auth/users",
-    "/api/auth/verify",
-    "/api/auth/me",
-    "/api/auth/cloud-key",
-    "/api/auth/preview"
-]);
-
-function isTrustedCloudflareClientIp(value) {
-    // CF-Connecting-IP is injected by Cloudflare for inbound requests. Do not
-    // fall back to X-Forwarded-For or other caller-controlled proxy headers.
-    return typeof value === "string" &&
-        value.length > 0 &&
-        value.length <= 64 &&
-        /^[0-9a-fA-F:.]+$/.test(value);
-}
-
-async function enforceAuthEdgeRateLimit(request, env, pathname, corsHeaders) {
-    const required = env.AUTH_EDGE_LIMITER_REQUIRED === "true";
-    const limiter = env.AUTH_EDGE_RATE_LIMITER;
-
-    if (!limiter || typeof limiter.limit !== "function") {
-        if (!required) return null; // Local unit tests and unconfigured development.
-        console.error("Required authentication edge rate-limit binding is unavailable.");
-        return jsonError("Authentication protection is temporarily unavailable.", 503, {
-            ...corsHeaders,
-            "Cache-Control": "no-store"
-        });
-    }
-
-    const clientIp = request.headers.get("CF-Connecting-IP")?.trim();
-    if (!isTrustedCloudflareClientIp(clientIp)) {
-        if (!required) return null;
-        console.warn(JSON.stringify({ type: "auth_edge_rate_limit_missing_client_ip", route: pathname }));
-        return jsonError("Authentication protection is temporarily unavailable.", 503, {
-            ...corsHeaders,
-            "Cache-Control": "no-store"
-        });
-    }
-
-    try {
-        // Login is unauthenticated, so the Cloudflare-generated client IP is
-        // the only stable pre-authentication identity available here. Include
-        // the route to keep login, bootstrap, and account mutations isolated.
-        const { success } = await limiter.limit({ key: `auth:${pathname}:${clientIp}` });
-        if (typeof success !== "boolean") {
-            throw new Error("Rate limiter returned an invalid decision.");
-        }
-        if (success) return null;
-
-        // Do not log the IP, username, password, session token, or request body.
-        console.warn(JSON.stringify({ type: "auth_edge_rate_limited", route: pathname }));
-        return jsonError("Too many authentication requests. Try again shortly.", 429, {
-            ...corsHeaders,
-            "Cache-Control": "no-store",
-            "Retry-After": String(AUTH_EDGE_RATE_LIMIT_PERIOD_SECONDS)
-        });
-    } catch {
-        console.error(JSON.stringify({ type: "auth_edge_rate_limit_error", route: pathname }));
-        if (!required) return null;
-        return jsonError("Authentication protection is temporarily unavailable.", 503, {
-            ...corsHeaders,
-            "Cache-Control": "no-store"
-        });
-    }
-}
 
 function validSymbolList(symbol) {
     const symbols = symbol.split(",").map(value => value.trim()).filter(Boolean);
@@ -938,26 +846,17 @@ async function diagnoseFreedomOrdersStream(env) {
             finish(null);
         }, timeoutMs);
 
-        const url = new URL("https://wss.tradernet.com/");
-        url.searchParams.set("SID", sid);
-
-        fetch(url.toString(), {
-            headers: { Upgrade: "websocket" },
-            signal: abortController.signal
-        }).then(response => {
+        openTradeNetWebSocket(sid, abortController.signal).then(response => {
             if (settled) {
                 try { response.webSocket?.close(1000, "Diagnostic already finished"); } catch { /* ignore close races */ }
                 return;
             }
             diagnostics.handshakeResponseReceived = true;
-            diagnostics.handshakeStatus = Number.isFinite(Number(response.status)) ? Number(response.status) : null;
+            diagnostics.handshakeStatus = getTradeNetWebSocketHandshakeStatus(response.status);
             socket = response.webSocket || null;
             if (!socket) {
                 const status = diagnostics.handshakeStatus;
-                const error = new Error(status
-                    ? "TradeNet rejected the WebSocket upgrade (HTTP " + status + ")."
-                    : "TradeNet did not accept the WebSocket upgrade.");
-                error.status = status === 401 || status === 403 ? status : 502;
+                const error = createTradeNetWebSocketHandshakeError(status);
                 diagnostics.phase = "handshake_rejected";
                 finish(error);
                 return;
@@ -1494,25 +1393,17 @@ async function diagnoseFreedomEventStream(
             finish(null);
         }, 8000);
 
-        const url = new URL("https://wss.tradernet.com/");
-        url.searchParams.set("SID", sid);
-        fetch(url.toString(), {
-            headers: { Upgrade: "websocket" },
-            signal: abortController.signal
-        }).then(response => {
+        openTradeNetWebSocket(sid, abortController.signal).then(response => {
             if (settled) {
                 try { response.webSocket?.close(1000, "Diagnostic already finished"); } catch { /* ignore close races */ }
                 return;
             }
             diagnostics.handshakeResponseReceived = true;
-            diagnostics.handshakeStatus = Number.isFinite(Number(response.status)) ? Number(response.status) : null;
+            diagnostics.handshakeStatus = getTradeNetWebSocketHandshakeStatus(response.status);
             socket = response.webSocket || null;
             if (!socket) {
                 const status = diagnostics.handshakeStatus;
-                const error = new Error(status
-                    ? "TradeNet rejected the WebSocket upgrade (HTTP " + status + ")."
-                    : "TradeNet did not accept the WebSocket upgrade.");
-                error.status = status === 401 || status === 403 ? status : 502;
+                const error = createTradeNetWebSocketHandshakeError(status);
                 diagnostics.phase = "handshake_rejected";
                 finish(error);
                 return;
