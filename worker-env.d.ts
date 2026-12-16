@@ -1,3 +1,13 @@
+interface Error {
+  status?: number;
+  diagnostics?: Record<string, unknown> | null;
+  retryAfterSeconds?: number;
+  retryAfterMs?: number;
+  freedomDiagnosticSid?: string;
+  headers?: Headers;
+  code?: string | number;
+}
+
 interface Env {
   ALLOWED_ORIGINS?: string;
   ALLOW_LOCAL_DEV_ORIGINS?: string;

@@ -1,4 +1,33 @@
 // @ts-check
+/**
+ * @typedef {Error & {
+ *   status?: number,
+ *   diagnostics?: Record<string, unknown> | null,
+ *   retryAfterSeconds?: number,
+ *   retryAfterMs?: number,
+ *   freedomDiagnosticSid?: string,
+ *   headers?: Headers,
+ *   code?: string | number
+ * }} WorkerError
+ */
+
+/** @param {string} message @returns {WorkerError} */
+function createWorkerError(message) {
+    return /** @type {WorkerError} */ (new Error(message));
+}
+
+/** @param {unknown} value @returns {WorkerError} */
+function asWorkerError(value) {
+    if (value instanceof Error) return /** @type {WorkerError} */ (value);
+    const error = createWorkerError(typeof value === "string" ? value : "Worker operation failed.");
+    if (value !== null && typeof value === "object") Object.assign(error, value);
+    return error;
+}
+
+/** @param {unknown} value @returns {value is Record<string, unknown>} */
+function isWorkerRecord(value) {
+    return value !== null && typeof value === "object" && !Array.isArray(value);
+}
 import { requestTradeNet } from "./src/services/freedomTradeNet.js";
 import { normalizeTradeNetHistoricalFxResponse } from "./src/services/tradeNetHistoricalFx.js";
 import { sanitizeFreedomMarketDepth } from "./src/services/freedomMarketDepth.js";
@@ -17,13 +46,20 @@ const MAX_PROMPT_LENGTH = 12_000;
 const MAX_TICKERS = 10;
 const PROVIDER_CACHE_TTL_MS = { yahoo_quote: 8_000, freedom_quote: 5_000, finnhub: 5_000, twelvedata: 5_000, finnhub_history: 5 * 60 * 1000, finnhub_events: 5 * 60 * 1000, finnhub_calendar: 6 * 60 * 60 * 1000, finnhub_market_status: 15_000 };
 const PROVIDER_COOLDOWN_MS = { yahoo_quote: 3_000, freedom_quote: 10_000, finnhub: 5_000, twelvedata: 5_000, finnhub_history: 15_000, finnhub_events: 15_000, finnhub_calendar: 30_000, finnhub_market_status: 5_000 };
+/** @type {Map<string, {value: unknown, expiresAt: number}>} */
 const providerResponseCache = new Map();
+/** @type {Map<string, number>} */
 const providerCooldowns = new Map();
+/** @type {Map<string, number>} */
 const providerSymbolCooldowns = new Map();
 
 const SAFE_PROVIDER_METRIC_NAMES = new Set(["cache_hit", "provider_cooldown", "provider_request", "provider_failure"]);
 const SAFE_PROVIDER_METRIC_PROVIDERS = new Set(["freedom_quote", "finnhub", "twelvedata", "finnhub_history", "finnhub_calendar", "finnhub_market_status", "finnhub_events", "yahoo_quote"]);
 
+/**
+ * @param {string} metric
+ * @param {{provider?: unknown, durationMs?: unknown, success?: unknown}} [fields]
+ */
 function providerMetric(metric, fields = {}) {
     // Metrics are intentionally non-identifying: never spread caller fields.
     const values = fields && typeof fields === "object" && !Array.isArray(fields) ? fields : {};
@@ -32,12 +68,14 @@ function providerMetric(metric, fields = {}) {
         metric: SAFE_PROVIDER_METRIC_NAMES.has(metric) ? metric : "unknown",
         provider: SAFE_PROVIDER_METRIC_PROVIDERS.has(values.provider) ? values.provider : "unknown"
     };
-    if (Number.isFinite(values.durationMs) && values.durationMs >= 0) entry.durationMs = values.durationMs;
+    if (typeof values.durationMs === "number" && Number.isFinite(values.durationMs) && values.durationMs >= 0) entry.durationMs = values.durationMs;
     if (typeof values.success === "boolean") entry.success = values.success;
     console.info(JSON.stringify(entry));
 }
 
-function providerRetryAfterMs(error, fallbackMs) {
+/** @param {unknown} caught @param {number} fallbackMs */
+function providerRetryAfterMs(caught, fallbackMs) {
+    const error = asWorkerError(caught);
     const raw = error?.headers?.get?.("Retry-After");
     if (typeof raw === "string" && raw.trim()) {
         const seconds = Number(raw);
@@ -49,15 +87,18 @@ function providerRetryAfterMs(error, fallbackMs) {
     return Math.max(1000, Math.min(60_000, fallbackMs));
 }
 
-function isProviderWideFailure(error) {
+/** @param {unknown} caught */
+function isProviderWideFailure(caught) {
+    const error = asWorkerError(caught);
     const status = Number(error?.status);
     return status === 401 || status === 403 || status === 408 || status === 425 ||
         status === 429 || status >= 500 || error instanceof TypeError;
 }
 
+/** @param {string} provider @param {number} retryAfterMs */
 function providerCooldownError(provider, retryAfterMs) {
     return Object.assign(
-        new Error(`${provider} provider temporarily cooling down after an upstream failure.`),
+        createWorkerError(`${provider} provider temporarily cooling down after an upstream failure.`),
         { status: 429, retryAfterSeconds: Math.max(1, Math.ceil(retryAfterMs / 1000)) }
     );
 }
@@ -154,7 +195,9 @@ const MAX_TRADE_NET_CASHFLOW_ROWS = 50_000;
  */
 async function fetchAllTradeNetCashflows(env, fromDate) {
     const cashflowRows = [];
+    /** @type {Record<string, any> | undefined} */
     let firstPage;
+    /** @type {number | null} */
     let expectedTotal = null;
     let skip = 0;
 
@@ -169,39 +212,40 @@ async function fetchAllTradeNetCashflows(env, fromDate) {
             } : {})
         };
         const page = await requestTradeNet(env, "getUserCashFlows", params);
-        if (!page || typeof page !== "object" || Array.isArray(page)) {
-            throw new Error("TradeNet returned an invalid cashflow page. Existing history was left unchanged.");
+        if (!isWorkerRecord(page)) {
+            throw createWorkerError("TradeNet returned an invalid cashflow page. Existing history was left unchanged.");
         }
 
+        if (typeof page.total !== "number") throw createWorkerError("TradeNet cashflow pagination metadata is missing or invalid. Existing history was left unchanged.");
         const pageRows = Array.isArray(page.cashflow)
             ? page.cashflow
             : Array.isArray(page.cashflows) ? page.cashflows : null;
         if (!Number.isSafeInteger(page.total) || page.total < 0 || !pageRows) {
-            throw new Error("TradeNet cashflow pagination metadata is missing or invalid. Existing history was left unchanged.");
+            throw createWorkerError("TradeNet cashflow pagination metadata is missing or invalid. Existing history was left unchanged.");
         }
 
         if (expectedTotal === null) {
             expectedTotal = page.total;
             firstPage = page;
             if (expectedTotal > MAX_TRADE_NET_CASHFLOW_ROWS) {
-                throw new Error("TradeNet cashflow history exceeds the safe retrieval limit. Existing history was left unchanged.");
+                throw createWorkerError("TradeNet cashflow history exceeds the safe retrieval limit. Existing history was left unchanged.");
             }
         } else if (page.total !== expectedTotal) {
-            throw new Error("TradeNet cashflow total changed during pagination. Existing history was left unchanged; retry the refresh.");
+            throw createWorkerError("TradeNet cashflow total changed during pagination. Existing history was left unchanged; retry the refresh.");
         }
 
         if (pageRows.length > TRADE_NET_CASHFLOW_PAGE_SIZE ||
             pageRows.length > expectedTotal - cashflowRows.length) {
-            throw new Error("TradeNet returned an inconsistent cashflow page size. Existing history was left unchanged.");
+            throw createWorkerError("TradeNet returned an inconsistent cashflow page size. Existing history was left unchanged.");
         }
         if (pageRows.length === 0 && cashflowRows.length < expectedTotal) {
-            throw new Error("TradeNet returned an empty cashflow page before history was complete. Existing history was left unchanged.");
+            throw createWorkerError("TradeNet returned an empty cashflow page before history was complete. Existing history was left unchanged.");
         }
 
         cashflowRows.push(...pageRows);
         if (cashflowRows.length === expectedTotal) break;
         if (pageRows.length !== TRADE_NET_CASHFLOW_PAGE_SIZE) {
-            throw new Error("TradeNet returned fewer cashflows than its total count. Existing history was left unchanged.");
+            throw createWorkerError("TradeNet returned fewer cashflows than its total count. Existing history was left unchanged.");
         }
         skip += pageRows.length;
     }
@@ -213,7 +257,7 @@ async function fetchAllTradeNetCashflows(env, fromDate) {
 function formatTradeNetHistoryDate(timestamp) {
     const date = new Date(timestamp);
     if (!Number.isFinite(date.getTime())) {
-        throw new Error("Historical date range is invalid.");
+        throw createWorkerError("Historical date range is invalid.");
     }
     const pad = value => String(value).padStart(2, "0");
     return pad(date.getUTCDate()) + "." +
@@ -223,6 +267,11 @@ function formatTradeNetHistoryDate(timestamp) {
         pad(date.getUTCMinutes());
 }
 
+/**
+ * @param {string | URL | Request} input
+ * @param {RequestInit} [init]
+ * @param {number} [timeoutMs]
+ */
 export async function fetchWithTimeout(input, init = {}, timeoutMs = 8000) {
     const controller = new AbortController();
     const externalSignal = init.signal;
@@ -241,7 +290,7 @@ export async function fetchWithTimeout(input, init = {}, timeoutMs = 8000) {
         clearTimeout(timeoutId);
         externalSignal?.removeEventListener("abort", abortFromExternal);
     };
-    timeoutId = setTimeout(() => controller.abort(new Error("Upstream request timed out")), timeoutMs);
+    timeoutId = setTimeout(() => controller.abort(createWorkerError("Upstream request timed out")), timeoutMs);
 
     try {
         const response = await fetch(input, { ...init, signal: controller.signal });
@@ -340,7 +389,7 @@ async function getYahooCredentials() {
     });
 
     if (!crumbRes.ok) {
-        throw new Error(`Failed to acquire Yahoo crumb (HTTP ${crumbRes.status})`);
+        throw createWorkerError(`Failed to acquire Yahoo crumb (HTTP ${crumbRes.status})`);
     }
 
     const crumb = await crumbRes.text();
@@ -457,7 +506,7 @@ function getFreedomLoginErrorCode(payload) {
  */
 async function createFreedomDiagnosticSessionDirect(env) {
     if (!env.FREEDOM_LOGIN || !env.FREEDOM_PASSWORD) {
-        const error = new Error("FREEDOM_LOGIN and FREEDOM_PASSWORD must be configured as Worker secrets.");
+        const error = createWorkerError("FREEDOM_LOGIN and FREEDOM_PASSWORD must be configured as Worker secrets.");
         error.status = 503;
         throw error;
     }
@@ -482,7 +531,7 @@ async function createFreedomDiagnosticSessionDirect(env) {
         const providerErrorMessage = sanitizeFreedomLoginError(providerErrorValue);
         const blocked = payload?.blocked === true || (typeof providerErrorMessage === "string" &&
             /(?:login|sign[\s-]?in|account).{0,80}(?:blocked|locked|disabled)|(?:blocked|locked|disabled).{0,80}(?:login|sign[\s-]?in|account)/i.test(providerErrorMessage));
-        const error = new Error(blocked
+        const error = createWorkerError(blocked
             ? providerErrorMessage
                 ? "TradeNet rejected the login request: " + providerErrorMessage
                 : "TradeNet blocked the login attempt."
@@ -514,7 +563,7 @@ async function createFreedomDiagnosticSessionDirect(env) {
         if (payload?.real !== true) failedChecks.push("production_session_not_confirmed");
         if (providerErrorMessage || providerErrorCode !== null) failedChecks.push("provider_returned_login_error");
         if (isLoginBlocked) failedChecks.push("login_blocked_cooldown");
-        const error = new Error(payload?.real === false
+        const error = createWorkerError(payload?.real === false
             ? "TradeNet returned a demo or non-production account session."
             : providerErrorMessage
                 ? "TradeNet rejected the login request: " + providerErrorMessage
@@ -607,7 +656,7 @@ async function createFreedomDiagnosticSession(env) {
     });
     const payload = await response.json().catch(() => null);
     if (!response.ok || payload?.ok !== true || typeof payload.sid !== "string" || payload.sid.length < 10) {
-        const error = new Error(
+        const error = createWorkerError(
             typeof payload?.error === "string" ? payload.error : "TradeNet session broker could not provide an authenticated session."
         );
         error.status = response.status || 502;
@@ -642,6 +691,7 @@ async function diagnoseFreedomOrdersStream(env) {
     const startedAt = Date.now();
     let sanitizedOrders = { order: [] };
     let sanitizedTrades = { trade: [] };
+    /** @type {Record<string, any>} */
     const diagnostics = {
         endpoint: "wss.tradernet.com",
         phase: "connecting",
@@ -677,8 +727,10 @@ async function diagnoseFreedomOrdersStream(env) {
     });
 
     return await new Promise((resolve, reject) => {
+        /** @type {WebSocket | null} */
         let socket = null;
         let settled = false;
+        /** @type {ReturnType<typeof setTimeout>} */
         let timeoutId;
         const abortController = new AbortController();
 
@@ -749,7 +801,7 @@ async function diagnoseFreedomOrdersStream(env) {
                         if (diagnostics.isDemo === true || payload?.real === false ||
                             ["demo", "test", "paper", "beta"].includes(diagnostics.sessionMode)) {
                             diagnostics.phase = "demo_session";
-                            const error = new Error("TradeNet authenticated a demo or non-production session.");
+                            const error = createWorkerError("TradeNet authenticated a demo or non-production session.");
                             error.status = 403;
                             finish(error);
                             return;
@@ -818,7 +870,7 @@ async function diagnoseFreedomOrdersStream(env) {
                         diagnostics.serverErrorCategory = /sid|session|auth|login|unauthori[sz]ed|expired/i.test(payloadText)
                             ? "auth_or_session_rejected" : "upstream_error";
                         diagnostics.phase = "server_error";
-                        const error = new Error(diagnostics.serverErrorCategory === "auth_or_session_rejected"
+                        const error = createWorkerError(diagnostics.serverErrorCategory === "auth_or_session_rejected"
                             ? "TradeNet rejected the authenticated session."
                             : "TradeNet returned a WebSocket error.");
                         error.status = diagnostics.serverErrorCategory === "auth_or_session_rejected" ? 401 : 502;
@@ -847,7 +899,7 @@ async function diagnoseFreedomOrdersStream(env) {
                 diagnostics.ordersSubscriptionSent = true;
                 diagnostics.phase = "awaiting_events";
             } catch {
-                const error = new Error("TradeNet WebSocket opened, but the orders subscription could not be sent.");
+                const error = createWorkerError("TradeNet WebSocket opened, but the orders subscription could not be sent.");
                 error.status = 502;
                 diagnostics.phase = "subscription_send_failed";
                 finish(error);
@@ -855,7 +907,7 @@ async function diagnoseFreedomOrdersStream(env) {
         }).catch(() => {
             if (settled) return;
             diagnostics.phase = abortController.signal.aborted ? "handshake_timeout" : "websocket_handshake_failed";
-            const error = new Error(abortController.signal.aborted
+            const error = createWorkerError(abortController.signal.aborted
                 ? "TradeNet WebSocket handshake timed out."
                 : "TradeNet WebSocket handshake failed before a connection was opened.");
             error.status = abortController.signal.aborted ? 504 : 502;
@@ -937,7 +989,7 @@ export function selectFreedomUsMarketStatus(eventSummary) {
             code: "FIX",
             status: fixStatus,
             source: "FIX",
-            ...toMarket(fixRow),
+            ...(({ code: _providerCode, ...market }) => market)(toMarket(fixRow)),
             providerTime
         };
     }
@@ -1174,7 +1226,7 @@ function summarizeFreedomStreamEvent(eventName, payload) {
             shape: summarizeShape(payload)
         };
     }
-    throw new Error("Unsupported TradeNet stream event.");
+    throw createWorkerError("Unsupported TradeNet stream event.");
 }
 
 async function diagnoseFreedomEventStream(
@@ -1189,9 +1241,13 @@ async function diagnoseFreedomEventStream(
     const startedAt = Date.now();
     const responseEventName = eventName === "quotes" ? "q" : eventName;
     const subscriptionEventName = eventName === "b" ? "orderBook" : eventName;
+    /** @type {Record<string, any> | null} */
     let eventSummary = null;
+    /** @type {unknown} */
     let eventPayload = null;
+    /** @type {number | null} */
     let collectionStartedAt = null;
+    /** @type {Record<string, any>} */
     const diagnostics = {
         endpoint: "wss.tradernet.com",
         requestedEvent: eventName,
@@ -1225,8 +1281,10 @@ async function diagnoseFreedomEventStream(
     });
 
     return await new Promise((resolve, reject) => {
+        /** @type {WebSocket | null} */
         let socket = null;
         let settled = false;
+        /** @type {ReturnType<typeof setTimeout>} */
         let timeoutId;
         const abortController = new AbortController();
         const finish = error => {
@@ -1294,7 +1352,7 @@ async function diagnoseFreedomEventStream(
                         if (diagnostics.isDemo === true || userData?.real === false ||
                             ["demo", "test", "paper", "beta"].includes(diagnostics.sessionMode)) {
                             diagnostics.phase = "demo_session";
-                            const error = new Error("TradeNet authenticated a demo or non-production session.");
+                            const error = createWorkerError("TradeNet authenticated a demo or non-production session.");
                             error.status = 403;
                             finish(error);
                             return;
@@ -1308,13 +1366,13 @@ async function diagnoseFreedomEventStream(
                         if (typeof onPayload === "function") {
                             try {
                                 if (onPayload(packet[1]) === false) {
-                                    throw new Error("TradeNet sent more Market Depth data than this snapshot can safely process.");
+                                    throw createWorkerError("TradeNet sent more Market Depth data than this snapshot can safely process.");
                                 }
                             } catch (error) {
                                 diagnostics.phase = "payload_processing_failed";
                                 const payloadError = error instanceof Error
                                     ? error
-                                    : new Error("TradeNet stream payload could not be processed.");
+                                    : createWorkerError("TradeNet stream payload could not be processed.");
                                 if (!Number.isFinite(Number(payloadError.status))) payloadError.status = 502;
                                 finish(payloadError);
                                 return;
@@ -1325,7 +1383,7 @@ async function diagnoseFreedomEventStream(
                         diagnostics.serverErrorCategory = /sid|session|auth|login|unauthori[sz]ed|expired/i.test(text)
                             ? "auth_or_session_rejected" : "upstream_error";
                         diagnostics.phase = "server_error";
-                        const error = new Error(diagnostics.serverErrorCategory === "auth_or_session_rejected"
+                        const error = createWorkerError(diagnostics.serverErrorCategory === "auth_or_session_rejected"
                             ? "TradeNet rejected the authenticated session."
                             : "TradeNet returned a WebSocket error.");
                         error.status = diagnostics.serverErrorCategory === "auth_or_session_rejected" ? 401 : 502;
@@ -1364,7 +1422,7 @@ async function diagnoseFreedomEventStream(
                     }, collectWindowMs);
                 }
             } catch {
-                const error = new Error("TradeNet WebSocket opened, but the " + eventName + " subscription could not be sent.");
+                const error = createWorkerError("TradeNet WebSocket opened, but the " + eventName + " subscription could not be sent.");
                 error.status = 502;
                 diagnostics.phase = "subscription_send_failed";
                 finish(error);
@@ -1372,7 +1430,7 @@ async function diagnoseFreedomEventStream(
         }).catch(() => {
             if (settled) return;
             diagnostics.phase = abortController.signal.aborted ? "handshake_timeout" : "websocket_handshake_failed";
-            const error = new Error(abortController.signal.aborted
+            const error = createWorkerError(abortController.signal.aborted
                 ? "TradeNet WebSocket handshake timed out."
                 : "TradeNet WebSocket handshake failed before a connection was opened.");
             error.status = abortController.signal.aborted ? 504 : 502;
@@ -1402,7 +1460,7 @@ function sanitizeFreedomStreamQuote(payload, requestedSymbol) {
         return identifier && String(row[identifier]).trim().toUpperCase() === target;
     });
     if (!quote) {
-        throw new Error("TradeNet quote stream did not return the requested symbol.");
+        throw createWorkerError("TradeNet quote stream did not return the requested symbol.");
     }
     // UTCOffset and acc_srv_tm are public quote timing metadata; pass them through
     // only when present so clients can assess timestamps without guessing a zone.
@@ -1421,7 +1479,7 @@ function sanitizeFreedomStreamQuote(payload, requestedSymbol) {
         else if (typeof value === "boolean" || value === null) sanitized[key] = value;
     }
     if (typeof sanitized.ltp !== "number" && !(typeof sanitized.ltp === "string" && Number.isFinite(Number(sanitized.ltp)))) {
-        throw new Error("TradeNet quote stream returned no valid last-trade price.");
+        throw createWorkerError("TradeNet quote stream returned no valid last-trade price.");
     }
     return sanitized;
 }
@@ -1442,7 +1500,7 @@ export function sanitizeFreedomPositions(response) {
         && Array.isArray(value.acc) && Array.isArray(value.pos));
     const loaded = ps?.loaded === true || ps?.loaded === 1 || ps?.loaded === "1" || ps?.loaded === "true";
     if (!ps || (ps.loaded !== undefined && ps.loaded !== null && !loaded)) {
-        throw new Error("TradeNet returned an invalid or unloaded portfolio snapshot.");
+        throw createWorkerError("TradeNet returned an invalid or unloaded portfolio snapshot.");
     }
 
     const numberOrNull = value => {
@@ -1458,7 +1516,7 @@ export function sanitizeFreedomPositions(response) {
     const acc = usdRows(ps.acc).map(row => {
         const amount = numberOrNull(row.s);
         if (amount === null) {
-            throw new Error("TradeNet returned a USD account row without a valid balance amount.");
+            throw createWorkerError("TradeNet returned a USD account row without a valid balance amount.");
         }
         return {
             curr: "USD",
@@ -1474,11 +1532,11 @@ export function sanitizeFreedomPositions(response) {
     const pos = usdRows(ps.pos).map(row => {
         const quantity = numberOrNull(row.q);
         if (quantity === null) {
-            throw new Error("TradeNet returned a USD position without a valid signed quantity.");
+            throw createWorkerError("TradeNet returned a USD position without a valid signed quantity.");
         }
         const ticker = String(row.i ?? row.base_contract_code ?? "").trim();
         if (!ticker) {
-            throw new Error("TradeNet returned a USD position without an instrument ticker.");
+            throw createWorkerError("TradeNet returned a USD position without an instrument ticker.");
         }
         const instrumentId = row.instr_id === undefined || row.instr_id === null
             ? null
@@ -2108,7 +2166,7 @@ const worker = {
                             }
                         ));
                         if (!cacheResponse.ok) {
-                            logServerDiagnostic("warn", "historical_fx_cache_store_failed", new Error("Durable FX cache write failed."));
+                            logServerDiagnostic("warn", "historical_fx_cache_store_failed", createWorkerError("Durable FX cache write failed."));
                         }
                     } catch (error) {
                         // Reservation already consumed the upstream quota; returning
@@ -2404,7 +2462,7 @@ const worker = {
                     const portfolioPayload = result.eventPayload?.portfolio ?? result.eventPayload?.ps ?? result.eventPayload;
                     if (!portfolioPayload || portfolioPayload.loaded !== true ||
                         !Array.isArray(portfolioPayload.acc) || !Array.isArray(portfolioPayload.pos)) {
-                        throw new Error("TradeNet portfolio WebSocket snapshot is not fully loaded.");
+                        throw createWorkerError("TradeNet portfolio WebSocket snapshot is not fully loaded.");
                     }
                     const sanitized = sanitizeFreedomPositions({ data: { result: { ps: portfolioPayload } } });
                     return new Response(JSON.stringify({
@@ -2840,7 +2898,7 @@ const worker = {
 
             // --- ACTION 1: Finnhub Company News ---
             if (action === "news") {
-                if (!symbol) throw new Error("Missing symbol for news.");
+                if (!symbol) throw createWorkerError("Missing symbol for news.");
                 const toDate = new Date().toISOString().split("T")[0];
                 const fromDate = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString().split("T")[0];
                 const finnhubKey = env.FINNHUB_KEY || env.FINNHUB_API_KEY;
@@ -2960,7 +3018,9 @@ const worker = {
                 ].filter(Boolean).map(model => model.replace(/^models\//, "")).filter(model => ALLOWED_GEMINI_MODELS.has(model));
                 const candidateModels = Array.from(new Set(rawCandidates)).slice(0, 3);
 
+                /** @type {Response | null} */
                 let lastResponse = null;
+                /** @type {unknown} */
                 let lastData = null;
 
                 for (const rawModel of candidateModels) {
@@ -2970,7 +3030,7 @@ const worker = {
                     let timeoutId;
                     try {
                         // Keep the timeout active until the response body has been consumed.
-                        timeoutId = setTimeout(() => controller.abort(new Error('Gemini upstream request timed out after 10 seconds')), 10_000);
+                        timeoutId = setTimeout(() => controller.abort(createWorkerError('Gemini upstream request timed out after 10 seconds')), 10_000);
                         const res = await fetch(
                             `https://generativelanguage.googleapis.com/v1beta/${modelName}:generateContent?key=${encodeURIComponent(geminiKey.trim())}`,
                             {
@@ -3055,11 +3115,11 @@ const worker = {
                     const data = await withProviderCache(cacheProvider, symbol, async () => {
                         const res = await fetchWithTimeout(endpoint);
                         const payload = await res.json().catch(() => null);
-                        if (!res.ok) throw Object.assign(new Error(payload?.error || `${providerName} returned HTTP ${res.status}.`), {
+                        if (!res.ok) throw Object.assign(createWorkerError(payload?.error || `${providerName} returned HTTP ${res.status}.`), {
                             status: res.status,
                             headers: res.headers
                         });
-                        if (!payload || typeof payload !== "object") throw new Error(`${providerName} returned an invalid response.`);
+                        if (!payload || typeof payload !== "object") throw createWorkerError(`${providerName} returned an invalid response.`);
                         return payload;
                     });
                     return new Response(JSON.stringify(data), { headers: corsHeaders });
@@ -3094,20 +3154,21 @@ const worker = {
                         endpoint.searchParams.set("token", key);
                         const response = await fetchWithTimeout(endpoint.toString(), { headers: { "Accept": "application/json", "User-Agent": USER_AGENT } });
                         const raw = await response.json().catch(() => null);
-                        if (!response.ok) throw Object.assign(new Error("Finnhub historical data is temporarily unavailable."), { status: response.status });
-                        if (!raw || raw.s !== "ok" || !Array.isArray(raw.t) || !Array.isArray(raw.c) || raw.t.length !== raw.c.length || raw.t.length > 20000) throw Object.assign(new Error("Finnhub returned invalid historical candles."), { status: 502 });
+                        if (!response.ok) throw Object.assign(createWorkerError("Finnhub historical data is temporarily unavailable."), { status: response.status });
+                        if (!raw || raw.s !== "ok" || !Array.isArray(raw.t) || !Array.isArray(raw.c) || raw.t.length !== raw.c.length || raw.t.length > 20000) throw Object.assign(createWorkerError("Finnhub returned invalid historical candles."), { status: 502 });
+                        /** @type {Array<{timestamp:number,price:number,open?:number,high?:number,low?:number,volume?:number}>} */
                         const points = [];
                         for (let i=0;i<raw.t.length;i++) {
                             const seconds=Number(raw.t[i]), close=Number(raw.c[i]);
                             if (!Number.isSafeInteger(seconds)||seconds<=0||!Number.isFinite(close)||close<=0) continue;
-                            const point={timestamp:seconds*1000,price:close};
+                            const point = /** @type {{timestamp:number,price:number,open?:number,high?:number,low?:number,volume?:number}} */ ({timestamp:seconds*1000,price:close});
                             for (const [field,values] of [["open",raw.o],["high",raw.h],["low",raw.l],["volume",raw.v]]) {
                                 const value=Array.isArray(values)?Number(values[i]):NaN;
                                 if(Number.isFinite(value)&&(field==="volume"?value>=0:value>0)) point[field]=value;
                             }
                             points.push(point);
                         }
-                        if(!points.length) throw Object.assign(new Error("Finnhub returned no valid historical prices."),{status:502});
+                        if(!points.length) throw Object.assign(createWorkerError("Finnhub returned no valid historical prices."),{status:502});
                         points.sort((a,b)=>a.timestamp-b.timestamp);
                         return {ok:true,provider:"Finnhub",symbol:ticker,interval:resolution,observedAt:points[points.length-1].timestamp,points};
                     });
@@ -3142,7 +3203,7 @@ const worker = {
                             const raw = await response.json().catch(() => null);
                             if (!response.ok || !raw || raw.exchange !== providerExchange ||
                                 typeof raw.timezone !== "string" || !Array.isArray(raw.data)) {
-                                throw Object.assign(new Error("Finnhub exchange holiday calendar is temporarily unavailable."), {
+                                throw Object.assign(createWorkerError("Finnhub exchange holiday calendar is temporarily unavailable."), {
                                     status: response.status === 429 ? 429 : 502
                                 });
                             }
@@ -3158,7 +3219,7 @@ const worker = {
                             const raw = await response.json().catch(() => null);
                             if (!response.ok || !raw || raw.exchange !== providerExchange ||
                                 typeof raw.timezone !== "string" || !Number.isFinite(Number(raw.t))) {
-                                throw Object.assign(new Error("Finnhub current market status is temporarily unavailable."), {
+                                throw Object.assign(createWorkerError("Finnhub current market status is temporarily unavailable."), {
                                     status: response.status === 429 ? 429 : 502
                                 });
                             }
@@ -3166,7 +3227,7 @@ const worker = {
                         })
                     ]);
                     if (holidayPayload.timezone !== statusPayload.timezone) {
-                        throw Object.assign(new Error("Finnhub exchange calendar timezone sources disagree."), { status: 502 });
+                        throw Object.assign(createWorkerError("Finnhub exchange calendar timezone sources disagree."), { status: 502 });
                     }
                     const events = holidayPayload.data.slice(0, 300).flatMap(row => {
                         if (!row || typeof row !== "object" || Array.isArray(row) ||
@@ -3236,10 +3297,10 @@ const worker = {
                     const endpoint=new URL(feed==="earnings"?"https://finnhub.io/api/v1/calendar/earnings":feed==="dividends"?"https://finnhub.io/api/v1/stock/dividend":"https://finnhub.io/api/v1/stock/split");
                     endpoint.searchParams.set("symbol",ticker);endpoint.searchParams.set("from",fromDate);endpoint.searchParams.set("to",toDate);endpoint.searchParams.set("token",key);
                     const response=await fetchWithTimeout(endpoint.toString(),{headers:{"Accept":"application/json","User-Agent":USER_AGENT}});
-                    if(!response.ok)throw new Error("Finnhub event feed unavailable");
+                    if(!response.ok)throw createWorkerError("Finnhub event feed unavailable");
                     const raw=await response.json().catch(()=>null);
-                    if(feed==="earnings"){if(!Array.isArray(raw?.earningsCalendar))throw new Error("Invalid earnings response");return raw.earningsCalendar;}
-                    if(!Array.isArray(raw))throw new Error("Invalid "+feed+" response");return raw;
+                    if(feed==="earnings"){if(!Array.isArray(raw?.earningsCalendar))throw createWorkerError("Invalid earnings response");return raw.earningsCalendar;}
+                    if(!Array.isArray(raw))throw createWorkerError("Invalid "+feed+" response");return raw;
                 });
                 const [earningsResult,dividendsResult,splitsResult]=await Promise.allSettled([
                     fetchFeed("earnings"),fetchFeed("dividends"),fetchFeed("splits")
@@ -3282,10 +3343,10 @@ const worker = {
                         return await withProviderCache("yahoo_quote", ticker, async () => {
                             const yahooUrl = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}?range=1d&interval=1m&includePrePost=true`;
                             const response = await fetchWithTimeout(yahooUrl, { headers: { "User-Agent": USER_AGENT } });
-                            if (!response.ok) throw new Error(`Yahoo quote returned HTTP ${response.status}`);
+                            if (!response.ok) throw createWorkerError(`Yahoo quote returned HTTP ${response.status}`);
                             const raw = await response.json();
                             const chart = raw?.chart?.result?.[0];
-                            if (!chart) throw new Error(raw?.chart?.error?.description || "Yahoo returned no chart quote.");
+                            if (!chart) throw createWorkerError(raw?.chart?.error?.description || "Yahoo returned no chart quote.");
                             const meta = chart.meta || {};
                             const timestamps = chart.timestamp || [];
                             const closes = chart.indicators?.quote?.[0]?.close || [];
@@ -3307,7 +3368,7 @@ const worker = {
                                 : marketState === "POST"
                                     ? (postMarketPrice ?? lastPrice ?? regularPrice)
                                     : (regularPrice ?? lastPrice);
-                            if (!Number.isFinite(sessionPrice) || sessionPrice <= 0) throw new Error("Yahoo returned no valid quote price.");
+                            if (!Number.isFinite(sessionPrice) || sessionPrice <= 0) throw createWorkerError("Yahoo returned no valid quote price.");
                             const previousClose = meta.chartPreviousClose ?? meta.previousClose ?? null;
                             const change = Number.isFinite(previousClose) ? sessionPrice - previousClose : null;
                             return {
@@ -3430,7 +3491,7 @@ const worker = {
                         }))
                     };
                 } catch (err) {
-                    return { symbol: ticker, error: err.message };
+                    return { symbol: ticker, error: err instanceof Error ? err.message : "Market data request failed." };
                 }
             });
 
@@ -3444,7 +3505,7 @@ const worker = {
             return new Response(JSON.stringify(finalPayload), { headers: corsHeaders });
 
         } catch (err) {
-            return new Response(JSON.stringify({ error: err.message }), {
+            return new Response(JSON.stringify({ error: err instanceof Error ? err.message : "Worker request failed." }), {
                 status: 500,
                 headers: corsHeaders
             });
