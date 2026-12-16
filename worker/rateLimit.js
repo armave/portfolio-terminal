@@ -19,6 +19,22 @@ export const AUTH_EDGE_RATE_LIMITED_PATHS = new Set([
 ]);
 const AUTH_EDGE_RATE_LIMIT_PERIOD_SECONDS = 60;
 
+/** @param {unknown} value */
+function isTrustedCloudflareClientIp(value) {
+    // CF-Connecting-IP is injected by Cloudflare for inbound requests. Do not
+    // fall back to X-Forwarded-For or other caller-controlled proxy headers.
+    return typeof value === "string" &&
+        value.length > 0 &&
+        value.length <= 64 &&
+        /^[0-9a-fA-F:.]+$/.test(value);
+}
+
+/**
+ * @param {Request} request
+ * @param {Env} env
+ * @param {string} pathname
+ * @param {Record<string,string>} corsHeaders
+ */
 export async function enforceAuthEdgeRateLimit(request, env, pathname, corsHeaders) {
     const required = env.AUTH_EDGE_LIMITER_REQUIRED === "true";
     const limiter = env.AUTH_EDGE_RATE_LIMITER;

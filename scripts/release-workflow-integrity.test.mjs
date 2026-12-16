@@ -10,6 +10,8 @@ describe('change-aware CI execution', () => {
     expect(ci).toContain("needs.detect-changes.outputs.run_quality == 'true'");
     expect(ci).toContain("needs.detect-changes.outputs.run_browser == 'true'");
     expect(security).toContain('name: New-commit secret scan');
+    expect(security).toContain('name: Scheduled npm dependency audit');
+    expect(security).toContain('run: npm run audit:dependencies');
     expect(security).toContain("if: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}");
   });
 
@@ -155,9 +157,11 @@ describe('production deployment security gates', () => {
     expect(ci).toContain('name: Enforce dependency audit results');
     expect(ci).toContain('steps.enforce_dependency_audits.outcome');
     expect(ci).toContain('Advisory on PR CI');
-    expect(worker).toContain('name: Audit all dependencies');
+    expect(worker).toContain('name: Audit all dependencies (advisory)');
     expect(worker).toContain('run: npm run audit:dependencies');
-    expect(worker).not.toContain('continue-on-error: true\n        run: npm run audit:dependencies');
+    expect(worker).toContain('continue-on-error: true');
+    expect(worker).toContain('run: npm run audit:production');
+    expect(worker).toContain('Production dependency audit | $PRODUCTION_AUDIT_RESULT | Blocking');
     expect(local).toContain("label: 'Full dependency audit (advisory)'");
     expect(local).toContain('function npmAdvisory');
   });
@@ -186,8 +190,8 @@ describe('production deployment security gates', () => {
     expect(manifest.devDependencies.knip).toBe('6.56.0');
     expect(manifest.devDependencies.wrangler).toBe('4.173.1');
     expect(workerConfig.compilerOptions.checkJs).toBe(false);
-    expect(worker).toMatch(/^\\/\\/ @ts-check\\n/);
-    expect(stateStore).toMatch(/^\\/\\/ @ts-check\\n/);
+    expect(worker.startsWith('// @ts-check\\n')).toBe(true);
+    expect(stateStore.startsWith('// @ts-check\\n')).toBe(true);
     for (const checkedModule of ['tenant-state-store.js', 'tenant-key-service.js', 'safeServerDiagnostics.js']) {
       expect(readRepoFile(checkedModule)).toMatch(/^\/\/ @ts-check\n/);
     }
