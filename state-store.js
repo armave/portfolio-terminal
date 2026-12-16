@@ -1,12 +1,25 @@
 // @ts-check
 /**
- * Durable Object values are JSON records. The caller still performs the
- * field-level runtime checks at every request/storage boundary.
+ * Durable Object values are JSON records. Callers still perform field-level
+ * validation before using persisted data.
  * @param {unknown} value
  * @returns {value is Record<string, any>}
  */
 function isStoreRecord(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+/** @typedef {Error & {status?: number, diagnostics?: Record<string, any> | null, code?: string}} StateStoreError */
+/** @param {string} message @returns {StateStoreError} */
+function createStateStoreError(message) {
+  return /** @type {StateStoreError} */ (new Error(message));
+}
+/** @param {unknown} value @returns {StateStoreError} */
+function asStateStoreError(value) {
+  if (value instanceof Error) return /** @type {StateStoreError} */ (value);
+  const error = createStateStoreError(typeof value === "string" ? value : "Durable Object operation failed.");
+  if (value !== null && typeof value === "object") Object.assign(error, value);
+  return error;
 }
 // Shared with the Cloudflare Worker live Market Depth stream; keep this path in deploy-worker.yml.
 import { createFreedomMarketDepthBook } from "./src/services/freedomMarketDepth.js";
@@ -23,6 +36,11 @@ const CORS_HEADERS = {
   "Cache-Control": "no-store"
 };
 
+/**
+ * @param {unknown} body
+ * @param {number} [status]
+ * @param {number | null} [revision]
+ */
 function jsonResponse(body, status = 200, revision = null) {
   const headers = { ...CORS_HEADERS };
   if (revision !== null) headers.ETag = `"${revision}"`;
@@ -248,6 +266,10 @@ function hasTenantDirectoryOptionalMetadata(value) {
     (value.legacy === undefined || typeof value.legacy === "boolean");
 }
 
+/**
+ * @param {unknown} value
+ * @returns {value is Record<string, any> & {version: number, revision: number, tenants: any[], workspaces: any[], portfolios: any[], memberships: any[], grants: any[]}}
+ */
 function isTenantDirectoryRecord(value) {
   if (!isTenantDirectoryObject(value) ||
       value.version !== 1 || !Number.isSafeInteger(value.revision) || value.revision < 1 ||
@@ -589,10 +611,11 @@ export class PortfolioStateDO {
     /** @type {Map<string, unknown>} */
     this.freedomAccountLastByEvent = new Map();
     /** @type {Map<string, unknown>} */
+    /** @type {Map<string, any>} */
     this.freedomAccountOrdersById = new Map();
     /** @type {boolean} */
     this.freedomAccountOrdersSnapshotReceived = false;
-    /** @type {unknown[]} */
+    /** @type {Array<{eventName: string, payload: unknown}>} */
     this.freedomAccountPendingEvents = [];
     /** @type {Map<string, any>} */
     this.freedomDepthStreams = new Map();
@@ -622,7 +645,7 @@ export class PortfolioStateDO {
     if (this.freedomSocketFlushTimers.has(client)) return;
     const now = Date.now();
     const lastSentAt = this.freedomSocketLastDataSentAt.get(client);
-    const delay = Number.isFinite(lastSentAt)
+    const delay = typeof lastSentAt === "number" && Number.isFinite(lastSentAt)
       ? Math.max(0, lastSentAt + FREEDOM_SOCKET_DATA_MIN_INTERVAL_MS - now)
       : 0;
     const timer = setTimeout(() => {
@@ -644,7 +667,7 @@ export class PortfolioStateDO {
     }
 
     const lastSentAt = this.freedomSocketLastDataSentAt.get(client);
-    const delay = Number.isFinite(lastSentAt)
+    const delay = typeof lastSentAt === "number" && Number.isFinite(lastSentAt)
       ? Math.max(0, lastSentAt + FREEDOM_SOCKET_DATA_MIN_INTERVAL_MS - Date.now())
       : 0;
     if (delay > 0) {
@@ -719,7 +742,7 @@ export class PortfolioStateDO {
   sendFreedomSocketPong(client) {
     const now = Date.now();
     const lastSentAt = this.freedomSocketLastPongSentAt.get(client);
-    if (Number.isFinite(lastSentAt) && now - lastSentAt < FREEDOM_SOCKET_DATA_MIN_INTERVAL_MS) return;
+    if (typeof lastSentAt === "number" && Number.isFinite(lastSentAt) && now - lastSentAt < FREEDOM_SOCKET_DATA_MIN_INTERVAL_MS) return;
     this.freedomSocketLastPongSentAt.set(client, now);
     try { client.send(JSON.stringify({ type: "pong", at: now })); } catch { /* disconnected client */ }
   }
@@ -750,7 +773,7 @@ export class PortfolioStateDO {
   async writeFreedomTradeNetLoginCooldown(kind, retryAfterMs) {
     const cooldown = {
       kind,
-      until: Number.isFinite(retryAfterMs)
+      until: typeof retryAfterMs === "number" && Number.isFinite(retryAfterMs)
         ? Date.now() + Math.max(0, Math.ceil(retryAfterMs))
         : null
     };
@@ -940,16 +963,16 @@ export class PortfolioStateDO {
         const sid = await this.getFreedomTradeNetSession();
         return authJson({ ok: true, sid, expiresInSeconds: Math.floor(FREEDOM_TRADENET_SESSION_TTL_MS / 1000) });
       } catch (error) {
-        const status = Number(error?.status) || 502;
+        const status = Number(asStateStoreError(error).status) || 502;
         const headers = new Headers(CORS_HEADERS);
-        const retryAfterSeconds = Number(error?.diagnostics?.retryAfterSeconds);
+        const retryAfterSeconds = Number(asStateStoreError(error).diagnostics?.retryAfterSeconds);
         if (Number.isSafeInteger(retryAfterSeconds) && retryAfterSeconds > 0) {
           headers.set("Retry-After", String(retryAfterSeconds));
         }
         return new Response(JSON.stringify({
           ok: false,
           error: error instanceof Error ? error.message : "TradeNet session could not be created.",
-          diagnostics: error?.diagnostics || null
+          diagnostics: asStateStoreError(error).diagnostics || null
         }), { status, headers });
       }
     }
@@ -1040,10 +1063,10 @@ export class PortfolioStateDO {
       await this.ensureFreedomQuoteUpstream(claims.symbols);
     } catch (error) {
       const message = error instanceof Error ? error.message : "TradeNet quote stream could not be established.";
-      const upstreamStatus = Number(error?.status);
+      const upstreamStatus = Number(asStateStoreError(error).status);
       const status = [401, 403, 423, 429, 503].includes(upstreamStatus) ? upstreamStatus : 502;
       const headers = new Headers(CORS_HEADERS);
-      const retryAfterSeconds = Number(error?.diagnostics?.retryAfterSeconds);
+      const retryAfterSeconds = Number(asStateStoreError(error).diagnostics?.retryAfterSeconds);
       if (Number.isSafeInteger(retryAfterSeconds) && retryAfterSeconds > 0) {
         headers.set("Retry-After", String(retryAfterSeconds));
       }
@@ -1125,10 +1148,10 @@ export class PortfolioStateDO {
       await this.ensureFreedomAccountUpstream(true);
     } catch (error) {
       const message = error instanceof Error ? error.message : "TradeNet account stream could not be established.";
-      const upstreamStatus = Number(error?.status);
+      const upstreamStatus = Number(asStateStoreError(error).status);
       const status = [401, 403, 423, 429, 503].includes(upstreamStatus) ? upstreamStatus : 502;
       const headers = new Headers(CORS_HEADERS);
-      const retryAfterSeconds = Number(error?.diagnostics?.retryAfterSeconds);
+      const retryAfterSeconds = Number(asStateStoreError(error).diagnostics?.retryAfterSeconds);
       if (Number.isSafeInteger(retryAfterSeconds) && retryAfterSeconds > 0) {
         headers.set("Retry-After", String(retryAfterSeconds));
       }
@@ -1193,7 +1216,7 @@ export class PortfolioStateDO {
     const ticketKey = `freedom:market-depth-stream-ticket:${await digestHex(ticket)}`;
     return this.ctx.storage.transaction(async (transaction) => {
       const stored = await transaction.get(ticketKey);
-      if (!stored) return null;
+      if (!isStoreRecord(stored)) return null;
       await transaction.delete(ticketKey);
       if (!Number.isFinite(stored.expiresAt) || stored.expiresAt <= Date.now() ||
           stored.role !== "admin" || typeof stored.accountId !== "string" || !stored.accountId.trim() ||
@@ -1241,10 +1264,10 @@ export class PortfolioStateDO {
     } catch (error) {
       this.closeFreedomMarketDepthSession(streamId, "Market Depth connection failed", false);
       const message = error instanceof Error ? error.message : "TradeNet Market Depth stream could not be established.";
-      const upstreamStatus = Number(error?.status);
+      const upstreamStatus = Number(asStateStoreError(error).status);
       const status = [401, 403, 423, 429, 503].includes(upstreamStatus) ? upstreamStatus : 502;
       const headers = new Headers(CORS_HEADERS);
-      const retryAfterSeconds = Number(error?.diagnostics?.retryAfterSeconds);
+      const retryAfterSeconds = Number(asStateStoreError(error).diagnostics?.retryAfterSeconds);
       if (Number.isSafeInteger(retryAfterSeconds) && retryAfterSeconds > 0) {
         headers.set("Retry-After", String(retryAfterSeconds));
       }
@@ -1423,7 +1446,7 @@ export class PortfolioStateDO {
         ? error.message
         : "TradeNet Market Depth update could not be processed.";
 
-      if (error?.code === "BOOK_OUT_OF_SYNC" && session.upstream?.readyState === 1) {
+      if (asStateStoreError(error).code === "BOOK_OUT_OF_SYNC" && session.upstream?.readyState === 1) {
         session.resyncAttempts = (session.resyncAttempts || 0) + 1;
         if (session.resyncAttempts <= FREEDOM_DEPTH_STREAM_MAX_RESYNC_ATTEMPTS) {
           session.book = createFreedomMarketDepthBook(session.symbol);
@@ -1543,7 +1566,7 @@ export class PortfolioStateDO {
   recordFreedomUpstreamFailure(stream, error = null) {
     // Provider lockouts/throttles own their Retry-After policy; do not replace it
     // with an application-generated recovery window.
-    if (error && [423, 429].includes(Number(error.status))) return;
+    if (error && [423, 429].includes(Number(asStateStoreError(error).status))) return;
     const prefix = stream === "quotes" ? "freedomQuote" : "freedomAccount";
     const retryAtKey = `${prefix}UpstreamRetryAt`;
     const attemptKey = `${prefix}UpstreamRetryAttempt`;
@@ -2301,7 +2324,7 @@ export class PortfolioStateDO {
 
   async getAuthUsers() {
     const users = await this.ctx.storage.get(AUTH_USERS_KEY);
-    return Array.isArray(users) ? users : [];
+    return Array.isArray(users) ? users.filter(isStoreRecord) : [];
   }
 
   async cleanupLegacyLoginFailureRecords() {
@@ -2318,8 +2341,7 @@ export class PortfolioStateDO {
     const now = Date.now();
     return this.ctx.storage.transaction(async (transaction) => {
       const stored = await transaction.get(AUTH_LOGIN_RATE_LIMIT_KEY);
-      const source = stored && typeof stored === "object" && stored.buckets &&
-        typeof stored.buckets === "object" && !Array.isArray(stored.buckets) ? stored.buckets : {};
+      const source = isStoreRecord(stored) && isStoreRecord(stored.buckets) ? stored.buckets : {};
       const activeEntries = Object.entries(source).filter(([, bucket]) =>
         bucket && Number.isSafeInteger(bucket.count) && bucket.count > 0 &&
         Number.isFinite(bucket.expiresAt) && bucket.expiresAt > now
@@ -2351,8 +2373,7 @@ export class PortfolioStateDO {
   async clearLoginRateLimit(ipHash) {
     await this.ctx.storage.transaction(async (transaction) => {
       const stored = await transaction.get(AUTH_LOGIN_RATE_LIMIT_KEY);
-      if (!stored || typeof stored !== "object" || !stored.buckets ||
-          typeof stored.buckets !== "object" || Array.isArray(stored.buckets)) return;
+      if (!isStoreRecord(stored) || !isStoreRecord(stored.buckets)) return;
       const buckets = { ...stored.buckets };
       delete buckets[ipHash];
       if (Object.keys(buckets).length) await transaction.put(AUTH_LOGIN_RATE_LIMIT_KEY, { version: 1, buckets });
@@ -2364,7 +2385,8 @@ export class PortfolioStateDO {
     if (!userId || !sessionKey) return;
     await this.ctx.storage.transaction(async (transaction) => {
       const key = userSessionIndexKey(userId);
-      const index = await transaction.get(key);
+      const indexValue = await transaction.get(key);
+      const index = isStoreRecord(indexValue) ? indexValue : null;
       if (!index || !Array.isArray(index.sessions)) return;
       const source = index.sessions.length <= AUTH_SESSION_MAX_PER_USER
         ? index.sessions : [];
@@ -2377,12 +2399,14 @@ export class PortfolioStateDO {
     if (typeof sessionKey !== "string" ||
         !sessionKey.startsWith(AUTH_SESSION_PREFIX) ||
         typeof adminUserId !== "string") return false;
-    const session = await this.ctx.storage.get(sessionKey);
+    const sessionValue = await this.ctx.storage.get(sessionKey);
+    const session = isStoreRecord(sessionValue) ? sessionValue : null;
     const admin = users.find((user) => user.id === adminUserId);
     if (!session || session.userId !== adminUserId || !admin || admin.role !== "admin" ||
         session.sessionType === "admin-preview") return false;
 
-    const index = await this.ctx.storage.get(userSessionIndexKey(adminUserId));
+    const indexValue = await this.ctx.storage.get(userSessionIndexKey(adminUserId));
+    const index = isStoreRecord(indexValue) ? indexValue : null;
     if (index) {
       const indexed = Array.isArray(index.sessions) &&
         index.sessions.length <= AUTH_SESSION_MAX_PER_USER &&
@@ -2459,6 +2483,7 @@ export class PortfolioStateDO {
     for (const [key, session] of batch.entries()) {
       const user = session && usersById.get(session.userId);
       let invalid = !user;
+      /** @type {Record<string, any> | null} */
       let index = null;
       const isPreviewSession = session?.sessionType === "admin-preview";
       if (user && !isPreviewSession) {
@@ -2677,7 +2702,7 @@ export class PortfolioStateDO {
             existing.sessionVersion !== generation ||
             !Number.isFinite(existing.issuedAt) ||
             !Number.isFinite(existing.expiresAt) || existing.expiresAt <= issuedAt) {
-          if (existing?.userId === user.id) await transaction.delete(entry.key);
+          if (isStoreRecord(existing) && existing.userId === user.id) await transaction.delete(entry.key);
           continue;
         }
         activeSessions.push({
@@ -2933,7 +2958,8 @@ export class PortfolioStateDO {
           role, language, salt, passwordHash, passwordHashVersion: PASSWORD_HASH_VERSION, createdAt: new Date().toISOString()
         };
         const created = await this.ctx.storage.transaction(async () => {
-          const users = await this.ctx.storage.get(AUTH_USERS_KEY) || [];
+          const storedUsers = await this.ctx.storage.get(AUTH_USERS_KEY);
+          const users = Array.isArray(storedUsers) ? storedUsers.filter(isStoreRecord) : [];
           if (users.some((item) => item.normalizedName === user.normalizedName)) return false;
           await this.ctx.storage.put(AUTH_USERS_KEY, [...users, user]);
           return true;
@@ -2956,7 +2982,8 @@ export class PortfolioStateDO {
           ? toHex(crypto.getRandomValues(new Uint8Array(16))) : undefined;
         const passwordHash = passwordSalt ? await derivePasswordHash(password, passwordSalt) : undefined;
         const updated = await this.ctx.storage.transaction(async () => {
-          const users = await this.ctx.storage.get(AUTH_USERS_KEY) || [];
+          const storedUsers = await this.ctx.storage.get(AUTH_USERS_KEY);
+          const users = Array.isArray(storedUsers) ? storedUsers.filter(isStoreRecord) : [];
           const index = users.findIndex((item) => item.id === id);
           if (index < 0) return { error: "User not found.", status: 404 };
           const current = users[index];
@@ -3003,8 +3030,9 @@ export class PortfolioStateDO {
             return { error: "At least one admin account must remain.", status: 409 };
           }
 
-          const directory = await transaction.get(TENANT_DIRECTORY_KEY);
-          if (directory !== undefined && !isTenantDirectoryRecord(directory)) {
+          const directoryValue = await transaction.get(TENANT_DIRECTORY_KEY);
+          const directory = isTenantDirectoryRecord(directoryValue) ? directoryValue : null;
+          if (directoryValue !== undefined && !directory) {
             return { error: "Tenant access records are unavailable or require recovery; no account data was deleted.", status: 503 };
           }
           const activeOwnedTenant = directory?.memberships.find((membership) =>
@@ -3644,6 +3672,7 @@ export class PortfolioStateDO {
       const counts = { totalRecords: 0, plaintextRecords: 0, encryptedV2Records: 0,
         legacyEncryptedRecords: 0, unreadableRecords: 0 };
       const keyMaterial = await this.ctx.storage.get(AUTH_CLOUD_KEY_KEY);
+      /** @type {CryptoKey | null} */
       let decryptionKey = null;
       if (typeof keyMaterial === "string" && keyMaterial) {
         const keyDigest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(keyMaterial));
@@ -3651,6 +3680,7 @@ export class PortfolioStateDO {
           "raw", keyDigest, { name: "AES-GCM" }, false, ["decrypt"]
         );
       }
+      /** @type {string | null} */
       let cursor = null;
       do {
         const page = await this.ctx.storage.list({
@@ -3734,9 +3764,14 @@ export class PortfolioStateDO {
 
     const result = { scanned: 0, migrated: 0, alreadyEncrypted: 0, unreadable: 0, conflicts: 0 };
     let lastKey = null;
-    for (const [storageKey, listedRecord] of batchEntries) {
+    for (const [storageKey, listedRecordValue] of batchEntries) {
       lastKey = storageKey;
       result.scanned += 1;
+      if (!isStoreRecord(listedRecordValue)) {
+        result.unreadable += 1;
+        continue;
+      }
+      const listedRecord = listedRecordValue;
       const category = inspect(listedRecord, storageKey);
       if (category === "encryptedV2Candidate") {
         if (await isAuthenticatedEncryptedRecord(listedRecord, storageKey, encryptionKey)) {
@@ -3764,7 +3799,8 @@ export class PortfolioStateDO {
           toBase64(new Uint8Array(ciphertext))
       };
       const migrated = await this.ctx.storage.transaction(async (transaction) => {
-        const current = await transaction.get(storageKey);
+        const currentValue = await transaction.get(storageKey);
+        const current = isStoreRecord(currentValue) ? currentValue : null;
         if (!current || current.revision !== listedRecord.revision ||
             current.payload !== listedRecord.payload) return "conflict";
         if (inspect(current, storageKey) !== "plaintext") return "encrypted";
@@ -4305,7 +4341,8 @@ export class PortfolioStateDO {
       for (const rawRecord of rawUpserts) {
         const normalized = this.normalizeGuestTrancheLedgerRecord(rawRecord);
         if (normalized.error) return authJson({ error: normalized.error }, 400);
-        const assignmentId = normalized.record.assignmentId;
+        if (!normalized.record) return authJson({ error: "Guest tranche ledger update is invalid." }, 400);
+      const assignmentId = normalized.record.assignmentId;
         if (seenAssignmentIds.has(assignmentId)) {
           return authJson({ error: "Guest tranche ledger contains a duplicate assignment ID." }, 400);
         }
@@ -4313,8 +4350,9 @@ export class PortfolioStateDO {
         ledgerUpserts.push(normalized.record);
       }
 
+      /** @type {string[] | null} */
       const retainedAssignmentIds = hasRetainedIds ? [] : null;
-      if (hasRetainedIds) {
+      if (hasRetainedIds && retainedAssignmentIds) {
         const seenRetainedIds = new Set();
         for (const value of rawRetainedIds) {
           const id = typeof value === "string" ? value.trim() : "";
@@ -4327,7 +4365,8 @@ export class PortfolioStateDO {
       }
 
       const key = "guest-portfolio:" + guestId;
-      const previous = await this.ctx.storage.get(key);
+      const previousValue = await this.ctx.storage.get(key);
+      const previous = isStoreRecord(previousValue) ? previousValue : null;
       const previousRevision = Number.isSafeInteger(previous?.revision) ? previous.revision : 0;
       let encryptedLedger;
       if (hasLedgerUpserts || hasRetainedIds) {
@@ -4376,7 +4415,8 @@ export class PortfolioStateDO {
       }
       const currentRecords = [];
       for (const item of prepared) {
-        const current = await transaction.get(item.key);
+        const currentValue = await transaction.get(item.key);
+        const current = isStoreRecord(currentValue) ? currentValue : null;
         const revision = Number.isSafeInteger(current?.revision) ? current.revision : 0;
         if (revision !== item.previousRevision) {
           return { error: "Guest portfolio changed while the update was being prepared. Refresh and retry.", status: 409 };

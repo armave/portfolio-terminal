@@ -24,7 +24,7 @@ function asWorkerError(value) {
     return error;
 }
 
-/** @param {unknown} value @returns {value is Record<string, unknown>} */
+/** @param {unknown} value @returns {value is Record<string, any>} */
 function isWorkerRecord(value) {
     return value !== null && typeof value === "object" && !Array.isArray(value);
 }
@@ -103,8 +103,8 @@ function providerCooldownError(provider, retryAfterMs) {
     );
 }
 
+/** @typedef {"freedom_quote"|"finnhub"|"twelvedata"|"finnhub_history"|"finnhub_calendar"|"finnhub_market_status"|"finnhub_events"|"yahoo_quote"} ProviderName */
 /**
- * @typedef {"freedom_quote"|"finnhub"|"twelvedata"|"finnhub_history"|"finnhub_calendar"|"finnhub_market_status"|"finnhub_events"|"yahoo_quote"} ProviderName
  * @template T
  * @param {ProviderName} provider
  * @param {string} key
@@ -1179,10 +1179,11 @@ function summarizeFreedomStreamEvent(eventName, payload) {
             ? Object.keys(sample).filter(key => /^[a-zA-Z][a-zA-Z0-9_]{0,63}$/.test(key) && quoteKeys.has(key)).sort().slice(0, 80)
             : [];
         const returnedSymbols = rows.slice(0, 10).map(row => {
-            if (!isRecord(row)) return null;
+            if (!isWorkerRecord(row)) return null;
             const key = identifierKeys.find(candidate => typeof row[candidate] === "string");
-            return key ? row[key].slice(0, 64) : null;
-        }).filter(Boolean);
+            const value = key ? row[key] : null;
+            return typeof value === "string" ? value.slice(0, 64) : null;
+        }).filter((value) => value !== null);
         const keyedSymbols = containerPath === "payload.object_values" ? keys(payload).slice(0, 10) : [];
         return {
             event: eventName,
@@ -1758,6 +1759,7 @@ const worker = {
 
             if (!env.PORTFOLIO_STATE_DO) return jsonError("PORTFOLIO_STATE_DO binding is missing.", 500, corsHeaders);
 
+            /** @type {typeof request} */
             let forwardedRequest = request;
             if (request.method === "POST") {
                 if (request.headers.get("Content-Type")?.toLowerCase().includes("application/json") !== true) {
@@ -1808,7 +1810,7 @@ const worker = {
                     headers.set("X-Workspace-Encryption-Key", env.GATEWAY_SECRET);
                 }
                 headers.set("Content-Type", "application/json");
-                forwardedRequest = new Request(request.url, { method: "POST", headers, body: JSON.stringify(payload) });
+                forwardedRequest = /** @type {typeof request} */ (new Request(request.url, { method: "POST", headers, body: JSON.stringify(payload) }));
             }
             let authResponse;
             try {
@@ -2076,11 +2078,11 @@ const worker = {
                 }
                 const boundedHeaders = new Headers(request.headers);
                 boundedHeaders.delete("Content-Length");
-                request = new Request(request.url, {
+                request = /** @type {typeof request} */ (new Request(request.url, {
                     method: request.method,
                     headers: boundedHeaders,
                     body: new Blob(chunks)
-                });
+                }));
             }
         }
 
@@ -2245,7 +2247,7 @@ const worker = {
                     return new Response(JSON.stringify({
                         ok: false,
                         error: error instanceof Error ? error.message : "TradeNet orders stream diagnostic failed.",
-                        diagnostics: error?.diagnostics || null
+                        diagnostics: asWorkerError(error).diagnostics || null
                     }), {
                         status: 200,
                         headers: { ...corsHeaders, "Cache-Control": "no-store" }
@@ -2300,7 +2302,7 @@ const worker = {
                         ok: false,
                         event: eventName,
                         error: error instanceof Error ? error.message : "TradeNet event diagnostic failed.",
-                        diagnostics: error?.diagnostics || null
+                        diagnostics: asWorkerError(error).diagnostics || null
                     }), { status: 200, headers: { ...corsHeaders, "Cache-Control": "no-store" } });
                 }
             }
@@ -2332,12 +2334,13 @@ const worker = {
                                 depthUpdates.push(payload);
                                 return depthUpdates.length <= 10000;
                             }
-                            const sourceRows = field => Array.isArray(payload[field])
-                                ? payload[field]
-                                : field === "del" && Number.isSafeInteger(payload[field])
-                                    ? [payload[field]]
-                                    : payload[field] !== null && typeof payload[field] === "object"
-                                        ? [payload[field]]
+                            const payloadObject = /** @type {Record<string, any>} */ (payload);
+                            const sourceRows = field => Array.isArray(payloadObject[field])
+                                ? payloadObject[field]
+                                : field === "del" && Number.isSafeInteger(payloadObject[field])
+                                    ? [payloadObject[field]]
+                                    : payloadObject[field] !== null && typeof payloadObject[field] === "object"
+                                        ? [payloadObject[field]]
                                         : [];
                             const rowCount = ["ins", "upd", "del"].reduce(
                                 (total, field) => total + sourceRows(field).length,
@@ -2349,22 +2352,20 @@ const worker = {
                             }
                             depthUpdateRowCount += rowCount;
                             const safeUpdate = {
-                                ...(typeof payload.i === "string" ? { i: payload.i } : {}),
-                                ...(Number.isSafeInteger(payload.n) ? { n: payload.n } : {}),
-                                ...(Number.isSafeInteger(payload.cnt) ? { cnt: payload.cnt } : {}),
-                                ...(Number.isFinite(payload.min_step) ? { min_step: payload.min_step } : {}),
-                                ...(Number.isFinite(payload.step_price) ? { step_price: payload.step_price } : {})
+                                ...(typeof payloadObject.i === "string" ? { i: payloadObject.i } : {}),
+                                ...(Number.isSafeInteger(payloadObject.n) ? { n: payloadObject.n } : {}),
+                                ...(Number.isSafeInteger(payloadObject.cnt) ? { cnt: payloadObject.cnt } : {}),
+                                ...(Number.isFinite(payloadObject.min_step) ? { min_step: payloadObject.min_step } : {}),
+                                ...(Number.isFinite(payloadObject.step_price) ? { step_price: payloadObject.step_price } : {})
                             };
                             for (const field of ["ins", "upd", "del"]) {
                                 const fieldRows = sourceRows(field);
                                 if (fieldRows.length) {
-                                    safeUpdate[field] = fieldRows.map(row =>
-                                        field === "del" && Number.isSafeInteger(row) && row >= 0
-                                            ? row
-                                            : row !== null && typeof row === "object"
-                                                ? { k: row.k, p: row.p, q: row.q, s: row.s }
-                                                : null
-                                    );
+                                    safeUpdate[field] = fieldRows.map(row => {
+                                        if (field === "del" && Number.isSafeInteger(row) && row >= 0) return row;
+                                        if (!isWorkerRecord(row)) return null;
+                                        return { k: row.k, p: row.p, q: row.q, s: row.s };
+                                    });
                                 }
                             }
                             depthUpdates.push(safeUpdate);
@@ -2526,6 +2527,7 @@ const worker = {
                 if (!quoteSymbol || !/^[A-Z0-9.^=-]{1,32}$/.test(quoteSymbol)) {
                     return jsonError("Provide exactly one valid TradeNet ticker symbol.", 400, corsHeaders);
                 }
+                /** @type {Record<string, any> | null} */
                 let quoteStreamDiagnostics = null;
                 try {
                     const result = await diagnoseFreedomEventStream(env, "quotes", true, [quoteSymbol]);
@@ -2830,6 +2832,9 @@ const worker = {
                 const keyRecord = keyPayload?.keyRecord;
                 if (!keyRecord || keyRecord.tenantId !== tenantId) return new Response(JSON.stringify({ error: "Tenant encryption key is unavailable." }), { status: 503, headers: corsHeaders });
 
+                if (!env.TENANT_INTERNAL_AUTH_SECRET) {
+                    return new Response(JSON.stringify({ error: "Tenant state signing secret is unavailable." }), { status: 503, headers: corsHeaders });
+                }
                 const signed = await createTenantAuthorizationAssertion(env.TENANT_INTERNAL_AUTH_SECRET, {
                     tenantId, workspaceId, portfolioId, action, method: request.method, userId,
                     membershipVersion: membership.membershipVersion, directoryRevision: directory.revision
@@ -3142,7 +3147,7 @@ const worker = {
                     });
                     return new Response(JSON.stringify(data), { headers: corsHeaders });
                 } catch (error) {
-                    const status = Number.isInteger(asWorkerError(error).status) && error.status >= 400 && error.status <= 599 ? error.status : 502;
+                    const status = Number.isInteger(asWorkerError(error).status) && Number(asWorkerError(error).status) >= 400 && Number(asWorkerError(error).status) <= 599 ? Number(asWorkerError(error).status) : 502;
                     const headers = { ...corsHeaders };
                     if (Number.isFinite(Number(asWorkerError(error).retryAfterSeconds)) && Number(asWorkerError(error).retryAfterSeconds) > 0) {
                         headers["Retry-After"] = String(Math.min(60, Math.ceil(Number(asWorkerError(error).retryAfterSeconds))));
@@ -3297,7 +3302,7 @@ const worker = {
                         }
                     }), { headers: corsHeaders });
                 } catch (error) {
-                    const status = Number.isInteger(asWorkerError(error).status) && error.status >= 400 && error.status <= 599 ? error.status : 502;
+                    const status = Number.isInteger(asWorkerError(error).status) && Number(asWorkerError(error).status) >= 400 && Number(asWorkerError(error).status) <= 599 ? Number(asWorkerError(error).status) : 502;
                     return jsonError(status === 429
                         ? "Finnhub exchange calendar is rate limited; retry later."
                         : "Finnhub exchange calendar is temporarily unavailable.", status, corsHeaders);
@@ -3305,10 +3310,16 @@ const worker = {
             }
 
             if (action === "market-events") {
-                const ticker=symbol.trim(), fromDate=url.searchParams.get("from"), toDate=url.searchParams.get("to");
+                const ticker = symbol.trim();
+                const fromDate = url.searchParams.get("from");
+                const toDate = url.searchParams.get("to");
                 const key=env.FINNHUB_KEY||env.FINNHUB_API_KEY;
                 if(!ticker||ticker.includes(",")||!/^[A-Z0-9.^=-]{1,20}$/.test(ticker)) return jsonError("A single valid market-events symbol is required.",400,corsHeaders);
-                if(!isValidDateOnly(fromDate)||!isValidDateOnly(toDate)||toDate<fromDate||Date.parse(toDate+"T00:00:00Z")-Date.parse(fromDate+"T00:00:00Z")>366*86400000) return jsonError("Market-event date range must be valid YYYY-MM-DD dates within one year.",400,corsHeaders);
+                if(typeof fromDate !== "string" || typeof toDate !== "string" ||
+                   !isValidDateOnly(fromDate)||!isValidDateOnly(toDate)||toDate<fromDate||
+                   Date.parse(toDate+"T00:00:00Z")-Date.parse(fromDate+"T00:00:00Z")>366*86400000) {
+                    return jsonError("Market-event date range must be valid YYYY-MM-DD dates within one year.",400,corsHeaders);
+                }
                 if(!key) return jsonError("Finnhub provider key is not configured.",503,corsHeaders);
                 const safeText=v=>typeof v==="string"&&v.length<=64?v:null;
                 const safeNumber=v=>{if(v===null||v===undefined||v==="")return null;const n=Number(v);return Number.isFinite(n)?n:null;};
