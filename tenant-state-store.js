@@ -80,6 +80,10 @@ function revisionKey(record) {
 }
 
 export class PortfolioTenantDO {
+  /**
+   * @param {DurableObjectState} ctx
+   * @param {Env} env
+   */
   constructor(ctx, env) {
     this.ctx = ctx;
     this.env = env;
