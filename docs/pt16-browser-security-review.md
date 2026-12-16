@@ -148,8 +148,8 @@ Administrator Settings user-directory and account actions no longer copy raw Wor
 
 The product decision is to keep Portfolio Navigator on GitHub Pages. This work does not authorize a hosting migration or a proxy/CDN in front of the Pages site. The current GitHub Actions Pages publication path remains the deployment owner.
 
-GitHub Pages does not expose a repository-level mechanism for attaching arbitrary HTTP response headers to this published site. The existing \`index.html\` meta CSP remains the available repository-controlled policy. This change adds \`frame-src 'none'\` because the production application has no iframe/embed creation surface. That directive prevents the application from loading framed content; it does **not** prevent another site from framing Portfolio Navigator.
+GitHub Pages does not expose a repository-level mechanism for attaching arbitrary HTTP response headers to this published site. The existing `index.html` meta CSP remains the available repository-controlled policy. This change adds `frame-src 'none'` because the production application has no iframe/embed creation surface. That directive prevents the application from loading framed content; it does **not** prevent another site from framing Portfolio Navigator.
 
-A meta-delivered CSP cannot enforce \`frame-ancestors\`, \`sandbox\`, \`report-uri\`, or \`Content-Security-Policy-Report-Only\`. Those response-header-only protections remain unresolved on the selected host. Keep the limitation explicit; do not add ineffective meta directives or frame-busting JavaScript.
+A meta-delivered CSP cannot enforce `frame-ancestors`, `sandbox`, `report-uri`, or `Content-Security-Policy-Report-Only`. Those response-header-only protections remain unresolved on the selected host. Keep the limitation explicit; do not add ineffective meta directives or frame-busting JavaScript.
 
 This hosting decision is **not** a security risk acceptance, CSP completion, or sign-off for the remaining credential, XSS, privacy, or data-lifecycle findings. Revisit response-header protections only through a separately approved proxy/host decision that preserves the GitHub-hosting requirement.
