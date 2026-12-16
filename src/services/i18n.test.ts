@@ -335,6 +335,7 @@ describe('app localization', () => {
       'Open the app again to retry update detection.'
     ];
     const startupCopy = [
+      'PORTFOLIO NAVIGATOR',
       'WORKSPACE STARTUP',
       'STARTUP NEEDS ATTENTION',
       'Preparing your workspace',
