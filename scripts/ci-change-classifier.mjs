@@ -10,6 +10,7 @@ const ROOT_APPLICATION_FILES = new Set([
   '.oxlintrc.json'
 ]);
 const CI_INFRASTRUCTURE_FILES = new Set([
+  '.github/actions/ci-failure-summary/action.yml',
   'scripts/ci-local.mjs',
   'scripts/ci-change-detection.mjs',
   'scripts/ci-change-detection-core.mjs',

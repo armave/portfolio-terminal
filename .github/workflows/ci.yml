@@ -56,38 +56,15 @@ jobs:
 
       - name: Publish actionable CI failure summary
         if: ${{ failure() || cancelled() }}
-        env:
-          CI_JOB_NAME: Classify changed files
-          CI_JOB_STATUS: ${{ job.status }}
-          CI_FAILURE_STAGES: >-
+        uses: ./.github/actions/ci-failure-summary
+        with:
+          job-name: Classify changed files
+          job-status: ${{ job.status }}
+          failure-stages: >-
             [
               {"name":"Repository checkout","outcome":"${{ steps.checkout.outcome || 'not-run' }}","category":"infrastructure"},
               {"name":"Changed-file API lookup and conservative classification","outcome":"${{ steps.classify.outcome || 'not-run' }}","category":"infrastructure"}
             ]
-        run: |
-          if node scripts/ci-failure-summary.mjs; then
-            :
-          else
-            {
-              echo "## CI failure diagnostics (fallback)"
-              echo
-              echo "| Field | Value |"
-              echo "|---|---|"
-              echo "| Workflow | $GITHUB_WORKFLOW |"
-              echo "| Job | $CI_JOB_NAME |"
-              echo "| Result | $CI_JOB_STATUS |"
-              echo "| Candidate | $GITHUB_SHA |"
-              echo "| Run | $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID |"
-              echo
-              echo "### Supplied step outcomes"
-              echo
-              echo '```json'
-              printf '%s\n' "$CI_FAILURE_STAGES"
-              echo '```'
-              echo
-              echo "The shared formatter was unavailable or failed. Inspect the exact run and do not infer success for skipped/not-run stages."
-            } >> "$GITHUB_STEP_SUMMARY"
-          fi
   quality:
     name: Static validation and unit tests
     needs:
@@ -229,10 +206,11 @@ jobs:
 
       - name: Publish actionable CI failure summary
         if: ${{ failure() || cancelled() }}
-        env:
-          CI_JOB_NAME: Static validation and unit tests
-          CI_JOB_STATUS: ${{ job.status }}
-          CI_FAILURE_STAGES: >-
+        uses: ./.github/actions/ci-failure-summary
+        with:
+          job-name: Static validation and unit tests
+          job-status: ${{ job.status }}
+          failure-stages: >-
             [
               {"name":"Production release acceptance","outcome":"${{ needs['production-release-acceptance'].result }}","category":"release"},
               {"name":"Repository checkout","outcome":"${{ steps.checkout.outcome || 'not-run' }}","category":"infrastructure"},
@@ -248,33 +226,8 @@ jobs:
               {"name":"Full dependency audit","outcome":"${{ steps.dependency_audit.outcome || 'not-run' }}","category":"security"},
               {"name":"Production dependency audit","outcome":"${{ steps.production_audit.outcome || 'not-run' }}","category":"security"},
             ]
-          CI_FAILURE_ARTIFACTS: >-
+          failure-artifacts: >-
             [{"label":"V8 coverage report","url":"${{ steps.upload_coverage.outputs.artifact-url || '' }}"}]
-        run: |
-          if node scripts/ci-failure-summary.mjs; then
-            :
-          else
-            {
-              echo "## CI failure diagnostics (fallback)"
-              echo
-              echo "| Field | Value |"
-              echo "|---|---|"
-              echo "| Workflow | $GITHUB_WORKFLOW |"
-              echo "| Job | $CI_JOB_NAME |"
-              echo "| Result | $CI_JOB_STATUS |"
-              echo "| Candidate | $GITHUB_SHA |"
-              echo "| Run | $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID |"
-              echo
-              echo "### Supplied step outcomes"
-              echo
-              echo '```json'
-              printf '%s\n' "$CI_FAILURE_STAGES"
-              echo '```'
-              echo
-              echo "The shared formatter was unavailable or failed. Inspect the exact run and do not infer success for skipped/not-run stages."
-            } >> "$GITHUB_STEP_SUMMARY"
-          fi
-
   production-build:
     name: Production build and artifact
     needs: detect-changes
@@ -349,10 +302,11 @@ jobs:
 
       - name: Publish actionable CI failure summary
         if: ${{ failure() || cancelled() }}
-        env:
-          CI_JOB_NAME: Production build and artifact
-          CI_JOB_STATUS: ${{ job.status }}
-          CI_FAILURE_STAGES: >-
+        uses: ./.github/actions/ci-failure-summary
+        with:
+          job-name: Production build and artifact
+          job-status: ${{ job.status }}
+          failure-stages: >-
             [
               {"name":"Repository checkout","outcome":"${{ steps.checkout.outcome || 'not-run' }}","category":"infrastructure"},
               {"name":"Node.js setup","outcome":"${{ steps.setup_node.outcome || 'not-run' }}","category":"infrastructure"},
@@ -360,33 +314,8 @@ jobs:
               {"name":"Production build","outcome":"${{ steps.build.outcome || 'not-run' }}","category":"build"},
               {"name":"Production artifact upload","outcome":"${{ steps.upload_build.outcome || 'not-run' }}","category":"infrastructure"}
             ]
-          CI_FAILURE_ARTIFACTS: >-
+          failure-artifacts: >-
             [{"label":"Production build artifact","url":"${{ steps.upload_build.outputs.artifact-url || '' }}"}]
-        run: |
-          if node scripts/ci-failure-summary.mjs; then
-            :
-          else
-            {
-              echo "## CI failure diagnostics (fallback)"
-              echo
-              echo "| Field | Value |"
-              echo "|---|---|"
-              echo "| Workflow | $GITHUB_WORKFLOW |"
-              echo "| Job | $CI_JOB_NAME |"
-              echo "| Result | $CI_JOB_STATUS |"
-              echo "| Candidate | $GITHUB_SHA |"
-              echo "| Run | $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID |"
-              echo
-              echo "### Supplied step outcomes"
-              echo
-              echo '```json'
-              printf '%s\n' "$CI_FAILURE_STAGES"
-              echo '```'
-              echo
-              echo "The shared formatter was unavailable or failed. Inspect the exact run and do not infer success for skipped/not-run stages."
-            } >> "$GITHUB_STEP_SUMMARY"
-          fi
-
   browser-smoke:
     name: Production browser smoke and performance
     needs: [detect-changes, production-build]
@@ -570,10 +499,11 @@ jobs:
 
       - name: Publish actionable CI failure summary
         if: ${{ failure() || cancelled() }}
-        env:
-          CI_JOB_NAME: Production browser smoke and performance
-          CI_JOB_STATUS: ${{ job.status }}
-          CI_FAILURE_STAGES: >-
+        uses: ./.github/actions/ci-failure-summary
+        with:
+          job-name: Production browser smoke and performance
+          job-status: ${{ job.status }}
+          failure-stages: >-
             [
               {"name":"Repository checkout","outcome":"${{ steps.checkout.outcome || 'not-run' }}","category":"infrastructure"},
               {"name":"Node.js setup","outcome":"${{ steps.setup_node.outcome || 'not-run' }}","category":"infrastructure"},
@@ -589,37 +519,12 @@ jobs:
               {"name":"Desktop/mobile performance baseline","outcome":"${{ steps.browser_performance.outcome || 'not-run' }}","category":"browser"},
               {"name":"Performance artifact upload","outcome":"${{ steps.upload_browser_performance.outcome || 'not-run' }}","category":"infrastructure"}
             ]
-          CI_FAILURE_ARTIFACTS: >-
+          failure-artifacts: >-
             [
               {"label":"Browser screenshot, trace and failure metadata","url":"${{ steps.upload_browser_diagnostics.outputs.artifact-url || '' }}"},
               {"label":"Before/after UX screenshots","url":"${{ steps.upload_ux_review.outputs.artifact-url || '' }}"},
               {"label":"Desktop/mobile performance baseline","url":"${{ steps.upload_browser_performance.outputs.artifact-url || '' }}"}
             ]
-        run: |
-          if node scripts/ci-failure-summary.mjs; then
-            :
-          else
-            {
-              echo "## CI failure diagnostics (fallback)"
-              echo
-              echo "| Field | Value |"
-              echo "|---|---|"
-              echo "| Workflow | $GITHUB_WORKFLOW |"
-              echo "| Job | $CI_JOB_NAME |"
-              echo "| Result | $CI_JOB_STATUS |"
-              echo "| Candidate | $GITHUB_SHA |"
-              echo "| Run | $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID |"
-              echo
-              echo "### Supplied step outcomes"
-              echo
-              echo '```json'
-              printf '%s\n' "$CI_FAILURE_STAGES"
-              echo '```'
-              echo
-              echo "The shared formatter was unavailable or failed. Inspect the exact run and do not infer success for skipped/not-run stages."
-            } >> "$GITHUB_STEP_SUMMARY"
-          fi
-
   operations-browser:
     name: Operations Browser Journey
     needs: [detect-changes, production-build]
@@ -712,10 +617,11 @@ jobs:
 
       - name: Publish actionable CI failure summary
         if: ${{ failure() || cancelled() }}
-        env:
-          CI_JOB_NAME: Coverage baseline and thresholds
-          CI_JOB_STATUS: ${{ job.status }}
-          CI_FAILURE_STAGES: >-
+        uses: ./.github/actions/ci-failure-summary
+        with:
+          job-name: Coverage baseline and thresholds
+          job-status: ${{ job.status }}
+          failure-stages: >-
             [
               {"name":"Repository checkout","outcome":"${{ steps.checkout.outcome || 'not-run' }}","category":"infrastructure"},
               {"name":"Node.js setup","outcome":"${{ steps.setup_node.outcome || 'not-run' }}","category":"infrastructure"},
@@ -724,33 +630,8 @@ jobs:
               {"name":"Per-module financial/store coverage floors","outcome":"${{ steps.module_coverage.outcome || 'not-run' }}","category":"coverage"},
               {"name":"Coverage evidence upload","outcome":"${{ steps.upload_coverage_evidence.outcome || 'not-run' }}","category":"infrastructure"}
             ]
-          CI_FAILURE_ARTIFACTS: >-
+          failure-artifacts: >-
             [{"label":"Coverage report and evidence","url":"${{ steps.upload_coverage_evidence.outputs.artifact-url || '' }}"}]
-        run: |
-          if node scripts/ci-failure-summary.mjs; then
-            :
-          else
-            {
-              echo "## CI failure diagnostics (fallback)"
-              echo
-              echo "| Field | Value |"
-              echo "|---|---|"
-              echo "| Workflow | $GITHUB_WORKFLOW |"
-              echo "| Job | $CI_JOB_NAME |"
-              echo "| Result | $CI_JOB_STATUS |"
-              echo "| Candidate | $GITHUB_SHA |"
-              echo "| Run | $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID |"
-              echo
-              echo "### Supplied step outcomes"
-              echo
-              echo '```json'
-              printf '%s\n' "$CI_FAILURE_STAGES"
-              echo '```'
-              echo
-              echo "The shared formatter was unavailable or failed. Inspect the exact run and do not infer success for skipped/not-run stages."
-            } >> "$GITHUB_STEP_SUMMARY"
-          fi
-
   production-release-acceptance:
     name: Production release acceptance
     if: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.ref == 'main' }}
@@ -781,17 +662,16 @@ jobs:
 
       - name: Publish actionable CI failure summary
         if: ${{ failure() || cancelled() }}
-        env:
-          CI_JOB_NAME: Production release acceptance
-          CI_JOB_STATUS: ${{ job.status }}
-          CI_FAILURE_STAGES: >-
+        uses: ./.github/actions/ci-failure-summary
+        with:
+          job-name: Production release acceptance
+          job-status: ${{ job.status }}
+          failure-stages: >-
             [
               {"name":"Repository checkout","outcome":"${{ steps.checkout.outcome || 'not-run' }}","category":"infrastructure"},
               {"name":"Node.js setup","outcome":"${{ steps.setup_node.outcome || 'not-run' }}","category":"infrastructure"},
               {"name":"Candidate-bound production evidence validation","outcome":"${{ steps.validate_acceptance.outcome || 'not-run' }}","category":"release"}
             ]
-        run: node scripts/ci-failure-summary.mjs
-
   pages-stage:
     name: Validate and stage exact GitHub Pages artifact
     if: ${{ always() && needs.detect-changes.result == 'success' && needs.detect-changes.outputs.run_browser == 'true' && needs.quality.result == 'success' && needs.production-build.result == 'success' && needs.browser-smoke.result == 'success' && needs.operations-browser.result == 'success' && needs.coverage.result == 'success' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
@@ -865,10 +745,11 @@ jobs:
 
       - name: Publish actionable CI failure summary
         if: ${{ failure() || cancelled() }}
-        env:
-          CI_JOB_NAME: Validate and stage exact GitHub Pages artifact
-          CI_JOB_STATUS: ${{ job.status }}
-          CI_FAILURE_STAGES: >-
+        uses: ./.github/actions/ci-failure-summary
+        with:
+          job-name: Validate and stage exact GitHub Pages artifact
+          job-status: ${{ job.status }}
+          failure-stages: >-
             [
               {"name":"Checkout exact source commit","outcome":"${{ steps.checkout.outcome || 'not-run' }}","category":"infrastructure"},
               {"name":"Download exact-run production build","outcome":"${{ steps.download_build.outcome || 'not-run' }}","category":"infrastructure"},
@@ -876,31 +757,6 @@ jobs:
               {"name":"Same-commit security validation gate","outcome":"${{ steps.require_security_success.outcome || 'not-run' }}","category":"security"},
               {"name":"Validated Pages artifact upload","outcome":"${{ steps.upload_pages_artifact.outcome || 'not-run' }}","category":"infrastructure"}
             ]
-        run: |
-          if node scripts/ci-failure-summary.mjs; then
-            :
-          else
-            {
-              echo "## CI failure diagnostics (fallback)"
-              echo
-              echo "| Field | Value |"
-              echo "|---|---|"
-              echo "| Workflow | $GITHUB_WORKFLOW |"
-              echo "| Job | $CI_JOB_NAME |"
-              echo "| Result | $CI_JOB_STATUS |"
-              echo "| Candidate | $GITHUB_SHA |"
-              echo "| Run | $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID |"
-              echo
-              echo "### Supplied step outcomes"
-              echo
-              echo '```json'
-              printf '%s\n' "$CI_FAILURE_STAGES"
-              echo '```'
-              echo
-              echo "The shared formatter was unavailable or failed. Inspect the exact run and do not infer success for skipped/not-run stages."
-            } >> "$GITHUB_STEP_SUMMARY"
-          fi
-
   pages-deploy:
     name: Deploy validated GitHub Pages artifact
     if: ${{ always() && needs.pages-stage.result == 'success' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}

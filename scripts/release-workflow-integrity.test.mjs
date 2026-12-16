@@ -160,19 +160,23 @@ describe('actionable CI failure diagnostics', () => {
     const ci = readRepoFile('.github/workflows/ci.yml');
     const operations = readRepoFile('.github/workflows/operations-browser.yml');
     const security = readRepoFile('.github/workflows/security.yml');
+    const summaryAction = readRepoFile('.github/actions/ci-failure-summary/action.yml');
 
     for (const workflow of [ci, operations, security]) {
       expect(workflow).toContain('if: ${{ failure() || cancelled() }}');
-      expect(workflow).toContain('node scripts/ci-failure-summary.mjs');
-      expect(workflow).toContain('CI failure diagnostics (fallback)');
+      expect(workflow).toContain('uses: ./.github/actions/ci-failure-summary');
+      expect(workflow).not.toContain('node scripts/ci-failure-summary.mjs');
+      expect(workflow).not.toContain('CI failure diagnostics (fallback)');
     }
+    expect(summaryAction).toContain('node scripts/ci-failure-summary.mjs');
+    expect(summaryAction).toContain('CI failure diagnostics (fallback)');
     for (const jobName of [
       'Static validation and unit tests',
       'Production build and artifact',
       'Production browser smoke and performance',
       'Coverage baseline and thresholds'
     ]) {
-      expect(ci).toContain('CI_JOB_NAME: ' + jobName);
+      expect(ci).toContain('job-name: ' + jobName);
     }
     for (const jobName of [
       'Workflow lint and security analysis',
@@ -181,9 +185,9 @@ describe('actionable CI failure diagnostics', () => {
       'Scheduled npm dependency audit',
       'CodeQL JavaScript and TypeScript'
     ]) {
-      expect(security).toContain('CI_JOB_NAME: ' + jobName);
+      expect(security).toContain('job-name: ' + jobName);
     }
-    expect(operations).toContain('CI_JOB_NAME: Account, Settings and guest browser journey');
+    expect(operations).toContain('job-name: Account, Settings and guest browser journey');
   });
 
   it('uploads browser failure diagnostics on both successful and failed runs without masking the original failure', () => {
@@ -218,8 +222,8 @@ describe('actionable CI failure diagnostics', () => {
     const summary = readRepoFile('scripts/ci-failure-summary.mjs');
 
     for (const workflow of [ci, operations, security]) {
-      expect(workflow).toContain('CI_JOB_STATUS: ${{ job.status }}');
-      expect(workflow).toContain('CI_FAILURE_STAGES:');
+      expect(workflow).toContain('job-status: ${{ job.status }}');
+      expect(workflow).toContain('failure-stages:');
     }
     expect(ci).toContain('steps.upload_coverage.outputs.artifact-url');
     expect(ci).toContain('steps.upload_browser_performance.outputs.artifact-url');
@@ -233,6 +237,7 @@ describe('actionable CI failure diagnostics', () => {
     const classifier = readRepoFile('scripts/ci-change-classifier.mjs');
     const tests = readRepoFile('scripts/ci-change-classifier.test.mjs');
     for (const path of [
+      '.github/actions/ci-failure-summary/action.yml',
       'scripts/ci-failure-summary.mjs',
       'scripts/ci-failure-summary.test.mjs',
       'scripts/browser-failure-diagnostics.mjs',

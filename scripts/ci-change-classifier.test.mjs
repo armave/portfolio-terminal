@@ -168,6 +168,7 @@ describe('CI changed-file classification', () => {
   });
 
   it.each([
+    '.github/actions/ci-failure-summary/action.yml',
     'scripts/ci-failure-summary.mjs',
     'scripts/ci-failure-summary.test.mjs',
     'scripts/browser-failure-diagnostics.mjs',
