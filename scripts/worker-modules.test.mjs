@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createTenantAuthorizationAssertion } from '../worker/auth.js';
-import { AUTH_EDGE_RATE_LIMITED_PATHS, enforceAuthEdgeRateLimit } from '../worker/rateLimit.js';
+import { AUTH_EDGE_RATE_LIMITED_PATHS, enforceAuthEdgeRateLimit, isTrustedCloudflareClientIp } from '../worker/rateLimit.js';
 import {
   createTradeNetWebSocketHandshakeError,
   getTradeNetWebSocketHandshakeStatus,
@@ -67,6 +67,14 @@ describe('production Worker tenant assertion helper', () => {
 });
 
 describe('Worker authentication edge rate limiter', () => {
+  it('accepts only Cloudflare-provided IP-shaped client identities', () => {
+    expect(isTrustedCloudflareClientIp('203.0.113.4')).toBe(true);
+    expect(isTrustedCloudflareClientIp('2001:db8::1')).toBe(true);
+    expect(isTrustedCloudflareClientIp('')).toBe(false);
+    expect(isTrustedCloudflareClientIp('not-an-ip')).toBe(false);
+    expect(isTrustedCloudflareClientIp('198.51.100.8, 203.0.113.4')).toBe(false);
+  });
+
   it('preserves every production protected auth route', () => {
     for (const path of [
       '/api/auth/login',
