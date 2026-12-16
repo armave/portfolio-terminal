@@ -1618,7 +1618,8 @@ export function sanitizeFreedomPositions(response) {
     };
 }
 
-export default {
+/** @type {ExportedHandler<Env>} */
+const worker = {
     async fetch(request, env) {
 
         const corsHeaders = resolveCorsHeaders(request, env);
@@ -3553,6 +3554,7 @@ export default {
     }
 };
 
+export default worker;
 
 export { PortfolioStateDO } from "./state-store.js";
 export { PortfolioTenantDO } from "./tenant-state-store.js";
