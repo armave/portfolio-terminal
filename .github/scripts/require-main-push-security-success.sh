@@ -23,7 +23,7 @@ for attempt in $(seq 1 90); do
           .head_sha == $sha and
           .head_branch == "main" and
           .head_repository.full_name == $repository and
-          (.event == "push" or .event == "workflow_dispatch")
+          .event == "push"
         )
     ]
     | sort_by(.run_started_at // .created_at)
