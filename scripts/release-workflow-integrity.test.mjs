@@ -158,6 +158,15 @@ describe('production deployment security gates', () => {
     expect(local).not.toContain('npmAdvisory');
   });
 
+  it('keeps Knip focused on supported source patterns and Wrangler-derived Worker entries', () => {
+    const knip = JSON.parse(readRepoFile('knip.json'));
+    expect(knip.entry).not.toContain('worker.js');
+    expect(knip.project).not.toContain('tsconfig.worker.json');
+    expect(knip.project).toContain('tenant-state-store.js');
+    expect(knip.project).toContain('tenant-key-service.js');
+    expect(knip.project).toContain('safeServerDiagnostics.js');
+  });
+
   it('uses repository-pinned Knip and checks generated Wrangler bindings plus scoped security-module JS', () => {
     const manifest = JSON.parse(readRepoFile('package.json'));
     const workerConfig = JSON.parse(readRepoFile('tsconfig.worker.json'));
