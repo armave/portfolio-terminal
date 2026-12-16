@@ -17,10 +17,10 @@ The repository currently provides these scripts:
 | `npm test` | Full Vitest suite, including Worker tests |
 | `npm run build` | Typecheck and production build |
 | `npm run validate:dead-code` | Knip-based dead-code/dependency validation |
-| `npm run audit:dependencies` | Full dependency audit, including tooling; blocks high and critical advisories |
+| `npm run audit:dependencies` | Full dependency audit, including tooling; logged as advisory in PR CI, local CI, and Worker deploy; remains blocking in scheduled/manual Security workflow |
 | `npm run audit:production` | Production dependency audit; blocks high and critical advisories |
 
-The quality job runs the full and production-only audits independently after dependency installation. Each result is recorded separately and a final enforcement step fails the job if either audit fails; a full-tooling advisory therefore cannot silently skip the production-only audit.
+The quality job runs the full and production-only audits independently after dependency installation. Both outcomes are recorded in the step summary; development/tooling advisories do not fail PR CI, while a production dependency audit failure remains a hard block. The scheduled/manual `scheduled-dependency-audit` job in `security.yml` continues to enforce the complete dependency audit.
 
 The PR quality job runs the complete Vitest suite once through `npm run test:coverage`. That single execution produces both test results and V8 coverage; the separately named **Coverage baseline and thresholds** job downloads that exact report artifact, rechecks the unchanged aggregate floors (80% lines, 80% statements, 85% functions, 70% branches), and publishes the evidence without running Vitest a second time. The coverage target includes the Trades history synchronization coordinator alongside the financial domain, portfolio store, Worker, and Durable Object.
 
@@ -199,7 +199,7 @@ The role-based automatic refresh scheduler is configured before that first works
 
 ## 5. Deployment verification
 
-The Cloudflare Worker deployment workflow remains restricted to `refs/heads/main`, runs typecheck, Worker/authentication tests, dependency audits and Wrangler dry-run, and now injects the candidate commit as `DEPLOYMENT_SHA`. After deployment it reads the public `GET /health` contract and requires `ok=true`, service identity `trading-proxy`, and the exact expected 40-character commit SHA. The health endpoint is read-only, unauthenticated, uncached, and returns no account, broker, or credential data. The check proves that the deployed Worker version answers at its configured workers.dev hostname; it does not prove broker credentials or upstream TradeNet availability.
+The Cloudflare Worker deployment workflow remains restricted to `refs/heads/main`, runs typecheck, Worker/authentication tests, advisory full-dependency audit, blocking production-dependency audit and Wrangler dry-run, and now injects the candidate commit as `DEPLOYMENT_SHA`. After deployment it reads the public `GET /health` contract and requires `ok=true`, service identity `trading-proxy`, and the exact expected 40-character commit SHA. The health endpoint is read-only, unauthenticated, uncached, and returns no account, broker, or credential data. The check proves that the deployed Worker version answers at its configured workers.dev hostname; it does not prove broker credentials or upstream TradeNet availability.
 
 ## 6. Manual release verification gates
 
@@ -328,7 +328,7 @@ Oxlint is integrated into PR CI and `npm run ci:local`. The initial enforced pol
 - `.nvmrc` is the shared Node.js 22 version source for GitHub Actions; `package.json` and the lockfile declare Node.js 22.x and npm 10.x as the supported runtime.
 - The manual-only **Financial Integrity Regression** workflow remains available for focused diagnostics. Automatic PR/push validation runs the complete Vitest suite, including the transaction, financial-domain, persistence, backup/reconciliation, and Worker/authentication tests in that focused subset.
 - Localization tests now validate that every Russian dictionary value is non-empty and that interpolation placeholders match the corresponding English key. Unknown dynamic copy continues to use the established fallback behavior.
-- The weekly security workflow runs full and production-only npm dependency audits on scheduled and manual runs, in addition to per-PR audits.
+- The weekly security workflow runs blocking full and production-only npm dependency audits on scheduled and manual runs. PR and Worker deploy jobs retain advisory visibility for the full audit while keeping the production-only audit blocking.
 - Cloudflare Worker deployment rejects non-main refs, serializes production deployments without canceling an in-progress deployment, validates the Wrangler bundle with a dry run, and targets the `cloudflare-production` GitHub environment before deploying.
 
 ### Repository settings still required
