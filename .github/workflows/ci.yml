@@ -462,7 +462,7 @@ jobs:
             (
               cd "$BEFORE_WORKTREE"
               npm run build
-              UX_EXPECT_NEW_HEADER=false \
+              UX_EXPECT_NEW_HEADER=true \
                 UX_SCREENSHOT_DIR="$GITHUB_WORKSPACE/artifacts/ux-visual-review/before" \
                 BROWSER_SMOKE_PORT=4173 \
                 node "$GITHUB_WORKSPACE/scripts/browser-smoke.mjs"

@@ -210,6 +210,14 @@ export function formatQuoteLastFetched(holding: QuoteFreshnessInput): string {
   return `${translateText('Last fetched')}: ${time}`;
 }
 
+/** Returns only the quote provider attribution, without freshness or receipt-time details. */
+export function formatQuoteProviderName(holding: QuoteFreshnessInput): string {
+  if (holding.quoteSource === 'Manual' || holding.quoteSource === 'Trade input') {
+    return translateText(holding.quoteSource);
+  }
+  return holding.quoteSource || holding.quoteDetails?.provider || translateText('Source unavailable');
+}
+
 export function formatQuoteMetadata(
   holding: QuoteFreshnessInput,
   refreshIntervalMs = DEFAULT_ADMIN_REFRESH_INTERVAL_MS
