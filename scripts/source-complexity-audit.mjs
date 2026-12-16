@@ -105,7 +105,7 @@ async function main() {
     complexFunctions.push(...findFunctionCandidates(content, masked, relativePath));
   }
 
-  console.log('Portfolio Terminal source complexity report');
+  console.log('Portfolio Navigator source complexity report');
   console.log('Informational lexical heuristic; this command does not block on existing hotspots or prove code is unused.');
   console.log(`Scanned ${files.length} source files / ${totalLines.toLocaleString('en-US')} lines.`);
 

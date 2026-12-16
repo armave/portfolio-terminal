@@ -2,7 +2,7 @@
 	"version": "2.0.0",
 	"tasks": [
 		{
-			"label": "Portfolio Terminal Dev Server",
+			"label": "Portfolio Navigator Dev Server",
 			"type": "shell",
 			"command": "npm run dev",
 			"isBackground": true,
@@ -10,7 +10,7 @@
 			"group": "build"
 		},
 		{
-			"label": "Run Portfolio Terminal",
+			"label": "Run Portfolio Navigator",
 			"type": "shell",
 			"command": "npm run dev -- --host 0.0.0.0",
 			"isBackground": true,

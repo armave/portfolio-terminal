@@ -68,7 +68,7 @@ const steps = [
   { label: 'Production dependency audit', run: () => npm('run', 'audit:production') }
 ];
 
-console.log('Portfolio Terminal — local CI');
+console.log('Portfolio Navigator — local CI');
 console.log(`Node.js ${process.versions.node}`);
 console.log(skipInstall ? 'Reusing installed npm dependencies.' : 'Starting from a clean npm ci install.');
 

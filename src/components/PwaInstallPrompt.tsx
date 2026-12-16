@@ -42,12 +42,12 @@ export function PwaInstallPrompt() {
   return (
     <section
       class="mx-auto mt-3 flex max-w-6xl flex-wrap items-center justify-between gap-3 rounded-lg border border-cyan-900/70 bg-slate-900/90 px-3 py-3 shadow-sm"
-      aria-label={translateText('Install Portfolio Terminal', language)}
+      aria-label={translateText('Install Portfolio Navigator', language)}
       data-pwa-install-prompt
     >
       <div class="min-w-0 flex-1">
         <h2 class="text-sm font-semibold text-slate-100">
-          {translateText('Install Portfolio Terminal', language)}
+          {translateText('Install Portfolio Navigator', language)}
         </h2>
         <p class="mt-0.5 text-xs text-slate-400">
           {translateText('Keep your workspace one tap away.', language)}
