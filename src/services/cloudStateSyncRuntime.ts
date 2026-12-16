@@ -96,7 +96,12 @@ function prepareCloudStateSnapshot(value?: CloudStateInput): CloudStateRecord {
     });
   }
   delete snapshot.closedHistory;
-  return JSON.parse(JSON.stringify(snapshot)) as CloudStateRecord;
+  try {
+    return structuredClone(snapshot);
+  } catch {
+    // Preserve the prior JSON-only snapshot behavior for non-cloneable values.
+    return JSON.parse(JSON.stringify(snapshot)) as CloudStateRecord;
+  }
 }
 
 function canonicalCloudStateValue(value: unknown): string {
