@@ -86,6 +86,20 @@ describe('CI changed-file classification', () => {
     });
   });
 
+  it('runs full application validation for Worker TypeScript and PostCSS build configuration', () => {
+    expect(classifyChangedFiles([
+      'tsconfig.worker.json',
+      'worker-env.d.ts',
+      'postcss.config.js'
+    ])).toMatchObject({
+      classification: 'application',
+      runQuality: true,
+      runBrowser: true,
+      runCodeql: true,
+      runWorkflowSecurity: false
+    });
+  });
+
   it('runs full application validation and CodeQL for financial-domain changes', () => {
     expect(classifyChangedFiles([
       'src/domain/portfolioTransactions.ts', 'src/domain/portfolioTransactions.test.ts'
