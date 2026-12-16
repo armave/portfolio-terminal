@@ -16,7 +16,7 @@ export function PwaShell({ onSaveGatewaySecret, onStartFreedomAccountStream }: P
         data-app-brand="true"
         aria-label="Portfolio Navigator"
       >
-        <svg viewBox="0 0 40 40" class="h-9 w-9 shrink-0" aria-hidden="true" focusable="false">
+        <svg viewBox="0 0 40 40" class="h-9 w-9 shrink-0" aria-hidden="true">
           <rect x="1.5" y="1.5" width="37" height="37" rx="11" fill="#0a182a" stroke="#36506a" />
           <circle cx="20" cy="20" r="11.5" fill="none" stroke="#5b7691" stroke-width="1.15" />
           <circle cx="20" cy="20" r="8.4" fill="none" stroke="#263d54" stroke-width=".55" />
