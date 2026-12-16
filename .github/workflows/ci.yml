@@ -247,7 +247,6 @@ jobs:
               {"name":"Dead-code validation","outcome":"${{ steps.dead_code.outcome || 'not-run' }}","category":"test"},
               {"name":"Full dependency audit","outcome":"${{ steps.dependency_audit.outcome || 'not-run' }}","category":"security"},
               {"name":"Production dependency audit","outcome":"${{ steps.production_audit.outcome || 'not-run' }}","category":"security"},
-              {"name":"Dependency audit enforcement","outcome":"${{ steps.enforce_dependency_audits.outcome || 'not-run' }}","category":"security"}
             ]
           CI_FAILURE_ARTIFACTS: >-
             [{"label":"V8 coverage report","url":"${{ steps.upload_coverage.outputs.artifact-url || '' }}"}]
