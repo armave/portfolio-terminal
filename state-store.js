@@ -791,7 +791,7 @@ export class PortfolioStateDO {
 
   async requestFreedomTradeNetSession() {
     if (!this.env.FREEDOM_LOGIN || !this.env.FREEDOM_PASSWORD) {
-      const error = new Error("FREEDOM_LOGIN and FREEDOM_PASSWORD must be configured as Worker secrets.");
+      const error = createStateStoreError("FREEDOM_LOGIN and FREEDOM_PASSWORD must be configured as Worker secrets.");
       error.status = 503;
       throw error;
     }
@@ -852,7 +852,7 @@ export class PortfolioStateDO {
       if (isLoginBlocked) failedChecks.push("login_blocked_cooldown");
       if (isRateLimited) failedChecks.push("login_rate_limit_cooldown");
 
-      const error = new Error(payload?.real === false
+      const error = createStateStoreError(payload?.real === false
         ? "TradeNet returned a demo or non-production account session."
         : isLoginBlocked
           ? providerErrorMessage
@@ -910,7 +910,7 @@ export class PortfolioStateDO {
       const retryAfterSeconds = typeof cooldown.until === "number" && Number.isFinite(cooldown.until)
         ? Math.max(1, Math.ceil((cooldown.until - now) / 1000))
         : null;
-      const error = new Error(loginBlocked
+      const error = createStateStoreError(loginBlocked
         ? "TradeNet login is blocked by the provider. Use password recovery or contact broker support before retrying."
         : "TradeNet login is rate limited. Automatic retries are paused until TradeNet supplies a retry window or support confirms access is restored.");
       error.status = loginBlocked ? 423 : 429;
@@ -1310,7 +1310,7 @@ export class PortfolioStateDO {
     const socket = response.webSocket;
     if (response.status !== 101 || !socket) {
       if (response.status === 401 || response.status === 403) this.invalidateFreedomTradeNetSession(sid);
-      const error = new Error("TradeNet rejected the Market Depth WebSocket connection.");
+      const error = createStateStoreError("TradeNet rejected the Market Depth WebSocket connection.");
       error.status = response.status === 401 || response.status === 403 ? response.status : 502;
       throw error;
     }
@@ -1394,7 +1394,7 @@ export class PortfolioStateDO {
       const mode = String(userData?.mode || "").trim().toLowerCase();
       if (userData?.isDemo === true || userData?.real === false || mode !== "prod") {
         this.invalidateFreedomTradeNetSession(sid);
-        const error = new Error("TradeNet authenticated a demo or non-production Market Depth session.");
+        const error = createStateStoreError("TradeNet authenticated a demo or non-production Market Depth session.");
         session.waiter?.reject(error);
         this.sendFreedomMarketDepthError(session, error.message);
         this.closeFreedomMarketDepthSession(session.streamId, "Production session required");
@@ -1411,7 +1411,7 @@ export class PortfolioStateDO {
       return;
     }
     if (eventName === "error") {
-      const error = new Error("TradeNet rejected the Market Depth subscription.");
+      const error = createStateStoreError("TradeNet rejected the Market Depth subscription.");
       session.waiter?.reject(error);
       this.sendFreedomMarketDepthError(session, error.message);
       this.closeFreedomMarketDepthSession(session.streamId, "TradeNet subscription rejected");
@@ -1559,7 +1559,7 @@ export class PortfolioStateDO {
     const prefix = stream === "quotes" ? "freedomQuote" : "freedomAccount";
     const retryAt = Number(this[`${prefix}UpstreamRetryAt`]) || 0;
     const retryAfterSeconds = Math.max(1, Math.ceil(Math.max(0, retryAt - Date.now()) / 1000));
-    const error = new Error(`The TradeNet ${stream} stream is waiting for its bounded recovery window.`);
+    const error = createStateStoreError(`The TradeNet ${stream} stream is waiting for its bounded recovery window.`);
     error.status = 503;
     error.diagnostics = { retryAfterSeconds };
     return error;
@@ -1629,7 +1629,7 @@ export class PortfolioStateDO {
     const socket = response.webSocket;
     if (response.status !== 101 || !socket) {
       if (response.status === 401 || response.status === 403) this.invalidateFreedomTradeNetSession(sid);
-      const error = new Error("TradeNet rejected the persistent portfolio/orders WebSocket connection.");
+      const error = createStateStoreError("TradeNet rejected the persistent portfolio/orders WebSocket connection.");
       error.status = response.status === 401 || response.status === 403 ? response.status : 502;
       throw error;
     }
@@ -1899,7 +1899,7 @@ export class PortfolioStateDO {
       const mode = String(userData?.mode || "").trim().toLowerCase();
       if (userData?.isDemo === true || userData?.real === false || mode !== "prod") {
         this.invalidateFreedomTradeNetSession(sid);
-        const error = new Error("TradeNet authenticated a demo or non-production account stream.");
+        const error = createStateStoreError("TradeNet authenticated a demo or non-production account stream.");
         this.freedomAccountUpstreamWaiter?.reject(error);
         this.freedomAccountUpstreamReady = false;
         try { socket.close(1008, "Production TradeNet session required"); } catch { /* ignore */ }
@@ -1916,7 +1916,7 @@ export class PortfolioStateDO {
       return;
     }
     if (eventName === "error") {
-      const error = new Error("TradeNet rejected the portfolio/orders subscription.");
+      const error = createStateStoreError("TradeNet rejected the portfolio/orders subscription.");
       this.freedomAccountUpstreamWaiter?.reject(error);
       this.freedomAccountUpstreamReady = false;
       this.broadcastFreedomAccountStatus("reconnecting", error.message);
@@ -2072,7 +2072,7 @@ export class PortfolioStateDO {
     const socket = response.webSocket;
     if (response.status !== 101 || !socket) {
       if (response.status === 401 || response.status === 403) this.invalidateFreedomTradeNetSession(sid);
-      const error = new Error("TradeNet rejected the persistent quote WebSocket connection.");
+      const error = createStateStoreError("TradeNet rejected the persistent quote WebSocket connection.");
       error.status = response.status === 401 || response.status === 403 ? response.status : 502;
       throw error;
     }
@@ -2164,7 +2164,7 @@ export class PortfolioStateDO {
       const mode = String(userData?.mode || "").trim().toLowerCase();
       if (userData?.isDemo === true || userData?.real === false || mode !== "prod") {
         this.invalidateFreedomTradeNetSession(sid);
-        const error = new Error("TradeNet authenticated a demo or non-production quote session.");
+        const error = createStateStoreError("TradeNet authenticated a demo or non-production quote session.");
         this.freedomQuoteUpstreamWaiter?.reject(error);
         this.freedomQuoteUpstreamReady = false;
         try { socket.close(1008, "Production TradeNet session required"); } catch { /* ignore */ }
@@ -2179,7 +2179,7 @@ export class PortfolioStateDO {
       return;
     }
     if (eventName === "error") {
-      const error = new Error("TradeNet rejected the persistent quote subscription.");
+      const error = createStateStoreError("TradeNet rejected the persistent quote subscription.");
       this.freedomQuoteUpstreamWaiter?.reject(error);
       this.freedomQuoteUpstreamReady = false;
       try { socket.close(1011, "TradeNet quote subscription rejected"); } catch { /* ignore */ }

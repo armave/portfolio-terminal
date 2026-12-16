@@ -924,7 +924,6 @@ summary:hover {
   }
 }
 
-undefined
 
 
 
@@ -959,7 +958,6 @@ undefined
   }
 }
 
-undefined
 
 
 
@@ -994,7 +992,6 @@ undefined
 
 /* Prefer sticky positioning over fixed positioning so the console never covers
    portfolio content or the mobile keyboard. */
-undefined
 
 
 
@@ -1995,7 +1992,6 @@ summary:focus-visible {
   margin-top: 10px;
 }
 
-undefined
 
 /* Tables keep their full desktop detail; on phones each holding becomes a compact card. */
 .cash-holdings-table {

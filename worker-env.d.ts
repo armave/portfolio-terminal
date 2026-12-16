@@ -1,13 +1,3 @@
-interface Error {
-  status?: number;
-  diagnostics?: Record<string, unknown> | null;
-  retryAfterSeconds?: number;
-  retryAfterMs?: number;
-  freedomDiagnosticSid?: string;
-  headers?: Headers;
-  code?: string | number;
-}
-
 interface Env {
   AUTH_EDGE_LIMITER_REQUIRED?: string;
   AUTH_EDGE_RATE_LIMITER?: {

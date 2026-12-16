@@ -222,12 +222,12 @@ describe('production deployment security gates', () => {
     expect(classifier).not.toContain("'tailwind.config.js'");
   });
 
-  it('accepts a push or manually dispatched exact-main security run', () => {
+  it('requires a push-triggered exact-main security run with a blocking new-commit secret scan', () => {
     const gate = readRepoFile('.github/scripts/require-main-push-security-success.sh');
     const security = readRepoFile('.github/workflows/security.yml');
 
-    expect(gate).toContain('(.event == "push" or .event == "workflow_dispatch")');
-    expect(gate).toContain('workflow_dispatch');
+    expect(gate).toContain('.event == "push"');
+    expect(gate).not.toContain('workflow_dispatch');
     expect(security).toContain('name: New-commit secret scan');
     expect(security).toContain("github.event_name == 'pull_request' || github.event_name == 'push'");
   });

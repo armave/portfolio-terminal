@@ -28,7 +28,8 @@ describe('stylesheet architecture and shared policies', () => {
   });
 
   it('does not retain empty responsive breakpoint scaffolding', () => {
-    expect(stylesheet).not.toMatch(/@media\\s*\\([^)]*\\)\\s*\\{\\s*\\}/);
+    expect(stylesheet).not.toMatch(/@media\s*\([^)]*\)\s*\{\s*\}/);
+    expect(stylesheet.split(/\r?\n/)).not.toContain('undefined');
   });
 
   it('defines the mounted auth overlay transition in one canonical rule set', () => {
