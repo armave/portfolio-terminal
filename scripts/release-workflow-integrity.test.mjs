@@ -212,7 +212,7 @@ describe('production deployment security gates', () => {
     expect(gate).toContain('.event == "push"');
     expect(gate).not.toContain('workflow_dispatch');
     expect(security).toContain('name: New-commit secret scan');
-    expect(security).toContain("github.event_name == 'push' || github.event_name == 'pull_request'");
+    expect(security).toContain("github.event_name == 'pull_request' || github.event_name == 'push'");
   });
 
   it('keeps Worker deployment behind the same-commit security gate', () => {
