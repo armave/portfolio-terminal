@@ -1242,6 +1242,7 @@ export class PortfolioStateDO {
     }
 
     const streamId = toHex(crypto.getRandomValues(new Uint8Array(16)));
+    /** @type {Record<string, any>} */
     const session = {
       streamId,
       ...claims,
@@ -2689,7 +2690,7 @@ export class PortfolioStateDO {
       // Creating the index moves this account to the indexed-session generation.
       // Legacy unindexed tokens remain usable until this first new login, after
       // which the account must use the newly issued token on each device.
-      const generation = Number.isSafeInteger(storedIndex?.generation) &&
+      const generation = storedIndex && Number.isSafeInteger(storedIndex.generation) &&
         storedIndex.generation > 0 ? storedIndex.generation : 1;
       const indexedSessions = Array.isArray(storedIndex?.sessions)
         ? storedIndex.sessions.slice(-AUTH_SESSION_MAX_PER_USER) : [];
@@ -3763,6 +3764,7 @@ export class PortfolioStateDO {
     };
 
     const result = { scanned: 0, migrated: 0, alreadyEncrypted: 0, unreadable: 0, conflicts: 0 };
+    /** @type {string | null} */
     let lastKey = null;
     for (const [storageKey, listedRecordValue] of batchEntries) {
       lastKey = storageKey;
@@ -3842,9 +3844,10 @@ export class PortfolioStateDO {
       }
       const pointer = await transaction.get(pointerKey);
       if (pointer !== undefined) {
-        const record = await transaction.get(
-          TENANT_KEY_RECORD_PREFIX + tenantId + ":" + pointer?.keyVersion
+        const recordValue = await transaction.get(
+          TENANT_KEY_RECORD_PREFIX + tenantId + ":" + pointer.keyVersion
         );
+        const record = isStoreRecord(recordValue) ? recordValue : null;
         if (!pointer || pointer.version !== 1 || pointer.status !== "active" ||
             pointer.tenantId !== tenantId || !/^[0-9a-f-]{36}$/i.test(pointer.keyId || "") ||
             !Number.isSafeInteger(pointer.keyVersion) || pointer.keyVersion < 1 ||
@@ -3888,7 +3891,8 @@ export class PortfolioStateDO {
       configured = isTenantKmsConfigured(this.env);
     } catch {
       await this.ctx.storage.transaction(async (transaction) => {
-        const pending = await transaction.get(pendingKey);
+        const pendingValue = await transaction.get(pendingKey);
+        const pending = isStoreRecord(pendingValue) ? pendingValue : null;
         if (pending?.operationId === reservation.operationId) await transaction.delete(pendingKey);
       });
       return jsonResponse({ error: "Managed tenant key custody is not configured correctly." }, 503);
@@ -3913,9 +3917,11 @@ export class PortfolioStateDO {
     }
 
     const committed = await this.ctx.storage.transaction(async (transaction) => {
-      const directory = await transaction.get(TENANT_DIRECTORY_KEY);
-      const pending = await transaction.get(pendingKey);
-      if (!isTenantDirectoryRecord(directory)) {
+      const directoryValue = await transaction.get(TENANT_DIRECTORY_KEY);
+      const directory = isTenantDirectoryRecord(directoryValue) ? directoryValue : null;
+      const pendingValue = await transaction.get(pendingKey);
+      const pending = isStoreRecord(pendingValue) ? pendingValue : null;
+      if (!directory) {
         if (pending?.operationId === reservation.operationId) await transaction.delete(pendingKey);
         return { error: "Tenant directory is unavailable or requires recovery.", status: 503 };
       }
@@ -3991,7 +3997,8 @@ export class PortfolioStateDO {
         !/^[0-9a-f-]{36}$/i.test(pointer.keyId || "") || !Number.isSafeInteger(pointer.keyVersion) || pointer.keyVersion < 1) {
       return jsonResponse({ error: "Tenant encryption key is unavailable or requires recovery." }, 503);
     }
-    const keyRecord = await this.ctx.storage.get(TENANT_KEY_RECORD_PREFIX + tenantId + ":" + pointer.keyVersion);
+    const keyRecordValue = await this.ctx.storage.get(TENANT_KEY_RECORD_PREFIX + tenantId + ":" + pointer.keyVersion);
+    const keyRecord = isStoreRecord(keyRecordValue) ? keyRecordValue : null;
     if (!isTenantKeyRecordValid(keyRecord, tenantId) || keyRecord.keyId !== pointer.keyId ||
         keyRecord.keyVersion !== pointer.keyVersion || keyRecord.kmsKeyArn !== pointer.kmsKeyArn) {
       return jsonResponse({ error: "Tenant encryption key is unavailable or requires recovery." }, 503);
@@ -4071,8 +4078,9 @@ export class PortfolioStateDO {
       const portfolioId = crypto.randomUUID();
       const now = new Date().toISOString();
       const result = await this.ctx.storage.transaction(async (transaction) => {
-        const current = await transaction.get(TENANT_DIRECTORY_KEY);
-        if (!isTenantDirectoryRecord(current)) return { error: "Tenant directory is unavailable.", status: 503 };
+        const currentValue = await transaction.get(TENANT_DIRECTORY_KEY);
+        if (!isTenantDirectoryRecord(currentValue)) return { error: "Tenant directory is unavailable.", status: 503 };
+        const current = currentValue;
         if (current.revision !== directory.revision) return { error: "Tenant directory changed. Refresh and retry.", status: 409 };
         if (current.tenants.length >= TENANT_DIRECTORY_MAX_TENANTS ||
             current.workspaces.length >= TENANT_DIRECTORY_MAX_WORKSPACES ||
@@ -4148,8 +4156,9 @@ export class PortfolioStateDO {
 
     const now = new Date().toISOString();
     const result = await this.ctx.storage.transaction(async (transaction) => {
-      const current = await transaction.get(TENANT_DIRECTORY_KEY);
-      if (!isTenantDirectoryRecord(current)) return { error: "Tenant directory is unavailable.", status: 503 };
+      const currentValue = await transaction.get(TENANT_DIRECTORY_KEY);
+      if (!isTenantDirectoryRecord(currentValue)) return { error: "Tenant directory is unavailable.", status: 503 };
+      const current = currentValue;
       if (current.revision !== directory.revision) return { error: "Tenant directory changed. Refresh and retry.", status: 409 };
       const existing = current.memberships.find((item) =>
         item.tenantId === tenantId && item.userId === body.userId
@@ -4809,7 +4818,7 @@ export class PortfolioStateDO {
       }
       // Revisions are immutable during the transaction. Remove the previous
       // generation only after the new manifest/single-record value is staged.
-      if (isChunkedCloudRecord(current)) {
+      if (current && isChunkedCloudRecord(current)) {
         for (let index = 0; index < current.chunkCount; index += 1) {
           await transactionStorage.delete(cloudRecordChunkKey(recordKey, current.revision, index));
         }

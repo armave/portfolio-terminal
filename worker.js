@@ -515,7 +515,7 @@ function getFreedomLoginErrorCode(payload) {
 async function createFreedomDiagnosticSessionDirect(env) {
     if (!env.FREEDOM_LOGIN || !env.FREEDOM_PASSWORD) {
         const error = createWorkerError("FREEDOM_LOGIN and FREEDOM_PASSWORD must be configured as Worker secrets.");
-        error.status = 503;
+        asWorkerError(error).status = 503;
         throw error;
     }
     const authRequest = {
@@ -544,8 +544,8 @@ async function createFreedomDiagnosticSessionDirect(env) {
                 ? "TradeNet rejected the login request: " + providerErrorMessage
                 : "TradeNet blocked the login attempt."
             : "TradeNet login endpoint returned HTTP " + response.status + ".");
-        error.status = blocked ? 423 : response.status >= 500 ? 502 : 401;
-        error.diagnostics = {
+        asWorkerError(error).status = blocked ? 423 : response.status >= 500 ? 502 : 401;
+        asWorkerError(error).diagnostics = {
             phase: blocked ? "login_blocked" : "login_http_response",
             loginResponseReceived: true,
             loginHttpStatus: response.status,
@@ -576,8 +576,8 @@ async function createFreedomDiagnosticSessionDirect(env) {
             : providerErrorMessage
                 ? "TradeNet rejected the login request: " + providerErrorMessage
                 : "TradeNet login failed or requested additional verification.");
-        error.status = isLoginBlocked ? 423 : payload?.real === false ? 403 : 401;
-        error.diagnostics = {
+        asWorkerError(error).status = isLoginBlocked ? 423 : payload?.real === false ? 403 : 401;
+        asWorkerError(error).diagnostics = {
             phase: isLoginBlocked ? "login_blocked" : "login_response_validation",
             loginResponseReceived: true,
             loginHttpStatus: response.status,
@@ -667,8 +667,8 @@ async function createFreedomDiagnosticSession(env) {
         const error = createWorkerError(
             typeof payload?.error === "string" ? payload.error : "TradeNet session broker could not provide an authenticated session."
         );
-        error.status = response.status || 502;
-        error.diagnostics = payload?.diagnostics || null;
+        asWorkerError(error).status = response.status || 502;
+        asWorkerError(error).diagnostics = payload?.diagnostics || null;
         throw error;
     }
     return payload.sid;
@@ -749,13 +749,13 @@ async function diagnoseFreedomOrdersStream(env) {
             const result = snapshot();
             try { socket?.close(1000, "TradeNet diagnostic finished"); } catch { /* ignore close races */ }
             if (error) {
-                if ([401, 403].includes(Number(error.status)) ||
+                if ([401, 403].includes(Number(asWorkerError(error).status)) ||
                     diagnostics.phase === "demo_session" ||
                     diagnostics.serverErrorCategory === "auth_or_session_rejected") {
                     asWorkerError(error).freedomDiagnosticSid = sid;
                 }
                 const { ordersSnapshot: _ordersSnapshot, ...safeDiagnostics } = result;
-                error.diagnostics = safeDiagnostics;
+                asWorkerError(error).diagnostics = safeDiagnostics;
                 reject(error);
             } else {
                 resolve(result);
@@ -810,7 +810,7 @@ async function diagnoseFreedomOrdersStream(env) {
                             ["demo", "test", "paper", "beta"].includes(diagnostics.sessionMode)) {
                             diagnostics.phase = "demo_session";
                             const error = createWorkerError("TradeNet authenticated a demo or non-production session.");
-                            error.status = 403;
+                            asWorkerError(error).status = 403;
                             finish(error);
                             return;
                         }
@@ -881,7 +881,7 @@ async function diagnoseFreedomOrdersStream(env) {
                         const error = createWorkerError(diagnostics.serverErrorCategory === "auth_or_session_rejected"
                             ? "TradeNet rejected the authenticated session."
                             : "TradeNet returned a WebSocket error.");
-                        error.status = diagnostics.serverErrorCategory === "auth_or_session_rejected" ? 401 : 502;
+                        asWorkerError(error).status = diagnostics.serverErrorCategory === "auth_or_session_rejected" ? 401 : 502;
                         finish(error);
                         return;
                     }
@@ -908,7 +908,7 @@ async function diagnoseFreedomOrdersStream(env) {
                 diagnostics.phase = "awaiting_events";
             } catch {
                 const error = createWorkerError("TradeNet WebSocket opened, but the orders subscription could not be sent.");
-                error.status = 502;
+                asWorkerError(error).status = 502;
                 diagnostics.phase = "subscription_send_failed";
                 finish(error);
             }
@@ -918,7 +918,7 @@ async function diagnoseFreedomOrdersStream(env) {
             const error = createWorkerError(abortController.signal.aborted
                 ? "TradeNet WebSocket handshake timed out."
                 : "TradeNet WebSocket handshake failed before a connection was opened.");
-            error.status = abortController.signal.aborted ? 504 : 502;
+            asWorkerError(error).status = abortController.signal.aborted ? 504 : 502;
             finish(error);
         });
     });
@@ -1312,12 +1312,12 @@ async function diagnoseFreedomEventStream(
             const result = snapshot();
             try { socket?.close(1000, "TradeNet event diagnostic finished"); } catch { /* ignore close races */ }
             if (error) {
-                if ([401, 403].includes(Number(error.status)) ||
+                if ([401, 403].includes(Number(asWorkerError(error).status)) ||
                     diagnostics.phase === "demo_session" ||
                     diagnostics.serverErrorCategory === "auth_or_session_rejected") {
                     asWorkerError(error).freedomDiagnosticSid = sid;
                 }
-                error.diagnostics = result;
+                asWorkerError(error).diagnostics = result;
                 reject(error);
             } else {
                 resolve(result);
@@ -1371,7 +1371,7 @@ async function diagnoseFreedomEventStream(
                             ["demo", "test", "paper", "beta"].includes(diagnostics.sessionMode)) {
                             diagnostics.phase = "demo_session";
                             const error = createWorkerError("TradeNet authenticated a demo or non-production session.");
-                            error.status = 403;
+                            asWorkerError(error).status = 403;
                             finish(error);
                             return;
                         }
@@ -1404,7 +1404,7 @@ async function diagnoseFreedomEventStream(
                         const error = createWorkerError(diagnostics.serverErrorCategory === "auth_or_session_rejected"
                             ? "TradeNet rejected the authenticated session."
                             : "TradeNet returned a WebSocket error.");
-                        error.status = diagnostics.serverErrorCategory === "auth_or_session_rejected" ? 401 : 502;
+                        asWorkerError(error).status = diagnostics.serverErrorCategory === "auth_or_session_rejected" ? 401 : 502;
                         finish(error);
                         return;
                     }
@@ -1441,7 +1441,7 @@ async function diagnoseFreedomEventStream(
                 }
             } catch {
                 const error = createWorkerError("TradeNet WebSocket opened, but the " + eventName + " subscription could not be sent.");
-                error.status = 502;
+                asWorkerError(error).status = 502;
                 diagnostics.phase = "subscription_send_failed";
                 finish(error);
             }
@@ -1451,7 +1451,7 @@ async function diagnoseFreedomEventStream(
             const error = createWorkerError(abortController.signal.aborted
                 ? "TradeNet WebSocket handshake timed out."
                 : "TradeNet WebSocket handshake failed before a connection was opened.");
-            error.status = abortController.signal.aborted ? 504 : 502;
+            asWorkerError(error).status = abortController.signal.aborted ? 504 : 502;
             finish(error);
         });
     });
@@ -2453,9 +2453,9 @@ const worker = {
                     return new Response(JSON.stringify({
                         ok: false,
                         error: message,
-                        ...(error?.diagnostics?.phase ? {
+                        ...(asWorkerError(error).diagnostics?.phase ? {
                             diagnostics: {
-                                phase: error.diagnostics.phase,
+                                phase: asWorkerError(error).diagnostics.phase,
                                 ...(Number.isSafeInteger(retryAfterSeconds) ? { retryAfterSeconds } : {})
                             }
                         } : {})
@@ -2511,9 +2511,9 @@ const worker = {
                     return new Response(JSON.stringify({
                         ok: false,
                         error: error instanceof Error ? error.message : "TradeNet portfolio snapshot failed.",
-                        ...(error?.diagnostics?.phase ? {
+                        ...(asWorkerError(error).diagnostics?.phase ? {
                             diagnostics: {
-                                phase: error.diagnostics.phase,
+                                phase: asWorkerError(error).diagnostics.phase,
                                 ...(Number.isSafeInteger(retryAfterSeconds) ? { retryAfterSeconds } : {})
                             }
                         } : {})
@@ -2523,7 +2523,7 @@ const worker = {
 
             // Authenticated one-shot quote stream diagnostic. This does not replace REST quote retrieval.
             if (action === "freedom-quote-stream") {
-                const quoteSymbol = symbol.trim().toUpperCase();
+                const quoteSymbol = typeof symbol === "string" ? symbol.trim().toUpperCase() : "";
                 if (!quoteSymbol || !/^[A-Z0-9.^=-]{1,32}$/.test(quoteSymbol)) {
                     return jsonError("Provide exactly one valid TradeNet ticker symbol.", 400, corsHeaders);
                 }
@@ -2586,8 +2586,8 @@ const worker = {
                         provider: "Freedom TradeNet",
                         symbol: quoteSymbol,
                         error: error instanceof Error ? error.message : "TradeNet quote stream failed.",
-                        diagnostics: error?.diagnostics
-                            ? Object.fromEntries(Object.entries(error.diagnostics).filter(([key]) => !["eventPayload"].includes(key)))
+                        diagnostics: asWorkerError(error).diagnostics
+                            ? Object.fromEntries(Object.entries(asWorkerError(error).diagnostics).filter(([key]) => !["eventPayload"].includes(key)))
                             : quoteStreamDiagnostics
                     }), { status, headers: { ...corsHeaders, "Cache-Control": "no-store" } });
                 }
@@ -2832,7 +2832,7 @@ const worker = {
                 const keyRecord = keyPayload?.keyRecord;
                 if (!keyRecord || keyRecord.tenantId !== tenantId) return new Response(JSON.stringify({ error: "Tenant encryption key is unavailable." }), { status: 503, headers: corsHeaders });
 
-                if (!env.TENANT_INTERNAL_AUTH_SECRET) {
+                if (typeof env.TENANT_INTERNAL_AUTH_SECRET !== "string" || !env.TENANT_INTERNAL_AUTH_SECRET) {
                     return new Response(JSON.stringify({ error: "Tenant state signing secret is unavailable." }), { status: 503, headers: corsHeaders });
                 }
                 const signed = await createTenantAuthorizationAssertion(env.TENANT_INTERNAL_AUTH_SECRET, {
@@ -2860,7 +2860,7 @@ const worker = {
                     let envelope;
                     try { envelope = await encryptTenantRecord({ env, keyRecord, context: recordContext, plaintext: serializedSnapshot }); }
                     catch (error) {
-                        const status = error instanceof TenantKeyServiceError ? error.status : 503;
+                        const status = error instanceof TenantKeyServiceError ? asWorkerError(error).status : 503;
                         return new Response(JSON.stringify({ error: "Tenant snapshot encryption is unavailable." }), { status, headers: { ...corsHeaders, "Cache-Control": "no-store" } });
                     }
                     internalBody = JSON.stringify({ envelope });
@@ -2881,7 +2881,7 @@ const worker = {
                         try { snapshot = JSON.parse(new TextDecoder().decode(plaintext)); } finally { plaintext.fill(0); }
                         return new Response(JSON.stringify({ snapshot }), { status: 200, headers: tenantHeaders });
                     } catch (error) {
-                        const status = error instanceof TenantKeyServiceError ? error.status : 503;
+                        const status = error instanceof TenantKeyServiceError ? asWorkerError(error).status : 503;
                         return new Response(JSON.stringify({ error: "Stored tenant snapshot failed authentication or decryption." }), { status, headers: tenantHeaders });
                     }
                 }
@@ -3197,7 +3197,7 @@ const worker = {
                     });
                     return new Response(JSON.stringify({...data,receivedAt:Date.now()}),{headers:corsHeaders});
                 } catch(error) {
-                    const status=Number.isInteger(asWorkerError(error).status)&&error.status>=400&&error.status<=599?error.status:502;
+                    const status=Number.isInteger(asWorkerError(error).status)&&asWorkerError(error).status>=400&&asWorkerError(error).status<=599?asWorkerError(error).status:502;
                     return jsonError(status===429?"Finnhub historical data is rate limited; retry later.":"Finnhub historical data is temporarily unavailable.",status,corsHeaders);
                 }
             }
