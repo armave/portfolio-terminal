@@ -66,7 +66,7 @@ function providerMetric(metric, fields = {}) {
     const entry = {
         type: "provider_metric",
         metric: SAFE_PROVIDER_METRIC_NAMES.has(metric) ? metric : "unknown",
-        provider: SAFE_PROVIDER_METRIC_PROVIDERS.has(values.provider) ? values.provider : "unknown"
+        provider: typeof values.provider === "string" && SAFE_PROVIDER_METRIC_PROVIDERS.has(values.provider) ? values.provider : "unknown"
     };
     if (typeof values.durationMs === "number" && Number.isFinite(values.durationMs) && values.durationMs >= 0) entry.durationMs = values.durationMs;
     if (typeof values.success === "boolean") entry.success = values.success;
@@ -90,7 +90,7 @@ function providerRetryAfterMs(caught, fallbackMs) {
 /** @param {unknown} caught */
 function isProviderWideFailure(caught) {
     const error = asWorkerError(caught);
-    const status = Number(error?.status);
+    const status = Number(asWorkerError(error).status);
     return status === 401 || status === 403 || status === 408 || status === 425 ||
         status === 429 || status >= 500 || error instanceof TypeError;
 }
@@ -103,6 +103,14 @@ function providerCooldownError(provider, retryAfterMs) {
     );
 }
 
+/**
+ * @typedef {"freedom_quote"|"finnhub"|"twelvedata"|"finnhub_history"|"finnhub_calendar"|"finnhub_market_status"|"finnhub_events"|"yahoo_quote"} ProviderName
+ * @template T
+ * @param {ProviderName} provider
+ * @param {string} key
+ * @param {() => Promise<T>} fetcher
+ * @returns {Promise<T>}
+ */
 async function withProviderCache(provider, key, fetcher) {
     const cacheKey = `${provider}:${key}`;
     const now = Date.now();
@@ -131,7 +139,8 @@ async function withProviderCache(provider, key, fetcher) {
             expiresAt: Date.now() + (PROVIDER_CACHE_TTL_MS[provider] || 5_000)
         });
         if (providerResponseCache.size > 500) {
-            providerResponseCache.delete(providerResponseCache.keys().next().value);
+            const oldestCacheKey = providerResponseCache.keys().next().value;
+            if (typeof oldestCacheKey === "string") providerResponseCache.delete(oldestCacheKey);
         }
         providerCooldowns.delete(provider);
         providerSymbolCooldowns.delete(cacheKey);
@@ -145,12 +154,11 @@ async function withProviderCache(provider, key, fetcher) {
         } else {
             providerSymbolCooldowns.set(cacheKey, expiresAt);
             if (providerSymbolCooldowns.size > 500) {
-                providerSymbolCooldowns.delete(providerSymbolCooldowns.keys().next().value);
+                const oldestCooldownKey = providerSymbolCooldowns.keys().next().value;
+                if (typeof oldestCooldownKey === "string") providerSymbolCooldowns.delete(oldestCooldownKey);
             }
         }
-        if (error && typeof error === "object") {
-            error.retryAfterSeconds = Math.max(1, Math.ceil(cooldownMs / 1000));
-        }
+        asWorkerError(error).retryAfterSeconds = Math.max(1, Math.ceil(cooldownMs / 1000));
         providerMetric("provider_failure", { provider, durationMs: Date.now() - startedAt });
         throw error;
     }
@@ -744,7 +752,7 @@ async function diagnoseFreedomOrdersStream(env) {
                 if ([401, 403].includes(Number(error.status)) ||
                     diagnostics.phase === "demo_session" ||
                     diagnostics.serverErrorCategory === "auth_or_session_rejected") {
-                    error.freedomDiagnosticSid = sid;
+                    asWorkerError(error).freedomDiagnosticSid = sid;
                 }
                 const { ordersSnapshot: _ordersSnapshot, ...safeDiagnostics } = result;
                 error.diagnostics = safeDiagnostics;
@@ -1131,6 +1139,7 @@ function summarizeFreedomStreamEvent(eventName, payload) {
             ["payload", payload]
         ];
         let containerPath = "none";
+        /** @type {unknown[] | null} */
         let container = null;
         for (const [path, value] of containers) {
             if (Array.isArray(value)) {
@@ -1229,6 +1238,14 @@ function summarizeFreedomStreamEvent(eventName, payload) {
     throw createWorkerError("Unsupported TradeNet stream event.");
 }
 
+/**
+ * @param {Env} env
+ * @param {string} eventName
+ * @param {boolean} [includePayload]
+ * @param {unknown} [subscriptionData]
+ * @param {(payload: unknown) => boolean | void} [onPayload]
+ * @param {number} [collectWindowMs]
+ */
 async function diagnoseFreedomEventStream(
     env,
     eventName,
@@ -1297,7 +1314,7 @@ async function diagnoseFreedomEventStream(
                 if ([401, 403].includes(Number(error.status)) ||
                     diagnostics.phase === "demo_session" ||
                     diagnostics.serverErrorCategory === "auth_or_session_rejected") {
-                    error.freedomDiagnosticSid = sid;
+                    asWorkerError(error).freedomDiagnosticSid = sid;
                 }
                 error.diagnostics = result;
                 reject(error);
@@ -1796,7 +1813,7 @@ const worker = {
             let authResponse;
             try {
                 const authStub = env.PORTFOLIO_STATE_DO.get(env.PORTFOLIO_STATE_DO.idFromName("portfolio_state"));
-                authResponse = await authStub.fetch(forwardedRequest);
+                authResponse = await authStub.fetch(/** @type {Parameters<typeof authStub.fetch>[0]} */ (forwardedRequest));
             } catch (error) {
                 // Preserve CORS headers so the browser can display a useful
                 // JSON failure instead of masking the Durable Object error.
@@ -2177,7 +2194,7 @@ const worker = {
                         ok: true, provider: "Freedom TradeNet", cached: false, data
                     }), { headers: { ...corsHeaders, "Cache-Control": "no-store" } });
                 } catch (error) {
-                    const status = Number(error?.status);
+                    const status = Number(asWorkerError(error).status);
                     const safeStatus = status === 401 || status === 403 || status === 429 ? status : 502;
                     return jsonError(
                         error instanceof Error ? error.message : "TradeNet historical FX request failed.",
@@ -2222,8 +2239,8 @@ const worker = {
                         ...(eventsConfirmed ? { data: { orders: ordersSnapshot, trades: tradesSnapshot } } : {})
                     }), { headers: { ...corsHeaders, "Cache-Control": "no-store" } });
                 } catch (error) {
-                    if (error?.freedomDiagnosticSid) {
-                        await invalidateFreedomDiagnosticSession(env, error.freedomDiagnosticSid);
+                    if (asWorkerError(error).freedomDiagnosticSid) {
+                        await invalidateFreedomDiagnosticSession(env, asWorkerError(error).freedomDiagnosticSid);
                     }
                     return new Response(JSON.stringify({
                         ok: false,
@@ -2276,8 +2293,8 @@ const worker = {
                         diagnostics: Object.fromEntries(Object.entries(result).filter(([key]) => key !== "eventSummary"))
                     }), { headers: { ...corsHeaders, "Cache-Control": "no-store" } });
                 } catch (error) {
-                    if (error?.freedomDiagnosticSid) {
-                        await invalidateFreedomDiagnosticSession(env, error.freedomDiagnosticSid);
+                    if (asWorkerError(error).freedomDiagnosticSid) {
+                        await invalidateFreedomDiagnosticSession(env, asWorkerError(error).freedomDiagnosticSid);
                     }
                     return new Response(JSON.stringify({
                         ok: false,
@@ -2379,10 +2396,10 @@ const worker = {
                         data: depth
                     }), { headers: { ...corsHeaders, "Cache-Control": "no-store" } });
                 } catch (error) {
-                    if (error?.freedomDiagnosticSid) {
-                        await invalidateFreedomDiagnosticSession(env, error.freedomDiagnosticSid);
+                    if (asWorkerError(error).freedomDiagnosticSid) {
+                        await invalidateFreedomDiagnosticSession(env, asWorkerError(error).freedomDiagnosticSid);
                     }
-                    const upstreamStatus = Number(error?.status);
+                    const upstreamStatus = Number(asWorkerError(error).status);
                     const status = [401, 403, 429, 503].includes(upstreamStatus) ? upstreamStatus : 502;
                     return new Response(JSON.stringify({
                         ok: false,
@@ -2417,14 +2434,14 @@ const worker = {
                         updatedAt: Date.now()
                     }), { headers: { ...corsHeaders, "Cache-Control": "no-store" } });
                 } catch (error) {
-                    if (error?.freedomDiagnosticSid) {
-                        await invalidateFreedomDiagnosticSession(env, error.freedomDiagnosticSid);
+                    if (asWorkerError(error).freedomDiagnosticSid) {
+                        await invalidateFreedomDiagnosticSession(env, asWorkerError(error).freedomDiagnosticSid);
                     }
-                    const upstreamStatus = Number(error?.status);
+                    const upstreamStatus = Number(asWorkerError(error).status);
                     const status = [401, 403, 423, 429, 503].includes(upstreamStatus) ? upstreamStatus : 502;
                     const headers = new Headers(corsHeaders);
                     headers.set("Cache-Control", "no-store");
-                    const retryAfterSeconds = Number(error?.diagnostics?.retryAfterSeconds);
+                    const retryAfterSeconds = Number(asWorkerError(error).diagnostics?.retryAfterSeconds);
                     if (Number.isSafeInteger(retryAfterSeconds) && retryAfterSeconds > 0) {
                         headers.set("Retry-After", String(retryAfterSeconds));
                     }
@@ -2479,14 +2496,14 @@ const worker = {
                         }
                     }), { headers: { ...corsHeaders, "Cache-Control": "no-store" } });
                 } catch (error) {
-                    if (error?.freedomDiagnosticSid) {
-                        await invalidateFreedomDiagnosticSession(env, error.freedomDiagnosticSid);
+                    if (asWorkerError(error).freedomDiagnosticSid) {
+                        await invalidateFreedomDiagnosticSession(env, asWorkerError(error).freedomDiagnosticSid);
                     }
-                    const upstreamStatus = Number(error?.status);
+                    const upstreamStatus = Number(asWorkerError(error).status);
                     const status = [401, 403, 423, 429, 503].includes(upstreamStatus) ? upstreamStatus : 502;
                     const headers = new Headers(corsHeaders);
                     headers.set("Cache-Control", "no-store");
-                    const retryAfterSeconds = Number(error?.diagnostics?.retryAfterSeconds);
+                    const retryAfterSeconds = Number(asWorkerError(error).diagnostics?.retryAfterSeconds);
                     if (Number.isSafeInteger(retryAfterSeconds) && retryAfterSeconds > 0) {
                         headers.set("Retry-After", String(retryAfterSeconds));
                     }
@@ -2557,10 +2574,10 @@ const worker = {
                         }
                     }), { headers: { ...corsHeaders, "Cache-Control": "no-store" } });
                 } catch (error) {
-                    if (error?.freedomDiagnosticSid) {
-                        await invalidateFreedomDiagnosticSession(env, error.freedomDiagnosticSid);
+                    if (asWorkerError(error).freedomDiagnosticSid) {
+                        await invalidateFreedomDiagnosticSession(env, asWorkerError(error).freedomDiagnosticSid);
                     }
-                    const upstreamStatus = Number(error?.status);
+                    const upstreamStatus = Number(asWorkerError(error).status);
                     const status = [401, 403, 429, 503].includes(upstreamStatus) ? upstreamStatus : 502;
                     return new Response(JSON.stringify({
                         ok: false,
@@ -2653,11 +2670,11 @@ const worker = {
                     // Finnhub provider, but do not mask quote/history errors.
                     const message = error instanceof Error ? error.message : "";
                     if (action === "freedom-quote") {
-                        const status = Number(error?.status);
+                        const status = Number(asWorkerError(error).status);
                         const safeStatus = [400, 401, 403, 408, 425, 429, 500, 502, 503, 504].includes(status) ? status : 502;
                         const headers = { ...corsHeaders };
-                        if (Number.isFinite(Number(error?.retryAfterSeconds)) && Number(error.retryAfterSeconds) > 0) {
-                            headers["Retry-After"] = String(Math.min(60, Math.ceil(Number(error.retryAfterSeconds))));
+                        if (Number.isFinite(Number(asWorkerError(error).retryAfterSeconds)) && Number(asWorkerError(error).retryAfterSeconds) > 0) {
+                            headers["Retry-After"] = String(Math.min(60, Math.ceil(Number(asWorkerError(error).retryAfterSeconds))));
                         }
                         return jsonError(message || "Freedom TradeNet quote is temporarily unavailable.", safeStatus, headers);
                     }
@@ -2786,6 +2803,7 @@ const worker = {
                     return new Response(JSON.stringify({ error: "Tenant portfolio write access is denied." }), { status: 403, headers: corsHeaders });
                 }
 
+                /** @type {string | null} */
                 let serializedSnapshot = null;
                 if (request.method === "PUT") {
                     if (request.headers.get("Content-Type")?.toLowerCase().split(";")[0] !== "application/json") return new Response(JSON.stringify({ error: "Tenant state writes must use application/json." }), { status: 415, headers: corsHeaders });
@@ -3124,10 +3142,10 @@ const worker = {
                     });
                     return new Response(JSON.stringify(data), { headers: corsHeaders });
                 } catch (error) {
-                    const status = Number.isInteger(error?.status) && error.status >= 400 && error.status <= 599 ? error.status : 502;
+                    const status = Number.isInteger(asWorkerError(error).status) && error.status >= 400 && error.status <= 599 ? error.status : 502;
                     const headers = { ...corsHeaders };
-                    if (Number.isFinite(Number(error?.retryAfterSeconds)) && Number(error.retryAfterSeconds) > 0) {
-                        headers["Retry-After"] = String(Math.min(60, Math.ceil(Number(error.retryAfterSeconds))));
+                    if (Number.isFinite(Number(asWorkerError(error).retryAfterSeconds)) && Number(asWorkerError(error).retryAfterSeconds) > 0) {
+                        headers["Retry-After"] = String(Math.min(60, Math.ceil(Number(asWorkerError(error).retryAfterSeconds))));
                     }
                     return jsonError(error instanceof Error ? error.message : `${providerName} quote failed.`, status, headers);
                 }
@@ -3174,7 +3192,7 @@ const worker = {
                     });
                     return new Response(JSON.stringify({...data,receivedAt:Date.now()}),{headers:corsHeaders});
                 } catch(error) {
-                    const status=Number.isInteger(error?.status)&&error.status>=400&&error.status<=599?error.status:502;
+                    const status=Number.isInteger(asWorkerError(error).status)&&error.status>=400&&error.status<=599?error.status:502;
                     return jsonError(status===429?"Finnhub historical data is rate limited; retry later.":"Finnhub historical data is temporarily unavailable.",status,corsHeaders);
                 }
             }
@@ -3236,6 +3254,7 @@ const worker = {
                             ? row.eventName : null;
                         const tradingHour = typeof row.tradingHour === "string" && row.tradingHour.length <= 32
                             ? row.tradingHour : "";
+                        /** @type {number | null} */
                         let earlyCloseMinute = null;
                         if (tradingHour) {
                             const match = /^(\d{2}):(\d{2})-(\d{2}):(\d{2})$/.exec(tradingHour);
@@ -3278,7 +3297,7 @@ const worker = {
                         }
                     }), { headers: corsHeaders });
                 } catch (error) {
-                    const status = Number.isInteger(error?.status) && error.status >= 400 && error.status <= 599 ? error.status : 502;
+                    const status = Number.isInteger(asWorkerError(error).status) && error.status >= 400 && error.status <= 599 ? error.status : 502;
                     return jsonError(status === 429
                         ? "Finnhub exchange calendar is rate limited; retry later."
                         : "Finnhub exchange calendar is temporarily unavailable.", status, corsHeaders);
