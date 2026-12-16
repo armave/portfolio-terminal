@@ -1393,14 +1393,12 @@ function persistPortfolioSnapshot(
   const stateKey = scopedStorageKey(STORAGE_KEY_STATE, scope);
   const brokerRulesKey = scopedStorageKey(STORAGE_KEY_RULES, scope);
   try {
-    persistedState = { ...state };
+    persistedState = { ...state, lastUpdated: savedAt };
     delete persistedState.gatewaySecret;
     delete persistedState.brokerExecutedTrades;
     delete persistedState.cashflows;
-    // Keep the timestamp as the final root property so the comparable snapshot
-    // can be derived from this one serialization without a second deep stringify.
-    delete persistedState.lastUpdated;
-    persistedState.lastUpdated = savedAt;
+    // One JSON pass supplies both the persisted representation and the
+    // comparable representation, without changing root property ordering.
     const serializedState = JSON.stringify(persistedState);
     // Recovery snapshots must match the persisted JSON representation exactly:
     // JSON.stringify normalizes dates/non-finite values and omits undefined fields.
