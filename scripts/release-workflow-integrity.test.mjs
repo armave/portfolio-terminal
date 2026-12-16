@@ -109,16 +109,19 @@ describe('candidate-bound production release acceptance', () => {
   });
 
 describe('production deployment security gates', () => {
-  it('accepts only a successful security workflow run for the exact main push commit', () => {
+  it('requires a successful exact-main push security run with the blocking new-commit secret scan', () => {
     const script = readRepoFile('.github/scripts/require-main-push-security-success.sh');
+    const security = readRepoFile('.github/workflows/security.yml');
     expect(script).toContain('.head_sha == $sha');
     expect(script).toContain('.head_branch == "main"');
     expect(script).toContain('.head_repository.full_name == $repository');
-    expect(script).toContain('.event == "push" or .event == "workflow_dispatch"');
-    expect(script).toContain('workflow_dispatch');
+    expect(script).toContain('.event == "push"');
+    expect(script).not.toContain('workflow_dispatch');
     expect(script).toContain('.conclusion');
     expect(script).toContain('"success"');
     expect(script).toContain('within 15 minutes');
+    expect(security).toContain('name: New-commit secret scan');
+    expect(security).toContain("github.event_name == 'pull_request' || github.event_name == 'push'");
   });
 
   it('stages the exact validated Pages artifact before the separate deployment job', () => {
