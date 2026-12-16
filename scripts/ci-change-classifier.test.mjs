@@ -168,7 +168,6 @@ describe('CI changed-file classification', () => {
   });
 
   it.each([
-    '.github/actions/ci-failure-summary/action.yml',
     'scripts/ci-failure-summary.mjs',
     'scripts/ci-failure-summary.test.mjs',
     'scripts/browser-failure-diagnostics.mjs',
@@ -179,6 +178,16 @@ describe('CI changed-file classification', () => {
       runQuality: true,
       runBrowser: false,
       runCodeql: true,
+      runWorkflowSecurity: true
+    });
+  });
+
+  it('classifies the local failure-summary action as workflow infrastructure without CodeQL', () => {
+    expect(classifyChangedFiles(['.github/actions/ci-failure-summary/action.yml'])).toMatchObject({
+      classification: 'workflow-only',
+      runQuality: true,
+      runBrowser: false,
+      runCodeql: false,
       runWorkflowSecurity: true
     });
   });
