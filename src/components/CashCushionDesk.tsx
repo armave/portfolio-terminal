@@ -1,7 +1,7 @@
 import { useState, useEffect, useReducer, useRef, useMemo } from 'preact/hooks';
 import { useDeviceDisclosure } from '../ui/useDeviceDisclosure';
 import { portfolioStore, usePortfolioSelector } from '../store/portfolioStore';
-import { formatUSD, formatQuoteMetadata } from '../utils/formatters';
+import { formatUSD, formatQuoteMetadata, formatQuoteProviderName } from '../utils/formatters';
 import { sentimentLabel, SentimentDirection, calculateTargetUpsidePercent } from '../features/quotes/sentiment';
 import type { ActiveTrancheMix, ActiveTrancheType, QuoteDetails } from '../types/portfolio';
 import { getActiveTrancheType, getActiveTranchesFromTrades, normalizeActiveTrancheMix, FreedomExecutedTradeLike } from '../domain/freedomPortfolio';
@@ -784,7 +784,7 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
                         <p class="mt-1 text-2xl font-black tabular-nums text-white">{marketValue !== null ? formatUSD(marketValue) : '—'}</p>
                         {!hasMarketPrice && <p class="mt-1 text-[10px] leading-relaxed text-amber-300" role="status">{translateText('Market quote unavailable. Market value and unrealized P/L will appear when a valid quote is received.', getAppLanguage())}</p>}
                         {renderDailyQuoteSubtext(holding.quoteDetails)}
-                        <p class="mt-1 text-[9px] text-slate-500">{formatQuoteMetadata(holding, refreshIntervalMs)}</p>
+                        <p class="mt-1 text-[9px] text-slate-500">{isAdmin ? formatQuoteMetadata(holding, refreshIntervalMs) : formatQuoteProviderName(holding)}</p>
                       </div>
                     </div>
                     {(() => {
