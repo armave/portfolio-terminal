@@ -158,6 +158,41 @@ describe('production deployment security gates', () => {
     expect(local).not.toContain('npmAdvisory');
   });
 
+  it('uses repository-pinned Knip and checks Worker bindings with generated Wrangler types', () => {
+    const manifest = JSON.parse(readRepoFile('package.json'));
+    const workerConfig = JSON.parse(readRepoFile('tsconfig.worker.json'));
+    const workerEnvironment = readRepoFile('worker-env.d.ts');
+    const worker = readRepoFile('worker.js');
+    const stateStore = readRepoFile('state-store.js');
+    const tenantStore = readRepoFile('tenant-state-store.js');
+
+    expect(manifest.scripts.knip).toBe('knip');
+    expect(manifest.scripts['generate:worker-types']).toBe('wrangler types');
+    expect(manifest.scripts['typecheck:worker']).toContain('tsc --noEmit -p tsconfig.worker.json');
+    expect(manifest.scripts.typecheck).toContain('npm run typecheck:worker');
+    expect(manifest.devDependencies.knip).toBe('6.56.0');
+    expect(manifest.devDependencies.wrangler).toBe('4.173.1');
+    expect(workerConfig.compilerOptions.checkJs).toBe(true);
+    expect(workerConfig.compilerOptions.types).toContain('./worker-configuration.d.ts');
+    expect(workerEnvironment).toContain('interface Env');
+    expect(worker).toContain('@type {ExportedHandler<Env>}');
+    expect(stateStore).toContain('@param {DurableObjectState} ctx');
+    expect(tenantStore).toContain('@param {DurableObjectState} ctx');
+  });
+
+  it('uses the official Tailwind v4 PostCSS integration instead of the custom source scanner', () => {
+    const postcss = readRepoFile('postcss.config.js');
+    const manifest = JSON.parse(readRepoFile('package.json'));
+    const classifier = readRepoFile('scripts/ci-change-classifier.mjs');
+
+    expect(postcss).toContain("import tailwindcss from '@tailwindcss/postcss'");
+    expect(postcss).not.toContain('collectCandidates');
+    expect(postcss).not.toContain('tailwindcss-v4-inline');
+    expect(manifest.devDependencies['@tailwindcss/postcss']).toBe('4.3.5');
+    expect(manifest.devDependencies).not.toHaveProperty('autoprefixer');
+    expect(classifier).not.toContain("'tailwind.config.js'");
+  });
+
   it('keeps Worker deployment behind the same-commit security gate', () => {
     const worker = readRepoFile('.github/workflows/deploy-worker.yml');
     const workerGate = worker.indexOf('Require successful security validation for this exact main commit');
