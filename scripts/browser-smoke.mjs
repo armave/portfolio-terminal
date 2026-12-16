@@ -2328,16 +2328,23 @@ try {
   // Reset returns the app to its default desk; reopen Settings for sign-out.
   await page.locator('#settingsBtn').click();
   await page.locator('#settingsDesk').waitFor({ state: 'visible', timeout: 20_000 });
+  const authStatusChecksBeforeSignOut = worker.count('GET', '/api/auth/status');
   await page.getByRole('button', { name: 'Sign out' }).click();
   await waitForAuthOverlay(page, true);
-  await page.waitForFunction(
-    () => {
-      const title = document.querySelector('#authModalTitle')?.textContent?.trim() || '';
-      return title.includes('Portfolio Navigator sign in') || title.includes('Вход в Portfolio Navigator');
-    },
-    null,
-    { timeout: 20_000 }
+  await waitForCondition(
+    () => worker.count('GET', '/api/auth/status') > authStatusChecksBeforeSignOut,
+    'authentication status refresh after sign-out'
   );
+  const authModalTitle = (await page.locator('#authModalTitle').textContent())?.trim() || '';
+  if (
+    !authModalTitle.includes('Portfolio Navigator sign in') &&
+    !authModalTitle.includes('Вход в Portfolio Navigator')
+  ) {
+    throw new Error(
+      'Sign-out reopened authentication in an unexpected mode. ' +
+      'Observed title: "' + authModalTitle + '".'
+    );
+  }
   await assertVisibleControlsHaveNames(page, 'sign-in dialog');
 
   const workspaceIsIsolated = await page.locator('#mainTerminalView').evaluate((element) => {
