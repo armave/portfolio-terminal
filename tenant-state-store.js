@@ -1,3 +1,4 @@
+// @ts-check
 const STATE_PREFIX = "tenant-state:v1:";
 const STATE_REVISION_PREFIX = "tenant-state-revision:v1:";
 const MAX_ENVELOPE_BODY_BYTES = 28 * 1024 * 1024;
@@ -19,8 +20,20 @@ function jsonResponse(payload, status = 200, headers = {}) {
   });
 }
 
+/**
+ * @param {unknown} value
+ * @returns {value is Record<string, unknown>}
+ */
 function isRecord(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+/**
+ * @param {unknown} value
+ * @returns {value is number}
+ */
+function isSafePositiveRevision(value) {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 1;
 }
 
 function decodeCanonicalBase64(value) {
@@ -182,7 +195,7 @@ export class PortfolioTenantDO {
         return jsonResponse({ error: "Tenant portfolio snapshot not found." }, 404);
       }
       const revision = await this.ctx.storage.get(revisionKey(record));
-      if (!isEncryptedTenantEnvelope(envelope) || !Number.isSafeInteger(revision) || revision < 1) {
+      if (!isEncryptedTenantEnvelope(envelope) || !isSafePositiveRevision(revision)) {
         // Never return a previous prototype/plaintext record. Preserve it for
         // deliberate recovery rather than translating corruption into an empty state.
         return jsonResponse({ error: "Tenant state is not a valid encrypted envelope; recovery is required." }, 503);
@@ -233,7 +246,7 @@ export class PortfolioTenantDO {
           }
         } else {
           if (!isEncryptedTenantEnvelope(currentEnvelope) ||
-              !Number.isSafeInteger(storedRevision) || storedRevision < 1) {
+              !isSafePositiveRevision(storedRevision)) {
             return {
               status: 503,
               error: "Existing tenant state is not a valid encrypted envelope; recovery is required."
