@@ -36,6 +36,7 @@ describe('change-aware CI execution', () => {
     const classifier = readRepoFile('scripts/ci-change-classifier.mjs');
     const detector = readRepoFile('scripts/ci-change-detection.mjs');
     const detectionCore = readRepoFile('scripts/ci-change-detection-core.mjs');
+    const ci = readRepoFile('.github/workflows/ci.yml');
     expect(classifier).toContain("classification: 'conservative-full'");
     expect(classifier).toContain('runBrowser: true');
     expect(detector).toContain("import { detectChangedFiles } from './ci-change-detection-core.mjs'");

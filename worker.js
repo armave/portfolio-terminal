@@ -1866,7 +1866,7 @@ const worker = {
         // against the caller's stored tenant-owner membership. Do not treat the
         // current global admin/guest role as tenant authorization.
         const url = new URL(request.url);
-        const action = url.searchParams.get("action") || "";
+        const action = url.searchParams.get("action");
         const pathname = url.pathname;
         // Parse and validate the request contract before reading any POST body.
         // Authenticated but invalid requests should not consume the body budget.
@@ -1907,7 +1907,7 @@ const worker = {
                 "state", "history", "freedom-test", "freedom-positions", "freedom-trades",
                 "freedom-orders", "freedom-cashflows", "freedom-orders-stream", "freedom-market-depth", "freedom-portfolio-snapshot",
                 "freedom-account-stream-ticket", "freedom-market-depth-stream-ticket"
-            ].includes(action);
+            ].includes(action || "");
             // Market quotes and exchange schedules are public, read-only data.
             // Guests may use the same server-side authenticated q / markets
             // subscriptions, but never receive account-wide portfolio, order,
@@ -1925,7 +1925,7 @@ const worker = {
             return jsonError("Unsupported action.", 400, corsHeaders);
         }
         const getOnlyActions = new Set(["news", "provider-quote", "provider-history", "market-events", "market-calendar", "stocktwits", "freedom-test", "freedom-positions", "freedom-trades", "freedom-quote", "freedom-news", "freedom-history", "freedom-cashflows", "freedom-orders", "freedom-orders-stream", "freedom-market-depth", "freedom-event-stream", "freedom-portfolio-snapshot", "freedom-quote-stream", "freedom-quote-stream-ticket", "freedom-account-stream-ticket", "freedom-market-depth-stream-ticket", "freedom-market-status", "freedom-fx-rates", "quote"]);
-        if (getOnlyActions.has(action) && request.method !== "GET") {
+        if (getOnlyActions.has(action || "") && request.method !== "GET") {
             return jsonError("This action only supports GET.", 405, corsHeaders);
         }
         if (action !== "gemini" && action !== "state" && pathname !== "/api/state" && pathname !== "/api/history" && symbol && !validSymbolList(symbol)) {
