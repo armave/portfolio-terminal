@@ -23,7 +23,9 @@ const CATEGORY_GUIDANCE = {
 function oneLine(value, limit = 220) {
   return String(value ?? '')
     .replace(/[\r\n\t]+/g, ' ')
-    .replace(/[\u0000-\u001f]/g, ' ')
+    .split('')
+    .map((character) => character.charCodeAt(0) < 0x20 ? ' ' : character)
+    .join('')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')

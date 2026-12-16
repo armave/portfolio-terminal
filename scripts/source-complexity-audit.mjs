@@ -57,7 +57,7 @@ function findMatchingBrace(source, openIndex) {
 function findFunctionCandidates(source, maskedSource, relativePath) {
   const candidates = [];
   const patterns = [
-    /\b(?:export\s+)?(?:default\s+)?(?:async\s+)?function\s*\*?\s*([A-Za-z_$][\w$]*)?\s*\([^)]*\)\s*(?::\s*[\w$<>\[\]|&?.,\s]+)?\s*\{/g,
+    /\b(?:export\s+)?(?:default\s+)?(?:async\s+)?function\s*\*?\s*([A-Za-z_$][\w$]*)?\s*\([^)]*\)\s*(?::\s*[\w$<>[\]|&?.,\s]+)?\s*\{/g,
     /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?(?:\([^)]*\)|[A-Za-z_$][\w$]*)\s*=>\s*\{/g
   ];
 

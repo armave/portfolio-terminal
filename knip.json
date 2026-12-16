@@ -1,15 +1,18 @@
 {
-  "$schema": "https://unpkg.com/knip@6.45.1/schema.json",
+  "$schema": "https://unpkg.com/knip@6.56.0/schema.json",
   "entry": [
     "src/**/*.test.{ts,tsx}",
-    "worker.js",
     "startup-critical.css"
   ],
   "project": [
     "src/**/*.{ts,tsx}",
     "app.ts",
     "state-store.js",
-    "**/*.css"
+    "**/*.css",
+    "tenant-state-store.js",
+    "tenant-key-service.js",
+    "safeServerDiagnostics.js",
+    "worker-env.d.ts"
   ],
   "ignoreDependencies": [
     "playwright"

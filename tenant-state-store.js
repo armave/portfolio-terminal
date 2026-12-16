@@ -1,3 +1,4 @@
+// @ts-check
 const STATE_PREFIX = "tenant-state:v1:";
 const STATE_REVISION_PREFIX = "tenant-state-revision:v1:";
 const MAX_ENVELOPE_BODY_BYTES = 28 * 1024 * 1024;
@@ -10,6 +11,24 @@ const ASSERTION_TTL_MS = 60_000;
 
 const ENVELOPE_KEYS = "algorithm,ciphertext,envelopeVersion,keyId,keyVersion,nonce";
 
+/**
+ * @typedef {Record<string, unknown> & {
+ *   envelopeVersion: 1,
+ *   algorithm: "AES-256-GCM",
+ *   keyId: string,
+ *   keyVersion: number,
+ *   nonce: string
+ * }} EncryptedTenantEnvelopeMetadata
+ * @typedef {EncryptedTenantEnvelopeMetadata & { ciphertext: string }} EncryptedTenantEnvelope
+ * @typedef {EncryptedTenantEnvelopeMetadata & {
+ *   format: "tenant-state-encrypted-chunks-v1",
+ *   revision: number,
+ *   ciphertextLength: number,
+ *   chunkCount: number,
+ *   ciphertextSha256: string
+ * }} ChunkedTenantStateManifest
+ */
+
 function jsonResponse(payload, status = 200, headers = {}) {
   return new Response(JSON.stringify(payload), {
     status,
@@ -21,8 +40,20 @@ function jsonResponse(payload, status = 200, headers = {}) {
   });
 }
 
+/**
+ * @param {unknown} value
+ * @returns {value is Record<string, unknown>}
+ */
 function isRecord(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+/**
+ * @param {unknown} value
+ * @returns {value is number}
+ */
+function isSafePositiveRevision(value) {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 1;
 }
 
 function decodeCanonicalBase64(value) {
@@ -37,19 +68,28 @@ function decodeCanonicalBase64(value) {
   }
 }
 
+/**
+ * @param {unknown} value
+ * @returns {value is EncryptedTenantEnvelopeMetadata}
+ */
 function hasValidEncryptedEnvelopeMetadata(value) {
   return isRecord(value) &&
     value.envelopeVersion === 1 &&
     value.algorithm === "AES-256-GCM" &&
     typeof value.keyId === "string" &&
     /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value.keyId) &&
-    Number.isSafeInteger(value.keyVersion) && value.keyVersion >= 1 &&
+    typeof value.keyVersion === "number" && Number.isSafeInteger(value.keyVersion) && value.keyVersion >= 1 &&
+    typeof value.nonce === "string" &&
     decodeCanonicalBase64(value.nonce)?.byteLength === 12;
 }
 
+/**
+ * @param {unknown} value
+ * @returns {value is EncryptedTenantEnvelope}
+ */
 function isEncryptedTenantEnvelope(value) {
-  if (!isRecord(value) || Object.keys(value).sort().join(",") !== ENVELOPE_KEYS ||
-      !hasValidEncryptedEnvelopeMetadata(value) ||
+  if (!hasValidEncryptedEnvelopeMetadata(value) ||
+      Object.keys(value).sort().join(",") !== ENVELOPE_KEYS ||
       typeof value.ciphertext !== "string" || value.ciphertext.length > MAX_CIPHERTEXT_BASE64_CHARS) {
     return false;
   }
@@ -62,15 +102,20 @@ function isEncryptedTenantEnvelope(value) {
 const TENANT_STATE_MANIFEST_KEYS =
   "algorithm,chunkCount,ciphertextLength,ciphertextSha256,envelopeVersion,format,keyId,keyVersion,nonce,revision";
 
+/**
+ * @param {unknown} value
+ * @returns {value is ChunkedTenantStateManifest}
+ */
 function isChunkedTenantStateManifest(value) {
-  return isRecord(value) &&
+  return hasValidEncryptedEnvelopeMetadata(value) &&
     Object.keys(value).sort().join(",") === TENANT_STATE_MANIFEST_KEYS &&
     value.format === TENANT_STATE_CHUNK_FORMAT &&
-    Number.isSafeInteger(value.revision) && value.revision > 0 &&
-    hasValidEncryptedEnvelopeMetadata(value) &&
+    isSafePositiveRevision(value.revision) &&
+    typeof value.ciphertextLength === "number" &&
     Number.isSafeInteger(value.ciphertextLength) &&
     value.ciphertextLength > TENANT_STATE_CHUNK_CHARS &&
     value.ciphertextLength <= MAX_CIPHERTEXT_BASE64_CHARS &&
+    typeof value.chunkCount === "number" &&
     Number.isSafeInteger(value.chunkCount) &&
     value.chunkCount === Math.ceil(value.ciphertextLength / TENANT_STATE_CHUNK_CHARS) &&
     typeof value.ciphertextSha256 === "string" &&
@@ -121,6 +166,10 @@ function revisionKey(record) {
 }
 
 export class PortfolioTenantDO {
+  /**
+   * @param {DurableObjectState} ctx
+   * @param {Env} env
+   */
   constructor(ctx, env) {
     this.ctx = ctx;
     this.env = env;
@@ -249,17 +298,18 @@ export class PortfolioTenantDO {
         }
         return jsonResponse({ error: "Tenant portfolio snapshot not found." }, 404);
       }
-      if (!Number.isSafeInteger(stored.revision) || stored.revision < 1) {
+      if (!isSafePositiveRevision(stored.revision)) {
         return jsonResponse({ error: "Tenant state is not a valid encrypted envelope; recovery is required." }, 503);
       }
 
-      let envelope = stored.envelope;
-      if (isChunkedTenantStateManifest(stored.envelope)) {
-        if (stored.envelope.revision !== stored.revision || !Array.isArray(stored.chunks) ||
+      const storedEnvelope = stored.envelope;
+      let envelope = storedEnvelope;
+      if (isChunkedTenantStateManifest(storedEnvelope)) {
+        if (storedEnvelope.revision !== stored.revision || !Array.isArray(stored.chunks) ||
             stored.chunks.some((chunk, index) => {
               const expectedLength = Math.min(
                 TENANT_STATE_CHUNK_CHARS,
-                stored.envelope.ciphertextLength - index * TENANT_STATE_CHUNK_CHARS
+                storedEnvelope.ciphertextLength - index * TENANT_STATE_CHUNK_CHARS
               );
               return typeof chunk !== "string" || chunk.length !== expectedLength;
             })) {
@@ -267,16 +317,16 @@ export class PortfolioTenantDO {
         }
         const ciphertext = stored.chunks.join("");
         const digest = hexDigest(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ciphertext)));
-        if (ciphertext.length !== stored.envelope.ciphertextLength ||
-            digest !== stored.envelope.ciphertextSha256) {
+        if (ciphertext.length !== storedEnvelope.ciphertextLength ||
+            digest !== storedEnvelope.ciphertextSha256) {
           return jsonResponse({ error: "Tenant state chunks failed integrity validation; recovery is required." }, 503);
         }
         envelope = {
-          envelopeVersion: stored.envelope.envelopeVersion,
-          algorithm: stored.envelope.algorithm,
-          keyId: stored.envelope.keyId,
-          keyVersion: stored.envelope.keyVersion,
-          nonce: stored.envelope.nonce,
+          envelopeVersion: storedEnvelope.envelopeVersion,
+          algorithm: storedEnvelope.algorithm,
+          keyId: storedEnvelope.keyId,
+          keyVersion: storedEnvelope.keyVersion,
+          nonce: storedEnvelope.nonce,
           ciphertext
         };
       }
@@ -327,20 +377,24 @@ export class PortfolioTenantDO {
       } catch {
         return jsonResponse({ error: "A valid JSON encrypted tenant envelope is required." }, 400);
       }
-      if (!isRecord(body) || Object.keys(body).length !== 1 ||
-          !isEncryptedTenantEnvelope(body.envelope)) {
+      if (!isRecord(body) || Object.keys(body).length !== 1) {
         return jsonResponse({ error: "Tenant state must be an authenticated AES-256-GCM envelope." }, 400);
       }
+      const suppliedEnvelope = body.envelope;
+      if (!isEncryptedTenantEnvelope(suppliedEnvelope)) {
+        return jsonResponse({ error: "Tenant state must be an authenticated AES-256-GCM envelope." }, 400);
+      }
+      const envelope = suppliedEnvelope;
 
       const expectedRevision = exactIfMatchRevision(request.headers.get("If-Match"));
       if (expectedRevision === null) {
         return jsonResponse({ error: "Tenant state If-Match revision is invalid." }, 400);
       }
-      const nextChunks = body.envelope.ciphertext.length > TENANT_STATE_CHUNK_CHARS
-        ? splitCiphertext(body.envelope.ciphertext)
+      const nextChunks = envelope.ciphertext.length > TENANT_STATE_CHUNK_CHARS
+        ? splitCiphertext(envelope.ciphertext)
         : null;
       const ciphertextSha256 = nextChunks
-        ? hexDigest(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body.envelope.ciphertext)))
+        ? hexDigest(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(envelope.ciphertext)))
         : null;
       const result = await this.ctx.storage.transaction(async (transaction) => {
         const currentEnvelope = await transaction.get(stateKey(record));
@@ -357,7 +411,7 @@ export class PortfolioTenantDO {
           const validExisting = isEncryptedTenantEnvelope(currentEnvelope) ||
             (isChunkedTenantStateManifest(currentEnvelope) &&
               currentEnvelope.revision === storedRevision);
-          if (!validExisting || !Number.isSafeInteger(storedRevision) || storedRevision < 1) {
+          if (!validExisting || !isSafePositiveRevision(storedRevision)) {
             return {
               status: 503,
               error: "Existing tenant state is not a valid encrypted envelope; recovery is required."
@@ -424,17 +478,17 @@ export class PortfolioTenantDO {
           await transaction.put(stateKey(record), {
             format: TENANT_STATE_CHUNK_FORMAT,
             revision: nextRevision,
-            envelopeVersion: body.envelope.envelopeVersion,
-            algorithm: body.envelope.algorithm,
-            keyId: body.envelope.keyId,
-            keyVersion: body.envelope.keyVersion,
-            nonce: body.envelope.nonce,
-            ciphertextLength: body.envelope.ciphertext.length,
+            envelopeVersion: envelope.envelopeVersion,
+            algorithm: envelope.algorithm,
+            keyId: envelope.keyId,
+            keyVersion: envelope.keyVersion,
+            nonce: envelope.nonce,
+            ciphertextLength: envelope.ciphertext.length,
             chunkCount: nextChunks.length,
             ciphertextSha256
           });
         } else {
-          await transaction.put(stateKey(record), body.envelope);
+          await transaction.put(stateKey(record), envelope);
         }
         await transaction.put(revisionKey(record), nextRevision);
 

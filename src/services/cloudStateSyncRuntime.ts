@@ -959,7 +959,7 @@ async function pullCloudState(
         );
         if (!isCurrentSession()) return stalePullFallback();
         if (!verified) throw new Error('The encrypted cloud replacement could not be verified.');
-      } catch (migrationError) {
+      } catch {
         if (!isCurrentSession()) return stalePullFallback();
         const notice = translateText(
           'Cloud encryption upgrade could not be verified. Your local portfolio is safe; retry cloud sync.',
@@ -985,7 +985,6 @@ async function pullCloudState(
     return stateToPersist;
   } catch (err: unknown) {
     if (!isCurrentSession()) return stalePullFallback();
-    const message = errorMessage(err);
     const failureReason = classifyCloudSyncFailure(err, diagnosticHttpStatus);
     recordCloudSyncDiagnostic({
       operation: 'pull', outcome: failureReason === 'transaction-history-conflict' ? 'conflict' : 'error',
@@ -995,8 +994,8 @@ async function pullCloudState(
     handlers.onStatusChange?.(cloudStateConflictSecret === currentSecret ? 'conflict' : 'error');
     reportResult?.(false);
     logSafeDiagnostic('error', 'cloud-sync', err);
-    showToast(`Cloud pull failed: ${message}`, 'error');
-    logAppMessage(`[KV Cloud Error]: ${message}. Retaining local state.`);
+    showToast(translateText('Cloud sync failed', getAppLanguage()), 'error');
+    logAppMessage('[KV Cloud Error]: Pull failed; local workspace was preserved.');
     return loadSavedState(toCloudStateRecord(state));
   }
 }
@@ -1303,7 +1302,7 @@ async function performPushCloudHistory(
   if (!isCurrentSession()) return false;
   const res = await pushCloudWrite(apiUrl('/api/history'), {
     method: 'POST',
-    headers: authHeaders(secret, `\"${revision}\"`),
+    headers: authHeaders(secret, `"${revision}"`),
     body: JSON.stringify({ encryptedPayload })
   }, isCurrentSession);
   if (!isCurrentSession()) return false;
@@ -1507,7 +1506,7 @@ async function performPushCloudState(
     const url = new URL('/api/state', workerProxyUrl);
     const res = await pushCloudWrite(url.toString(), {
       method: 'POST',
-      headers: authHeaders(currentSecret, `\"${expectedRevision}\"`),
+      headers: authHeaders(currentSecret, `"${expectedRevision}"`),
       body: JSON.stringify(payload)
     }, isCurrentSession);
     if (!isCurrentSession()) return false;
@@ -1515,12 +1514,13 @@ async function performPushCloudState(
 
     if (!res.ok) {
       if (res.status === 409) {
+        // The Worker revision-recovery contract is HTTP 409. Other HTTP failures
+        // retain the ordinary error status and use a fixed, redacted notification.
         recordCloudSyncDiagnostic({
           operation: 'push', outcome: 'conflict', reason: 'revision-conflict',
           httpStatus: 409, expectedRevision
         });
         cloudStateConflictSecret = currentSecret;
-        const details = await responseError(res);
         const reconciled = await tryAutoReconcileCloudConflict(
           currentState,
           currentSecret,
@@ -1537,7 +1537,7 @@ async function performPushCloudState(
           getAppLanguage()
         );
         showToast(conflictMessage, 'error');
-        logAppMessage(`[Cloud Conflict]: ${details}`);
+        logAppMessage('[Cloud Conflict]: Shared cloud state changed; local edits were preserved pending reconciliation.');
         return false;
       }
       throw new Error(await responseError(res));
@@ -1561,7 +1561,6 @@ async function performPushCloudState(
     return true;
   } catch (err: unknown) {
     if (!isCurrentSession()) return false;
-    const message = errorMessage(err);
     recordCloudSyncDiagnostic({
       operation: 'push', outcome: 'error',
       reason: classifyCloudSyncFailure(err, diagnosticHttpStatus),
@@ -1569,7 +1568,7 @@ async function performPushCloudState(
     });
     logSafeDiagnostic('error', 'cloud-sync', err);
     handlers.onStatusChange?.(cloudStateConflictSecret === currentSecret ? 'conflict' : 'error');
-    showToast(`Cloud push failed: ${message}`, 'error');
+    showToast(translateText('Cloud sync failed', getAppLanguage()), 'error');
     return false;
   }
 }
@@ -1590,6 +1589,7 @@ async function syncCloudState(mode = 'push', options: SyncOptions = {}): Promise
   return false;
 }
   const clearRequestCache = (): void => {
+    cloudStateConflictSecret = null;
     cloudStatePushFingerprints.clear();
     cloudStateBaseSnapshots.clear();
     cloudHistoryPulls.clear();

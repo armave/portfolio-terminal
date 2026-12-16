@@ -5,11 +5,11 @@ export const ACCOUNT_EQUITY_HEALTH_REFERENCE = 0.4;
 
 export type MarginRiskLevel = 'Healthy' | 'Elevated' | 'Margin-call level' | 'Stop-out level';
 
-export type MarginRiskDataQuality = 'current' | 'provisional' | 'incomplete';
-export type MarginRiskQuoteFreshness = 'fresh' | 'stale' | 'delayed' | 'indicative' | 'unknown';
-export type EligibleCollateralSource = 'broker' | 'configured-assumption' | 'unknown';
+type MarginRiskDataQuality = 'current' | 'provisional' | 'incomplete';
+type MarginRiskQuoteFreshness = 'fresh' | 'stale' | 'delayed' | 'indicative' | 'unknown';
+type EligibleCollateralSource = 'broker' | 'configured-assumption' | 'unknown';
 
-export interface BrokerReportedMarginRequirements {
+interface BrokerReportedMarginRequirements {
   currency: string;
   /** null means the broker did not report this requirement; it is not zero. */
   initialMarginRequired: number | null;

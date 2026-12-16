@@ -883,7 +883,7 @@ async function waitForTrancheTriggerFocus(page, surface) {
       };
     });
     const reason = error instanceof Error ? error.message : String(error);
-    throw new Error('Closing the ' + surface + ' tranche details modal did not restore focus to its trigger: ' + JSON.stringify(focusState) + '; ' + reason);
+    throw new Error(`Closing the ${surface} tranche details modal did not restore focus to its trigger: ${JSON.stringify(focusState)}; ${reason}`);
   }
 }
 
@@ -1677,8 +1677,9 @@ async function assertVisibleControlsHaveNames(page, surface) {
 try {
   await waitForPreview();
   browser = await chromium.launch({ headless: true });
-  // Keep the full application journey on the exact build under test. The
-  // dedicated PWA smoke validates service-worker installation and updates.
+  // Authentication/workspace journeys must always exercise the exact build
+  // under test. The dedicated PWA smoke covers service-worker behavior; leaving
+  // it enabled here can let a prior cached shell survive the sign-out reload.
   const context = await browser.newContext({ serviceWorkers: 'block' });
   page = await context.newPage();
   tracing = context.tracing;
@@ -2217,12 +2218,30 @@ try {
   const syncButton = page.locator('#settingsDesk button[aria-label="Sync portfolio"]');
   await syncButton.waitFor({ state: 'visible', timeout: 10_000 });
   await syncButton.click();
+  await page.waitForFunction(() => {
+    const button = document.querySelector('#settingsDesk button[aria-label="Sync portfolio"]');
+    return button instanceof HTMLButtonElement && button.getAttribute('aria-busy') === 'true';
+  }, null, { timeout: 5_000 });
   await waitForCondition(
     () => worker.stateConflictCount() > previousConflicts,
     'cloud state revision conflict response'
   );
-  await page.getByRole('alert').filter({ hasText: 'Cloud push failed: Cloud revision conflict.' })
-    .waitFor({ state: 'visible', timeout: 20_000 });
+  await page.waitForFunction(() => {
+    const button = document.querySelector('#settingsDesk button[aria-label="Sync portfolio"]');
+    return button instanceof HTMLButtonElement && button.getAttribute('aria-busy') === 'false';
+  }, null, { timeout: 30_000 });
+  // Baseline and candidate share current brand/navigation expectations.
+  // Only the candidate enables the focused cloud-error-redaction assertion.
+  if (process.env.UX_EXPECT_REDACT_CLOUD_ERRORS === 'true') {
+    const rawConflictAlerts = await page.locator('[role="alert"]').evaluateAll((elements) =>
+      elements
+        .filter((element) => element.textContent?.includes('Cloud revision conflict.'))
+        .map((element) => (element.textContent || '').trim().slice(0, 240))
+    );
+    if (rawConflictAlerts.length > 0) {
+      throw new Error('The PR build must not display raw Worker cloud-conflict response details: ' + rawConflictAlerts.join(' | '));
+    }
+  }
 
   const snapshotRequestsAfterInitialSync = {
     portfolio: worker.countAction('freedom-portfolio-snapshot') + worker.countAction('freedom-positions'),

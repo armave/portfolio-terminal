@@ -88,6 +88,18 @@ Controls to verify:
 | Account lifecycle | Logout and account switching do not expose the previous account's in-memory data or credentials |
 | AI injection | Untrusted article/prompt instructions cannot change system policy or execute financial mutations |
 
+### Hosting decision — retain GitHub Pages (2026-12-15)
+
+The product decision is to keep Portfolio Terminal on GitHub Pages. This work does not authorize a hosting migration or a proxy/CDN in front of the Pages site. The current GitHub Actions Pages publication path remains the deployment owner.
+
+GitHub Pages does not expose a repository-level mechanism for attaching arbitrary HTTP response headers to this published site; GitHub's Pages community response describes the in-document `<meta http-equiv="Content-Security-Policy">` policy as the native option ([discussion #54257](https://github.com/orgs/community/discussions/54257)). Do not add a `_headers` file or server configuration and claim it changes GitHub Pages responses.
+
+The existing `index.html` meta CSP remains the available repository-controlled policy. This change adds `frame-src 'none'` because the production application has no iframe/embed creation surface. That directive prevents the application from loading framed content; it does **not** prevent another site from framing Portfolio Terminal.
+
+A meta-delivered CSP cannot enforce `frame-ancestors`, `sandbox`, `report-uri`, or `Content-Security-Policy-Report-Only` ([CSP Level 3 meta-element rules](https://www.w3.org/TR/CSP3/#meta-element); [MDN `frame-ancestors`](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/frame-ancestors)). Those response-header-only protections remain unresolved on the selected host. Keep the limitation explicit; do not add ineffective meta directives or frame-busting JavaScript.
+
+This hosting decision is **not** a security risk acceptance, CSP completion, or sign-off for the remaining credential, XSS, privacy, or data-lifecycle findings. Revisit response-header protections only through a separately approved proxy/host decision that preserves the GitHub-hosting requirement.
+
 ## 6. Open work and release gates
 
 - Revalidate the direct Finnhub Insights origin and Worker HTTPS/WebSocket origins against the production artifact and browser network journeys whenever provider transports change.
@@ -142,6 +154,25 @@ This closes the **component JSX anchor inventory** slice only. It does not estab
 ### Bounded Settings account-error redaction — 2026-12-12
 
 Administrator Settings user-directory and account actions no longer copy raw Worker exception/response text into inline error notices. Load/create/update/delete-user, language-update, and guest-preview failures use fixed English/Russian-localized messages, while the original exception is passed only to the safe authentication diagnostic classifier. The string-valued guest-preview result is also treated as untrusted and replaced with the fixed notice. No role checks, server authorization, user-management request payloads, or guest-preview lifecycle semantics changed. Regression coverage guards against reintroducing `error.message` into this component and checks both locales.
+
+### Bounded manual-sync exception redaction — 2026-12-12
+
+The manual portfolio sync coordinator now emits a fixed, non-identifying status when an unexpected exception escapes its adapter boundary. It no longer forwards an exception message or arbitrary thrown value to the application activity log/console. Cloud-state pull, push, and revision-conflict paths also use fixed messages for user notifications and activity logs; raw Worker response bodies remain internal to error classification and never reach the browser console.
+
+Regression tests inject credential-bearing sentinels through both unexpected adapter exceptions and cloud error responses, then verify that the activity log and toast messages contain only fixed diagnostics.
+
+This closes one error-reporting path only. It does not complete the broader credential, browser-sink, account-lifecycle, CSP, or production logging review described above.
+The dedicated revision-recovery path remains scoped to the Worker’s HTTP 409 conflict response. Other HTTP failures, including HTTP 412 precondition failures, retain the ordinary redacted error status and fixed notification rather than acquiring a new conflict latch. Regression coverage verifies credential-bearing response sentinels cannot reach browser-visible messages or activity logs.
+
+### Bounded session/reset error redaction — 2026-12-12
+
+Remote logout failures now use the fixed, localized “Could not sign out cleanly.” notice and a safe authentication diagnostic; local credentials are still cleared and persisted and the page still reloads in the existing `finally` sequence. Cloud closed-history reset failures continue to keep the successful local reset intact, show the existing fixed recovery notice, and log a fixed non-identifying activity message; the raw error is passed only to the safe diagnostic classifier.
+
+Regression tests inject credential-bearing sentinel strings into both remote failure paths and assert those strings cannot reach toasts or activity logs. This is a bounded error-surface fix; the wider account-switch/browser credential isolation review and CSP hosting gate remain open.
+
+### Bounded guest-assignment error redaction — 2026-12-12
+
+Both administrator guest-lookup flows (closed-trade cash allocation and active-tranche assignment) now route remote lookup failures through the existing safe broker-data diagnostic adapter and show the fixed localized `Could not verify guest account.` notice. No assignment or persistence mutation occurs after a failed lookup. Credential-bearing sentinel tests cover both handlers. The serialized guest-publication error path already logs through the injected safe error adapter and a fixed activity message; its retry queue remains unchanged.
 
 
 ## 9. Hosting decision — retain GitHub Pages (2026-12-15)

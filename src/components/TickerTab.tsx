@@ -66,9 +66,10 @@ export const TickerTabs = memo(function TickerTabs({
 
   const canViewGuestHistory = !isAdmin && Boolean(userId);
   const navigationViews = getWorkspaceNavigationViews(tickers, isAdmin, canViewGuestHistory);
-  const balanceNavIndex = isAdmin ? navigationViews.length - 3 : 0;
-  const guestHistoryNavIndex = balanceNavIndex + 1;
-  const settingsNavIndex = navigationViews.length - 1;
+  const balanceNavIndex = navigationViews.indexOf('BALANCE');
+  const guestHistoryNavIndex = navigationViews.indexOf('GUEST_HISTORY');
+  const closedHistoryNavIndex = navigationViews.indexOf('CLOSED_HISTORY');
+  const settingsNavIndex = navigationViews.indexOf('SETTINGS');
   const tabButtonRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   const handleTabKeyDown = (event: KeyboardEvent) => {
@@ -230,8 +231,8 @@ export const TickerTabs = memo(function TickerTabs({
           class={workspaceNavigationButtonClass(isClosedHistoryActive)}
           data-nav-tab="true"
           data-nav-kind="trades"
-          data-nav-index={balanceNavIndex + 1}
-          ref={(element) => { tabButtonRefs.current[balanceNavIndex + 1] = element; }}
+          data-nav-index={closedHistoryNavIndex}
+          ref={(element) => { tabButtonRefs.current[closedHistoryNavIndex] = element; }}
           onKeyDown={handleTabKeyDown}
           title={translateText('Trades', getAppLanguage())}
         >

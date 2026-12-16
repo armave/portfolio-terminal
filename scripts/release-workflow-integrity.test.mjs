@@ -108,6 +108,7 @@ describe('production deployment security gates', () => {
     expect(script).toContain('.head_branch == "main"');
     expect(script).toContain('.head_repository.full_name == $repository');
     expect(script).toContain('.event == "push"');
+    expect(script).not.toContain('workflow_dispatch');
     expect(script).toContain('.conclusion');
     expect(script).toContain('"success"');
     expect(script).toContain('within 15 minutes');
@@ -141,6 +142,80 @@ describe('production deployment security gates', () => {
     expect(deploy).not.toContain('artifact_name:');
   });
 
+  it('keeps full and production dependency audits blocking in CI and local validation', () => {
+    const ci = readRepoFile('.github/workflows/ci.yml');
+    const worker = readRepoFile('.github/workflows/deploy-worker.yml');
+    const local = readRepoFile('scripts/ci-local.mjs');
+
+    expect(ci).toContain('name: Audit all dependencies');
+    expect(ci).toContain('name: Audit production dependencies');
+    expect(ci).toContain('name: Enforce dependency audit results');
+    expect(ci).toContain('steps.enforce_dependency_audits.outcome');
+    expect(ci).not.toContain('Audit all dependencies (advisory)');
+    expect(worker).toContain('name: Audit all dependencies');
+    expect(worker).toContain('run: npm run audit:dependencies');
+    expect(worker).not.toContain('continue-on-error: true\n        run: npm run audit:dependencies');
+    expect(local).toContain("label: 'Full dependency audit'");
+    expect(local).not.toContain('npmAdvisory');
+  });
+
+  it('keeps Knip focused on supported source patterns and Wrangler-derived Worker entries', () => {
+    const knip = JSON.parse(readRepoFile('knip.json'));
+    expect(knip.entry).not.toContain('worker.js');
+    expect(knip.project).not.toContain('tsconfig.worker.json');
+    expect(knip.project).toContain('tenant-state-store.js');
+    expect(knip.project).toContain('tenant-key-service.js');
+    expect(knip.project).toContain('safeServerDiagnostics.js');
+  });
+
+  it('uses repository-pinned Knip and checks generated Wrangler bindings plus scoped security-module JS', () => {
+    const manifest = JSON.parse(readRepoFile('package.json'));
+    const workerConfig = JSON.parse(readRepoFile('tsconfig.worker.json'));
+    const workerEnvironment = readRepoFile('worker-env.d.ts');
+    const worker = readRepoFile('worker.js');
+    const stateStore = readRepoFile('state-store.js');
+    const tenantStore = readRepoFile('tenant-state-store.js');
+
+    expect(manifest.scripts.knip).toBe('knip');
+    expect(manifest.scripts['generate:worker-types']).toBe('wrangler types');
+    expect(manifest.scripts['typecheck:worker']).toContain('tsc --noEmit -p tsconfig.worker.json');
+    expect(manifest.scripts.typecheck).toContain('npm run typecheck:worker');
+    expect(manifest.devDependencies.knip).toBe('6.56.0');
+    expect(manifest.devDependencies.wrangler).toBe('4.173.1');
+    expect(workerConfig.compilerOptions.checkJs).toBe(false);
+    for (const checkedModule of ['tenant-state-store.js', 'tenant-key-service.js', 'safeServerDiagnostics.js']) {
+      expect(readRepoFile(checkedModule)).toMatch(/^\/\/ @ts-check\n/);
+    }
+    expect(workerConfig.compilerOptions.types).toContain('./worker-configuration.d.ts');
+    expect(workerEnvironment).toContain('interface Env');
+    expect(worker).toContain('@type {ExportedHandler<Env>}');
+    expect(stateStore).toContain('@param {DurableObjectState} ctx');
+    expect(tenantStore).toContain('@param {DurableObjectState} ctx');
+  });
+
+  it('uses the official Tailwind v4 PostCSS integration instead of the custom source scanner', () => {
+    const postcss = readRepoFile('postcss.config.js');
+    const manifest = JSON.parse(readRepoFile('package.json'));
+    const classifier = readRepoFile('scripts/ci-change-classifier.mjs');
+
+    expect(postcss).toContain("import tailwindcss from '@tailwindcss/postcss'");
+    expect(postcss).not.toContain('collectCandidates');
+    expect(postcss).not.toContain('tailwindcss-v4-inline');
+    expect(manifest.devDependencies['@tailwindcss/postcss']).toBe('4.3.5');
+    expect(manifest.devDependencies).not.toHaveProperty('autoprefixer');
+    expect(classifier).not.toContain("'tailwind.config.js'");
+  });
+
+  it('requires a push-triggered security run because manual dispatch skips new-commit Gitleaks', () => {
+    const gate = readRepoFile('.github/scripts/require-main-push-security-success.sh');
+    const security = readRepoFile('.github/workflows/security.yml');
+
+    expect(gate).toContain('.event == "push"');
+    expect(gate).not.toContain('workflow_dispatch');
+    expect(security).toContain('name: New-commit secret scan');
+    expect(security).toContain("github.event_name == 'pull_request' || github.event_name == 'push'");
+  });
+
   it('keeps Worker deployment behind the same-commit security gate', () => {
     const worker = readRepoFile('.github/workflows/deploy-worker.yml');
     const workerGate = worker.indexOf('Require successful security validation for this exact main commit');
@@ -149,6 +224,9 @@ describe('production deployment security gates', () => {
     expect(workerGate).toBeLessThan(workerDeploy);
     expect(worker).toContain('bash .github/scripts/require-main-push-security-success.sh');
     expect(worker).toContain('actions: read');
+    for (const requiredPath of ['safeServerDiagnostics.js', 'tenant-key-service.test.js', 'package.json', 'package-lock.json', 'worker/**']) {
+      expect(worker).toContain("- '" + requiredPath + "'");
+    }
   });
 });
 
@@ -157,19 +235,23 @@ describe('actionable CI failure diagnostics', () => {
     const ci = readRepoFile('.github/workflows/ci.yml');
     const operations = readRepoFile('.github/workflows/operations-browser.yml');
     const security = readRepoFile('.github/workflows/security.yml');
+    const summaryAction = readRepoFile('.github/actions/ci-failure-summary/action.yml');
 
     for (const workflow of [ci, operations, security]) {
       expect(workflow).toContain('if: ${{ failure() || cancelled() }}');
-      expect(workflow).toContain('node scripts/ci-failure-summary.mjs');
-      expect(workflow).toContain('CI failure diagnostics (fallback)');
+      expect(workflow).toContain('uses: ./.github/actions/ci-failure-summary');
+      expect(workflow).not.toContain('node scripts/ci-failure-summary.mjs');
+      expect(workflow).not.toContain('CI failure diagnostics (fallback)');
     }
+    expect(summaryAction).toContain('node scripts/ci-failure-summary.mjs');
+    expect(summaryAction).toContain('CI failure diagnostics (fallback)');
     for (const jobName of [
       'Static validation and unit tests',
       'Production build and artifact',
       'Production browser smoke and performance',
       'Coverage baseline and thresholds'
     ]) {
-      expect(ci).toContain('CI_JOB_NAME: ' + jobName);
+      expect(ci).toContain('job-name: ' + jobName);
     }
     for (const jobName of [
       'Workflow lint and security analysis',
@@ -178,9 +260,9 @@ describe('actionable CI failure diagnostics', () => {
       'Scheduled npm dependency audit',
       'CodeQL JavaScript and TypeScript'
     ]) {
-      expect(security).toContain('CI_JOB_NAME: ' + jobName);
+      expect(security).toContain('job-name: ' + jobName);
     }
-    expect(operations).toContain('CI_JOB_NAME: Account, Settings and guest browser journey');
+    expect(operations).toContain('job-name: Account, Settings and guest browser journey');
   });
 
   it('uploads browser failure diagnostics on both successful and failed runs without masking the original failure', () => {
@@ -215,8 +297,8 @@ describe('actionable CI failure diagnostics', () => {
     const summary = readRepoFile('scripts/ci-failure-summary.mjs');
 
     for (const workflow of [ci, operations, security]) {
-      expect(workflow).toContain('CI_JOB_STATUS: ${{ job.status }}');
-      expect(workflow).toContain('CI_FAILURE_STAGES:');
+      expect(workflow).toContain('job-status: ${{ job.status }}');
+      expect(workflow).toContain('failure-stages:');
     }
     expect(ci).toContain('steps.upload_coverage.outputs.artifact-url');
     expect(ci).toContain('steps.upload_browser_performance.outputs.artifact-url');
@@ -230,6 +312,7 @@ describe('actionable CI failure diagnostics', () => {
     const classifier = readRepoFile('scripts/ci-change-classifier.mjs');
     const tests = readRepoFile('scripts/ci-change-classifier.test.mjs');
     for (const path of [
+      '.github/actions/ci-failure-summary/action.yml',
       'scripts/ci-failure-summary.mjs',
       'scripts/ci-failure-summary.test.mjs',
       'scripts/browser-failure-diagnostics.mjs',

@@ -76,6 +76,7 @@ import {
   isRecord
 } from './portfolioSnapshotIntegrity';
 import { mergeLiveQuoteDetails } from '../domain/quoteSessionMetadata';
+import { canUsePortfolioUpdateFastPath } from './portfolioUpdateFastPath';
 
 export type PortfolioStoreChangeSource = 'durable' | 'live-quote' | 'derived';
 
@@ -553,10 +554,20 @@ export class PortfolioStore {
         (!isRecord(next.cashCushion) || !isValidFreeCashInput(next.cashCushion.freeCash))) return false;
     if (!Object.is(next.cashCushion?.freeCash, previousState.cashCushion?.freeCash) &&
         !isValidFreeCashInput(next.cashCushion?.freeCash)) return false;
-    const candidate = this.normalizeState({
-      ...next,
-      lastUpdated: Date.now()
-    });
+    const canSkipNormalization = !persist && source !== 'durable' &&
+      canUsePortfolioUpdateFastPath(previousState, next, source);
+    const candidate = canSkipNormalization
+      ? {
+        ...next,
+        ...(source === 'live-quote'
+          ? { holdings: buildHoldingsProjection(next.positions || {}, previousState.holdings || []) }
+          : {}),
+        lastUpdated: Date.now()
+      }
+      : this.normalizeState({
+        ...next,
+        lastUpdated: Date.now()
+      });
 
     if (persist && !saveState(candidate, undefined, persistenceOptions)) {
       this.notifyPersistenceFailure();

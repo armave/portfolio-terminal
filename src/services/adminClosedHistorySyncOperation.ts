@@ -39,7 +39,6 @@ export interface AdminClosedHistorySyncOperationDependencies {
   getFreedomCashflowTradeCheckpoint: (accountId: string) => string | null;
   markFreedomCashflowTradeCheckpoint: (accountId: string, checkpoint: string) => boolean;
   store: Pick<PortfolioStore, 'getState' | 'commitClosedHistoryFeeSync' | 'restoreInMemorySnapshot'>;
-  onStateUpdated: (state: PortfolioState) => void;
   onEncryptionMigrationFailure: () => void;
   logAppMessage: (message: string) => void;
   logSafeDiagnostic: typeof logSafeDiagnostic;
@@ -160,13 +159,11 @@ export function createAdminClosedHistorySyncOperation(
       if (!persisted) {
         if (isCurrentSession()) {
           dependencies.store.restoreInMemorySnapshot(previousState);
-          dependencies.onStateUpdated(dependencies.store.getState());
         }
         dependencies.logAppMessage('[Closed History Sync Error]: Could not persist the local portfolio snapshot; cloud history was not changed.');
         return false;
       }
 
-      dependencies.onStateUpdated(dependencies.store.getState());
       if (!isCurrentSession()) return false;
 
       const mergedHistory = { brokerExecutedTrades: updatedExecutions, cashflows: mergedCashflows };

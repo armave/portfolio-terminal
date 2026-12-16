@@ -170,7 +170,8 @@ describe('Margin projection and insights layout', () => {
   it('combines the accrued fee total and daily margin interest in the Fee & Comm. column', () => {
     expect(appSource).toContain("translateText('Fee & Comm.', getAppLanguage())");
     expect(appSource).not.toContain("translateText('Margin fee', getAppLanguage())");
-    expect(projectionSource).toContain('{formatUSD(feesAndCommissions)} ({formatUSD(dailyFee)})');
+    expect(projectionSource).toContain('feesAndCommissions === null || dailyFee === null');
+    expect(projectionSource).toContain('`${formatUSD(feesAndCommissions)} (${formatUSD(dailyFee)})`');
     expect(projectionSource).not.toContain('marginFee');
     expect(projectionSource).toContain('colSpan={3}');
     expect(projectionSource).not.toContain('colSpan={5}');
@@ -208,7 +209,7 @@ describe('desk transitions and supporting layouts', () => {
   const toastViewportSource = readFileSync(new URL('../components/ToastViewport.tsx', import.meta.url), 'utf8');
 
   it('animates Trades pagination on the responsive card list', () => {
-    expect(closedSource).toContain('<div key={pagination.currentPage} id="closedTradesHistory" class="closed-history-page-transition grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3"');
+    expect(closedSource).toContain('<section key={pagination.currentPage} id="closedTradesHistory" class="closed-history-page-transition grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3"');
     expect(closedSource).not.toContain('<tbody id="closedTradesTableBody"');
     expect(closedSource).toContain('className="closed-history-pagination pt-2"');
     expect(closedSource).toContain('controlsClassName="closed-history-pagination-controls"');

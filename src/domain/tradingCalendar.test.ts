@@ -10,14 +10,37 @@ import {
 } from './tradingCalendar';
 
 function localDate(year: number, month: number, day: number): Date {
-  return new Date(year, month - 1, day);
+  return new Date(Date.UTC(year, month - 1, day, 12));
 }
 
 function dateLabel(date: Date): string {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}-${String(date.getUTCDate()).padStart(2, '0')}`;
 }
 
 describe('US equity trading calendar', () => {
+  it('anchors US equity trading dates to New York across UTC and host-timezone boundaries', () => {
+    const previousTimezone = process.env.TZ;
+    const beforeNewYorkMidnight = new Date('2026-10-12T03:59:59.999Z');
+    const atNewYorkMidnight = new Date('2026-10-12T04:00:00.000Z');
+    const beforeRegularOpen = new Date('2026-10-12T13:29:59.999Z');
+    const regularOpen = new Date('2026-10-12T13:30:00.000Z');
+    const regularClose = new Date('2026-10-12T20:00:00.000Z');
+
+    try {
+      for (const timezone of ['Asia/Yerevan', 'Pacific/Honolulu']) {
+        process.env.TZ = timezone;
+        expect(isUsEquityTradingDay(beforeNewYorkMidnight), timezone).toBe(false);
+        expect(isUsEquityTradingDay(atNewYorkMidnight), timezone).toBe(true);
+        expect(isUsEquityTradingDay(beforeRegularOpen), timezone).toBe(true);
+        expect(isUsEquityTradingDay(regularOpen), timezone).toBe(true);
+        expect(isUsEquityTradingDay(regularClose), timezone).toBe(true);
+      }
+    } finally {
+      if (previousTimezone === undefined) delete process.env.TZ;
+      else process.env.TZ = previousTimezone;
+    }
+  });
+
   it('identifies stock holidays and excludes weekends and scheduled exchange holidays', () => {
     expect(isTradingDay(localDate(2026, 10, 10))).toBe(false);
     expect(isTradingDay(localDate(2026, 10, 12))).toBe(true);
@@ -26,6 +49,28 @@ describe('US equity trading calendar', () => {
     expect(isStockHoliday(localDate(2026, 4, 3))).toBe(true);
     expect(isTradingDay(localDate(2026, 4, 3))).toBe(false);
     expect(isUsEquityTradingDay(localDate(2026, 10, 12))).toBe(true);
+    // Juneteenth was not an NYSE holiday before the 2022 adoption.
+    expect(isStockHoliday(localDate(2021, 6, 18))).toBe(false);
+    expect(isTradingDay(localDate(2021, 6, 18))).toBe(true);
+    expect(isStockHoliday(localDate(2023, 6, 19))).toBe(true);
+    expect(isTradingDay(localDate(2023, 6, 19))).toBe(false);
+  });
+
+  it('resolves market weekdays and projection dates on the New York calendar across midnight and DST', () => {
+    // 03:59:59Z is still the previous calendar day in New York in October.
+    const beforeNewYorkMidnight = new Date('2026-10-12T03:59:59.000Z');
+    const afterNewYorkMidnight = new Date('2026-10-12T04:00:00.000Z');
+    expect(isTradingDay(beforeNewYorkMidnight)).toBe(false);
+    expect(isTradingDay(afterNewYorkMidnight)).toBe(true);
+    expect(dateLabel(getNextTradingDay(beforeNewYorkMidnight))).toBe('2026-10-12');
+    expect(dateLabel(getUsEquityProjectionDates(beforeNewYorkMidnight)[0].date)).toBe('2026-10-11');
+
+    // The March DST transition changes the UTC offset but not the calendar rule.
+    const beforeDstMidnight = new Date('2026-03-09T03:59:59.000Z');
+    const afterDstMidnight = new Date('2026-03-09T04:00:00.000Z');
+    expect(isTradingDay(beforeDstMidnight)).toBe(false);
+    expect(isTradingDay(afterDstMidnight)).toBe(true);
+    expect(dateLabel(getNextTradingDay(beforeDstMidnight))).toBe('2026-03-09');
   });
 
   it('resolves NTD to Tuesday (+2d) when base date is Sunday before Labor Day', () => {

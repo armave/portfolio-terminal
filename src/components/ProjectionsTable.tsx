@@ -12,11 +12,13 @@ import {
 import { getUsEquityProjectionDates } from '../domain/tradingCalendar';
 import { formatUSD } from '../utils/formatters';
 import { useActiveView, usePortfolioSelector } from '../store/portfolioStore';
-import { arePortfolioPositionsFinanciallyEqual, getPortfolioNetSaleProceeds, getPortfolioProjectionInputs, getPortfolioProjectionTickers } from '../domain/portfolioSelectors';
+import { arePortfolioPositionsFinanciallyEqual, getPortfolioNetSaleProceeds, getPortfolioProjectionBasisStatus, getPortfolioProjectionInputs, getPortfolioProjectionTickers } from '../domain/portfolioSelectors';
 import { getAppLanguage, translateText } from '../services/i18n';
 import { normalizePortfolioSettings } from '../domain/portfolioSettings';
 import { isValidFreeCashInput, isValidSignedAccountBalance } from '../domain/portfolioValuation';
 import type { BoardState, PortfolioState } from '../types/portfolio';
+
+const PROJECTION_BASIS_UNAVAILABLE_COPY = 'NET and fee projections are unavailable because open lots are incomplete or do not match saved position quantities. Reconcile cost basis before relying on projected returns.';
 
 type ProjectionStoreSlice = Pick<
   PortfolioState,
@@ -71,6 +73,8 @@ function ProjectionsTableView() {
     startDate: state.startDate,
     activeView
   } as BoardState;
+  const projectionBasisStatus = getPortfolioProjectionBasisStatus(projectionState);
+  const hasCompleteProjectionBasis = projectionBasisStatus.status !== 'unavailable';
   const [calculationClock, setCalculationClock] = useState(() => Date.now());
 
   useEffect(() => {
@@ -121,7 +125,9 @@ function ProjectionsTableView() {
     return (
       <tr>
         <td colSpan={4} class="py-4 text-center text-slate-500 italic">
-          {translateText('No active position to project.', getAppLanguage())}
+          {projectionBasisStatus.status === 'unavailable'
+            ? translateText(PROJECTION_BASIS_UNAVAILABLE_COPY, getAppLanguage())
+            : translateText('No active position to project.', getAppLanguage())}
         </td>
       </tr>
     );
@@ -129,6 +135,13 @@ function ProjectionsTableView() {
 
   return (
     <>
+      {projectionBasisStatus.status === 'unavailable' && (
+        <tr class="border-b border-amber-800/50 bg-amber-950/15">
+          <td colSpan={4} class="px-2 py-2 text-left text-[10px] leading-relaxed text-amber-200">
+            {translateText(PROJECTION_BASIS_UNAVAILABLE_COPY, getAppLanguage())}
+          </td>
+        </tr>
+      )}
       {visibleItems.map((item, idx) => {
         const { date, daysFromToday, kind } = item;
         const dateFormatted = date.toLocaleDateString(getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US', {
@@ -155,10 +168,14 @@ function ProjectionsTableView() {
 
         const projectedDebt = calculateProjectedDebt(debtToUse, dailyRate, daysFromToday);
         const additionalAccrual = projectedDebt - Math.abs(debtToUse);
-        const feesAndCommissions = calculateAccruedFees(totalComms, marginChargedToUse, additionalAccrual);
-        const projectedNet = Number((gross - feesAndCommissions).toFixed(2));
-        const net = kind === 'breakeven' ? 0 : projectedNet;
-        const dailyFee = projectedDebt * dailyRate;
+        const feesAndCommissions = hasCompleteProjectionBasis
+          ? calculateAccruedFees(totalComms, marginChargedToUse, additionalAccrual)
+          : null;
+        const projectedNet = feesAndCommissions === null
+          ? null
+          : Number((gross - feesAndCommissions).toFixed(2));
+        const net = projectedNet === null ? null : kind === 'breakeven' ? 0 : projectedNet;
+        const dailyFee = hasCompleteProjectionBasis ? projectedDebt * dailyRate : null;
         const projectedAccountBalance = netSaleProceeds !== null &&
           Number.isFinite(signedBalance) &&
           Number.isFinite(freeCash)
@@ -172,8 +189,8 @@ function ProjectionsTableView() {
           : kind === 'balance-floor'
             ? 'bg-amber-950/30 font-bold'
             : 'hover:bg-slate-900/40';
-        const netClass = net >= 0 ? 'text-emerald-400' : 'text-rose-400';
-        const netSign = net >= 0 ? '+' : '';
+        const netClass = net === null ? 'text-slate-500' : net >= 0 ? 'text-emerald-400' : 'text-rose-400';
+        const netSign = net !== null && net >= 0 ? '+' : '';
 
         let badgeClass = 'text-xs text-slate-500 font-mono';
         let badgeText = (item.label || `+${daysFromToday}d`).replace(/^\(|\)$/g, '');
@@ -199,9 +216,13 @@ function ProjectionsTableView() {
               <span class={badgeClass}>{badgeText}</span>
             </td>
             <td class={`projection-number-cell py-1 px-1 text-right tabular-nums ${netClass} font-semibold`}>
-              {netSign}{formatUSD(net)}
+              {net === null ? '—' : `${netSign}${formatUSD(net)}`}
             </td>
-            <td class="projection-number-cell py-1 px-1 text-right tabular-nums text-slate-200">{formatUSD(feesAndCommissions)} ({formatUSD(dailyFee)})</td>
+            <td class="projection-number-cell py-1 px-1 text-right tabular-nums text-slate-200">
+              {feesAndCommissions === null || dailyFee === null
+                ? '—'
+                : `${formatUSD(feesAndCommissions)} (${formatUSD(dailyFee)})`}
+            </td>
             <td class={`projection-number-cell py-1 px-1 text-right tabular-nums ${projectedAccountBalance === null ? 'text-slate-500' : projectedAccountBalance < 0 ? 'text-rose-400' : 'text-cyan-200'}`}>
               {projectedAccountBalance === null ? '—' : formatUSD(projectedAccountBalance)}
             </td>

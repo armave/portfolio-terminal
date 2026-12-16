@@ -772,12 +772,12 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
       />
 
       <div class="flex flex-wrap gap-2" role="group" aria-label={translateText('Trades workspace views', getAppLanguage())}>
-        <button type="button" aria-pressed={!showCashActivity} onClick={() => setTradesWorkspaceTab('closed')}
+        <button type="button" aria-pressed={!showCashActivity} aria-controls="closedTradesHistory" onClick={() => setTradesWorkspaceTab('closed')}
           class={'min-h-10 rounded border px-3 text-xs font-semibold ' + (!showCashActivity ? 'border-purple-600/70 bg-purple-950/30 text-purple-200' : 'border-slate-700 text-slate-400 hover:text-slate-200')}>
           {translateText('Closed trades', getAppLanguage())}
         </button>
         {canViewCashActivity && (
-        <button type="button" aria-pressed={showCashActivity} onClick={() => setTradesWorkspaceTab('cash')}
+        <button type="button" aria-pressed={showCashActivity} aria-controls="cashActivityPanel" onClick={() => setTradesWorkspaceTab('cash')}
           class={'min-h-10 rounded border px-3 text-xs font-semibold ' + (showCashActivity ? 'border-cyan-700/70 bg-cyan-950/30 text-cyan-200' : 'border-slate-700 text-slate-400 hover:text-slate-200')}>
           {translateText('Cash Activity', getAppLanguage())}
         </button>
@@ -785,6 +785,7 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
       </div>
       {!showCashActivity ? (
         <>
+          <div id="cashActivityPanel" hidden aria-hidden="true" />
           {brokerTradesLoading && brokerTrades.length === 0 && appTrades.length === 0 && (
             <DeskLoading
               title={translateText('Preparing trades', getAppLanguage())}
@@ -924,7 +925,7 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
           </div>
         </details>
         {activeTradeFilterLabels.length > 0 && (
-          <div class="history-filter-chip-list" aria-label={translateText('Active filters', getAppLanguage())}>
+          <div class="history-filter-chip-list" role="group" aria-label={translateText('Active filters', getAppLanguage())}>
             {activeTradeFilterLabels.map((label, index) => (
               <span key={index} class="history-filter-chip">{label}</span>
             ))}
@@ -932,7 +933,7 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
         )}
       </section>
 
-      <div class="grid grid-cols-2 gap-2 lg:grid-cols-4 text-center" aria-label={translateText('Closed trade performance summary', getAppLanguage())}>
+      <div class="grid grid-cols-2 gap-2 lg:grid-cols-4 text-center" role="group" aria-label={translateText('Closed trade performance summary', getAppLanguage())}>
         <div class="rounded-lg border border-slate-800 bg-slate-950/50 p-3 flex flex-col justify-center">
           <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500">{translateText(hasUnknownProfit ? 'Known net P&L' : 'Realized net P&L', getAppLanguage())}</div>
           <div class={`mt-1 font-mono text-lg font-bold ${realizedNet >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
@@ -952,12 +953,12 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
         </div>
         <div class="rounded-lg border border-slate-800 bg-slate-950/50 p-3 flex flex-col justify-center">
           <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500">{translateText('Avg. holding time', getAppLanguage())}</div>
-          <div class="mt-1 font-mono text-lg font-bold text-slate-200">{averageHoldingDays === null ? '—' : averageHoldingDays.toFixed(1) + ' days'}</div>
+          <div class="mt-1 font-mono text-lg font-bold text-slate-200">{averageHoldingDays === null ? '—' : averageHoldingDays.toFixed(1) + ' ' + translateText('days', getAppLanguage())}</div>
         </div>
       </div>
       
 
-      <div key={pagination.currentPage} id="closedTradesHistory" class="closed-history-page-transition grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-label={translateText('Closed trade history', getAppLanguage())}>
+      <section key={pagination.currentPage} id="closedTradesHistory" class="closed-history-page-transition grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-label={translateText('Closed trade history', getAppLanguage())}>
         {visibleTrades.length === 0 ? (
           <p role="status" class="rounded-lg border border-slate-800 bg-slate-950/50 px-3 py-8 text-center text-sm text-slate-500">
             {trades.length > 0 ? translateText('No trades match the current filters', getAppLanguage()) : translateText('No closed trades recorded yet.', getAppLanguage())}
@@ -1088,7 +1089,7 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
             </article>
           );
         })}
-      </div>
+      </section>
 
       <TablePagination
         tableLabel={translateText('Closed trade history', getAppLanguage())}
@@ -1106,10 +1107,13 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
       />
         </>
       ) : (
-        <CashActivityLedger
-          viewState={cashActivityViewState}
-          onViewStateChange={updateCashActivityViewState}
-        />
+        <>
+          <div id="closedTradesHistory" hidden aria-hidden="true" />
+          <CashActivityLedger
+            viewState={cashActivityViewState}
+            onViewStateChange={updateCashActivityViewState}
+          />
+        </>
       )}
     </section>
   );

@@ -6,11 +6,12 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && node scripts/build.js",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && npm run typecheck:worker",
+    "generate:worker-types": "wrangler types",
     "test": "vitest run",
     "test:dev-server": "node scripts/dev-server-smoke.mjs",
     "test:pwa": "node scripts/pwa-smoke.mjs",
-    "knip": "npx --yes knip@6.45.1",
+    "knip": "knip",
     "validate:dead-code": "npm run knip && npm run audit:complexity",
     "audit:dependencies": "npm audit --audit-level=high",
     "audit:production": "npm audit --omit=dev --audit-level=high",
@@ -18,11 +19,12 @@
     "setup:git-hooks": "git config core.hooksPath .githooks",
     "ci:local": "node scripts/ci-local.mjs",
     "audit:complexity": "node scripts/source-complexity-audit.mjs",
-    "test:financial": "vitest run src/domain/financialReferenceFixtures.test.ts src/domain/portfolio.test.ts src/domain/portfolioTransactions.test.ts src/domain/portfolioTransactionJournal.test.ts src/domain/portfolioLotJournal.test.ts src/domain/saleCostBasis.test.ts src/domain/closedHistoryFees.test.ts src/domain/closedHistoryFeeAudit.test.ts src/domain/closedTradeAllocation.test.ts src/domain/closedTradeAttribution.test.ts src/domain/freedomCashflows.test.ts src/domain/brokerTransactionReconciliation.test.ts src/services/portfolioBrokerDataRuntime.test.ts src/services/tradesHistorySyncRuntime.test.ts src/store/portfolioStore.test.ts src/store/portfolioTradeBoundary.test.ts src/services/backupImport.test.ts src/services/cloudSnapshotReconciliation.test.ts src/services/cloudStateSecurity.test.ts worker.test.js user-auth.test.js",
+    "test:financial": "vitest run src/domain/financialReferenceFixtures.test.ts src/domain/portfolio.test.ts src/domain/portfolioTransactions.test.ts src/domain/portfolioTransactionJournal.test.ts src/domain/portfolioLotJournal.test.ts src/domain/saleCostBasis.test.ts src/domain/closedHistoryFees.test.ts src/domain/closedHistoryFeeAudit.test.ts src/domain/closedTradeAllocation.test.ts src/domain/closedTradeAttribution.test.ts src/domain/freedomCashflows.test.ts src/domain/brokerTransactionReconciliation.test.ts src/services/portfolioBrokerDataRuntime.test.ts src/services/tradesHistorySyncRuntime.test.ts src/store/portfolioStore.test.ts src/store/portfolioTradeBoundary.test.ts src/services/backupImport.test.ts src/services/cloudSnapshotReconciliation.test.ts src/services/cloudStateSecurity.test.ts worker.test.js user-auth.test.js tenant-key-service.test.js",
     "lint": "oxlint",
     "test:coverage": "vitest run --coverage",
     "release:acceptance": "node scripts/releaseAcceptanceCli.mjs",
-    "check:module-coverage": "node scripts/check-module-coverage.mjs"
+    "check:module-coverage": "node scripts/check-module-coverage.mjs",
+    "typecheck:worker": "npm run generate:worker-types && tsc --noEmit -p tsconfig.worker.json"
   },
   "overrides": {
     "@trickfilm400/rollup-plugin-off-main-thread": "4.0.0",
@@ -31,28 +33,31 @@
     "@rollup/pluginutils@4.2.1": {
       "picomatch": "file:../../../../../../vendor/picomatch-v2"
     },
-    "terser": "5.51.3"
+    "terser": "5.51.3",
+    "css-what": "8.1.0",
+    "semver@^6.0.0": "6.3.2"
   },
   "devDependencies": {
     "@preact/preset-vite": "^2.10.6",
+    "@tailwindcss/postcss": "4.3.5",
     "@types/crypto-js": "^4.2.2",
-    "@types/node": "^26.6.11",
-    "autoprefixer": "^10.7.1",
-    "postcss": "^8.5.34",
+    "@types/node": "^26.6.12",
+    "knip": "6.56.0",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2",
-    "vite": "8.4.1",
+    "vite": "8.4.2",
     "vite-plugin-pwa": "^2.0.0",
     "vitest": "^5.1.2",
     "workbox-precaching": "7.4.1",
     "workbox-routing": "7.4.1",
     "@vitest/coverage-v8": "5.1.2",
-    "oxlint": "1.96.0",
-    "picomatch": "file:vendor/picomatch-v4"
+    "oxlint": "1.97.0",
+    "picomatch": "file:vendor/picomatch-v4",
+    "wrangler": "4.173.1"
   },
   "dependencies": {
     "crypto-js": "^4.2.0",
-    "preact": "^11.2.0"
+    "preact": "^11.3.0"
   },
   "engines": {
     "node": ">=22 <23",

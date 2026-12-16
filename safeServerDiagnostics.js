@@ -1,3 +1,4 @@
+// @ts-check
 const SAFE_SERVER_DIAGNOSTIC_CATEGORIES = new Set([
   "tradenet_quote_stream_failed",
   "tradenet_account_stream_failed",

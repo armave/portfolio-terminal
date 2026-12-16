@@ -542,7 +542,7 @@ export function CashActivityLedger({ viewState, onViewStateChange }: CashActivit
     hasVerifiedUsdCashActivity ? currencyAmount(value, sign) : '—';
 
   return (
-    <section class="space-y-4" aria-label={translateText('Cash Activity ledger', getAppLanguage())}>
+    <section id="cashActivityPanel" class="space-y-4" aria-label={translateText('Cash Activity ledger', getAppLanguage())}>
       <div class="grid grid-cols-2 gap-2 md:grid-cols-3">
         <div class="rounded-lg border border-slate-800 bg-slate-950/50 p-3">
           <p class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">{translateText('Current available USD cash', getAppLanguage())}</p>

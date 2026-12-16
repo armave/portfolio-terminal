@@ -64,7 +64,8 @@ export async function requestTradeNet(env: TradeNetWorkerEnv, command: TradeNetR
 
     // Keep only the provider's short error text, never the raw error body. This
     // makes HTTP validation failures actionable without exposing account data.
-    const errorValue = data.errMsg ?? data.error ?? data.message;
+    const dataRecord = data as Record<string, unknown>;
+    const errorValue = dataRecord.errMsg ?? dataRecord.error ?? dataRecord.message;
     const safeProviderMessage = typeof errorValue === "string"
         ? errorValue
             .replace(/(public|private)?\s*key\s*[:=]\s*\S+/gi, "$1 key=[redacted]")
@@ -80,5 +81,5 @@ export async function requestTradeNet(env: TradeNetWorkerEnv, command: TradeNetR
     if (errorValue) {
         throw new Error(`TradeNet API error: ${safeProviderMessage || "Provider rejected the request."}`);
     }
-    return data;
+    return dataRecord;
 }

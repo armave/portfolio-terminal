@@ -123,7 +123,10 @@ function promptBoolean(value: unknown): boolean | null {
 
 function promptText(value: unknown, maxLength = 120): string | null {
   if (typeof value !== 'string') return null;
-  const sanitized = value.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
+  const sanitized = value.split('').map((character) => {
+    const code = character.charCodeAt(0);
+    return code < 0x20 || code === 0x7f ? ' ' : character;
+  }).join('').replace(/\s+/g, ' ').trim();
   return sanitized ? sanitized.slice(0, maxLength) : null;
 }
 

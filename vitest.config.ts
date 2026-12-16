@@ -3,7 +3,7 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   test: {
     environment: 'node',
-    include: ['src/**/*.test.ts', 'src/**/*.test.tsx', 'scripts/**/*.test.mjs', 'worker.test.js', 'user-auth.test.js', 'tenant-state-store.test.js'],
+    include: ['src/**/*.test.ts', 'src/**/*.test.tsx', 'scripts/**/*.test.mjs', 'worker.test.js', 'user-auth.test.js', 'tenant-state-store.test.js', 'tenant-key-service.test.js'],
     silent: true,
     coverage: {
       provider: 'v8',
@@ -23,10 +23,14 @@ export default defineConfig({
         'src/store/portfolioDefaults.ts',
         'src/store/portfolioMigrations.ts',
         'src/store/portfolioStore.ts',
+        'src/store/portfolioUpdateFastPath.ts',
         'src/store/portfolioSubscriptions.ts',
         'src/services/tradesHistorySyncRuntime.ts',
         'worker.js',
-        'state-store.js'
+        'state-store.js',
+        'tenant-state-store.js',
+        'tenant-key-service.js',
+        'safeServerDiagnostics.js'
       ],
       reporter: ['text', 'json', 'json-summary'],
       reportsDirectory: './coverage',

@@ -237,7 +237,6 @@ try {
     );
     return hasDocument && hasEntryScript && hasStylesheet;
   });
-  const cachedPaths = requestUrls.map((url) => new URL(url).pathname);
   assert.ok(hasCompleteAppShell,
     `one Workbox precache must contain the app document, entry JS and stylesheet. Caches: ${JSON.stringify(cacheAudit.cacheEntries)}`
   );
