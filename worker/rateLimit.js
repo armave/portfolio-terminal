@@ -4,12 +4,6 @@ function jsonError(message, status, headers) {
     return new Response(JSON.stringify({ error: message }), { status, headers });
 }
 
-/**
- * @param {Request} request
- * @param {Env} env
- * @param {string} pathname
- * @param {Record<string,string>} corsHeaders
- */
 export const AUTH_EDGE_RATE_LIMITED_PATHS = new Set([
     "/api/auth/login",
     "/api/auth/bootstrap",

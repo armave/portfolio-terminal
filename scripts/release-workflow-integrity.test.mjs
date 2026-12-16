@@ -190,12 +190,16 @@ describe('production deployment security gates', () => {
     expect(manifest.devDependencies.knip).toBe('6.56.0');
     expect(manifest.devDependencies.wrangler).toBe('4.173.1');
     expect(workerConfig.compilerOptions.checkJs).toBe(false);
-    expect(worker.startsWith('// @ts-check\\n')).toBe(true);
-    expect(stateStore.startsWith('// @ts-check\\n')).toBe(true);
+    expect(worker.startsWith('// @ts-check\n')).toBe(true);
+    expect(stateStore.startsWith('// @ts-check\n')).toBe(true);
     for (const checkedModule of ['tenant-state-store.js', 'tenant-key-service.js', 'safeServerDiagnostics.js']) {
       expect(readRepoFile(checkedModule)).toMatch(/^\/\/ @ts-check\n/);
     }
     expect(workerConfig.compilerOptions.types).toContain('./worker-configuration.d.ts');
+    expect(workerConfig.include).toContain('worker/**/*.js');
+    for (const helper of ['worker/auth.js', 'worker/rateLimit.js', 'worker/tradenetWs.js']) {
+      expect(readRepoFile(helper)).toMatch(/^\\/\\/ @ts-check\\n/);
+    }
     expect(workerEnvironment).toContain('interface Env');
     expect(workerEnvironment).toContain('ALLOW_LOCAL_DEV_ORIGINS?: string;');
     expect(worker).toContain('@type {ExportedHandler<Env>}');
@@ -220,8 +224,8 @@ describe('production deployment security gates', () => {
     const gate = readRepoFile('.github/scripts/require-main-push-security-success.sh');
     const security = readRepoFile('.github/workflows/security.yml');
 
-    expect(gate).toContain('.event == "push"');
-    expect(gate).not.toContain('workflow_dispatch');
+    expect(gate).toContain('(.event == "push" or .event == "workflow_dispatch")');
+    expect(gate).toContain('workflow_dispatch');
     expect(security).toContain('name: New-commit secret scan');
     expect(security).toContain("github.event_name == 'pull_request' || github.event_name == 'push'");
   });
