@@ -180,8 +180,14 @@ describe('cloud sync progress presentation', () => {
     const checkpoint = source.slice(start, end);
 
     expect(start).toBeGreaterThanOrEqual(0);
-    expect(checkpoint).toContain('state = portfolioStore.getState();');
+    expect(checkpoint).not.toContain('state = portfolioStore.getState();');
     expect(checkpoint).not.toContain('portfolioStore.setState({ lastUpdated: Date.now() })');
+
+    const syncStart = source.indexOf('async function syncCloudState');
+    const syncEnd = source.indexOf('async function pullCloudAndRewriteLocal', syncStart);
+    const sync = source.slice(syncStart, syncEnd);
+    expect(sync).toContain('state: portfolioStore.getState(),');
+    expect(sync).toContain('getState: () => portfolioStore.getState(),');
   });
 
   it('keeps scheduled checkpoints quiet while explicit sync operations announce progress', () => {

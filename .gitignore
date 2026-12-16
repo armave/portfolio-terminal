@@ -6,13 +6,8 @@ dist/
 .dev.vars
 .dev.vars.*
 !.dev.vars.example
-.aider.chat.history.md
-.aider.input.history
-.aider.tags.cache.v4
-.aider/*
+.aider*
 .wrangler/
 .wrangler-*
-.aider.chat*
-.aider.input*
-.aider*
 artifacts/
+worker-configuration.d.ts

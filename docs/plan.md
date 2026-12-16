@@ -21,7 +21,7 @@ I would **not** start with a framework rewrite, microservice split, wholesale UI
 
 ### 1. Complete browser security and data-lifecycle decisions
 
-**Why it matters:** Portfolio information and credentials are available to the browser application. The current CSP in `index.html` is an interim meta policy, not a complete response-header policy; it permits inline styles, and meta CSP cannot enforce `frame-ancestors`. The app is hosted on GitHub Pages, for which the repository has no response-header configuration. The broader URL/HTML sink, account-switch, provider-key, backup, and AI-data lifecycle reviews remain incomplete.
+**Why it matters:** Portfolio information and credentials are available to the browser application. The current CSP in `index.html` is an interim meta policy, not a complete response-header policy; it permits inline styles, and meta CSP cannot enforce `frame-ancestors`. The product decision is to retain GitHub Pages, which does not expose repository-level custom response headers for this site. The broader URL/HTML sink, account-switch, provider-key, backup, and AI-data lifecycle reviews remain incomplete.
 
 **Hosting decision (2026-12-15):** Keep GitHub Pages. A hosting migration or proxy/CDN in front of Pages is not authorized by this decision. Continue the narrow, measured meta CSP and source-level sink controls; keep response-header-only protections explicitly unresolved. This is not a security risk acceptance or closure of PT-16.
 

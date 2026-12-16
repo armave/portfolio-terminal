@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdir, readFile, lstat, realpath, rm, symlink } from 'node:fs/promises';
+import { appendFile, mkdir, readFile, lstat, realpath, rm, symlink } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -35,7 +35,6 @@ if (await readInstalledVersion(installedPackage) !== PLAYWRIGHT_VERSION) {
       '--prefix',
       installRoot,
       '--no-save',
-      '--no-package-lock',
       '--no-audit',
       '--no-fund',
       `playwright@${PLAYWRIGHT_VERSION}`
@@ -69,6 +68,10 @@ try {
 
 if (shouldLink) {
   await symlink(expectedTarget, linkedPackage, process.platform === 'win32' ? 'junction' : 'dir');
+}
+
+if (process.env.GITHUB_OUTPUT) {
+  await appendFile(process.env.GITHUB_OUTPUT, `version=${PLAYWRIGHT_VERSION}\n`, 'utf8');
 }
 
 console.log(`Playwright ${PLAYWRIGHT_VERSION} is ready for the browser smoke tests.`);

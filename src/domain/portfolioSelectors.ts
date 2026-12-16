@@ -1,6 +1,7 @@
 import type { BoardState, BrokerAssumptions, PositionRecord } from '../types/portfolio';
 import { getPositiveMarketPrice, isValidFreeCashInput } from './portfolioValuation';
 import { calculateSaleCommission } from './portfolioTransactions';
+import { resolveMarginPositionAllocationBasis } from './marginCostBasis';
 import {
   calculateCommission,
   calculateMarginInterest,
@@ -177,6 +178,81 @@ export function isCurrentMarketInsightsTicker(
   return normalizedTicker.length > 0 && getMarketInsightsTicker(state) === normalizedTicker;
 }
 
+
+export interface PortfolioProjectionBasisStatus {
+  status: 'available' | 'unavailable' | 'not-applicable';
+  reason: string | null;
+}
+
+function readProjectionShareQuantity(value: unknown): number | null {
+  if (typeof value === 'boolean' || value === null || value === undefined) return null;
+  if (typeof value === 'string' && value.trim() === '') return null;
+  const parsed = typeof value === 'number'
+    ? value
+    : typeof value === 'string' ? Number(value.trim()) : Number.NaN;
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
+}
+
+/**
+ * Verify the lot ledger required by target-price NET and fee projections.
+ * Position-level debt allocation depends on complete cost basis for every
+ * open position; missing lots are never treated as a zero-cost acquisition.
+ */
+export function getPortfolioProjectionBasisStatus(state: BoardState): PortfolioProjectionBasisStatus {
+  const positions = state.positions || {};
+  const tickers = Object.keys(positions);
+  const isCombined = state.activeView === 'COMBINED' ||
+    (tickers.length !== 1 && !positions[state.activeView || '']);
+
+  if (isCombined) {
+    let selectedTicker: string | undefined;
+    for (const [ticker, position] of Object.entries(positions)) {
+      if (!position) return { status: 'unavailable', reason: 'position-unavailable' };
+      const shares = readProjectionShareQuantity(position.shares);
+      if (shares === null) return { status: 'unavailable', reason: 'open-shares-unavailable' };
+      if (position.tranches !== undefined && !Array.isArray(position.tranches)) {
+        return { status: 'unavailable', reason: 'invalid-open-lots' };
+      }
+      const tranches = Array.isArray(position.tranches) ? position.tranches : [];
+      if (shares === 0) {
+        if (tranches.length > 0) {
+          return { status: 'unavailable', reason: 'zero-share-position-retains-lots' };
+        }
+        continue;
+      }
+      selectedTicker ??= ticker;
+    }
+
+    if (!selectedTicker) return { status: 'not-applicable', reason: null };
+    const allocation = resolveMarginPositionAllocationBasis(positions, selectedTicker);
+    return allocation.status === 'complete'
+      ? { status: 'available', reason: null }
+      : { status: 'unavailable', reason: allocation.reason || 'portfolio-open-lots-incomplete' };
+  }
+
+  const selectedTicker = state.activeView && positions[state.activeView]
+    ? state.activeView
+    : tickers[0];
+  const position = selectedTicker ? positions[selectedTicker] : undefined;
+  if (!position) return { status: 'not-applicable', reason: null };
+
+  const shares = readProjectionShareQuantity(position.shares);
+  if (shares === null) return { status: 'unavailable', reason: 'open-shares-unavailable' };
+  if (position.tranches !== undefined && !Array.isArray(position.tranches)) {
+    return { status: 'unavailable', reason: 'invalid-open-lots' };
+  }
+  const tranches = Array.isArray(position.tranches) ? position.tranches : [];
+  if (shares === 0) {
+    return tranches.length > 0
+      ? { status: 'unavailable', reason: 'zero-share-position-retains-lots' }
+      : { status: 'not-applicable', reason: null };
+  }
+
+  const allocation = resolveMarginPositionAllocationBasis(positions, selectedTicker);
+  return allocation.status === 'complete'
+    ? { status: 'available', reason: null }
+    : { status: 'unavailable', reason: allocation.reason || 'portfolio-open-lots-incomplete' };
+}
 
 export interface PortfolioProjectionInputs {
   gross: number;

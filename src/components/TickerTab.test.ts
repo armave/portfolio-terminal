@@ -28,6 +28,8 @@ describe('standardized workspace navigation controls', () => {
   });
 
   it('keeps Margin destinations exclusive to admins while guests retain Balance, History and Settings', () => {
+    expect(getWorkspaceNavigationViews(['AAPL'], true, false)).not.toContain('RISK');
+    expect(getWorkspaceNavigationViews(['AAPL'], false, true)).not.toContain('RISK');
     expect(getWorkspaceNavigationViews(['AAPL'], false, true))
       .toEqual(['BALANCE', 'GUEST_HISTORY', 'SETTINGS']);
     expect(getWorkspaceNavigationViews(['AAPL'], false, false))

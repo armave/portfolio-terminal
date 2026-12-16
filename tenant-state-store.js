@@ -1,3 +1,4 @@
+// @ts-check
 const STATE_PREFIX = "tenant-state:v1:";
 const STATE_REVISION_PREFIX = "tenant-state-revision:v1:";
 const MAX_ENVELOPE_BODY_BYTES = 28 * 1024 * 1024;
@@ -21,8 +22,20 @@ function jsonResponse(payload, status = 200, headers = {}) {
   });
 }
 
+/**
+ * @param {unknown} value
+ * @returns {value is Record<string, unknown>}
+ */
 function isRecord(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+/**
+ * @param {unknown} value
+ * @returns {value is number}
+ */
+function isSafePositiveRevision(value) {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 1;
 }
 
 function decodeCanonicalBase64(value) {
@@ -43,7 +56,7 @@ function hasValidEncryptedEnvelopeMetadata(value) {
     value.algorithm === "AES-256-GCM" &&
     typeof value.keyId === "string" &&
     /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value.keyId) &&
-    Number.isSafeInteger(value.keyVersion) && value.keyVersion >= 1 &&
+    typeof value.keyVersion === "number" && Number.isSafeInteger(value.keyVersion) && value.keyVersion >= 1 &&
     decodeCanonicalBase64(value.nonce)?.byteLength === 12;
 }
 
@@ -66,7 +79,7 @@ function isChunkedTenantStateManifest(value) {
   return isRecord(value) &&
     Object.keys(value).sort().join(",") === TENANT_STATE_MANIFEST_KEYS &&
     value.format === TENANT_STATE_CHUNK_FORMAT &&
-    Number.isSafeInteger(value.revision) && value.revision > 0 &&
+    isSafePositiveRevision(value.revision) &&
     hasValidEncryptedEnvelopeMetadata(value) &&
     Number.isSafeInteger(value.ciphertextLength) &&
     value.ciphertextLength > TENANT_STATE_CHUNK_CHARS &&
@@ -121,6 +134,10 @@ function revisionKey(record) {
 }
 
 export class PortfolioTenantDO {
+  /**
+   * @param {DurableObjectState} ctx
+   * @param {Env} env
+   */
   constructor(ctx, env) {
     this.ctx = ctx;
     this.env = env;
@@ -249,7 +266,7 @@ export class PortfolioTenantDO {
         }
         return jsonResponse({ error: "Tenant portfolio snapshot not found." }, 404);
       }
-      if (!Number.isSafeInteger(stored.revision) || stored.revision < 1) {
+      if (!!isSafePositiveRevision(stored.revision)) {
         return jsonResponse({ error: "Tenant state is not a valid encrypted envelope; recovery is required." }, 503);
       }
 
@@ -357,7 +374,7 @@ export class PortfolioTenantDO {
           const validExisting = isEncryptedTenantEnvelope(currentEnvelope) ||
             (isChunkedTenantStateManifest(currentEnvelope) &&
               currentEnvelope.revision === storedRevision);
-          if (!validExisting || !Number.isSafeInteger(storedRevision) || storedRevision < 1) {
+          if (!validExisting || !isSafePositiveRevision(storedRevision)) {
             return {
               status: 503,
               error: "Existing tenant state is not a valid encrypted envelope; recovery is required."

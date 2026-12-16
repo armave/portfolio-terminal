@@ -150,7 +150,6 @@ const freedomBrokerAdapter = brokerAdapterRegistry.get('freedom-tradenet');
 const DEFAULT_TRADERNET_RULES: BrokerAssumptions = DEFAULT_BROKER_ASSUMPTIONS;
 const TRADERNET_RULES: BrokerAssumptions = { ...DEFAULT_TRADERNET_RULES };
 
-let state: PortfolioState = portfolioStore.getState();
 
 /** Create an empty guest workspace while retaining device/account settings. */
 function createCleanWorkspaceState(now = Date.now()): PortfolioState {
@@ -175,8 +174,7 @@ const guestPortfolioAssignmentRuntime = createGuestPortfolioAssignmentRuntime({
   getState: () => portfolioStore.getState(),
   setState: (updates) => {
     portfolioStore.setState(updates);
-    state = portfolioStore.getState();
-  },
+      },
   persistState: (nextState) => saveState(nextState),
   pushState: () => pushStateToGist(),
   listUsers,
@@ -500,7 +498,7 @@ addBrokerEventListener('broker:active-orders', (orders) => {
 
   if (!targetsChanged) return;
   portfolioStore.setState({ positions });
-  saveState(state, pushStateToGist);
+  saveState(portfolioStore.getState(), pushStateToGist);
   logSafeDiagnostic('info', 'broker-data');
   renderBoard();
 });
@@ -552,8 +550,7 @@ const guestPortfolioHydrationRuntime = createGuestPortfolioHydrationRuntime({
   createCleanWorkspaceState,
   importGuestWorkspace: (guestWorkspace) => {
     portfolioStore.importState(guestWorkspace);
-    state = portfolioStore.getState();
-    saveState(state);
+        saveState(portfolioStore.getState());
     renderBoard();
   }
 });
@@ -592,10 +589,7 @@ let performanceSnapshotInFlight = false;
 let performanceSnapshotPending = false;
 
 const portfolioEquitySyncRuntime = createPortfolioEquitySyncRuntime({
-  subscribe: (listener) => portfolioStore.subscribe((nextStoreState, source) => {
-    state = nextStoreState;
-    listener(nextStoreState, source);
-  }),
+  subscribe: (listener) => portfolioStore.subscribe((nextStoreState, source) => listener(nextStoreState, source)),
   getState: () => portfolioStore.getState(),
   calculateEquity: (nextStoreState) => {
     const valuation = calculatePortfolioValuation({
@@ -667,8 +661,7 @@ const portfolioEquitySyncRuntime = createPortfolioEquitySyncRuntime({
           if (!unchanged) {
             const saved = portfolioStore.setDerivedState({ performanceValuations: next }, true);
             if (saved) {
-              state = portfolioStore.getState();
-              changed = true;
+                            changed = true;
             }
           }
         }
@@ -705,8 +698,7 @@ async function pushStateToCloud(forceImmediate = false, announceProgress = false
 
   // A cloud checkpoint reads the latest canonical snapshot; it must not commit a
   // timestamp-only PortfolioStore mutation or notify every portfolio subscriber.
-  state = portfolioStore.getState();
-
+  
   const requestSession = currentAccountSessionGuard.capture();
   if (!requestSession) return false;
   const sessionKey = `${requestSession.identity}:${requestSession.generation}`;
@@ -716,8 +708,7 @@ async function pushStateToCloud(forceImmediate = false, announceProgress = false
       // A debounced or coalesced callback may outlive the session that requested
       // it. Never dispatch it into a different authenticated workspace.
       if (!currentAccountSessionGuard.isCurrent(requestSession)) return false;
-      state = portfolioStore.getState();
-
+      
       try {
         const ok = await syncCloudState('push', { announceProgress: reportProgress });
         if (ok) {
@@ -760,7 +751,8 @@ async function pullCloudAndRewriteLocal(
   isCurrentSession: () => boolean = () => true
 ): Promise<void> {
   if (!isCurrentSession()) return;
-  const currentView = state.activeView;
+  const currentState = portfolioStore.getState();
+  const currentView = currentState.activeView;
   // A legacy cloud snapshot is migrated against cloud defaults and its own
   // closed trades, never against positions retained only on this device.
   const migrationFallback: Partial<PortfolioState> = cloudAuthoritative
@@ -770,7 +762,7 @@ async function pullCloudAndRewriteLocal(
         ? parsedState.closedTrades as PortfolioState['closedTrades']
         : []
     }
-    : state;
+    : currentState;
   const compatibleCloudState = migrateLegacyCloudHoldingsToPositions(
     parsedState as unknown as Partial<PortfolioState>,
     migrationFallback
@@ -781,13 +773,13 @@ async function pullCloudAndRewriteLocal(
       ...compatibleCloudState,
       // These values are intentionally excluded from /api/state. Keep them on
       // their separate device/Closed History storage paths during snapshot adoption.
-      gatewaySecret: state.gatewaySecret,
-      marginBalance: (state as unknown as Record<string, unknown>).marginBalance,
-      brokerExecutedTrades: state.brokerExecutedTrades,
-      cashflows: state.cashflows,
-      closedHistory: state.closedHistory
+      gatewaySecret: currentState.gatewaySecret,
+      marginBalance: (currentState as unknown as Record<string, unknown>).marginBalance,
+      brokerExecutedTrades: currentState.brokerExecutedTrades,
+      cashflows: currentState.cashflows,
+      closedHistory: currentState.closedHistory
     }
-    : { ...state, ...compatibleCloudState };
+    : { ...currentState, ...compatibleCloudState };
   // Older encrypted cloud records may contain provider keys. Keep this device's
   // values instead; credentials are not shared portfolio state.
   const currentDeviceCredentials = portfolioStore.getState();
@@ -814,8 +806,7 @@ async function pullCloudAndRewriteLocal(
         : 'Cloud portfolio could not be merged because its transaction journal conflicts with this device. The local state was preserved.';
     throw new Error(translateText(message, getAppLanguage()));
   }
-  state = portfolioStore.getState();
-  switchView(state.activeView);
+    switchView(portfolioStore.getState().activeView);
   console.info("[Sync]: Cloud state ingested successfully.");
   emitUiEvent('app:scroll-workspace');
 }
@@ -862,8 +853,8 @@ async function syncCloudState(mode = 'push', pullOptions: { protectLocalEditsDur
   let succeeded: boolean;
   try {
     succeeded = await syncCloudStateService(mode, {
-      state,
-    getState: () => portfolioStore.getState(),
+      state: portfolioStore.getState(),
+      getState: () => portfolioStore.getState(),
     isCurrentSession: () => requestSession !== null && currentAccountSessionGuard.isCurrent(requestSession),
     allowCloudWrites: canWriteCloudState,
     protectLocalEditsDuringPull: pullOptions.protectLocalEditsDuringPull === true,
@@ -878,6 +869,7 @@ async function syncCloudState(mode = 'push', pullOptions: { protectLocalEditsDur
     applyAutoReconciledState: async (parsedState, cloudAuthoritative = false) => {
       // A validated newer cloud revision replaces local financial state without
       // merging journals. Normal background merges retain their existing path.
+      const currentState = portfolioStore.getState();
       const migrationFallback: Partial<PortfolioState> = cloudAuthoritative
         ? {
           ...createBlankPortfolioState(),
@@ -885,7 +877,7 @@ async function syncCloudState(mode = 'push', pullOptions: { protectLocalEditsDur
             ? parsedState.closedTrades as PortfolioState['closedTrades']
             : []
         }
-        : state;
+        : currentState;
       const compatibleCloudState = migrateLegacyCloudHoldingsToPositions(
         parsedState as unknown as Partial<PortfolioState>,
         migrationFallback
@@ -896,13 +888,13 @@ async function syncCloudState(mode = 'push', pullOptions: { protectLocalEditsDur
           ...compatibleCloudState,
           // These values are intentionally excluded from /api/state. Keep them on
           // their separate device/Closed History storage paths during snapshot adoption.
-          gatewaySecret: state.gatewaySecret,
-          marginBalance: (state as unknown as Record<string, unknown>).marginBalance,
-          brokerExecutedTrades: state.brokerExecutedTrades,
-          cashflows: state.cashflows,
-          closedHistory: state.closedHistory
+          gatewaySecret: currentState.gatewaySecret,
+          marginBalance: (currentState as unknown as Record<string, unknown>).marginBalance,
+          brokerExecutedTrades: currentState.brokerExecutedTrades,
+          cashflows: currentState.cashflows,
+          closedHistory: currentState.closedHistory
         }
-        : { ...state, ...compatibleCloudState };
+        : { ...currentState, ...compatibleCloudState };
       const applied = cloudAuthoritative
         ? await portfolioStore.replaceFromAuthoritativeCloudSnapshotWithRecovery(
           mergedState,
@@ -910,8 +902,7 @@ async function syncCloudState(mode = 'push', pullOptions: { protectLocalEditsDur
         )
         : portfolioStore.importState(loadSavedState(mergedState));
       if (!applied) return false;
-      state = portfolioStore.getState();
-      return true;
+            return true;
     },
     showToast: (msg: string, type?: string) => showToast(msg, type as any),
     logAppMessage,
@@ -971,11 +962,11 @@ async function resetToBlankState(): Promise<void> {
     isSessionCurrent: isResetSessionCurrent,
     confirmReset: () => confirm(translateText("Reset the terminal to a blank slate? This clears saved portfolio and history data locally and in KV cloud. It does not delete TradeNet records held by the broker; those read-only records may reappear when broker history is refreshed.")),
     getPreviousState: () => portfolioStore.getState(),
-    resetStore: (now) => { portfolioStore.resetToBlankState(now, false); state = portfolioStore.getState(); return state; },
+    resetStore: (now) => { portfolioStore.resetToBlankState(now, false); return portfolioStore.getState(); },
     saveLocalSnapshot: (resetState) => savePortfolioSnapshot(resetState, { brokerExecutedTrades: [], cashflows: [] }, { deviceActiveView: 'COMBINED' }),
     getPreviousDeviceActiveView: () => { try { return localStorage.getItem('portfolio_active_view'); } catch { return null; } },
     restoreDeviceActiveView: (previousView) => { try { if (previousView === null) localStorage.removeItem('portfolio_active_view'); else localStorage.setItem('portfolio_active_view', previousView); } catch (error) { logSafeDiagnostic('error', 'browser-storage', error); } },
-    restorePreviousState: (previousState) => { portfolioStore.restoreInMemorySnapshot(previousState); state = portfolioStore.getState(); },
+    restorePreviousState: (previousState) => { portfolioStore.restoreInMemorySnapshot(previousState); },
     queueCloudSnapshotPush: () => pushStateToGist(true, true),
     clearCloudHistory: () => clearCloudHistory(resetSecret, { isCurrentSession: isResetSessionCurrent }),
     renderBoard,
@@ -1022,7 +1013,7 @@ function saveBrokerRuleInputs(values: import('./src/components/SettingsDesk').Br
   const nextRollover = `${TRADERNET_RULES.rolloverHour}:${TRADERNET_RULES.rolloverMinute}`;
   if (previousRollover !== nextRollover) {
     if (!portfolioStore.setLastRolloverTimestamp(getLatestRolloverTimestamp(new Date(), TRADERNET_RULES.rolloverHour, TRADERNET_RULES.rolloverMinute, TRADERNET_RULES.rolloverTimeZone))) return;
-    saveState(state, pushStateToGist);
+    saveState(portfolioStore.getState(), pushStateToGist);
   }
   verifyTradernetRulesOnload();
   renderBoard();
@@ -1034,7 +1025,7 @@ function resetBrokerRules() {
   clearBrokerRules();
   if (previousRollover !== `${TRADERNET_RULES.rolloverHour}:${TRADERNET_RULES.rolloverMinute}`) {
     if (!portfolioStore.setLastRolloverTimestamp(getLatestRolloverTimestamp(new Date(), TRADERNET_RULES.rolloverHour, TRADERNET_RULES.rolloverMinute, TRADERNET_RULES.rolloverTimeZone))) return;
-    saveState(state, pushStateToGist);
+    saveState(portfolioStore.getState(), pushStateToGist);
   }
   verifyTradernetRulesOnload();
   renderBoard();
@@ -1047,14 +1038,15 @@ function verifyTradernetRulesOnload() {
 
 function applyOvernightRollover(): boolean {
   const now = new Date();
-  if (!Number.isFinite(Number(state.lastRolloverTimestamp)) || Number(state.lastRolloverTimestamp) <= 0) {
+  const currentState = portfolioStore.getState();
+  if (!Number.isFinite(Number(currentState.lastRolloverTimestamp)) || Number(currentState.lastRolloverTimestamp) <= 0) {
     const initialized = portfolioStore.setLastRolloverTimestamp(getLatestRolloverTimestamp(now, TRADERNET_RULES.rolloverHour, TRADERNET_RULES.rolloverMinute, TRADERNET_RULES.rolloverTimeZone));
-    if (initialized) saveState(state, pushStateToGist);
+    if (initialized) saveState(portfolioStore.getState(), pushStateToGist);
     return initialized;
   }
 
   let elapsedCycles = 0;
-  const lastRolloverTimestamp = Number(state.lastRolloverTimestamp);
+  const lastRolloverTimestamp = Number(currentState.lastRolloverTimestamp);
   const last = getZonedDateParts(new Date(lastRolloverTimestamp), TRADERNET_RULES.rolloverTimeZone);
   let rolloverDate = { year: last.year, month: last.month, day: last.day };
   let cursor = getRolloverTimestampForLocalDate(rolloverDate.year, rolloverDate.month, rolloverDate.day, TRADERNET_RULES.rolloverHour, TRADERNET_RULES.rolloverMinute, TRADERNET_RULES.rolloverTimeZone);
@@ -1068,13 +1060,13 @@ function applyOvernightRollover(): boolean {
     cursor = getRolloverTimestampForLocalDate(rolloverDate.year, rolloverDate.month, rolloverDate.day, TRADERNET_RULES.rolloverHour, TRADERNET_RULES.rolloverMinute, TRADERNET_RULES.rolloverTimeZone);
   }
 
-  if (elapsedCycles > 0 && Math.abs(state.balance) > 0) {
-    const currentDebt = Math.abs(state.balance);
+  if (elapsedCycles > 0 && Math.abs(currentState.balance) > 0) {
+    const currentDebt = Math.abs(currentState.balance);
     const compoundedDebt = calculateProjectedDebt(currentDebt, getDailyRate(), elapsedCycles);
     const interestAccrued = calculateMarginInterest(currentDebt, getDailyRate(), elapsedCycles);
 
-    const tickers = Object.keys(state.positions);
-    const totalInvested = getTotalPortfolioInvested(state);
+    const tickers = Object.keys(currentState.positions);
+    const totalInvested = getTotalPortfolioInvested(currentState);
     const recordAsRealized = tickers.length === 0 || totalInvested === 0;
 
     if (!portfolioStore.applyRollover(compoundedDebt, interestAccrued, now.getTime(), recordAsRealized)) return false;
@@ -1082,7 +1074,7 @@ function applyOvernightRollover(): boolean {
     addToast(msg, 'info');
   } else if (elapsedCycles > 0) {
     if (!portfolioStore.setLastRolloverTimestamp(now.getTime())) return false;
-    saveState(state, pushStateToGist);
+    saveState(portfolioStore.getState(), pushStateToGist);
   }
   return true;
 }
@@ -1092,36 +1084,36 @@ function setActiveView(view: string) {
   // Desk selection is a per-browser preference. The store persists it locally;
   // a tab switch should not POST the entire shared portfolio to KV.
   portfolioStore.setActiveView(normalizedView);
-  state = portfolioStore.getState();
-  renderBoard();
+    renderBoard();
 }
 
 const switchView = setActiveView;
 
 function updateCombinedBreakeven() {
+  const currentState = portfolioStore.getState();
   const setText = (status: string) => setBreakevenText('Post-sale floor: ' + status);
 
-  const tickers = Object.keys(state.positions);
-  if (tickers.length === 0 || !tickers.some((ticker) => Number(state.positions[ticker]?.shares) > 0)) {
+  const tickers = Object.keys(currentState.positions);
+  if (tickers.length === 0 || !tickers.some((ticker) => Number(currentState.positions[ticker]?.shares) > 0)) {
     setText(translateText('No active trades', getAppLanguage()));
     return;
   }
 
-  const netSaleProceeds = getPortfolioNetSaleProceeds(state, TRADERNET_RULES, getPortfolioProjectionTickers(state));
+  const netSaleProceeds = getPortfolioNetSaleProceeds(currentState, TRADERNET_RULES, getPortfolioProjectionTickers(currentState));
   const result = netSaleProceeds === null
     ? { status: 'unavailable' as const }
     : calculatePostSaleBalanceFloorHorizon({
-      signedBalance: isValidSignedAccountBalance(state.balance)
-        ? Number(state.balance)
+      signedBalance: isValidSignedAccountBalance(currentState.balance)
+        ? Number(currentState.balance)
         : Number.NaN,
       freeCash: (() => {
-        const rawFreeCash = state.cashCushion?.freeCash === undefined
-          ? state.cashBalance
-          : state.cashCushion.freeCash;
+        const rawFreeCash = currentState.cashCushion?.freeCash === undefined
+          ? currentState.cashBalance
+          : currentState.cashCushion.freeCash;
         return isValidFreeCashInput(rawFreeCash) ? Number(rawFreeCash ?? 0) : Number.NaN;
       })(),
       netSaleProceeds,
-      minimumRemainingBalanceUsd: state.portfolioSettings?.breakevenMinimumRemainingBalanceUsd ??
+      minimumRemainingBalanceUsd: currentState.portfolioSettings?.breakevenMinimumRemainingBalanceUsd ??
         DEFAULT_PORTFOLIO_SETTINGS.breakevenMinimumRemainingBalanceUsd
     }, getDailyRate(), MAX_POST_SALE_BALANCE_FLOOR_SEARCH_DAYS);
 
@@ -1151,7 +1143,7 @@ function updateCombinedBreakeven() {
   setText(result.days + ' ' + translateText('days', getAppLanguage()) + ' (' + floorDateStr + ')');
 }
 function renderBoard() {
-  renderBoardUI(state, {
+  renderBoardUI(portfolioStore.getState(), {
     rules: TRADERNET_RULES,
     onRenderAnalystConsensus: renderBoardAnalystConsensus,
     onUpdateCombinedBreakeven: updateCombinedBreakeven,
@@ -1193,6 +1185,7 @@ async function fetchBoardAnalystTarget(ticker: string, force = false) {
 }
 
 function renderBoardAnalystConsensus(ticker: string, force = false) {
+  const currentState = portfolioStore.getState();
   const publish = (
     text: string,
     title = '',
@@ -1208,7 +1201,7 @@ function renderBoardAnalystConsensus(ticker: string, force = false) {
   ) => setAnalystConsensus({ text, title, className, ...presentation });
   const hideConsensus = () => publish('');
   const analystTargetLabel = translateText('Analyst target', getAppLanguage());
-  if (!ticker || !state.positions[ticker]) {
+  if (!ticker || !currentState.positions[ticker]) {
     hideConsensus();
     return;
   }
@@ -1216,7 +1209,7 @@ function renderBoardAnalystConsensus(ticker: string, force = false) {
   const now = Date.now();
   const snapshot = boardAnalystSnapshots.get(ticker);
   const error = boardAnalystErrors.get(ticker);
-  const currentPrice = Number(state.positions[ticker].currentPrice);
+  const currentPrice = Number(currentState.positions[ticker].currentPrice);
 
   if (!force && snapshot && now - snapshot.fetchedAt < BOARD_ANALYST_CACHE_TTL_MS) {
     const upside = calculateTargetUpsidePercent(snapshot.targetPrice, currentPrice);
@@ -1393,8 +1386,7 @@ function getFreedomQuoteStreamRuntime(): Promise<FreedomQuoteStreamRuntime> {
           recordQuote: (ticker, price, source, updatedAt, details, requestStartedAt) =>
             recordTrackedPrice(ticker, price, source, updatedAt, details as QuoteDetails, requestStartedAt),
           renderAfterUpdate: () => {
-            state = portfolioStore.getState();
-            renderBoard();
+                        renderBoard();
           },
           onStatus: (status, message) => {
             setFreedomQuoteStreamStatus(status, message);
@@ -1529,8 +1521,7 @@ async function performRefreshAllLivePrices(force = false): Promise<boolean> {
     );
     if (refreshResult.skipped) return true;
     if (refreshResult.updatedCount > 0) {
-      state = portfolioStore.getState();
-      saveState(state);
+            saveState(portfolioStore.getState());
       renderBoard();
       logSafeDiagnostic('info', 'market-data');
       return true;
@@ -1644,7 +1635,6 @@ const performAdminClosedHistorySync = createAdminClosedHistorySyncOperation({
   getFreedomCashflowTradeCheckpoint,
   markFreedomCashflowTradeCheckpoint,
   store: portfolioStore,
-  onStateUpdated: (nextState) => { state = nextState; },
   onEncryptionMigrationFailure: () => emitBrokerEvent('broker:closed-history-encryption-migration-failed'),
   logAppMessage,
   logSafeDiagnostic
@@ -1761,7 +1751,7 @@ function setQuoteRefreshInterval(interval: number | string): number {
 }
 
 function exportBackupJSON() {
-  const exportState = createPortfolioBackupSnapshot(state);
+  const exportState = createPortfolioBackupSnapshot(portfolioStore.getState());
   const backupBlob = createPortfolioBackupBlob(createPortfolioBackupEnvelope(exportState));
   const downloadUrl = URL.createObjectURL(backupBlob);
   const downloadAnchor = document.createElement('a');
@@ -1802,8 +1792,7 @@ async function importBackupFile(file: File) {
       (snapshot) => portfolioStore.importState(snapshot as any),
       translateText('Backup transaction history conflicts with this device or is not supported.', getAppLanguage())
     );
-    state = portfolioStore.getState();
-    // importState is already the atomic local commit; schedule cloud sync only
+        // importState is already the atomic local commit; schedule cloud sync only
     // after it succeeds instead of persisting the same snapshot a second time.
     await pushStateToGist(true, true);
     renderBoard();
@@ -1855,8 +1844,7 @@ const portfolioSessionRuntime = createPortfolioSessionRuntime({
     if (!portfolioStore.replaceWorkspace(createBlankPortfolioState(), false)) {
       throw new Error('The previous portfolio workspace could not be cleared safely.');
     }
-    state = portfolioStore.getState();
-
+    
     const scope = user.role === 'admin' ? 'owner' : 'guest:' + user.id;
     await activatePortfolioStorageScope(scope, { migrateLegacy: user.role === 'admin' });
 
@@ -1881,14 +1869,12 @@ const portfolioSessionRuntime = createPortfolioSessionRuntime({
     if (!portfolioStore.replaceWorkspace(workspace, false)) {
       throw new Error('The authenticated portfolio workspace could not be loaded safely.');
     }
-    state = portfolioStore.getState();
-  },
+      },
   clearWorkspaceOnAuthFailure: async () => {
     // Authentication has already failed. Clear visible in-memory data before
     // waiting for IndexedDB or any other asynchronous offline-scope work.
     portfolioStore.replaceWorkspace(createBlankPortfolioState(), false);
-    state = portfolioStore.getState();
-    try {
+        try {
       await activatePortfolioStorageScope('offline');
     } catch {
       // Keep the authentication failure path available if storage is unavailable.
@@ -1896,6 +1882,8 @@ const portfolioSessionRuntime = createPortfolioSessionRuntime({
   },
   emitUserChanged: (user) => emitUiEvent('auth:user-changed', { user }),
   showToast,
+  translate: (message) => translateText(message, getAppLanguage()),
+  logSafeDiagnostic: (error) => logSafeDiagnostic('warn', 'auth', error),
   logoutAccount,
   clearSavedGatewaySecret: () => saveGatewaySecret(''),
   persistGatewaySecret,
@@ -1977,8 +1965,7 @@ const portfolioAuthenticatedStartupRuntime = createPortfolioAuthenticatedStartup
     // publishCurrentUser resolves only after activateWorkspaceStorage has
     // already loaded this owner's scoped snapshot and history. Do not re-read
     // or re-persist the same local workspace during startup.
-    state = portfolioStore.getState();
-  },
+      },
   applyOvernightRollover,
   pullSharedCloudState: async (onSnapshotApplied) => {
     try {
@@ -2001,7 +1988,7 @@ const portfolioAuthenticatedStartupRuntime = createPortfolioAuthenticatedStartup
   configureAdminRollover: (enabled) => portfolioStartupLifecycleRuntime.configureAdminRollover(enabled),
   beginInitialQuoteRefresh: () => { initialQuoteRefreshPending = true; },
   showGuestBalanceView: () => setActiveView('BALANCE'),
-  showSavedAdminView: () => switchView(state.activeView),
+  showSavedAdminView: () => switchView(portfolioStore.getState().activeView),
   scrollWorkspace: () => emitUiEvent('app:scroll-workspace'),
   refreshLivePrices: () => {
     // The accepted workspace snapshot is ready. Load only the restored page's
@@ -2013,7 +2000,7 @@ const portfolioAuthenticatedStartupRuntime = createPortfolioAuthenticatedStartup
     return Promise.resolve();
   },
   finishInitialQuoteRefresh: () => { initialQuoteRefreshPending = false; },
-  renderBoardAnalystConsensus: () => renderBoardAnalystConsensus(getMarketInsightsTicker(state)),
+  renderBoardAnalystConsensus: () => renderBoardAnalystConsensus(getMarketInsightsTicker(portfolioStore.getState())),
   recoverPendingCloudWrites: async () => {
     // Only the owner workspace may release its deferred cloud writes.
     if (currentAccountRole === 'admin') releaseStartupCloudWrites();
@@ -2063,8 +2050,7 @@ const portfolioStartupRuntime = createPortfolioStartupRuntime({
   loadBrokerRules: loadTradernetRules,
   clearUnresolvedWorkspace: () => {
     portfolioStore.importState(createBlankPortfolioState());
-    state = portfolioStore.getState();
-  },
+      },
   showBalanceView: () => switchView('BALANCE'),
   hideStartupLoading,
   showAuthContainer,
@@ -2112,8 +2098,7 @@ function bindStartupActions() {
     refreshActiveOrders: portfolioBrokerRefreshRuntime.refreshActiveOrders,
     refreshQuotes: () => refreshAllLivePrices(true),
     pushCloud: async () => {
-      state = portfolioStore.getState();
-      return pushStateToCloud(true, true);
+            return pushStateToCloud(true, true);
     },
     syncClosedHistory: () => currentAccountRole === 'admin' ? syncAdminClosedHistory('manual') : Promise.resolve(false),
     pullGuestSnapshot: refreshGuestPortfolioSnapshot,
@@ -2139,8 +2124,7 @@ function bindStartupActions() {
         showToast(translateText('Portfolio settings could not be saved.', getAppLanguage()), 'error');
         return;
       }
-      state = portfolioStore.getState();
-      pushStateToGist();
+            pushStateToGist();
       showToast(translateText('Portfolio settings saved.', getAppLanguage()), 'success');
       renderBoard();
     });
@@ -2152,8 +2136,7 @@ function bindStartupActions() {
         showToast(translateText('Portfolio settings could not be reset.', getAppLanguage()), 'error');
         return;
       }
-      state = portfolioStore.getState();
-      pushStateToGist();
+            pushStateToGist();
       showToast(translateText('Portfolio settings restored to defaults.', getAppLanguage()), 'success');
       renderBoard();
     });

@@ -393,7 +393,10 @@ function isTenantDirectoryRecord(value) {
 function normalizeTenantDisplayName(value, fallback = "") {
   if (value === undefined && fallback) return fallback;
   if (typeof value !== "string") return null;
-  const normalized = value.normalize("NFC").replace(/[\u0000-\u001f\u007f]/g, " ").trim();
+  const normalized = value.normalize("NFC").split("").map((character) => {
+    const code = character.charCodeAt(0);
+    return code < 0x20 || code === 0x7f ? " " : character;
+  }).join("").trim();
   if (normalized.length < 2 || normalized.length > 80) return null;
   return normalized;
 }
@@ -541,6 +544,10 @@ function validAccountInput(name, password) {
 }
 
 export class PortfolioStateDO {
+  /**
+   * @param {DurableObjectState} ctx
+   * @param {Env} env
+   */
   constructor(ctx, env) {
     this.ctx = ctx;
     this.env = env;

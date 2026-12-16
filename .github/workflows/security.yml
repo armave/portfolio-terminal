@@ -48,38 +48,15 @@ jobs:
 
       - name: Publish actionable CI failure summary
         if: ${{ failure() || cancelled() }}
-        env:
-          CI_JOB_NAME: Classify changed files
-          CI_JOB_STATUS: ${{ job.status }}
-          CI_FAILURE_STAGES: >-
+        uses: ./.github/actions/ci-failure-summary
+        with:
+          job-name: Classify changed files
+          job-status: ${{ job.status }}
+          failure-stages: >-
             [
               {"name":"Repository checkout","outcome":"${{ steps.checkout.outcome || 'not-run' }}","category":"infrastructure"},
               {"name":"Changed-file API lookup and conservative classification","outcome":"${{ steps.classify.outcome || 'not-run' }}","category":"infrastructure"}
             ]
-        run: |
-          if node scripts/ci-failure-summary.mjs; then
-            :
-          else
-            {
-              echo "## CI failure diagnostics (fallback)"
-              echo
-              echo "| Field | Value |"
-              echo "|---|---|"
-              echo "| Workflow | $GITHUB_WORKFLOW |"
-              echo "| Job | $CI_JOB_NAME |"
-              echo "| Result | $CI_JOB_STATUS |"
-              echo "| Candidate | $GITHUB_SHA |"
-              echo "| Run | $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID |"
-              echo
-              echo "### Supplied step outcomes"
-              echo
-              echo '```json'
-              printf '%s\n' "$CI_FAILURE_STAGES"
-              echo '```'
-              echo
-              echo "The shared formatter was unavailable or failed. Inspect the exact run and do not infer success for skipped/not-run stages."
-            } >> "$GITHUB_STEP_SUMMARY"
-          fi
   workflow-security:
     name: Workflow lint and security analysis
     needs: detect-changes
@@ -123,40 +100,17 @@ jobs:
 
       - name: Publish actionable CI failure summary
         if: ${{ failure() || cancelled() }}
-        env:
-          CI_JOB_NAME: Workflow lint and security analysis
-          CI_JOB_STATUS: ${{ job.status }}
-          CI_FAILURE_STAGES: >-
+        uses: ./.github/actions/ci-failure-summary
+        with:
+          job-name: Workflow lint and security analysis
+          job-status: ${{ job.status }}
+          failure-stages: >-
             [
               {"name":"Repository checkout","outcome":"${{ steps.checkout.outcome || 'not-run' }}","category":"infrastructure"},
               {"name":"Actionlint installation and checksum verification","outcome":"${{ steps.install_actionlint.outcome || 'not-run' }}","category":"infrastructure"},
               {"name":"Actionlint workflow validation","outcome":"${{ steps.actionlint.outcome || 'not-run' }}","category":"security"},
               {"name":"Zizmor workflow security analysis","outcome":"${{ steps.zizmor.outcome || 'not-run' }}","category":"security"}
             ]
-        run: |
-          if node scripts/ci-failure-summary.mjs; then
-            :
-          else
-            {
-              echo "## CI failure diagnostics (fallback)"
-              echo
-              echo "| Field | Value |"
-              echo "|---|---|"
-              echo "| Workflow | $GITHUB_WORKFLOW |"
-              echo "| Job | $CI_JOB_NAME |"
-              echo "| Result | $CI_JOB_STATUS |"
-              echo "| Candidate | $GITHUB_SHA |"
-              echo "| Run | $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID |"
-              echo
-              echo "### Supplied step outcomes"
-              echo
-              echo '```json'
-              printf '%s\n' "$CI_FAILURE_STAGES"
-              echo '```'
-              echo
-              echo "The shared formatter was unavailable or failed. Inspect the exact run and do not infer success for skipped/not-run stages."
-            } >> "$GITHUB_STEP_SUMMARY"
-          fi
   secret-scan:
     name: New-commit secret scan
     if: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
@@ -206,38 +160,15 @@ jobs:
 
       - name: Publish actionable CI failure summary
         if: ${{ failure() || cancelled() }}
-        env:
-          CI_JOB_NAME: New-commit secret scan
-          CI_JOB_STATUS: ${{ job.status }}
-          CI_FAILURE_STAGES: >-
+        uses: ./.github/actions/ci-failure-summary
+        with:
+          job-name: New-commit secret scan
+          job-status: ${{ job.status }}
+          failure-stages: >-
             [
               {"name":"Repository history checkout","outcome":"${{ steps.checkout.outcome || 'not-run' }}","category":"infrastructure"},
               {"name":"Gitleaks scan of introduced commits","outcome":"${{ steps.gitleaks_scan.outcome || 'not-run' }}","category":"security"}
             ]
-        run: |
-          if node scripts/ci-failure-summary.mjs; then
-            :
-          else
-            {
-              echo "## CI failure diagnostics (fallback)"
-              echo
-              echo "| Field | Value |"
-              echo "|---|---|"
-              echo "| Workflow | $GITHUB_WORKFLOW |"
-              echo "| Job | $CI_JOB_NAME |"
-              echo "| Result | $CI_JOB_STATUS |"
-              echo "| Candidate | $GITHUB_SHA |"
-              echo "| Run | $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID |"
-              echo
-              echo "### Supplied step outcomes"
-              echo
-              echo '```json'
-              printf '%s\n' "$CI_FAILURE_STAGES"
-              echo '```'
-              echo
-              echo "The shared formatter was unavailable or failed. Inspect the exact run and do not infer success for skipped/not-run stages."
-            } >> "$GITHUB_STEP_SUMMARY"
-          fi
   historical-secret-audit:
     name: Full-history secret audit (advisory)
     if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
@@ -274,39 +205,15 @@ jobs:
 
       - name: Publish actionable CI failure summary
         if: ${{ failure() || cancelled() }}
-        env:
-          CI_JOB_NAME: Full-history secret audit
-          CI_JOB_STATUS: ${{ job.status }}
-          CI_FAILURE_STAGES: >-
+        uses: ./.github/actions/ci-failure-summary
+        with:
+          job-name: Full-history secret audit
+          job-status: ${{ job.status }}
+          failure-stages: >-
             [
               {"name":"Full repository history checkout","outcome":"${{ steps.checkout.outcome || 'not-run' }}","category":"infrastructure"},
               {"name":"Advisory full-history Gitleaks audit","outcome":"${{ steps.historical_gitleaks.outcome || 'not-run' }}","category":"security"}
             ]
-        run: |
-          if node scripts/ci-failure-summary.mjs; then
-            :
-          else
-            {
-              echo "## CI failure diagnostics (fallback)"
-              echo
-              echo "| Field | Value |"
-              echo "|---|---|"
-              echo "| Workflow | $GITHUB_WORKFLOW |"
-              echo "| Job | $CI_JOB_NAME |"
-              echo "| Result | $CI_JOB_STATUS |"
-              echo "| Candidate | $GITHUB_SHA |"
-              echo "| Run | $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID |"
-              echo
-              echo "### Supplied step outcomes"
-              echo
-              echo '```json'
-              printf '%s\n' "$CI_FAILURE_STAGES"
-              echo '```'
-              echo
-              echo "The shared formatter was unavailable or failed. Inspect the exact run and do not infer success for skipped/not-run stages."
-            } >> "$GITHUB_STEP_SUMMARY"
-          fi
-
   scheduled-dependency-audit:
     name: Scheduled npm dependency audit
     if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
@@ -359,10 +266,11 @@ jobs:
 
       - name: Publish actionable CI failure summary
         if: ${{ failure() || cancelled() }}
-        env:
-          CI_JOB_NAME: Scheduled npm dependency audit
-          CI_JOB_STATUS: ${{ job.status }}
-          CI_FAILURE_STAGES: >-
+        uses: ./.github/actions/ci-failure-summary
+        with:
+          job-name: Scheduled npm dependency audit
+          job-status: ${{ job.status }}
+          failure-stages: >-
             [
               {"name":"Repository checkout","outcome":"${{ steps.checkout.outcome || 'not-run' }}","category":"infrastructure"},
               {"name":"Node.js setup","outcome":"${{ steps.setup_node.outcome || 'not-run' }}","category":"infrastructure"},
@@ -370,30 +278,6 @@ jobs:
               {"name":"Full dependency audit","outcome":"${{ steps.full_audit.outcome || 'not-run' }}","category":"security"},
               {"name":"Production dependency audit","outcome":"${{ steps.production_audit.outcome || 'not-run' }}","category":"security"}
             ]
-        run: |
-          if node scripts/ci-failure-summary.mjs; then
-            :
-          else
-            {
-              echo "## CI failure diagnostics (fallback)"
-              echo
-              echo "| Field | Value |"
-              echo "|---|---|"
-              echo "| Workflow | $GITHUB_WORKFLOW |"
-              echo "| Job | $CI_JOB_NAME |"
-              echo "| Result | $CI_JOB_STATUS |"
-              echo "| Candidate | $GITHUB_SHA |"
-              echo "| Run | $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID |"
-              echo
-              echo "### Supplied step outcomes"
-              echo
-              echo '```json'
-              printf '%s\n' "$CI_FAILURE_STAGES"
-              echo '```'
-              echo
-              echo "The shared formatter was unavailable or failed. Inspect the exact run and do not infer success for skipped/not-run stages."
-            } >> "$GITHUB_STEP_SUMMARY"
-          fi
   codeql:
     name: CodeQL JavaScript and TypeScript
     needs: detect-changes
@@ -414,49 +298,26 @@ jobs:
 
       - name: Initialize CodeQL
         id: initialize_codeql
-        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           languages: javascript-typescript
           build-mode: none
 
       - name: Perform CodeQL analysis
         id: analyze_codeql
-        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           category: /language:javascript-typescript
 
       - name: Publish actionable CI failure summary
         if: ${{ failure() || cancelled() }}
-        env:
-          CI_JOB_NAME: CodeQL JavaScript and TypeScript
-          CI_JOB_STATUS: ${{ job.status }}
-          CI_FAILURE_STAGES: >-
+        uses: ./.github/actions/ci-failure-summary
+        with:
+          job-name: CodeQL JavaScript and TypeScript
+          job-status: ${{ job.status }}
+          failure-stages: >-
             [
               {"name":"Repository checkout","outcome":"${{ steps.checkout.outcome || 'not-run' }}","category":"infrastructure"},
               {"name":"CodeQL initialization","outcome":"${{ steps.initialize_codeql.outcome || 'not-run' }}","category":"security"},
               {"name":"CodeQL analysis","outcome":"${{ steps.analyze_codeql.outcome || 'not-run' }}","category":"security"}
             ]
-        run: |
-          if node scripts/ci-failure-summary.mjs; then
-            :
-          else
-            {
-              echo "## CI failure diagnostics (fallback)"
-              echo
-              echo "| Field | Value |"
-              echo "|---|---|"
-              echo "| Workflow | $GITHUB_WORKFLOW |"
-              echo "| Job | $CI_JOB_NAME |"
-              echo "| Result | $CI_JOB_STATUS |"
-              echo "| Candidate | $GITHUB_SHA |"
-              echo "| Run | $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID |"
-              echo
-              echo "### Supplied step outcomes"
-              echo
-              echo '```json'
-              printf '%s\n' "$CI_FAILURE_STAGES"
-              echo '```'
-              echo
-              echo "The shared formatter was unavailable or failed. Inspect the exact run and do not infer success for skipped/not-run stages."
-            } >> "$GITHUB_STEP_SUMMARY"
-          fi

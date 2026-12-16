@@ -48,6 +48,15 @@ interface PendingPortfolioStateRecoveryWrite {
 }
 
 const portfolioStateSnapshotCacheByScope = new Map<string, Record<string, unknown>>();
+
+interface PortfolioStateComparableCacheEntry {
+  encodedValue: string;
+  comparable: string;
+  snapshot: Record<string, unknown>;
+}
+
+/** Avoid decoding and re-comparing the last successful same-scope state write. */
+const portfolioStateComparableCacheByScope = new Map<string, PortfolioStateComparableCacheEntry>();
 const portfolioStateRecoveryWriteQueuesByScope = new Map<string, Promise<boolean>>();
 const portfolioStateRecoveryPendingWritesByScope = new Map<string, PendingPortfolioStateRecoveryWrite>();
 const portfolioStateRecoveryScheduledWritesByScope = new Map<string, Promise<boolean>>();
@@ -640,6 +649,7 @@ export async function flushPortfolioStateRecoveryPersistence(): Promise<boolean>
 /** Clear only the portfolio recovery rows; the separate closed-history rows remain intact. */
 export async function clearPortfolioStateRecoveryPersistence(scope = activePortfolioStorageScope): Promise<void> {
   portfolioStateSnapshotCacheByScope.delete(scope);
+  portfolioStateComparableCacheByScope.delete(scope);
   await flushPortfolioStateRecoveryScope(scope);
   try {
     const db = await openHistoryDatabase(scope);
@@ -660,6 +670,7 @@ export async function clearPortfolioStateRecoveryPersistence(scope = activePortf
     logSafeDiagnostic('warn', 'browser-storage', error);
   }
   portfolioStateSnapshotCacheByScope.delete(scope);
+  portfolioStateComparableCacheByScope.delete(scope);
 }
 
 
@@ -1278,20 +1289,26 @@ function persistPortfolioSnapshot(
   if (!storage) return { success: false, stateChanged: false, savedAt: null };
 
   const savedAt = Date.now();
+  let persistedState: Record<string, unknown>;
+  let nextStateSnapshot: Record<string, unknown>;
   let persistedStateJson: string;
   let brokerRulesJson: string | null = null;
   let nextComparable: string;
   const stateKey = scopedStorageKey(STORAGE_KEY_STATE, scope);
   const brokerRulesKey = scopedStorageKey(STORAGE_KEY_RULES, scope);
   try {
-    const persistedState: Record<string, unknown> = { ...state, lastUpdated: savedAt };
+    persistedState = { ...state, lastUpdated: savedAt };
     delete persistedState.gatewaySecret;
     delete persistedState.brokerExecutedTrades;
     delete persistedState.cashflows;
-    persistedStateJson = encodePortfolioStateSnapshotJson(JSON.stringify(persistedState));
-    nextComparable = JSON.stringify(persistedState, (key, value) =>
-      key === 'lastUpdated' ? undefined : value
-    );
+    const serializedState = JSON.stringify(persistedState);
+    // Recovery snapshots must match the persisted JSON representation exactly:
+    // JSON.stringify normalizes dates/non-finite values and omits undefined fields.
+    nextStateSnapshot = JSON.parse(serializedState) as Record<string, unknown>;
+    persistedStateJson = encodePortfolioStateSnapshotJson(serializedState);
+    const comparableState = { ...persistedState };
+    delete comparableState.lastUpdated;
+    nextComparable = JSON.stringify(comparableState);
     if (options.brokerRules) brokerRulesJson = JSON.stringify(options.brokerRules);
   } catch (err) {
     logSafeDiagnostic('error', 'browser-storage', err);
@@ -1332,27 +1349,33 @@ function persistPortfolioSnapshot(
     return { success: false, stateChanged: false, savedAt: null };
   }
 
-  let previousComparable = '';
   const previousRaw = previousValues.get(stateKey);
-  if (previousRaw) {
-    try {
-      const previous = JSON.parse(decodePortfolioStateSnapshotJson(previousRaw));
-      if (previous && typeof previous === 'object' && !Array.isArray(previous)) {
-        const comparable = { ...previous };
-        delete comparable.lastUpdated;
-        delete comparable.gatewaySecret;
-        previousComparable = JSON.stringify(comparable);
+  let previousComparable = '';
+  let previousStateSnapshot: Record<string, unknown> | null = null;
+  const comparableCache = portfolioStateComparableCacheByScope.get(scope);
+  if (previousRaw && comparableCache?.encodedValue === previousRaw) {
+    previousComparable = comparableCache.comparable;
+    previousStateSnapshot = comparableCache.snapshot;
+  } else if (previousRaw) {
+    // Decode/parse the on-disk value once only when it is not the exact snapshot
+    // last successfully written by this runtime and storage scope.
+    previousStateSnapshot = parsePortfolioStateSnapshot(previousRaw);
+    if (previousStateSnapshot) {
+      const comparableState = { ...previousStateSnapshot };
+      delete comparableState.lastUpdated;
+      delete comparableState.gatewaySecret;
+      try {
+        previousComparable = JSON.stringify(comparableState);
+      } catch (err) {
+        logSafeDiagnostic('error', 'browser-storage', err);
+        return { success: false, stateChanged: false, savedAt: null };
       }
-    } catch {
-      // Corrupt/legacy storage is repaired by this save and counts as a change.
     }
   }
-  const stateChanged = previousComparable !== nextComparable;
 
-  const previousStateSnapshot = parsePortfolioStateSnapshot(previousRaw ?? null) ??
-    portfolioStateSnapshotCacheByScope.get(scope) ?? null;
-  const nextStateSnapshot = parsePortfolioStateSnapshot(persistedStateJson);
-  if (!nextStateSnapshot) return { success: false, stateChanged: false, savedAt: null };
+  const stateChanged = previousComparable !== nextComparable;
+  previousStateSnapshot ??= portfolioStateSnapshotCacheByScope.get(scope) ?? null;
+  // The cache uses a detached JSON snapshot; later caller-side nested mutations cannot alter recovery state.
 
   const attemptedKeys: string[] = [];
   try {
@@ -1376,6 +1399,11 @@ function persistPortfolioSnapshot(
 
   state.lastUpdated = savedAt;
   portfolioStateSnapshotCacheByScope.set(scope, nextStateSnapshot);
+  portfolioStateComparableCacheByScope.set(scope, {
+    encodedValue: persistedStateJson,
+    comparable: nextComparable,
+    snapshot: nextStateSnapshot
+  });
   if (stateChanged || resetRecovery) {
     queuePortfolioStateRecoveryWrite(
       nextStateSnapshot,
@@ -1386,7 +1414,6 @@ function persistPortfolioSnapshot(
   }
   return { success: true, stateChanged, savedAt };
 }
-
 export async function savePortfolioSnapshot<TState extends object>(
   state: TState,
   history: ClosedHistorySnapshot,

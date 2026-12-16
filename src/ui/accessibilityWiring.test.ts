@@ -75,6 +75,17 @@ describe('Stage 10 accessibility wiring', () => {
     expect(styles).toContain('.margin-risk-overview-dialog');
   });
 
+  it('uses named semantic Closed History regions and controls', () => {
+    const source = readSource('../components/ClosedHistoryDesk.tsx');
+    const ledger = readSource('../components/CashActivityLedger.tsx');
+    expect(source).toContain('aria-controls="closedTradesHistory"');
+    expect(source).toContain('aria-controls="cashActivityPanel"');
+    expect(source).toContain('<section key={pagination.currentPage} id="closedTradesHistory"');
+    expect(ledger).toContain('<section id="cashActivityPanel"');
+    expect(source).toContain('<div id="cashActivityPanel" hidden aria-hidden="true" />');
+    expect(source).toContain('<div id="closedTradesHistory" hidden aria-hidden="true" />');
+  });
+
   it('makes News and Stocktwits feeds keyboard-scrollable named regions', () => {
     const source = readSource('../components/MarketInsightsPanel.tsx');
 
