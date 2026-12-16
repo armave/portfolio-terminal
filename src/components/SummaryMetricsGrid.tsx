@@ -2,7 +2,7 @@ import { lazy, memo, Suspense } from 'preact/compat';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { BoardState, BrokerAssumptions, PortfolioState, QuoteDetails } from '../types/portfolio';
 import { useActiveView, usePortfolioSelector } from '../store/portfolioStore';
-import { formatUSD, formatQuoteFreshnessSummary, formatQuoteLastFetched, formatQuoteMetadata, formatRiskTrigger, getQuoteFreshness, summarizeQuoteFreshness } from '../utils/formatters';
+import { formatUSD, formatQuoteFreshnessSummary, formatQuoteLastFetched, formatQuoteMetadata, formatQuoteProviderName, formatRiskTrigger, getQuoteFreshness, summarizeQuoteFreshness } from '../utils/formatters';
 import { arePortfolioPositionsFinanciallyEqual, calculateCombinedMetrics } from '../domain/portfolioSelectors';
 import { resolveMarginPositionAllocationBasis, resolveMarginPositionCostBasis } from '../domain/marginCostBasis';
 import { FREEDOM_BROKER_TIME_ZONE } from '../domain/brokerAssumptions';
@@ -1062,7 +1062,7 @@ function SummaryMetricsGridView({ isAdmin }: { isAdmin: boolean }) {
                               <QuoteVolumeBadge volumeValue={position.quoteDetails?.volumeValue} currency={position.quoteDetails?.currency} lastTradeTime={position.quoteDetails?.lastTradeTime} serverTime={position.quoteDetails?.serverTime} isAdmin={isAdmin} />
                             </span>
                           </span>
-                          <span class="text-slate-500">{formatQuoteMetadata(position, refreshIntervalMs)}</span>
+                          <span class="text-slate-500">{isAdmin ? formatQuoteMetadata(position, refreshIntervalMs) : formatQuoteProviderName(position)}</span>
                         </div>
                       );
                     })}

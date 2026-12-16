@@ -144,7 +144,7 @@ describe('portfolio metric quote updates', () => {
     expect(source).toContain('Ticker market context');
     expect(source).toContain('<QuoteVolumeBadge volumeValue={position.quoteDetails?.volumeValue} currency={position.quoteDetails?.currency} lastTradeTime={position.quoteDetails?.lastTradeTime} serverTime={position.quoteDetails?.serverTime} isAdmin={isAdmin} />');
     expect(source).toContain('export function MarginQuoteHeaderMeta');
-    expect(source).toContain('formatQuoteMetadata(position, refreshIntervalMs)');
+    expect(source).toContain('isAdmin ? formatQuoteMetadata(position, refreshIntervalMs) : formatQuoteProviderName(position)');
     expect(source).toContain('export function MarginQuoteProvenancePopover');
     expect(source).toContain('id="marginQuoteProvenancePopover"');
     expect(source).toContain('hidden={!open}');
