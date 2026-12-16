@@ -93,10 +93,10 @@ export default defineConfig({
       },
       includeAssets: ['ico.svg', 'pwa-180.png', 'pwa-192.png'],
       manifest: {
-        name: 'Portfolio Terminal',
-        short_name: 'Portfolio',
+        name: 'Portfolio Navigator',
+        short_name: 'Navigator',
         id: '/portfolio-terminal/',
-        description: 'Personal stock portfolio tracker and margin scenario calculator',
+        description: 'Investment intelligence workspace for portfolio tracking, risk visibility, and scenario analysis',
         theme_color: '#0f172a',
         background_color: '#0f172a',
         display: 'standalone',
