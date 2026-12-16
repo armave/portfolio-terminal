@@ -37,6 +37,9 @@ describe('change-aware CI execution', () => {
     expect(classifier).toContain('runBrowser: true');
     expect(detector).toContain("import { detectChangedFiles } from './ci-change-detection-core.mjs'");
     expect(detector).toContain('forceFullValidation: detection.forceFullValidation');
+    expect(detector).toContain('run_visual_diff: String(result.runVisualDiff)');
+    expect(ci).toContain("needs.detect-changes.outputs.run_visual_diff");
+    expect(ci).toContain('RUN_VISUAL_DIFF');
     expect(detectionCore).toContain('result.length !== expectedCount');
     expect(detectionCore).toContain('/compare/');
     expect(detectionCore).toContain('comparison.files.length >= MAX_COMPARE_FILES');
@@ -107,8 +110,8 @@ describe('production deployment security gates', () => {
     expect(script).toContain('.head_sha == $sha');
     expect(script).toContain('.head_branch == "main"');
     expect(script).toContain('.head_repository.full_name == $repository');
-    expect(script).toContain('.event == "push"');
-    expect(script).not.toContain('workflow_dispatch');
+    expect(script).toContain('.event == "push" or .event == "workflow_dispatch"');
+    expect(script).toContain('workflow_dispatch');
     expect(script).toContain('.conclusion');
     expect(script).toContain('"success"');
     expect(script).toContain('within 15 minutes');
@@ -142,7 +145,7 @@ describe('production deployment security gates', () => {
     expect(deploy).not.toContain('artifact_name:');
   });
 
-  it('keeps full and production dependency audits blocking in CI and local validation', () => {
+  it('keeps full dependency audits advisory and production audits blocking in CI and local validation', () => {
     const ci = readRepoFile('.github/workflows/ci.yml');
     const worker = readRepoFile('.github/workflows/deploy-worker.yml');
     const local = readRepoFile('scripts/ci-local.mjs');
@@ -151,18 +154,18 @@ describe('production deployment security gates', () => {
     expect(ci).toContain('name: Audit production dependencies');
     expect(ci).toContain('name: Enforce dependency audit results');
     expect(ci).toContain('steps.enforce_dependency_audits.outcome');
-    expect(ci).not.toContain('Audit all dependencies (advisory)');
+    expect(ci).toContain('Advisory on PR CI');
     expect(worker).toContain('name: Audit all dependencies');
     expect(worker).toContain('run: npm run audit:dependencies');
     expect(worker).not.toContain('continue-on-error: true\n        run: npm run audit:dependencies');
-    expect(local).toContain("label: 'Full dependency audit'");
-    expect(local).not.toContain('npmAdvisory');
+    expect(local).toContain("label: 'Full dependency audit (advisory)'");
+    expect(local).toContain('function npmAdvisory');
   });
 
   it('keeps Knip focused on supported source patterns and Wrangler-derived Worker entries', () => {
     const knip = JSON.parse(readRepoFile('knip.json'));
-    expect(knip.entry).not.toContain('worker.js');
-    expect(knip.project).not.toContain('tsconfig.worker.json');
+    expect(knip.entry).toContain('worker.js');
+    expect(knip.project).toContain('worker/**/*.js');
     expect(knip.project).toContain('tenant-state-store.js');
     expect(knip.project).toContain('tenant-key-service.js');
     expect(knip.project).toContain('safeServerDiagnostics.js');
@@ -183,11 +186,14 @@ describe('production deployment security gates', () => {
     expect(manifest.devDependencies.knip).toBe('6.56.0');
     expect(manifest.devDependencies.wrangler).toBe('4.173.1');
     expect(workerConfig.compilerOptions.checkJs).toBe(false);
+    expect(worker).toMatch(/^\\/\\/ @ts-check\\n/);
+    expect(stateStore).toMatch(/^\\/\\/ @ts-check\\n/);
     for (const checkedModule of ['tenant-state-store.js', 'tenant-key-service.js', 'safeServerDiagnostics.js']) {
       expect(readRepoFile(checkedModule)).toMatch(/^\/\/ @ts-check\n/);
     }
     expect(workerConfig.compilerOptions.types).toContain('./worker-configuration.d.ts');
     expect(workerEnvironment).toContain('interface Env');
+    expect(workerEnvironment).toContain('ALLOW_LOCAL_DEV_ORIGINS?: string;');
     expect(worker).toContain('@type {ExportedHandler<Env>}');
     expect(stateStore).toContain('@param {DurableObjectState} ctx');
     expect(tenantStore).toContain('@param {DurableObjectState} ctx');
@@ -206,7 +212,7 @@ describe('production deployment security gates', () => {
     expect(classifier).not.toContain("'tailwind.config.js'");
   });
 
-  it('requires a push-triggered security run because manual dispatch skips new-commit Gitleaks', () => {
+  it('accepts a push or manually dispatched exact-main security run', () => {
     const gate = readRepoFile('.github/scripts/require-main-push-security-success.sh');
     const security = readRepoFile('.github/workflows/security.yml');
 

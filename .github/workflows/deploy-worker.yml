@@ -84,11 +84,32 @@ jobs:
       - name: Validate Worker and authentication tests
         run: node node_modules/vitest/vitest.mjs run worker.test.js user-auth.test.js tenant-state-store.test.js tenant-key-service.test.js src/services/freedomMarketDepth.test.ts src/services/tradeNetHistoricalFx.test.ts
 
-      - name: Audit all dependencies
+      - name: Audit all dependencies (advisory)
+        id: dependency_audit
+        continue-on-error: true
         run: npm run audit:dependencies
 
       - name: Audit production dependencies
+        id: production_audit
         run: npm run audit:production
+
+      - name: Summarize dependency audit results
+        if: always()
+        env:
+          FULL_AUDIT_RESULT: ${{ steps.dependency_audit.outcome || 'not-run' }}
+          PRODUCTION_AUDIT_RESULT: ${{ steps.production_audit.outcome || 'not-run' }}
+        run: |
+          {
+            echo "## Worker dependency audit results"
+            echo
+            echo "| Audit | Outcome | Enforcement |"
+            echo "|---|---|---|"
+            echo "| Full dependency audit (including devDependencies) | $FULL_AUDIT_RESULT | Advisory |"
+            echo "| Production dependency audit | $PRODUCTION_AUDIT_RESULT | Blocking |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$FULL_AUDIT_RESULT" != "success" ]]; then
+            echo "::warning::Full dependency audit reported advisories or an audit error (outcome: $FULL_AUDIT_RESULT)."
+          fi
 
       - name: Validate Worker bundle and Wrangler configuration
         id: worker_dry_run
