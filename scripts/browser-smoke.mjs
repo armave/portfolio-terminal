@@ -2230,10 +2230,9 @@ try {
     const button = document.querySelector('#settingsDesk button[aria-label="Sync portfolio"]');
     return button instanceof HTMLButtonElement && button.getAttribute('aria-busy') === 'false';
   }, null, { timeout: 30_000 });
-  // The same smoke is used for base/PR before-and-after screenshots. The base
-  // build is expected to retain the pre-fix behavior; enforce redaction only on
-  // the PR build whose UX_EXPECT_NEW_HEADER flag is true.
-  if (process.env.UX_EXPECT_NEW_HEADER !== 'false') {
+  // Baseline and candidate share current brand/navigation expectations.
+  // Only the candidate enables the focused cloud-error-redaction assertion.
+  if (process.env.UX_EXPECT_REDACT_CLOUD_ERRORS === 'true') {
     const rawConflictAlerts = await page.locator('[role="alert"]').evaluateAll((elements) =>
       elements
         .filter((element) => element.textContent?.includes('Cloud revision conflict.'))
