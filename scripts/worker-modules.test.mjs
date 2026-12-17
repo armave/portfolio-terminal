@@ -1,6 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createTenantAuthorizationAssertion } from '../worker/auth.js';
 import {
+  ALLOWED_GEMINI_MODELS,
+  MAX_TICKERS,
+  applyWorkerSecurityHeaders,
+  isValidDateOnly,
+  jsonError,
+  normalizeGeminiModel,
+  resolveCorsHeaders,
+  validSymbolList
+} from '../worker/httpSecurity.js';
+import {
   classifyTradeNetLoginHttpFailure,
   classifyTradeNetLoginPayloadFailure,
   getTradeNetLoginProviderRetryAfterMilliseconds,
@@ -446,5 +456,171 @@ describe('TradeNet client error allowlist', () => {
       retryAfterSeconds: -1,
       sid: 'private'
     })).toBeNull();
+  });
+});
+
+
+describe('Worker HTTP security boundary helpers', () => {
+  const requestWithOrigin = (origin) => new Request('https://worker.test/api/quotes', {
+    headers: origin === undefined ? {} : { Origin: origin }
+  });
+
+  describe('CORS origin resolution', () => {
+    it('parses comma-separated ALLOWED_ORIGINS with trimming and empty-entry filtering', () => {
+      const env = {
+        ALLOWED_ORIGINS: ' https://app.example, ,https://admin.example  ',
+        ENVIRONMENT: 'production'
+      };
+      expect(resolveCorsHeaders(requestWithOrigin('https://app.example'), env)?.['Access-Control-Allow-Origin'])
+        .toBe('https://app.example');
+      expect(resolveCorsHeaders(requestWithOrigin('https://admin.example'), env)?.['Access-Control-Allow-Origin'])
+        .toBe('https://admin.example');
+      expect(resolveCorsHeaders(requestWithOrigin('https://missing.example'), env)).toBeNull();
+    });
+
+    it('matches configured origins exactly and rejects malformed or disallowed origins', () => {
+      expect(resolveCorsHeaders(requestWithOrigin('https://app.example/path'), {
+        ALLOWED_ORIGINS: 'https://app.example'
+      })).toBeNull();
+      expect(resolveCorsHeaders(requestWithOrigin('https://APP.example'), {
+        ALLOWED_ORIGINS: 'https://app.example'
+      })).toBeNull();
+      expect(resolveCorsHeaders(requestWithOrigin('https://app.example'), {
+        ALLOWED_ORIGINS: '   '
+      })).toBeNull();
+      expect(resolveCorsHeaders(requestWithOrigin('https://evil.example'), {})).toBeNull();
+    });
+
+    it('allows configured origins in production independently of the local-development flag', () => {
+      const headers = resolveCorsHeaders(requestWithOrigin('https://app.example'), {
+        ALLOWED_ORIGINS: 'https://app.example',
+        ALLOW_LOCAL_DEV_ORIGINS: 'false',
+        ENVIRONMENT: 'production'
+      });
+      expect(headers?.['Access-Control-Allow-Origin']).toBe('https://app.example');
+    });
+
+    it.each(['development', 'test', 'local'])(
+      'allows localhost origins only when explicitly enabled in %s',
+      (environment) => {
+        const env = { ALLOW_LOCAL_DEV_ORIGINS: 'true', ENVIRONMENT: environment };
+        expect(resolveCorsHeaders(requestWithOrigin('http://localhost:5173'), env)?.['Access-Control-Allow-Origin'])
+          .toBe('http://localhost:5173');
+        expect(resolveCorsHeaders(requestWithOrigin('http://127.0.0.1:5173'), env)?.['Access-Control-Allow-Origin'])
+          .toBe('http://127.0.0.1:5173');
+      }
+    );
+
+    it.each([
+      ['production', 'true'],
+      ['staging', 'true'],
+      ['development', 'false'],
+      ['test', true],
+      ['local', undefined]
+    ])('does not enable local origins for ENVIRONMENT=%s and ALLOW_LOCAL_DEV_ORIGINS=%s', (environment, flag) => {
+      expect(resolveCorsHeaders(requestWithOrigin('http://localhost:5173'), {
+        ENVIRONMENT: environment,
+        ALLOW_LOCAL_DEV_ORIGINS: flag
+      })).toBeNull();
+    });
+
+    it('returns the base CORS headers without an allow-origin value when Origin is absent', () => {
+      const headers = resolveCorsHeaders(requestWithOrigin(undefined), {});
+      expect(headers).toMatchObject({
+        'Content-Type': 'application/json',
+        Vary: 'Origin',
+        'Access-Control-Allow-Methods': 'GET, HEAD, POST, PUT, OPTIONS',
+        'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-App-Auth, If-Match, Idempotency-Key',
+        'Access-Control-Expose-Headers': 'ETag, Idempotency-Replayed, Retry-After'
+      });
+      expect(headers).not.toHaveProperty('Access-Control-Allow-Origin');
+    });
+  });
+
+  describe('HTTP security headers', () => {
+    it('sets the required browser headers and preserves Cache-Control: no-store and existing headers', async () => {
+      const original = new Response('safe response', {
+        headers: {
+          'Cache-Control': 'no-store',
+          'X-Existing-Header': 'preserved'
+        }
+      });
+      const secured = applyWorkerSecurityHeaders(original, requestWithOrigin(undefined));
+      expect(secured.headers.get('X-Content-Type-Options')).toBe('nosniff');
+      expect(secured.headers.get('X-Frame-Options')).toBe('DENY');
+      expect(secured.headers.get('Content-Security-Policy')).toBe("frame-ancestors 'none'");
+      expect(secured.headers.get('Referrer-Policy')).toBe('no-referrer');
+      expect(secured.headers.get('Strict-Transport-Security'))
+        .toBe('max-age=31536000; includeSubDomains');
+      expect(secured.headers.get('Cache-Control')).toBe('no-store');
+      expect(secured.headers.get('X-Existing-Header')).toBe('preserved');
+      await expect(secured.text()).resolves.toBe('safe response');
+    });
+
+    it('removes HSTS on HTTP requests while retaining the remaining security headers', () => {
+      const original = new Response(null, {
+        headers: { 'Strict-Transport-Security': 'max-age=31536000', 'Cache-Control': 'no-store' }
+      });
+      const secured = applyWorkerSecurityHeaders(original, new Request('http://localhost:5173/'));
+      expect(secured.headers.get('Strict-Transport-Security')).toBeNull();
+      expect(secured.headers.get('X-Content-Type-Options')).toBe('nosniff');
+      expect(secured.headers.get('X-Frame-Options')).toBe('DENY');
+      expect(secured.headers.get('Cache-Control')).toBe('no-store');
+    });
+
+    it('returns WebSocket upgrade responses unchanged', () => {
+      const response = { status: 101, webSocket: {} };
+      expect(applyWorkerSecurityHeaders(response, requestWithOrigin(undefined))).toBe(response);
+    });
+  });
+
+  describe('input validation and response helpers', () => {
+    it('validates the existing ticker grammar and ten-symbol limit', () => {
+      expect(MAX_TICKERS).toBe(10);
+      expect(validSymbolList('AAPL, MSFT, BRK.B, SPY=1, ABC^')).toBe(true);
+      expect(validSymbolList('AAPL,,MSFT')).toBe(true);
+      expect(validSymbolList(Array.from({ length: MAX_TICKERS }, (_, index) => 'SYM' + index).join(',')))
+        .toBe(true);
+      expect(validSymbolList(Array.from({ length: MAX_TICKERS + 1 }, (_, index) => 'SYM' + index).join(',')))
+        .toBe(false);
+      expect(validSymbolList('')).toBe(false);
+      expect(validSymbolList(' , , ')).toBe(false);
+      expect(validSymbolList('lowercase')).toBe(false);
+      expect(validSymbolList('INVALID/CHAR')).toBe(false);
+      expect(validSymbolList('A'.repeat(21))).toBe(false);
+    });
+
+    it('accepts only exact, real YYYY-MM-DD calendar dates', () => {
+      expect(isValidDateOnly('2024-02-29')).toBe(true);
+      expect(isValidDateOnly('2026-12-17')).toBe(true);
+      expect(isValidDateOnly('2025-02-29')).toBe(false);
+      expect(isValidDateOnly('2026-04-31')).toBe(false);
+      expect(isValidDateOnly('2026-13-01')).toBe(false);
+      expect(isValidDateOnly('2026-1-01')).toBe(false);
+      expect(isValidDateOnly('2026-12-17T00:00:00Z')).toBe(false);
+      expect(isValidDateOnly(null)).toBe(false);
+    });
+
+    it('normalizes legacy Gemini aliases without coercing non-string values', () => {
+      expect(normalizeGeminiModel('models/gemini-2.5-flash-lite')).toBe('gemini-3.5-flash-lite');
+      expect(normalizeGeminiModel('gemini-2.5-flash-lite')).toBe('gemini-3.5-flash-lite');
+      expect(normalizeGeminiModel('models/gemini-3.8-flash')).toBe('gemini-3.8-flash');
+      expect(normalizeGeminiModel('models/models/gemini-pro')).toBe('models/gemini-pro');
+      expect(normalizeGeminiModel(null)).toBeNull();
+      expect(ALLOWED_GEMINI_MODELS).toContain('gemini-3.8-flash');
+      expect(ALLOWED_GEMINI_MODELS).not.toContain('gemini-unknown');
+      expect(Object.isFrozen(ALLOWED_GEMINI_MODELS)).toBe(true);
+    });
+
+    it('creates JSON errors with the original status and supplied headers', async () => {
+      const response = jsonError('Not allowed.', 403, {
+        'Cache-Control': 'no-store',
+        'X-Error-Class': 'request-rejected'
+      });
+      expect(response.status).toBe(403);
+      expect(response.headers.get('Cache-Control')).toBe('no-store');
+      expect(response.headers.get('X-Error-Class')).toBe('request-rejected');
+      await expect(response.json()).resolves.toEqual({ error: 'Not allowed.' });
+    });
   });
 });

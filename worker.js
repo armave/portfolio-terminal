@@ -3,6 +3,7 @@ import { normalizeTradeNetHistoricalFxResponse } from "./src/services/tradeNetHi
 import { sanitizeFreedomMarketDepth } from "./src/services/freedomMarketDepth.js";
 import { logServerDiagnostic } from "./safeServerDiagnostics.js";
 import { createTradeNetSafeError, getTradeNetErrorResponse } from "./worker/tradenetErrors.js";
+import { ALLOWED_GEMINI_MODELS, MAX_TICKERS, applyWorkerSecurityHeaders, isValidDateOnly, jsonError, normalizeGeminiModel, resolveCorsHeaders, validSymbolList } from "./worker/httpSecurity.js";
 import { classifyTradeNetLoginHttpFailure, classifyTradeNetLoginPayloadFailure } from "./worker/tradenetLogin.js";
 import { createTenantAuthorizationAssertion } from "./worker/auth.js";
 import { AUTH_EDGE_RATE_LIMITED_PATHS, enforceAuthEdgeRateLimit, isTrustedCloudflareClientIp } from "./worker/rateLimit.js";
@@ -31,7 +32,6 @@ async function constantTimeSecretEquals(candidate, expected) {
 
 const MAX_REQUEST_BYTES = 20 * 1024 * 1024;
 const MAX_PROMPT_LENGTH = 12_000;
-const MAX_TICKERS = 10;
 const PROVIDER_CACHE_TTL_MS = { yahoo_quote: 8_000, freedom_quote: 5_000, finnhub: 5_000, twelvedata: 5_000, finnhub_history: 5 * 60 * 1000, finnhub_events: 5 * 60 * 1000, finnhub_calendar: 6 * 60 * 60 * 1000, finnhub_market_status: 15_000 };
 const PROVIDER_COOLDOWN_MS = { yahoo_quote: 3_000, freedom_quote: 10_000, finnhub: 5_000, twelvedata: 5_000, finnhub_history: 15_000, finnhub_events: 15_000, finnhub_calendar: 30_000, finnhub_market_status: 5_000 };
 const providerResponseCache = new Map();
@@ -132,22 +132,6 @@ async function withProviderCache(provider, key, fetcher) {
     }
 }
 
-const ALLOWED_GEMINI_MODELS = new Set([
-    "gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite",
-    "gemini-3.1-flash", "gemini-3.1-pro", "gemini-2.5-flash",
-    "gemini-2.5-pro", "gemini-flash", "gemini-pro"
-]);
-
-function normalizeGeminiModel(model) {
-    const normalized = typeof model === "string" ? model.replace(/^models\//, "") : model;
-    // Google retired this model for new users; keep older clients working by
-    // transparently upgrading their request to the supported replacement.
-    return normalized === "gemini-2.5-flash-lite" ? "gemini-3.5-flash-lite" : normalized;
-}
-
-function jsonError(message, status, headers) {
-    return new Response(JSON.stringify({ error: message }), { status, headers });
-}
 
 const PORTFOLIO_STATE_INTERNAL_BODY_MAX_BYTES = 1024 * 1024;
 const GUEST_ACCOUNT_RATE_LIMIT_PERIOD_SECONDS = 60;
@@ -205,21 +189,6 @@ function getPortfolioStateStub(env) {
     };
 }
 
-function applyWorkerSecurityHeaders(response, request) {
-    if (response.status === 101 || response.webSocket) return response;
-    const headers = new Headers(response.headers);
-    headers.set("X-Content-Type-Options", "nosniff");
-    if (new URL(request.url).protocol === "https:") {
-        headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
-    } else {
-        // HSTS on local HTTP development hosts can pin the browser to HTTPS.
-        headers.delete("Strict-Transport-Security");
-    }
-    headers.set("X-Frame-Options", "DENY");
-    headers.set("Content-Security-Policy", "frame-ancestors 'none'");
-    headers.set("Referrer-Policy", "no-referrer");
-    return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
-}
 
 async function enforceAccountRateLimit(request, env, action, role, accountId, corsHeaders) {
     const required = env.PROXY_RATE_LIMITER_REQUIRED === "true";
@@ -269,17 +238,6 @@ async function resolveAuthPrincipal(authStub, request) {
 }
 
 
-function validSymbolList(symbol) {
-    const symbols = symbol.split(",").map(value => value.trim()).filter(Boolean);
-    return symbols.length > 0 && symbols.length <= MAX_TICKERS &&
-        symbols.every(value => /^[A-Z0-9.^=-]{1,20}$/.test(value));
-}
-
-function isValidDateOnly(value) {
-    if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-    const parsed = new Date(value + "T00:00:00.000Z");
-    return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
-}
 
 const TRADE_NET_CASHFLOW_PAGE_SIZE = 1_000;
 const MAX_TRADE_NET_CASHFLOW_ROWS = 50_000;
@@ -426,29 +384,6 @@ export async function fetchWithTimeout(input, init = {}, timeoutMs = 8000) {
 
 const USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36";
 
-function resolveCorsHeaders(request, env = {}) {
-    const configuredOrigins = typeof env.ALLOWED_ORIGINS === "string" && env.ALLOWED_ORIGINS.trim()
-        ? env.ALLOWED_ORIGINS.split(",").map(origin => origin.trim()).filter(Boolean)
-        : [];
-    const origin = request.headers.get("Origin");
-    const localDevelopmentOrigins = new Set([
-        "http://localhost:5173",
-        "http://127.0.0.1:5173"
-    ]);
-    const nonProduction = ["development", "test", "local"].includes(env.ENVIRONMENT);
-    const localOriginsEnabled = env.ALLOW_LOCAL_DEV_ORIGINS === "true" && nonProduction;
-    const allowed = Boolean(origin && (configuredOrigins.includes(origin) || (localOriginsEnabled && localDevelopmentOrigins.has(origin))));
-    if (origin && !allowed) return null;
-    const headers = {
-        "Content-Type": "application/json",
-        "Vary": "Origin",
-        "Access-Control-Allow-Methods": "GET, HEAD, POST, PUT, OPTIONS",
-        "Access-Control-Allow-Headers": "Content-Type, Authorization, X-App-Auth, If-Match, Idempotency-Key",
-        "Access-Control-Expose-Headers": "ETag, Idempotency-Replayed, Retry-After"
-    };
-    if (allowed) headers["Access-Control-Allow-Origin"] = origin;
-    return headers;
-}
 
 export function normalizeMarketState(value) {
     const marketState = typeof value === "string" ? value : "CLOSED";
@@ -3010,7 +2945,7 @@ async function handleWorkerRequest(request, env) {
                     return jsonError("Prompt exceeds the 12,000-character limit.", 413, corsHeaders);
                 }
                 const requestedModel = body.model === undefined ? undefined : normalizeGeminiModel(body.model);
-                if (requestedModel !== undefined && (typeof requestedModel !== "string" || !ALLOWED_GEMINI_MODELS.has(requestedModel))) {
+                if (requestedModel !== undefined && (typeof requestedModel !== "string" || !ALLOWED_GEMINI_MODELS.includes(requestedModel))) {
                     return jsonError("Unsupported Gemini model.", 400, corsHeaders);
                 }
 
@@ -3021,7 +2956,7 @@ async function handleWorkerRequest(request, env) {
                     "gemini-3.1-flash-lite",
                     "gemini-3.5-flash-lite",
                     "gemini-3.1-flash"
-                ].filter(Boolean).map(model => model.replace(/^models\//, "")).filter(model => ALLOWED_GEMINI_MODELS.has(model));
+                ].filter(Boolean).map(model => model.replace(/^models\//, "")).filter(model => ALLOWED_GEMINI_MODELS.includes(model));
                 const candidateModels = Array.from(new Set(rawCandidates)).slice(0, 3);
 
                 let lastResponse = null;
