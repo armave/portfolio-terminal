@@ -932,3 +932,31 @@ describe('device-persisted Balance disclosures', () => {
     expect(source).toContain('const [allocationDrafts, setAllocationDrafts]');
   });
 });
+
+
+describe('Balance cross-device presentation', () => {
+  const presentationSource = readFileSync(new URL('./CashCushionDesk.tsx', import.meta.url), 'utf8');
+
+  it('keeps desktop holdings table IDs and renders mobile cards with expandable details', () => {
+    expect(presentationSource).toContain('id="cashStocksTable"');
+    expect(presentationSource).toContain('id="cashStocksTableBody"');
+    expect(presentationSource).toContain('id="cashStocksTableFooter"');
+    expect(presentationSource).toContain('id="cashStocksMobileCards"');
+    expect(presentationSource).toContain('class="md:hidden space-y-2"');
+    expect(presentationSource).toContain('class="hidden md:block"');
+    expect(presentationSource).toContain('<summary class="flex min-h-11 list-none cursor-pointer');
+    expect(presentationSource).toContain("translateText('Quote sources and observation times'");
+    expect(presentationSource).toContain("translateText('Analyst target unavailable'");
+    expect(presentationSource).toContain('Day:');
+    expect(presentationSource).toContain('tabular-nums');
+  });
+
+  it('anchors ticker columns and renders a priced-lot funding ratio', () => {
+    expect(presentationSource).toContain('sticky left-0 z-20');
+    expect(presentationSource).toContain('sticky left-0 z-10 bg-slate-950/95');
+    expect(presentationSource).toContain('id="activeTranchesTable"');
+    expect(presentationSource).toContain('cashPercent');
+    expect(presentationSource).toContain('marginPercent');
+    expect(presentationSource).toContain('role="img"');
+  });
+});
