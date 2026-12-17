@@ -1,6 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createTenantAuthorizationAssertion } from '../worker/auth.js';
 import {
+  classifyTradeNetLoginHttpFailure,
+  classifyTradeNetLoginPayloadFailure,
+  getTradeNetLoginProviderRetryAfterMilliseconds,
+  isTradeNetLoginBlockedMessage
+} from '../worker/tradenetLogin.js';
+import {
   createTradeNetSafeError,
   createTradeNetUpstreamError,
   getTradeNetErrorResponse,
@@ -16,6 +22,150 @@ import {
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+});
+
+
+describe('shared TradeNet login classification', () => {
+  it('detects blocked-account wording without retaining provider text', () => {
+    const privateMessage = 'Your account login is blocked; token=provider-private-secret';
+    expect(isTradeNetLoginBlockedMessage(privateMessage)).toBe(true);
+    expect(isTradeNetLoginBlockedMessage('invalid credentials')).toBe(false);
+
+    const error = classifyTradeNetLoginHttpFailure(401, { error: privateMessage });
+    expect(error).toMatchObject({
+      code: 'login_locked',
+      status: 423,
+      diagnostics: {
+        phase: 'login_blocked',
+        loginResponseReceived: true,
+        loginHttpStatus: 401,
+        payloadReceived: true
+      }
+    });
+    expect(error.diagnostics).not.toHaveProperty('providerErrorMessage');
+    expect(JSON.stringify(error.diagnostics)).not.toContain('provider-private-secret');
+    expect(JSON.stringify(error.diagnostics)).not.toContain(privateMessage);
+  });
+
+  it('classifies HTTP upstream failures with fixed safe status and diagnostics', () => {
+    const error = classifyTradeNetLoginHttpFailure(503, {
+      message: 'upstream private text token=never-return-this'
+    });
+    expect(error).toMatchObject({
+      code: 'upstream_unavailable',
+      status: 502,
+      diagnostics: {
+        phase: 'login_http_response',
+        loginHttpStatus: 503,
+        payloadReceived: true
+      }
+    });
+    expect(JSON.stringify(error.diagnostics)).not.toContain('never-return-this');
+  });
+
+  it('assembles payload checks and verification flags from allowlisted metadata only', () => {
+    const privateMessage = 'Private provider details account=broker-login';
+    const error = classifyTradeNetLoginPayloadFailure(200, {
+      success: false,
+      logged: false,
+      SID: '',
+      real: false,
+      verificationRequired: true,
+      captchaRequired: false,
+      errMsg: privateMessage,
+      errorCode: 'E_AUTH',
+      secretPayload: 'must-not-escape'
+    });
+
+    expect(error).toMatchObject({
+      code: 'access_forbidden',
+      status: 403,
+      diagnostics: {
+        phase: 'login_response_validation',
+        loginHttpStatus: 200,
+        payloadReceived: true,
+        success: false,
+        logged: false,
+        sidPresent: false,
+        productionSession: false,
+        verificationChallengeIndicated: true,
+        providerErrorFieldPresent: true,
+        providerErrorCode: 'E_AUTH',
+        failedChecks: [
+          'success_not_true',
+          'logged_not_true',
+          'sid_missing_or_invalid',
+          'production_session_not_confirmed',
+          'provider_returned_login_error'
+        ]
+      }
+    });
+    expect(error.diagnostics).not.toHaveProperty('providerErrorMessage');
+    expect(JSON.stringify(error.diagnostics)).not.toContain(privateMessage);
+    expect(JSON.stringify(error.diagnostics)).not.toContain('must-not-escape');
+  });
+
+  it('preserves the bounded login cooldown classification and retry-window provenance', () => {
+    const error = classifyTradeNetLoginPayloadFailure(429, {
+      success: false,
+      logged: false,
+      real: true,
+      code: 429,
+      error: 'Request limit exceeded'
+    }, {
+      responseOk: false,
+      detectRateLimit: true,
+      retryAfterMs: 120_000
+    });
+
+    expect(error).toMatchObject({
+      code: 'rate_limited',
+      status: 429,
+      diagnostics: {
+        phase: 'login_rate_limited',
+        loginHttpStatus: 429,
+        providerErrorCode: 429,
+        retryAfterSeconds: 120,
+        retryWindowSource: 'tradenet',
+        failedChecks: expect.arrayContaining(['login_rate_limit_cooldown'])
+      }
+    });
+  });
+
+  it('reads Retry-After before parsing the bounded provider duration', () => {
+    expect(getTradeNetLoginProviderRetryAfterMilliseconds(
+      new Response(null, { headers: { 'Retry-After': '75' } }),
+      { error: 'Please wait 3 hours' }
+    )).toBe(75_000);
+    expect(getTradeNetLoginProviderRetryAfterMilliseconds(
+      new Response(null),
+      { error: 'Please wait 2.5 minutes before trying again' }
+    )).toBe(150_000);
+    expect(getTradeNetLoginProviderRetryAfterMilliseconds(
+      new Response(null),
+      { error: 'No duration supplied' }
+    )).toBeNull();
+  });
+
+  it('marks malformed payloads and non-production sessions without exposing raw data', () => {
+    const missing = classifyTradeNetLoginPayloadFailure(200, null);
+    expect(missing).toMatchObject({
+      code: 'authentication_failed',
+      status: 401,
+      diagnostics: {
+        payloadReceived: false,
+        failedChecks: expect.arrayContaining(['login_payload_missing_or_invalid_json'])
+      }
+    });
+    const nonProduction = classifyTradeNetLoginPayloadFailure(200, {
+      success: true,
+      logged: true,
+      SID: 'valid-session-identifier',
+      real: false
+    });
+    expect(nonProduction).toMatchObject({ code: 'access_forbidden', status: 403 });
+    expect(nonProduction.diagnostics.verificationChallengeIndicated).toBe(false);
+  });
 });
 
 describe('production Worker tenant assertion helper', () => {
