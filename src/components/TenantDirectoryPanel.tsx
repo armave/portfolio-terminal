@@ -323,7 +323,7 @@ export function TenantDirectoryPanel({ currentUser }: TenantDirectoryPanelProps)
               <input maxLength={80} value={portfolioName} onInput={(event) => setPortfolioName((event.target as HTMLInputElement).value)} class="rounded border border-slate-700 bg-slate-900 px-2 py-1.5 text-xs text-white" {...nonAuthTextFieldProps}/>
             </label>
             <div class="sm:col-span-3">
-              <button type="submit" disabled={working || !tenantName.trim()} class="rounded border border-cyan-800 bg-cyan-950/40 px-3 py-1.5 text-xs font-bold text-cyan-200 disabled:opacity-50">
+              <button type="submit" disabled={working || !tenantName.trim()} class="min-h-11 rounded border border-cyan-800 bg-cyan-950/40 px-3 py-1.5 text-xs font-bold text-cyan-200 disabled:opacity-50">
                 {working ? label('Creating…') : label('Create directory entry')}
               </button>
             </div>
@@ -369,7 +369,7 @@ export function TenantDirectoryPanel({ currentUser }: TenantDirectoryPanelProps)
               {selectedRole === 'guest' && <p class="text-[10px] text-amber-200">{label('Select one portfolio for guest access.')}</p>}
             </div>
             {selectedRole === 'guest' && <p class="text-[10px] text-slate-500">{label('Guests receive projection-only access.')}</p>}
-            <button type="submit" disabled={working || !selectedUserId || selectedPortfolioIds.length === 0} class="rounded border border-cyan-800 bg-cyan-950/40 px-3 py-1.5 text-xs font-bold text-cyan-200 disabled:opacity-50">
+            <button type="submit" disabled={working || !selectedUserId || selectedPortfolioIds.length === 0} class="min-h-11 rounded border border-cyan-800 bg-cyan-950/40 px-3 py-1.5 text-xs font-bold text-cyan-200 disabled:opacity-50">
               {working ? label('Saving…') : label('Grant access')}
             </button>
           </form>
