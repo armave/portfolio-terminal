@@ -15,6 +15,7 @@ import { ModalFrame } from './ModalFrame';
 import { BrokerScenarioCapacityNotice } from './BrokerScenarioCapacityNotice';
 import { TablePagination } from './TablePagination';
 import { sliceTablePage, useTablePagination } from '../ui/useTablePagination';
+import { getDateTimeFormatter, getNumberFormatter } from '../utils/intlFormatters';
 
 interface BuyMoreModalProps { initialTicker?: string; storageKey: string; onClose: () => void; }
 interface BuyMorePositionReference {
@@ -50,11 +51,11 @@ function makeDefaultInputs(ticker: string, position?: BuyMorePositionReference) 
   };
 }
 function formatQuantity(value: number, language: 'en' | 'ru'): string {
-  return new Intl.NumberFormat(language === 'ru' ? 'ru-RU' : 'en-US', { maximumFractionDigits: 6 }).format(value);
+  return getNumberFormatter(language === 'ru' ? 'ru-RU' : 'en-US', { maximumFractionDigits: 6 }).format(value);
 }
 function formatSavedTime(timestamp: number, language: 'en' | 'ru'): string {
   try {
-    return new Intl.DateTimeFormat(language === 'ru' ? 'ru-RU' : 'en-US', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(timestamp));
+    return getDateTimeFormatter(language === 'ru' ? 'ru-RU' : 'en-US', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(timestamp));
   } catch { return ''; }
 }
 function resultsMatch(left: BuyMoreSavedResult | null, right: BuyMoreSavedResult): boolean {

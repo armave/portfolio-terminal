@@ -1,5 +1,6 @@
 import { getAppLanguage, translateText } from '../services/i18n';
 import { formatQuoteTurnover } from '../utils/formatters';
+import { getDateTimeFormatter } from '../utils/intlFormatters';
 
 interface QuoteVolumeBadgeProps {
   volumeValue?: unknown;
@@ -16,7 +17,7 @@ function getCalendarDate(value: unknown): string | null {
 
 function formatSessionDate(value: string, language: 'en' | 'ru'): string {
   const [year, month, day] = value.split('-').map(Number);
-  return new Intl.DateTimeFormat(language === 'ru' ? 'ru-RU' : 'en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
+  return getDateTimeFormatter(language === 'ru' ? 'ru-RU' : 'en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
     .format(new Date(Date.UTC(year, month - 1, day)));
 }
 

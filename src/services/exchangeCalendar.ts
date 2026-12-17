@@ -1,3 +1,4 @@
+import { getDateTimeFormatter } from '../utils/intlFormatters';
 export type ExchangeSession = 'PRE' | 'REGULAR' | 'BREAK' | 'POST' | 'CLOSED' | 'UNKNOWN';
 type ExchangeCalendarQuality = 'complete' | 'partial';
 interface ExchangeCalendarDefinition { exchange: string; timeZone: string; regularSegments: readonly { startMinute: number; endMinute: number }[]; preMarketStartMinute?: number; postMarketEndOffsetMinutes?: number; }
@@ -29,7 +30,7 @@ function isDateOnly(value: string): boolean {
   return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
 }
 function partsAt(date: Date, zone: string) {
-  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit', weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(date);
+  const parts = getDateTimeFormatter('en-GB', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit', weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(date);
   const get = (key: Intl.DateTimeFormatPartTypes) => parts.find(p => p.type === key)?.value ?? '';
   return { year: Number(get('year')), month: Number(get('month')), day: Number(get('day')), weekday: get('weekday'), hour: Number(get('hour')), minute: Number(get('minute')) };
 }
