@@ -35,6 +35,19 @@ describe('Margin browser smoke quote-context ownership', () => {
     expect(browserSmoke).toContain('await assertManyTickerNavigation(page);');
   });
 
+  it('seeds the synthetic owner portfolio into both local and IndexedDB recovery records after sync settles', () => {
+    const operationsSmoke = readFileSync(new URL('./browser-smoke-operations.mjs', import.meta.url), 'utf8');
+    expect(operationsSmoke).toContain("async function seedSyntheticPortfolio(page, worker)");
+    expect(operationsSmoke).toContain("await waitForWorkspaceSyncReady(page)");
+    expect(operationsSmoke).toContain("await waitForWorkerRequestsToSettle(worker, 'initial authenticated workspace requests to settle')");
+    expect(operationsSmoke).toContain("localStorage.setItem(recoveryKey, serialized)");
+    expect(operationsSmoke).toContain("indexedDB.open('portfolio-terminal-history-cache::owner', 1)");
+    expect(operationsSmoke).toContain("store.put(state, 'portfolio-state-v1')");
+    expect(operationsSmoke).toContain("store.put(state, 'portfolio-state-v1:last-known-good')");
+    expect(operationsSmoke).toContain("await waitForWorkerRequestsToSettle(worker, 'seeded synthetic portfolio startup requests to settle')");
+    expect(operationsSmoke).toContain("await seedSyntheticPortfolio(page, worker)");
+  });
+
   it('selects the Trades workspace destination through the correct desktop or phone navigation', () => {
     const operationsSmoke = readFileSync(new URL('./browser-smoke-operations.mjs', import.meta.url), 'utf8');
     expect(operationsSmoke).toContain('const tradesTab = isMobileViewport');

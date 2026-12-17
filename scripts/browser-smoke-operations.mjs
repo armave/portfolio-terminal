@@ -777,10 +777,15 @@ async function waitForWorkerRequestsToSettle(worker, label, timeoutMs = 20_000) 
   }, label, timeoutMs);
 }
 
-async function seedSyntheticPortfolio(page) {
-  await page.evaluate(() => {
-    // Authenticated administrator snapshots now live in the owner namespace.
+async function seedSyntheticPortfolio(page, worker) {
+  // Wait for the authenticated owner scope and initial recovery/cloud reconciliation
+  // to settle before replacing the canonical test portfolio.
+  await waitForWorkspaceSyncReady(page);
+  await waitForWorkerRequestsToSettle(worker, 'initial authenticated workspace requests to settle');
+
+  await page.evaluate(async () => {
     const key = 'margin_portfolio_state_dynamic_v2::owner';
+    const recoveryKey = 'margin_portfolio_state_dynamic_v2_recovery_v1::owner';
     const previous = localStorage.getItem(key);
     const state = previous ? JSON.parse(window.__decodePortfolioStateSnapshotJson(previous)) : {};
     const now = Date.now();
@@ -798,16 +803,65 @@ async function seedSyntheticPortfolio(page) {
       }
     };
     state.activeView = 'AAPL';
-    state.lastUpdated = now;
-    localStorage.setItem(key, JSON.stringify(state));
+    state.lastUpdated = Math.max(now, Number(state.lastUpdated) || 0) + 1;
+    const serialized = JSON.stringify(state);
+    localStorage.setItem(key, serialized);
+    // Startup chooses the newest valid current/recovery snapshot. Keep both
+    // local rows aligned so an older recovery copy cannot replace this fixture.
+    localStorage.setItem(recoveryKey, serialized);
     // The Market Insights assertion belongs to the Combined desk. Persist the
     // device-level desk choice before reload rather than relying on a tab button
     // that may not render until the authenticated workspace is ready.
     localStorage.setItem('portfolio_active_view', 'COMBINED');
+
+    // Portfolio snapshots are also mirrored in the owner-scoped IndexedDB
+    // current and last-known-good records. Mirror the synthetic fixture there;
+    // a localStorage-only seed can correctly lose to an older durable snapshot.
+    await new Promise((resolve, reject) => {
+      const request = indexedDB.open('portfolio-terminal-history-cache::owner', 1);
+      request.onupgradeneeded = () => {
+        if (!request.result.objectStoreNames.contains('history')) {
+          request.result.createObjectStore('history');
+        }
+      };
+      request.onerror = () => reject(request.error || new Error('Could not open the owner portfolio fixture database.'));
+      request.onblocked = () => reject(new Error('The owner portfolio fixture database upgrade was blocked.'));
+      request.onsuccess = () => {
+        const database = request.result;
+        database.onversionchange = () => database.close();
+        let transaction;
+        try {
+          transaction = database.transaction('history', 'readwrite');
+          const store = transaction.objectStore('history');
+          store.put(state, 'portfolio-state-v1');
+          store.put(state, 'portfolio-state-v1:last-known-good');
+        } catch (error) {
+          database.close();
+          reject(error);
+          return;
+        }
+        transaction.oncomplete = () => {
+          database.close();
+          resolve();
+        };
+        transaction.onerror = () => {
+          const error = transaction.error || new Error('Could not seed owner portfolio fixture recovery.');
+          database.close();
+          reject(error);
+        };
+        transaction.onabort = () => {
+          const error = transaction.error || new Error('Owner portfolio fixture recovery was aborted.');
+          database.close();
+          reject(error);
+        };
+      };
+    });
   });
 
   await page.reload({ waitUntil: 'domcontentloaded' });
   await waitForAuthOverlay(page, false);
+  await waitForWorkspaceSyncReady(page);
+  await waitForWorkerRequestsToSettle(worker, 'seeded synthetic portfolio startup requests to settle');
   await page.waitForFunction(() => {
     try {
       const raw = localStorage.getItem('margin_portfolio_state_dynamic_v2::owner');
@@ -821,7 +875,6 @@ async function seedSyntheticPortfolio(page) {
     throw new Error('The removed command console is still present in the application.');
   }
 }
-
 async function seedAuthenticatedPerformancePortfolio(page, fixture, worker) {
   // The startup overlay waits only for active-desk rendering. Do not seed
   // account-scoped local storage while initial cloud reconciliation can still
@@ -1396,7 +1449,7 @@ try {
   if (await combinedPortfolio.count()) await combinedPortfolio.click();
 
   // Seed a deterministic local-only portfolio fixture without a command surface or broker order.
-  await seedSyntheticPortfolio(page);
+  await seedSyntheticPortfolio(page, worker);
 
   // Combined now starts with Market research collapsed; open it before validating
   // provider error/recovery behavior and the ticker-scoped research experience.
