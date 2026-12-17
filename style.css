@@ -1076,11 +1076,6 @@ summary:hover {
   overflow-wrap: anywhere
 }
 
-.margin-risk-mobile-details summary {
-  font-size: 11px;
-  color: #94a3b8
-}
-
 @media(max-width:767px) {
   .margin-risk-gauge-card {
     padding: 12px
@@ -1091,8 +1086,7 @@ summary:hover {
   }
 }
 
-@media(min-width:768px) {
-}
+
 
 /* Animated company-news article dialog */
 .news-article-modal {
@@ -1696,7 +1690,6 @@ textarea {
   }
 }
 
-/* Opt-in hooks for quote renderers to signal direction without changing layout. */
 
 
 
