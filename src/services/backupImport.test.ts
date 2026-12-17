@@ -166,9 +166,9 @@ describe('commitPortfolioBackupImport', () => {
     expect(importFlow).toContain('commitPortfolioBackupImport(');
     expect(importFlow).toContain('(snapshot) => portfolioStore.importState(snapshot as any)');
     expect(importFlow).not.toContain('previousState');
-    expect(importFlow).not.toContain('saveState(state, pushStateToGist)');
+    expect(importFlow).not.toContain('saveState(state, pushStateToCloud)');
     expect(importFlow.indexOf('commitPortfolioBackupImport('))
-      .toBeLessThan(importFlow.indexOf('await pushStateToGist(true, true)'));
+      .toBeLessThan(importFlow.indexOf('await pushStateToCloud(true, true)'));
   });
 
   it('reports a failed atomic store commit without attempting a compensating import', () => {

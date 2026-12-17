@@ -176,7 +176,7 @@ const guestPortfolioAssignmentRuntime = createGuestPortfolioAssignmentRuntime({
     portfolioStore.setState(updates);
       },
   persistState: (nextState) => saveState(nextState),
-  pushState: () => pushStateToGist(),
+  pushState: () => pushStateToCloud(),
   listUsers,
   publishBatch: publishGuestPortfolioSnapshotsBatch,
   renderBoard,
@@ -430,7 +430,7 @@ addBrokerEventListener('broker:set-active-tranche-type', async (detail) => {
       activeTrancheGuestAssignments,
       activeTrancheGuestAssignmentDetails
     })) return;
-    pushStateToGist();
+    pushStateToCloud();
     return;
   }
   const executedTrades = Array.isArray(current.brokerExecutedTrades) ? current.brokerExecutedTrades : undefined;
@@ -469,7 +469,7 @@ addBrokerEventListener('broker:set-active-tranche-type', async (detail) => {
     }
   })) return;
   // The store commit is already durable locally; enqueue only the cloud push.
-  pushStateToGist();
+  pushStateToCloud();
   void guestPortfolioAssignmentRuntime.publishGuestPortfolioSnapshots();
   logSafeDiagnostic('info', 'broker-data');
   renderBoard();
@@ -498,7 +498,7 @@ addBrokerEventListener('broker:active-orders', (orders) => {
 
   if (!targetsChanged) return;
   portfolioStore.setState({ positions });
-  saveState(portfolioStore.getState(), pushStateToGist);
+  saveState(portfolioStore.getState(), pushStateToCloud);
   logSafeDiagnostic('info', 'broker-data');
   renderBoard();
 });
@@ -742,8 +742,6 @@ async function pushStateToCloud(forceImmediate = false, announceProgress = false
   return true;
 }
 
-const pushStateToGist = pushStateToCloud;
-
 async function pullCloudAndRewriteLocal(
   parsedState: Record<string, unknown>,
   replaceLocalState = false,
@@ -967,7 +965,7 @@ async function resetToBlankState(): Promise<void> {
     getPreviousDeviceActiveView: () => { try { return localStorage.getItem('portfolio_active_view'); } catch { return null; } },
     restoreDeviceActiveView: (previousView) => { try { if (previousView === null) localStorage.removeItem('portfolio_active_view'); else localStorage.setItem('portfolio_active_view', previousView); } catch (error) { logSafeDiagnostic('error', 'browser-storage', error); } },
     restorePreviousState: (previousState) => { portfolioStore.restoreInMemorySnapshot(previousState); },
-    queueCloudSnapshotPush: () => pushStateToGist(true, true),
+    queueCloudSnapshotPush: () => pushStateToCloud(true, true),
     clearCloudHistory: () => clearCloudHistory(resetSecret, { isCurrentSession: isResetSessionCurrent }),
     renderBoard,
     showToast,
@@ -1013,7 +1011,7 @@ function saveBrokerRuleInputs(values: import('./src/components/SettingsDesk').Br
   const nextRollover = `${TRADERNET_RULES.rolloverHour}:${TRADERNET_RULES.rolloverMinute}`;
   if (previousRollover !== nextRollover) {
     if (!portfolioStore.setLastRolloverTimestamp(getLatestRolloverTimestamp(new Date(), TRADERNET_RULES.rolloverHour, TRADERNET_RULES.rolloverMinute, TRADERNET_RULES.rolloverTimeZone))) return;
-    saveState(portfolioStore.getState(), pushStateToGist);
+    saveState(portfolioStore.getState(), pushStateToCloud);
   }
   verifyTradernetRulesOnload();
   renderBoard();
@@ -1025,7 +1023,7 @@ function resetBrokerRules() {
   clearBrokerRules();
   if (previousRollover !== `${TRADERNET_RULES.rolloverHour}:${TRADERNET_RULES.rolloverMinute}`) {
     if (!portfolioStore.setLastRolloverTimestamp(getLatestRolloverTimestamp(new Date(), TRADERNET_RULES.rolloverHour, TRADERNET_RULES.rolloverMinute, TRADERNET_RULES.rolloverTimeZone))) return;
-    saveState(portfolioStore.getState(), pushStateToGist);
+    saveState(portfolioStore.getState(), pushStateToCloud);
   }
   verifyTradernetRulesOnload();
   renderBoard();
@@ -1041,7 +1039,7 @@ function applyOvernightRollover(): boolean {
   const currentState = portfolioStore.getState();
   if (!Number.isFinite(Number(currentState.lastRolloverTimestamp)) || Number(currentState.lastRolloverTimestamp) <= 0) {
     const initialized = portfolioStore.setLastRolloverTimestamp(getLatestRolloverTimestamp(now, TRADERNET_RULES.rolloverHour, TRADERNET_RULES.rolloverMinute, TRADERNET_RULES.rolloverTimeZone));
-    if (initialized) saveState(portfolioStore.getState(), pushStateToGist);
+    if (initialized) saveState(portfolioStore.getState(), pushStateToCloud);
     return initialized;
   }
 
@@ -1074,7 +1072,7 @@ function applyOvernightRollover(): boolean {
     addToast(msg, 'info');
   } else if (elapsedCycles > 0) {
     if (!portfolioStore.setLastRolloverTimestamp(now.getTime())) return false;
-    saveState(portfolioStore.getState(), pushStateToGist);
+    saveState(portfolioStore.getState(), pushStateToCloud);
   }
   return true;
 }
@@ -1794,7 +1792,7 @@ async function importBackupFile(file: File) {
     );
         // importState is already the atomic local commit; schedule cloud sync only
     // after it succeeds instead of persisting the same snapshot a second time.
-    await pushStateToGist(true, true);
+    await pushStateToCloud(true, true);
     renderBoard();
     logSafeDiagnostic('info', 'browser-storage');
   } catch (error) {
@@ -2124,7 +2122,7 @@ function bindStartupActions() {
         showToast(translateText('Portfolio settings could not be saved.', getAppLanguage()), 'error');
         return;
       }
-            pushStateToGist();
+            pushStateToCloud();
       showToast(translateText('Portfolio settings saved.', getAppLanguage()), 'success');
       renderBoard();
     });
@@ -2136,7 +2134,7 @@ function bindStartupActions() {
         showToast(translateText('Portfolio settings could not be reset.', getAppLanguage()), 'error');
         return;
       }
-            pushStateToGist();
+            pushStateToCloud();
       showToast(translateText('Portfolio settings restored to defaults.', getAppLanguage()), 'success');
       renderBoard();
     });
