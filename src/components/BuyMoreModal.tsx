@@ -346,7 +346,7 @@ export function BuyMoreModal({ initialTicker, storageKey, onClose }: BuyMoreModa
           <div class="overflow-x-auto rounded-xl border border-slate-800 bg-slate-950/60">
             <table class="w-full min-w-[760px] border-collapse text-xs tabular-nums">
               <caption class="sr-only">{translateText('Current position and after purchase projection amounts by date.', language)}</caption>
-              <thead>
+              <thead class="sticky top-0 z-10 bg-slate-950/95 backdrop-blur-sm">
                 <tr class="border-b border-slate-700 bg-slate-900/90 text-[11px]">
                   <th scope="col" rowSpan={2} class="sticky left-0 z-20 min-w-32 bg-slate-900 px-3 py-3 text-left font-semibold text-slate-300">{translateText('Date', language)}</th>
                   <th scope="colgroup" colSpan={3} class="border-l border-slate-700 bg-slate-900/80 px-3 py-3 text-center font-bold text-cyan-200">{translateText('Current position', language)}</th>

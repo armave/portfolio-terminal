@@ -105,7 +105,7 @@ export function CombinedPositionsTable({ positions, refreshIntervalMs, isAdmin }
           <TableScrollRegion label={translateText('Portfolio positions comparison table', language)} className="combined-positions-table-region">
             <table class="combined-positions-table">
               <caption class="sr-only">{translateText('Portfolio positions comparison table', language)}</caption>
-              <thead>
+              <thead class="sticky top-0 z-10 bg-slate-950/95 backdrop-blur-sm">
                 <tr>
                   <th scope="col" aria-sort={sortKey === 'ticker' ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none'}>
                     {sortButton('ticker', translateText('Ticker', language))}
