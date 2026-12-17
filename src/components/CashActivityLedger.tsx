@@ -824,7 +824,7 @@ export function CashActivityLedger({ viewState, onViewStateChange }: CashActivit
                 className="mt-3"
               >
                 <table class="min-w-[62rem] w-full border-collapse text-left text-xs">
-                <thead class="bg-slate-900/80 text-[10px] uppercase tracking-wide text-slate-400">
+                <thead class="sticky top-0 z-10 bg-slate-950/95 backdrop-blur-sm text-[10px] uppercase tracking-wide text-slate-400">
                   <tr>
                     <th scope="col" class="whitespace-nowrap px-3 py-2.5 font-semibold">{translateText('Activity date', getAppLanguage())}</th>
                     <th scope="col" class="whitespace-nowrap px-3 py-2.5 font-semibold">{translateText('Category', getAppLanguage())}</th>
