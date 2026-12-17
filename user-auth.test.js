@@ -48,7 +48,15 @@ class MemoryDurableStorage {
   }
   async get(key) { this.assertOutsideTransaction(); return this.values.get(key); }
   async put(key, value) { this.assertOutsideTransaction(); this.values.set(key, value); }
-  async delete(key) { this.assertOutsideTransaction(); return this.values.delete(key); }
+  async delete(key) {
+    this.assertOutsideTransaction();
+    if (Array.isArray(key)) {
+      let deleted = 0;
+      for (const item of key) if (this.values.delete(item)) deleted += 1;
+      return deleted;
+    }
+    return this.values.delete(key);
+  }
   async list({ prefix = "", limit = Number.POSITIVE_INFINITY, startAfter } = {}) {
     this.assertOutsideTransaction();
     return new Map([...this.values.entries()]
@@ -753,6 +761,75 @@ describe("Durable Object account authentication", () => {
     expect(await store.cleanupExpiredSessions({ force: true })).toBe(5);
     expect([...storage.values.keys()].filter((key) => key.startsWith("auth:session:"))).toHaveLength(0);
     expect(await storage.get("maintenance:auth-session-cleanup-cursor:v1")).toBeUndefined();
+  });
+
+
+  it("caches per-user session indexes and coalesces invalid session deletion by batch", async () => {
+    vi.stubGlobal("crypto", webcrypto);
+    const { store, storage } = createStore();
+    const first = await bootstrap(store);
+    const secondResponse = await request(store, "/api/auth/login", {
+      name: "Primary Admin",
+      password: "a-long-password-123"
+    });
+    expect(secondResponse.status).toBe(200);
+    const second = await secondResponse.json();
+    const sessionKeys = await Promise.all([
+      sessionStorageKey(first.token),
+      sessionStorageKey(second.token)
+    ]);
+    const oldTimestamp = Date.now() - 40 * 24 * 60 * 60 * 1000;
+    for (const key of sessionKeys) {
+      const session = await storage.get(key);
+      await storage.put(key, {
+        ...session,
+        issuedAt: oldTimestamp,
+        expiresAt: oldTimestamp + 1
+      });
+    }
+
+    const indexKey = "auth:user-sessions:" + first.user.id;
+    const getSpy = vi.spyOn(storage, "get");
+    const deleteSpy = vi.spyOn(storage, "delete");
+    const indexWriteSpy = vi.fn();
+    const originalTransaction = storage.transaction.bind(storage);
+    vi.spyOn(storage, "transaction").mockImplementation((callback) =>
+      originalTransaction((transaction) => callback({
+        get: transaction.get,
+        put: async (key, value) => {
+          if (key === indexKey) indexWriteSpy();
+          return transaction.put(key, value);
+        },
+        delete: transaction.delete
+      }))
+    );
+
+    expect(await store.cleanupExpiredSessions({ force: true })).toBe(2);
+
+    expect(getSpy.mock.calls.filter(([key]) => key === indexKey)).toHaveLength(1);
+    const bulkDeletes = deleteSpy.mock.calls
+      .map(([keys]) => keys)
+      .filter(Array.isArray);
+    expect(bulkDeletes).toEqual([sessionKeys]);
+    expect(indexWriteSpy).toHaveBeenCalledOnce();
+    expect((await storage.get(indexKey)).sessions).toEqual([]);
+  });
+
+  it("bulk-deletes legacy login failure records", async () => {
+    vi.stubGlobal("crypto", webcrypto);
+    const { store, storage } = createStore();
+    const keys = [
+      "auth:login-failure:legacy-one",
+      "auth:login-failure:legacy-two"
+    ];
+    for (const key of keys) await storage.put(key, { count: 1 });
+
+    const deleteSpy = vi.spyOn(storage, "delete");
+    await store.cleanupLegacyLoginFailureRecords();
+
+    expect(deleteSpy.mock.calls.filter(([value]) => Array.isArray(value))).toEqual([[keys]]);
+    for (const key of keys) expect(await storage.get(key)).toBeUndefined();
+    expect(await storage.get("migration:login-failure-records-cleaned-v1")).toBe(true);
   });
 
   it("removes a logged-out token from the per-user session index", async () => {
