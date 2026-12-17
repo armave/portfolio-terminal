@@ -1,6 +1,6 @@
 import type { AccountPermissions } from '../domain/accountPermissions';
 
-export type DeskShortcutView =
+type DeskShortcutView =
   | 'COMBINED'
   | 'BALANCE'
   | 'CLOSED_HISTORY'
@@ -85,7 +85,7 @@ export function isEditableShortcutTarget(target: EventTarget | null): boolean {
 }
 
 /** Resolve a numbered destination using the same role capabilities as desk navigation. */
-export function resolveDeskShortcutView(
+function resolveDeskShortcutView(
   key: string,
   permissions: KeyboardShortcutPermissions
 ): DeskShortcutView | null {
