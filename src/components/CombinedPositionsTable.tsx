@@ -84,6 +84,17 @@ export function CombinedPositionsTable({ positions, refreshIntervalMs, isAdmin }
       />
     ) : null;
   };
+  const dailyPnl = (row: MarginPositionMarketSummary): number | null => {
+    const details = positions?.[row.ticker]?.quoteDetails;
+    if (
+      !details ||
+      details.currency?.trim().toUpperCase() !== 'USD' ||
+      typeof details.change !== 'number' ||
+      !Number.isFinite(details.change)
+    ) return null;
+    const value = row.shares * details.change;
+    return Number.isFinite(value) ? value : null;
+  };
   const weightText = (row: MarginPositionMarketSummary) => {
     const weight = getWeight(row);
     return weight === null ? '—' : (weight * 100).toFixed(1) + '%';
@@ -102,12 +113,12 @@ export function CombinedPositionsTable({ positions, refreshIntervalMs, isAdmin }
         <p class="combined-positions__empty">{translateText('No active Margin positions to compare.', language)}</p>
       ) : (
         <>
-          <TableScrollRegion label={translateText('Portfolio positions comparison table', language)} className="combined-positions-table-region">
+          <TableScrollRegion label={translateText('Portfolio positions comparison table', language)} className="combined-positions-table-region hidden sm:block">
             <table class="combined-positions-table">
               <caption class="sr-only">{translateText('Portfolio positions comparison table', language)}</caption>
               <thead class="sticky top-0 z-10 bg-slate-950/95 backdrop-blur-sm">
                 <tr>
-                  <th scope="col" aria-sort={sortKey === 'ticker' ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none'}>
+                  <th scope="col" class="sticky left-0 z-10 bg-slate-950/95" aria-sort={sortKey === 'ticker' ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none'}>
                     {sortButton('ticker', translateText('Ticker', language))}
                   </th>
                   <th scope="col">{translateText('Shares', language)}</th>
@@ -131,7 +142,7 @@ export function CombinedPositionsTable({ positions, refreshIntervalMs, isAdmin }
               <tbody>
                 {sortedRows.map(row => (
                   <tr key={row.ticker}>
-                    <th scope="row">
+                    <th scope="row" class="sticky left-0 z-10 bg-slate-950/95">
                       <button type="button" class="combined-position-ticker" onClick={() => openPosition(row.ticker)}
                         aria-label={translateText('Open Margin position {ticker}', language).replace('{ticker}', row.ticker)}>
                         {row.ticker}
@@ -152,29 +163,42 @@ export function CombinedPositionsTable({ positions, refreshIntervalMs, isAdmin }
               </tbody>
             </table>
           </TableScrollRegion>
-          <ul class="combined-position-cards" aria-label={translateText('Portfolio positions', language)}>
-            {sortedRows.map(row => (
-              <li class="combined-position-card" key={row.ticker}>
-                <header>
-                  <button type="button" class="combined-position-ticker" onClick={() => openPosition(row.ticker)}
-                    aria-label={translateText('Open Margin position {ticker}', language).replace('{ticker}', row.ticker)}>
-                    {row.ticker}
-                  </button>
-                  <strong class="combined-position-card__market-value">{money(row.marketValue)}</strong>
-                </header>
-                <dl>
-                  <div><dt>{translateText('Gross unrealized P&L', language)}</dt><dd class={pnlClass(row.unrealizedPnl)}>{signedMoney(row.unrealizedPnl)}</dd></div>
-                  <div><dt>{translateText('Return', language)}</dt><dd class={pnlClass(row.unrealizedPnlPct)}>{signedPercent(row.unrealizedPnlPct)}</dd></div>
-                  <div><dt>{translateText('Shares', language)}</dt><dd>{sharesText(row.shares)}</dd></div>
-                  <div><dt>{translateText('Average entry', language)}</dt><dd>{money(row.averageEntryPrice)}</dd></div>
-                  <div><dt>{translateText('Last price', language)}</dt><dd>{money(row.marketPrice)}</dd></div>
-                  <div><dt>{translateText('Margin weight', language)}</dt><dd>{weightText(row)}</dd></div>
-                  <div><dt>{translateText('Target price', language)}</dt><dd>{money(row.targetPrice)}</dd></div>
-                  <div><dt>{translateText('Quote status', language)}</dt><dd>{quoteStatus(row)}</dd></div>
-                </dl>
-                {badge(row)}
-              </li>
-            ))}
+          <ul class="sm:hidden space-y-2" aria-label={translateText('Portfolio positions', language)}>
+            {sortedRows.map(row => {
+              const dailyPnlValue = dailyPnl(row);
+              return (
+                <li class="rounded-lg border border-slate-800 bg-slate-950/60 p-3" key={row.ticker}>
+                  <header class="flex items-center justify-between gap-3">
+                    <button
+                      type="button"
+                      class="inline-flex min-h-11 min-w-11 items-center rounded-md border border-cyan-900/60 px-3 py-2 text-sm font-bold text-cyan-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300"
+                      onClick={() => openPosition(row.ticker)}
+                      aria-label={translateText('Open Margin position {ticker}', language).replace('{ticker}', row.ticker)}
+                    >
+                      {row.ticker}
+                    </button>
+                    <div class="min-w-0 text-right">
+                      <div class="text-[10px] text-slate-500">{translateText('Market value', language)}</div>
+                      <div class="mt-0.5 font-mono text-sm font-semibold tabular-nums text-slate-100">{money(row.marketValue)}</div>
+                    </div>
+                  </header>
+                  <dl class="mt-2 grid grid-cols-2 gap-x-3 gap-y-2 border-t border-slate-800 pt-2 text-xs">
+                    <div>
+                      <dt class="text-slate-500">{translateText('Shares', language)}</dt>
+                      <dd class="mt-0.5 text-right font-mono tabular-nums text-slate-200">{sharesText(row.shares)}</dd>
+                    </div>
+                    <div>
+                      <dt class="text-slate-500">{translateText('Day:', language)} P&L</dt>
+                      <dd class={'mt-0.5 text-right font-mono tabular-nums ' + pnlClass(dailyPnlValue)}>{signedMoney(dailyPnlValue)}</dd>
+                    </div>
+                    <div class="col-span-2">
+                      <dt class="text-slate-500">{translateText('Gross unrealized P&L', language)}</dt>
+                      <dd class={'mt-0.5 text-right font-mono tabular-nums ' + pnlClass(row.unrealizedPnl)}>{signedMoney(row.unrealizedPnl)}</dd>
+                    </div>
+                  </dl>
+                </li>
+              );
+            })}
           </ul>
         </>
       )}
