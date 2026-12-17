@@ -1237,7 +1237,7 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
             {visibleTrades.length === 0 ? (
               <p role="status" class="px-3 py-8 text-center text-sm text-slate-500">{trades.length > 0 ? translateText('No trades match the current filters', getAppLanguage()) : translateText('No closed trades recorded yet.', getAppLanguage())}</p>
             ) : (
-              {h('table', { className: 'min-w-[74rem] w-full border-collapse text-left text-xs' }, [
+              h('table', { className: 'min-w-[74rem] w-full border-collapse text-left text-xs' }, [
                 h('thead', { className: 'sticky top-0 z-20 bg-slate-900 text-[10px] uppercase tracking-wide text-slate-400 shadow-sm' },
                   h('tr', null, [
                     h('th', { scope: 'col', className: 'whitespace-nowrap px-3 py-2.5 font-semibold' }, translateText('Ticker', getAppLanguage())),
@@ -1283,7 +1283,7 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
                     detailRow
                   ]);
                 })
-              ])}
+              ])
             )}
           </div>
         )}
