@@ -248,7 +248,7 @@ function ClosedTradeAllocationControls({
           {translateText('Funding allocation cannot be changed because the trade quantity is unknown.', getAppLanguage())}
         </span>
         {assignedGuests.length > 0 && assignedGuests.map((assignment) => (
-          <span key={assignment.guestId} class="text-[9px] text-cyan-300">
+          <span key={assignment.guestId} class="text-[10px] text-cyan-300">
             {guestNameById.get(assignment.guestId) || assignment.guestId.slice(0, 8)} · {formatClosedTradeQuantity(assignment.quantity)}
           </span>
         ))}
@@ -296,11 +296,11 @@ function ClosedTradeAllocationControls({
       </div>
       {allocationType === 'mix' && (
         <div class={`flex items-center justify-center gap-2 rounded border border-slate-800 bg-slate-950/70 p-1.5 font-sans ${compact ? 'w-full flex-wrap' : ''}`}>
-          <label class="inline-flex items-center gap-1 text-[9px] font-semibold text-cyan-300">
+          <label class="inline-flex items-center gap-1 text-[10px] font-semibold text-cyan-300">
             {translateText('Cash shares', getAppLanguage())}
             <input aria-label={ticker + ' ' + translateText('cash shares', getAppLanguage())} type="number" min="0" max={rowQuantity} step="any" value={row.cashQuantity} onBlur={(event) => updateMixCash((event.currentTarget as HTMLInputElement).value)} class="w-16 rounded border border-slate-700 bg-slate-950 px-1 py-1 text-right text-[10px] text-slate-100"  {...nonAuthFieldProps}/>
           </label>
-          <label class="inline-flex items-center gap-1 text-[9px] font-semibold text-amber-300">
+          <label class="inline-flex items-center gap-1 text-[10px] font-semibold text-amber-300">
             {translateText('Margin shares', getAppLanguage())}
             <input aria-label={ticker + ' ' + translateText('margin shares', getAppLanguage())} type="number" min="0" max={rowQuantity} step="any" value={row.marginQuantity} onBlur={(event) => updateMixMargin((event.currentTarget as HTMLInputElement).value)} class="w-16 rounded border border-slate-700 bg-slate-950 px-1 py-1 text-right text-[10px] text-slate-100"  {...nonAuthFieldProps}/>
           </label>
@@ -312,9 +312,9 @@ function ClosedTradeAllocationControls({
           {selectedGuestId && !guestUsers.some((user) => user.id === selectedGuestId) && <option value={selectedGuestId}>{translateText('Guest unavailable', getAppLanguage())}</option>}
           {guestUsers.map((user) => <option key={user.id} value={user.id}>{user.name}</option>)}
         </select>
-      ) : <span class="text-[9px] text-slate-600">{translateText('No cash allocation', getAppLanguage())}</span>}
+      ) : <span class="text-[10px] text-slate-400">{translateText('No cash allocation', getAppLanguage())}</span>}
       {assignedGuests.length > 0 && !savedAllocation && assignedGuests.map((assignment) => (
-        <span key={assignment.guestId} class="text-[9px] text-cyan-300">
+        <span key={assignment.guestId} class="text-[10px] text-cyan-300">
           {guestNameById.get(assignment.guestId) || assignment.guestId.slice(0, 8)} · {Number(assignment.quantity).toLocaleString(getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US', { maximumFractionDigits: 4 })}
         </span>
       ))}
@@ -905,7 +905,7 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
       {cashflowSyncMessage && (
         <div role="alert" class="flex flex-col gap-2 rounded border border-rose-900/60 bg-rose-950/30 px-3 py-2 text-xs text-rose-200 sm:flex-row sm:items-center sm:justify-between">
           <span>{cashflowSyncMessage}</span>
-          <button type="button" onClick={retryCashflowSync} disabled={cashflowSyncStarted.current} class="self-start rounded border border-rose-700/70 px-2.5 py-1.5 font-semibold text-rose-100 transition hover:bg-rose-900/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-rose-300 disabled:cursor-not-allowed disabled:opacity-50 sm:self-auto">
+          <button type="button" onClick={retryCashflowSync} disabled={cashflowSyncStarted.current} class="self-start min-h-11 rounded border border-rose-700/70 px-2.5 py-1.5 font-semibold text-rose-100 transition hover:bg-rose-900/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-rose-300 disabled:cursor-not-allowed disabled:opacity-50 sm:self-auto">
             {cashflowSyncStarted.current ? translateText('Retrying…') : translateText('Retry cashflow sync')}
           </button>
         </div>
@@ -1070,7 +1070,7 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
                   {closedDate && <p class="mt-0.5 text-[10px] text-slate-500">{formatRelativeTime(closedDate)}</p>}
                 </div>
                 <div class="shrink-0 text-right">
-                  <p class="text-[9px] font-semibold uppercase tracking-wide text-slate-500">{translateText('Net P&L', getAppLanguage())}</p>
+                  <p class="text-[11px] font-semibold uppercase tracking-wide text-slate-400">{translateText('Net P&L', getAppLanguage())}</p>
                   <p class={`mt-0.5 font-mono text-base font-bold tabular-nums ${profitTone}`}>{profitText}</p>
                    {row.profitIsUpperBound === true
                      ? <p class="mt-1 max-w-56 text-[10px] leading-relaxed text-amber-300">{translateText('Upper bound: some fee or commission inputs are missing; actual net P&L may be lower.', getAppLanguage())}</p>
@@ -1080,13 +1080,13 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
                 </div>
               </div>
               <div class="mt-3 grid grid-cols-2 gap-2 border-t border-slate-800 pt-3 text-xs">
-                <div><p class="text-[9px] uppercase tracking-wide text-slate-500">{translateText('Shares', getAppLanguage())}</p><p class="mt-0.5 font-mono text-slate-200">{trade.shares ?? '—'}</p></div>
-                <div><p class="text-[9px] uppercase tracking-wide text-slate-500">{translateText('Duration', getAppLanguage())}</p><p class="mt-0.5 font-mono text-slate-200">{formatClosedTradeDuration(durationDays)}</p></div>
-                <div><p class="text-[9px] uppercase tracking-wide text-slate-500">{translateText('Avg. entry', getAppLanguage())}</p><p class="mt-0.5 font-mono text-slate-200">{formatClosedTradePrice(row.entryPrice, row.priceCurrency)}</p></div>
-                <div><p class="text-[9px] uppercase tracking-wide text-slate-500">{translateText('Avg. exit', getAppLanguage())}</p><p class="mt-0.5 font-mono text-slate-200">{formatClosedTradePrice(row.exitPrice, row.priceCurrency)}</p></div>
-                <div><p class="text-[9px] uppercase tracking-wide text-slate-500">{translateText('Gross P&L', getAppLanguage())}</p><p class={grossProfit === null ? 'mt-0.5 font-mono text-slate-500' : grossProfit >= 0 ? 'mt-0.5 font-mono text-emerald-400' : 'mt-0.5 font-mono text-rose-400'}>{grossProfit === null ? '—' : (grossProfit >= 0 ? '+' : '−') + formatUSD(Math.abs(grossProfit))}</p></div>
-                <div><p class="text-[9px] uppercase tracking-wide text-slate-500">{translateText('Fees', getAppLanguage())}</p><p class="mt-0.5 font-mono text-slate-200">{row.fees == null ? '—' : formatUSD(Number(row.fees))}</p></div>
-                <div><p class="text-[9px] uppercase tracking-wide text-slate-500">{translateText('Commissions', getAppLanguage())}</p><p class="mt-0.5 font-mono text-slate-200">{row.commissionsKnown === false ? '—' : row.commissionsComplete === false ? '≥' : ''}{row.commissionsKnown === false ? '' : formatUSD(Number(row.commissions ?? 0))}</p></div>
+                <div><p class="text-[11px] uppercase tracking-wide text-slate-400">{translateText('Shares', getAppLanguage())}</p><p class="mt-0.5 font-mono text-slate-200">{trade.shares ?? '—'}</p></div>
+                <div><p class="text-[11px] uppercase tracking-wide text-slate-400">{translateText('Duration', getAppLanguage())}</p><p class="mt-0.5 font-mono text-slate-200">{formatClosedTradeDuration(durationDays)}</p></div>
+                <div><p class="text-[11px] uppercase tracking-wide text-slate-400">{translateText('Avg. entry', getAppLanguage())}</p><p class="mt-0.5 font-mono text-slate-200">{formatClosedTradePrice(row.entryPrice, row.priceCurrency)}</p></div>
+                <div><p class="text-[11px] uppercase tracking-wide text-slate-400">{translateText('Avg. exit', getAppLanguage())}</p><p class="mt-0.5 font-mono text-slate-200">{formatClosedTradePrice(row.exitPrice, row.priceCurrency)}</p></div>
+                <div><p class="text-[11px] uppercase tracking-wide text-slate-400">{translateText('Gross P&L', getAppLanguage())}</p><p class={grossProfit === null ? 'mt-0.5 font-mono text-slate-500' : grossProfit >= 0 ? 'mt-0.5 font-mono text-emerald-400' : 'mt-0.5 font-mono text-rose-400'}>{grossProfit === null ? '—' : (grossProfit >= 0 ? '+' : '−') + formatUSD(Math.abs(grossProfit))}</p></div>
+                <div><p class="text-[11px] uppercase tracking-wide text-slate-400">{translateText('Fees', getAppLanguage())}</p><p class="mt-0.5 font-mono text-slate-200">{row.fees == null ? '—' : formatUSD(Number(row.fees))}</p></div>
+                <div><p class="text-[11px] uppercase tracking-wide text-slate-400">{translateText('Commissions', getAppLanguage())}</p><p class="mt-0.5 font-mono text-slate-200">{row.commissionsKnown === false ? '—' : row.commissionsComplete === false ? '≥' : ''}{row.commissionsKnown === false ? '' : formatUSD(Number(row.commissions ?? 0))}</p></div>
               </div>
               {saleExecutions.length > 0 && (
                 <details class="mt-3 border-t border-slate-800 pt-2" data-testid="closed-trade-execution-details">
@@ -1104,11 +1104,11 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
                       <section key={execution.executionId} class="min-w-0 rounded-md border border-slate-800 bg-slate-900/50 p-2.5">
                         <div class="flex min-w-0 flex-wrap items-start justify-between gap-2">
                           <div class="min-w-0">
-                            <p class="text-[9px] font-semibold uppercase tracking-wide text-slate-500">{translateText('Execution ID', getAppLanguage())}</p>
+                            <p class="text-[11px] font-semibold uppercase tracking-wide text-slate-400">{translateText('Execution ID', getAppLanguage())}</p>
                             <code class="mt-1 block break-all text-[10px] text-slate-300">{execution.executionId || '—'}</code>
                           </div>
                           <div class="shrink-0 text-right">
-                            <p class="text-[9px] font-semibold uppercase tracking-wide text-slate-500">{translateText('Executed at', getAppLanguage())}</p>
+                            <p class="text-[11px] font-semibold uppercase tracking-wide text-slate-400">{translateText('Executed at', getAppLanguage())}</p>
                             <p class="mt-1 text-[10px] text-slate-300">{formatClosedTradeTimestamp(execution.executedAt)}</p>
                           </div>
                         </div>

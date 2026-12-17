@@ -264,7 +264,7 @@ function getDailyQuoteMeta(details?: QuoteDetails | null): { text: string; class
 
   return {
     text: `${translateText('Day:', getAppLanguage())} ${parts.join(' · ')}`,
-    className: `mt-0.5 block text-[9px] font-normal tabular-nums text-right ${colorClass}`
+    className: `mt-0.5 block text-[10px] font-normal tabular-nums text-right ${colorClass}`
   };
 }
 
