@@ -1,3 +1,4 @@
+import { nonAuthFieldProps, nonAuthTextFieldProps } from '../ui/nonAuthFieldProps';
 import { useEffect, useMemo } from 'preact/hooks';
 import { usePortfolioSelector } from '../store/portfolioStore';
 import type { PortfolioState } from '../types/portfolio';
@@ -657,12 +658,12 @@ export function CashActivityLedger({ viewState, onViewStateChange }: CashActivit
                 {translateText('Search activity', getAppLanguage())}
                 <input value={search} onInput={event => onViewStateChange({ search: (event.currentTarget as HTMLInputElement).value, page: 1 })}
                   placeholder={translateText('Search description, source, ID or type', getAppLanguage())}
-                  class="min-h-10 rounded border border-slate-700 bg-slate-950 px-2.5 text-xs font-normal normal-case tracking-normal text-slate-100" />
+                  class="min-h-10 rounded border border-slate-700 bg-slate-950 px-2.5 text-xs font-normal normal-case tracking-normal text-slate-100"  {...nonAuthTextFieldProps}/>
               </label>
               <label class="flex min-w-0 flex-col gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
                 {translateText('Category', getAppLanguage())}
                 <select value={categoryFilter} onChange={event => onViewStateChange({ categoryFilter: (event.currentTarget as HTMLSelectElement).value as CashActivityCategoryFilter, page: 1 })}
-                  class="min-h-10 rounded border border-slate-700 bg-slate-950 px-2.5 text-xs font-normal normal-case tracking-normal text-slate-100">
+                  class="min-h-10 rounded border border-slate-700 bg-slate-950 px-2.5 text-xs font-normal normal-case tracking-normal text-slate-100" {...nonAuthFieldProps}>
                   <option value="all">{translateText('All categories', getAppLanguage())}</option>
                   {Array.from(new Set(rows.map(row => row.category))).sort().map(category =>
                     <option value={category}>{categoryLabel(category)}</option>
@@ -672,7 +673,7 @@ export function CashActivityLedger({ viewState, onViewStateChange }: CashActivit
               <label class="flex min-w-0 flex-col gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
                 {translateText('Period', getAppLanguage())}
                 <select value={periodFilter} onChange={event => onViewStateChange({ periodFilter: (event.currentTarget as HTMLSelectElement).value as CashActivityPeriodFilter, page: 1 })}
-                  class="min-h-10 rounded border border-slate-700 bg-slate-950 px-2.5 text-xs font-normal normal-case tracking-normal text-slate-100">
+                  class="min-h-10 rounded border border-slate-700 bg-slate-950 px-2.5 text-xs font-normal normal-case tracking-normal text-slate-100" {...nonAuthFieldProps}>
                   <option value="all">{translateText('All time', getAppLanguage())}</option>
                   <option value="30">{translateText('Last 30 days', getAppLanguage())}</option>
                   <option value="90">{translateText('Last 90 days', getAppLanguage())}</option>
@@ -682,7 +683,7 @@ export function CashActivityLedger({ viewState, onViewStateChange }: CashActivit
               <label class="flex min-w-0 flex-col gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
                 {translateText('Source', getAppLanguage())}
                 <select value={sourceFilter} onChange={event => onViewStateChange({ sourceFilter: (event.currentTarget as HTMLSelectElement).value as CashActivitySourceFilter, page: 1 })}
-                  class="min-h-10 rounded border border-slate-700 bg-slate-950 px-2.5 text-xs font-normal normal-case tracking-normal text-slate-100">
+                  class="min-h-10 rounded border border-slate-700 bg-slate-950 px-2.5 text-xs font-normal normal-case tracking-normal text-slate-100" {...nonAuthFieldProps}>
                   <option value="all">{translateText('All sources', getAppLanguage())}</option>
                   <option value="TradeNet">TradeNet</option>
                   <option value="App">App</option>
@@ -691,7 +692,7 @@ export function CashActivityLedger({ viewState, onViewStateChange }: CashActivit
               <label class="flex min-w-0 flex-col gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
                 {translateText('Data quality', getAppLanguage())}
                 <select value={qualityFilter} onChange={event => onViewStateChange({ qualityFilter: (event.currentTarget as HTMLSelectElement).value as CashActivityQualityFilter, page: 1 })}
-                  class="min-h-10 rounded border border-slate-700 bg-slate-950 px-2.5 text-xs font-normal normal-case tracking-normal text-slate-100">
+                  class="min-h-10 rounded border border-slate-700 bg-slate-950 px-2.5 text-xs font-normal normal-case tracking-normal text-slate-100" {...nonAuthFieldProps}>
                   <option value="all">{translateText('All qualities', getAppLanguage())}</option>
                   <option value="verified">{translateText('Verified', getAppLanguage())}</option>
                   <option value="provisional">{translateText('Provisional', getAppLanguage())}</option>

@@ -44,6 +44,9 @@ describe('change-aware CI execution', () => {
     expect(detector).toContain('run_visual_diff: String(result.runVisualDiff)');
     expect(ci).toContain("needs.detect-changes.outputs.run_visual_diff");
     expect(ci).toContain('RUN_VISUAL_DIFF');
+    expect(ci).toContain('RUN_VISUAL_DIFF: ${{ needs.detect-changes.outputs.run_visual_diff }}');
+    expect(ci).toContain('if [[ "$RUN_VISUAL_DIFF" == "true" && "$GITHUB_EVENT_NAME" == "pull_request" && -n "$PR_BASE_SHA" ]]; then');
+    expect(ci).toContain('else\n            node scripts/browser-smoke.mjs\n          fi');
     expect(detectionCore).toContain('result.length !== expectedCount');
     expect(detectionCore).toContain('/compare/');
     expect(detectionCore).toContain('comparison.files.length >= MAX_COMPARE_FILES');
