@@ -1,3 +1,4 @@
+import { nonAuthFieldProps, nonAuthTextFieldProps } from '../ui/nonAuthFieldProps';
 import { useState, useEffect, useRef } from 'preact/hooks';
 import { useDeviceDisclosure } from '../ui/useDeviceDisclosure';
 import { emitUiEvent } from '../ui/uiEventBus';
@@ -644,9 +645,8 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
               onInput={handleSettingsSearchInput}
               aria-label={translateText('Search settings and fields')}
               placeholder={translateText('Search settings and fields')}
-              autoComplete="off"
-              class="min-h-11 w-full rounded-md border border-slate-700 bg-slate-900 px-3 text-xs text-slate-100 placeholder:text-slate-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400"
-            />
+                            class="min-h-11 w-full rounded-md border border-slate-700 bg-slate-900 px-3 text-xs text-slate-100 placeholder:text-slate-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400"
+             {...nonAuthTextFieldProps}/>
           </label>
           {settingsSearchQuery.trim() && (
             <div class="mt-2 space-y-1" role="region" aria-label={translateText('Settings search results')} aria-live="polite">
@@ -707,7 +707,7 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
             aria-label={translateText('Jump to Settings section')}
             value={activeSettingsSection}
             onChange={(event) => navigateToSettingsSection((event.currentTarget as HTMLSelectElement).value)}
-          >
+           {...nonAuthFieldProps}>
             <optgroup label={translateText('Workspace')}>
               <option value="settings-account-section">{translateText('Account')} — {translateText('Profile & language')}</option>
               <option value="settings-data-section">{translateText('Data & Sync')} — {translateText('Live status & cadence')}</option>
@@ -740,7 +740,7 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
               </div>
               {account && <label class="settings-account-language flex flex-wrap items-center gap-2 text-[10px] uppercase tracking-wider text-slate-500">
                 {translateText('Language')}
-                <select aria-label={translateText('Account language')} value={account.language ?? "en"} disabled={savingLanguage} onChange={(event) => void handleLanguageChange(event)} class="h-8 rounded border border-slate-700 bg-slate-900 text-center px-2 text-xs text-slate-300">
+                <select aria-label={translateText('Account language')} value={account.language ?? "en"} disabled={savingLanguage} onChange={(event) => void handleLanguageChange(event)} class="h-8 rounded border border-slate-700 bg-slate-900 text-center px-2 text-xs text-slate-300" {...nonAuthFieldProps}>
                   <option value="en">English</option>
                   <option value="ru">Russian</option>
                 </select>
@@ -773,7 +773,7 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
                     ? 'Assigned-stock quotes follow the selected interval. Your assigned holdings and LOTS history refresh independently every 60 seconds. Returning to the app triggers a fresh role-scoped refresh.'
                     : 'Market quotes and administrator workspace checkpoints follow the selected interval. Broker REST fallback, executed-trade and active-order catch-up, Closed History and cashflows use separate refresh paths; healthy TradeNet streams update from events. Returning to the app triggers a fresh role-scoped refresh.')}
                   class="h-9 bg-slate-900 border border-slate-700 text-xs px-2 py-1 rounded text-slate-300 focus:outline-none focus:border-cyan-500"
-                >
+                 {...nonAuthFieldProps}>
                   <option value="15000">{translateText('15 sec')}</option>
                   <option value="30000">{translateText('30 sec')}</option>
                   <option value="60000">{translateText('1 min')}</option>
@@ -955,10 +955,10 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
         </div>
         {account?.role === "admin" ? <>
           <form onSubmit={handleCreateUser} class="settings-user-form grid grid-cols-1 gap-2 sm:grid-cols-[1fr_1fr_110px_120px_auto]">
-            <input type="text" aria-label={translateText('User name')} minLength={2} maxLength={60} required value={newName} onInput={(event) => setNewName((event.target as HTMLInputElement).value)} placeholder={translateText('User name')} class="min-w-0 rounded border border-slate-700 bg-slate-900 px-2 py-2 text-xs text-white" />
-            <input type="password" aria-label={translateText('Password (6+ characters)')} minLength={6} maxLength={128} required value={newPassword} onInput={(event) => setNewPassword((event.target as HTMLInputElement).value)} placeholder={translateText('Password (6+ characters)')} autoComplete="new-password" class="min-w-0 rounded border border-slate-700 bg-slate-900 px-2 py-2 text-xs text-white" />
-            <select value={newRole} onChange={(event) => setNewRole((event.target as HTMLSelectElement).value as "guest" | "admin")} aria-label={translateText('New user role')} class="rounded border border-slate-700 bg-slate-900 px-2 py-2 text-center text-xs text-white"><option class="text-center" value="guest">{translateText('Guest')}</option><option class="text-center" value="admin">{translateText('Admin')}</option></select>
-            <select value={newLanguage} onChange={(event) => setNewLanguage((event.target as HTMLSelectElement).value as AppLanguage)} aria-label={translateText('New user language')} class="rounded border border-slate-700 bg-slate-900 text-center px-2 py-2 text-xs text-white"><option class="text-center" value="en">{translateText('English')}</option><option class="text-center" value="ru">{translateText('Russian')}</option></select>
+            <input type="text" aria-label={translateText('User name')} minLength={2} maxLength={60} required value={newName} onInput={(event) => setNewName((event.target as HTMLInputElement).value)} placeholder={translateText('User name')} class="min-w-0 rounded border border-slate-700 bg-slate-900 px-2 py-2 text-xs text-white"  {...nonAuthTextFieldProps}/>
+            <input type="password" aria-label={translateText('Password (6+ characters)')} minLength={6} maxLength={128} required value={newPassword} onInput={(event) => setNewPassword((event.target as HTMLInputElement).value)} placeholder={translateText('Password (6+ characters)')} class="min-w-0 rounded border border-slate-700 bg-slate-900 px-2 py-2 text-xs text-white"  {...nonAuthTextFieldProps}/>
+            <select value={newRole} onChange={(event) => setNewRole((event.target as HTMLSelectElement).value as "guest" | "admin")} aria-label={translateText('New user role')} class="rounded border border-slate-700 bg-slate-900 px-2 py-2 text-center text-xs text-white" {...nonAuthFieldProps}><option class="text-center" value="guest">{translateText('Guest')}</option><option class="text-center" value="admin">{translateText('Admin')}</option></select>
+            <select value={newLanguage} onChange={(event) => setNewLanguage((event.target as HTMLSelectElement).value as AppLanguage)} aria-label={translateText('New user language')} class="rounded border border-slate-700 bg-slate-900 text-center px-2 py-2 text-xs text-white" {...nonAuthFieldProps}><option class="text-center" value="en">{translateText('English')}</option><option class="text-center" value="ru">{translateText('Russian')}</option></select>
             <button type="submit" disabled={savingUser} class="min-h-11 min-w-11 rounded bg-cyan-800 px-3 py-2 text-xs font-bold text-cyan-100 hover:bg-cyan-700 disabled:opacity-50">{translateText('Add user')}</button>
           </form>
           <div class="settings-subsection-heading settings-existing-users-heading">
@@ -979,25 +979,25 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
                 <div class="settings-user-card-fields grid grid-cols-1 gap-2">
                   <label>
                     <span>{translateText('Name')}</span>
-                    <input aria-label={translateText('Name for ') + user.name} value={editValues[user.id]?.name ?? user.name} onInput={(event) => setEditValues((current) => ({ ...current, [user.id]: { ...current[user.id], name: (event.target as HTMLInputElement).value } }))} />
+                    <input aria-label={translateText('Name for ') + user.name} value={editValues[user.id]?.name ?? user.name} onInput={(event) => setEditValues((current) => ({ ...current, [user.id]: { ...current[user.id], name: (event.target as HTMLInputElement).value } }))}  {...nonAuthTextFieldProps}/>
                   </label>
                   <label>
                     <span>{translateText('Role')}</span>
-                    <select aria-label={translateText('Role for ') + user.name} value={editValues[user.id]?.role ?? user.role} onChange={(event) => setEditValues((current) => ({ ...current, [user.id]: { ...current[user.id], role: (event.target as HTMLSelectElement).value as "guest" | "admin" } }))}>
+                    <select aria-label={translateText('Role for ') + user.name} value={editValues[user.id]?.role ?? user.role} onChange={(event) => setEditValues((current) => ({ ...current, [user.id]: { ...current[user.id], role: (event.target as HTMLSelectElement).value as "guest" | "admin" } }))} {...nonAuthFieldProps}>
                       <option value="guest">{translateText('Guest')}</option>
                       <option value="admin">{translateText('Admin')}</option>
                     </select>
                   </label>
                   <label>
                     <span>{translateText('Language')}</span>
-                    <select aria-label={translateText('Language for ') + user.name} value={editValues[user.id]?.language ?? user.language ?? "en"} onChange={(event) => setEditValues((current) => ({ ...current, [user.id]: { ...current[user.id], language: (event.target as HTMLSelectElement).value as AppLanguage } }))}>
+                    <select aria-label={translateText('Language for ') + user.name} value={editValues[user.id]?.language ?? user.language ?? "en"} onChange={(event) => setEditValues((current) => ({ ...current, [user.id]: { ...current[user.id], language: (event.target as HTMLSelectElement).value as AppLanguage } }))} {...nonAuthFieldProps}>
                       <option value="en">{translateText('English')}</option>
                       <option value="ru">{translateText('Russian')}</option>
                     </select>
                   </label>
                   <label>
                     <span>{translateText('New password')}</span>
-                    <input aria-label={translateText('New password for ') + user.name} type="password" minLength={6} maxLength={128} autoComplete="new-password" placeholder={translateText('Leave blank to keep')} value={editValues[user.id]?.password ?? ""} onInput={(event) => setEditValues((current) => ({ ...current, [user.id]: { ...current[user.id], password: (event.target as HTMLInputElement).value } }))} />
+                    <input aria-label={translateText('New password for ') + user.name} type="password" minLength={6} maxLength={128} placeholder={translateText('Leave blank to keep')} value={editValues[user.id]?.password ?? ""} onInput={(event) => setEditValues((current) => ({ ...current, [user.id]: { ...current[user.id], password: (event.target as HTMLInputElement).value } }))}  {...nonAuthTextFieldProps}/>
                   </label>
                 </div>
                 <div class="settings-user-card-actions">
@@ -1023,12 +1023,12 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
                   {initialUsersLoading && <tr><td colSpan={5} class="p-3 text-center text-xs text-slate-500" role="status">{translateText('Loading users…')}</td></tr>}
                   {visibleUsers.map((user) => <tr key={user.id} class="border-t border-slate-800">
                     <td class="p-2">
-                      <input aria-label={translateText('Name for ') + user.name} value={editValues[user.id]?.name ?? user.name} onInput={(event) => setEditValues((current) => ({ ...current, [user.id]: { ...current[user.id], name: (event.target as HTMLInputElement).value } }))} class="w-full rounded border border-slate-700 bg-slate-900 px-2 py-1.5 text-white" />
+                      <input aria-label={translateText('Name for ') + user.name} value={editValues[user.id]?.name ?? user.name} onInput={(event) => setEditValues((current) => ({ ...current, [user.id]: { ...current[user.id], name: (event.target as HTMLInputElement).value } }))} class="w-full rounded border border-slate-700 bg-slate-900 px-2 py-1.5 text-white"  {...nonAuthTextFieldProps}/>
                       {isUserEditDirty(user, editValues[user.id]) && <small class="settings-user-dirty">{translateText('Unsaved changes')}</small>}
                     </td>
-                    <td class="p-2"><select aria-label={translateText('Role for ') + user.name} value={editValues[user.id]?.role ?? user.role} onChange={(event) => setEditValues((current) => ({ ...current, [user.id]: { ...current[user.id], role: (event.target as HTMLSelectElement).value as "guest" | "admin" } }))} class="rounded border border-slate-700 bg-slate-900 px-2 py-1.5 text-center text-white"><option class="text-center" value="guest">{translateText('Guest')}</option><option class="text-center" value="admin">{translateText('Admin')}</option></select></td>
-                    <td class="p-2"><select aria-label={translateText('Language for ') + user.name} value={editValues[user.id]?.language ?? user.language ?? "en"} onChange={(event) => setEditValues((current) => ({ ...current, [user.id]: { ...current[user.id], language: (event.target as HTMLSelectElement).value as AppLanguage } }))} class="rounded border border-slate-700 bg-slate-900 text-center px-2 py-1.5 text-white"><option class="text-center" value="en">{translateText('English')}</option><option class="text-center" value="ru">{translateText('Russian')}</option></select></td>
-                    <td class="p-2"><input aria-label={translateText('New password for ') + user.name} type="password" minLength={6} maxLength={128} autoComplete="new-password" placeholder={translateText('Leave blank to keep')} value={editValues[user.id]?.password ?? ""} onInput={(event) => setEditValues((current) => ({ ...current, [user.id]: { ...current[user.id], password: (event.target as HTMLInputElement).value } }))} class="w-full rounded border border-slate-700 bg-slate-900 px-2 py-1.5 text-white" /></td>
+                    <td class="p-2"><select aria-label={translateText('Role for ') + user.name} value={editValues[user.id]?.role ?? user.role} onChange={(event) => setEditValues((current) => ({ ...current, [user.id]: { ...current[user.id], role: (event.target as HTMLSelectElement).value as "guest" | "admin" } }))} class="rounded border border-slate-700 bg-slate-900 px-2 py-1.5 text-center text-white" {...nonAuthFieldProps}><option class="text-center" value="guest">{translateText('Guest')}</option><option class="text-center" value="admin">{translateText('Admin')}</option></select></td>
+                    <td class="p-2"><select aria-label={translateText('Language for ') + user.name} value={editValues[user.id]?.language ?? user.language ?? "en"} onChange={(event) => setEditValues((current) => ({ ...current, [user.id]: { ...current[user.id], language: (event.target as HTMLSelectElement).value as AppLanguage } }))} class="rounded border border-slate-700 bg-slate-900 text-center px-2 py-1.5 text-white" {...nonAuthFieldProps}><option class="text-center" value="en">{translateText('English')}</option><option class="text-center" value="ru">{translateText('Russian')}</option></select></td>
+                    <td class="p-2"><input aria-label={translateText('New password for ') + user.name} type="password" minLength={6} maxLength={128} placeholder={translateText('Leave blank to keep')} value={editValues[user.id]?.password ?? ""} onInput={(event) => setEditValues((current) => ({ ...current, [user.id]: { ...current[user.id], password: (event.target as HTMLInputElement).value } }))} class="w-full rounded border border-slate-700 bg-slate-900 px-2 py-1.5 text-white"  {...nonAuthTextFieldProps}/></td>
                     <td class="whitespace-nowrap p-2">
                       {user.role === 'guest'
                         ? <button type="button" aria-label={translateText('View as') + ' ' + user.name} disabled={savingUser || viewingUserId !== null} onClick={() => void handleViewAsUser(user)} class="mr-2 min-h-11 rounded border border-cyan-900/70 bg-cyan-950/60 px-2 py-1.5 text-cyan-200 disabled:opacity-50">{viewingUserId === user.id ? translateText('Opening…') : translateText('View as')}</button>
@@ -1106,39 +1106,39 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
                 {translateText('Minimum post-sale account balance (USD)')}
                 <input type="number" step="1" min="-1000000" max="1000000" required value={portfolioSettingValues.breakevenMinimumRemainingBalanceUsd}
                   onInput={(event) => setPortfolioSettingValues(current => ({ ...current, breakevenMinimumRemainingBalanceUsd: (event.currentTarget as HTMLInputElement).value }))}
-                  class="h-9 rounded border border-slate-700 bg-slate-900 px-2 text-sm text-slate-100" />
+                  class="h-9 rounded border border-slate-700 bg-slate-900 px-2 text-sm text-slate-100"  {...nonAuthFieldProps}/>
                 <span class="text-[11px] leading-relaxed text-slate-500">{translateText('The horizon uses your PT, net sale proceeds after sell commission, and daily margin interest—not net-P&L breakeven.')}</span>
               </label>
               <label class="flex flex-col gap-1 text-xs text-slate-300">
                 {translateText('Buy More minimum equity (%)')}
                 <input type="number" step="0.5" min="0" max="100" required value={portfolioSettingValues.buyMoreMinimumEquityPercent}
                   onInput={(event) => setPortfolioSettingValues(current => ({ ...current, buyMoreMinimumEquityPercent: (event.currentTarget as HTMLInputElement).value }))}
-                  class="h-9 rounded border border-slate-700 bg-slate-900 px-2 text-sm text-slate-100" />
+                  class="h-9 rounded border border-slate-700 bg-slate-900 px-2 text-sm text-slate-100"  {...nonAuthFieldProps}/>
               </label>
               <label class="flex flex-col gap-1 text-xs text-slate-300">
                 {translateText('Buy More maintenance reserve (percentage points)')}
                 <input type="number" step="0.5" min="0" max="100" required value={portfolioSettingValues.buyMoreMaintenanceReservePercent}
                   onInput={(event) => setPortfolioSettingValues(current => ({ ...current, buyMoreMaintenanceReservePercent: (event.currentTarget as HTMLInputElement).value }))}
-                  class="h-9 rounded border border-slate-700 bg-slate-900 px-2 text-sm text-slate-100" />
+                  class="h-9 rounded border border-slate-700 bg-slate-900 px-2 text-sm text-slate-100"  {...nonAuthFieldProps}/>
               </label>
               <label class="flex flex-col gap-1 text-xs text-slate-300">
                 {translateText('Account equity health reference (%)')}
                 <input type="number" step="0.5" min="1" max="100" required value={portfolioSettingValues.accountEquityHealthReferencePercent}
                   onInput={(event) => setPortfolioSettingValues(current => ({ ...current, accountEquityHealthReferencePercent: (event.currentTarget as HTMLInputElement).value }))}
-                  class="h-9 rounded border border-slate-700 bg-slate-900 px-2 text-sm text-slate-100" />
+                  class="h-9 rounded border border-slate-700 bg-slate-900 px-2 text-sm text-slate-100"  {...nonAuthFieldProps}/>
               </label>
               <div class="settings-field-group-heading">{translateText('New-position defaults')}</div>
               <label class="flex flex-col gap-1 text-xs text-slate-300">
                 {translateText('New margin-position target uplift (%)')}
                 <input type="number" step="0.5" min="0" max="200" required value={portfolioSettingValues.defaultMarginTargetUpsidePercent}
                   onInput={(event) => setPortfolioSettingValues(current => ({ ...current, defaultMarginTargetUpsidePercent: (event.currentTarget as HTMLInputElement).value }))}
-                  class="h-9 rounded border border-slate-700 bg-slate-900 px-2 text-sm text-slate-100" />
+                  class="h-9 rounded border border-slate-700 bg-slate-900 px-2 text-sm text-slate-100"  {...nonAuthFieldProps}/>
               </label>
               <label class="flex flex-col gap-1 text-xs text-slate-300">
                 {translateText('Default funding for new broker positions')}
                 <select value={portfolioSettingValues.defaultActiveTrancheType}
                   onChange={(event) => setPortfolioSettingValues(current => ({ ...current, defaultActiveTrancheType: (event.currentTarget as HTMLSelectElement).value as 'cash' | 'margin' }))}
-                  class="h-9 rounded border border-slate-700 bg-slate-900 px-2 text-sm text-slate-100">
+                  class="h-9 rounded border border-slate-700 bg-slate-900 px-2 text-sm text-slate-100" {...nonAuthFieldProps}>
                   <option value="margin">{translateText('Margin')}</option>
                   <option value="cash">{translateText('Cash')}</option>
                 </select>
@@ -1211,7 +1211,7 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
                   value={ruleValues.annualRate}
                   onInput={(e) => updateRuleValue('annualRate', (e.target as HTMLInputElement).value)}
                   class="bg-slate-900 border border-slate-700 rounded px-2 py-1.5 text-xs text-white"
-                />
+                 {...nonAuthFieldProps}/>
               </label>
               <label class="flex flex-col gap-1 text-[10px] text-slate-400">
                 Interest day-count
@@ -1220,7 +1220,7 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
                   value={ruleValues.dayCountBasis}
                   onChange={(e) => updateRuleValue('dayCountBasis', (e.target as HTMLSelectElement).value)}
                   class="bg-slate-900 border border-slate-700 rounded px-2 py-1.5 text-xs text-white"
-                >
+                 {...nonAuthFieldProps}>
                   <option value="365">365 days</option>
                   <option value="360">360 days</option>
                 </select>
@@ -1234,7 +1234,7 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
                   value={ruleValues.rolloverTime}
                   onInput={(e) => updateRuleValue('rolloverTime', (e.target as HTMLInputElement).value)}
                   class="bg-slate-900 border border-slate-700 rounded px-2 py-1.5 text-xs text-white"
-                />
+                 {...nonAuthFieldProps}/>
               </label>
               <div class="settings-field-group-heading">{translateText('Margin risk thresholds')}</div>
               <label class="flex flex-col gap-1 text-[10px] text-slate-400">
@@ -1253,7 +1253,7 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
                     updateStopOutValidity();
                   }}
                   class="bg-slate-900 border border-slate-700 rounded px-2 py-1.5 text-xs text-white"
-                />
+                 {...nonAuthFieldProps}/>
               </label>
               <label class="flex flex-col gap-1 text-[10px] text-slate-400">
                 Stop-out equity (%)
@@ -1272,7 +1272,7 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
                     updateStopOutValidity();
                   }}
                   class="bg-slate-900 border border-slate-700 rounded px-2 py-1.5 text-xs text-white"
-                />
+                 {...nonAuthFieldProps}/>
               </label>
 
               <div class="settings-field-group-heading">{translateText('Trading commissions')}</div>
@@ -1288,7 +1288,7 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
                   value={ruleValues.commPerShare}
                   onInput={(e) => updateRuleValue('commPerShare', (e.target as HTMLInputElement).value)}
                   class="bg-slate-900 border border-slate-700 rounded px-2 py-1.5 text-xs text-white"
-                />
+                 {...nonAuthFieldProps}/>
               </label>
               <label class="flex flex-col gap-1 text-[10px] text-slate-400">
                 Commission by value (%)
@@ -1303,7 +1303,7 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
                   value={ruleValues.commVolumePct}
                   onInput={(e) => updateRuleValue('commVolumePct', (e.target as HTMLInputElement).value)}
                   class="bg-slate-900 border border-slate-700 rounded px-2 py-1.5 text-xs text-white"
-                />
+                 {...nonAuthFieldProps}/>
               </label>
               <label class="flex flex-col gap-1 text-[10px] text-slate-400">
                 Min comm. / order ($)
@@ -1317,7 +1317,7 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
                   value={ruleValues.minCommOrder}
                   onInput={(e) => updateRuleValue('minCommOrder', (e.target as HTMLInputElement).value)}
                   class="bg-slate-900 border border-slate-700 rounded px-2 py-1.5 text-xs text-white"
-                />
+                 {...nonAuthFieldProps}/>
               </label>
             </div>
             <div class="flex flex-wrap items-center gap-2">

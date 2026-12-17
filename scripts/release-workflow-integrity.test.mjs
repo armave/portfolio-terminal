@@ -33,10 +33,18 @@ describe('change-aware CI execution', () => {
     const classifier = readRepoFile('scripts/ci-change-classifier.mjs');
     const detector = readRepoFile('scripts/ci-change-detection.mjs');
     const detectionCore = readRepoFile('scripts/ci-change-detection-core.mjs');
+    const ci = readRepoFile('.github/workflows/ci.yml');
     expect(classifier).toContain("classification: 'conservative-full'");
+    expect(classifier).toContain('runVisualDiff: true');
     expect(classifier).toContain('runBrowser: true');
     expect(detector).toContain("import { detectChangedFiles } from './ci-change-detection-core.mjs'");
     expect(detector).toContain('forceFullValidation: detection.forceFullValidation');
+    expect(detector).toContain('run_visual_diff: String(result.runVisualDiff)');
+    expect(ci).toContain("run_visual_diff: ${{ steps.classify.outputs.run_visual_diff }}");
+    expect(ci).toContain('RUN_VISUAL_DIFF: ${{ needs.detect-changes.outputs.run_visual_diff }}');
+    expect(ci).toContain('if [[ "$GITHUB_EVENT_NAME" == "pull_request" && "$RUN_VISUAL_DIFF" == "true" && -n "$PR_BASE_SHA" ]]; then');
+    expect(ci).toContain('else\n            node scripts/browser-smoke.mjs\n          fi');
+    expect(ci).toContain("needs.detect-changes.outputs.run_visual_diff == 'true'");
     expect(detectionCore).toContain('result.length !== expectedCount');
     expect(detectionCore).toContain('/compare/');
     expect(detectionCore).toContain('comparison.files.length >= MAX_COMPARE_FILES');

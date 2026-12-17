@@ -144,4 +144,28 @@ describe('browser security source boundaries', () => {
     expect(api).not.toContain('JSON.stringify({ metric, ...details })');
   });
 
+  it('keeps autofill opt-outs declarative and leaves authentication autocomplete intact', () => {
+    const main = readFileSync(join(SOURCE_ROOT, 'main.ts'), 'utf8');
+    expect(main).not.toContain('disableAutofillForNonAuthFields');
+    expect(main).not.toContain('new MutationObserver');
+    expect(main).not.toContain('observer.observe(document.documentElement');
+
+    const componentRoot = join(SOURCE_ROOT, 'components');
+    const componentFiles = productionSourceFiles(componentRoot);
+    for (const path of componentFiles) {
+      const source = readFileSync(path, 'utf8');
+      const controls = source.match(/<(?:input|textarea|select)\b/g) || [];
+      const optOutProps = source.match(/\{\.\.\.nonAuth(?:TextField|Field)Props\}/g) || [];
+      const authControls = path.endsWith('AuthModal.tsx') ? 3 : 0;
+      expect(optOutProps, relative(componentRoot, path)).toHaveLength(controls.length - authControls);
+    }
+
+    const authModal = readFileSync(join(componentRoot, 'AuthModal.tsx'), 'utf8');
+    expect(authModal).toMatch(/<input id="authUserName"[\s\S]*?autoComplete="username"/);
+    expect(authModal).toMatch(/<input id="authPassword"[\s\S]*?autoComplete=\{setupRequired \? "new-password" : "current-password"\}/);
+    expect(authModal).toMatch(/<input id="bootstrapSecret"[\s\S]*?autoComplete="off"/);
+    expect(authModal).not.toContain('nonAuthTextFieldProps');
+    expect(authModal).not.toContain('nonAuthFieldProps');
+  });
+
 });

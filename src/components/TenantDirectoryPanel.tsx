@@ -1,3 +1,4 @@
+import { nonAuthFieldProps, nonAuthTextFieldProps } from '../ui/nonAuthFieldProps';
 import { useCallback, useEffect, useMemo, useState } from 'preact/hooks';
 import { useDeviceDisclosure } from '../ui/useDeviceDisclosure';
 import { listUsers, type AuthUser } from '../services/api';
@@ -311,15 +312,15 @@ export function TenantDirectoryPanel({ currentUser }: TenantDirectoryPanelProps)
           <form onSubmit={handleCreate} class="mt-3 grid gap-2 sm:grid-cols-3">
             <label class="flex flex-col gap-1 text-[10px] text-slate-400">
               {label('Tenant name')}
-              <input required minLength={2} maxLength={80} value={tenantName} onInput={(event) => setTenantName((event.target as HTMLInputElement).value)} class="rounded border border-slate-700 bg-slate-900 px-2 py-1.5 text-xs text-white"/>
+              <input required minLength={2} maxLength={80} value={tenantName} onInput={(event) => setTenantName((event.target as HTMLInputElement).value)} class="rounded border border-slate-700 bg-slate-900 px-2 py-1.5 text-xs text-white" {...nonAuthTextFieldProps}/>
             </label>
             <label class="flex flex-col gap-1 text-[10px] text-slate-400">
               {label('Workspace name')}
-              <input maxLength={80} value={workspaceName} onInput={(event) => setWorkspaceName((event.target as HTMLInputElement).value)} class="rounded border border-slate-700 bg-slate-900 px-2 py-1.5 text-xs text-white"/>
+              <input maxLength={80} value={workspaceName} onInput={(event) => setWorkspaceName((event.target as HTMLInputElement).value)} class="rounded border border-slate-700 bg-slate-900 px-2 py-1.5 text-xs text-white" {...nonAuthTextFieldProps}/>
             </label>
             <label class="flex flex-col gap-1 text-[10px] text-slate-400">
               {label('Portfolio name')}
-              <input maxLength={80} value={portfolioName} onInput={(event) => setPortfolioName((event.target as HTMLInputElement).value)} class="rounded border border-slate-700 bg-slate-900 px-2 py-1.5 text-xs text-white"/>
+              <input maxLength={80} value={portfolioName} onInput={(event) => setPortfolioName((event.target as HTMLInputElement).value)} class="rounded border border-slate-700 bg-slate-900 px-2 py-1.5 text-xs text-white" {...nonAuthTextFieldProps}/>
             </label>
             <div class="sm:col-span-3">
               <button type="submit" disabled={working || !tenantName.trim()} class="rounded border border-cyan-800 bg-cyan-950/40 px-3 py-1.5 text-xs font-bold text-cyan-200 disabled:opacity-50">
@@ -337,20 +338,20 @@ export function TenantDirectoryPanel({ currentUser }: TenantDirectoryPanelProps)
             <div class="grid gap-2 sm:grid-cols-3">
               <label class="flex flex-col gap-1 text-[10px] text-slate-400">
                 {label('Choose a tenant')}
-                <select value={selectedTenant.tenant.id} onChange={(event) => { setSelectedTenantId((event.target as HTMLSelectElement).value); setSelectedPortfolioIds([]); }} class="rounded border border-slate-700 bg-slate-900 px-2 py-1.5 text-xs text-white">
+                <select value={selectedTenant.tenant.id} onChange={(event) => { setSelectedTenantId((event.target as HTMLSelectElement).value); setSelectedPortfolioIds([]); }} class="rounded border border-slate-700 bg-slate-900 px-2 py-1.5 text-xs text-white" {...nonAuthFieldProps}>
                   {manageableTenants.map((tenant) => <option key={tenant.tenant.id} value={tenant.tenant.id}>{tenant.tenant.name}</option>)}
                 </select>
               </label>
               <label class="flex flex-col gap-1 text-[10px] text-slate-400">
                 {label('Member')}
-                <select value={selectedUserId} onChange={(event) => setSelectedUserId((event.target as HTMLSelectElement).value)} class="rounded border border-slate-700 bg-slate-900 px-2 py-1.5 text-xs text-white">
+                <select value={selectedUserId} onChange={(event) => setSelectedUserId((event.target as HTMLSelectElement).value)} class="rounded border border-slate-700 bg-slate-900 px-2 py-1.5 text-xs text-white" {...nonAuthFieldProps}>
                   <option value="">{label('Select member')}</option>
                   {users.filter((user) => user.id !== currentUser?.id).map((user) => <option key={user.id} value={user.id}>{user.name} · {label(user.role.charAt(0).toUpperCase() + user.role.slice(1))}</option>)}
                 </select>
               </label>
               <label class="flex flex-col gap-1 text-[10px] text-slate-400">
                 {label('Access role')}
-                <select value={selectedRole} onChange={(event) => { setSelectedRole((event.target as HTMLSelectElement).value as typeof selectedRole); setSelectedPortfolioIds([]); }} class="rounded border border-slate-700 bg-slate-900 px-2 py-1.5 text-xs text-white">
+                <select value={selectedRole} onChange={(event) => { setSelectedRole((event.target as HTMLSelectElement).value as typeof selectedRole); setSelectedPortfolioIds([]); }} class="rounded border border-slate-700 bg-slate-900 px-2 py-1.5 text-xs text-white" {...nonAuthFieldProps}>
                   <option value="manager">{label('Manager')}</option>
                   <option value="investor">{label('Investor')}</option>
                   <option value="guest">{label('Guest')}</option>
@@ -361,7 +362,7 @@ export function TenantDirectoryPanel({ currentUser }: TenantDirectoryPanelProps)
               <p class="text-[10px] text-slate-400">{label('Select portfolio')}</p>
               {selectedTenant.portfolios.map((portfolio) => (
                 <label key={portfolio.id} class="flex items-center gap-2 rounded bg-slate-900/70 px-2 py-1.5 text-xs text-slate-300">
-                  <input type="checkbox" checked={selectedPortfolioIds.includes(portfolio.id)} onChange={(event) => togglePortfolio(portfolio.id, (event.target as HTMLInputElement).checked)}/>
+                  <input type="checkbox" checked={selectedPortfolioIds.includes(portfolio.id)} onChange={(event) => togglePortfolio(portfolio.id, (event.target as HTMLInputElement).checked)} {...nonAuthFieldProps}/>
                   {portfolio.name}
                 </label>
               ))}

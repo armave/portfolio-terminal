@@ -32,6 +32,7 @@ const outputs = {
   changed_file_count: String(result.changedFileCount),
   run_quality: String(result.runQuality),
   run_browser: String(result.runBrowser),
+  run_visual_diff: String(result.runVisualDiff),
   run_codeql: String(result.runCodeql),
   run_workflow_security: String(result.runWorkflowSecurity)
 };
@@ -45,6 +46,7 @@ const summary = [
   `| Reason | ${outputs.reason} |`,
   `| Quality and full Vitest suite | ${outputs.run_quality} |`,
   `| Production build and browser journeys | ${outputs.run_browser} |`,
+  `| Before/after visual diff capture | ${outputs.run_visual_diff} |`,
   `| CodeQL | ${outputs.run_codeql} |`,
   `| Workflow lint and zizmor | ${outputs.run_workflow_security} |`,
   '| New-commit secret scan | always on PR/push |'

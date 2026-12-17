@@ -1,3 +1,4 @@
+import { nonAuthFieldProps } from '../ui/nonAuthFieldProps';
 import { getAppLanguage, translateText } from '../services/i18n';
 import { TABLE_PAGE_SIZE_OPTIONS } from '../ui/useTablePagination';
 
@@ -63,7 +64,7 @@ export function TablePagination({
             value={String(pageSize)}
             onChange={(event) => onPageSizeChange(Number((event.currentTarget as HTMLSelectElement).value))}
             class="h-7 rounded border border-slate-700 bg-slate-950 px-1.5 text-[10px] font-semibold text-slate-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400"
-          >
+           {...nonAuthFieldProps}>
             {TABLE_PAGE_SIZE_OPTIONS.map((size) => (
               <option key={size} value={String(size)}>{size}</option>
             ))}

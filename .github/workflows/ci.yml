@@ -481,7 +481,7 @@ jobs:
             echo "| Tested checkout SHA | $(git rev-parse HEAD) |"
             echo "| PR head SHA | $PR_HEAD_SHA |"
             echo "| PR base SHA | $PR_BASE_SHA |"
-            echo "| Browser smoke and PR base/head screenshots | $BROWSER_SMOKE_RESULT |"
+            echo "| Browser smoke and optional PR visual diff | $BROWSER_SMOKE_RESULT |"
             echo "| Desktop/mobile performance baseline | $PERFORMANCE_RESULT |"
             if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
               echo "| UX visual review artifact | ux-visual-review-${{ github.event.pull_request.number }}-$GITHUB_RUN_ID |"
