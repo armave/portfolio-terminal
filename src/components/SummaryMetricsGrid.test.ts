@@ -861,18 +861,25 @@ describe('Combined overview responsive hierarchy', () => {
     expect(componentSource).not.toContain('quote-flash');
   });
 
-  it('keeps all single-ticker Market Tools actions together with touch-sized, balanced responsive columns', () => {
+  it('keeps all single-ticker Market Tools actions grouped into touch-sized responsive grids', () => {
     const componentSource = readFileSync(new URL('./SummaryMetricsGrid.tsx', import.meta.url), 'utf8');
     const start = componentSource.indexOf('function MarginMarketTools');
     const end = componentSource.indexOf('type SummaryMetricsStoreSlice', start);
     const tools = componentSource.slice(start, end);
-    expect(tools).toContain('grid grid-cols-2 gap-2 sm:grid-cols-4 [&_button]:min-h-11');
-    expect(tools).toContain('col-span-2 sm:col-span-2');
+    expect(tools).toContain('class={ticker ? "market-tools-grid [&_button]:min-h-11" : "market-tools-grid"}');
+    expect(tools).toContain('class="market-tools-section market-tools-section--scenario"');
+    expect(tools).toContain('class={`market-tools-section market-tools-section--intelligence');
+    expect(tools).toContain('const hasMarketDepthAction = Boolean(ticker && isAdmin && marketDepthAvailable);');
     expect(tools).toContain('class="market-tool-card market-tool-card--exit"');
     expect(tools).toContain('class="market-tool-card market-tool-card--buy"');
     expect(tools).toContain('class="market-tool-card market-tool-card--depth"');
     expect(tools).toContain('class="market-tool-card market-tool-card--ai"');
+    expect(tools).not.toContain('col-span-2 sm:col-span-2');
+
     const styles = readFileSync(new URL('../../style.css', import.meta.url), 'utf8');
     expect(styles).toContain('min-height: 5.15rem;');
+    expect(styles).toContain('.market-tools-section--scenario .market-tools-grid');
+    expect(styles).toContain('.market-tools-section--intelligence:not(.market-tools-section--single-action) .market-tools-grid');
+    expect(styles).toContain('@container portfolio-market-tools (max-width: 22rem)');
   });
 });
