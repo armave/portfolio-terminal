@@ -208,15 +208,16 @@ describe('CI changed-file classification', () => {
   });
 
   it.each([
-    '.github/actions/custom-check/action.yml',
-    '.github/actions/custom-check/src/index.js',
-    '.github/actions/nested/tool/action.yml'
-  ])('classifies every reusable GitHub Action path as workflow infrastructure: %s', (path) => {
+    ['.github/actions/custom-check/action.yml', false],
+    ['.github/actions/custom-check/src/index.js', true],
+    ['.github/actions/nested/tool/action.yml', false],
+    ['.github/actions/custom-check/src/index.ts', true]
+  ])('classifies reusable GitHub Action paths as workflow infrastructure: %s', (path, runCodeql) => {
     expect(classifyChangedFiles([path])).toMatchObject({
       classification: 'workflow-only',
       runQuality: true,
       runBrowser: false,
-      runCodeql: false,
+      runCodeql,
       runWorkflowSecurity: true,
       runVisualDiff: false
     });
