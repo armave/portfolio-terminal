@@ -22,8 +22,15 @@ describe('Combined positions table', () => {
 
   it('offers keyboard-scrollable desktop table and labelled mobile cards', () => {
     expect(source).toContain('<TableScrollRegion');
-    expect(source).toContain('combined-positions-table-region');
-    expect(source).toContain('combined-position-cards');
+    expect(source).toContain('className="combined-positions-table-region hidden sm:block"');
+    expect(source).toContain('sticky left-0 z-10 bg-slate-950/95');
+    expect(source).toContain('class="sm:hidden space-y-2"');
+    expect(source).toContain('min-h-11');
+    expect(source).toContain('tabular-nums');
+    expect(source).toContain("details.currency?.trim().toUpperCase() !== 'USD'");
+    expect(source).toContain('row.shares * details.change');
+    expect(source).toContain('signedMoney(dailyPnlValue)');
+    expect(source).toContain('signedMoney(row.unrealizedPnl)');
     expect(source).toContain("emitUiEvent('portfolio:set-active-view', { view: ticker })");
   });
 });
