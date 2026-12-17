@@ -1,5 +1,5 @@
 import { nonAuthFieldProps, nonAuthTextFieldProps } from '../ui/nonAuthFieldProps';
-import { useMemo, useState } from 'preact/hooks';
+import { useMemo, useRef, useState } from 'preact/hooks';
 import type { ActiveBrokerTranche, GuestTrancheLedgerRecord, GuestTrancheLedgerStatus } from '../types/portfolio';
 import { filterGuestTrancheLedger, groupGuestTrancheLedgerOperations, summarizeGuestTrancheLedger } from '../domain/guestPortfolio';
 import { formatUSD } from '../utils/formatters';
@@ -7,6 +7,7 @@ import { getAppLanguage, translateText } from '../services/i18n';
 import { TableScrollRegion } from './TableScrollRegion';
 import { TablePagination } from './TablePagination';
 import { DeskPageHeader } from './DeskPageHeader';
+import { SearchClearButton } from './SearchClearButton';
 import { sliceTablePage, useTablePagination } from '../ui/useTablePagination';
 import { getHistoryDateRangeForPreset, type HistoryDatePreset } from '../ui/historyDateRange';
 
@@ -38,6 +39,7 @@ const DATE_RANGE_PRESETS: { value: HistoryDatePreset; label: string }[] = [
 
 export function GuestTrancheHistory({ records, activeTranches }: GuestTrancheHistoryProps) {
   const [tickerFilter, setTickerFilter] = useState('');
+  const tickerSearchInputRef = useRef<HTMLInputElement>(null);
   const [statusFilter, setStatusFilter] = useState<'all' | GuestTrancheLedgerStatus>('all');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
@@ -106,11 +108,26 @@ export function GuestTrancheHistory({ records, activeTranches }: GuestTrancheHis
       </div>
       <div class="space-y-3">
         <div class="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-end">
-          <label class="flex min-w-0 flex-col gap-1 text-[9px] font-semibold uppercase tracking-wide text-slate-500 sm:min-w-[8rem] sm:flex-1">
-            {translateText('Ticker', getAppLanguage())}
-            <input type="search" value={tickerFilter} onInput={(event) => setTickerFilter((event.currentTarget as HTMLInputElement).value)}
-              placeholder={translateText('All tickers', getAppLanguage())} class="min-h-11 rounded border border-slate-700 bg-slate-950 px-2 text-xs font-normal normal-case text-slate-200 placeholder:text-slate-600"  {...nonAuthTextFieldProps}/>
-          </label>
+          <div class="flex min-w-0 flex-col gap-1 text-[9px] font-semibold uppercase tracking-wide text-slate-500 sm:min-w-[8rem] sm:flex-1">
+            <label htmlFor="guestTrancheTickerSearch">{translateText('Ticker', getAppLanguage())}</label>
+            <div class="relative">
+              <input id="guestTrancheTickerSearch" ref={tickerSearchInputRef} type="search" value={tickerFilter}
+                onInput={(event) => {
+                  setTickerFilter((event.currentTarget as HTMLInputElement).value);
+                  pagination.setPage(1);
+                }}
+                placeholder={translateText('All tickers', getAppLanguage())}
+                class="min-h-11 rounded border border-slate-700 bg-slate-950 px-2 pr-9 text-xs font-normal normal-case text-slate-200 placeholder:text-slate-600"  {...nonAuthTextFieldProps}/>
+              <SearchClearButton
+                value={tickerFilter}
+                inputRef={tickerSearchInputRef}
+                onClear={() => {
+                  setTickerFilter('');
+                  pagination.setPage(1);
+                }}
+              />
+            </div>
+          </div>
           <label class="flex min-w-0 flex-col gap-1 text-[9px] font-semibold uppercase tracking-wide text-slate-500 sm:min-w-[8rem] sm:flex-1">
             {translateText('Status', getAppLanguage())}
             <select value={statusFilter} onChange={(event) => setStatusFilter((event.currentTarget as HTMLSelectElement).value as typeof statusFilter)}
