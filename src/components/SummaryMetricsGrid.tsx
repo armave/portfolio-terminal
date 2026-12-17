@@ -586,7 +586,7 @@ function MarginMarketTools({ ticker, isAdmin }: { ticker?: string; isAdmin: bool
 
       {ticker ? (
         <div
-          class="grid grid-cols-2 gap-2 sm:grid-cols-4"
+          class="grid grid-cols-2 gap-2 sm:grid-cols-4 [&_button]:min-h-11"
           role="group"
           aria-label={translateText('Portfolio actions', language)}
         >

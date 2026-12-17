@@ -859,7 +859,7 @@ describe('Combined overview responsive hierarchy', () => {
     const start = componentSource.indexOf('function MarginMarketTools');
     const end = componentSource.indexOf('type SummaryMetricsStoreSlice', start);
     const tools = componentSource.slice(start, end);
-    expect(tools).toContain('grid grid-cols-2 gap-2 sm:grid-cols-4');
+    expect(tools).toContain('grid grid-cols-2 gap-2 sm:grid-cols-4 [&_button]:min-h-11');
     expect(tools).toContain('col-span-2 sm:col-span-2');
     expect(tools).toContain('class="market-tool-card market-tool-card--exit"');
     expect(tools).toContain('class="market-tool-card market-tool-card--buy"');
