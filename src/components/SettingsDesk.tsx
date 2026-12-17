@@ -24,6 +24,7 @@ import { PortfolioMethodologyPanel } from './PortfolioMethodologyPanel';
 import { getStopOutValidationMessage } from '../domain/brokerRulesValidation';
 import { PwaUpdateStatus } from './PwaUpdateStatus';
 import { MarginDigestSecurityPanel } from './MarginDigestSecurityPanel';
+import { getDateTimeFormatter } from '../utils/intlFormatters';
 
 
 const SETTINGS_SECTION_IDS = [
@@ -148,7 +149,7 @@ interface SettingsDeskProps {
 
 function formatSettingsTimestamp(timestamp: number | null | undefined): string {
   if (!timestamp) return translateText('Never confirmed');
-  return new Intl.DateTimeFormat(getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US', {
+  return getDateTimeFormatter(getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US', {
     dateStyle: 'medium',
     timeStyle: 'short'
   }).format(new Date(timestamp));

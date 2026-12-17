@@ -30,6 +30,7 @@ import {
   writeTablePageSize,
   type TablePageSize
 } from '../ui/useTablePagination';
+import { getDateTimeFormatter, getNumberFormatter } from '../utils/intlFormatters';
 
 interface CashActivitySnapshot {
   cashflows: PortfolioState['cashflows'];
@@ -149,9 +150,9 @@ function formatMoney(amount: number | null, currency?: string): string {
   if (currency === 'USD') return formatUSD(Math.abs(amount));
   const locale = getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US';
   if (!currency || !/^[A-Z]{3}$/.test(currency)) {
-    return new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(Math.abs(amount));
+    return getNumberFormatter(locale, { maximumFractionDigits: 2 }).format(Math.abs(amount));
   }
-  return new Intl.NumberFormat(locale, { style: 'currency', currency, maximumFractionDigits: 2 }).format(Math.abs(amount));
+  return getNumberFormatter(locale, { style: 'currency', currency, maximumFractionDigits: 2 }).format(Math.abs(amount));
 }
 
 function formatDate(timestamp: number | null, dateOnly = false): string {
@@ -160,7 +161,7 @@ function formatDate(timestamp: number | null, dateOnly = false): string {
   const options: Intl.DateTimeFormatOptions = dateOnly
     ? { dateStyle: 'short', timeZone: 'UTC' }
     : { dateStyle: 'short', timeStyle: 'short' };
-  return new Intl.DateTimeFormat(locale, options).format(timestamp);
+  return getDateTimeFormatter(locale, options).format(timestamp);
 }
 
 function signedAmountText(amount: number | null | undefined, currency?: string): string {
