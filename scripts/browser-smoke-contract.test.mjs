@@ -51,22 +51,23 @@ describe('Margin browser smoke quote-context ownership', () => {
     expect(operationsSmoke).toContain("store.put(state, 'portfolio-state-v1')");
     expect(operationsSmoke).toContain("store.put(state, 'portfolio-state-v1:last-known-good')");
     expect(operationsSmoke).toContain("await waitForWorkerRequestsToSettle(worker, 'seeded synthetic portfolio startup requests to settle')");
-    expect(operationsSmoke).toContain('worker.setIgnoreCloudStatePulls(true, 503)');
-    expect(operationsSmoke).toContain('ignoredCloudPullStatus = status === 503 ? 503 : 404');
-    expect(operationsSmoke).toContain('Cloud state temporarily unavailable during local fixture restore.');
-    expect(operationsSmoke).toContain('worker.setIgnoreCloudStatePulls(false)');
+    expect(operationsSmoke).toContain('let cloudStatePlainPayload = null');
+    expect(operationsSmoke).toContain('worker.setCloudStateSnapshot(seededCloudSnapshot)');
+    expect(operationsSmoke).toContain('cloudStatePlainPayload = cloudSnapshot');
+    expect(operationsSmoke).toContain('cloudStatePlainPayload = null');
+    expect(operationsSmoke).toContain("const statePostsBeforeSeedReload = worker.count('POST', '/api/state')");
+    expect(operationsSmoke).toContain('The accepted legacy cloud fixture was not upgraded to an encrypted snapshot.');
     expect(operationsSmoke).toContain('Synthetic AAPL portfolio was not restored from durable storage:');
     expect(operationsSmoke).toContain("await seedSyntheticPortfolio(page, worker)");
   });
 
-  it('publishes the seeded local portfolio before injecting the cloud revision conflict', () => {
+  it('accepts and encrypts the seeded cloud baseline before injecting a revision conflict', () => {
     const operationsSmoke = readFileSync(new URL('./browser-smoke-operations.mjs', import.meta.url), 'utf8');
-    expect(operationsSmoke).toContain("const fixtureSyncPostsBefore = worker.count('POST', '/api/state')");
-    expect(operationsSmoke).toContain('await syncButton.click()');
-    expect(operationsSmoke).toContain("'publishing the seeded local portfolio before conflict recovery'");
+    expect(operationsSmoke).toContain('worker.setCloudStateSnapshot(seededCloudSnapshot)');
+    expect(operationsSmoke).toContain('The accepted legacy cloud fixture was not upgraded to an encrypted snapshot.');
     expect(operationsSmoke).toContain("const statePostsBeforeConflict = worker.count('POST', '/api/state')");
     expect(operationsSmoke).toContain('worker.failNextStateConflict()');
-    expect(operationsSmoke.indexOf('await syncButton.click()')).toBeLessThan(operationsSmoke.indexOf('worker.failNextStateConflict()'));
+    expect(operationsSmoke.indexOf('worker.setCloudStateSnapshot(seededCloudSnapshot)')).toBeLessThan(operationsSmoke.indexOf('worker.failNextStateConflict()'));
   });
 
   it('selects the Trades workspace destination through the correct desktop or phone navigation', () => {

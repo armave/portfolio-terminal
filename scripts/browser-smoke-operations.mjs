@@ -51,8 +51,6 @@ function makeUser(id, name, role, language = 'en') {
 }
 
 async function mockWorkerApi(page, { portfolioPositions, portfolioTransactionEvents, ignoreCloudStatePulls = false } = {}) {
-  let cloudPullsIgnored = ignoreCloudStatePulls;
-  let ignoredCloudPullStatus = 404;
   const calls = [];
   const users = [];
   let bootstrapComplete = false;
@@ -63,6 +61,7 @@ async function mockWorkerApi(page, { portfolioPositions, portfolioTransactionEve
   let nextUserId = 1;
   let stateRevision = 0;
   let cloudStatePayload = null;
+  let cloudStatePlainPayload = null;
   let failNextStateConflict = false;
   let failNextConflictPull = false;
   let historyRevision = 0;
@@ -557,23 +556,17 @@ async function mockWorkerApi(page, { portfolioPositions, portfolioTransactionEve
       if (method === 'GET') {
         // The authenticated performance fixture is intentionally local-only.
         // Do not let a startup cloud snapshot replace the deterministic seed.
-        if (cloudPullsIgnored) {
-          // Performance fixtures start without any accepted cloud revision, so
-          // their default 404 is a valid empty baseline. The Operations fixture
-          // reload may already have an accepted revision; use a temporary 503
-          // there so the app preserves local state instead of raising a
-          // destructive missing-remote-record conflict.
-          const status = ignoredCloudPullStatus;
-          await json(route, status, {
-            error: status === 503
-              ? 'Cloud state temporarily unavailable during local fixture restore.'
-              : 'No cloud workspace is attached to the isolated performance fixture.'
-          }, { ETag: `"${stateRevision}"` }, call);
+        if (ignoreCloudStatePulls) {
+          await json(route, 404, { error: 'No cloud workspace is attached to the isolated performance fixture.' }, { ETag: `"${stateRevision}"` }, call);
           return;
         }
         if (failNextConflictPull) {
           failNextConflictPull = false;
           await json(route, 503, { error: 'Temporary conflict-reconciliation read failure.' }, {}, call);
+          return;
+        }
+        if (cloudStatePlainPayload) {
+          await json(route, 200, cloudStatePlainPayload, { ETag: `"${stateRevision}"` }, call);
           return;
         }
         if (!cloudStatePayload) {
@@ -593,7 +586,10 @@ async function mockWorkerApi(page, { portfolioPositions, portfolioTransactionEve
         }, { ETag: `"${stateRevision}"` }, call);
         return;
       }
-      if (typeof body.encryptedPayload === 'string') cloudStatePayload = body.encryptedPayload;
+      if (typeof body.encryptedPayload === 'string') {
+        cloudStatePayload = body.encryptedPayload;
+        cloudStatePlainPayload = null;
+      }
       stateRevision += 1;
       await json(route, 200, { success: true, revision: stateRevision }, { ETag: `"${stateRevision}"` }, call);
       return;
@@ -711,9 +707,16 @@ async function mockWorkerApi(page, { portfolioPositions, portfolioTransactionEve
     users,
     mockedBrokerPositionCount: mockedBrokerPositions.length,
     mockedBrokerExecutionCount: mockedBrokerTrades.length,
-    setIgnoreCloudStatePulls: (ignore, status = 404) => {
-      cloudPullsIgnored = Boolean(ignore);
-      ignoredCloudPullStatus = status === 503 ? 503 : 404;
+    setCloudStateSnapshot: (snapshot) => {
+      if (!snapshot || typeof snapshot !== 'object' || Array.isArray(snapshot)) {
+        throw new Error('The Operations cloud fixture requires a portfolio snapshot object.');
+      }
+      const cloudSnapshot = JSON.parse(JSON.stringify(snapshot));
+      for (const field of ['gatewaySecret', 'apiKeys', 'marginBalance', 'brokerExecutedTrades', 'cashflows', 'closedHistory']) {
+        delete cloudSnapshot[field];
+      }
+      cloudStatePlainPayload = cloudSnapshot;
+      cloudStatePayload = null;
     },
     count: (method, pathname) => calls.filter((call) => call.method === method && call.pathname === pathname).length,
     findCalls: (method, pathname) => calls.filter((call) => call.method === method && call.pathname === pathname),
@@ -799,7 +802,7 @@ async function seedSyntheticPortfolio(page, worker) {
   await waitForWorkspaceSyncReady(page);
   await waitForWorkerRequestsToSettle(worker, 'initial authenticated workspace requests to settle');
 
-  await page.evaluate(async () => {
+  const seededCloudSnapshot = await page.evaluate(async () => {
     const key = 'margin_portfolio_state_dynamic_v2::owner';
     const recoveryKey = 'margin_portfolio_state_dynamic_v2_recovery_v1::owner';
     const previous = localStorage.getItem(key);
@@ -872,14 +875,14 @@ async function seedSyntheticPortfolio(page, worker) {
         };
       };
     });
+    return state;
   });
 
-  // The first auth session may have uploaded an empty workspace before this
-  // local-only fixture was seeded. Keep cloud reads disabled for exactly this
-  // reload so that stale empty cloud state cannot overwrite the seeded local
-  // current/recovery records. Startup can still publish the local snapshot via
-  // its normal POST; re-enable cloud reads before the conflict-recovery journey.
-  worker.setIgnoreCloudStatePulls(true, 503);
+  // Keep local and remote authorities consistent for the authenticated reload.
+  // The mock serves this as a legacy/plain cloud snapshot so the real startup
+  // flow accepts it and performs the normal encrypted replacement + read-back.
+  worker.setCloudStateSnapshot(seededCloudSnapshot);
+  const statePostsBeforeSeedReload = worker.count('POST', '/api/state');
   try {
     await page.reload({ waitUntil: 'domcontentloaded' });
     await waitForAuthOverlay(page, false);
@@ -894,7 +897,10 @@ async function seedSyntheticPortfolio(page, worker) {
         return false;
       }
     }, null, { timeout: 15_000 });
-
+    const seededCloudWrites = worker.findCalls('POST', '/api/state').slice(statePostsBeforeSeedReload);
+    if (!seededCloudWrites.some((call) => call.responseStatus === 200)) {
+      throw new Error('The accepted legacy cloud fixture was not upgraded to an encrypted snapshot.');
+    }
   } catch (error) {
     // Capture only synthetic metadata from the four canonical sources so a
     // restore failure identifies which durable snapshot won without logging
@@ -968,8 +974,6 @@ async function seedSyntheticPortfolio(page, worker) {
     });
     throw new Error('Synthetic AAPL portfolio was not restored from durable storage: ' +
       JSON.stringify({ diagnostics, cause: error instanceof Error ? error.message : String(error) }));
-  } finally {
-    worker.setIgnoreCloudStatePulls(false);
   }
   if (await page.locator('#cmdInput').count()) {
     throw new Error('The removed command console is still present in the application.');
@@ -1841,15 +1845,8 @@ try {
   }
   await page.setViewportSize({ width: 1440, height: 900 });
 
-  // Exercise conflict recovery through the immediate refresh requested by the cadence control.
-  const syncButton = visibleSettingsDesk().getByRole('button', { name: 'Sync portfolio' });
-  const fixtureSyncPostsBefore = worker.count('POST', '/api/state');
-  await syncButton.click();
-  await waitForCondition(
-    () => worker.findCalls('POST', '/api/state').slice(fixtureSyncPostsBefore)
-      .some((call) => call.responseStatus === 200),
-    'publishing the seeded local portfolio before conflict recovery'
-  );
+  // Startup accepted the matching legacy cloud fixture and verified its
+  // encrypted replacement. Exercise conflict recovery on that known baseline.
   const statePostsBeforeConflict = worker.count('POST', '/api/state');
   worker.failNextStateConflict();
   await visibleSettingsDesk().locator('#quoteRefreshInterval').selectOption('60000');
