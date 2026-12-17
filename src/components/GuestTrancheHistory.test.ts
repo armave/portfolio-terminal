@@ -2,7 +2,6 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 const historySource = readFileSync(new URL('./GuestTrancheHistory.tsx', import.meta.url), 'utf8');
-const stylesheet = readFileSync(new URL('../../style.css', import.meta.url), 'utf8');
 
 describe('guest History presentation', () => {
   it('uses History terminology and keeps the history table semantically labelled', () => {
@@ -26,7 +25,6 @@ describe('guest History presentation', () => {
     expect(historySource).toContain("data-label={translateText('Remaining shares', getAppLanguage())}");
     expect(historySource).not.toContain('My stocks history table');
     expect(historySource).not.toContain('Assignment History');
-    expect(historySource).not.toContain('Assigned shares');
   });
 
   it('offers one-tap date ranges and editable bounded custom dates', () => {
@@ -40,19 +38,35 @@ describe('guest History presentation', () => {
     expect(historySource).toContain('max={toDate || undefined}');
     expect(historySource).toContain('min={fromDate || undefined}');
     expect(historySource).toContain('updateCustomDateRange');
-    expect(stylesheet).toContain('.guest-history-date-preset--active');
+    expect(historySource).toContain('min-h-11');
+    expect(historySource).toContain('aria-pressed={datePreset === value}');
+    expect(historySource).toContain('hidden sm:block space-y-2');
+    expect(historySource).toContain('details class="sm:hidden');
   });
 
   it('renders compact labelled cards on mobile while retaining the desktop table', () => {
-    expect(historySource).toContain('guest-assignment-history-table');
-    expect(stylesheet).toContain('@media (max-width: 767px)');
-    expect(stylesheet).toContain('.guest-assignment-history-table tbody tr');
-    expect(stylesheet).toContain('content: attr(data-label)');
-    expect(stylesheet).toContain('grid-template-columns: repeat(2, minmax(0, 1fr))');
-    expect(stylesheet).toContain('.guest-assignment-history-scroll .guest-assignment-history-table');
-    expect(stylesheet).toContain('max-width: 100%;');
-    expect(stylesheet).toContain('min-width: 0;');
-    expect(stylesheet).toContain('overflow-x: clip;');
+    expect(historySource).toContain('id="guestTrancheHistoryMobileCards"');
+    expect(historySource).toContain('class="sm:hidden space-y-2"');
+    expect(historySource).toContain('class="hidden sm:block"');
+    expect(historySource).toContain('id="guestTrancheHistoryTableBody"');
+    expect(historySource).toContain('sticky left-0 z-20 bg-slate-950/95');
+    expect(historySource).toContain('sticky left-0 z-10 bg-slate-950/95');
+    expect(historySource).toContain('currentOrExitPnl');
+    expect(historySource).toContain("translateText('Assigned shares', getAppLanguage())");
+    expect(historySource).toContain("translateText('Entry price', getAppLanguage())");
+  });
+
+  it('keeps compact desktop status segments and the full mobile status selector', () => {
+    expect(historySource).toContain('aria-pressed={statusFilter === value}');
+    expect(historySource).toContain("{ value: 'all', label: 'All' }");
+    expect(historySource).toContain("{ value: 'active', label: 'Active' }");
+    expect(historySource).toContain("{ value: 'closed', label: 'Closed' }");
+    expect(historySource).toContain("label === 'Closed' && getAppLanguage() === 'ru' ? 'Closed assignments' : label");
+    expect(historySource).toContain("aria-pressed={statusFilter === 'unassigned'}");
+    expect(historySource).toContain("value=\"unassigned\">{translateText('Removed'");
+    expect(historySource).toContain('min-h-11 rounded border');
+    expect(historySource).toContain('class="sm:hidden rounded-lg border');
+    expect(historySource).not.toContain('guest-history-date-preset');
   });
 
   it('uses stock-focused empty and removed states', () => {
