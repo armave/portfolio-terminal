@@ -710,14 +710,14 @@ describe('closed history row model', () => {
       {
         trade: { id: 'duplicate-app', ticker: 'AAPL', shares: 5, exitDate: '2026-11-10T10:30:00.000Z', sellPrice: 100 },
         allocationKey: 'app:duplicate-app',
-        allocationType: 'unclassified',
+        allocationType: 'unclassified' as const,
         guestAllocations: [],
         profit: 50
       },
       {
         trade: { id: 'other-app', ticker: 'MSFT', shares: 2, exitDate: '2026-11-09T10:00:00.000Z' },
         allocationKey: 'app:other-app',
-        allocationType: 'unclassified',
+        allocationType: 'unclassified' as const,
         guestAllocations: [],
         profit: 10
       }
