@@ -164,6 +164,22 @@ describe('browser security source boundaries', () => {
     expect(authModal).toMatch(/<input id="authUserName"[\s\S]*?autoComplete="username"/);
     expect(authModal).toMatch(/<input id="authPassword"[\s\S]*?autoComplete=\{setupRequired \? "new-password" : "current-password"\}/);
     expect(authModal).toMatch(/<input id="bootstrapSecret"[\s\S]*?autoComplete="off"/);
+    for (const inputId of ['authUserName', 'authPassword', 'bootstrapSecret']) {
+      const inputStart = authModal.indexOf(`<input id="${inputId}"`);
+      const inputEnd = authModal.indexOf('/>', inputStart);
+      const inputMarkup = inputStart >= 0 && inputEnd > inputStart
+        ? authModal.slice(inputStart, inputEnd)
+        : '';
+      expect(inputMarkup, `${inputId} touch target`).toContain('min-h-11');
+      expect(inputMarkup, `${inputId} mobile font size`).toContain('text-base sm:text-xs');
+    }
+    expect(authModal).toContain('auth-submit-button min-h-11');
+    expect(authModal).toContain('ref={passwordRef} type="password"');
+    expect(authModal).toContain("passwordRef.current.type = nextShowPassword ? 'text' : 'password'");
+    expect(authModal).toContain('aria-pressed={showPassword}');
+    expect(authModal).toContain("translateText(showPassword ? 'Hide password' : 'Show password', getAppLanguage())");
+    expect(authModal).toContain('setShowPassword(false)');
+    expect(authModal).toContain("passwordRef.current.type = 'password'");
     expect(authModal).not.toContain('nonAuthTextFieldProps');
     expect(authModal).not.toContain('nonAuthFieldProps');
   });
