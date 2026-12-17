@@ -10,6 +10,7 @@ import type {
 import { getCloudSyncDiagnostics, subscribeCloudSyncDiagnostics } from '../services/cloudSyncDiagnostics';
 import type { CloudSyncDiagnostic, CloudSyncDiagnosticReason } from '../services/cloudSyncDiagnostics';
 import { useCloudStatus, useCloudSyncStatus } from '../ui/uiStateStore';
+import { getDateTimeFormatter } from '../utils/intlFormatters';
 
 type ServiceWorkerState = 'active' | 'registered' | 'not_registered' | 'unsupported' | 'error';
 type AppShellCacheState = 'available' | 'incomplete' | 'not_registered' | 'unsupported' | 'error';
@@ -355,7 +356,7 @@ function label(value: string): string {
 
 function formatCheckedAt(value: number | null): string {
   if (value === null) return label('Unknown');
-  return new Intl.DateTimeFormat(getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US', {
+  return getDateTimeFormatter(getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US', {
     dateStyle: 'medium',
     timeStyle: 'short'
   }).format(new Date(value));

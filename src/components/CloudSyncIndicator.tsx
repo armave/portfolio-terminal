@@ -7,6 +7,7 @@ import {
   WORKSPACE_ACTIVITY_INDICATOR_SHOW_DELAY_MS,
   useDelayedActivityVisibility
 } from '../ui/delayedActivityVisibility';
+import { getDateTimeFormatter } from '../utils/intlFormatters';
 
 export type CloudSyncTone = 'neutral' | 'success' | 'pending' | 'warning' | 'conflict' | 'error';
 
@@ -83,7 +84,7 @@ export function formatExactSyncTimestamp(
 ): string {
   if (typeof timestamp !== 'number' || !Number.isFinite(timestamp) || timestamp <= 0) return '';
   const locale = language === 'ru' ? 'ru-RU' : 'en-US';
-  return new Intl.DateTimeFormat(locale, {
+  return getDateTimeFormatter(locale, {
     dateStyle: 'medium',
     timeStyle: 'medium'
   }).format(new Date(timestamp));
