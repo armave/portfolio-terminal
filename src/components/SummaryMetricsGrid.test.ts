@@ -548,22 +548,29 @@ describe('cross-device financial header hierarchy', () => {
     expect(styles).toContain('grid-template-columns: minmax(0, 1fr)');
   });
 
-  it('groups Market Tools into two-up scenario and intelligence sections', () => {
+  it('keeps ticker Market Tools grouped into responsive Scenario Planning and Market Intelligence grids', () => {
     const toolsStart = source.indexOf('function MarginMarketTools');
     const toolsEnd = source.indexOf('function SummaryMetricsGridView', toolsStart);
     const toolsComponent = source.slice(toolsStart, toolsEnd);
+    const scenarioSection = toolsComponent.indexOf('class="market-tools-section market-tools-section--scenario"');
+    const intelligenceSection = toolsComponent.indexOf('market-tools-section--intelligence');
+    const externalResearch = toolsComponent.indexOf('market-tools-external');
+
     expect(toolsComponent).toContain('Portfolio actions');
     expect(toolsComponent).toContain("translateText('MARKET TOOLS', language)");
-    expect(toolsComponent).toContain('market-tools-section--scenario');
-    expect(toolsComponent).toContain('market-tools-section--intelligence');
-    expect(toolsComponent).toContain('market-tools-section--single-action');
+    expect(scenarioSection).toBeGreaterThan(-1);
+    expect(intelligenceSection).toBeGreaterThan(scenarioSection);
+    expect(externalResearch).toBeGreaterThan(intelligenceSection);
     expect(toolsComponent).toContain("translateText('SCENARIO PLANNING', language)");
     expect(toolsComponent).toContain("translateText('MARKET INTELLIGENCE', language)");
+    expect(toolsComponent).toContain('class={ticker ? "market-tools-grid [&_button]:min-h-11" : "market-tools-grid"}');
+    expect(toolsComponent).toContain("const hasMarketDepthAction = Boolean(ticker && isAdmin && marketDepthAvailable);");
+    expect(toolsComponent).toContain("const reviewLabel = ticker ? 'AI Risk Review' : 'AI Portfolio Review';");
     expect(toolsComponent).toContain("translateText('Simulate Buy', language)");
     expect(toolsComponent).toContain("translateText('Compare Exits', language)");
-    expect(toolsComponent).toContain("const reviewLabel = ticker ? 'AI Risk Review' : 'AI Portfolio Review';");
     expect(toolsComponent).toContain("translateText('Live Order Book', language)");
-    expect(toolsComponent).toContain('market-tools-external');
+    expect(toolsComponent).toContain('market-tools-section--single-action');
+    expect(toolsComponent).not.toContain('class="grid grid-cols-2 gap-2 sm:grid-cols-4');
     expect(styles).toContain('.market-tools-section--scenario .market-tools-grid');
     expect(styles).toContain('.market-tools-section--intelligence:not(.market-tools-section--single-action) .market-tools-grid');
     expect(styles).toContain('.market-tool-card:focus-visible {');
@@ -809,4 +816,70 @@ describe('selected ticker quote header disclosure', () => {
   });
 });
 
+});
+
+
+describe('Combined overview responsive hierarchy', () => {
+  it('keeps account equity prominent above a balanced two-by-two grid of existing secondary metrics', () => {
+    const componentSource = readFileSync(new URL('./SummaryMetricsGrid.tsx', import.meta.url), 'utf8');
+    const start = componentSource.indexOf('<section class="portfolio-header-kpis');
+    const end = componentSource.indexOf('<section class="portfolio-scenario-outlook"', start);
+    const overview = componentSource.slice(start, end);
+
+    expect(overview).toContain('grid min-w-0 w-full grid-cols-2 gap-2.5');
+    expect(overview).toContain('col-span-2 min-w-0');
+    expect(overview).toContain('metric="account-equity"');
+    expect(overview.indexOf('metric="account-equity"')).toBeLessThan(
+      overview.indexOf('metric="margin-market-value"')
+    );
+    for (const metric of ['margin-market-value', 'gross-unrealized-pnl', 'margin-debt', 'margin-risk']) {
+      expect(overview).toContain('metric="' + metric + '"');
+    }
+  });
+
+  it('preserves all existing metric IDs, tabular numerals, and non-animated quote updates', () => {
+    const componentSource = readFileSync(new URL('./SummaryMetricsGrid.tsx', import.meta.url), 'utf8');
+    const styles = readFileSync(new URL('../../style.css', import.meta.url), 'utf8');
+    const ids = [
+      'boardPrice',
+      'boardDailyQuote',
+      'boardQuoteMeta',
+      'boardTranches',
+      'boardInvested',
+      'boardComms',
+      'boardMarginCharged',
+      'tickerPositionOverview',
+      'tickerAccountContext',
+      'tickerRiskTools',
+      'tickerMarketTools',
+      'tickerScenarioOutlook',
+      'marginQuoteProvenancePopover'
+    ];
+
+    for (const id of ids) expect(componentSource).toContain('id="' + id + '"');
+    expect(styles).toMatch(/\.portfolio-header-metric-value\s*\{[^}]*font-variant-numeric:\s*tabular-nums;/s);
+    expect(componentSource).not.toContain('quote-flash');
+  });
+
+  it('keeps all single-ticker Market Tools actions grouped into touch-sized responsive grids', () => {
+    const componentSource = readFileSync(new URL('./SummaryMetricsGrid.tsx', import.meta.url), 'utf8');
+    const start = componentSource.indexOf('function MarginMarketTools');
+    const end = componentSource.indexOf('type SummaryMetricsStoreSlice', start);
+    const tools = componentSource.slice(start, end);
+    expect(tools).toContain('class={ticker ? "market-tools-grid [&_button]:min-h-11" : "market-tools-grid"}');
+    expect(tools).toContain('class="market-tools-section market-tools-section--scenario"');
+    expect(tools).toContain('class={`market-tools-section market-tools-section--intelligence');
+    expect(tools).toContain('const hasMarketDepthAction = Boolean(ticker && isAdmin && marketDepthAvailable);');
+    expect(tools).toContain('class="market-tool-card market-tool-card--exit"');
+    expect(tools).toContain('class="market-tool-card market-tool-card--buy"');
+    expect(tools).toContain('class="market-tool-card market-tool-card--depth"');
+    expect(tools).toContain('class="market-tool-card market-tool-card--ai"');
+    expect(tools).not.toContain('col-span-2 sm:col-span-2');
+
+    const styles = readFileSync(new URL('../../style.css', import.meta.url), 'utf8');
+    expect(styles).toContain('min-height: 5.15rem;');
+    expect(styles).toContain('.market-tools-section--scenario .market-tools-grid');
+    expect(styles).toContain('.market-tools-section--intelligence:not(.market-tools-section--single-action) .market-tools-grid');
+    expect(styles).toContain('@container portfolio-market-tools (max-width: 22rem)');
+  });
 });

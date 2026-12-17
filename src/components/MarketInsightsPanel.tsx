@@ -465,8 +465,9 @@ function MarketInsightsPanelView() {
               </select>
             </label>
           </div>
-          <div class="news-feed-list h-[240px] overflow-y-auto overscroll-contain pr-1 space-y-2" role="region" aria-label="Company news articles" tabIndex={0}>
-            {currentNewsData.slice(0, newsDisplayLimit).map((n, idx) => (
+          <div class="news-feed-list @container h-[240px] overflow-y-auto overscroll-contain pr-1" role="region" aria-label="Company news articles" tabIndex={0}>
+            <div class="grid grid-cols-1 gap-2.5 @lg:grid-cols-2">
+              {currentNewsData.slice(0, newsDisplayLimit).map((n, idx) => (
               <button
                 key={n.id || n.url || idx}
                 type="button"
@@ -485,7 +486,8 @@ function MarketInsightsPanelView() {
                 </div>
                 {n.summary && <p class="mt-1.5 text-[11px] leading-relaxed text-slate-400 line-clamp-2">{n.summary}</p>}
               </button>
-            ))}
+              ))}
+            </div>
           </div>
         </div>
       );
@@ -1156,9 +1158,10 @@ function MarketInsightsPanelView() {
           <div class="stocktwits-feed-enter space-y-2">
             <p class="text-[10px] text-slate-500">{currentStocktwitsUpdatedAt ? `Updated ${formatRelativeTime(currentStocktwitsUpdatedAt)}` : ''}{currentStocktwitsLoading ? ' · Refreshing…' : ''}</p>
             {currentStocktwitsError && <p class="text-[10px] text-amber-400">Refresh failed; showing previously loaded messages.</p>}
-            <div class="stocktwits-feed-list h-[306px] overflow-y-auto overscroll-contain pr-1 space-y-2" role="region" aria-label="Stocktwits messages" tabIndex={0}>
-              {filteredStocktwitsMessages.length === 0 ? (
-                <p class="rounded border border-slate-800 bg-slate-900/40 p-3 text-xs text-slate-500">No single-ticker messages found.</p>
+            <div class="stocktwits-feed-list @container h-[306px] overflow-y-auto overscroll-contain pr-1" role="region" aria-label="Stocktwits messages" tabIndex={0}>
+              <div class="grid grid-cols-1 gap-2.5 @lg:grid-cols-2">
+                {filteredStocktwitsMessages.length === 0 ? (
+                <p class="col-span-full rounded border border-slate-800 bg-slate-900/40 p-3 text-xs text-slate-500">No single-ticker messages found.</p>
               ) : filteredStocktwitsMessages.map((message, idx) => {
                 const sentiment = getStocktwitsSentiment(message);
                 const sentimentClass = sentiment?.toLowerCase() === 'bullish'
@@ -1179,6 +1182,7 @@ function MarketInsightsPanelView() {
                   </article>
                 );
               })}
+              </div>
             </div>
           </div>
         )}

@@ -503,6 +503,75 @@ function MarginMarketTools({ ticker, isAdmin }: { ticker?: string; isAdmin: bool
   const reviewTitle = ticker
     ? 'Review recent news and margin-position risks with Gemini'
     : 'Review recent news and risk across all margin positions with Gemini';
+  const hasMarketDepthAction = Boolean(ticker && isAdmin && marketDepthAvailable);
+
+  const buyMoreAction = (
+    <button
+      type="button"
+      class="market-tool-card market-tool-card--buy"
+      title={translateText('Preview average entry, P&L and margin impact. No order is placed.', language)}
+      aria-label={translateText('Simulate Buy', language)}
+      onClick={() => emitUiEvent('scenario:buy-more-request', ticker ? { ticker } : {})}
+    >
+      <span class="market-tool-icon" aria-hidden="true">⇧</span>
+      <span class="market-tool-copy">
+        <strong>{translateText('Simulate Buy', language)}</strong>
+        <span>{translateText('Preview average entry, P&L and margin impact. No order is placed.', language)}</span>
+      </span>
+      <span class="market-tool-affordance" aria-hidden="true">↗</span>
+    </button>
+  );
+
+  const compareExitsAction = (
+    <button
+      type="button"
+      class="market-tool-card market-tool-card--exit"
+      title={translateText('Compare hypothetical exit dates, prices and net proceeds.', language)}
+      aria-label={translateText('Compare Exits', language)}
+      onClick={() => emitUiEvent('scenario:exit-comparison-request', ticker ? { ticker } : {})}
+    >
+      <span class="market-tool-icon" aria-hidden="true">⇄</span>
+      <span class="market-tool-copy">
+        <strong>{translateText('Compare Exits', language)}</strong>
+        <span>{translateText('Compare hypothetical exit dates, prices and net proceeds.', language)}</span>
+      </span>
+      <span class="market-tool-affordance" aria-hidden="true">↗</span>
+    </button>
+  );
+
+  const intelligenceAction = (
+    <button
+      type="button"
+      class="market-tool-card market-tool-card--ai"
+      title={translateText(reviewTitle, language)}
+      aria-label={translateText(reviewLabel, language)}
+      onClick={() => emitUiEvent('margin:intelligence-request', ticker ? { ticker } : {})}
+    >
+      <span class="market-tool-icon" aria-hidden="true">✦</span>
+      <span class="market-tool-copy">
+        <strong>{translateText(reviewLabel, language)}</strong>
+        <span>{translateText(reviewTitle, language)}</span>
+      </span>
+      <span class="market-tool-affordance" aria-hidden="true">↗</span>
+    </button>
+  );
+
+  const marketDepthAction = hasMarketDepthAction && ticker ? (
+    <button
+      type="button"
+      class="market-tool-card market-tool-card--depth"
+      title={translateText('View live market depth for {ticker}', language).replace('{ticker}', ticker)}
+      aria-label={translateText('Market Depth for {ticker}', language).replace('{ticker}', ticker)}
+      onClick={() => emitUiEvent('market:depth-request', { ticker })}
+    >
+      <span class="market-tool-icon" aria-hidden="true">▤</span>
+      <span class="market-tool-copy">
+        <strong>{translateText('Live Order Book', language)}</strong>
+        <span>{translateText('Inspect live TradeNet bids and asks. Read-only.', language)}</span>
+      </span>
+      <span class="market-tool-affordance" aria-hidden="true">↗</span>
+    </button>
+  ) : null;
 
   return (
     <div class="portfolio-market-tools" role="group" aria-label={translateText('Portfolio actions', language)}>
@@ -515,76 +584,20 @@ function MarginMarketTools({ ticker, isAdmin }: { ticker?: string; isAdmin: bool
 
       <section class="market-tools-section market-tools-section--scenario" aria-label={translateText('SCENARIO PLANNING', language)}>
         <h3 class="market-tools-section-title">{translateText('SCENARIO PLANNING', language)}</h3>
-        <div class="market-tools-grid">
-          <button
-            type="button"
-            class="market-tool-card market-tool-card--buy"
-            title={translateText('Preview average entry, P&L and margin impact. No order is placed.', language)}
-            aria-label={translateText('Simulate Buy', language)}
-            onClick={() => emitUiEvent('scenario:buy-more-request', ticker ? { ticker } : {})}
-          >
-            <span class="market-tool-icon" aria-hidden="true">⇧</span>
-            <span class="market-tool-copy">
-              <strong>{translateText('Simulate Buy', language)}</strong>
-              <span>{translateText('Preview average entry, P&L and margin impact. No order is placed.', language)}</span>
-            </span>
-            <span class="market-tool-affordance" aria-hidden="true">↗</span>
-          </button>
-          <button
-            type="button"
-            class="market-tool-card market-tool-card--exit"
-            title={translateText('Compare hypothetical exit dates, prices and net proceeds.', language)}
-            aria-label={translateText('Compare Exits', language)}
-            onClick={() => emitUiEvent('scenario:exit-comparison-request', ticker ? { ticker } : {})}
-          >
-            <span class="market-tool-icon" aria-hidden="true">⇄</span>
-            <span class="market-tool-copy">
-              <strong>{translateText('Compare Exits', language)}</strong>
-              <span>{translateText('Compare hypothetical exit dates, prices and net proceeds.', language)}</span>
-            </span>
-            <span class="market-tool-affordance" aria-hidden="true">↗</span>
-          </button>
+        <div class={ticker ? "market-tools-grid [&_button]:min-h-11" : "market-tools-grid"}>
+          {buyMoreAction}
+          {compareExitsAction}
         </div>
       </section>
 
       <section
-        class={ticker
-          ? `market-tools-section market-tools-section--intelligence${isAdmin && marketDepthAvailable ? '' : ' market-tools-section--single-action'}`
-          : 'market-tools-section market-tools-section--intelligence market-tools-section--portfolio market-tools-section--single-action'}
+        class={`market-tools-section market-tools-section--intelligence${hasMarketDepthAction ? '' : ' market-tools-section--single-action'}${ticker ? '' : ' market-tools-section--portfolio'}`}
         aria-label={translateText('MARKET INTELLIGENCE', language)}
       >
         <h3 class="market-tools-section-title">{translateText('MARKET INTELLIGENCE', language)}</h3>
-        <div class="market-tools-grid">
-          <button
-            type="button"
-            class="market-tool-card market-tool-card--ai"
-            title={translateText(reviewTitle, language)}
-            aria-label={translateText(reviewLabel, language)}
-            onClick={() => emitUiEvent('margin:intelligence-request', ticker ? { ticker } : {})}
-          >
-            <span class="market-tool-icon" aria-hidden="true">✦</span>
-            <span class="market-tool-copy">
-              <strong>{translateText(reviewLabel, language)}</strong>
-              <span>{translateText(reviewTitle, language)}</span>
-            </span>
-            <span class="market-tool-affordance" aria-hidden="true">↗</span>
-          </button>
-          {ticker && isAdmin && marketDepthAvailable && (
-            <button
-              type="button"
-              class="market-tool-card market-tool-card--depth"
-              title={translateText('View live market depth for {ticker}', language).replace('{ticker}', ticker)}
-              aria-label={translateText('Market Depth for {ticker}', language).replace('{ticker}', ticker)}
-              onClick={() => emitUiEvent('market:depth-request', { ticker })}
-            >
-              <span class="market-tool-icon" aria-hidden="true">▤</span>
-              <span class="market-tool-copy">
-                <strong>{translateText('Live Order Book', language)}</strong>
-                <span>{translateText('Inspect live TradeNet bids and asks. Read-only.', language)}</span>
-              </span>
-              <span class="market-tool-affordance" aria-hidden="true">↗</span>
-            </button>
-          )}
+        <div class={ticker ? "market-tools-grid [&_button]:min-h-11" : "market-tools-grid"}>
+          {intelligenceAction}
+          {marketDepthAction}
         </div>
       </section>
 
@@ -913,44 +926,52 @@ function SummaryMetricsGridView({ isAdmin }: { isAdmin: boolean }) {
     return (
       <>
         <section class="portfolio-header-kpis text-center" aria-label={translateText('Portfolio key indicators', getAppLanguage())}>
-          <PortfolioHeaderMetric metric="account-equity" label={translateText('Account equity', getAppLanguage())} value={equityText} />
-          <PortfolioHeaderMetric
-            metric="margin-market-value"
-            label={translateText('Margin position value', getAppLanguage())}
-            value={tickers.length > 0 && pricedMarginPositionCount > 0
-              ? (unpricedMarginPositionCount > 0 ? '≥' : '') + formatUSD(totalMarketValue)
-              : '—'}
-            valueClass={unpricedMarginPositionCount > 0 ? 'is-warning' : ''}
-            detail={unpricedMarginPositionCount > 0
-              ? translateText('Some Margin positions are not priced', getAppLanguage())
-              : translateText('Based on tracked Margin positions', getAppLanguage())}
-          />
-          <PortfolioHeaderMetric
-            metric="gross-unrealized-pnl"
-            label={translateText('Gross unrealized P&L', getAppLanguage())}
-            value={totalUnrealized !== null && Number.isFinite(totalUnrealized) && Number.isFinite(unrealizedPct)
-              ? (totalUnrealized >= 0 ? '+' : '') + formatUSD(totalUnrealized)
-              : '—'}
-            valueClass={totalUnrealized === null ? 'is-muted' : totalUnrealized >= 0 ? 'is-positive' : 'is-negative'}
-            detail={Number.isFinite(unrealizedPct) && totalInvested > 0
-              ? (unrealizedPct >= 0 ? '+' : '') + unrealizedPct.toFixed(2) + '% ' + translateText('on cost basis', getAppLanguage())
-              : translateText('Requires complete quotes and cost basis', getAppLanguage())}
-          />
-          <PortfolioHeaderMetric
-            metric="margin-debt"
-            label={translateText('Margin Debt', getAppLanguage())}
-            value={totalDebt > 0 ? '-' + formatUSD(totalDebt) : formatUSD(0)}
-            valueId="boardMargin"
-            valueClass={totalDebt > 0 ? 'is-negative' : 'is-muted'}
-            detail={formatUSD(dailyAccrual) + ' ' + translateText('per day', getAppLanguage()) + ' @ ' + (dailyRate * 100).toFixed(4) + '%'}
-          />
-          <PortfolioHeaderMetric
-            metric="margin-risk"
-            label={translateText('Margin Risk', getAppLanguage())}
-            value={risk.summaryText.split(' · ')[0]}
-            valueClass={getHeaderRiskValueClass(risk)}
-            detail={getHeaderRiskDetail(risk)}
-          />
+          <div class="grid min-w-0 w-full grid-cols-2 gap-2.5 sm:gap-3">
+            <div class="col-span-2 min-w-0">
+              <PortfolioHeaderMetric
+                metric="account-equity"
+                label={translateText('Account equity', getAppLanguage())}
+                value={equityText}
+              />
+            </div>
+            <PortfolioHeaderMetric
+              metric="margin-market-value"
+              label={translateText('Margin position value', getAppLanguage())}
+              value={tickers.length > 0 && pricedMarginPositionCount > 0
+                ? (unpricedMarginPositionCount > 0 ? '≥' : '') + formatUSD(totalMarketValue)
+                : '—'}
+              valueClass={unpricedMarginPositionCount > 0 ? 'is-warning' : ''}
+              detail={unpricedMarginPositionCount > 0
+                ? translateText('Some Margin positions are not priced', getAppLanguage())
+                : translateText('Based on tracked Margin positions', getAppLanguage())}
+            />
+            <PortfolioHeaderMetric
+              metric="gross-unrealized-pnl"
+              label={translateText('Gross unrealized P&L', getAppLanguage())}
+              value={totalUnrealized !== null && Number.isFinite(totalUnrealized) && Number.isFinite(unrealizedPct)
+                ? (totalUnrealized >= 0 ? '+' : '') + formatUSD(totalUnrealized)
+                : '—'}
+              valueClass={totalUnrealized === null ? 'is-muted' : totalUnrealized >= 0 ? 'is-positive' : 'is-negative'}
+              detail={Number.isFinite(unrealizedPct) && totalInvested > 0
+                ? (unrealizedPct >= 0 ? '+' : '') + unrealizedPct.toFixed(2) + '% ' + translateText('on cost basis', getAppLanguage())
+                : translateText('Requires complete quotes and cost basis', getAppLanguage())}
+            />
+            <PortfolioHeaderMetric
+              metric="margin-debt"
+              label={translateText('Margin Debt', getAppLanguage())}
+              value={totalDebt > 0 ? '-' + formatUSD(totalDebt) : formatUSD(0)}
+              valueId="boardMargin"
+              valueClass={totalDebt > 0 ? 'is-negative' : 'is-muted'}
+              detail={formatUSD(dailyAccrual) + ' ' + translateText('per day', getAppLanguage()) + ' @ ' + (dailyRate * 100).toFixed(4) + '%'}
+            />
+            <PortfolioHeaderMetric
+              metric="margin-risk"
+              label={translateText('Margin Risk', getAppLanguage())}
+              value={risk.summaryText.split(' · ')[0]}
+              valueClass={getHeaderRiskValueClass(risk)}
+              detail={getHeaderRiskDetail(risk)}
+            />
+          </div>
         </section>
         <section class="portfolio-scenario-outlook" aria-label={translateText('Scenario outlook', getAppLanguage())}>
           <h2 class="portfolio-section-heading">{translateText('Scenario outlook', getAppLanguage())}</h2>
