@@ -86,6 +86,7 @@ export function PortfolioHealthCenter({
   onOpenReconciliation: () => void;
 }) {
   const language = getAppLanguage();
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const sessionKey = 'admin:' + accountId;
   const refreshIntervalMs = useQuoteRefreshInterval(DEFAULT_ADMIN_REFRESH_INTERVAL_MS, 'admin');
   const [now, setNow] = useState(() => Date.now());
@@ -210,44 +211,58 @@ export function PortfolioHealthCenter({
       : translateText('No provider refresh has been confirmed yet.', language);
 
   const attentionCount = [
-    quoteState === 'attention' || quoteState === 'delayed',
-    streamState === 'fallback' || streamState === 'blocked',
+    quoteState !== 'current',
+    streamState !== 'live' && streamState !== 'verified',
     tradeState !== 'confirmed',
-    needsCloudRecovery
+    cloudTone !== 'success'
   ].filter(Boolean).length;
+  const showDetails = attentionCount > 0 || detailsOpen;
 
   return (
     <section class="space-y-3 rounded-xl border border-slate-800 bg-slate-900/30 p-3 sm:p-4" aria-labelledby="portfolioHealthTitle" data-portfolio-health-center="true">
-      <div class="flex flex-wrap items-start justify-between gap-2">
-        <div>
+      <div
+        class={attentionCount > 0
+          ? 'flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-800/60 bg-amber-950/20 px-3'
+          : 'flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-950/50 px-3'}
+        data-testid="portfolio-health-summary"
+      >
+        <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1" role="status" aria-live="polite">
           <h2 id="portfolioHealthTitle" class="text-sm font-bold text-slate-100">{translateText('Portfolio health', language)}</h2>
-          <p class="mt-1 text-[11px] leading-5 text-slate-400">
-            {translateText('Source connectivity and confirmed update times. Quote quality and cloud synchronization are reported separately.', language)}
-          </p>
+          <span class={attentionCount > 0 ? 'text-xs font-semibold text-amber-200' : 'text-xs font-semibold text-emerald-300'}>
+            {attentionCount > 0
+              ? translateText('Needs attention', language) + ' · ' + translateText('{count} sources need attention', language).replace('{count}', String(attentionCount))
+              : translateText('Current', language)}
+          </span>
         </div>
-      </div>
-      {attentionCount > 0 && (
-        <div class="flex flex-wrap items-center gap-2 rounded-lg border border-amber-800/60 bg-amber-950/20 px-3 py-2">
-          <div class="min-w-0 flex-1" role="status" aria-live="polite">
-            <strong class="text-xs text-amber-200">
-              {translateText('Needs attention', language)} · {translateText('{count} sources need attention', language).replace('{count}', String(attentionCount))}
-            </strong>
-            <p class="text-[11px] text-slate-400">
-              {translateText('Review the affected source below to see what needs attention.', language)}
-            </p>
-          </div>
+        <div class="flex shrink-0 items-center gap-2">
           {needsCloudRecovery && (
             <button
               type="button"
               data-testid="portfolio-health-cloud-recovery"
               onClick={onOpenSettings}
-              class="inline-flex min-h-10 shrink-0 items-center justify-center rounded border border-amber-700/70 px-3 py-2 text-xs font-semibold text-amber-100 transition hover:bg-amber-900/30 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300"
+              class="inline-flex min-h-11 items-center justify-center rounded border border-amber-700/70 px-3 py-2 text-xs font-semibold text-amber-100 transition hover:bg-amber-900/30 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300"
             >
               {translateText('Open Settings', language)}
             </button>
           )}
+          <button
+            type="button"
+            data-testid="portfolio-health-details-toggle"
+            aria-expanded={showDetails}
+            aria-controls="portfolioHealthDetails"
+            onClick={() => setDetailsOpen(current => !current)}
+            disabled={attentionCount > 0}
+            class="inline-flex min-h-11 items-center justify-center gap-2 rounded border border-slate-700 px-3 py-2 text-xs font-semibold text-slate-200 transition hover:border-cyan-700 hover:bg-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 disabled:cursor-not-allowed disabled:opacity-70"
+          >
+            {translateText('Details', language)}
+            <span aria-hidden="true">{showDetails ? '−' : '+'}</span>
+          </button>
         </div>
-      )}
+      </div>
+      <div id="portfolioHealthDetails" hidden={!showDetails} class="space-y-3">
+        <p class="text-[11px] leading-5 text-slate-400">
+          {translateText('Source connectivity and confirmed update times. Quote quality and cloud synchronization are reported separately.', language)}
+        </p>
       {quoteSummary.total > 0 && (
         <div class="rounded-lg border border-slate-800 bg-slate-950/50 p-3" data-testid="portfolio-quote-quality-breakdown" aria-label={translateText('Quote data quality', language)}>
           <h3 class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">{translateText('Quote data quality', language)}</h3>
@@ -308,6 +323,7 @@ export function PortfolioHealthCenter({
         >
           {translateText('Review broker activity', language)}
         </button>
+      </div>
       </div>
     </section>
   );

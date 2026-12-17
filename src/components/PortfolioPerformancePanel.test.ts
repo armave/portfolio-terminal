@@ -47,6 +47,13 @@ describe('Portfolio Performance panel integration', () => {
     expect(source).toContain('buildMonthlyTrendGeometry(monthlyTrendPoints)');
   });
 
+  it('uses responsive numeric KPI cards and anchors the first monthly breakdown column', () => {
+    const source = readFileSync(new URL('./PortfolioPerformancePanel.tsx', import.meta.url), 'utf8');
+    expect(source).toContain('grid grid-cols-2 gap-2 lg:grid-cols-4');
+    expect(source).toContain('tabular-nums');
+    expect(source).toContain('sticky left-0 z-10 bg-slate-950/95');
+  });
+
   it('does not expose a benchmark number or imply exact subperiod TWR', () => {
     const source = readFileSync(new URL('./PortfolioPerformancePanel.tsx', import.meta.url), 'utf8');
     expect(source).not.toContain('S&P 500');
