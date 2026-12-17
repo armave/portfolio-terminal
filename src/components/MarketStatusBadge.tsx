@@ -103,7 +103,7 @@ export function getCalendarMarketStatus(now = new Date()): MarketSessionStatus {
           : 'CLOSED';
 }
 
-/** Fresh TradeNet market phases are authoritative; the local calendar is fallback-only. */
+/** Fresh TradeNet phases remain authoritative except CLOSED during the eligible local overnight window. */
 export function resolveEffectiveMarketStatus(
   providerStatus: string | null | undefined,
   updatedAt: number | null | undefined,
