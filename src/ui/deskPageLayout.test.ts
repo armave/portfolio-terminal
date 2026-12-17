@@ -119,3 +119,29 @@ describe('standard non-Margin page layout', () => {
     }
   });
 });
+
+
+describe('mobile workspace primary navigation', () => {
+  it('renders localized destinations with the same role permissions as the desktop navigation', () => {
+    expect(appSource).toContain('class="mobile-workspace-nav sm:hidden fixed inset-x-0 bottom-0 z-30 border-t border-slate-800/90 bg-slate-950/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)]"');
+    expect(appSource).toContain('permissions.canViewMarginDesk && (');
+    expect(appSource).toContain('data-mobile-nav-kind="portfolio"');
+    expect(appSource).toContain('data-mobile-nav-kind="trades"');
+    expect(appSource).toContain('permissions.canViewClosedHistory && (');
+    expect(appSource).toContain('data-mobile-nav-kind="lots"');
+    expect(appSource).toContain('permissions.canViewGuestTrancheHistory && (');
+    expect(appSource).toContain('data-mobile-nav-kind="balance"');
+    expect(appSource).toContain('data-mobile-nav-kind="settings"');
+    for (const label of ['Portfolio', 'Balance', 'Trades', 'Lots', 'Settings']) {
+      expect(appSource).toContain(`translateText('${label}', getAppLanguage())`);
+    }
+  });
+
+  it('marks only the active destination and keeps bottom-bar controls touch-sized', () => {
+    expect(appSource).toContain('aria-current={isMarginDeskActive ? \'page\' : undefined}');
+    expect(appSource).toContain('aria-current={activeDeskView === \'BALANCE\' || activeDeskView === \'CASH_CUSHION\' ? \'page\' : undefined}');
+    expect(appSource).toContain('min-h-12');
+    expect(styles).toContain('.mobile-workspace-nav__tab[aria-current="page"]');
+    expect(styles).toContain('.mobile-workspace-nav__tab[aria-current="page"]::before');
+  });
+});
