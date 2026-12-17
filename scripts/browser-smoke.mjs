@@ -8,6 +8,8 @@ import { captureBrowserFailureDiagnostics } from './browser-failure-diagnostics.
 const host = '127.0.0.1';
 const port = Number(process.env.BROWSER_SMOKE_PORT || 4173);
 const appUrl = `http://${host}:${port}/portfolio-terminal/`;
+const isBeforeVisualSnapshot = (process.env.UX_SCREENSHOT_DIR ?? '').endsWith('/before');
+const expectResponsiveShell = !isBeforeVisualSnapshot;
 const workerOrigin = 'https://trading-proxy.armenavetisyan-sa.workers.dev';
 
 const server = spawn(
@@ -775,13 +777,15 @@ async function assertResponsiveSurface(page, selector, surface) {
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => resolve())));
 }
 
-async function assertStandardizedWorkspaceNavigation(page, role) {
+async function assertStandardizedWorkspaceNavigation(page, role, { expectResponsiveShell = true } = {}) {
   const expectations = role === 'admin'
     ? ['balance', 'trades', 'settings']
     : ['balance', 'lots', 'settings'];
   const mobileExpectations = role === 'admin'
     ? ['portfolio', 'balance', 'trades', 'settings']
     : ['balance', 'lots', 'settings'];
+  // The visual-diff workflow runs this helper against the base build before the PR build.
+  // Apply new sticky-header/mobile-dock assertions only to the PR after-snapshot.
 
   for (const width of [390, 639, 640, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 });
@@ -869,11 +873,11 @@ async function assertStandardizedWorkspaceNavigation(page, role) {
     if (role === 'guest' && navigation.hasPortfolioPtCopy) {
       throw new Error('Guest Stocks must not display the administrator Margin PT.');
     }
-    if (navigation.dockPosition === 'fixed') {
+    if (expectResponsiveShell && navigation.dockPosition === 'fixed') {
       throw new Error('The header destination group must not become a fixed footer at ' + width + 'px: ' + JSON.stringify(navigation));
     }
 
-    if (width < 640) {
+    if (expectResponsiveShell && width < 640) {
       if (navigation.mobileNavDisplay === 'none' || navigation.mobileNavPosition !== 'fixed' ||
           navigation.mobileNavBottomGap > 1) {
         throw new Error('The compact mobile destination bar must be fixed to the viewport footer below 640px: ' + JSON.stringify(navigation));
@@ -895,7 +899,7 @@ async function assertStandardizedWorkspaceNavigation(page, role) {
             (navigation.tickerRailOverflow !== 'auto' || navigation.tickerRailSnap !== 'x proximity')))) {
         throw new Error('The mobile Margin header rail should contain only horizontally snap-scrolling ticker pills.');
       }
-    } else {
+    } else if (expectResponsiveShell) {
       if (navigation.mobileNavDisplay !== 'none' || navigation.headerPosition !== 'sticky' ||
           navigation.headerZIndex !== '30') {
         throw new Error('Tablet and desktop should use the sticky shared header and hide the phone-only destination bar: ' + JSON.stringify(navigation));
@@ -1777,7 +1781,7 @@ try {
   await page.locator('#boardHeaderBanner #cloudStatus').waitFor({ state: 'visible', timeout: 10_000 });
   await assertVisibleControlsHaveNames(page, 'administrator dashboard');
   if (process.env.UX_EXPECT_NEW_HEADER !== 'false') {
-    await assertStandardizedWorkspaceNavigation(page, 'admin');
+    await assertStandardizedWorkspaceNavigation(page, 'admin', { expectResponsiveShell });
   }
   if (await page.locator('#cloudStatus').count() !== 1) {
     throw new Error('Cloud synchronization health must have one persistent header indicator.');
@@ -2455,7 +2459,7 @@ try {
   await submitAuth(page, { name: 'Smoke Guest', password: 'valid-smoke-password' });
   await waitForAuthOverlay(page, false);
   if (process.env.UX_EXPECT_NEW_HEADER !== 'false') {
-    await assertStandardizedWorkspaceNavigation(page, 'guest');
+    await assertStandardizedWorkspaceNavigation(page, 'guest', { expectResponsiveShell });
   }
   const workspaceRestored = await page.locator('#mainTerminalView').evaluate((element) =>
     !element.closest('[inert]') && !element.closest('[aria-hidden="true"]')
