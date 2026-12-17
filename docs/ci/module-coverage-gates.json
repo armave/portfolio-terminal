@@ -292,6 +292,25 @@
         "branches": 86
       }
     },
+    "worker/tradenetLogin.js": {
+      "baseline": {
+        "lines": 96.49,
+        "statements": 93.24,
+        "functions": 100,
+        "branches": 87.07
+      },
+      "minimum": {
+        "lines": 94,
+        "statements": 91,
+        "functions": 98,
+        "branches": 85
+      },
+      "baselineSource": {
+        "commit": "caa323fc8d0c3aa2456b9e6c14622a66a90f8840",
+        "workflowRunId": 50021901954,
+        "capturedAt": "2026-12-17T09:35:35Z"
+      }
+    },
     "worker/tradenetWs.js": {
       "baseline": {
         "lines": 100,

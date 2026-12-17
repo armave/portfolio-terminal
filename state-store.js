@@ -2,6 +2,7 @@
 import { createFreedomMarketDepthBook } from "./src/services/freedomMarketDepth.js";
 import { logServerDiagnostic } from "./safeServerDiagnostics.js";
 import { createTradeNetSafeError, getTradeNetErrorResponse } from "./worker/tradenetErrors.js";
+import { classifyTradeNetLoginPayloadFailure, getTradeNetLoginProviderRetryAfterMilliseconds } from "./worker/tradenetLogin.js";
 import { createTenantKeyRecord, isTenantKeyRecordValid, isTenantKmsConfigured } from "./tenant-key-service.js";
 
 const CORS_HEADERS = {
@@ -109,52 +110,6 @@ async function fetchFreedomTradeNetWebSocket(url) {
   } finally {
     clearTimeout(timeout);
   }
-}
-
-function sanitizeFreedomTradeNetLoginError(value) {
-  if (typeof value !== "string") return null;
-  const sanitized = value
-    .replace(/(password|passwd|pwd|login|username|email|sid|token|signature|secret)\s*[:=]\s*[^,\s;)]+/gi, "$1=[redacted]")
-    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[email redacted]")
-    .replace(/\+?\d[\d\s().-]{7,}\d/g, "[phone redacted]")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 160);
-  return sanitized || null;
-}
-
-function freedomTradeNetLoginErrorCode(payload) {
-  const value = payload?.errorCode ?? payload?.code;
-  if (typeof value === "number" && Number.isFinite(value)) return value;
-  if (typeof value === "string" && /^[A-Za-z0-9_.-]{1,32}$/.test(value)) return value;
-  return null;
-}
-
-/**
- * TradeNet reports a blocked login with blocked=true and a wait duration in
- * its error field. Some deployments may supply the standard Retry-After
- * header instead. Never invent or cap a provider retry window.
- */
-function freedomTradeNetProviderRetryAfterMilliseconds(response, message) {
-  const value = response?.headers?.get?.("Retry-After");
-  if (typeof value === "string" && value.trim()) {
-    const seconds = Number(value);
-    if (Number.isFinite(seconds) && seconds >= 0) return Math.ceil(seconds * 1000);
-    const date = Date.parse(value);
-    if (Number.isFinite(date)) return Math.max(0, date - Date.now());
-  }
-  if (typeof message !== "string" || !message.trim()) return null;
-  const match = message.match(/\b(\d+(?:[.,]\d+)?)\s*(seconds?|secs?|minutes?|mins?|hours?|hrs?|days?)\b/i);
-  if (!match) return null;
-  const amount = Number(match[1].replace(",", "."));
-  if (!Number.isFinite(amount) || amount < 0) return null;
-  const unit = match[2].toLowerCase();
-  const multiplier = unit.startsWith("sec") ? 1000
-    : unit.startsWith("min") ? 60 * 1000
-      : unit.startsWith("hour") || unit.startsWith("hr") ? 60 * 60 * 1000
-        : 24 * 60 * 60 * 1000;
-  const duration = Math.ceil(amount * multiplier);
-  return Number.isSafeInteger(duration) ? duration : null;
 }
 
 const AUTH_USERS_KEY = "auth:users";
@@ -770,75 +725,22 @@ export class PortfolioStateDO {
     });
     const payload = await response.json().catch(() => null);
 
-    const providerErrorMessage = sanitizeFreedomTradeNetLoginError(
-      payload?.error ?? payload?.errMsg ?? payload?.message
-    );
-    const providerErrorCode = freedomTradeNetLoginErrorCode(payload);
     const failed = !response.ok || !payload || payload.success !== true ||
       payload.logged !== true || typeof payload.SID !== "string" ||
       payload.SID.length < 10 || payload.real !== true;
 
     if (failed) {
-      const providerBlocked = payload?.blocked === true;
-      const retryAfterMs = freedomTradeNetProviderRetryAfterMilliseconds(response, providerErrorMessage);
-      const isLoginBlocked = providerBlocked ||
-        (typeof providerErrorMessage === "string" &&
-          /(?:login|sign[\s-]?in|account).{0,80}(?:blocked|locked|disabled)|(?:blocked|locked|disabled).{0,80}(?:login|sign[\s-]?in|account)/i.test(providerErrorMessage));
-      const isRateLimited = !isLoginBlocked && (
-        response.status === 429 ||
-        Number(providerErrorCode) === 429 ||
-        /request limit has been exceeded|too many requests|rate.?limit/i.test(providerErrorMessage || "")
-      );
-      const retryAfterSeconds = Number.isFinite(retryAfterMs)
-        ? Math.ceil(retryAfterMs / 1000)
-        : null;
-      if (isLoginBlocked) {
+      const retryAfterMs = getTradeNetLoginProviderRetryAfterMilliseconds(response, payload);
+      const error = classifyTradeNetLoginPayloadFailure(response.status, payload, {
+        responseOk: response.ok,
+        detectRateLimit: true,
+        retryAfterMs
+      });
+      if (error.code === "login_locked") {
         await this.writeFreedomTradeNetLoginCooldown("login_blocked", retryAfterMs);
-      } else if (isRateLimited) {
+      } else if (error.code === "rate_limited") {
         await this.writeFreedomTradeNetLoginCooldown("rate_limited", retryAfterMs);
       }
-
-      const failedChecks = [];
-      if (!payload) failedChecks.push("login_payload_missing_or_invalid_json");
-      if (payload?.success !== true) failedChecks.push("success_not_true");
-      if (payload?.logged !== true) failedChecks.push("logged_not_true");
-      if (typeof payload?.SID !== "string" || payload.SID.length < 10) failedChecks.push("sid_missing_or_invalid");
-      if (payload?.real !== true) failedChecks.push("production_session_not_confirmed");
-      if (providerErrorMessage || providerErrorCode !== null) failedChecks.push("provider_returned_login_error");
-      if (isLoginBlocked) failedChecks.push("login_blocked_cooldown");
-      if (isRateLimited) failedChecks.push("login_rate_limit_cooldown");
-
-      const errorStatus = isLoginBlocked ? 423 : isRateLimited ? 429 : payload?.real === false ? 403 : response.ok ? 401 : response.status >= 500 ? 502 : 401;
-      const errorCode = isLoginBlocked ? "login_locked"
-        : isRateLimited ? "rate_limited"
-          : payload?.real === false ? "access_forbidden"
-            : !response.ok && response.status >= 500 ? "upstream_unavailable"
-              : "authentication_failed";
-      const error = createTradeNetSafeError(errorCode, errorStatus);
-      error.diagnostics = {
-        phase: isLoginBlocked ? "login_blocked" : isRateLimited ? "login_rate_limited" : "login_response_validation",
-        loginResponseReceived: true,
-        loginHttpStatus: response.status,
-        payloadReceived: Boolean(payload),
-        success: payload?.success === true,
-        logged: payload?.logged === true,
-        sidPresent: typeof payload?.SID === "string" && payload.SID.length >= 10,
-        productionSession: payload?.real === true ? true : payload?.real === false ? false : null,
-        providerErrorFieldPresent: Boolean(payload && (
-          Object.prototype.hasOwnProperty.call(payload, "errMsg") ||
-          Object.prototype.hasOwnProperty.call(payload, "error") ||
-          Object.prototype.hasOwnProperty.call(payload, "errorCode") ||
-          Object.prototype.hasOwnProperty.call(payload, "code") ||
-          Object.prototype.hasOwnProperty.call(payload, "message")
-        )),
-        providerErrorCode,
-        providerErrorMessage,
-        ...(retryAfterSeconds !== null ? { retryAfterSeconds } : {}),
-        ...(isLoginBlocked || isRateLimited
-          ? { retryWindowSource: Number.isFinite(retryAfterMs) ? "tradenet" : "not_provided" }
-          : {}),
-        failedChecks
-      };
       throw error;
     }
 
@@ -2392,7 +2294,7 @@ export class PortfolioStateDO {
   async cleanupLegacyLoginFailureRecords() {
     if (await this.ctx.storage.get(AUTH_LOGIN_FAILURE_CLEANUP_KEY) === true) return;
     const legacy = await this.ctx.storage.list({ prefix: AUTH_LOGIN_FAILURE_PREFIX, limit: AUTH_LOGIN_FAILURE_CLEANUP_BATCH });
-    for (const key of legacy.keys()) await this.ctx.storage.delete(key);
+    if (legacy.size > 0) await this.ctx.storage.delete([...legacy.keys()]);
     if (legacy.size < AUTH_LOGIN_FAILURE_CLEANUP_BATCH) {
       await this.ctx.storage.put(AUTH_LOGIN_FAILURE_CLEANUP_KEY, true);
     }
@@ -2450,16 +2352,19 @@ export class PortfolioStateDO {
     });
   }
 
-  async removeSessionFromIndex(userId, sessionKey) {
-    if (!userId || !sessionKey) return;
+  async removeSessionFromIndex(userId, sessionKeys) {
+    if (!userId || !sessionKeys) return;
+    const keys = new Set(Array.isArray(sessionKeys) ? sessionKeys : [sessionKeys]);
     await this.ctx.storage.transaction(async (transaction) => {
       const key = userSessionIndexKey(userId);
       const index = await transaction.get(key);
       if (!index || !Array.isArray(index.sessions)) return;
       const source = index.sessions.length <= AUTH_SESSION_MAX_PER_USER
         ? index.sessions : [];
-      const sessions = source.filter((entry) => entry?.key !== sessionKey);
-      await transaction.put(key, { ...index, sessions });
+      const sessions = source.filter((entry) => !keys.has(entry?.key));
+      if (sessions.length !== index.sessions.length) {
+        await transaction.put(key, { ...index, sessions });
+      }
     });
   }
 
@@ -2546,13 +2451,20 @@ export class PortfolioStateDO {
     const users = await this.getAuthUsers();
     const usersById = new Map(users.map((user) => [user.id, user]));
 
+    const userIndexCache = new Map();
+    const invalidSessionKeys = [];
+    const invalidSessionKeysByUser = new Map();
+
     for (const [key, session] of batch.entries()) {
       const user = session && usersById.get(session.userId);
       let invalid = !user;
       let index = null;
       const isPreviewSession = session?.sessionType === "admin-preview";
       if (user && !isPreviewSession) {
-        index = await this.ctx.storage.get(userSessionIndexKey(user.id));
+        if (!userIndexCache.has(user.id)) {
+          userIndexCache.set(user.id, await this.ctx.storage.get(userSessionIndexKey(user.id)));
+        }
+        index = userIndexCache.get(user.id);
         if (index) {
           const indexed = Array.isArray(index.sessions) &&
             index.sessions.length <= AUTH_SESSION_MAX_PER_USER &&
@@ -2607,9 +2519,20 @@ export class PortfolioStateDO {
       }
 
       if (invalid) {
-        await this.ctx.storage.delete(key);
-        if (user) await this.removeSessionFromIndex(user.id, key);
+        invalidSessionKeys.push(key);
+        if (user && !isPreviewSession) {
+          if (!invalidSessionKeysByUser.has(user.id)) invalidSessionKeysByUser.set(user.id, []);
+          invalidSessionKeysByUser.get(user.id).push(key);
+        }
       }
+    }
+
+    // Cloudflare Durable Object storage.delete accepts batches of at most 128 keys.
+    for (let offset = 0; offset < invalidSessionKeys.length; offset += 128) {
+      await this.ctx.storage.delete(invalidSessionKeys.slice(offset, offset + 128));
+    }
+    for (const [userId, sessionKeys] of invalidSessionKeysByUser) {
+      await this.removeSessionFromIndex(userId, sessionKeys);
     }
 
     const batchKeys = Array.from(batch.keys());
