@@ -1,5 +1,4 @@
 import { options, type VNode } from 'preact';
-import { RU_TRANSLATIONS } from './i18n-ru';
 
 export type AppLanguage = 'en' | 'ru';
 
@@ -7,7 +6,23 @@ const EN_DOCUMENT_TITLE = 'Portfolio Navigator — Investment Intelligence Works
 const RU_DOCUMENT_TITLE = 'Portfolio Navigator — инвестиционное аналитическое пространство';
 
 /** Exact UI copy translations. Dynamic portfolio values and user-entered data are left untouched. */
-const RU = RU_TRANSLATIONS;
+let ruTranslations: Record<string, string> | null = null;
+let ruTranslationsPromise: Promise<void> | null = null;
+let languageChangeGeneration = 0;
+
+export function loadRussianTranslations(): Promise<void> {
+  if (ruTranslations) return Promise.resolve();
+  if (!ruTranslationsPromise) {
+    ruTranslationsPromise = import('./i18n-ru')
+      .then(({ RU_TRANSLATIONS }) => {
+        ruTranslations = RU_TRANSLATIONS;
+      })
+      .finally(() => {
+        ruTranslationsPromise = null;
+      });
+  }
+  return ruTranslationsPromise;
+}
 
 const TEXT_ATTRIBUTES = ['aria-label', 'alt', 'placeholder', 'title', 'label', 'data-tooltip'] as const;
 let currentLanguage: AppLanguage = 'en';
@@ -34,7 +49,7 @@ function translateDynamicText(normalized: string): string | undefined {
   const readNewsLabel = normalized.match(/^Read news:\s*(.+)$/i);
   if (readNewsLabel) {
     const headline = /^untitled article$/i.test(readNewsLabel[1])
-      ? (RU['Untitled article'] || readNewsLabel[1])
+      ? (ruTranslations?.['Untitled article'] || readNewsLabel[1])
       : readNewsLabel[1];
     return 'Читать новость: ' + headline;
   }
@@ -235,13 +250,13 @@ function translateDynamicText(normalized: string): string | undefined {
   ];
   for (const [prefix, dictionaryKey, separator] of prefixes) {
     if (normalized.startsWith(prefix)) {
-      return (RU[dictionaryKey] || dictionaryKey) + separator + normalized.slice(prefix.length);
+      return (ruTranslations?.[dictionaryKey] || dictionaryKey) + separator + normalized.slice(prefix.length);
     }
   }
 
   const latestPortfolioQuote = normalized.match(/^Latest portfolio quote · (.+)$/i);
   if (latestPortfolioQuote) {
-    return RU['Latest portfolio quote'] + ' · ' + translateText(latestPortfolioQuote[1], 'ru');
+    return (ruTranslations?.['Latest portfolio quote'] ?? 'Latest portfolio quote') + ' · ' + translateText(latestPortfolioQuote[1], 'ru');
   }
 
   const acrossAssets = normalized.match(/^(.+) \| Across (\d+) Assets$/i);
@@ -260,7 +275,7 @@ function translateDynamicText(normalized: string): string | undefined {
 
   const externalLinkLabel = normalized.match(/^Open (.+) on (.+) in a new tab$/i);
   if (externalLinkLabel) {
-    const provider = RU[externalLinkLabel[2]] || externalLinkLabel[2];
+    const provider = ruTranslations?.[externalLinkLabel[2]] || externalLinkLabel[2];
     return 'Открыть ' + externalLinkLabel[1] + ' через ' + provider + ' в новой вкладке';
   }
 
@@ -341,8 +356,8 @@ function translateDynamicText(normalized: string): string | undefined {
   const riskPrefixes = ['Healthy', 'No margin debt', 'Elevated', 'Stop-out level', 'Margin-call level'];
   const riskPrefix = riskPrefixes.find((prefix) => normalized === prefix || normalized.startsWith(prefix + ' ·'));
   if (riskPrefix) {
-    return (RU[riskPrefix] || riskPrefix) + normalized.slice(riskPrefix.length)
-      .replace(/\bnegative equity\b/g, RU['negative equity'])
+    return (ruTranslations?.[riskPrefix] || riskPrefix) + normalized.slice(riskPrefix.length)
+      .replace(/\bnegative equity\b/g, ruTranslations?.['negative equity'] ?? 'negative equity')
       .replace(/\bequity\b/g, 'собственного капитала')
       .replace(/\bmaintenance\b/g, 'по нормативу поддерживающей маржи');
   }
@@ -354,42 +369,54 @@ function translateDynamicText(normalized: string): string | undefined {
 }
 
 export function translateText(value: string, language: AppLanguage = currentLanguage): string {
-  if (language === 'en') return value;
+  if (language === 'en' || !ruTranslations) return value;
   if (value.includes('\n')) return value.split('\n').map((line) => translateText(line, language)).join('\n');
   const trimmed = value.trim();
   const normalized = trimmed.replace(/\s+/g, ' ');
   if (!normalized) return value;
-  const translated = RU[normalized] ?? translateDynamicText(normalized);
+  const translated = ruTranslations?.[normalized] ?? translateDynamicText(normalized);
   if (!translated) return value;
   const start = value.indexOf(trimmed);
   const end = start + trimmed.length;
   return value.slice(0, start) + translated + value.slice(end);
 }
 
-function translateVNodeValue(value: unknown): unknown {
-  if (typeof value === 'string') return translateText(value);
-  if (Array.isArray(value)) return value.map(translateVNodeValue);
-  if (value && typeof value === 'object' && 'props' in value) {
-    const props = (value as VNode).props as Record<string, unknown>;
-    if (Object.prototype.hasOwnProperty.call(props, 'children')) {
-      props.children = translateVNodeValue(props.children);
-    }
-    for (const attribute of TEXT_ATTRIBUTES) {
-      const attributeValue = props[attribute];
-      if (typeof attributeValue === 'string') {
-        props[attribute] = translateText(attributeValue);
-      }
+function translateVNodeValue(vnode: VNode): void {
+  const props = vnode.props as Record<string, unknown>;
+  for (const attribute of TEXT_ATTRIBUTES) {
+    const attributeValue = props[attribute];
+    if (typeof attributeValue === 'string') {
+      const translated = translateText(attributeValue);
+      if (translated !== attributeValue) props[attribute] = translated;
     }
   }
-  return value;
+
+  const children = props.children;
+  if (typeof children === 'string') {
+    const translated = translateText(children);
+    if (translated !== children) props.children = translated;
+  } else if (Array.isArray(children)) {
+    let translatedChildren: unknown[] | null = null;
+    for (let index = 0; index < children.length; index += 1) {
+      const child = children[index];
+      if (typeof child !== 'string') continue;
+      const translated = translateText(child);
+      if (translated !== child) {
+        translatedChildren ??= children.slice();
+        translatedChildren[index] = translated;
+      }
+    }
+    if (translatedChildren) props.children = translatedChildren;
+  }
 }
 
 const previousVNodeHook = options.vnode;
 options.vnode = (vnode) => {
   previousVNodeHook?.(vnode);
+  if (currentLanguage === 'en') return;
+  if (!ruTranslations) return;
   translateVNodeValue(vnode);
 };
-
 function updateDocumentLanguage(language: AppLanguage): void {
   if (typeof document === 'undefined') return;
   document.documentElement.lang = language;
@@ -401,9 +428,24 @@ export function setAppLanguage(language: AppLanguage | null | undefined): void {
   updateDocumentLanguage(nextLanguage);
   if (currentLanguage === nextLanguage) return;
   currentLanguage = nextLanguage;
+  const generation = ++languageChangeGeneration;
+  if (nextLanguage === 'ru' && !ruTranslations) {
+    void loadRussianTranslations().then(
+      () => {
+        if (currentLanguage === 'ru' && generation === languageChangeGeneration) {
+          for (const listener of languageListeners) listener('ru');
+        }
+      },
+      () => {
+        if (currentLanguage === 'ru' && generation === languageChangeGeneration) {
+          for (const listener of languageListeners) listener('ru');
+        }
+      }
+    );
+    return;
+  }
   for (const listener of languageListeners) listener(nextLanguage);
 }
-
 export function subscribeAppLanguage(listener: (language: AppLanguage) => void): () => void {
   languageListeners.add(listener);
   return () => languageListeners.delete(listener);

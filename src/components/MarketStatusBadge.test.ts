@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
-import { beforeEach, describe, expect, it } from 'vitest';
-import { setAppLanguage } from '../services/i18n';
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { loadRussianTranslations, setAppLanguage } from '../services/i18n';
 import {
   getMarketStatusLabel,
   getMarketStatusRoleLabel,
@@ -16,6 +16,7 @@ import {
   normalizeMarketSessionStatus
 } from './MarketStatusBadge';
 
+beforeAll(() => loadRussianTranslations());
 beforeEach(() => setAppLanguage('en'));
 
 const workspaceStyles = readFileSync(new URL('../../style.css', import.meta.url), 'utf8');

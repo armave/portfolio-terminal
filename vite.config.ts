@@ -157,6 +157,9 @@ export default defineConfig({
         // entry chunk. The browser loads this shared chunk when api.ts imports
         // its adapters, and it remains independently cacheable across UI edits.
         manualChunks(id) {
+          if (id.endsWith('/src/services/i18n-ru.ts')) {
+            return 'i18n-ru';
+          }
           if (id.includes('/node_modules/crypto-js/')) {
             return 'legacy-crypto';
           }

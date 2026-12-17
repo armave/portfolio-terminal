@@ -1,6 +1,6 @@
 import type { VNode } from 'preact';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { setAppLanguage } from '../services/i18n';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { loadRussianTranslations, setAppLanguage } from '../services/i18n';
 import { StartupOverlay } from './StartupOverlay';
 
 type TestVNode = VNode & { props: VNode['props'] & Record<string, unknown> };
@@ -25,6 +25,7 @@ function collectText(value: unknown): string {
   return '';
 }
 
+beforeAll(() => loadRussianTranslations());
 afterEach(() => setAppLanguage('en'));
 
 describe('startup overlay', () => {

@@ -1,7 +1,8 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { setAppLanguage } from '../services/i18n';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { loadRussianTranslations, setAppLanguage } from '../services/i18n';
 import { TablePagination } from './TablePagination';
 
+beforeAll(() => loadRussianTranslations());
 afterEach(() => {
   setAppLanguage('en');
   vi.restoreAllMocks();
