@@ -54,6 +54,22 @@ describe('change-aware CI execution', () => {
   });
 });
 
+describe('mobile navigation browser-smoke contract', () => {
+  it('checks footer-owned primary destinations in both before and after ticker snapshots', () => {
+    const browser = readRepoFile('scripts/browser-smoke.mjs');
+    const start = browser.indexOf('async function assertManyTickerNavigation(page)');
+    const end = browser.indexOf('\nasync function ', start + 1);
+    expect(start).toBeGreaterThan(-1);
+    expect(end).toBeGreaterThan(start);
+    const navigationCheck = browser.slice(start, end);
+
+    expect(navigationCheck).toContain('if (!mobileMeasurements.mobileDestinationsVisible ||');
+    expect(navigationCheck).toContain('mobileMeasurements.primaryNavigationDuplicatedInTickerRail');
+    expect(navigationCheck).not.toContain('visibleHeaderDestinationCount < 3');
+    expect(navigationCheck).not.toContain('expectResponsiveShell');
+  });
+});
+
 describe('automated promotion checks without manual evidence', () => {
   it('does not require a user-supplied production evidence manifest', () => {
     const workflow = readRepoFile('.github/workflows/ci.yml');
