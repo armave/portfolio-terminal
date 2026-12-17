@@ -85,7 +85,7 @@ export function TableScrollRegion({
   }, []);
 
   return (
-    <div class="relative">
+    <div class="relative min-w-0">
       <div
         ref={scrollRegionRef}
         id={id}
