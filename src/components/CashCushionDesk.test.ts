@@ -954,6 +954,7 @@ describe('Balance cross-device presentation', () => {
     expect(presentationSource).toContain("translateText('Quote sources and observation times'");
     expect(presentationSource).toContain("translateText('Analyst target unavailable'");
     expect(presentationSource).toContain('guestAnalystTargets[holding.ticker.trim().toUpperCase()]');
+    expect(presentationSource).toContain("translateText('Analysts', getAppLanguage())");
     expect(presentationSource).toContain('hasUnpricedActiveTranche');
     expect(presentationSource).toContain('Day:');
     expect(presentationSource).toContain('tabular-nums');

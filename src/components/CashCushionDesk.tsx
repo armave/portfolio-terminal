@@ -1106,7 +1106,7 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
                           <dd class="mt-0.5 text-[11px] text-slate-300">
                             {hasAnalystTarget
                               ? formatUSD(analystTarget.targetPrice!) +
-                                (analystTarget.analystCount ? ` · ${analystTarget.analystCount} ${translateText('analysts', getAppLanguage())}` : '')
+                                (analystTarget.analystCount ? ` · ${analystTarget.analystCount} ${translateText('Analysts', getAppLanguage())}` : '')
                               : analystTarget?.status === 'loading'
                                 ? translateText('Loading analyst target…', getAppLanguage())
                                 : translateText('Analyst target unavailable', getAppLanguage())}
