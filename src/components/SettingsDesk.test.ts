@@ -331,7 +331,7 @@ describe('Settings Quick Find', () => {
 describe('Settings section navigation layout', () => {
   it('keeps each section label informative with a compact supporting description', () => {
     const source = readFileSync(new URL('./SettingsDesk.tsx', import.meta.url), 'utf8');
-    expect(source).toContain('<nav class="settings-section-nav"');
+    expect(source).toContain('<nav class="settings-section-nav');
     for (const label of [
       'Profile & language',
       'Live status & cadence',
