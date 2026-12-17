@@ -396,7 +396,11 @@ export function MarketStatusBadge({ isAdmin }: { isAdmin: boolean }) {
     : null;
   const updatedTitle = updatedAt
     ? `${translateText('Updated at')} ${updatedAt}${scheduleTooltip ? ` · ${scheduleTooltip}` : ''}${failed ? ' · ' + translateText('Refresh failed') : ''}`
-    : failed ? translateText('Market status unavailable') : translateText('Loading market status');
+    : failed
+      ? translateText('Market status unavailable')
+      : loading
+        ? translateText('Loading market status')
+        : translateText('Market status unavailable');
 
   return (
     <div
