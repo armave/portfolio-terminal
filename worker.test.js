@@ -1436,6 +1436,43 @@ describe('stocktwits proxy', () => {
 });
 
 
+
+describe('TradeNet error response sanitization', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('does not return raw upstream errors or TradeNet credentials in HTTP responses', async () => {
+    const sentinel = 'provider-private-error Authorization: Bearer upstream-private-sentinel https://provider.example/?token=private';
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      errMsg: sentinel,
+      error: sentinel,
+      message: sentinel
+    }), { status: 403, headers: { 'Content-Type': 'application/json' } }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const response = await worker.fetch(new Request('https://worker.test/?action=freedom-quote&symbol=AAPL', {
+      headers: { 'X-App-Auth': 'test-secret' }
+    }), {
+      GATEWAY_SECRET: 'test-secret',
+      FREEDOM_PUBLIC_KEY: 'tradenet-public-sentinel',
+      FREEDOM_PRIVATE_KEY: 'tradenet-private-sentinel'
+    });
+
+    expect(response.status).toBe(403);
+    const payload = await response.json();
+    expect(payload).toEqual({ error: 'Freedom TradeNet quote is temporarily unavailable.' });
+    const serialized = JSON.stringify(payload);
+    for (const secret of [sentinel, 'tradenet-public-sentinel', 'tradenet-private-sentinel', 'upstream-private-sentinel']) {
+      expect(serialized).not.toContain(secret);
+    }
+    const [, init] = fetchMock.mock.calls[0];
+    expect(new Headers(init.headers).get('X-NtApi-PublicKey')).toBe('tradenet-public-sentinel');
+    expect(new Headers(init.headers).get('X-NtApi-Sig')).toBeTruthy();
+    expect(String(fetchMock.mock.calls[0][0])).not.toContain('tradenet-private-sentinel');
+  });
+});
+
 describe('Freedom quote endpoint', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -5759,6 +5796,72 @@ describe('Durable Object administrator Market Depth live stream', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+
+  it('redacts TradeNet errors from WebSocket upgrade responses and Market Depth error frames', async () => {
+    const values = new Map();
+    const storage = {
+      get: async key => values.get(key),
+      put: async (key, value) => values.set(key, value),
+      delete: async key => values.delete(key),
+      list: async () => new Map(),
+      transaction: async callback => callback({
+        get: async key => values.get(key),
+        put: async (key, value) => values.set(key, value),
+        delete: async key => values.delete(key)
+      })
+    };
+    const store = new PortfolioStateDO({ storage }, {});
+    const ticketResponse = await store.handleFreedomQuoteStreamTicketRequest(new Request(
+      'https://state.test/internal/freedom-quote-stream-ticket',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ accountId: 'guest-1', role: 'guest', symbols: ['AAPL.US'] })
+      }
+    ));
+    const { ticket } = await ticketResponse.json();
+    const sentinel = 'TradeNet upstream socket rejected token=broker-private-sentinel https://upstream.example/?sid=private';
+    store.ensureFreedomQuoteUpstream = async () => {
+      throw Object.assign(new Error(sentinel), {
+        status: 429,
+        diagnostics: {
+          phase: 'login_rate_limit_cooldown',
+          retryAfterSeconds: 45,
+          providerErrorMessage: sentinel,
+          sid: 'broker-private-sentinel'
+        }
+      });
+    };
+
+    const upgradeResponse = await store.handleFreedomQuoteStreamSocketRequest(new Request(
+      'https://state.test/internal/freedom-quote-stream-socket?ticket=' + ticket,
+      { headers: { Upgrade: 'websocket' } }
+    ));
+    expect(upgradeResponse.status).toBe(429);
+    expect(upgradeResponse.headers.get('Retry-After')).toBe('45');
+    const upgradePayload = await upgradeResponse.json();
+    expect(upgradePayload.error).toBe('TradeNet is rate limited. Retry after the indicated interval.');
+    expect(JSON.stringify(upgradePayload)).not.toContain(sentinel);
+    expect(JSON.stringify(upgradePayload)).not.toContain('broker-private-sentinel');
+
+    const socketMessages = [];
+    const client = {
+      readyState: 1,
+      send: vi.fn(message => socketMessages.push(JSON.parse(message))),
+      close: vi.fn()
+    };
+    const session = { streamId: 'redaction-test', client, waiter: null, pendingUpdates: [], upstream: null };
+    store.freedomDepthStreams.set(session.streamId, session);
+    store.sendFreedomMarketDepthError(session, sentinel);
+    expect(socketMessages).toEqual([{ type: 'error', message: 'TradeNet is temporarily unavailable.' }]);
+    expect(JSON.stringify(socketMessages)).not.toContain(sentinel);
+    expect(JSON.stringify(socketMessages)).not.toContain('broker-private-sentinel');
+    store.closeFreedomMarketDepthSession(session.streamId, sentinel);
+    expect(client.close).toHaveBeenCalledWith(1000, 'Market Depth stream closed.');
+    expect(JSON.stringify(client.close.mock.calls)).not.toContain(sentinel);
+    expect(JSON.stringify(client.close.mock.calls)).not.toContain('broker-private-sentinel');
   });
 
   it('clears the WebSocket connect timeout after upgrade so it cannot abort the live stream', async () => {
