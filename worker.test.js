@@ -5857,9 +5857,11 @@ describe('Durable Object administrator Market Depth live stream', () => {
     store.sendFreedomMarketDepthError(session, sentinel);
     expect(socketMessages).toEqual([{ type: 'error', message: 'TradeNet is temporarily unavailable.' }]);
     expect(JSON.stringify(socketMessages)).not.toContain(sentinel);
+    expect(JSON.stringify(socketMessages)).not.toContain('broker-private-sentinel');
     store.closeFreedomMarketDepthSession(session.streamId, sentinel);
     expect(client.close).toHaveBeenCalledWith(1000, 'Market Depth stream closed.');
     expect(JSON.stringify(client.close.mock.calls)).not.toContain(sentinel);
+    expect(JSON.stringify(client.close.mock.calls)).not.toContain('broker-private-sentinel');
   });
 
   it('clears the WebSocket connect timeout after upgrade so it cannot abort the live stream', async () => {

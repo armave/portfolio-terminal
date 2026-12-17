@@ -2,7 +2,7 @@ import { requestTradeNet } from "./src/services/freedomTradeNet.js";
 import { normalizeTradeNetHistoricalFxResponse } from "./src/services/tradeNetHistoricalFx.js";
 import { sanitizeFreedomMarketDepth } from "./src/services/freedomMarketDepth.js";
 import { logServerDiagnostic } from "./safeServerDiagnostics.js";
-import { getTradeNetErrorResponse } from "./worker/tradenetErrors.js";
+import { createTradeNetSafeError, getTradeNetErrorResponse } from "./worker/tradenetErrors.js";
 import { createTenantAuthorizationAssertion } from "./worker/auth.js";
 import { AUTH_EDGE_RATE_LIMITED_PATHS, enforceAuthEdgeRateLimit, isTrustedCloudflareClientIp } from "./worker/rateLimit.js";
 import { createTradeNetWebSocketHandshakeError, getTradeNetWebSocketHandshakeStatus, openTradeNetWebSocket } from "./worker/tradenetWs.js";
@@ -595,9 +595,7 @@ function getFreedomLoginErrorCode(payload) {
  */
 async function createFreedomDiagnosticSessionDirect(env) {
     if (!env.FREEDOM_LOGIN || !env.FREEDOM_PASSWORD) {
-        const error = new Error("FREEDOM_LOGIN and FREEDOM_PASSWORD must be configured as Worker secrets.");
-        error.status = 503;
-        throw error;
+        throw createTradeNetSafeError("missing_secrets");
     }
     const authRequest = {
         cmd: "authByLogin",
@@ -620,12 +618,10 @@ async function createFreedomDiagnosticSessionDirect(env) {
         const providerErrorMessage = sanitizeFreedomLoginError(providerErrorValue);
         const blocked = payload?.blocked === true || (typeof providerErrorMessage === "string" &&
             /(?:login|sign[\s-]?in|account).{0,80}(?:blocked|locked|disabled)|(?:blocked|locked|disabled).{0,80}(?:login|sign[\s-]?in|account)/i.test(providerErrorMessage));
-        const error = new Error(blocked
-            ? providerErrorMessage
-                ? "TradeNet rejected the login request: " + providerErrorMessage
-                : "TradeNet blocked the login attempt."
-            : "TradeNet login endpoint returned HTTP " + response.status + ".");
-        error.status = blocked ? 423 : response.status >= 500 ? 502 : 401;
+        const error = createTradeNetSafeError(
+            blocked ? "login_locked" : "authentication_failed",
+            blocked ? 423 : response.status >= 500 ? 502 : 401
+        );
         error.diagnostics = {
             phase: blocked ? "login_blocked" : "login_http_response",
             loginResponseReceived: true,
@@ -652,12 +648,10 @@ async function createFreedomDiagnosticSessionDirect(env) {
         if (payload?.real !== true) failedChecks.push("production_session_not_confirmed");
         if (providerErrorMessage || providerErrorCode !== null) failedChecks.push("provider_returned_login_error");
         if (isLoginBlocked) failedChecks.push("login_blocked_cooldown");
-        const error = new Error(payload?.real === false
-            ? "TradeNet returned a demo or non-production account session."
-            : providerErrorMessage
-                ? "TradeNet rejected the login request: " + providerErrorMessage
-                : "TradeNet login failed or requested additional verification.");
-        error.status = isLoginBlocked ? 423 : payload?.real === false ? 403 : 401;
+        const error = createTradeNetSafeError(
+            isLoginBlocked ? "login_locked" : payload?.real === false ? "access_forbidden" : "authentication_failed",
+            isLoginBlocked ? 423 : payload?.real === false ? 403 : 401
+        );
         error.diagnostics = {
             phase: isLoginBlocked ? "login_blocked" : "login_response_validation",
             loginResponseReceived: true,

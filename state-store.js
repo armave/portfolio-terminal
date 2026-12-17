@@ -1,7 +1,7 @@
 // Shared with the Cloudflare Worker live Market Depth stream; keep this path in deploy-worker.yml.
 import { createFreedomMarketDepthBook } from "./src/services/freedomMarketDepth.js";
 import { logServerDiagnostic } from "./safeServerDiagnostics.js";
-import { getTradeNetErrorResponse } from "./worker/tradenetErrors.js";
+import { createTradeNetSafeError, getTradeNetErrorResponse } from "./worker/tradenetErrors.js";
 import { createTenantKeyRecord, isTenantKeyRecordValid, isTenantKmsConfigured } from "./tenant-key-service.js";
 
 const CORS_HEADERS = {
@@ -749,9 +749,7 @@ export class PortfolioStateDO {
 
   async requestFreedomTradeNetSession() {
     if (!this.env.FREEDOM_LOGIN || !this.env.FREEDOM_PASSWORD) {
-      const error = new Error("FREEDOM_LOGIN and FREEDOM_PASSWORD must be configured as Worker secrets.");
-      error.status = 503;
-      throw error;
+      throw createTradeNetSafeError("missing_secrets");
     }
 
     const authRequest = {
@@ -810,20 +808,12 @@ export class PortfolioStateDO {
       if (isLoginBlocked) failedChecks.push("login_blocked_cooldown");
       if (isRateLimited) failedChecks.push("login_rate_limit_cooldown");
 
-      const error = new Error(payload?.real === false
-        ? "TradeNet returned a demo or non-production account session."
-        : isLoginBlocked
-          ? providerErrorMessage
-            ? "TradeNet rejected the login request: " + providerErrorMessage
-            : "TradeNet blocked the login attempt."
-          : isRateLimited
-            ? providerErrorMessage || "TradeNet login request was rate limited. Please retry after the cooldown."
-            : providerErrorMessage
-              ? "TradeNet rejected the login request: " + providerErrorMessage
-              : !response.ok
-                ? "TradeNet login endpoint returned HTTP " + response.status + "."
-                : "TradeNet login failed or requested additional verification.");
-      error.status = isLoginBlocked ? 423 : isRateLimited ? 429 : payload?.real === false ? 403 : response.ok ? 401 : response.status >= 500 ? 502 : 401;
+      const errorStatus = isLoginBlocked ? 423 : isRateLimited ? 429 : payload?.real === false ? 403 : response.ok ? 401 : response.status >= 500 ? 502 : 401;
+      const errorCode = isLoginBlocked ? "login_locked"
+        : isRateLimited ? "rate_limited"
+          : payload?.real === false ? "access_forbidden"
+            : "authentication_failed";
+      const error = createTradeNetSafeError(errorCode, errorStatus);
       error.diagnostics = {
         phase: isLoginBlocked ? "login_blocked" : isRateLimited ? "login_rate_limited" : "login_response_validation",
         loginResponseReceived: true,
@@ -868,10 +858,7 @@ export class PortfolioStateDO {
       const retryAfterSeconds = Number.isFinite(cooldown.until)
         ? Math.max(1, Math.ceil((cooldown.until - now) / 1000))
         : null;
-      const error = new Error(loginBlocked
-        ? "TradeNet login is blocked by the provider. Use password recovery or contact broker support before retrying."
-        : "TradeNet login is rate limited. Automatic retries are paused until TradeNet supplies a retry window or support confirms access is restored.");
-      error.status = loginBlocked ? 423 : 429;
+      const error = createTradeNetSafeError(loginBlocked ? "login_locked" : "rate_limited", loginBlocked ? 423 : 429);
       error.diagnostics = {
         phase: loginBlocked ? "login_blocked_cooldown" : "login_rate_limit_cooldown",
         ...(loginBlocked ? {} : {
@@ -1569,7 +1556,7 @@ export class PortfolioStateDO {
     const upstream = session.upstream;
     session.upstream = null;
     if (upstream) {
-      try { upstream.close(1000, "Market Depth stream closed."); } catch { /* ignore */ }
+      try { upstream.close(1000, reason.slice(0, 120)); } catch { /* ignore */ }
     }
     const client = session.client;
     session.client = null;
