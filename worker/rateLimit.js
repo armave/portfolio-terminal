@@ -1,20 +1,28 @@
 // @ts-check
 
+/**
+ * @param {string} message
+ * @param {number} status
+ * @param {HeadersInit} headers
+ */
 function jsonError(message, status, headers) {
     return new Response(JSON.stringify({ error: message }), { status, headers });
 }
 
+/** @type {Set<string>} */
 export const AUTH_EDGE_RATE_LIMITED_PATHS = new Set([
     "/api/auth/login",
     "/api/auth/bootstrap",
     "/api/auth/users",
+    "/api/auth/verify",
     "/api/auth/me",
+    "/api/auth/cloud-key",
     "/api/auth/preview"
 ]);
 const AUTH_EDGE_RATE_LIMIT_PERIOD_SECONDS = 60;
 
 /** @param {unknown} value */
-function isTrustedCloudflareClientIp(value) {
+export function isTrustedCloudflareClientIp(value) {
     // CF-Connecting-IP is injected by Cloudflare for inbound requests. Do not
     // fall back to X-Forwarded-For or other caller-controlled proxy headers.
     return typeof value === "string" &&
@@ -25,9 +33,13 @@ function isTrustedCloudflareClientIp(value) {
 
 /**
  * @param {Request} request
- * @param {Env} env
+ * @param {{
+ *   AUTH_EDGE_LIMITER_REQUIRED?: string,
+ *   AUTH_EDGE_RATE_LIMITER?: {limit: (options: {key: string}) => Promise<{success: boolean}>}
+ * }} env
  * @param {string} pathname
- * @param {Record<string,string>} corsHeaders
+ * @param {Record<string, string>} corsHeaders
+ * @returns {Promise<Response | null>}
  */
 export async function enforceAuthEdgeRateLimit(request, env, pathname, corsHeaders) {
     const required = env.AUTH_EDGE_LIMITER_REQUIRED === "true";
@@ -56,7 +68,7 @@ export async function enforceAuthEdgeRateLimit(request, env, pathname, corsHeade
         // Login is unauthenticated, so the Cloudflare-generated client IP is
         // the only stable pre-authentication identity available here. Include
         // the route to keep login, bootstrap, and account mutations isolated.
-        const { success } = await limiter.limit({ key: `auth:${pathname}:${clientIp}` });
+        const { success } = await limiter.limit({ key: "auth:" + pathname + ":" + clientIp });
         if (typeof success !== "boolean") {
             throw new Error("Rate limiter returned an invalid decision.");
         }

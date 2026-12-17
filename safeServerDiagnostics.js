@@ -5,6 +5,14 @@ const SAFE_SERVER_DIAGNOSTIC_CATEGORIES = new Set([
   "tradenet_market_depth_stream_failed",
   "account_durable_object_request_failed",
   "gemini_provider_failed",
+  "provider_quote_failed",
+  "tradenet_quote_request_failed",
+  "yahoo_quote_failed",
+  "yahoo_quote_summary_failed",
+  "worker_request_failed",
+  "durable_object_storage_cleanup_deferred",
+  "historical_fx_cache_reservation_failed",
+  "historical_fx_cache_store_failed",
   "session_cleanup_deferred",
   "session_cleanup_deferred_during_issuance"
 ]);
@@ -13,12 +21,7 @@ const SAFE_SERVER_DIAGNOSTIC_CATEGORIES = new Set([
  * Emit only a fixed event category. Never serialize provider errors, messages,
  * stacks, broker payloads, request URLs, account identifiers or credentials.
  */
-/**
- * @param {"warn"|"error"} level
- * @param {string} category
- * @param {unknown} [_error] Ignored by design; the diagnostic never logs error content.
- */
-export function logServerDiagnostic(level, category, _error) {
+export function logServerDiagnostic(level, category) {
   const safeCategory = SAFE_SERVER_DIAGNOSTIC_CATEGORIES.has(category) ? category : "unknown";
   const entry = JSON.stringify({ type: "server_diagnostic", category: safeCategory });
   if (level === "warn") console.warn(entry);

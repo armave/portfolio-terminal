@@ -27,7 +27,7 @@ I would **not** start with a framework rewrite, microservice split, wholesale UI
 
 **Implement / decide:**
 
-1. Preserve the current GitHub Pages deployment path and the supported in-document CSP. Do not claim report-only CSP, `frame-ancestors`, or other response-header controls from the meta policy. The meta policy now also denies page-initiated frame loads with `frame-src 'none'`; this does not prevent other sites from framing the app.
+1. Preserve the current GitHub Pages deployment path and the supported in-document CSP. Do not claim report-only CSP, `frame-ancestors`, or other response-header controls from the meta policy. The meta policy also denies page-initiated frame loads with `frame-src 'none'`; this does not prevent other sites from framing the app.
 2. Keep the production-artifact script, style, image, font, connect, worker, frame, media, navigation, and external-link sink inventory current. Extend the meta policy only for measured, supported directives; keep `unsafe-eval` and broad wildcard sources out.
 3. Complete hostile-content and credential-exposure checks for imported/provider content, links, DOM, URLs, logs, logout, session revocation, and account switching.
 4. Record data-owner/privacy decisions for backups and exports, account/workspace deletion, external copies, Gemini prompt/provider handling, and diagnostic retention. Keep any new telemetry sink disabled until purpose, fields, access, retention, and deletion are approved.

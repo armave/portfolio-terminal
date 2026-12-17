@@ -16,7 +16,7 @@
 - `src/services/` owns infrastructure integrations such as persistence, provider access, and synchronization. Device-bound Gateway Secret encryption and recovery live in `src/services/credentialStorage.ts`; `src/services/storage.ts` re-exports the established credential API for existing callers.
 - `src/features/` contains cohesive feature logic; `src/components/` and `src/ui/` own presentation and UI behavior.
 - The standalone Risk & Stress destination and its unreferenced `src/domain/portfolioRisk.ts` engine have been removed. The active broker-margin risk overview remains in `src/domain/marginRisk.ts` and `src/components/MarginRiskOverviewModal.tsx`.
-- `worker.js` remains the Cloudflare Worker API boundary and Wrangler entrypoint. `state-store.js` implements the Portfolio State Durable Object. Internal tenant HMAC signing, auth edge limiting, and shared TradeNet WebSocket upgrade handling live in the focused `worker/auth.js`, `worker/rateLimit.js`, and `worker/tradenetWs.js` helpers; they do not own routes or Durable Object state.
+- `worker.js` is the Cloudflare Worker API boundary. Its tenant authorization assertion, authentication edge rate limiter, and TradeNet WebSocket handshake helpers live under `worker/`; `state-store.js` implements the Portfolio State Durable Object.
 
 ## State and responsibility boundaries
 
@@ -65,6 +65,11 @@ The coordinator keeps bounded in-memory operation counts and durations only. It 
 The current product model is a shared administrator owner workspace plus server-filtered guest projections. Guest access is read-only and account-scoped; it is not an independent editable financial tenant. Worker authorization is the server boundary and must not rely only on client navigation or hidden controls.
 
 The future tenant/workspace model is documented separately in [multi-portfolio tenancy architecture](multi-portfolio-tenancy-architecture.md). That design is not evidence that independent tenant storage, per-tenant keys, migration, or rollback are already implemented.
+
+
+The Worker and `PortfolioStateDO` enforce complementary boundaries. The Worker applies CORS policy, response security headers (with HSTS only over HTTPS), public session verification, role checks, and route-specific rate limits. The Durable Object repeats session and administrator authorization for the shared state, history, and margin-digest records; public perimeter checks are not treated as sufficient authorization. Worker-originated `/internal/*` calls carry a one-use HMAC-SHA256 assertion over method, route, query, body digest, timestamp, and nonce, verified by the Durable Object. The same `TENANT_INTERNAL_AUTH_SECRET` remains the signing key for the existing tenant-state assertion path.
+
+Upstream Gemini and Finnhub credentials are sent in provider-specific headers, not query strings. Provider error payloads and unexpected exception messages are not returned to clients; server diagnostics emit only allowlisted event categories. The Worker limits expensive provider actions separately for administrator and guest sessions. These controls do not change the public request/response shape used by existing application clients. Expired Freedom stream tickets are cleaned incrementally by the Durable Object alarm. Tenant audit entries are not pruned by this maintenance path; their retention/deletion policy remains an owner decision.
 
 ## Validation expectations
 

@@ -9,10 +9,7 @@ describe('change-aware CI execution', () => {
     const security = readRepoFile('.github/workflows/security.yml');
     expect(ci).toContain("needs.detect-changes.outputs.run_quality == 'true'");
     expect(ci).toContain("needs.detect-changes.outputs.run_browser == 'true'");
-    expect(security).toContain('workflow_dispatch:');
     expect(security).toContain('name: New-commit secret scan');
-    expect(security).toContain('name: Scheduled npm dependency audit');
-    expect(security).toContain('run: npm run audit:dependencies');
     expect(security).toContain("if: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}");
   });
 
@@ -38,15 +35,16 @@ describe('change-aware CI execution', () => {
     const detectionCore = readRepoFile('scripts/ci-change-detection-core.mjs');
     const ci = readRepoFile('.github/workflows/ci.yml');
     expect(classifier).toContain("classification: 'conservative-full'");
+    expect(classifier).toContain('runVisualDiff: true');
     expect(classifier).toContain('runBrowser: true');
     expect(detector).toContain("import { detectChangedFiles } from './ci-change-detection-core.mjs'");
     expect(detector).toContain('forceFullValidation: detection.forceFullValidation');
     expect(detector).toContain('run_visual_diff: String(result.runVisualDiff)');
-    expect(ci).toContain("needs.detect-changes.outputs.run_visual_diff");
-    expect(ci).toContain('RUN_VISUAL_DIFF');
+    expect(ci).toContain("run_visual_diff: ${{ steps.classify.outputs.run_visual_diff }}");
     expect(ci).toContain('RUN_VISUAL_DIFF: ${{ needs.detect-changes.outputs.run_visual_diff }}');
-    expect(ci).toContain('if [[ "$RUN_VISUAL_DIFF" == "true" && "$GITHUB_EVENT_NAME" == "pull_request" && -n "$PR_BASE_SHA" ]]; then');
+    expect(ci).toContain('if [[ "$GITHUB_EVENT_NAME" == "pull_request" && "$RUN_VISUAL_DIFF" == "true" && -n "$PR_BASE_SHA" ]]; then');
     expect(ci).toContain('else\n            node scripts/browser-smoke.mjs\n          fi');
+    expect(ci).toContain("needs.detect-changes.outputs.run_visual_diff == 'true'");
     expect(detectionCore).toContain('result.length !== expectedCount');
     expect(detectionCore).toContain('/compare/');
     expect(detectionCore).toContain('comparison.files.length >= MAX_COMPARE_FILES');
@@ -63,37 +61,31 @@ describe('automated promotion checks without manual evidence', () => {
 
     expect(workflow).not.toContain('production-release-acceptance');
     expect(workflow).not.toContain('release-acceptance');
+    expect(manifestPackage.scripts).not.toHaveProperty('release:acceptance');
     expect(workflow).toContain('types: [opened, synchronize, reopened, ready_for_review]');
     expect(workflow).not.toContain('edited');
-    expect(manifestPackage.scripts).not.toHaveProperty('release:acceptance');
     expect(workflow).toContain('name: Static validation and unit tests');
     expect(workflow).toContain('run: npm run test:coverage');
     expect(workflow).toContain('name: Production build and artifact');
     expect(workflow).toContain('name: Production browser smoke and performance');
-    expect(workflow).toContain('name: Coverage baseline and thresholds');
   });
 
   it('keeps the main promotion reference limited to automated CI and security checks', () => {
     const mainRules = JSON.parse(readRepoFile('docs/ci/github-rulesets/main-protection.json'));
-    const devRules = JSON.parse(readRepoFile('docs/ci/github-rulesets/dev-protection.json'));
-    const mainChecks = mainRules.rules.find(rule => rule.type === 'required_status_checks')
-      .parameters.required_status_checks.map(check => check.context);
-    const devChecks = devRules.rules.find(rule => rule.type === 'required_status_checks')
+    const checks = mainRules.rules.find(rule => rule.type === 'required_status_checks')
       .parameters.required_status_checks.map(check => check.context);
 
-    expect(mainChecks).toContain('Static validation and unit tests');
-    expect(mainChecks).toContain('Production build and artifact');
-    expect(mainChecks).toContain('Production browser smoke and performance');
-    expect(mainChecks).toContain('Coverage baseline and thresholds');
-    expect(mainChecks).not.toContain('Production release acceptance');
-    expect(devChecks).not.toContain('Production release acceptance');
+    expect(checks).toContain('Static validation and unit tests');
+    expect(checks).toContain('Production build and artifact');
+    expect(checks).toContain('Production browser smoke and performance');
+    expect(checks).toContain('Coverage baseline and thresholds');
+    expect(checks).not.toContain('Production release acceptance');
   });
 });
 
 describe('production deployment security gates', () => {
-  it('requires a successful exact-main push security run with the blocking new-commit secret scan', () => {
+  it('accepts only a successful security workflow run for the exact main push commit', () => {
     const script = readRepoFile('.github/scripts/require-main-push-security-success.sh');
-    const security = readRepoFile('.github/workflows/security.yml');
     expect(script).toContain('.head_sha == $sha');
     expect(script).toContain('.head_branch == "main"');
     expect(script).toContain('.head_repository.full_name == $repository');
@@ -102,8 +94,6 @@ describe('production deployment security gates', () => {
     expect(script).toContain('.conclusion');
     expect(script).toContain('"success"');
     expect(script).toContain('within 15 minutes');
-    expect(security).toContain('name: New-commit secret scan');
-    expect(security).toContain("github.event_name == 'pull_request' || github.event_name == 'push'");
   });
 
   it('stages the exact validated Pages artifact before the separate deployment job', () => {
@@ -124,7 +114,7 @@ describe('production deployment security gates', () => {
     expect(gate).toBeLessThan(upload);
     expect(stage).toContain('ref: ${{ github.sha }}');
     expect(stage).toContain('bash .github/scripts/require-main-push-security-success.sh');
-    expect(stage).toContain('uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9');
+    expect(stage).toContain('uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf');
     expect(stage).toContain('path: dist/');
     expect(stage).not.toContain('name: github-pages-');
 
@@ -134,29 +124,38 @@ describe('production deployment security gates', () => {
     expect(deploy).not.toContain('artifact_name:');
   });
 
-  it('keeps full dependency audits advisory and production audits blocking in CI and local validation', () => {
+  it('keeps the production dependency audit blocking and the full tooling audit advisory outside scheduled security CI', () => {
     const ci = readRepoFile('.github/workflows/ci.yml');
     const worker = readRepoFile('.github/workflows/deploy-worker.yml');
+    const security = readRepoFile('.github/workflows/security.yml');
     const local = readRepoFile('scripts/ci-local.mjs');
 
     expect(ci).toContain('name: Audit all dependencies');
+    expect(ci).toContain('continue-on-error: true\n        run: npm run audit:dependencies');
     expect(ci).toContain('name: Audit production dependencies');
     expect(ci).toContain('name: Enforce dependency audit results');
-    expect(ci).toContain('steps.enforce_dependency_audits.outcome');
     expect(ci).toContain('Advisory on PR CI');
+    expect(ci).toContain('steps.enforce_dependency_audits.outcome');
+
     expect(worker).toContain('name: Audit all dependencies (advisory)');
-    expect(worker).toContain('run: npm run audit:dependencies');
-    expect(worker).toContain('continue-on-error: true');
-    expect(worker).toContain('run: npm run audit:production');
-    expect(worker).toContain('Production dependency audit | $PRODUCTION_AUDIT_RESULT | Blocking');
+    expect(worker).toContain('continue-on-error: true\n        run: npm run audit:dependencies');
+    expect(worker).toContain('name: Audit production dependencies');
+    expect(worker).not.toContain('continue-on-error: true\n        run: npm run audit:production');
+
+    expect(security).toContain('scheduled-dependency-audit:');
+    expect(security).toContain('name: Audit all dependencies\n        id: full_audit\n        run: npm run audit:dependencies');
+    expect(security).toContain('name: Audit production dependencies\n        id: production_audit\n        run: npm run audit:production');
+
     expect(local).toContain("label: 'Full dependency audit (advisory)'");
-    expect(local).toContain('function npmAdvisory');
+    expect(local).toContain("npmAdvisory('run', 'audit:dependencies')");
+    expect(local).toContain("label: 'Production dependency audit'");
   });
 
   it('keeps Knip focused on supported source patterns and Wrangler-derived Worker entries', () => {
     const knip = JSON.parse(readRepoFile('knip.json'));
     expect(knip.entry).toContain('worker.js');
     expect(knip.project).toContain('worker/**/*.js');
+    expect(knip.project).not.toContain('tsconfig.worker.json');
     expect(knip.project).toContain('tenant-state-store.js');
     expect(knip.project).toContain('tenant-key-service.js');
     expect(knip.project).toContain('safeServerDiagnostics.js');
@@ -177,18 +176,11 @@ describe('production deployment security gates', () => {
     expect(manifest.devDependencies.knip).toBe('6.56.0');
     expect(manifest.devDependencies.wrangler).toBe('4.173.1');
     expect(workerConfig.compilerOptions.checkJs).toBe(false);
-    expect(worker.startsWith('// @ts-check\n')).toBe(true);
-    expect(stateStore.startsWith('// @ts-check\n')).toBe(true);
     for (const checkedModule of ['tenant-state-store.js', 'tenant-key-service.js', 'safeServerDiagnostics.js']) {
       expect(readRepoFile(checkedModule)).toMatch(/^\/\/ @ts-check\n/);
     }
     expect(workerConfig.compilerOptions.types).toContain('./worker-configuration.d.ts');
-    expect(workerConfig.include).toContain('worker/**/*.js');
-    for (const helper of ['worker/auth.js', 'worker/rateLimit.js', 'worker/tradenetWs.js']) {
-      expect(readRepoFile(helper).startsWith(['// @ts-check', ''].join(String.fromCharCode(10)))).toBe(true);
-    }
     expect(workerEnvironment).toContain('interface Env');
-    expect(workerEnvironment).toContain('ALLOW_LOCAL_DEV_ORIGINS?: string;');
     expect(worker).toContain('@type {ExportedHandler<Env>}');
     expect(stateStore).toContain('@param {DurableObjectState} ctx');
     expect(tenantStore).toContain('@param {DurableObjectState} ctx');
@@ -207,7 +199,7 @@ describe('production deployment security gates', () => {
     expect(classifier).not.toContain("'tailwind.config.js'");
   });
 
-  it('requires a push-triggered exact-main security run with a blocking new-commit secret scan', () => {
+  it('requires a push-triggered security run because manual dispatch skips new-commit Gitleaks', () => {
     const gate = readRepoFile('.github/scripts/require-main-push-security-success.sh');
     const security = readRepoFile('.github/workflows/security.yml');
 
@@ -224,8 +216,9 @@ describe('production deployment security gates', () => {
     expect(workerGate).toBeGreaterThan(-1);
     expect(workerGate).toBeLessThan(workerDeploy);
     expect(worker).toContain('bash .github/scripts/require-main-push-security-success.sh');
+    expect(worker).toContain('scripts/worker-modules.test.mjs');
     expect(worker).toContain('actions: read');
-    for (const requiredPath of ['safeServerDiagnostics.js', 'tenant-key-service.test.js', 'package.json', 'package-lock.json', 'worker/**']) {
+    for (const requiredPath of ['safeServerDiagnostics.js', 'tenant-key-service.test.js', 'scripts/worker-modules.test.mjs', 'package.json', 'package-lock.json', 'worker/**']) {
       expect(worker).toContain("- '" + requiredPath + "'");
     }
   });

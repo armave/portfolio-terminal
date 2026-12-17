@@ -173,3 +173,14 @@ Regression tests inject credential-bearing sentinel strings into both remote fai
 ### Bounded guest-assignment error redaction — 2026-12-12
 
 Both administrator guest-lookup flows (closed-trade cash allocation and active-tranche assignment) now route remote lookup failures through the existing safe broker-data diagnostic adapter and show the fixed localized `Could not verify guest account.` notice. No assignment or persistence mutation occurs after a failed lookup. Credential-bearing sentinel tests cover both handlers. The serialized guest-publication error path already logs through the injected safe error adapter and a fixed activity message; its retry queue remains unchanged.
+
+
+## 9. Hosting decision — retain GitHub Pages (2026-12-15)
+
+The product decision is to keep Portfolio Navigator on GitHub Pages. This work does not authorize a hosting migration or a proxy/CDN in front of the Pages site. The current GitHub Actions Pages publication path remains the deployment owner.
+
+GitHub Pages does not expose a repository-level mechanism for attaching arbitrary HTTP response headers to this published site. The existing `index.html` meta CSP remains the available repository-controlled policy. This change adds `frame-src 'none'` because the production application has no iframe/embed creation surface. That directive prevents the application from loading framed content; it does **not** prevent another site from framing Portfolio Navigator.
+
+A meta-delivered CSP cannot enforce `frame-ancestors`, `sandbox`, `report-uri`, or `Content-Security-Policy-Report-Only`. Those response-header-only protections remain unresolved on the selected host. Keep the limitation explicit; do not add ineffective meta directives or frame-busting JavaScript.
+
+This hosting decision is **not** a security risk acceptance, CSP completion, or sign-off for the remaining credential, XSS, privacy, or data-lifecycle findings. Revisit response-header protections only through a separately approved proxy/host decision that preserves the GitHub-hosting requirement.
