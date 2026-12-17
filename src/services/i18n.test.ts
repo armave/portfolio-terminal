@@ -279,6 +279,13 @@ describe('app localization', () => {
     ];
     for (const copy of cashActivityCopy) expect(translateText(copy, 'ru'), copy).not.toBe(copy);
   });
+  it('localizes Cash Activity view controls and filtered summary context in Russian', () => {
+    expect(translateText('Cards', 'ru')).toBe('Карточки');
+    expect(translateText('Table', 'ru')).toBe('Таблица');
+    expect(translateText('Filtered cash activity summary', 'ru')).toBe('Сводка движения денежных средств по фильтрам');
+    expect(translateText('Verified totals across all filtered rows; not only the current page.', 'ru'))
+      .toBe('Подтверждённые итоги по всем строкам, соответствующим фильтрам, а не только на текущей странице.');
+  });
   it('localizes Portfolio Health Center source statuses and reconciliation entry in Russian', () => {
     const healthCopy = [
       'Portfolio health',
