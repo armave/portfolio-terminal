@@ -39,6 +39,7 @@ import { MarginRiskOverviewModal } from './MarginRiskOverviewModal';
 import { translateMarginText } from './marginCopy';
 import { CombinedPositionsTable } from './CombinedPositionsTable';
 import { DataQualityNotice } from './DataQualityNotice';
+import { getDateTimeFormatter } from '../utils/intlFormatters';
 
 const freedomBrokerAdapter = brokerAdapterRegistry.get('freedom-tradenet');
 
@@ -404,7 +405,7 @@ function getStoredMarginTrancheQuantity(tranche: unknown): number | null {
 }
 
 function getTradeNetCalendarDate(timestamp: number): string {
-  const parts = new Intl.DateTimeFormat('en-CA', {
+  const parts = getDateTimeFormatter('en-CA', {
     timeZone: FREEDOM_BROKER_TIME_ZONE,
     year: 'numeric',
     month: '2-digit',

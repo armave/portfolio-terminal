@@ -1,3 +1,4 @@
+import { getDateTimeFormatter } from '../utils/intlFormatters';
 function mergeLiveTurnoverDetails(
   previous: Record<string, unknown> | undefined,
   incoming: Record<string, unknown>
@@ -69,7 +70,7 @@ function readQuoteDatePrefix(value: unknown): string | null {
 }
 
 function quoteTradingDateFromTimestamp(timestamp: number): string | null {
-  const parts = new Intl.DateTimeFormat('en-US', {
+  const parts = getDateTimeFormatter('en-US', {
     timeZone: 'America/New_York',
     year: 'numeric',
     month: '2-digit',

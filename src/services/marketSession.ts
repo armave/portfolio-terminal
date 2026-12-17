@@ -1,4 +1,5 @@
 import { isUsEquityTradingDay } from '../domain/tradingCalendar';
+import { getDateTimeFormatter } from '../utils/intlFormatters';
 
 export type UsEquityMarketSession = 'PRE' | 'REGULAR' | 'POST' | 'OVERNIGHT' | 'CLOSED';
 
@@ -7,7 +8,7 @@ const OVERNIGHT_START_MINUTES = 21 * 60;
 const OVERNIGHT_END_MINUTES = 4 * 60;
 
 function newYorkParts(date: Date) {
-  const parts = new Intl.DateTimeFormat('en-US', {
+  const parts = getDateTimeFormatter('en-US', {
     timeZone: 'America/New_York',
     year: 'numeric',
     month: '2-digit',

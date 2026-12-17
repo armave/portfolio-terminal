@@ -4,6 +4,7 @@ import {
   getUsEquityNextQuoteRefreshAt,
   type UsEquityMarketSession
 } from './marketSession';
+import { getDateTimeFormatter } from '../utils/intlFormatters';
 
 type ProviderMarketPhase = 'PREMARKET' | 'MARKET' | 'POSTMARKET' | 'CLOSED' | 'MIXED';
 
@@ -68,7 +69,7 @@ function isFresh(snapshot: MarketSessionStatusSnapshot | null, now: number): boo
 }
 
 function getNewYorkDateKey(now: number): string {
-  const parts = new Intl.DateTimeFormat('en-US', {
+  const parts = getDateTimeFormatter('en-US', {
     timeZone: 'America/New_York',
     year: 'numeric',
     month: '2-digit',

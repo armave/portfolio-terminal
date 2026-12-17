@@ -1,4 +1,5 @@
 import { FREEDOM_BROKER_TIME_ZONE } from './brokerAssumptions';
+import { getDateTimeFormatter } from '../utils/intlFormatters';
 
 export interface ZonedDateParts {
   year: number;
@@ -9,14 +10,8 @@ export interface ZonedDateParts {
   second: number;
 }
 
-/** Cache one formatter per IANA timezone; constructing ICU formatters is comparatively expensive. */
-const zonedDateFormatters = new Map<string, Intl.DateTimeFormat>();
-
 function getZonedDateFormatter(timeZone: string): Intl.DateTimeFormat {
-  const cached = zonedDateFormatters.get(timeZone);
-  if (cached) return cached;
-
-  const formatter = new Intl.DateTimeFormat('en-CA', {
+  return getDateTimeFormatter('en-CA', {
     timeZone,
     year: 'numeric',
     month: '2-digit',
@@ -26,8 +21,6 @@ function getZonedDateFormatter(timeZone: string): Intl.DateTimeFormat {
     second: '2-digit',
     hourCycle: 'h23'
   });
-  zonedDateFormatters.set(timeZone, formatter);
-  return formatter;
 }
 
 /** Extract calendar/time parts in the supplied IANA timezone. */
