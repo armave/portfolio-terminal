@@ -25,9 +25,14 @@ describe('Margin browser smoke quote-context ownership', () => {
     expect(browserSmoke).toContain("page.locator('#boardTitle').click()");
   });
 
-  it('selects the Trades workspace destination without matching duplicate page actions', () => {
+  it('selects the Trades workspace destination through the correct desktop or phone navigation', () => {
     const operationsSmoke = readFileSync(new URL('./browser-smoke-operations.mjs', import.meta.url), 'utf8');
-    expect(operationsSmoke).toContain("page.locator('#tickerTabs [data-nav-kind=\"trades\"]').click()");
+    expect(operationsSmoke).toContain('const tradesTab = isMobileViewport');
+    expect(operationsSmoke).toContain("page.locator('[data-mobile-nav-kind=\"trades\"]')");
+    expect(operationsSmoke).toContain("page.locator('#tickerTabs [data-nav-kind=\"trades\"]')");
+    expect(operationsSmoke).toContain("selector: isMobileViewport ? '[data-mobile-nav-kind=\"trades\"]' : '#tickerTabs [data-nav-kind=\"trades\"]'");
+    expect(operationsSmoke).toContain("navigationItem?.getAttribute('aria-current') === 'page'");
+    expect(operationsSmoke).toContain("navigationItem?.getAttribute('aria-pressed') === 'true'");
     expect(operationsSmoke).not.toContain("page.getByRole('button', { name: 'Trades' }).click()");
   });
 });
