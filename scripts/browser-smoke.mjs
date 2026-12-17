@@ -779,20 +779,31 @@ async function assertStandardizedWorkspaceNavigation(page, role) {
   const expectations = role === 'admin'
     ? ['balance', 'trades', 'settings']
     : ['balance', 'lots', 'settings'];
+  const mobileExpectations = role === 'admin'
+    ? ['portfolio', 'balance', 'trades', 'settings']
+    : ['balance', 'lots', 'settings'];
 
-  for (const width of [390, 768, 1440]) {
+  for (const width of [390, 639, 640, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => resolve())));
     const navigation = await page.evaluate(() => {
       const nav = document.querySelector('#tickerTabs');
       const controls = Array.from(nav?.querySelectorAll('button[data-nav-tab="true"]') || []);
+      const visibleControls = controls.filter((button) => button.getClientRects().length > 0);
       const status = document.querySelector('.workspace-header-status');
       const dock = document.querySelector('.workspace-header-destinations');
-      const dockBounds = dock?.getBoundingClientRect();
       const dockStyle = dock ? getComputedStyle(dock) : null;
+      const mobileNav = document.querySelector('.mobile-workspace-nav');
+      const mobileNavStyle = mobileNav ? getComputedStyle(mobileNav) : null;
+      const mobileNavBounds = mobileNav?.getBoundingClientRect();
+      const mobileButtons = Array.from(mobileNav?.querySelectorAll('button[data-mobile-nav-kind]') || []);
+      const header = document.querySelector('#boardHeaderBanner');
+      const headerStyle = header ? getComputedStyle(header) : null;
+      const tickerRail = nav?.querySelector('.workspace-nav-ticker-list');
+      const tickerRailStyle = tickerRail ? getComputedStyle(tickerRail) : null;
       return {
         kinds: controls.map((button) => button.getAttribute('data-nav-kind')),
-        buttons: controls.map((button) => {
+        buttons: visibleControls.map((button) => {
           const bounds = button.getBoundingClientRect();
           const icon = button.querySelector('svg.workspace-nav-button__icon');
           const label = button.querySelector('.workspace-nav-button__label');
@@ -808,11 +819,27 @@ async function assertStandardizedWorkspaceNavigation(page, role) {
             kind: button.getAttribute('data-nav-kind')
           };
         }),
+        mobileNavDisplay: mobileNavStyle?.display ?? 'missing',
+        mobileNavPosition: mobileNavStyle?.position ?? null,
+        mobileNavBottomGap: mobileNavBounds ? window.innerHeight - mobileNavBounds.bottom : null,
+        mobileKinds: mobileButtons.map((button) => button.getAttribute('data-mobile-nav-kind')),
+        mobileButtons: mobileButtons.map((button) => {
+          const bounds = button.getBoundingClientRect();
+          return {
+            label: button.textContent?.trim() || '',
+            height: bounds.height,
+            current: button.getAttribute('aria-current')
+          };
+        }),
         dockPosition: dockStyle?.position ?? null,
-        dockBottomGap: dockBounds ? window.innerHeight - dockBounds.bottom : null,
         statusOutsideNavigation: Boolean(status && nav && !nav.contains(status)),
         marketStatus: Boolean(status?.querySelector('[data-market-status-role]')),
         cloudStatus: Boolean(status?.querySelector('#cloudStatus')),
+        headerPosition: headerStyle?.position ?? null,
+        headerZIndex: headerStyle?.zIndex ?? null,
+        tickerRailOverflow: tickerRailStyle?.overflowX ?? null,
+        tickerRailSnap: tickerRailStyle?.scrollSnapType ?? null,
+        marginActive: nav?.getAttribute('data-margin-active') === 'true',
         hasPortfolioPtCopy: document.querySelector('#cashCushionContainer')?.innerText.includes('Margin PT') ?? false
       };
     });
@@ -833,29 +860,49 @@ async function assertStandardizedWorkspaceNavigation(page, role) {
     for (const button of navigation.buttons) {
       if (!button.name || !button.icon || !button.labelText || button.height < 43 ||
           !button.radius || button.pressed === null) {
-        throw new Error('Navigation control is missing its shared icon/label/size/selected-state contract: ' + JSON.stringify(button));
+        throw new Error('Visible workspace navigation control is missing its icon/label/size/selected-state contract: ' + JSON.stringify(button));
       }
     }
     if (role === 'guest' && navigation.hasPortfolioPtCopy) {
       throw new Error('Guest Stocks must not display the administrator Margin PT.');
     }
-    if (width <= 768 && (navigation.dockPosition !== 'fixed' || navigation.dockBottomGap > 1 ||
-        navigation.buttons.some(button => button.labelDisplay === 'none'))) {
-      throw new Error('Mobile workspace navigation must stay labeled in the shared footer dock for every role: ' + JSON.stringify(navigation));
+    if (navigation.dockPosition === 'fixed') {
+      throw new Error('The header destination group must not become a fixed footer; phone navigation has its own compact bar.');
     }
-    if (width > 768 && navigation.dockPosition === 'fixed') {
-      throw new Error('Desktop workspace navigation should remain in the header: ' + JSON.stringify(navigation));
-    }
-    if (role === 'admin' && width <= 768 && navigation.buttons.some(button =>
-      button.kind === 'margin-ticker' && button.labelFlexDirection !== 'column'
-    )) {
-      throw new Error('Admin Margin prefix and ticker should stack vertically in the mobile footer: ' + JSON.stringify(navigation));
+
+    if (width < 640) {
+      if (navigation.mobileNavDisplay === 'none' || navigation.mobileNavPosition !== 'fixed' ||
+          navigation.mobileNavBottomGap > 1) {
+        throw new Error('The compact mobile destination bar must be fixed to the viewport footer below 640px: ' + JSON.stringify(navigation));
+      }
+      if (JSON.stringify(navigation.mobileKinds) !== JSON.stringify(mobileExpectations)) {
+        throw new Error(role + ' mobile destinations do not match the account permission set: ' + JSON.stringify(navigation));
+      }
+      if (navigation.mobileButtons.some(button => !button.label || button.height < 48) ||
+          navigation.mobileButtons.filter(button => button.current === 'page').length !== 1) {
+        throw new Error('Mobile destinations must be labeled, touch-sized, and expose exactly one active page: ' + JSON.stringify(navigation));
+      }
+      if (navigation.headerPosition !== 'static') {
+        throw new Error('The workspace header should remain in normal document flow on phones.');
+      }
+      if (role === 'admin' && navigation.marginActive &&
+          (navigation.buttons.some(button => button.kind !== 'margin-ticker') ||
+           navigation.tickerRailSnap !== 'x proximity')) {
+        throw new Error('The mobile Margin header rail should contain only horizontally snap-scrolling ticker pills.');
+      }
+    } else {
+      if (navigation.mobileNavDisplay !== 'none' || navigation.headerPosition !== 'sticky' ||
+          navigation.headerZIndex !== '30') {
+        throw new Error('Tablet and desktop should use the sticky shared header and hide the phone-only destination bar: ' + JSON.stringify(navigation));
+      }
+      if (navigation.buttons.length !== navigation.kinds.length) {
+        throw new Error('All permitted header navigation controls must remain visible at tablet and desktop widths.');
+      }
     }
   }
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => resolve())));
 }
-
 async function waitForTrancheTriggerFocus(page, surface) {
   try {
     // DOM detachment is observed at the render commit; useDialogFocus restores
