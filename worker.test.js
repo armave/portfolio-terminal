@@ -5632,6 +5632,33 @@ describe('Durable Object TradeNet rejected SID recovery', () => {
     }
   });
 
+  it('closes a late upstream Market Depth socket when the browser session has ended', async () => {
+    const store = makeStore();
+    store.freedomTradeNetSession = { sid: 'd'.repeat(48), expiresAt: Date.now() + 60_000 };
+    const session = { streamId: 'closed-before-upgrade', symbol: 'AAPL.US' };
+    store.freedomDepthStreams.set(session.streamId, session);
+    let resolveUpgrade;
+    const upgrade = new Promise(resolve => { resolveUpgrade = resolve; });
+    vi.stubGlobal('fetch', vi.fn(() => upgrade));
+
+    try {
+      const connecting = store.connectFreedomMarketDepthUpstream(session);
+      await Promise.resolve();
+      await Promise.resolve();
+      store.freedomDepthStreams.delete(session.streamId);
+      const socket = { close: vi.fn() };
+      resolveUpgrade({ status: 101, webSocket: socket, headers: new Headers() });
+
+      await expect(connecting).rejects.toThrow('Market Depth session was closed before TradeNet connected.');
+      expect(socket.close).toHaveBeenCalledWith(
+        1000,
+        'Market Depth session closed before TradeNet connected'
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('does not invalidate a newer SID when an older in-flight socket upgrade is rejected', async () => {
     const store = makeStore();
     store.freedomTradeNetSession = { sid: 'o'.repeat(48), expiresAt: Date.now() + 60_000 };

@@ -1261,6 +1261,12 @@ export class PortfolioStateDO {
     url.searchParams.set("SID", sid);
     const response = await fetchFreedomTradeNetWebSocket(url.toString());
     const socket = response.webSocket;
+    // The browser can close while the upstream upgrade is in flight. Do not
+    // attach a late TradeNet socket to a session that no longer has a client.
+    if (this.freedomDepthStreams.get(session.streamId) !== session) {
+      try { socket?.close(1000, "Market Depth session closed before TradeNet connected"); } catch { /* ignore */ }
+      throw new Error("Market Depth session was closed before TradeNet connected.");
+    }
     if (response.status !== 101 || !socket) {
       if (response.status === 401 || response.status === 403) this.invalidateFreedomTradeNetSession(sid);
       const error = new Error("TradeNet rejected the Market Depth WebSocket connection.");
