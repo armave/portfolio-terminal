@@ -1355,12 +1355,10 @@ try {
     if (!(await marketResearchDisclosure.evaluate(element => element.open))) await summary.click();
   }
 
-  // Market Insights: provider outages must be visible and recoverable; deep data
-  // is fetched only for its selected tab, and Stocktwits remains opt-in.
-  await waitForCondition(
-    () => worker.findCalls('GET', '/').some((call) => call.action === 'freedom-positions' && call.responseStatus === 200),
-    'broker positions snapshot for Market Insights'
-  );
+  // Market Insights reads the selected ticker from the canonical local portfolio;
+  // Combined does not request broker-account snapshots under the page-aware
+  // loading contract. Broker snapshot coverage is exercised separately on Balance.
+  // Provider outages must remain visible/recoverable and Stocktwits stays opt-in.
   await page.locator('#marketInsightsPanel').waitFor({ state: 'visible', timeout: 20_000 });
   await page.waitForFunction(() => document.querySelector('#marketInsightsTicker')?.textContent?.includes('AAPL'), null, { timeout: 20_000 });
   await waitForCondition(() => worker.findCalls('GET', '/') .some((call) => call.action === 'news' && call.responseStatus === 503), 'initial News provider failure');
