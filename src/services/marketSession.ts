@@ -104,9 +104,10 @@ function isEarlyCloseDay(year: number, month: number, day: number): boolean {
 
 /**
  * Resolve the broad local US-equities session in New York time.
- * The generic 21:00-04:00 overnight window is retained for quote-refresh
- * request gating only; it does not establish broker trading or Market Depth
- * availability. The one-hour 20:00-21:00 ET pause remains closed.
+ * The generic 21:00-04:00 overnight window supports quote-refresh request
+ * gating and a broad status display only; it does not establish broker/venue
+ * order eligibility or Market Depth availability. The one-hour 20:00-21:00 ET
+ * pause remains closed.
  */
 export function getUsEquityMarketSession(date = new Date()): UsEquityMarketSession {
   const parts = newYorkParts(date);

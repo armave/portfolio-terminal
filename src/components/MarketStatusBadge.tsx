@@ -15,7 +15,7 @@ import {
 
 const MARKET_STATUS_REFRESH_MS = 5 * 60 * 1000;
 
-export type MarketSessionStatus = 'PREMARKET' | 'MARKET' | 'POSTMARKET' | 'CLOSED' | 'MIXED';
+export type MarketSessionStatus = 'PREMARKET' | 'MARKET' | 'POSTMARKET' | 'OVERNIGHT' | 'CLOSED' | 'MIXED';
 
 /** Prevents a response started under an older session from updating the current UI. */
 export function isCurrentMarketStatusRequest(
@@ -46,6 +46,9 @@ export function normalizeMarketSessionStatus(status: string | null | undefined):
     case 'AFTER':
     case 'AFTERHOURS':
       return 'POSTMARKET';
+    case 'OVERNIGHT':
+    case 'OVERNIGHTSESSION':
+      return 'OVERNIGHT';
     case 'CLOSE':
     case 'CLOSED':
       return 'CLOSED';
@@ -66,6 +69,7 @@ export function getMarketStatusLabel(status: string | null | undefined, isAdmin 
     case 'PREMARKET': return translateText(isAdmin ? 'Pre-market' : 'Pre-market session');
     case 'MARKET': return translateText(isAdmin ? 'Market open' : 'Regular session');
     case 'POSTMARKET': return translateText(isAdmin ? 'Postmarket' : 'After-hours trading');
+    case 'OVERNIGHT': return translateText(isAdmin ? 'Overnight' : 'Overnight trading session');
     case 'CLOSED': return translateText(isAdmin ? 'Closed' : 'Market closed');
     case 'MIXED': return translateText(isAdmin ? 'Mixed status' : 'Exchanges differ');
     default: return translateText(isAdmin ? 'Unavailable' : 'Status unavailable');
@@ -74,7 +78,8 @@ export function getMarketStatusLabel(status: string | null | undefined, isAdmin 
 
 export function getMarketStatusTone(status: string | null | undefined): 'open' | 'premarket' | 'postmarket' | 'closed' | 'unknown' {
   switch (normalizeMarketSessionStatus(status)) {
-    case 'MARKET': return 'open';
+    case 'MARKET':
+    case 'OVERNIGHT': return 'open';
     case 'PREMARKET': return 'premarket';
     case 'POSTMARKET': return 'postmarket';
     case 'CLOSED': return 'closed';
@@ -87,29 +92,35 @@ const MARKET_STATUS_FUTURE_TOLERANCE_MS = 60 * 1000;
 
 export function getCalendarMarketStatus(now = new Date()): MarketSessionStatus {
   const session = getUsEquityMarketSession(now);
-  // The local calendar's generic overnight phase is not enabled for market-status
-  // presentation. Only the broker can confirm a supported, currently open phase.
   return session === 'PRE'
     ? 'PREMARKET'
     : session === 'REGULAR'
       ? 'MARKET'
       : session === 'POST'
         ? 'POSTMARKET'
-        : 'CLOSED';
+        : session === 'OVERNIGHT'
+          ? 'OVERNIGHT'
+          : 'CLOSED';
 }
 
-/** Fresh TradeNet market phases are authoritative; the local calendar is fallback-only. */
+/** Fresh TradeNet phases remain authoritative except CLOSED during the eligible local overnight window. */
 export function resolveEffectiveMarketStatus(
   providerStatus: string | null | undefined,
   updatedAt: number | null | undefined,
   now = new Date()
 ): MarketSessionStatus {
   const normalized = normalizeMarketSessionStatus(providerStatus);
+  const calendarStatus = getCalendarMarketStatus(now);
   const age = Number.isFinite(updatedAt) ? now.getTime() - Number(updatedAt) : Number.POSITIVE_INFINITY;
   if (normalized && age >= -MARKET_STATUS_FUTURE_TOLERANCE_MS && age <= MARKET_STATUS_MAX_AGE_MS) {
-    return normalized;
+    // TradeNet may continue to report CLOSED while its quote stream is already
+    // delivering the newly enabled overnight session. Overlay only that one
+    // scheduled phase; retain every other fresh provider state, including MIXED.
+    return normalized === 'CLOSED' && calendarStatus === 'OVERNIGHT'
+      ? 'OVERNIGHT'
+      : normalized;
   }
-  return getCalendarMarketStatus(now);
+  return calendarStatus;
 }
 
 /** Do not show a calendar-derived countdown when a fresh broker state disagrees with the local calendar. */
@@ -163,7 +174,9 @@ export function getMarketStatusTransitionAt(status: string | null | undefined, n
       ? 'REGULAR'
       : normalized === 'POSTMARKET'
         ? 'POST'
-        : 'CLOSED';
+        : normalized === 'OVERNIGHT'
+          ? 'OVERNIGHT'
+          : 'CLOSED';
   return getUsEquityNextTransitionAt(session, now);
 }
 
@@ -180,13 +193,15 @@ export function getMarketStatusCountdownParts(
   const transitionAt = getMarketStatusTransitionAt(status, now);
   if (!normalized || !transitionAt) return null;
   const time = formatMarketCountdown(transitionAt.getTime() - now.getTime());
-  const template = normalized === 'CLOSED'
-    ? 'Pre-market in {time}'
-    : normalized === 'PREMARKET'
-      ? 'Opens in {time}'
-      : normalized === 'POSTMARKET'
-        ? 'Session ends in {time}'
-        : 'Closes in {time}';
+  const template = normalized === 'OVERNIGHT'
+    ? 'Overnight ends in {time}'
+    : normalized === 'CLOSED'
+      ? 'Pre-market in {time}'
+      : normalized === 'PREMARKET'
+        ? 'Opens in {time}'
+        : normalized === 'POSTMARKET'
+          ? 'Session ends in {time}'
+          : 'Closes in {time}';
   return { label: translateText(template).replace('{time}', ''), time };
 }
 
