@@ -1202,7 +1202,7 @@ const CLOSED_HISTORY_MIGRATION_KEY = 'closed_history_cloud_migrated_v1';
 // History has an independent Durable Object revision from portfolio state. Share
 // concurrent reads and serialize writes, coalescing structurally identical snapshots.
 type CloudHistory = { brokerExecutedTrades: unknown[]; cashflows: unknown[] };
-type CloudHistorySnapshot = { history: CloudHistory | null; revision: number; requiresEncryptionUpgrade?: boolean };
+type CloudHistorySnapshot = { history: CloudHistory | null; serializedHistory?: string; revision: number; requiresEncryptionUpgrade?: boolean };
 let lastSyncedHistoryFingerprint: string | undefined;
 let cloudHistoryPushQueue: Promise<void> = Promise.resolve();
 let cloudHistoryPulls = new Map<string, Promise<CloudHistorySnapshot>>();
@@ -1218,10 +1218,11 @@ function enqueueCloudHistoryWrite(
   secret: string,
   knownRevision: number | undefined,
   force: boolean,
-  isCurrentSession: () => boolean = () => true
+  isCurrentSession: () => boolean = () => true,
+  serializedHistory?: string
 ): Promise<boolean> {
   const operation = cloudHistoryPushQueue.then(() =>
-    performPushCloudHistory(history, secret, knownRevision, force, isCurrentSession)
+    performPushCloudHistory(history, secret, knownRevision, force, isCurrentSession, serializedHistory)
   );
   cloudHistoryPushQueue = operation.then(() => undefined, () => undefined);
   return operation;
@@ -1238,12 +1239,13 @@ function pushCloudHistory(
     cashflows: Array.isArray(history.cashflows) ? history.cashflows : []
   };
   if (options.isCurrentSession && !options.isCurrentSession()) return Promise.resolve(false);
+  const serializedHistory = secret ? JSON.stringify(normalizedHistory) : undefined;
   const cached = secret ? cloudHistorySnapshotCache.get(secret) : undefined;
   if (
     !options.force &&
     cached?.history &&
     !cached.requiresEncryptionUpgrade &&
-    JSON.stringify(cached.history) === JSON.stringify(normalizedHistory)
+    cached.serializedHistory === serializedHistory
   ) {
     return Promise.resolve(false);
   }
@@ -1255,7 +1257,8 @@ function pushCloudHistory(
     secret,
     revision,
     options.force === true,
-    options.isCurrentSession
+    options.isCurrentSession,
+    serializedHistory
   );
 }
 
@@ -1279,12 +1282,13 @@ async function performPushCloudHistory(
   secret: string,
   knownRevision: number | undefined,
   force: boolean,
-  isCurrentSession: () => boolean = () => true
+  isCurrentSession: () => boolean = () => true,
+  serializedHistory?: string
 ): Promise<boolean> {
   const brokerExecutedTrades = Array.isArray(history.brokerExecutedTrades) ? history.brokerExecutedTrades : [];
   const cashflows = Array.isArray(history.cashflows) ? history.cashflows : [];
   if (!isCurrentSession() || !secret || (!force && !brokerExecutedTrades.length && !cashflows.length)) return false;
-  const plaintext = JSON.stringify({ brokerExecutedTrades, cashflows });
+  const plaintext = serializedHistory ?? JSON.stringify({ brokerExecutedTrades, cashflows });
   const fingerprint = JSON.stringify([secret, plaintext]);
   // Compare serialized content, not object identity: stores often rebuild arrays
   // during render/recalculation even when no history record has actually changed.
@@ -1310,6 +1314,7 @@ async function performPushCloudHistory(
   const savedRevision = readCloudRevision(res.headers) ?? (revision as number) + 1;
   rememberCloudHistorySnapshot(secret, {
     history: { brokerExecutedTrades, cashflows },
+    serializedHistory: plaintext,
     revision: savedRevision
   });
   lastSyncedHistoryFingerprint = fingerprint;
@@ -1378,15 +1383,15 @@ function pullCloudHistorySnapshot(
     if (snapshot.history && snapshot.requiresEncryptionUpgrade) {
       try {
         const saved = await enqueueCloudHistoryWrite(
-          snapshot.history, secret, snapshot.revision, true, isCurrentSession
+          snapshot.history, secret, snapshot.revision, true, isCurrentSession, snapshot.serializedHistory
         );
         if (!isCurrentSession()) return snapshot;
         if (!saved) throw new Error('The encrypted Closed History replacement was not confirmed.');
 
-        const verified = await performPullCloudHistory(secret, isCurrentSession);
+        const verified = await performPullCloudHistory(secret, isCurrentSession, snapshot.serializedHistory);
         if (!isCurrentSession()) return snapshot;
         if (verified.requiresEncryptionUpgrade || !verified.history ||
-            JSON.stringify(verified.history) !== JSON.stringify(snapshot.history)) {
+            !snapshot.serializedHistory || verified.serializedHistory !== snapshot.serializedHistory) {
           throw new Error('The encrypted Closed History replacement could not be verified.');
         }
         rememberCloudHistorySnapshot(secret, verified);
@@ -1417,7 +1422,8 @@ function pullCloudHistorySnapshot(
 
 async function performPullCloudHistory(
   secret: string,
-  isCurrentSession: () => boolean = () => true
+  isCurrentSession: () => boolean = () => true,
+  expectedSerializedHistory?: string
 ): Promise<CloudHistorySnapshot> {
   const res = await fetchWithTimeout(apiUrl('/api/history'), {
     method: 'GET',
@@ -1434,8 +1440,14 @@ async function performPullCloudHistory(
   const decrypted = await decryptCloudPayload(envelope.encryptedPayload, secret);
   if (!isCurrentSession()) return { history: null, revision };
   const parsed = JSON.parse(decrypted.plaintext);
+  const history = normalizeCloudHistoryPayload(parsed);
+  const serializedHistory = expectedSerializedHistory !== undefined &&
+      decrypted.plaintext === expectedSerializedHistory
+    ? expectedSerializedHistory
+    : JSON.stringify(history);
   return {
-    history: normalizeCloudHistoryPayload(parsed),
+    history,
+    serializedHistory,
     revision,
     requiresEncryptionUpgrade: decrypted.legacy
   };
