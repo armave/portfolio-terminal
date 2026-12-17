@@ -1557,6 +1557,7 @@ async function assertManyTickerNavigation(page, { expectResponsiveShell = true }
       clone.removeAttribute('data-nav-index');
       clone.classList.add('stage3-nav-smoke-clone');
       clone.textContent = ticker;
+      clone.setAttribute('data-nav-kind', 'margin-ticker');
       clone.setAttribute('aria-label', 'Margin: ' + ticker);
       strip.appendChild(clone);
       clones.push(clone);
@@ -1679,6 +1680,7 @@ async function assertManyTickerNavigation(page, { expectResponsiveShell = true }
       clone.removeAttribute('data-nav-index');
       clone.classList.add('stage3-nav-smoke-clone');
       clone.textContent = ticker;
+      clone.setAttribute('data-nav-kind', 'margin-ticker');
       clone.setAttribute('aria-label', 'Margin: ' + ticker);
       strip.appendChild(clone);
       clones.push(clone);
