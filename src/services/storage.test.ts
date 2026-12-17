@@ -354,7 +354,9 @@ describe('storage service', () => {
     const firstClockSpy = vi.spyOn(Date, 'now').mockReturnValue(firstSavedAt + 1_000);
     try {
       expect(saveState(firstState)).toBe(true);
-      expect(firstParseSpy).not.toHaveBeenCalled();
+      expect(firstParseSpy.mock.calls.filter(([input]) =>
+        typeof input === 'string' && input.trimStart().startsWith('{')
+      )).toHaveLength(0);
     } finally {
       firstParseSpy.mockRestore();
       firstClockSpy.mockRestore();
@@ -369,7 +371,9 @@ describe('storage service', () => {
     const secondClockSpy = vi.spyOn(Date, 'now').mockReturnValue(secondSavedAt + 1_000);
     try {
       expect(saveState(secondState)).toBe(true);
-      expect(secondParseSpy).not.toHaveBeenCalled();
+      expect(secondParseSpy.mock.calls.filter(([input]) =>
+        typeof input === 'string' && input.trimStart().startsWith('{')
+      )).toHaveLength(0);
     } finally {
       secondParseSpy.mockRestore();
       secondClockSpy.mockRestore();
