@@ -1540,7 +1540,7 @@ describe("Durable Object TradeNet SID broker", () => {
     expect(first.status).toBe(429);
     expect(await first.json()).toMatchObject({
       ok: false,
-      error: "Your request limit has been exceeded. Please try again later",
+      error: "TradeNet is rate limited. Retry after the indicated interval.",
       diagnostics: {
         phase: "login_rate_limited",
         providerErrorCode: 429,
