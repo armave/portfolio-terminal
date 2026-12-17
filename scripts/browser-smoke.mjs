@@ -2109,7 +2109,7 @@ try {
     if (!(await cashActivityFilters.evaluate(details => details.open))) {
       await cashActivityFilterSummary.click();
     }
-    const cashActivitySearch = cashActivityFilters.locator('label').filter({ hasText: 'Search activity' }).locator('input');
+    const cashActivitySearch = cashActivityFilters.getByLabel('Search activity', { exact: true });
     const cashActivitySource = cashActivityFilters.locator('label').filter({ hasText: 'Source' }).locator('select');
     await cashActivitySearch.waitFor({ state: 'visible' });
     await cashActivitySource.waitFor({ state: 'visible' });

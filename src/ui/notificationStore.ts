@@ -32,6 +32,11 @@ function removeToast(id: string): void {
 export function dismissToast(id: string): void {
   const toast = toasts.find((item) => item.id === id);
   if (!toast || toast.isClosing) return;
+  const pendingTimer = timers.get(id);
+  if (pendingTimer !== undefined) {
+    clearTimeout(pendingTimer);
+    timers.delete(id);
+  }
   toasts = toasts.map((item) => item.id === id ? { ...item, isClosing: true } : item);
   publishToasts();
   const timer = setTimeout(() => removeToast(id), TOAST_EXIT_MS);
@@ -42,12 +47,19 @@ export function addToast(message: string, variant: ToastVariant = 'info'): void 
   const normalized = String(message ?? '').trim();
   if (!normalized) return;
   const id = `app-toast-${++sequence}`;
-  toasts = [...toasts, {
+  const nextToasts = [...toasts, {
     id,
     message: normalized.slice(0, 180),
     variant,
     isClosing: false
-  }].slice(-MAX_TOASTS);
+  }];
+  const evictedToasts = nextToasts.slice(0, Math.max(0, nextToasts.length - MAX_TOASTS));
+  for (const evictedToast of evictedToasts) {
+    const timer = timers.get(evictedToast.id);
+    if (timer !== undefined) clearTimeout(timer);
+    timers.delete(evictedToast.id);
+  }
+  toasts = nextToasts.slice(-MAX_TOASTS);
   publishToasts();
   const timer = setTimeout(() => dismissToast(id), TOAST_DURATION_MS);
   timers.set(id, timer);
