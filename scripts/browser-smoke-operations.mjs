@@ -1130,6 +1130,8 @@ async function captureAuthenticatedPortfolioPerformance(browser) {
         const brokerSnapshotActions = ['freedom-portfolio-snapshot', 'freedom-positions'];
         const balanceSnapshotCallCount = worker.findCalls('GET', '/')
           .filter((call) => brokerSnapshotActions.includes(call.action)).length;
+        const historyCallsBeforeBalance = worker.findCalls('GET', '/')
+          .filter((call) => call.action === 'freedom-trades').length;
         await balanceTab.click();
         await page.waitForFunction(({ selector, mobile }) => {
           const navigationItem = document.querySelector(selector);
@@ -1232,7 +1234,6 @@ async function captureAuthenticatedPortfolioPerformance(browser) {
           ? page.locator('[data-mobile-nav-kind="trades"]')
           : page.locator('#tickerTabs [data-nav-kind="trades"]');
         await tradesTab.waitFor({ state: 'visible', timeout: 10_000 });
-        const historyCallCountBeforeTrades = worker.findCalls('GET', '/').filter((call) => call.action === 'freedom-trades').length;
         await tradesTab.click();
 
         await page.waitForFunction(({ selector, mobile }) => {
@@ -1247,7 +1248,7 @@ async function captureAuthenticatedPortfolioPerformance(browser) {
         await waitForCondition(
           () => worker.findCalls('GET', '/')
             .filter((call) => call.action === 'freedom-trades')
-            .slice(historyCallCountBeforeTrades)
+            .slice(historyCallsBeforeBalance)
             .some((call) => call.responseStatus === 200),
           'broker execution history on Trades'
         );
