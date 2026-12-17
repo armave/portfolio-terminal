@@ -1096,8 +1096,21 @@ async function captureAuthenticatedPortfolioPerformance(browser) {
         await waitForWorkspaceSyncReady(page);
         stageTimings.workspaceSyncReadyMs = Date.now() - authenticationStartedAt;
 
-        const combinedPortfolio = page.getByRole('button', { name: 'COMBINED PORTFOLIO' });
-        if (await combinedPortfolio.count()) await combinedPortfolio.click();
+        const isMobileViewport = viewport.width < 640;
+        const combinedPortfolio = isMobileViewport
+          ? page.locator('[data-mobile-nav-kind="portfolio"]')
+          : page.getByRole('button', { name: 'COMBINED PORTFOLIO' });
+        await combinedPortfolio.waitFor({ state: 'visible', timeout: 10_000 });
+        await combinedPortfolio.click();
+        await page.waitForFunction(({ selector, mobile }) => {
+          const navigationItem = document.querySelector(selector);
+          return mobile
+            ? navigationItem?.getAttribute('aria-current') === 'page'
+            : navigationItem?.getAttribute('aria-pressed') === 'true';
+        }, {
+          selector: isMobileViewport ? '[data-mobile-nav-kind="portfolio"]' : '#tickerTabs [data-nav-kind="portfolio"]',
+          mobile: isMobileViewport
+        }, { timeout: 10_000 });
 
         const fixtureTimings = await seedAuthenticatedPerformancePortfolio(page, fixture, worker);
         stageTimings.fixtureHydrationMs = fixtureTimings.fixtureHydrationMs;
@@ -1108,14 +1121,20 @@ async function captureAuthenticatedPortfolioPerformance(browser) {
         const brokerRefreshStartedAt = Date.now();
         const brokerPortfolioSnapshotCalls = () => worker.findCalls('GET', '/')
           .filter((call) => ['freedom-portfolio-snapshot', 'freedom-positions'].includes(call.action));
-        const balanceTab = page.locator('#tickerTabs [data-nav-kind="balance"]');
+        const balanceTab = isMobileViewport
+          ? page.locator('[data-mobile-nav-kind="balance"]')
+          : page.locator('#tickerTabs [data-nav-kind="balance"]');
         await balanceTab.waitFor({ state: 'visible', timeout: 10_000 });
         await balanceTab.click();
-        await page.waitForFunction(() =>
-          document.querySelector('#tickerTabs [data-nav-kind="balance"]')?.getAttribute('aria-pressed') === 'true',
-          null,
-          { timeout: 10_000 }
-        );
+        await page.waitForFunction(({ selector, mobile }) => {
+          const navigationItem = document.querySelector(selector);
+          return mobile
+            ? navigationItem?.getAttribute('aria-current') === 'page'
+            : navigationItem?.getAttribute('aria-pressed') === 'true';
+        }, {
+          selector: isMobileViewport ? '[data-mobile-nav-kind="balance"]' : '#tickerTabs [data-nav-kind="balance"]',
+          mobile: isMobileViewport
+        }, { timeout: 10_000 });
         try {
           // The one-shot portfolio transport deduplicates an accepted snapshot
           // across page navigation within this authenticated page session. The
@@ -1184,14 +1203,20 @@ async function captureAuthenticatedPortfolioPerformance(browser) {
             JSON.stringify(persistedFixture));
         }
         stageTimings.brokerRefreshAndParityMs = Date.now() - brokerRefreshStartedAt;
-        const combinedPortfolioTab = page.locator('#tickerTabs [data-nav-kind="portfolio"]');
+        const combinedPortfolioTab = isMobileViewport
+          ? page.locator('[data-mobile-nav-kind="portfolio"]')
+          : page.locator('#tickerTabs [data-nav-kind="portfolio"]');
         await combinedPortfolioTab.waitFor({ state: 'visible', timeout: 10_000 });
         await combinedPortfolioTab.click();
-        await page.waitForFunction(() =>
-          document.querySelector('#tickerTabs [data-nav-kind="portfolio"]')?.getAttribute('aria-pressed') === 'true',
-          null,
-          { timeout: 10_000 }
-        );
+        await page.waitForFunction(({ selector, mobile }) => {
+          const navigationItem = document.querySelector(selector);
+          return mobile
+            ? navigationItem?.getAttribute('aria-current') === 'page'
+            : navigationItem?.getAttribute('aria-pressed') === 'true';
+        }, {
+          selector: isMobileViewport ? '[data-mobile-nav-kind="portfolio"]' : '#tickerTabs [data-nav-kind="portfolio"]',
+          mobile: isMobileViewport
+        }, { timeout: 10_000 });
         await page.locator('#portfolioMetricsGrid [data-header-metric="account-equity"]')
           .waitFor({ state: 'visible', timeout: 20_000 });
         // This performance sample uses a fresh browser context, so Combined's
