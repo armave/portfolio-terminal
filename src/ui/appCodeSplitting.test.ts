@@ -88,6 +88,16 @@ describe('on-demand application code splitting', () => {
     expect(reconciliation).toContain('BROKER_RECONCILIATION_RU_COPY');
   });
 
+  it('loads Russian translations on demand in a dedicated cacheable chunk', () => {
+    const i18n = readSource('../services/i18n.ts');
+    const vite = readSource('../../vite.config.ts');
+
+    expect(i18n).toContain("import('./i18n-ru')");
+    expect(i18n).not.toMatch(/^import\\s+.*from\\s+['"]\\.\\/i18n-ru['"];?$/m);
+    expect(vite).toContain("id.endsWith('/src/services/i18n-ru.ts')");
+    expect(vite).toContain("return 'i18n-ru';");
+  });
+
   it('loads legacy CryptoJS only for legacy payload migration', () => {
     const security = readSource('../services/cloudStateSecurity.ts');
     expect(security).toContain("await import('crypto-js')");

@@ -1,8 +1,9 @@
 import { h } from 'preact';
-import { afterEach, describe, expect, it } from 'vitest';
-import { setAppLanguage } from '../services/i18n';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { loadRussianTranslations, setAppLanguage } from '../services/i18n';
 import { TableScrollRegion } from './TableScrollRegion';
 
+beforeAll(() => loadRussianTranslations());
 afterEach(() => setAppLanguage('en'));
 
 describe('TableScrollRegion', () => {

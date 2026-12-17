@@ -1,7 +1,8 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import { setAppLanguage } from '../services/i18n';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { loadRussianTranslations, setAppLanguage } from '../services/i18n';
 import { decodeHtmlEntities, formatQuoteFreshnessSummary, formatQuoteLastFetched, formatQuoteMetadata, formatQuoteProviderName, formatQuoteVolume, formatQuoteTurnover, formatRiskTrigger, formatTrancheDate, formatUSD, formatUSDDisplayValue, getQuoteFreshness, getQuoteLastFetchedAt, summarizeQuoteFreshness } from './formatters';
 
+beforeAll(() => loadRussianTranslations());
 afterEach(() => setAppLanguage('en'));
 
 describe('display formatters', () => {
