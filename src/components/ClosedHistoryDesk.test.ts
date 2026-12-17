@@ -874,3 +874,17 @@ describe('device-persisted Trades disclosures', () => {
     expect(source).toContain('open={filtersExpanded}');
   });
 });
+
+
+describe('closed-history trade typing', () => {
+  it('uses explicit trade and row contracts without unsafe any casts', () => {
+    const source = readSource();
+    const model = readFileSync(new URL('../features/trades/closedHistoryRows.ts', import.meta.url), 'utf8');
+
+    expect(model).toContain('export interface ClosedHistoryTradeLike');
+    expect(model).toContain('export interface ClosedTradeRecord');
+    expect(model).not.toContain('as any');
+    expect(source).not.toContain('as any');
+    expect(source).toContain('const trade = row.trade;');
+  });
+});

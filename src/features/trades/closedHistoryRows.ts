@@ -2,7 +2,8 @@ import { deduplicateClosedHistoryRows } from '../../domain/closedHistoryFees';
 import { normalizeExecutionTicker, type BrokerExecutionMetrics } from '../../domain/brokerExecutionMetrics';
 import type { ClosedTradeAttribution, ClosedTradeMatchedPurchaseLot } from '../../domain/closedTradeAttribution';
 import { resolveClosedTradeAllocation } from '../../domain/closedTradeAllocation';
-import type { ClosedTradeAllocation } from '../../types/portfolio';
+import type { ActiveTrancheType, ClosedTradeAllocation } from '../../types/portfolio';
+import type { ClosedTradeGuestAllocation, ResolvedClosedTradeAllocation } from '../../domain/closedTradeAllocation';
 import type { FreedomExecutedTrade } from '../../types/freedomTrade';
 
 function firstPositivePrice(...values: unknown[]): number | null {
@@ -20,10 +21,94 @@ function finiteNumberOrNull(value: unknown): number | null {
   return Number.isFinite(numeric) ? numeric : null;
 }
 
-type ClosedHistoryAppRow = {
-  trade: object;
-  [key: string]: any;
-};
+export type ClosedHistorySource = 'app' | 'tradenet';
+export type ClosedHistoryAllocationType = ActiveTrancheType | 'unclassified';
+
+/** The normalized trade facts consumed by closed-history aggregation and presentation. */
+export interface ClosedHistoryTradeLike {
+  id?: string | number | null;
+  ticker?: string | null;
+  shares?: number | null;
+  quantity?: number | null;
+  price?: number | null;
+  exitDate?: string | number | null;
+  sellDate?: string | number | null;
+  closedAt?: string | number | null;
+  date?: string | number | null;
+  holdingDays?: number | null;
+  daysHeld?: number | null;
+  buyDate?: string | number | null;
+  purchaseDate?: string | number | null;
+  avgBuyPrice?: number | null;
+  entryPrice?: number | null;
+  sellPrice?: number | null;
+  exitPrice?: number | null;
+  grossProfit?: number | null;
+  netProfit?: number | null;
+  feesAndCommissions?: number | null;
+  currency?: string | null;
+  side?: string | null;
+  source?: ClosedHistorySource;
+}
+
+/** Shared input/output shape for app-owned and broker-owned closed-history rows. */
+export interface ClosedHistoryRow {
+  trade: ClosedHistoryTradeLike;
+  index?: number;
+  source?: ClosedHistorySource;
+  allocationKey?: string;
+  profit?: number | null;
+  profitIsUpperBound?: boolean;
+  grossProfit?: number | null;
+  entryPrice?: number | null;
+  exitPrice?: number | null;
+  priceCurrency?: string;
+  fees?: number | null;
+  commissions?: number | null;
+  commissionsKnown?: boolean;
+  commissionsComplete?: boolean;
+  feesComplete?: boolean;
+  feesTotal?: number;
+  allocationType?: ClosedHistoryAllocationType;
+  allocationTypes?: ClosedHistoryAllocationType[];
+  cashQuantity?: number;
+  marginQuantity?: number;
+  guestAllocations?: ClosedTradeGuestAllocation[];
+  unmatchedQuantity?: number;
+  saleExecutions?: ClosedTradeSaleExecutionDetail[];
+}
+
+export type ClosedHistoryAppRow = ClosedHistoryRow;
+
+interface BrokerClosedHistoryRow extends ClosedHistoryRow {
+  index: number;
+  source: 'tradenet';
+  allocationKey: string;
+  profit: number | null;
+  profitIsUpperBound: boolean;
+  grossProfit: number | null;
+  entryPrice: number | null;
+  exitPrice: number | null;
+  priceCurrency: string;
+  fees: number | null;
+  commissions: number | null;
+  commissionsKnown: boolean;
+  commissionsComplete: boolean;
+  feesComplete: boolean;
+  feesTotal: number;
+  allocationType: ClosedHistoryAllocationType;
+  allocationTypes: ClosedHistoryAllocationType[];
+  cashQuantity: number;
+  marginQuantity: number;
+  guestAllocations: ClosedTradeGuestAllocation[];
+  unmatchedQuantity: number;
+  saleExecutions: ClosedTradeSaleExecutionDetail[];
+}
+
+export interface ClosedTradeRecord extends ClosedHistoryRow, ResolvedClosedTradeAllocation {
+  allocationType: ActiveTrancheType;
+  allocationTypes: ActiveTrancheType[];
+}
 
 export interface ClosedTradeSaleExecutionDetail {
   executionId: string;
@@ -61,7 +146,7 @@ export function buildClosedHistoryRows({
   appTrades,
   closedTradeAllocations
 }: ClosedHistoryRowsInput): any[] {
-  const brokerRows = brokerTrades
+  const brokerRows: BrokerClosedHistoryRow[] = brokerTrades
     .filter((broker) => ['sell', 's', 'sale', 'sold', '2'].includes(String(broker.side ?? '').toLowerCase()))
     .map((broker, index) => {
       const marginAllocations = broker.marginFeeAllocations &&
@@ -188,39 +273,39 @@ export function buildClosedHistoryRows({
 
   const groupedBrokerRows = (() => {
     const sorted = [...brokerRows].sort((a, b) =>
-      Date.parse(String((a.trade as any).exitDate ?? '')) -
-      Date.parse(String((b.trade as any).exitDate ?? ''))
+      Date.parse(String(a.trade.exitDate ?? '')) -
+      Date.parse(String(b.trade.exitDate ?? ''))
     );
-    const groups: typeof brokerRows = [];
+    const groups: BrokerClosedHistoryRow[] = [];
     for (const row of sorted) {
-      const ticker = String((row.trade as any).ticker ?? '').trim().toUpperCase();
-      const time = Date.parse(String((row.trade as any).exitDate ?? ''));
+      const ticker = String(row.trade.ticker ?? '').trim().toUpperCase();
+      const time = Date.parse(String(row.trade.exitDate ?? ''));
       const previous = groups[groups.length - 1];
-      const previousTicker = previous ? String((previous.trade as any).ticker ?? '').trim().toUpperCase() : '';
-      const previousTime = previous ? Date.parse(String((previous.trade as any).exitDate ?? '')) : NaN;
+      const previousTicker = previous ? String(previous.trade.ticker ?? '').trim().toUpperCase() : '';
+      const previousTime = previous ? Date.parse(String(previous.trade.exitDate ?? '')) : NaN;
       if (previous && ticker && ticker === previousTicker &&
           Number.isFinite(time) && Number.isFinite(previousTime) && time - previousTime <= 60 * 60 * 1000) {
         // The grouped display ID expands, but saved allocation identity stays anchored to its first execution.
-        const oldQty = finiteNumberOrNull((previous.trade as any).shares);
-        const newQty = finiteNumberOrNull((row.trade as any).shares);
+        const oldTrade = previous.trade;
+        const newTrade = row.trade;
+        const oldQty = finiteNumberOrNull(oldTrade.shares);
+        const newQty = finiteNumberOrNull(newTrade.shares);
         const oldProfit = previous.profit;
         const newProfit = row.profit;
-        const oldDuration = finiteNumberOrNull((previous.trade as any).holdingDays);
-        const newDuration = finiteNumberOrNull((row.trade as any).holdingDays);
+        const oldDuration = finiteNumberOrNull(oldTrade.holdingDays);
+        const newDuration = finiteNumberOrNull(newTrade.holdingDays);
         // Grouped quantities and weighted prices are exact only when both
         // executions have known quantities. Missing values must not become zero.
         const totalQty = oldQty !== null && newQty !== null ? oldQty + newQty : null;
         const oldEntryPrice = previous.entryPrice;
         const newEntryPrice = row.entryPrice;
-        previous.entryPrice = oldEntryPrice !== null && oldEntryPrice !== undefined &&
-          newEntryPrice !== null && newEntryPrice !== undefined &&
+        previous.entryPrice = oldEntryPrice !== null && newEntryPrice !== null &&
           oldQty !== null && newQty !== null && totalQty !== null && totalQty > 0
           ? (oldEntryPrice * oldQty + newEntryPrice * newQty) / totalQty
           : null;
         const oldExitPrice = previous.exitPrice;
         const newExitPrice = row.exitPrice;
-        previous.exitPrice = oldExitPrice !== null && oldExitPrice !== undefined &&
-          newExitPrice !== null && newExitPrice !== undefined &&
+        previous.exitPrice = oldExitPrice !== null && newExitPrice !== null &&
           oldQty !== null && newQty !== null && totalQty !== null && totalQty > 0
           ? (oldExitPrice * oldQty + newExitPrice * newQty) / totalQty
           : null;
@@ -232,42 +317,53 @@ export function buildClosedHistoryRows({
         previous.priceCurrency = previous.priceCurrency === row.priceCurrency
           ? previous.priceCurrency
           : '';
-        if (totalQty === null) delete (previous.trade as any).shares;
-        else (previous.trade as any).shares = totalQty;
-        (previous.trade as any).exitDate = (row.trade as any).exitDate;
-        (previous.trade as any).sellDate = (row.trade as any).exitDate;
-        (previous.trade as any).id = String((previous.trade as any).id) + '+' + String((row.trade as any).id);
-        if (oldDuration !== null && newDuration !== null &&
-            oldQty !== null && newQty !== null && totalQty !== null && totalQty > 0) {
-          (previous.trade as any).holdingDays =
-            (oldDuration * oldQty + newDuration * newQty) / totalQty;
-        } else {
-          delete (previous.trade as any).holdingDays;
-        }
-        previous.profit = oldProfit == null || newProfit == null ? null : oldProfit + newProfit;
+        const weightedHoldingDays = oldDuration !== null && newDuration !== null &&
+            oldQty !== null && newQty !== null && totalQty !== null && totalQty > 0
+          ? (oldDuration * oldQty + newDuration * newQty) / totalQty
+          : null;
+        previous.profit = oldProfit === null || newProfit === null ? null : oldProfit + newProfit;
         previous.profitIsUpperBound = previous.profit !== null &&
           (previous.profitIsUpperBound === true || row.profitIsUpperBound === true);
         previous.fees = previous.fees === null || row.fees === null
           ? null
-          : Number(((previous.fees || 0) + (row.fees || 0)).toFixed(2));
+          : Number((previous.fees + row.fees).toFixed(2));
         const anyKnownCommissions = previous.commissionsKnown || row.commissionsKnown;
         previous.commissions = anyKnownCommissions
-          ? Number(((previous.commissions || 0) + (row.commissions || 0)).toFixed(2))
+          ? Number(((previous.commissions ?? 0) + (row.commissions ?? 0)).toFixed(2))
           : null;
         previous.commissionsKnown = anyKnownCommissions;
         previous.commissionsComplete = previous.commissionsComplete && row.commissionsComplete;
         previous.feesComplete = previous.feesComplete && row.feesComplete;
-        previous.feesTotal = Number(((previous.feesTotal || 0) + (row.feesTotal || 0)).toFixed(2));
+        previous.feesTotal = Number((previous.feesTotal + row.feesTotal).toFixed(2));
         // Keep the embedded trade record in sync without presenting a partial
-        // fee lower bound as an exact aggregate.
-        (previous.trade as any).netProfit = previous.profit;
-        (previous.trade as any).feesAndCommissions = previous.feesComplete ? previous.feesTotal : null;
-        previous.saleExecutions = [...(previous.saleExecutions || []), ...(row.saleExecutions || [])];
-        previous.cashQuantity = (previous.cashQuantity || 0) + (row.cashQuantity || 0);
-        previous.marginQuantity = (previous.marginQuantity || 0) + (row.marginQuantity || 0);
+        // fee lower bound as an exact aggregate. Build a fresh record so absent
+        // weighted values cannot survive from the first execution.
+        const {
+          shares: _previousShares,
+          holdingDays: _previousHoldingDays,
+          daysHeld: _previousDaysHeld,
+          price: _previousPrice,
+          ...previousTradeFields
+        } = oldTrade;
+        previous.trade = {
+          ...previousTradeFields,
+          id: String(oldTrade.id) + '+' + String(newTrade.id),
+          exitDate: newTrade.exitDate,
+          sellDate: newTrade.exitDate,
+          netProfit: previous.profit,
+          feesAndCommissions: previous.feesComplete ? previous.feesTotal : null,
+          ...(totalQty !== null ? { shares: totalQty } : {}),
+          ...(weightedHoldingDays !== null ? { holdingDays: weightedHoldingDays } : {}),
+          ...(previous.exitPrice !== null && oldQty !== null && newQty !== null && totalQty !== null
+            ? { price: previous.exitPrice }
+            : {})
+        };
+        previous.saleExecutions = [...previous.saleExecutions, ...row.saleExecutions];
+        previous.cashQuantity += row.cashQuantity;
+        previous.marginQuantity += row.marginQuantity;
         const allocationTypes = Array.from(new Set([
-          ...(previous.allocationTypes || [previous.allocationType]),
-          ...(row.allocationTypes || [row.allocationType])
+          ...previous.allocationTypes,
+          ...row.allocationTypes
         ]));
         const knownTypes = allocationTypes.filter((type) => type !== 'unclassified');
         previous.allocationTypes = allocationTypes;
@@ -275,26 +371,20 @@ export function buildClosedHistoryRows({
           ? 'mix'
           : knownTypes[0] || 'unclassified';
         const guestTotals = new Map<string, number>();
-        [...(previous.guestAllocations || []), ...(row.guestAllocations || [])].forEach((item) => {
+        [...previous.guestAllocations, ...row.guestAllocations].forEach((item) => {
           guestTotals.set(item.guestId, (guestTotals.get(item.guestId) || 0) + item.quantity);
         });
         previous.guestAllocations = Array.from(guestTotals.entries())
           .map(([guestId, quantity]) => ({ guestId, quantity }))
           .sort((a, b) => a.guestId.localeCompare(b.guestId));
-        previous.unmatchedQuantity = (previous.unmatchedQuantity || 0) + (row.unmatchedQuantity || 0);
-        if (previous.exitPrice !== null && previous.exitPrice !== undefined &&
-            oldQty !== null && newQty !== null && totalQty !== null) {
-          (previous.trade as any).price = previous.exitPrice;
-        } else {
-          delete (previous.trade as any).price;
-        }
+        previous.unmatchedQuantity += row.unmatchedQuantity;
       } else {
         groups.push({
           ...row,
-          trade: { ...(row.trade as any) },
-          allocationTypes: [...(row.allocationTypes || [row.allocationType])],
-          guestAllocations: [...(row.guestAllocations || [])],
-          saleExecutions: [...(row.saleExecutions || [])]
+          trade: { ...row.trade },
+          allocationTypes: [...row.allocationTypes],
+          guestAllocations: [...row.guestAllocations],
+          saleExecutions: [...row.saleExecutions]
         });
       }
     }
@@ -307,8 +397,8 @@ export function buildClosedHistoryRows({
   // leave that duplicate in the table and double-count its P&L and fees.
   const appTradesWithoutFillDuplicates = deduplicateClosedHistoryRows(appTrades, brokerRows);
   const uniqueAppTrades = deduplicateClosedHistoryRows(appTradesWithoutFillDuplicates, groupedBrokerRows);
-  const getExitTimestamp = (row: any): number => {
-    const raw = row.trade?.exitDate ?? row.trade?.sellDate ?? row.trade?.closedAt ?? row.trade?.date;
+  const getExitTimestamp = (row: ClosedHistoryRow): number => {
+    const raw = row.trade.exitDate ?? row.trade.sellDate ?? row.trade.closedAt ?? row.trade.date;
     if (typeof raw === 'number' && Number.isFinite(raw)) {
       if (raw > 1e12) return raw;
       if (raw > 20000 && raw < 100000) return Date.UTC(1899, 11, 30) + raw * 86400000;
@@ -317,15 +407,15 @@ export function buildClosedHistoryRows({
     return Number.isFinite(parsed) ? parsed : Number.NEGATIVE_INFINITY;
   };
 
-  return [...uniqueAppTrades, ...groupedBrokerRows].map((row: any) => {
+  return [...uniqueAppTrades, ...groupedBrokerRows].map((row): ClosedTradeRecord => {
+    const trade = row.trade;
     const allocation = resolveClosedTradeAllocation(
-      row.trade?.shares,
+      trade.shares,
       row.allocationType,
-      row.guestAllocations || [],
-      closedTradeAllocations?.[row.allocationKey],
+      row.guestAllocations ?? [],
+      row.allocationKey ? closedTradeAllocations?.[row.allocationKey] : undefined,
       row.cashQuantity
     );
-    const trade = row.trade as any;
     return {
       ...row,
       ...allocation,
@@ -345,7 +435,7 @@ export function buildClosedHistoryRows({
 }
 
 /** Aggregate display totals without turning unknown net profit into a fabricated zero. */
-export function summarizeClosedHistoryRows(trades: readonly any[]): {
+export function summarizeClosedHistoryRows(trades: readonly ClosedHistoryRow[]): {
   realizedNet: number;
   totalFees: number;
   hasIncompleteCommissions: boolean;
@@ -362,7 +452,7 @@ export function summarizeClosedHistoryRows(trades: readonly any[]): {
   );
   const winningTrades = profitKnownTrades.filter((row) => (row.profit ?? 0) > 0).length;
   const knownDurations = trades
-    .map((row) => Number((row.trade as any).holdingDays ?? (row.trade as any).daysHeld))
+    .map((row) => Number(row.trade.holdingDays ?? row.trade.daysHeld))
     .filter((days) => Number.isFinite(days) && days >= 0);
 
   return {
@@ -370,7 +460,7 @@ export function summarizeClosedHistoryRows(trades: readonly any[]): {
     totalFees: trades.reduce((total, row) => total + (
       Number.isFinite(row.feesTotal) ? row.feesTotal : ((row.fees || 0) + (row.commissions || 0))
     ), 0),
-    hasIncompleteCommissions: trades.some((row: any) =>
+    hasIncompleteCommissions: trades.some((row) =>
       row.commissionsComplete === false || row.feesComplete === false
     ),
     hasUnknownProfit: profitKnownTrades.length < trades.length,
