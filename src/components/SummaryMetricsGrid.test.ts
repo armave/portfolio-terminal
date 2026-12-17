@@ -810,3 +810,53 @@ describe('selected ticker quote header disclosure', () => {
 });
 
 });
+
+describe('Production combined overview responsive hierarchy', () => {
+  it('gives Account Equity the full first row above four balanced secondary metrics', () => {
+    const component = readFileSync(new URL('./SummaryMetricsGrid.tsx', import.meta.url), 'utf8');
+    const start = component.indexOf('<section class="portfolio-header-kpis');
+    const end = component.indexOf('<section class="portfolio-scenario-outlook"', start);
+    const overview = component.slice(start, end);
+
+    expect(overview).toContain('grid min-w-0 w-full grid-cols-2 gap-2.5 sm:gap-3');
+    expect(overview).toContain('col-span-2 min-w-0');
+    const account = overview.indexOf('metric="account-equity"');
+    expect(account).toBeGreaterThan(-1);
+    for (const metric of ['margin-market-value', 'gross-unrealized-pnl', 'margin-debt', 'margin-risk']) {
+      expect(overview).toContain('metric="' + metric + '"');
+      expect(overview.indexOf('metric="' + metric + '"')).toBeGreaterThan(account);
+    }
+  });
+
+  it('preserves all existing metric DOM IDs, tabular numerals and non-animated quote updates', () => {
+    const component = readFileSync(new URL('./SummaryMetricsGrid.tsx', import.meta.url), 'utf8');
+    const styles = readFileSync(new URL('../../style.css', import.meta.url), 'utf8');
+    const ids = [
+      'boardPrice', 'boardDailyQuote', 'boardQuoteMeta', 'boardTranches',
+      'boardInvested', 'boardComms', 'boardMarginCharged',
+      'tickerPositionOverview', 'tickerAccountContext', 'tickerRiskTools',
+      'tickerMarketTools', 'tickerScenarioOutlook', 'marginQuoteProvenancePopover'
+    ];
+    for (const id of ids) expect(component).toContain('id="' + id + '"');
+    expect(styles).toMatch(/\.portfolio-header-metric-value\s*\{[^}]*font-variant-numeric:\s*tabular-nums;/s);
+    expect(component).not.toContain('quote-flash');
+  });
+
+  it('uses touch-sized responsive grids within both semantic single-ticker Market Tools sections', () => {
+    const component = readFileSync(new URL('./SummaryMetricsGrid.tsx', import.meta.url), 'utf8');
+    const styles = readFileSync(new URL('../../style.css', import.meta.url), 'utf8');
+    const start = component.indexOf('function MarginMarketTools');
+    const end = component.indexOf('type SummaryMetricsStoreSlice', start);
+    const tools = component.slice(start, end);
+
+    expect(tools).toContain('class={ticker ? "market-tools-grid [&_button]:min-h-11" : "market-tools-grid"}');
+    expect(tools).toContain('class="market-tools-section market-tools-section--scenario"');
+    expect(tools).toContain('class={`market-tools-section market-tools-section--intelligence');
+    expect(tools).toContain('const hasMarketDepthAction = Boolean(ticker && isAdmin && marketDepthAvailable);');
+    expect(tools).toContain('market-tools-section--single-action');
+    expect(tools).toContain("emitUiEvent('market:depth-request', { ticker })");
+    expect(styles).toContain('.market-tools-section--scenario .market-tools-grid');
+    expect(styles).toContain('.market-tools-section--intelligence:not(.market-tools-section--single-action) .market-tools-grid');
+    expect(styles).toContain('@container portfolio-market-tools (max-width: 22rem)');
+  });
+});
