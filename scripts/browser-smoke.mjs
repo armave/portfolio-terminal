@@ -1608,7 +1608,8 @@ async function assertManyTickerNavigation(page, { expectResponsiveShell = true }
       }),
       primaryNavigationDuplicatedInTickerRail: Array.from(
         nav.querySelectorAll(':scope > button[data-nav-tab="true"]')
-      ).some((button) => button.getAttribute('data-nav-kind') !== 'margin-ticker')
+      ).some((button) => button.getClientRects().length > 0 &&
+        button.getAttribute('data-nav-kind') !== 'margin-ticker')
     };
     clones.forEach((clone) => clone.remove());
     return result;
