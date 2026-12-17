@@ -503,6 +503,75 @@ function MarginMarketTools({ ticker, isAdmin }: { ticker?: string; isAdmin: bool
   const reviewTitle = ticker
     ? 'Review recent news and margin-position risks with Gemini'
     : 'Review recent news and risk across all margin positions with Gemini';
+  const hasMarketDepthAction = Boolean(ticker && isAdmin && marketDepthAvailable);
+
+  const buyMoreAction = (
+    <button
+      type="button"
+      class="market-tool-card market-tool-card--buy min-h-11"
+      title={translateText('Preview average entry, P&L and margin impact. No order is placed.', language)}
+      aria-label={translateText('Simulate Buy', language)}
+      onClick={() => emitUiEvent('scenario:buy-more-request', ticker ? { ticker } : {})}
+    >
+      <span class="market-tool-icon" aria-hidden="true">⇧</span>
+      <span class="market-tool-copy">
+        <strong>{translateText('Simulate Buy', language)}</strong>
+        <span>{translateText('Preview average entry, P&L and margin impact. No order is placed.', language)}</span>
+      </span>
+      <span class="market-tool-affordance" aria-hidden="true">↗</span>
+    </button>
+  );
+
+  const compareExitsAction = (
+    <button
+      type="button"
+      class="market-tool-card market-tool-card--exit min-h-11"
+      title={translateText('Compare hypothetical exit dates, prices and net proceeds.', language)}
+      aria-label={translateText('Compare Exits', language)}
+      onClick={() => emitUiEvent('scenario:exit-comparison-request', ticker ? { ticker } : {})}
+    >
+      <span class="market-tool-icon" aria-hidden="true">⇄</span>
+      <span class="market-tool-copy">
+        <strong>{translateText('Compare Exits', language)}</strong>
+        <span>{translateText('Compare hypothetical exit dates, prices and net proceeds.', language)}</span>
+      </span>
+      <span class="market-tool-affordance" aria-hidden="true">↗</span>
+    </button>
+  );
+
+  const intelligenceAction = (
+    <button
+      type="button"
+      class={"market-tool-card market-tool-card--ai min-h-11" + (ticker && !hasMarketDepthAction ? " col-span-2 sm:col-span-2" : "")}
+      title={translateText(reviewTitle, language)}
+      aria-label={translateText(reviewLabel, language)}
+      onClick={() => emitUiEvent('margin:intelligence-request', ticker ? { ticker } : {})}
+    >
+      <span class="market-tool-icon" aria-hidden="true">✦</span>
+      <span class="market-tool-copy">
+        <strong>{translateText(reviewLabel, language)}</strong>
+        <span>{translateText(reviewTitle, language)}</span>
+      </span>
+      <span class="market-tool-affordance" aria-hidden="true">↗</span>
+    </button>
+  );
+
+  const marketDepthAction = hasMarketDepthAction ? (
+    <button
+      type="button"
+      class="market-tool-card market-tool-card--depth min-h-11"
+      title={translateText('View live market depth for {ticker}', language).replace('{ticker}', ticker!)}
+      aria-label={translateText('Market Depth for {ticker}', language).replace('{ticker}', ticker!)}
+      onClick={() => emitUiEvent('market:depth-request', { ticker: ticker! })}
+    >
+      <span class="market-tool-icon" aria-hidden="true">▤</span>
+      <span class="market-tool-copy">
+        <strong>{translateText('Live Order Book', language)}</strong>
+        <span>{translateText('Inspect live TradeNet bids and asks. Read-only.', language)}</span>
+      </span>
+      <span class="market-tool-affordance" aria-hidden="true">↗</span>
+    </button>
+  ) : null;
 
   return (
     <div class="portfolio-market-tools" role="group" aria-label={translateText('Portfolio actions', language)}>
@@ -513,80 +582,38 @@ function MarginMarketTools({ ticker, isAdmin }: { ticker?: string; isAdmin: bool
         </div>
       </header>
 
-      <section class="market-tools-section market-tools-section--scenario" aria-label={translateText('SCENARIO PLANNING', language)}>
-        <h3 class="market-tools-section-title">{translateText('SCENARIO PLANNING', language)}</h3>
-        <div class="market-tools-grid">
-          <button
-            type="button"
-            class="market-tool-card market-tool-card--buy"
-            title={translateText('Preview average entry, P&L and margin impact. No order is placed.', language)}
-            aria-label={translateText('Simulate Buy', language)}
-            onClick={() => emitUiEvent('scenario:buy-more-request', ticker ? { ticker } : {})}
-          >
-            <span class="market-tool-icon" aria-hidden="true">⇧</span>
-            <span class="market-tool-copy">
-              <strong>{translateText('Simulate Buy', language)}</strong>
-              <span>{translateText('Preview average entry, P&L and margin impact. No order is placed.', language)}</span>
-            </span>
-            <span class="market-tool-affordance" aria-hidden="true">↗</span>
-          </button>
-          <button
-            type="button"
-            class="market-tool-card market-tool-card--exit"
-            title={translateText('Compare hypothetical exit dates, prices and net proceeds.', language)}
-            aria-label={translateText('Compare Exits', language)}
-            onClick={() => emitUiEvent('scenario:exit-comparison-request', ticker ? { ticker } : {})}
-          >
-            <span class="market-tool-icon" aria-hidden="true">⇄</span>
-            <span class="market-tool-copy">
-              <strong>{translateText('Compare Exits', language)}</strong>
-              <span>{translateText('Compare hypothetical exit dates, prices and net proceeds.', language)}</span>
-            </span>
-            <span class="market-tool-affordance" aria-hidden="true">↗</span>
-          </button>
+      {ticker ? (
+        <div
+          class="grid grid-cols-2 gap-2 sm:grid-cols-4"
+          role="group"
+          aria-label={translateText('Portfolio actions', language)}
+        >
+          {compareExitsAction}
+          {buyMoreAction}
+          {marketDepthAction}
+          {intelligenceAction}
         </div>
-      </section>
+      ) : (
+        <>
+          <section class="market-tools-section market-tools-section--scenario" aria-label={translateText('SCENARIO PLANNING', language)}>
+            <h3 class="market-tools-section-title">{translateText('SCENARIO PLANNING', language)}</h3>
+            <div class="market-tools-grid">
+              {buyMoreAction}
+              {compareExitsAction}
+            </div>
+          </section>
 
-      <section
-        class={ticker
-          ? `market-tools-section market-tools-section--intelligence${isAdmin && marketDepthAvailable ? '' : ' market-tools-section--single-action'}`
-          : 'market-tools-section market-tools-section--intelligence market-tools-section--portfolio market-tools-section--single-action'}
-        aria-label={translateText('MARKET INTELLIGENCE', language)}
-      >
-        <h3 class="market-tools-section-title">{translateText('MARKET INTELLIGENCE', language)}</h3>
-        <div class="market-tools-grid">
-          <button
-            type="button"
-            class="market-tool-card market-tool-card--ai"
-            title={translateText(reviewTitle, language)}
-            aria-label={translateText(reviewLabel, language)}
-            onClick={() => emitUiEvent('margin:intelligence-request', ticker ? { ticker } : {})}
+          <section
+            class="market-tools-section market-tools-section--intelligence market-tools-section--portfolio market-tools-section--single-action"
+            aria-label={translateText('MARKET INTELLIGENCE', language)}
           >
-            <span class="market-tool-icon" aria-hidden="true">✦</span>
-            <span class="market-tool-copy">
-              <strong>{translateText(reviewLabel, language)}</strong>
-              <span>{translateText(reviewTitle, language)}</span>
-            </span>
-            <span class="market-tool-affordance" aria-hidden="true">↗</span>
-          </button>
-          {ticker && isAdmin && marketDepthAvailable && (
-            <button
-              type="button"
-              class="market-tool-card market-tool-card--depth"
-              title={translateText('View live market depth for {ticker}', language).replace('{ticker}', ticker)}
-              aria-label={translateText('Market Depth for {ticker}', language).replace('{ticker}', ticker)}
-              onClick={() => emitUiEvent('market:depth-request', { ticker })}
-            >
-              <span class="market-tool-icon" aria-hidden="true">▤</span>
-              <span class="market-tool-copy">
-                <strong>{translateText('Live Order Book', language)}</strong>
-                <span>{translateText('Inspect live TradeNet bids and asks. Read-only.', language)}</span>
-              </span>
-              <span class="market-tool-affordance" aria-hidden="true">↗</span>
-            </button>
-          )}
-        </div>
-      </section>
+            <h3 class="market-tools-section-title">{translateText('MARKET INTELLIGENCE', language)}</h3>
+            <div class="market-tools-grid">
+              {intelligenceAction}
+            </div>
+          </section>
+        </>
+      )}
 
       {ticker && (
         <div class="market-tools-external" aria-label={translateText('External market research links', language)}>
@@ -912,8 +939,11 @@ function SummaryMetricsGridView({ isAdmin }: { isAdmin: boolean }) {
 
     return (
       <>
-        <section class="portfolio-header-kpis text-center" aria-label={translateText('Portfolio key indicators', getAppLanguage())}>
-          <PortfolioHeaderMetric metric="account-equity" label={translateText('Account equity', getAppLanguage())} value={equityText} />
+        <section class="grid min-w-0 w-full grid-cols-2 gap-2.5 sm:gap-3" aria-label={translateText('Portfolio key indicators', getAppLanguage())}>
+          <div class="col-span-2 flex min-w-0 flex-col gap-1 rounded-xl border border-cyan-800/70 border-l-4 border-l-cyan-400 bg-gradient-to-br from-cyan-950/40 to-slate-950/70 px-3 py-3 shadow-sm shadow-cyan-950/30 sm:px-4 sm:py-4" data-header-metric="account-equity">
+            <span class="portfolio-header-metric-label">{translateText('Account equity', getAppLanguage())}</span>
+            <strong class="portfolio-header-metric-value mt-1 block text-lg sm:text-xl">{equityText}</strong>
+          </div>
           <PortfolioHeaderMetric
             metric="margin-market-value"
             label={translateText('Margin position value', getAppLanguage())}
