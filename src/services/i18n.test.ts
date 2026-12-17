@@ -49,6 +49,19 @@ describe('app localization', () => {
         .toEqual(placeholders(english));
     }
   });
+  it('localizes notification dismissal and password visibility labels in Russian', () => {
+    const labels = [
+      ['Dismiss notification', 'Закрыть уведомление'],
+      ['Show password', 'Показать пароль'],
+      ['Hide password', 'Скрыть пароль']
+    ] as const;
+
+    for (const [english, russian] of labels) {
+      expect(RU_TRANSLATIONS[english]).toBe(russian);
+      expect(translateText(english, 'ru')).toBe(russian);
+    }
+  });
+
   it('localizes shared market-history provenance and correction labels in Russian', () => {
     for (const copy of [
       'Last successful refresh',
