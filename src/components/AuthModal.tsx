@@ -21,8 +21,12 @@ export function AuthModal({ isOpen, onSaveSecret }: AuthModalProps) {
   const [submitting, setSubmitting] = useState(false);
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const nameRef = useRef<HTMLInputElement | null>(null);
+  const passwordRef = useRef<HTMLInputElement | null>(null);
   useEffect(() => {
-    if (!isOpen) setShowPassword(false);
+    if (!isOpen) {
+      setShowPassword(false);
+      if (passwordRef.current) passwordRef.current.type = 'password';
+    }
   }, [isOpen]);
   useDialogFocus(dialogRef, { active: isOpen, initialFocusRef: nameRef });
 
@@ -49,6 +53,7 @@ export function AuthModal({ isOpen, onSaveSecret }: AuthModalProps) {
   const handleSubmit = async (event: Event) => {
     event.preventDefault();
     setShowPassword(false);
+    if (passwordRef.current) passwordRef.current.type = 'password';
     if (submitting) return;
     setSubmitting(true);
     setError("");
@@ -97,11 +102,15 @@ export function AuthModal({ isOpen, onSaveSecret }: AuthModalProps) {
           <label class="flex flex-col gap-1 text-xs text-slate-400">
             Password
             <div class="flex items-stretch gap-2">
-              <input id="authPassword" name="password" type={showPassword ? "text" : "password"} value={password}
+              <input id="authPassword" name="password" ref={passwordRef} type="password" value={password}
                 onInput={(event) => setPassword((event.target as HTMLInputElement).value)}
                 minLength={6} maxLength={128} required autoComplete={setupRequired ? "new-password" : "current-password"} disabled={submitting}
                 class="auth-input min-h-11 min-w-0 flex-1 bg-slate-900 text-slate-200 border border-slate-700 rounded px-3 py-2 text-base sm:text-xs focus:outline-none focus:border-cyan-500" />
-              <button type="button" disabled={submitting} onClick={() => setShowPassword((visible) => !visible)}
+              <button type="button" disabled={submitting} onClick={() => {
+                const nextShowPassword = !showPassword;
+                setShowPassword(nextShowPassword);
+                if (passwordRef.current) passwordRef.current.type = nextShowPassword ? 'text' : 'password';
+              }}
                 aria-pressed={showPassword}
                 aria-label={translateText(showPassword ? 'Hide password' : 'Show password', getAppLanguage())}
                 class="min-h-11 min-w-11 inline-flex items-center justify-center rounded border border-slate-700 bg-slate-800 px-3 text-slate-300 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950">

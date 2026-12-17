@@ -166,10 +166,12 @@ describe('browser security source boundaries', () => {
     expect(authModal).toMatch(/<input id="bootstrapSecret"[\s\S]*?autoComplete="off"/);
     expect(authModal).toContain('min-h-11 text-base sm:text-xs');
     expect(authModal).toContain('auth-submit-button min-h-11');
-    expect(authModal).toContain('type={showPassword ? "text" : "password"}');
+    expect(authModal).toContain('ref={passwordRef} type="password"');
+    expect(authModal).toContain("passwordRef.current.type = nextShowPassword ? 'text' : 'password'");
     expect(authModal).toContain('aria-pressed={showPassword}');
     expect(authModal).toContain("translateText(showPassword ? 'Hide password' : 'Show password', getAppLanguage())");
     expect(authModal).toContain('setShowPassword(false)');
+    expect(authModal).toContain("passwordRef.current.type = 'password'");
     expect(authModal).not.toContain('nonAuthTextFieldProps');
     expect(authModal).not.toContain('nonAuthFieldProps');
   });
