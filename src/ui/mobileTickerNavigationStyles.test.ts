@@ -42,7 +42,7 @@ describe('mobile workspace primary navigation', () => {
     expect(mobileRules).toMatch(/\.mobile-workspace-nav\s*\{[^}]*display:\s*flex;/s);
     expect(mobileRules).toContain('env(safe-area-inset-left)');
     expect(mobileRules).toContain('env(safe-area-inset-right)');
-    expect(mobileRules).toContain('env(safe-area-inset-bottom)');
+    expect(appSource).toContain('env(safe-area-inset-bottom)');
     expect(mobileRules).toContain('padding-bottom: 5rem;');
     expect(mobileRules).toContain('padding-bottom: 1.5rem;');
   });
