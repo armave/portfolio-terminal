@@ -1,5 +1,6 @@
 import { getAppLanguage, translateText } from '../services/i18n';
 import { DEFAULT_ADMIN_REFRESH_INTERVAL_MS } from '../services/portfolioAutoRefresh';
+import { getDateTimeFormatter, getNumberFormatter } from './intlFormatters';
 
 const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -8,7 +9,7 @@ function currentNumberLocale(): string {
 }
 
 function formatRussianMonth(monthIndex: number): string {
-  return new Intl.DateTimeFormat('ru-RU', { month: 'short' }).format(new Date(2000, monthIndex, 1));
+  return getDateTimeFormatter('ru-RU', { month: 'short' }).format(new Date(2000, monthIndex, 1));
 }
 
 export function formatTrancheDate(dateStr?: string | number | null): string {
@@ -25,7 +26,7 @@ export function formatTrancheDate(dateStr?: string | number | null): string {
     if (month >= 0 && month < 12 && day >= 1 && day <= 31) {
       if (!isRussian) return `${String(day).padStart(2, '0')} ${MONTH_NAMES[month]}`;
       const date = new Date(year, month, day);
-      return new Intl.DateTimeFormat('ru-RU', { day: '2-digit', month: 'short' }).format(date);
+      return getDateTimeFormatter('ru-RU', { day: '2-digit', month: 'short' }).format(date);
     }
   }
 
@@ -45,7 +46,7 @@ export function formatTrancheDate(dateStr?: string | number | null): string {
   const parsed = new Date(trimmed);
   if (!Number.isNaN(parsed.getTime())) {
     if (!isRussian) return `${String(parsed.getDate()).padStart(2, '0')} ${MONTH_NAMES[parsed.getMonth()]}`;
-    return new Intl.DateTimeFormat('ru-RU', { day: '2-digit', month: 'short' }).format(parsed);
+    return getDateTimeFormatter('ru-RU', { day: '2-digit', month: 'short' }).format(parsed);
   }
   return trimmed;
 }
@@ -75,7 +76,7 @@ export function formatUSDDisplayValue(value: string): string {
 
 export function formatQuoteVolume(value: unknown): string | null {
   if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) return null;
-  return new Intl.NumberFormat(currentNumberLocale(), {
+  return getNumberFormatter(currentNumberLocale(), {
     notation: 'compact',
     maximumFractionDigits: 1
   }).format(value);
@@ -87,7 +88,7 @@ export function formatQuoteTurnover(value: unknown, currency?: unknown): string 
   if (normalizedCurrency !== 'USD' || typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
     return null;
   }
-  const compactValue = new Intl.NumberFormat(currentNumberLocale(), {
+  const compactValue = getNumberFormatter(currentNumberLocale(), {
     notation: 'compact',
     maximumFractionDigits: 1
   }).format(value);
@@ -203,7 +204,7 @@ export function formatQuoteLastFetched(holding: QuoteFreshnessInput): string {
   const timestamp = getQuoteLastFetchedAt(holding);
   if (timestamp === null) return translateText('Last fetched time unavailable');
   const locale = getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US';
-  const time = new Intl.DateTimeFormat(locale, {
+  const time = getDateTimeFormatter(locale, {
     dateStyle: 'medium',
     timeStyle: 'short'
   }).format(timestamp);
