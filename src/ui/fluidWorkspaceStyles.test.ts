@@ -385,13 +385,26 @@ describe('Margin desk localization', () => {
 describe('responsive global workspace shell', () => {
   const appSource = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
 
+  it('keeps the selected ticker quote strip sticky on mobile and bounds its provenance popover', () => {
+    expect(appSource).toContain('sticky top-0 z-20 bg-slate-950/92 backdrop-blur-md sm:static sm:bg-transparent sm:backdrop-blur-none');
+    expect(appSource).toContain('isSingleTickerMarginDesk ? " margin-data-workspace--single-ticker" : ""');
+    expect(stylesheet).toMatch(/\.ticker-quote-header-meta__popover\s*\{[^}]*z-index:\s*40;/s);
+    const mobileQuoteStyles = stylesheet.slice(stylesheet.lastIndexOf('@media (max-width: 480px)'));
+    expect(mobileQuoteStyles).toMatch(/\.ticker-quote-header-meta__popover\s*\{[^}]*min-width:\s*min\(14rem,\s*calc\(100vw - 1\.5rem\)\);[^}]*max-width:\s*min\(calc\(100vw - 1\.5rem\),\s*19rem\);/s);
+  });
+
+  it('balances the single-ticker projections and research panels on wide desktops', () => {
+    expect(appSource).toContain('isSingleTickerMarginDesk ? " margin-data-workspace--single-ticker" : ""');
+    expect(stylesheet).toMatch(/@media\s*\(min-width:\s*1280px\)[\s\S]*?#mainDeskContainer \.margin-data-workspace--single-ticker\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1\.08fr\)\s+minmax\(24rem,\s*0\.92fr\);/s);
+  });
+
   it('keeps the shared workspace header sticky above scrolling table headers on tablet and desktop', () => {
     expect(appSource).toContain('sm:sticky sm:top-0 sm:z-30 sm:bg-slate-950/92 sm:backdrop-blur-md');
     expect(stylesheet).toMatch(/@media \(min-width:\s*640px\)\s*\{[\s\S]*?#boardHeaderBanner\s*\{[^}]*position:\s*sticky;[^}]*top:\s*0;[^}]*z-index:\s*30;/s);
     expect(stylesheet).toMatch(/#projectionTableContainer table thead th\s*\{[^}]*position:\s*sticky;[^}]*z-index:\s*10;/s);
     expect(stylesheet).toMatch(/\.table-scroll-wrapper table thead th,[\s\S]*?\{[^}]*position:\s*sticky;[^}]*z-index:\s*10;/s);
     expect(stylesheet).toMatch(/\.tranche-details-table thead th\s*\{[^}]*position:\s*sticky;[^}]*z-index:\s*10;/s);
-    expect(stylesheet).toMatch(/\.ticker-quote-header-meta__popover\s*\{[^}]*z-index:\s*80;/s);
+    expect(stylesheet).toMatch(/\.ticker-quote-header-meta__popover\s*\{[^}]*z-index:\s*40;/s);
     expect(stylesheet).toMatch(/\.margin-section-nav\s*\{[^}]*z-index:\s*40;/s);
   });
 
