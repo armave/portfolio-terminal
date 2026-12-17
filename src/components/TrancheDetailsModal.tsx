@@ -6,6 +6,7 @@ import { formatTrancheDate, formatUSD } from '../utils/formatters';
 import { getAppLanguage, translateText } from '../services/i18n';
 import { useDialogFocus } from '../ui/dialogFocus';
 import { ModalFrame } from './ModalFrame';
+import { getDateTimeFormatter, getNumberFormatter } from '../utils/intlFormatters';
 
 export interface TrancheDetailsRow {
   key: string;
@@ -41,7 +42,7 @@ function optionalFinite(value: unknown): number | null {
 }
 
 function formatAcquiredAt(value: number, language: 'en' | 'ru'): string {
-  return new Intl.DateTimeFormat(language === 'ru' ? 'ru-RU' : 'en-US', {
+  return getDateTimeFormatter(language === 'ru' ? 'ru-RU' : 'en-US', {
     dateStyle: 'medium',
     timeZone: FREEDOM_BROKER_TIME_ZONE
   }).format(new Date(value));
@@ -77,7 +78,7 @@ export function buildTrancheDetailsRows(
 }
 
 function formatQuantity(value: number, language: 'en' | 'ru'): string {
-  return new Intl.NumberFormat(language === 'ru' ? 'ru-RU' : 'en-US', {
+  return getNumberFormatter(language === 'ru' ? 'ru-RU' : 'en-US', {
     maximumFractionDigits: 6
   }).format(value);
 }

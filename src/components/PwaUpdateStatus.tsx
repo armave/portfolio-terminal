@@ -6,9 +6,10 @@ import {
   type AppLanguage
 } from '../services/i18n';
 import { pwaUpdateRuntime, type PwaUpdateSnapshot } from '../services/pwaUpdateRuntime';
+import { getDateTimeFormatter } from '../utils/intlFormatters';
 
 function formatLastChecked(timestamp: number, language: AppLanguage): string {
-  return new Intl.DateTimeFormat(language === 'ru' ? 'ru-RU' : 'en-US', {
+  return getDateTimeFormatter(language === 'ru' ? 'ru-RU' : 'en-US', {
     dateStyle: 'medium',
     timeStyle: 'short'
   }).format(new Date(timestamp));

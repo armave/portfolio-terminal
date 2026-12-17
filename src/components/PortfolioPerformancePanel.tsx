@@ -2,6 +2,7 @@ import { useMemo } from 'preact/hooks';
 import { usePortfolioSelector } from '../store/portfolioStore';
 import { getAppLanguage, translateText } from '../services/i18n';
 import { buildPortfolioPerformanceReport } from '../domain/portfolioPerformanceIntegration';
+import { getDateTimeFormatter, getNumberFormatter } from '../utils/intlFormatters';
 
 const PERFORMANCE_RU_COPY: Record<string, string> = {
   "Portfolio performance": "Доходность портфеля",
@@ -84,7 +85,7 @@ function label(value: string): string {
 }
 
 function formatPercent(value: number): string {
-  return new Intl.NumberFormat(getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US', {
+  return getNumberFormatter(getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US', {
     style: 'percent',
     minimumFractionDigits: 2,
     maximumFractionDigits: 2
@@ -92,7 +93,7 @@ function formatPercent(value: number): string {
 }
 
 function formatMoney(value: number, currency: string): string {
-  return new Intl.NumberFormat(getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US', {
+  return getNumberFormatter(getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US', {
     style: 'currency',
     currency,
     maximumFractionDigits: 2
@@ -101,7 +102,7 @@ function formatMoney(value: number, currency: string): string {
 
 function formatDate(value: number | undefined): string {
   if (!Number.isFinite(value)) return '—';
-  return new Intl.DateTimeFormat(getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US', {
+  return getDateTimeFormatter(getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US', {
     dateStyle: 'medium',
     timeStyle: 'short'
   }).format(new Date(value as number));
