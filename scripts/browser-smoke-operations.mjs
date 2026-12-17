@@ -1967,7 +1967,7 @@ try {
     throw new Error('Guest Settings exposed the administrator backup action.');
   }
   await visibleSettingsDesk()
-    .getByRole('button', { name: 'Синхронизировать портфель' })
+    .locator('button.settings-sync-button')
     .waitFor({ state: 'visible', timeout: 10_000 });
   if (worker.count('GET', '/api/guest-portfolio') < 1) {
     throw new Error('Guest sign-in did not hydrate its assigned projection.');
