@@ -51,7 +51,7 @@ export class TradeNetSafeError extends Error {
     this.code = Object.prototype.hasOwnProperty.call(TRADE_NET_ERROR_CODES, code)
       ? code
       : "upstream_unavailable";
-    this.status = Number.isInteger(status) && status >= 400 && status <= 599
+    this.status = typeof status === "number" && Number.isInteger(status) && status >= 400 && status <= 599
       ? status
       : definition.status;
     this.diagnostics = diagnostics;
@@ -119,7 +119,8 @@ export function getTradeNetErrorResponse(error, fallbackStatus = 502) {
     : null;
   const fallback = SAFE_HTTP_STATUSES.has(fallbackStatus) ? fallbackStatus : 502;
   const status = SAFE_HTTP_STATUSES.has(rawStatus) ? rawStatus : definition?.status ?? fallback;
-  const message = definition?.message ?? TRADE_NET_STATUS_MESSAGES[status] ?? TRADE_NET_STATUS_MESSAGES[502];
+  const statusKey = /** @type {keyof typeof TRADE_NET_STATUS_MESSAGES} */ (status);
+  const message = definition?.message ?? TRADE_NET_STATUS_MESSAGES[statusKey] ?? TRADE_NET_STATUS_MESSAGES[502];
   const diagnostics = sanitizeTradeNetDiagnostics(source.diagnostics);
   return { status, message, ...(diagnostics ? { diagnostics } : {}) };
 }
