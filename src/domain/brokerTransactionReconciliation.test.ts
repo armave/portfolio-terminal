@@ -1157,6 +1157,33 @@ describe('reconcileBrokerActivity', () => {
       .toEqual(conflictReports[1].findings.map(finding => finding.id).sort());
   });
 
+  it('orders conflicting duplicate executions deterministically regardless of broker row order', () => {
+    const rows = [
+      execution({
+        ticker: 'MSFT',
+        side: 'SELL',
+        commission: 2,
+        executedAt: new Date(at + 60_000).toISOString()
+      }),
+      execution({
+        ticker: 'AAPL',
+        side: 'BUY',
+        commission: 1,
+        executedAt: new Date(at).toISOString()
+      })
+    ];
+
+    const forward = reconcile(rows, []);
+    const reverse = reconcile([...rows].reverse(), []);
+
+    expect(forward.findings).toEqual(reverse.findings);
+    expect(forward.findings).toContainEqual(expect.objectContaining({
+      type: 'execution_revision_conflict',
+      brokerReferences: ['exec-1'],
+      subject: 'AAPL BUY'
+    }));
+  });
+
   it('counts all received broker cashflow rows before classification and duplicate filtering', () => {
     const report = reconcile([], [], {
       brokerCashflows: [
