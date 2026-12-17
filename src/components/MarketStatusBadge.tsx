@@ -123,6 +123,16 @@ export function resolveEffectiveMarketStatus(
   return calendarStatus;
 }
 
+/** Display the resolved provider-or-New-York-calendar phase during the initial provider load. */
+export function getMarketStatusDisplayLabel(
+  providerStatus: string | null | undefined,
+  updatedAt: number | null | undefined,
+  isAdmin: boolean,
+  now = new Date()
+): string {
+  return getMarketStatusLabel(resolveEffectiveMarketStatus(providerStatus, updatedAt, now), isAdmin);
+}
+
 /** Do not show a calendar-derived countdown when a fresh broker state disagrees with the local calendar. */
 export function getEffectiveMarketStatusCountdownParts(
   providerStatus: string | null | undefined,
@@ -334,9 +344,12 @@ export function MarketStatusBadge({ isAdmin }: { isAdmin: boolean }) {
   const countdownParts = getEffectiveMarketStatusCountdownParts(snapshot?.marketStatus.status, snapshot?.updatedAt, now);
   const countdown = countdownParts ? `${countdownParts.label}${countdownParts.time}` : null;
   const tone = getMarketStatusTone(status);
-  const statusLabel = loading && !snapshot
-    ? translateText(isAdmin ? 'Unavailable' : 'Status unavailable')
-    : getMarketStatusLabel(status, isAdmin);
+  const statusLabel = getMarketStatusDisplayLabel(
+    snapshot?.marketStatus.status,
+    snapshot?.updatedAt,
+    isAdmin,
+    now
+  );
   const toneClass = tone === 'open'
     ? 'text-emerald-300'
     : tone === 'premarket'
@@ -383,7 +396,11 @@ export function MarketStatusBadge({ isAdmin }: { isAdmin: boolean }) {
     : null;
   const updatedTitle = updatedAt
     ? `${translateText('Updated at')} ${updatedAt}${scheduleTooltip ? ` · ${scheduleTooltip}` : ''}${failed ? ' · ' + translateText('Refresh failed') : ''}`
-    : failed ? translateText('Market status unavailable') : translateText('Loading market status');
+    : failed
+      ? translateText('Market status unavailable')
+      : loading
+        ? translateText('Loading market status')
+        : translateText('Market status unavailable');
 
   return (
     <div

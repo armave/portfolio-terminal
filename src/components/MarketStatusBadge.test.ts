@@ -3,6 +3,7 @@ import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { loadRussianTranslations, setAppLanguage } from '../services/i18n';
 import {
   getMarketStatusLabel,
+  getMarketStatusDisplayLabel,
   getMarketStatusRoleLabel,
   getMarketStatusTone,
   formatMarketCountdown,
@@ -100,6 +101,12 @@ describe('US-equities market status presentation', () => {
     expect(getMarketStatusLabel('MIXED', false)).toBe('Exchanges differ');
     expect(getMarketStatusLabel('UNKNOWN', true)).toBe('Unavailable');
     expect(getMarketStatusLabel('UNKNOWN', false)).toBe('Status unavailable');
+  });
+
+  it('shows the New York calendar phase while the first TradeNet status request is pending', () => {
+    const now = new Date('2026-11-02T13:00:00.000Z'); // 08:00 New York time
+    expect(getMarketStatusDisplayLabel(null, undefined, true, now)).toBe('Pre-market');
+    expect(getMarketStatusDisplayLabel(null, undefined, false, now)).toBe('Pre-market session');
   });
 
   it.each([
