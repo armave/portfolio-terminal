@@ -144,6 +144,11 @@ describe('US-equities market status presentation', () => {
     expect(resolveEffectiveMarketStatus('MARKET', overnightWindow.getTime(), overnightWindow)).toBe('MARKET');
     expect(resolveEffectiveMarketStatus('MIXED', overnightWindow.getTime(), overnightWindow)).toBe('MIXED');
 
+    const overnightEnd = new Date('2026-12-07T08:59:00.000Z'); // 03:59 New York time
+    expect(getCalendarMarketStatus(overnightEnd)).toBe('OVERNIGHT');
+    const premarketStart = new Date('2026-12-07T09:00:00.000Z'); // 04:00 New York time
+    expect(getCalendarMarketStatus(premarketStart)).toBe('PREMARKET');
+
     const maintenancePause = new Date('2026-12-07T01:59:00.000Z'); // 20:59 New York time
     expect(resolveEffectiveMarketStatus('CLOSED', maintenancePause.getTime(), maintenancePause)).toBe('CLOSED');
   });
