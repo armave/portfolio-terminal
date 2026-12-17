@@ -3,6 +3,7 @@ import { bootstrapAdmin, getAuthStatus, loginAccount } from "../services/api";
 import { useState, useEffect, useRef } from "preact/hooks";
 import { getGatewaySecret } from "../services/storage";
 import { useDialogFocus } from "../ui/dialogFocus";
+import { getAppLanguage, translateText } from "../services/i18n";
 
 export interface AuthModalProps {
   isOpen: boolean;
@@ -14,11 +15,15 @@ export function AuthModal({ isOpen, onSaveSecret }: AuthModalProps) {
   const [statusLoading, setStatusLoading] = useState(true);
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [bootstrapSecret, setBootstrapSecret] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const nameRef = useRef<HTMLInputElement | null>(null);
+  useEffect(() => {
+    if (!isOpen) setShowPassword(false);
+  }, [isOpen]);
   useDialogFocus(dialogRef, { active: isOpen, initialFocusRef: nameRef });
 
   useEffect(() => {
@@ -43,6 +48,7 @@ export function AuthModal({ isOpen, onSaveSecret }: AuthModalProps) {
 
   const handleSubmit = async (event: Event) => {
     event.preventDefault();
+    setShowPassword(false);
     if (submitting) return;
     setSubmitting(true);
     setError("");
@@ -86,14 +92,22 @@ export function AuthModal({ isOpen, onSaveSecret }: AuthModalProps) {
             <input id="authUserName" name="username" ref={nameRef} type="text" value={name}
               onInput={(event) => setName((event.target as HTMLInputElement).value)}
               minLength={2} maxLength={60} required autoComplete="username" disabled={submitting}
-              class="auth-input bg-slate-900 text-slate-200 border border-slate-700 rounded px-3 py-2 text-xs focus:outline-none focus:border-cyan-500" />
+              class="auth-input min-h-11 bg-slate-900 text-slate-200 border border-slate-700 rounded px-3 py-2 text-base sm:text-xs focus:outline-none focus:border-cyan-500" />
           </label>
           <label class="flex flex-col gap-1 text-xs text-slate-400">
             Password
-            <input id="authPassword" name="password" type="password" value={password}
-              onInput={(event) => setPassword((event.target as HTMLInputElement).value)}
-              minLength={6} maxLength={128} required autoComplete={setupRequired ? "new-password" : "current-password"} disabled={submitting}
-              class="auth-input bg-slate-900 text-slate-200 border border-slate-700 rounded px-3 py-2 text-xs focus:outline-none focus:border-cyan-500" />
+            <div class="flex items-stretch gap-2">
+              <input id="authPassword" name="password" type={showPassword ? "text" : "password"} value={password}
+                onInput={(event) => setPassword((event.target as HTMLInputElement).value)}
+                minLength={6} maxLength={128} required autoComplete={setupRequired ? "new-password" : "current-password"} disabled={submitting}
+                class="auth-input min-h-11 min-w-0 flex-1 bg-slate-900 text-slate-200 border border-slate-700 rounded px-3 py-2 text-base sm:text-xs focus:outline-none focus:border-cyan-500" />
+              <button type="button" disabled={submitting} onClick={() => setShowPassword((visible) => !visible)}
+                aria-pressed={showPassword}
+                aria-label={translateText(showPassword ? 'Hide password' : 'Show password', getAppLanguage())}
+                class="min-h-11 min-w-11 inline-flex items-center justify-center rounded border border-slate-700 bg-slate-800 px-3 text-slate-300 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950">
+                <span aria-hidden="true">{showPassword ? '◉' : '◉̸'}</span>
+              </button>
+            </div>
             {setupRequired && <span class="text-[10px] text-slate-500">Use at least 6 characters.</span>}
           </label>
           {setupRequired && <label class="flex flex-col gap-1 text-xs text-slate-400">
@@ -101,9 +115,9 @@ export function AuthModal({ isOpen, onSaveSecret }: AuthModalProps) {
             <input id="bootstrapSecret" name="bootstrapSecret" type="password" value={bootstrapSecret}
               onInput={(event) => setBootstrapSecret((event.target as HTMLInputElement).value)}
               required autoComplete="off" disabled={submitting}
-              class="auth-input bg-slate-900 text-slate-200 border border-slate-700 rounded px-3 py-2 text-xs focus:outline-none focus:border-cyan-500" />
+              class="auth-input min-h-11 bg-slate-900 text-slate-200 border border-slate-700 rounded px-3 py-2 text-base sm:text-xs focus:outline-none focus:border-cyan-500" />
           </label>}
-          <button type="submit" disabled={submitting} class="auth-submit-button bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-black text-xs font-bold px-4 py-2 rounded transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950">
+          <button type="submit" disabled={submitting} class="auth-submit-button min-h-11 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-black text-xs font-bold px-4 py-2 rounded transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950">
             {submitting ? "Loading portfolio…" : setupRequired ? "Create admin account" : "Sign in"}
           </button>
           {submitting && <div class="auth-feedback auth-feedback--pending flex items-center justify-center gap-2 rounded border border-cyan-900/70 bg-cyan-950/30 px-3 py-3 text-xs text-cyan-200" role="status" aria-live="polite">
