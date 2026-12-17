@@ -88,3 +88,10 @@ describe('mobile workspace primary navigation', () => {
     expect(tickerSource).toContain("scrollIntoView({ block: 'nearest', inline: 'nearest' })");
   });
 });
+
+
+  it('keeps the shared destinations in the sticky header instead of the legacy mobile footer dock', () => {
+    expect(mobileRules).toMatch(/@media \(max-width:\s*768px\)\s*\{[\s\S]*?\.workspace-header-controls\s*\{[^}]*display:\s*grid;/s);
+    expect(mobileRules).toMatch(/\.workspace-header-destinations\s*\{[^}]*position:\s*static;[^}]*bottom:\s*auto;[^}]*z-index:\s*auto;[^}]*display:\s*block;/s);
+    expect(mobileRules).toMatch(/#root\s*\{[^}]*padding-bottom:\s*0;/s);
+  });
