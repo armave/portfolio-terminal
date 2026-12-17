@@ -77,8 +77,7 @@ export function createTradeNetUpstreamError(status, diagnostics) {
       : status === 403 ? "access_forbidden"
         : status === 423 ? "login_locked"
           : status === 429 ? "rate_limited"
-            : status === 503 ? "recovery_window"
-              : "upstream_unavailable";
+            : "upstream_unavailable";
   return new TradeNetSafeError(code, status, diagnostics);
 }
 
