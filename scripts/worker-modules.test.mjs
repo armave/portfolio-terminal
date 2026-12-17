@@ -179,9 +179,15 @@ describe('TradeNet client error allowlist', () => {
   });
 
   it.each([
-    ['missing_secrets', 503, 'TradeNet service is not configured.'],
+    ['missing_secrets', 503, 'FREEDOM_LOGIN and FREEDOM_PASSWORD must be configured as Worker secrets.'],
+    ['api_secrets_missing', 503, 'Freedom API secrets are missing from this Worker environment.'],
     ['unsupported_command', 400, 'Unsupported TradeNet command.'],
-    ['authentication_failed', 401, 'TradeNet authentication failed.'],
+    ['authentication_failed', 401, 'TradeNet login failed or requested additional verification.'],
+    ['portfolio_snapshot_incomplete', 502, 'TradeNet portfolio WebSocket snapshot is not fully loaded.'],
+    ['market_depth_snapshot_oversized', 502, 'TradeNet sent more Market Depth data than this snapshot can safely process.'],
+    ['quote_stream_symbol_mismatch', 502, 'TradeNet quote stream did not return the requested symbol.'],
+    ['cashflow_pagination_changed', 502, 'TradeNet cashflow total changed during pagination. Existing history was left unchanged; retry the refresh.'],
+    ['cashflow_retrieval_limit', 502, 'TradeNet cashflow history exceeds the safe retrieval limit. Existing history was left unchanged.'],
     ['access_forbidden', 403, 'TradeNet access is forbidden.'],
     ['login_locked', 423, 'TradeNet login is blocked. Contact broker support before retrying.'],
     ['rate_limited', 429, 'TradeNet is rate limited. Retry after the indicated interval.'],
@@ -216,6 +222,41 @@ describe('TradeNet client error allowlist', () => {
     expect(getTradeNetErrorResponse(Object.assign(new Error(sentinel), { status: 599 }))).toEqual({
       status: 502,
       message: 'TradeNet is temporarily unavailable.'
+    });
+  });
+
+  it('keeps bounded login diagnostics while excluding provider text and unknown values', () => {
+    const providerMessage = 'private email person@example.com password=do-not-share';
+    expect(sanitizeTradeNetDiagnostics({
+      phase: 'login_response_validation',
+      loginResponseReceived: true,
+      loginHttpStatus: 200,
+      payloadReceived: true,
+      success: false,
+      logged: false,
+      sidPresent: false,
+      productionSession: null,
+      providerErrorFieldPresent: true,
+      providerErrorCode: 'AUTH_DENIED',
+      providerErrorMessage: providerMessage,
+      retryWindowSource: 'tradenet',
+      failedChecks: ['success_not_true', 'sid_missing_or_invalid', 'unknown-private-value'],
+      verificationChallengeIndicated: true,
+      sid: 'private-session-id'
+    })).toEqual({
+      phase: 'login_response_validation',
+      loginResponseReceived: true,
+      loginHttpStatus: 200,
+      payloadReceived: true,
+      success: false,
+      logged: false,
+      sidPresent: false,
+      productionSession: null,
+      providerErrorFieldPresent: true,
+      providerErrorCode: 'AUTH_DENIED',
+      retryWindowSource: 'tradenet',
+      failedChecks: ['success_not_true', 'sid_missing_or_invalid'],
+      verificationChallengeIndicated: true
     });
   });
 
