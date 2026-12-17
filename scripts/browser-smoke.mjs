@@ -794,6 +794,27 @@ async function assertStandardizedWorkspaceNavigation(page, role) {
       const status = document.querySelector('.workspace-header-status');
       const dock = document.querySelector('.workspace-header-destinations');
       const dockStyle = dock ? getComputedStyle(dock) : null;
+      const dockMatches = Array.from(document.querySelectorAll('.workspace-header-destinations'));
+      const dockDiagnostics = dockMatches.map((element) => ({
+        className: element.className,
+        inlineStyle: element.getAttribute('style'),
+        position: getComputedStyle(element).position,
+        display: getComputedStyle(element).display,
+        parentClassName: element.parentElement?.className ?? null,
+        parentPosition: element.parentElement ? getComputedStyle(element.parentElement).position : null
+      }));
+      const matchingDockRules = [];
+      for (const sheet of Array.from(document.styleSheets)) {
+        try {
+          for (const rule of Array.from(sheet.cssRules)) {
+            if (rule.cssText?.includes('workspace-header-destinations')) {
+              matchingDockRules.push(rule.cssText);
+            }
+          }
+        } catch {
+          // Cross-origin stylesheets are not readable; computed and inline styles remain in diagnostics.
+        }
+      }
       const mobileNav = document.querySelector('.mobile-workspace-nav');
       const mobileNavStyle = mobileNav ? getComputedStyle(mobileNav) : null;
       const mobileNavBounds = mobileNav?.getBoundingClientRect();
@@ -833,6 +854,9 @@ async function assertStandardizedWorkspaceNavigation(page, role) {
           };
         }),
         dockPosition: dockStyle?.position ?? null,
+        dockCount: dockMatches.length,
+        dockDiagnostics,
+        matchingDockRules,
         statusOutsideNavigation: Boolean(status && nav && !nav.contains(status)),
         marketStatus: Boolean(status?.querySelector('[data-market-status-role]')),
         cloudStatus: Boolean(status?.querySelector('#cloudStatus')),
@@ -870,7 +894,7 @@ async function assertStandardizedWorkspaceNavigation(page, role) {
       throw new Error('Guest Stocks must not display the administrator Margin PT.');
     }
     if (navigation.dockPosition === 'fixed') {
-      throw new Error('The header destination group must not become a fixed footer; phone navigation has its own compact bar.');
+      throw new Error('The header destination group must not become a fixed footer at ' + width + 'px: ' + JSON.stringify(navigation));
     }
 
     if (width < 640) {
