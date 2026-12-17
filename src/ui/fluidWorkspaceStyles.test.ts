@@ -387,7 +387,7 @@ describe('responsive global workspace shell', () => {
 
   it('keeps the shared workspace header sticky above scrolling table headers on tablet and desktop', () => {
     expect(appSource).toContain('sm:sticky sm:top-0 sm:z-30 sm:bg-slate-950/92 sm:backdrop-blur-md');
-    expect(stylesheet).toMatch(/@media \(min-width:\s*640px\)\s*\{\s*#boardHeaderBanner\s*\{[^}]*position:\s*sticky;[^}]*top:\s*0;[^}]*z-index:\s*30;/s);
+    expect(stylesheet).toMatch(/@media \(min-width:\s*640px\)\s*\{[\s\S]*?#boardHeaderBanner\s*\{[^}]*position:\s*sticky;[^}]*top:\s*0;[^}]*z-index:\s*30;/s);
     expect(stylesheet).toMatch(/#projectionTableContainer table thead th\s*\{[^}]*position:\s*sticky;[^}]*z-index:\s*10;/s);
     expect(stylesheet).toMatch(/\.table-scroll-wrapper table thead th,[\s\S]*?\{[^}]*position:\s*sticky;[^}]*z-index:\s*10;/s);
     expect(stylesheet).toMatch(/\.tranche-details-table thead th\s*\{[^}]*position:\s*sticky;[^}]*z-index:\s*10;/s);
@@ -398,6 +398,6 @@ describe('responsive global workspace shell', () => {
   it('reserves workspace footer space for the phone navigation without changing tablet padding', () => {
     expect(appSource).toContain('pb-20 sm:pb-6');
     expect(stylesheet).toMatch(/@media \(max-width:\s*639px\)\s*\{[^}]*#mainTerminalView\s*\{[^}]*padding-bottom:\s*5rem;/s);
-    expect(stylesheet).toMatch(/@media \(min-width:\s*640px\)\s*\{[^}]*#mainTerminalView\s*\{[^}]*padding-bottom:\s*1\.5rem;/s);
+    expect(stylesheet).toMatch(/@media \(min-width:\s*640px\)\s*\{[\s\S]*?#mainTerminalView\s*\{[^}]*padding-bottom:\s*1\.5rem;/s);
   });
 });

@@ -790,6 +790,7 @@ async function assertStandardizedWorkspaceNavigation(page, role) {
       const nav = document.querySelector('#tickerTabs');
       const controls = Array.from(nav?.querySelectorAll('button[data-nav-tab="true"]') || []);
       const visibleControls = controls.filter((button) => button.getClientRects().length > 0);
+      const navStyle = nav ? getComputedStyle(nav) : null;
       const status = document.querySelector('.workspace-header-status');
       const dock = document.querySelector('.workspace-header-destinations');
       const dockStyle = dock ? getComputedStyle(dock) : null;
@@ -837,6 +838,8 @@ async function assertStandardizedWorkspaceNavigation(page, role) {
         cloudStatus: Boolean(status?.querySelector('#cloudStatus')),
         headerPosition: headerStyle?.position ?? null,
         headerZIndex: headerStyle?.zIndex ?? null,
+        tickerTabsSnap: navStyle?.scrollSnapType ?? null,
+        hasInnerTickerRail: Boolean(tickerRail),
         tickerRailOverflow: tickerRailStyle?.overflowX ?? null,
         tickerRailSnap: tickerRailStyle?.scrollSnapType ?? null,
         marginActive: nav?.getAttribute('data-margin-active') === 'true',
@@ -887,7 +890,9 @@ async function assertStandardizedWorkspaceNavigation(page, role) {
       }
       if (role === 'admin' && navigation.marginActive &&
           (navigation.buttons.some(button => button.kind !== 'margin-ticker') ||
-           navigation.tickerRailSnap !== 'x proximity')) {
+           navigation.tickerTabsSnap !== 'x proximity' ||
+           (navigation.hasInnerTickerRail &&
+            (navigation.tickerRailOverflow !== 'auto' || navigation.tickerRailSnap !== 'x proximity')))) {
         throw new Error('The mobile Margin header rail should contain only horizontally snap-scrolling ticker pills.');
       }
     } else {

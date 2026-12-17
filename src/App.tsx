@@ -520,7 +520,7 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
         >
           <div class="workspace-header-controls">
             <div class="workspace-header-destinations">
-              <div id="tickerTabs" data-margin-active={isMarginDeskActive && hasMarginPositions ? 'true' : 'false'} role="group" aria-label={translateText('Workspace navigation', getAppLanguage())}>
+              <div id="tickerTabs" role="group" data-margin-active={isMarginDeskActive && hasMarginPositions ? 'true' : 'false'} aria-label={translateText('Workspace navigation', getAppLanguage())}>
                 <MemoTickerTabs isAdmin={permissions.isAdmin} userId={currentUser?.role === 'guest' ? currentUser.id : undefined} />
               </div>
             </div>
