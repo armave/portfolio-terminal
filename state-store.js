@@ -812,7 +812,8 @@ export class PortfolioStateDO {
       const errorCode = isLoginBlocked ? "login_locked"
         : isRateLimited ? "rate_limited"
           : payload?.real === false ? "access_forbidden"
-            : "authentication_failed";
+            : !response.ok && response.status >= 500 ? "upstream_unavailable"
+              : "authentication_failed";
       const error = createTradeNetSafeError(errorCode, errorStatus);
       error.diagnostics = {
         phase: isLoginBlocked ? "login_blocked" : isRateLimited ? "login_rate_limited" : "login_response_validation",

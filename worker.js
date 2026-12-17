@@ -619,7 +619,7 @@ async function createFreedomDiagnosticSessionDirect(env) {
         const blocked = payload?.blocked === true || (typeof providerErrorMessage === "string" &&
             /(?:login|sign[\s-]?in|account).{0,80}(?:blocked|locked|disabled)|(?:blocked|locked|disabled).{0,80}(?:login|sign[\s-]?in|account)/i.test(providerErrorMessage));
         const error = createTradeNetSafeError(
-            blocked ? "login_locked" : "authentication_failed",
+            blocked ? "login_locked" : response.status >= 500 ? "upstream_unavailable" : "authentication_failed",
             blocked ? 423 : response.status >= 500 ? 502 : 401
         );
         error.diagnostics = {
