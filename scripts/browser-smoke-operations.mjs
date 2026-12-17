@@ -52,6 +52,7 @@ function makeUser(id, name, role, language = 'en') {
 
 async function mockWorkerApi(page, { portfolioPositions, portfolioTransactionEvents, ignoreCloudStatePulls = false } = {}) {
   let cloudPullsIgnored = ignoreCloudStatePulls;
+  let ignoredCloudPullStatus = 404;
   const calls = [];
   const users = [];
   let bootstrapComplete = false;
@@ -557,7 +558,17 @@ async function mockWorkerApi(page, { portfolioPositions, portfolioTransactionEve
         // The authenticated performance fixture is intentionally local-only.
         // Do not let a startup cloud snapshot replace the deterministic seed.
         if (cloudPullsIgnored) {
-          await json(route, 404, { error: 'No cloud workspace is attached to the isolated performance fixture.' }, { ETag: `"${stateRevision}"` }, call);
+          // Performance fixtures start without any accepted cloud revision, so
+          // their default 404 is a valid empty baseline. The Operations fixture
+          // reload may already have an accepted revision; use a temporary 503
+          // there so the app preserves local state instead of raising a
+          // destructive missing-remote-record conflict.
+          const status = ignoredCloudPullStatus;
+          await json(route, status, {
+            error: status === 503
+              ? 'Cloud state temporarily unavailable during local fixture restore.'
+              : 'No cloud workspace is attached to the isolated performance fixture.'
+          }, { ETag: `"${stateRevision}"` }, call);
           return;
         }
         if (failNextConflictPull) {
@@ -700,7 +711,10 @@ async function mockWorkerApi(page, { portfolioPositions, portfolioTransactionEve
     users,
     mockedBrokerPositionCount: mockedBrokerPositions.length,
     mockedBrokerExecutionCount: mockedBrokerTrades.length,
-    setIgnoreCloudStatePulls: (ignore) => { cloudPullsIgnored = Boolean(ignore); },
+    setIgnoreCloudStatePulls: (ignore, status = 404) => {
+      cloudPullsIgnored = Boolean(ignore);
+      ignoredCloudPullStatus = status === 503 ? 503 : 404;
+    },
     count: (method, pathname) => calls.filter((call) => call.method === method && call.pathname === pathname).length,
     findCalls: (method, pathname) => calls.filter((call) => call.method === method && call.pathname === pathname),
     failNextStateConflict: () => { failNextStateConflict = true; }
@@ -865,7 +879,7 @@ async function seedSyntheticPortfolio(page, worker) {
   // reload so that stale empty cloud state cannot overwrite the seeded local
   // current/recovery records. Startup can still publish the local snapshot via
   // its normal POST; re-enable cloud reads before the conflict-recovery journey.
-  worker.setIgnoreCloudStatePulls(true);
+  worker.setIgnoreCloudStatePulls(true, 503);
   try {
     await page.reload({ waitUntil: 'domcontentloaded' });
     await waitForAuthOverlay(page, false);
