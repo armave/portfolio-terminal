@@ -540,22 +540,20 @@ function MarginMarketTools({ ticker, isAdmin }: { ticker?: string; isAdmin: bool
   );
 
   const intelligenceAction = (
-    <div class={ticker && !hasMarketDepthAction ? "col-span-2 sm:col-span-2" : ""}>
-      <button
-        type="button"
-        class="market-tool-card market-tool-card--ai"
-        title={translateText(reviewTitle, language)}
-        aria-label={translateText(reviewLabel, language)}
-        onClick={() => emitUiEvent('margin:intelligence-request', ticker ? { ticker } : {})}
-      >
-        <span class="market-tool-icon" aria-hidden="true">✦</span>
-        <span class="market-tool-copy">
-          <strong>{translateText(reviewLabel, language)}</strong>
-          <span>{translateText(reviewTitle, language)}</span>
-        </span>
-        <span class="market-tool-affordance" aria-hidden="true">↗</span>
-      </button>
-    </div>
+    <button
+      type="button"
+      class="market-tool-card market-tool-card--ai"
+      title={translateText(reviewTitle, language)}
+      aria-label={translateText(reviewLabel, language)}
+      onClick={() => emitUiEvent('margin:intelligence-request', ticker ? { ticker } : {})}
+    >
+      <span class="market-tool-icon" aria-hidden="true">✦</span>
+      <span class="market-tool-copy">
+        <strong>{translateText(reviewLabel, language)}</strong>
+        <span>{translateText(reviewTitle, language)}</span>
+      </span>
+      <span class="market-tool-affordance" aria-hidden="true">↗</span>
+    </button>
   );
 
   const marketDepthAction = hasMarketDepthAction && ticker ? (
@@ -584,38 +582,24 @@ function MarginMarketTools({ ticker, isAdmin }: { ticker?: string; isAdmin: bool
         </div>
       </header>
 
-      {ticker ? (
-        <div
-          class="grid grid-cols-2 gap-2 sm:grid-cols-4 [&_button]:min-h-11"
-          role="group"
-          aria-label={translateText('Portfolio actions', language)}
-        >
-          {compareExitsAction}
+      <section class="market-tools-section market-tools-section--scenario" aria-label={translateText('SCENARIO PLANNING', language)}>
+        <h3 class="market-tools-section-title">{translateText('SCENARIO PLANNING', language)}</h3>
+        <div class={ticker ? "market-tools-grid [&_button]:min-h-11" : "market-tools-grid"}>
           {buyMoreAction}
-          {marketDepthAction}
-          {intelligenceAction}
+          {compareExitsAction}
         </div>
-      ) : (
-        <>
-          <section class="market-tools-section market-tools-section--scenario" aria-label={translateText('SCENARIO PLANNING', language)}>
-            <h3 class="market-tools-section-title">{translateText('SCENARIO PLANNING', language)}</h3>
-            <div class="market-tools-grid">
-              {buyMoreAction}
-              {compareExitsAction}
-            </div>
-          </section>
+      </section>
 
-          <section
-            class="market-tools-section market-tools-section--intelligence market-tools-section--portfolio market-tools-section--single-action"
-            aria-label={translateText('MARKET INTELLIGENCE', language)}
-          >
-            <h3 class="market-tools-section-title">{translateText('MARKET INTELLIGENCE', language)}</h3>
-            <div class="market-tools-grid">
-              {intelligenceAction}
-            </div>
-          </section>
-        </>
-      )}
+      <section
+        class={`market-tools-section market-tools-section--intelligence${hasMarketDepthAction ? '' : ' market-tools-section--single-action'}${ticker ? '' : ' market-tools-section--portfolio'}`}
+        aria-label={translateText('MARKET INTELLIGENCE', language)}
+      >
+        <h3 class="market-tools-section-title">{translateText('MARKET INTELLIGENCE', language)}</h3>
+        <div class={ticker ? "market-tools-grid [&_button]:min-h-11" : "market-tools-grid"}>
+          {intelligenceAction}
+          {marketDepthAction}
+        </div>
+      </section>
 
       {ticker && (
         <div class="market-tools-external" aria-label={translateText('External market research links', language)}>

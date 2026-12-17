@@ -548,22 +548,29 @@ describe('cross-device financial header hierarchy', () => {
     expect(styles).toContain('grid-template-columns: minmax(0, 1fr)');
   });
 
-  it('groups Market Tools into two-up scenario and intelligence sections', () => {
+  it('keeps ticker Market Tools grouped into responsive Scenario Planning and Market Intelligence grids', () => {
     const toolsStart = source.indexOf('function MarginMarketTools');
     const toolsEnd = source.indexOf('function SummaryMetricsGridView', toolsStart);
     const toolsComponent = source.slice(toolsStart, toolsEnd);
+    const scenarioSection = toolsComponent.indexOf('class="market-tools-section market-tools-section--scenario"');
+    const intelligenceSection = toolsComponent.indexOf('market-tools-section--intelligence');
+    const externalResearch = toolsComponent.indexOf('market-tools-external');
+
     expect(toolsComponent).toContain('Portfolio actions');
     expect(toolsComponent).toContain("translateText('MARKET TOOLS', language)");
-    expect(toolsComponent).toContain('market-tools-section--scenario');
-    expect(toolsComponent).toContain('market-tools-section--intelligence');
-    expect(toolsComponent).toContain('market-tools-section--single-action');
+    expect(scenarioSection).toBeGreaterThan(-1);
+    expect(intelligenceSection).toBeGreaterThan(scenarioSection);
+    expect(externalResearch).toBeGreaterThan(intelligenceSection);
     expect(toolsComponent).toContain("translateText('SCENARIO PLANNING', language)");
     expect(toolsComponent).toContain("translateText('MARKET INTELLIGENCE', language)");
+    expect(toolsComponent).toContain('class={ticker ? "market-tools-grid [&_button]:min-h-11" : "market-tools-grid"}');
+    expect(toolsComponent).toContain("const hasMarketDepthAction = Boolean(ticker && isAdmin && marketDepthAvailable);");
+    expect(toolsComponent).toContain("const reviewLabel = ticker ? 'AI Risk Review' : 'AI Portfolio Review';");
     expect(toolsComponent).toContain("translateText('Simulate Buy', language)");
     expect(toolsComponent).toContain("translateText('Compare Exits', language)");
-    expect(toolsComponent).toContain("const reviewLabel = ticker ? 'AI Risk Review' : 'AI Portfolio Review';");
     expect(toolsComponent).toContain("translateText('Live Order Book', language)");
-    expect(toolsComponent).toContain('market-tools-external');
+    expect(toolsComponent).toContain('market-tools-section--single-action');
+    expect(toolsComponent).not.toContain('class="grid grid-cols-2 gap-2 sm:grid-cols-4');
     expect(styles).toContain('.market-tools-section--scenario .market-tools-grid');
     expect(styles).toContain('.market-tools-section--intelligence:not(.market-tools-section--single-action) .market-tools-grid');
     expect(styles).toContain('.market-tool-card:focus-visible {');
