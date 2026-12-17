@@ -50,7 +50,7 @@ This directory contains maintained product and engineering references, current o
 - [Reliability, performance, observability, and release gates](reliability-release-gates.md) — exact-head CI, candidate-bound production promotion evidence, separate cloud snapshot/full-sync readiness, authenticated synthetic portfolio/Combined dashboard/Trades performance evidence, actionable failure summaries, and browser diagnostic artifacts.
 - [CI coverage baseline — 2026-11-17](ci/coverage-baseline-2026-11-17.md) — measured V8 coverage, selected financial/store/Worker modules, and aggregate regression floors.
 - [Per-module financial and store coverage policy](ci/module-coverage-policy.md) — exact-run baseline, module-specific minimums, fail-closed artifact validation, and threshold maintenance.
-- [GitHub repository settings follow-up](ci/github-settings-follow-up.md) — manual branch-ruleset and Cloudflare production-environment steps that cannot be represented by workflow files.
+- [GitHub repository settings follow-up](ci/github-settings-follow-up.md) — live branch-ruleset and Cloudflare production-environment settings that cannot be managed through workflow files.
 
 ## Delivery workstreams
 

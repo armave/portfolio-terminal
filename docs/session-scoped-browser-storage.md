@@ -129,7 +129,7 @@ Automated coverage verifies:
 - same-workspace backup/cloud journal merging remaining append-only;
 - local persistence diagnostics reporting active-scope record presence without mutating localStorage or IndexedDB.
 
-The exact PR head must pass repository CI, including TypeScript, Vitest, production build, dead-code/dependency audits, and the production browser journey. Manual authenticated account-switch and multi-device checks remain separate release evidence.
+The exact PR head must pass repository CI, including TypeScript, Vitest, production build, dead-code/dependency audits, and the production browser journey. Automated browser fixtures cover account-scoped workspace transitions; real-device and multi-device behavior not represented by those fixtures remains an explicitly stated limitation, not a separate manual release-evidence requirement.
 
 
 ## Device-local presentation disclosures

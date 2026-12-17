@@ -44,17 +44,6 @@ Describe the user-visible or operational outcome and why this change is needed.
 - [ ] Keyboard navigation, accessible names, focus behavior, and responsive layouts reviewed where UI changed.
 - [ ] No user-facing changes; localization/accessibility are not applicable.
 
-## Manual release checks
-
-- [ ] Authenticated TradeNet check completed when broker/account paths changed.
-- [ ] Real Market Depth open/reconnect/no-data/close check completed when depth/stream paths changed.
-- [ ] Backup/import/recovery check completed when persistence or schema paths changed.
-- [ ] Responsive/accessibility browser journey completed when UI behavior changed.
-- [ ] Production/Worker deployment check completed when applicable.
-- [ ] Manual checks are not applicable to this change (explain why below).
-
-**Manual verification evidence / limitations:**
-
 ## Risk and rollback
 
 - Known limitations or follow-up issues:

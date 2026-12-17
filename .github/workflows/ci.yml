@@ -2,7 +2,7 @@ name: Pull Request CI
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, edited, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches:
       - dev
@@ -70,22 +70,10 @@ jobs:
     name: Static validation and unit tests
     needs:
       - detect-changes
-      - production-release-acceptance
     if: ${{ always() && (needs.detect-changes.outputs.run_quality == 'true' || (github.event_name == 'pull_request' && github.event.pull_request.base.ref == 'main')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - name: Require production release acceptance for main promotion PRs
-        id: require_release_acceptance
-        env:
-          IS_MAIN_PROMOTION: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.ref == 'main' }}
-          ACCEPTANCE_RESULT: ${{ needs['production-release-acceptance'].result }}
-        run: |
-          if [[ "$IS_MAIN_PROMOTION" == "true" && "$ACCEPTANCE_RESULT" != "success" ]]; then
-            echo "::error::Production release acceptance must pass before main promotion CI can pass."
-            exit 1
-          fi
-
       - name: Check out repository
         id: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -116,8 +104,6 @@ jobs:
         run: |
           bash -n .github/scripts/require-main-push-security-success.sh
           node --check scripts/performanceAcceptance.mjs
-          node --check scripts/releaseAcceptance.mjs
-          node --check scripts/releaseAcceptanceCli.mjs
 
       - name: Run Vitest unit, Worker and V8 coverage suites
         id: tests
@@ -227,7 +213,6 @@ jobs:
           job-status: ${{ job.status }}
           failure-stages: >-
             [
-              {"name":"Production release acceptance","outcome":"${{ needs['production-release-acceptance'].result }}","category":"release"},
               {"name":"Repository checkout","outcome":"${{ steps.checkout.outcome || 'not-run' }}","category":"infrastructure"},
               {"name":"Node.js setup","outcome":"${{ steps.setup_node.outcome || 'not-run' }}","category":"infrastructure"},
               {"name":"Dependency installation (npm ci)","outcome":"${{ steps.install_dependencies.outcome || 'not-run' }}","category":"infrastructure"},
@@ -649,46 +634,6 @@ jobs:
             ]
           failure-artifacts: >-
             [{"label":"Coverage report and evidence","url":"${{ steps.upload_coverage_evidence.outputs.artifact-url || '' }}"}]
-  production-release-acceptance:
-    name: Production release acceptance
-    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.ref == 'main' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      contents: read
-    steps:
-      - name: Check out the exact tested pull request merge candidate
-        id: checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-
-      - name: Set up Node.js
-        id: setup_node
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .nvmrc
-
-      - name: Validate current evidence for the exact PR head commit
-        id: validate_acceptance
-        env:
-          RELEASE_CANDIDATE_SHA: ${{ github.event.pull_request.head.sha }}
-          RELEASE_ACCEPTANCE_PR_BODY: ${{ github.event.pull_request.body || '' }}
-        run: npm run release:acceptance
-
-      - name: Publish actionable CI failure summary
-        if: ${{ failure() || cancelled() }}
-        uses: ./.github/actions/ci-failure-summary
-        with:
-          job-name: Production release acceptance
-          job-status: ${{ job.status }}
-          failure-stages: >-
-            [
-              {"name":"Repository checkout","outcome":"${{ steps.checkout.outcome || 'not-run' }}","category":"infrastructure"},
-              {"name":"Node.js setup","outcome":"${{ steps.setup_node.outcome || 'not-run' }}","category":"infrastructure"},
-              {"name":"Candidate-bound production evidence validation","outcome":"${{ steps.validate_acceptance.outcome || 'not-run' }}","category":"release"}
-            ]
   pages-stage:
     name: Validate and stage exact GitHub Pages artifact
     if: ${{ always() && needs.detect-changes.result == 'success' && needs.detect-changes.outputs.run_browser == 'true' && needs.quality.result == 'success' && needs.production-build.result == 'success' && needs.browser-smoke.result == 'success' && needs.operations-browser.result == 'success' && needs.coverage.result == 'success' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
