@@ -2039,9 +2039,15 @@ describe('cloud history revision cache', () => {
       legacy: false
     }));
     const accepted = await runtime.pullCloudHistory('test-secret');
-    await expect(runtime.pushCloudHistory(accepted!, 'test-secret', undefined, {
+    const staleRow = { toJSON: vi.fn(() => ({ id: 'stale-execution' })) };
+    await expect(runtime.pushCloudHistory({
+      brokerExecutedTrades: [staleRow],
+      cashflows: []
+    }, 'test-secret', undefined, {
       isCurrentSession: () => false
     })).resolves.toBe(false);
+    expect(staleRow.toJSON).not.toHaveBeenCalled();
+    expect(accepted).toEqual({ brokerExecutedTrades: [{ id: 'encrypted-history' }], cashflows: [] });
     expect(methods).toEqual(['GET']);
   });
 

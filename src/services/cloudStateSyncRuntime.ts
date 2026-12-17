@@ -1238,8 +1238,8 @@ function pushCloudHistory(
     brokerExecutedTrades: Array.isArray(history.brokerExecutedTrades) ? history.brokerExecutedTrades : [],
     cashflows: Array.isArray(history.cashflows) ? history.cashflows : []
   };
-  const serializedHistory = JSON.stringify(normalizedHistory);
   if (options.isCurrentSession && !options.isCurrentSession()) return Promise.resolve(false);
+  const serializedHistory = secret ? JSON.stringify(normalizedHistory) : undefined;
   const cached = secret ? cloudHistorySnapshotCache.get(secret) : undefined;
   if (
     !options.force &&
