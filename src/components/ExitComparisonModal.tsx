@@ -487,7 +487,7 @@ export function ExitComparisonModal({ initialTicker, storageKey, onClose }: Exit
                 </div>
                 <div class="hidden overflow-x-auto sm:block">
                   <table class="w-full min-w-[42rem] border-collapse text-xs" style={{ fontVariantNumeric: 'tabular-nums' }}>
-                    <thead><tr class="border-b border-slate-800 text-slate-400">
+                    <thead class="sticky top-0 z-10 bg-slate-950/95 backdrop-blur-sm"><tr class="border-b border-slate-800 text-slate-400">
                       <th scope="col" class="px-3 py-2.5 text-left font-semibold">{translateText('Metric', language)}</th>
                       {displayedResult.columns.map((column, index) => <th key={index} scope="col" class={'px-3 py-2.5 text-right font-semibold ' + (bestIndex === index ? 'text-emerald-300' : 'text-cyan-200')}>
                         {index === 0 ? translateText('Period A', language) : translateText('Period B', language)}
