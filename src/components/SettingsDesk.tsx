@@ -289,6 +289,7 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
   }, [currentUser?.id, currentUser?.role]);
 
   useEffect(() => {
+    // jsdom and older embedded browsers may not expose IntersectionObserver.
     if (typeof IntersectionObserver === 'undefined') return;
     const sections = SETTINGS_SECTION_IDS
       .map((id) => document.getElementById(id))
@@ -645,7 +646,8 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
         description={translateText('Manage account, data, and application preferences.', getAppLanguage())}
       />
 
-      <div class="settings-quick-find mb-3 rounded-lg border border-slate-800 bg-slate-950/60 p-3">
+      <div class="sticky top-0 z-20 bg-slate-950/95 py-2 backdrop-blur-sm lg:static lg:bg-transparent lg:p-0 lg:backdrop-blur-none space-y-2">
+      <div class="settings-quick-find rounded-lg border border-slate-800 bg-slate-950/60 p-3">
           <div class="flex flex-col gap-1.5">
             <label class="text-[11px] font-semibold text-slate-300" htmlFor="settingsQuickFind">{translateText('Find a setting')}</label>
             <div class="relative">
@@ -692,8 +694,34 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
             </div>
           )}
         </div>
-      <nav class="settings-section-nav" aria-label={translateText('Settings sections')}>
-        <div class={`settings-section-nav-groups ${account?.role === 'guest' ? 'settings-section-nav-groups--guest' : ''}`}>
+        <label class="settings-section-nav-mobile grid! lg:hidden!">
+          <span>{translateText('Jump to section')}</span>
+          <select
+            aria-label={translateText('Jump to Settings section')}
+            value={activeSettingsSection}
+            onChange={(event) => navigateToSettingsSection((event.currentTarget as HTMLSelectElement).value)}
+           {...nonAuthFieldProps}>
+            <optgroup label={translateText('Workspace')}>
+              <option value="settings-account-section">{translateText('Account')} — {translateText('Profile & language')}</option>
+              <option value="settings-data-section">{translateText('Data & Sync')} — {translateText('Live status & cadence')}</option>
+            </optgroup>
+            {(permissions.canManageBackups || permissions.canEditPortfolioSettings || permissions.canEditBrokerRules) && <optgroup label={translateText('Portfolio')}>
+              {permissions.canManageBackups && <option value="settings-recovery-section">{translateText('Backup & recovery')} — {translateText('Export, import & restore')}</option>}
+              {permissions.canEditPortfolioSettings && <option value="settings-portfolio-section">{translateText('Portfolio planning settings')} — {translateText('Planning defaults')}</option>}
+              {permissions.canEditBrokerRules && <option value="settings-broker-section">{translateText('Broker & Trading')} — {translateText('Financing & commissions')}</option>}
+            </optgroup>}
+            <optgroup label={translateText('Management & help')}>
+              {account?.role === 'admin' && <option value="settings-access-section">{translateText('Access management')} — {translateText('Users & roles')}</option>}
+              <option value="settings-maintenance-section">{translateText('Diagnostics & Security')} — {translateText('Device & application health')}</option>
+              <option value="settings-help-section">{translateText('Methodology & Help')} — {translateText('Calculations & guidance')}</option>
+            </optgroup>
+          </select>
+        </label>
+      </div>
+      <div class="grid grid-cols-1 gap-4 lg:grid lg:grid-cols-[220px_minmax(0,1fr)] lg:items-start lg:gap-6">
+        <aside class="hidden min-w-0 lg:sticky lg:top-20 lg:block lg:self-start">
+          <nav class="settings-section-nav lg:sticky lg:top-20 lg:top-20!" aria-label={translateText('Settings sections')}>
+        <div class="settings-section-nav-groups-rail grid grid-cols-1 gap-3">
           <div class="settings-section-nav-group" role="group" aria-label={translateText('Workspace')}>
             <h3>{translateText('Workspace')}</h3>
             <div class="settings-section-nav-links">
@@ -718,30 +746,11 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
             </div>
           </div>
         </div>
-        <label class="settings-section-nav-mobile">
-          <span>{translateText('Jump to section')}</span>
-          <select
-            aria-label={translateText('Jump to Settings section')}
-            value={activeSettingsSection}
-            onChange={(event) => navigateToSettingsSection((event.currentTarget as HTMLSelectElement).value)}
-           {...nonAuthFieldProps}>
-            <optgroup label={translateText('Workspace')}>
-              <option value="settings-account-section">{translateText('Account')} — {translateText('Profile & language')}</option>
-              <option value="settings-data-section">{translateText('Data & Sync')} — {translateText('Live status & cadence')}</option>
-            </optgroup>
-            {(permissions.canManageBackups || permissions.canEditPortfolioSettings || permissions.canEditBrokerRules) && <optgroup label={translateText('Portfolio')}>
-              {permissions.canManageBackups && <option value="settings-recovery-section">{translateText('Backup & recovery')} — {translateText('Export, import & restore')}</option>}
-              {permissions.canEditPortfolioSettings && <option value="settings-portfolio-section">{translateText('Portfolio planning settings')} — {translateText('Planning defaults')}</option>}
-              {permissions.canEditBrokerRules && <option value="settings-broker-section">{translateText('Broker & Trading')} — {translateText('Financing & commissions')}</option>}
-            </optgroup>}
-            <optgroup label={translateText('Management & help')}>
-              {account?.role === 'admin' && <option value="settings-access-section">{translateText('Access management')} — {translateText('Users & roles')}</option>}
-              <option value="settings-maintenance-section">{translateText('Diagnostics & Security')} — {translateText('Device & application health')}</option>
-              <option value="settings-help-section">{translateText('Methodology & Help')} — {translateText('Calculations & guidance')}</option>
-            </optgroup>
-          </select>
-        </label>
-      </nav>
+          </nav>
+        </aside>
+        <div class="min-w-0 max-w-3xl space-y-5">
+
+
 
       <section id="settings-account-section" class="settings-section" aria-labelledby="settingsAccountTitle">
         <div class="settings-section-heading">
@@ -886,7 +895,7 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
               <p class="text-[11px] text-amber-100">{translateText('Export a JSON backup before pulling cloud state or resetting the portfolio.')}</p>
 
             </section>}
-        <div class="settings-panel settings-cloud-recovery-panel space-y-3">
+        <div class="settings-panel settings-cloud-recovery-panel border-rose-900/60! bg-rose-950/15! space-y-3">
           <div class="settings-subsection-heading">
             <h3>{translateText('Cloud recovery')}</h3>
             <p>{translateText("Replace this device's local portfolio with the latest shared cloud snapshot. Unsynced local changes can be lost; export a JSON backup first. The app will ask for confirmation before replacing data.")}</p>
@@ -895,7 +904,7 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
             type="button"
             onClick={() => emitUiEvent('settings:pull-cloud-state')}
             aria-label={translateText('Replace local portfolio from cloud')}
-            class="min-h-11 rounded border border-amber-700 bg-amber-950/40 px-3 py-2 text-xs font-bold text-amber-100 hover:bg-amber-900/60"
+            class="min-h-11 rounded border border-rose-800 bg-rose-950/35 px-3 py-2 text-xs font-bold text-rose-100 hover:bg-rose-900/50"
           >{translateText('Replace local portfolio from cloud')}</button>
         </div>
         <div class="settings-panel settings-recovery-panel space-y-3">
@@ -911,13 +920,15 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
                 title={translateText('Export portfolio state to JSON file')}
                 class="h-10 bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-300 text-xs font-bold px-2.5 py-1 rounded transition flex items-center justify-center text-center"
               >{translateText('Export')}</button>
-              <button
-                type="button"
-                onClick={() => emitUiEvent('settings:backup-import-request')}
-                title={translateText('Validate and confirm a portfolio backup import; cloud sync depends on KV configuration')}
-                aria-label={translateText('Import portfolio backup from JSON')}
-                class="h-10 bg-slate-800 hover:bg-slate-700 border border-slate-600 text-purple-300 text-xs font-bold px-2.5 py-1 rounded transition flex items-center justify-center text-center"
-              >{translateText('Import')}</button>
+              <div class="min-w-0 rounded-lg border border-rose-900/60 bg-rose-950/15 p-1">
+                <button
+                  type="button"
+                  onClick={() => emitUiEvent('settings:backup-import-request')}
+                  title={translateText('Validate and confirm a portfolio backup import; cloud sync depends on KV configuration')}
+                  aria-label={translateText('Import portfolio backup from JSON')}
+                  class="min-h-11 w-full rounded border border-rose-800 bg-rose-950/35 px-2.5 py-1 text-xs font-bold text-rose-200 transition hover:bg-rose-900/50"
+                >{translateText('Import')}</button>
+              </div>
 
             </div>}
                       {permissions.canManageBackups && <div class="settings-data-safety-note flex w-full items-start gap-2 rounded-lg border border-amber-900/60 bg-amber-950/20 px-3 py-3 text-[10px] leading-relaxed text-amber-100/90" role="note" aria-label={translateText('Portfolio data safety warning')}>
@@ -925,7 +936,7 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
               <p class="min-w-0 font-semibold text-left text-amber-200">{translateText("Export a JSON backup before pulling cloud state or resetting the portfolio.")}</p>
             </div>}
         </div>
-        <details class="settings-danger-zone" open={dangerZoneOpen} onToggle={(event) => setDangerZoneOpen((event.currentTarget as HTMLDetailsElement).open)}>
+        <details class="settings-danger-zone border-rose-900/60! bg-rose-950/15!" open={dangerZoneOpen} onToggle={(event) => setDangerZoneOpen((event.currentTarget as HTMLDetailsElement).open)}>
           <summary>{translateText('Danger zone')}</summary>
           <div class="settings-danger-zone-content">
             <div>
@@ -1398,6 +1409,8 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
           <div class="pt-3"><PortfolioMethodologyPanel /></div>
         </details>
       </section>
+        </div>
+      </div>
     </div>
   );
 }
