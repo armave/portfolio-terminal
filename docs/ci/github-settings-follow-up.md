@@ -1,4 +1,4 @@
-# GitHub repository settings — manual administrator steps
+# GitHub repository settings — live configuration and access limits
 
 The GitHub connection used for this work can inspect repository rulesets but does not expose repository-administration writes. The committed workflow files therefore do not claim to have changed these settings.
 
@@ -72,7 +72,7 @@ The example JSON files are reference payloads. Review them against the live rule
 Use **Settings → Environments → cloudflare-production**:
 
 - Restrict deployment branches to `main` only.
-- Add the intended required reviewer(s) for production deployment approval.
+- Leave the required reviewers list empty to allow the `main`-only Worker deployment to proceed without a manual approval gate. Keep the environment branch restriction and environment-scoped secrets.
 - Store `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` as environment secrets (not repository-wide secrets), with the minimum deployment permissions needed.
 - Keep the Worker workflow's own `refs/heads/main` guard, Wrangler dry-run, and non-canceling deployment concurrency enabled.
 
@@ -109,8 +109,22 @@ These runs demonstrate that the checks ran on the exact merge commit. They do no
 
 **Administrator actions still required:** populate and activate the dev-protection required-check and pull-request rules; decide whether main requires approval and latest-push approval; review or remove the always-bypass actor only with explicit owner approval; and inspect cloudflare-production branch restrictions/reviewers/secrets in Settings. These are live repository/environment settings and are not changed by the source PR described in this document.
 
-### Production release acceptance — implementation follow-up
+## Live recheck — 2026-12-17
 
-The **Production release acceptance** job in `.github/workflows/ci.yml` runs for main-targeting PR open, synchronize, reopen, and description-edit events. Description edits rerun full applicable CI in the same PR concurrency group, replacing any older run for that PR. The required **Static validation and unit tests** job waits for the gate and fails closed when the acceptance result is not `success`; validation runs again rather than reusing stale check results. PRs targeting `dev` remain evidence-free.
+The live repository rulesets API currently reports:
 
-The main ruleset reference includes **Production release acceptance** as an additional explicit context; the dev reference intentionally excludes it. The live main ruleset has not yet been updated with that standalone context, but merge enforcement is provided by the existing required quality context. Repository-content changes cannot mutate live GitHub rulesets or bypass actors.
+| Setting | `main-protection` (ID 25641648) | `dev-protection` (ID 29004837) |
+|---|---|---|
+| Enforcement | Active | Active |
+| Target | `refs/heads/main` | `refs/heads/dev` |
+| Required status checks | Eight automated CI/security contexts | Empty list |
+| Required PR approvals | 0 | No PR rule in this ruleset |
+| Latest-push / code-owner / thread-resolution approval | Disabled | Not configured |
+| Bypass | RepositoryRole actor ID 5, mode `always` | None |
+| Connection capability | `always` | `never` |
+
+The active `main-protection` contexts are Static validation and unit tests, Production build and artifact, Production browser smoke and performance, Operations Browser Journey / Account, Settings and guest browser journey, Workflow lint and security analysis, New-commit secret scan, CodeQL JavaScript and TypeScript, and Coverage baseline and thresholds. The live ruleset does not list a standalone **Production release acceptance** status context. The repository CI workflow previously enforced its manual evidence manifest inside the quality job; this code-level dependency is being removed. The checked-in `main-protection.json` reference is updated to contain only automated checks.
+
+The current GitHub connection cannot read or modify repository environment settings. The `cloudflare-production` environment's required reviewers, branch restrictions, and secret scope therefore remain **unverified and unchanged** by this repository-code change. The requested target is an empty required-reviewer list, a `main`-only deployment branch restriction, and the existing Cloudflare credentials kept as environment-scoped secrets. Do not infer that the manual deployment approval has been removed until the live environment's reviewer list is checked.
+
+The repository connection also exposes no ruleset-write operation. The observed `dev-protection` ruleset still has no required CI contexts; this was not changed by the removal of manual production evidence. The active `main-protection` ruleset's always-bypass actor remains an administrator-controlled exception.

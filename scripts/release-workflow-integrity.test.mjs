@@ -53,60 +53,37 @@ describe('change-aware CI execution', () => {
   });
 });
 
-describe('candidate-bound production release acceptance', () => {
-  it('runs the acceptance gate on main PR open, synchronize, reopen and edit events', () => {
+describe('automated promotion checks without manual evidence', () => {
+  it('does not require a user-supplied production evidence manifest', () => {
     const workflow = readRepoFile('.github/workflows/ci.yml');
-    expect(workflow).toContain('types: [opened, synchronize, reopened, edited, ready_for_review]');
-    expect(workflow).toContain("github.event.pull_request.base.ref == 'main'");
-    expect(workflow).toContain('RELEASE_CANDIDATE_SHA: ${{ github.event.pull_request.head.sha }}');
-    expect(workflow).toContain('RELEASE_ACCEPTANCE_PR_BODY: ${{ github.event.pull_request.body || \'\' }}');
-    expect(workflow).toContain('ref: ${{ github.sha }}');
-    expect(workflow).toContain('run: npm run release:acceptance');
-    expect(workflow).toContain("group: pr-ci-${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || 'shared' }}");
-    expect(workflow).not.toContain('pull_request_target');
-    expect(workflow).not.toContain('secrets.');
-  });
+    const manifestPackage = JSON.parse(readRepoFile('package.json'));
 
-  it('reruns full required validation when production evidence is edited', () => {
-    const workflow = readRepoFile('.github/workflows/ci.yml');
-    expect(workflow).toContain('    name: Static validation and unit tests\n    needs:\n      - detect-changes\n      - production-release-acceptance');
-    expect(workflow).toContain("ACCEPTANCE_RESULT: ${{ needs['production-release-acceptance'].result }}");
-    expect(workflow).toContain('Production release acceptance must pass before main promotion CI can pass.');
+    expect(workflow).not.toContain('production-release-acceptance');
+    expect(workflow).not.toContain('release-acceptance');
+    expect(manifestPackage.scripts).not.toHaveProperty('release:acceptance');
+    expect(workflow).toContain('name: Static validation and unit tests');
     expect(workflow).toContain('run: npm run test:coverage');
-    expect(workflow).toContain('if: always()');
-    expect(workflow).not.toContain("if: ${{ github.event_name != 'pull_request' || github.event.action != 'edited' }}");
+    expect(workflow).toContain('name: Production build and artifact');
+    expect(workflow).toContain('name: Production browser smoke and performance');
+    expect(workflow).toContain('name: Coverage baseline and thresholds');
   });
 
-  it('requires release acceptance on main and keeps development PRs evidence-free', () => {
+  it('keeps the main promotion reference limited to automated CI and security checks', () => {
     const mainRules = JSON.parse(readRepoFile('docs/ci/github-rulesets/main-protection.json'));
     const devRules = JSON.parse(readRepoFile('docs/ci/github-rulesets/dev-protection.json'));
     const mainChecks = mainRules.rules.find(rule => rule.type === 'required_status_checks')
       .parameters.required_status_checks.map(check => check.context);
     const devChecks = devRules.rules.find(rule => rule.type === 'required_status_checks')
       .parameters.required_status_checks.map(check => check.context);
+
     expect(mainChecks).toContain('Static validation and unit tests');
-    expect(mainChecks).toContain('Production release acceptance');
+    expect(mainChecks).toContain('Production build and artifact');
+    expect(mainChecks).toContain('Production browser smoke and performance');
+    expect(mainChecks).toContain('Coverage baseline and thresholds');
+    expect(mainChecks).not.toContain('Production release acceptance');
     expect(devChecks).not.toContain('Production release acceptance');
   });
 });
-
-  it('places the release-acceptance guard inside quality validation, not change classification', () => {
-    const workflow = readRepoFile('.github/workflows/ci.yml');
-    const classifyStart = workflow.indexOf('  detect-changes:');
-    const qualityStart = workflow.indexOf('  quality:');
-    const productionBuildStart = workflow.indexOf('  production-build:');
-    const guard = workflow.indexOf('name: Require production release acceptance for main promotion PRs');
-
-    expect(classifyStart).toBeGreaterThan(-1);
-    expect(qualityStart).toBeGreaterThan(classifyStart);
-    expect(productionBuildStart).toBeGreaterThan(qualityStart);
-    expect(guard).toBeGreaterThan(qualityStart);
-    expect(guard).toBeLessThan(productionBuildStart);
-    expect(workflow.slice(classifyStart, qualityStart)).not.toContain('Require production release acceptance');
-    expect(workflow.slice(classifyStart, qualityStart)).not.toContain('"name":"Production release acceptance"');
-    expect(workflow.slice(qualityStart, productionBuildStart)).toContain('"name":"Production release acceptance"');
-    expect(workflow.slice(qualityStart, productionBuildStart)).toContain("ACCEPTANCE_RESULT: ${{ needs['production-release-acceptance'].result }}");
-  });
 
 describe('production deployment security gates', () => {
   it('requires a successful exact-main push security run with the blocking new-commit secret scan', () => {

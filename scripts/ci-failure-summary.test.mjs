@@ -41,11 +41,11 @@ describe('CI failure summary', () => {
     expect(summary).toContain('Preserve and inspect the original run');
   });
 
-  it('distinguishes unavailable production evidence from test and infrastructure failures', () => {
+  it('classifies failed exact-candidate artifact validation separately from test and infrastructure failures', () => {
     const summary = renderCiFailureSummary({
       ...baseReport,
-      job: 'Production release acceptance',
-      stages: [{ name: 'Candidate evidence validation', outcome: 'failure', category: 'release' }]
+      job: 'Production artifact provenance',
+      stages: [{ name: 'Build provenance validation', outcome: 'failure', category: 'release' }]
     });
 
     expect(summary).toContain('BLOCKED');
