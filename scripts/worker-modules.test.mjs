@@ -225,6 +225,18 @@ describe('TradeNet client error allowlist', () => {
     });
   });
 
+  it('retains bounded top-level provider retry delays without forwarding the error message', () => {
+    const response = getTradeNetErrorResponse(Object.assign(
+      new Error('provider-private-error must-not-return'),
+      { status: 429, retryAfterSeconds: 1_000_000 }
+    ));
+    expect(response).toEqual({
+      status: 429,
+      message: 'TradeNet is rate limited. Retry after the indicated interval.',
+      diagnostics: { retryAfterSeconds: 604_800 }
+    });
+  });
+
   it('keeps bounded login diagnostics while excluding provider text and unknown values', () => {
     const providerMessage = 'private email person@example.com password=do-not-share';
     expect(sanitizeTradeNetDiagnostics({
