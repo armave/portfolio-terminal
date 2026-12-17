@@ -264,7 +264,7 @@ export function PortfolioPerformancePanel() {
         </div>
       ) : (
         <>
-          <div class="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
+          <div class="mt-3 grid grid-cols-2 gap-2 lg:grid-cols-4">
             <div class="rounded-lg border border-slate-800 bg-slate-900/70 p-3">
               <div class="text-[10px] text-slate-500">{label('Time-weighted return')}</div>
               <div class="mt-1 text-xl font-bold tabular-nums text-slate-100">
@@ -340,7 +340,7 @@ export function PortfolioPerformancePanel() {
                 <table class="w-full min-w-[340px] text-xs">
                   <thead class="text-[10px] uppercase tracking-wide text-slate-500">
                     <tr>
-                      <th scope="col" class="py-2 pr-3 text-left">{label('Month')}</th>
+                      <th scope="col" class="sticky left-0 z-10 bg-slate-950/95 py-2 pr-3 text-left">{label('Month')}</th>
                       <th scope="col" class="py-2 px-3 text-right">{label('Period return')}</th>
                       <th scope="col" class="py-2 pl-3 text-right">{label('Cumulative return')}</th>
                     </tr>
@@ -348,7 +348,7 @@ export function PortfolioPerformancePanel() {
                   <tbody class="divide-y divide-slate-800">
                     {monthlyPoints.map(point => (
                       <tr key={point.period}>
-                        <td class="py-2 pr-3 text-slate-300">{point.period}</td>
+                        <td class="sticky left-0 z-10 bg-slate-950/95 py-2 pr-3 text-slate-300">{point.period}</td>
                         <td class="py-2 px-3 text-right font-mono tabular-nums text-slate-200">{formatPercent(point.periodReturn)}</td>
                         <td class="py-2 pl-3 text-right font-mono tabular-nums text-slate-200">{formatPercent(point.cumulativeReturn)}</td>
                       </tr>

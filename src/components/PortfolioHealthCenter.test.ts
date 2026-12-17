@@ -52,6 +52,16 @@ describe('Portfolio Health Center', () => {
     expect(source).toContain('summarizeQuoteFreshness(quoteHoldings, now, refreshIntervalMs)');
     expect(source).toContain('window.setInterval(() => setNow(Date.now()), 30_000)');
     expect(source).toContain('attentionCount');
+    expect(source).toContain("quoteState !== 'current'");
+    expect(source).toContain("streamState !== 'live' && streamState !== 'verified'");
+    expect(source).toContain("tradeState !== 'confirmed'");
+    expect(source).toContain('const showDetails = attentionCount > 0 || detailsOpen;');
+    expect(source).toContain('data-testid="portfolio-health-summary"');
+    expect(source).toContain('data-testid="portfolio-health-details-toggle"');
+    expect(source).toContain('aria-expanded={showDetails}');
+    expect(source).toContain('aria-controls="portfolioHealthDetails"');
+    expect(source).toContain('min-h-11');
+    expect(source).toContain('hidden={!showDetails}');
     expect(source).toContain("actionLabel={streamState !== 'live' && streamState !== 'verified' ? translateText('Check account stream', language) : undefined}");
     expect(source).toContain('Quote stream paused while the market is closed. Last-known-good prices are retained.');
     expect(source).toContain('subscribeFreedomQuoteStreamStatus(setQuoteStreamStatus)');
@@ -68,7 +78,7 @@ describe('Portfolio Health Center', () => {
       source.indexOf('const attentionCount ='),
       source.indexOf('].filter(Boolean).length', source.indexOf('const attentionCount ='))
     );
-    expect(attentionCriteria).toContain('needsCloudRecovery');
+    expect(attentionCriteria).toContain("cloudTone !== 'success'");
     expect(source).toContain('{needsCloudRecovery && (');
     expect(source).toContain('data-testid="portfolio-health-cloud-recovery"');
     expect(source).toContain('onClick={onOpenSettings}');
