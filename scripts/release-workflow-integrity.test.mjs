@@ -60,6 +60,8 @@ describe('automated promotion checks without manual evidence', () => {
 
     expect(workflow).not.toContain('production-release-acceptance');
     expect(workflow).not.toContain('release-acceptance');
+    expect(workflow).toContain('types: [opened, synchronize, reopened, ready_for_review]');
+    expect(workflow).not.toContain('edited');
     expect(manifestPackage.scripts).not.toHaveProperty('release:acceptance');
     expect(workflow).toContain('name: Static validation and unit tests');
     expect(workflow).toContain('run: npm run test:coverage');
