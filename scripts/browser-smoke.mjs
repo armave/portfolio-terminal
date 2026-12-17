@@ -1578,10 +1578,30 @@ async function assertManyTickerNavigation(page, { expectResponsiveShell = true }
     const mobileDestinationKinds = mobileDestinationButtons.map((button) =>
       button.getAttribute('data-mobile-nav-kind')
     );
+    const stripStyle = getComputedStyle(strip);
+    const navStyle = getComputedStyle(nav);
     const result = {
-      stripDisplay: getComputedStyle(strip).display,
+      stripDisplay: stripStyle.display,
       stripClientWidth: strip.clientWidth,
       stripScrollWidth: strip.scrollWidth,
+      stripStyle: {
+        width: stripStyle.width,
+        minWidth: stripStyle.minWidth,
+        maxWidth: stripStyle.maxWidth,
+        flex: stripStyle.flex,
+        flexBasis: stripStyle.flexBasis,
+        overflowX: stripStyle.overflowX,
+        flexWrap: stripStyle.flexWrap
+      },
+      navStyle: {
+        marginActive: nav.getAttribute('data-margin-active'),
+        width: navStyle.width,
+        minWidth: navStyle.minWidth,
+        flex: navStyle.flex,
+        overflowX: navStyle.overflowX,
+        flexWrap: navStyle.flexWrap
+      },
+      tickerCount: strip.querySelectorAll('button').length,
       stripBounds: (() => {
         const bounds = strip.getBoundingClientRect();
         return { left: bounds.left, right: bounds.right };
@@ -1619,7 +1639,7 @@ async function assertManyTickerNavigation(page, { expectResponsiveShell = true }
     throw new Error('The mobile ticker rail does not retain its own usable navigation row.');
   }
   if (mobileMeasurements.stripScrollWidth <= mobileMeasurements.stripClientWidth + 20) {
-    throw new Error('A 50-ticker mobile portfolio did not become independently scrollable.');
+    throw new Error('A 50-ticker mobile portfolio did not become independently scrollable: ' + JSON.stringify(mobileMeasurements));
   }
   if (new Set(mobileMeasurements.cloneTops).size !== 1) {
     throw new Error('Mobile ticker destinations wrapped into multiple rows instead of scrolling.');
