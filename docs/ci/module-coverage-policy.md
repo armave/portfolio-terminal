@@ -4,11 +4,13 @@
 
 The initial per-module floors are measured from the successful **Pull Request CI** run [#6059](https://github.com/armave/portfolio-terminal/actions/runs/48032297267) on development commit [`d580b36f84663b4db7ad84554bdc6a65a6307d95`](https://github.com/armave/portfolio-terminal/commit/d580b36f84663b4db7ad84554bdc6a65a6307d95), captured on **2026-12-08**. The policy records both the measured baseline and the enforced minimum in [`module-coverage-gates.json`](module-coverage-gates.json).
 
+The `worker/tradenetLogin.js` module baseline was measured from the V8 coverage output in PR CI run [#6766](https://github.com/armave/portfolio-terminal/actions/runs/50021901954) on exact commit [`caa323fc8d0c3aa2456b9e6c14622a66a90f8840`](https://github.com/armave/portfolio-terminal/commit/caa323fc8d0c3aa2456b9e6c14622a66a90f8840), captured on **2026-12-17**. Its entry stores module-specific `baselineSource` metadata so existing module baselines retain their original provenance.
+
 This is a fresh report from the exact development base used for the implementation. The production baseline was independently checked against [main CI run #6053](https://github.com/armave/portfolio-terminal/actions/runs/48031474995) on commit [`b1cea8d44b98c7fa1d8cabcab1c36b9d3cd67b62`](https://github.com/armave/portfolio-terminal/commit/b1cea8d44b98c7fa1d8cabcab1c36b9d3cd67b62); every configured main-branch module also met these minimums. The older [aggregate coverage baseline](coverage-baseline-2026-11-17.md) remains a historical record.
 
 ## Scope
 
-The policy protects 17 production modules that own financial calculations, transaction history, persistence, reconciliation, synchronization, or Worker authorization/storage boundaries:
+The policy currently protects 22 production modules across financial calculations, transaction history, portfolio persistence, synchronization, and Worker/DO authorization and broker-integration boundaries:
 
 - Financial transaction, lot, journal, cost-basis, fee, cashflow, and attribution modules.
 - Canonical portfolio store, migration, subscription, and Trades history synchronization modules.
@@ -24,6 +26,11 @@ Each cell shows **measured baseline / enforced minimum**. Values are percentages
 |---|---:|---:|---:|---:|
 | `worker.js` | 78.24 / 76 | 75.08 / 73 | 76.96 / 74 | 67.18 / 65 |
 | `state-store.js` | 79.13 / 77 | 75.43 / 73 | 83.27 / 81 | 74.33 / 72 |
+| `worker/auth.js` | 100.00 / 97 | 100.00 / 97 | 100.00 / 97 | 91.66 / 89 |
+| `worker/rateLimit.js` | 96.00 / 93 | 89.65 / 87 | 100.00 / 97 | 85.00 / 82 |
+| `worker/tradenetErrors.js` | 100.00 / 97 | 98.24 / 96 | 100.00 / 97 | 88.88 / 86 |
+| `worker/tradenetLogin.js` | 96.49 / 94 | 93.24 / 91 | 100.00 / 98 | 87.07 / 85 |
+| `worker/tradenetWs.js` | 100.00 / 97 | 100.00 / 97 | 100.00 / 97 | 87.50 / 85 |
 | `src/domain/brokerTransactionReconciliation.ts` | 97.59 / 95 | 94.05 / 92 | 92.55 / 90 | 85.02 / 82 |
 | `src/domain/closedHistoryFeeAudit.ts` | 85.56 / 83 | 83.25 / 80 | 100.00 / 98 | 70.52 / 68 |
 | `src/domain/closedHistoryFees.ts` | 98.55 / 96 | 95.21 / 93 | 97.61 / 95 | 82.86 / 80 |

@@ -3,6 +3,7 @@ import { normalizeTradeNetHistoricalFxResponse } from "./src/services/tradeNetHi
 import { sanitizeFreedomMarketDepth } from "./src/services/freedomMarketDepth.js";
 import { logServerDiagnostic } from "./safeServerDiagnostics.js";
 import { createTradeNetSafeError, getTradeNetErrorResponse } from "./worker/tradenetErrors.js";
+import { classifyTradeNetLoginHttpFailure, classifyTradeNetLoginPayloadFailure } from "./worker/tradenetLogin.js";
 import { createTenantAuthorizationAssertion } from "./worker/auth.js";
 import { AUTH_EDGE_RATE_LIMITED_PATHS, enforceAuthEdgeRateLimit, isTrustedCloudflareClientIp } from "./worker/rateLimit.js";
 import { createTradeNetWebSocketHandshakeError, getTradeNetWebSocketHandshakeStatus, openTradeNetWebSocket } from "./worker/tradenetWs.js";
@@ -567,29 +568,6 @@ export function sanitizeFreedomActiveOrders(response) {
 
 
 /**
- * Return a bounded login error description without exposing identifiers or secrets.
- * TradeNet's documented authByLogin failure shape is { errMsg, code }.
- */
-function sanitizeFreedomLoginError(value) {
-    if (typeof value !== "string") return null;
-    const sanitized = value
-        .replace(/(password|passwd|pwd|login|username|email|sid|token|signature|secret)\s*[:=]\s*[^,\s;)]+/gi, "$1=[redacted]")
-        .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[email redacted]")
-        .replace(/\+?\d[\d\s().-]{7,}\d/g, "[phone redacted]")
-        .replace(/\s+/g, " ")
-        .trim()
-        .slice(0, 160);
-    return sanitized || null;
-}
-
-function getFreedomLoginErrorCode(payload) {
-    const value = payload?.errorCode ?? payload?.code;
-    if (typeof value === "number" && Number.isFinite(value)) return value;
-    if (typeof value === "string" && /^[A-Za-z0-9_.-]{1,32}$/.test(value)) return value;
-    return null;
-}
-
-/**
  * Obtain a short-lived TradeNet account SID for a single diagnostic request.
  * Credentials and SID remain inside the Worker; neither is logged or returned.
  */
@@ -614,69 +592,11 @@ async function createFreedomDiagnosticSessionDirect(env) {
     }, 12000);
     const payload = await response.json().catch(() => null);
     if (!response.ok) {
-        const providerErrorValue = payload?.error ?? payload?.errMsg ?? payload?.message;
-        const providerErrorMessage = sanitizeFreedomLoginError(providerErrorValue);
-        const blocked = payload?.blocked === true || (typeof providerErrorMessage === "string" &&
-            /(?:login|sign[\s-]?in|account).{0,80}(?:blocked|locked|disabled)|(?:blocked|locked|disabled).{0,80}(?:login|sign[\s-]?in|account)/i.test(providerErrorMessage));
-        const error = createTradeNetSafeError(
-            blocked ? "login_locked" : response.status >= 500 ? "upstream_unavailable" : "authentication_failed",
-            blocked ? 423 : response.status >= 500 ? 502 : 401
-        );
-        error.diagnostics = {
-            phase: blocked ? "login_blocked" : "login_http_response",
-            loginResponseReceived: true,
-            loginHttpStatus: response.status,
-            payloadReceived: Boolean(payload)
-        };
-        throw error;
+        throw classifyTradeNetLoginHttpFailure(response.status, payload);
     }
     if (!payload || payload.success !== true || payload.logged !== true ||
         typeof payload.SID !== "string" || payload.SID.length < 10 || payload.real !== true) {
-        const hasFlag = (names) => names.some(name => payload &&
-            Object.prototype.hasOwnProperty.call(payload, name) &&
-            payload[name] !== false && payload[name] !== null && payload[name] !== "");
-        const providerErrorValue = payload?.error ?? payload?.errMsg ?? payload?.message;
-        const providerErrorMessage = sanitizeFreedomLoginError(providerErrorValue);
-        const providerErrorCode = getFreedomLoginErrorCode(payload);
-        const isLoginBlocked = payload?.blocked === true || (typeof providerErrorMessage === "string" &&
-            /(?:login|sign[\s-]?in|account).{0,80}(?:blocked|locked|disabled)|(?:blocked|locked|disabled).{0,80}(?:login|sign[\s-]?in|account)/i.test(providerErrorMessage));
-        const failedChecks = [];
-        if (!payload) failedChecks.push("login_payload_missing_or_invalid_json");
-        if (payload?.success !== true) failedChecks.push("success_not_true");
-        if (payload?.logged !== true) failedChecks.push("logged_not_true");
-        if (typeof payload?.SID !== "string" || payload.SID.length < 10) failedChecks.push("sid_missing_or_invalid");
-        if (payload?.real !== true) failedChecks.push("production_session_not_confirmed");
-        if (providerErrorMessage || providerErrorCode !== null) failedChecks.push("provider_returned_login_error");
-        if (isLoginBlocked) failedChecks.push("login_blocked_cooldown");
-        const error = createTradeNetSafeError(
-            isLoginBlocked ? "login_locked" : payload?.real === false ? "access_forbidden" : "authentication_failed",
-            isLoginBlocked ? 423 : payload?.real === false ? 403 : 401
-        );
-        error.diagnostics = {
-            phase: isLoginBlocked ? "login_blocked" : "login_response_validation",
-            loginResponseReceived: true,
-            loginHttpStatus: response.status,
-            payloadReceived: Boolean(payload),
-            success: payload?.success === true,
-            logged: payload?.logged === true,
-            sidPresent: typeof payload?.SID === "string" && payload.SID.length >= 10,
-            productionSession: payload?.real === true ? true : payload?.real === false ? false : null,
-            verificationChallengeIndicated: hasFlag([
-                "verificationRequired", "needVerification", "challengeRequired",
-                "captchaRequired", "twoFactorRequired", "otpRequired", "smsRequired"
-            ]),
-            providerErrorFieldPresent: Boolean(payload && (
-                Object.prototype.hasOwnProperty.call(payload, "errMsg") ||
-                Object.prototype.hasOwnProperty.call(payload, "error") ||
-                Object.prototype.hasOwnProperty.call(payload, "errorCode") ||
-                Object.prototype.hasOwnProperty.call(payload, "code") ||
-                Object.prototype.hasOwnProperty.call(payload, "message")
-            )),
-            providerErrorCode,
-            providerErrorMessage,
-            failedChecks
-        };
-        throw error;
+        throw classifyTradeNetLoginPayloadFailure(response.status, payload);
     }
     return payload.SID;
 }
