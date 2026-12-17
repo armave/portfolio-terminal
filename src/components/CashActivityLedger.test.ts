@@ -133,6 +133,10 @@ describe('Cash Activity read-only ledger', () => {
     expect(source).toContain('historyAmount(knownInflows)');
     expect(source).toContain('historyAmount(knownOutflows)');
     expect(source).toContain('signedAmountText(currencySummary.netMovement, currencySummary.currency)');
+    const summaryIndex = source.indexOf("aria-label={translateText('Filtered cash activity summary'");
+    const emptyStateIndex = source.indexOf('{filteredRows.length === 0 ? (');
+    expect(summaryIndex).toBeGreaterThanOrEqual(0);
+    expect(summaryIndex).toBeLessThan(emptyStateIndex);
   });
 
   it('keeps account balances separate from filtered, verified USD cashflow summaries', () => {

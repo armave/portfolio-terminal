@@ -741,24 +741,6 @@ export function CashActivityLedger({ viewState, onViewStateChange }: CashActivit
           </div>
         )}
 
-        {filteredRows.length === 0 ? (
-          <div class="mt-3 rounded border border-slate-800 px-3 py-8 text-center text-xs text-slate-500">
-            <p role="status">{translateText(rows.length > 0 ? 'No cash activity matches these filters.' : 'No cash activity is available yet.', language)}</p>
-            {hasActiveFilters && (
-              <div class="mt-2 flex flex-col items-center gap-2">
-                <p>{translateText('Remove a filter or clear all filters to see more activity.', language)}</p>
-                <button
-                  type="button"
-                  onClick={clearFilters}
-                  class="min-h-9 rounded border border-slate-700 px-3 text-xs font-semibold text-slate-200 transition hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300"
-                >
-                  {translateText('Clear filters', language)}
-                </button>
-              </div>
-            )}
-          </div>
-        ) : (
-          <>
             <div role="status" aria-live="polite" aria-label={translateText('Filtered cash activity summary', getAppLanguage())}
               class="sticky top-0 z-20 -mx-3 border-y border-slate-800 bg-slate-950/95 px-3 py-2.5 shadow-sm backdrop-blur-sm">
               <div class="flex flex-wrap items-start justify-between gap-2">
@@ -791,6 +773,25 @@ export function CashActivityLedger({ viewState, onViewStateChange }: CashActivit
                 </div>
               </div>
             </div>
+        {filteredRows.length === 0 ? (
+          <div class="mt-3 rounded border border-slate-800 px-3 py-8 text-center text-xs text-slate-500">
+            <p role="status">{translateText(rows.length > 0 ? 'No cash activity matches these filters.' : 'No cash activity is available yet.', language)}</p>
+            {hasActiveFilters && (
+              <div class="mt-2 flex flex-col items-center gap-2">
+                <p>{translateText('Remove a filter or clear all filters to see more activity.', language)}</p>
+                <button
+                  type="button"
+                  onClick={clearFilters}
+                  class="min-h-9 rounded border border-slate-700 px-3 text-xs font-semibold text-slate-200 transition hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300"
+                >
+                  {translateText('Clear filters', language)}
+                </button>
+              </div>
+            )}
+          </div>
+        ) : (
+          <>
+
             <div class="mt-3 space-y-2 sm:hidden">
               {visibleRows.map(row => {
                 const signedDisplay = cashImpact(row);
