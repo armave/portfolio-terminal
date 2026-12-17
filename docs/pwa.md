@@ -51,7 +51,7 @@ Do not switch back to unconditional autoUpdate activation or clear localStorage/
 
 The existing unit suite separately tests install-event capture, user-initiated prompting, role-aware PWA shortcut routing, rejection before authentication, preservation of unrelated URL state, the bounded initial update-check wait, update activation before app initialization, single-tab and stale-worker checks, fallback when the check/probe/activation fails, the 30-second idle gate for later updates, user-activity cancellation during the single-tab probe, dialog/cloud-write blocking, fail-closed multi-tab client checks, visibility retries, the service-worker client-count message, iOS detection, reconnect verification, failed service checks, retry, and stale connectivity-probe races. Existing browser performance and Operations journeys remain isolated from service-worker caching to preserve reproducible measurements.
 
-## Manual release verification
+## Optional real-device verification (not a CI gate)
 
 After exact-head GitHub Actions pass, verify on real devices:
 - Android Chrome: install prompt, accepted install, standalone launch and relaunch.

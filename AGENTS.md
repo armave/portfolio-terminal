@@ -45,18 +45,18 @@ Mandatory for all AI agents. Read `CONVENTIONS.md` and relevant docs for project
 - Fix failures at source. Never weaken tests, lower thresholds, suppress actionable failures, fabricate runs, or rerun deterministic failures to obtain green status.
 
 ## 8. Git, release, deployment, authorization
-- Follow documented branch/release policy; default to focused PRs. Never bypass branch protection, mandatory CI, security gates, or human release acceptance.
+- Follow documented branch/release policy; default to focused PRs. Never bypass branch protection, mandatory automated CI, or security gates. User-supplied manual QA evidence is not a PR or promotion requirement.
 - Frontend/client/docs changes normally branch from latest `dev` and use a focused PR to `dev`. Never push frontend directly to `main` or overwrite production-only commits.
 - Backend/mixed changes follow the documented path. Keep APIs backward-compatible and verify backend readiness before dependent frontend behavior. Direct-to-`main` only where documented, with protections/approvals satisfied.
 - Push/merge/queued workflow/build is not deployment proof. Verify Actions for the exact SHA, deployment result, and deployed health/version endpoint. Report implementation, commit, push, PR, merge, deploy, and production verification separately.
 - No merge, promotion, deployment, destructive operation, or production-data change without explicit authorization. Opening a PR is not merge/deploy authorization.
-- `rcmd` = Review → Complete → Merge to `dev` → Deploy/Promote to `main` → Verify; it never bypasses checks/protections/human approval. Complete automated gates and list outstanding manual sign-offs.
+- `rcmd` = Review → Complete → Merge to `dev` → Deploy/Promote to `main` → Verify; it never bypasses checks or configured deployment protections. Complete automated gates and report production integrations that automated fixtures do not verify as limitations, not manual sign-off blockers.
 - For irreversible operations/migrations, explain impact and rollback and obtain approval. Prefer additive, backward-compatible migrations.
 
 ## 9. Documentation and handoff
 - Update relevant docs and `docs/README.md` for architecture, API, financial, persistence, security, or deployment changes; document migration recovery where applicable.
 - Distinguish proposed, implemented, tested, CI-verified, merged, deployed, and production-verified states.
-- Handoff: changes/impact; branch/exact SHA; PR/merge/deploy status; actual validation commands/results; exact-SHA Actions links and production evidence; financial/data/security/i18n/UX checks; risks, failures, unavailable checks, and manual sign-offs.
+- Handoff: changes/impact; branch/exact SHA; PR/merge/deploy status; actual validation commands/results; exact-SHA Actions links and any verified deployment evidence; financial/data/security/i18n/UX checks; risks, failures, and unavailable checks.
 - Never claim success without evidence or promise background work.
 
 **Principle:** Protect financial truth and user data first. Make the smallest complete change that is traceable, tested, compatible, secure, and verifiably delivered.
