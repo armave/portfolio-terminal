@@ -253,57 +253,57 @@
     "worker/auth.js": {
       "baseline": {
         "lines": 100,
-        "statements": 91.66,
+        "statements": 100,
         "functions": 100,
-        "branches": 100
+        "branches": 91.66
       },
       "minimum": {
         "lines": 97,
-        "statements": 89,
+        "statements": 97,
         "functions": 97,
-        "branches": 97
+        "branches": 89
       }
     },
     "worker/rateLimit.js": {
       "baseline": {
-        "lines": 89.65,
-        "statements": 85,
+        "lines": 96,
+        "statements": 89.65,
         "functions": 100,
-        "branches": 96
+        "branches": 85
       },
       "minimum": {
-        "lines": 87,
-        "statements": 82,
+        "lines": 93,
+        "statements": 87,
         "functions": 97,
-        "branches": 93
+        "branches": 82
       }
     },
     "worker/tradenetErrors.js": {
       "baseline": {
-        "lines": 98.24,
-        "statements": 88.88,
+        "lines": 100,
+        "statements": 98.24,
         "functions": 100,
-        "branches": 100
+        "branches": 88.88
       },
       "minimum": {
-        "lines": 96,
-        "statements": 86,
+        "lines": 97,
+        "statements": 96,
         "functions": 97,
-        "branches": 97
+        "branches": 86
       }
     },
     "worker/tradenetWs.js": {
       "baseline": {
         "lines": 100,
-        "statements": 87.5,
+        "statements": 100,
         "functions": 100,
-        "branches": 100
+        "branches": 87.5
       },
       "minimum": {
         "lines": 97,
-        "statements": 85,
+        "statements": 97,
         "functions": 97,
-        "branches": 97
+        "branches": 85
       }
     }
   }
