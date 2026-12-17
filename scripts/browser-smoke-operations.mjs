@@ -1476,7 +1476,7 @@ try {
   }
   await page.setViewportSize({ width: 1440, height: 900 });
 
-  // Verify grouped desktop navigation, smooth anchor scrolling, and section surface spacing.
+  // Desktop: the grouped Settings rail occupies its own sticky left column.
   const desktopBrokerSection = visibleSettingsDesk().locator('#settings-broker-section');
   await desktopBrokerSection.evaluate((element) => {
     const originalScrollIntoView = element.scrollIntoView.bind(element);
@@ -1492,29 +1492,59 @@ try {
     return Boolean(section && Math.abs(section.getBoundingClientRect().top - 224) <= 3);
   }, null, { timeout: 5_000 });
   const desktopSectionLayout = await desktopBrokerSection.evaluate((element) => {
-    const navigation = document.querySelector('#settingsDesk .settings-section-nav');
+    const contentColumn = element.parentElement;
+    const workspace = contentColumn?.parentElement;
+    const rail = workspace?.querySelector('aside');
+    const navigation = rail?.querySelector('.settings-section-nav');
     return {
       scrollBehavior: element.getAttribute('data-settings-scroll-behavior'),
       sectionTop: element.getBoundingClientRect().top,
-      navigationBottom: navigation?.getBoundingClientRect().bottom ?? 0,
       paddingTop: Number.parseFloat(getComputedStyle(element).paddingTop),
-      paddingInline: Number.parseFloat(getComputedStyle(element).paddingLeft)
+      paddingInline: Number.parseFloat(getComputedStyle(element).paddingLeft),
+      railDisplay: rail ? getComputedStyle(rail).display : 'missing',
+      railPosition: rail ? getComputedStyle(rail).position : 'missing',
+      railTop: rail?.getBoundingClientRect().top ?? 0,
+      railRight: rail?.getBoundingClientRect().right ?? 0,
+      contentLeft: contentColumn?.getBoundingClientRect().left ?? 0,
+      navigationPosition: navigation ? getComputedStyle(navigation).position : 'missing',
+      groupCount: rail?.querySelectorAll('.settings-section-nav-groups-rail > .settings-section-nav-group').length ?? 0
     };
   });
   if (desktopSectionLayout.scrollBehavior !== 'smooth' ||
-      desktopSectionLayout.sectionTop < desktopSectionLayout.navigationBottom - 2 ||
       Math.abs(desktopSectionLayout.sectionTop - 224) > 3 ||
       desktopSectionLayout.paddingTop < 12 ||
-      desktopSectionLayout.paddingInline < 12) {
-    throw new Error('Desktop Settings navigation or section spacing is incorrect: ' + JSON.stringify(desktopSectionLayout));
+      desktopSectionLayout.paddingInline < 12 ||
+      desktopSectionLayout.railDisplay === 'none' ||
+      desktopSectionLayout.railPosition !== 'sticky' ||
+      Math.abs(desktopSectionLayout.railTop - 80) > 4 ||
+      desktopSectionLayout.railRight >= desktopSectionLayout.contentLeft ||
+      desktopSectionLayout.navigationPosition !== 'sticky' ||
+      desktopSectionLayout.groupCount !== 3) {
+    throw new Error('Desktop Settings sidebar, anchor spacing, or section surface is incorrect: ' + JSON.stringify(desktopSectionLayout));
   }
 
-  // Tablet retains the three purpose-based navigation groups in a compact three-column layout.
+  // Tablet is below the lg breakpoint: use the sticky quick-jump bar, not the desktop rail.
   await page.setViewportSize({ width: 768, height: 900 });
-  const tabletNavColumns = await visibleSettingsDesk().locator('.settings-section-nav-groups')
-    .evaluate((element) => getComputedStyle(element).gridTemplateColumns.split(' ').length);
-  if (tabletNavColumns !== 3) {
-    throw new Error('Tablet Settings navigation should retain three aligned groups; found ' + tabletNavColumns + ' columns.');
+  const tabletSectionPicker = visibleSettingsDesk().getByLabel('Jump to Settings section');
+  const tabletUtilityBarLayout = await visibleSettingsDesk().locator('.settings-quick-find').evaluate((element) => {
+    const utilityBar = element.parentElement;
+    const rail = document.querySelector('#settingsDesk aside');
+    const picker = document.querySelector('#settingsDesk .settings-section-nav-mobile');
+    return {
+      utilityPosition: utilityBar ? getComputedStyle(utilityBar).position : 'missing',
+      utilityTop: utilityBar ? getComputedStyle(utilityBar).top : 'missing',
+      utilityViewportTop: utilityBar?.getBoundingClientRect().top ?? -1,
+      railDisplay: rail ? getComputedStyle(rail).display : 'missing',
+      pickerDisplay: picker ? getComputedStyle(picker).display : 'missing'
+    };
+  });
+  if (!(await tabletSectionPicker.isVisible()) ||
+      tabletUtilityBarLayout.utilityPosition !== 'sticky' ||
+      tabletUtilityBarLayout.utilityTop !== '0px' ||
+      Math.abs(tabletUtilityBarLayout.utilityViewportTop) > 2 ||
+      tabletUtilityBarLayout.railDisplay !== 'none' ||
+      tabletUtilityBarLayout.pickerDisplay === 'none') {
+    throw new Error('Tablet Settings should use the sticky quick-jump bar below the desktop breakpoint: ' + JSON.stringify(tabletUtilityBarLayout));
   }
   const tabletDataSection = visibleSettingsDesk().locator('#settings-data-section');
   await tabletDataSection.evaluate((element) => {
@@ -1524,32 +1554,45 @@ try {
       originalScrollIntoView(options);
     };
   });
-  await settingsNavigation.locator('a[href="#settings-data-section"]').click();
+  await tabletSectionPicker.selectOption('settings-data-section');
   await page.waitForFunction(() => window.location.hash === '#settings-data-section');
   await page.waitForFunction(() => {
     const section = document.querySelector('#settings-data-section');
     return Boolean(section && Math.abs(section.getBoundingClientRect().top - 224) <= 3);
   }, null, { timeout: 5_000 });
-  const tabletSectionLayout = await tabletDataSection.evaluate((element) => {
-    const navigation = document.querySelector('#settingsDesk .settings-section-nav');
-    return {
-      scrollBehavior: element.getAttribute('data-settings-scroll-behavior'),
-      sectionTop: element.getBoundingClientRect().top,
-      navigationBottom: navigation?.getBoundingClientRect().bottom ?? 0
-    };
-  });
+  const tabletSectionLayout = await tabletDataSection.evaluate((element) => ({
+    scrollBehavior: element.getAttribute('data-settings-scroll-behavior'),
+    sectionTop: element.getBoundingClientRect().top,
+    paddingTop: Number.parseFloat(getComputedStyle(element).paddingTop),
+    paddingInline: Number.parseFloat(getComputedStyle(element).paddingLeft)
+  }));
   if (tabletSectionLayout.scrollBehavior !== 'smooth' ||
-      tabletSectionLayout.sectionTop < tabletSectionLayout.navigationBottom - 2 ||
-      Math.abs(tabletSectionLayout.sectionTop - 224) > 3) {
-    throw new Error('Tablet Settings navigation anchor spacing is incorrect: ' + JSON.stringify(tabletSectionLayout));
+      Math.abs(tabletSectionLayout.sectionTop - 224) > 3 ||
+      tabletSectionLayout.paddingTop < 12 ||
+      tabletSectionLayout.paddingInline < 12) {
+    throw new Error('Tablet Settings quick-jump anchor spacing is incorrect: ' + JSON.stringify(tabletSectionLayout));
   }
 
   // Mobile uses the shorter native section picker; reduced-motion users skip animated scrolling.
   await page.setViewportSize({ width: 390, height: 844 });
   const mobileSectionPicker = visibleSettingsDesk().getByLabel('Jump to Settings section');
+  const mobileUtilityBarLayout = await visibleSettingsDesk().locator('.settings-quick-find').evaluate((element) => {
+    const utilityBar = element.parentElement;
+    const rail = document.querySelector('#settingsDesk aside');
+    return {
+      utilityPosition: utilityBar ? getComputedStyle(utilityBar).position : 'missing',
+      utilityTop: utilityBar ? getComputedStyle(utilityBar).top : 'missing',
+      utilityViewportTop: utilityBar?.getBoundingClientRect().top ?? -1,
+      railDisplay: rail ? getComputedStyle(rail).display : 'missing'
+    };
+  });
   if (!(await mobileSectionPicker.isVisible()) ||
-      await visibleSettingsDesk().locator('.settings-section-nav-groups').isVisible()) {
-    throw new Error('Mobile Settings should show the compact section picker instead of desktop navigation groups.');
+      await visibleSettingsDesk().locator('.settings-section-nav-groups-rail').isVisible() ||
+      mobileUtilityBarLayout.utilityPosition !== 'sticky' ||
+      mobileUtilityBarLayout.utilityTop !== '0px' ||
+      Math.abs(mobileUtilityBarLayout.utilityViewportTop) > 2 ||
+      mobileUtilityBarLayout.railDisplay !== 'none') {
+    throw new Error('Mobile Settings should show the sticky quick-jump bar instead of the desktop sidebar: ' + JSON.stringify(mobileUtilityBarLayout));
   }
   const mobileMaintenanceSection = visibleSettingsDesk().locator('#settings-maintenance-section');
   await mobileMaintenanceSection.evaluate((element) => {
@@ -1565,18 +1608,13 @@ try {
     const section = document.querySelector('#settings-maintenance-section');
     return Boolean(section && Math.abs(section.getBoundingClientRect().top - 104) <= 3);
   }, null, { timeout: 5_000 });
-  const mobileSectionLayout = await mobileMaintenanceSection.evaluate((element) => {
-    const navigation = document.querySelector('#settingsDesk .settings-section-nav');
-    return {
-      scrollBehavior: element.getAttribute('data-settings-scroll-behavior'),
-      sectionTop: element.getBoundingClientRect().top,
-      navigationBottom: navigation?.getBoundingClientRect().bottom ?? 0,
-      paddingTop: Number.parseFloat(getComputedStyle(element).paddingTop),
-      paddingInline: Number.parseFloat(getComputedStyle(element).paddingLeft)
-    };
-  });
+  const mobileSectionLayout = await mobileMaintenanceSection.evaluate((element) => ({
+    scrollBehavior: element.getAttribute('data-settings-scroll-behavior'),
+    sectionTop: element.getBoundingClientRect().top,
+    paddingTop: Number.parseFloat(getComputedStyle(element).paddingTop),
+    paddingInline: Number.parseFloat(getComputedStyle(element).paddingLeft)
+  }));
   if (mobileSectionLayout.scrollBehavior !== 'smooth' ||
-      mobileSectionLayout.sectionTop < mobileSectionLayout.navigationBottom - 2 ||
       Math.abs(mobileSectionLayout.sectionTop - 104) > 3 ||
       mobileSectionLayout.paddingTop < 10 ||
       mobileSectionLayout.paddingInline < 10) {

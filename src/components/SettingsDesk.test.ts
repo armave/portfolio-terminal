@@ -304,9 +304,16 @@ describe('Settings Quick Find', () => {
     ]);
   });
 
-  it('keeps Quick Find outside the sticky navigation to preserve anchor spacing', () => {
+  it('keeps Quick Find and the mobile jump picker in a sticky utility bar separate from the desktop rail', () => {
     const source = readFileSync(new URL('./SettingsDesk.tsx', import.meta.url), 'utf8');
-    expect(source.indexOf('class="settings-quick-find')).toBeLessThan(source.indexOf('<nav class="settings-section-nav"'));
+    const utilityBar = source.indexOf('class="sticky top-0 z-20 bg-slate-950/95 py-2 backdrop-blur-sm lg:static lg:bg-transparent lg:p-0 lg:backdrop-blur-none');
+    const quickFind = source.indexOf('class="settings-quick-find');
+    const mobileJump = source.indexOf('class="settings-section-nav-mobile grid! lg:hidden!"');
+    const desktopRail = source.indexOf('<nav class="settings-section-nav');
+    expect(utilityBar).toBeGreaterThanOrEqual(0);
+    expect(quickFind).toBeGreaterThan(utilityBar);
+    expect(mobileJump).toBeGreaterThan(quickFind);
+    expect(desktopRail).toBeGreaterThan(mobileJump);
   });
 
   it('provides an accessible Quick Find control above the existing grouped navigation', () => {
@@ -324,7 +331,7 @@ describe('Settings Quick Find', () => {
 describe('Settings section navigation layout', () => {
   it('keeps each section label informative with a compact supporting description', () => {
     const source = readFileSync(new URL('./SettingsDesk.tsx', import.meta.url), 'utf8');
-    expect(source).toContain('<nav class="settings-section-nav"');
+    expect(source).toContain('<nav class="settings-section-nav');
     for (const label of [
       'Profile & language',
       'Live status & cadence',
@@ -491,5 +498,52 @@ describe('device-persisted Settings disclosures', () => {
     expect(source).toContain("useDeviceDisclosure('settings.advanced-maintenance')");
     expect(source).toContain("useDeviceDisclosure('settings.danger-zone')");
     expect(source).toContain("useDeviceDisclosure('settings.methodology-help')");
+  });
+});
+
+describe('Settings responsive workspace and destructive-action framing', () => {
+  const source = readFileSync(new URL('./SettingsDesk.tsx', import.meta.url), 'utf8');
+
+  it('keeps section IDs while placing a sticky desktop rail beside a constrained content column', () => {
+    expect(source).toContain('lg:grid-cols-[220px_minmax(0,1fr)]');
+    expect(source).toContain('lg:items-start lg:gap-6');
+    expect(source).toContain('lg:sticky lg:top-20');
+    expect(source).toContain('max-w-3xl space-y-5');
+    expect(source).toContain('id="settingsDesk"');
+    expect(source).toContain('id="settingsQuickFind"');
+    for (const sectionId of [
+      'settings-account-section',
+      'settings-data-section',
+      'settings-recovery-section',
+      'settings-access-section',
+      'settings-portfolio-section',
+      'settings-broker-section',
+      'settings-maintenance-section',
+      'settings-help-section'
+    ]) {
+      expect(source).toContain(`id="${sectionId}"`);
+    }
+  });
+
+  it('keeps mobile Quick Find and section jumping sticky below the desktop breakpoint', () => {
+    expect(source).toContain('sticky top-0 z-20 bg-slate-950/95 py-2 backdrop-blur-sm lg:static lg:bg-transparent lg:p-0 lg:backdrop-blur-none');
+    expect(source).toContain('settings-section-nav-mobile grid! lg:hidden!');
+    expect(source).toContain('id="settingsQuickFind"');
+  });
+
+  it('safely leaves active-section navigation usable when IntersectionObserver is unavailable', () => {
+    expect(source).toContain("if (typeof IntersectionObserver === 'undefined') return;");
+    expect(source).toContain('setActiveSettingsSection(sectionId);');
+  });
+
+  it('frames destructive replacement, import, and reset actions in rose-tinted surfaces', () => {
+    expect(source).toContain('settings-cloud-recovery-panel border-rose-900/60! bg-rose-950/15!');
+    expect(source).toContain('rounded-lg border border-rose-900/60 bg-rose-950/15 p-1');
+    expect(source).toContain('settings-danger-zone border-rose-900/60! bg-rose-950/15!');
+    expect(source).toContain("emitUiEvent('settings:pull-cloud-state')");
+    expect(source).toContain("emitUiEvent('settings:backup-import-request')");
+    expect(source).toContain("emitUiEvent('settings:reset-to-blank-state')");
+    expect(source).toContain("translateText('Replace local portfolio from cloud')");
+    expect(source).toContain("translateText('Reset local and cloud portfolio data')");
   });
 });
