@@ -1386,11 +1386,10 @@ export class PortfolioStateDO {
     socket.addEventListener("message", event => {
       void this.handleFreedomMarketDepthUpstreamMessage(session, socket, event?.data, sid);
     });
-    socket.addEventListener("close", event => {
+    socket.addEventListener("close", () => {
       if (this.freedomDepthStreams.get(session.streamId) !== session || session.upstream !== socket) return;
       session.upstream = null;
       session.ready = false;
-      const closeCode = Number.isFinite(Number(event?.code)) ? Number(event.code) : null;
       const message = "TradeNet closed the live Market Depth stream.";
       session.waiter?.reject(new Error(message));
       this.sendFreedomMarketDepthError(session, message);
