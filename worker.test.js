@@ -5704,6 +5704,138 @@ describe('Durable Object administrator Market Depth live stream', () => {
     });
   });
 
+  it('returns the browser upgrade before the TradeNet upstream handshake completes', async () => {
+    const { storage } = createStorage();
+    const client = { readyState: 1 };
+    const socketMessages = [];
+    const server = {
+      readyState: 1,
+      serializeAttachment: vi.fn(),
+      send: vi.fn(message => socketMessages.push(JSON.parse(message))),
+      close: vi.fn()
+    };
+    const backgroundTasks = [];
+    const ctx = {
+      storage,
+      acceptWebSocket: vi.fn(),
+      waitUntil: vi.fn(promise => backgroundTasks.push(promise))
+    };
+    const store = new PortfolioStateDO(ctx, {});
+    let resolveUpstream;
+    const upstreamHandshake = new Promise(resolve => { resolveUpstream = resolve; });
+    store.connectFreedomMarketDepthUpstream = vi.fn(() => upstreamHandshake);
+    const ticketResponse = await store.handleFreedomMarketDepthStreamTicketRequest(new Request(
+      'https://state.test/internal/freedom-market-depth-stream-ticket',
+      { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ accountId: 'admin-1', role: 'admin', symbol: 'GOOGL' }) }
+    ));
+    const { ticket } = await ticketResponse.json();
+
+    class TestWebSocketPair {
+      constructor() {
+        this[0] = client;
+        this[1] = server;
+      }
+    }
+    class TestResponse {
+      constructor(_body, init = {}) {
+        this.status = init.status ?? 200;
+        this.webSocket = init.webSocket ?? null;
+        this.headers = init.headers ?? new Headers();
+      }
+    }
+    vi.stubGlobal('WebSocketPair', TestWebSocketPair);
+    vi.stubGlobal('Response', TestResponse);
+    try {
+      const response = await store.handleFreedomMarketDepthStreamSocketRequest(new Request(
+        'https://state.test/internal/freedom-market-depth-stream-socket?ticket=' + ticket,
+        { headers: { Upgrade: 'websocket' } }
+      ));
+
+      expect(response.status).toBe(101);
+      expect(response.webSocket).toBe(client);
+      expect(ctx.acceptWebSocket).toHaveBeenCalledWith(server, ['freedom-tradenet-depth']);
+      expect(ctx.waitUntil).toHaveBeenCalledTimes(1);
+      expect(store.connectFreedomMarketDepthUpstream).toHaveBeenCalledTimes(1);
+      expect(socketMessages).toEqual([]);
+
+      resolveUpstream();
+      await backgroundTasks[0];
+      expect(socketMessages).toEqual([{
+        type: 'ready',
+        provider: 'Freedom TradeNet',
+        transport: 'websocket',
+        symbol: 'GOOGL.US'
+      }]);
+    } finally {
+      store.closeFreedomMarketDepthSession([...store.freedomDepthStreams.keys()][0], 'Test complete');
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('reports a sanitized upstream failure over the accepted browser socket', async () => {
+    const { storage } = createStorage();
+    const client = { readyState: 1 };
+    const socketMessages = [];
+    const server = {
+      readyState: 1,
+      serializeAttachment: vi.fn(),
+      send: vi.fn(message => socketMessages.push(JSON.parse(message))),
+      close: vi.fn()
+    };
+    const backgroundTasks = [];
+    const ctx = {
+      storage,
+      acceptWebSocket: vi.fn(),
+      waitUntil: vi.fn(promise => backgroundTasks.push(promise))
+    };
+    const store = new PortfolioStateDO(ctx, {});
+    const sentinel = 'upstream secret session failure token=do-not-forward';
+    store.connectFreedomMarketDepthUpstream = vi.fn(async () => {
+      throw Object.assign(new Error(sentinel), { status: 502 });
+    });
+    const ticketResponse = await store.handleFreedomMarketDepthStreamTicketRequest(new Request(
+      'https://state.test/internal/freedom-market-depth-stream-ticket',
+      { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ accountId: 'admin-1', role: 'admin', symbol: 'GOOGL' }) }
+    ));
+    const { ticket } = await ticketResponse.json();
+
+    class TestWebSocketPair {
+      constructor() {
+        this[0] = client;
+        this[1] = server;
+      }
+    }
+    class TestResponse {
+      constructor(_body, init = {}) {
+        this.status = init.status ?? 200;
+        this.webSocket = init.webSocket ?? null;
+        this.headers = init.headers ?? new Headers();
+      }
+    }
+    vi.stubGlobal('WebSocketPair', TestWebSocketPair);
+    vi.stubGlobal('Response', TestResponse);
+    try {
+      const response = await store.handleFreedomMarketDepthStreamSocketRequest(new Request(
+        'https://state.test/internal/freedom-market-depth-stream-socket?ticket=' + ticket,
+        { headers: { Upgrade: 'websocket' } }
+      ));
+      await backgroundTasks[0];
+
+      expect(response.status).toBe(101);
+      expect(socketMessages).toEqual([{
+        type: 'error',
+        message: 'TradeNet is temporarily unavailable.'
+      }]);
+      expect(JSON.stringify(socketMessages)).not.toContain(sentinel);
+      expect(server.close).toHaveBeenCalledWith(1000, 'Market Depth stream closed.');
+      expect(store.freedomDepthStreams.size).toBe(0);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('subscribes upstream with the documented maximum book request and sanitizes live updates', async () => {
     const listeners = new Map();
     const upstream = {
