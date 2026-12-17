@@ -1022,7 +1022,7 @@ async function assertFinancialHeaderLayout(page, view) {
       const summary = healthColumn?.querySelector('.portfolio-micro-summary');
       const combinedPositions = document.querySelector('.combined-positions');
       const positionsTable = document.querySelector('.combined-positions-table-region');
-      const positionsCards = document.querySelector('.combined-position-cards');
+      const positionsCards = document.querySelector('.combined-positions > ul');
       const dataQuality = document.querySelector('.portfolio-data-quality-summary');
       const scenarioOutlook = document.querySelector('.portfolio-scenario-outlook');
       const marketSection = summary?.querySelector('.portfolio-micro-market');

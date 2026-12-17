@@ -35,6 +35,12 @@ describe('Margin browser smoke quote-context ownership', () => {
     expect(browserSmoke).toContain('await assertManyTickerNavigation(page);');
   });
 
+  it('finds Combined phone cards by their stable section structure', () => {
+    expect(browserSmoke).toContain("const positionsCards = document.querySelector('.combined-positions > ul');");
+    expect(browserSmoke).toContain('positionsCardsVisible: Boolean(positionsCards?.getClientRects().length)');
+    expect(browserSmoke).not.toContain("document.querySelector('.combined-position-cards')");
+  });
+
   it('selects the Trades workspace destination through the correct desktop or phone navigation', () => {
     const operationsSmoke = readFileSync(new URL('./browser-smoke-operations.mjs', import.meta.url), 'utf8');
     expect(operationsSmoke).toContain('const tradesTab = isMobileViewport');
