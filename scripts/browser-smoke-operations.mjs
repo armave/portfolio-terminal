@@ -747,7 +747,7 @@ async function waitForCondition(predicate, label, timeoutMs = 20_000) {
  * the initial broker/quote reads and their resulting store saves before the
  * benchmark writes its deterministic local/IndexedDB fixture.
  */
-async function waitForInitialWorkspaceDataToSettle(worker) {
+async function waitForInitialWorkspaceDataToSettle(page, worker) {
   let quietSince = 0;
   await waitForCondition(() => {
     const calls = worker.calls;
@@ -771,6 +771,41 @@ async function waitForInitialWorkspaceDataToSettle(worker) {
     if (quietSince === 0) quietSince = Date.now();
     return Date.now() - quietSince >= 400;
   }, 'initial broker and quote data requests to settle', 20_000);
+
+  // A mock response being complete does not mean the application has finished
+  // consuming it or persisting the resulting account snapshot. Wait for the
+  // full broker history to reach the account-scoped PortfolioState and remain
+  // unchanged before the benchmark replaces it with its deterministic fixture.
+  await page.waitForFunction(({ minimumBrokerExecutions, stableForMs }) => {
+    try {
+      const raw = localStorage.getItem('margin_portfolio_state_dynamic_v2::owner');
+      const saved = raw ? JSON.parse(window.__decodePortfolioStateSnapshotJson(raw)) : null;
+      const executions = Array.isArray(saved?.brokerExecutedTrades) ? saved.brokerExecutedTrades : [];
+      if (!saved || executions.length < minimumBrokerExecutions) {
+        window.__ptInitialBrokerPersistenceStability = null;
+        return false;
+      }
+
+      const transactionEvents = Array.isArray(saved.transactionEvents) ? saved.transactionEvents : [];
+      const signature = JSON.stringify({
+        lastUpdated: saved.lastUpdated ?? null,
+        brokerExecutedTrades: executions,
+        transactionEventIds: transactionEvents.map((event) => event?.id ?? null)
+      });
+      const previous = window.__ptInitialBrokerPersistenceStability;
+      if (!previous || previous.signature !== signature) {
+        window.__ptInitialBrokerPersistenceStability = { signature, since: Date.now() };
+        return false;
+      }
+      return Date.now() - previous.since >= stableForMs;
+    } catch {
+      window.__ptInitialBrokerPersistenceStability = null;
+      return false;
+    }
+  }, {
+    minimumBrokerExecutions: worker.mockedBrokerExecutionCount,
+    stableForMs: 750
+  }, { timeout: 20_000 });
 }
 
 async function seedSyntheticPortfolio(page) {
@@ -823,7 +858,7 @@ async function seedAuthenticatedPerformancePortfolio(page, fixture, worker) {
   // account-scoped local storage while initial cloud reconciliation can still
   // settle and publish a later canonical portfolio snapshot.
   await waitForWorkspaceSyncReady(page);
-  await waitForInitialWorkspaceDataToSettle(worker);
+  await waitForInitialWorkspaceDataToSettle(page, worker);
   const expectedFixtureEventIds = fixture.transactionEvents.map((event) => event.id);
   const fixtureHydrationStartedAt = Date.now();
   await page.evaluate(async (seed) => {
