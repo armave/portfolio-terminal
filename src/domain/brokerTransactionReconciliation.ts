@@ -212,15 +212,16 @@ export function reconcileBrokerActivity(
     executionRowsById.set(row.id, group);
   }
   for (const [id, rows] of [...executionRowsById.entries()].sort(([a], [b]) => a.localeCompare(b))) {
-    const orderedRows = [...rows].sort((a, b) =>
-      JSON.stringify([
-        a.orderId ?? '', a.ticker, a.side, a.quantity, a.price, a.currency,
-        a.fee, a.feeCurrency, a.at
-      ]).localeCompare(JSON.stringify([
-        b.orderId ?? '', b.ticker, b.side, b.quantity, b.price, b.currency,
-        b.fee, b.feeCurrency, b.at
-      ]))
-    );
+    const orderedRows = rows
+      .map(row => ({
+        row,
+        sortKey: JSON.stringify([
+          row.orderId ?? '', row.ticker, row.side, row.quantity, row.price, row.currency,
+          row.fee, row.feeCurrency, row.at
+        ])
+      }))
+      .sort((a, b) => a.sortKey.localeCompare(b.sortKey))
+      .map(({ row }) => row);
     const representative = orderedRows[0];
     if (orderedRows.every(row => sameExecutionObservation(representative, row))) {
       uniqueBrokerRows.push(representative);

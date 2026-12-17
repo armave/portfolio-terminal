@@ -7,6 +7,7 @@ import { translateMarginText } from './marginCopy';
 import type { AppLanguage } from '../services/i18n';
 import { calculateMarginRiskStressScenarios, type MarginRiskSnapshot } from '../domain/marginRisk';
 import type { BrokerAssumptions } from '../types/portfolio';
+import { getDateTimeFormatter, getNumberFormatter } from '../utils/intlFormatters';
 
 function formatPercentage(value: number): string {
   return Number.isFinite(value) ? `${value.toFixed(1)}%` : '—';
@@ -16,13 +17,13 @@ function formatMoney(value: number | null, currency: string, language: AppLangua
   if (value === null || !Number.isFinite(value)) return translateText('Not reported', language);
   const locale = language === 'ru' ? 'ru-RU' : 'en-US';
   try {
-    return new Intl.NumberFormat(locale, {
+    return getNumberFormatter(locale, {
       style: 'currency',
       currency,
       maximumFractionDigits: 2
     }).format(value);
   } catch {
-    return `${new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(value)} ${currency}`;
+    return `${getNumberFormatter(locale, { maximumFractionDigits: 2 }).format(value)} ${currency}`;
   }
 }
 
@@ -49,7 +50,7 @@ function sourcedMoneyText(
 
 function lastFetchedText(timestamp: number | null, language: AppLanguage): string {
   if (timestamp === null) return translateText('Last fetched time unavailable', language);
-  return new Intl.DateTimeFormat(language === 'ru' ? 'ru-RU' : 'en-US', {
+  return getDateTimeFormatter(language === 'ru' ? 'ru-RU' : 'en-US', {
     dateStyle: 'medium',
     timeStyle: 'short'
   }).format(timestamp);

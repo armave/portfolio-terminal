@@ -20,6 +20,7 @@ import { getAppLanguage, translateText } from '../services/i18n';
 import { useDialogFocus } from '../ui/dialogFocus';
 import { ModalFrame } from './ModalFrame';
 import { BrokerScenarioCapacityNotice } from './BrokerScenarioCapacityNotice';
+import { getDateTimeFormatter, getNumberFormatter } from '../utils/intlFormatters';
 
 interface ExitComparisonModalProps {
   initialTicker?: string;
@@ -45,7 +46,7 @@ function formatSignedMoney(value: number): string {
 
 function formatSavedTime(timestamp: number, language: 'en' | 'ru'): string {
   try {
-    return new Intl.DateTimeFormat(language === 'ru' ? 'ru-RU' : 'en-US', {
+    return getDateTimeFormatter(language === 'ru' ? 'ru-RU' : 'en-US', {
       dateStyle: 'medium',
       timeStyle: 'short'
     }).format(new Date(timestamp));
@@ -56,7 +57,7 @@ function formatSavedTime(timestamp: number, language: 'en' | 'ru'): string {
 
 function formatDurationUnit(value: number, unit: 'month' | 'day', language: 'en' | 'ru'): string {
   try {
-    return new Intl.NumberFormat(language === 'ru' ? 'ru-RU' : 'en-US', {
+    return getNumberFormatter(language === 'ru' ? 'ru-RU' : 'en-US', {
       style: 'unit',
       unit,
       unitDisplay: 'long'
