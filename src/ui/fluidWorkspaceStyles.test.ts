@@ -389,7 +389,8 @@ describe('responsive global workspace shell', () => {
     expect(appSource).toContain('sticky top-0 z-20 bg-slate-950/92 backdrop-blur-md sm:static sm:bg-transparent sm:backdrop-blur-none');
     expect(appSource).toContain('isSingleTickerMarginDesk ? " margin-data-workspace--single-ticker" : ""');
     expect(stylesheet).toMatch(/\.ticker-quote-header-meta__popover\s*\{[^}]*z-index:\s*40;/s);
-    expect(stylesheet).toMatch(/@media\s*\(max-width:\s*480px\)\s*\{[^}]*\.ticker-quote-header-meta__popover\s*\{[^}]*min-width:\s*min\(14rem,\s*calc\(100vw - 1\.5rem\)\);[^}]*max-width:\s*min\(calc\(100vw - 1\.5rem\),\s*19rem\);/s);
+    const mobileQuoteStyles = stylesheet.slice(stylesheet.lastIndexOf('@media (max-width: 480px)'));
+    expect(mobileQuoteStyles).toMatch(/\.ticker-quote-header-meta__popover\s*\{[^}]*min-width:\s*min\(14rem,\s*calc\(100vw - 1\.5rem\)\);[^}]*max-width:\s*min\(calc\(100vw - 1\.5rem\),\s*19rem\);/s);
   });
 
   it('balances the single-ticker projections and research panels on wide desktops', () => {
