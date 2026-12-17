@@ -794,12 +794,11 @@ describe('Freedom authenticated portfolio and market WebSocket event diagnostics
     const body = await response.json();
     expect(body).toMatchObject({
       ok: false,
-      error: 'TradeNet rejected the login request: Bad json',
+      error: 'TradeNet login failed or requested additional verification.',
       diagnostics: {
         phase: 'login_response_validation',
         providerErrorFieldPresent: true,
         providerErrorCode: 2,
-        providerErrorMessage: 'Bad json',
         failedChecks: [
           'success_not_true',
           'logged_not_true',
@@ -830,10 +829,8 @@ describe('Freedom authenticated portfolio and market WebSocket event diagnostics
       FREEDOM_PASSWORD: 'broker-password'
     });
     const body = await response.json();
-    expect(body.diagnostics).toMatchObject({
-      providerErrorCode: 'AUTH_DENIED',
-      providerErrorMessage: 'Invalid password for [email redacted] (login=[redacted])'
-    });
+    expect(body.diagnostics).toMatchObject({ providerErrorCode: 'AUTH_DENIED' });
+    expect(body.diagnostics).not.toHaveProperty('providerErrorMessage');
     const serialized = JSON.stringify(body);
     expect(serialized).not.toContain('private.user@example.com');
     expect(serialized).not.toContain('private-user');
@@ -1448,7 +1445,7 @@ describe('TradeNet error response sanitization', () => {
       errMsg: sentinel,
       error: sentinel,
       message: sentinel
-    }), { status: 403, headers: { 'Content-Type': 'application/json' } }));
+    }), { status: 400, headers: { 'Content-Type': 'application/json' } }));
     vi.stubGlobal('fetch', fetchMock);
 
     const response = await worker.fetch(new Request('https://worker.test/?action=freedom-quote&symbol=AAPL', {
@@ -1459,7 +1456,7 @@ describe('TradeNet error response sanitization', () => {
       FREEDOM_PRIVATE_KEY: 'tradenet-private-sentinel'
     });
 
-    expect(response.status).toBe(403);
+    expect(response.status).toBe(400);
     const payload = await response.json();
     expect(payload).toEqual({ error: 'Freedom TradeNet quote is temporarily unavailable.' });
     const serialized = JSON.stringify(payload);
