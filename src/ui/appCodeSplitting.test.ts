@@ -93,7 +93,7 @@ describe('on-demand application code splitting', () => {
     const vite = readSource('../../vite.config.ts');
 
     expect(i18n).toContain("import('./i18n-ru')");
-    expect(i18n).not.toContain("import { RU_TRANSLATIONS } from '.\/i18n-ru';");
+    expect(i18n).not.toContain("import { RU_TRANSLATIONS } from './i18n-ru';");
     expect(vite).toContain("id.endsWith('/src/services/i18n-ru.ts')");
     expect(vite).toContain("return 'i18n-ru';");
   });
