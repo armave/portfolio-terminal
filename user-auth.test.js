@@ -810,7 +810,8 @@ describe("Durable Object account authentication", () => {
     const bulkDeletes = deleteSpy.mock.calls
       .map(([keys]) => keys)
       .filter(Array.isArray);
-    expect(bulkDeletes).toEqual([sessionKeys]);
+    expect(bulkDeletes).toHaveLength(1);
+    expect([...bulkDeletes[0]].sort()).toEqual([...sessionKeys].sort());
     expect(indexWriteSpy).toHaveBeenCalledOnce();
     expect((await storage.get(indexKey)).sessions).toEqual([]);
   });

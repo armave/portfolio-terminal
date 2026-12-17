@@ -128,7 +128,7 @@ export function classifyTradeNetLoginHttpFailure(status, payload) {
     phase: blocked ? "login_blocked" : "login_http_response",
     loginResponseReceived: true,
     loginHttpStatus: status,
-    payloadReceived: Boolean(source)
+    payloadReceived: Boolean(payload)
   });
 }
 
@@ -178,7 +178,7 @@ export function classifyTradeNetLoginPayloadFailure(status, payload, options = {
     phase: blocked ? "login_blocked" : rateLimited ? "login_rate_limited" : "login_response_validation",
     loginResponseReceived: true,
     loginHttpStatus: status,
-    payloadReceived: Boolean(source),
+    payloadReceived: Boolean(payload),
     success: source?.success === true,
     logged: source?.logged === true,
     sidPresent: typeof source?.SID === "string" && source.SID.length >= 10,
