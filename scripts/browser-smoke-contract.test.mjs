@@ -25,6 +25,22 @@ describe('Margin browser smoke quote-context ownership', () => {
     expect(browserSmoke).toContain("page.locator('#boardTitle').click()");
   });
 
+  it('validates the rendered mobile navigation model for both visual-review snapshots', () => {
+    expect(browserSmoke).toContain("mobileNavigationDisplay: mobileNav ? getComputedStyle(mobileNav).display : 'none'");
+    expect(browserSmoke).toContain("if (mobileMeasurements.mobileNavigationDisplay !== 'none')");
+    expect(browserSmoke).toContain('mobileMeasurements.mobileDestinationsVisible');
+    expect(browserSmoke).toContain('mobileMeasurements.primaryNavigationDuplicatedInTickerRail');
+    expect(browserSmoke).toContain("mobileMeasurements.visibleHeaderDestinationCount < 3");
+    expect(browserSmoke).not.toContain('The base mobile footer navigation must retain visible primary destinations');
+    expect(browserSmoke).toContain('await assertManyTickerNavigation(page);');
+  });
+
+  it('finds Combined phone cards by their stable section structure', () => {
+    expect(browserSmoke).toContain("const positionsCards = document.querySelector('.combined-positions > ul');");
+    expect(browserSmoke).toContain('positionsCardsVisible: Boolean(positionsCards?.getClientRects().length)');
+    expect(browserSmoke).not.toContain("document.querySelector('.combined-position-cards')");
+  });
+
   it('selects the Trades workspace destination through the correct desktop or phone navigation', () => {
     const operationsSmoke = readFileSync(new URL('./browser-smoke-operations.mjs', import.meta.url), 'utf8');
     expect(operationsSmoke).toContain('const tradesTab = isMobileViewport');
