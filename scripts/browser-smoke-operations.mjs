@@ -1238,7 +1238,20 @@ async function captureAuthenticatedPortfolioPerformance(browser) {
         stageTimings.portfolioRenderReadyMs = Date.now() - portfolioRenderStartedAt;
         const elapsedToPortfolioReadyMs = Date.now() - startedAt;
         const tradesStartedAt = Date.now();
-        await page.locator('#tickerTabs [data-nav-kind="trades"]').click();
+        const tradesTab = isMobileViewport
+          ? page.locator('[data-mobile-nav-kind="trades"]')
+          : page.locator('#tickerTabs [data-nav-kind="trades"]');
+        await tradesTab.waitFor({ state: 'visible', timeout: 10_000 });
+        await tradesTab.click();
+        await page.waitForFunction(({ selector, mobile }) => {
+          const navigationItem = document.querySelector(selector);
+          return mobile
+            ? navigationItem?.getAttribute('aria-current') === 'page'
+            : navigationItem?.getAttribute('aria-pressed') === 'true';
+        }, {
+          selector: isMobileViewport ? '[data-mobile-nav-kind="trades"]' : '#tickerTabs [data-nav-kind="trades"]',
+          mobile: isMobileViewport
+        }, { timeout: 10_000 });
         await page.locator('#closedHistoryContainer .desk-page-header__title').waitFor({ state: 'visible', timeout: 20_000 });
         await page.waitForFunction(() =>
           document.querySelectorAll('#closedTradesHistory article').length > 0,
