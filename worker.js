@@ -2475,7 +2475,7 @@ async function handleWorkerRequest(request, env) {
                     }
                     const upstreamStatus = Number(error?.status);
                     const status = [401, 403, 429, 503].includes(upstreamStatus) ? upstreamStatus : 502;
-                    const safeError = getTradeNetErrorResponse({ status, diagnostics: error?.diagnostics });
+                    const safeError = getTradeNetErrorResponse(error, status);
                     return new Response(JSON.stringify({
                         ok: false,
                         provider: "Freedom TradeNet",
@@ -2638,7 +2638,7 @@ async function handleWorkerRequest(request, env) {
                     }
                     const upstreamStatus = Number(error?.status);
                     const status = [401, 403, 429, 503].includes(upstreamStatus) ? upstreamStatus : 502;
-                    const safeError = getTradeNetErrorResponse({ status, diagnostics: error?.diagnostics });
+                    const safeError = getTradeNetErrorResponse(error, status);
                     return new Response(JSON.stringify({
                         ok: false,
                         provider: "Freedom TradeNet",
