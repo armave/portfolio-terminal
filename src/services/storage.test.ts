@@ -330,14 +330,15 @@ describe('storage service', () => {
       positions: { MSFT: { shares: 5 } }
     };
 
+    const isPortfolioStateKey = (key: string) =>
+      key === 'margin_portfolio_state_dynamic_v2' ||
+      key.startsWith('margin_portfolio_state_dynamic_v2::');
+
     await activatePortfolioStorageScope(firstScope);
     expect(saveState(firstState)).toBe(true);
     const firstStateKey = [...storageMap.keys()].find(isPortfolioStateKey);
     expect(firstStateKey).toBeDefined();
     const firstSavedAt = firstState.lastUpdated as number;
-    const isPortfolioStateKey = (key: string) =>
-      key === 'margin_portfolio_state_dynamic_v2' ||
-      key.startsWith('margin_portfolio_state_dynamic_v2::');
 
     await activatePortfolioStorageScope(secondScope);
     expect(saveState(secondState)).toBe(true);
