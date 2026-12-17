@@ -156,13 +156,15 @@ function getClosedTradeDurationDays(trade: ClosedHistoryTradeLike): number | nul
   const rawDuration = trade?.holdingDays ?? trade?.daysHeld;
   let durationDays = rawDuration == null ? null : Number(rawDuration);
   if (durationDays !== null && (!Number.isFinite(durationDays) || durationDays < 0)) durationDays = null;
+  const buyDate = trade.buyDate ?? trade.purchaseDate;
+  const sellDate = trade.sellDate ?? trade.exitDate;
   if (
     (durationDays === null || durationDays <= 0) &&
-    (trade?.buyDate || trade?.purchaseDate) &&
-    (trade?.sellDate || trade?.exitDate)
+    buyDate !== null && buyDate !== undefined &&
+    sellDate !== null && sellDate !== undefined
   ) {
-    const buyTime = new Date(trade.buyDate || trade.purchaseDate).getTime();
-    const sellTime = new Date(trade.sellDate || trade.exitDate).getTime();
+    const buyTime = new Date(buyDate).getTime();
+    const sellTime = new Date(sellDate).getTime();
     if (!Number.isNaN(buyTime) && !Number.isNaN(sellTime)) {
       durationDays = Math.max(0, (sellTime - buyTime) / 86_400_000);
     }

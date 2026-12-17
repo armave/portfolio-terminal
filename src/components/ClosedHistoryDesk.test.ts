@@ -646,7 +646,7 @@ describe('closed history row model', () => {
           exitDate: '2026-11-10T10:00:00.000Z', currency: 'USD'
         },
         source: 'app',
-        allocationType: 'unclassified',
+        allocationType: 'unclassified' as const,
         guestAllocations: []
       }]
     });

@@ -137,7 +137,7 @@ describe('broker closed-history source reconciliation', () => {
         sellPrice: 120
       },
       index: 0,
-      source: 'app',
+      source: 'app' as const,
       profit: 20,
       fees: 0.4,
       commissions: 0.5,

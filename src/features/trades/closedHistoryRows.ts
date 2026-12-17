@@ -105,7 +105,7 @@ interface BrokerClosedHistoryRow extends ClosedHistoryRow {
   saleExecutions: ClosedTradeSaleExecutionDetail[];
 }
 
-export interface ClosedTradeRecord extends ClosedHistoryRow, ResolvedClosedTradeAllocation {
+export interface ClosedTradeRecord extends Omit<ClosedHistoryRow, 'cashQuantity' | 'marginQuantity' | 'guestAllocations'>, ResolvedClosedTradeAllocation {
   allocationType: ActiveTrancheType;
   allocationTypes: ActiveTrancheType[];
   saleExecutions: ClosedTradeSaleExecutionDetail[];
@@ -253,7 +253,7 @@ export function buildClosedHistoryRows({
         profit,
         profitIsUpperBound,
         grossProfit,
-        entryPrice: hasCompleteFifoEntryPrice ? averageBuyPrice : null,
+        entryPrice: hasCompleteFifoEntryPrice ? averageBuyPrice ?? null : null,
         exitPrice: sellPrice,
         priceCurrency: String(broker.currency ?? '').trim().toUpperCase(),
         fees,
@@ -462,7 +462,9 @@ export function summarizeClosedHistoryRows(trades: readonly ClosedHistoryRow[]):
   return {
     realizedNet: profitKnownTrades.reduce((total, row) => total + (row.profit ?? 0), 0),
     totalFees: trades.reduce((total, row) => total + (
-      Number.isFinite(row.feesTotal) ? row.feesTotal : ((row.fees || 0) + (row.commissions || 0))
+      row.feesTotal !== undefined && Number.isFinite(row.feesTotal)
+        ? row.feesTotal
+        : ((row.fees || 0) + (row.commissions || 0))
     ), 0),
     hasIncompleteCommissions: trades.some((row) =>
       row.commissionsComplete === false || row.feesComplete === false
