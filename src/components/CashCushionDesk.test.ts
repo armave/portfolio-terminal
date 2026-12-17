@@ -70,14 +70,20 @@ describe('active tranche operation accessibility', () => {
     expect(translateText('Guest assignment', 'ru') + ': GOOGL').toBe('Назначение гостю: GOOGL');
   });
 
-  it('keeps margin out of the holdings summary metrics', () => {
+  it('keeps cash holdings value separate from the funding allocation summary', () => {
     const summaryStart = deskSource.indexOf("aria-label={translateText('Holdings summary'");
     const summaryEnd = deskSource.indexOf('<div class="space-y-2">', summaryStart);
+    const cashValueCardEnd = deskSource.indexOf('</article>', summaryStart);
     expect(summaryStart).toBeGreaterThanOrEqual(0);
     expect(summaryEnd).toBeGreaterThan(summaryStart);
-    expect(deskSource.slice(summaryStart, summaryEnd)).not.toMatch(/margin/i);
-    expect(deskSource.slice(summaryStart, summaryEnd)).toContain("translateText('Cash holdings market value'");
-    expect(deskSource.slice(summaryStart, summaryEnd)).toContain("translateText('Open purchase lots'");
+    expect(cashValueCardEnd).toBeGreaterThan(summaryStart);
+    const summarySource = deskSource.slice(summaryStart, summaryEnd);
+    const cashValueCardSource = deskSource.slice(summaryStart, cashValueCardEnd);
+    expect(cashValueCardSource).not.toMatch(/margin/i);
+    expect(cashValueCardSource).toContain("translateText('Cash holdings market value'");
+    expect(summarySource).toContain("translateText('Open purchase lots'");
+    expect(summarySource).toContain('fundingSummary.cashPercent');
+    expect(summarySource).toContain('fundingSummary.marginPercent');
   });
 });
 
