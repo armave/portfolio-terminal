@@ -862,15 +862,93 @@ async function seedSyntheticPortfolio(page, worker) {
   await waitForAuthOverlay(page, false);
   await waitForWorkspaceSyncReady(page);
   await waitForWorkerRequestsToSettle(worker, 'seeded synthetic portfolio startup requests to settle');
-  await page.waitForFunction(() => {
-    try {
-      const raw = localStorage.getItem('margin_portfolio_state_dynamic_v2::owner');
-      const saved = raw ? JSON.parse(window.__decodePortfolioStateSnapshotJson(raw)) : null;
-      return Number(saved?.positions?.AAPL?.shares) >= 5;
-    } catch {
-      return false;
-    }
-  }, null, { timeout: 15_000 });
+  let seededSnapshotRestored = false;
+  try {
+    await page.waitForFunction(() => {
+      try {
+        const raw = localStorage.getItem('margin_portfolio_state_dynamic_v2::owner');
+        const saved = raw ? JSON.parse(window.__decodePortfolioStateSnapshotJson(raw)) : null;
+        return Number(saved?.positions?.AAPL?.shares) >= 5;
+      } catch {
+        return false;
+      }
+    }, null, { timeout: 15_000 });
+    seededSnapshotRestored = true;
+  } catch {
+    // Capture only synthetic state metadata from the four canonical snapshot
+    // sources. This identifies which source won startup without logging payloads.
+    const diagnostics = await page.evaluate(async () => {
+      const summarize = (raw) => {
+        if (!raw) return null;
+        try {
+          const snapshot = JSON.parse(window.__decodePortfolioStateSnapshotJson(raw));
+          return {
+            lastUpdated: Number(snapshot?.lastUpdated) || null,
+            positionTickers: Object.keys(snapshot?.positions || {}),
+            aaplShares: Number(snapshot?.positions?.AAPL?.shares)
+          };
+        } catch {
+          return { decodeFailed: true, rawLength: raw.length };
+        }
+      };
+      const readIndexedSnapshots = () => new Promise((resolve) => {
+        const request = indexedDB.open('portfolio-terminal-history-cache::owner', 1);
+        request.onerror = () => resolve({ openError: request.error?.name || 'unknown' });
+        request.onblocked = () => resolve({ openBlocked: true });
+        request.onsuccess = () => {
+          const database = request.result;
+          let transaction;
+          try {
+            transaction = database.transaction('history', 'readonly');
+            const store = transaction.objectStore('history');
+            const currentRequest = store.get('portfolio-state-v1');
+            const recoveryRequest = store.get('portfolio-state-v1:last-known-good');
+            let current;
+            let recovery;
+            currentRequest.onsuccess = () => { current = currentRequest.result; };
+            recoveryRequest.onsuccess = () => { recovery = recoveryRequest.result; };
+            transaction.oncomplete = () => {
+              database.close();
+              resolve({
+                current: current && {
+                  lastUpdated: Number(current.lastUpdated) || null,
+                  positionTickers: Object.keys(current.positions || {}),
+                  aaplShares: Number(current.positions?.AAPL?.shares)
+                },
+                recovery: recovery && {
+                  lastUpdated: Number(recovery.lastUpdated) || null,
+                  positionTickers: Object.keys(recovery.positions || {}),
+                  aaplShares: Number(recovery.positions?.AAPL?.shares)
+                }
+              });
+            };
+            transaction.onerror = () => {
+              database.close();
+              resolve({ readError: transaction.error?.name || 'unknown' });
+            };
+            transaction.onabort = () => {
+              database.close();
+              resolve({ readAborted: true });
+            };
+          } catch (error) {
+            database.close();
+            resolve({ readError: error instanceof Error ? error.name : 'unknown' });
+          }
+        };
+      });
+      return {
+        localStorageScopeMarker: localStorage.getItem('portfolio_session_storage_v1'),
+        deviceActiveView: localStorage.getItem('portfolio_active_view'),
+        localCurrent: summarize(localStorage.getItem('margin_portfolio_state_dynamic_v2::owner')),
+        localRecovery: summarize(localStorage.getItem('margin_portfolio_state_dynamic_v2_recovery_v1::owner')),
+        indexedDb: await readIndexedSnapshots()
+      };
+    });
+    throw new Error('Synthetic AAPL portfolio was not restored from durable storage: ' + JSON.stringify(diagnostics));
+  }
+  if (!seededSnapshotRestored) {
+    throw new Error('Synthetic AAPL portfolio persistence was not confirmed after reload.');
+  }
   if (await page.locator('#cmdInput').count()) {
     throw new Error('The removed command console is still present in the application.');
   }
