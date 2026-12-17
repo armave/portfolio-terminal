@@ -3,6 +3,7 @@
 const TRADE_NET_ERROR_CODES = Object.freeze({
   missing_secrets: { status: 503, message: "TradeNet service is not configured." },
   unsupported_command: { status: 400, message: "Unsupported TradeNet command." },
+  upstream_rejected: { status: 400, message: "TradeNet rejected the request." },
   authentication_failed: { status: 401, message: "TradeNet authentication failed." },
   access_forbidden: { status: 403, message: "TradeNet access is forbidden." },
   login_locked: { status: 423, message: "TradeNet login is blocked. Contact broker support before retrying." },
@@ -72,7 +73,7 @@ export function createTradeNetSafeError(code, status, diagnostics) {
  * @param {unknown=} diagnostics
  */
 export function createTradeNetUpstreamError(status, diagnostics) {
-  const code = status === 400 ? "invalid_symbol"
+  const code = status === 400 ? "upstream_rejected"
     : status === 401 ? "authentication_failed"
       : status === 403 ? "access_forbidden"
         : status === 423 ? "login_locked"
