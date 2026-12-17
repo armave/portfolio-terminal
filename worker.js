@@ -320,10 +320,10 @@ async function fetchAllTradeNetCashflows(env, fromDate) {
             expectedTotal = page.total;
             firstPage = page;
             if (expectedTotal > MAX_TRADE_NET_CASHFLOW_ROWS) {
-                throw new Error("TradeNet cashflow history exceeds the safe retrieval limit. Existing history was left unchanged.");
+                throw createTradeNetSafeError("cashflow_retrieval_limit");
             }
         } else if (page.total !== expectedTotal) {
-            throw new Error("TradeNet cashflow total changed during pagination. Existing history was left unchanged; retry the refresh.");
+            throw createTradeNetSafeError("cashflow_pagination_changed");
         }
 
         if (pageRows.length > TRADE_NET_CASHFLOW_PAGE_SIZE ||
@@ -1431,7 +1431,7 @@ async function diagnoseFreedomEventStream(
                         if (typeof onPayload === "function") {
                             try {
                                 if (onPayload(packet[1]) === false) {
-                                    throw new Error("TradeNet sent more Market Depth data than this snapshot can safely process.");
+                                    throw createTradeNetSafeError("market_depth_snapshot_oversized");
                                 }
                             } catch (error) {
                                 diagnostics.phase = "payload_processing_failed";
@@ -1525,7 +1525,7 @@ function sanitizeFreedomStreamQuote(payload, requestedSymbol) {
         return identifier && String(row[identifier]).trim().toUpperCase() === target;
     });
     if (!quote) {
-        throw new Error("TradeNet quote stream did not return the requested symbol.");
+        throw createTradeNetSafeError("quote_stream_symbol_mismatch");
     }
     // UTCOffset and acc_srv_tm are public quote timing metadata; pass them through
     // only when present so clients can assess timestamps without guessing a zone.
@@ -2544,7 +2544,7 @@ async function handleWorkerRequest(request, env) {
                     const portfolioPayload = result.eventPayload?.portfolio ?? result.eventPayload?.ps ?? result.eventPayload;
                     if (!portfolioPayload || portfolioPayload.loaded !== true ||
                         !Array.isArray(portfolioPayload.acc) || !Array.isArray(portfolioPayload.pos)) {
-                        throw new Error("TradeNet portfolio WebSocket snapshot is not fully loaded.");
+                        throw createTradeNetSafeError("portfolio_snapshot_incomplete");
                     }
                     const sanitized = sanitizeFreedomPositions({ data: { result: { ps: portfolioPayload } } });
                     return new Response(JSON.stringify({
