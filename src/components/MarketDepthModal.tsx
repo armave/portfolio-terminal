@@ -341,7 +341,7 @@ export function MarketDepthModal({ ticker, sessionKey, onClose }: MarketDepthMod
 
   return <ModalFrame
     backdropClassName="fixed inset-0 z-[1100] flex items-center justify-center bg-slate-950/85 p-2 backdrop-blur-sm sm:p-4"
-    dialogClassName="flex max-h-[94vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-emerald-900/60 bg-slate-950 shadow-2xl shadow-black/60"
+    dialogClassName="flex max-h-[94dvh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-emerald-900/60 bg-slate-950 shadow-2xl shadow-black/60"
     dialogRef={dialogRef}
     ariaLabelledBy="marketDepthTitle"
     closeRef={closeRef}
