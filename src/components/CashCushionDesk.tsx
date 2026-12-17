@@ -479,12 +479,20 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
   const fundingSummary = useMemo(() => {
     let cashMarketValue = 0;
     let marginMarketValue = 0;
+    let hasUnpricedActiveTranche = false;
     activeTranches.forEach((tranche) => {
+      if (!Number.isFinite(tranche.quantity) || tranche.quantity < 0) {
+        hasUnpricedActiveTranche = true;
+        return;
+      }
+      if (tranche.quantity === 0) return;
       if (
-        !Number.isFinite(tranche.quantity) || tranche.quantity <= 0 ||
         tranche.marketValue === null || !Number.isFinite(tranche.marketValue) ||
         tranche.marketValue <= 0
-      ) return;
+      ) {
+        hasUnpricedActiveTranche = true;
+        return;
+      }
       const type = getActiveTrancheType(
         activeTrancheTypes,
         tranche.id,
@@ -501,7 +509,8 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
       marginMarketValue += tranche.marketValue * marginShares / tranche.quantity;
     });
     const totalMarketValue = cashMarketValue + marginMarketValue;
-    return totalMarketValue > 0 && cashMarketValue > 0 && marginMarketValue > 0
+    return !hasUnpricedActiveTranche && Number.isFinite(totalMarketValue) &&
+      totalMarketValue > 0 && cashMarketValue > 0 && marginMarketValue > 0
       ? {
         cashPercent: cashMarketValue / totalMarketValue * 100,
         marginPercent: marginMarketValue / totalMarketValue * 100
@@ -1039,6 +1048,10 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
                   : null;
                 const hasDailyPnl = dailyPnl !== null && Number.isFinite(dailyPnl);
                 const hasTotalPnl = metrics.unrealizedPnl !== null;
+                const analystTarget = guestAnalystTargets[holding.ticker.trim().toUpperCase()];
+                const hasAnalystTarget = analystTarget?.status === 'available' &&
+                  typeof analystTarget.targetPrice === 'number' && Number.isFinite(analystTarget.targetPrice) &&
+                  analystTarget.targetPrice > 0;
                 const relatedTranches = activeTranches
                   .filter((tranche) => tranche.ticker.trim().toUpperCase() === holding.ticker.trim().toUpperCase())
                   .map((tranche) => {
@@ -1090,7 +1103,14 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
                         </div>
                         <div class="col-span-2">
                           <dt class="text-[10px] uppercase tracking-wide text-slate-500">{translateText('Analyst target', getAppLanguage())}</dt>
-                          <dd class="mt-0.5 text-[11px] text-slate-400">{translateText('Analyst target unavailable', getAppLanguage())}</dd>
+                          <dd class="mt-0.5 text-[11px] text-slate-300">
+                            {hasAnalystTarget
+                              ? formatUSD(analystTarget.targetPrice!) +
+                                (analystTarget.analystCount ? ` · ${analystTarget.analystCount} ${translateText('analysts', getAppLanguage())}` : '')
+                              : analystTarget?.status === 'loading'
+                                ? translateText('Loading analyst target…', getAppLanguage())
+                                : translateText('Analyst target unavailable', getAppLanguage())}
+                          </dd>
                         </div>
                         <div class="col-span-2">
                           <dt class="text-[10px] uppercase tracking-wide text-slate-500">{translateText('Funding', getAppLanguage())}</dt>

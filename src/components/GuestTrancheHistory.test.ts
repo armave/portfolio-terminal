@@ -60,7 +60,8 @@ describe('guest History presentation', () => {
     expect(historySource).toContain('aria-pressed={statusFilter === value}');
     expect(historySource).toContain("{ value: 'all', label: 'All' }");
     expect(historySource).toContain("{ value: 'active', label: 'Active' }");
-    expect(historySource).toContain("{ value: 'closed', label: 'Closed assignment' }");
+    expect(historySource).toContain("{ value: 'closed', label: 'Closed' }");
+    expect(historySource).toContain("label === 'Closed' && getAppLanguage() === 'ru' ? 'Closed assignments' : label");
     expect(historySource).toContain("aria-pressed={statusFilter === 'unassigned'}");
     expect(historySource).toContain("value=\"unassigned\">{translateText('Removed'");
     expect(historySource).toContain('min-h-11 rounded border');

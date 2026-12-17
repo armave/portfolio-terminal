@@ -242,7 +242,7 @@ export function GuestTrancheHistory({ records, activeTranches }: GuestTrancheHis
               {([
                 { value: 'all', label: 'All' },
                 { value: 'active', label: 'Active' },
-                { value: 'closed', label: 'Closed assignment' }
+                { value: 'closed', label: 'Closed' }
               ] as const).map(({ value, label }) => (
                 <button
                   key={value}
@@ -254,7 +254,7 @@ export function GuestTrancheHistory({ records, activeTranches }: GuestTrancheHis
                   }}
                   class={`min-h-11 rounded border px-3 text-[11px] font-semibold normal-case transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400 ${statusFilter === value ? 'border-cyan-700 bg-cyan-950/40 text-cyan-200' : 'border-slate-700 text-slate-300 hover:bg-slate-800'}`}
                 >
-                  {translateText(label, getAppLanguage())}
+                  {translateText(label === 'Closed' && getAppLanguage() === 'ru' ? 'Closed assignments' : label, getAppLanguage())}
                 </button>
               ))}
               <button type="button" aria-pressed={statusFilter === 'unassigned'} onClick={() => {
@@ -345,7 +345,7 @@ export function GuestTrancheHistory({ records, activeTranches }: GuestTrancheHis
               {visibleGroupedRecords.map((group) => {
                 const metrics = getGuestHistoryRowMetrics(group, activeTranches);
                 const { grouped, record, isClosedTrade, assignedQuantity, openQuantity, averagePrice,
-                  status, statusLabel, statusClass, value, netProfit } = metrics;
+                  statusLabel, statusClass, value, netProfit } = metrics;
                 return (
                   <tr key={grouped.map((item) => item.assignmentId).join('|')} class="hover:bg-slate-900/60">
                     <td data-label={translateText('Ticker', getAppLanguage())} class="sticky left-0 z-10 bg-slate-950/95 px-2 py-2 font-bold text-cyan-300">{record.ticker}</td>
