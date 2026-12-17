@@ -1391,17 +1391,18 @@ export class PortfolioStateDO {
       if (this.freedomDepthStreams.get(session.streamId) !== session || session.upstream !== socket) return;
       session.upstream = null;
       session.ready = false;
-      const message = "TradeNet closed the live Market Depth stream.";
-      session.waiter?.reject(new Error(message));
-      this.sendFreedomMarketDepthError(session, message);
-      this.closeFreedomMarketDepthSession(session.streamId, message.slice(0, 120));
+      const error = createTradeNetSafeError("market_depth_stream_closed");
+      session.waiter?.reject(error);
+      this.sendFreedomMarketDepthError(session, error);
+      this.closeFreedomMarketDepthSession(session.streamId, error.message.slice(0, 120));
     });
     socket.addEventListener("error", () => {
       if (this.freedomDepthStreams.get(session.streamId) !== session || session.upstream !== socket) return;
       session.upstream = null;
       session.ready = false;
-      session.waiter?.reject(new Error("TradeNet Market Depth stream failed."));
-      this.sendFreedomMarketDepthError(session, "TradeNet's live Market Depth connection failed.");
+      const error = createTradeNetSafeError("market_depth_connection_failed");
+      session.waiter?.reject(error);
+      this.sendFreedomMarketDepthError(session, error);
       this.closeFreedomMarketDepthSession(session.streamId, "TradeNet Market Depth connection failed");
       try { socket.close(1011, "Market Depth socket error"); } catch { /* ignore */ }
     });
@@ -1421,7 +1422,7 @@ export class PortfolioStateDO {
     if (this.freedomDepthStreams.get(session.streamId) !== session || session.upstream !== socket) return;
     const text = typeof rawMessage === "string" ? rawMessage : String(rawMessage || "");
     if (new TextEncoder().encode(text).byteLength > FREEDOM_DEPTH_STREAM_MAX_MESSAGE_BYTES) {
-      this.sendFreedomMarketDepthError(session, "TradeNet sent an oversized Market Depth update.");
+      this.sendFreedomMarketDepthError(session, createTradeNetSafeError("market_depth_update_oversized"));
       this.closeFreedomMarketDepthSession(session.streamId, "Oversized Market Depth update");
       return;
     }
@@ -1434,9 +1435,9 @@ export class PortfolioStateDO {
       const mode = String(userData?.mode || "").trim().toLowerCase();
       if (userData?.isDemo === true || userData?.real === false || mode !== "prod") {
         this.invalidateFreedomTradeNetSession(sid);
-        const error = new Error("TradeNet authenticated a demo or non-production Market Depth session.");
+        const error = createTradeNetSafeError("market_depth_non_production_session");
         session.waiter?.reject(error);
-        this.sendFreedomMarketDepthError(session, error.message);
+        this.sendFreedomMarketDepthError(session, error);
         this.closeFreedomMarketDepthSession(session.streamId, "Production session required");
         return;
       }
@@ -1451,9 +1452,9 @@ export class PortfolioStateDO {
       return;
     }
     if (eventName === "error") {
-      const error = new Error("TradeNet rejected the Market Depth subscription.");
+      const error = createTradeNetSafeError("market_depth_subscription_rejected");
       session.waiter?.reject(error);
-      this.sendFreedomMarketDepthError(session, error.message);
+      this.sendFreedomMarketDepthError(session, error);
       this.closeFreedomMarketDepthSession(session.streamId, "TradeNet subscription rejected");
       return;
     }
@@ -1484,32 +1485,33 @@ export class PortfolioStateDO {
       session.lastUpdatedAt = session.lastActivityAt;
       this.sendFreedomMarketDepthSnapshot(session);
     } catch (error) {
-      let message = error instanceof Error
-        ? error.message
-        : "TradeNet Market Depth update could not be processed.";
+      let errorCode = "market_depth_update_failed";
 
-      if (error?.code === "BOOK_OUT_OF_SYNC" && session.upstream?.readyState === 1) {
-        session.resyncAttempts = (session.resyncAttempts || 0) + 1;
-        if (session.resyncAttempts <= FREEDOM_DEPTH_STREAM_MAX_RESYNC_ATTEMPTS) {
-          session.book = createFreedomMarketDepthBook(session.symbol);
-          session.resyncing = true;
-          session.lastActivityAt = Date.now();
-          this.sendFreedomMarketDepthResyncing(session);
-          try {
-            session.upstream.send(JSON.stringify(["orderBook", [session.symbol]]));
-            return;
-          } catch {
-            message = "TradeNet Market Depth resubscription failed.";
+      if (error?.code === "BOOK_OUT_OF_SYNC") {
+        if (session.upstream?.readyState === 1) {
+          session.resyncAttempts = (session.resyncAttempts || 0) + 1;
+          if (session.resyncAttempts <= FREEDOM_DEPTH_STREAM_MAX_RESYNC_ATTEMPTS) {
+            session.book = createFreedomMarketDepthBook(session.symbol);
+            session.resyncing = true;
+            session.lastActivityAt = Date.now();
+            this.sendFreedomMarketDepthResyncing(session);
+            try {
+              session.upstream.send(JSON.stringify(["orderBook", [session.symbol]]));
+              return;
+            } catch {
+              errorCode = "market_depth_resubscription_failed";
+            }
+          } else {
+            errorCode = "market_depth_out_of_sync";
           }
         } else {
-          message = `TradeNet Market Depth remained out of sync after ${FREEDOM_DEPTH_STREAM_MAX_RESYNC_ATTEMPTS} resubscription attempts: ${message}`;
+          errorCode = "market_depth_out_of_sync";
         }
       }
 
-      this.sendFreedomMarketDepthError(session, message);
-      // Preserve the actionable reason in the browser close event as well;
-      // otherwise the generic close reason masks the provider/validation error.
-      this.closeFreedomMarketDepthSession(session.streamId, message.slice(0, 120));
+      const safeError = createTradeNetSafeError(errorCode);
+      this.sendFreedomMarketDepthError(session, safeError);
+      this.closeFreedomMarketDepthSession(session.streamId, safeError.message.slice(0, 120));
     }
   }
 
@@ -1595,7 +1597,7 @@ export class PortfolioStateDO {
     const now = Date.now();
     for (const session of [...this.freedomDepthStreams.values()]) {
       if (now - session.createdAt >= FREEDOM_DEPTH_STREAM_MAX_LIFETIME_MS) {
-        this.sendFreedomMarketDepthError(session, "This live Market Depth session reached its maximum duration. Close and reopen the modal to continue.");
+        this.sendFreedomMarketDepthError(session, createTradeNetSafeError("market_depth_max_duration"));
         this.closeFreedomMarketDepthSession(session.streamId, "Maximum Market Depth session duration reached");
       } else if (now - session.lastActivityAt >= FREEDOM_DEPTH_STREAM_IDLE_TIMEOUT_MS) {
         this.closeFreedomMarketDepthSession(session.streamId, "Market Depth session idle timeout");
