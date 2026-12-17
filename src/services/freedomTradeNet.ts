@@ -13,7 +13,7 @@ export type TradeNetReadCommand = "getPositionJson" | "getOPQ" | "getTradingLimi
 
 export async function requestTradeNet(env: TradeNetWorkerEnv, command: TradeNetReadCommand = "getPositionJson", paramsOverride?: Record<string, unknown>): Promise<Record<string, unknown>> {
     if (!env.FREEDOM_PUBLIC_KEY || !env.FREEDOM_PRIVATE_KEY) {
-        throw createTradeNetSafeError("missing_secrets");
+        throw createTradeNetSafeError("api_secrets_missing");
     }
     if (!["getPositionJson", "getOPQ", "getTradingLimits", "getTradesHistory", "getStockQuotesJson", "getNews", "getHloc", "getUserCashFlows", "getNotifyOrderJson", "getCrossRatesForDate"].includes(command)) {
         throw createTradeNetSafeError("unsupported_command");
