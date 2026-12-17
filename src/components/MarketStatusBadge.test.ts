@@ -131,23 +131,29 @@ describe('US-equities market status presentation', () => {
     expect(getMarketStatusTone('CLOSED')).toBe('closed');
   });
 
-  it('uses a fresh TradeNet phase as authoritative over the local calendar', () => {
+  it('uses the overnight calendar when TradeNet still reports CLOSED without overriding other fresh provider phases', () => {
     const premarket = new Date('2026-11-02T13:00:00.000Z'); // 08:00 New York time
     expect(getCalendarMarketStatus(premarket)).toBe('PREMARKET');
     expect(resolveEffectiveMarketStatus('CLOSED', premarket.getTime(), premarket)).toBe('CLOSED');
     expect(resolveEffectiveMarketStatus('MARKET', premarket.getTime(), premarket)).toBe('MARKET');
 
     const overnightWindow = new Date('2026-12-07T02:00:00.000Z'); // 21:00 New York time
-    expect(getCalendarMarketStatus(overnightWindow)).toBe('CLOSED');
-    expect(resolveEffectiveMarketStatus('CLOSED', overnightWindow.getTime(), overnightWindow)).toBe('CLOSED');
+    expect(getCalendarMarketStatus(overnightWindow)).toBe('OVERNIGHT');
+    expect(resolveEffectiveMarketStatus('CLOSED', overnightWindow.getTime(), overnightWindow)).toBe('OVERNIGHT');
+    expect(resolveEffectiveMarketStatus('OVERNIGHT', overnightWindow.getTime(), overnightWindow)).toBe('OVERNIGHT');
     expect(resolveEffectiveMarketStatus('MARKET', overnightWindow.getTime(), overnightWindow)).toBe('MARKET');
     expect(resolveEffectiveMarketStatus('MIXED', overnightWindow.getTime(), overnightWindow)).toBe('MIXED');
+
+    const maintenancePause = new Date('2026-12-07T01:59:00.000Z'); // 20:59 New York time
+    expect(resolveEffectiveMarketStatus('CLOSED', maintenancePause.getTime(), maintenancePause)).toBe('CLOSED');
   });
 
-  it('does not treat an unrecognized overnight code as broker-confirmed market status', () => {
-    expect(normalizeMarketSessionStatus('OVERNIGHT')).toBeNull();
-    expect(getMarketStatusLabel('OVERNIGHT')).toBe('Unavailable');
-    expect(getMarketStatusTone('OVERNIGHT')).toBe('unknown');
+  it('recognizes an explicit overnight provider phase and exposes role-specific labels', () => {
+    expect(normalizeMarketSessionStatus('OVERNIGHT')).toBe('OVERNIGHT');
+    expect(normalizeMarketSessionStatus('OVERNIGHT SESSION')).toBe('OVERNIGHT');
+    expect(getMarketStatusLabel('OVERNIGHT', true)).toBe('Overnight');
+    expect(getMarketStatusLabel('OVERNIGHT', false)).toBe('Overnight trading session');
+    expect(getMarketStatusTone('OVERNIGHT')).toBe('open');
   });
 
   it('falls back to the New York calendar only when broker status is absent, stale, or implausibly future-dated', () => {
@@ -197,7 +203,14 @@ describe('US-equities market status presentation', () => {
     expect(getMarketStatusCountdown(effectiveStatus, now)).toBe('Opens in 5h 30m');
 
     const overnightWindow = new Date('2026-12-07T02:00:00.000Z');
-    expect(resolveEffectiveMarketStatus(null, null, overnightWindow)).toBe('CLOSED');
+    expect(resolveEffectiveMarketStatus(null, null, overnightWindow)).toBe('OVERNIGHT');
+    expect(resolveEffectiveMarketStatus('CLOSED', overnightWindow.getTime() - 16 * 60_000, overnightWindow)).toBe('OVERNIGHT');
+  });
+
+  it('ends the overnight countdown at the 04:00 New York premarket transition', () => {
+    const overnightWindow = new Date('2026-12-07T02:00:00.000Z'); // 21:00 New York time
+    expect(getMarketStatusCountdown('OVERNIGHT', overnightWindow)).toBe('Overnight ends in 7h');
+    expect(getEffectiveMarketStatusCountdownParts('CLOSED', overnightWindow.getTime(), overnightWindow)?.time).toBe('7h');
   });
 
   it('formats countdowns in minutes, hours, and day-aware durations', () => {
@@ -238,7 +251,9 @@ describe('US-equities market status presentation', () => {
       .toBe('До закрытия: 6 ч 30 мин');
     expect(getMarketStatusCountdown('POST', new Date('2026-11-02T22:00:00.000Z')))
       .toBe('До конца сессии: 3 ч');
-    expect(getMarketStatusLabel('OVERNIGHT', true)).toBe('Недоступно');
+    expect(getMarketStatusLabel('OVERNIGHT', true)).toBe('Ночная сессия');
+    expect(getMarketStatusCountdown('OVERNIGHT', new Date('2026-12-07T02:00:00.000Z')))
+      .toBe('До конца ночной сессии: 7 ч');
     expect(getMarketStatusCountdown('CLOSED', new Date('2026-12-07T01:30:00.000Z')))
       .toBe('До премаркета: 7 ч 30 мин');
   });
