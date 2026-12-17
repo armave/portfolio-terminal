@@ -903,9 +903,23 @@ async function seedAuthenticatedPerformancePortfolio(page, fixture, worker) {
 
   const fixtureHydrationMs = Date.now() - fixtureHydrationStartedAt;
   const dashboardRenderStartedAt = Date.now();
+  const quoteCallsBeforeReload = worker.findCalls('GET', '/')
+    .filter((call) => call.action === 'quote').length;
   await page.reload({ waitUntil: 'domcontentloaded' });
   await waitForAuthOverlay(page, false);
   await waitForWorkspaceSyncReady(page);
+  await waitForCondition(
+    () => worker.findCalls('GET', '/').filter((call) => call.action === 'quote').length > quoteCallsBeforeReload,
+    'synthetic Combined portfolio quote refresh'
+  );
+  await waitForWorkerRequestsToSettle(worker, 'Combined portfolio quote requests to settle');
+  const syntheticQuoteCalls = worker.findCalls('GET', '/')
+    .filter((call) => call.action === 'quote')
+    .slice(quoteCallsBeforeReload);
+  if (!syntheticQuoteCalls.length || syntheticQuoteCalls.some((call) => call.responseStatus !== 200)) {
+    throw new Error('Synthetic Combined portfolio quotes did not settle successfully: ' +
+      JSON.stringify(syntheticQuoteCalls.map((call) => ({ status: call.responseStatus, symbol: call.symbol }))));
+  }
   const readPersistedFixtureCounts = (fixtureEventIds) => {
     try {
       const raw = localStorage.getItem('margin_portfolio_state_dynamic_v2::owner');
@@ -1113,6 +1127,9 @@ async function captureAuthenticatedPortfolioPerformance(browser) {
           ? page.locator('[data-mobile-nav-kind="balance"]')
           : page.locator('#tickerTabs [data-nav-kind="balance"]');
         await balanceTab.waitFor({ state: 'visible', timeout: 10_000 });
+        const brokerSnapshotActions = ['freedom-portfolio-snapshot', 'freedom-positions'];
+        const balanceSnapshotCallCount = worker.findCalls('GET', '/')
+          .filter((call) => brokerSnapshotActions.includes(call.action)).length;
         await balanceTab.click();
         await page.waitForFunction(({ selector, mobile }) => {
           const navigationItem = document.querySelector(selector);
@@ -1123,9 +1140,6 @@ async function captureAuthenticatedPortfolioPerformance(browser) {
           selector: isMobileViewport ? '[data-mobile-nav-kind="balance"]' : '#tickerTabs [data-nav-kind="balance"]',
           mobile: isMobileViewport
         }, { timeout: 10_000 });
-        const brokerSnapshotActions = ['freedom-portfolio-snapshot', 'freedom-positions'];
-        const balanceSnapshotCallCount = worker.findCalls('GET', '/')
-          .filter((call) => brokerSnapshotActions.includes(call.action)).length;
         await waitForCondition(
           () => worker.findCalls('GET', '/')
             .filter((call) => brokerSnapshotActions.includes(call.action))
@@ -1218,8 +1232,8 @@ async function captureAuthenticatedPortfolioPerformance(browser) {
           ? page.locator('[data-mobile-nav-kind="trades"]')
           : page.locator('#tickerTabs [data-nav-kind="trades"]');
         await tradesTab.waitFor({ state: 'visible', timeout: 10_000 });
-        await tradesTab.click();
         const historyCallCountBeforeTrades = worker.findCalls('GET', '/').filter((call) => call.action === 'freedom-trades').length;
+        await tradesTab.click();
 
         await page.waitForFunction(({ selector, mobile }) => {
           const navigationItem = document.querySelector(selector);
