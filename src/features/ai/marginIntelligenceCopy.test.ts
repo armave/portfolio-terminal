@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { formatMarginCoverageStatus, formatMarginFetchedLabel, formatMarginSourcesHeading } from './marginIntelligenceCopy';
+import { loadRussianTranslations } from '../../services/i18n';
+beforeAll(() => loadRussianTranslations());
 
 describe('margin intelligence localized evidence labels', () => {
   it('keeps provider failure distinct from an empty feed and retains provider detail', () => {

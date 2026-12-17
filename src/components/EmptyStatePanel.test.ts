@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
-import { translateText } from '../services/i18n';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { loadRussianTranslations, translateText } from '../services/i18n';
+beforeAll(() => loadRussianTranslations());
 
 const source = readFileSync(new URL('./EmptyStatePanel.tsx', import.meta.url), 'utf8');
 
