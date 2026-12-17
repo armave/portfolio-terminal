@@ -1,7 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { setAppLanguage } from '../services/i18n';
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { loadRussianTranslations, setAppLanguage } from '../services/i18n';
 import { QuoteVolumeBadge } from './QuoteVolumeBadge';
 
+beforeAll(() => loadRussianTranslations());
 beforeEach(() => setAppLanguage('en'));
 afterEach(() => setAppLanguage('en'));
 

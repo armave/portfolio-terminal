@@ -1,12 +1,44 @@
 import { h } from 'preact';
 import { RU_TRANSLATIONS } from './i18n-ru';
-import { afterEach, describe, expect, it } from 'vitest';
-import { getAppLanguage, setAppLanguage, subscribeAppLanguage, translateText } from './i18n';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { getAppLanguage, loadRussianTranslations, setAppLanguage, subscribeAppLanguage, translateText } from './i18n';
 import { formatMarginCoverageStatus, formatMarginFetchedLabel, formatMarginSourcesHeading } from '../features/ai/marginIntelligenceCopy';
 
+beforeAll(() => loadRussianTranslations());
 afterEach(() => setAppLanguage('en'));
 
 describe('app localization', () => {
+  it('does not allocate child arrays or mutate props while English is selected', () => {
+    setAppLanguage('en');
+    const children = ['Portfolio'];
+    const props = { children, title: 'Portfolio' };
+    const vnode = h('div', props);
+
+    expect(vnode.props.children).toBe(children);
+    expect(vnode.props.title).toBe('Portfolio');
+    expect(props.children).toBe(children);
+    expect(props.title).toBe('Portfolio');
+  });
+
+  it('translates direct children without revisiting already-translated nested VNodes', () => {
+    setAppLanguage('ru');
+    let nestedTitleWrites = 0;
+    const childProps = new Proxy({ title: 'Портфель' }, {
+      set(target, property, value) {
+        if (property === 'title') nestedTitleWrites += 1;
+        return Reflect.set(target, property, value);
+      }
+    });
+    const child = { type: 'span', props: childProps } as unknown as import('preact').VNode;
+    const parent = h('div', null, child, 'Portfolio');
+    const children = parent.props.children as unknown[];
+
+    expect(nestedTitleWrites).toBe(0);
+    expect(children[0]).toBe(child);
+    expect(children[1]).toBe(translateText('Portfolio', 'ru'));
+    expect(childProps.title).toBe('Портфель');
+  });
+
   it('keeps Russian dictionary entries non-empty and interpolation placeholders aligned', () => {
     const placeholders = (value: string): string[] =>
       Array.from(value.matchAll(/\{([A-Za-z_][A-Za-z0-9_]*)\}/g), match => match[1]).sort();

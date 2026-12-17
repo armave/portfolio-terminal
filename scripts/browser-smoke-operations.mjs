@@ -742,6 +742,36 @@ async function waitForCondition(predicate, label, timeoutMs = 20_000) {
   }
   throw new Error('Timed out waiting for ' + label + '.');
 }
+/**
+ * Workspace readiness precedes the deferred first quote refresh. Wait for
+ * the initial broker/quote reads and their resulting store saves before the
+ * benchmark writes its deterministic local/IndexedDB fixture.
+ */
+async function waitForInitialWorkspaceDataToSettle(worker) {
+  let quietSince = 0;
+  await waitForCondition(() => {
+    const calls = worker.calls;
+    const hasPositions = calls.some((call) =>
+      call.method === 'GET' && call.pathname === '/' &&
+      call.action === 'freedom-positions' && call.responseStatus === 200
+    );
+    const hasTrades = calls.some((call) =>
+      call.method === 'GET' && call.pathname === '/' &&
+      call.action === 'freedom-trades' && call.responseStatus === 200
+    );
+    const quoteCalls = calls.filter((call) => call.action === 'quote');
+    const hasQuotes = quoteCalls.length > 0 &&
+      quoteCalls.every((call) => call.responseStatus === 200);
+    const allRequestsSettled = calls.every((call) => Number.isInteger(call.responseStatus));
+
+    if (!hasPositions || !hasTrades || !hasQuotes || !allRequestsSettled) {
+      quietSince = 0;
+      return false;
+    }
+    if (quietSince === 0) quietSince = Date.now();
+    return Date.now() - quietSince >= 400;
+  }, 'initial broker and quote data requests to settle', 20_000);
+}
 
 async function seedSyntheticPortfolio(page) {
   await page.evaluate(() => {
@@ -793,6 +823,7 @@ async function seedAuthenticatedPerformancePortfolio(page, fixture, worker) {
   // account-scoped local storage while initial cloud reconciliation can still
   // settle and publish a later canonical portfolio snapshot.
   await waitForWorkspaceSyncReady(page);
+  await waitForInitialWorkspaceDataToSettle(worker);
   const expectedFixtureEventIds = fixture.transactionEvents.map((event) => event.id);
   const fixtureHydrationStartedAt = Date.now();
   await page.evaluate(async (seed) => {

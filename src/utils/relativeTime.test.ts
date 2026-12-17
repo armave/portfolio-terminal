@@ -1,7 +1,8 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import { getAppLanguage, setAppLanguage } from '../services/i18n';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { getAppLanguage, loadRussianTranslations, setAppLanguage } from '../services/i18n';
 import { formatRelativeTime } from './relativeTime';
 
+beforeAll(() => loadRussianTranslations());
 afterEach(() => setAppLanguage('en'));
 
 describe('formatRelativeTime localization', () => {

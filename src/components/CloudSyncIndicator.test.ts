@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import {
   formatExactSyncTimestamp,
   formatRelativeSyncTime,
@@ -9,6 +9,8 @@ import {
   CLOUD_SYNC_PENDING_VISIBILITY_DELAY_MS,
   CLOUD_SYNC_PENDING_MIN_VISIBLE_MS
 } from './CloudSyncIndicator';
+import { loadRussianTranslations } from '../services/i18n';
+beforeAll(() => loadRussianTranslations());
 
 const status = (value: string, text = '') => ({ status: value, text });
 const stylesheet = readFileSync(new URL('../../style.css', import.meta.url), 'utf8');
