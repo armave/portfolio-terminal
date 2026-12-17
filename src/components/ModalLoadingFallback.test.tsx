@@ -11,7 +11,7 @@ afterEach(() => setAppLanguage('en'));
 
 describe('ModalLoadingFallback', () => {
   it('exposes accessible status semantics while the modal chunk loads', () => {
-    const fallback = ModalLoadingFallback();
+    const fallback = ModalLoadingFallback({});
     const status = fallback.props.children as ElementVNode;
 
     expect(status.props.role).toBe('status');
@@ -21,7 +21,7 @@ describe('ModalLoadingFallback', () => {
 
   it('renders the default opening label in the selected language', () => {
     setAppLanguage('ru');
-    const fallback = ModalLoadingFallback();
+    const fallback = ModalLoadingFallback({});
     const status = fallback.props.children as ElementVNode;
     const statusChildren = status.props.children as ElementVNode[];
 
