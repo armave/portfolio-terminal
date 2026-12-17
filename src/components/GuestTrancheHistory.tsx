@@ -108,10 +108,10 @@ export function GuestTrancheHistory({ records, activeTranches }: GuestTrancheHis
       </div>
       <div class="space-y-3">
         <div class="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-end">
-          <label class="flex min-w-0 flex-col gap-1 text-[9px] font-semibold uppercase tracking-wide text-slate-500 sm:min-w-[8rem] sm:flex-1">
-            {translateText('Ticker', getAppLanguage())}
+          <div class="flex min-w-0 flex-col gap-1 text-[9px] font-semibold uppercase tracking-wide text-slate-500 sm:min-w-[8rem] sm:flex-1">
+            <label htmlFor="guestTrancheTickerSearch">{translateText('Ticker', getAppLanguage())}</label>
             <div class="relative">
-              <input ref={tickerSearchInputRef} type="search" value={tickerFilter}
+              <input id="guestTrancheTickerSearch" ref={tickerSearchInputRef} type="search" value={tickerFilter}
                 onInput={(event) => {
                   setTickerFilter((event.currentTarget as HTMLInputElement).value);
                   pagination.setPage(1);
@@ -127,7 +127,7 @@ export function GuestTrancheHistory({ records, activeTranches }: GuestTrancheHis
                 }}
               />
             </div>
-          </label>
+          </div>
           <label class="flex min-w-0 flex-col gap-1 text-[9px] font-semibold uppercase tracking-wide text-slate-500 sm:min-w-[8rem] sm:flex-1">
             {translateText('Status', getAppLanguage())}
             <select value={statusFilter} onChange={(event) => setStatusFilter((event.currentTarget as HTMLSelectElement).value as typeof statusFilter)}

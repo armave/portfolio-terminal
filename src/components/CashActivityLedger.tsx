@@ -657,10 +657,11 @@ export function CashActivityLedger({ viewState, onViewStateChange }: CashActivit
           </summary>
           <div class="history-filter-disclosure__content">
             <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
-              <label class="flex min-w-0 flex-col gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-                {translateText('Search activity', getAppLanguage())}
+              <div class="flex min-w-0 flex-col gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                <label htmlFor="cashActivitySearch">{translateText('Search activity', getAppLanguage())}</label>
                 <div class="relative">
                  <input
+                   id="cashActivitySearch"
                    ref={searchInputRef}
                    value={search}
                    onInput={event => onViewStateChange({ search: (event.currentTarget as HTMLInputElement).value, page: 1 })}
@@ -672,7 +673,7 @@ export function CashActivityLedger({ viewState, onViewStateChange }: CashActivit
                    onClear={() => onViewStateChange({ search: '', page: 1 })}
                  />
                </div>
-              </label>
+              </div>
               <label class="flex min-w-0 flex-col gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
                 {translateText('Category', getAppLanguage())}
                 <select value={categoryFilter} onChange={event => onViewStateChange({ categoryFilter: (event.currentTarget as HTMLSelectElement).value as CashActivityCategoryFilter, page: 1 })}

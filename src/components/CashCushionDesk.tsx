@@ -875,10 +875,11 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
             {isAdmin && (
               <section class="space-y-3 rounded-lg border border-slate-800 bg-slate-950/40 p-3" aria-label={translateText('Holdings controls', getAppLanguage())}>
                 <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(10rem,0.7fr)_auto_auto]">
-                  <label class="flex min-w-0 flex-col gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-                    {translateText('Search holdings', getAppLanguage())}
+                  <div class="flex min-w-0 flex-col gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                    <label htmlFor="cashCushionHoldingSearch">{translateText('Search holdings', getAppLanguage())}</label>
                     <div class="relative">
                       <input
+                        id="cashCushionHoldingSearch"
                         ref={holdingSearchInputRef}
                         type="search"
                         value={holdingSearchQuery}
@@ -899,7 +900,7 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
                         }}
                       />
                     </div>
-                  </label>
+                  </div>
                   <label class="flex min-w-0 flex-col gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
                     {translateText('Sort by', getAppLanguage())}
                     <select

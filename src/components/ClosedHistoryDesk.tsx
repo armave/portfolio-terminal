@@ -938,8 +938,8 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
           </summary>
           <div class="history-filter-disclosure__content">
             <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-5">
-              <label class="flex min-w-0 flex-col gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-                {translateText('Search ticker', getAppLanguage())}
+              <div class="flex min-w-0 flex-col gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                <label htmlFor="closedHistorySearch">{translateText('Search ticker', getAppLanguage())}</label>
                 <div class="relative">
                   <input id="closedHistorySearch" ref={tradeSearchInputRef} type="search" value={tradeSearchQuery} onInput={(event) => { setTradeSearchQuery((event.currentTarget as HTMLInputElement).value); pagination.setPage(1); }} placeholder={translateText('Search ticker or symbol', getAppLanguage())} class="min-h-10 w-full rounded border border-slate-700 bg-slate-950 px-2.5 pr-9 text-xs font-normal normal-case tracking-normal text-slate-100 placeholder:text-slate-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-400"  {...nonAuthTextFieldProps}/>
                   <SearchClearButton
@@ -951,7 +951,7 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
                     }}
                   />
                 </div>
-              </label>
+              </div>
               <label class="flex min-w-0 flex-col gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
                 {translateText('Date range', getAppLanguage())}
                 <select id="closedHistoryDateRange" value={dateRange} onChange={(event) => { setDateRange((event.currentTarget as HTMLSelectElement).value as ClosedHistoryDateRange); pagination.setPage(1); }} class="min-h-10 w-full rounded border border-slate-700 bg-slate-950 px-2.5 text-xs font-normal normal-case tracking-normal text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-400" {...nonAuthFieldProps}>

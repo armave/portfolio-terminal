@@ -646,8 +646,8 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
       />
 
       <div class="settings-quick-find mb-3 rounded-lg border border-slate-800 bg-slate-950/60 p-3">
-          <label class="flex flex-col gap-1.5" htmlFor="settingsQuickFind">
-            <span class="text-[11px] font-semibold text-slate-300">{translateText('Find a setting')}</span>
+          <div class="flex flex-col gap-1.5">
+            <label class="text-[11px] font-semibold text-slate-300" htmlFor="settingsQuickFind">{translateText('Find a setting')}</label>
             <div class="relative">
               <input
                 ref={settingsSearchInputRef}
@@ -665,7 +665,7 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
                 onClear={() => updateSettingsSearchQuery('')}
               />
             </div>
-          </label>
+          </div>
           {settingsSearchQuery.trim() && (
             <div class="mt-2 space-y-1" role="region" aria-label={translateText('Settings search results')} aria-live="polite">
               {settingsSearchResults.length > 0 ? (
