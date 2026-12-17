@@ -51,6 +51,7 @@ function makeUser(id, name, role, language = 'en') {
 }
 
 async function mockWorkerApi(page, { portfolioPositions, portfolioTransactionEvents, ignoreCloudStatePulls = false } = {}) {
+  let cloudPullsIgnored = ignoreCloudStatePulls;
   const calls = [];
   const users = [];
   let bootstrapComplete = false;
@@ -555,7 +556,7 @@ async function mockWorkerApi(page, { portfolioPositions, portfolioTransactionEve
       if (method === 'GET') {
         // The authenticated performance fixture is intentionally local-only.
         // Do not let a startup cloud snapshot replace the deterministic seed.
-        if (ignoreCloudStatePulls) {
+        if (cloudPullsIgnored) {
           await json(route, 404, { error: 'No cloud workspace is attached to the isolated performance fixture.' }, { ETag: `"${stateRevision}"` }, call);
           return;
         }
@@ -699,6 +700,7 @@ async function mockWorkerApi(page, { portfolioPositions, portfolioTransactionEve
     users,
     mockedBrokerPositionCount: mockedBrokerPositions.length,
     mockedBrokerExecutionCount: mockedBrokerTrades.length,
+    setIgnoreCloudStatePulls: (ignore) => { cloudPullsIgnored = Boolean(ignore); },
     count: (method, pathname) => calls.filter((call) => call.method === method && call.pathname === pathname).length,
     findCalls: (method, pathname) => calls.filter((call) => call.method === method && call.pathname === pathname),
     failNextStateConflict: () => { failNextStateConflict = true; }
@@ -858,11 +860,18 @@ async function seedSyntheticPortfolio(page, worker) {
     });
   });
 
-  await page.reload({ waitUntil: 'domcontentloaded' });
-  await waitForAuthOverlay(page, false);
-  await waitForWorkspaceSyncReady(page);
-  await waitForWorkerRequestsToSettle(worker, 'seeded synthetic portfolio startup requests to settle');
+  // The first auth session may have uploaded an empty workspace before this
+  // local-only fixture was seeded. Keep cloud reads disabled for exactly this
+  // reload so that stale empty cloud state cannot overwrite the seeded local
+  // current/recovery records. Startup can still publish the local snapshot via
+  // its normal POST; re-enable cloud reads before the conflict-recovery journey.
+  const statePostsBeforeSeedReload = worker.count('POST', '/api/state');
+  worker.setIgnoreCloudStatePulls(true);
   try {
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await waitForAuthOverlay(page, false);
+    await waitForWorkspaceSyncReady(page);
+    await waitForWorkerRequestsToSettle(worker, 'seeded synthetic portfolio startup requests to settle');
     await page.waitForFunction(() => {
       try {
         const raw = localStorage.getItem('margin_portfolio_state_dynamic_v2::owner');
@@ -872,7 +881,12 @@ async function seedSyntheticPortfolio(page, worker) {
         return false;
       }
     }, null, { timeout: 15_000 });
-  } catch {
+
+    const seededCloudWrites = worker.findCalls('POST', '/api/state').slice(statePostsBeforeSeedReload);
+    if (!seededCloudWrites.some((call) => call.responseStatus === 200)) {
+      throw new Error('Startup did not publish the local synthetic portfolio after the missing-cloud baseline was confirmed.');
+    }
+  } catch (error) {
     // Capture only synthetic metadata from the four canonical sources so a
     // restore failure identifies which durable snapshot won without logging
     // full portfolio payloads or credentials.
@@ -943,7 +957,10 @@ async function seedSyntheticPortfolio(page, worker) {
         indexedDb: await readIndexedSnapshots()
       };
     });
-    throw new Error('Synthetic AAPL portfolio was not restored from durable storage: ' + JSON.stringify(diagnostics));
+    throw new Error('Synthetic AAPL portfolio was not restored from durable storage: ' +
+      JSON.stringify({ diagnostics, cause: error instanceof Error ? error.message : String(error) }));
+  } finally {
+    worker.setIgnoreCloudStatePulls(false);
   }
   if (await page.locator('#cmdInput').count()) {
     throw new Error('The removed command console is still present in the application.');
