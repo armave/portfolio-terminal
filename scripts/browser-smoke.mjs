@@ -1524,7 +1524,7 @@ async function assertNewsDialogTouchTargets(page) {
   }
 }
 
-async function assertManyTickerNavigation(page, { expectResponsiveShell = true } = {}) {
+async function assertManyTickerNavigation(page) {
   await page.setViewportSize({ width: 360, height: 844 });
   // The app intentionally renders a standalone ticker tab for a one-ticker
   // portfolio. Build the same wrapper used by the multi-ticker state so this
@@ -1617,6 +1617,7 @@ async function assertManyTickerNavigation(page, { expectResponsiveShell = true }
         const bounds = button.getBoundingClientRect();
         return bounds.left >= navBounds.left - 1 && bounds.right <= navBounds.right + 1;
       }),
+      mobileNavigationDisplay: mobileNav ? getComputedStyle(mobileNav).display : 'none',
       mobileDestinationKinds,
       mobileDestinationsVisible: requiredDestinations.every((kind) => {
         const button = mobileDestinationButtons.find((candidate) =>
@@ -1652,14 +1653,16 @@ async function assertManyTickerNavigation(page, { expectResponsiveShell = true }
   if (mobileMeasurements.documentWidth > mobileMeasurements.viewportWidth + 1) {
     throw new Error('A long mobile ticker rail caused page-level horizontal overflow: ' + JSON.stringify(mobileMeasurements));
   }
-  if (expectResponsiveShell) {
+  // The visual-review baseline may already use the mobile destination bar. Validate
+  // the navigation model rendered by this build instead of inferring it from snapshot stage.
+  if (mobileMeasurements.mobileNavigationDisplay !== 'none') {
     if (!mobileMeasurements.mobileDestinationsVisible ||
         mobileMeasurements.primaryNavigationDuplicatedInTickerRail) {
-      throw new Error('The mobile bottom bar must own Balance, Trades, and Settings while the Margin ticker rail remains ticker-only: ' + JSON.stringify(mobileMeasurements));
+      throw new Error('The mobile destination bar must own Balance, Trades, and Settings while the Margin ticker rail remains ticker-only: ' + JSON.stringify(mobileMeasurements));
     }
   } else if (mobileMeasurements.visibleHeaderDestinationCount < 3 ||
       !mobileMeasurements.visibleHeaderDestinationsInsideNav) {
-    throw new Error('The base mobile footer navigation must retain visible primary destinations: ' + JSON.stringify(mobileMeasurements));
+    throw new Error('The legacy mobile header navigation must retain visible primary destinations: ' + JSON.stringify(mobileMeasurements));
   }
 
   await page.locator('#tickerTabs').evaluate((nav, previous) => {
@@ -2058,7 +2061,7 @@ try {
   }
   await assertResponsiveSurface(page, '#marketInsightsPanel', 'Market Insights panel');
 
-  await assertManyTickerNavigation(page, { expectResponsiveShell });
+  await assertManyTickerNavigation(page);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.getByRole('button', { name: /balance/i }).click();
   await page.locator('#cashCushionContainer').waitFor({ state: 'visible', timeout: 20_000 });
