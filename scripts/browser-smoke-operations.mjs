@@ -622,6 +622,19 @@ async function mockWorkerApi(page, { portfolioPositions, portfolioTransactionEve
         await json(route, 401, { error: 'Not signed in.' }, {}, call);
         return;
       }
+      if (action === 'freedom-portfolio-snapshot') {
+        await json(route, 200, {
+          ok: true,
+          provider: 'Freedom TradeNet',
+          source: 'authenticated_websocket',
+          data: { result: { ps: {
+            loaded: true,
+            acc: [{ curr: 'USD', s: '10000', currval: '10000' }],
+            pos: mockedBrokerPositions
+          } } }
+        }, {}, call);
+        return;
+      }
       if (action === 'freedom-positions') {
         await json(route, 200, {
           data: { result: { ps: {
@@ -1093,8 +1106,8 @@ async function captureAuthenticatedPortfolioPerformance(browser) {
         // Exercise that page-scoped request explicitly, then prove reconciliation
         // did not replace or duplicate the synthetic accounting fixture.
         const brokerRefreshStartedAt = Date.now();
-        const balancePositionsCallCount = worker.findCalls('GET', '/')
-          .filter((call) => call.action === 'freedom-positions').length;
+        const balanceSnapshotCallCount = worker.findCalls('GET', '/')
+          .filter((call) => ['freedom-portfolio-snapshot', 'freedom-positions'].includes(call.action)).length;
         const balanceTab = page.locator('#tickerTabs [data-nav-kind="balance"]');
         await balanceTab.waitFor({ state: 'visible', timeout: 10_000 });
         await balanceTab.click();
@@ -1105,12 +1118,29 @@ async function captureAuthenticatedPortfolioPerformance(browser) {
         );
         await waitForCondition(
           () => worker.findCalls('GET', '/')
-            .filter((call) => call.action === 'freedom-positions')
-            .slice(balancePositionsCallCount)
+            .filter((call) => ['freedom-portfolio-snapshot', 'freedom-positions'].includes(call.action))
+            .slice(balanceSnapshotCallCount)
             .some((call) => call.responseStatus === 200),
-          'synthetic broker positions snapshot on Balance'
+          'synthetic broker portfolio snapshot on Balance'
         );
         await waitForWorkerRequestsToSettle(worker, 'Balance broker account requests to settle');
+        const balanceSnapshotCall = worker.findCalls('GET', '/')
+          .filter((call) => ['freedom-portfolio-snapshot', 'freedom-positions'].includes(call.action))
+          .slice(balanceSnapshotCallCount)
+          .find((call) => call.responseStatus === 200);
+        const brokerSnapshot = balanceSnapshotCall?.responsePayload?.data?.result?.ps;
+        if (!brokerSnapshot?.loaded || !Array.isArray(brokerSnapshot.acc) ||
+            !Array.isArray(brokerSnapshot.pos) ||
+            brokerSnapshot.pos.length !== worker.mockedBrokerPositionCount) {
+          throw new Error('Balance did not receive a complete synthetic broker portfolio snapshot: ' +
+            JSON.stringify({
+              action: balanceSnapshotCall?.action ?? null,
+              loaded: brokerSnapshot?.loaded ?? null,
+              accountCount: brokerSnapshot?.acc?.length ?? null,
+              positionCount: brokerSnapshot?.pos?.length ?? null,
+              expectedPositionCount: worker.mockedBrokerPositionCount
+            }));
+        }
         const expectedFixtureEventIds = fixture.transactionEvents.map((event) => event.id);
         const persistedFixture = await page.evaluate((fixtureEventIds) => {
           const raw = localStorage.getItem('margin_portfolio_state_dynamic_v2::owner');
