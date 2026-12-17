@@ -118,6 +118,27 @@ describe('Cash Activity read-only ledger', () => {
     expect(source).toContain('rows.length > 0 ?');
   });
 
+  it('pins a live filtered-row and native-currency inflow/outflow/net summary above the table', () => {
+    const source = readSource();
+    expect(source).toContain('role="status"');
+    expect(source).toContain('aria-live="polite"');
+    expect(source).toContain('class="sticky top-0 z-20 -mx-3');
+    expect(source).toContain("{filteredRows.length} {translateText('records match filters'");
+    expect(source).toContain('allVerifiedCurrencySummaries');
+    expect(source).toContain('verifiedCurrencySummaries.map(currencySummary =>');
+    expect(source).toContain("translateText('Inflows'");
+    expect(source).toContain("translateText('Outflows'");
+    expect(source).toContain("translateText('Net movement'");
+    expect(source).toContain('tabular-nums');
+    expect(source).toContain("hasVerifiedUsdCashActivity ? currencyAmount(knownInflows) : '—'");
+    expect(source).toContain("hasVerifiedUsdCashActivity ? currencyAmount(knownOutflows) : '—'");
+    expect(source).toContain('signedAmountText(currencySummary.netMovement, currencySummary.currency)');
+    const summaryIndex = source.indexOf("aria-label={translateText('Filtered cash activity summary'");
+    const emptyStateIndex = source.indexOf('{filteredRows.length === 0 ? (');
+    expect(summaryIndex).toBeGreaterThanOrEqual(0);
+    expect(summaryIndex).toBeLessThan(emptyStateIndex);
+  });
+
   it('keeps account balances separate from filtered, verified USD cashflow summaries', () => {
     const source = readSource();
     expect(source).toContain("translateText('Current available USD cash'");
