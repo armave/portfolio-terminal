@@ -135,6 +135,7 @@ export function sanitizeTradeNetDiagnostics(value) {
   if (Number.isSafeInteger(retryAfterSeconds) && retryAfterSeconds > 0) {
     safe.retryAfterSeconds = Math.min(retryAfterSeconds, MAX_RETRY_AFTER_SECONDS);
   }
+  const safeRecord = /** @type {Record<string, unknown>} */ (safe);
   for (const key of [
     "loginResponseReceived",
     "payloadReceived",
@@ -145,7 +146,7 @@ export function sanitizeTradeNetDiagnostics(value) {
     "verificationChallengeIndicated"
   ]) {
     if (typeof source[key] === "boolean") {
-      safe[/** @type {keyof TradeNetSafeDiagnostics} */ (key)] = source[key];
+      safeRecord[key] = source[key];
     }
   }
   if (source.productionSession === true || source.productionSession === false || source.productionSession === null) {
