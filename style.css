@@ -92,11 +92,6 @@ select {
   margin-top: 10px;
 }
 
-.portfolio-risk-summary {
-  padding-top: 10px !important;
-  justify-content: center;
-}
-
 #tickerTabs::-webkit-scrollbar {
   height: 6px;
 }
@@ -125,18 +120,20 @@ input::placeholder {
   color: var(--text-dim);
 }
 
-input[type="number"],
-.number-input {
+input[type="number"] {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
 
-input[type="number"]:focus-visible,
-input[type="text"]:focus-visible,
-select:focus-visible,
-button:focus-visible {
+/* Shared keyboard focus baseline; component-specific overrides remain below. */
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
   outline: 2px solid var(--border-focus);
   outline-offset: 2px;
+}
+
+/* Preserve the 3px offset for non-semantic tabindex-only targets. */
+:where([tabindex]):not(a):not(button):not(input):not(select):not(textarea):not(summary):focus-visible {
+  outline-offset: 3px;
 }
 
 input[type="number"]:user-invalid {
@@ -160,17 +157,14 @@ table thead {
   background: var(--bg-table-head);
 }
 
-.text-profit,
 .text-emerald-400 {
   color: var(--color-profit);
 }
 
-.text-loss,
 .text-rose-400 {
   color: var(--color-loss);
 }
 
-.text-warning,
 .text-amber-400 {
   color: var(--color-warning);
 }
@@ -253,16 +247,6 @@ summary:hover {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
-}
-
-.portfolio-risk-summary {
-  grid-column: 1 / -1;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.25rem 1rem;
-  border-top: 1px solid var(--border-subtle);
-  padding-top: 0.5rem;
 }
 
 #boardQuoteMeta {
@@ -363,58 +347,8 @@ summary:hover {
   font-family: var(--font-mono);
 }
 
-.ui-view-enter {
-  animation: ui-view-enter 250ms cubic-bezier(0.16, 1, 0.3, 1) both;
-}
 
-.ui-toast {
-  pointer-events: auto;
-  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.6), 0 8px 10px -6px rgba(0, 0, 0, 0.5);
-}
 
-.ui-toast-enter {
-  animation: ui-toast-enter 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-.ui-toast-exit {
-  animation: ui-toast-exit 0.2s ease-in forwards;
-}
-
-@keyframes ui-view-enter {
-  from {
-    opacity: 0;
-    transform: translateY(8px) scale(0.99);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
-@keyframes ui-toast-enter {
-  from {
-    opacity: 0;
-    transform: translateX(1.25rem) scale(0.96);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateX(0) scale(1);
-  }
-}
-
-@keyframes ui-toast-exit {
-  from {
-    opacity: 1;
-    transform: translateX(0) scale(1);
-  }
-
-  to {
-    opacity: 0;
-    transform: translateX(1.25rem) scale(0.96);
-  }
-}
 
 #auth-container {
   position: fixed;
@@ -803,12 +737,6 @@ summary:hover {
 }
 
 
-/* Shared keyboard focus treatment and compact settings controls (UI/UX PR 4). */
-:where(button, input, select, textarea, summary, a, [tabindex]):focus-visible {
-  outline: 2px solid rgb(34 211 238 / 0.95);
-  outline-offset: 2px;
-}
-
 #settings .settings-toolbar {
   align-items: stretch;
 }
@@ -1009,9 +937,7 @@ summary:hover {
   color: #e2e8f0
 }
 
-.margin-risk-gauge-heading,
-.margin-risk-gauge-row,
-.margin-risk-detail {
+.margin-risk-gauge-heading {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1036,9 +962,7 @@ summary:hover {
   font-weight: 650
 }
 
-.margin-risk-equity,
-.margin-risk-gauge-row strong,
-.margin-risk-detail strong {
+.margin-risk-equity {
   font-variant-numeric: tabular-nums;
   font-family: var(--font-mono);
   font-size: 12px
@@ -1152,27 +1076,9 @@ summary:hover {
   overflow-wrap: anywhere
 }
 
-.margin-risk-detail strong {
-  color: #cbd5e1;
-  text-align: right;
-  overflow-wrap: anywhere
-}
-
-.margin-risk-mobile-details {
-  margin-top: 12px;
-  padding-top: 8px;
-  border-top: 1px solid rgba(255, 255, 255, .1)
-}
-
 .margin-risk-mobile-details summary {
   font-size: 11px;
   color: #94a3b8
-}
-
-.margin-risk-disclaimer {
-  margin-top: 8px;
-  color: #64748b;
-  font-size: 10px
 }
 
 @media(max-width:767px) {
@@ -1183,21 +1089,9 @@ summary:hover {
   .margin-risk-buffer-summary {
     gap: 10px
   }
-
-  .margin-risk-mobile-details {
-    display: block
-  }
-
-  .margin-risk-gauge-row {
-    align-items: flex-start;
-    flex-wrap: wrap
-  }
 }
 
 @media(min-width:768px) {
-  .margin-risk-mobile-details {
-    display: none
-  }
 }
 
 /* Animated company-news article dialog */
@@ -1521,17 +1415,6 @@ table td {
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
 }
 
-button:focus-visible,
-a:focus-visible,
-input:focus-visible,
-select:focus-visible,
-textarea:focus-visible,
-summary:focus-visible,
-[tabindex]:focus-visible {
-  outline: 2px solid var(--border-focus);
-  outline-offset: 3px;
-}
-
 button,
 input,
 select,
@@ -1574,11 +1457,6 @@ textarea {
 }
 
 /* UX refinement follow-up — readable density, predictable controls, and mobile navigation. */
-
-:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
-  outline: 2px solid var(--border-focus);
-  outline-offset: 3px;
-}
 
 :where(button, input, select, textarea) {
   accent-color: var(--color-accent);
@@ -1649,11 +1527,6 @@ textarea {
   font-variant-numeric: tabular-nums;
 }
 
-.ui-toast {
-  max-width: min(28rem, calc(100vw - 2rem));
-  overflow-wrap: anywhere;
-}
-
 @media (max-width: 768px) {
 
   /* Prevent iOS from zooming into small form fields and keep tap targets usable. */
@@ -1673,10 +1546,6 @@ textarea {
   #projectionTableContainer table th,
   #projectionTableContainer table td {
     padding: 0.5rem;
-  }
-
-  .ui-toast {
-    width: calc(100vw - 2rem);
   }
 }
 
@@ -1828,37 +1697,8 @@ textarea {
 }
 
 /* Opt-in hooks for quote renderers to signal direction without changing layout. */
-.quote-flash-up {
-  animation: quote-flash-up 240ms ease-out;
-}
 
-.quote-flash-down {
-  animation: quote-flash-down 240ms ease-out;
-}
 
-@keyframes quote-flash-up {
-  0% {
-    opacity: 0.72;
-    transform: translateY(1px);
-  }
-
-  100% {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes quote-flash-down {
-  0% {
-    opacity: 0.72;
-    transform: translateY(-1px);
-  }
-
-  100% {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
 
 
 
@@ -1951,16 +1791,6 @@ table th,
 table td {
   text-align: center;
   font-variant-numeric: tabular-nums;
-}
-
-button:focus-visible,
-a:focus-visible,
-input:focus-visible,
-select:focus-visible,
-textarea:focus-visible,
-summary:focus-visible {
-  outline: 2px solid var(--border-focus);
-  outline-offset: 2px;
 }
 
 @media (max-width: 640px) {
@@ -2700,41 +2530,6 @@ table tbody tr:hover {
   justify-content: flex-end;
 }
 
-.table-pagination-button {
-  min-width: 5.25rem;
-  min-height: 2.25rem;
-  border-color: rgba(148, 163, 184, 0.24);
-  transition:
-    color 150ms var(--motion-fluid),
-    background-color 150ms var(--motion-fluid),
-    border-color 150ms var(--motion-fluid),
-    box-shadow 150ms var(--motion-fluid),
-    transform 150ms var(--motion-fluid);
-}
-
-.table-pagination-button:not(:disabled):hover {
-  border-color: rgba(192, 132, 252, 0.7);
-  background-color: rgba(88, 28, 135, 0.18);
-  box-shadow: 0 0.25rem 0.8rem rgba(88, 28, 135, 0.12);
-  transform: translateY(-1px);
-}
-
-.table-pagination-button:active:not(:disabled) {
-  transform: translateY(0);
-}
-
-.table-pagination-current {
-  min-width: 5.5rem;
-  font-variant-numeric: tabular-nums;
-  font-feature-settings: "tnum" 1;
-  white-space: nowrap;
-}
-
-.table-pagination-button:disabled {
-  border-color: rgba(71, 85, 105, 0.35);
-  background: rgba(15, 23, 42, 0.3);
-}
-
 @media (max-width: 640px) {
   .closed-history-pagination {
     align-items: stretch;
@@ -3116,17 +2911,6 @@ table tbody tr:hover {
   justify-content: flex-end;
 }
 
-#projectionTableContainer .projection-pagination-button {
-  min-height: 2.25rem;
-  transition: background-color 160ms var(--motion-fluid, ease), border-color 160ms var(--motion-fluid, ease), box-shadow 160ms var(--motion-fluid, ease);
-}
-
-#projectionTableContainer .projection-pagination-button:not(:disabled):hover {
-  border-color: rgba(34, 211, 238, 0.55);
-  background-color: rgba(8, 145, 178, 0.14);
-  box-shadow: 0 0.25rem 0.8rem rgba(8, 145, 178, 0.12);
-}
-
 @media (max-width: 640px) {
   #projectionTableContainer .projection-pagination {
     align-items: stretch;
@@ -3376,14 +3160,9 @@ table tbody tr:hover {
     transition: none !important;
   }
 
-  .ui-view-enter,
-  .ui-toast-enter,
-  .ui-toast-exit,
   #marketInsightsContent,
   #auth-container,
   #auth-container .auth-card,
-  .quote-flash-up,
-  .quote-flash-down,
   table tbody tr,
   #auth-container.auth-overlay,
   #auth-container.auth-overlay .auth-card,
@@ -3391,7 +3170,6 @@ table tbody tr:hover {
   .stocktwits-feed-enter,
   .news-feed-item,
   .stocktwits-feed-item,
-  .news-modal-enter,
   .news-dialog-enter,
   .expandable-motion,
   .expandable-motion__inner,
@@ -3533,19 +3311,6 @@ table tbody tr:hover {
 }
 
 /* Keep the original Margin Health layout; clicking it opens the overview modal. */
-.margin-risk-gauge-clickable {
-  cursor: pointer;
-}
-
-.margin-risk-gauge-clickable:hover {
-  border-color: rgba(45, 212, 191, .45);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, .28), 0 0 0 1px rgba(45, 212, 191, .08);
-}
-
-.margin-risk-gauge-clickable:focus-visible {
-  outline: 2px solid #38bdf8;
-  outline-offset: 3px;
-}
 
 /* Keep Compare Exits outside app stacking contexts and within the visible viewport. */
 .exit-comparison-backdrop {
@@ -3906,23 +3671,6 @@ table tbody tr:hover {
 
   .margin-risk-buffer-stat strong {
     font-size: 0.8125rem;
-  }
-}
-
-.modal-tools-group {
-  margin: 0.5rem 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
-  justify-content: center;
-  padding: 0;
-
-  button {
-    min-width: 60px;
-    min-height: 2.25rem;
-    padding: 0.35rem;
-    border-radius: 0.625rem;
-    line-height: 1.4;
   }
 }
 
@@ -5818,11 +5566,6 @@ table tbody tr:hover {
   font-weight: 750;
 }
 
-.portfolio-health-summary-column>.market-tools-external--health {
-  flex: 0 0 auto;
-  padding-top: 0.65rem;
-}
-
 @container portfolio-health-summary (max-width: 52rem) {
   .portfolio-health-summary-column>.portfolio-micro-summary {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -7016,7 +6759,6 @@ table tbody tr:hover {
 .workspace-disclosure[open]>summary::after { content:'−'; }
 .workspace-disclosure>summary span:last-child { margin-left:auto; color:#94a3b8; font-size:.66rem; font-weight:450; text-align:right; }
 .workspace-disclosure>summary:focus-visible { outline:2px solid #22d3ee; outline-offset:-3px; }
-.workspace-disclosure--always-open>summary { display:none; }
 .market-insights-ticker-control { display:inline-flex; min-width:9rem; flex-direction:column; gap:.2rem; color:#94a3b8; font-size:.62rem; font-weight:650; }
 .market-insights-ticker-control select { min-height:2.55rem; max-width:14rem; padding:.35rem .65rem; border:1px solid rgba(148,163,184,.28); border-radius:.55rem; color:#e2e8f0; background:#0b1220; font-size:.82rem; }
 .market-insights-ticker-control select:focus-visible { outline:2px solid #22d3ee; outline-offset:2px; }
@@ -7133,10 +6875,8 @@ table tbody tr:hover {
 .workspace-manual-sync__button:hover:not(:disabled) { background:rgba(8,145,178,.24); border-color:rgba(34,211,238,.7); }
 .workspace-manual-sync__button:focus-visible { outline:2px solid #67e8f9; outline-offset:2px; }
 .workspace-manual-sync__button:disabled { cursor:not-allowed; opacity:.5; }
-.workspace-manual-sync__result { color:#94a3b8; font-size:.62rem; line-height:1.3; }
 @media (max-width:767px) {
   .workspace-manual-sync { flex-wrap:wrap; justify-content:center; }
-  .workspace-manual-sync__result { flex-basis:100%; text-align:center; }
 }
 
 
