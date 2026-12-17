@@ -1,6 +1,7 @@
 // Shared with the Cloudflare Worker live Market Depth stream; keep this path in deploy-worker.yml.
 import { createFreedomMarketDepthBook } from "./src/services/freedomMarketDepth.js";
 import { logServerDiagnostic } from "./safeServerDiagnostics.js";
+import { getTradeNetErrorResponse } from "./worker/tradenetErrors.js";
 import { createTenantKeyRecord, isTenantKeyRecordValid, isTenantKmsConfigured } from "./tenant-key-service.js";
 
 const CORS_HEADERS = {
@@ -1030,17 +1031,16 @@ export class PortfolioStateDO {
         const sid = await this.getFreedomTradeNetSession();
         return authJson({ ok: true, sid, expiresInSeconds: Math.floor(FREEDOM_TRADENET_SESSION_TTL_MS / 1000) });
       } catch (error) {
-        const status = Number(error?.status) || 502;
+        const safeError = getTradeNetErrorResponse(error);
         const headers = new Headers(CORS_HEADERS);
-        const retryAfterSeconds = Number(error?.diagnostics?.retryAfterSeconds);
-        if (Number.isSafeInteger(retryAfterSeconds) && retryAfterSeconds > 0) {
-          headers.set("Retry-After", String(retryAfterSeconds));
+        if (safeError.diagnostics?.retryAfterSeconds) {
+          headers.set("Retry-After", String(safeError.diagnostics.retryAfterSeconds));
         }
         return new Response(JSON.stringify({
           ok: false,
-          error: error instanceof Error ? error.message : "TradeNet session could not be created.",
-          diagnostics: error?.diagnostics || null
-        }), { status, headers });
+          error: safeError.message,
+          diagnostics: safeError.diagnostics || null
+        }), { status: safeError.status, headers });
       }
     }
 
@@ -1080,7 +1080,7 @@ export class PortfolioStateDO {
     try {
       symbols = this.normalizeFreedomQuoteSymbols(body.symbols);
     } catch (error) {
-      return authJson({ error: error instanceof Error ? error.message : "Invalid quote stream symbols." }, 400);
+      return authJson({ error: getTradeNetErrorResponse(error, 400).message }, 400);
     }
     const ticket = toHex(crypto.getRandomValues(new Uint8Array(32)));
     const ticketKey = "freedom:quote-stream-ticket:" + await digestHex(ticket);
@@ -1130,15 +1130,12 @@ export class PortfolioStateDO {
     try {
       await this.ensureFreedomQuoteUpstream(claims.symbols);
     } catch (error) {
-      const message = error instanceof Error ? error.message : "TradeNet quote stream could not be established.";
-      const upstreamStatus = Number(error?.status);
-      const status = [401, 403, 423, 429, 503].includes(upstreamStatus) ? upstreamStatus : 502;
+      const safeError = getTradeNetErrorResponse(error);
       const headers = new Headers(CORS_HEADERS);
-      const retryAfterSeconds = Number(error?.diagnostics?.retryAfterSeconds);
-      if (Number.isSafeInteger(retryAfterSeconds) && retryAfterSeconds > 0) {
-        headers.set("Retry-After", String(retryAfterSeconds));
+      if (safeError.diagnostics?.retryAfterSeconds) {
+        headers.set("Retry-After", String(safeError.diagnostics.retryAfterSeconds));
       }
-      return new Response(JSON.stringify({ error: message }), { status, headers });
+      return new Response(JSON.stringify({ error: safeError.message }), { status: safeError.status, headers });
     }
 
     const pair = new WebSocketPair();
@@ -1216,15 +1213,12 @@ export class PortfolioStateDO {
     try {
       await this.ensureFreedomAccountUpstream(true);
     } catch (error) {
-      const message = error instanceof Error ? error.message : "TradeNet account stream could not be established.";
-      const upstreamStatus = Number(error?.status);
-      const status = [401, 403, 423, 429, 503].includes(upstreamStatus) ? upstreamStatus : 502;
+      const safeError = getTradeNetErrorResponse(error);
       const headers = new Headers(CORS_HEADERS);
-      const retryAfterSeconds = Number(error?.diagnostics?.retryAfterSeconds);
-      if (Number.isSafeInteger(retryAfterSeconds) && retryAfterSeconds > 0) {
-        headers.set("Retry-After", String(retryAfterSeconds));
+      if (safeError.diagnostics?.retryAfterSeconds) {
+        headers.set("Retry-After", String(safeError.diagnostics.retryAfterSeconds));
       }
-      return new Response(JSON.stringify({ error: message }), { status, headers });
+      return new Response(JSON.stringify({ error: safeError.message }), { status: safeError.status, headers });
     }
 
     const pair = new WebSocketPair();
@@ -1333,15 +1327,12 @@ export class PortfolioStateDO {
       await this.connectFreedomMarketDepthUpstream(session);
     } catch (error) {
       this.closeFreedomMarketDepthSession(streamId, "Market Depth connection failed", false);
-      const message = error instanceof Error ? error.message : "TradeNet Market Depth stream could not be established.";
-      const upstreamStatus = Number(error?.status);
-      const status = [401, 403, 423, 429, 503].includes(upstreamStatus) ? upstreamStatus : 502;
+      const safeError = getTradeNetErrorResponse(error);
       const headers = new Headers(CORS_HEADERS);
-      const retryAfterSeconds = Number(error?.diagnostics?.retryAfterSeconds);
-      if (Number.isSafeInteger(retryAfterSeconds) && retryAfterSeconds > 0) {
-        headers.set("Retry-After", String(retryAfterSeconds));
+      if (safeError.diagnostics?.retryAfterSeconds) {
+        headers.set("Retry-After", String(safeError.diagnostics.retryAfterSeconds));
       }
-      return new Response(JSON.stringify({ error: message }), { status, headers });
+      return new Response(JSON.stringify({ error: safeError.message }), { status: safeError.status, headers });
     }
 
     const pair = new WebSocketPair();
@@ -1413,12 +1404,7 @@ export class PortfolioStateDO {
       session.upstream = null;
       session.ready = false;
       const closeCode = Number.isFinite(Number(event?.code)) ? Number(event.code) : null;
-      const closeReason = typeof event?.reason === "string" ? event.reason.trim().slice(0, 160) : "";
-      const message = closeReason
-        ? `TradeNet closed the live Market Depth stream (code ${closeCode ?? "unknown"}): ${closeReason}`
-        : closeCode !== null
-          ? `TradeNet closed the live Market Depth stream (WebSocket close code ${closeCode}).`
-          : "TradeNet closed the live Market Depth stream without a close code or reason.";
+      const message = "TradeNet closed the live Market Depth stream.";
       session.waiter?.reject(new Error(message));
       this.sendFreedomMarketDepthError(session, message);
       this.closeFreedomMarketDepthSession(session.streamId, message.slice(0, 120));
@@ -1565,9 +1551,12 @@ export class PortfolioStateDO {
     });
   }
 
-  sendFreedomMarketDepthError(session, message) {
+  sendFreedomMarketDepthError(session, error) {
     if (!session.client || session.client.readyState !== 1) return;
-    try { session.client.send(JSON.stringify({ type: "error", message })); } catch { /* socket is closing */ }
+    const safeError = getTradeNetErrorResponse(error);
+    try {
+      session.client.send(JSON.stringify({ type: "error", message: safeError.message }));
+    } catch { /* socket is closing */ }
   }
 
   closeFreedomMarketDepthSession(streamId, reason = "Market Depth session closed", closeClient = true) {
@@ -1580,12 +1569,12 @@ export class PortfolioStateDO {
     const upstream = session.upstream;
     session.upstream = null;
     if (upstream) {
-      try { upstream.close(1000, reason.slice(0, 120)); } catch { /* ignore */ }
+      try { upstream.close(1000, "Market Depth stream closed."); } catch { /* ignore */ }
     }
     const client = session.client;
     session.client = null;
     if (closeClient && client?.readyState === 1) {
-      try { client.close(1000, reason.slice(0, 120)); } catch { /* ignore */ }
+      try { client.close(1000, "Market Depth stream closed."); } catch { /* ignore */ }
     }
     void this.scheduleFreedomMarketDepthAlarm();
   }
@@ -1786,7 +1775,8 @@ export class PortfolioStateDO {
     }
   }
 
-  broadcastFreedomAccountStatus(status, message) {
+  broadcastFreedomAccountStatus(status) {
+    const message = status === "reconnecting" ? "TradeNet account stream is reconnecting." : undefined;
     const payload = JSON.stringify({ type: "status", status, ...(message ? { message } : {}) });
     for (const client of this.getFreedomAccountClients()) {
       try { client.send(payload); } catch { /* disconnected client */ }
@@ -2000,7 +1990,7 @@ export class PortfolioStateDO {
       const error = new Error("TradeNet rejected the portfolio/orders subscription.");
       this.freedomAccountUpstreamWaiter?.reject(error);
       this.freedomAccountUpstreamReady = false;
-      this.broadcastFreedomAccountStatus("reconnecting", error.message);
+      this.broadcastFreedomAccountStatus("reconnecting");
       try { socket.close(1011, "TradeNet account subscription rejected"); } catch { /* ignore */ }
       return;
     }

@@ -2,6 +2,7 @@ import { requestTradeNet } from "./src/services/freedomTradeNet.js";
 import { normalizeTradeNetHistoricalFxResponse } from "./src/services/tradeNetHistoricalFx.js";
 import { sanitizeFreedomMarketDepth } from "./src/services/freedomMarketDepth.js";
 import { logServerDiagnostic } from "./safeServerDiagnostics.js";
+import { getTradeNetErrorResponse } from "./worker/tradenetErrors.js";
 import { createTenantAuthorizationAssertion } from "./worker/auth.js";
 import { AUTH_EDGE_RATE_LIMITED_PATHS, enforceAuthEdgeRateLimit, isTrustedCloudflareClientIp } from "./worker/rateLimit.js";
 import { createTradeNetWebSocketHandshakeError, getTradeNetWebSocketHandshakeStatus, openTradeNetWebSocket } from "./worker/tradenetWs.js";
@@ -702,29 +703,18 @@ async function ensureFreedomTradeNetSession(env, corsHeaders) {
         if (response.ok && payload?.ok === true && typeof payload.sid === "string" && payload.sid.length >= 10) {
             return null;
         }
-        const status = response.status || 502;
+        const safeError = getTradeNetErrorResponse({ status: response.status || 502, diagnostics: payload?.diagnostics });
         const headers = new Headers(corsHeaders);
-        const retryAfter = response.headers.get("Retry-After");
-        const retryAfterSeconds = Number(payload?.diagnostics?.retryAfterSeconds);
-        if (retryAfter) headers.set("Retry-After", retryAfter);
-        else if (Number.isSafeInteger(retryAfterSeconds) && retryAfterSeconds > 0) {
-            headers.set("Retry-After", String(retryAfterSeconds));
-        }
-        const message = typeof payload?.error === "string"
-            ? payload.error
-            : "TradeNet session could not be established.";
-        const diagnostics = payload?.diagnostics && typeof payload.diagnostics === "object"
-            ? {
-                phase: payload.diagnostics.phase || null,
-                retryAfterSeconds: Number.isSafeInteger(retryAfterSeconds) ? retryAfterSeconds : null
-            }
-            : null;
+        const retryAfter = Number(response.headers.get("Retry-After"));
+        const retryAfterSeconds = safeError.diagnostics?.retryAfterSeconds ??
+            (Number.isSafeInteger(retryAfter) && retryAfter > 0 ? Math.min(retryAfter, 604800) : null);
+        if (retryAfterSeconds !== null) headers.set("Retry-After", String(retryAfterSeconds));
         return new Response(JSON.stringify({
             ok: false,
             provider: "Freedom TradeNet",
-            error: message,
-            diagnostics
-        }), { status, headers });
+            error: safeError.message,
+            diagnostics: safeError.diagnostics
+        }), { status: safeError.status, headers });
     } catch {
         return jsonError("TradeNet session service is unavailable.", 503, corsHeaders);
     }
@@ -2281,11 +2271,12 @@ async function handleWorkerRequest(request, env) {
                         ok: true, provider: "Freedom TradeNet", cached: false, data
                     }), { headers: { ...corsHeaders, "Cache-Control": "no-store" } });
                 } catch (error) {
-                    const status = Number(error?.status);
-                    const safeStatus = status === 401 || status === 403 || status === 429 ? status : 502;
+                    const upstreamStatus = Number(error?.status);
+                    const safeStatus = [401, 403, 429].includes(upstreamStatus) ? upstreamStatus : 502;
+                    const safeError = getTradeNetErrorResponse({ status: safeStatus, diagnostics: error?.diagnostics });
                     return jsonError(
-                        error instanceof Error ? error.message : "TradeNet historical FX request failed.",
-                        safeStatus,
+                        safeError.message,
+                        safeError.status,
                         { ...corsHeaders, "Cache-Control": "no-store" }
                     );
                 }
@@ -2329,10 +2320,11 @@ async function handleWorkerRequest(request, env) {
                     if (error?.freedomDiagnosticSid) {
                         await invalidateFreedomDiagnosticSession(env, error.freedomDiagnosticSid);
                     }
+                    const safeError = getTradeNetErrorResponse(error);
                     return new Response(JSON.stringify({
                         ok: false,
-                        error: error instanceof Error ? error.message : "TradeNet orders stream diagnostic failed.",
-                        diagnostics: error?.diagnostics || null
+                        error: safeError.message,
+                        diagnostics: safeError.diagnostics || null
                     }), {
                         status: 200,
                         headers: { ...corsHeaders, "Cache-Control": "no-store" }
@@ -2383,11 +2375,12 @@ async function handleWorkerRequest(request, env) {
                     if (error?.freedomDiagnosticSid) {
                         await invalidateFreedomDiagnosticSession(env, error.freedomDiagnosticSid);
                     }
+                    const safeError = getTradeNetErrorResponse(error);
                     return new Response(JSON.stringify({
                         ok: false,
                         event: eventName,
-                        error: error instanceof Error ? error.message : "TradeNet event diagnostic failed.",
-                        diagnostics: error?.diagnostics || null
+                        error: safeError.message,
+                        diagnostics: safeError.diagnostics || null
                     }), { status: 200, headers: { ...corsHeaders, "Cache-Control": "no-store" } });
                 }
             }
@@ -2488,12 +2481,13 @@ async function handleWorkerRequest(request, env) {
                     }
                     const upstreamStatus = Number(error?.status);
                     const status = [401, 403, 429, 503].includes(upstreamStatus) ? upstreamStatus : 502;
+                    const safeError = getTradeNetErrorResponse({ status, diagnostics: error?.diagnostics });
                     return new Response(JSON.stringify({
                         ok: false,
                         provider: "Freedom TradeNet",
                         symbol: requestedSymbol,
-                        error: error instanceof Error ? error.message : "TradeNet Market Depth snapshot failed."
-                    }), { status, headers: { ...corsHeaders, "Cache-Control": "no-store" } });
+                        error: safeError.message
+                    }), { status: safeError.status, headers: { ...corsHeaders, "Cache-Control": "no-store" } });
                 }
             }
 
@@ -2528,24 +2522,14 @@ async function handleWorkerRequest(request, env) {
                     const status = [401, 403, 423, 429, 503].includes(upstreamStatus) ? upstreamStatus : 502;
                     const headers = new Headers(corsHeaders);
                     headers.set("Cache-Control", "no-store");
-                    const retryAfterSeconds = Number(error?.diagnostics?.retryAfterSeconds);
-                    if (Number.isSafeInteger(retryAfterSeconds) && retryAfterSeconds > 0) {
-                        headers.set("Retry-After", String(retryAfterSeconds));
-                    }
-                    const upstreamMessage = error instanceof Error ? error.message : "";
-                    const message = [401, 403, 423, 429, 503].includes(status) && upstreamMessage
-                        ? upstreamMessage
-                        : "US equity market status is temporarily unavailable.";
+                    const safeError = getTradeNetErrorResponse(error, status);
+                    const retryAfterSeconds = safeError.diagnostics?.retryAfterSeconds;
+                    if (retryAfterSeconds) headers.set("Retry-After", String(retryAfterSeconds));
                     return new Response(JSON.stringify({
                         ok: false,
-                        error: message,
-                        ...(error?.diagnostics?.phase ? {
-                            diagnostics: {
-                                phase: error.diagnostics.phase,
-                                ...(Number.isSafeInteger(retryAfterSeconds) ? { retryAfterSeconds } : {})
-                            }
-                        } : {})
-                    }), { status, headers });
+                        error: safeError.message,
+                        ...(safeError.diagnostics ? { diagnostics: safeError.diagnostics } : {})
+                    }), { status: safeError.status, headers });
                 }
             }
 
@@ -2590,20 +2574,14 @@ async function handleWorkerRequest(request, env) {
                     const status = [401, 403, 423, 429, 503].includes(upstreamStatus) ? upstreamStatus : 502;
                     const headers = new Headers(corsHeaders);
                     headers.set("Cache-Control", "no-store");
-                    const retryAfterSeconds = Number(error?.diagnostics?.retryAfterSeconds);
-                    if (Number.isSafeInteger(retryAfterSeconds) && retryAfterSeconds > 0) {
-                        headers.set("Retry-After", String(retryAfterSeconds));
-                    }
+                    const safeError = getTradeNetErrorResponse(error, status);
+                    const retryAfterSeconds = safeError.diagnostics?.retryAfterSeconds;
+                    if (retryAfterSeconds) headers.set("Retry-After", String(retryAfterSeconds));
                     return new Response(JSON.stringify({
                         ok: false,
-                        error: error instanceof Error ? error.message : "TradeNet portfolio snapshot failed.",
-                        ...(error?.diagnostics?.phase ? {
-                            diagnostics: {
-                                phase: error.diagnostics.phase,
-                                ...(Number.isSafeInteger(retryAfterSeconds) ? { retryAfterSeconds } : {})
-                            }
-                        } : {})
-                    }), { status, headers });
+                        error: safeError.message,
+                        ...(safeError.diagnostics ? { diagnostics: safeError.diagnostics } : {})
+                    }), { status: safeError.status, headers });
                 }
             }
 
@@ -2666,15 +2644,14 @@ async function handleWorkerRequest(request, env) {
                     }
                     const upstreamStatus = Number(error?.status);
                     const status = [401, 403, 429, 503].includes(upstreamStatus) ? upstreamStatus : 502;
+                    const safeError = getTradeNetErrorResponse({ status, diagnostics: error?.diagnostics });
                     return new Response(JSON.stringify({
                         ok: false,
                         provider: "Freedom TradeNet",
                         symbol: quoteSymbol,
-                        error: error instanceof Error ? error.message : "TradeNet quote stream failed.",
-                        diagnostics: error?.diagnostics
-                            ? Object.fromEntries(Object.entries(error.diagnostics).filter(([key]) => !["eventPayload"].includes(key)))
-                            : quoteStreamDiagnostics
-                    }), { status, headers: { ...corsHeaders, "Cache-Control": "no-store" } });
+                        error: safeError.message,
+                        diagnostics: safeError.diagnostics || quoteStreamDiagnostics
+                    }), { status: safeError.status, headers: { ...corsHeaders, "Cache-Control": "no-store" } });
                 }
             }
 
@@ -2689,7 +2666,7 @@ async function handleWorkerRequest(request, env) {
                 try {
                     data = sanitizeFreedomPositions(rawData);
                 } catch (error) {
-                    return jsonError(error instanceof Error ? error.message : "Invalid TradeNet positions response.", 502, corsHeaders);
+                    return jsonError(getTradeNetErrorResponse(error).message, 502, corsHeaders);
                 }
                 // Keep the gateway envelope shallow: the frontend normalizer expects
                 // data.result.ps, not data.data.result.ps.
@@ -2755,7 +2732,7 @@ async function handleWorkerRequest(request, env) {
                     // TradeNet's getNews endpoint currently returns HTTP 404 on some
                     // deployments/accounts. Keep the news UI usable via the existing
                     // Finnhub provider, but do not mask quote/history errors.
-                    const upstreamMessage = error instanceof Error ? error.message : "";
+                    const upstreamStatus = Number(error?.status);
                     if (action === "freedom-quote") {
                         const status = Number(error?.status);
                         const safeStatus = [400, 401, 403, 408, 425, 429, 500, 502, 503, 504].includes(status) ? status : 502;
@@ -2766,7 +2743,7 @@ async function handleWorkerRequest(request, env) {
                         logServerDiagnostic("warn", "tradenet_quote_request_failed", error);
                         return jsonError("Freedom TradeNet quote is temporarily unavailable.", safeStatus, headers);
                     }
-                    if (action !== "freedom-news" || !upstreamMessage.includes("HTTP 404")) throw error;
+                    if (action !== "freedom-news" || upstreamStatus !== 404) throw error;
                     const finnhubKey = env.FINNHUB_KEY || env.FINNHUB_API_KEY;
                     if (!finnhubKey) {
                         return jsonError("TradeNet news is unavailable (HTTP 404), and the Finnhub fallback key is not configured.", 502, corsHeaders);
@@ -2829,7 +2806,7 @@ async function handleWorkerRequest(request, env) {
                 try {
                     data = sanitizeFreedomActiveOrders(rawData);
                 } catch (error) {
-                    return jsonError(error instanceof Error ? error.message : "Invalid TradeNet orders response.", 502, corsHeaders);
+                    return jsonError(getTradeNetErrorResponse(error).message, 502, corsHeaders);
                 }
                 return new Response(JSON.stringify({
                     ok: true,
@@ -2858,11 +2835,7 @@ async function handleWorkerRequest(request, env) {
                         data
                     }), { headers: corsHeaders });
                 } catch (error) {
-                    return jsonError(
-                        error instanceof Error ? error.message : "TradeNet cashflow history is incomplete.",
-                        502,
-                        corsHeaders
-                    );
+                    return jsonError(getTradeNetErrorResponse(error).message, 502, corsHeaders);
                 }
             }
 

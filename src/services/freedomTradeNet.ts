@@ -1,3 +1,5 @@
+import { createTradeNetSafeError, createTradeNetUpstreamError } from "../../worker/tradenetErrors.js";
+
 /**
  * Minimal read-only TradeNet API probe.
  * Secrets must be configured as Cloudflare Worker secrets.
@@ -11,10 +13,10 @@ export type TradeNetReadCommand = "getPositionJson" | "getOPQ" | "getTradingLimi
 
 export async function requestTradeNet(env: TradeNetWorkerEnv, command: TradeNetReadCommand = "getPositionJson", paramsOverride?: Record<string, unknown>): Promise<Record<string, unknown>> {
     if (!env.FREEDOM_PUBLIC_KEY || !env.FREEDOM_PRIVATE_KEY) {
-        throw new Error("Freedom API secrets are missing from this Worker environment.");
+        throw createTradeNetSafeError("missing_secrets");
     }
     if (!["getPositionJson", "getOPQ", "getTradingLimits", "getTradesHistory", "getStockQuotesJson", "getNews", "getHloc", "getUserCashFlows", "getNotifyOrderJson", "getCrossRatesForDate"].includes(command)) {
-        throw new Error("Unsupported read-only TradeNet command.");
+        throw createTradeNetSafeError("unsupported_command");
     }
 
     // The API-key v2 endpoint already identifies the command in the URL. POST
@@ -58,28 +60,24 @@ export async function requestTradeNet(env: TradeNetWorkerEnv, command: TradeNetR
 
     const data = await response.json().catch(() => null);
     if (!data || typeof data !== "object" || Array.isArray(data)) {
-        if (!response.ok) throw Object.assign(new Error(`TradeNet returned HTTP ${response.status}.`), { status: response.status, headers: response.headers });
-        throw new Error("TradeNet returned a non-JSON response.");
+        if (!response.ok) throw createTradeNetUpstreamError(response.status);
+        throw createTradeNetSafeError("invalid_response");
     }
 
-    // Keep only the provider's short error text, never the raw error body. This
-    // makes HTTP validation failures actionable without exposing account data.
     const dataRecord = data as Record<string, unknown>;
     const errorValue = dataRecord.errMsg ?? dataRecord.error ?? dataRecord.message;
-    const safeProviderMessage = typeof errorValue === "string"
-        ? errorValue
-            .replace(/(public|private)?\s*key\s*[:=]\s*\S+/gi, "$1 key=[redacted]")
-            .replace(/(password|private[_-]?key|public[_-]?key|secret|token|signature|sid|login|account[_-]?id|user[_-]?id)\s*[:=]\s*\S+/gi, "$1=[redacted]")
-            .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[redacted-email]")
-            .trim()
-            .slice(0, 180)
-        : null;
+    const providerCode = dataRecord.errorCode ?? dataRecord.code;
+    const providerStatus = typeof providerCode === "number" && Number.isInteger(providerCode)
+        ? providerCode
+        : typeof providerCode === "string" && /^\d{3}$/.test(providerCode)
+            ? Number(providerCode)
+            : null;
 
-    if (!response.ok) {
-        throw Object.assign(new Error(`TradeNet returned HTTP ${response.status}${safeProviderMessage ? `: ${safeProviderMessage}` : ""}.`), { status: response.status, headers: response.headers });
-    }
+    if (!response.ok) throw createTradeNetUpstreamError(response.status);
     if (errorValue) {
-        throw new Error(`TradeNet API error: ${safeProviderMessage || "Provider rejected the request."}`);
+        throw providerStatus !== null
+            ? createTradeNetUpstreamError(providerStatus)
+            : createTradeNetSafeError("upstream_unavailable");
     }
     return dataRecord;
 }

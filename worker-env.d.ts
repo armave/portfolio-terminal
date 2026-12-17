@@ -1,5 +1,6 @@
 interface Env {
   ALLOWED_ORIGINS?: string;
+  ALLOW_LOCAL_DEV_ORIGINS?: string;
   AWS_KMS_KEY_ARN?: string;
   AWS_KMS_REGION?: string;
   AWS_ROLESANYWHERE_CERTIFICATE?: string;

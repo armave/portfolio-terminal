@@ -198,8 +198,9 @@ describe('production deployment security gates', () => {
     expect(workerGate).toBeGreaterThan(-1);
     expect(workerGate).toBeLessThan(workerDeploy);
     expect(worker).toContain('bash .github/scripts/require-main-push-security-success.sh');
+    expect(worker).toContain('scripts/worker-modules.test.mjs');
     expect(worker).toContain('actions: read');
-    for (const requiredPath of ['safeServerDiagnostics.js', 'tenant-key-service.test.js', 'package.json', 'package-lock.json', 'worker/**']) {
+    for (const requiredPath of ['safeServerDiagnostics.js', 'tenant-key-service.test.js', 'scripts/worker-modules.test.mjs', 'package.json', 'package-lock.json', 'worker/**']) {
       expect(worker).toContain("- '" + requiredPath + "'");
     }
   });

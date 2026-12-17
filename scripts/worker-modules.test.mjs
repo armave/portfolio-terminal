@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createTenantAuthorizationAssertion } from '../worker/auth.js';
+import {
+  createTradeNetSafeError,
+  getTradeNetErrorResponse,
+  sanitizeTradeNetDiagnostics
+} from '../worker/tradenetErrors.js';
 import { AUTH_EDGE_RATE_LIMITED_PATHS, enforceAuthEdgeRateLimit, isTrustedCloudflareClientIp } from '../worker/rateLimit.js';
 import {
   createTradeNetWebSocketHandshakeError,
@@ -150,5 +155,69 @@ describe('TradeNet WebSocket shared upgrade helper', () => {
     expect(getTradeNetWebSocketHandshakeStatus(Number.NaN)).toBeNull();
     expect(createTradeNetWebSocketHandshakeError(403).status).toBe(403);
     expect(createTradeNetWebSocketHandshakeError(429).status).toBe(502);
+  });
+});
+
+describe('TradeNet client error allowlist', () => {
+  it('maps explicitly tagged error classes to fixed client-safe messages', () => {
+    const sentinel = 'provider-private-error FREEDOM_PRIVATE_KEY=private-secret';
+    const error = createTradeNetSafeError('rate_limited', 429, {
+      phase: 'login_rate_limited',
+      retryAfterSeconds: 120,
+      providerErrorMessage: sentinel,
+      providerErrorCode: sentinel,
+      sid: sentinel
+    });
+    const response = getTradeNetErrorResponse(error);
+    expect(response).toEqual({
+      status: 429,
+      message: 'TradeNet is rate limited. Retry after the indicated interval.',
+      diagnostics: { phase: 'login_rate_limited', retryAfterSeconds: 120 }
+    });
+    expect(JSON.stringify(response)).not.toContain(sentinel);
+  });
+
+  it.each([
+    ['missing_secrets', 503, 'TradeNet service is not configured.'],
+    ['unsupported_command', 400, 'Unsupported TradeNet command.'],
+    ['authentication_failed', 401, 'TradeNet authentication failed.'],
+    ['access_forbidden', 403, 'TradeNet access is forbidden.'],
+    ['login_locked', 423, 'TradeNet login is blocked. Contact broker support before retrying.'],
+    ['rate_limited', 429, 'TradeNet is rate limited. Retry after the indicated interval.'],
+    ['recovery_window', 503, 'TradeNet login recovery is pending. Retry after the indicated interval.'],
+    ['invalid_symbol', 400, 'Invalid TradeNet symbol.'],
+    ['invalid_response', 502, 'TradeNet returned an invalid response.'],
+    ['upstream_unavailable', 502, 'TradeNet is temporarily unavailable.']
+  ])('keeps %s within its fixed status/message mapping', (code, status, message) => {
+    expect(getTradeNetErrorResponse(createTradeNetSafeError(code, status))).toEqual({ status, message });
+  });
+
+  it('never forwards unexpected Error.message or unknown status values', () => {
+    const sentinel = 'raw provider response token=never-return';
+    expect(getTradeNetErrorResponse(Object.assign(new Error(sentinel), { status: 401 }))).toEqual({
+      status: 401,
+      message: 'TradeNet authentication failed.'
+    });
+    expect(getTradeNetErrorResponse(Object.assign(new Error(sentinel), { status: 599 }))).toEqual({
+      status: 502,
+      message: 'TradeNet is temporarily unavailable.'
+    });
+  });
+
+  it('retains only recognized phases and bounded positive retry delays', () => {
+    expect(sanitizeTradeNetDiagnostics({
+      phase: 'login_blocked_cooldown',
+      retryAfterSeconds: 1_000_000,
+      providerErrorMessage: 'secret sentinel',
+      providerPayload: { token: 'private' }
+    })).toEqual({
+      phase: 'login_blocked_cooldown',
+      retryAfterSeconds: 604_800
+    });
+    expect(sanitizeTradeNetDiagnostics({
+      phase: 'unknown-provider-phase',
+      retryAfterSeconds: -1,
+      sid: 'private'
+    })).toBeNull();
   });
 });
