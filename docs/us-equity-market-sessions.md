@@ -2,7 +2,7 @@
 
 ## Scope
 
-The local New York calendar in `src/services/marketSession.ts` supports quote-refresh request gating and a conservative fallback for the shared Market Status badge. Fresh TradeNet market status is authoritative. The local calendar's generic overnight window is retained for refresh cadence only; it is not displayed as an open status and does not enable Market Depth. This is not an order-routing calendar or a guarantee that a broker accepts an order in any phase.
+The local New York calendar in `src/services/marketSession.ts` supports quote-refresh request gating and the shared Market Status badge. During an eligible overnight window, the badge displays `OVERNIGHT` when TradeNet reports `CLOSED` or its status is missing/stale. Fresh non-closed TradeNet phases, including `MIXED`, remain authoritative. This is a local session-display overlay: the raw broker status is preserved, and the label is not an order-routing calendar, per-symbol venue determination, or guarantee that a broker accepts an order. Market Depth eligibility is unchanged.
 
 ## Schedule
 
@@ -12,7 +12,7 @@ The existing phases remain:
 - Regular session: 09:30 ET to the regular close (normally 16:00 ET).
 - Postmarket: regular close to four hours later (normally 20:00 ET; existing early-close handling is preserved).
 
-Starting **Sunday, December 6, 2026 at 21:00 ET**, the generic quote-refresh calendar recognizes an overnight interval from **21:00 ET to 04:00 ET** on eligible Sunday-through-Thursday nights. The normal 20:00–21:00 ET maintenance pause remains closed. The interval starts only when the following calendar date is a U.S.-equity trading date; the 00:00–04:00 segment belongs to that current trading date. This local window controls refresh gating only. The Market Status badge never infers that the broker supports overnight trading from this calendar; during this interval its fallback remains **Closed** unless TradeNet reports a different recognized state.
+Starting **Sunday, December 6, 2026 at 21:00 ET**, the generic quote-refresh calendar recognizes an overnight interval from **21:00 ET to 04:00 ET** on eligible Sunday-through-Thursday nights. The normal 20:00–21:00 ET maintenance pause remains closed. The interval starts only when the following calendar date is a U.S.-equity trading date; the 00:00–04:00 segment belongs to that current trading date. The local window also supplies the badge's broad `OVERNIGHT` display phase when TradeNet still reports `CLOSED` (or has no fresh recognized status). A fresh TradeNet phase other than `CLOSED`, including `MIXED`, remains visible as reported. This presentation does not confirm that a particular broker or listing venue accepts overnight orders.
 
 Nasdaq's November 20, 2026 Equity Trader Alert #2026-72 specifies a 03:55 ET end for the Nasdaq Stock Market Night Session, while Nasdaq's market-data readiness notice describes the direct overnight feed window through 04:00 ET. This app currently exposes a broad U.S.-equities session, not a per-symbol venue schedule; it uses 04:00 ET as the shared overnight boundary where the existing premarket phase begins, and does not represent Nasdaq's venue-specific five-minute handoff separately. Do not treat this broad status as a guarantee of Nasdaq order eligibility in those final five minutes. The same broad model does not claim that Nasdaq Texas, PSX, or Nasdaq options share the 23/5 schedule.
 
@@ -34,7 +34,7 @@ The market-session resolver and `src/domain/tradingCalendar.ts` both interpret i
 
 The trading calendar includes the observed Juneteenth market closure beginning in 2022, when NYSE began observing the holiday. Earlier dates are not retroactively marked as exchange holidays. The calendar change affects U.S.-equity trading-day and projection-date classification only; it does not modify margin-interest accrual, commission calculations, trade-date accounting, settlement, FIFO, cashflows, or persisted portfolio state.
 
-The TradeNet `markets` event is the source for the shared status badge. Fresh recognized phases are displayed as supplied; stale or unavailable status falls back to the conservative calendar, which reports the local overnight interval as `CLOSED`. Schedule values `o`, `c`, and `dt` remain raw because their units/timezone semantics are unverified. A mixed Nasdaq/NYSE provider report remains `MIXED`. The generic overnight quote-refresh window is not a representation of venue or instrument tradability and does not enable Market Depth.
+The TradeNet `markets` event remains the raw source for the shared status badge. The effective display preserves fresh recognized provider phases except that `CLOSED` is shown as `OVERNIGHT` while the eligible local New York overnight window is active; stale or unavailable status falls back to the local calendar, including its `OVERNIGHT` phase. The raw provider status and schedule values are not rewritten. Schedule values `o`, `c`, and `dt` remain raw because their units/timezone semantics are unverified. A mixed Nasdaq/NYSE provider report remains `MIXED`. The broad overnight label does not establish per-symbol venue/instrument tradability and does not enable Market Depth.
 
 ## External schedule references
 
