@@ -34,6 +34,7 @@ jobs:
       classification: ${{ steps.classify.outputs.classification }}
       run_quality: ${{ steps.classify.outputs.run_quality }}
       run_browser: ${{ steps.classify.outputs.run_browser }}
+      run_visual_diff: ${{ steps.classify.outputs.run_visual_diff }}
       run_codeql: ${{ steps.classify.outputs.run_codeql }}
       run_workflow_security: ${{ steps.classify.outputs.run_workflow_security }}
     steps:
@@ -365,8 +366,9 @@ jobs:
         env:
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha || '' }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          RUN_VISUAL_DIFF: ${{ needs.detect-changes.outputs.run_visual_diff }}
         run: |
-          if [[ "$GITHUB_EVENT_NAME" == "pull_request" && -n "$PR_BASE_SHA" ]]; then
+          if [[ "$GITHUB_EVENT_NAME" == "pull_request" && "$RUN_VISUAL_DIFF" == "true" && -n "$PR_BASE_SHA" ]]; then
             BEFORE_WORKTREE="$RUNNER_TEMP/ux-visual-before"
             mkdir -p artifacts/ux-visual-review/before artifacts/ux-visual-review/after
             git fetch --no-tags --depth=1 origin "$PR_BASE_SHA"
@@ -429,7 +431,7 @@ jobs:
 
       - name: Upload before/after UX visual review screenshots
         id: upload_ux_review
-        if: always() && github.event_name == 'pull_request'
+        if: always() && github.event_name == 'pull_request' && needs.detect-changes.outputs.run_visual_diff == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ux-visual-review-${{ github.event.pull_request.number }}-${{ github.run_id }}
@@ -470,6 +472,7 @@ jobs:
         env:
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || 'not-applicable' }}
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha || 'not-applicable' }}
+          RUN_VISUAL_DIFF: ${{ needs.detect-changes.outputs.run_visual_diff }}
           BROWSER_SMOKE_RESULT: ${{ steps.browser_smoke.outcome || 'not-run' }}
           PERFORMANCE_RESULT: ${{ steps.browser_performance.outcome || 'not-run' }}
         run: |
@@ -483,7 +486,7 @@ jobs:
             echo "| PR base SHA | $PR_BASE_SHA |"
             echo "| Browser smoke and optional PR visual diff | $BROWSER_SMOKE_RESULT |"
             echo "| Desktop/mobile performance baseline | $PERFORMANCE_RESULT |"
-            if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
+            if [[ "$GITHUB_EVENT_NAME" == "pull_request" && "$RUN_VISUAL_DIFF" == "true" ]]; then
               echo "| UX visual review artifact | ux-visual-review-${{ github.event.pull_request.number }}-$GITHUB_RUN_ID |"
               echo "| Screenshot coverage | Admin ticker, Compare Exits modal inputs/results, and guest Balance at 390x844, 768x1024, and 1440x900 (base and PR head) |"
             fi
