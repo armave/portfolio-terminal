@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { getAppLanguage, translateText } from '../services/i18n';
 import type { CloudStatus } from '../ui/uiStateStore';
 import { OperationActivityIndicator } from './OperationActivityIndicator';
@@ -104,6 +104,7 @@ export function CloudSyncIndicator({
   const lastSyncedAt = cloudSyncStatus.lastSyncedAt ?? null;
   const [now, setNow] = useState(() => Date.now());
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const detailsTriggerRef = useRef<HTMLButtonElement | null>(null);
   const pendingIndicatorVisible = useDelayedActivityVisibility(tone === 'pending', {
     showDelayMs: CLOUD_SYNC_PENDING_VISIBILITY_DELAY_MS,
     minimumVisibleMs: CLOUD_SYNC_PENDING_MIN_VISIBLE_MS
@@ -113,6 +114,18 @@ export function CloudSyncIndicator({
     const intervalId = window.setInterval(() => setNow(Date.now()), 30_000);
     return () => window.clearInterval(intervalId);
   }, []);
+
+  useEffect(() => {
+    if (!detailsOpen) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      event.preventDefault();
+      setDetailsOpen(false);
+      detailsTriggerRef.current?.focus();
+    };
+    document.addEventListener('keydown', closeOnEscape);
+    return () => document.removeEventListener('keydown', closeOnEscape);
+  }, [detailsOpen]);
 
   const displayTone = resolveCloudSyncDisplayTone(tone, pendingIndicatorVisible);
   const statusLabel = resolveCloudSyncLabel(cloudStatus, displayTone, language);
@@ -140,6 +153,7 @@ export function CloudSyncIndicator({
       data-cloud-sync-pending={tone === 'pending' ? 'true' : 'false'}
     >
       <button
+        ref={detailsTriggerRef}
         type="button"
         class="cloud-sync-indicator__trigger"
         aria-label={accessibleText}

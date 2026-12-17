@@ -1,4 +1,5 @@
 import { emitUiEvent, addUiEventListener, removeUiEventListener, type UiEvent } from './ui/uiEventBus';
+import { registerKeyboardShortcuts } from './ui/keyboardShortcuts';
 import { useCloudStatus, useCloudSyncStatus, useAnalystConsensus, useBoardTitle } from './ui/uiStateStore';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { lazy, memo, Suspense } from 'preact/compat';
@@ -142,6 +143,15 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
     [accountSession?.identity, accountSession?.generation]
   );
   const activeDeskView = useActiveView();
+
+  useEffect(() => registerKeyboardShortcuts({
+    permissions,
+    onNavigate: (view) => emitUiEvent('portfolio:set-active-view', { view })
+  }), [
+    permissions.canViewMarginDesk,
+    permissions.canViewClosedHistory,
+    permissions.canViewGuestTrancheHistory
+  ]);
   const hasMarginPositions = usePortfolioSelector((state) => Object.keys(state.positions || {}).length > 0);
   const emptyStateContext = usePortfolioSelector(
     (state) => ({
@@ -197,7 +207,8 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
       }
     };
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      event.preventDefault();
       setQuoteProviderDetailsOpen(false);
       quoteProviderDisclosureRef.current
         ?.querySelector<HTMLButtonElement>('.ticker-daily-move-trigger')
