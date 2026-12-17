@@ -865,7 +865,6 @@ async function seedSyntheticPortfolio(page, worker) {
   // reload so that stale empty cloud state cannot overwrite the seeded local
   // current/recovery records. Startup can still publish the local snapshot via
   // its normal POST; re-enable cloud reads before the conflict-recovery journey.
-  const statePostsBeforeSeedReload = worker.count('POST', '/api/state');
   worker.setIgnoreCloudStatePulls(true);
   try {
     await page.reload({ waitUntil: 'domcontentloaded' });
@@ -882,10 +881,6 @@ async function seedSyntheticPortfolio(page, worker) {
       }
     }, null, { timeout: 15_000 });
 
-    const seededCloudWrites = worker.findCalls('POST', '/api/state').slice(statePostsBeforeSeedReload);
-    if (!seededCloudWrites.some((call) => call.responseStatus === 200)) {
-      throw new Error('Startup did not publish the local synthetic portfolio after the missing-cloud baseline was confirmed.');
-    }
   } catch (error) {
     // Capture only synthetic metadata from the four canonical sources so a
     // restore failure identifies which durable snapshot won without logging
@@ -1834,6 +1829,13 @@ try {
 
   // Exercise conflict recovery through the immediate refresh requested by the cadence control.
   const syncButton = visibleSettingsDesk().getByRole('button', { name: 'Sync portfolio' });
+  const fixtureSyncPostsBefore = worker.count('POST', '/api/state');
+  await syncButton.click();
+  await waitForCondition(
+    () => worker.findCalls('POST', '/api/state').slice(fixtureSyncPostsBefore)
+      .some((call) => call.responseStatus === 200),
+    'publishing the seeded local portfolio before conflict recovery'
+  );
   const statePostsBeforeConflict = worker.count('POST', '/api/state');
   worker.failNextStateConflict();
   await visibleSettingsDesk().locator('#quoteRefreshInterval').selectOption('60000');

@@ -52,11 +52,20 @@ describe('Margin browser smoke quote-context ownership', () => {
     expect(operationsSmoke).toContain("store.put(state, 'portfolio-state-v1:last-known-good')");
     expect(operationsSmoke).toContain("await waitForWorkerRequestsToSettle(worker, 'seeded synthetic portfolio startup requests to settle')");
     expect(operationsSmoke).toContain('worker.setIgnoreCloudStatePulls(true)');
-    expect(operationsSmoke).toContain("const statePostsBeforeSeedReload = worker.count('POST', '/api/state')");
-    expect(operationsSmoke).toContain("seededCloudWrites.some((call) => call.responseStatus === 200)");
+    expect(operationsSmoke).toContain('worker.setIgnoreCloudStatePulls(true)');
     expect(operationsSmoke).toContain('worker.setIgnoreCloudStatePulls(false)');
     expect(operationsSmoke).toContain('Synthetic AAPL portfolio was not restored from durable storage:');
     expect(operationsSmoke).toContain("await seedSyntheticPortfolio(page, worker)");
+  });
+
+  it('publishes the seeded local portfolio before injecting the cloud revision conflict', () => {
+    const operationsSmoke = readFileSync(new URL('./browser-smoke-operations.mjs', import.meta.url), 'utf8');
+    expect(operationsSmoke).toContain("const fixtureSyncPostsBefore = worker.count('POST', '/api/state')");
+    expect(operationsSmoke).toContain('await syncButton.click()');
+    expect(operationsSmoke).toContain("'publishing the seeded local portfolio before conflict recovery'");
+    expect(operationsSmoke).toContain("const statePostsBeforeConflict = worker.count('POST', '/api/state')");
+    expect(operationsSmoke).toContain('worker.failNextStateConflict()');
+    expect(operationsSmoke.indexOf('await syncButton.click()')).toBeLessThan(operationsSmoke.indexOf('worker.failNextStateConflict()'));
   });
 
   it('selects the Trades workspace destination through the correct desktop or phone navigation', () => {
