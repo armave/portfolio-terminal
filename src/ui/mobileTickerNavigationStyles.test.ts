@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 
 const stylesheet = readFileSync(new URL('../../style.css', import.meta.url), 'utf8');
 const tickerSource = readFileSync(new URL('../components/TickerTab.tsx', import.meta.url), 'utf8');
-const mobileRules = stylesheet.slice(stylesheet.lastIndexOf('/* Mobile navigation dock:'));
+const mobileRules = stylesheet.slice(stylesheet.lastIndexOf('/* Mobile workspace navigation:'));
+const appSource = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
 
 describe('shared workspace navigation visual system', () => {
   it('stacks header status before the ticker rail becomes too narrow at tablet widths', () => {
@@ -34,25 +35,36 @@ describe('shared workspace navigation visual system', () => {
   });
 });
 
-describe('mobile footer workspace navigation', () => {
-  it('docks the shared navigation at the viewport footer and respects device safe areas', () => {
-    expect(mobileRules).toMatch(/\.workspace-header-destinations\s*\{[^}]*position:\s*fixed;[^}]*bottom:\s*0;/s);
+describe('mobile workspace primary navigation', () => {
+  it('renders a phone-only fixed destination bar and respects device safe areas', () => {
+    expect(appSource).toContain('mobile-workspace-nav sm:hidden fixed inset-x-0 bottom-0 z-30');
+    expect(appSource).toContain('pb-[env(safe-area-inset-bottom)]');
+    expect(mobileRules).toMatch(/\.mobile-workspace-nav\s*\{[^}]*display:\s*flex;/s);
     expect(mobileRules).toContain('env(safe-area-inset-left)');
     expect(mobileRules).toContain('env(safe-area-inset-right)');
-    expect(mobileRules).toContain('env(safe-area-inset-bottom)');
-    expect(mobileRules).toContain('padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));');
+    expect(appSource).toContain('env(safe-area-inset-bottom)');
+    expect(mobileRules).toContain('padding-bottom: 5rem;');
+    expect(mobileRules).toContain('padding-bottom: 1.5rem;');
   });
 
-  it('keeps descriptive labels visible and all footer destinations touch-sized', () => {
-    expect(mobileRules).toMatch(/\.workspace-nav-button:not\(\.workspace-nav-button--ticker\) \.workspace-nav-button__label,[^}]*\{[^}]*display:\s*inline-flex;/s);
-    expect(mobileRules).toContain('min-height: 52px;');
-    expect(mobileRules).toContain('flex-direction: column;');
-    expect(mobileRules).toContain('.workspace-nav-equity-badge--admin');
+  it('keeps localized labels visible, controls touch-sized, and the active page clearly marked', () => {
+    for (const [kind, label] of [
+      ['portfolio', 'Portfolio'], ['balance', 'Balance'], ['trades', 'Trades'],
+      ['lots', 'Lots'], ['settings', 'Settings']
+    ]) {
+      expect(appSource).toContain(`data-mobile-nav-kind="${kind}"`);
+      expect(appSource).toContain(`translateText('${label}', getAppLanguage())`);
+    }
+    expect(appSource).toContain('min-h-12');
+    expect(mobileRules).toMatch(/\.mobile-workspace-nav__tab\s*\{[^}]*min-height:\s*3rem;/s);
+    expect(mobileRules).toContain('.mobile-workspace-nav__tab[aria-current="page"]::before');
   });
 
-  it('stacks the administrator Margin prefix above its ticker symbol on mobile', () => {
-    expect(mobileRules).toMatch(/\.workspace-nav-button--ticker \.workspace-nav-button__label\s*\{[^}]*flex-direction:\s*column;/s);
-    expect(mobileRules).toContain('gap: 0.08rem;');
+  it('shows only Margin ticker pills as a horizontal snap rail on the active Margin desk', () => {
+    expect(mobileRules).toMatch(/#tickerTabs\[data-margin-active="false"\]\s*\{[^}]*display:\s*none;/s);
+    expect(mobileRules).toMatch(/#tickerTabs\[data-margin-active="true"\]\s*\{[^}]*overflow-x:\s*auto;[^}]*scroll-snap-type:\s*x\s+proximity;/s);
+    expect(mobileRules).toMatch(/#tickerTabs\[data-margin-active="true"\]\s*>\s*\.workspace-nav-ticker-list\s*\{[^}]*display:\s*flex;[^}]*overflow-x:\s*auto;[^}]*scroll-snap-type:\s*x\s+proximity;/s);
+    expect(mobileRules).toContain('button:not([data-nav-kind="margin-ticker"])');
   });
 
   it('styles the shared filter disclosure and active filter chips for narrow screens', () => {
@@ -67,7 +79,7 @@ describe('mobile footer workspace navigation', () => {
   });
 
   it('keeps a long administrator ticker list independently horizontally scrollable', () => {
-    expect(mobileRules).toMatch(/#tickerTabs\s*>\s*\.workspace-nav-ticker-list\s*\{[^}]*display:\s*flex;[^}]*flex:\s*1 1 0;[^}]*overflow-x:\s*auto;/s);
+    expect(mobileRules).toMatch(/#tickerTabs\[data-margin-active="true"\]\s*>\s*\.workspace-nav-ticker-list\s*\{[^}]*display:\s*flex;[^}]*flex:\s*1 1 auto;[^}]*overflow-x:\s*auto;/s);
     expect(mobileRules).toContain('scroll-snap-type: x proximity;');
   });
 
