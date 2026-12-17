@@ -215,6 +215,76 @@ function formatClosedTradeMoney(value: number | null, currency: string): string 
   return getClosedTradeMoneyFormatter(getClosedHistoryNumberLocale(), normalizedCurrency)?.format(value) ?? '—';
 }
 
+function ClosedTradeComparisonDetails({
+  saleExecutions
+}: {
+  saleExecutions: ClosedTradeRecord['saleExecutions'];
+}) {
+  if (saleExecutions.length === 0) return null;
+
+  return (
+    <details class="rounded-md border border-slate-800 bg-slate-950/50 p-2">
+      <summary class="flex min-h-9 cursor-pointer items-center justify-between gap-2 text-[11px] font-semibold text-slate-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-400">
+        <span>{translateText('Execution and FIFO details', getAppLanguage())}</span>
+        <span class="shrink-0 font-normal text-slate-500">
+          {translateText('Sell executions ({count})', getAppLanguage()).replace('{count}', String(saleExecutions.length))}
+        </span>
+      </summary>
+      <div class="mt-2 grid grid-cols-1 gap-3 xl:grid-cols-2">
+        {saleExecutions.map((execution) => (
+          <section key={execution.executionId} class="min-w-0 rounded border border-slate-800 bg-slate-900/60 p-2.5">
+            <div class="flex min-w-0 flex-wrap items-start justify-between gap-2">
+              <div class="min-w-0">
+                <p class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">{translateText('Execution ID', getAppLanguage())}</p>
+                <code class="mt-1 block break-all text-[10px] text-slate-300">{execution.executionId || '—'}</code>
+              </div>
+              <div class="shrink-0 text-right">
+                <p class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">{translateText('Executed at', getAppLanguage())}</p>
+                <p class="mt-1 text-[10px] text-slate-300">{formatClosedTradeTimestamp(execution.executedAt)}</p>
+              </div>
+            </div>
+            <div class="mt-2 grid grid-cols-2 gap-2 text-[10px] sm:grid-cols-3">
+              <div><p class="text-slate-500">{translateText('Sold shares', getAppLanguage())}</p><p class="mt-0.5 font-mono tabular-nums text-slate-200">{formatClosedTradeQuantity(execution.quantity)}</p></div>
+              <div><p class="text-slate-500">{translateText('Sell price', getAppLanguage())}</p><p class="mt-0.5 font-mono text-slate-200">{formatClosedTradeMoney(execution.price, execution.currency)}</p></div>
+              <div><p class="text-slate-500">{translateText('Broker-reported gross P&L', getAppLanguage())}</p><p class="mt-0.5 font-mono text-slate-200">{formatClosedTradeMoney(execution.brokerReportedGrossProfit, execution.currency)}</p></div>
+              <div><p class="text-slate-500">{translateText('Sell commission', getAppLanguage())}</p><p class="mt-0.5 font-mono text-slate-200">{formatClosedTradeMoney(execution.sellCommission, execution.sellCommissionCurrency)}</p></div>
+              <div><p class="text-slate-500">{translateText('Allocated buy commission', getAppLanguage())}</p><p class="mt-0.5 font-mono text-slate-200">{execution.allocatedBuyCommission === null ? '—' : formatUSD(execution.allocatedBuyCommission)}</p></div>
+              <div><p class="text-slate-500">{translateText('Allocated financing', getAppLanguage())}</p><p class="mt-0.5 font-mono text-slate-200">{execution.allocatedFinancingFee === null ? '—' : formatUSD(execution.allocatedFinancingFee)}</p></div>
+            </div>
+            <div class="mt-3 border-t border-slate-800 pt-2">
+              <h4 class="text-[10px] font-semibold uppercase tracking-wide text-slate-400">{translateText('FIFO-matched purchase lots', getAppLanguage())}</h4>
+              {execution.matchedLots.length > 0 ? (
+                <div class="mt-2 space-y-2">
+                  {execution.matchedLots.map((lot) => (
+                    <div key={lot.sourceExecutionId} class="grid min-w-0 grid-cols-2 gap-x-3 gap-y-1 rounded bg-slate-950/60 p-2 text-[10px] sm:grid-cols-3">
+                      <div class="col-span-2 min-w-0 sm:col-span-3">
+                        <p class="text-slate-500">{translateText('Purchase execution', getAppLanguage())}</p>
+                        <code class="mt-0.5 block break-all text-slate-300">{lot.sourceExecutionId || '—'}</code>
+                      </div>
+                      <div><p class="text-slate-500">{translateText('Purchased at', getAppLanguage())}</p><p class="mt-0.5 text-slate-200">{formatClosedTradeTimestamp(lot.purchasedAt)}</p></div>
+                      <div><p class="text-slate-500">{translateText('Shares matched', getAppLanguage())}</p><p class="mt-0.5 font-mono text-slate-200">{formatClosedTradeQuantity(lot.quantity)}</p></div>
+                      <div><p class="text-slate-500">{translateText('Purchase price', getAppLanguage())}</p><p class="mt-0.5 font-mono text-slate-200">{formatClosedTradeMoney(lot.purchasePrice, lot.currency)}</p></div>
+                      <div><p class="text-slate-500">{translateText('Funding', getAppLanguage())}</p><p class="mt-0.5 text-slate-200">{translateText(lot.fundingType, getAppLanguage())}</p></div>
+                      <div class="col-span-2 sm:col-span-2"><p class="text-slate-500">{translateText('Cash / margin shares', getAppLanguage())}</p><p class="mt-0.5 font-mono text-slate-200">{formatClosedTradeQuantity(lot.cashQuantity)} / {formatClosedTradeQuantity(lot.marginQuantity)}</p></div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p class="mt-2 text-[10px] text-slate-500">{translateText('No FIFO purchase lots are available in the loaded history.', getAppLanguage())}</p>
+              )}
+              {typeof execution.unmatchedQuantity === 'number' && Number.isFinite(execution.unmatchedQuantity) && execution.unmatchedQuantity > 0 && (
+                <p class="mt-2 text-[10px] text-amber-300" role="status">
+                  {translateText('Unmatched shares', getAppLanguage())}: {formatClosedTradeQuantity(execution.unmatchedQuantity)}
+                </p>
+              )}
+            </div>
+          </section>
+        ))}
+      </div>
+    </details>
+  );
+}
+
 function ClosedTradeAllocationControls({
   row,
   rowIndex,
@@ -751,6 +821,7 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
     [trades, tradeSearchQuery, dateRange, performanceFilter, fundingFilter]
   );
   const [sortOrder, setSortOrder] = useState<ClosedHistorySortOrder>('newest');
+  const [historyDisplayMode, setHistoryDisplayMode] = useState<'cards' | 'table'>('cards');
   const sortedTrades = useMemo(() => sortClosedHistoryRows(filteredTrades, sortOrder), [filteredTrades, sortOrder]);
   const pagination = useTablePagination('closed-history', sortedTrades.length, 10);
   const visibleTrades = sliceTablePage(sortedTrades, pagination.currentPage, pagination.pageSize);
@@ -762,9 +833,16 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
     tradeSearchQuery.trim() ? translateText('Search', getAppLanguage()) + ': ' + tradeSearchQuery.trim() : '',
     dateRange !== 'all' ? translateText(({ '7d': 'Last 7 days', '30d': 'Last 30 days', '90d': 'Last 90 days', year: 'This year' } as const)[dateRange], getAppLanguage()) : '',
     performanceFilter !== 'all' ? translateText(({ profitable: 'Profitable', losing: 'Losing', breakeven: 'Breakeven', unknown: 'Unknown P&L' } as const)[performanceFilter], getAppLanguage()) : '',
-    fundingFilter !== 'all' ? translateText(({ cash: 'Cash', margin: 'Margin', mix: 'Mix' } as const)[fundingFilter], getAppLanguage()) : ''
+    fundingFilter !== 'all' ? translateText(({ cash: 'Cash', margin: 'Margin', mix: 'Mix' } as const)[fundingFilter], getAppLanguage()) : '',
+    sortOrder !== 'newest' ? translateText('Sort by', getAppLanguage()) + ': ' + translateText(({ oldest: 'Oldest first', 'profit-high': 'Highest net P&L', 'profit-low': 'Lowest net P&L', largest: 'Largest position' } as const)[sortOrder], getAppLanguage()) : ''
   ].filter(Boolean);
   const hasActiveTradeFilters = activeTradeFilterLabels.length > 0;
+  const activeNonDefaultTradeFilterCount = [
+    dateRange !== 'all',
+    performanceFilter !== 'all',
+    fundingFilter !== 'all',
+    sortOrder !== 'newest'
+  ].filter(Boolean).length;
   const defaultFiltersExpanded = typeof window === 'undefined' || typeof window.matchMedia !== 'function' ||
     window.matchMedia('(min-width: 640px)').matches;
   const [filtersExpanded, setFiltersExpanded] = useDeviceDisclosure('trades.filters', defaultFiltersExpanded);
@@ -773,6 +851,7 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
     setDateRange('all');
     setPerformanceFilter('all');
     setFundingFilter('all');
+    setSortOrder('newest');
     pagination.setPage(1);
   };
   const {
@@ -925,91 +1004,59 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
       )}
 
       <section class="rounded-lg border border-slate-800 bg-slate-950/30 px-3 py-3" aria-label={translateText('Trade history filters', getAppLanguage())}>
-        <details
-          class="history-filter-disclosure"
-          open={filtersExpanded}
-          onToggle={(event) => setFiltersExpanded((event.currentTarget as HTMLDetailsElement).open)}
-        >
-          <summary class="history-filter-disclosure__summary">
-            <span>{translateText('Filters', getAppLanguage())}</span>
-            <span>{activeTradeFilterLabels.length
-              ? translateText('{count} active filters', getAppLanguage()).replace('{count}', String(activeTradeFilterLabels.length))
-              : translateText('No active filters', getAppLanguage())}</span>
-          </summary>
-          <div class="history-filter-disclosure__content">
-            <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-5">
-              <div class="flex min-w-0 flex-col gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-                <label htmlFor="closedHistorySearch">{translateText('Search ticker', getAppLanguage())}</label>
-                <div class="relative">
-                  <input id="closedHistorySearch" ref={tradeSearchInputRef} type="search" value={tradeSearchQuery} onInput={(event) => { setTradeSearchQuery((event.currentTarget as HTMLInputElement).value); pagination.setPage(1); }} placeholder={translateText('Search ticker or symbol', getAppLanguage())} class="min-h-10 w-full rounded border border-slate-700 bg-slate-950 px-2.5 pr-9 text-xs font-normal normal-case tracking-normal text-slate-100 placeholder:text-slate-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-400"  {...nonAuthTextFieldProps}/>
-                  <SearchClearButton
-                    value={tradeSearchQuery}
-                    inputRef={tradeSearchInputRef}
-                    onClear={() => {
-                      setTradeSearchQuery('');
-                      pagination.setPage(1);
-                    }}
-                  />
-                </div>
-              </div>
-              <label class="flex min-w-0 flex-col gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-                {translateText('Date range', getAppLanguage())}
-                <select id="closedHistoryDateRange" value={dateRange} onChange={(event) => { setDateRange((event.currentTarget as HTMLSelectElement).value as ClosedHistoryDateRange); pagination.setPage(1); }} class="min-h-10 w-full rounded border border-slate-700 bg-slate-950 px-2.5 text-xs font-normal normal-case tracking-normal text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-400" {...nonAuthFieldProps}>
-                  <option value="all">{translateText('All time', getAppLanguage())}</option>
-                  <option value="7d">{translateText('Last 7 days', getAppLanguage())}</option>
-                  <option value="30d">{translateText('Last 30 days', getAppLanguage())}</option>
-                  <option value="90d">{translateText('Last 90 days', getAppLanguage())}</option>
-                  <option value="year">{translateText('This year', getAppLanguage())}</option>
-                </select>
-              </label>
-              <label class="flex min-w-0 flex-col gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-                {translateText('Performance', getAppLanguage())}
-                <select id="closedHistoryPerformance" value={performanceFilter} onChange={(event) => { setPerformanceFilter((event.currentTarget as HTMLSelectElement).value as ClosedHistoryPerformanceFilter); pagination.setPage(1); }} class="min-h-10 w-full rounded border border-slate-700 bg-slate-950 px-2.5 text-xs font-normal normal-case tracking-normal text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-400" {...nonAuthFieldProps}>
-                  <option value="all">{translateText('All performance', getAppLanguage())}</option>
-                  <option value="profitable">{translateText('Profitable', getAppLanguage())}</option>
-                  <option value="losing">{translateText('Losing', getAppLanguage())}</option>
-                  <option value="breakeven">{translateText('Breakeven', getAppLanguage())}</option>
-                  <option value="unknown">{translateText('Unknown P&L', getAppLanguage())}</option>
-                </select>
-              </label>
-              <label class="flex min-w-0 flex-col gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-                {translateText('Funding', getAppLanguage())}
-                <select id="closedHistoryFunding" value={fundingFilter} onChange={(event) => { setFundingFilter((event.currentTarget as HTMLSelectElement).value as ClosedHistoryFundingFilter); pagination.setPage(1); }} class="min-h-10 w-full rounded border border-slate-700 bg-slate-950 px-2.5 text-xs font-normal normal-case tracking-normal text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-400" {...nonAuthFieldProps}>
-                  <option value="all">{translateText('All funding', getAppLanguage())}</option>
-                  <option value="cash">{translateText('Cash', getAppLanguage())}</option>
-                  <option value="margin">{translateText('Margin', getAppLanguage())}</option>
-                  <option value="mix">{translateText('Mix', getAppLanguage())}</option>
-                </select>
-              </label>
-              <label class="flex min-w-0 flex-col gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-                {translateText('Sort by', getAppLanguage())}
-                <select id="closedHistorySort" value={sortOrder} onChange={(event) => { setSortOrder((event.currentTarget as HTMLSelectElement).value as ClosedHistorySortOrder); pagination.setPage(1); }} class="min-h-10 w-full rounded border border-slate-700 bg-slate-950 px-2.5 py-2 text-xs font-normal normal-case tracking-normal text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-400" {...nonAuthFieldProps}>
-                  <option value="newest">{translateText('Newest first', getAppLanguage())}</option>
-                  <option value="oldest">{translateText('Oldest first', getAppLanguage())}</option>
-                  <option value="profit-high">{translateText('Highest net P&L', getAppLanguage())}</option>
-                  <option value="profit-low">{translateText('Lowest net P&L', getAppLanguage())}</option>
-                  <option value="largest">{translateText('Largest position', getAppLanguage())}</option>
-                </select>
-              </label>
-            </div>
-            <div class="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-              <p class="text-slate-400">{translateText('Summary reflects current filters', getAppLanguage())}</p>
-              <div class="flex items-center gap-3">
-                <span class="font-mono tabular-nums text-slate-300">{filteredTrades.length} / {trades.length} {translateText('records', getAppLanguage())}</span>
-                {hasActiveTradeFilters && (
-                  <button type="button" onClick={clearTradeFilters} class="min-h-9 rounded border border-slate-700 px-3 font-semibold text-slate-300 transition hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-400">
-                    {translateText('Clear filters', getAppLanguage())}
-                  </button>
-                )}
-              </div>
+        <div class="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2 sm:grid-cols-5">
+          <div class="flex min-w-0 flex-col gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+            <label htmlFor="closedHistorySearch">{translateText('Search ticker', getAppLanguage())}</label>
+            <div class="relative">
+              <input id="closedHistorySearch" ref={tradeSearchInputRef} type="search" value={tradeSearchQuery} onInput={(event) => { setTradeSearchQuery((event.currentTarget as HTMLInputElement).value); pagination.setPage(1); }} placeholder={translateText('Search ticker or symbol', getAppLanguage())} class="min-h-11 w-full rounded border border-slate-700 bg-slate-950 px-2.5 pr-9 text-xs font-normal normal-case tracking-normal text-slate-100 placeholder:text-slate-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-400" {...nonAuthTextFieldProps}/>
+              <SearchClearButton value={tradeSearchQuery} inputRef={tradeSearchInputRef} onClear={() => { setTradeSearchQuery(''); pagination.setPage(1); }} />
             </div>
           </div>
-        </details>
+          <button type="button" class="inline-flex min-h-11 items-center justify-center gap-2 rounded border border-slate-700 px-3 text-xs font-semibold text-slate-200 transition hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-400 sm:hidden"
+            aria-expanded={filtersExpanded} aria-controls="closedHistoryFilterControls"
+            aria-label={translateText('{count} active filters', getAppLanguage()).replace('{count}', String(activeNonDefaultTradeFilterCount))}
+            onClick={() => setFiltersExpanded(current => !current)}>
+            <span>{translateText('Filters', getAppLanguage())}</span>
+            <span class="min-w-5 rounded bg-slate-800 px-1.5 py-0.5 font-mono tabular-nums text-slate-200">{activeNonDefaultTradeFilterCount}</span>
+          </button>
+          <div id="closedHistoryFilterControls"
+            class={filtersExpanded ? 'col-span-2 grid grid-cols-1 gap-2 sm:col-span-4 sm:grid-cols-4' : 'col-span-2 hidden grid-cols-1 gap-2 sm:col-span-4 sm:grid sm:grid-cols-4'}>
+            <label class="flex min-w-0 flex-col gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+              {translateText('Date range', getAppLanguage())}
+              <select id="closedHistoryDateRange" value={dateRange} onChange={(event) => { setDateRange((event.currentTarget as HTMLSelectElement).value as ClosedHistoryDateRange); pagination.setPage(1); }} class="min-h-11 w-full rounded border border-slate-700 bg-slate-950 px-2.5 text-xs font-normal normal-case tracking-normal text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-400" {...nonAuthFieldProps}>
+                <option value="all">{translateText('All time', getAppLanguage())}</option><option value="7d">{translateText('Last 7 days', getAppLanguage())}</option><option value="30d">{translateText('Last 30 days', getAppLanguage())}</option><option value="90d">{translateText('Last 90 days', getAppLanguage())}</option><option value="year">{translateText('This year', getAppLanguage())}</option>
+              </select>
+            </label>
+            <label class="flex min-w-0 flex-col gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+              {translateText('Performance', getAppLanguage())}
+              <select id="closedHistoryPerformance" value={performanceFilter} onChange={(event) => { setPerformanceFilter((event.currentTarget as HTMLSelectElement).value as ClosedHistoryPerformanceFilter); pagination.setPage(1); }} class="min-h-11 w-full rounded border border-slate-700 bg-slate-950 px-2.5 text-xs font-normal normal-case tracking-normal text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-400" {...nonAuthFieldProps}>
+                <option value="all">{translateText('All performance', getAppLanguage())}</option><option value="profitable">{translateText('Profitable', getAppLanguage())}</option><option value="losing">{translateText('Losing', getAppLanguage())}</option><option value="breakeven">{translateText('Breakeven', getAppLanguage())}</option><option value="unknown">{translateText('Unknown P&L', getAppLanguage())}</option>
+              </select>
+            </label>
+            <label class="flex min-w-0 flex-col gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+              {translateText('Funding', getAppLanguage())}
+              <select id="closedHistoryFunding" value={fundingFilter} onChange={(event) => { setFundingFilter((event.currentTarget as HTMLSelectElement).value as ClosedHistoryFundingFilter); pagination.setPage(1); }} class="min-h-11 w-full rounded border border-slate-700 bg-slate-950 px-2.5 text-xs font-normal normal-case tracking-normal text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-400" {...nonAuthFieldProps}>
+                <option value="all">{translateText('All funding', getAppLanguage())}</option><option value="cash">{translateText('Cash', getAppLanguage())}</option><option value="margin">{translateText('Margin', getAppLanguage())}</option><option value="mix">{translateText('Mix', getAppLanguage())}</option>
+              </select>
+            </label>
+            <label class="flex min-w-0 flex-col gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+              {translateText('Sort by', getAppLanguage())}
+              <select id="closedHistorySort" value={sortOrder} onChange={(event) => { setSortOrder((event.currentTarget as HTMLSelectElement).value as ClosedHistorySortOrder); pagination.setPage(1); }} class="min-h-11 w-full rounded border border-slate-700 bg-slate-950 px-2.5 py-2 text-xs font-normal normal-case tracking-normal text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-400" {...nonAuthFieldProps}>
+                <option value="newest">{translateText('Newest first', getAppLanguage())}</option><option value="oldest">{translateText('Oldest first', getAppLanguage())}</option><option value="profit-high">{translateText('Highest net P&L', getAppLanguage())}</option><option value="profit-low">{translateText('Lowest net P&L', getAppLanguage())}</option><option value="largest">{translateText('Largest position', getAppLanguage())}</option>
+              </select>
+            </label>
+          </div>
+        </div>
+        <div class="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <p class="text-slate-400">{translateText('Summary reflects current filters', getAppLanguage())}</p>
+          <div class="flex items-center gap-3">
+            <span class="font-mono tabular-nums text-slate-300">{filteredTrades.length} / {trades.length} {translateText('records', getAppLanguage())}</span>
+            {hasActiveTradeFilters && <button type="button" onClick={clearTradeFilters} class="min-h-9 rounded border border-slate-700 px-3 font-semibold text-slate-300 transition hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-400">{translateText('Clear filters', getAppLanguage())}</button>}
+          </div>
+        </div>
         {activeTradeFilterLabels.length > 0 && (
           <div class="history-filter-chip-list" role="group" aria-label={translateText('Active filters', getAppLanguage())}>
-            {activeTradeFilterLabels.map((label, index) => (
-              <span key={index} class="history-filter-chip">{label}</span>
-            ))}
+            {activeTradeFilterLabels.map((label, index) => <span key={index} class="history-filter-chip">{label}</span>)}
           </div>
         )}
       </section>
@@ -1039,7 +1086,17 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
       </div>
       
 
-      <section key={pagination.currentPage} id="closedTradesHistory" class="closed-history-page-transition grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-label={translateText('Closed trade history', getAppLanguage())}>
+      <div class="hidden items-center justify-end lg:flex">
+        <div class="inline-flex rounded-md border border-slate-700 p-0.5" role="group" aria-label={translateText('Closed trade history', getAppLanguage())}>
+          <button type="button" aria-pressed={historyDisplayMode === 'cards'} aria-controls="closedTradesHistory" onClick={() => setHistoryDisplayMode('cards')}
+            class={'min-h-9 rounded px-3 text-xs font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-400 ' + (historyDisplayMode === 'cards' ? 'bg-slate-800 text-slate-100' : 'text-slate-400 hover:text-slate-200')}>{translateText('Cards', getAppLanguage())}</button>
+          <button type="button" aria-pressed={historyDisplayMode === 'table'} aria-controls="closedTradesHistory" onClick={() => setHistoryDisplayMode('table')}
+            class={'min-h-9 rounded px-3 text-xs font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-400 ' + (historyDisplayMode === 'table' ? 'bg-slate-800 text-slate-100' : 'text-slate-400 hover:text-slate-200')}>{translateText('Table', getAppLanguage())}</button>
+        </div>
+      </div>
+
+      <section key={pagination.currentPage} id="closedTradesHistory" class="space-y-3" aria-label={translateText('Closed trade history', getAppLanguage())}>
+        <div class={'closed-history-page-transition grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 ' + (historyDisplayMode === 'table' ? 'lg:hidden' : '')}>
         {visibleTrades.length === 0 ? (
           <p role="status" class="rounded-lg border border-slate-800 bg-slate-950/50 px-3 py-8 text-center text-sm text-slate-500">
             {trades.length > 0 ? translateText('No trades match the current filters', getAppLanguage()) : translateText('No closed trades recorded yet.', getAppLanguage())}
@@ -1055,6 +1112,9 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
           const profitTone = profit === null || row.profitIsUpperBound === true
             ? 'text-amber-300'
             : profit >= 0 ? 'text-emerald-400' : 'text-rose-400';
+          const profitAccent = profit === null || row.profitIsUpperBound === true || profit === 0
+            ? 'border-l-2 border-l-slate-700'
+            : profit > 0 ? 'border-l-2 border-l-emerald-500/80' : 'border-l-2 border-l-rose-500/80';
           const grossProfit = typeof row.grossProfit === 'number' && Number.isFinite(row.grossProfit)
             ? row.grossProfit
             : null;
@@ -1062,7 +1122,7 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
           const sourceLabel = row.source === 'tradenet' ? 'TradeNet' : translateText('App records', getAppLanguage());
           const saleExecutions = row.saleExecutions ?? [];
           return (
-            <article key={allocationKey} class="min-w-0 rounded-lg border border-slate-800 bg-slate-950/60 p-3">
+            <article key={allocationKey} class={`min-w-0 rounded-lg border border-slate-800 bg-slate-950/60 p-3 ${profitAccent}`}>
               <div class="flex items-start justify-between gap-3">
                 <div class="min-w-0">
                   <h2 class="font-semibold text-white">{String(trade.ticker || '—').replace('.US', '')}</h2>
@@ -1170,6 +1230,60 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
             </article>
           );
         })}
+        </div>
+        {historyDisplayMode === 'table' && (
+          <div class="hidden max-h-[70vh] overflow-auto rounded-lg border border-slate-800 bg-slate-950/50 lg:block">
+            {visibleTrades.length === 0 ? (
+              <p role="status" class="px-3 py-8 text-center text-sm text-slate-500">{trades.length > 0 ? translateText('No trades match the current filters', getAppLanguage()) : translateText('No closed trades recorded yet.', getAppLanguage())}</p>
+            ) : (
+              <table class="min-w-[74rem] w-full border-collapse text-left text-xs">
+                <thead class="sticky top-0 z-20 bg-slate-900 text-[10px] uppercase tracking-wide text-slate-400 shadow-sm">
+                  <tr>
+                    <th scope="col" class="whitespace-nowrap px-3 py-2.5 font-semibold">{translateText('Ticker', getAppLanguage())}</th>
+                    <th scope="col" class="whitespace-nowrap px-3 py-2.5 font-semibold">{translateText('Exit date', getAppLanguage())}</th>
+                    <th scope="col" class="whitespace-nowrap px-3 py-2.5 text-right font-semibold">{translateText('Shares', getAppLanguage())}</th>
+                    <th scope="col" class="whitespace-nowrap px-3 py-2.5 text-right font-semibold">{translateText('Duration', getAppLanguage())}</th>
+                    <th scope="col" class="whitespace-nowrap px-3 py-2.5 text-right font-semibold">{translateText('Avg. entry', getAppLanguage())}</th>
+                    <th scope="col" class="whitespace-nowrap px-3 py-2.5 text-right font-semibold">{translateText('Avg. exit', getAppLanguage())}</th>
+                    <th scope="col" class="whitespace-nowrap px-3 py-2.5 text-right font-semibold">{translateText('Gross P&L', getAppLanguage())}</th>
+                    <th scope="col" class="whitespace-nowrap px-3 py-2.5 text-right font-semibold">{translateText('Fees & commissions', getAppLanguage())}</th>
+                    <th scope="col" class="whitespace-nowrap px-3 py-2.5 text-right font-semibold">{translateText('Net P&L', getAppLanguage())}</th>
+                  </tr>
+                </thead>
+                {visibleTrades.map((row, rowIndex) => {
+                  const trade = row.trade;
+                  const closedDate = getClosedTradeDate(trade);
+                  const durationDays = getClosedTradeDurationDays(trade);
+                  const profit = typeof row.profit === 'number' && Number.isFinite(row.profit) ? row.profit : null;
+                  const profitText = profit === null ? '—' : (row.profitIsUpperBound === true ? '≤ ' : '') + (profit >= 0 ? '+' : '−') + formatUSD(Math.abs(profit));
+                  const profitTone = profit === null || row.profitIsUpperBound === true ? 'text-amber-300' : profit >= 0 ? 'text-emerald-400' : 'text-rose-400';
+                  const grossProfit = typeof row.grossProfit === 'number' && Number.isFinite(row.grossProfit) ? row.grossProfit : null;
+                  const allocationKey = String(row.allocationKey || ((row.source || 'trade') + ':' + String(trade.id || rowIndex)));
+                  const saleExecutions = row.saleExecutions ?? [];
+                  return (
+                    <tbody key={allocationKey} class="divide-y divide-slate-800/80">
+                      <tr class="align-top transition-colors hover:bg-slate-900/50">
+                        <td class="min-w-[9rem] px-3 py-2.5 font-semibold text-slate-100">{String(trade.ticker || '—').replace('.US', '')}</td>
+                        <td class="whitespace-nowrap px-3 py-2.5 text-slate-400">{formatClosedTradeDate(closedDate)}</td>
+                        <td class="whitespace-nowrap px-3 py-2.5 text-right font-mono tabular-nums text-slate-200">{trade.shares ?? '—'}</td>
+                        <td class="whitespace-nowrap px-3 py-2.5 text-right text-slate-300">{formatClosedTradeDuration(durationDays)}</td>
+                        <td class="whitespace-nowrap px-3 py-2.5 text-right font-mono tabular-nums text-slate-200">{formatClosedTradePrice(row.entryPrice, row.priceCurrency)}</td>
+                        <td class="whitespace-nowrap px-3 py-2.5 text-right font-mono tabular-nums text-slate-200">{formatClosedTradePrice(row.exitPrice, row.priceCurrency)}</td>
+                        <td class={'whitespace-nowrap px-3 py-2.5 text-right font-mono tabular-nums ' + (grossProfit === null ? 'text-slate-500' : grossProfit >= 0 ? 'text-emerald-300' : 'text-rose-300')}>{grossProfit === null ? '—' : (grossProfit >= 0 ? '+' : '−') + formatUSD(Math.abs(grossProfit))}</td>
+                        <td class="whitespace-nowrap px-3 py-2.5 text-right font-mono tabular-nums text-slate-300">
+                          <div>{translateText('Fees', getAppLanguage())}: {row.fees == null ? '—' : formatUSD(Number(row.fees))}</div>
+                          <div>{translateText('Commissions', getAppLanguage())}: {row.commissionsKnown === false ? '—' : row.commissionsComplete === false ? '≥' : ''}{row.commissionsKnown === false ? '' : formatUSD(Number(row.commissions ?? 0))}</div>
+                        </td>
+                        <td class={'whitespace-nowrap px-3 py-2.5 text-right font-mono font-semibold tabular-nums ' + profitTone}>{profitText}</td>
+                      </tr>
+                      {saleExecutions.length > 0 && <tr><td colSpan={9} class="bg-slate-950/70 px-3 py-2"><ClosedTradeComparisonDetails saleExecutions={saleExecutions} /></td></tr>}
+                    </tbody>
+                  );
+                })}
+              </table>
+            )}
+          </div>
+        )}
       </section>
 
       <TablePagination

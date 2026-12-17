@@ -118,6 +118,23 @@ describe('Cash Activity read-only ledger', () => {
     expect(source).toContain('rows.length > 0 ?');
   });
 
+  it('pins a live filtered-row and native-currency inflow/outflow/net summary above the table', () => {
+    const source = readSource();
+    expect(source).toContain('role="status"');
+    expect(source).toContain('aria-live="polite"');
+    expect(source).toContain('class="sticky top-0 z-20 -mx-3');
+    expect(source).toContain("{filteredRows.length} {translateText('records match filters'");
+    expect(source).toContain('allVerifiedCurrencySummaries');
+    expect(source).toContain('verifiedCurrencySummaries.map(currencySummary =>');
+    expect(source).toContain("translateText('Inflows'");
+    expect(source).toContain("translateText('Outflows'");
+    expect(source).toContain("translateText('Net movement'");
+    expect(source).toContain('tabular-nums');
+    expect(source).toContain('historyAmount(knownInflows)');
+    expect(source).toContain('historyAmount(knownOutflows)');
+    expect(source).toContain('signedAmountText(currencySummary.netMovement, currencySummary.currency)');
+  });
+
   it('keeps account balances separate from filtered, verified USD cashflow summaries', () => {
     const source = readSource();
     expect(source).toContain("translateText('Current available USD cash'");

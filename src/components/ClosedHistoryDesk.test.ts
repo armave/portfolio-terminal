@@ -473,12 +473,21 @@ describe('Trades history UX', () => {
     expect(source).toContain('knownProfitCount === 0 ?');
   });
 
-  it('uses one responsive entry-card list at every viewport and removes the legacy table', () => {
+  it('keeps mobile cards and adds a dense desktop comparison table', () => {
     const source = readSource();
-    expect(source).toContain('id="closedTradesHistory" class="closed-history-page-transition grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3"');
-    expect(source).not.toContain('hidden lg:block');
-    expect(source).not.toContain('<table');
-    expect(source).not.toContain('TableScrollRegion');
+    expect(source).toContain('id="closedTradesHistory" class="space-y-3"');
+    expect(source).toContain("historyDisplayMode === 'table' ? 'lg:hidden' : ''");
+    expect(source).toContain('hidden max-h-[70vh] overflow-auto');
+    expect(source).toContain('sticky top-0 z-20 bg-slate-900');
+    expect(source).toContain("translateText('Ticker'");
+    expect(source).toContain("translateText('Exit date'");
+    expect(source).toContain("translateText('Fees & commissions'");
+    expect(source).toContain('ClosedTradeComparisonDetails saleExecutions={saleExecutions}');
+    expect(source).toContain("aria-pressed={historyDisplayMode === 'cards'}");
+    expect(source).toContain("aria-pressed={historyDisplayMode === 'table'}");
+    expect(source).toContain('border-l-emerald-500/80');
+    expect(source).toContain('border-l-rose-500/80');
+    expect(source).toContain('border-l-slate-700');
     expect(source.match(/<ClosedTradeAllocationControls/g)?.length).toBe(1);
     expect(source).toContain('Funding and guest allocation');
     expect(source).toContain("translateText('Avg. entry'");
@@ -848,14 +857,22 @@ describe('Trades freshness, sorting and transparency UX', () => {
     expect(source).toContain('summarizeClosedHistoryRows(filteredTrades)');
     expect(source).toContain('id="closedHistorySort"');
   });
-  it('keeps filters compact on mobile, shows active chips and expands by default on desktop', () => {
+  it('keeps search visible and collapses only the four non-search controls below sm', () => {
     const source = readSource();
-    expect(source).toContain('history-filter-disclosure');
-    expect(source).toContain('open={filtersExpanded}');
+    expect(source).toContain('id="closedHistorySearch"');
+    expect(source).toContain('aria-expanded={filtersExpanded}');
+    expect(source).toContain('aria-controls="closedHistoryFilterControls"');
+    expect(source).toContain('id="closedHistoryFilterControls"');
+    expect(source).toContain('id="closedHistoryDateRange"');
+    expect(source).toContain('id="closedHistoryPerformance"');
+    expect(source).toContain('id="closedHistoryFunding"');
+    expect(source).toContain('id="closedHistorySort"');
+    expect(source).toContain('activeNonDefaultTradeFilterCount');
+    expect(source).toContain("sortOrder !== 'newest'");
     expect(source).toContain("window.matchMedia('(min-width: 640px)').matches");
     expect(source).toContain('activeTradeFilterLabels.map((label, index)');
-    expect(source).toContain("translateText('{count} active filters'");
     expect(source).toContain("translateText('Clear filters'");
+    expect(source).toContain("setSortOrder('newest')");
   });
   it('explains incomplete net P&L and lower-bound cost totals', () => {
     const source = readSource();
@@ -871,7 +888,8 @@ describe('device-persisted Trades disclosures', () => {
   it('remembers the responsive filter-panel choice in the active device scope', () => {
     const source = readFileSync(new URL('./ClosedHistoryDesk.tsx', import.meta.url), 'utf8');
     expect(source).toContain("useDeviceDisclosure('trades.filters', defaultFiltersExpanded)");
-    expect(source).toContain('open={filtersExpanded}');
+    expect(source).toContain('aria-expanded={filtersExpanded}');
+    expect(source).toContain('aria-controls="closedHistoryFilterControls"');
   });
 });
 
