@@ -622,6 +622,19 @@ async function mockWorkerApi(page, { portfolioPositions, portfolioTransactionEve
         await json(route, 401, { error: 'Not signed in.' }, {}, call);
         return;
       }
+      if (action === 'freedom-portfolio-snapshot') {
+        await json(route, 200, {
+          ok: true,
+          provider: 'Freedom TradeNet',
+          source: 'authenticated_websocket',
+          data: { result: { ps: {
+            loaded: true,
+            acc: [{ curr: 'USD', s: '10000', currval: '10000' }],
+            pos: mockedBrokerPositions
+          } } }
+        }, {}, call);
+        return;
+      }
       if (action === 'freedom-positions') {
         await json(route, 200, {
           data: { result: { ps: {
@@ -747,89 +760,27 @@ async function waitForCondition(predicate, label, timeoutMs = 20_000) {
  * the initial broker/quote reads and their resulting store saves before the
  * benchmark writes its deterministic local/IndexedDB fixture.
  */
-async function waitForInitialWorkspaceDataToSettle(page, worker) {
+/**
+ * Page data is demand-driven: Combined needs quote/checkpoint data, while
+ * broker snapshots and execution history are loaded by Balance and Trades.
+ * Before replacing the canonical fixture, wait only for the startup requests
+ * that actually ran and a short no-new-request quiet window.
+ */
+async function waitForWorkerRequestsToSettle(worker, label, timeoutMs = 20_000) {
   let quietSince = 0;
+  let observedCallCount = worker.calls.length;
   await waitForCondition(() => {
     const calls = worker.calls;
-    const hasPositions = calls.some((call) =>
-      call.method === 'GET' && call.pathname === '/' &&
-      call.action === 'freedom-positions' && call.responseStatus === 200
-    );
-    const hasTrades = calls.some((call) =>
-      call.method === 'GET' && call.pathname === '/' &&
-      call.action === 'freedom-trades' && call.responseStatus === 200
-    );
-    const quoteCalls = calls.filter((call) => call.action === 'quote');
-    const hasQuotes = quoteCalls.length > 0 &&
-      quoteCalls.every((call) => call.responseStatus === 200);
     const allRequestsSettled = calls.every((call) => Number.isInteger(call.responseStatus));
-
-    if (!hasPositions || !hasTrades || !hasQuotes || !allRequestsSettled) {
+    if (!allRequestsSettled || calls.length !== observedCallCount) {
+      observedCallCount = calls.length;
       quietSince = 0;
       return false;
     }
     if (quietSince === 0) quietSince = Date.now();
     return Date.now() - quietSince >= 400;
-  }, 'initial broker and quote data requests to settle', 20_000);
-
-  // Broker execution history is intentionally stored in its own IndexedDB
-  // record, not in the localStorage portfolio snapshot. Wait for that real
-  // account-scoped persistence boundary and require it plus the journal
-  // signature to remain stable before replacing the state with fixture data.
-  await page.waitForFunction(async ({ minimumBrokerExecutions, stableForMs }) => {
-    let database;
-    try {
-      database = await new Promise((resolve, reject) => {
-        const request = indexedDB.open('portfolio-terminal-history-cache::owner', 1);
-        request.onupgradeneeded = () => {
-          if (!request.result.objectStoreNames.contains('history')) {
-            request.result.createObjectStore('history');
-          }
-        };
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error || new Error('Could not open owner history storage.'));
-        request.onblocked = () => reject(new Error('Owner history storage open was blocked.'));
-      });
-      const history = await new Promise((resolve, reject) => {
-        const transaction = database.transaction('history', 'readonly');
-        const request = transaction.objectStore('history').get('closed-history-v1');
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error || new Error('Could not read persisted broker history.'));
-        transaction.onabort = () => reject(transaction.error || new Error('Broker history read was aborted.'));
-      });
-      const executions = Array.isArray(history?.brokerExecutedTrades) ? history.brokerExecutedTrades : [];
-      if (executions.length < minimumBrokerExecutions) {
-        window.__ptInitialBrokerPersistenceStability = null;
-        return false;
-      }
-
-      const raw = localStorage.getItem('margin_portfolio_state_dynamic_v2::owner');
-      const saved = raw ? JSON.parse(window.__decodePortfolioStateSnapshotJson(raw)) : null;
-      const transactionEvents = Array.isArray(saved?.transactionEvents) ? saved.transactionEvents : [];
-      const signature = JSON.stringify({
-        brokerExecutedTrades: executions,
-        cashflows: Array.isArray(history?.cashflows) ? history.cashflows : [],
-        lastUpdated: saved?.lastUpdated ?? null,
-        transactionEventIds: transactionEvents.map((event) => event?.id ?? null)
-      });
-      const previous = window.__ptInitialBrokerPersistenceStability;
-      if (!previous || previous.signature !== signature) {
-        window.__ptInitialBrokerPersistenceStability = { signature, since: Date.now() };
-        return false;
-      }
-      return Date.now() - previous.since >= stableForMs;
-    } catch {
-      window.__ptInitialBrokerPersistenceStability = null;
-      return false;
-    } finally {
-      database?.close();
-    }
-  }, {
-    minimumBrokerExecutions: worker.mockedBrokerExecutionCount,
-    stableForMs: 750
-  }, { timeout: 20_000 });
+  }, label, timeoutMs);
 }
-
 async function seedSyntheticPortfolio(page) {
   await page.evaluate(() => {
     // Authenticated administrator snapshots now live in the owner namespace.
@@ -880,7 +831,7 @@ async function seedAuthenticatedPerformancePortfolio(page, fixture, worker) {
   // account-scoped local storage while initial cloud reconciliation can still
   // settle and publish a later canonical portfolio snapshot.
   await waitForWorkspaceSyncReady(page);
-  await waitForInitialWorkspaceDataToSettle(page, worker);
+  await waitForWorkerRequestsToSettle(worker, 'initial authenticated workspace requests to settle');
   const expectedFixtureEventIds = fixture.transactionEvents.map((event) => event.id);
   const fixtureHydrationStartedAt = Date.now();
   await page.evaluate(async (seed) => {
@@ -1158,11 +1109,48 @@ async function captureAuthenticatedPortfolioPerformance(browser) {
         stageTimings.fixtureHydrationMs = fixtureTimings.fixtureHydrationMs;
         stageTimings.dashboardFinancialRenderReadyMs = fixtureTimings.dashboardFinancialRenderReadyMs;
         const brokerRefreshStartedAt = Date.now();
-
+        const balanceTab = isMobileViewport
+          ? page.locator('[data-mobile-nav-kind="balance"]')
+          : page.locator('#tickerTabs [data-nav-kind="balance"]');
+        await balanceTab.waitFor({ state: 'visible', timeout: 10_000 });
+        await balanceTab.click();
+        await page.waitForFunction(({ selector, mobile }) => {
+          const navigationItem = document.querySelector(selector);
+          return mobile
+            ? navigationItem?.getAttribute('aria-current') === 'page'
+            : navigationItem?.getAttribute('aria-pressed') === 'true';
+        }, {
+          selector: isMobileViewport ? '[data-mobile-nav-kind="balance"]' : '#tickerTabs [data-nav-kind="balance"]',
+          mobile: isMobileViewport
+        }, { timeout: 10_000 });
+        const brokerSnapshotActions = ['freedom-portfolio-snapshot', 'freedom-positions'];
+        const balanceSnapshotCallCount = worker.findCalls('GET', '/')
+          .filter((call) => brokerSnapshotActions.includes(call.action)).length;
         await waitForCondition(
-          () => worker.findCalls('GET', '/').some((call) => call.action === 'freedom-positions' && call.responseStatus === 200),
-          'synthetic broker positions snapshot'
+          () => worker.findCalls('GET', '/')
+            .filter((call) => brokerSnapshotActions.includes(call.action))
+            .slice(balanceSnapshotCallCount)
+            .some((call) => call.responseStatus === 200),
+          'complete broker portfolio snapshot on Balance'
         );
+        await waitForWorkerRequestsToSettle(worker, 'Balance broker account requests to settle');
+        const balanceSnapshotCall = worker.findCalls('GET', '/')
+          .filter((call) => brokerSnapshotActions.includes(call.action))
+          .slice(balanceSnapshotCallCount)
+          .find((call) => call.responseStatus === 200);
+        const brokerSnapshot = balanceSnapshotCall?.responsePayload?.data?.result?.ps;
+        if (!brokerSnapshot?.loaded || !Array.isArray(brokerSnapshot.acc) ||
+            !Array.isArray(brokerSnapshot.pos) ||
+            brokerSnapshot.pos.length !== worker.mockedBrokerPositionCount) {
+          throw new Error('Balance did not receive a complete synthetic broker portfolio snapshot: ' +
+            JSON.stringify({
+              action: balanceSnapshotCall?.action ?? null,
+              loaded: brokerSnapshot?.loaded ?? null,
+              accountCount: brokerSnapshot?.acc?.length ?? null,
+              positionCount: brokerSnapshot?.pos?.length ?? null,
+              expectedPositionCount: worker.mockedBrokerPositionCount
+            }));
+        }
         const expectedFixtureEventIds = fixture.transactionEvents.map((event) => event.id);
         const persistedFixture = await page.evaluate((fixtureEventIds) => {
           const raw = localStorage.getItem('margin_portfolio_state_dynamic_v2::owner');
@@ -1193,6 +1181,20 @@ async function captureAuthenticatedPortfolioPerformance(browser) {
             JSON.stringify(persistedFixture));
         }
         stageTimings.brokerRefreshAndParityMs = Date.now() - brokerRefreshStartedAt;
+        const combinedPortfolioTab = isMobileViewport
+          ? page.locator('[data-mobile-nav-kind="portfolio"]')
+          : page.locator('#tickerTabs [data-nav-kind="portfolio"]');
+        await combinedPortfolioTab.waitFor({ state: 'visible', timeout: 10_000 });
+        await combinedPortfolioTab.click();
+        await page.waitForFunction(({ selector, mobile }) => {
+          const navigationItem = document.querySelector(selector);
+          return mobile
+            ? navigationItem?.getAttribute('aria-current') === 'page'
+            : navigationItem?.getAttribute('aria-pressed') === 'true';
+        }, {
+          selector: isMobileViewport ? '[data-mobile-nav-kind="portfolio"]' : '#tickerTabs [data-nav-kind="portfolio"]',
+          mobile: isMobileViewport
+        }, { timeout: 10_000 });
         // This performance sample uses a fresh browser context, so Combined's
         // research disclosure starts closed. Expand it before measuring the
         // authenticated Market Insights readiness path.
@@ -1217,6 +1219,8 @@ async function captureAuthenticatedPortfolioPerformance(browser) {
           : page.locator('#tickerTabs [data-nav-kind="trades"]');
         await tradesTab.waitFor({ state: 'visible', timeout: 10_000 });
         await tradesTab.click();
+        const historyCallCountBeforeTrades = worker.findCalls('GET', '/').filter((call) => call.action === 'freedom-trades').length;
+
         await page.waitForFunction(({ selector, mobile }) => {
           const navigationItem = document.querySelector(selector);
           return mobile
@@ -1226,6 +1230,13 @@ async function captureAuthenticatedPortfolioPerformance(browser) {
           selector: isMobileViewport ? '[data-mobile-nav-kind="trades"]' : '#tickerTabs [data-nav-kind="trades"]',
           mobile: isMobileViewport
         }, { timeout: 10_000 });
+        await waitForCondition(
+          () => worker.findCalls('GET', '/')
+            .filter((call) => call.action === 'freedom-trades')
+            .slice(historyCallCountBeforeTrades)
+            .some((call) => call.responseStatus === 200),
+          'broker execution history on Trades'
+        );
         await page.locator('#closedHistoryContainer .desk-page-header__title').waitFor({ state: 'visible', timeout: 20_000 });
         await page.waitForFunction(() =>
           document.querySelectorAll('#closedTradesHistory article').length > 0,
@@ -1380,12 +1391,9 @@ try {
     if (!(await marketResearchDisclosure.evaluate(element => element.open))) await summary.click();
   }
 
-  // Market Insights: provider outages must be visible and recoverable; deep data
-  // is fetched only for its selected tab, and Stocktwits remains opt-in.
-  await waitForCondition(
-    () => worker.findCalls('GET', '/').some((call) => call.action === 'freedom-positions' && call.responseStatus === 200),
-    'broker positions snapshot for Market Insights'
-  );
+  // Market Insights reads the selected ticker from the canonical local portfolio.
+  // Broker-account snapshots are intentionally loaded on Balance, not Combined.
+  // Provider outages must be visible/recoverable and Stocktwits remains opt-in.
   await page.locator('#marketInsightsPanel').waitFor({ state: 'visible', timeout: 20_000 });
   await page.waitForFunction(() => document.querySelector('#marketInsightsTicker')?.textContent?.includes('AAPL'), null, { timeout: 20_000 });
   await waitForCondition(() => worker.findCalls('GET', '/') .some((call) => call.action === 'news' && call.responseStatus === 503), 'initial News provider failure');

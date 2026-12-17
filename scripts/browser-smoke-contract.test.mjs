@@ -34,5 +34,17 @@ describe('Margin browser smoke quote-context ownership', () => {
     expect(operationsSmoke).toContain("navigationItem?.getAttribute('aria-current') === 'page'");
     expect(operationsSmoke).toContain("navigationItem?.getAttribute('aria-pressed') === 'true'");
     expect(operationsSmoke).not.toContain("page.getByRole('button', { name: 'Trades' }).click()");
+
+  it('waits for page-scoped data and exercises broker snapshots on Balance', () => {
+    const operationsSmoke = readFileSync(new URL('./browser-smoke-operations.mjs', import.meta.url), 'utf8');
+    expect(operationsSmoke).toContain('async function waitForWorkerRequestsToSettle');
+    expect(operationsSmoke).toContain("initial authenticated workspace requests to settle");
+    expect(operationsSmoke).toContain("action === 'freedom-portfolio-snapshot'");
+    expect(operationsSmoke).toContain("complete broker portfolio snapshot on Balance");
+    expect(operationsSmoke).toContain("Balance broker account requests to settle");
+    expect(operationsSmoke).toContain("broker execution history on Trades");
+    expect(operationsSmoke).not.toContain('initial broker and quote data requests to settle');
+    expect(operationsSmoke).not.toContain('broker positions snapshot for Market Insights');
+  });
   });
 });
