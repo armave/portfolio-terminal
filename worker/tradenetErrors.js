@@ -190,6 +190,12 @@ export function getTradeNetErrorResponse(error, fallbackStatus = 502) {
   const status = SAFE_HTTP_STATUSES.has(rawStatus) ? rawStatus : definition?.status ?? fallback;
   const statusKey = /** @type {keyof typeof TRADE_NET_STATUS_MESSAGES} */ (status);
   const message = definition?.message ?? TRADE_NET_STATUS_MESSAGES[statusKey] ?? TRADE_NET_STATUS_MESSAGES[502];
-  const diagnostics = sanitizeTradeNetDiagnostics(source.diagnostics);
+  const diagnosticSource = {
+    ...(source.diagnostics && typeof source.diagnostics === "object" && !Array.isArray(source.diagnostics)
+      ? source.diagnostics
+      : {}),
+    ...(source.retryAfterSeconds !== undefined ? { retryAfterSeconds: source.retryAfterSeconds } : {})
+  };
+  const diagnostics = sanitizeTradeNetDiagnostics(diagnosticSource);
   return { status, message, ...(diagnostics ? { diagnostics } : {}) };
 }
