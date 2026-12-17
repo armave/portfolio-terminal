@@ -313,7 +313,83 @@ describe('storage service', () => {
       expect(parsed.lastUpdated).toBe(state.lastUpdated);
     });
 
-    it('ignores only the root lastUpdated field without changing comparable key order', () => {
+    it('skips redundant JSON parsing for unchanged snapshots and keeps scoped caches isolated', async () => {
+    vi.stubGlobal('indexedDB', undefined);
+    const firstScope = 'guest:guest-a';
+    const secondScope = 'guest:guest-b';
+    const firstState: Record<string, any> = {
+      activeView: 'AAPL',
+      balance: 1200,
+      lastUpdated: 0,
+      positions: { AAPL: { shares: 10 } }
+    };
+    const secondState: Record<string, any> = {
+      activeView: 'MSFT',
+      balance: 250,
+      lastUpdated: 0,
+      positions: { MSFT: { shares: 5 } }
+    };
+
+    await activatePortfolioStorageScope(firstScope);
+    expect(saveState(firstState)).toBe(true);
+    const firstStateKey = [...storageMap.keys()].find(
+      key => key.startsWith('margin_portfolio_state_dynamic_v2')
+    );
+    expect(firstStateKey).toBeDefined();
+    const firstSavedAt = firstState.lastUpdated as number;
+
+    await activatePortfolioStorageScope(secondScope);
+    expect(saveState(secondState)).toBe(true);
+    const secondStateKey = [...storageMap.keys()].find(
+      key => key.startsWith('margin_portfolio_state_dynamic_v2') && key !== firstStateKey
+    );
+    expect(secondStateKey).toBeDefined();
+    const secondSavedAt = secondState.lastUpdated as number;
+    const secondRawBeforeFirstNoOp = storageMap.get(secondStateKey!)!;
+
+    await activatePortfolioStorageScope(firstScope);
+    const firstParseSpy = vi.spyOn(JSON, 'parse');
+    const firstClockSpy = vi.spyOn(Date, 'now').mockReturnValue(firstSavedAt + 1_000);
+    try {
+      expect(saveState(firstState)).toBe(true);
+      expect(firstParseSpy).not.toHaveBeenCalled();
+    } finally {
+      firstParseSpy.mockRestore();
+      firstClockSpy.mockRestore();
+    }
+
+    expect(firstState.lastUpdated).toBe(firstSavedAt + 1_000);
+    expect(storageMap.get(secondStateKey!)).toBe(secondRawBeforeFirstNoOp);
+    const firstRawAfterNoOp = storageMap.get(firstStateKey!)!;
+
+    await activatePortfolioStorageScope(secondScope);
+    const secondParseSpy = vi.spyOn(JSON, 'parse');
+    const secondClockSpy = vi.spyOn(Date, 'now').mockReturnValue(secondSavedAt + 1_000);
+    try {
+      expect(saveState(secondState)).toBe(true);
+      expect(secondParseSpy).not.toHaveBeenCalled();
+    } finally {
+      secondParseSpy.mockRestore();
+      secondClockSpy.mockRestore();
+    }
+
+    expect(secondState.lastUpdated).toBe(secondSavedAt + 1_000);
+    expect(storageMap.get(firstStateKey!)).toBe(firstRawAfterNoOp);
+    expect(JSON.parse(storageMap.get(firstStateKey!)!)).toMatchObject({
+      activeView: 'AAPL',
+      balance: 1200,
+      lastUpdated: firstState.lastUpdated,
+      positions: { AAPL: { shares: 10 } }
+    });
+    expect(JSON.parse(storageMap.get(secondStateKey!)!)).toMatchObject({
+      activeView: 'MSFT',
+      balance: 250,
+      lastUpdated: secondState.lastUpdated,
+      positions: { MSFT: { shares: 5 } }
+    });
+  });
+
+  it('ignores only the root lastUpdated field without changing comparable key order', () => {
       const onPushToGist = vi.fn();
       const first = {
         activeView: 'AAPL',
