@@ -27,7 +27,7 @@ describe('Margin browser smoke quote-context ownership', () => {
 
   it('validates the many-ticker stress case against the mobile navigation actually rendered', () => {
     const start = browserSmoke.indexOf('async function assertManyTickerNavigation(page)');
-    const end = browserSmoke.indexOf('\\nasync function assertVisibleControlsHaveNames', start);
+    const end = browserSmoke.indexOf('async function assertVisibleControlsHaveNames', start);
     const tickerSmoke = browserSmoke.slice(start, end);
 
     expect(tickerSmoke).toContain('hasMobileDestinationBar: Boolean(mobileNav)');
