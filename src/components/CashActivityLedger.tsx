@@ -752,8 +752,8 @@ export function CashActivityLedger({ viewState, onViewStateChange }: CashActivit
                   <div class="min-w-[13rem] rounded border border-slate-800 bg-slate-900/70 px-2 py-1.5">
                     <p class="text-[10px] font-semibold text-slate-300">USD</p>
                     <div class="mt-1 grid grid-cols-3 gap-2 text-[10px]">
-                      <div class="min-w-0"><p class="text-slate-500">{translateText('Inflows', getAppLanguage())}</p><p class="mt-0.5 break-words font-mono tabular-nums text-slate-200">{historyAmount(knownInflows)}</p></div>
-                      <div class="min-w-0"><p class="text-slate-500">{translateText('Outflows', getAppLanguage())}</p><p class="mt-0.5 break-words font-mono tabular-nums text-slate-200">{historyAmount(knownOutflows)}</p></div>
+                      <div class="min-w-0"><p class="text-slate-500">{translateText('Inflows', getAppLanguage())}</p><p class="mt-0.5 break-words font-mono tabular-nums text-slate-200">{hasVerifiedUsdCashActivity ? currencyAmount(knownInflows) : '—'}</p></div>
+                      <div class="min-w-0"><p class="text-slate-500">{translateText('Outflows', getAppLanguage())}</p><p class="mt-0.5 break-words font-mono tabular-nums text-slate-200">{hasVerifiedUsdCashActivity ? currencyAmount(knownOutflows) : '—'}</p></div>
                       <div class="min-w-0"><p class="text-slate-500">{translateText('Net movement', getAppLanguage())}</p><p class={'mt-0.5 break-words font-mono font-semibold tabular-nums ' + netMovementTone}>{historyAmount(netUsdMovement, netMovementSign)}</p></div>
                     </div>
                   </div>

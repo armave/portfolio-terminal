@@ -130,8 +130,8 @@ describe('Cash Activity read-only ledger', () => {
     expect(source).toContain("translateText('Outflows'");
     expect(source).toContain("translateText('Net movement'");
     expect(source).toContain('tabular-nums');
-    expect(source).toContain('historyAmount(knownInflows)');
-    expect(source).toContain('historyAmount(knownOutflows)');
+    expect(source).toContain("hasVerifiedUsdCashActivity ? currencyAmount(knownInflows) : '—'");
+    expect(source).toContain("hasVerifiedUsdCashActivity ? currencyAmount(knownOutflows) : '—'");
     expect(source).toContain('signedAmountText(currencySummary.netMovement, currencySummary.currency)');
     const summaryIndex = source.indexOf("aria-label={translateText('Filtered cash activity summary'");
     const emptyStateIndex = source.indexOf('{filteredRows.length === 0 ? (');

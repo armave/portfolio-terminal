@@ -1,3 +1,4 @@
+import { h } from 'preact';
 import { nonAuthFieldProps, nonAuthTextFieldProps } from '../ui/nonAuthFieldProps';
 import { logSafeDiagnostic } from '../services/safeDiagnostics';
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'preact/hooks';
@@ -1095,8 +1096,8 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
         </div>
       </div>
 
-      <section key={pagination.currentPage} id="closedTradesHistory" class="space-y-3" aria-label={translateText('Closed trade history', getAppLanguage())}>
-        <div class={'closed-history-page-transition grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 ' + (historyDisplayMode === 'table' ? 'lg:hidden' : '')}>
+      <section key={pagination.currentPage} id="closedTradesHistory" class="closed-history-page-transition grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-label={translateText('Closed trade history', getAppLanguage())}>
+        <div class={'col-span-full grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 ' + (historyDisplayMode === 'table' ? 'lg:hidden' : '')}>
         {visibleTrades.length === 0 ? (
           <p role="status" class="rounded-lg border border-slate-800 bg-slate-950/50 px-3 py-8 text-center text-sm text-slate-500">
             {trades.length > 0 ? translateText('No trades match the current filters', getAppLanguage()) : translateText('No closed trades recorded yet.', getAppLanguage())}
@@ -1232,25 +1233,25 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
         })}
         </div>
         {historyDisplayMode === 'table' && (
-          <div class="hidden max-h-[70vh] overflow-auto rounded-lg border border-slate-800 bg-slate-950/50 lg:block">
+          <div class="col-span-full hidden max-h-[70vh] overflow-auto rounded-lg border border-slate-800 bg-slate-950/50 lg:block">
             {visibleTrades.length === 0 ? (
               <p role="status" class="px-3 py-8 text-center text-sm text-slate-500">{trades.length > 0 ? translateText('No trades match the current filters', getAppLanguage()) : translateText('No closed trades recorded yet.', getAppLanguage())}</p>
             ) : (
-              <table class="min-w-[74rem] w-full border-collapse text-left text-xs">
-                <thead class="sticky top-0 z-20 bg-slate-900 text-[10px] uppercase tracking-wide text-slate-400 shadow-sm">
-                  <tr>
-                    <th scope="col" class="whitespace-nowrap px-3 py-2.5 font-semibold">{translateText('Ticker', getAppLanguage())}</th>
-                    <th scope="col" class="whitespace-nowrap px-3 py-2.5 font-semibold">{translateText('Exit date', getAppLanguage())}</th>
-                    <th scope="col" class="whitespace-nowrap px-3 py-2.5 text-right font-semibold">{translateText('Shares', getAppLanguage())}</th>
-                    <th scope="col" class="whitespace-nowrap px-3 py-2.5 text-right font-semibold">{translateText('Duration', getAppLanguage())}</th>
-                    <th scope="col" class="whitespace-nowrap px-3 py-2.5 text-right font-semibold">{translateText('Avg. entry', getAppLanguage())}</th>
-                    <th scope="col" class="whitespace-nowrap px-3 py-2.5 text-right font-semibold">{translateText('Avg. exit', getAppLanguage())}</th>
-                    <th scope="col" class="whitespace-nowrap px-3 py-2.5 text-right font-semibold">{translateText('Gross P&L', getAppLanguage())}</th>
-                    <th scope="col" class="whitespace-nowrap px-3 py-2.5 text-right font-semibold">{translateText('Fees & commissions', getAppLanguage())}</th>
-                    <th scope="col" class="whitespace-nowrap px-3 py-2.5 text-right font-semibold">{translateText('Net P&L', getAppLanguage())}</th>
-                  </tr>
-                </thead>
-                {visibleTrades.map((row, rowIndex) => {
+              {h('table', { className: 'min-w-[74rem] w-full border-collapse text-left text-xs' }, [
+                h('thead', { className: 'sticky top-0 z-20 bg-slate-900 text-[10px] uppercase tracking-wide text-slate-400 shadow-sm' },
+                  h('tr', null, [
+                    h('th', { scope: 'col', className: 'whitespace-nowrap px-3 py-2.5 font-semibold' }, translateText('Ticker', getAppLanguage())),
+                    h('th', { scope: 'col', className: 'whitespace-nowrap px-3 py-2.5 font-semibold' }, translateText('Exit date', getAppLanguage())),
+                    h('th', { scope: 'col', className: 'whitespace-nowrap px-3 py-2.5 text-right font-semibold' }, translateText('Shares', getAppLanguage())),
+                    h('th', { scope: 'col', className: 'whitespace-nowrap px-3 py-2.5 text-right font-semibold' }, translateText('Duration', getAppLanguage())),
+                    h('th', { scope: 'col', className: 'whitespace-nowrap px-3 py-2.5 text-right font-semibold' }, translateText('Avg. entry', getAppLanguage())),
+                    h('th', { scope: 'col', className: 'whitespace-nowrap px-3 py-2.5 text-right font-semibold' }, translateText('Avg. exit', getAppLanguage())),
+                    h('th', { scope: 'col', className: 'whitespace-nowrap px-3 py-2.5 text-right font-semibold' }, translateText('Gross P&L', getAppLanguage())),
+                    h('th', { scope: 'col', className: 'whitespace-nowrap px-3 py-2.5 text-right font-semibold' }, translateText('Fees & commissions', getAppLanguage())),
+                    h('th', { scope: 'col', className: 'whitespace-nowrap px-3 py-2.5 text-right font-semibold' }, translateText('Net P&L', getAppLanguage()))
+                  ])
+                ),
+                ...visibleTrades.map((row, rowIndex) => {
                   const trade = row.trade;
                   const closedDate = getClosedTradeDate(trade);
                   const durationDays = getClosedTradeDurationDays(trade);
@@ -1260,27 +1261,29 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
                   const grossProfit = typeof row.grossProfit === 'number' && Number.isFinite(row.grossProfit) ? row.grossProfit : null;
                   const allocationKey = String(row.allocationKey || ((row.source || 'trade') + ':' + String(trade.id || rowIndex)));
                   const saleExecutions = row.saleExecutions ?? [];
-                  return (
-                    <tbody key={allocationKey} class="divide-y divide-slate-800/80">
-                      <tr class="align-top transition-colors hover:bg-slate-900/50">
-                        <td class="min-w-[9rem] px-3 py-2.5 font-semibold text-slate-100">{String(trade.ticker || '—').replace('.US', '')}</td>
-                        <td class="whitespace-nowrap px-3 py-2.5 text-slate-400">{formatClosedTradeDate(closedDate)}</td>
-                        <td class="whitespace-nowrap px-3 py-2.5 text-right font-mono tabular-nums text-slate-200">{trade.shares ?? '—'}</td>
-                        <td class="whitespace-nowrap px-3 py-2.5 text-right text-slate-300">{formatClosedTradeDuration(durationDays)}</td>
-                        <td class="whitespace-nowrap px-3 py-2.5 text-right font-mono tabular-nums text-slate-200">{formatClosedTradePrice(row.entryPrice, row.priceCurrency)}</td>
-                        <td class="whitespace-nowrap px-3 py-2.5 text-right font-mono tabular-nums text-slate-200">{formatClosedTradePrice(row.exitPrice, row.priceCurrency)}</td>
-                        <td class={'whitespace-nowrap px-3 py-2.5 text-right font-mono tabular-nums ' + (grossProfit === null ? 'text-slate-500' : grossProfit >= 0 ? 'text-emerald-300' : 'text-rose-300')}>{grossProfit === null ? '—' : (grossProfit >= 0 ? '+' : '−') + formatUSD(Math.abs(grossProfit))}</td>
-                        <td class="whitespace-nowrap px-3 py-2.5 text-right font-mono tabular-nums text-slate-300">
-                          <div>{translateText('Fees', getAppLanguage())}: {row.fees == null ? '—' : formatUSD(Number(row.fees))}</div>
-                          <div>{translateText('Commissions', getAppLanguage())}: {row.commissionsKnown === false ? '—' : row.commissionsComplete === false ? '≥' : ''}{row.commissionsKnown === false ? '' : formatUSD(Number(row.commissions ?? 0))}</div>
-                        </td>
-                        <td class={'whitespace-nowrap px-3 py-2.5 text-right font-mono font-semibold tabular-nums ' + profitTone}>{profitText}</td>
-                      </tr>
-                      {saleExecutions.length > 0 && <tr><td colSpan={9} class="bg-slate-950/70 px-3 py-2"><ClosedTradeComparisonDetails saleExecutions={saleExecutions} /></td></tr>}
-                    </tbody>
-                  );
-                })}
-              </table>
+                  const netTone = profit === null || row.profitIsUpperBound === true ? profitTone : profit >= 0 ? 'text-emerald-400' : 'text-rose-400';
+                  const detailRow = saleExecutions.length > 0
+                    ? h('tr', null, h('td', { colSpan: 9, className: 'bg-slate-950/70 px-3 py-2' }, h(ClosedTradeComparisonDetails, { saleExecutions })))
+                    : null;
+                  return h('tbody', { key: allocationKey, className: 'divide-y divide-slate-800/80' }, [
+                    h('tr', { className: 'align-top transition-colors hover:bg-slate-900/50' }, [
+                      h('td', { className: 'min-w-[9rem] px-3 py-2.5 font-semibold text-slate-100' }, String(trade.ticker || '—').replace('.US', '')),
+                      h('td', { className: 'whitespace-nowrap px-3 py-2.5 text-slate-400' }, formatClosedTradeDate(closedDate)),
+                      h('td', { className: 'whitespace-nowrap px-3 py-2.5 text-right font-mono tabular-nums text-slate-200' }, trade.shares ?? '—'),
+                      h('td', { className: 'whitespace-nowrap px-3 py-2.5 text-right text-slate-300' }, formatClosedTradeDuration(durationDays)),
+                      h('td', { className: 'whitespace-nowrap px-3 py-2.5 text-right font-mono tabular-nums text-slate-200' }, formatClosedTradePrice(row.entryPrice, row.priceCurrency)),
+                      h('td', { className: 'whitespace-nowrap px-3 py-2.5 text-right font-mono tabular-nums text-slate-200' }, formatClosedTradePrice(row.exitPrice, row.priceCurrency)),
+                      h('td', { className: 'whitespace-nowrap px-3 py-2.5 text-right font-mono tabular-nums ' + (grossProfit === null ? 'text-slate-500' : grossProfit >= 0 ? 'text-emerald-300' : 'text-rose-300') }, grossProfit === null ? '—' : (grossProfit >= 0 ? '+' : '−') + formatUSD(Math.abs(grossProfit))),
+                      h('td', { className: 'whitespace-nowrap px-3 py-2.5 text-right font-mono tabular-nums text-slate-300' }, [
+                        h('div', null, translateText('Fees', getAppLanguage()) + ': ' + (row.fees == null ? '—' : formatUSD(Number(row.fees)))),
+                        h('div', null, translateText('Commissions', getAppLanguage()) + ': ' + (row.commissionsKnown === false ? '—' : row.commissionsComplete === false ? '≥' : '') + (row.commissionsKnown === false ? '' : formatUSD(Number(row.commissions ?? 0))))
+                      ]),
+                      h('td', { className: 'whitespace-nowrap px-3 py-2.5 text-right font-mono font-semibold tabular-nums ' + netTone }, profitText)
+                    ]),
+                    detailRow
+                  ]);
+                })
+              ])}
             )}
           </div>
         )}

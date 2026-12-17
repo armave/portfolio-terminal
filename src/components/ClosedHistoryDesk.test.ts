@@ -475,14 +475,16 @@ describe('Trades history UX', () => {
 
   it('keeps mobile cards and adds a dense desktop comparison table', () => {
     const source = readSource();
-    expect(source).toContain('id="closedTradesHistory" class="space-y-3"');
+    expect(source).toContain('id="closedTradesHistory" class="closed-history-page-transition grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3"');
     expect(source).toContain("historyDisplayMode === 'table' ? 'lg:hidden' : ''");
     expect(source).toContain('hidden max-h-[70vh] overflow-auto');
     expect(source).toContain('sticky top-0 z-20 bg-slate-900');
     expect(source).toContain("translateText('Ticker'");
     expect(source).toContain("translateText('Exit date'");
     expect(source).toContain("translateText('Fees & commissions'");
-    expect(source).toContain('ClosedTradeComparisonDetails saleExecutions={saleExecutions}');
+    expect(source).toContain("h('table'");
+    expect(source).toContain('h(ClosedTradeComparisonDetails, { saleExecutions });');
+    expect(source).not.toContain('<table');
     expect(source).toContain("aria-pressed={historyDisplayMode === 'cards'}");
     expect(source).toContain("aria-pressed={historyDisplayMode === 'table'}");
     expect(source).toContain('border-l-emerald-500/80');
