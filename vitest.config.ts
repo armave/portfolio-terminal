@@ -31,6 +31,7 @@ export default defineConfig({
         'worker/rateLimit.js',
         'worker/tradenetErrors.js',
         'worker/tradenetLogin.js',
+        'worker/httpSecurity.js',
         'worker/tradenetWs.js',
         'state-store.js',
         'tenant-state-store.js',
