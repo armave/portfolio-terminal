@@ -375,7 +375,7 @@ jobs:
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           RUN_VISUAL_DIFF: ${{ needs.detect-changes.outputs.run_visual_diff }}
         run: |
-          if [[ "$RUN_VISUAL_DIFF" == "true" && "$GITHUB_EVENT_NAME" == "pull_request" && -n "$PR_BASE_SHA" ]]; then
+          if [[ "$GITHUB_EVENT_NAME" == "pull_request" && "$RUN_VISUAL_DIFF" == "true" && -n "$PR_BASE_SHA" ]]; then
             BEFORE_WORKTREE="$RUNNER_TEMP/ux-visual-before"
             mkdir -p artifacts/ux-visual-review/before artifacts/ux-visual-review/after
             git fetch --no-tags --depth=1 origin "$PR_BASE_SHA"
@@ -392,12 +392,14 @@ jobs:
               cd "$BEFORE_WORKTREE"
               npm run build
               UX_EXPECT_NEW_HEADER=true \
+                UX_EXPECT_REDACT_CLOUD_ERRORS=false \
                 UX_SCREENSHOT_DIR="$GITHUB_WORKSPACE/artifacts/ux-visual-review/before" \
                 BROWSER_SMOKE_PORT=4173 \
                 node "$GITHUB_WORKSPACE/scripts/browser-smoke.mjs"
             )
 
             UX_EXPECT_NEW_HEADER=true \
+              UX_EXPECT_REDACT_CLOUD_ERRORS=true \
               BROWSER_DIAGNOSTICS_DIR="$GITHUB_WORKSPACE/artifacts/browser-diagnostics/after" \
               UX_SCREENSHOT_DIR="$GITHUB_WORKSPACE/artifacts/ux-visual-review/after" \
               BROWSER_SMOKE_PORT=4174 \
@@ -477,6 +479,7 @@ jobs:
         env:
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || 'not-applicable' }}
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha || 'not-applicable' }}
+          RUN_VISUAL_DIFF: ${{ needs.detect-changes.outputs.run_visual_diff }}
           BROWSER_SMOKE_RESULT: ${{ steps.browser_smoke.outcome || 'not-run' }}
           PERFORMANCE_RESULT: ${{ steps.browser_performance.outcome || 'not-run' }}
         run: |
@@ -488,9 +491,9 @@ jobs:
             echo "| Tested checkout SHA | $(git rev-parse HEAD) |"
             echo "| PR head SHA | $PR_HEAD_SHA |"
             echo "| PR base SHA | $PR_BASE_SHA |"
-            echo "| Browser smoke and PR base/head screenshots | $BROWSER_SMOKE_RESULT |"
+            echo "| Browser smoke and optional PR visual diff | $BROWSER_SMOKE_RESULT |"
             echo "| Desktop/mobile performance baseline | $PERFORMANCE_RESULT |"
-            if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
+            if [[ "$GITHUB_EVENT_NAME" == "pull_request" && "$RUN_VISUAL_DIFF" == "true" ]]; then
               echo "| UX visual review artifact | ux-visual-review-${{ github.event.pull_request.number }}-$GITHUB_RUN_ID |"
               echo "| Screenshot coverage | Admin ticker, Compare Exits modal inputs/results, and guest Balance at 390x844, 768x1024, and 1440x900 (base and PR head) |"
             fi

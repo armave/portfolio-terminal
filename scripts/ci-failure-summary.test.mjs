@@ -41,7 +41,7 @@ describe('CI failure summary', () => {
     expect(summary).toContain('Preserve and inspect the original run');
   });
 
-  it('classifies failed exact-candidate artifact validation separately from test and infrastructure failures', () => {
+  it('classifies exact-candidate artifact failures separately from test and infrastructure failures', () => {
     const summary = renderCiFailureSummary({
       ...baseReport,
       job: 'Production artifact provenance',

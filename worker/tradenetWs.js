@@ -15,12 +15,12 @@ export function openTradeNetWebSocket(sid, signal) {
     });
 }
 
-/** @param {number} status */
+/** @param {number} status @returns {number | null} */
 export function getTradeNetWebSocketHandshakeStatus(status) {
     return Number.isFinite(Number(status)) ? Number(status) : null;
 }
 
-/** @param {number|null} status */
+/** @param {number | null} status @returns {Error & {status: number}} */
 export function createTradeNetWebSocketHandshakeError(status) {
     const message = status
         ? "TradeNet rejected the WebSocket upgrade (HTTP " + status + ")."

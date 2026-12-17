@@ -57,7 +57,7 @@ describe('CI changed-file classification', () => {
       'README.md', 'docs/README.md', 'docs/reliability-release-gates.md'
     ])).toMatchObject({
       classification: 'documentation-only', runQuality: false, runBrowser: false,
-      runCodeql: false, runWorkflowSecurity: false
+      runCodeql: false, runWorkflowSecurity: false, runVisualDiff: false
     });
   });
 
@@ -223,16 +223,17 @@ describe('CI changed-file classification', () => {
     });
   });
 
-  it.each(['index.html', 'style.css', 'src/components/PortfolioPanel.tsx', 'src/ui/workspace.ts',
-    'src/App.tsx', 'src/PwaShell.tsx', 'app.ts', 'public/icons/icon.svg'])(
-    'requests before/after visual review for UI changes: %s', (path) => {
-      expect(classifyChangedFiles([path]).runVisualDiff).toBe(true);
-    }
-  );
+  it.each([
+    'index.html', 'style.css', 'src/components/PortfolioPanel.tsx', 'src/ui/workspace.ts',
+    'src/App.tsx', 'src/PwaShell.tsx', 'app.ts', 'public/icons/icon.svg'
+  ])('requests before/after visual review for UI changes: %s', (path) => {
+    expect(classifyChangedFiles([path]).runVisualDiff).toBe(true);
+  });
 
-  it('does not request visual review for non-visual source changes', () => {
+  it('does not request before/after visual review for domain-only changes', () => {
     expect(classifyChangedFiles(['src/domain/portfolioValuation.ts']).runVisualDiff).toBe(false);
   });
+
   it('defaults to the complete suite for unrecognized paths, including unknown directories', () => {
     expect(classifyChangedFiles(['.editorconfig'])).toMatchObject(EXPECTED_FULL_VALIDATION);
     expect(classifyChangedFiles(['config/new-feature-flags.yaml'])).toMatchObject(EXPECTED_FULL_VALIDATION);

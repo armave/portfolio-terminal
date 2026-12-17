@@ -15,7 +15,7 @@ const CATEGORY_GUIDANCE = {
   coverage: 'Treat a missing module, malformed report, or coverage-floor breach as a blocking validation result. Repair tests or production behavior; never lower coverage floors to clear the gate.',
   security: 'Review the redacted finding or scanner output. A real secret, CodeQL, dependency, or workflow finding must be fixed; do not use a rerun or broad suppression to clear it.',
   infrastructure: 'Inspect the first failing setup, network, cache, runner, or artifact step. Retry only when the logs identify a transient infrastructure failure; preserve the original run and its diagnostics.',
-  release: 'Treat missing, stale, mismatched, or unavailable release artifacts as BLOCKED. Verify that the production artifact provenance is bound to the exact candidate SHA; never substitute a build from another commit.',
+  release: 'Treat missing, stale, mismatched, or unavailable release artifacts as BLOCKED. Verify that production artifact provenance is bound to the exact candidate SHA; never substitute a build from another commit.',
   deployment: 'Check the exact candidate SHA, deployment output, and post-deploy version/health response. Retry only for a confirmed transient platform failure, and do not retry through a version mismatch or partial rollout.',
   unknown: 'Inspect the first failed step in the raw run logs and classify its root cause before retrying. A successful rerun does not explain or invalidate an unexplained first failure.'
 };

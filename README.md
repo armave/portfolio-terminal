@@ -48,7 +48,7 @@ All calculations, broker formulas, and valuations are estimates intended for tra
 
 ### Hosted Application
 
-Access the production build on [GitHub Pages](https://armave.github.io/portfolio-terminal/). Portfolio state and broker preferences remain browser-side; authenticated cloud requests are handled by the Cloudflare Worker and Durable Object. Account session tokens are stored encrypted on the device using the browser's non-extractable IndexedDB key. Other provider API keys may be stored in browser storage, so use a trusted device and browser profile.
+Access the production build on [GitHub Pages](https://armave.github.io/portfolio-terminal/). The browser owns the active portfolio workspace; signed-in workspace state is encrypted before synchronization through the Cloudflare Worker and Durable Object. Broker preferences remain browser-side. Account session tokens are stored encrypted on the device using the browser's non-extractable IndexedDB key. Other provider API keys may be stored in browser storage, so use a trusted device and browser profile.
 
 ### Accounts and roles
 
@@ -74,6 +74,9 @@ npm run dev
 ```
 
 Open the local development URL displayed by Vite (default: `http://localhost:5173/`).
+
+For local Worker/Durable Object development, create an untracked `.dev.vars` file when running Wrangler. Set `ENVIRONMENT=development`, `ALLOW_LOCAL_DEV_ORIGINS=true`, and a local `TENANT_INTERNAL_AUTH_SECRET` with at least 32 characters. The secret must match between the Worker and `PortfolioStateDO`; it is also used by the tenant-state assertion flow. Configure the same value as the production Worker secret before deployment. The deployment workflow verifies only that the secret binding exists and never reads its value. Keep `.dev.vars` out of version control. Alternatively, explicitly allow the exact local origin in `ALLOWED_ORIGINS`. Production Wrangler configuration sets `ENVIRONMENT=production`; do not enable local-origin trust in production.
+
 
 To compile a production build:
 
@@ -101,7 +104,7 @@ npm run build
 5. **Review Market Tools:** Use Compare Exits and Buy More to model hypothetical prices, fees, average entry, and margin exposure without changing portfolio state.
 
 
-6. **Backup State:** Export a JSON snapshot periodically, or configure GitHub Gist sync for cross-device continuity.
+6. **Backup State:** Signed-in workspace state is encrypted before Worker/Durable Object cloud synchronization for cross-device continuity. Export a JSON snapshot periodically from Settings for an independent backup or recovery copy.
 
 
 
@@ -163,15 +166,12 @@ Keys are configured in Settings:
 
  | Kept in `sessionStorage`<br> |
 
-### Key Storage & Gist Encryption
+### Key Storage & Cloud Sync
 
-* Market provider keys reside in browser `localStorage`. The legacy `PortfolioState.apiKeys` map is device-local: new encrypted portfolio snapshots and JSON backups exclude it, and older cloud records containing the field are ignored during same-workspace adoption.
-
-
-* When GitHub Gist sync is active, provider keys are synced as an auxiliary file encrypted with AES-256-GCM (key derived from your Gemini key via PBKDF2-SHA-256).
+* Signed-in workspace state is synchronized across devices through the Cloudflare Worker and Durable Object. Workspace snapshots are encrypted before cloud storage; JSON export from Settings provides a separate portable backup.
 
 
-* Neither the Gemini key nor your GitHub Personal Access Token is saved in the Gist payload.
+* Market provider keys remain device-local in browser `localStorage`, while the Gemini key remains in `sessionStorage`. Provider keys are excluded from encrypted workspace synchronization and JSON backup exports. The legacy `PortfolioState.apiKeys` map is device-local: new encrypted portfolio snapshots and JSON backups exclude it, and older cloud records containing the field are ignored during same-workspace adoption.
 
 
 
@@ -239,7 +239,7 @@ npm run build
 
 `npm test` runs the same complete Vitest suite without coverage; use it for quick iteration instead of `npm run test:coverage`, not in addition for the same candidate. `npm run test:financial` is an optional focused subset for financial, persistence, reconciliation, and Worker diagnostics while iterating. Those tests are already included in the full suite, so do not run the subset again after full-suite validation.
 
-Production promotion pull requests targeting `main` also run the dedicated **Production release acceptance** job in the primary PR CI workflow. It requires a seven-day-fresh, HTTPS-linked evidence manifest in the PR description, bound to the exact PR head SHA, for live broker, Market Depth, production CSP, account switching, and account deletion. The workflow validates evidence metadata and links; an authorized reviewer must still inspect the underlying evidence. The existing required **Static validation and unit tests** check now depends on the acceptance gate, so missing or failed evidence blocks ordinary main promotion merges even before the standalone acceptance context is added to the live ruleset.
+Pull requests are gated by exact-head automated CI and security checks, including static validation and unit tests, the production build, browser smoke/performance, the Operations browser journey, coverage thresholds, dependency audits, workflow/security validation, new-commit secret scanning, and CodeQL for applicable source changes. No user-supplied production-evidence manifest, PR-body JSON block, or manual QA sign-off is required. Mocked browser journeys do not certify live broker connectivity.
 
 Deployment to GitHub Pages uses two final jobs in `.github/workflows/ci.yml` for pushes and manual runs on `main`. The staging job downloads and verifies the production build artifact from that exact CI run, checks its commit/run provenance, waits for successful security validation of the same `main` commit, and uploads the verified files as the standard `github-pages` artifact. A dependent deployment job publishes that artifact and checks that the site responds. It does not rebuild or substitute a different production artifact.
 

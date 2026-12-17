@@ -1,46 +1,18 @@
 // @ts-check
-/**
- * Durable Object values are JSON records. Callers still perform field-level
- * validation before using persisted data.
- * @param {unknown} value
- * @returns {value is Record<string, any>}
- */
-function isStoreRecord(value) {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
-/** @typedef {Error & {status?: number, diagnostics?: Record<string, any> | null, code?: string}} StateStoreError */
-/** @param {string} message @returns {StateStoreError} */
-function createStateStoreError(message) {
-  return /** @type {StateStoreError} */ (new Error(message));
-}
-/** @param {unknown} value @returns {StateStoreError} */
-function asStateStoreError(value) {
-  if (value instanceof Error) return /** @type {StateStoreError} */ (value);
-  const error = createStateStoreError(typeof value === "string" ? value : "Durable Object operation failed.");
-  if (value !== null && typeof value === "object") Object.assign(error, value);
-  return error;
-}
 // Shared with the Cloudflare Worker live Market Depth stream; keep this path in deploy-worker.yml.
 import { createFreedomMarketDepthBook } from "./src/services/freedomMarketDepth.js";
 import { logServerDiagnostic } from "./safeServerDiagnostics.js";
+import { createTradeNetSafeError, getTradeNetErrorResponse } from "./worker/tradenetErrors.js";
 import { createTenantKeyRecord, isTenantKeyRecordValid, isTenantKmsConfigured } from "./tenant-key-service.js";
 
-/** @type {Record<string, string>} */
 const CORS_HEADERS = {
   "Content-Type": "application/json",
-  "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type, Authorization, X-App-Auth, If-Match, Idempotency-Key",
   "Access-Control-Expose-Headers": "ETag, Idempotency-Replayed",
   "Cache-Control": "no-store"
 };
 
-/**
- * @param {unknown} body
- * @param {number} [status]
- * @param {number | null} [revision]
- */
 function jsonResponse(body, status = 200, revision = null) {
   const headers = { ...CORS_HEADERS };
   if (revision !== null) headers.ETag = `"${revision}"`;
@@ -72,6 +44,17 @@ const FREEDOM_DEPTH_STREAM_MAX_MESSAGE_BYTES = 256 * 1024;
 const FREEDOM_DEPTH_STREAM_MAX_PENDING_UPDATES = 20;
 const FREEDOM_DEPTH_STREAM_MAX_RESYNC_ATTEMPTS = 3;
 const FREEDOM_SOCKET_DATA_MIN_INTERVAL_MS = 1_000;
+const PORTFOLIO_STATE_INTERNAL_ASSERTION_TTL_MS = 60_000;
+const PORTFOLIO_STATE_INTERNAL_ASSERTION_NONCES_KEY = "portfolio-state:internal-assertion-nonces:v1";
+const PORTFOLIO_STATE_INTERNAL_ASSERTION_MAX_NONCES = 4_096;
+const PORTFOLIO_STATE_INTERNAL_BODY_MAX_BYTES = 1024 * 1024;
+const FREEDOM_STREAM_TICKET_PREFIXES = [
+  "freedom:quote-stream-ticket:",
+  "freedom:account-stream-ticket:",
+  "freedom:market-depth-stream-ticket:"
+];
+const FREEDOM_STREAM_TICKET_CLEANUP_BATCH_SIZE = 256;
+const FREEDOM_STREAM_TICKET_CLEANUP_CURSOR_KEY = "maintenance:freedom-stream-ticket-cleanup:v1";
 
 function hasFreedomMarketDepthSnapshot(payload, requestedSymbol) {
   const symbol = String(requestedSymbol || "").trim().toUpperCase();
@@ -234,9 +217,8 @@ const TENANT_ROLE_CAPABILITIES = Object.freeze({
   guest: ["portfolio.projection.read"]
 });
 
-/** @param {unknown} value @returns {value is Record<string, any>} */
 function isTenantDirectoryObject(value) {
-  return isStoreRecord(value);
+  return Boolean(value && typeof value === "object" && !Array.isArray(value));
 }
 
 function isTenantDirectoryId(value) {
@@ -266,10 +248,6 @@ function hasTenantDirectoryOptionalMetadata(value) {
     (value.legacy === undefined || typeof value.legacy === "boolean");
 }
 
-/**
- * @param {unknown} value
- * @returns {value is Record<string, any> & {version: number, revision: number, tenants: any[], workspaces: any[], portfolios: any[], memberships: any[], grants: any[]}}
- */
 function isTenantDirectoryRecord(value) {
   if (!isTenantDirectoryObject(value) ||
       value.version !== 1 || !Number.isSafeInteger(value.revision) || value.revision < 1 ||
@@ -454,6 +432,15 @@ async function digestHex(value) {
   return toHex(await crypto.subtle.digest("SHA-256", authEncoder.encode(value)));
 }
 
+function decodePortfolioStateAssertion(value) {
+  if (typeof value !== "string" || !/^[a-f0-9]{64}$/i.test(value)) return null;
+  const bytes = new Uint8Array(32);
+  for (let index = 0; index < bytes.length; index += 1) {
+    bytes[index] = Number.parseInt(value.slice(index * 2, index * 2 + 2), 16);
+  }
+  return bytes;
+}
+
 function cloudRecordChunkKey(recordKey, revision, index) {
   return `${recordKey}:chunk:${revision}:${index}`;
 }
@@ -568,67 +555,40 @@ export class PortfolioStateDO {
     this.env = env;
     // Broker SID stays in this Durable Object's memory only. Never persist it
     // to SQLite/KV or expose it through a client-facing route.
-    /** @type {{sid: string, expiresAt: number} | null} */
     this.freedomTradeNetSession = null;
-    /** @type {Promise<string> | null} */
     this.freedomTradeNetLoginPromise = null;
-    /** @type {{kind: "login_blocked" | "rate_limited", until: number | null} | null} */
     this.freedomTradeNetLoginCooldown = null;
     this.freedomTradeNetLoginCooldownLoaded = false;
     // One authenticated upstream q socket is shared by all browser clients in
     // this account workspace. Browser sockets are hibernatable; TradeNet's SID
     // and upstream socket are never exposed to the browser.
-    /** @type {WebSocket | null} */
     this.freedomQuoteUpstream = null;
-    /** @type {Promise<void> | null} */
     this.freedomQuoteUpstreamConnectPromise = null;
-    /** @type {number} */
     this.freedomQuoteUpstreamRetryAt = 0;
-    /** @type {number} */
     this.freedomQuoteUpstreamRetryAttempt = 0;
-    /** @type {boolean} */
     this.freedomQuoteUpstreamReady = false;
-    /** @type {{socket: WebSocket, resolve: () => void, reject: (error: unknown) => void} | null} */
     this.freedomQuoteUpstreamWaiter = null;
-    /** @type {Set<string>} */
     this.freedomQuoteSubscribedSymbols = new Set();
-    /** @type {Map<string, unknown>} */
     this.freedomQuoteLastBySymbol = new Map();
     // Private account updates use their own authenticated upstream socket and
     // a separate hibernatable browser-client group; guests never join this group.
-    /** @type {WebSocket | null} */
     this.freedomAccountUpstream = null;
-    /** @type {Promise<void> | null} */
     this.freedomAccountUpstreamConnectPromise = null;
-    /** @type {number} */
     this.freedomAccountUpstreamRetryAt = 0;
-    /** @type {number} */
     this.freedomAccountUpstreamRetryAttempt = 0;
-    /** @type {boolean} */
     this.freedomAccountUpstreamReady = false;
-    /** @type {{socket: WebSocket, resolve: () => void, reject: (error: unknown) => void} | null} */
     this.freedomAccountUpstreamWaiter = null;
-    /** @type {Map<string, unknown>} */
     this.freedomAccountLastByEvent = new Map();
-    /** @type {Map<string, unknown>} */
-    /** @type {Map<string, any>} */
     this.freedomAccountOrdersById = new Map();
-    /** @type {boolean} */
     this.freedomAccountOrdersSnapshotReceived = false;
-    /** @type {Array<{eventName: string, payload: unknown}>} */
     this.freedomAccountPendingEvents = [];
-    /** @type {Map<string, any>} */
     this.freedomDepthStreams = new Map();
     // Batch-capable browser clients receive at most one data frame per second.
     // Pending data is coalesced by logical key; legacy clients retain the
     // existing one-message-per-event wire format during rollout.
-    /** @type {Map<WebSocket, Map<string, any>>} */
     this.freedomSocketPendingData = new Map();
-    /** @type {Map<WebSocket, ReturnType<typeof setTimeout>>} */
     this.freedomSocketFlushTimers = new Map();
-    /** @type {Map<WebSocket, number>} */
     this.freedomSocketLastDataSentAt = new Map();
-    /** @type {Map<WebSocket, number>} */
     this.freedomSocketLastPongSentAt = new Map();
   }
 
@@ -645,7 +605,7 @@ export class PortfolioStateDO {
     if (this.freedomSocketFlushTimers.has(client)) return;
     const now = Date.now();
     const lastSentAt = this.freedomSocketLastDataSentAt.get(client);
-    const delay = typeof lastSentAt === "number" && Number.isFinite(lastSentAt)
+    const delay = Number.isFinite(lastSentAt)
       ? Math.max(0, lastSentAt + FREEDOM_SOCKET_DATA_MIN_INTERVAL_MS - now)
       : 0;
     const timer = setTimeout(() => {
@@ -667,7 +627,7 @@ export class PortfolioStateDO {
     }
 
     const lastSentAt = this.freedomSocketLastDataSentAt.get(client);
-    const delay = typeof lastSentAt === "number" && Number.isFinite(lastSentAt)
+    const delay = Number.isFinite(lastSentAt)
       ? Math.max(0, lastSentAt + FREEDOM_SOCKET_DATA_MIN_INTERVAL_MS - Date.now())
       : 0;
     if (delay > 0) {
@@ -742,7 +702,7 @@ export class PortfolioStateDO {
   sendFreedomSocketPong(client) {
     const now = Date.now();
     const lastSentAt = this.freedomSocketLastPongSentAt.get(client);
-    if (typeof lastSentAt === "number" && Number.isFinite(lastSentAt) && now - lastSentAt < FREEDOM_SOCKET_DATA_MIN_INTERVAL_MS) return;
+    if (Number.isFinite(lastSentAt) && now - lastSentAt < FREEDOM_SOCKET_DATA_MIN_INTERVAL_MS) return;
     this.freedomSocketLastPongSentAt.set(client, now);
     try { client.send(JSON.stringify({ type: "pong", at: now })); } catch { /* disconnected client */ }
   }
@@ -750,7 +710,7 @@ export class PortfolioStateDO {
   async readFreedomTradeNetLoginCooldown() {
     if (!this.freedomTradeNetLoginCooldownLoaded) {
       const stored = await this.ctx.storage.get(FREEDOM_TRADENET_LOGIN_COOLDOWN_KEY);
-      this.freedomTradeNetLoginCooldown = isStoreRecord(stored) &&
+      this.freedomTradeNetLoginCooldown = stored &&
         (stored.until === null || Number.isFinite(stored.until)) &&
         ["login_blocked", "rate_limited"].includes(stored.kind)
         ? { kind: stored.kind, until: stored.until }
@@ -769,11 +729,10 @@ export class PortfolioStateDO {
     return null;
   }
 
-  /** @param {"login_blocked" | "rate_limited"} kind @param {number | null} retryAfterMs */
   async writeFreedomTradeNetLoginCooldown(kind, retryAfterMs) {
     const cooldown = {
       kind,
-      until: typeof retryAfterMs === "number" && Number.isFinite(retryAfterMs)
+      until: Number.isFinite(retryAfterMs)
         ? Date.now() + Math.max(0, Math.ceil(retryAfterMs))
         : null
     };
@@ -791,9 +750,7 @@ export class PortfolioStateDO {
 
   async requestFreedomTradeNetSession() {
     if (!this.env.FREEDOM_LOGIN || !this.env.FREEDOM_PASSWORD) {
-      const error = createStateStoreError("FREEDOM_LOGIN and FREEDOM_PASSWORD must be configured as Worker secrets.");
-      error.status = 503;
-      throw error;
+      throw createTradeNetSafeError("missing_secrets");
     }
 
     const authRequest = {
@@ -833,7 +790,7 @@ export class PortfolioStateDO {
         Number(providerErrorCode) === 429 ||
         /request limit has been exceeded|too many requests|rate.?limit/i.test(providerErrorMessage || "")
       );
-      const retryAfterSeconds = typeof retryAfterMs === "number" && Number.isFinite(retryAfterMs)
+      const retryAfterSeconds = Number.isFinite(retryAfterMs)
         ? Math.ceil(retryAfterMs / 1000)
         : null;
       if (isLoginBlocked) {
@@ -852,20 +809,13 @@ export class PortfolioStateDO {
       if (isLoginBlocked) failedChecks.push("login_blocked_cooldown");
       if (isRateLimited) failedChecks.push("login_rate_limit_cooldown");
 
-      const error = createStateStoreError(payload?.real === false
-        ? "TradeNet returned a demo or non-production account session."
-        : isLoginBlocked
-          ? providerErrorMessage
-            ? "TradeNet rejected the login request: " + providerErrorMessage
-            : "TradeNet blocked the login attempt."
-          : isRateLimited
-            ? providerErrorMessage || "TradeNet login request was rate limited. Please retry after the cooldown."
-            : providerErrorMessage
-              ? "TradeNet rejected the login request: " + providerErrorMessage
-              : !response.ok
-                ? "TradeNet login endpoint returned HTTP " + response.status + "."
-                : "TradeNet login failed or requested additional verification.");
-      error.status = isLoginBlocked ? 423 : isRateLimited ? 429 : payload?.real === false ? 403 : response.ok ? 401 : response.status >= 500 ? 502 : 401;
+      const errorStatus = isLoginBlocked ? 423 : isRateLimited ? 429 : payload?.real === false ? 403 : response.ok ? 401 : response.status >= 500 ? 502 : 401;
+      const errorCode = isLoginBlocked ? "login_locked"
+        : isRateLimited ? "rate_limited"
+          : payload?.real === false ? "access_forbidden"
+            : !response.ok && response.status >= 500 ? "upstream_unavailable"
+              : "authentication_failed";
+      const error = createTradeNetSafeError(errorCode, errorStatus);
       error.diagnostics = {
         phase: isLoginBlocked ? "login_blocked" : isRateLimited ? "login_rate_limited" : "login_response_validation",
         loginResponseReceived: true,
@@ -886,7 +836,7 @@ export class PortfolioStateDO {
         providerErrorMessage,
         ...(retryAfterSeconds !== null ? { retryAfterSeconds } : {}),
         ...(isLoginBlocked || isRateLimited
-          ? { retryWindowSource: typeof retryAfterMs === "number" && Number.isFinite(retryAfterMs) ? "tradenet" : "not_provided" }
+          ? { retryWindowSource: Number.isFinite(retryAfterMs) ? "tradenet" : "not_provided" }
           : {}),
         failedChecks
       };
@@ -907,13 +857,10 @@ export class PortfolioStateDO {
     const cooldown = await this.readFreedomTradeNetLoginCooldown();
     if (cooldown) {
       const loginBlocked = cooldown.kind === "login_blocked";
-      const retryAfterSeconds = typeof cooldown.until === "number" && Number.isFinite(cooldown.until)
+      const retryAfterSeconds = Number.isFinite(cooldown.until)
         ? Math.max(1, Math.ceil((cooldown.until - now) / 1000))
         : null;
-      const error = createStateStoreError(loginBlocked
-        ? "TradeNet login is blocked by the provider. Use password recovery or contact broker support before retrying."
-        : "TradeNet login is rate limited. Automatic retries are paused until TradeNet supplies a retry window or support confirms access is restored.");
-      error.status = loginBlocked ? 423 : 429;
+      const error = createTradeNetSafeError(loginBlocked ? "login_locked" : "rate_limited", loginBlocked ? 423 : 429);
       error.diagnostics = {
         phase: loginBlocked ? "login_blocked_cooldown" : "login_rate_limit_cooldown",
         ...(loginBlocked ? {} : {
@@ -949,6 +896,116 @@ export class PortfolioStateDO {
     }
   }
 
+  async authorizeInternalRequest(request) {
+    const secret = typeof this.env?.TENANT_INTERNAL_AUTH_SECRET === "string" ? this.env.TENANT_INTERNAL_AUTH_SECRET : "";
+    if (secret.length < 32) return false;
+    const url = new URL(request.url);
+    if (!url.pathname.startsWith("/internal/")) return false;
+    const timestamp = Number(request.headers.get("X-Portfolio-State-Timestamp"));
+    const nonce = request.headers.get("X-Portfolio-State-Nonce");
+    const supplied = decodePortfolioStateAssertion(request.headers.get("X-Portfolio-State-Assertion"));
+    const now = Date.now();
+    if (!Number.isSafeInteger(timestamp) || Math.abs(now - timestamp) > PORTFOLIO_STATE_INTERNAL_ASSERTION_TTL_MS ||
+        !/^[a-f0-9]{32}$/i.test(nonce || "") || !supplied) return false;
+    let body;
+    try { body = await request.clone().arrayBuffer(); } catch { return false; }
+    if (body.byteLength > PORTFOLIO_STATE_INTERNAL_BODY_MAX_BYTES) return false;
+    const bodyDigest = toHex(await crypto.subtle.digest("SHA-256", body));
+    const canonical = [
+      request.method.toUpperCase(), url.pathname, url.search,
+      bodyDigest, String(timestamp), nonce
+    ].join("\n");
+    let key;
+    try {
+      key = await crypto.subtle.importKey("raw", authEncoder.encode(secret),
+        { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
+    } catch { return false; }
+    let valid = false;
+    try { valid = await crypto.subtle.verify("HMAC", key, supplied, authEncoder.encode(canonical)); }
+    catch { return false; }
+    if (!valid) return false;
+    return this.consumePortfolioStateInternalNonce(nonce, Math.max(now, timestamp) + PORTFOLIO_STATE_INTERNAL_ASSERTION_TTL_MS);
+  }
+
+  async consumePortfolioStateInternalNonce(nonce, expiresAt) {
+    return this.ctx.storage.transaction(async (transaction) => {
+      const stored = await transaction.get(PORTFOLIO_STATE_INTERNAL_ASSERTION_NONCES_KEY);
+      if (stored !== undefined &&
+          (!Array.isArray(stored) || stored.length > PORTFOLIO_STATE_INTERNAL_ASSERTION_MAX_NONCES)) return false;
+      const now = Date.now();
+      const active = [];
+      for (const entry of stored || []) {
+        if (!entry || typeof entry.nonce !== "string" ||
+            !Number.isSafeInteger(entry.expiresAt) || entry.expiresAt <= 0) return false;
+        if (entry.expiresAt > now) active.push(entry);
+      }
+      if (active.some((entry) => entry.nonce === nonce) ||
+          active.length >= PORTFOLIO_STATE_INTERNAL_ASSERTION_MAX_NONCES) return false;
+      active.push({ nonce, expiresAt });
+      await transaction.put(PORTFOLIO_STATE_INTERNAL_ASSERTION_NONCES_KEY, active);
+      return true;
+    });
+  }
+
+  async scheduleStorageMaintenance(deadline = Date.now() + 60_000) {
+    const storage = this.ctx.storage;
+    if (typeof storage?.setAlarm !== "function") return;
+    try {
+      const target = Math.max(Date.now() + 1_000, Number(deadline) || Date.now() + 60_000);
+      const current = typeof storage.getAlarm === "function" ? await storage.getAlarm() : null;
+      if (Number.isFinite(current) && current <= target) return;
+      await storage.setAlarm(target);
+    } catch (error) {
+      logServerDiagnostic("warn", "durable_object_storage_cleanup_deferred", error);
+    }
+  }
+
+  async cleanupExpiredFreedomStreamTickets(now = Date.now()) {
+    const storage = this.ctx.storage;
+    if (typeof storage?.list !== "function") return { nextDeadline: null, more: false };
+    const saved = await storage.get(FREEDOM_STREAM_TICKET_CLEANUP_CURSOR_KEY);
+    const cursors = saved && typeof saved === "object" && !Array.isArray(saved) &&
+      saved.cursors && typeof saved.cursors === "object" && !Array.isArray(saved.cursors)
+      ? { ...saved.cursors }
+      : {};
+    let nextDeadline = Number.isSafeInteger(saved?.nextDeadline) && saved.nextDeadline > now
+      ? saved.nextDeadline
+      : null;
+    let more = false;
+
+    for (const prefix of FREEDOM_STREAM_TICKET_PREFIXES) {
+      const startAfter = typeof cursors[prefix] === "string" ? cursors[prefix] : undefined;
+      const entries = await storage.list({
+        prefix,
+        limit: FREEDOM_STREAM_TICKET_CLEANUP_BATCH_SIZE,
+        ...(startAfter ? { startAfter } : {})
+      });
+      let lastKey = null;
+      for (const [key, value] of entries) {
+        lastKey = key;
+        const expiresAt = Number(value?.expiresAt);
+        if (!Number.isSafeInteger(expiresAt) || expiresAt <= now) {
+          await storage.delete(key);
+        } else if (nextDeadline === null || expiresAt < nextDeadline) {
+          nextDeadline = expiresAt;
+        }
+      }
+      if (entries.size >= FREEDOM_STREAM_TICKET_CLEANUP_BATCH_SIZE && lastKey) {
+        cursors[prefix] = lastKey;
+        more = true;
+      } else {
+        delete cursors[prefix];
+      }
+    }
+
+    if (more) {
+      await storage.put(FREEDOM_STREAM_TICKET_CLEANUP_CURSOR_KEY, { cursors, nextDeadline });
+    } else {
+      await storage.delete(FREEDOM_STREAM_TICKET_CLEANUP_CURSOR_KEY);
+    }
+    return { nextDeadline, more };
+  }
+
   invalidateFreedomTradeNetSession(sid) {
     if (!sid || this.freedomTradeNetSession?.sid !== sid) return false;
     this.freedomTradeNetSession = null;
@@ -963,17 +1020,16 @@ export class PortfolioStateDO {
         const sid = await this.getFreedomTradeNetSession();
         return authJson({ ok: true, sid, expiresInSeconds: Math.floor(FREEDOM_TRADENET_SESSION_TTL_MS / 1000) });
       } catch (error) {
-        const status = Number(asStateStoreError(error).status) || 502;
+        const safeError = getTradeNetErrorResponse(error);
         const headers = new Headers(CORS_HEADERS);
-        const retryAfterSeconds = Number(asStateStoreError(error).diagnostics?.retryAfterSeconds);
-        if (Number.isSafeInteger(retryAfterSeconds) && retryAfterSeconds > 0) {
-          headers.set("Retry-After", String(retryAfterSeconds));
+        if (safeError.diagnostics?.retryAfterSeconds) {
+          headers.set("Retry-After", String(safeError.diagnostics.retryAfterSeconds));
         }
         return new Response(JSON.stringify({
           ok: false,
-          error: error instanceof Error ? error.message : "TradeNet session could not be created.",
-          diagnostics: asStateStoreError(error).diagnostics || null
-        }), { status, headers });
+          error: safeError.message,
+          diagnostics: safeError.diagnostics || null
+        }), { status: safeError.status, headers });
       }
     }
 
@@ -1003,7 +1059,7 @@ export class PortfolioStateDO {
   async handleFreedomQuoteStreamTicketRequest(request) {
     if (request.method !== "POST") return authJson({ error: "Method not allowed." }, 405);
     const body = await request.json().catch(() => null);
-    if (!isStoreRecord(body) ||
+    if (!body || typeof body !== "object" || Array.isArray(body) ||
         !["admin", "guest"].includes(body.role) ||
         typeof body.accountId !== "string" || !body.accountId.trim() || body.accountId.length > 128 ||
         (body.batchProtocolVersion !== undefined && body.batchProtocolVersion !== 1)) {
@@ -1013,7 +1069,7 @@ export class PortfolioStateDO {
     try {
       symbols = this.normalizeFreedomQuoteSymbols(body.symbols);
     } catch (error) {
-      return authJson({ error: error instanceof Error ? error.message : "Invalid quote stream symbols." }, 400);
+      return authJson({ error: getTradeNetErrorResponse(error, 400).message }, 400);
     }
     const ticket = toHex(crypto.getRandomValues(new Uint8Array(32)));
     const ticketKey = "freedom:quote-stream-ticket:" + await digestHex(ticket);
@@ -1025,6 +1081,7 @@ export class PortfolioStateDO {
       ...(body.batchProtocolVersion === 1 ? { batchProtocolVersion: 1 } : {}),
       expiresAt
     });
+    await this.scheduleStorageMaintenance(expiresAt);
     return authJson({ ok: true, ticket, expiresAt });
   }
 
@@ -1033,7 +1090,7 @@ export class PortfolioStateDO {
     const ticketKey = "freedom:quote-stream-ticket:" + await digestHex(ticket);
     return this.ctx.storage.transaction(async (transaction) => {
       const stored = await transaction.get(ticketKey);
-      if (!isStoreRecord(stored)) return null;
+      if (!stored) return null;
       await transaction.delete(ticketKey);
       if (!Number.isFinite(stored.expiresAt) || stored.expiresAt <= Date.now()) return null;
       if (!["admin", "guest"].includes(stored.role) ||
@@ -1062,15 +1119,12 @@ export class PortfolioStateDO {
     try {
       await this.ensureFreedomQuoteUpstream(claims.symbols);
     } catch (error) {
-      const message = error instanceof Error ? error.message : "TradeNet quote stream could not be established.";
-      const upstreamStatus = Number(asStateStoreError(error).status);
-      const status = [401, 403, 423, 429, 503].includes(upstreamStatus) ? upstreamStatus : 502;
+      const safeError = getTradeNetErrorResponse(error);
       const headers = new Headers(CORS_HEADERS);
-      const retryAfterSeconds = Number(asStateStoreError(error).diagnostics?.retryAfterSeconds);
-      if (Number.isSafeInteger(retryAfterSeconds) && retryAfterSeconds > 0) {
-        headers.set("Retry-After", String(retryAfterSeconds));
+      if (safeError.diagnostics?.retryAfterSeconds) {
+        headers.set("Retry-After", String(safeError.diagnostics.retryAfterSeconds));
       }
-      return new Response(JSON.stringify({ error: message }), { status, headers });
+      return new Response(JSON.stringify({ error: safeError.message }), { status: safeError.status, headers });
     }
 
     const pair = new WebSocketPair();
@@ -1099,7 +1153,7 @@ export class PortfolioStateDO {
   async handleFreedomAccountStreamTicketRequest(request) {
     if (request.method !== "POST") return authJson({ error: "Method not allowed." }, 405);
     const body = await request.json().catch(() => null);
-    if (!isStoreRecord(body) ||
+    if (!body || typeof body !== "object" || Array.isArray(body) ||
         body.role !== "admin" ||
         typeof body.accountId !== "string" || !body.accountId.trim() || body.accountId.length > 128) {
       return authJson({ error: "An administrator account is required for the private TradeNet stream." }, 403);
@@ -1116,6 +1170,7 @@ export class PortfolioStateDO {
       ...(body.batchProtocolVersion === 1 ? { batchProtocolVersion: 1 } : {}),
       expiresAt
     });
+    await this.scheduleStorageMaintenance(expiresAt);
     return authJson({ ok: true, ticket, expiresAt });
   }
 
@@ -1124,7 +1179,7 @@ export class PortfolioStateDO {
     const ticketKey = "freedom:account-stream-ticket:" + await digestHex(ticket);
     return this.ctx.storage.transaction(async (transaction) => {
       const stored = await transaction.get(ticketKey);
-      if (!isStoreRecord(stored)) return null;
+      if (!stored) return null;
       await transaction.delete(ticketKey);
       if (!Number.isFinite(stored.expiresAt) || stored.expiresAt <= Date.now() ||
           stored.role !== "admin" || typeof stored.accountId !== "string" || !stored.accountId.trim()) return null;
@@ -1147,15 +1202,12 @@ export class PortfolioStateDO {
     try {
       await this.ensureFreedomAccountUpstream(true);
     } catch (error) {
-      const message = error instanceof Error ? error.message : "TradeNet account stream could not be established.";
-      const upstreamStatus = Number(asStateStoreError(error).status);
-      const status = [401, 403, 423, 429, 503].includes(upstreamStatus) ? upstreamStatus : 502;
+      const safeError = getTradeNetErrorResponse(error);
       const headers = new Headers(CORS_HEADERS);
-      const retryAfterSeconds = Number(asStateStoreError(error).diagnostics?.retryAfterSeconds);
-      if (Number.isSafeInteger(retryAfterSeconds) && retryAfterSeconds > 0) {
-        headers.set("Retry-After", String(retryAfterSeconds));
+      if (safeError.diagnostics?.retryAfterSeconds) {
+        headers.set("Retry-After", String(safeError.diagnostics.retryAfterSeconds));
       }
-      return new Response(JSON.stringify({ error: message }), { status, headers });
+      return new Response(JSON.stringify({ error: safeError.message }), { status: safeError.status, headers });
     }
 
     const pair = new WebSocketPair();
@@ -1184,7 +1236,7 @@ export class PortfolioStateDO {
   async handleFreedomMarketDepthStreamTicketRequest(request) {
     if (request.method !== "POST") return authJson({ error: "Method not allowed." }, 405);
     const body = await request.json().catch(() => null);
-    if (!isStoreRecord(body) ||
+    if (!body || typeof body !== "object" || Array.isArray(body) ||
         body.role !== "admin" ||
         typeof body.accountId !== "string" || !body.accountId.trim() || body.accountId.length > 128) {
       return authJson({ error: "An administrator account is required for Market Depth." }, 403);
@@ -1208,6 +1260,7 @@ export class PortfolioStateDO {
       ...(body.batchProtocolVersion === 1 ? { batchProtocolVersion: 1 } : {}),
       expiresAt
     });
+    await this.scheduleStorageMaintenance(expiresAt);
     return authJson({ ok: true, ticket, expiresAt, symbol });
   }
 
@@ -1216,7 +1269,7 @@ export class PortfolioStateDO {
     const ticketKey = `freedom:market-depth-stream-ticket:${await digestHex(ticket)}`;
     return this.ctx.storage.transaction(async (transaction) => {
       const stored = await transaction.get(ticketKey);
-      if (!isStoreRecord(stored)) return null;
+      if (!stored) return null;
       await transaction.delete(ticketKey);
       if (!Number.isFinite(stored.expiresAt) || stored.expiresAt <= Date.now() ||
           stored.role !== "admin" || typeof stored.accountId !== "string" || !stored.accountId.trim() ||
@@ -1242,8 +1295,6 @@ export class PortfolioStateDO {
     }
 
     const streamId = toHex(crypto.getRandomValues(new Uint8Array(16)));
-    /** @type {Record<string, any>} */
-    /** @type {Record<string, any>} */
     const session = {
       streamId,
       ...claims,
@@ -1265,15 +1316,12 @@ export class PortfolioStateDO {
       await this.connectFreedomMarketDepthUpstream(session);
     } catch (error) {
       this.closeFreedomMarketDepthSession(streamId, "Market Depth connection failed", false);
-      const message = error instanceof Error ? error.message : "TradeNet Market Depth stream could not be established.";
-      const upstreamStatus = Number(asStateStoreError(error).status);
-      const status = [401, 403, 423, 429, 503].includes(upstreamStatus) ? upstreamStatus : 502;
+      const safeError = getTradeNetErrorResponse(error);
       const headers = new Headers(CORS_HEADERS);
-      const retryAfterSeconds = Number(asStateStoreError(error).diagnostics?.retryAfterSeconds);
-      if (Number.isSafeInteger(retryAfterSeconds) && retryAfterSeconds > 0) {
-        headers.set("Retry-After", String(retryAfterSeconds));
+      if (safeError.diagnostics?.retryAfterSeconds) {
+        headers.set("Retry-After", String(safeError.diagnostics.retryAfterSeconds));
       }
-      return new Response(JSON.stringify({ error: message }), { status, headers });
+      return new Response(JSON.stringify({ error: safeError.message }), { status: safeError.status, headers });
     }
 
     const pair = new WebSocketPair();
@@ -1310,13 +1358,12 @@ export class PortfolioStateDO {
     const socket = response.webSocket;
     if (response.status !== 101 || !socket) {
       if (response.status === 401 || response.status === 403) this.invalidateFreedomTradeNetSession(sid);
-      const error = createStateStoreError("TradeNet rejected the Market Depth WebSocket connection.");
+      const error = new Error("TradeNet rejected the Market Depth WebSocket connection.");
       error.status = response.status === 401 || response.status === 403 ? response.status : 502;
       throw error;
     }
 
     session.upstream = socket;
-    /** @type {Promise<void>} */
     const handshake = new Promise((resolve, reject) => {
       const timeout = setTimeout(() => {
         if (session.waiter?.socket === socket) session.waiter = null;
@@ -1341,27 +1388,22 @@ export class PortfolioStateDO {
     socket.addEventListener("message", event => {
       void this.handleFreedomMarketDepthUpstreamMessage(session, socket, event?.data, sid);
     });
-    socket.addEventListener("close", event => {
+    socket.addEventListener("close", () => {
       if (this.freedomDepthStreams.get(session.streamId) !== session || session.upstream !== socket) return;
       session.upstream = null;
       session.ready = false;
-      const closeCode = Number.isFinite(Number(event?.code)) ? Number(event.code) : null;
-      const closeReason = typeof event?.reason === "string" ? event.reason.trim().slice(0, 160) : "";
-      const message = closeReason
-        ? `TradeNet closed the live Market Depth stream (code ${closeCode ?? "unknown"}): ${closeReason}`
-        : closeCode !== null
-          ? `TradeNet closed the live Market Depth stream (WebSocket close code ${closeCode}).`
-          : "TradeNet closed the live Market Depth stream without a close code or reason.";
-      session.waiter?.reject(new Error(message));
-      this.sendFreedomMarketDepthError(session, message);
-      this.closeFreedomMarketDepthSession(session.streamId, message.slice(0, 120));
+      const error = createTradeNetSafeError("market_depth_stream_closed");
+      session.waiter?.reject(error);
+      this.sendFreedomMarketDepthError(session, error);
+      this.closeFreedomMarketDepthSession(session.streamId, error.message.slice(0, 120));
     });
     socket.addEventListener("error", () => {
       if (this.freedomDepthStreams.get(session.streamId) !== session || session.upstream !== socket) return;
       session.upstream = null;
       session.ready = false;
-      session.waiter?.reject(new Error("TradeNet Market Depth stream failed."));
-      this.sendFreedomMarketDepthError(session, "TradeNet's live Market Depth connection failed.");
+      const error = createTradeNetSafeError("market_depth_connection_failed");
+      session.waiter?.reject(error);
+      this.sendFreedomMarketDepthError(session, error);
       this.closeFreedomMarketDepthSession(session.streamId, "TradeNet Market Depth connection failed");
       try { socket.close(1011, "Market Depth socket error"); } catch { /* ignore */ }
     });
@@ -1381,7 +1423,7 @@ export class PortfolioStateDO {
     if (this.freedomDepthStreams.get(session.streamId) !== session || session.upstream !== socket) return;
     const text = typeof rawMessage === "string" ? rawMessage : String(rawMessage || "");
     if (new TextEncoder().encode(text).byteLength > FREEDOM_DEPTH_STREAM_MAX_MESSAGE_BYTES) {
-      this.sendFreedomMarketDepthError(session, "TradeNet sent an oversized Market Depth update.");
+      this.sendFreedomMarketDepthError(session, createTradeNetSafeError("market_depth_update_oversized"));
       this.closeFreedomMarketDepthSession(session.streamId, "Oversized Market Depth update");
       return;
     }
@@ -1394,9 +1436,9 @@ export class PortfolioStateDO {
       const mode = String(userData?.mode || "").trim().toLowerCase();
       if (userData?.isDemo === true || userData?.real === false || mode !== "prod") {
         this.invalidateFreedomTradeNetSession(sid);
-        const error = createStateStoreError("TradeNet authenticated a demo or non-production Market Depth session.");
+        const error = createTradeNetSafeError("market_depth_non_production_session");
         session.waiter?.reject(error);
-        this.sendFreedomMarketDepthError(session, error.message);
+        this.sendFreedomMarketDepthError(session, error);
         this.closeFreedomMarketDepthSession(session.streamId, "Production session required");
         return;
       }
@@ -1411,9 +1453,9 @@ export class PortfolioStateDO {
       return;
     }
     if (eventName === "error") {
-      const error = createStateStoreError("TradeNet rejected the Market Depth subscription.");
+      const error = createTradeNetSafeError("market_depth_subscription_rejected");
       session.waiter?.reject(error);
-      this.sendFreedomMarketDepthError(session, error.message);
+      this.sendFreedomMarketDepthError(session, error);
       this.closeFreedomMarketDepthSession(session.streamId, "TradeNet subscription rejected");
       return;
     }
@@ -1444,32 +1486,33 @@ export class PortfolioStateDO {
       session.lastUpdatedAt = session.lastActivityAt;
       this.sendFreedomMarketDepthSnapshot(session);
     } catch (error) {
-      let message = error instanceof Error
-        ? error.message
-        : "TradeNet Market Depth update could not be processed.";
+      let errorCode = "market_depth_update_failed";
 
-      if (asStateStoreError(error).code === "BOOK_OUT_OF_SYNC" && session.upstream?.readyState === 1) {
-        session.resyncAttempts = (session.resyncAttempts || 0) + 1;
-        if (session.resyncAttempts <= FREEDOM_DEPTH_STREAM_MAX_RESYNC_ATTEMPTS) {
-          session.book = createFreedomMarketDepthBook(session.symbol);
-          session.resyncing = true;
-          session.lastActivityAt = Date.now();
-          this.sendFreedomMarketDepthResyncing(session);
-          try {
-            session.upstream.send(JSON.stringify(["orderBook", [session.symbol]]));
-            return;
-          } catch {
-            message = "TradeNet Market Depth resubscription failed.";
+      if (error?.code === "BOOK_OUT_OF_SYNC") {
+        if (session.upstream?.readyState === 1) {
+          session.resyncAttempts = (session.resyncAttempts || 0) + 1;
+          if (session.resyncAttempts <= FREEDOM_DEPTH_STREAM_MAX_RESYNC_ATTEMPTS) {
+            session.book = createFreedomMarketDepthBook(session.symbol);
+            session.resyncing = true;
+            session.lastActivityAt = Date.now();
+            this.sendFreedomMarketDepthResyncing(session);
+            try {
+              session.upstream.send(JSON.stringify(["orderBook", [session.symbol]]));
+              return;
+            } catch {
+              errorCode = "market_depth_resubscription_failed";
+            }
+          } else {
+            errorCode = "market_depth_out_of_sync";
           }
         } else {
-          message = `TradeNet Market Depth remained out of sync after ${FREEDOM_DEPTH_STREAM_MAX_RESYNC_ATTEMPTS} resubscription attempts: ${message}`;
+          errorCode = "market_depth_out_of_sync";
         }
       }
 
-      this.sendFreedomMarketDepthError(session, message);
-      // Preserve the actionable reason in the browser close event as well;
-      // otherwise the generic close reason masks the provider/validation error.
-      this.closeFreedomMarketDepthSession(session.streamId, message.slice(0, 120));
+      const safeError = createTradeNetSafeError(errorCode);
+      this.sendFreedomMarketDepthError(session, safeError);
+      this.closeFreedomMarketDepthSession(session.streamId, safeError.message.slice(0, 120));
     }
   }
 
@@ -1498,9 +1541,12 @@ export class PortfolioStateDO {
     });
   }
 
-  sendFreedomMarketDepthError(session, message) {
+  sendFreedomMarketDepthError(session, error) {
     if (!session.client || session.client.readyState !== 1) return;
-    try { session.client.send(JSON.stringify({ type: "error", message })); } catch { /* socket is closing */ }
+    const safeError = getTradeNetErrorResponse(error);
+    try {
+      session.client.send(JSON.stringify({ type: "error", message: safeError.message }));
+    } catch { /* socket is closing */ }
   }
 
   closeFreedomMarketDepthSession(streamId, reason = "Market Depth session closed", closeClient = true) {
@@ -1518,7 +1564,7 @@ export class PortfolioStateDO {
     const client = session.client;
     session.client = null;
     if (closeClient && client?.readyState === 1) {
-      try { client.close(1000, reason.slice(0, 120)); } catch { /* ignore */ }
+      try { client.close(1000, "Market Depth stream closed."); } catch { /* ignore */ }
     }
     void this.scheduleFreedomMarketDepthAlarm();
   }
@@ -1532,26 +1578,42 @@ export class PortfolioStateDO {
     if (typeof this.ctx.storage?.setAlarm !== "function") return;
     const now = Date.now();
     const deadlines = [...this.freedomDepthStreams.values()].map(session =>
-      Math.min(session.createdAt + FREEDOM_DEPTH_STREAM_MAX_LIFETIME_MS,
-        session.lastActivityAt + FREEDOM_DEPTH_STREAM_IDLE_TIMEOUT_MS)
+      Math.min(
+        session.createdAt + FREEDOM_DEPTH_STREAM_MAX_LIFETIME_MS,
+        session.lastActivityAt + FREEDOM_DEPTH_STREAM_IDLE_TIMEOUT_MS
+      )
     );
+    const currentAlarm = typeof this.ctx.storage.getAlarm === "function"
+      ? await this.ctx.storage.getAlarm()
+      : null;
+    if (Number.isFinite(currentAlarm) && currentAlarm > now) deadlines.push(currentAlarm);
     if (deadlines.length === 0) {
       if (typeof this.ctx.storage.deleteAlarm === "function") await this.ctx.storage.deleteAlarm();
       return;
     }
-    await this.ctx.storage.setAlarm(Math.max(now + 1000, Math.min(...deadlines)));
+    await this.ctx.storage.setAlarm(Math.max(now + 1_000, Math.min(...deadlines)));
   }
 
   async alarm() {
     const now = Date.now();
     for (const session of [...this.freedomDepthStreams.values()]) {
       if (now - session.createdAt >= FREEDOM_DEPTH_STREAM_MAX_LIFETIME_MS) {
-        this.sendFreedomMarketDepthError(session, "This live Market Depth session reached its maximum duration. Close and reopen the modal to continue.");
+        this.sendFreedomMarketDepthError(session, createTradeNetSafeError("market_depth_max_duration"));
         this.closeFreedomMarketDepthSession(session.streamId, "Maximum Market Depth session duration reached");
       } else if (now - session.lastActivityAt >= FREEDOM_DEPTH_STREAM_IDLE_TIMEOUT_MS) {
         this.closeFreedomMarketDepthSession(session.streamId, "Market Depth session idle timeout");
       }
     }
+    let maintenanceDeadline = null;
+    try {
+      const tickets = await this.cleanupExpiredFreedomStreamTickets(now);
+      if (tickets.more) maintenanceDeadline = now + 1_000;
+      else if (tickets.nextDeadline !== null) maintenanceDeadline = tickets.nextDeadline;
+    } catch (error) {
+      logServerDiagnostic("warn", "durable_object_storage_cleanup_deferred", error);
+      maintenanceDeadline = now + 60_000;
+    }
+    if (maintenanceDeadline !== null) await this.scheduleStorageMaintenance(maintenanceDeadline);
     await this.scheduleFreedomMarketDepthAlarm();
   }
 
@@ -1559,17 +1621,16 @@ export class PortfolioStateDO {
     const prefix = stream === "quotes" ? "freedomQuote" : "freedomAccount";
     const retryAt = Number(this[`${prefix}UpstreamRetryAt`]) || 0;
     const retryAfterSeconds = Math.max(1, Math.ceil(Math.max(0, retryAt - Date.now()) / 1000));
-    const error = createStateStoreError(`The TradeNet ${stream} stream is waiting for its bounded recovery window.`);
+    const error = new Error(`The TradeNet ${stream} stream is waiting for its bounded recovery window.`);
     error.status = 503;
     error.diagnostics = { retryAfterSeconds };
     return error;
   }
 
-  /** @param {"account" | "quotes"} stream @param {unknown} [error] */
   recordFreedomUpstreamFailure(stream, error = null) {
     // Provider lockouts/throttles own their Retry-After policy; do not replace it
     // with an application-generated recovery window.
-    if (error && [423, 429].includes(Number(asStateStoreError(error).status))) return;
+    if (error && [423, 429].includes(Number(error.status))) return;
     const prefix = stream === "quotes" ? "freedomQuote" : "freedomAccount";
     const retryAtKey = `${prefix}UpstreamRetryAt`;
     const attemptKey = `${prefix}UpstreamRetryAttempt`;
@@ -1629,7 +1690,7 @@ export class PortfolioStateDO {
     const socket = response.webSocket;
     if (response.status !== 101 || !socket) {
       if (response.status === 401 || response.status === 403) this.invalidateFreedomTradeNetSession(sid);
-      const error = createStateStoreError("TradeNet rejected the persistent portfolio/orders WebSocket connection.");
+      const error = new Error("TradeNet rejected the persistent portfolio/orders WebSocket connection.");
       error.status = response.status === 401 || response.status === 403 ? response.status : 502;
       throw error;
     }
@@ -1643,7 +1704,6 @@ export class PortfolioStateDO {
     this.freedomAccountLastByEvent.clear();
     this.freedomAccountPendingEvents = [];
 
-    /** @type {Promise<void>} */
     const handshake = new Promise((resolve, reject) => {
       const timeout = setTimeout(() => {
         if (this.freedomAccountUpstreamWaiter?.socket === socket) {
@@ -1705,7 +1765,8 @@ export class PortfolioStateDO {
     }
   }
 
-  broadcastFreedomAccountStatus(status, message) {
+  broadcastFreedomAccountStatus(status) {
+    const message = status === "reconnecting" ? "TradeNet account stream is reconnecting." : undefined;
     const payload = JSON.stringify({ type: "status", status, ...(message ? { message } : {}) });
     for (const client of this.getFreedomAccountClients()) {
       try { client.send(payload); } catch { /* disconnected client */ }
@@ -1899,7 +1960,7 @@ export class PortfolioStateDO {
       const mode = String(userData?.mode || "").trim().toLowerCase();
       if (userData?.isDemo === true || userData?.real === false || mode !== "prod") {
         this.invalidateFreedomTradeNetSession(sid);
-        const error = createStateStoreError("TradeNet authenticated a demo or non-production account stream.");
+        const error = new Error("TradeNet authenticated a demo or non-production account stream.");
         this.freedomAccountUpstreamWaiter?.reject(error);
         this.freedomAccountUpstreamReady = false;
         try { socket.close(1008, "Production TradeNet session required"); } catch { /* ignore */ }
@@ -1916,10 +1977,10 @@ export class PortfolioStateDO {
       return;
     }
     if (eventName === "error") {
-      const error = createStateStoreError("TradeNet rejected the portfolio/orders subscription.");
+      const error = new Error("TradeNet rejected the portfolio/orders subscription.");
       this.freedomAccountUpstreamWaiter?.reject(error);
       this.freedomAccountUpstreamReady = false;
-      this.broadcastFreedomAccountStatus("reconnecting", error.message);
+      this.broadcastFreedomAccountStatus("reconnecting");
       try { socket.close(1011, "TradeNet account subscription rejected"); } catch { /* ignore */ }
       return;
     }
@@ -2072,7 +2133,7 @@ export class PortfolioStateDO {
     const socket = response.webSocket;
     if (response.status !== 101 || !socket) {
       if (response.status === 401 || response.status === 403) this.invalidateFreedomTradeNetSession(sid);
-      const error = createStateStoreError("TradeNet rejected the persistent quote WebSocket connection.");
+      const error = new Error("TradeNet rejected the persistent quote WebSocket connection.");
       error.status = response.status === 401 || response.status === 403 ? response.status : 502;
       throw error;
     }
@@ -2081,7 +2142,6 @@ export class PortfolioStateDO {
     this.freedomQuoteUpstreamReady = false;
     this.freedomQuoteSubscribedSymbols = new Set(symbols);
 
-    /** @type {Promise<void>} */
     const handshake = new Promise((resolve, reject) => {
       const timeout = setTimeout(() => {
         if (this.freedomQuoteUpstreamWaiter?.socket === socket) {
@@ -2164,7 +2224,7 @@ export class PortfolioStateDO {
       const mode = String(userData?.mode || "").trim().toLowerCase();
       if (userData?.isDemo === true || userData?.real === false || mode !== "prod") {
         this.invalidateFreedomTradeNetSession(sid);
-        const error = createStateStoreError("TradeNet authenticated a demo or non-production quote session.");
+        const error = new Error("TradeNet authenticated a demo or non-production quote session.");
         this.freedomQuoteUpstreamWaiter?.reject(error);
         this.freedomQuoteUpstreamReady = false;
         try { socket.close(1008, "Production TradeNet session required"); } catch { /* ignore */ }
@@ -2179,7 +2239,7 @@ export class PortfolioStateDO {
       return;
     }
     if (eventName === "error") {
-      const error = createStateStoreError("TradeNet rejected the persistent quote subscription.");
+      const error = new Error("TradeNet rejected the persistent quote subscription.");
       this.freedomQuoteUpstreamWaiter?.reject(error);
       this.freedomQuoteUpstreamReady = false;
       try { socket.close(1011, "TradeNet quote subscription rejected"); } catch { /* ignore */ }
@@ -2316,10 +2376,10 @@ export class PortfolioStateDO {
       ? await this.env.PORTFOLIO_KV.get("portfolio_state")
       : null;
 
-    await this.ctx.storage.transaction(async () => {
-      const current = await this.ctx.storage.get("record");
+    await this.ctx.storage.transaction(async (transaction) => {
+      const current = await transaction.get("record");
       if (!current && legacyPayload) {
-        await this.ctx.storage.put("record", { payload: legacyPayload, revision: 1 });
+        await transaction.put("record", { payload: legacyPayload, revision: 1 });
       }
     });
   }
@@ -2327,7 +2387,7 @@ export class PortfolioStateDO {
 
   async getAuthUsers() {
     const users = await this.ctx.storage.get(AUTH_USERS_KEY);
-    return Array.isArray(users) ? users.filter(isStoreRecord) : [];
+    return Array.isArray(users) ? users : [];
   }
 
   async cleanupLegacyLoginFailureRecords() {
@@ -2344,7 +2404,8 @@ export class PortfolioStateDO {
     const now = Date.now();
     return this.ctx.storage.transaction(async (transaction) => {
       const stored = await transaction.get(AUTH_LOGIN_RATE_LIMIT_KEY);
-      const source = isStoreRecord(stored) && isStoreRecord(stored.buckets) ? stored.buckets : {};
+      const source = stored && typeof stored === "object" && stored.buckets &&
+        typeof stored.buckets === "object" && !Array.isArray(stored.buckets) ? stored.buckets : {};
       const activeEntries = Object.entries(source).filter(([, bucket]) =>
         bucket && Number.isSafeInteger(bucket.count) && bucket.count > 0 &&
         Number.isFinite(bucket.expiresAt) && bucket.expiresAt > now
@@ -2352,16 +2413,18 @@ export class PortfolioStateDO {
       activeEntries.sort((left, right) =>
         (Number(right[1].lastAttemptAt) || 0) - (Number(left[1].lastAttemptAt) || 0)
       );
-      const buckets = Object.fromEntries(activeEntries.slice(0, AUTH_LOGIN_RATE_LIMIT_MAX_IPS));
+      const retainedEntries = activeEntries.slice(0, AUTH_LOGIN_RATE_LIMIT_MAX_IPS);
+      const retainedIps = new Set(retainedEntries.map(([key]) => key));
+      if (!retainedIps.has(ipHash) && retainedEntries.length >= AUTH_LOGIN_RATE_LIMIT_MAX_IPS) {
+        // The map is a bounded LRU cache, not a global admission gate. Evict
+        // only the least-recently-used IP when a new address arrives.
+        retainedEntries.pop();
+      }
+      const buckets = Object.fromEntries(retainedEntries);
       const current = buckets[ipHash];
       if (current && current.count >= AUTH_LOGIN_RATE_LIMIT_LIMIT) {
         await transaction.put(AUTH_LOGIN_RATE_LIMIT_KEY, { version: 1, buckets });
         return { limited: true, ipHash, retryAfter: Math.max(1, Math.ceil((current.expiresAt - now) / 1000)) };
-      }
-      if (!current && Object.keys(buckets).length >= AUTH_LOGIN_RATE_LIMIT_MAX_IPS) {
-        const earliestExpiry = Math.min(...Object.values(buckets).map((bucket) => bucket.expiresAt));
-        await transaction.put(AUTH_LOGIN_RATE_LIMIT_KEY, { version: 1, buckets });
-        return { limited: true, ipHash, retryAfter: Math.max(1, Math.ceil((earliestExpiry - now) / 1000)) };
       }
       buckets[ipHash] = {
         count: (current?.count || 0) + 1,
@@ -2373,12 +2436,16 @@ export class PortfolioStateDO {
     });
   }
 
-  async clearLoginRateLimit(ipHash) {
+  async releaseLoginRateLimitAttempt(ipHash) {
     await this.ctx.storage.transaction(async (transaction) => {
       const stored = await transaction.get(AUTH_LOGIN_RATE_LIMIT_KEY);
-      if (!isStoreRecord(stored) || !isStoreRecord(stored.buckets)) return;
+      if (!stored || typeof stored !== "object" || !stored.buckets ||
+          typeof stored.buckets !== "object" || Array.isArray(stored.buckets)) return;
+      const current = stored.buckets[ipHash];
+      if (!current || !Number.isSafeInteger(current.count) || current.count < 1) return;
       const buckets = { ...stored.buckets };
-      delete buckets[ipHash];
+      if (current.count === 1) delete buckets[ipHash];
+      else buckets[ipHash] = { ...current, count: current.count - 1 };
       if (Object.keys(buckets).length) await transaction.put(AUTH_LOGIN_RATE_LIMIT_KEY, { version: 1, buckets });
       else await transaction.delete(AUTH_LOGIN_RATE_LIMIT_KEY);
     });
@@ -2388,8 +2455,7 @@ export class PortfolioStateDO {
     if (!userId || !sessionKey) return;
     await this.ctx.storage.transaction(async (transaction) => {
       const key = userSessionIndexKey(userId);
-      const indexValue = await transaction.get(key);
-      const index = isStoreRecord(indexValue) ? indexValue : null;
+      const index = await transaction.get(key);
       if (!index || !Array.isArray(index.sessions)) return;
       const source = index.sessions.length <= AUTH_SESSION_MAX_PER_USER
         ? index.sessions : [];
@@ -2402,14 +2468,12 @@ export class PortfolioStateDO {
     if (typeof sessionKey !== "string" ||
         !sessionKey.startsWith(AUTH_SESSION_PREFIX) ||
         typeof adminUserId !== "string") return false;
-    const sessionValue = await this.ctx.storage.get(sessionKey);
-    const session = isStoreRecord(sessionValue) ? sessionValue : null;
+    const session = await this.ctx.storage.get(sessionKey);
     const admin = users.find((user) => user.id === adminUserId);
     if (!session || session.userId !== adminUserId || !admin || admin.role !== "admin" ||
         session.sessionType === "admin-preview") return false;
 
-    const indexValue = await this.ctx.storage.get(userSessionIndexKey(adminUserId));
-    const index = isStoreRecord(indexValue) ? indexValue : null;
+    const index = await this.ctx.storage.get(userSessionIndexKey(adminUserId));
     if (index) {
       const indexed = Array.isArray(index.sessions) &&
         index.sessions.length <= AUTH_SESSION_MAX_PER_USER &&
@@ -2450,7 +2514,7 @@ export class PortfolioStateDO {
     if (!force) {
       const claimed = await this.ctx.storage.transaction(async (transaction) => {
         const lastRun = await transaction.get(AUTH_SESSION_CLEANUP_LAST_RUN_KEY);
-        if (typeof lastRun === "number" && Number.isFinite(lastRun) && now - lastRun < AUTH_SESSION_CLEANUP_INTERVAL_MS) return false;
+        if (Number.isFinite(lastRun) && now - lastRun < AUTH_SESSION_CLEANUP_INTERVAL_MS) return false;
         await transaction.put(AUTH_SESSION_CLEANUP_LAST_RUN_KEY, now);
         return true;
       });
@@ -2486,12 +2550,10 @@ export class PortfolioStateDO {
     for (const [key, session] of batch.entries()) {
       const user = session && usersById.get(session.userId);
       let invalid = !user;
-      /** @type {Record<string, any> | null} */
       let index = null;
       const isPreviewSession = session?.sessionType === "admin-preview";
       if (user && !isPreviewSession) {
-        const indexValue = await this.ctx.storage.get(userSessionIndexKey(user.id));
-        index = isStoreRecord(indexValue) ? indexValue : null;
+        index = await this.ctx.storage.get(userSessionIndexKey(user.id));
         if (index) {
           const indexed = Array.isArray(index.sessions) &&
             index.sessions.length <= AUTH_SESSION_MAX_PER_USER &&
@@ -2575,9 +2637,8 @@ export class PortfolioStateDO {
       (authorization.startsWith("Bearer ") ? authorization.slice(7).trim() : authorization.trim());
     if (!token || token.length > 256) return null;
     const sessionKey = AUTH_SESSION_PREFIX + await digestHex(token);
-    const sessionValue = await this.ctx.storage.get(sessionKey);
-    if (!isStoreRecord(sessionValue)) return null;
-    const session = sessionValue;
+    const session = await this.ctx.storage.get(sessionKey);
+    if (!session) return null;
 
     const user = (await this.getAuthUsers()).find((item) => item.id === session.userId);
     if (!user) {
@@ -2598,8 +2659,7 @@ export class PortfolioStateDO {
         return null;
       }
     } else {
-      const indexValue = await this.ctx.storage.get(userSessionIndexKey(user.id));
-      const index = isStoreRecord(indexValue) ? indexValue : null;
+      const index = await this.ctx.storage.get(userSessionIndexKey(user.id));
       if (index) {
         const indexed = Array.isArray(index.sessions) &&
           index.sessions.length <= AUTH_SESSION_MAX_PER_USER &&
@@ -2687,12 +2747,11 @@ export class PortfolioStateDO {
     const indexKey = userSessionIndexKey(user.id);
 
     await this.ctx.storage.transaction(async (transaction) => {
-      const storedIndexValue = await transaction.get(indexKey);
-      const storedIndex = isStoreRecord(storedIndexValue) ? storedIndexValue : null;
+      const storedIndex = await transaction.get(indexKey);
       // Creating the index moves this account to the indexed-session generation.
       // Legacy unindexed tokens remain usable until this first new login, after
       // which the account must use the newly issued token on each device.
-      const generation = storedIndex && Number.isSafeInteger(storedIndex.generation) &&
+      const generation = Number.isSafeInteger(storedIndex?.generation) &&
         storedIndex.generation > 0 ? storedIndex.generation : 1;
       const indexedSessions = Array.isArray(storedIndex?.sessions)
         ? storedIndex.sessions.slice(-AUTH_SESSION_MAX_PER_USER) : [];
@@ -2700,13 +2759,12 @@ export class PortfolioStateDO {
 
       for (const entry of indexedSessions) {
         if (!entry || typeof entry.key !== "string" || entry.key === sessionKey) continue;
-        const existingValue = await transaction.get(entry.key);
-        const existing = isStoreRecord(existingValue) ? existingValue : null;
+        const existing = await transaction.get(entry.key);
         if (!existing || existing.userId !== user.id ||
             existing.sessionVersion !== generation ||
             !Number.isFinite(existing.issuedAt) ||
             !Number.isFinite(existing.expiresAt) || existing.expiresAt <= issuedAt) {
-          if (isStoreRecord(existing) && existing.userId === user.id) await transaction.delete(entry.key);
+          if (existing?.userId === user.id) await transaction.delete(entry.key);
           continue;
         }
         activeSessions.push({
@@ -2793,7 +2851,7 @@ export class PortfolioStateDO {
     }
 
     const body = request.method === "POST" ? await request.json().catch(() => null) : null;
-    if (request.method === "POST" && (!isStoreRecord(body))) {
+    if (request.method === "POST" && (!body || typeof body !== "object" || Array.isArray(body))) {
       return authJson({ error: "A valid JSON request body is required." }, 400);
     }
 
@@ -2809,12 +2867,11 @@ export class PortfolioStateDO {
         id: crypto.randomUUID(), name, normalizedName: name.toLocaleLowerCase("en-US"),
         role: "admin", language: "en", salt, passwordHash, passwordHashVersion: PASSWORD_HASH_VERSION, createdAt: new Date().toISOString()
       };
-      const created = await this.ctx.storage.transaction(async () => {
-        const storedUsers = await this.ctx.storage.get(AUTH_USERS_KEY);
-        const users = Array.isArray(storedUsers) ? storedUsers : [];
+      const created = await this.ctx.storage.transaction(async (transaction) => {
+        const users = await transaction.get(AUTH_USERS_KEY) || [];
         if (users.length) return false;
-        await this.ctx.storage.put(AUTH_USERS_KEY, [user]);
-        await this.ctx.storage.put(AUTH_CLOUD_KEY_KEY, workspaceEncryptionKey);
+        await transaction.put(AUTH_USERS_KEY, [user]);
+        await transaction.put(AUTH_CLOUD_KEY_KEY, workspaceEncryptionKey);
         return true;
       });
       if (!created) return authJson({ error: "Initial admin account has already been created." }, 409);
@@ -2871,7 +2928,7 @@ export class PortfolioStateDO {
         return authJson({ error: "Invalid name or password." }, 401);
       }
 
-      await this.clearLoginRateLimit(rateLimit.ipHash);
+      await this.releaseLoginRateLimitAttempt(rateLimit.ipHash);
       return authJson(await this.issueSession(user));
     }
 
@@ -2920,15 +2977,14 @@ export class PortfolioStateDO {
       if (!isSupportedLanguage(body.language)) {
         return authJson({ error: "Language must be either en or ru." }, 400);
       }
-      const updated = await this.ctx.storage.transaction(async () => {
-        const storedUsers = await this.ctx.storage.get(AUTH_USERS_KEY);
-    const users = Array.isArray(storedUsers) ? storedUsers : [];
+      const updated = await this.ctx.storage.transaction(async (transaction) => {
+        const users = await transaction.get(AUTH_USERS_KEY) || [];
         const index = users.findIndex((item) => item.id === session.user.id);
         if (index < 0) return null;
         const next = { ...users[index], language: body.language };
         const nextUsers = [...users];
         nextUsers[index] = next;
-        await this.ctx.storage.put(AUTH_USERS_KEY, nextUsers);
+        await transaction.put(AUTH_USERS_KEY, nextUsers);
         return next;
       });
       if (!updated) return authJson({ error: "User not found." }, 404);
@@ -2961,11 +3017,10 @@ export class PortfolioStateDO {
           id: crypto.randomUUID(), name, normalizedName: name.toLocaleLowerCase("en-US"),
           role, language, salt, passwordHash, passwordHashVersion: PASSWORD_HASH_VERSION, createdAt: new Date().toISOString()
         };
-        const created = await this.ctx.storage.transaction(async () => {
-          const storedUsers = await this.ctx.storage.get(AUTH_USERS_KEY);
-          const users = Array.isArray(storedUsers) ? storedUsers.filter(isStoreRecord) : [];
+        const created = await this.ctx.storage.transaction(async (transaction) => {
+          const users = await transaction.get(AUTH_USERS_KEY) || [];
           if (users.some((item) => item.normalizedName === user.normalizedName)) return false;
-          await this.ctx.storage.put(AUTH_USERS_KEY, [...users, user]);
+          await transaction.put(AUTH_USERS_KEY, [...users, user]);
           return true;
         });
         if (!created) return authJson({ error: "A user with this name already exists." }, 409);
@@ -2985,9 +3040,8 @@ export class PortfolioStateDO {
         const passwordSalt = typeof password === "string" && password
           ? toHex(crypto.getRandomValues(new Uint8Array(16))) : undefined;
         const passwordHash = passwordSalt ? await derivePasswordHash(password, passwordSalt) : undefined;
-        const updated = await this.ctx.storage.transaction(async () => {
-          const storedUsers = await this.ctx.storage.get(AUTH_USERS_KEY);
-          const users = Array.isArray(storedUsers) ? storedUsers.filter(isStoreRecord) : [];
+        const updated = await this.ctx.storage.transaction(async (transaction) => {
+          const users = await transaction.get(AUTH_USERS_KEY) || [];
           const index = users.findIndex((item) => item.id === id);
           if (index < 0) return { error: "User not found.", status: 404 };
           const current = users[index];
@@ -3001,24 +3055,27 @@ export class PortfolioStateDO {
             ...(language ? { language } : {}),
             ...(passwordSalt && passwordHash ? { salt: passwordSalt, passwordHash, passwordHashVersion: PASSWORD_HASH_VERSION } : {})
           };
+          const passwordChanged = Boolean(passwordSalt);
+          const roleChanged = nextRole !== current.role;
+          const identityChanged = Boolean(name && name !== current.name);
           const nextUsers = [...users];
           nextUsers[index] = next;
-          await this.ctx.storage.put(AUTH_USERS_KEY, nextUsers);
-          return {
-            user: next,
-            passwordChanged: Boolean(passwordSalt),
-            roleChanged: nextRole !== current.role
-          };
+          await transaction.put(AUTH_USERS_KEY, nextUsers);
+
+          // Account identity, projection invalidation and session revocation are
+          // one atomic operation. A failed revocation must not leave a changed
+          // role/password paired with the previous sessions or guest projection.
+          if (roleChanged || passwordChanged || identityChanged) {
+            await transaction.delete("guest-portfolio:" + id);
+          }
+          if (roleChanged) {
+            await this.revokeUserSessionsInTransaction(transaction, id);
+          } else if (passwordChanged) {
+            await this.revokeUserSessionsInTransaction(transaction, id, session.sessionKey);
+          }
+          return { user: next, passwordChanged, roleChanged };
         });
         if (updated.error) return authJson({ error: updated.error }, updated.status);
-        // A role/name/password change invalidates any previously published
-        // guest projection until the administrator republishes the current assignment.
-        await this.ctx.storage.delete("guest-portfolio:" + id);
-        if (updated.roleChanged) {
-          await this.revokeUserSessions(id);
-        } else if (updated.passwordChanged) {
-          await this.revokeUserSessions(id, session.sessionKey);
-        }
         return authJson({ user: publicUser(updated.user) });
       }
 
@@ -3034,9 +3091,8 @@ export class PortfolioStateDO {
             return { error: "At least one admin account must remain.", status: 409 };
           }
 
-          const directoryValue = await transaction.get(TENANT_DIRECTORY_KEY);
-          const directory = isTenantDirectoryRecord(directoryValue) ? directoryValue : null;
-          if (directoryValue !== undefined && !directory) {
+          const directory = await transaction.get(TENANT_DIRECTORY_KEY);
+          if (directory !== undefined && !isTenantDirectoryRecord(directory)) {
             return { error: "Tenant access records are unavailable or require recovery; no account data was deleted.", status: 503 };
           }
           const activeOwnedTenant = directory?.memberships.find((membership) =>
@@ -3336,16 +3392,13 @@ export class PortfolioStateDO {
   }
 
 
-  /** @returns {Promise<Record<string, any> | null>} */
   async ensureTenantDirectory() {
     return this.ctx.storage.transaction(async (transaction) => {
       const users = await transaction.get(AUTH_USERS_KEY);
       const accountUsers = Array.isArray(users) ? users.filter((user) =>
-        isStoreRecord(user) && typeof user.id === "string" &&
-        (user.role === "admin" || user.role === "guest")
+        user && typeof user.id === "string" && (user.role === "admin" || user.role === "guest")
       ) : [];
-      /** @type {Record<string, any> | undefined} */
-      let directory = /** @type {Record<string, any> | undefined} */ (await transaction.get(TENANT_DIRECTORY_KEY));
+      let directory = await transaction.get(TENANT_DIRECTORY_KEY);
       const now = new Date().toISOString();
       let created = false;
       let changedUsers = 0;
@@ -3679,7 +3732,6 @@ export class PortfolioStateDO {
       const counts = { totalRecords: 0, plaintextRecords: 0, encryptedV2Records: 0,
         legacyEncryptedRecords: 0, unreadableRecords: 0 };
       const keyMaterial = await this.ctx.storage.get(AUTH_CLOUD_KEY_KEY);
-      /** @type {CryptoKey | null} */
       let decryptionKey = null;
       if (typeof keyMaterial === "string" && keyMaterial) {
         const keyDigest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(keyMaterial));
@@ -3687,7 +3739,6 @@ export class PortfolioStateDO {
           "raw", keyDigest, { name: "AES-GCM" }, false, ["decrypt"]
         );
       }
-      /** @type {string | null} */
       let cursor = null;
       do {
         const page = await this.ctx.storage.list({
@@ -3730,7 +3781,7 @@ export class PortfolioStateDO {
     let body;
     try { body = rawBody ? JSON.parse(rawBody) : {}; }
     catch { return respond({ error: "Invalid digest migration request." }, 400); }
-    if (!isStoreRecord(body) ||
+    if (!body || typeof body !== "object" || Array.isArray(body) ||
         Object.keys(body).some((key) => key !== "limit" && key !== "cursor")) {
       return respond({ error: "Invalid digest migration request." }, 400);
     }
@@ -3770,16 +3821,10 @@ export class PortfolioStateDO {
     };
 
     const result = { scanned: 0, migrated: 0, alreadyEncrypted: 0, unreadable: 0, conflicts: 0 };
-    /** @type {string | null} */
     let lastKey = null;
-    for (const [storageKey, listedRecordValue] of batchEntries) {
+    for (const [storageKey, listedRecord] of batchEntries) {
       lastKey = storageKey;
       result.scanned += 1;
-      if (!isStoreRecord(listedRecordValue)) {
-        result.unreadable += 1;
-        continue;
-      }
-      const listedRecord = listedRecordValue;
       const category = inspect(listedRecord, storageKey);
       if (category === "encryptedV2Candidate") {
         if (await isAuthenticatedEncryptedRecord(listedRecord, storageKey, encryptionKey)) {
@@ -3807,8 +3852,7 @@ export class PortfolioStateDO {
           toBase64(new Uint8Array(ciphertext))
       };
       const migrated = await this.ctx.storage.transaction(async (transaction) => {
-        const currentValue = await transaction.get(storageKey);
-        const current = isStoreRecord(currentValue) ? currentValue : null;
+        const current = await transaction.get(storageKey);
         if (!current || current.revision !== listedRecord.revision ||
             current.payload !== listedRecord.payload) return "conflict";
         if (inspect(current, storageKey) !== "plaintext") return "encrypted";
@@ -3848,17 +3892,12 @@ export class PortfolioStateDO {
       if (!tenant || !owner) {
         return { error: "Tenant not found or key administration is not permitted.", status: 404 };
       }
-      const pointerValue = await transaction.get(pointerKey);
-      if (pointerValue !== undefined && !isStoreRecord(pointerValue)) {
-        return { error: "Tenant key metadata requires recovery; no changes were made.", status: 503 };
-      }
-      const pointer = pointerValue === undefined ? null : /** @type {Record<string, any>} */ (pointerValue);
-      if (pointer) {
-        const recordValue = await transaction.get(
-          TENANT_KEY_RECORD_PREFIX + tenantId + ":" + pointer.keyVersion
+      const pointer = await transaction.get(pointerKey);
+      if (pointer !== undefined) {
+        const record = await transaction.get(
+          TENANT_KEY_RECORD_PREFIX + tenantId + ":" + pointer?.keyVersion
         );
-        const record = isStoreRecord(recordValue) ? recordValue : null;
-        if (!record || pointer.version !== 1 || pointer.status !== "active" ||
+        if (!pointer || pointer.version !== 1 || pointer.status !== "active" ||
             pointer.tenantId !== tenantId || !/^[0-9a-f-]{36}$/i.test(pointer.keyId || "") ||
             !Number.isSafeInteger(pointer.keyVersion) || pointer.keyVersion < 1 ||
             !isTenantKeyRecordValid(record, tenantId) ||
@@ -3868,13 +3907,9 @@ export class PortfolioStateDO {
         }
         return { existing: pointer };
       }
-      const pendingValue = await transaction.get(pendingKey);
-      if (pendingValue !== undefined && !isStoreRecord(pendingValue)) {
-        return { error: "Tenant key provisioning state requires recovery.", status: 503 };
-      }
-      const pending = pendingValue === undefined ? null : /** @type {Record<string, any>} */ (pendingValue);
-      if (pending) {
-        if (pending.version !== 1 ||
+      const pending = await transaction.get(pendingKey);
+      if (pending !== undefined) {
+        if (!pending || pending.version !== 1 ||
             typeof pending.operationId !== "string" || !Number.isFinite(pending.createdAt)) {
           return { error: "Tenant key provisioning state requires recovery.", status: 503 };
         }
@@ -3905,17 +3940,15 @@ export class PortfolioStateDO {
       configured = isTenantKmsConfigured(this.env);
     } catch {
       await this.ctx.storage.transaction(async (transaction) => {
-        const pendingValue = await transaction.get(pendingKey);
-        const pending = isStoreRecord(pendingValue) ? pendingValue : null;
-        if (pending && pending.operationId === reservation.operationId) await transaction.delete(pendingKey);
+        const pending = await transaction.get(pendingKey);
+        if (pending?.operationId === reservation.operationId) await transaction.delete(pendingKey);
       });
       return jsonResponse({ error: "Managed tenant key custody is not configured correctly." }, 503);
     }
     if (!configured) {
       await this.ctx.storage.transaction(async (transaction) => {
-        const pendingValue = await transaction.get(pendingKey);
-        const pending = isStoreRecord(pendingValue) ? pendingValue : null;
-        if (pending && pending.operationId === reservation.operationId) await transaction.delete(pendingKey);
+        const pending = await transaction.get(pendingKey);
+        if (pending?.operationId === reservation.operationId) await transaction.delete(pendingKey);
       });
       return jsonResponse({ error: "Managed tenant key custody is not configured." }, 503);
     }
@@ -3925,20 +3958,17 @@ export class PortfolioStateDO {
       keyRecord = await createTenantKeyRecord(this.env, tenantId);
     } catch {
       await this.ctx.storage.transaction(async (transaction) => {
-        const pendingValue = await transaction.get(pendingKey);
-        const pending = isStoreRecord(pendingValue) ? pendingValue : null;
-        if (pending && pending.operationId === reservation.operationId) await transaction.delete(pendingKey);
+        const pending = await transaction.get(pendingKey);
+        if (pending?.operationId === reservation.operationId) await transaction.delete(pendingKey);
       });
       return jsonResponse({ error: "Tenant key provisioning failed; existing data was not changed." }, 503);
     }
 
     const committed = await this.ctx.storage.transaction(async (transaction) => {
-      const directoryValue = await transaction.get(TENANT_DIRECTORY_KEY);
-      const directory = isTenantDirectoryRecord(directoryValue) ? directoryValue : null;
-      const pendingValue = await transaction.get(pendingKey);
-      const pending = isStoreRecord(pendingValue) ? pendingValue : null;
-      if (!directory) {
-        if (pending && pending.operationId === reservation.operationId) await transaction.delete(pendingKey);
+      const directory = await transaction.get(TENANT_DIRECTORY_KEY);
+      const pending = await transaction.get(pendingKey);
+      if (!isTenantDirectoryRecord(directory)) {
+        if (pending?.operationId === reservation.operationId) await transaction.delete(pendingKey);
         return { error: "Tenant directory is unavailable or requires recovery.", status: 503 };
       }
       const tenant = directory.tenants.find((item) => item.id === tenantId && item.status === "active");
@@ -3951,16 +3981,12 @@ export class PortfolioStateDO {
         if (pending?.operationId === reservation.operationId) await transaction.delete(pendingKey);
         return { error: "Tenant not found or key administration is not permitted.", status: 404 };
       }
-      if (!pending || pending.operationId !== reservation.operationId) {
+      if (pending?.operationId !== reservation.operationId) {
         return { error: "Tenant key provisioning changed; refresh and retry.", status: 409 };
       }
-      const pointerValue = await transaction.get(pointerKey);
-      if (pointerValue !== undefined && !isStoreRecord(pointerValue)) {
-        return { error: "Tenant key metadata requires recovery; no changes were made.", status: 503 };
-      }
-      const pointer = pointerValue === undefined ? null : /** @type {Record<string, any>} */ (pointerValue);
-      if (pointer) {
-        if (pointer.version !== 1 || pointer.status !== "active" ||
+      const pointer = await transaction.get(pointerKey);
+      if (pointer !== undefined) {
+        if (!pointer || pointer.version !== 1 || pointer.status !== "active" ||
             pointer.tenantId !== tenantId || !/^[0-9a-f-]{36}$/i.test(pointer.keyId || "") ||
             !Number.isSafeInteger(pointer.keyVersion) || pointer.keyVersion < 1) {
           return { error: "Tenant key metadata requires recovery; no changes were made.", status: 503 };
@@ -3988,33 +4014,23 @@ export class PortfolioStateDO {
     });
     if (committed.error) {
       await this.ctx.storage.transaction(async (transaction) => {
-        const pendingValue = await transaction.get(pendingKey);
-        const pending = isStoreRecord(pendingValue) ? pendingValue : null;
-        if (pending && pending.operationId === reservation.operationId) await transaction.delete(pendingKey);
+        const pending = await transaction.get(pendingKey);
+        if (pending?.operationId === reservation.operationId) await transaction.delete(pendingKey);
       });
       return jsonResponse({ error: committed.error }, committed.status);
     }
-    const committedPointer = isStoreRecord(committed.pointer) ? committed.pointer : null;
-    if (!committedPointer) return jsonResponse({ error: "Tenant key provisioning requires recovery." }, 503);
     return jsonResponse({
       success: true,
       key: {
         provider: "aws-kms", custody: "managed", encryptionMode: "server-mediated",
-        status: "active", keyId: committedPointer.keyId,
-        keyVersion: committedPointer.keyVersion
+        status: "active", keyId: committed.pointer.keyId,
+        keyVersion: committed.pointer.keyVersion
       },
       financialDataEnabled: false,
       alreadyProvisioned: Boolean(committed.alreadyProvisioned)
     }, committed.alreadyProvisioned ? 200 : 201);
   }
 
-  /**
-   * @param {Record<string, any>} session
-   * @param {string} tenantId
-   * @param {string} workspaceId
-   * @param {string} portfolioId
-   * @param {Record<string, any>} directory
-   */
   async handleTenantKeyRecord(session, tenantId, workspaceId, portfolioId, directory) {
     const directoryView = this.buildTenantDirectoryView(directory, session.user.id);
     const tenantView = directoryView?.tenants?.find((item) => item?.tenant?.id === tenantId);
@@ -4022,18 +4038,13 @@ export class PortfolioStateDO {
     if (!portfolio || !Array.isArray(portfolio.capabilities) || !portfolio.capabilities.includes("portfolio.read")) {
       return jsonResponse({ error: "Tenant portfolio access denied." }, 404);
     }
-    const pointerValue = await this.ctx.storage.get(TENANT_KEY_ACTIVE_PREFIX + tenantId);
-    if (!isStoreRecord(pointerValue)) {
-      return jsonResponse({ error: "Tenant encryption key is unavailable or requires recovery." }, 503);
-    }
-    const pointer = pointerValue;
-    if (pointer.version !== 1 || pointer.status !== "active" || pointer.tenantId !== tenantId ||
+    const pointer = await this.ctx.storage.get(TENANT_KEY_ACTIVE_PREFIX + tenantId);
+    if (!pointer || pointer.version !== 1 || pointer.status !== "active" || pointer.tenantId !== tenantId ||
         !/^[0-9a-f-]{36}$/i.test(pointer.keyId || "") || !Number.isSafeInteger(pointer.keyVersion) || pointer.keyVersion < 1) {
       return jsonResponse({ error: "Tenant encryption key is unavailable or requires recovery." }, 503);
     }
-    const keyRecordValue = await this.ctx.storage.get(TENANT_KEY_RECORD_PREFIX + tenantId + ":" + pointer.keyVersion);
-    const keyRecord = isStoreRecord(keyRecordValue) ? keyRecordValue : null;
-    if (!keyRecord || !isTenantKeyRecordValid(keyRecord, tenantId) || keyRecord.keyId !== pointer.keyId ||
+    const keyRecord = await this.ctx.storage.get(TENANT_KEY_RECORD_PREFIX + tenantId + ":" + pointer.keyVersion);
+    if (!isTenantKeyRecordValid(keyRecord, tenantId) || keyRecord.keyId !== pointer.keyId ||
         keyRecord.keyVersion !== pointer.keyVersion || keyRecord.kmsKeyArn !== pointer.kmsKeyArn) {
       return jsonResponse({ error: "Tenant encryption key is unavailable or requires recovery." }, 503);
     }
@@ -4080,7 +4091,7 @@ export class PortfolioStateDO {
     } catch {
       return jsonResponse({ error: "A valid JSON request body is required." }, 400);
     }
-    if (!isStoreRecord(body)) {
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
       return jsonResponse({ error: "A valid JSON request body is required." }, 400);
     }
 
@@ -4112,9 +4123,8 @@ export class PortfolioStateDO {
       const portfolioId = crypto.randomUUID();
       const now = new Date().toISOString();
       const result = await this.ctx.storage.transaction(async (transaction) => {
-        const currentValue = await transaction.get(TENANT_DIRECTORY_KEY);
-        if (!isTenantDirectoryRecord(currentValue)) return { error: "Tenant directory is unavailable.", status: 503 };
-        const current = currentValue;
+        const current = await transaction.get(TENANT_DIRECTORY_KEY);
+        if (!isTenantDirectoryRecord(current)) return { error: "Tenant directory is unavailable.", status: 503 };
         if (current.revision !== directory.revision) return { error: "Tenant directory changed. Refresh and retry.", status: 409 };
         if (current.tenants.length >= TENANT_DIRECTORY_MAX_TENANTS ||
             current.workspaces.length >= TENANT_DIRECTORY_MAX_WORKSPACES ||
@@ -4190,9 +4200,8 @@ export class PortfolioStateDO {
 
     const now = new Date().toISOString();
     const result = await this.ctx.storage.transaction(async (transaction) => {
-      const currentValue = await transaction.get(TENANT_DIRECTORY_KEY);
-      if (!isTenantDirectoryRecord(currentValue)) return { error: "Tenant directory is unavailable.", status: 503 };
-      const current = currentValue;
+      const current = await transaction.get(TENANT_DIRECTORY_KEY);
+      if (!isTenantDirectoryRecord(current)) return { error: "Tenant directory is unavailable.", status: 503 };
       if (current.revision !== directory.revision) return { error: "Tenant directory changed. Refresh and retry.", status: 409 };
       const existing = current.memberships.find((item) =>
         item.tenantId === tenantId && item.userId === body.userId
@@ -4233,8 +4242,7 @@ export class PortfolioStateDO {
       if (body.role === "guest" && body.portfolioIds.length !== 1) {
         return { error: "Guest membership must be scoped to exactly one portfolio projection.", status: 400 };
       }
-      const storedUsers = await transaction.get(AUTH_USERS_KEY);
-      const users = Array.isArray(storedUsers) ? storedUsers : [];
+      const users = await transaction.get(AUTH_USERS_KEY) || [];
       if (!Array.isArray(users) || !users.some((user) => user.id === body.userId)) {
         return { error: "Target user not found.", status: 404 };
       }
@@ -4304,16 +4312,13 @@ export class PortfolioStateDO {
 
     if (request.method === "GET") {
       if (session.user.role !== "guest") return authJson({ error: "Guest account required." }, 403);
-      const recordValue = await this.ctx.storage.get("guest-portfolio:" + session.user.id);
-      const record = isStoreRecord(recordValue) ? recordValue : null;
-      const revision = record !== null && Number.isSafeInteger(record.revision) ? record.revision : 0;
+      const record = await this.ctx.storage.get("guest-portfolio:" + session.user.id);
+      const revision = Number.isSafeInteger(record?.revision) ? record.revision : 0;
       let snapshot = { updatedAt: 0, tranches: [] };
       let ledger = { updatedAt: 0, records: [] };
       try {
-        if (record && typeof record.encryptedSnapshot === "string") {
-          snapshot = await this.decryptGuestProjection(record.encryptedSnapshot);
-        }
-        if (record && typeof record.encryptedLedger === "string") {
+        if (record?.encryptedSnapshot) snapshot = await this.decryptGuestProjection(record.encryptedSnapshot);
+        if (record?.encryptedLedger) {
           const decryptedLedger = await this.decryptGuestPayload(record.encryptedLedger);
           if (!Array.isArray(decryptedLedger.records)) throw new Error("Invalid guest tranche ledger.");
           ledger = { updatedAt: Number(decryptedLedger.updatedAt) || 0, records: decryptedLedger.records };
@@ -4387,8 +4392,7 @@ export class PortfolioStateDO {
       for (const rawRecord of rawUpserts) {
         const normalized = this.normalizeGuestTrancheLedgerRecord(rawRecord);
         if (normalized.error) return authJson({ error: normalized.error }, 400);
-        if (!normalized.record) return authJson({ error: "Guest tranche ledger update is invalid." }, 400);
-      const assignmentId = normalized.record.assignmentId;
+        const assignmentId = normalized.record.assignmentId;
         if (seenAssignmentIds.has(assignmentId)) {
           return authJson({ error: "Guest tranche ledger contains a duplicate assignment ID." }, 400);
         }
@@ -4396,9 +4400,8 @@ export class PortfolioStateDO {
         ledgerUpserts.push(normalized.record);
       }
 
-      /** @type {string[] | null} */
       const retainedAssignmentIds = hasRetainedIds ? [] : null;
-      if (hasRetainedIds && retainedAssignmentIds) {
+      if (hasRetainedIds) {
         const seenRetainedIds = new Set();
         for (const value of rawRetainedIds) {
           const id = typeof value === "string" ? value.trim() : "";
@@ -4411,23 +4414,20 @@ export class PortfolioStateDO {
       }
 
       const key = "guest-portfolio:" + guestId;
-      const previousValue = await this.ctx.storage.get(key);
-      const previous = isStoreRecord(previousValue) ? previousValue : null;
-      const previousRevision = previous !== null && Number.isSafeInteger(previous.revision) ? previous.revision : 0;
+      const previous = await this.ctx.storage.get(key);
+      const previousRevision = Number.isSafeInteger(previous?.revision) ? previous.revision : 0;
       let encryptedLedger;
       if (hasLedgerUpserts || hasRetainedIds) {
         let existingLedger = { updatedAt: 0, records: [] };
-        const previousLedger = previous === null ? null : previous.encryptedLedger;
-        if (typeof previousLedger === "string") {
+        if (previous?.encryptedLedger) {
           try {
-            existingLedger = await this.decryptGuestPayload(previousLedger);
+            existingLedger = await this.decryptGuestPayload(previous.encryptedLedger);
             if (!Array.isArray(existingLedger.records)) throw new Error("Invalid guest tranche ledger.");
           } catch {
             return authJson({ error: "Existing guest tranche ledger could not be decrypted." }, 500);
           }
         }
-        if (!normalizedSnapshot.snapshot) return authJson({ error: "Guest portfolio snapshot is invalid." }, 400);
-      const updatedAt = Number(normalizedSnapshot.snapshot.updatedAt) || Date.now();
+        const updatedAt = Number(normalizedSnapshot.snapshot.updatedAt) || Date.now();
         const mergedLedger = this.mergeGuestTrancheLedger(
           existingLedger, ledgerUpserts, retainedAssignmentIds, updatedAt
         );
@@ -4456,17 +4456,15 @@ export class PortfolioStateDO {
     // Re-check roles and revisions in the same transaction as the writes. A user
     // who was deleted/changed, or a concurrent publisher, cannot silently win.
     const result = await this.ctx.storage.transaction(async (transaction) => {
-      const usersValue = await transaction.get(AUTH_USERS_KEY);
-      const users = Array.isArray(usersValue) ? usersValue.filter(isStoreRecord) : [];
+      const users = await transaction.get(AUTH_USERS_KEY) || [];
       const stillGuests = new Set(users.filter((user) => user.role === "guest").map((user) => user.id));
       if (prepared.some((item) => !stillGuests.has(item.guestId))) {
         return { error: "A target guest account changed while the update was being prepared.", status: 409 };
       }
       const currentRecords = [];
       for (const item of prepared) {
-        const currentValue = await transaction.get(item.key);
-        const current = isStoreRecord(currentValue) ? currentValue : null;
-        const revision = current !== null && Number.isSafeInteger(current.revision) ? current.revision : 0;
+        const current = await transaction.get(item.key);
+        const revision = Number.isSafeInteger(current?.revision) ? current.revision : 0;
         if (revision !== item.previousRevision) {
           return { error: "Guest portfolio changed while the update was being prepared. Refresh and retry.", status: 409 };
         }
@@ -4478,8 +4476,7 @@ export class PortfolioStateDO {
         await transaction.put(item.key, {
           encryptedSnapshot: item.encryptedSnapshot,
           ...(item.encryptedLedger ? { encryptedLedger: item.encryptedLedger } :
-            current !== null && typeof current.encryptedLedger === "string"
-              ? { encryptedLedger: current.encryptedLedger } : {}),
+            current?.encryptedLedger ? { encryptedLedger: current.encryptedLedger } : {}),
           revision: nextRevision
         });
         revisions[item.guestId] = nextRevision;
@@ -4487,12 +4484,9 @@ export class PortfolioStateDO {
       return { revisions };
     });
     if (result.error) return authJson({ error: result.error }, result.status || 409);
-    if (!isStoreRecord(result.revisions)) return authJson({ error: "Guest portfolio revision receipt is unavailable." }, 503);
-    /** @type {Record<string, string>} */
     const responseHeaders = { ...CORS_HEADERS, "Cache-Control": "no-store" };
     if (prepared.length === 1) {
-      const revision = result.revisions[prepared[0].guestId];
-      if (Number.isSafeInteger(revision)) responseHeaders.ETag = `"${revision}"`;
+      responseHeaders.ETag = `"${result.revisions[prepared[0].guestId]}"`;
     }
     return new Response(JSON.stringify({ success: true, revisions: result.revisions }), {
       status: 200,
@@ -4511,7 +4505,7 @@ export class PortfolioStateDO {
       return authJson({ error: "Historical FX cache request is too large." }, 413);
     }
     const body = await request.json().catch(() => null);
-    if (!isStoreRecord(body) ||
+    if (!body || typeof body !== "object" || Array.isArray(body) ||
         !/^[a-f0-9]{64}$/.test(body.key || "")) {
       return authJson({ error: "Invalid historical FX cache request." }, 400);
     }
@@ -4520,10 +4514,9 @@ export class PortfolioStateDO {
     if (body.mode === "prepare") {
       const result = await this.ctx.storage.transaction(async (transaction) => {
         const now = Date.now();
-        const cachedValue = await transaction.get(cacheStorageKey);
-        const cached = isStoreRecord(cachedValue) ? cachedValue : null;
+        const cached = await transaction.get(cacheStorageKey);
         if (cached && Number.isSafeInteger(cached.expiresAt) && cached.expiresAt > now &&
-            isStoreRecord(cached.value)) {
+            cached.value && typeof cached.value === "object" && !Array.isArray(cached.value)) {
           return { status: "cached", value: cached.value };
         }
         if (cached) await transaction.delete(cacheStorageKey);
@@ -4595,11 +4588,22 @@ export class PortfolioStateDO {
   }
 
   async fetch(request) {
+    const requestUrl = new URL(request.url);
+    if (requestUrl.pathname.startsWith("/internal/")) {
+      const authorized = await this.authorizeInternalRequest(request);
+      if (!authorized) return jsonResponse({ error: "Internal request authorization is invalid or expired." }, 401);
+    }
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: CORS_HEADERS });
     }
 
-    const requestUrl = new URL(request.url);
+    const adminProtectedPaths = new Set(["/api/state", "/api/history", "/api/margin-digest"]);
+    if (adminProtectedPaths.has(requestUrl.pathname)) {
+      const session = await this.resolveSession(request);
+      if (!session) return jsonResponse({ error: "Authentication required." }, 401);
+      if (session.user.role !== "admin") return jsonResponse({ error: "Administrator access is required." }, 403);
+    }
+
     const cloudRecordMetadataRead = request.method === "HEAD" &&
       (requestUrl.pathname === "/api/state" || requestUrl.pathname === "/api/history");
     if (request.method !== "GET" && request.method !== "POST" && !cloudRecordMetadataRead) {
@@ -4653,16 +4657,15 @@ export class PortfolioStateDO {
       // A revision probe deliberately reads only the record manifest. Chunked
       // state and history can be several megabytes; unchanged revisions must not
       // require loading, joining, decoding or hashing their encrypted chunks.
-      const recordValue = await this.ctx.storage.get(recordKey);
-      const record = isStoreRecord(recordValue) ? recordValue : null;
-      const revision = record !== null && Number.isSafeInteger(record.revision) && record.revision >= 0
+      const record = await this.ctx.storage.get(recordKey);
+      const revision = Number.isSafeInteger(record?.revision) && record.revision >= 0
         ? record.revision : 0;
       const headers = new Headers({
         ...CORS_HEADERS,
         "Cache-Control": "no-store",
         ETag: `"${revision}"`
       });
-      if (record === null) return new Response(null, { status: 404, headers });
+      if (!record) return new Response(null, { status: 404, headers });
       if (!Number.isSafeInteger(record.revision) || record.revision < 0) {
         return new Response(null, { status: 503, headers });
       }
@@ -4670,8 +4673,7 @@ export class PortfolioStateDO {
     }
 
     if (request.method === "GET") {
-      const recordValue = await this.ctx.storage.get(recordKey);
-      const record = isStoreRecord(recordValue) ? recordValue : null;
+      const record = await this.ctx.storage.get(recordKey);
       if (!record) {
         return jsonResponse({ error: "Portfolio state not found." }, 404, 0);
       }
@@ -4740,7 +4742,7 @@ export class PortfolioStateDO {
     }
 
     const body = await request.json().catch(() => null);
-    if (!isStoreRecord(body)) {
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
       return jsonResponse({ error: "Missing or invalid JSON body." }, 400);
     }
 
@@ -4805,8 +4807,7 @@ export class PortfolioStateDO {
     const receiptStorageKey = "cloud-write-idempotency:" + recordKey;
 
     const result = await this.ctx.storage.transaction(async (transactionStorage) => {
-      const currentValue = await transactionStorage.get(recordKey);
-      const current = isStoreRecord(currentValue) ? currentValue : null;
+      const current = await transactionStorage.get(recordKey);
       const currentRevision = current?.revision ?? 0;
       const now = Date.now();
       const storedReceipts = idempotencyKey
@@ -4864,7 +4865,7 @@ export class PortfolioStateDO {
       }
       // Revisions are immutable during the transaction. Remove the previous
       // generation only after the new manifest/single-record value is staged.
-      if (current && isChunkedCloudRecord(current)) {
+      if (isChunkedCloudRecord(current)) {
         for (let index = 0; index < current.chunkCount; index += 1) {
           await transactionStorage.delete(cloudRecordChunkKey(recordKey, current.revision, index));
         }
