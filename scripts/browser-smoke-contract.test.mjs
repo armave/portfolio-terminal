@@ -25,6 +25,20 @@ describe('Margin browser smoke quote-context ownership', () => {
     expect(browserSmoke).toContain("page.locator('#boardTitle').click()");
   });
 
+  it('validates the many-ticker stress case against the mobile navigation actually rendered', () => {
+    const start = browserSmoke.indexOf('async function assertManyTickerNavigation(page)');
+    const end = browserSmoke.indexOf('\\nasync function assertVisibleControlsHaveNames', start);
+    const tickerSmoke = browserSmoke.slice(start, end);
+
+    expect(tickerSmoke).toContain('hasMobileDestinationBar: Boolean(mobileNav)');
+    expect(tickerSmoke).toContain("const requiredDestinations = ['portfolio', 'balance', 'trades', 'settings'];");
+    expect(tickerSmoke).toContain('if (mobileMeasurements.hasMobileDestinationBar)');
+    expect(tickerSmoke).toContain('mobileMeasurements.mobileDestinationsVisible');
+    expect(tickerSmoke).toContain('mobileMeasurements.visibleHeaderDestinationCount < 3');
+    expect(tickerSmoke).not.toContain('expectResponsiveShell');
+    expect(browserSmoke).toContain('await assertManyTickerNavigation(page);');
+  });
+
   it('selects the Trades workspace destination through the correct desktop or phone navigation', () => {
     const operationsSmoke = readFileSync(new URL('./browser-smoke-operations.mjs', import.meta.url), 'utf8');
     expect(operationsSmoke).toContain('const tradesTab = isMobileViewport');
