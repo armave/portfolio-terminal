@@ -90,25 +90,25 @@ export function GuestTrancheHistory({ records, activeTranches }: GuestTrancheHis
 
       <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <div class="rounded-lg border border-slate-800 bg-slate-900/70 p-2.5">
-          <p class="text-[9px] uppercase tracking-wide text-slate-500">{translateText('Active assignments', getAppLanguage())}</p>
+          <p class="text-[11px] uppercase tracking-wide text-slate-400">{translateText('Active assignments', getAppLanguage())}</p>
           <p class="mt-1 font-mono text-lg font-bold text-emerald-300">{summary.activeAssignments}</p>
         </div>
         <div class="rounded-lg border border-slate-800 bg-slate-900/70 p-2.5">
-          <p class="text-[9px] uppercase tracking-wide text-slate-500">{translateText('Closed assignments', getAppLanguage())}</p>
+          <p class="text-[11px] uppercase tracking-wide text-slate-400">{translateText('Closed assignments', getAppLanguage())}</p>
           <p class="mt-1 font-mono text-lg font-bold text-slate-200">{summary.closedAssignments}</p>
         </div>
         <div class="rounded-lg border border-slate-800 bg-slate-900/70 p-2.5">
-          <p class="text-[9px] uppercase tracking-wide text-slate-500">{translateText('Open cost basis', getAppLanguage())}</p>
+          <p class="text-[11px] uppercase tracking-wide text-slate-400">{translateText('Open cost basis', getAppLanguage())}</p>
           <p class="mt-1 font-mono text-lg font-bold text-slate-100">{summary.openCostBasis > 0 ? formatUSD(summary.openCostBasis) : '—'}</p>
         </div>
         <div class="rounded-lg border border-slate-800 bg-slate-900/70 p-2.5">
-          <p class="text-[9px] uppercase tracking-wide text-slate-500">{translateText('Open market value', getAppLanguage())}</p>
+          <p class="text-[11px] uppercase tracking-wide text-slate-400">{translateText('Open market value', getAppLanguage())}</p>
           <p class="mt-1 font-mono text-lg font-bold text-cyan-300">{summary.pricedOpenTranches + summary.unpricedOpenTranches > 0 ? marketValueLabel : '—'}</p>
         </div>
       </div>
       <div class="space-y-3">
         <div class="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-end">
-          <div class="flex min-w-0 flex-col gap-1 text-[9px] font-semibold uppercase tracking-wide text-slate-500 sm:min-w-[8rem] sm:flex-1">
+          <div class="flex min-w-0 flex-col gap-1 text-[11px] font-semibold uppercase tracking-wide text-slate-400 sm:min-w-[8rem] sm:flex-1">
             <label htmlFor="guestTrancheTickerSearch">{translateText('Ticker', getAppLanguage())}</label>
             <div class="relative">
               <input id="guestTrancheTickerSearch" ref={tickerSearchInputRef} type="search" value={tickerFilter}
@@ -128,7 +128,7 @@ export function GuestTrancheHistory({ records, activeTranches }: GuestTrancheHis
               />
             </div>
           </div>
-          <label class="flex min-w-0 flex-col gap-1 text-[9px] font-semibold uppercase tracking-wide text-slate-500 sm:min-w-[8rem] sm:flex-1">
+          <label class="flex min-w-0 flex-col gap-1 text-[11px] font-semibold uppercase tracking-wide text-slate-400 sm:min-w-[8rem] sm:flex-1">
             {translateText('Status', getAppLanguage())}
             <select value={statusFilter} onChange={(event) => setStatusFilter((event.currentTarget as HTMLSelectElement).value as typeof statusFilter)}
               class="min-h-11 rounded border border-slate-700 text-center bg-slate-950 px-2 text-xs font-normal normal-case text-slate-200" {...nonAuthFieldProps}>
@@ -141,7 +141,7 @@ export function GuestTrancheHistory({ records, activeTranches }: GuestTrancheHis
         </div>
 
         <div class="space-y-2">
-          <span class="block text-[9px] font-semibold uppercase tracking-wide text-slate-500">{translateText('Date range', getAppLanguage())}</span>
+          <span class="block text-[11px] font-semibold uppercase tracking-wide text-slate-400">{translateText('Date range', getAppLanguage())}</span>
           <div class="guest-history-date-presets" role="group" aria-label={translateText('Date range', getAppLanguage())}>
             {DATE_RANGE_PRESETS.map(({ value, label }) => (
               <button
@@ -156,12 +156,12 @@ export function GuestTrancheHistory({ records, activeTranches }: GuestTrancheHis
             ))}
           </div>
           <div class="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
-            <label class="flex min-w-0 flex-1 flex-col gap-1 text-[9px] font-semibold uppercase tracking-wide text-slate-500 sm:min-w-[8rem]">
+            <label class="flex min-w-0 flex-1 flex-col gap-1 text-[11px] font-semibold uppercase tracking-wide text-slate-400 sm:min-w-[8rem]">
               {translateText('Date from', getAppLanguage())}
               <input type="date" value={fromDate} max={toDate || undefined} onChange={(event) => updateCustomDateRange((event.currentTarget as HTMLInputElement).value, toDate)}
                 class="min-h-11 w-full rounded border border-slate-700 bg-slate-950 px-2 text-xs font-normal normal-case text-slate-200"  {...nonAuthFieldProps}/>
             </label>
-            <label class="flex min-w-0 flex-1 flex-col gap-1 text-[9px] font-semibold uppercase tracking-wide text-slate-500 sm:min-w-[8rem]">
+            <label class="flex min-w-0 flex-1 flex-col gap-1 text-[11px] font-semibold uppercase tracking-wide text-slate-400 sm:min-w-[8rem]">
               {translateText('Date to', getAppLanguage())}
               <input type="date" value={toDate} min={fromDate || undefined} onChange={(event) => updateCustomDateRange(fromDate, (event.currentTarget as HTMLInputElement).value)}
                 class="min-h-11 w-full rounded border border-slate-700 bg-slate-950 px-2 text-xs font-normal normal-case text-slate-200"  {...nonAuthFieldProps}/>
@@ -183,7 +183,7 @@ export function GuestTrancheHistory({ records, activeTranches }: GuestTrancheHis
           <table class="guest-assignment-history-table w-full border-collapse text-left text-xs">
             <caption class="sr-only">{translateText('Stock history table', getAppLanguage())}</caption>
             <thead>
-              <tr class="border-b border-slate-800 text-[9px] uppercase tracking-wide text-slate-500">
+              <tr class="border-b border-slate-800 text-[11px] uppercase tracking-wide text-slate-400">
                 <th scope="col" class="px-2 py-2">{translateText('Date', getAppLanguage())}</th>
                 <th scope="col" class="px-2 py-2">{translateText('Source', getAppLanguage())}</th>
                 <th scope="col" class="px-2 py-2">{translateText('Ticker', getAppLanguage())}</th>
@@ -278,7 +278,7 @@ export function GuestTrancheHistory({ records, activeTranches }: GuestTrancheHis
         />
         </>
       )}
-      <p class="text-[9px] text-slate-600">{translateText("Value shows current market value for open tranches and sale proceeds for closed trades. Net P&L appears only when the closed trade's net result is available.", getAppLanguage())}</p>
+      <p class="text-[10px] text-slate-400">{translateText("Value shows current market value for open tranches and sale proceeds for closed trades. Net P&L appears only when the closed trade's net result is available.", getAppLanguage())}</p>
     </section>
   );
 }

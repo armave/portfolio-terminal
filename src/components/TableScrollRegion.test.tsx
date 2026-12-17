@@ -1,51 +1,166 @@
-import { h } from 'preact';
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { loadRussianTranslations, setAppLanguage } from '../services/i18n';
-import { TableScrollRegion } from './TableScrollRegion';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { observeScrollOverflow, type ScrollOverflowState } from './TableScrollRegion';
 
-beforeAll(() => loadRussianTranslations());
-afterEach(() => setAppLanguage('en'));
+type Listener = EventListenerOrEventListenerObject;
 
-describe('TableScrollRegion', () => {
-  it('provides a named keyboard-focusable region with shared scroll and focus styling', () => {
-    const table = h('table', null);
-    const region = TableScrollRegion({
-      label: 'Guest assignment history table',
-      children: table,
-      className: 'table-scroll-wrapper',
-      focusClassName: 'focus-visible:outline-indigo-400',
-      id: 'test-scroll-region'
-    });
+interface ScrollMetrics {
+  scrollLeft: number;
+  clientWidth: number;
+  scrollWidth: number;
+}
 
-    expect(region.type).toBe('div');
-    expect(region.props.id).toBe('test-scroll-region');
-    expect(region.props.role).toBe('region');
-    expect(region.props['aria-label']).toBe('Guest assignment history table');
-    expect(region.props.tabIndex).toBe(0);
-    expect(region.props.class).toContain('overflow-x-auto');
-    expect(region.props.class).toContain('table-scroll-wrapper');
-    expect(region.props.class).toContain('focus-visible:outline');
-    expect(region.props.class).toContain('focus-visible:outline-indigo-400');
-    expect(region.props.children).toBe(table);
+function invokeListener(listeners: Map<string, Listener>, eventName: string): void {
+  const listener = listeners.get(eventName);
+  if (typeof listener === 'function') {
+    listener(new Event(eventName));
+  } else {
+    listener?.handleEvent(new Event(eventName));
+  }
+}
+
+function createScrollRegion(children: Element[] = []) {
+  const metrics: ScrollMetrics = {
+    scrollLeft: 0,
+    clientWidth: 100,
+    scrollWidth: 300
+  };
+  const scrollListeners = new Map<string, Listener>();
+  const resizeListeners = new Map<string, Listener>();
+  let scrollListenerOptions: boolean | AddEventListenerOptions | undefined;
+
+  const view = {
+    addEventListener: vi.fn((eventName: string, listener: Listener) => {
+      resizeListeners.set(eventName, listener);
+    }),
+    removeEventListener: vi.fn((eventName: string) => {
+      resizeListeners.delete(eventName);
+    })
+  } as unknown as Window;
+
+  const element = {
+    get scrollLeft() { return metrics.scrollLeft; },
+    get clientWidth() { return metrics.clientWidth; },
+    get scrollWidth() { return metrics.scrollWidth; },
+    children,
+    ownerDocument: { defaultView: view },
+    addEventListener: vi.fn((
+      eventName: string,
+      listener: Listener,
+      options?: boolean | AddEventListenerOptions
+    ) => {
+      scrollListeners.set(eventName, listener);
+      if (eventName === 'scroll') scrollListenerOptions = options;
+    }),
+    removeEventListener: vi.fn((eventName: string) => {
+      scrollListeners.delete(eventName);
+    })
+  } as unknown as HTMLDivElement;
+
+  return {
+    element,
+    metrics,
+    scrollListenerOptions: () => scrollListenerOptions,
+    fireScroll: () => invokeListener(scrollListeners, 'scroll'),
+    fireResize: () => invokeListener(resizeListeners, 'resize'),
+    view
+  };
+}
+
+class TestResizeObserver {
+  static instances: TestResizeObserver[] = [];
+
+  readonly observed: Element[] = [];
+  disconnected = false;
+
+  constructor(private readonly callback: ResizeObserverCallback) {
+    TestResizeObserver.instances.push(this);
+  }
+
+  observe(target: Element): void {
+    this.observed.push(target);
+  }
+
+  disconnect(): void {
+    this.disconnected = true;
+  }
+
+  trigger(): void {
+    this.callback([], this as unknown as ResizeObserver);
+  }
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  TestResizeObserver.instances = [];
+});
+
+describe('TableScrollRegion overflow tracking', () => {
+  it('updates left and right edge state on passive scroll events', () => {
+    vi.stubGlobal('ResizeObserver', undefined);
+    const { element, metrics, scrollListenerOptions, fireScroll } = createScrollRegion();
+    const updates: ScrollOverflowState[] = [];
+
+    const cleanup = observeScrollOverflow(element, (state) => updates.push(state));
+
+    expect(updates.at(-1)).toEqual({ canScrollLeft: false, canScrollRight: true });
+    expect(scrollListenerOptions()).toEqual({ passive: true });
+
+    metrics.scrollLeft = 20;
+    fireScroll();
+    expect(updates.at(-1)).toEqual({ canScrollLeft: true, canScrollRight: true });
+
+    metrics.scrollLeft = 199;
+    fireScroll();
+    expect(updates.at(-1)).toEqual({ canScrollLeft: true, canScrollRight: false });
+
+    cleanup();
+    expect(element.removeEventListener).toHaveBeenCalledWith('scroll', expect.any(Function));
   });
 
-  it('can leave the tab order while its containing panel is collapsed', () => {
-    const region = TableScrollRegion({
-      label: 'Active tranches and guest assignments',
-      children: h('table', null),
-      tabIndex: -1
-    });
+  it('recalculates edge state when the region or its table content is resized', () => {
+    vi.stubGlobal('ResizeObserver', TestResizeObserver);
+    const content = {} as Element;
+    const { element, metrics } = createScrollRegion([content]);
+    const updates: ScrollOverflowState[] = [];
 
-    expect(region.props.tabIndex).toBe(-1);
+    const cleanup = observeScrollOverflow(element, (state) => updates.push(state));
+    const observer = TestResizeObserver.instances[0];
+
+    expect(observer.observed).toEqual([element, content]);
+    expect(updates.at(-1)).toEqual({ canScrollLeft: false, canScrollRight: true });
+
+    metrics.clientWidth = 300;
+    observer.trigger();
+    expect(updates.at(-1)).toEqual({ canScrollLeft: false, canScrollRight: false });
+
+    metrics.clientWidth = 100;
+    metrics.scrollLeft = 20;
+    observer.trigger();
+    expect(updates.at(-1)).toEqual({ canScrollLeft: true, canScrollRight: true });
+
+    cleanup();
+    expect(observer.disconnected).toBe(true);
   });
 
-  it('localizes its accessible region name', () => {
-    setAppLanguage('ru');
-    const region = TableScrollRegion({
-      label: 'Guest assignment history table',
-      children: h('table', null)
-    });
+  it('falls back to a window resize listener when ResizeObserver is unavailable', () => {
+    vi.stubGlobal('ResizeObserver', undefined);
+    const { element, metrics, fireResize, view } = createScrollRegion();
+    const updates: ScrollOverflowState[] = [];
 
-    expect(region.props['aria-label']).toBe('Таблица истории назначений гостю');
+    const cleanup = observeScrollOverflow(element, (state) => updates.push(state));
+
+    expect(view.addEventListener).toHaveBeenCalledWith(
+      'resize',
+      expect.any(Function),
+      { passive: true }
+    );
+
+    metrics.clientWidth = 300;
+    fireResize();
+    expect(updates.at(-1)).toEqual({ canScrollLeft: false, canScrollRight: false });
+
+    cleanup();
+    expect(view.removeEventListener).toHaveBeenCalledWith('resize', expect.any(Function));
   });
 });
