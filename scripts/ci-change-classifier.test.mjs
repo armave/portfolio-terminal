@@ -207,10 +207,18 @@ describe('CI changed-file classification', () => {
     });
   });
 
-  it('classifies reusable GitHub Actions as workflow infrastructure', () => {
-    expect(classifyChangedFiles(['.github/actions/custom-check/action.yml'])).toMatchObject({
-      classification: 'workflow-only', runQuality: true, runBrowser: false,
-      runWorkflowSecurity: true, runVisualDiff: false
+  it.each([
+    '.github/actions/custom-check/action.yml',
+    '.github/actions/custom-check/src/index.js',
+    '.github/actions/nested/tool/action.yml'
+  ])('classifies every reusable GitHub Action path as workflow infrastructure: %s', (path) => {
+    expect(classifyChangedFiles([path])).toMatchObject({
+      classification: 'workflow-only',
+      runQuality: true,
+      runBrowser: false,
+      runCodeql: false,
+      runWorkflowSecurity: true,
+      runVisualDiff: false
     });
   });
 

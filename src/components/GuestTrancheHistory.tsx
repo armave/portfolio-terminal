@@ -1,3 +1,4 @@
+import { nonAuthFieldProps, nonAuthTextFieldProps } from '../ui/nonAuthFieldProps';
 import { useMemo, useState } from 'preact/hooks';
 import type { ActiveBrokerTranche, GuestTrancheLedgerRecord, GuestTrancheLedgerStatus } from '../types/portfolio';
 import { filterGuestTrancheLedger, groupGuestTrancheLedgerOperations, summarizeGuestTrancheLedger } from '../domain/guestPortfolio';
@@ -108,12 +109,12 @@ export function GuestTrancheHistory({ records, activeTranches }: GuestTrancheHis
           <label class="flex min-w-0 flex-col gap-1 text-[9px] font-semibold uppercase tracking-wide text-slate-500 sm:min-w-[8rem] sm:flex-1">
             {translateText('Ticker', getAppLanguage())}
             <input type="search" value={tickerFilter} onInput={(event) => setTickerFilter((event.currentTarget as HTMLInputElement).value)}
-              placeholder={translateText('All tickers', getAppLanguage())} class="min-h-11 rounded border border-slate-700 bg-slate-950 px-2 text-xs font-normal normal-case text-slate-200 placeholder:text-slate-600" />
+              placeholder={translateText('All tickers', getAppLanguage())} class="min-h-11 rounded border border-slate-700 bg-slate-950 px-2 text-xs font-normal normal-case text-slate-200 placeholder:text-slate-600"  {...nonAuthTextFieldProps}/>
           </label>
           <label class="flex min-w-0 flex-col gap-1 text-[9px] font-semibold uppercase tracking-wide text-slate-500 sm:min-w-[8rem] sm:flex-1">
             {translateText('Status', getAppLanguage())}
             <select value={statusFilter} onChange={(event) => setStatusFilter((event.currentTarget as HTMLSelectElement).value as typeof statusFilter)}
-              class="min-h-11 rounded border border-slate-700 text-center bg-slate-950 px-2 text-xs font-normal normal-case text-slate-200">
+              class="min-h-11 rounded border border-slate-700 text-center bg-slate-950 px-2 text-xs font-normal normal-case text-slate-200" {...nonAuthFieldProps}>
               <option value="all" class="text-center">{translateText('All statuses', getAppLanguage())}</option>
               <option value="active" class="text-center">{translateText('Active assignments', getAppLanguage())}</option>
               <option value="closed" class="text-center">{translateText('Closed assignments', getAppLanguage())}</option>
@@ -141,12 +142,12 @@ export function GuestTrancheHistory({ records, activeTranches }: GuestTrancheHis
             <label class="flex min-w-0 flex-1 flex-col gap-1 text-[9px] font-semibold uppercase tracking-wide text-slate-500 sm:min-w-[8rem]">
               {translateText('Date from', getAppLanguage())}
               <input type="date" value={fromDate} max={toDate || undefined} onChange={(event) => updateCustomDateRange((event.currentTarget as HTMLInputElement).value, toDate)}
-                class="min-h-11 w-full rounded border border-slate-700 bg-slate-950 px-2 text-xs font-normal normal-case text-slate-200" />
+                class="min-h-11 w-full rounded border border-slate-700 bg-slate-950 px-2 text-xs font-normal normal-case text-slate-200"  {...nonAuthFieldProps}/>
             </label>
             <label class="flex min-w-0 flex-1 flex-col gap-1 text-[9px] font-semibold uppercase tracking-wide text-slate-500 sm:min-w-[8rem]">
               {translateText('Date to', getAppLanguage())}
               <input type="date" value={toDate} min={fromDate || undefined} onChange={(event) => updateCustomDateRange(fromDate, (event.currentTarget as HTMLInputElement).value)}
-                class="min-h-11 w-full rounded border border-slate-700 bg-slate-950 px-2 text-xs font-normal normal-case text-slate-200" />
+                class="min-h-11 w-full rounded border border-slate-700 bg-slate-950 px-2 text-xs font-normal normal-case text-slate-200"  {...nonAuthFieldProps}/>
             </label>
           </div>
         </div>

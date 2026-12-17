@@ -1,3 +1,4 @@
+import { nonAuthTextFieldProps } from '../ui/nonAuthFieldProps';
 import { useState } from 'preact/hooks';
 import { lazy, Suspense } from 'preact/compat';
 import { usePortfolioSelector } from '../store/portfolioStore';
@@ -399,7 +400,7 @@ export function BrokerTransactionReconciliation({
                 value={reason}
                 onInput={(event) => setReviewReasonByKey((current) => ({ ...current, [key]: event.currentTarget.value }))}
                 class="w-full rounded border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400"
-              />
+               {...nonAuthTextFieldProps}/>
             </label>
             <p class="text-[10px] text-slate-500">{translateBrokerReconciliationCopy('This is an audit note only. It does not resolve the finding or change portfolio data.')}</p>
             {error && <p role="alert" class="text-[10px] text-amber-300">{translateBrokerReconciliationCopy(error)}</p>}

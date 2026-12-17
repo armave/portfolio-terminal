@@ -1,3 +1,4 @@
+import { nonAuthFieldProps, nonAuthTextFieldProps } from '../ui/nonAuthFieldProps';
 import { createPortal } from 'preact/compat';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { ScenarioCalculator } from '../features/scenarios/scenarioCalculator';
@@ -334,7 +335,7 @@ export function ExitComparisonModal({ initialTicker, storageKey, onClose }: Exit
           value={period.date}
           onInput={(event) => updatePeriod(index, { date: (event.currentTarget as HTMLInputElement).value })}
           class="min-h-[44px] w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 [color-scheme:dark] focus:border-cyan-500 focus:outline-none focus:ring-2 focus:ring-cyan-500/30"
-        />
+         {...nonAuthFieldProps}/>
         <label class="mb-1 mt-3 block text-[11px] font-medium text-slate-400" for={`exitPrice${index}`}>{translateText('Expected exit price', language)}</label>
         <div class="flex gap-2">
           <div class="relative min-w-0 flex-1">
@@ -350,7 +351,7 @@ export function ExitComparisonModal({ initialTicker, storageKey, onClose }: Exit
               placeholder="0.00"
               onInput={(event) => updatePeriod(index, { price: (event.currentTarget as HTMLInputElement).value })}
               class="min-h-[44px] w-full rounded-lg border border-slate-700 bg-slate-950 py-2 pl-7 pr-3 text-right font-mono text-sm text-slate-100 tabular-nums focus:border-cyan-500 focus:outline-none focus:ring-2 focus:ring-cyan-500/30"
-            />
+             {...nonAuthFieldProps}/>
           </div>
           <button
             type="button"
@@ -419,7 +420,7 @@ export function ExitComparisonModal({ initialTicker, storageKey, onClose }: Exit
                 disabled={tickers.length === 0}
                 onChange={(event) => changeTicker((event.currentTarget as HTMLSelectElement).value)}
                 class="min-h-[44px] w-full rounded-lg border border-slate-700 bg-slate-950 px-3 text-sm font-semibold text-white focus:border-cyan-500 focus:outline-none focus:ring-2 focus:ring-cyan-500/30 disabled:opacity-50"
-              >
+               {...nonAuthFieldProps}>
                 {tickers.map((symbol) => <option key={symbol} value={symbol}>{symbol}</option>)}
               </select>
               <p class="mt-1 text-[10px] text-slate-500">{positionSummary}</p>
