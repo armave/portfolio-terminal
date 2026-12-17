@@ -1,4 +1,4 @@
-import { nonAuthFieldProps, nonAuthTextFieldProps } from '../ui/nonAuthFieldProps';
+import { nonAuthFieldProps } from '../ui/nonAuthFieldProps';
 import { createPortal } from 'preact/compat';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { useDeviceDisclosure } from '../ui/useDeviceDisclosure';
