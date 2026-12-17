@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import {
   buildCashHoldingTableRows,
   filterAndSortCashHoldingDisplayRows,
@@ -16,7 +16,8 @@ import {
 } from '../features/cash/cashCushionModel';
 import { mergeBrokerExecutionHistory } from '../domain/closedHistoryFees';
 import type { PortfolioTransactionEvent } from '../types/portfolioTransaction';
-import { translateText } from '../services/i18n';
+import { loadRussianTranslations, translateText } from '../services/i18n';
+beforeAll(() => loadRussianTranslations());
 
 describe('page-aware Balance data lifecycle', () => {
   const deskSource = readFileSync(new URL('./CashCushionDesk.tsx', import.meta.url), 'utf8');

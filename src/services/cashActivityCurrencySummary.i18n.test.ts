@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { RU_TRANSLATIONS } from './i18n-ru';
-import { translateText } from './i18n';
+import { loadRussianTranslations, translateText } from './i18n';
+beforeAll(() => loadRussianTranslations());
 
 describe('Cash Activity native-currency localization parity', () => {
   it('provides Russian copy for all new native-currency summary labels', () => {
