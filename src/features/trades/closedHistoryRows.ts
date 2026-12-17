@@ -108,6 +108,7 @@ interface BrokerClosedHistoryRow extends ClosedHistoryRow {
 export interface ClosedTradeRecord extends ClosedHistoryRow, ResolvedClosedTradeAllocation {
   allocationType: ActiveTrancheType;
   allocationTypes: ActiveTrancheType[];
+  saleExecutions: ClosedTradeSaleExecutionDetail[];
 }
 
 export interface ClosedTradeSaleExecutionDetail {
@@ -145,7 +146,7 @@ export function buildClosedHistoryRows({
   trancheAttributions,
   appTrades,
   closedTradeAllocations
-}: ClosedHistoryRowsInput): any[] {
+}: ClosedHistoryRowsInput): ClosedTradeRecord[] {
   const brokerRows: BrokerClosedHistoryRow[] = brokerTrades
     .filter((broker) => ['sell', 's', 'sale', 'sold', '2'].includes(String(broker.side ?? '').toLowerCase()))
     .map((broker, index) => {
@@ -339,12 +340,14 @@ export function buildClosedHistoryRows({
         // fee lower bound as an exact aggregate. Build a fresh record so absent
         // weighted values cannot survive from the first execution.
         const {
-          shares: _previousShares,
-          holdingDays: _previousHoldingDays,
-          daysHeld: _previousDaysHeld,
-          price: _previousPrice,
+          shares: omittedShares,
+          holdingDays: omittedHoldingDays,
+          price: omittedPrice,
           ...previousTradeFields
         } = oldTrade;
+        void omittedShares;
+        void omittedHoldingDays;
+        void omittedPrice;
         previous.trade = {
           ...previousTradeFields,
           id: String(oldTrade.id) + '+' + String(newTrade.id),
@@ -419,6 +422,7 @@ export function buildClosedHistoryRows({
     return {
       ...row,
       ...allocation,
+      saleExecutions: row.saleExecutions ?? [],
       entryPrice: firstPositivePrice(row.entryPrice, trade.avgBuyPrice, trade.entryPrice),
       exitPrice: firstPositivePrice(
         row.exitPrice,
