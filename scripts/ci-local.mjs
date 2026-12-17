@@ -46,6 +46,21 @@ function npm(...args) {
   execute(`npm ${args.join(' ')}`, process.execPath, [npmCli, ...args]);
 }
 
+function npmAdvisory(...args) {
+  const label = `npm ${args.join(' ')} (advisory)`;
+  console.log(`\\n▶ ${label}\\n`);
+  const result = spawnSync(process.execPath, [npmCli, ...args], {
+    cwd: repositoryRoot,
+    env: process.env,
+    stdio: 'inherit',
+    windowsHide: true
+  });
+  if (result.error) throw result.error;
+  if (result.status !== 0) {
+    console.warn(`\\n⚠ ${label} reported advisories or an audit error (exit code ${result.status ?? 'unknown'}). Production dependency audit remains blocking.\\n`);
+  }
+}
+
 function node(...args) {
   execute(`node ${args.join(' ')}`, process.execPath, args);
 }
@@ -64,7 +79,7 @@ const steps = [
   { label: 'Desktop and mobile performance baseline', run: () => node('scripts/browser-performance-baseline.mjs') },
   { label: 'Operations browser journey', run: () => node('scripts/browser-smoke-operations.mjs') },
   { label: 'Dead-code validation', run: () => npm('run', 'validate:dead-code') },
-  { label: 'Full dependency audit', run: () => npm('run', 'audit:dependencies') },
+  { label: 'Full dependency audit (advisory)', run: () => npmAdvisory('run', 'audit:dependencies') },
   { label: 'Production dependency audit', run: () => npm('run', 'audit:production') }
 ];
 

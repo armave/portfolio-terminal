@@ -1,6 +1,7 @@
 import CryptoJS from 'crypto-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createCloudStateSecurity } from './cloudStateSecurity';
+import { privacySafeOperationalMetrics } from './privacySafeOperationalMetrics';
 
 const WORKER_PROXY_URL = 'https://worker.example.test';
 
@@ -20,6 +21,7 @@ describe('cloud state security runtime', () => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+    privacySafeOperationalMetrics.clear();
   });
 
   it('encrypts and decrypts AES-GCM payloads using the session token for legacy installations', async () => {
@@ -109,6 +111,7 @@ describe('cloud state security runtime', () => {
 
   it('retains compatibility with legacy CryptoJS cloud ciphertext', async () => {
     const { security } = createSecurity();
+    privacySafeOperationalMetrics.clear();
     const plaintext = JSON.stringify({ balance: 900, activeView: 'BALANCE' });
     const legacyPayload = CryptoJS.AES.encrypt(plaintext, 'legacy-session-secret').toString();
 
@@ -116,6 +119,10 @@ describe('cloud state security runtime', () => {
       plaintext,
       legacy: true
     });
+    expect(privacySafeOperationalMetrics.getSnapshot()).toContainEqual(expect.objectContaining({
+      category: 'legacy-crypto',
+      outcome: 'success'
+    }));
   });
 
   it('rejects modified AES-GCM ciphertext and malformed envelopes', async () => {

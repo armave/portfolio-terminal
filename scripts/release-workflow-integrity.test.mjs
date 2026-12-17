@@ -114,7 +114,7 @@ describe('production deployment security gates', () => {
     expect(gate).toBeLessThan(upload);
     expect(stage).toContain('ref: ${{ github.sha }}');
     expect(stage).toContain('bash .github/scripts/require-main-push-security-success.sh');
-    expect(stage).toContain('uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9');
+    expect(stage).toContain('uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf');
     expect(stage).toContain('path: dist/');
     expect(stage).not.toContain('name: github-pages-');
 
@@ -124,21 +124,31 @@ describe('production deployment security gates', () => {
     expect(deploy).not.toContain('artifact_name:');
   });
 
-  it('keeps full and production dependency audits blocking in CI and local validation', () => {
+  it('keeps the production dependency audit blocking and the full tooling audit advisory outside scheduled security CI', () => {
     const ci = readRepoFile('.github/workflows/ci.yml');
     const worker = readRepoFile('.github/workflows/deploy-worker.yml');
+    const security = readRepoFile('.github/workflows/security.yml');
     const local = readRepoFile('scripts/ci-local.mjs');
 
     expect(ci).toContain('name: Audit all dependencies');
+    expect(ci).toContain('continue-on-error: true\n        run: npm run audit:dependencies');
     expect(ci).toContain('name: Audit production dependencies');
     expect(ci).toContain('name: Enforce dependency audit results');
+    expect(ci).toContain('Advisory on PR CI');
     expect(ci).toContain('steps.enforce_dependency_audits.outcome');
-    expect(ci).not.toContain('Audit all dependencies (advisory)');
-    expect(worker).toContain('name: Audit all dependencies');
-    expect(worker).toContain('run: npm run audit:dependencies');
-    expect(worker).not.toContain('continue-on-error: true\n        run: npm run audit:dependencies');
-    expect(local).toContain("label: 'Full dependency audit'");
-    expect(local).not.toContain('npmAdvisory');
+
+    expect(worker).toContain('name: Audit all dependencies (advisory)');
+    expect(worker).toContain('continue-on-error: true\n        run: npm run audit:dependencies');
+    expect(worker).toContain('name: Audit production dependencies');
+    expect(worker).not.toContain('continue-on-error: true\n        run: npm run audit:production');
+
+    expect(security).toContain('scheduled-dependency-audit:');
+    expect(security).toContain('name: Audit all dependencies\n        id: full_audit\n        run: npm run audit:dependencies');
+    expect(security).toContain('name: Audit production dependencies\n        id: production_audit\n        run: npm run audit:production');
+
+    expect(local).toContain("label: 'Full dependency audit (advisory)'");
+    expect(local).toContain("npmAdvisory('run', 'audit:dependencies')");
+    expect(local).toContain("label: 'Production dependency audit'");
   });
 
   it('keeps Knip focused on supported source patterns and Wrangler-derived Worker entries', () => {

@@ -313,6 +313,30 @@ describe('storage service', () => {
       expect(parsed.lastUpdated).toBe(state.lastUpdated);
     });
 
+    it('ignores only the root lastUpdated field without changing comparable key order', () => {
+      const onPushToGist = vi.fn();
+      const first = {
+        activeView: 'AAPL',
+        lastUpdated: 100,
+        balance: 1200,
+        metadata: { lastUpdated: 'source-time', note: 'value, with punctuation' }
+      };
+      const second = {
+        activeView: 'AAPL',
+        lastUpdated: 200,
+        balance: 1200,
+        metadata: { lastUpdated: 'source-time', note: 'value, with punctuation' }
+      };
+
+      expect(saveState(first, onPushToGist)).toBe(true);
+      expect(onPushToGist).toHaveBeenCalledTimes(1);
+      expect(saveState(second, onPushToGist)).toBe(true);
+      expect(onPushToGist).toHaveBeenCalledTimes(1);
+      const persisted = JSON.parse(storageMap.get('margin_portfolio_state_dynamic_v2') || 'null');
+      expect(Object.keys(persisted)).toEqual(['activeView', 'lastUpdated', 'balance', 'metadata']);
+      expect(persisted.metadata.lastUpdated).toBe('source-time');
+    });
+
     it('keeps IndexedDB recovery snapshots aligned with the JSON-persisted representation', async () => {
       if (typeof indexedDB === 'undefined') return;
 

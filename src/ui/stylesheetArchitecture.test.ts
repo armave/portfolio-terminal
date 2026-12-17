@@ -27,6 +27,11 @@ describe('stylesheet architecture and shared policies', () => {
     expect(stylesheet).toMatch(/@media\s*\(prefers-reduced-motion:\s*reduce\)[\s\S]*?scroll-behavior:\s*auto\s*!important;/);
   });
 
+  it('does not retain empty responsive breakpoint scaffolding', () => {
+    expect(stylesheet).not.toMatch(/@media\s*\([^)]*\)\s*\{\s*\}/);
+    expect(stylesheet.split(/\r?\n/)).not.toContain('undefined');
+  });
+
   it('defines the mounted auth overlay transition in one canonical rule set', () => {
     const start = stylesheet.indexOf('/* Keep the auth overlay mounted so its exit transition can finish cleanly. */');
     const end = stylesheet.indexOf('/* Responsive portfolio workspace layout. */', start);

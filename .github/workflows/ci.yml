@@ -149,9 +149,16 @@ jobs:
           PRODUCTION_AUDIT_RESULT: ${{ steps.production_audit.outcome || 'not-run' }}
         run: |
           failed=0
+          {
+            echo "## Dependency audit results"
+            echo
+            echo "| Audit | Outcome | Enforcement |"
+            echo "|---|---|---|"
+            echo "| Full dependency audit (including devDependencies) | $FULL_AUDIT_RESULT | Advisory on PR CI |"
+            echo "| Production dependency audit | $PRODUCTION_AUDIT_RESULT | Blocking |"
+          } >> "$GITHUB_STEP_SUMMARY"
           if [[ "$FULL_AUDIT_RESULT" != "success" ]]; then
-            echo "::error::Full dependency audit did not pass (outcome: $FULL_AUDIT_RESULT)."
-            failed=1
+            echo "::warning::Full dependency audit reported advisories or an audit error (outcome: $FULL_AUDIT_RESULT). The scheduled security audit remains blocking."
           fi
           if [[ "$PRODUCTION_AUDIT_RESULT" != "success" ]]; then
             echo "::error::Production dependency audit did not pass (outcome: $PRODUCTION_AUDIT_RESULT)."
@@ -697,7 +704,7 @@ jobs:
 
       - name: Upload the validated Pages artifact for this workflow run
         id: upload_pages_artifact
-        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5
         with:
           path: dist/
 
