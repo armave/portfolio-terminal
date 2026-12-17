@@ -483,7 +483,7 @@ describe('Trades history UX', () => {
     expect(source).toContain("translateText('Exit date'");
     expect(source).toContain("translateText('Fees & commissions'");
     expect(source).toContain("h('table'");
-    expect(source).toContain('h(ClosedTradeComparisonDetails, { saleExecutions });');
+    expect(source).toContain('h(ClosedTradeComparisonDetails, { saleExecutions })');
     expect(source).not.toContain('<table');
     expect(source).toContain("aria-pressed={historyDisplayMode === 'cards'}");
     expect(source).toContain("aria-pressed={historyDisplayMode === 'table'}");
