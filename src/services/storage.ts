@@ -1386,6 +1386,7 @@ function persistPortfolioSnapshot(
   const savedAt = Date.now();
   let persistedState: Record<string, unknown>;
   let nextStateSnapshot: Record<string, unknown>;
+  let serializedState: string;
   let persistedStateJson: string;
   let brokerRulesJson: string | null = null;
   let nextComparable: string;
@@ -1398,10 +1399,7 @@ function persistPortfolioSnapshot(
     delete persistedState.cashflows;
     // One JSON pass supplies both the persisted representation and the
     // comparable representation, without changing root property ordering.
-    const serializedState = JSON.stringify(persistedState);
-    // Recovery snapshots must match the persisted JSON representation exactly:
-    // JSON.stringify normalizes dates/non-finite values and omits undefined fields.
-    nextStateSnapshot = JSON.parse(serializedState) as Record<string, unknown>;
+    serializedState = JSON.stringify(persistedState);
     persistedStateJson = encodePortfolioStateSnapshotJson(serializedState);
     nextComparable = omitTopLevelJsonProperty(serializedState, 'lastUpdated');
     if (options.brokerRules) brokerRulesJson = JSON.stringify(options.brokerRules);
@@ -1470,7 +1468,22 @@ function persistPortfolioSnapshot(
 
   const stateChanged = previousComparable !== nextComparable;
   previousStateSnapshot ??= portfolioStateSnapshotCacheByScope.get(scope) ?? null;
-  // The cache uses a detached JSON snapshot; later caller-side nested mutations cannot alter recovery state.
+
+  if (!stateChanged && !resetRecovery && previousStateSnapshot) {
+    // The cached graph is already detached from caller-owned state. Refresh only
+    // its root timestamp while retaining the existing nested snapshot values.
+    nextStateSnapshot = { ...previousStateSnapshot, lastUpdated: savedAt };
+  } else {
+    try {
+      // Recovery snapshots must match the persisted JSON representation exactly:
+      // JSON.stringify normalizes dates/non-finite values and omits undefined fields.
+      nextStateSnapshot = JSON.parse(serializedState) as Record<string, unknown>;
+    } catch (err) {
+      logSafeDiagnostic('error', 'browser-storage', err);
+      return { success: false, stateChanged: false, savedAt: null };
+    }
+  }
+  // Both paths keep a detached root snapshot for the active storage scope.
 
   const attemptedKeys: string[] = [];
   try {
