@@ -132,7 +132,7 @@ export function MarginIntelligenceModal({ data, onClose, onRefresh }: MarginInte
   return (
     <ModalFrame
       backdropClassName="margin-intelligence-overlay fixed inset-0 z-[1100] flex items-center justify-center bg-slate-950/80 p-2 backdrop-blur-sm sm:p-4"
-      dialogClassName="margin-intelligence-dialog flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-cyan-900/60 bg-slate-950 shadow-2xl"
+      dialogClassName="margin-intelligence-dialog flex max-h-[92dvh] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-cyan-900/60 bg-slate-950 shadow-2xl"
       dialogRef={dialogRef}
       ariaLabelledBy="marginIntelligenceTitle"
       closeRef={closeRef}
