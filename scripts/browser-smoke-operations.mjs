@@ -1966,9 +1966,9 @@ try {
   if (await page.getByRole('button', { name: /Экспорт/ }).count()) {
     throw new Error('Guest Settings exposed the administrator backup action.');
   }
-  if (!(await visibleSettingsDesk().getByRole('button', { name: 'Синхронизировать портфель' }).count())) {
-    throw new Error('Guest Settings lost the manual portfolio sync control.');
-  }
+  await visibleSettingsDesk()
+    .locator('button.settings-sync-button')
+    .waitFor({ state: 'visible', timeout: 10_000 });
   if (worker.count('GET', '/api/guest-portfolio') < 1) {
     throw new Error('Guest sign-in did not hydrate its assigned projection.');
   }
