@@ -87,7 +87,8 @@ export default defineConfig({
       srcDir: 'src',
       filename: 'sw.ts',
       injectManifest: {
-        globPatterns: ['**/*.{js,css,html,ico,png,svg}']
+        globPatterns: ['**/*.{js,css,html,ico,png,svg}'],
+        globIgnores: ['**/i18n-ru-*.js', '**/legacy-crypto-*.js']
       },
       includeAssets: ['ico.svg', 'pwa-180.png', 'pwa-192.png'],
       manifest: {
