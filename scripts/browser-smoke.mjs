@@ -6,7 +6,9 @@ import { chromium } from 'playwright';
 import { captureBrowserFailureDiagnostics } from './browser-failure-diagnostics.mjs';
 
 const isBeforeVisualSnapshot = (process.env.UX_SCREENSHOT_DIR ?? '').endsWith('/before');
-const expectResponsiveShell = !isBeforeVisualSnapshot;const host = '127.0.0.1';
+const expectResponsiveShell = !isBeforeVisualSnapshot;
+
+const host = '127.0.0.1';
 const port = Number(process.env.BROWSER_SMOKE_PORT || 4173);
 const appUrl = `http://${host}:${port}/portfolio-terminal/`;
 const workerOrigin = 'https://trading-proxy.armenavetisyan-sa.workers.dev';
