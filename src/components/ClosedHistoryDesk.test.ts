@@ -67,13 +67,13 @@ describe('Closed trade execution audit details', () => {
     const model = readFileSync(new URL('../features/trades/closedHistoryRows.ts', import.meta.url), 'utf8');
     const attribution = readFileSync(new URL('../domain/closedTradeAttribution.ts', import.meta.url), 'utf8');
 
-    expect(source).toContain("const saleExecutions = Array.isArray(row.saleExecutions) ? row.saleExecutions : [];");
+    expect(source).toContain('const saleExecutions = row.saleExecutions ?? []');
     expect(source).toContain("translateText('Execution and FIFO details', getAppLanguage())");
     expect(source).toContain('execution.matchedLots.map');
     expect(source).toContain('execution.unmatchedQuantity');
     expect(source).toContain('formatClosedTradeMoney(execution.sellCommission, execution.sellCommissionCurrency)');
     expect(source).toContain("execution.allocatedBuyCommission === null ? '—'");
-    expect(model).toContain('previous.saleExecutions = [...(previous.saleExecutions || []), ...(row.saleExecutions || [])]');
+    expect(model).toContain('previous.saleExecutions = [...previous.saleExecutions, ...row.saleExecutions]');
     expect(attribution).toContain('matchedLots.push({');
     expect(attribution).toContain('sourceExecutionId: lot.id');
     expect(attribution).toContain('guestId: assignmentIsActive ? metadata?.guestId ?? null : null');
