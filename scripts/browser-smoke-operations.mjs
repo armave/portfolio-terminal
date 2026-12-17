@@ -772,24 +772,44 @@ async function waitForInitialWorkspaceDataToSettle(page, worker) {
     return Date.now() - quietSince >= 400;
   }, 'initial broker and quote data requests to settle', 20_000);
 
-  // A mock response being complete does not mean the application has finished
-  // consuming it or persisting the resulting account snapshot. Wait for the
-  // full broker history to reach the account-scoped PortfolioState and remain
-  // unchanged before the benchmark replaces it with its deterministic fixture.
-  await page.waitForFunction(({ minimumBrokerExecutions, stableForMs }) => {
+  // Broker execution history is intentionally stored in its own IndexedDB
+  // record, not in the localStorage portfolio snapshot. Wait for that real
+  // account-scoped persistence boundary and require it plus the journal
+  // signature to remain stable before replacing the state with fixture data.
+  await page.waitForFunction(async ({ minimumBrokerExecutions, stableForMs }) => {
+    let database;
     try {
-      const raw = localStorage.getItem('margin_portfolio_state_dynamic_v2::owner');
-      const saved = raw ? JSON.parse(window.__decodePortfolioStateSnapshotJson(raw)) : null;
-      const executions = Array.isArray(saved?.brokerExecutedTrades) ? saved.brokerExecutedTrades : [];
-      if (!saved || executions.length < minimumBrokerExecutions) {
+      database = await new Promise((resolve, reject) => {
+        const request = indexedDB.open('portfolio-terminal-history-cache::owner', 1);
+        request.onupgradeneeded = () => {
+          if (!request.result.objectStoreNames.contains('history')) {
+            request.result.createObjectStore('history');
+          }
+        };
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error || new Error('Could not open owner history storage.'));
+        request.onblocked = () => reject(new Error('Owner history storage open was blocked.'));
+      });
+      const history = await new Promise((resolve, reject) => {
+        const transaction = database.transaction('history', 'readonly');
+        const request = transaction.objectStore('history').get('closed-history-v1');
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error || new Error('Could not read persisted broker history.'));
+        transaction.onabort = () => reject(transaction.error || new Error('Broker history read was aborted.'));
+      });
+      const executions = Array.isArray(history?.brokerExecutedTrades) ? history.brokerExecutedTrades : [];
+      if (executions.length < minimumBrokerExecutions) {
         window.__ptInitialBrokerPersistenceStability = null;
         return false;
       }
 
-      const transactionEvents = Array.isArray(saved.transactionEvents) ? saved.transactionEvents : [];
+      const raw = localStorage.getItem('margin_portfolio_state_dynamic_v2::owner');
+      const saved = raw ? JSON.parse(window.__decodePortfolioStateSnapshotJson(raw)) : null;
+      const transactionEvents = Array.isArray(saved?.transactionEvents) ? saved.transactionEvents : [];
       const signature = JSON.stringify({
-        lastUpdated: saved.lastUpdated ?? null,
         brokerExecutedTrades: executions,
+        cashflows: Array.isArray(history?.cashflows) ? history.cashflows : [],
+        lastUpdated: saved?.lastUpdated ?? null,
         transactionEventIds: transactionEvents.map((event) => event?.id ?? null)
       });
       const previous = window.__ptInitialBrokerPersistenceStability;
@@ -801,6 +821,8 @@ async function waitForInitialWorkspaceDataToSettle(page, worker) {
     } catch {
       window.__ptInitialBrokerPersistenceStability = null;
       return false;
+    } finally {
+      database?.close();
     }
   }, {
     minimumBrokerExecutions: worker.mockedBrokerExecutionCount,
