@@ -1,16 +1,22 @@
 // @ts-check
 
 const TRADE_NET_ERROR_CODES = Object.freeze({
-  missing_secrets: { status: 503, message: "TradeNet service is not configured." },
+  missing_secrets: { status: 503, message: "FREEDOM_LOGIN and FREEDOM_PASSWORD must be configured as Worker secrets." },
+  api_secrets_missing: { status: 503, message: "Freedom API secrets are missing from this Worker environment." },
   unsupported_command: { status: 400, message: "Unsupported TradeNet command." },
   upstream_rejected: { status: 400, message: "TradeNet rejected the request." },
-  authentication_failed: { status: 401, message: "TradeNet authentication failed." },
+  authentication_failed: { status: 401, message: "TradeNet login failed or requested additional verification." },
   access_forbidden: { status: 403, message: "TradeNet access is forbidden." },
   login_locked: { status: 423, message: "TradeNet login is blocked. Contact broker support before retrying." },
   rate_limited: { status: 429, message: "TradeNet is rate limited. Retry after the indicated interval." },
   recovery_window: { status: 503, message: "TradeNet login recovery is pending. Retry after the indicated interval." },
   invalid_symbol: { status: 400, message: "Invalid TradeNet symbol." },
   invalid_response: { status: 502, message: "TradeNet returned an invalid response." },
+  portfolio_snapshot_incomplete: { status: 502, message: "TradeNet portfolio WebSocket snapshot is not fully loaded." },
+  market_depth_snapshot_oversized: { status: 502, message: "TradeNet sent more Market Depth data than this snapshot can safely process." },
+  quote_stream_symbol_mismatch: { status: 502, message: "TradeNet quote stream did not return the requested symbol." },
+  cashflow_pagination_changed: { status: 502, message: "TradeNet cashflow total changed during pagination. Existing history was left unchanged; retry the refresh." },
+  cashflow_retrieval_limit: { status: 502, message: "TradeNet cashflow history exceeds the safe retrieval limit. Existing history was left unchanged." },
   upstream_unavailable: { status: 502, message: "TradeNet is temporarily unavailable." }
 });
 
@@ -33,7 +39,36 @@ const SAFE_DIAGNOSTIC_PHASES = new Set([
   "login_blocked_cooldown",
   "login_rate_limit_cooldown"
 ]);
+const SAFE_FAILED_CHECKS = new Set([
+  "login_payload_missing_or_invalid_json",
+  "success_not_true",
+  "logged_not_true",
+  "sid_missing_or_invalid",
+  "production_session_not_confirmed",
+  "provider_returned_login_error",
+  "login_blocked_cooldown",
+  "login_rate_limit_cooldown"
+]);
+const SAFE_RETRY_WINDOW_SOURCES = new Set(["tradenet", "not_provided"]);
 const MAX_RETRY_AFTER_SECONDS = 7 * 24 * 60 * 60;
+
+/**
+ * @typedef {object} TradeNetSafeDiagnostics
+ * @property {string=} phase
+ * @property {number=} retryAfterSeconds
+ * @property {boolean=} loginResponseReceived
+ * @property {number=} loginHttpStatus
+ * @property {boolean=} payloadReceived
+ * @property {boolean=} success
+ * @property {boolean=} logged
+ * @property {boolean=} sidPresent
+ * @property {boolean|null=} productionSession
+ * @property {boolean=} providerErrorFieldPresent
+ * @property {number|string=} providerErrorCode
+ * @property {string=} retryWindowSource
+ * @property {string[]=} failedChecks
+ * @property {boolean=} verificationChallengeIndicated
+ */
 
 /**
  * An explicitly tagged TradeNet failure whose code maps to fixed client copy.
@@ -83,14 +118,15 @@ export function createTradeNetUpstreamError(status, diagnostics) {
 }
 
 /**
- * Retain only allowlisted scalar diagnostics safe to return to clients.
+ * Retain only allowlisted scalar login diagnostics and fixed diagnostic enums.
+ * Provider messages, raw payloads, SIDs, credentials and arbitrary fields never pass.
  * @param {unknown} value
- * @returns {{phase?: string, retryAfterSeconds?: number} | null}
+ * @returns {TradeNetSafeDiagnostics | null}
  */
 export function sanitizeTradeNetDiagnostics(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const source = /** @type {Record<string, unknown>} */ (value);
-  /** @type {{phase?: string, retryAfterSeconds?: number}} */
+  /** @type {TradeNetSafeDiagnostics} */
   const safe = {};
   if (typeof source.phase === "string" && SAFE_DIAGNOSTIC_PHASES.has(source.phase)) {
     safe.phase = source.phase;
@@ -98,6 +134,39 @@ export function sanitizeTradeNetDiagnostics(value) {
   const retryAfterSeconds = Number(source.retryAfterSeconds);
   if (Number.isSafeInteger(retryAfterSeconds) && retryAfterSeconds > 0) {
     safe.retryAfterSeconds = Math.min(retryAfterSeconds, MAX_RETRY_AFTER_SECONDS);
+  }
+  for (const key of [
+    "loginResponseReceived",
+    "payloadReceived",
+    "success",
+    "logged",
+    "sidPresent",
+    "providerErrorFieldPresent",
+    "verificationChallengeIndicated"
+  ]) {
+    if (typeof source[key] === "boolean") {
+      safe[/** @type {keyof TradeNetSafeDiagnostics} */ (key)] = source[key];
+    }
+  }
+  if (source.productionSession === true || source.productionSession === false || source.productionSession === null) {
+    safe.productionSession = source.productionSession;
+  }
+  const loginHttpStatus = Number(source.loginHttpStatus);
+  if (Number.isInteger(loginHttpStatus) && loginHttpStatus >= 100 && loginHttpStatus <= 599) {
+    safe.loginHttpStatus = loginHttpStatus;
+  }
+  if (typeof source.providerErrorCode === "number" && Number.isSafeInteger(source.providerErrorCode)) {
+    safe.providerErrorCode = source.providerErrorCode;
+  } else if (typeof source.providerErrorCode === "string" && /^[A-Za-z0-9_.-]{1,32}$/.test(source.providerErrorCode)) {
+    safe.providerErrorCode = source.providerErrorCode;
+  }
+  if (typeof source.retryWindowSource === "string" && SAFE_RETRY_WINDOW_SOURCES.has(source.retryWindowSource)) {
+    safe.retryWindowSource = source.retryWindowSource;
+  }
+  if (Array.isArray(source.failedChecks)) {
+    const failedChecks = source.failedChecks
+      .filter(item => typeof item === "string" && SAFE_FAILED_CHECKS.has(item));
+    if (failedChecks.length > 0) safe.failedChecks = failedChecks;
   }
   return Object.keys(safe).length > 0 ? safe : null;
 }
