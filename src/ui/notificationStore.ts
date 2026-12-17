@@ -30,13 +30,13 @@ function removeToast(id: string): void {
 }
 
 export function dismissToast(id: string): void {
+  const toast = toasts.find((item) => item.id === id);
+  if (!toast || toast.isClosing) return;
   const pendingTimer = timers.get(id);
   if (pendingTimer !== undefined) {
     clearTimeout(pendingTimer);
     timers.delete(id);
   }
-  const toast = toasts.find((item) => item.id === id);
-  if (!toast || toast.isClosing) return;
   toasts = toasts.map((item) => item.id === id ? { ...item, isClosing: true } : item);
   publishToasts();
   const timer = setTimeout(() => removeToast(id), TOAST_EXIT_MS);

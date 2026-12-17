@@ -22,6 +22,8 @@ describe('app notification store', () => {
     dismissToast(toast.id);
     expect(snapshots.at(-1)?.[0]).toMatchObject({ id: toast.id, isClosing: true });
     expect(vi.getTimerCount()).toBe(1);
+    dismissToast(toast.id);
+    expect(vi.getTimerCount()).toBe(1);
     vi.advanceTimersByTime(180);
     expect(snapshots.at(-1)).toEqual([]);
     expect(vi.getTimerCount()).toBe(0);
