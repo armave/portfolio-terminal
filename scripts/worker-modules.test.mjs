@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createTenantAuthorizationAssertion } from '../worker/auth.js';
 import {
   createTradeNetSafeError,
+  createTradeNetUpstreamError,
   getTradeNetErrorResponse,
   sanitizeTradeNetDiagnostics
 } from '../worker/tradenetErrors.js';
@@ -190,6 +191,13 @@ describe('TradeNet client error allowlist', () => {
     ['upstream_unavailable', 502, 'TradeNet is temporarily unavailable.']
   ])('keeps %s within its fixed status/message mapping', (code, status, message) => {
     expect(getTradeNetErrorResponse(createTradeNetSafeError(code, status))).toEqual({ status, message });
+  });
+
+  it('keeps an upstream HTTP 503 distinct from the explicit login-recovery state', () => {
+    expect(getTradeNetErrorResponse(createTradeNetUpstreamError(503))).toEqual({
+      status: 503,
+      message: 'TradeNet is temporarily unavailable.'
+    });
   });
 
   it('never forwards unexpected Error.message or unknown status values', () => {
