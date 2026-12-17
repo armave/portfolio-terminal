@@ -67,7 +67,10 @@ describe('Margin browser smoke quote-context ownership', () => {
     expect(operationsSmoke).toContain('The accepted legacy cloud fixture was not upgraded to an encrypted snapshot.');
     expect(operationsSmoke).toContain("const statePostsBeforeConflict = worker.count('POST', '/api/state')");
     expect(operationsSmoke).toContain('worker.failNextStateConflict()');
+    expect(operationsSmoke).toContain("const syncButton = visibleSettingsDesk().getByRole('button', { name: 'Sync portfolio' })");
+    expect(operationsSmoke).toContain("'cloud writes resuming after successful pull'");
     expect(operationsSmoke.indexOf('worker.setCloudStateSnapshot(seededCloudSnapshot)')).toBeLessThan(operationsSmoke.indexOf('worker.failNextStateConflict()'));
+    expect(operationsSmoke.indexOf("await conflictPanel.waitFor({ state: 'detached'")).toBeLessThan(operationsSmoke.indexOf('await syncButton.click()'));
   });
 
   it('selects the Trades workspace destination through the correct desktop or phone navigation', () => {

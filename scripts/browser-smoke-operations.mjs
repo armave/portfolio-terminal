@@ -1887,6 +1887,7 @@ try {
     return button instanceof HTMLButtonElement && !button.disabled;
   }, null, { timeout: 30_000 });
 
+  const syncButton = visibleSettingsDesk().getByRole('button', { name: 'Sync portfolio' });
   const statePostsBeforeRecoverySync = worker.count('POST', '/api/state');
   await syncButton.click();
   await waitForCondition(
