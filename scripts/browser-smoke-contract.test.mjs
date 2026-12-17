@@ -51,7 +51,6 @@ describe('Margin browser smoke quote-context ownership', () => {
     expect(operationsSmoke).toContain("store.put(state, 'portfolio-state-v1')");
     expect(operationsSmoke).toContain("store.put(state, 'portfolio-state-v1:last-known-good')");
     expect(operationsSmoke).toContain("await waitForWorkerRequestsToSettle(worker, 'seeded synthetic portfolio startup requests to settle')");
-    expect(operationsSmoke).toContain('worker.setIgnoreCloudStatePulls(true)');
     expect(operationsSmoke).toContain('worker.setIgnoreCloudStatePulls(true, 503)');
     expect(operationsSmoke).toContain('ignoredCloudPullStatus = status === 503 ? 503 : 404');
     expect(operationsSmoke).toContain('Cloud state temporarily unavailable during local fixture restore.');
