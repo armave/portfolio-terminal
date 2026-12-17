@@ -194,7 +194,16 @@ describe('TradeNet client error allowlist', () => {
     ['recovery_window', 503, 'TradeNet login recovery is pending. Retry after the indicated interval.'],
     ['invalid_symbol', 400, 'Invalid TradeNet symbol.'],
     ['invalid_response', 502, 'TradeNet returned an invalid response.'],
-    ['upstream_unavailable', 502, 'TradeNet is temporarily unavailable.']
+    ['upstream_unavailable', 502, 'TradeNet is temporarily unavailable.'],
+    ['market_depth_stream_closed', 502, 'TradeNet closed the live Market Depth stream.'],
+    ['market_depth_connection_failed', 502, "TradeNet's live Market Depth connection failed."],
+    ['market_depth_update_oversized', 502, 'TradeNet sent an oversized Market Depth update.'],
+    ['market_depth_non_production_session', 502, 'TradeNet authenticated a demo or non-production Market Depth session.'],
+    ['market_depth_subscription_rejected', 502, 'TradeNet rejected the Market Depth subscription.'],
+    ['market_depth_update_failed', 502, 'TradeNet Market Depth update could not be processed.'],
+    ['market_depth_resubscription_failed', 502, 'TradeNet Market Depth resubscription failed.'],
+    ['market_depth_out_of_sync', 502, 'TradeNet Market Depth could not recover synchronization after repeated resubscription attempts.'],
+    ['market_depth_max_duration', 502, 'This live Market Depth session reached its maximum duration. Close and reopen the modal to continue.']
   ])('keeps %s within its fixed status/message mapping', (code, status, message) => {
     expect(getTradeNetErrorResponse(createTradeNetSafeError(code, status))).toEqual({ status, message });
   });

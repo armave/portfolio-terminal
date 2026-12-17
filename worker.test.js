@@ -35,6 +35,7 @@ import worker, { fetchWithTimeout, normalizeMarketState, normalizeFreedomUsMarke
 import { PortfolioStateDO } from './state-store.js';
 import { logServerDiagnostic } from './safeServerDiagnostics.js';
 import { createFreedomMarketDepthBook } from './src/services/freedomMarketDepth.js';
+import { createTradeNetSafeError } from './worker/tradenetErrors.js';
 
 describe('Worker deployment health endpoint', () => {
   it('returns only public service identity and the validated deployment SHA without account authentication', async () => {
@@ -5851,8 +5852,24 @@ describe('Durable Object administrator Market Depth live stream', () => {
     };
     const session = { streamId: 'redaction-test', client, waiter: null, pendingUpdates: [], upstream: null };
     store.freedomDepthStreams.set(session.streamId, session);
+    const fixedMarketDepthErrors = [
+      [createTradeNetSafeError('market_depth_max_duration'), 'This live Market Depth session reached its maximum duration. Close and reopen the modal to continue.'],
+      [createTradeNetSafeError('market_depth_update_oversized'), 'TradeNet sent an oversized Market Depth update.'],
+      [createTradeNetSafeError('market_depth_out_of_sync'), 'TradeNet Market Depth could not recover synchronization after repeated resubscription attempts.']
+    ];
+    for (const [error] of fixedMarketDepthErrors) {
+      store.sendFreedomMarketDepthError(session, error);
+    }
+    expect(socketMessages).toEqual(fixedMarketDepthErrors.map(([, message]) => ({ type: 'error', message })));
+    expect(JSON.stringify(socketMessages)).not.toContain(sentinel);
+
+    socketMessages.length = 0;
+    store.sendFreedomMarketDepthError(session, new Error(sentinel));
     store.sendFreedomMarketDepthError(session, sentinel);
-    expect(socketMessages).toEqual([{ type: 'error', message: 'TradeNet is temporarily unavailable.' }]);
+    expect(socketMessages).toEqual([
+      { type: 'error', message: 'TradeNet is temporarily unavailable.' },
+      { type: 'error', message: 'TradeNet is temporarily unavailable.' }
+    ]);
     expect(JSON.stringify(socketMessages)).not.toContain(sentinel);
     expect(JSON.stringify(socketMessages)).not.toContain('broker-private-sentinel');
     store.closeFreedomMarketDepthSession(session.streamId, sentinel);
@@ -7420,6 +7437,62 @@ describe('TradeNet Market Depth protocol recovery', () => {
     expect(session.resyncing).toBe(false);
     expect(session.resyncAttempts).toBe(0);
     expect(instance.sendFreedomMarketDepthSnapshot).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['resync exhaustion', 3, false, 'market_depth_out_of_sync'],
+    ['resubscription failure', 0, true, 'market_depth_resubscription_failed']
+  ])('maps Market Depth %s to a fixed tagged client error', (label, resyncAttempts, failResubscription, expectedCode) => {
+    const upstream = {
+      readyState: 1,
+      send: vi.fn(() => {
+        if (failResubscription) throw new Error('raw provider secret must never escape');
+      })
+    };
+    const session = {
+      streamId: 'depth-error-test',
+      symbol: 'AAPL.US',
+      upstream,
+      resyncAttempts,
+      resyncing: false,
+      lastActivityAt: 0,
+      lastUpdatedAt: 0,
+      book: createFreedomMarketDepthBook('AAPL.US')
+    };
+    session.book.apply({
+      i: 'AAPL.US',
+      n: 0,
+      cnt: 2,
+      ins: [
+        { k: 0, p: 101, q: 1, s: 'S' },
+        { k: 1, p: 100, q: 1, s: 'B' }
+      ]
+    });
+    const sendError = vi.fn();
+    const closeSession = vi.fn();
+    const instance = {
+      sendFreedomMarketDepthError: sendError,
+      sendFreedomMarketDepthResyncing: vi.fn(),
+      closeFreedomMarketDepthSession: closeSession,
+      sendFreedomMarketDepthSnapshot: vi.fn()
+    };
+
+    PortfolioStateDO.prototype.processFreedomMarketDepthUpdate.call(instance, session, {
+      i: 'AAPL.US',
+      n: 2,
+      cnt: 2,
+      upd: [{ k: 1, p: 100, q: 2, s: 'B' }]
+    });
+
+    expect(sendError).toHaveBeenCalledWith(
+      session,
+      expect.objectContaining({ code: expectedCode })
+    );
+    expect(closeSession).toHaveBeenCalledWith(
+      session.streamId,
+      expect.any(String)
+    );
+    expect(closeSession.mock.calls[0][1]).not.toContain('raw provider secret');
   });
 
   it('ignores stale incremental deltas while waiting for a replacement n=0 snapshot', async () => {
