@@ -193,6 +193,13 @@ describe('TradeNet client error allowlist', () => {
     expect(getTradeNetErrorResponse(createTradeNetSafeError(code, status))).toEqual({ status, message });
   });
 
+  it('uses generic rejection copy for upstream HTTP 400 responses', () => {
+    expect(getTradeNetErrorResponse(createTradeNetUpstreamError(400))).toEqual({
+      status: 400,
+      message: 'TradeNet rejected the request.'
+    });
+  });
+
   it('keeps an upstream HTTP 503 distinct from the explicit login-recovery state', () => {
     expect(getTradeNetErrorResponse(createTradeNetUpstreamError(503))).toEqual({
       status: 503,
