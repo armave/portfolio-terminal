@@ -1,5 +1,5 @@
 import { nonAuthFieldProps, nonAuthTextFieldProps } from '../ui/nonAuthFieldProps';
-import { useEffect, useMemo } from 'preact/hooks';
+import { useEffect, useMemo, useRef } from 'preact/hooks';
 import { usePortfolioSelector } from '../store/portfolioStore';
 import type { PortfolioState } from '../types/portfolio';
 import type { CashflowCategory, PortfolioTransactionEvent } from '../types/portfolioTransaction';
@@ -21,6 +21,7 @@ import {
   type CashActivityEvidenceField
 } from '../domain/cashActivityEvidence';
 import { TablePagination } from './TablePagination';
+import { SearchClearButton } from './SearchClearButton';
 import { TableScrollRegion } from './TableScrollRegion';
 import {
   getTablePaginationRange,
@@ -406,6 +407,7 @@ function buildLedgerRows(snapshot: CashActivitySnapshot): SearchableCashActivity
 
 export function CashActivityLedger({ viewState, onViewStateChange }: CashActivityLedgerProps) {
   const snapshot = usePortfolioSelector(selectCashActivity, equalSnapshot);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const language = getAppLanguage();
   const {
     search,
@@ -657,9 +659,19 @@ export function CashActivityLedger({ viewState, onViewStateChange }: CashActivit
             <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
               <label class="flex min-w-0 flex-col gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
                 {translateText('Search activity', getAppLanguage())}
-                <input value={search} onInput={event => onViewStateChange({ search: (event.currentTarget as HTMLInputElement).value, page: 1 })}
-                  placeholder={translateText('Search description, source, ID or type', getAppLanguage())}
-                  class="min-h-10 rounded border border-slate-700 bg-slate-950 px-2.5 text-xs font-normal normal-case tracking-normal text-slate-100"  {...nonAuthTextFieldProps}/>
+                <div class="relative">
+                 <input
+                   ref={searchInputRef}
+                   value={search}
+                   onInput={event => onViewStateChange({ search: (event.currentTarget as HTMLInputElement).value, page: 1 })}
+                   placeholder={translateText('Search description, source, ID or type', getAppLanguage())}
+                   class="min-h-10 rounded border border-slate-700 bg-slate-950 px-2.5 pr-9 text-xs font-normal normal-case tracking-normal text-slate-100"  {...nonAuthTextFieldProps}/>
+                 <SearchClearButton
+                   value={search}
+                   inputRef={searchInputRef}
+                   onClear={() => onViewStateChange({ search: '', page: 1 })}
+                 />
+               </div>
               </label>
               <label class="flex min-w-0 flex-col gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
                 {translateText('Category', getAppLanguage())}

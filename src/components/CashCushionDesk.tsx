@@ -45,6 +45,7 @@ import {
 import { DeskLoading } from './DeskLoading';
 import { TableScrollRegion } from './TableScrollRegion';
 import { TablePagination } from './TablePagination';
+import { SearchClearButton } from './SearchClearButton';
 import { DeskPageHeader } from './DeskPageHeader';
 import { OperationActivityIndicator } from './OperationActivityIndicator';
 import { sliceTablePage, useTablePagination } from '../ui/useTablePagination';
@@ -113,6 +114,7 @@ function renderDailyQuoteSubtext(details?: QuoteDetails | null) {
 export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, guestUserId, isActive = true }: { showActiveTranches?: boolean; isAdmin?: boolean; guestUserId?: string; isActive?: boolean } = {}) {
   const state = usePortfolioSelector(selectCashCushionPortfolioState, areCashCushionPortfolioStatesEqual);
   const [holdingSearchQuery, setHoldingSearchQuery] = useState('');
+  const holdingSearchInputRef = useRef<HTMLInputElement>(null);
   const [holdingSortKey, setHoldingSortKey] = useState<CashHoldingSortKey>('ticker');
   const [holdingSortDirection, setHoldingSortDirection] = useState<'asc' | 'desc'>('asc');
   const [unpricedOnly, setUnpricedOnly] = useState(false);
@@ -875,17 +877,28 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
                 <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(10rem,0.7fr)_auto_auto]">
                   <label class="flex min-w-0 flex-col gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
                     {translateText('Search holdings', getAppLanguage())}
-                    <input
-                      type="search"
-                      value={holdingSearchQuery}
-                      aria-label={translateText('Search holdings', getAppLanguage())}
-                      placeholder={translateText('Search by ticker', getAppLanguage())}
-                      onInput={(event) => {
-                        setHoldingSearchQuery((event.currentTarget as HTMLInputElement).value);
-                        cashHoldingsPagination.setPage(1);
-                      }}
-                      class="min-h-11 w-full rounded border border-slate-700 bg-slate-950 px-3 text-xs font-normal normal-case tracking-normal text-slate-100 placeholder:text-slate-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400"
-                     {...nonAuthTextFieldProps}/>
+                    <div class="relative">
+                      <input
+                        ref={holdingSearchInputRef}
+                        type="search"
+                        value={holdingSearchQuery}
+                        aria-label={translateText('Search holdings', getAppLanguage())}
+                        placeholder={translateText('Search by ticker', getAppLanguage())}
+                        onInput={(event) => {
+                          setHoldingSearchQuery((event.currentTarget as HTMLInputElement).value);
+                          cashHoldingsPagination.setPage(1);
+                        }}
+                        class="min-h-11 w-full rounded border border-slate-700 bg-slate-950 px-3 pr-9 text-xs font-normal normal-case tracking-normal text-slate-100 placeholder:text-slate-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400"
+                       {...nonAuthTextFieldProps}/>
+                      <SearchClearButton
+                        value={holdingSearchQuery}
+                        inputRef={holdingSearchInputRef}
+                        onClear={() => {
+                          setHoldingSearchQuery('');
+                          cashHoldingsPagination.setPage(1);
+                        }}
+                      />
+                    </div>
                   </label>
                   <label class="flex min-w-0 flex-col gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
                     {translateText('Sort by', getAppLanguage())}

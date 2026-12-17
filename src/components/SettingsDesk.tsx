@@ -18,6 +18,7 @@ import { useCloudSyncStatus } from '../ui/uiStateStore';
 import type { ManualPortfolioSyncResult } from '../services/manualPortfolioSync';
 import { TableScrollRegion } from './TableScrollRegion';
 import { DeskPageHeader } from './DeskPageHeader';
+import { SearchClearButton } from './SearchClearButton';
 import { TablePagination } from './TablePagination';
 import { sliceTablePage, useTablePagination } from '../ui/useTablePagination';
 import { PortfolioMethodologyPanel } from './PortfolioMethodologyPanel';
@@ -248,6 +249,7 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
   const [manualSyncCompletedAt, setManualSyncCompletedAt] = useState<number | null>(null);
   const [activeSettingsSection, setActiveSettingsSection] = useState<string>('settings-account-section');
   const [settingsSearchQuery, setSettingsSearchQuery] = useState('');
+  const settingsSearchInputRef = useRef<HTMLInputElement>(null);
   const [settingsSearchResults, setSettingsSearchResults] = useState<SettingsSectionSearchResult[]>([]);
   const portfolioSyncPromise = useRef<Promise<ManualPortfolioSyncResult> | null>(null);
   const [editValues, setEditValues] = useState<Record<string, { name: string; role: "guest" | "admin"; language: AppLanguage; password: string }>>({});
@@ -595,9 +597,12 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
     navigateToSettingsSection(sectionId);
   };
 
-  const handleSettingsSearchInput = (event: Event) => {
-    const query = (event.currentTarget as HTMLInputElement).value;
+  const updateSettingsSearchQuery = (query: string) => {
     setSettingsSearchQuery(query);
+    if (!query.trim()) {
+      setSettingsSearchResults([]);
+      return;
+    }
     const candidates = SETTINGS_SECTION_IDS.flatMap(id => {
       const section = document.getElementById(id);
       if (!section) return [];
@@ -611,6 +616,10 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
       }];
     });
     setSettingsSearchResults(findSettingsSectionMatches(query, candidates));
+  };
+
+  const handleSettingsSearchInput = (event: Event) => {
+    updateSettingsSearchQuery((event.currentTarget as HTMLInputElement).value);
   };
 
   const renderSettingsSectionLink = (
@@ -639,15 +648,23 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
       <div class="settings-quick-find mb-3 rounded-lg border border-slate-800 bg-slate-950/60 p-3">
           <label class="flex flex-col gap-1.5" htmlFor="settingsQuickFind">
             <span class="text-[11px] font-semibold text-slate-300">{translateText('Find a setting')}</span>
-            <input
-              id="settingsQuickFind"
-              type="search"
-              value={settingsSearchQuery}
-              onInput={handleSettingsSearchInput}
-              aria-label={translateText('Search settings and fields')}
-              placeholder={translateText('Search settings and fields')}
-                            class="min-h-11 w-full rounded-md border border-slate-700 bg-slate-900 px-3 text-xs text-slate-100 placeholder:text-slate-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400"
-             {...nonAuthTextFieldProps}/>
+            <div class="relative">
+              <input
+                ref={settingsSearchInputRef}
+                id="settingsQuickFind"
+                type="search"
+                value={settingsSearchQuery}
+                onInput={handleSettingsSearchInput}
+                aria-label={translateText('Search settings and fields')}
+                placeholder={translateText('Search settings and fields')}
+                class="min-h-11 w-full rounded-md border border-slate-700 bg-slate-900 px-3 pr-9 text-xs text-slate-100 placeholder:text-slate-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400"
+               {...nonAuthTextFieldProps}/>
+              <SearchClearButton
+                value={settingsSearchQuery}
+                inputRef={settingsSearchInputRef}
+                onClear={() => updateSettingsSearchQuery('')}
+              />
+            </div>
           </label>
           {settingsSearchQuery.trim() && (
             <div class="mt-2 space-y-1" role="region" aria-label={translateText('Settings search results')} aria-live="polite">
@@ -659,8 +676,7 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
                         type="button"
                         onClick={() => {
                           navigateToSettingsSection(result.id);
-                          setSettingsSearchQuery('');
-                          setSettingsSearchResults([]);
+                          updateSettingsSearchQuery('');
                         }}
                         class="flex min-h-11 w-full items-center justify-between gap-3 rounded-md border border-slate-800 px-3 py-2 text-left text-xs text-slate-200 hover:border-cyan-800 hover:bg-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400"
                       >
