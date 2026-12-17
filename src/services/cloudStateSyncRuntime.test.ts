@@ -1932,11 +1932,15 @@ describe('snapshot readiness and encryption migration ordering', () => {
 
 
 describe('cloud history revision cache', () => {
-  function createHistoryRuntime(fetchImpl: typeof fetch, decryptCloudPayload: (payload: string) => Promise<{ plaintext: string; legacy: boolean }>) {
+  function createHistoryRuntime(
+    fetchImpl: typeof fetch,
+    decryptCloudPayload: (payload: string) => Promise<{ plaintext: string; legacy: boolean }>,
+    encryptCloudPayload: (plaintext: string) => Promise<string> = async plaintext => plaintext
+  ) {
     return createCloudStateSyncRuntime({
       workerProxyUrl: 'https://portfolio.example.test',
       getActiveGatewaySecret: () => 'test-secret',
-      encryptCloudPayload: async plaintext => plaintext,
+      encryptCloudPayload,
       decryptCloudPayload,
       readCloudRevision: headers => {
         const etag = headers?.get('ETag');
@@ -2035,10 +2039,96 @@ describe('cloud history revision cache', () => {
       legacy: false
     }));
     const accepted = await runtime.pullCloudHistory('test-secret');
-    await expect(runtime.pushCloudHistory(accepted!, 'test-secret', undefined, {
+    const staleRow = { toJSON: vi.fn(() => ({ id: 'stale-execution' })) };
+    await expect(runtime.pushCloudHistory({
+      brokerExecutedTrades: [staleRow],
+      cashflows: []
+    }, 'test-secret', undefined, {
       isCurrentSession: () => false
     })).resolves.toBe(false);
+    expect(staleRow.toJSON).not.toHaveBeenCalled();
+    expect(accepted).toEqual({ brokerExecutedTrades: [{ id: 'encrypted-history' }], cashflows: [] });
     expect(methods).toEqual(['GET']);
+  });
+
+  it('reuses the cached serialized history without serializing cached rows again', async () => {
+    const methods: string[] = [];
+    const fetchImpl = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      methods.push(String(init?.method || 'GET').toUpperCase());
+      return new Response(JSON.stringify({ success: true, revision: 4 }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json', ETag: '"4"' }
+      });
+    }) as unknown as typeof fetch;
+    const trade = { toJSON: vi.fn(() => ({ id: 'execution-1' })) };
+    const history = { brokerExecutedTrades: [trade], cashflows: [] };
+    const runtime = createHistoryRuntime(fetchImpl, async payload => ({
+      plaintext: payload,
+      legacy: false
+    }));
+
+    await expect(runtime.pushCloudHistory(history, 'test-secret', 3)).resolves.toBe(true);
+    expect(trade.toJSON).toHaveBeenCalledTimes(1);
+
+    trade.toJSON.mockClear();
+    await expect(runtime.pushCloudHistory(history, 'test-secret')).resolves.toBe(false);
+
+    // The incoming snapshot is serialized once and compared to the cached string.
+    // Serializing both cached and incoming arrays would invoke toJSON twice.
+    expect(trade.toJSON).toHaveBeenCalledTimes(1);
+    expect(methods).toEqual(['POST']);
+  });
+
+  it('reuses the encryption plaintext for legacy history read-after-write verification', async () => {
+    const methods: string[] = [];
+    const canonicalHistory = {
+      brokerExecutedTrades: [{ id: 'legacy-trade' }],
+      cashflows: [{ id: 'legacy-cashflow' }]
+    };
+    const legacyPlaintext = JSON.stringify({
+      cashflows: canonicalHistory.cashflows,
+      brokerExecutedTrades: canonicalHistory.brokerExecutedTrades
+    });
+    let savedPlaintext = '';
+    let getCount = 0;
+    const fetchImpl = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const method = String(init?.method || 'GET').toUpperCase();
+      methods.push(method);
+      if (method === 'GET') {
+        getCount += 1;
+        const encryptedPayload = getCount === 1 ? 'legacy-history' : 'modern-history';
+        const revision = getCount === 1 ? 7 : 8;
+        return new Response(JSON.stringify({ encryptedPayload }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json', ETag: '"' + revision + '"' }
+        });
+      }
+      if (method === 'POST') {
+        return new Response(JSON.stringify({ success: true, revision: 8 }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json', ETag: '"8"' }
+        });
+      }
+      throw new Error('Unexpected method ' + method);
+    }) as unknown as typeof fetch;
+    const runtime = createHistoryRuntime(
+      fetchImpl,
+      async payload => ({
+        plaintext: payload === 'legacy-history' ? legacyPlaintext : savedPlaintext,
+        legacy: payload === 'legacy-history'
+      }),
+      async plaintext => {
+        savedPlaintext = plaintext;
+        return 'modern-history';
+      }
+    );
+
+    await expect(runtime.pullCloudHistory('test-secret')).resolves.toEqual(canonicalHistory);
+    expect(savedPlaintext).toBe(JSON.stringify(canonicalHistory));
+    expect(methods).toEqual(['GET', 'POST', 'GET']);
+
+    await expect(runtime.pushCloudHistory(canonicalHistory, 'test-secret')).resolves.toBe(false);
+    expect(methods).toEqual(['GET', 'POST', 'GET']);
   });
 
   it('uses a separate cloud-write timeout and reuses its idempotency key on retry', async () => {
