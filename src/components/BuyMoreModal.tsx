@@ -1,3 +1,4 @@
+import { nonAuthFieldProps } from '../ui/nonAuthFieldProps';
 import { createPortal } from 'preact/compat';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { useDeviceDisclosure } from '../ui/useDeviceDisclosure';
@@ -237,7 +238,7 @@ export function BuyMoreModal({ initialTicker, storageKey, onClose }: BuyMoreModa
                   <span class="mb-1.5 block text-[11px] font-semibold text-slate-400">{translateText('Position', language)}</span>
                   <select value={ticker} onChange={event => changeTicker((event.currentTarget as HTMLSelectElement).value)}
                     class="min-h-11 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 text-sm text-white"
-                  >
+                   {...nonAuthFieldProps}>
                     <option value="">{translateText('Choose a position', language)}</option>
                     {tickers.map(symbol => <option key={symbol} value={symbol}>
                       {symbol} · {formatQuantity(Number(state.positions[symbol]?.shares) || 0, language)} {translateText('shares', language)}
@@ -250,7 +251,7 @@ export function BuyMoreModal({ initialTicker, storageKey, onClose }: BuyMoreModa
                     onInput={event => setSharesInput((event.currentTarget as HTMLInputElement).value)}
                     disabled={!position} aria-label={translateText('Additional shares', language)}
                     class="min-h-11 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 text-sm font-mono text-white tabular-nums disabled:opacity-50"
-                  />
+                   {...nonAuthFieldProps}/>
                 </label>
                 <label class="block min-w-0">
                   <span class="mb-1.5 block text-[11px] font-semibold text-slate-400">{translateText('Purchase price', language)}</span>
@@ -260,7 +261,7 @@ export function BuyMoreModal({ initialTicker, storageKey, onClose }: BuyMoreModa
                       onInput={event => setPriceInput((event.currentTarget as HTMLInputElement).value)}
                       disabled={!position} aria-label={translateText('Purchase price', language)}
                       class="min-h-11 w-full rounded-lg border border-slate-700 bg-slate-950 py-2 pl-7 pr-3 text-sm font-mono text-white tabular-nums disabled:opacity-50"
-                    />
+                     {...nonAuthFieldProps}/>
                   </div>
                 </label>
                 <label class="block min-w-0">
@@ -271,7 +272,7 @@ export function BuyMoreModal({ initialTicker, storageKey, onClose }: BuyMoreModa
                       onInput={event => setProjectionPriceInput((event.currentTarget as HTMLInputElement).value)}
                       disabled={!position} aria-label={translateText('Projected target price', language)}
                       class="min-h-11 w-full rounded-lg border border-slate-700 bg-slate-950 py-2 pl-7 pr-3 text-sm font-mono text-white tabular-nums disabled:opacity-50"
-                    />
+                     {...nonAuthFieldProps}/>
                   </div>
                 </label>
               </div>

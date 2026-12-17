@@ -7,7 +7,8 @@ const EXPECTED_FULL_VALIDATION = {
   runQuality: true,
   runBrowser: true,
   runCodeql: true,
-  runWorkflowSecurity: true
+  runWorkflowSecurity: true,
+  runVisualDiff: true
 };
 
 function expectFullValidation(detection) {
@@ -56,7 +57,7 @@ describe('CI changed-file classification', () => {
       'README.md', 'docs/README.md', 'docs/reliability-release-gates.md'
     ])).toMatchObject({
       classification: 'documentation-only', runQuality: false, runBrowser: false,
-      runCodeql: false, runWorkflowSecurity: false
+      runCodeql: false, runWorkflowSecurity: false, runVisualDiff: false
     });
   });
 
@@ -204,6 +205,33 @@ describe('CI changed-file classification', () => {
       runCodeql: false,
       runWorkflowSecurity: true
     });
+  });
+
+  it.each([
+    ['.github/actions/custom-check/action.yml', false],
+    ['.github/actions/custom-check/src/index.js', true],
+    ['.github/actions/nested/tool/action.yml', false],
+    ['.github/actions/custom-check/src/index.ts', true]
+  ])('classifies reusable GitHub Action paths as workflow infrastructure: %s', (path, runCodeql) => {
+    expect(classifyChangedFiles([path])).toMatchObject({
+      classification: 'workflow-only',
+      runQuality: true,
+      runBrowser: false,
+      runCodeql,
+      runWorkflowSecurity: true,
+      runVisualDiff: false
+    });
+  });
+
+  it.each([
+    'index.html', 'style.css', 'src/components/PortfolioPanel.tsx', 'src/ui/workspace.ts',
+    'src/App.tsx', 'src/PwaShell.tsx', 'app.ts', 'public/icons/icon.svg'
+  ])('requests before/after visual review for UI changes: %s', (path) => {
+    expect(classifyChangedFiles([path]).runVisualDiff).toBe(true);
+  });
+
+  it('does not request before/after visual review for domain-only changes', () => {
+    expect(classifyChangedFiles(['src/domain/portfolioValuation.ts']).runVisualDiff).toBe(false);
   });
 
   it('defaults to the complete suite for unrecognized paths, including unknown directories', () => {

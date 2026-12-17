@@ -1,3 +1,4 @@
+import { nonAuthFieldProps, nonAuthTextFieldProps } from '../ui/nonAuthFieldProps';
 import { formatRelativeTime } from '../utils/relativeTime';
 import { decodeHtmlEntities } from '../utils/formatters';
 import { memo } from 'preact/compat';
@@ -417,7 +418,7 @@ function MarketInsightsPanelView() {
                   if (Number.isInteger(value) && value >= 3 && value <= 10) setNewsDisplayLimit(value);
                 }}
                 class="min-h-8 rounded border border-slate-700 bg-slate-900 px-2 text-[10px] text-slate-200"
-              >
+               {...nonAuthFieldProps}>
                 {Array.from({ length: 8 }, (_, index) => index + 3).map(value => (
                   <option key={value} value={value}>{value}</option>
                 ))}
@@ -829,7 +830,7 @@ function MarketInsightsPanelView() {
                               onInput={event => setHistoryCorrectionDraft(current => current
                                 ? { ...current, correctedPrice: event.currentTarget.value }
                                 : current)}
-                              class="mt-1 min-h-9 w-full rounded border border-slate-700 bg-slate-900 px-2 text-[11px] text-slate-100" />
+                              class="mt-1 min-h-9 w-full rounded border border-slate-700 bg-slate-900 px-2 text-[11px] text-slate-100"  {...nonAuthFieldProps}/>
                           </label>
                           <label class="block text-[9px] text-slate-400">
                             {marketEventLabel('Reason for correction')}
@@ -838,7 +839,7 @@ function MarketInsightsPanelView() {
                                 ? { ...current, reason: event.currentTarget.value }
                                 : current)}
                               placeholder={marketEventLabel('Enter a corrected close and a reason.')}
-                              class="mt-1 w-full rounded border border-slate-700 bg-slate-900 p-2 text-[10px] text-slate-100" />
+                              class="mt-1 w-full rounded border border-slate-700 bg-slate-900 p-2 text-[10px] text-slate-100"  {...nonAuthTextFieldProps}/>
                           </label>
                           <div class="flex flex-wrap gap-2">
                             <button type="button"
@@ -986,7 +987,7 @@ function MarketInsightsPanelView() {
                   portfolioStore.setDerivedState({ selectedTicker: nextTicker }, false);
                 }
               }}
-            >
+             {...nonAuthFieldProps}>
               {tickerOptions.map((option) => <option key={option} value={option}>{option}</option>)}
             </select>
           </label>

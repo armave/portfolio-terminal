@@ -226,7 +226,6 @@ A defended manual baseline (10 or more samples per viewport) requires ten finite
 - [x] Document automated browser, recovery, and deployment validation plus the limitations of mocked production integrations.
 - [x] Add an authenticated synthetic-portfolio browser benchmark using the application's bootstrap flow and local-only Quick Buy paper-trade seed; CI records three cold samples each at desktop and mobile with mocked Worker/broker responses. This does not certify live broker behavior.
 - [ ] Collect the first 10-run baseline set and review variance before setting thresholds. This PR leaves this limitation explicit.
-- [ ] Collect the first 10-run baseline set and review variance before setting thresholds.
 - [ ] Implement production telemetry only after the PT-16 privacy/security review and event-sink decision.
 Live authenticated TradeNet and Market Depth behavior remains outside deterministic CI fixtures and is reported as an explicit limitation, not a manual merge or promotion gate.
 ## 8. CI security and pipeline hardening — 2026-11-15

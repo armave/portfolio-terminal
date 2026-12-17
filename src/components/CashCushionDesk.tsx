@@ -1,3 +1,4 @@
+import { nonAuthFieldProps, nonAuthTextFieldProps } from '../ui/nonAuthFieldProps';
 import { useState, useEffect, useReducer, useRef, useMemo } from 'preact/hooks';
 import { useDeviceDisclosure } from '../ui/useDeviceDisclosure';
 import { portfolioStore, usePortfolioSelector } from '../store/portfolioStore';
@@ -884,7 +885,7 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
                         cashHoldingsPagination.setPage(1);
                       }}
                       class="min-h-11 w-full rounded border border-slate-700 bg-slate-950 px-3 text-xs font-normal normal-case tracking-normal text-slate-100 placeholder:text-slate-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400"
-                    />
+                     {...nonAuthTextFieldProps}/>
                   </label>
                   <label class="flex min-w-0 flex-col gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
                     {translateText('Sort by', getAppLanguage())}
@@ -896,7 +897,7 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
                         cashHoldingsPagination.setPage(1);
                       }}
                       class="min-h-11 w-full rounded border border-slate-700 bg-slate-950 px-3 text-xs font-normal normal-case tracking-normal text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400"
-                    >
+                     {...nonAuthFieldProps}>
                       <option value="ticker">{translateText('Ticker', getAppLanguage())}</option>
                       <option value="marketValue">{translateText('Market Value', getAppLanguage())}</option>
                       <option value="unrealizedPnl">{translateText('Unrealized P/L', getAppLanguage())}</option>
@@ -1191,7 +1192,7 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
                         }))}
                         placeholder={translateText('Enter why this adjustment should be reversed', getAppLanguage())}
                         class="w-full rounded border border-slate-700 bg-slate-950 px-2.5 py-2 text-xs text-slate-100 placeholder:text-slate-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400"
-                      />
+                       {...nonAuthTextFieldProps}/>
                     </label>
                     {pendingBalanceAdjustmentId === event.id ? (
                       <div class="flex flex-col gap-2 rounded border border-amber-800/50 bg-amber-950/20 p-2 sm:flex-row sm:items-center" role="group" aria-label={translateText('Confirm balance reversal', getAppLanguage())}>
@@ -1394,7 +1395,7 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
                               <div class="flex flex-col items-center gap-1">
                                 <select aria-label={translateText('Guest assignment', getAppLanguage()) + ': ' + tranche.ticker} value={assignedGuestId}
                                   onChange={(event) => emitBrokerEvent('broker:assign-active-tranche-guest', { trancheId: tranche.id, guestId: (event.currentTarget as HTMLSelectElement).value })}
-                                  class="max-w-[11rem] rounded border border-slate-700 bg-slate-950 px-2 py-1 text-[10px] text-slate-200">
+                                  class="max-w-[11rem] rounded border border-slate-700 bg-slate-950 px-2 py-1 text-[10px] text-slate-200" {...nonAuthFieldProps}>
                                   <option value="">{translateText('Unassigned', getAppLanguage())}</option>
                                   {assignedGuestId && !guestUsers.some((user) => user.id === assignedGuestId) && <option value={assignedGuestId}>{translateText('Guest unavailable', getAppLanguage())}</option>}
                                   {guestUsers.map((user) => <option key={user.id} value={user.id}>{user.name}</option>)}
@@ -1431,13 +1432,13 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
                                         <span>{translateText('Cash shares', getAppLanguage())}</span>
                                         <input aria-label={translateText('Cash shares', getAppLanguage()) + ': ' + tranche.ticker} type="number" inputMode="decimal" min="0" max={tranche.quantity} step="any" value={draft.cash}
                                           onInput={(event) => setAllocationDrafts((current) => ({ ...current, [tranche.id]: { ...(current[tranche.id] || draft), cash: (event.currentTarget as HTMLInputElement).value } }))}
-                                          class="min-h-11 w-full rounded border border-slate-700 bg-slate-950 px-2 py-2 text-right text-xs text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400" />
+                                          class="min-h-11 w-full rounded border border-slate-700 bg-slate-950 px-2 py-2 text-right text-xs text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400"  {...nonAuthFieldProps}/>
                                       </label>
                                       <label class="space-y-1 text-[10px] font-semibold text-amber-300">
                                         <span>{translateText('Margin shares', getAppLanguage())}</span>
                                         <input aria-label={translateText('Margin shares', getAppLanguage()) + ': ' + tranche.ticker} type="number" inputMode="decimal" min="0" max={tranche.quantity} step="any" value={draft.margin}
                                           onInput={(event) => setAllocationDrafts((current) => ({ ...current, [tranche.id]: { ...(current[tranche.id] || draft), margin: (event.currentTarget as HTMLInputElement).value } }))}
-                                          class="min-h-11 w-full rounded border border-slate-700 bg-slate-950 px-2 py-2 text-right text-xs text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-400" />
+                                          class="min-h-11 w-full rounded border border-slate-700 bg-slate-950 px-2 py-2 text-right text-xs text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-400"  {...nonAuthFieldProps}/>
                                       </label>
                                       <p class="col-span-2 text-right text-[9px] tabular-nums text-slate-400">{translateText('Total', getAppLanguage())}: {validMix ? qty(validMix.cash + validMix.margin) : '—'} / {qty(tranche.quantity)} {translateText('total shares', getAppLanguage())}</p>
                                     </div>
