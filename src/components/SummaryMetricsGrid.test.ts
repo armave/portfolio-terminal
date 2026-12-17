@@ -815,14 +815,14 @@ describe('selected ticker quote header disclosure', () => {
 describe('Combined overview responsive hierarchy', () => {
   it('keeps account equity prominent above a balanced two-by-two grid of existing secondary metrics', () => {
     const componentSource = readFileSync(new URL('./SummaryMetricsGrid.tsx', import.meta.url), 'utf8');
-    const start = componentSource.indexOf("aria-label={translateText('Portfolio key indicators'");
+    const start = componentSource.indexOf('<section class="portfolio-header-kpis');
     const end = componentSource.indexOf('<section class="portfolio-scenario-outlook"', start);
     const overview = componentSource.slice(start, end);
 
     expect(overview).toContain('grid min-w-0 w-full grid-cols-2 gap-2.5');
-    expect(overview).toContain('col-span-2 flex min-w-0');
-    expect(overview).toContain('data-header-metric="account-equity"');
-    expect(overview.indexOf('data-header-metric="account-equity"')).toBeLessThan(
+    expect(overview).toContain('col-span-2 min-w-0');
+    expect(overview).toContain('metric="account-equity"');
+    expect(overview.indexOf('metric="account-equity"')).toBeLessThan(
       overview.indexOf('metric="margin-market-value"')
     );
     for (const metric of ['margin-market-value', 'gross-unrealized-pnl', 'margin-debt', 'margin-risk']) {
@@ -861,9 +861,11 @@ describe('Combined overview responsive hierarchy', () => {
     const tools = componentSource.slice(start, end);
     expect(tools).toContain('grid grid-cols-2 gap-2 sm:grid-cols-4');
     expect(tools).toContain('col-span-2 sm:col-span-2');
-    expect(tools).toContain('market-tool-card market-tool-card--exit min-h-11');
-    expect(tools).toContain('market-tool-card market-tool-card--buy min-h-11');
-    expect(tools).toContain('market-tool-card market-tool-card--depth min-h-11');
-    expect(tools).toContain('market-tool-card market-tool-card--ai min-h-11');
+    expect(tools).toContain('class="market-tool-card market-tool-card--exit"');
+    expect(tools).toContain('class="market-tool-card market-tool-card--buy"');
+    expect(tools).toContain('class="market-tool-card market-tool-card--depth"');
+    expect(tools).toContain('class="market-tool-card market-tool-card--ai"');
+    const styles = readFileSync(new URL('../../style.css', import.meta.url), 'utf8');
+    expect(styles).toContain('min-height: 5.15rem;');
   });
 });
