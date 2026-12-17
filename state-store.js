@@ -2362,7 +2362,7 @@ export class PortfolioStateDO {
       const source = index.sessions.length <= AUTH_SESSION_MAX_PER_USER
         ? index.sessions : [];
       const sessions = source.filter((entry) => !keys.has(entry?.key));
-      if (sessions.length !== source.length) {
+      if (sessions.length !== index.sessions.length) {
         await transaction.put(key, { ...index, sessions });
       }
     });

@@ -816,6 +816,22 @@ describe("Durable Object account authentication", () => {
     expect((await storage.get(indexKey)).sessions).toEqual([]);
   });
 
+  it("clears an over-limit session index when removing a session", async () => {
+    const { store, storage } = createStore();
+    const userId = "over-limit-session-index";
+    const indexKey = "auth:user-sessions:" + userId;
+    await storage.put(indexKey, {
+      generation: 1,
+      sessions: Array.from({ length: 20 }, (_, index) => ({
+        key: "auth:session:over-limit-" + index
+      }))
+    });
+
+    await store.removeSessionFromIndex(userId, "auth:session:over-limit-0");
+
+    expect((await storage.get(indexKey)).sessions).toEqual([]);
+  });
+
   it("bulk-deletes legacy login failure records", async () => {
     vi.stubGlobal("crypto", webcrypto);
     const { store, storage } = createStore();
