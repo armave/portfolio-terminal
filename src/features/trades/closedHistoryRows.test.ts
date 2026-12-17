@@ -52,6 +52,61 @@ function buildRows(
 }
 
 describe('broker closed-history source reconciliation', () => {
+  it('builds a fresh merged trade record with weighted execution values', () => {
+    const firstSell = createSell({
+      id: 'merged-first',
+      quantity: 2,
+      price: 120,
+      tradeValue: 240,
+      executedAt: '2026-11-13T10:00:00.000Z',
+      profit: 20,
+      marginFee: 0.4,
+      commission: 0.5
+    });
+    const secondSell = createSell({
+      id: 'merged-second',
+      quantity: 3,
+      price: 121,
+      tradeValue: 363,
+      executedAt: '2026-11-13T10:20:00.000Z',
+      profit: 30,
+      marginFee: 0.6,
+      commission: 0.75
+    });
+
+    const [row] = buildClosedHistoryRows({
+      brokerTrades: [firstSell, secondSell],
+      brokerTradeMetrics: new Map([
+        [firstSell, { holdingDays: 49, buyCommission: 0.2 }],
+        [secondSell, { holdingDays: 50, buyCommission: 0.3 }]
+      ]),
+      trancheAttributions: new Map([
+        [firstSell, createAttribution({ marginQuantity: 2, averagePrice: 110 })],
+        [secondSell, createAttribution({ marginQuantity: 3, averagePrice: 111 })]
+      ]),
+      appTrades: []
+    });
+
+    expect(row.trade).toMatchObject({
+      id: 'merged-first+merged-second',
+      ticker: 'AAPL',
+      shares: 5,
+      exitDate: secondSell.executedAt,
+      sellDate: secondSell.executedAt,
+      holdingDays: 49.6,
+      price: 120.6,
+      netProfit: 47.25,
+      feesAndCommissions: 2.75
+    });
+    expect(row).toMatchObject({
+      entryPrice: 110.6,
+      exitPrice: 120.6,
+      grossProfit: 50,
+      profit: 47.25,
+      feesTotal: 2.75
+    });
+  });
+
   it('does not double-count an app sale that matches one fill inside a grouped broker sale', () => {
     const firstSell = createSell({
       id: 'broker-sell-2',
@@ -82,7 +137,7 @@ describe('broker closed-history source reconciliation', () => {
         sellPrice: 120
       },
       index: 0,
-      source: 'app',
+      source: 'app' as const,
       profit: 20,
       fees: 0.4,
       commissions: 0.5,
@@ -111,7 +166,7 @@ describe('broker closed-history source reconciliation', () => {
     expect(rows[0].feesTotal).toBe(2.75);
     expect(rows[0].trade.netProfit).toBe(47.25);
     expect(rows[0].trade.feesAndCommissions).toBe(2.75);
-    expect(rows[0].saleExecutions.map((execution: any) => execution.executionId))
+    expect(rows[0].saleExecutions.map((execution) => execution.executionId))
       .toEqual(['broker-sell-2', 'broker-sell-3']);
   });
 
@@ -172,7 +227,7 @@ describe('broker closed-history source reconciliation', () => {
         sellPrice: 120
       },
       index: 0,
-      source: 'app',
+      source: 'app' as const,
       profit: 50
     };
 

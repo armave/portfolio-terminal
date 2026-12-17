@@ -98,6 +98,16 @@ describe('on-demand application code splitting', () => {
     expect(vite).toContain("return 'i18n-ru';");
   });
 
+  it('excludes lazy-only chunks from the PWA precache', () => {
+    const vite = readSource('../../vite.config.ts');
+    const injectManifestStart = vite.indexOf('injectManifest: {');
+    const injectManifestEnd = vite.indexOf('\n      },', injectManifestStart);
+    const injectManifest = vite.slice(injectManifestStart, injectManifestEnd);
+
+    expect(injectManifestStart).toBeGreaterThanOrEqual(0);
+    expect(injectManifest).toContain("globIgnores: ['**/i18n-ru-*.js', '**/legacy-crypto-*.js']");
+  });
+
   it('loads legacy CryptoJS only for legacy payload migration', () => {
     const security = readSource('../services/cloudStateSecurity.ts');
     expect(security).toContain("await import('crypto-js')");

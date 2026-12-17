@@ -747,7 +747,7 @@ async function waitForCondition(predicate, label, timeoutMs = 20_000) {
  * the initial broker/quote reads and their resulting store saves before the
  * benchmark writes its deterministic local/IndexedDB fixture.
  */
-async function waitForInitialWorkspaceDataToSettle(worker) {
+async function waitForInitialWorkspaceDataToSettle(page, worker) {
   let quietSince = 0;
   await waitForCondition(() => {
     const calls = worker.calls;
@@ -771,6 +771,63 @@ async function waitForInitialWorkspaceDataToSettle(worker) {
     if (quietSince === 0) quietSince = Date.now();
     return Date.now() - quietSince >= 400;
   }, 'initial broker and quote data requests to settle', 20_000);
+
+  // Broker execution history is intentionally stored in its own IndexedDB
+  // record, not in the localStorage portfolio snapshot. Wait for that real
+  // account-scoped persistence boundary and require it plus the journal
+  // signature to remain stable before replacing the state with fixture data.
+  await page.waitForFunction(async ({ minimumBrokerExecutions, stableForMs }) => {
+    let database;
+    try {
+      database = await new Promise((resolve, reject) => {
+        const request = indexedDB.open('portfolio-terminal-history-cache::owner', 1);
+        request.onupgradeneeded = () => {
+          if (!request.result.objectStoreNames.contains('history')) {
+            request.result.createObjectStore('history');
+          }
+        };
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error || new Error('Could not open owner history storage.'));
+        request.onblocked = () => reject(new Error('Owner history storage open was blocked.'));
+      });
+      const history = await new Promise((resolve, reject) => {
+        const transaction = database.transaction('history', 'readonly');
+        const request = transaction.objectStore('history').get('closed-history-v1');
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error || new Error('Could not read persisted broker history.'));
+        transaction.onabort = () => reject(transaction.error || new Error('Broker history read was aborted.'));
+      });
+      const executions = Array.isArray(history?.brokerExecutedTrades) ? history.brokerExecutedTrades : [];
+      if (executions.length < minimumBrokerExecutions) {
+        window.__ptInitialBrokerPersistenceStability = null;
+        return false;
+      }
+
+      const raw = localStorage.getItem('margin_portfolio_state_dynamic_v2::owner');
+      const saved = raw ? JSON.parse(window.__decodePortfolioStateSnapshotJson(raw)) : null;
+      const transactionEvents = Array.isArray(saved?.transactionEvents) ? saved.transactionEvents : [];
+      const signature = JSON.stringify({
+        brokerExecutedTrades: executions,
+        cashflows: Array.isArray(history?.cashflows) ? history.cashflows : [],
+        lastUpdated: saved?.lastUpdated ?? null,
+        transactionEventIds: transactionEvents.map((event) => event?.id ?? null)
+      });
+      const previous = window.__ptInitialBrokerPersistenceStability;
+      if (!previous || previous.signature !== signature) {
+        window.__ptInitialBrokerPersistenceStability = { signature, since: Date.now() };
+        return false;
+      }
+      return Date.now() - previous.since >= stableForMs;
+    } catch {
+      window.__ptInitialBrokerPersistenceStability = null;
+      return false;
+    } finally {
+      database?.close();
+    }
+  }, {
+    minimumBrokerExecutions: worker.mockedBrokerExecutionCount,
+    stableForMs: 750
+  }, { timeout: 20_000 });
 }
 
 async function seedSyntheticPortfolio(page) {
@@ -823,7 +880,7 @@ async function seedAuthenticatedPerformancePortfolio(page, fixture, worker) {
   // account-scoped local storage while initial cloud reconciliation can still
   // settle and publish a later canonical portfolio snapshot.
   await waitForWorkspaceSyncReady(page);
-  await waitForInitialWorkspaceDataToSettle(worker);
+  await waitForInitialWorkspaceDataToSettle(page, worker);
   const expectedFixtureEventIds = fixture.transactionEvents.map((event) => event.id);
   const fixtureHydrationStartedAt = Date.now();
   await page.evaluate(async (seed) => {
@@ -1966,9 +2023,9 @@ try {
   if (await page.getByRole('button', { name: /Экспорт/ }).count()) {
     throw new Error('Guest Settings exposed the administrator backup action.');
   }
-  if (!(await visibleSettingsDesk().getByRole('button', { name: 'Синхронизировать портфель' }).count())) {
-    throw new Error('Guest Settings lost the manual portfolio sync control.');
-  }
+  await visibleSettingsDesk()
+    .locator('button.settings-sync-button')
+    .waitFor({ state: 'visible', timeout: 10_000 });
   if (worker.count('GET', '/api/guest-portfolio') < 1) {
     throw new Error('Guest sign-in did not hydrate its assigned projection.');
   }
