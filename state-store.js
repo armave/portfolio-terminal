@@ -1213,18 +1213,6 @@ export class PortfolioStateDO {
     };
     this.freedomDepthStreams.set(streamId, session);
 
-    try {
-      await this.connectFreedomMarketDepthUpstream(session);
-    } catch (error) {
-      this.closeFreedomMarketDepthSession(streamId, "Market Depth connection failed", false);
-      const safeError = getTradeNetErrorResponse(error);
-      const headers = new Headers(CORS_HEADERS);
-      if (safeError.diagnostics?.retryAfterSeconds) {
-        headers.set("Retry-After", String(safeError.diagnostics.retryAfterSeconds));
-      }
-      return new Response(JSON.stringify({ error: safeError.message }), { status: safeError.status, headers });
-    }
-
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
     session.client = server;
@@ -1237,13 +1225,29 @@ export class PortfolioStateDO {
       batchProtocolVersion: claims.batchProtocolVersion === 1 ? 1 : 0
     });
     this.ctx.acceptWebSocket(server, ["freedom-tradenet-depth"]);
-    server.send(JSON.stringify({
-      type: "ready",
-      provider: "Freedom TradeNet",
-      transport: "websocket",
-      symbol: claims.symbol
-    }));
-    if (session.book.updateCount > 0) this.sendFreedomMarketDepthSnapshot(session);
+
+    // Complete the browser upgrade before contacting TradeNet. The upstream
+    // handshake can take several seconds or fail independently; tying it to
+    // the browser's HTTP upgrade turns those failures into opaque browser 1006
+    // closes. Keep the SID and upstream socket inside this Durable Object, and
+    // publish readiness only after the production userData handshake succeeds.
+    const connectTask = this.connectFreedomMarketDepthUpstream(session)
+      .then(() => {
+        if (this.freedomDepthStreams.get(streamId) !== session || session.client !== server) return;
+        server.send(JSON.stringify({
+          type: "ready",
+          provider: "Freedom TradeNet",
+          transport: "websocket",
+          symbol: claims.symbol
+        }));
+        if (session.book.updateCount > 0) this.sendFreedomMarketDepthSnapshot(session);
+      })
+      .catch(error => {
+        if (this.freedomDepthStreams.get(streamId) !== session || session.client !== server) return;
+        this.sendFreedomMarketDepthError(session, error);
+        this.closeFreedomMarketDepthSession(streamId, "TradeNet Market Depth connection failed");
+      });
+    this.ctx.waitUntil(connectTask);
     void this.scheduleFreedomMarketDepthAlarm();
     return new Response(null, { status: 101, webSocket: client });
   }
@@ -1257,6 +1261,12 @@ export class PortfolioStateDO {
     url.searchParams.set("SID", sid);
     const response = await fetchFreedomTradeNetWebSocket(url.toString());
     const socket = response.webSocket;
+    // The browser can close while the upstream upgrade is in flight. Do not
+    // attach a late TradeNet socket to a session that no longer has a client.
+    if (this.freedomDepthStreams.get(session.streamId) !== session) {
+      try { socket?.close(1000, "Market Depth session closed before TradeNet connected"); } catch { /* ignore */ }
+      throw new Error("Market Depth session was closed before TradeNet connected.");
+    }
     if (response.status !== 101 || !socket) {
       if (response.status === 401 || response.status === 403) this.invalidateFreedomTradeNetSession(sid);
       const error = new Error("TradeNet rejected the Market Depth WebSocket connection.");
