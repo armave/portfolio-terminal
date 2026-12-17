@@ -1128,8 +1128,6 @@ async function captureAuthenticatedPortfolioPerformance(browser) {
           : page.locator('#tickerTabs [data-nav-kind="balance"]');
         await balanceTab.waitFor({ state: 'visible', timeout: 10_000 });
         const brokerSnapshotActions = ['freedom-portfolio-snapshot', 'freedom-positions'];
-        const balanceSnapshotCallCount = worker.findCalls('GET', '/')
-          .filter((call) => brokerSnapshotActions.includes(call.action)).length;
         const historyCallsBeforeBalance = worker.findCalls('GET', '/')
           .filter((call) => call.action === 'freedom-trades').length;
         await balanceTab.click();
@@ -1142,17 +1140,32 @@ async function captureAuthenticatedPortfolioPerformance(browser) {
           selector: isMobileViewport ? '[data-mobile-nav-kind="balance"]' : '#tickerTabs [data-nav-kind="balance"]',
           mobile: isMobileViewport
         }, { timeout: 10_000 });
-        await waitForCondition(
-          () => worker.findCalls('GET', '/')
-            .filter((call) => brokerSnapshotActions.includes(call.action))
-            .slice(balanceSnapshotCallCount)
-            .some((call) => call.responseStatus === 200),
-          'complete broker portfolio snapshot on Balance'
-        );
+        // A complete account snapshot may already have been accepted during
+        // authenticated session startup. The transport intentionally caches a
+        // successful portfolio snapshot per session, so Balance must be ready
+        // from that accepted value rather than force a second network request.
+        try {
+          await waitForCondition(
+            () => worker.findCalls('GET', '/')
+              .some((call) => brokerSnapshotActions.includes(call.action) && call.responseStatus === 200),
+            'complete broker portfolio snapshot available to Balance'
+          );
+        } catch (error) {
+          const recentBrokerCalls = worker.calls
+            .filter((call) => /portfolio|positions|account|trades|execution|orders/i.test(String(call.action || call.pathname)))
+            .slice(-24)
+            .map((call) => ({
+              action: call.action || null,
+              path: call.pathname,
+              method: call.method,
+              status: call.responseStatus ?? null
+            }));
+          throw new Error((error instanceof Error ? error.message : String(error)) +
+            ' Recent broker requests: ' + JSON.stringify(recentBrokerCalls), { cause: error });
+        }
         await waitForWorkerRequestsToSettle(worker, 'Balance broker account requests to settle');
         const balanceSnapshotCall = worker.findCalls('GET', '/')
           .filter((call) => brokerSnapshotActions.includes(call.action))
-          .slice(balanceSnapshotCallCount)
           .find((call) => call.responseStatus === 200);
         const brokerSnapshot = balanceSnapshotCall?.responsePayload?.data?.result?.ps;
         if (!brokerSnapshot?.loaded || !Array.isArray(brokerSnapshot.acc) ||

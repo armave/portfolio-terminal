@@ -41,7 +41,9 @@ describe('Margin browser smoke quote-context ownership', () => {
     expect(operationsSmoke).toContain('async function waitForWorkerRequestsToSettle');
     expect(operationsSmoke).toContain("initial authenticated workspace requests to settle");
     expect(operationsSmoke).toContain("action === 'freedom-portfolio-snapshot'");
-    expect(operationsSmoke).toContain("complete broker portfolio snapshot on Balance");
+    expect(operationsSmoke).toContain("complete broker portfolio snapshot available to Balance");
+    expect(operationsSmoke).toContain("transport intentionally caches a");
+    expect(operationsSmoke).not.toContain("slice(balanceSnapshotCallCount)");
     expect(operationsSmoke).toContain("Balance broker account requests to settle");
     expect(operationsSmoke).toContain("broker execution history on Trades");
     expect(operationsSmoke).not.toContain('initial broker and quote data requests to settle');
