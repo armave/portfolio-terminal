@@ -741,11 +741,38 @@ export function CashActivityLedger({ viewState, onViewStateChange }: CashActivit
           </div>
         )}
 
-        <div class="mt-3 flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-500">
-          <span>{filteredRows.length} {translateText('records match filters', getAppLanguage())} · {rows.length} {translateText('total records', getAppLanguage())}</span>
-          <span>{translateText('Current cash and debt are account-state values. History totals include all records matching filters, not only the current page.', getAppLanguage())}</span>
-        </div>
-
+            <div role="status" aria-live="polite" aria-label={translateText('Filtered cash activity summary', getAppLanguage())}
+              class="sticky top-0 z-20 -mx-3 border-y border-slate-800 bg-slate-950/95 px-3 py-2.5 shadow-sm backdrop-blur-sm">
+              <div class="flex flex-wrap items-start justify-between gap-2">
+                <div class="min-w-0">
+                  <p class="text-[10px] font-semibold uppercase tracking-wide text-slate-400">{filteredRows.length} {translateText('records match filters', getAppLanguage())} · {rows.length} {translateText('total records', getAppLanguage())}</p>
+                  <p class="mt-0.5 text-[10px] text-slate-500">{translateText('Verified totals across all filtered rows; not only the current page.', getAppLanguage())}</p>
+                </div>
+                <div class="flex min-w-0 flex-1 flex-wrap justify-end gap-2">
+                  <div class="min-w-[13rem] rounded border border-slate-800 bg-slate-900/70 px-2 py-1.5">
+                    <p class="text-[10px] font-semibold text-slate-300">USD</p>
+                    <div class="mt-1 grid grid-cols-3 gap-2 text-[10px]">
+                      <div class="min-w-0"><p class="text-slate-500">{translateText('Inflows', getAppLanguage())}</p><p class="mt-0.5 break-words font-mono tabular-nums text-slate-200">{hasVerifiedUsdCashActivity ? currencyAmount(knownInflows) : '—'}</p></div>
+                      <div class="min-w-0"><p class="text-slate-500">{translateText('Outflows', getAppLanguage())}</p><p class="mt-0.5 break-words font-mono tabular-nums text-slate-200">{hasVerifiedUsdCashActivity ? currencyAmount(knownOutflows) : '—'}</p></div>
+                      <div class="min-w-0"><p class="text-slate-500">{translateText('Net movement', getAppLanguage())}</p><p class={'mt-0.5 break-words font-mono font-semibold tabular-nums ' + netMovementTone}>{historyAmount(netUsdMovement, netMovementSign)}</p></div>
+                    </div>
+                  </div>
+                  {verifiedCurrencySummaries.map(currencySummary => {
+                    const netTone = currencySummary.netMovement > 0 ? 'text-emerald-300' : currencySummary.netMovement < 0 ? 'text-rose-300' : 'text-slate-100';
+                    return (
+                      <div key={currencySummary.currency} class="min-w-[13rem] rounded border border-slate-800 bg-slate-900/70 px-2 py-1.5">
+                        <p class="text-[10px] font-semibold text-slate-300">{currencySummary.currency}</p>
+                        <div class="mt-1 grid grid-cols-3 gap-2 text-[10px]">
+                          <div class="min-w-0"><p class="text-slate-500">{translateText('Inflows', getAppLanguage())}</p><p class="mt-0.5 break-words font-mono tabular-nums text-slate-200">{formatMoney(currencySummary.inflows, currencySummary.currency)}</p></div>
+                          <div class="min-w-0"><p class="text-slate-500">{translateText('Outflows', getAppLanguage())}</p><p class="mt-0.5 break-words font-mono tabular-nums text-slate-200">{formatMoney(currencySummary.outflows, currencySummary.currency)}</p></div>
+                          <div class="min-w-0"><p class="text-slate-500">{translateText('Net movement', getAppLanguage())}</p><p class={'mt-0.5 break-words font-mono font-semibold tabular-nums ' + netTone}>{signedAmountText(currencySummary.netMovement, currencySummary.currency)}</p></div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
         {filteredRows.length === 0 ? (
           <div class="mt-3 rounded border border-slate-800 px-3 py-8 text-center text-xs text-slate-500">
             <p role="status">{translateText(rows.length > 0 ? 'No cash activity matches these filters.' : 'No cash activity is available yet.', language)}</p>
@@ -764,6 +791,7 @@ export function CashActivityLedger({ viewState, onViewStateChange }: CashActivit
           </div>
         ) : (
           <>
+
             <div class="mt-3 space-y-2 sm:hidden">
               {visibleRows.map(row => {
                 const signedDisplay = cashImpact(row);
