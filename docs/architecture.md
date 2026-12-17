@@ -16,7 +16,7 @@
 - `src/services/` owns infrastructure integrations such as persistence, provider access, and synchronization. Device-bound Gateway Secret encryption and recovery live in `src/services/credentialStorage.ts`; `src/services/storage.ts` re-exports the established credential API for existing callers.
 - `src/features/` contains cohesive feature logic; `src/components/` and `src/ui/` own presentation and UI behavior.
 - The standalone Risk & Stress destination and its unreferenced `src/domain/portfolioRisk.ts` engine have been removed. The active broker-margin risk overview remains in `src/domain/marginRisk.ts` and `src/components/MarginRiskOverviewModal.tsx`.
-- `worker.js` is the Cloudflare Worker API boundary. Its tenant authorization assertion, authentication edge rate limiter, and TradeNet WebSocket handshake helpers live under `worker/`; `state-store.js` implements the Portfolio State Durable Object.
+- `worker.js` is the Cloudflare Worker API boundary. Shared HTTP security/origin and input-validation helpers are in `worker/httpSecurity.js`; tenant authorization assertions, authentication edge rate limiting, and TradeNet WebSocket handshakes live in their focused `worker/` modules; `state-store.js` implements the Portfolio State Durable Object.
 
 ## State and responsibility boundaries
 

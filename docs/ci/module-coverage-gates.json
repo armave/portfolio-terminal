@@ -311,6 +311,25 @@
         "capturedAt": "2026-12-17T09:35:35Z"
       }
     },
+    "worker/httpSecurity.js": {
+      "baseline": {
+        "lines": 100,
+        "statements": 100,
+        "functions": 100,
+        "branches": 100
+      },
+      "minimum": {
+        "lines": 98,
+        "statements": 98,
+        "functions": 98,
+        "branches": 98
+      },
+      "baselineSource": {
+        "commit": "7734317ffc2387e5ef467234db9f23be7e31a2d0",
+        "workflowRunId": 50067972608,
+        "capturedAt": "2026-12-17T13:50:11Z"
+      }
+    },
     "worker/tradenetWs.js": {
       "baseline": {
         "lines": 100,
