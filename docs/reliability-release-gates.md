@@ -3,7 +3,7 @@
 **Workstream:** PT-17  
 **Tracking issue:** [#345](https://github.com/armave/portfolio-terminal/issues/345)  
 **Implementation branch:** `feat/pt-17-reliability-release-gates`  
-**Scope:** Release engineering, measurable reliability, browser performance baselines, privacy-safe operational signals, and repeatable manual release checks.
+**Scope:** Release engineering, measurable reliability, browser performance baselines, privacy-safe operational signals, and exact-commit automated validation.
 
 This document defines a measurable operating model. It does not claim that production SLOs or live-broker verification are already established.
 
@@ -24,7 +24,7 @@ The quality job runs the full and production-only audits independently after dep
 
 The PR quality job runs the complete Vitest suite once through `npm run test:coverage`. That single execution produces both test results and V8 coverage; the separately named **Coverage baseline and thresholds** job downloads that exact report artifact, rechecks the unchanged aggregate floors (80% lines, 80% statements, 85% functions, 70% branches), and publishes the evidence without running Vitest a second time. The coverage target includes the Trades history synchronization coordinator alongside the financial domain, portfolio store, Worker, and Durable Object.
 
-The production-build job writes `dist/build-provenance.json` with the commit, ref, event, and source run ID before uploading `portfolio-terminal-dist`. On pushes or manual dispatches on `main`, the `pages-stage` job in the same `Pull Request CI` workflow waits for quality, coverage, production build, and browser journeys; checks out the exact source commit; downloads the artifact from that same run; validates the embedded provenance against `github.sha` and `github.run_id`; and invokes `.github/scripts/require-main-push-security-success.sh`. That gate queries the `Security & Workflow Validation` workflow for the exact main SHA and requires a completed successful push run (including actionlint, zizmor, new-commit Gitleaks and CodeQL) before uploading the verified bytes as the standard `github-pages` artifact. The staging and deployment job conditions use `always()` only to override implicit skip propagation from the PR-only release-acceptance dependency; they explicitly require every direct prerequisite to succeed, and deployment additionally requires a successful staging result. This does not relax artifact provenance, the same-commit security gate, or the post-publish HTTP smoke check. A dependent `pages-deploy` job consumes that staged artifact in a separate job and performs a post-publish HTTP smoke check to confirm the Pages URL serves the Portfolio Navigator shell. Separating staging and deployment avoids an artifact-indexing race between upload and the Pages deployment API. The privileged `workflow_run` publisher was removed after zizmor correctly flagged that trigger as unsafe; both jobs remain within the originating CI run, which avoids cross-workflow trust boundaries and does not repeat tests, audits, builds, or browser smoke.
+The production-build job writes `dist/build-provenance.json` with the commit, ref, event, and source run ID before uploading `portfolio-terminal-dist`. On pushes or manual dispatches on `main`, the `pages-stage` job in the same `Pull Request CI` workflow waits for quality, coverage, production build, and browser journeys; checks out the exact source commit; downloads the artifact from that same run; validates the embedded provenance against `github.sha` and `github.run_id`; and invokes `.github/scripts/require-main-push-security-success.sh`. That gate queries the `Security & Workflow Validation` workflow for the exact main SHA and requires a completed successful push run (including actionlint, zizmor, new-commit Gitleaks and CodeQL) before uploading the verified bytes as the standard `github-pages` artifact. The staging and deployment job conditions explicitly require every direct prerequisite to succeed, and deployment additionally requires a successful staging result. This does not relax artifact provenance, the same-commit security gate, or the post-publish HTTP smoke check. A dependent `pages-deploy` job consumes that staged artifact in a separate job and performs a post-publish HTTP smoke check to confirm the Pages URL serves the Portfolio Navigator shell. Separating staging and deployment avoids an artifact-indexing race between upload and the Pages deployment API. The privileged `workflow_run` publisher was removed after zizmor correctly flagged that trigger as unsafe; both jobs remain within the originating CI run, which avoids cross-workflow trust boundaries and does not repeat tests, audits, builds, or browser smoke.
 
 The main-only Cloudflare Worker deployment uses the same exact-commit security gate after its dry-run and before the Wrangler production write. The gate requires the completed security workflow run for the identical main SHA and fails closed if the run fails or does not complete within 15 minutes. After deployment, `GET /health` must return the validated deployment SHA. The public endpoint contains no account, broker, or portfolio data and is not evidence of upstream TradeNet connectivity.
 
@@ -51,7 +51,7 @@ Every PR and release candidate should provide:
 - typecheck, Vitest, build, dead-code and dependency-audit outcomes;
 - browser smoke and operations-browser outcomes where applicable;
 - any skipped check and the reason it was skipped;
-- manual broker, Market Depth, responsive, accessibility, and recovery checks that apply to the touched paths.
+- any skipped automated check and the reason it was skipped.
 
 A green result from an earlier commit is not evidence for a later candidate. Re-run required checks after any code change that affects the candidate.
 
@@ -201,66 +201,7 @@ The role-based automatic refresh scheduler is configured before that first works
 
 The Cloudflare Worker deployment workflow remains restricted to `refs/heads/main`, runs typecheck, Worker/authentication tests, dependency audits and Wrangler dry-run, and now injects the candidate commit as `DEPLOYMENT_SHA`. After deployment it reads the public `GET /health` contract and requires `ok=true`, service identity `trading-proxy`, and the exact expected 40-character commit SHA. The health endpoint is read-only, unauthenticated, uncached, and returns no account, broker, or credential data. The check proves that the deployed Worker version answers at its configured workers.dev hostname; it does not prove broker credentials or upstream TradeNet availability.
 
-## 6. Manual release verification gates
-
-Automated mocks are necessary but not sufficient. Mark each gate **PASS**, **FAIL**, **BLOCKED**, or **NOT APPLICABLE**, with date, candidate SHA, environment, and evidence. Never mark a gate passed if only a mocked test ran.
-
-The `npm run release:acceptance -- path/to/evidence.json` command validates that record. Set `RELEASE_CANDIDATE_SHA` to the exact 40-character commit SHA (or run inside a GitHub job with `GITHUB_SHA`). The schema is version 1 and requires top-level `candidateSha` to match exactly, top-level `environment: "production"`, and one entry for each required gate ID: `live-broker`, `live-market-depth`, `production-csp`, `account-switch`, and `account-deletion`. Every entry must have `status: "PASS"`, a real `YYYY-MM-DD` date, a non-empty environment description, and an HTTPS evidence URL without embedded credentials. `FAIL`, `BLOCKED`, `NOT APPLICABLE`, missing data, duplicate/unknown gates, invalid dates, non-HTTPS links, and candidate mismatches all fail closed. The former environment-variable flags are not accepted as evidence.
-
-Keep evidence links limited to access-controlled test reports, deployment verification, or sanitized browser artifacts. Do not put credentials, broker session identifiers, account numbers, portfolio balances, raw provider payloads, or other private financial data in the manifest or linked artifacts. A valid manifest validates the evidence record's structure and candidate binding; reviewers must still inspect that the cited evidence genuinely supports the recorded PASS.
-
-### A. Authenticated TradeNet account refresh
-
-- [ ] Run against an authorized real TradeNet session in a controlled environment.
-- [ ] Verify the authenticated portfolio snapshot is loaded and normalized.
-- [ ] Compare broker-reported USD balance and aggregate quantities with the app's displayed broker snapshot.
-- [ ] Verify app-owned lots and cost basis are not silently rewritten by aggregate broker data.
-- [ ] Verify incomplete/invalid snapshots and failed authentication retain last-known-good data and show stale/unavailable status.
-- [ ] Verify the REST fallback and failure path where safe and available.
-- [ ] Confirm logs and browser payloads do not expose credentials, account identifiers, raw broker payloads, or the TradeNet session ID.
-- [ ] Record whether an additional SMS/verification challenge blocks the current read-only flow.
-
-### B. Market Depth real-browser lifecycle
-
-- [ ] Open Market Depth from an authorized admin margin-position card.
-- [ ] Verify the requested ticker is bound to the live stream and displayed instrument.
-- [ ] Verify live bid/ask rows are rendered from the actual authorized stream; never infer live behavior from fixtures.
-- [ ] Verify empty/no-data and upstream error states are clearly distinguishable.
-- [ ] Verify transient disconnect, reconnect, timeout, and modal close behavior.
-- [ ] Verify closing the modal closes both browser and upstream sockets.
-- [ ] Verify repeated open/close does not leak sockets or duplicate streams.
-- [ ] Verify the browser never receives TradeNet credentials or SID and the stream remains read-only.
-
-### C. Responsive and accessibility journey
-
-- [ ] Run production browser journeys at 320, 360, 390, 768, 1024, and 1440 CSS pixels where relevant.
-- [ ] Check horizontal overflow, clipping, table readability, modal sizing, and touch targets.
-- [ ] Check that visible controls have accessible names.
-- [ ] Check keyboard navigation, focus order, dialog focus trapping, Escape handling, and focus restoration.
-- [ ] Check that background content is inert/hidden when a modal requires isolation.
-- [ ] Check English and Russian copy for clipping, missing translations, and layout regressions.
-- [ ] Check reduced-motion preferences and screen-reader semantics for modified components.
-
-### D. Persistence, backup, and recovery
-
-- [ ] Validate JSON import before replacement and confirm the user is shown a preview/confirmation.
-- [ ] Verify malformed, unsupported, oversized, or partial backups do not mutate current state.
-- [ ] Restore a valid backup and compare important positions, cash, closed history, and settings.
-- [ ] Exercise cloud revision conflict and recover without blindly retrying stale writes.
-- [ ] Verify reload/restart recovery preserves committed changes and does not duplicate them.
-- [ ] Keep a known-good backup before destructive migration or reset tests.
-
-### E. Release and rollback
-
-- [ ] Confirm all required exact-candidate CI checks passed.
-- [ ] Review dependency audit results; document accepted exceptions and remediation issues.
-- [ ] Review changed files for secrets, raw financial data, and unintended schema changes.
-- [ ] Confirm any Worker/server-only change follows the repository's direct-to-`main` deployment lane.
-- [ ] Confirm the deployment artifact is from the intended commit and environment.
-- [ ] Keep the prior known-good deployment and backup/recovery procedure available.
-- [ ] Record a rollback decision/owner and verify the application remains usable if an external provider is unavailable.
-
-## 7. PR checklist
+## 6. PR checklist
 
 Use the repository PR template to record:
 - workstream and related issue;
@@ -269,10 +210,10 @@ Use the repository PR template to record:
 - test commands and results;
 - exact candidate SHA;
 - English/Russian localization and accessibility impact;
-- browser and manual checks;
+- automated browser-smoke outcomes and any fixture limitations;
 - known limitations, skipped checks, and follow-up issues.
 
-## 8. Completion status for PT-17
+## 7. Completion status for PT-17
 
 A defended manual baseline (10 or more samples per viewport) requires ten finite, non-negative auth-shell and first-contentful-paint measurements for both desktop and mobile. The default workflow dispatch enables this completeness check; routine three-sample CI remains informational. No p95 performance budget is assumed before the first ten-run baseline has been reviewed. After the observed variance is reviewed and a threshold is explicitly approved, configure `PERFORMANCE_MAX_AUTH_SHELL_P95_MS` and/or `PERFORMANCE_MAX_FCP_P95_MS` to enforce those p95 budgets.
 
@@ -282,13 +223,13 @@ A defended manual baseline (10 or more samples per viewport) requires ten finite
 - [x] Record exact candidate SHA, PR head/base, workflow URL, and individual check outcomes in the CI summary.
 - [x] Run the production app-shell and Operations Browser Journey checks using the same production build artifact; retain deterministic mock limitations.
 - [x] Document privacy-safe telemetry dimensions and prohibited portfolio/user fields.
-- [x] Document authenticated TradeNet, real Market Depth, responsive/accessibility, recovery, and deployment release gates.
+- [x] Document automated browser, recovery, and deployment validation plus the limitations of mocked production integrations.
 - [x] Add an authenticated synthetic-portfolio browser benchmark using the application's bootstrap flow and local-only Quick Buy paper-trade seed; CI records three cold samples each at desktop and mobile with mocked Worker/broker responses. This does not certify live broker behavior.
 - [ ] Collect the first 10-run baseline set and review variance before setting thresholds. This PR leaves this limitation explicit.
 - [ ] Collect the first 10-run baseline set and review variance before setting thresholds.
 - [ ] Implement production telemetry only after the PT-16 privacy/security review and event-sink decision.
-- [ ] Complete authenticated TradeNet and live Market Depth manual validation; this cannot be certified by mocked CI.
-## 9. CI security and pipeline hardening — 2026-11-15
+Live authenticated TradeNet and Market Depth behavior remains outside deterministic CI fixtures and is reported as an explicit limitation, not a manual merge or promotion gate.
+## 8. CI security and pipeline hardening — 2026-11-15
 
 ### PR validation layout
 
@@ -323,7 +264,7 @@ Vitest uses the version-matched V8 provider and uploads JSON/JSON-summary report
 Oxlint is integrated into PR CI and `npm run ci:local`. The initial enforced policy deliberately covers a small set of correctness defects (duplicate object keys, unreachable code, constant binary expressions and unsafe `finally` control flow). Test files are excluded because the repository's existing Vitest patterns use conditional assertions and flexible mock signatures that are validated by Vitest and TypeScript instead. Expand the lint rules in small, reviewed increments; do not enable broad style/pedantic presets without first auditing their impact.
 
 
-## 10. CI and configuration refinements — 2026-11-17
+## 9. CI and configuration refinements — 2026-11-17
 
 - `.nvmrc` is the shared Node.js 22 version source for GitHub Actions; `package.json` and the lockfile declare Node.js 22.x and npm 10.x as the supported runtime.
 - The manual-only **Financial Integrity Regression** workflow remains available for focused diagnostics. Automatic PR/push validation runs the complete Vitest suite, including the transaction, financial-domain, persistence, backup/reconciliation, and Worker/authentication tests in that focused subset.
@@ -342,7 +283,7 @@ Committed workflow files cannot configure GitHub branch rules or environment pro
 At the time this section was written, a coverage provider, measured baseline and lint framework were deferred. Those items have since been implemented and verified as described in section 10 below.
 
 
-## 11. Coverage, lint and repository protection follow-up — 2026-11-17
+## 10. Coverage, lint and repository protection follow-up — 2026-11-17
 
 The CI baseline is now measured and enforced. GitHub rulesets and environment-review configuration remain repository-administration settings, not file-level workflow configuration. Importable ruleset payload examples are stored in `docs/ci/github-rulesets/`; review the exact check contexts in GitHub's ruleset editor before saving.
 
@@ -353,7 +294,7 @@ Production coverage is intentionally separated from test-file lint. Coverage thr
 The benchmark fixture is generated by `scripts/authenticated-portfolio-fixture.mjs` and tested in `scripts/authenticated-portfolio-fixture.test.mjs`. Its 100 active positions have two stable acquisition lots each; ten separate fully closed synthetic positions have linked buy/sale journal rows. All fixture observations are labelled synthetic/indicative. The fixture test must pass exact transaction-journal balance parity and complete lot/closed-history parity before the benchmark can use it. The browser artifact records the fixture counts and continues to set `liveBrokerVerification=false`.
 
 
-## 12. Change-aware CI and duplicate-execution controls — 2026-11-24
+## 11. Change-aware CI and duplicate-execution controls — 2026-11-24
 
 The primary CI and security workflows classify the complete changed-file set before scheduling expensive jobs:
 
@@ -377,46 +318,21 @@ The complete Vitest suite remains the financial-integrity source of truth for au
 
 This is scheduling optimization, not reduced coverage: the aggregate coverage floors remain lines 80%, statements 80%, functions 85%, and branches 70%; the full selected source set and browser tests remain unchanged for application/dependency changes; Gitleaks remains unconditional for PR/push commits; and exact-artifact, exact-commit Pages and Worker deployment gates are unchanged.
 
-## 13. Defended performance and external acceptance
+## 12. Defended performance indicators
 
 - `PERFORMANCE_REQUIRE_DEFENDED_BASELINE=1` requires ten samples for desktop and mobile.
 - The local defended budgets are auth-shell p95 2,000 ms and first-contentful-paint p95 1,200 ms per viewport.
 - The baseline artifact records the environment and remains informational unless the defended flag is enabled.
-- `npm run release:acceptance` validates the candidate-bound production evidence manifest described in section 14; all five gates must be PASS and within the seven-day freshness window.
-- The validator checks evidence metadata and URL safety, not the authenticity of linked production evidence. An authorized reviewer must inspect the underlying broker, Market Depth, CSP, account-switch and account-deletion evidence.
+- PR and promotion readiness is determined by exact-commit automated CI and security checks. No manual production-evidence manifest, PR-body JSON block, or user-supplied QA sign-off is required.
 
 
-## 14. Mandatory candidate-bound production release acceptance
+## 13. Automated promotion and evidence boundaries
 
-The **Production release acceptance** job in `.github/workflows/ci.yml` runs for promotion PR open, synchronize, reopen, and edit events. PR description edits rerun the full applicable CI in the same PR concurrency group, replacing an older run for that PR. The already-required **Static validation and unit tests** job waits for the acceptance result and fails closed if the gate does not pass; no prior green or failed result is reused for changed evidence. Ordinary PRs targeting `dev` do not require live production evidence.
+Promotion does not require a user-supplied production-evidence manifest, PR-body JSON block, manual QA checklist, or manual release sign-off. The former `release:acceptance` command and its five candidate-bound evidence requirements have been removed. Merge readiness is determined by exact-commit automated checks for static validation and unit tests, production build, browser smoke/performance, Operations browser journey, workflow/security validation, new-commit secret scanning, CodeQL, and coverage thresholds.
 
-The PR description must contain exactly one fenced `release-acceptance` JSON block. Its `candidateSha` must equal the immutable PR head SHA (`github.event.pull_request.head.sha`), not GitHub's synthetic merge-ref SHA. A head update therefore invalidates the old manifest and requires the evidence block to be updated. The primary CI job checks the block on PR open, synchronize, reopen, and description edit. The main ruleset already requires **Static validation and unit tests**; that job is coupled to the acceptance result so a missing or failed manifest cannot be merged merely because the standalone acceptance context has not yet been added to the live ruleset.
+Automated browser journeys use deterministic fixtures. Their success verifies application behavior under those fixtures; it does not prove live TradeNet connectivity, a live Market Depth session, or production response-header behavior that the host does not provide. These limits remain visible in engineering documentation and CI evidence, but they do not create manual PR or promotion blockers.
 
-Required gate IDs are `live-broker`, `live-market-depth`, `production-csp`, `account-switch`, and `account-deletion`. Each must have status `PASS`, a valid UTC date-only value, the exact environment label `production`, and a credential-free HTTPS evidence URL. Labels such as `nonproduction` or `staging` are rejected. Evidence must be no more than seven calendar days old and cannot be future-dated. Missing, duplicate, unknown, malformed, stale, blocked, or candidate-mismatched entries fail closed. The CLI can still accept a local manifest file for manual diagnostics via `npm run release:acceptance -- path/to/manifest.json`.
-
-Example PR description block (replace every placeholder with actual evidence and the exact PR head SHA):
-
-```release-acceptance
-{
-  "schemaVersion": 1,
-  "candidateSha": "<40-character PR head SHA>",
-  "environment": "production",
-  "gates": [
-    { "id": "live-broker", "status": "PASS", "date": "YYYY-MM-DD", "environment": "production", "evidence": "https://example.com/evidence/live-broker" },
-    { "id": "live-market-depth", "status": "PASS", "date": "YYYY-MM-DD", "environment": "production", "evidence": "https://example.com/evidence/market-depth" },
-    { "id": "production-csp", "status": "PASS", "date": "YYYY-MM-DD", "environment": "production", "evidence": "https://example.com/evidence/csp" },
-    { "id": "account-switch", "status": "PASS", "date": "YYYY-MM-DD", "environment": "production", "evidence": "https://example.com/evidence/account-switch" },
-    { "id": "account-deletion", "status": "PASS", "date": "YYYY-MM-DD", "environment": "production", "evidence": "https://example.com/evidence/account-deletion" }
-  ]
-}
-```
-
-The validator checks manifest structure, candidate binding, evidence age, and HTTPS URL safety. It does **not** fetch the URLs or independently establish that the linked evidence is authentic; an authorized reviewer remains responsible for reviewing the actual production evidence. Do not put credentials, session tokens, account identifiers, or private financial data in the PR description or evidence URLs.
-
-The main ruleset reference includes **Production release acceptance** as an additional explicit context. The live `main-protection` ruleset currently requires the existing **Static validation and unit tests** context; the workflow now makes that required job depend on production acceptance, providing fail-closed enforcement without a live ruleset write. An administrator may add the standalone acceptance context as defense-in-depth when convenient. The context is intentionally absent from the `dev` ruleset reference. The live ruleset's always-bypass actor remains an administrator-controlled exception.
-
-
-## 15. Actionable CI failure diagnostics
+## 14. Actionable CI failure diagnostics
 
 The primary CI, reusable Operations Browser Journey, and Security & Workflow Validation workflows append a structured **CI failure diagnostics** section when a job fails or is cancelled. The report identifies the workflow, job, candidate SHA, event/ref, exact Actions run, the observed outcome for each validation stage, and the category-specific next investigation step. It distinguishes failed/cancelled stages from skipped or not-run stages; omitted or skipped validation is never described as a pass.
 

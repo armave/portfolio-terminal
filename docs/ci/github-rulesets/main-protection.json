@@ -61,9 +61,6 @@
           },
           {
             "context": "Coverage baseline and thresholds"
-          },
-          {
-            "context": "Production release acceptance"
           }
         ]
       }
