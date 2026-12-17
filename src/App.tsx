@@ -5,6 +5,7 @@ import { lazy, memo, Suspense } from 'preact/compat';
 import { AuthModal } from './components/AuthModal';
 import { StartupOverlay } from './components/StartupOverlay';
 import { DeskLoading } from './components/DeskLoading';
+import { ModalLoadingFallback } from './components/ModalLoadingFallback';
 import { TickerTabs } from './components/TickerTab';
 import { MarketStatusBadge } from './components/MarketStatusBadge';
 import { CloudSyncIndicator } from './components/CloudSyncIndicator';
@@ -825,7 +826,7 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
       <div id="auth-container" class={"auth-overlay " + (authOpen ? "auth-overlay-open" : "")}>
         <AuthModal isOpen={authOpen} onSaveSecret={onSaveGatewaySecret} />
       </div>
-      {exitComparisonRequest && <Suspense fallback={null}>
+      {exitComparisonRequest && <Suspense fallback={<ModalLoadingFallback />}>
         <ExitComparisonModal
           key={`${currentUser?.id || 'local'}:${exitComparisonRequest.ticker || 'portfolio'}`}
           initialTicker={exitComparisonRequest.ticker}
@@ -833,7 +834,7 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
           onClose={closeExitComparison}
         />
       </Suspense>}
-      {buyMoreRequest && <Suspense fallback={null}>
+      {buyMoreRequest && <Suspense fallback={<ModalLoadingFallback />}>
         <BuyMoreModal
           key={`${currentUser?.id || 'local'}:${buyMoreRequest.ticker || 'portfolio'}`}
           initialTicker={buyMoreRequest.ticker}
@@ -841,8 +842,8 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
           onClose={closeBuyMore}
         />
       </Suspense>}
-      {permissions.canViewMarginDesk && marginIntelligence && <Suspense fallback={null}><MarginIntelligenceModal data={marginIntelligence} onClose={closeMarginIntelligence} onRefresh={() => emitUiEvent('margin:intelligence-request', { ticker: marginIntelligence.ticker, refresh: true })} /></Suspense>}
-      {permissions.isAdmin && marketDepthTicker && <Suspense fallback={null}><MarketDepthModal key={`${marketDepthTicker}:${currentUser?.id || ''}`} ticker={marketDepthTicker} sessionKey={`admin:${currentUser?.id || ''}`} onClose={() => setMarketDepthTicker(null)} /></Suspense>}
+      {permissions.canViewMarginDesk && marginIntelligence && <Suspense fallback={<ModalLoadingFallback />}><MarginIntelligenceModal data={marginIntelligence} onClose={closeMarginIntelligence} onRefresh={() => emitUiEvent('margin:intelligence-request', { ticker: marginIntelligence.ticker, refresh: true })} /></Suspense>}
+      {permissions.isAdmin && marketDepthTicker && <Suspense fallback={<ModalLoadingFallback />}><MarketDepthModal key={`${marketDepthTicker}:${currentUser?.id || ''}`} ticker={marketDepthTicker} sessionKey={`admin:${currentUser?.id || ''}`} onClose={() => setMarketDepthTicker(null)} /></Suspense>}
       <ToastViewport toasts={toasts} />
       {permissions.canManageBackups && <input
         ref={backupImportInputRef}

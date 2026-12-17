@@ -40,6 +40,7 @@ import { translateMarginText } from './marginCopy';
 import { CombinedPositionsTable } from './CombinedPositionsTable';
 import { DataQualityNotice } from './DataQualityNotice';
 import { getDateTimeFormatter } from '../utils/intlFormatters';
+import { ModalLoadingFallback } from './ModalLoadingFallback';
 
 const freedomBrokerAdapter = brokerAdapterRegistry.get('freedom-tradenet');
 
@@ -1441,7 +1442,7 @@ function SummaryMetricsGridView({ isAdmin }: { isAdmin: boolean }) {
         </div>
       </div>
       {trancheModalOpen && (
-        <Suspense fallback={null}>
+        <Suspense fallback={<ModalLoadingFallback />}>
           <TrancheDetailsModal
             ticker={pos.ticker}
             tranches={positionTranches}
