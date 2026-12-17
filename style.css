@@ -2510,6 +2510,14 @@ table tbody tr:hover {
   }
 }
 
+/* Give the selected ticker's projections and research a balanced split on wide desktops. */
+@media (min-width: 1280px) {
+  #mainDeskContainer .margin-data-workspace--single-ticker {
+    grid-template-columns: minmax(0, 1.08fr) minmax(24rem, 0.92fr);
+    gap: clamp(1.25rem, 1.75vw, 1.75rem);
+  }
+}
+
 
 
 
@@ -6929,7 +6937,7 @@ table tbody tr:hover {
 }
 .ticker-quote-header-meta__popover {
   position: absolute;
-  z-index: 80;
+  z-index: 40;
   top: calc(100% + 0.5rem);
   left: 50%;
   display: grid;
@@ -6986,7 +6994,10 @@ table tbody tr:hover {
     gap: 0.28rem;
   }
   .ticker-quote-header-meta__popover {
-    max-width: min(88vw, 19rem);
+    box-sizing: border-box;
+    width: max-content;
+    min-width: min(14rem, calc(100vw - 1.5rem));
+    max-width: min(calc(100vw - 1.5rem), 19rem);
   }
 }
 

@@ -145,6 +145,7 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
   const activeDeskView = useActiveView();
   const isMarginDeskActive = permissions.canViewMarginDesk &&
     !["CASH_CUSHION", "BALANCE", "CLOSED_HISTORY", "GUEST_HISTORY", "SETTINGS"].includes(activeDeskView);
+  const isSingleTickerMarginDesk = isMarginDeskActive && activeDeskView !== 'COMBINED';
 
   useEffect(() => registerKeyboardShortcuts({
     permissions,
@@ -559,7 +560,7 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
                 ) : (
                   <section
                     id="boardTargetSection"
-                    class={"instrument-target-section board-target-section " + (!marginPtValue && !(analystConsensus.text && analystConsensus.className !== 'hidden') ? ' board-target-section--identity-only' : '') + (analystConsensus.text && analystConsensus.className !== 'hidden' ? ' has-analyst-target' : '')}
+                    class={"instrument-target-section board-target-section " + (!marginPtValue && !(analystConsensus.text && analystConsensus.className !== 'hidden') ? ' board-target-section--identity-only' : '') + (analystConsensus.text && analystConsensus.className !== 'hidden' ? ' has-analyst-target' : '') + (isSingleTickerMarginDesk ? ' sticky top-0 z-20 bg-slate-950/92 backdrop-blur-md sm:static sm:bg-transparent sm:backdrop-blur-none' : '')}
                     aria-label={translateText('Margin and analyst target information', getAppLanguage())}
                   >
                     <div id="boardTickerIdentity" class={"instrument-target-segment board-ticker-identity justify-center" + (permissions.isAdmin ? ' board-ticker-identity--compact-quote' : '')}>
@@ -712,7 +713,7 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
                 </details>
               )}
 
-              <div id="marginDataWorkspace" class="margin-data-workspace">
+              <div id="marginDataWorkspace" class={"margin-data-workspace" + (isSingleTickerMarginDesk ? " margin-data-workspace--single-ticker" : "")}>
                 <div id="tickerProjectionsSection" class="workspace-panel" data-workspace-panel="projections">
                 {activeDeskView !== 'COMBINED' && (
                   <Suspense fallback={null}>
