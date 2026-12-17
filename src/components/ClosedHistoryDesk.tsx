@@ -1015,7 +1015,7 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
           <button type="button" class="inline-flex min-h-11 items-center justify-center gap-2 rounded border border-slate-700 px-3 text-xs font-semibold text-slate-200 transition hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-400 sm:hidden"
             aria-expanded={filtersExpanded} aria-controls="closedHistoryFilterControls"
             aria-label={translateText('{count} active filters', getAppLanguage()).replace('{count}', String(activeNonDefaultTradeFilterCount))}
-            onClick={() => setFiltersExpanded(current => !current)}>
+            onClick={() => setFiltersExpanded(!filtersExpanded)}>
             <span>{translateText('Filters', getAppLanguage())}</span>
             <span class="min-w-5 rounded bg-slate-800 px-1.5 py-0.5 font-mono tabular-nums text-slate-200">{activeNonDefaultTradeFilterCount}</span>
           </button>
