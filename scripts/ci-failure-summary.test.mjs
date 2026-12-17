@@ -49,7 +49,7 @@ describe('CI failure summary', () => {
     });
 
     expect(summary).toContain('BLOCKED');
-    expect(summary).toContain('genuine evidence for the exact candidate');
+    expect(summary).toContain('production artifact provenance is bound to the exact candidate SHA');
   });
 
   it('links only safe HTTPS run and artifact URLs', () => {
