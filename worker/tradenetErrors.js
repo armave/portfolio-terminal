@@ -74,7 +74,7 @@ const MAX_RETRY_AFTER_SECONDS = 7 * 24 * 60 * 60;
  * An explicitly tagged TradeNet failure whose code maps to fixed client copy.
  * Never pass provider text as the Error message or attach it to diagnostics.
  */
-export class TradeNetSafeError extends Error {
+class TradeNetSafeError extends Error {
   /**
    * @param {keyof typeof TRADE_NET_ERROR_CODES} code
    * @param {number=} status
