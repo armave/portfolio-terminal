@@ -69,5 +69,7 @@ describe('progressive disclosure coverage', () => {
     expect(settings).toContain("<InfoDisclosure label={translateText('Planning notes'");
     expect(settings).toContain('These browser-stored assumptions affect modeled financing and transaction costs.');
     expect(settings).toContain('<InfoTooltip');
+    expect(settings).toContain('<label for="portfolioMinimumRemainingBalanceUsd">');
+    expect(settings).toContain('id="portfolioMinimumRemainingBalanceUsd"');
   });
 });

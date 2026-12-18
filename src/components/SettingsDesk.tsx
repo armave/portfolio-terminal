@@ -1131,15 +1131,15 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
           }}>
             <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div class="settings-field-group-heading">{translateText('Portfolio risk guardrails')}</div>
-              <label class="flex flex-col gap-1 text-xs text-slate-300">
-                <span class="flex items-center gap-1">
-                  {translateText('Minimum post-sale account balance (USD)')}
+              <div class="flex flex-col gap-1 text-xs text-slate-300">
+                <div class="flex items-center gap-1">
+                  <label for="portfolioMinimumRemainingBalanceUsd">{translateText('Minimum post-sale account balance (USD)')}</label>
                   <InfoTooltip label={translateText('Minimum post-sale account balance (USD)', getAppLanguage())}>{translateText('The horizon uses your PT, net sale proceeds after sell commission, and daily margin interest—not net-P&L breakeven.', getAppLanguage())}</InfoTooltip>
-                </span>
-                <input type="number" step="1" min="-1000000" max="1000000" required value={portfolioSettingValues.breakevenMinimumRemainingBalanceUsd}
+                </div>
+                <input id="portfolioMinimumRemainingBalanceUsd" type="number" step="1" min="-1000000" max="1000000" required value={portfolioSettingValues.breakevenMinimumRemainingBalanceUsd}
                   onInput={(event) => setPortfolioSettingValues(current => ({ ...current, breakevenMinimumRemainingBalanceUsd: (event.currentTarget as HTMLInputElement).value }))}
                   class="h-9 rounded border border-slate-700 bg-slate-900 px-2 text-sm text-slate-100"  {...nonAuthFieldProps}/>
-              </label>
+              </div>
               <label class="flex flex-col gap-1 text-xs text-slate-300">
                 {translateText('Buy More minimum equity (%)')}
                 <input type="number" step="0.5" min="0" max="100" required value={portfolioSettingValues.buyMoreMinimumEquityPercent}
