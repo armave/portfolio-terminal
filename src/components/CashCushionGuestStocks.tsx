@@ -1,28 +1,13 @@
 import { formatUSD, formatQuoteMetadata, formatQuoteProviderName } from '../utils/formatters';
-import { calculateTargetUpsidePercent } from '../features/quotes/sentiment';
-import type { ActiveBrokerTranche, ActiveTrancheMix, ActiveTrancheType } from '../types/portfolio';
-import type { GuestCashHolding } from '../domain/guestPortfolio';
-import { getAssignableActiveTrancheCashQuantity } from '../domain/activeTrancheGuestAssignment';
-import { getGuestHoldingValuation } from '../domain/guestPortfolio';
-import { normalizeActiveTrancheMix } from '../domain/freedomPortfolio';
 import { getAppLanguage, translateText } from '../services/i18n';
 import { QuoteVolumeBadge } from './QuoteVolumeBadge';
-import { renderDailyQuoteSubtext, type GuestAnalystTarget } from './cashCushionPresentation';
-interface CashCushionGuestStocksProps {
-  guestHoldings: GuestCashHolding[]; guestUserId: string; hasGuestPortfolioSnapshot: boolean;
-  guestSyncStatus: { status: string }; activeTranches: ActiveBrokerTranche[];
-  activeTrancheGuestAssignments: Record<string,string>; activeTrancheTypes: Record<string,ActiveTrancheType>;
-  activeTrancheMixes: Record<string,ActiveTrancheMix>; guestAnalystTargets: Record<string,GuestAnalystTarget>;
-  refreshIntervalMs: number; isAdmin: boolean;
-}
-/** Guest stock cards; values/funding quantities remain domain-derived. */
-export function CashCushionGuestStocks({
- guestHoldings,guestUserId,hasGuestPortfolioSnapshot,guestSyncStatus,activeTranches,
- activeTrancheGuestAssignments,activeTrancheTypes,activeTrancheMixes,guestAnalystTargets,refreshIntervalMs,isAdmin
-}: CashCushionGuestStocksProps) {
+import { renderDailyQuoteSubtext, type GuestStockCardViewModel } from './cashCushionPresentation';
+interface CashCushionGuestStocksProps { guestCards:GuestStockCardViewModel[];hasGuestPortfolioSnapshot:boolean;guestSyncStatus:{status:string};refreshIntervalMs:number;isAdmin:boolean; }
+/** Guest stock cards; the desk supplies already-derived portfolio values and funding data. */
+export function CashCushionGuestStocks({guestCards,hasGuestPortfolioSnapshot,guestSyncStatus,refreshIntervalMs,isAdmin}:CashCushionGuestStocksProps) {
  return (
           <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-2" aria-label={translateText('Your active stock cards', getAppLanguage())}>
-            {guestHoldings.length === 0 ? (
+            {guestCards.length === 0 ? (
               <div class="col-span-full rounded-lg border border-dashed border-slate-700 p-6 text-center text-sm text-slate-400" role={guestSyncStatus.status === 'error' ? 'alert' : 'status'} aria-live="polite">
                 {!hasGuestPortfolioSnapshot ? (
                   <>
@@ -36,36 +21,17 @@ export function CashCushionGuestStocks({
                   </>
                 )}
               </div>
-            ) : guestHoldings.map((holding) => {
-              const {
-                shares,
-                currentPrice: price,
-                marketValue,
-                averagePrice,
-                unrealizedPnl: pnl,
-                unrealizedPnlPercent: pnlPercent
-              } = getGuestHoldingValuation(holding);
+            ) : guestCards.map((card) => {
+              const { holding, valuation, relatedTranches, analystTarget, upside } = card;
+              const { shares, currentPrice: price, marketValue, averagePrice, unrealizedPnl: pnl, unrealizedPnlPercent: pnlPercent } = valuation;
               const hasMarketPrice = price !== null;
               const hasCost = averagePrice !== null;
               const change = holding.quoteDetails?.changePercent;
-              const relatedTranches = activeTranches
-                .filter((tranche) => activeTrancheGuestAssignments?.[tranche.id] === guestUserId && tranche.ticker.toUpperCase() === holding.ticker)
-                .map((tranche) => {
-                  const trancheType = activeTrancheTypes?.[tranche.id] || activeTrancheTypes?.[holding.ticker] || 'cash';
-                  const mix = normalizeActiveTrancheMix(
-                    tranche.quantity,
-                    activeTrancheMixes?.[tranche.id] || activeTrancheMixes?.[holding.ticker]
-                  );
-                  const assignedShares = getAssignableActiveTrancheCashQuantity(trancheType, tranche.quantity, mix);
-                  return { ...tranche, trancheType, mix, assignedShares };
-                })
-                .filter((tranche) => tranche.assignedShares > 0)
-                .sort((a, b) => (b.purchasedAt ?? 0) - (a.purchasedAt ?? 0));
 
               return (
                 <article
                   key={holding.ticker}
-                  class={'guest-stock-card-enter rounded-xl border border-slate-800 bg-slate-950/60 p-3 shadow-sm ' + (guestHoldings.length === 1 ? 'sm:col-span-2 sm:mx-auto sm:w-full sm:max-w-2xl' : '')}
+                  class={'guest-stock-card-enter rounded-xl border border-slate-800 bg-slate-950/60 p-3 shadow-sm ' + (guestCards.length === 1 ? 'sm:col-span-2 sm:mx-auto sm:w-full sm:max-w-2xl' : '')}
                 >
                   <div class="flex items-start justify-between gap-3">
                     <div>
@@ -89,10 +55,6 @@ export function CashCushionGuestStocks({
                       </div>
                     </div>
                     {(() => {
-                      const analystTarget = guestAnalystTargets[holding.ticker] || { status: 'loading' as const };
-                      const upside = analystTarget.status === 'available' && analystTarget.targetPrice
-                        ? calculateTargetUpsidePercent(analystTarget.targetPrice, price ?? Number.NaN)
-                        : undefined;
                       return (
                         <div class="instrument-target-segment guest-stock-analyst-target">
                           <div class="min-w-0">

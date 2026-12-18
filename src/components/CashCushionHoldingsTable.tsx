@@ -1,31 +1,24 @@
 import { nonAuthFieldProps, nonAuthTextFieldProps } from '../ui/nonAuthFieldProps';
-import { formatUSD, formatQuoteMetadata } from '../utils/formatters';
-import { sentimentLabel, type SentimentDirection } from '../features/quotes/sentiment';
-import type { ActiveBrokerTranche, ActiveTrancheMix, ActiveTrancheType, CashStockHolding } from '../types/portfolio';
-import type { GuestCashHolding } from '../domain/guestPortfolio';
-import { getAssignableActiveTrancheCashQuantity } from '../domain/activeTrancheGuestAssignment';
-import { normalizeActiveTrancheMix, getActiveTrancheType } from '../domain/freedomPortfolio';
-import { getCashHoldingDisplayMetrics, type CashHoldingSortKey, type CashHoldingDisplayRow } from '../features/cash/cashCushionModel';
+import { formatUSD } from '../utils/formatters';
+import type { CashHoldingSortKey, type CashHoldingDisplayRow } from '../features/cash/cashCushionModel';
 import { getAppLanguage, translateText } from '../services/i18n';
 import { QuoteVolumeBadge } from './QuoteVolumeBadge';
 import { InfoTooltip } from './InfoTooltip';
 import { SearchClearButton } from './SearchClearButton';
 import { TableScrollRegion } from './TableScrollRegion';
 import { TablePagination } from './TablePagination';
-import { renderDailyQuoteSubtext, type GuestAnalystTarget } from './cashCushionPresentation';
+import { renderDailyQuoteSubtext, type CashHoldingLike, type CashHoldingTableRenderRow } from './cashCushionPresentation';
 const BADGE_STYLES: Record<string,string> = {
  bullish:'border-emerald-800 bg-emerald-950/50 text-emerald-300',
  bearish:'border-rose-800 bg-rose-950/50 text-rose-300',
  neutral:'border-slate-700 bg-slate-900 text-slate-300',
  unknown:'border-slate-800 bg-slate-950 text-slate-500'
 };
-type CashHoldingLike = CashStockHolding | GuestCashHolding;
-type VisibleCashHoldingTableRow = {type:'group';key:string;label:string}|{type:'holding';key:string;holding:CashHoldingLike};
 interface CashHoldingPaginationState {currentPage:number;pageCount:number;pageSize:number;start:number;end:number;setPage:(page:number)=>void;setPageSize:(size:number)=>void;}
 export interface CashCushionHoldingsTableProps {
  isAdmin:boolean; guestUserId?:string; holdings:CashHoldingLike[];
  displayHoldingRows:CashHoldingDisplayRow<CashHoldingLike>[]; filteredDisplayHoldingRows:CashHoldingDisplayRow<CashHoldingLike>[];
- visibleDisplayTableRows:VisibleCashHoldingTableRow[]; cashHoldingsPagination:CashHoldingPaginationState;
+ visibleDisplayTableRows:CashHoldingTableRenderRow[]; cashHoldingsPagination:CashHoldingPaginationState;
  holdingSearchInputRef:{current:HTMLInputElement|null}; holdingSearchQuery:string;
  holdingSortKey:CashHoldingSortKey;holdingSortDirection:'asc'|'desc';unpricedOnly:boolean;hasActiveHoldingFilters:boolean;
  stocksTotal:number;pricedHoldingCount:number;unpricedHoldingCount:number;activeTranches:ActiveBrokerTranche[];
@@ -39,9 +32,7 @@ activeTrancheTypes:Record<string,ActiveTrancheType>;
 export function CashCushionHoldingsTable({
  isAdmin,guestUserId,holdings,displayHoldingRows,filteredDisplayHoldingRows,visibleDisplayTableRows,
  cashHoldingsPagination,holdingSearchInputRef,holdingSearchQuery,holdingSortKey,holdingSortDirection,
- unpricedOnly,hasActiveHoldingFilters,stocksTotal,pricedHoldingCount,unpricedHoldingCount,activeTranches,
-activeTrancheTypes,activeTrancheMixes,defaultActiveTrancheType,guestAnalystTargets,
- refreshIntervalMs,marketDepthAvailable,onSearchQueryChange,onSortKeyChange,onToggleSortDirection,
+ unpricedOnly,hasActiveHoldingFilters,stocksTotal,pricedHoldingCount,unpricedHoldingCount,refreshIntervalMs,marketDepthAvailable,onSearchQueryChange,onSortKeyChange,onToggleSortDirection,
  onToggleUnpricedOnly,onResetFilters,onMarketDepthRequest
 }:CashCushionHoldingsTableProps) {
  return (
@@ -153,26 +144,9 @@ activeTrancheTypes,activeTrancheMixes,defaultActiveTrancheType,guestAnalystTarge
                   return <div key={row.key} class="rounded-md border border-slate-800 bg-slate-900/70 px-3 py-2 text-center text-[10px] font-black uppercase tracking-wider text-cyan-300">{row.label || translateText('Loading guest name', getAppLanguage())}</div>;
                 }
                 const holding = row.holding;
-                const metrics = getCashHoldingDisplayMetrics(holding, stocksTotal, unpricedHoldingCount);
-                const dailyChange = holding.quoteDetails?.change;
-                const dailyPnl = holding.quoteDetails?.currency === 'USD' &&
-                  typeof dailyChange === 'number' && Number.isFinite(dailyChange)
-                  ? dailyChange * metrics.shares
-                  : null;
-                const hasDailyPnl = dailyPnl !== null && Number.isFinite(dailyPnl);
-                const hasTotalPnl = metrics.unrealizedPnl !== null;
-                const analystTarget = guestAnalystTargets[holding.ticker.trim().toUpperCase()];
-                const hasAnalystTarget = analystTarget?.status === 'available' &&
-                  typeof analystTarget.targetPrice === 'number' && Number.isFinite(analystTarget.targetPrice) &&
-                  analystTarget.targetPrice > 0;
-                const relatedTranches = activeTranches
-                  .filter((tranche) => tranche.ticker.trim().toUpperCase() === holding.ticker.trim().toUpperCase())
-                  .map((tranche) => {
-                    const type = getActiveTrancheType(activeTrancheTypes, tranche.id, tranche.ticker, defaultActiveTrancheType);
-                    const mix = normalizeActiveTrancheMix(tranche.quantity, activeTrancheMixes[tranche.id] || activeTrancheMixes[tranche.ticker]);
-                    const cashShares = getAssignableActiveTrancheCashQuantity(type, tranche.quantity, mix);
-                    return { tranche, cashShares, marginShares: Math.max(0, tranche.quantity - cashShares) };
-                  });
+                const metrics = row.metrics;
+                const { dailyPnl, hasDailyPnl, hasTotalPnl, analystTarget, hasAnalystTarget, relatedTranches } = row;
+
                 return (
                   <article key={row.key} class="rounded-lg border border-slate-800 bg-slate-950/70 p-3">
                     <div class="flex items-start justify-between gap-3">
@@ -212,7 +186,7 @@ activeTrancheTypes,activeTrancheMixes,defaultActiveTrancheType,guestAnalystTarge
                         </div>
                         <div class="col-span-2">
                           <dt class="text-[10px] uppercase tracking-wide text-slate-500">{translateText('Quote sources and observation times', getAppLanguage())}</dt>
-                          <dd class="mt-0.5 text-[11px] leading-relaxed text-slate-300">{formatQuoteMetadata(holding, refreshIntervalMs)}</dd>
+                          <dd class="mt-0.5 text-[11px] leading-relaxed text-slate-300">{row.quoteMeta}</dd>
                         </div>
                         <div class="col-span-2">
                           <dt class="text-[10px] uppercase tracking-wide text-slate-500">{translateText('Analyst target', getAppLanguage())}</dt>
@@ -292,35 +266,8 @@ activeTrancheTypes,activeTrancheMixes,defaultActiveTrancheType,guestAnalystTarge
                         );
                       }
                       const h = row.holding;
-                      const {
-                        shares,
-                        price,
-                        averagePrice,
-                        averageValue,
-                        marketValue: val,
-                        unrealizedPnl: totalDifference,
-                        unrealizedPnlPercent: totalDifferencePercent,
-                        allocation
-                      } = getCashHoldingDisplayMetrics(h, stocksTotal, unpricedHoldingCount);
-                      const hasAveragePrice = averagePrice !== null;
-                      const hasMarketComparison = totalDifference !== null && totalDifferencePercent !== null;
-                      const quoteMeta = formatQuoteMetadata(h, refreshIntervalMs);
-
-                      const hasChange = typeof h.quoteDetails?.change === 'number' && Number.isFinite(h.quoteDetails.change);
-                      const hasChangePercent = typeof h.quoteDetails?.changePercent === 'number' &&
-                        Number.isFinite(h.quoteDetails?.changePercent);
-                      const direction: SentimentDirection = hasChange
-                        ? h.quoteDetails!.change! > 0
-                          ? 'bullish'
-                          : h.quoteDetails!.change! < 0
-                            ? 'bearish'
-                            : 'neutral'
-                        : 'unknown';
-                      const badgeText =
-                        hasChange && hasChangePercent
-                          ? `${h.quoteDetails!.changePercent!.toFixed(2)}%`
-                          : sentimentLabel(direction);
-
+                      const { shares, price, averagePrice, averageValue, marketValue: val, unrealizedPnl: totalDifference, unrealizedPnlPercent: totalDifferencePercent, allocation } = row.metrics;
+                      const { hasAveragePrice, hasMarketComparison, quoteMeta, direction, badgeText } = row;
 
                       return (
                         <tr key={row.key} class="cash-holding-row hover:bg-slate-900/40">
