@@ -568,6 +568,7 @@ describe('cross-device financial header hierarchy', () => {
     expect(toolsComponent).toContain("translateText('MARKET INTELLIGENCE', language)");
     expect(toolsComponent).toContain('class={ticker ? "market-tools-grid [&_button]:min-h-11" : "market-tools-grid"}');
     expect(toolsComponent).toContain("const hasMarketDepthAction = Boolean(ticker && isAdmin && marketDepthAvailable);");
+    expect(toolsComponent).toContain("emitUiEvent('market:depth-request', { ticker })");
     expect(toolsComponent).toContain("const reviewLabel = ticker ? 'AI Risk Review' : 'AI Portfolio Review';");
     expect(toolsComponent).toContain("translateText('Simulate Buy', language)");
     expect(toolsComponent).toContain("translateText('Compare Exits', language)");

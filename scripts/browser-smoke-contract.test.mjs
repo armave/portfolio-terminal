@@ -73,6 +73,17 @@ describe('Margin browser smoke quote-context ownership', () => {
     expect(operationsSmoke.indexOf("await conflictPanel.waitFor({ state: 'detached'")).toBeLessThan(operationsSmoke.indexOf('await syncButton.click()'));
   });
 
+  it('verifies page-scoped broker snapshots on Balance and execution history on Trades', () => {
+    const operationsSmoke = readFileSync(new URL('./browser-smoke-operations.mjs', import.meta.url), 'utf8');
+    expect(operationsSmoke).toContain("const brokerPortfolioSnapshotCalls = () => worker.findCalls('GET', '/')");
+    expect(operationsSmoke).toContain("['freedom-portfolio-snapshot', 'freedom-positions'].includes(call.action)");
+    expect(operationsSmoke).toContain("'complete broker portfolio snapshot available to Balance'");
+    expect(operationsSmoke).toContain("'Balance broker account requests to settle'");
+    expect(operationsSmoke).toContain("const historyCallsBeforeBalance = worker.findCalls('GET', '/')");
+    expect(operationsSmoke).toContain("'broker execution history on Trades'");
+    expect(operationsSmoke).not.toContain('broker positions snapshot for Market Insights');
+  });
+
   it('selects the Trades workspace destination through the correct desktop or phone navigation', () => {
     const operationsSmoke = readFileSync(new URL('./browser-smoke-operations.mjs', import.meta.url), 'utf8');
     expect(operationsSmoke).toContain('const tradesTab = isMobileViewport');

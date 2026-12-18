@@ -1276,6 +1276,8 @@ async function captureAuthenticatedPortfolioPerformance(browser) {
         // Exercise that page-scoped request explicitly, then prove reconciliation
         // did not replace or duplicate the synthetic accounting fixture.
         const brokerRefreshStartedAt = Date.now();
+        const historyCallsBeforeBalance = worker.findCalls('GET', '/')
+          .filter((call) => call.action === 'freedom-trades').length;
         const brokerPortfolioSnapshotCalls = () => worker.findCalls('GET', '/')
           .filter((call) => ['freedom-portfolio-snapshot', 'freedom-positions'].includes(call.action));
         const balanceTab = isMobileViewport
@@ -1409,6 +1411,13 @@ async function captureAuthenticatedPortfolioPerformance(browser) {
           selector: isMobileViewport ? '[data-mobile-nav-kind="trades"]' : '#tickerTabs [data-nav-kind="trades"]',
           mobile: isMobileViewport
         }, { timeout: 10_000 });
+        await waitForCondition(
+          () => worker.findCalls('GET', '/')
+            .filter((call) => call.action === 'freedom-trades')
+            .slice(historyCallsBeforeBalance)
+            .some((call) => call.responseStatus === 200),
+          'broker execution history on Trades'
+        );
         await page.locator('#closedHistoryContainer .desk-page-header__title').waitFor({ state: 'visible', timeout: 20_000 });
         await page.waitForFunction(() =>
           document.querySelectorAll('#closedTradesHistory article').length > 0,
