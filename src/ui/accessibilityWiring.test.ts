@@ -87,7 +87,11 @@ describe('Stage 10 accessibility wiring', () => {
   });
 
   it('makes News and Stocktwits feeds keyboard-scrollable named regions', () => {
-    const source = readSource('../components/MarketInsightsPanel.tsx');
+    const source = [
+      readSource('../components/MarketInsightsPanel.tsx'),
+      readSource('../components/MarketInsightsNewsSection.tsx'),
+      readSource('../components/MarketInsightsSentimentSection.tsx')
+    ].join('\n');
 
     expect(source).toContain('role="region" aria-label="Company news articles" tabIndex={0}');
     expect(source).toContain('role="region" aria-label="Stocktwits messages" tabIndex={0}');

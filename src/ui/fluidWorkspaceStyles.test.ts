@@ -204,7 +204,15 @@ describe('desk transitions and supporting layouts', () => {
   const appSource = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
   const cashSource = readFileSync(new URL('../components/CashCushionDesk.tsx', import.meta.url), 'utf8');
   const closedSource = readFileSync(new URL('../components/ClosedHistoryDesk.tsx', import.meta.url), 'utf8');
-  const settingsSource = readFileSync(new URL('../components/SettingsDesk.tsx', import.meta.url), 'utf8');
+  const settingsSource = [
+    '../components/SettingsDesk.tsx',
+    '../components/SettingsPreferencesSection.tsx',
+    '../components/SettingsSyncBackupSection.tsx',
+    '../components/SettingsWorkspaceAdminSection.tsx',
+    '../components/SettingsPortfolioSection.tsx',
+    '../components/SettingsBrokerSection.tsx',
+    '../components/SettingsMaintenanceSection.tsx'
+  ].map(path => readFileSync(new URL(path, import.meta.url), 'utf8')).join('\n');
   const authSource = readFileSync(new URL('../components/AuthModal.tsx', import.meta.url), 'utf8');
   const toastViewportSource = readFileSync(new URL('../components/ToastViewport.tsx', import.meta.url), 'utf8');
 
