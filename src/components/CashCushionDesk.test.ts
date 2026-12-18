@@ -778,7 +778,7 @@ describe('Balance and purchase-lot localization', () => {
     }
     expect(deskSource).toContain("translateText(brokerExecutionHistory.status === 'stale'");
     expect(deskSource).toContain("translateText(!isAdmin && !guestUserId ?");
-    expect(deskSource).toContain("translateText(executedTrades.length ?");
+    expect(deskSource).toContain("translateText(executedTradesCount ?");
     expect(deskSource).toContain("translateText(editing ? 'Close editor' : 'Edit allocation'");
     expect(deskSource).toContain('allocationChanged');
     expect(deskSource).toContain('balanceSync.hasSnapshot ? holdings.length.toLocaleString');

@@ -1,4 +1,6 @@
 import { useState } from 'preact/hooks';
+import { nonAuthFieldProps } from '../ui/nonAuthFieldProps';
+import { formatUSD } from '../utils/formatters';
 import { useDeviceDisclosure } from '../ui/useDeviceDisclosure';
 import { useTablePagination, sliceTablePage } from '../ui/useTablePagination';
 import type { ActiveBrokerTranche, ActiveTrancheMix, ActiveTrancheType } from '../types/portfolio';
@@ -13,7 +15,7 @@ import { CashCushionFundingAllocationEditor, type ActiveTrancheAllocationDraft }
 interface CashCushionPurchaseLotsProps {
  visible:boolean;activeTranches:ActiveBrokerTranche[];activeTrancheGuestAssignments:Record<string,string>;
  activeTrancheTypes:Record<string,ActiveTrancheType>;activeTrancheMixes:Record<string,ActiveTrancheMix>;
- defaultActiveTrancheType?:ActiveTrancheType;brokerAccountStatus?:string;brokerAccountLoaded:boolean;
+ defaultActiveTrancheType?: 'cash' | 'margin';brokerAccountStatus?:string;brokerAccountLoaded:boolean;
  executedTradesCount:number;guestUsers:AuthUser[];guestUsersLoading:boolean;guestDirectoryStatus:string;guestDirectoryError:string;
  onRetryGuestUsers:()=>void;onAssignGuest:(trancheId:string,guestId:string)=>void;
  setActiveTrancheType:(ticker:string,type:ActiveTrancheType,mix?:{cash:number;margin:number})=>void;
@@ -24,12 +26,12 @@ export function CashCushionPurchaseLots({
  defaultActiveTrancheType,brokerAccountStatus,brokerAccountLoaded,executedTradesCount,guestUsers,guestUsersLoading,
  guestDirectoryStatus,guestDirectoryError,onRetryGuestUsers,onAssignGuest,setActiveTrancheType
 }:CashCushionPurchaseLotsProps) {
- const [expandedAllocationTranches,setExpandedAllocationTranches]=useState<Set<string>>(()=>new Set());
- const [allocationDrafts,setAllocationDrafts]=useState<Record<string,ActiveTrancheAllocationDraft>>({});
- const [activeTranchesExpanded,setActiveTranchesExpanded]=useDeviceDisclosure('balance.active-tranches',true);
- const activeTranchePagination=useTablePagination('active-tranches',activeTranches.length,10);
- const visibleActiveTranches=sliceTablePage(activeTranches,activeTranchePagination.currentPage,activeTranchePagination.pageSize);
- if(!visible)return null;
+ const [expandedAllocationTranches, setExpandedAllocationTranches] = useState<Set<string>>(() => new Set());
+ const [allocationDrafts, setAllocationDrafts] = useState<Record<string, ActiveTrancheAllocationDraft>>({});
+ const [activeTranchesExpanded, setActiveTranchesExpanded] = useDeviceDisclosure('balance.active-tranches', true);
+ const activeTranchePagination = useTablePagination('active-tranches', activeTranches.length, 10);
+ const visibleActiveTranches = sliceTablePage(activeTranches, activeTranchePagination.currentPage, activeTranchePagination.pageSize);
+ if (!visible) return null;
  return (
 <section class="rounded-lg border border-slate-800 bg-slate-950/40 p-3 space-y-2" id="activeTranches" aria-labelledby="activeTranchesHeading">
           <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">

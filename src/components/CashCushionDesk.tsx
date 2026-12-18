@@ -653,7 +653,7 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
         {guestUserId ? (
           <CashCushionGuestStocks guestHoldings={guestHoldings} guestUserId={guestUserId}
             hasGuestPortfolioSnapshot={Boolean(state.guestPortfolioSnapshot)} guestSyncStatus={guestSyncStatus}
-            activeTranches={activeTranches} activeTrancheGuestAssignments={activeTrancheGuestAssignments}
+            activeTranches={activeTranches}
             activeTrancheTypes={activeTrancheTypes} activeTrancheMixes={activeTrancheMixes}
             guestAnalystTargets={guestAnalystTargets} refreshIntervalMs={refreshIntervalMs} isAdmin={isAdmin}
           />
@@ -666,7 +666,7 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
             holdingSortKey={holdingSortKey} holdingSortDirection={holdingSortDirection} unpricedOnly={unpricedOnly}
             hasActiveHoldingFilters={hasActiveHoldingFilters} stocksTotal={stocksTotal}
             pricedHoldingCount={pricedHoldingCount} unpricedHoldingCount={unpricedHoldingCount}
-            activeTranches={activeTranches} activeTrancheGuestAssignments={activeTrancheGuestAssignments}
+            activeTranches={activeTranches}
             activeTrancheTypes={activeTrancheTypes} activeTrancheMixes={activeTrancheMixes}
             defaultActiveTrancheType={state.portfolioSettings?.defaultActiveTrancheType}
             guestAnalystTargets={guestAnalystTargets} refreshIntervalMs={refreshIntervalMs}
@@ -781,7 +781,7 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
 
         <CashCushionPurchaseLots
           visible={showActiveTranches} activeTranches={activeTranches}
-          activeTrancheGuestAssignments={activeTrancheGuestAssignments} activeTrancheTypes={activeTrancheTypes}
+          activeTrancheTypes={activeTrancheTypes}
           activeTrancheMixes={activeTrancheMixes} defaultActiveTrancheType={state.portfolioSettings?.defaultActiveTrancheType}
           brokerAccountStatus={state.brokerAccountInfo?.status} brokerAccountLoaded={state.brokerAccountInfo?.loaded === true}
           executedTradesCount={executedTrades.length} guestUsers={guestUsers} guestUsersLoading={guestUsersLoading}

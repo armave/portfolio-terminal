@@ -29,8 +29,8 @@ export interface CashCushionHoldingsTableProps {
  holdingSearchInputRef:{current:HTMLInputElement|null}; holdingSearchQuery:string;
  holdingSortKey:CashHoldingSortKey;holdingSortDirection:'asc'|'desc';unpricedOnly:boolean;hasActiveHoldingFilters:boolean;
  stocksTotal:number;pricedHoldingCount:number;unpricedHoldingCount:number;activeTranches:ActiveBrokerTranche[];
- activeTrancheGuestAssignments:Record<string,string>;activeTrancheTypes:Record<string,ActiveTrancheType>;
- activeTrancheMixes:Record<string,ActiveTrancheMix>;defaultActiveTrancheType?:ActiveTrancheType;
+activeTrancheTypes:Record<string,ActiveTrancheType>;
+ activeTrancheMixes:Record<string,ActiveTrancheMix>;defaultActiveTrancheType?: 'cash' | 'margin';
  guestAnalystTargets:Record<string,GuestAnalystTarget>;refreshIntervalMs:number;marketDepthAvailable:boolean;
  onSearchQueryChange:(value:string)=>void;onSortKeyChange:(value:CashHoldingSortKey)=>void;
  onToggleSortDirection:()=>void;onToggleUnpricedOnly:()=>void;onResetFilters:()=>void;onMarketDepthRequest:(ticker:string)=>void;
@@ -40,7 +40,7 @@ export function CashCushionHoldingsTable({
  isAdmin,guestUserId,holdings,displayHoldingRows,filteredDisplayHoldingRows,visibleDisplayTableRows,
  cashHoldingsPagination,holdingSearchInputRef,holdingSearchQuery,holdingSortKey,holdingSortDirection,
  unpricedOnly,hasActiveHoldingFilters,stocksTotal,pricedHoldingCount,unpricedHoldingCount,activeTranches,
- activeTrancheGuestAssignments,activeTrancheTypes,activeTrancheMixes,defaultActiveTrancheType,guestAnalystTargets,
+activeTrancheTypes,activeTrancheMixes,defaultActiveTrancheType,guestAnalystTargets,
  refreshIntervalMs,marketDepthAvailable,onSearchQueryChange,onSortKeyChange,onToggleSortDirection,
  onToggleUnpricedOnly,onResetFilters,onMarketDepthRequest
 }:CashCushionHoldingsTableProps) {

@@ -27,7 +27,7 @@ export function CashCushionFundingAllocationEditor({
                                 <div class="mt-3 grid grid-cols-1 items-end gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_auto]">
                                   <div class="space-y-1">
                                     <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">{translateText('Funding type', getAppLanguage())}</p>
-                                    <div class="funding-choice-group inline-flex w-full rounded-md border border-slate-700 p-0.5" role="group" aria-label={translateText('Operation type', getAppLanguage()) + ': ' + tranche.ticker}>
+                                    <div class="funding-choice-group inline-flex w-full rounded-md border border-slate-700 p-0.5" role="group" aria-label={translateText('Operation type', getAppLanguage()) + ': ' + ticker}>
                                       <button type="button" aria-pressed={draft.type === 'cash'} onClick={() => onChooseType('cash')} class={'inline-flex min-h-11 min-w-11 flex-1 items-center justify-center rounded px-2 py-1 text-[10px] font-bold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400 ' + (draft.type === 'cash' ? 'bg-cyan-950 text-cyan-300' : 'text-slate-500 hover:text-slate-300')}>{translateText('Cash', getAppLanguage())}</button>
                                       <button type="button" aria-pressed={draft.type === 'margin'} onClick={() => onChooseType('margin')} class={'inline-flex min-h-11 min-w-11 flex-1 items-center justify-center rounded px-2 py-1 text-[10px] font-bold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-400 ' + (draft.type === 'margin' ? 'bg-amber-950 text-amber-300' : 'text-slate-500 hover:text-slate-300')}>{translateText('Margin', getAppLanguage())}</button>
                                       <button type="button" aria-pressed={draft.type === 'mix'} onClick={() => onChooseType('mix')} class={'inline-flex min-h-11 min-w-11 flex-1 items-center justify-center rounded px-2 py-1 text-[10px] font-bold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-400 ' + (draft.type === 'mix' ? 'bg-violet-950 text-violet-300' : 'text-slate-500 hover:text-slate-300')}>{translateText('Split', getAppLanguage())}</button>
@@ -37,13 +37,13 @@ export function CashCushionFundingAllocationEditor({
                                     <div class="grid grid-cols-2 gap-2">
                                       <label class="space-y-1 text-[10px] font-semibold text-cyan-300">
                                         <span>{translateText('Cash shares', getAppLanguage())}</span>
-                                        <input aria-label={translateText('Cash shares', getAppLanguage()) + ': ' + tranche.ticker} type="number" inputMode="decimal" min="0" max={quantity} step="any" value={draft.cash}
+                                        <input aria-label={translateText('Cash shares', getAppLanguage()) + ': ' + ticker} type="number" inputMode="decimal" min="0" max={quantity} step="any" value={draft.cash}
                                           onInput={(event) => onCashChange((event.currentTarget as HTMLInputElement).value)}
                                           class="min-h-11 w-full rounded border border-slate-700 bg-slate-950 px-2 py-2 text-right text-xs text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400"  {...nonAuthFieldProps}/>
                                       </label>
                                       <label class="space-y-1 text-[10px] font-semibold text-amber-300">
                                         <span>{translateText('Margin shares', getAppLanguage())}</span>
-                                        <input aria-label={translateText('Margin shares', getAppLanguage()) + ': ' + tranche.ticker} type="number" inputMode="decimal" min="0" max={quantity} step="any" value={draft.margin}
+                                        <input aria-label={translateText('Margin shares', getAppLanguage()) + ': ' + ticker} type="number" inputMode="decimal" min="0" max={quantity} step="any" value={draft.margin}
                                           onInput={(event) => onMarginChange((event.currentTarget as HTMLInputElement).value)}
                                           class="min-h-11 w-full rounded border border-slate-700 bg-slate-950 px-2 py-2 text-right text-xs text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-400"  {...nonAuthFieldProps}/>
                                       </label>
