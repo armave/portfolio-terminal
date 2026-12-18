@@ -15,9 +15,13 @@ import type {
   PortfolioState
 } from '../types/portfolio';
 
-type GuestAssignmentBrokerExecution = FreedomExecutedTrade & {
-  /** Legacy saved rows may retain the pre-normalized shares alias. */
+type GuestAssignmentBrokerExecution = Omit<FreedomExecutedTrade, 'commission'> & {
+  /** Legacy persisted execution aliases accepted by guest-ledger projection. */
+  commission: number | string | null;
   shares?: number | string | null;
+  date?: string | number | null;
+  executionPrice?: number | string | null;
+  name?: string | null;
 };
 
 export interface GuestPortfolioAssignmentRuntimeDependencies {

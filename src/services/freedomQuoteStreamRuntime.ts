@@ -15,11 +15,19 @@ interface FreedomQuoteStreamMessage {
   receivedAt: number;
 }
 
+type FreedomQuoteSocketEventMap = {
+  open: Event;
+  error: Event;
+  message: MessageEvent;
+  close: CloseEvent;
+};
+
 export interface FreedomQuoteSocketLike {
   readonly readyState: number;
-  addEventListener(type: 'open' | 'error', listener: (event: Event) => void): void;
-  addEventListener(type: 'message', listener: (event: MessageEvent) => void): void;
-  addEventListener(type: 'close', listener: (event: CloseEvent) => void): void;
+  addEventListener<K extends keyof FreedomQuoteSocketEventMap>(
+    type: K,
+    listener: (event: FreedomQuoteSocketEventMap[K]) => void
+  ): void;
   send: (data: string) => void;
   close: (code?: number, reason?: string) => void;
 }

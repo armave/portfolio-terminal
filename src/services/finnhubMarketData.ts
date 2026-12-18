@@ -55,6 +55,12 @@ function normalizeExchangeSession(value: unknown): ExchangeSession | null {
   return null;
 }
 
+function toUnknownRecord(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : null;
+}
+
 export async function fetchFinnhubMarketCalendar(
   exchange: string,
   options: { signal?: AbortSignal } = {}
@@ -64,32 +70,33 @@ export async function fetchFinnhubMarketCalendar(
   const payload = await proxyFetch('market-calendar', { exchange: normalizedExchange }, {
     ...(options.signal ? { signal: options.signal } : {})
   });
-  if (!payload || payload.ok !== true || payload.provider !== 'Finnhub' ||
-      String(payload.exchange || '').toUpperCase() !== normalizedExchange ||
-      typeof payload.providerExchange !== 'string' || !payload.providerExchange ||
-      typeof payload.timeZone !== 'string' || !payload.timeZone.trim()) {
+  const payloadRecord = toUnknownRecord(payload);
+  if (!payloadRecord || payloadRecord.ok !== true || payloadRecord.provider !== 'Finnhub' ||
+      String(payloadRecord.exchange || '').toUpperCase() !== normalizedExchange ||
+      typeof payloadRecord.providerExchange !== 'string' || !payloadRecord.providerExchange ||
+      typeof payloadRecord.timeZone !== 'string' || !payloadRecord.timeZone.trim()) {
     throw new Error('Finnhub returned an unverified exchange calendar.');
   }
-  const receivedAt = typeof payload.receivedAt === 'number' ? payload.receivedAt : Number(payload.receivedAt);
-  const market = payload.marketStatus && typeof payload.marketStatus === 'object' ? payload.marketStatus : null;
+  const receivedAt = typeof payloadRecord.receivedAt === 'number' ? payloadRecord.receivedAt : Number(payloadRecord.receivedAt);
+  const market = toUnknownRecord(payloadRecord.marketStatus);
   const observedAt = market ? (typeof market.timestamp === 'number' ? market.timestamp : Number(market.timestamp)) : Number.NaN;
   const statusTimeZone = market && typeof market.timeZone === 'string' ? market.timeZone : '';
   const statusReceivedAt = receivedAt;
   if (!Number.isFinite(receivedAt) || receivedAt <= 0 ||
       !market || !Number.isFinite(observedAt) || observedAt <= 0 ||
-      statusTimeZone !== payload.timeZone) {
+      statusTimeZone !== payloadRecord.timeZone) {
     throw new Error('Finnhub exchange calendar is missing a verifiable market-status timestamp or timezone.');
   }
-  const holidays = Array.isArray(payload.holidays)
-    ? payload.holidays.filter(isCalendarDate) : [];
+  const holidays = Array.isArray(payloadRecord.holidays)
+    ? payloadRecord.holidays.filter(isCalendarDate) : [];
   const earlyCloses: Record<string, number> = {};
-  if (payload.earlyCloses && typeof payload.earlyCloses === 'object' && !Array.isArray(payload.earlyCloses)) {
-    for (const [date, minuteValue] of Object.entries(payload.earlyCloses as Record<string, unknown>)) {
+  if (payloadRecord.earlyCloses && typeof payloadRecord.earlyCloses === 'object' && !Array.isArray(payloadRecord.earlyCloses)) {
+    for (const [date, minuteValue] of Object.entries(payloadRecord.earlyCloses as Record<string, unknown>)) {
       const minute = typeof minuteValue === 'number' ? minuteValue : Number(minuteValue);
       if (isCalendarDate(date) && Number.isInteger(minute) && minute > 0 && minute < 1440) earlyCloses[date] = minute;
     }
   }
-  const events = Array.isArray(payload.events) ? payload.events.flatMap((event: unknown) => {
+  const events = Array.isArray(payloadRecord.events) ? payloadRecord.events.flatMap((event: unknown) => {
     if (!event || typeof event !== 'object' || Array.isArray(event)) return [];
     const row = event as Record<string, unknown>;
     if (!isCalendarDate(row.date)) return [];
@@ -106,8 +113,8 @@ export async function fetchFinnhubMarketCalendar(
   const session = normalizeExchangeSession(market.session);
   return {
     exchange: normalizedExchange,
-    providerExchange: payload.providerExchange,
-    timeZone: payload.timeZone,
+    providerExchange: payloadRecord.providerExchange,
+    timeZone: payloadRecord.timeZone,
     receivedAt,
     holidays,
     earlyCloses,
@@ -138,21 +145,22 @@ export async function fetchFinnhubHistory(
     ...(options.force ? { cache: 'no-store' as RequestCache } : {}),
     ...(request.signal ? { signal: request.signal } : {})
   });
-  if (!payload || payload.ok !== true || payload.provider !== 'Finnhub' ||
-      typeof payload.symbol !== 'string' || payload.symbol.toUpperCase() !== symbol.toUpperCase()) {
-    throw new Error(typeof payload?.error === 'string'
-      ? payload.error
+  const payloadRecord = toUnknownRecord(payload);
+  if (!payloadRecord || payloadRecord.ok !== true || payloadRecord.provider !== 'Finnhub' ||
+      typeof payloadRecord.symbol !== 'string' || payloadRecord.symbol.toUpperCase() !== symbol.toUpperCase()) {
+    throw new Error(typeof payloadRecord?.error === 'string'
+      ? payloadRecord.error
       : 'Finnhub returned an unverified historical response.');
   }
   const normalized = normalizeMarketHistoryResponse({
     symbol: request.instrument.symbol,
     provider: 'Finnhub',
-    receivedAt: payload.receivedAt,
+    receivedAt: payloadRecord.receivedAt,
     interval: resolution,
     exchange: request.instrument.exchange,
     assetType: request.instrument.assetType,
     currency: request.instrument.quoteCurrency,
-    points: payload.points
+    points: payloadRecord.points
   });
   if (!request.instrument.exchange) return normalized;
   const now = Date.now();

@@ -2,11 +2,19 @@ import { getFreedomStreamLoginBlock, FREEDOM_STREAM_MAX_RETRY_DELAY_MS } from '.
 
 type FreedomAccountStreamStatus = 'connecting' | 'connected' | 'reconnecting' | 'disconnected' | 'blocked';
 
+type FreedomAccountSocketEventMap = {
+  open: Event;
+  error: Event;
+  message: MessageEvent;
+  close: CloseEvent;
+};
+
 export interface FreedomAccountSocketLike {
   readonly readyState: number;
-  addEventListener(type: 'open' | 'error', listener: (event: Event) => void): void;
-  addEventListener(type: 'message', listener: (event: MessageEvent) => void): void;
-  addEventListener(type: 'close', listener: (event: CloseEvent) => void): void;
+  addEventListener<K extends keyof FreedomAccountSocketEventMap>(
+    type: K,
+    listener: (event: FreedomAccountSocketEventMap[K]) => void
+  ): void;
   send: (data: string) => void;
   close: (code?: number, reason?: string) => void;
 }

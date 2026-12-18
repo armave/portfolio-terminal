@@ -1,5 +1,11 @@
 import type { BrokerExecutionRequestPriority } from '../types/broker';
 
+function toUnknownRecord(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : null;
+}
+
 export interface FreedomBrokerTransportRuntimeDependencies {
   proxyFetch: (
     action?: string,
@@ -354,15 +360,18 @@ export function createFreedomBrokerTransportRuntime(
           undefined,
           { cache: 'no-store' }
         );
-        const portfolio = snapshot?.data?.result?.ps;
+        const snapshotRecord = toUnknownRecord(snapshot);
+        const snapshotData = toUnknownRecord(snapshotRecord?.data);
+        const snapshotResult = toUnknownRecord(snapshotData?.result);
+        const portfolio = toUnknownRecord(snapshotResult?.ps);
         if (
-          snapshot?.ok !== true ||
-          snapshot?.source !== 'authenticated_websocket' ||
+          snapshotRecord?.ok !== true ||
+          snapshotRecord.source !== 'authenticated_websocket' ||
           portfolio?.loaded !== true ||
           !Array.isArray(portfolio?.acc) ||
           !Array.isArray(portfolio?.pos)
         ) {
-          throw new Error(snapshot?.error || 'TradeNet WebSocket portfolio snapshot is unavailable or incomplete.');
+          throw new Error(typeof snapshotRecord?.error === 'string' ? snapshotRecord.error : 'TradeNet WebSocket portfolio snapshot is unavailable or incomplete.');
         }
         dependencies.recordMetric?.('broker_portfolio_source', {
           source: 'websocket_snapshot',
@@ -396,14 +405,18 @@ export function createFreedomBrokerTransportRuntime(
           undefined,
           { cache: 'no-store' }
         );
-        if (snapshot?.ok !== true || !Array.isArray(snapshot?.data?.orders?.order)) {
+        const snapshotRecord = toUnknownRecord(snapshot);
+        const snapshotData = toUnknownRecord(snapshotRecord?.data);
+        const orders = toUnknownRecord(snapshotData?.orders);
+        const orderRows = orders?.order;
+        if (snapshotRecord?.ok !== true || !Array.isArray(orderRows)) {
           throw new Error('TradeNet WebSocket did not return a valid active-orders snapshot.');
         }
         dependencies.recordMetric?.('broker_orders_source', {
           source: 'websocket_snapshot',
-          order_count: snapshot.data.orders.order.length
+          order_count: orderRows.length
         });
-        return snapshot.data;
+        return snapshotData;
       },
       () => dependencies.proxyFetch(
         'freedom-orders',

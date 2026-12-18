@@ -1285,6 +1285,7 @@ function renderBoardAnalystConsensus(ticker: string, force = false) {
   publish('Checking analyst target…', '', 'rounded border border-slate-700 bg-slate-900 px-2.5 py-1 text-[10px] font-semibold text-slate-400');
 
   const request = fetchBoardAnalystTarget(ticker, force).then(result => {
+    if (!result) return;
     boardAnalystSnapshots.set(ticker, { ...result, fetchedAt: Date.now() });
     boardAnalystErrors.delete(ticker);
   }).catch(requestError => {
