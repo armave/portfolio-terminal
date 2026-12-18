@@ -5052,6 +5052,10 @@ table tbody tr:hover {
   font-variant-numeric: tabular-nums;
 }
 
+.ticker-daily-move {
+  gap: 0.35rem;
+}
+
 .ticker-share-count {
   background: rgba(30, 41, 59, 0.68);
   color: #cbd5e1;
