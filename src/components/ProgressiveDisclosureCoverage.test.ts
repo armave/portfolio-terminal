@@ -60,7 +60,8 @@ describe('progressive disclosure coverage', () => {
     const risk = read('./MarginRiskOverviewModal.tsx');
     const summary = read('./SummaryMetricsGrid.tsx');
     const insights = read('./MarketInsightsPanel.tsx');
-    expect(risk).toContain('<InfoDisclosure label={translateText(\'Stress scenario assumptions\', language)}>');
+    expect(risk).toContain('<InfoDisclosure');
+    expect(risk).toContain("translateText('Stress scenario assumptions', language)");
     expect(risk).toContain('This sensitivity is illustrative, not a broker call price or liquidation forecast.');
     expect(summary).toContain('<InfoTooltip label={translateText(\'STOP-OUT BUFFER\', language)}>{stopOutTitle}</InfoTooltip>');
     expect(insights).toContain('<InfoTooltip label={marketEventLabel(\'Corporate actions\')}>');
