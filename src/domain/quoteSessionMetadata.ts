@@ -1,3 +1,4 @@
+import { isUsEquityTradingDay } from './tradingCalendar';
 import { getDateTimeFormatter } from '../utils/intlFormatters';
 function mergeLiveTurnoverDetails(
   previous: Record<string, unknown> | undefined,
@@ -86,11 +87,11 @@ function quoteTradingDateFromTimestamp(timestamp: number): string | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey) || !Number.isFinite(minutes)) return null;
 
   // The post-21:00 window belongs to the following trading date. Calendar
-  // weekends are excluded; the after-midnight portion already has that date.
+  // non-trading dates are excluded; the after-midnight portion already has that date.
   if (minutes >= 21 * 60 && dateKey >= '2026-12-06') {
     const nextDate = new Date(dateKey + 'T00:00:00.000Z');
     nextDate.setUTCDate(nextDate.getUTCDate() + 1);
-    if (nextDate.getUTCDay() > 0 && nextDate.getUTCDay() < 6) {
+    if (isUsEquityTradingDay(nextDate)) {
       return nextDate.toISOString().slice(0, 10);
     }
   }

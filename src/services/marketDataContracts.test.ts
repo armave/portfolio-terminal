@@ -112,6 +112,19 @@ describe('normalizeMarketQuoteObservation', () => {
     });
   });
 
+  it('preserves an explicitly reported overnight quote session', () => {
+    const result = normalizeMarketQuoteObservation({
+      ...base,
+      session: 'OVERNIGHT-SESSION'
+    }, { now });
+    expect(result.observation).toMatchObject({
+      session: 'OVERNIGHT',
+      freshness: 'fresh',
+      observedAt: now - 30_000,
+      receivedAt: now
+    });
+  });
+
   it('never infers fresh/live data from receipt time alone', () => {
     const result = normalizeMarketQuoteObservation({
       ...base, observedAt: null, delayClass: 'unknown'
