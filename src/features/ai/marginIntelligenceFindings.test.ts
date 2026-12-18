@@ -81,7 +81,11 @@ describe('application-owned Margin Intelligence findings', () => {
       ]
     });
     expect(findings[0].evidence).toEqual(expect.arrayContaining([
-      expect.objectContaining({ label: 'Broker-reported shares', value: '0.0000 shares' })
+      expect.objectContaining({
+        ref: 'positions:AAPL.brokerReportedShares',
+        label: 'Broker-reported shares',
+        value: '0 shares'
+      })
     ]));
   });
 
@@ -126,6 +130,8 @@ describe('application-owned Margin Intelligence findings', () => {
 
   it('surfaces unpriced holdings as incomplete exposure and does not invent totals or allocation thresholds', () => {
     const context = baseContext();
+    context.account.brokerSnapshotCompleteness = 'partial';
+    context.otherOpenPositions[0].quantityReconciliation.appTotalSharesMatchBroker = null;
     context.account.valuation = {
       accountBalanceAvailable: true,
       freeCashAvailable: true,

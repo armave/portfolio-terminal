@@ -182,7 +182,7 @@ describe('margin review output validation', () => {
     }), context, articles, message => message, findings);
 
     expect(output).toContain('MEDIUM · AAPL — Complete broker snapshot differs from app total shares');
-    expect(output).toContain('Broker-reported shares: 2.0000 shares');
+    expect(output).toContain('Broker-reported shares: 2 shares');
     expect(output).toContain('Next check:');
     expect(output).toContain('The current records do not agree on the held quantity.');
     expect(output).toContain('[N1]');

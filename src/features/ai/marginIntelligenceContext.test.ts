@@ -320,7 +320,10 @@ describe('margin review portfolio context', () => {
       portfolioExposureCompleteness: 'incomplete',
       reliability: 'incomplete'
     });
-    expect(result.portfolioContext.account.marginRisk).toBeNull();
+    expect(result.portfolioContext.account.marginRisk).toMatchObject({
+      status: 'unavailable',
+      reason: 'Margin-risk inputs are incomplete.'
+    });
   });
 
   it('withholds total exposure, equity and all margin weights when positive holdings are unpriced', () => {
@@ -378,6 +381,9 @@ describe('margin review portfolio context', () => {
     expect(result.portfolioContext.otherOpenPositions.every(position =>
       position.marginMarketValueWeightPct === null
     )).toBe(true);
-    expect(result.portfolioContext.account.marginRisk).toBeNull();
+    expect(result.portfolioContext.account.marginRisk).toMatchObject({
+      status: 'unavailable',
+      reason: 'Margin-risk inputs are incomplete.'
+    });
   });
 });
