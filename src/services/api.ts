@@ -605,6 +605,7 @@ export function cancelPendingApiReads(reason: unknown = new Error('Active accoun
   readRequestScheduler.cancelAll(reason);
   proxyReadRequests.clear();
   resetMarketRequestGate();
+  clearFreedomTradeNetStreamSnapshotCache();
 }
 
 export function clearApiRequestCaches(): void {
@@ -613,7 +614,6 @@ export function clearApiRequestCaches(): void {
   cloudStateSyncRuntime.clearRequestCache();
   clearGuestPortfolioPublicationCache();
   clearFreedomCashflowCache();
-  clearFreedomTradeNetStreamSnapshotCache();
 }
 
 const authRequest = authTransportRuntime.authRequest;
