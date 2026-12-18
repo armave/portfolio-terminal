@@ -339,7 +339,7 @@ export async function handleMarketProxyRoute(request, env, url, action, symbol, 
                     typeof row.atDate !== "string" || !isValidDateOnly(row.atDate)) return [];
                 const eventName = typeof row.eventName === "string" && row.eventName.length <= 100 ? row.eventName : null;
                 const tradingHour = typeof row.tradingHour === "string" && row.tradingHour.length <= 32 ? row.tradingHour : "";
-                let earlyCloseMinute = null;
+                let earlyCloseMinute = /** @type {number | null} */ (null);
                 if (tradingHour) {
                     const match = /^(\d{2}):(\d{2})-(\d{2}):(\d{2})$/.exec(tradingHour);
                     if (match) {
