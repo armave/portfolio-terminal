@@ -13,6 +13,7 @@ import {
   getMarginDigestFreshness,
   MARGIN_REVIEW_PROMPT_VERSION,
   normalizeMarginReviewTicker,
+  normalizeMarginReviewAnalysis,
   selectMarginReviewNews,
   type MarginNewsFetchResult
 } from './marginIntelligence';
@@ -158,24 +159,26 @@ export function createMarginIntelligenceRuntime(
 
       if (cached && !detail?.refresh) {
         const freshness = getMarginDigestFreshness(cached.digest, latestCacheFingerprint, now());
-        dependencies.setState({
-          title: cached.digest.title || title,
-          scope: cached.digest.scope,
-          ...(cached.digest.ticker ? { ticker: cached.digest.ticker } : {}),
-          loading: false,
-          analysis: cached.digest.analysis,
-          articles: cached.digest.articles,
-          ...(cached.digest.coverage ? { coverage: cached.digest.coverage } : {}),
-          stale: freshness.stale,
-          staleReasons: freshness.reasons,
-          ...(cached.digest.snapshotAsOf ? { snapshotAsOf: cached.digest.snapshotAsOf } : {}),
-          syncedAt: cached.digest.syncedAt,
-          digestRevision: cached.revision,
-          ...(cached.migrationStatus === 'pending' ? {
-            error: dependencies.translate('This saved Margin Intelligence review still needs an encryption upgrade. Retry the migration from Settings.')
-          } : {})
-        });
-        return;
+        if (!freshness.reasons.includes('prompt-changed') || cached.migrationStatus === 'pending') {
+          dependencies.setState({
+            title: cached.digest.title || title,
+            scope: cached.digest.scope,
+            ...(cached.digest.ticker ? { ticker: cached.digest.ticker } : {}),
+            loading: false,
+            analysis: cached.digest.analysis,
+            articles: cached.digest.articles,
+            ...(cached.digest.coverage ? { coverage: cached.digest.coverage } : {}),
+            stale: freshness.stale,
+            staleReasons: freshness.reasons,
+            ...(cached.digest.snapshotAsOf ? { snapshotAsOf: cached.digest.snapshotAsOf } : {}),
+            syncedAt: cached.digest.syncedAt,
+            digestRevision: cached.revision,
+            ...(cached.migrationStatus === 'pending' ? {
+              error: dependencies.translate('This saved Margin Intelligence review still needs an encryption upgrade. Retry the migration from Settings.')
+            } : {})
+          });
+          return;
+        }
       }
 
       if (cached) {
@@ -218,8 +221,14 @@ export function createMarginIntelligenceRuntime(
 
       const { articles, coverage } = selectMarginReviewNews(newsResults, reviewInput.priorityTickers);
       const prompt = buildMarginReviewPrompt(reviewInput.portfolioContext, coverage, articles);
-      const analysis = await generateAnalysis(prompt);
-      if (!analysis) throw new Error('Gemini returned an empty analysis.');
+      const generatedAnalysis = await generateAnalysis(prompt);
+      if (!generatedAnalysis) throw new Error('Gemini returned an empty analysis.');
+      const analysis = normalizeMarginReviewAnalysis(
+        generatedAnalysis,
+        reviewInput.portfolioContext,
+        articles,
+        dependencies.translate
+      );
       if (!requestGuard.isCurrent(requestId)) return;
 
       const latestInput = buildContext(
