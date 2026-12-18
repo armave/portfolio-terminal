@@ -18,10 +18,20 @@ describe('Margin Intelligence source article links', () => {
     expect(source).toContain('rel="noopener noreferrer"');
     expect(source).not.toContain('href={article.url}');
   });
-  it('discloses the external AI provider and the data sent for analysis', () => {
+  it('keeps the external AI-provider disclosure available but collapsed by default', () => {
     const source = readFileSync(new URL('./MarginIntelligenceModal.tsx', import.meta.url), 'utf8');
+    expect(source).toContain("import { InfoDisclosure } from './InfoDisclosure';");
+    expect(source).toContain("<InfoDisclosure label={translateText('AI data use and storage', getAppLanguage())} className=\"mt-2\">");
     expect(source).toContain('When a Margin Intelligence review is generated, selected portfolio facts and up to 12 recent news headlines and summaries are sent to Google Gemini. The generated review and selected source metadata are saved as an encrypted cloud digest.');
     expect(source).toContain('translateText(');
+  });
+
+  it('renders only source cards explicitly cited by validated analysis', () => {
+    const source = readFileSync(new URL('./MarginIntelligenceModal.tsx', import.meta.url), 'utf8');
+    expect(source).toContain('const citedArticles = data.articles.filter');
+    expect(source).toContain('citedArticles.map((article, index)');
+    expect(source).not.toContain('data.articles.map((article, index)');
+    expect(source).not.toContain('News coverage by position');
   });
 
 });
