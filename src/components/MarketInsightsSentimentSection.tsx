@@ -1,8 +1,10 @@
 import { formatRelativeTime } from '../utils/relativeTime';
 import { decodeHtmlEntities } from '../utils/formatters';
+import { getAppLanguage, translateText } from '../services/i18n';
 import { renderStocktwitsBody } from '../features/quotes/stocktwitsMessagePresentation';
 import { getStocktwitsSentiment } from '../features/quotes/marketInsightsContent';
 import type { StocktwitsMessage, StocktwitsStream } from '../services/api';
+import type { ComponentChildren } from 'preact';
 import { MarketInsightsLoadingSkeleton } from './MarketInsightsLoadingSkeleton';
 
 interface MarketInsightsSentimentSectionProps {
@@ -13,11 +15,10 @@ interface MarketInsightsSentimentSectionProps {
   currentStocktwitsUpdatedAt: number | null;
   stocktwitsRequested: boolean;
   filteredStocktwitsMessages: StocktwitsMessage[];
-  safeStocktwitsStreamUrl: string | null;
+  stocktwitsExternalLink: ComponentChildren;
   onRefresh: () => void;
 }
-
-/** Optional Stocktwits community feed with request/cache ownership in Market Insights. */
+/** Optional Stocktwits community feed; requests remain parent-owned. */
 export function MarketInsightsSentimentSection({
   ticker,
   currentStocktwitsData,
@@ -26,11 +27,11 @@ export function MarketInsightsSentimentSection({
   currentStocktwitsUpdatedAt,
   stocktwitsRequested,
   filteredStocktwitsMessages,
-  safeStocktwitsStreamUrl,
+  stocktwitsExternalLink,
   onRefresh
 }: MarketInsightsSentimentSectionProps) {
   return (
-<section class="mt-3 rounded-lg border border-slate-800/80 bg-slate-950/70 p-3" aria-labelledby="stocktwitsHeading">
+      <section class="mt-3 rounded-lg border border-slate-800/80 bg-slate-950/70 p-3" aria-labelledby="stocktwitsHeading">
         <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 id="stocktwitsHeading" class="text-xs font-black uppercase tracking-wider text-slate-100">
@@ -42,12 +43,7 @@ export function MarketInsightsSentimentSection({
             aria-label="Refresh Stocktwits messages">
             {currentStocktwitsLoading ? 'Refreshing…' : stocktwitsRequested ? 'Refresh' : 'Load'}
           </button>
-          {safeStocktwitsStreamUrl && (
-            <a href={safeStocktwitsStreamUrl} target="_blank" rel="noopener noreferrer"
-              class="inline-flex min-h-11 items-center text-[10px] font-semibold text-cyan-400 hover:text-cyan-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400">
-              Open Stocktwits ↗
-            </a>
-          )}
+          {stocktwitsExternalLink}
         </div>
 
         {!ticker ? (

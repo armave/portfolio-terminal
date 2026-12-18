@@ -1,6 +1,6 @@
 import { nonAuthFieldProps, nonAuthTextFieldProps } from '../ui/nonAuthFieldProps';
-import { getAppLanguage, translateText } from '../services/i18n';
 import { formatRelativeTime } from '../utils/relativeTime';
+import { getAppLanguage, translateText } from '../services/i18n';
 import { InfoTooltip } from './InfoTooltip';
 import {
   formatMarketEventDate,
@@ -31,7 +31,7 @@ interface MarketInsightsCalendarSectionProps {
   onCorporateActionAction: (event: MarketInsightsCalendarViewModel['corporateActions'][number]) => void;
 }
 
-/** Earnings calendar, corporate-action evidence and opt-in price history presentation. */
+/** Earnings, corporate-action evidence and daily price history presentation. */
 export function MarketInsightsCalendarSection({
   viewModel,
   marketHistoryCorrections,
@@ -49,6 +49,7 @@ export function MarketInsightsCalendarSection({
   onCorporateActionAction
 }: MarketInsightsCalendarSectionProps) {
   const {
+    calendar: cal,
     earningsHistory: eh,
     currentEvents,
     eventsLoading,
@@ -339,6 +340,5 @@ export function MarketInsightsCalendarSection({
             )}
           </div>
         </div>
-      
   );
 }

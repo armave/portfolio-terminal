@@ -4,7 +4,7 @@ interface MarketInsightsAnalystsSectionProps {
   viewModel: MarketInsightsAnalystsViewModel;
 }
 
-/** Analyst targets and recent rating actions using a display-only view model. */
+/** Analyst targets and recent firm actions using an immutable typed view model. */
 export function MarketInsightsAnalystsSection({ viewModel }: MarketInsightsAnalystsSectionProps) {
   return (
         <div>
@@ -41,8 +41,7 @@ export function MarketInsightsAnalystsSection({ viewModel }: MarketInsightsAnaly
             {viewModel.recentActions.length > 0 ? (
               viewModel.recentActions.map((u, idx) => {
                 const fromToGrade = u.grade;
-                return (
-                  <div
+                return (<div
                     key={idx}
                     class="flex justify-between items-center border-b border-slate-800/60 py-1.5 last:border-0"
                   >
@@ -57,13 +56,12 @@ export function MarketInsightsAnalystsSection({ viewModel }: MarketInsightsAnaly
                     >
                       {fromToGrade}
                     </span>
-                  </div>
-                )
-              })
+                  </div>);
+              })})
             ) : (
               <div class="text-slate-500">No recent actions</div>
             )}
           </div>
         </div>
-      );
+      );;
 }

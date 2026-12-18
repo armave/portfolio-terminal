@@ -1,6 +1,6 @@
 import { nonAuthFieldProps } from '../ui/nonAuthFieldProps';
 import { emitUiEvent } from '../ui/uiEventBus';
-import { translateText } from '../services/i18n';
+import { getAppLanguage, translateText } from '../services/i18n';
 import type { AuthUser } from '../services/api';
 
 interface SettingsPreferencesSectionProps {

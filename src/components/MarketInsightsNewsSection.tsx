@@ -3,6 +3,7 @@ import { formatRelativeTime } from '../utils/relativeTime';
 import { getAppLanguage, translateText } from '../services/i18n';
 import { formatNewsRelativeTime } from '../features/quotes/marketInsightsContent';
 import type { MarketNewsItem } from '../services/api';
+import type { TargetedMouseEvent } from 'preact';
 import { MarketInsightsLoadingSkeleton } from './MarketInsightsLoadingSkeleton';
 
 interface MarketInsightsNewsSectionProps {
@@ -12,10 +13,10 @@ interface MarketInsightsNewsSectionProps {
   currentNewsUpdatedAt: number | null;
   newsDisplayLimit: number;
   setNewsDisplayLimit: (limit: number) => void;
-  onSelectArticle: (article: MarketNewsItem, trigger: HTMLButtonElement) => void;
+  onSelectArticle: (article: MarketNewsItem, event: TargetedMouseEvent<HTMLButtonElement>) => void;
 }
 
-/** Company news feed; selection and focus restoration remain parent-owned. */
+/** Company news feed; loading, error, empty and populated markup is unchanged. */
 export function MarketInsightsNewsSection({
   currentNewsData,
   currentNewsLoading,
@@ -63,7 +64,7 @@ if (currentNewsLoading && currentNewsData.length === 0) {
               <button
                 key={n.id || n.url || idx}
                 type="button"
-                onClick={(event) => onSelectArticle(n, event.currentTarget)}
+                onClick={(event) => onSelectArticle(n, event)}
                 aria-label={`Read news: ${n.headline || 'Untitled article'}`}
                 class="news-feed-item block min-h-11 w-full text-left bg-slate-900/60 p-2.5 rounded border border-slate-800 hover:border-cyan-800 transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400"
               >

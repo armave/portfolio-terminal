@@ -1,9 +1,9 @@
 import { getActivePortfolioStorageScope } from '../services/storage';
 import { translateText } from '../services/i18n';
 import type { AuthUser } from '../services/api';
+import type { ComponentChildren } from 'preact';
 import { PwaUpdateStatus } from './PwaUpdateStatus';
 import { MarginDigestSecurityPanel } from './MarginDigestSecurityPanel';
-import { PortfolioMethodologyPanel } from './PortfolioMethodologyPanel';
 
 interface SettingsMaintenanceSectionProps {
   account: AuthUser | null;
@@ -13,9 +13,10 @@ interface SettingsMaintenanceSectionProps {
   setAdvancedMaintenanceOpen: (open: boolean) => void;
   methodologyHelpOpen: boolean;
   setMethodologyHelpOpen: (open: boolean) => void;
+  methodologyPanel: ComponentChildren;
 }
 
-export function SettingsMaintenanceSection({ account, LoadedDeviceCheckSummary, deviceCheckLoadFailed, advancedMaintenanceOpen, setAdvancedMaintenanceOpen, methodologyHelpOpen, setMethodologyHelpOpen }: SettingsMaintenanceSectionProps) {
+export function SettingsMaintenanceSection({ account, LoadedDeviceCheckSummary, deviceCheckLoadFailed, advancedMaintenanceOpen, setAdvancedMaintenanceOpen, methodologyHelpOpen, setMethodologyHelpOpen, methodologyPanel }: SettingsMaintenanceSectionProps) {
   return (
     <>
       <section id="settings-maintenance-section" class="settings-section" aria-labelledby="settingsMaintenanceTitle">
@@ -52,7 +53,7 @@ export function SettingsMaintenanceSection({ account, LoadedDeviceCheckSummary, 
           onToggle={(event) => setMethodologyHelpOpen((event.currentTarget as HTMLDetailsElement).open)}
         >
           <summary>{translateText('Metric methodology and data notes')}</summary>
-          <div class="pt-3"><PortfolioMethodologyPanel /></div>
+          <div class="pt-3">{methodologyPanel}</div>
         </details>
       </section>
     </>

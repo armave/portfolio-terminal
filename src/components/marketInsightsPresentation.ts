@@ -13,8 +13,6 @@ export interface MarketInsightsFundamentalsViewModel {
   priceToBook: string | number;
   totalDebt: string;
 }
-
-/** Prepare display strings without changing provider values or zero/missing semantics. */
 export function createMarketInsightsFundamentalsViewModel(data: YahooDeepStockData): MarketInsightsFundamentalsViewModel {
   const valuation = data.valuation || {};
   const financialHealth = data.financialHealth || {};
@@ -29,13 +27,11 @@ export function createMarketInsightsFundamentalsViewModel(data: YahooDeepStockDa
     totalDebt: financialHealth.totalDebt ? '$' + (financialHealth.totalDebt / 1e9).toFixed(2) + 'B' : '—'
   };
 }
-
 export interface MarketInsightsAnalystActionViewModel {
   firm: string | null;
   grade: string;
   action: string | null;
 }
-
 export interface MarketInsightsAnalystsViewModel {
   mean: string;
   high: string;
@@ -43,8 +39,6 @@ export interface MarketInsightsAnalystsViewModel {
   consensus: string;
   recentActions: MarketInsightsAnalystActionViewModel[];
 }
-
-/** Prepare the same four most-recent actions and grade text used by the original tab. */
 export function createMarketInsightsAnalystsViewModel(data: YahooDeepStockData): MarketInsightsAnalystsViewModel {
   const targets = data.analystTargets || {};
   const actions = data.upgradesDowngrades || [];
@@ -62,17 +56,14 @@ export function createMarketInsightsAnalystsViewModel(data: YahooDeepStockData):
     })
   };
 }
-
 export interface MarketInsightsHistoryCorrectionDraft {
   timestamp: number;
   previous: MarketPricePoint;
   correctedPrice: string;
   reason: string;
 }
-
 export type MarketInsightsHistoryCorrectionApplication =
   ReturnType<typeof applyMarketHistoryCorrectionsToResult>;
-
 export interface MarketInsightsCalendarViewModel {
   calendar: YahooDeepStockData['calendar'];
   earningsHistory: YahooDeepStockData['earningsHistory'];

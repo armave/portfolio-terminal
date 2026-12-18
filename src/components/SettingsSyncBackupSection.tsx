@@ -11,7 +11,7 @@ interface SettingsSyncBackupSectionProps {
   refreshInterval: string;
   handleIntervalChange: (event: Event) => void;
   hasCloudConflict: boolean;
-  cloudSyncStatus: { status: string; lastSyncedAt?: number | null };
+  cloudSyncStatus: { status: string; lastSyncedAt: number | null };
   syncingPortfolio: boolean;
   handleManualPortfolioSync: () => Promise<void>;
   manualSyncResult: ManualPortfolioSyncResult | null;

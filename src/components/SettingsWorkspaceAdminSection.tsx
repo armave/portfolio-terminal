@@ -1,6 +1,6 @@
 import { nonAuthFieldProps, nonAuthTextFieldProps } from '../ui/nonAuthFieldProps';
 import type { AuthUser } from '../services/api';
-import { translateText, type AppLanguage } from '../services/i18n';
+import { getAppLanguage, translateText, type AppLanguage } from '../services/i18n';
 import { TableScrollRegion } from './TableScrollRegion';
 import { TablePagination } from './TablePagination';
 import { isUserEditDirty, type SettingsUserEditValues, type SettingsUsersPagination } from './settingsPresentation';

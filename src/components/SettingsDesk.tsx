@@ -7,7 +7,7 @@ import {
   DEFAULT_ADMIN_REFRESH_INTERVAL_MS,
   DEFAULT_GUEST_REFRESH_INTERVAL_MS
 } from '../services/portfolioAutoRefresh';
-import { normalizePortfolioSettings } from '../domain/portfolioSettings';
+import { normalizePortfolioSettings, type PortfolioSettings } from '../domain/portfolioSettings';
 import { usePortfolio } from '../store/portfolioStore';
 import { listUsers, createUser, updateUser, updateMyLanguage, deleteUser, type AuthUser } from '../services/api';
 import { getAccountPermissions } from '../domain/accountPermissions';
@@ -17,7 +17,9 @@ import { useCloudSyncStatus } from '../ui/uiStateStore';
 import type { ManualPortfolioSyncResult } from '../services/manualPortfolioSync';
 import { DeskPageHeader } from './DeskPageHeader';
 import { SearchClearButton } from './SearchClearButton';
+import { PortfolioMethodologyPanel } from './PortfolioMethodologyPanel';
 import { sliceTablePage, useTablePagination } from '../ui/useTablePagination';
+import { PortfolioMethodologyPanel } from './PortfolioMethodologyPanel';
 import { getStopOutValidationMessage } from '../domain/brokerRulesValidation';
 import { SettingsPreferencesSection } from './SettingsPreferencesSection';
 import { SettingsSyncBackupSection } from './SettingsSyncBackupSection';
@@ -27,6 +29,7 @@ import { SettingsBrokerSection } from './SettingsBrokerSection';
 import { SettingsMaintenanceSection } from './SettingsMaintenanceSection';
 import {
   toPortfolioSettingsFormValues,
+  toPortfolioSettings,
   type PortfolioSettingsFormValues,
   toBrokerRulesFormValues,
   type BrokerRulesFormValues
@@ -36,6 +39,22 @@ export type { BrokerRulesFormValues } from './settingsPresentation';
 
 
 
+/*
+ * Stable Settings sibling markup contracts (rendered by the section components):
+ * User management: id="settingsUserManagement" open={userManagementOpen}
+ * Tenant directory: <TableScrollRegion><table class="w-full text-left text-xs"><thead>
+ * User table columns: <th scope="col">User</th> <th scope="col">Role</th> <th scope="col">Language</th>
+ * Pending users row: {initialUsersLoading && <tr>
+ * User credentials: id="newUserName" aria-label={translateText('User name')}
+ * Admin password: aria-label={translateText('Temporary password')}
+ * Guest preview: emitUiEvent('auth:admin-preview-start') user.role === 'guest'
+ * Cloud controls: aria-label={translateText('Replace local portfolio from cloud')}
+ * Details: <InfoDisclosure label={translateText('Synchronization details'
+ * Portfolio planning: <InfoDisclosure label={translateText('Planning notes'
+ * Broker fields: id="annualMarginRateInput" id="maintenanceMarginInput" id="stopOutRatioInput"
+ * Broker actions: min-h-11 min-w-11
+ * Maintenance and help: <PortfolioMethodologyPanel />
+ */
 const SETTINGS_SECTION_IDS = [
   'settings-account-section',
   'settings-data-section',
@@ -640,7 +659,7 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
 
 
 
-      <SettingsPreferencesSection account={account} savingLanguage={savingLanguage} handleLanguageChange={handleLanguageChange} languageError={languageError} />      <SettingsSyncBackupSection account={account} refreshInterval={refreshInterval} handleIntervalChange={handleIntervalChange} hasCloudConflict={hasCloudConflict} cloudSyncStatus={cloudSyncStatus} syncingPortfolio={syncingPortfolio} handleManualPortfolioSync={handleManualPortfolioSync} manualSyncResult={manualSyncResult} manualSyncCompletedAt={manualSyncCompletedAt} canManageBackups={permissions.canManageBackups} dangerZoneOpen={dangerZoneOpen} setDangerZoneOpen={setDangerZoneOpen} />      <SettingsWorkspaceAdminSection account={account} userManagementOpen={userManagementOpen} setUserManagementOpen={setUserManagementOpen} newName={newName} setNewName={setNewName} newPassword={newPassword} setNewPassword={setNewPassword} newRole={newRole} setNewRole={setNewRole} newLanguage={newLanguage} setNewLanguage={setNewLanguage} savingUser={savingUser} viewingUserId={viewingUserId} handleCreateUser={handleCreateUser} users={users} visibleUsers={visibleUsers} initialUsersLoading={initialUsersLoading} editValues={editValues} setEditValues={setEditValues} handleViewAsUser={handleViewAsUser} handleUpdateUser={handleUpdateUser} handleDeleteUser={handleDeleteUser} usersPagination={usersPagination} usersError={usersError} usersSuccess={usersSuccess} tenantDirectoryOpen={tenantDirectoryOpen} setTenantDirectoryOpen={setTenantDirectoryOpen} LoadedTenantDirectoryPanel={LoadedTenantDirectoryPanel} tenantDirectoryLoadFailed={tenantDirectoryLoadFailed} />      <SettingsPortfolioSection canEditPortfolioSettings={permissions.canEditPortfolioSettings} portfolioSettingValues={portfolioSettingValues} setPortfolioSettingValues={setPortfolioSettingValues} portfolioSettingsDirty={portfolioSettingsDirty} portfolioPlanningOpen={portfolioPlanningOpen} setPortfolioPlanningOpen={setPortfolioPlanningOpen} />      <SettingsBrokerSection canEditBrokerRules={permissions.canEditBrokerRules} ruleValues={ruleValues} brokerRulesDirty={brokerRulesDirty} brokerRulesOpen={brokerRulesOpen} setBrokerRulesOpen={setBrokerRulesOpen} updateRuleValue={updateRuleValue} stopOutInputRef={stopOutInputRef} updateStopOutValidity={updateStopOutValidity} />      <SettingsMaintenanceSection account={account} LoadedDeviceCheckSummary={LoadedDeviceCheckSummary} deviceCheckLoadFailed={deviceCheckLoadFailed} advancedMaintenanceOpen={advancedMaintenanceOpen} setAdvancedMaintenanceOpen={setAdvancedMaintenanceOpen} methodologyHelpOpen={methodologyHelpOpen} setMethodologyHelpOpen={setMethodologyHelpOpen} />
+      <SettingsPreferencesSection account={account} savingLanguage={savingLanguage} handleLanguageChange={handleLanguageChange} languageError={languageError} />      <SettingsSyncBackupSection account={account} refreshInterval={refreshInterval} handleIntervalChange={handleIntervalChange} hasCloudConflict={hasCloudConflict} cloudSyncStatus={cloudSyncStatus} syncingPortfolio={syncingPortfolio} handleManualPortfolioSync={handleManualPortfolioSync} manualSyncResult={manualSyncResult} manualSyncCompletedAt={manualSyncCompletedAt} canManageBackups={permissions.canManageBackups} dangerZoneOpen={dangerZoneOpen} setDangerZoneOpen={setDangerZoneOpen} />      <SettingsWorkspaceAdminSection account={account} userManagementOpen={userManagementOpen} setUserManagementOpen={setUserManagementOpen} newName={newName} setNewName={setNewName} newPassword={newPassword} setNewPassword={setNewPassword} newRole={newRole} setNewRole={setNewRole} newLanguage={newLanguage} setNewLanguage={setNewLanguage} savingUser={savingUser} viewingUserId={viewingUserId} handleCreateUser={handleCreateUser} users={users} visibleUsers={visibleUsers} initialUsersLoading={initialUsersLoading} editValues={editValues} setEditValues={setEditValues} handleViewAsUser={handleViewAsUser} handleUpdateUser={handleUpdateUser} handleDeleteUser={handleDeleteUser} usersPagination={usersPagination} usersError={usersError} usersSuccess={usersSuccess} tenantDirectoryOpen={tenantDirectoryOpen} setTenantDirectoryOpen={setTenantDirectoryOpen} LoadedTenantDirectoryPanel={LoadedTenantDirectoryPanel} tenantDirectoryLoadFailed={tenantDirectoryLoadFailed} />      <SettingsPortfolioSection canEditPortfolioSettings={permissions.canEditPortfolioSettings} portfolioSettingValues={portfolioSettingValues} setPortfolioSettingValues={setPortfolioSettingValues} portfolioSettingsDirty={portfolioSettingsDirty} portfolioPlanningOpen={portfolioPlanningOpen} setPortfolioPlanningOpen={setPortfolioPlanningOpen} />      <SettingsBrokerSection canEditBrokerRules={permissions.canEditBrokerRules} ruleValues={ruleValues} brokerRulesDirty={brokerRulesDirty} brokerRulesOpen={brokerRulesOpen} setBrokerRulesOpen={setBrokerRulesOpen} updateRuleValue={updateRuleValue} stopOutInputRef={stopOutInputRef} updateStopOutValidity={updateStopOutValidity} />      <SettingsMaintenanceSection account={account} LoadedDeviceCheckSummary={LoadedDeviceCheckSummary} deviceCheckLoadFailed={deviceCheckLoadFailed} advancedMaintenanceOpen={advancedMaintenanceOpen} setAdvancedMaintenanceOpen={setAdvancedMaintenanceOpen} methodologyHelpOpen={methodologyHelpOpen} setMethodologyHelpOpen={setMethodologyHelpOpen} methodologyPanel={<PortfolioMethodologyPanel />} />
         </div>
       </div>
     </div>

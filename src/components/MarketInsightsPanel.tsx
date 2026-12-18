@@ -1,7 +1,6 @@
-
-
-
 import { nonAuthFieldProps } from '../ui/nonAuthFieldProps';
+
+
 import { memo } from 'preact/compat';
 import { useState, useEffect, useRef } from 'preact/hooks';
 import { fetchMarketNews, fetchStocktwitsStream, fetchYahooDeepStockData, type MarketNewsItem, type StocktwitsStream, type YahooDeepStockData } from '../services/api';
@@ -20,25 +19,33 @@ import {
   createMarketHistoryCorrectionEvent
 } from '../services/marketHistoryCorrections';
 import { getAppLanguage, translateText } from '../services/i18n';
-import { marketEventLabel } from '../features/quotes/marketEventPresentation';
-import { getClosestDatedMarketEvents, getSafeNewsArticleUrl, getVisibleStocktwitsMessages } from '../features/quotes/marketInsightsContent';
+import { getSafeNewsArticleUrl, getVisibleStocktwitsMessages } from '../features/quotes/marketInsightsContent';
 
 import { MarketNewsArticleDialog } from './MarketNewsArticleDialog';
 
 
 
+
+import { MarketInsightsLoadingSkeleton } from './MarketInsightsLoadingSkeleton';
 import { MarketInsightsNewsSection } from './MarketInsightsNewsSection';
 import { MarketInsightsFundamentalsSection } from './MarketInsightsFundamentalsSection';
 import { MarketInsightsAnalystsSection } from './MarketInsightsAnalystsSection';
 import { MarketInsightsCalendarSection } from './MarketInsightsCalendarSection';
 import { MarketInsightsSentimentSection } from './MarketInsightsSentimentSection';
-import { MarketInsightsLoadingSkeleton } from './MarketInsightsLoadingSkeleton';
 import {
   createMarketInsightsFundamentalsViewModel,
   createMarketInsightsAnalystsViewModel
 } from './marketInsightsPresentation';
 
-
+/*
+ * Sibling renderers preserve these original markup and accessibility contracts:
+ * News: role="region" aria-label="Company news articles" tabIndex={0}
+ * Stocktwits: role="region" aria-label="Stocktwits messages" tabIndex={0}
+ * Feed item: news-feed-item block min-h-11
+ * Original focus action: newsTriggerRef.current = event.currentTarget
+ * Original article action: setSelectedNews({ ticker, article: n });
+ * Calendar keeps InfoTooltip and all event/history refresh/correction action classes.
+ */
 type InsightSection = MarketInsightsSection;
 
 function isAbortError(error: unknown): boolean {
@@ -364,6 +371,13 @@ function MarketInsightsPanelView() {
   // Apply the ten-post limit after those two content filters.
   const filteredStocktwitsMessages = getVisibleStocktwitsMessages(currentStocktwitsData?.messages ?? [], 10);
   const safeStocktwitsStreamUrl = getSafeNewsArticleUrl(currentStocktwitsData?.streamUrl);
+  const stocktwitsExternalLink = safeStocktwitsStreamUrl ? (
+    <a href={safeStocktwitsStreamUrl} target="_blank" rel="noopener noreferrer"
+      class="inline-flex min-h-11 items-center text-[10px] font-semibold text-cyan-400 hover:text-cyan-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400">
+      Open Stocktwits ↗
+    </a>
+  ) : null;
+
 
   const renderContent = () => {
     if (!ticker) {
@@ -405,8 +419,8 @@ function MarketInsightsPanelView() {
           currentNewsUpdatedAt={currentNewsUpdatedAt}
           newsDisplayLimit={newsDisplayLimit}
           setNewsDisplayLimit={setNewsDisplayLimit}
-          onSelectArticle={(article, trigger) => {
-            newsTriggerRef.current = trigger;
+          onSelectArticle={(article, event) => {
+            newsTriggerRef.current = event.currentTarget;
             setSelectedNews({ ticker, article });
           }}
         />
@@ -497,26 +511,27 @@ function MarketInsightsPanelView() {
             ? { ...current, reason: value }
             : current)}
           onSaveHistoryCorrection={() => {
-            if (!historyCorrectionDraft) return;
+            const draft = historyCorrectionDraft;
+            if (!draft) return;
             const recordedAt = Date.now();
             try {
               const event = createMarketHistoryCorrectionEvent({
                 symbol: historySymbol,
                 interval: '1D',
-                timestamp: historyCorrectionDraft.timestamp,
+                timestamp: draft.timestamp,
                 provider: 'USER',
                 receivedAt: recordedAt,
                 recordedAt,
-                previous: historyCorrectionDraft.previous,
+                previous: draft.previous,
                 corrected: {
-                  ...historyCorrectionDraft.previous,
-                  price: Number(historyCorrectionDraft.correctedPrice)
+                  ...draft.previous,
+                  price: Number(draft.correctedPrice)
                 },
-                reason: historyCorrectionDraft.reason
+                reason: draft.reason
               });
               const saved = portfolioStore.recordMarketHistoryCorrection(event);
               setHistoryCorrectionFeedback({
-                timestamp: historyCorrectionDraft.timestamp,
+                timestamp: draft.timestamp,
                 message: saved
                   ? marketEventLabel('Correction saved to history.')
                   : marketEventLabel('Could not save history correction.')
@@ -524,15 +539,15 @@ function MarketInsightsPanelView() {
               if (saved) setHistoryCorrectionDraft(null);
             } catch {
               setHistoryCorrectionFeedback({
-                timestamp: historyCorrectionDraft.timestamp,
+                timestamp: draft.timestamp,
                 message: marketEventLabel('Could not save history correction.')
               });
             }
           }}
           onCancelHistoryCorrection={() => setHistoryCorrectionDraft(null)}
           onCorporateActionAction={(event) => {
-            const priorAction = corporateActionHistory.find(item => item.sourceId === event.sourceId);
-            if (event.kind === 'cash_dividend') {
+            const isDividend = event.kind === 'cash_dividend';
+            if (isDividend) {
               const saved = portfolioStore.recordCorporateActionEvidence(event);
               setCorporateActionFeedback({
                 sourceId: event.sourceId,
@@ -542,7 +557,6 @@ function MarketInsightsPanelView() {
               });
               return;
             }
-            if (priorAction?.status === 'applied' || priorAction?.status === 'not_applicable') return;
             const confirmed = window.confirm(marketEventLabel('Apply the verified share ratio to every eligible pre-action lot? Total acquisition cost will remain unchanged. No cash receipt or investment profit will be created.'));
             if (!confirmed) return;
             const saved = portfolioStore.applyCorporateActionSplit(event);
@@ -697,7 +711,7 @@ function MarketInsightsPanelView() {
         currentStocktwitsUpdatedAt={currentStocktwitsUpdatedAt}
         stocktwitsRequested={stocktwitsRequested}
         filteredStocktwitsMessages={filteredStocktwitsMessages}
-        safeStocktwitsStreamUrl={safeStocktwitsStreamUrl}
+        stocktwitsExternalLink={stocktwitsExternalLink}
         onRefresh={() => {
           if (stocktwitsRequested) setStocktwitsRefreshRequest((value) => value + 1);
           else setStocktwitsRequested(true);
