@@ -155,68 +155,6 @@ export function createFreedomBrokerTransportRuntime(
     }
   }, operation);
 
-  const runCachedQuoteSnapshot = (
-    key: string,
-    request: (signal: AbortSignal) => Promise<unknown>,
-    callerSignal?: AbortSignal
-  ): Promise<unknown> => {
-    if (callerSignal?.aborted) return Promise.reject(createAbortError(callerSignal.reason));
-    syncStreamSnapshotScope();
-
-    const cached = streamSnapshotRequests.get(key);
-    if (cached && (cached.pending || cached.expiresAt > now())) {
-      dependencies.recordMetric?.('stream_snapshot_cache_hit', { operation: 'freedom_quote' });
-      if (cached.pending && cached.controller) return subscribeToQuoteSnapshot(key, cached, callerSignal);
-      return cached.promise;
-    }
-
-    const controller = new AbortController();
-    const timeoutError = new Error('TradeNet WebSocket quote request timed out.');
-    timeoutError.name = 'TimeoutError';
-    const entry: StreamSnapshotCacheEntry = {
-      promise: Promise.resolve(undefined),
-      pending: true,
-      expiresAt: Number.POSITIVE_INFINITY,
-      controller,
-      subscribers: new Set(),
-      abandoned: false
-    };
-    const deadline = setTimeout(() => controller.abort(timeoutError), QUOTE_SNAPSHOT_REQUEST_TIMEOUT_MS);
-    entry.clearDeadline = () => clearTimeout(deadline);
-
-    const pending = Promise.resolve().then(async () => {
-      if (controller.signal.aborted) throw createAbortError(controller.signal.reason);
-      try {
-        return await request(controller.signal);
-      } catch (error) {
-        if (controller.signal.reason === timeoutError) throw timeoutError;
-        throw error;
-      }
-    }).then(
-      (data) => {
-        entry.pending = false;
-        entry.clearDeadline?.();
-        if (!entry.abandoned && streamSnapshotRequests.get(key) === entry) {
-          entry.expiresAt = now() + STREAM_SNAPSHOT_SUCCESS_TTL_MS;
-        }
-        return data;
-      },
-      (error: unknown) => {
-        entry.pending = false;
-        entry.clearDeadline?.();
-        if (entry.abandoned || isAbortError(error)) {
-          if (streamSnapshotRequests.get(key) === entry) streamSnapshotRequests.delete(key);
-        } else if (streamSnapshotRequests.get(key) === entry) {
-          entry.expiresAt = now() + STREAM_SNAPSHOT_FAILURE_COOLDOWN_MS;
-        }
-        throw error;
-      }
-    );
-    entry.promise = pending;
-    streamSnapshotRequests.set(key, entry);
-    return subscribeToQuoteSnapshot(key, entry, callerSignal);
-  };
-
   const subscribeToQuoteSnapshot = (
     key: string,
     entry: StreamSnapshotCacheEntry,
@@ -227,11 +165,13 @@ export function createFreedomBrokerTransportRuntime(
 
     return new Promise((resolve, reject) => {
       let settled = false;
+      let subscriber: StreamSnapshotSubscriber;
+      let onAbort = (): void => {};
       const cleanup = (): void => {
         signal?.removeEventListener('abort', onAbort);
         entry.subscribers?.delete(subscriber);
       };
-      const subscriber: StreamSnapshotSubscriber = {
+      subscriber = {
         cancel: (reason) => {
           if (settled) return;
           settled = true;
@@ -239,7 +179,7 @@ export function createFreedomBrokerTransportRuntime(
           reject(reason);
         }
       };
-      const onAbort = (): void => {
+      onAbort = (): void => {
         const reason = createAbortError(signal?.reason);
         subscriber.cancel(reason);
         if (entry.pending && (entry.subscribers?.size || 0) === 0) {
@@ -270,6 +210,97 @@ export function createFreedomBrokerTransportRuntime(
         }
       );
     });
+  };
+
+  const runCachedQuoteSnapshot = (
+    key: string,
+    request: (signal: AbortSignal) => Promise<unknown>,
+    callerSignal?: AbortSignal
+  ): Promise<unknown> => {
+    if (callerSignal?.aborted) return Promise.reject(createAbortError(callerSignal.reason));
+    syncStreamSnapshotScope();
+
+    const cached = streamSnapshotRequests.get(key);
+    if (cached && (cached.pending || cached.expiresAt > now())) {
+      dependencies.recordMetric?.('stream_snapshot_cache_hit', { operation: 'freedom_quote' });
+      if (cached.pending && cached.controller) return subscribeToQuoteSnapshot(key, cached, callerSignal);
+      return cached.promise;
+    }
+
+    const requestScopeSecret = streamScopeSecret;
+    const controller = new AbortController();
+    const timeoutError = new Error('TradeNet WebSocket quote request timed out.');
+    timeoutError.name = 'TimeoutError';
+    const entry: StreamSnapshotCacheEntry = {
+      promise: Promise.resolve(undefined),
+      pending: true,
+      expiresAt: Number.POSITIVE_INFINITY,
+      controller,
+      subscribers: new Set(),
+      abandoned: false
+    };
+    const deadline = setTimeout(() => controller.abort(timeoutError), QUOTE_SNAPSHOT_REQUEST_TIMEOUT_MS);
+    entry.clearDeadline = () => clearTimeout(deadline);
+
+    const isCurrentRequest = (): boolean =>
+      !entry.abandoned &&
+      streamSnapshotRequests.get(key) === entry &&
+      dependencies.getActiveGatewaySecret().trim() === requestScopeSecret;
+
+    const abandonRequest = (reason: unknown): Error => {
+      const abortError = createAbortError(reason);
+      entry.pending = false;
+      entry.abandoned = true;
+      entry.clearDeadline?.();
+      if (streamSnapshotRequests.get(key) === entry) streamSnapshotRequests.delete(key);
+      for (const subscriber of [...(entry.subscribers || [])]) subscriber.cancel(abortError);
+      if (!controller.signal.aborted) controller.abort(abortError);
+      return abortError;
+    };
+
+    let resolveRequest!: (value: unknown | PromiseLike<unknown>) => void;
+    let rejectRequest!: (reason?: unknown) => void;
+    const requestResult = new Promise<unknown>((resolve, reject) => {
+      resolveRequest = resolve;
+      rejectRequest = reject;
+    });
+    const pending = requestResult.then(
+      (data) => {
+        if (!isCurrentRequest()) {
+          throw abandonRequest(new Error('Active Freedom session changed before quote acceptance.'));
+        }
+        entry.pending = false;
+        entry.clearDeadline?.();
+        entry.expiresAt = now() + STREAM_SNAPSHOT_SUCCESS_TTL_MS;
+        return data;
+      },
+      (error: unknown) => {
+        if (!isCurrentRequest() || isAbortError(error)) {
+          throw abandonRequest(isAbortError(error) ? error : new Error('Active Freedom session changed.'));
+        }
+        entry.pending = false;
+        entry.clearDeadline?.();
+        entry.expiresAt = now() + STREAM_SNAPSHOT_FAILURE_COOLDOWN_MS;
+        throw error;
+      }
+    );
+    entry.promise = pending;
+    streamSnapshotRequests.set(key, entry);
+
+    // Start the shared network operation synchronously, preserving the existing
+    // one-shot transport contract while ensuring subscribers attach before its
+    // promise can settle.
+    try {
+      if (controller.signal.aborted) throw createAbortError(controller.signal.reason);
+      if (dependencies.getActiveGatewaySecret().trim() !== requestScopeSecret) {
+        throw createAbortError(new Error('Active Freedom session changed before quote dispatch.'));
+      }
+      resolveRequest(request(controller.signal));
+    } catch (error) {
+      rejectRequest(error);
+    }
+
+    return subscribeToQuoteSnapshot(key, entry, callerSignal);
   };
 
   const fetchFreedomTradeNetQuoteStreamOnce = (symbol: string, fetchOptions: RequestInit = {}): Promise<unknown | null> => {

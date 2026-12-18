@@ -244,7 +244,7 @@ describe('Freedom broker transport runtime', () => {
     expect(proxyFetch).toHaveBeenCalledWith(
       'freedom-quote-stream',
       { symbol: 'GOOGL.US' },
-      { cache: 'no-store' }
+      { cache: 'no-store', signal: expect.any(AbortSignal) }
     );
     const quote = { ok: true, source: 'authenticated_websocket', symbol: 'GOOGL.US' };
     resolveQuote(quote);
@@ -273,7 +273,9 @@ describe('Freedom broker transport runtime', () => {
     expect(proxyFetch).toHaveBeenCalledTimes(1);
 
     now += 5_001;
-    await expect(runtime.fetchFreedomTradeNetQuoteStreamOnce('AAPL')).resolves.toEqual({ ok: true, symbol: 'AAPL.US' });
+    await expect(runtime.fetchFreedomTradeNetQuoteStreamOnce('AAPL')).resolves.toEqual({
+      ok: true, source: 'authenticated_websocket', symbol: 'AAPL.US'
+    });
     expect(proxyFetch).toHaveBeenCalledTimes(2);
   });
 
@@ -404,6 +406,29 @@ describe('Freedom broker transport runtime', () => {
       .resolves.toEqual({ action: 'freedom-quote-stream', params: { symbol: 'AAPL.US' } });
     await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
     expect(sharedSignal?.aborted).toBe(true);
+    expect(proxyFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('rejects a late quote when the credential changes before any new request starts', async () => {
+    let secret = 'token-A';
+    let resolveRequest!: (value: unknown) => void;
+    let calls = 0;
+    const proxyFetch = vi.fn(() => {
+      calls += 1;
+      if (calls === 1) return new Promise((resolve) => { resolveRequest = resolve; });
+      return Promise.resolve({ version: 2 });
+    });
+    const runtime = createFreedomBrokerTransportRuntime({
+      proxyFetch: proxyFetch as never,
+      getActiveGatewaySecret: () => secret
+    });
+
+    const pending = runtime.fetchFreedomTradeNetQuoteStreamOnce('AAPL');
+    secret = 'token-B';
+    resolveRequest({ version: 1 });
+
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+    await expect(runtime.fetchFreedomTradeNetQuoteStreamOnce('AAPL')).resolves.toEqual({ version: 2 });
     expect(proxyFetch).toHaveBeenCalledTimes(2);
   });
 
