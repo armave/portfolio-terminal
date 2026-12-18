@@ -1,4 +1,4 @@
-import { nonAuthTextFieldProps } from '../ui/nonAuthFieldProps';
+
 import { useState, useEffect, useRef } from 'preact/hooks';
 import { useDeviceDisclosure } from '../ui/useDeviceDisclosure';
 import { emitUiEvent } from '../ui/uiEventBus';
