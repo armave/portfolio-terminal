@@ -150,7 +150,7 @@ export function buildMarginReviewFindings(
       id: 'stop-out-estimate-breach:PORTFOLIO',
       category: 'stop-out-estimate-breach',
       ticker: 'PORTFOLIO',
-      priority: 'high',
+      priority: marginRisk.status === 'available' && marginRisk.quality === 'current' ? 'high' : 'medium',
       title: translate('Modeled stop-out buffer is breached'),
       detail: translate('The existing margin-risk calculation reports a stop-out breach from the supplied snapshot and assumptions. This is an application estimate, not a broker liquidation result.'),
       evidence: [
@@ -168,7 +168,7 @@ export function buildMarginReviewFindings(
       id: 'maintenance-estimate-breach:PORTFOLIO',
       category: 'maintenance-estimate-breach',
       ticker: 'PORTFOLIO',
-      priority: 'high',
+      priority: marginRisk.status === 'available' && marginRisk.quality === 'current' ? 'high' : 'medium',
       title: translate('Modeled maintenance buffer is breached'),
       detail: translate('The existing margin-risk calculation reports a maintenance breach from the supplied snapshot and assumptions. This is an application estimate, not a broker margin-call or liquidation determination.'),
       evidence: [
@@ -193,7 +193,7 @@ export function buildMarginReviewFindings(
         id: 'entry-lot-quantity-discrepancy:' + ticker,
         category: 'entry-lot-quantity-discrepancy',
         ticker,
-        priority: 'high',
+        priority: 'medium',
         title: translate('Recorded margin quantity differs from open entry lots'),
         detail: translate('The app-recorded margin quantity does not reconcile to the available open entry-lot quantities. No cost-basis or position data has been changed.'),
         evidence: [
@@ -215,7 +215,7 @@ export function buildMarginReviewFindings(
         id: 'broker-quantity-discrepancy:' + ticker,
         category: 'broker-quantity-discrepancy',
         ticker,
-        priority: 'high',
+        priority: 'medium',
         title: translate('Complete broker snapshot differs from app total shares'),
         detail: translate('The complete current broker snapshot reports a different account-wide quantity than the app margin plus cash holdings.'),
         evidence: [
@@ -251,22 +251,26 @@ export function buildMarginReviewFindings(
       nextCheck: translate('Restore valid market prices for the unpriced holdings, then refresh the portfolio snapshot.')
     }));
   } else if (
-    valuation &&
-    (valuation.accountBalanceAvailable === false || valuation.freeCashAvailable === false)
+    valuation && (
+      valuation.accountBalanceAvailable === false ||
+      valuation.freeCashAvailable === false ||
+      valuation.portfolioExposureCompleteness === 'incomplete'
+    )
   ) {
     findings.push(finding({
       id: 'account-equity-unavailable:PORTFOLIO',
       category: 'account-equity-unavailable',
       ticker: 'PORTFOLIO',
       priority: 'medium',
-      title: translate('Account equity is unavailable from current balance inputs'),
-      detail: translate('A required account balance or free-cash input is missing or invalid, so the application cannot verify account equity from this snapshot.'),
+      title: translate('Account equity or portfolio exposure is unavailable'),
+      detail: translate('A required balance or holding-valuation input is missing, invalid, or incomplete, so the application cannot verify complete account equity and portfolio exposure from this snapshot.'),
       evidence: [
         booleanEvidence('account.valuation.accountBalanceAvailable', 'Account balance available', valuation.accountBalanceAvailable, translate),
         booleanEvidence('account.valuation.freeCashAvailable', 'Free cash input valid', valuation.freeCashAvailable, translate),
+        textEvidence('account.valuation.portfolioExposureCompleteness', 'Portfolio exposure completeness', valuation.portfolioExposureCompleteness, translate),
         textEvidence('account.valuation.reliability', 'Valuation reliability', valuation.reliability, translate)
       ],
-      nextCheck: translate('Refresh the broker account balances and verify the app free-cash input before relying on account equity.')
+      nextCheck: translate('Refresh the broker account balances and holding prices, and verify the app free-cash input before relying on account equity.')
     }));
   }
 

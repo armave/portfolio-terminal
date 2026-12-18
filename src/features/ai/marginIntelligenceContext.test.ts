@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { createBlankPortfolioState } from '../../store/portfolioDefaults';
 import type { BoardState } from '../../types/portfolio';
+import type { BrokerPosition } from '../../types/broker';
 import { buildMarginReviewContext } from './marginIntelligenceContext';
 
 describe('margin review portfolio context', () => {
   const now = Date.UTC(2026, 10, 11, 8, 0, 0);
 
-  function brokerRow(ticker: string, quantity: unknown) {
+  function brokerRow(ticker: string, quantity: unknown): BrokerPosition {
     return {
       ticker,
       name: ticker,
@@ -21,7 +22,7 @@ describe('margin review portfolio context', () => {
     };
   }
 
-  function setCompleteBrokerSnapshot(snapshot: BoardState, positions: ReturnType<typeof brokerRow>[]) {
+  function setCompleteBrokerSnapshot(snapshot: BoardState, positions: BrokerPosition[]) {
     snapshot.brokerAccountInfo = {
       loaded: true,
       balances: [],
@@ -219,11 +220,52 @@ describe('margin review portfolio context', () => {
     });
   });
 
+  it('excludes explicit non-USD broker rows from the USD quantity completeness and aggregation scope', () => {
+    const snapshot = createBlankPortfolioState(now);
+    snapshot.balance = 1_000;
+    setPosition(snapshot);
+    setCompleteBrokerSnapshot(snapshot, [
+      brokerRow('GOOGL.US', 3),
+      { ...brokerRow('GOOGL', undefined), currency: 'EUR' }
+    ]);
+
+    const result = buildMarginReviewContext(snapshot, null, now, 60_000);
+    expect(result.portfolioContext.account.brokerSnapshotCompleteness).toBe('complete');
+    expect(result.portfolioContext.otherOpenPositions[0]).toMatchObject({
+      brokerReportedShares: 3,
+      quantityReconciliation: {
+        appTotalSharesMatchBroker: true,
+        status: 'matched'
+      }
+    });
+  });
+
   it('marks a missing broker quantity as an incomplete snapshot rather than an explicit zero', () => {
     const snapshot = createBlankPortfolioState(now);
     snapshot.balance = 1_000;
     setPosition(snapshot);
     setCompleteBrokerSnapshot(snapshot, [brokerRow('GOOGL.US', undefined)]);
+
+    const result = buildMarginReviewContext(snapshot, null, now, 60_000);
+    expect(result.portfolioContext.account.brokerSnapshotCompleteness).toBe('partial');
+    expect(result.portfolioContext.otherOpenPositions[0]).toMatchObject({
+      brokerReportedShares: null,
+      quantityReconciliation: {
+        appTotalSharesMatchBroker: null,
+        status: 'broker quantity unavailable'
+      }
+    });
+  });
+
+  it('does not use unsupported short broker rows as positive long-share evidence', () => {
+    const snapshot = createBlankPortfolioState(now);
+    snapshot.balance = 1_000;
+    setPosition(snapshot);
+    const shortRow = {
+      ...brokerRow('GOOGL.US', 3),
+      direction: 'short' as const
+    };
+    setCompleteBrokerSnapshot(snapshot, [shortRow]);
 
     const result = buildMarginReviewContext(snapshot, null, now, 60_000);
     expect(result.portfolioContext.account.brokerSnapshotCompleteness).toBe('partial');
@@ -252,6 +294,33 @@ describe('margin review portfolio context', () => {
         status: 'broker quantity unavailable'
       }
     });
+  });
+
+  it('withholds portfolio exposure when a cash holding quantity is missing or malformed', () => {
+    const snapshot = createBlankPortfolioState(now);
+    snapshot.balance = 1_000;
+    snapshot.cashCushion = {
+      freeCash: 100,
+      holdings: [{
+        ticker: 'UNKNOWN-SHARES',
+        shares: 'invalid' as unknown as number,
+        price: 50,
+        currentPrice: 50
+      }]
+    };
+
+    const result = buildMarginReviewContext(snapshot, null, now, 60_000);
+    expect(result.portfolioContext.account.valuation).toMatchObject({
+      accountBalanceAvailable: true,
+      freeCashAvailable: true,
+      equity: null,
+      grossAssets: null,
+      portfolioHoldingsExposureValue: null,
+      unpricedHoldings: 0,
+      portfolioExposureCompleteness: 'incomplete',
+      reliability: 'incomplete'
+    });
+    expect(result.portfolioContext.account.marginRisk).toBeNull();
   });
 
   it('withholds total exposure, equity and all margin weights when positive holdings are unpriced', () => {

@@ -388,7 +388,8 @@ export function buildMarginReviewPrompt(
   articles: MarginIntelligenceArticle[],
   eligibleFindings: MarginReviewFinding[] = buildMarginReviewFindings(portfolioContext)
 ): string {
-  const allowlistedFindings = eligibleFindings.map(item => ({
+  const applicationFindings = eligibleFindings.slice(0, 3);
+  const allowlistedFindings = applicationFindings.map(item => ({
     id: item.id,
     category: item.category,
     ticker: item.ticker,
@@ -448,7 +449,8 @@ export function normalizeMarginReviewAnalysis(
   translate: (message: string) => string = message => message,
   eligibleFindings: MarginReviewFinding[] = buildMarginReviewFindings(portfolioContext, translate)
 ): string {
-  if (eligibleFindings.length === 0) {
+  const applicationFindings = eligibleFindings.slice(0, 3);
+  if (applicationFindings.length === 0) {
     return translate('No material finding met the evidence requirements.');
   }
 
@@ -461,7 +463,7 @@ export function normalizeMarginReviewAnalysis(
 
   const articleById = new Map(articles.flatMap(article =>
     article.sourceId && /^N\d{1,2}$/.test(article.sourceId) ? [[article.sourceId, article] as const] : []));
-  const findingById = new Map(eligibleFindings.map(item => [item.id, item]));
+  const findingById = new Map(applicationFindings.map(item => [item.id, item]));
   const explanations = new Map<string, string>();
   const sourcesByFinding = new Map<string, string[]>();
 
@@ -490,7 +492,7 @@ export function normalizeMarginReviewAnalysis(
     }
   }
 
-  return eligibleFindings.map(item => {
+  return applicationFindings.map(item => {
     const evidence = item.evidence.length
       ? '**' + translate('Evidence') + ':** ' +
         item.evidence.map(value => value.label + ': ' + value.value).join(' · ')

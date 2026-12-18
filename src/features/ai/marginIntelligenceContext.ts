@@ -31,7 +31,11 @@ function getBrokerSnapshotCompleteness(
   if (broker.quality === 'empty' || broker.snapshotQuality === 'empty') return 'empty';
   if (!Array.isArray(broker.positions)) return 'unknown';
   const brokerRowsComplete = broker.positions.every(position => {
-    if (!position || typeof position.ticker !== 'string' || !normalizeMarginReviewTicker(position.ticker)) return false;
+    if (!position || typeof position.currency !== 'string' || !position.currency.trim()) return false;
+    // The review reconciles the existing USD account scope only. Explicitly
+    // non-USD rows are excluded, not converted or used to qualify USD evidence.
+    if (position.currency.trim().toUpperCase() !== 'USD') return true;
+    if (typeof position.ticker !== 'string' || !normalizeMarginReviewTicker(position.ticker)) return false;
     const quantity = finiteReviewNumber(position.quantity);
     return quantity !== null && quantity >= 0 &&
       position.direction !== 'short' && position.direction !== 'unknown';
@@ -89,6 +93,8 @@ export function buildMarginReviewContext(
     const appShares = finiteReviewNumber(position.shares) ?? 0;
     const normalizedTicker = normalizeMarginReviewTicker(position.ticker);
     const matchingBrokerPositions = brokerPositions.filter(item =>
+      typeof item.currency === 'string' &&
+      item.currency.trim().toUpperCase() === 'USD' &&
       normalizeMarginReviewTicker(item.ticker) === normalizedTicker
     );
     let brokerShares: number | null = null;
@@ -123,9 +129,13 @@ export function buildMarginReviewContext(
       entryLotShares: lotShares
     });
     const targetPrice = finiteReviewNumber(position.pt);
-    const lotBasedPnl = marketPrice !== null && lotShares !== null && entryCost !== null
+    const calculatedLotPnl = marketPrice !== null && lotShares !== null &&
+      entryCost !== null && Number.isFinite(entryCost)
       ? tranches.reduce((total, tranche) =>
         total + (marketPrice - finiteReviewNumber(tranche.price)!) * finiteReviewNumber(tranche.qty)!, 0)
+      : null;
+    const lotBasedPnl = calculatedLotPnl !== null && Number.isFinite(calculatedLotPnl)
+      ? calculatedLotPnl
       : null;
     return {
       ticker: position.ticker,
@@ -184,18 +194,10 @@ export function buildMarginReviewContext(
     marginPositions,
     cashHoldings
   });
-  const grossAssets = valuation.totalHoldingsValue + valuation.cashBalance;
-  const equityAvailable = valuation.accountBalanceAvailable &&
-    valuation.freeCashAvailable && valuation.unpricedHoldings === 0 &&
-    Number.isFinite(valuation.totalHoldingsValue) &&
-    Number.isFinite(grossAssets) &&
-    Number.isFinite(valuation.equity);
-  const equityPct = equityAvailable && grossAssets > 0
-    ? valuation.equity / grossAssets * 100
-    : null;
   const cashExposureComplete = cashHoldings.every(holding => {
     const shares = finiteReviewNumber(holding.shares);
-    if (shares === null || shares <= 0) return true;
+    if (shares === null || shares < 0) return false;
+    if (shares === 0) return true;
     const currentPrice = finiteReviewNumber(holding.currentPrice);
     const price = currentPrice !== null && currentPrice > 0 ? currentPrice : finiteReviewNumber(holding.price);
     return price !== null && price > 0 && Number.isFinite(shares * price);
@@ -205,14 +207,22 @@ export function buildMarginReviewContext(
     ...cashHoldings.filter(holding => {
       const shares = finiteReviewNumber(holding.shares);
       if (shares === null || shares <= 0) return false;
-      const price = finiteReviewNumber(holding.currentPrice) !== null && finiteReviewNumber(holding.currentPrice)! > 0
-        ? finiteReviewNumber(holding.currentPrice)
-        : finiteReviewNumber(holding.price);
+      const currentPrice = finiteReviewNumber(holding.currentPrice);
+      const price = currentPrice !== null && currentPrice > 0 ? currentPrice : finiteReviewNumber(holding.price);
       return price === null || price <= 0 || !Number.isFinite(shares * price);
     }).map(holding => normalizeMarginReviewTicker(holding.ticker))
   ])].filter(Boolean).sort();
   const portfolioExposureComplete = valuation.unpricedHoldings === 0 &&
+    marginExposureComplete && cashExposureComplete &&
     Number.isFinite(valuation.totalHoldingsValue);
+  const grossAssets = valuation.totalHoldingsValue + valuation.cashBalance;
+  const equityAvailable = valuation.accountBalanceAvailable &&
+    valuation.freeCashAvailable && portfolioExposureComplete &&
+    Number.isFinite(grossAssets) &&
+    Number.isFinite(valuation.equity);
+  const equityPct = equityAvailable && grossAssets > 0
+    ? valuation.equity / grossAssets * 100
+    : null;
   const assumptions = snapshot.brokerAssumptions;
   const brokerSnapshotStatus = snapshot.brokerAccountInfo?.status ||
     (snapshot.brokerAccountInfo?.loaded ? 'loaded' : 'not-loaded');
@@ -223,9 +233,8 @@ export function buildMarginReviewContext(
     : riskQuoteStatuses.includes('delayed') ? 'delayed'
       : quotesProvisional ? 'unknown' : 'fresh';
   const valuationReliability = !valuation.accountBalanceAvailable ||
-    !valuation.freeCashAvailable || valuation.unpricedHoldings > 0 ||
-    !Number.isFinite(valuation.totalHoldingsValue) || !Number.isFinite(grossAssets) ||
-    !Number.isFinite(valuation.equity)
+    !valuation.freeCashAvailable || !portfolioExposureComplete ||
+    !Number.isFinite(grossAssets) || !Number.isFinite(valuation.equity)
     ? 'incomplete'
     : brokerSnapshotCompleteness !== 'complete' || quotesProvisional ? 'provisional' : 'current';
   const riskObservationValues: unknown[] = [

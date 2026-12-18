@@ -72,7 +72,7 @@ describe('application-owned Margin Intelligence findings', () => {
       id: 'broker-quantity-discrepancy:AAPL',
       category: 'broker-quantity-discrepancy',
       ticker: 'AAPL',
-      priority: 'high',
+      priority: 'medium',
       title: 'Complete broker snapshot differs from app total shares',
       evidenceRefs: [
         'positions:AAPL.appTotalShares',
@@ -106,7 +106,7 @@ describe('application-owned Margin Intelligence findings', () => {
     }))).toEqual([{
       id: 'broker-quantity-discrepancy:AAPL',
       category: 'broker-quantity-discrepancy',
-      priority: 'high',
+      priority: 'medium',
       title: 'Complete broker snapshot differs from app total shares',
       detail: 'The complete current broker snapshot reports a different account-wide quantity than the app margin plus cash holdings.',
       nextCheck: 'Compare the current broker position rows with the app margin and cash holdings before changing any records.'
@@ -150,6 +150,24 @@ describe('application-owned Margin Intelligence findings', () => {
     expect(findings[0].evidenceRefs).toContain('account.valuation.unpricedHoldings');
   });
 
+  it('reports incomplete aggregate exposure even when the valuation cannot count an unknown quantity as unpriced', () => {
+    const context = baseContext();
+    context.account.valuation = {
+      accountBalanceAvailable: true,
+      freeCashAvailable: true,
+      pricedHoldings: 0,
+      unpricedHoldings: 0,
+      portfolioExposureCompleteness: 'incomplete',
+      reliability: 'incomplete',
+      equity: null,
+      portfolioHoldingsExposureValue: null
+    };
+    const findings = buildMarginReviewFindings(context);
+    expect(findings.map(item => item.id)).toContain('account-equity-unavailable:PORTFOLIO');
+    expect(findings.find(item => item.id === 'account-equity-unavailable:PORTFOLIO')?.detail)
+      .toContain('cannot verify complete account equity and portfolio exposure');
+  });
+
   it('uses only existing margin-risk breach states and keeps the broker-estimate disclaimer', () => {
     const context = baseContext();
     context.account.marginRisk = {
@@ -169,6 +187,12 @@ describe('application-owned Margin Intelligence findings', () => {
     ]);
     expect(findings[0].detail).toContain('not a broker liquidation result');
     expect(findings[1].detail).toContain('not a broker margin-call or liquidation determination');
+    expect(findings.map(item => item.priority)).toEqual(['medium', 'medium', 'medium']);
+    context.account.marginRisk.status = 'available';
+    context.account.marginRisk.quality = 'current';
+    const currentQualityFindings = buildMarginReviewFindings(context);
+    expect(currentQualityFindings.slice(0, 2).map(item => item.priority)).toEqual(['high', 'high']);
+    expect(currentQualityFindings[2].priority).toBe('medium');
   });
 
   it('limits a position review to its selected ticker while retaining other positions only as context', () => {
