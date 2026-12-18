@@ -96,18 +96,22 @@ export async function fetchFinnhubMarketCalendar(
       if (isCalendarDate(date) && Number.isInteger(minute) && minute > 0 && minute < 1440) earlyCloses[date] = minute;
     }
   }
-  const events = Array.isArray(payloadRecord.events) ? payloadRecord.events.flatMap((event: unknown) => {
-    if (!event || typeof event !== 'object' || Array.isArray(event)) return [];
-    const row = event as Record<string, unknown>;
-    if (!isCalendarDate(row.date)) return [];
-    if (row.kind === 'EARLY_CLOSE') {
-      const minute = Number(row.earlyCloseMinute);
-      if (!Number.isInteger(minute) || minute <= 0 || minute >= 1440) return [];
-      return [{ date: row.date, name: typeof row.name === 'string' ? row.name : null, kind: 'EARLY_CLOSE' as const, earlyCloseMinute: minute }];
+  const events: MarketCalendarSnapshot['events'] = [];
+  if (Array.isArray(payloadRecord.events)) {
+    for (const event of payloadRecord.events) {
+      if (!event || typeof event !== 'object' || Array.isArray(event)) continue;
+      const row = event as Record<string, unknown>;
+      if (!isCalendarDate(row.date)) continue;
+      const name = typeof row.name === 'string' ? row.name : null;
+      if (row.kind === 'EARLY_CLOSE') {
+        const minute = Number(row.earlyCloseMinute);
+        if (!Number.isInteger(minute) || minute <= 0 || minute >= 1440) continue;
+        events.push({ date: row.date, name, kind: 'EARLY_CLOSE', earlyCloseMinute: minute });
+      } else if (row.kind === 'CLOSED') {
+        events.push({ date: row.date, name, kind: 'CLOSED', earlyCloseMinute: null });
+      }
     }
-    if (row.kind === 'CLOSED') return [{ date: row.date, name: typeof row.name === 'string' ? row.name : null, kind: 'CLOSED' as const, earlyCloseMinute: null }];
-    return [];
-  }) : [];
+  }
   const isOpen = market.isOpen === true;
   const holiday = typeof market.holiday === 'string' && market.holiday.trim() ? market.holiday.trim() : null;
   const session = normalizeExchangeSession(market.session);

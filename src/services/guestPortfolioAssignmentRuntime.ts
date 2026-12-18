@@ -15,15 +15,6 @@ import type {
   PortfolioState
 } from '../types/portfolio';
 
-type GuestAssignmentBrokerExecution = Omit<FreedomExecutedTrade, 'commission'> & {
-  /** Legacy persisted execution aliases accepted by guest-ledger projection. */
-  commission: number | string | null;
-  shares?: number | string | null;
-  date?: string | number | null;
-  executionPrice?: number | string | null;
-  name?: string | null;
-};
-
 export interface GuestPortfolioAssignmentRuntimeDependencies {
   getAccountRole: () => 'admin' | 'guest' | null;
   requireAdmin: (action: string) => Promise<boolean>;
@@ -178,9 +169,10 @@ const publishGuestPortfolioSnapshots = (): Promise<void> => {
     });
     const brokerTradeMetrics = calculateBrokerExecutionMetrics(brokerExecutions);
     const brokerSaleRows = brokerSellExecutions
-      .map((trade: GuestAssignmentBrokerExecution, index: number) => {
+      .map((trade: FreedomExecutedTrade, index: number) => {
+        const legacyTrade = trade as unknown as Record<string, unknown>;
         const ticker = normalizeExecutionTicker(trade?.ticker);
-        const quantity = Math.abs(Number(trade?.quantity ?? trade?.shares ?? 0));
+        const quantity = Math.abs(Number(trade?.quantity ?? legacyTrade.shares ?? 0));
         if (!ticker || !Number.isFinite(quantity) || quantity <= 0) return null;
 
         const attribution = brokerAttributions.get(trade);
@@ -189,8 +181,8 @@ const publishGuestPortfolioSnapshots = (): Promise<void> => {
         const commissionCurrency = String(trade?.commissionCurrency ?? trade?.currency ?? '').trim().toUpperCase();
         const commissionCurrencyIsUsd = commissionCurrency === '' || commissionCurrency === 'USD';
         const rawSellCommission = !commissionCurrencyIsUsd ||
-          trade?.commission === null || trade?.commission === undefined || trade?.commission === ''
-          ? NaN : Math.abs(Number(trade.commission));
+          legacyTrade.commission === null || legacyTrade.commission === undefined || legacyTrade.commission === ''
+          ? NaN : Math.abs(Number(legacyTrade.commission));
         const sellCommission = Number.isFinite(rawSellCommission) ? rawSellCommission : null;
         const buyCommission = metrics?.buyCommission ?? null;
         const commissionsComplete = sellCommission !== null && buyCommission !== null;
@@ -203,11 +195,11 @@ const publishGuestPortfolioSnapshots = (): Promise<void> => {
         const totalFees = Number((commissions + fees).toFixed(2));
         const netProfit = trade?.profit == null || !commissionsComplete
           ? null : Number((Number(trade.profit) - totalFees).toFixed(2));
-        const rawTime = Date.parse(String(trade?.executedAt ?? trade?.date ?? ''));
+        const rawTime = Date.parse(String(trade?.executedAt ?? legacyTrade.date ?? ''));
         const tradeCurrency = String(trade?.currency ?? '').trim().toUpperCase();
         const currencyIsUsd = tradeCurrency === '' || tradeCurrency === 'USD';
         const directTradeValue = Number(trade?.tradeValue);
-        const sellPrice = Math.abs(Number(trade?.price ?? trade?.executionPrice ?? 0));
+        const sellPrice = Math.abs(Number(trade?.price ?? legacyTrade.executionPrice ?? 0));
         const saleValue = !currencyIsUsd ? null
           : Number.isFinite(directTradeValue) && directTradeValue > 0
             ? directTradeValue
@@ -225,11 +217,11 @@ const publishGuestPortfolioSnapshots = (): Promise<void> => {
         return {
           allocationKey: 'broker:' + String(trade?.id ?? ('tradenet-' + index)),
           ticker,
-          name: String(trade?.name || ticker),
+          name: String(legacyTrade.name || ticker),
           quantity,
           averagePrice: attribution?.averagePrice ?? null,
           purchasedAt: attribution?.purchasedAt ?? null,
-          operationAt: Number.isFinite(rawTime) ? rawTime : trade?.executedAt ?? trade?.date ?? null,
+          operationAt: Number.isFinite(rawTime) ? rawTime : trade?.executedAt ?? legacyTrade.date ?? null,
           value: saleValue,
           netProfit,
           guestMetrics,
