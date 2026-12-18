@@ -100,7 +100,7 @@ describe('cash / borrowed split editor', () => {
     expect(deskSource).toContain('value={draft.cash}');
     expect(deskSource).toContain('value={draft.margin}');
     expect(deskSource).toContain('validateActiveTrancheMixDraft(draft.cash, draft.margin, tranche.quantity)');
-    expect(deskSource).toContain('onSave={save}');
+    expect(deskSource).toContain('onSave={row.onSave}');
     expect(deskSource).toContain("translateText('Save allocation', getAppLanguage())");
     expect(deskSource).toContain("translateText('Cancel', getAppLanguage())");
     expect(deskSource).not.toContain('onBlur={(event) => commitMixInput');
@@ -438,7 +438,8 @@ describe('Balance cache-first rendering wiring', () => {
   });
 
   it('shows unpriced admin holdings as unavailable instead of zero-valued assets', () => {
-    expect(deskSource).toContain('getCashHoldingDisplayMetrics(h, stocksTotal, unpricedHoldingCount)');
+    expect(deskSource).toContain('getCashHoldingDisplayMetrics(holding, stocksTotal, unpricedHoldingCount)');
+    expect(deskSource).toContain('const cashHoldingTableRows = useMemo<CashHoldingTableRenderRow[]>');
     expect(deskSource).toContain("{price !== null ? formatUSD(price) : '—'}");
     expect(deskSource).toContain("{val !== null ? formatUSD(val) : '—'}");
     expect(deskSource).toContain("allocation !== null ? allocation.toFixed(1) + '%' : '—'");
