@@ -2,9 +2,19 @@ import { getFreedomStreamLoginBlock, FREEDOM_STREAM_MAX_RETRY_DELAY_MS } from '.
 
 type FreedomAccountStreamStatus = 'connecting' | 'connected' | 'reconnecting' | 'disconnected' | 'blocked';
 
+type FreedomAccountSocketEventMap = {
+  open: Event;
+  error: Event;
+  message: MessageEvent;
+  close: CloseEvent;
+};
+
 export interface FreedomAccountSocketLike {
   readonly readyState: number;
-  addEventListener: (type: string, listener: (event: any) => void) => void;
+  addEventListener<K extends keyof FreedomAccountSocketEventMap>(
+    type: K,
+    listener: (event: FreedomAccountSocketEventMap[K]) => void
+  ): void;
   send: (data: string) => void;
   close: (code?: number, reason?: string) => void;
 }
@@ -186,7 +196,7 @@ export function createFreedomAccountStreamRuntime(
         }, HEARTBEAT_MS);
       });
 
-      nextSocket.addEventListener('message', (event: any) => {
+      nextSocket.addEventListener('message', (event) => {
         if (!active || runGeneration !== generation || socket !== nextSocket) return;
         if (event?.data === 'pong') {
           lastPongAt = now();
@@ -244,7 +254,7 @@ nextSocket.addEventListener('error', () => {
         try { nextSocket.close(1011, 'Account stream connection error'); } catch { /* close event may already be pending */ }
       });
 
-      nextSocket.addEventListener('close', (event: any) => {
+      nextSocket.addEventListener('close', (event) => {
         // A retired socket may close after its replacement has installed a new
         // heartbeat. It may settle its own connect promise, but cannot mutate
         // shared connection state owned by the current generation.

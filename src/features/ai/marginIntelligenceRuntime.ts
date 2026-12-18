@@ -66,10 +66,29 @@ async function generateGeminiAnalysis(prompt: string): Promise<string> {
     cache: 'no-store',
     timeoutMs: MARGIN_INTELLIGENCE_GEMINI_TIMEOUT_MS
   });
-  const analysis = response?.candidates?.[0]?.content?.parts
-    ?.map((part: { text?: string }) => String(part.text || ''))
+  const responseRecord = response && typeof response === 'object' && !Array.isArray(response)
+    ? response as Record<string, unknown>
+    : null;
+  const candidates = Array.isArray(responseRecord?.candidates) ? responseRecord.candidates : [];
+  const firstCandidate = candidates[0] && typeof candidates[0] === 'object' && !Array.isArray(candidates[0])
+    ? candidates[0] as Record<string, unknown>
+    : null;
+  const content = firstCandidate?.content && typeof firstCandidate.content === 'object' && !Array.isArray(firstCandidate.content)
+    ? firstCandidate.content as Record<string, unknown>
+    : null;
+  const parts = Array.isArray(content?.parts) ? content.parts : [];
+  const analysis = parts
+    .map((part) => {
+      const record = part && typeof part === 'object' && !Array.isArray(part)
+        ? part as Record<string, unknown>
+        : null;
+      return String(record?.text || '');
+    })
     .filter(Boolean).join('\n\n');
-  if (!analysis) throw new Error(response?.error?.message || response?.error || 'Gemini returned an empty analysis.');
+  const responseError = responseRecord?.error && typeof responseRecord.error === 'object' && !Array.isArray(responseRecord.error)
+    ? responseRecord.error as Record<string, unknown>
+    : null;
+  if (!analysis) throw new Error(String(responseError?.message || responseRecord?.error || 'Gemini returned an empty analysis.'));
   return analysis;
 }
 
