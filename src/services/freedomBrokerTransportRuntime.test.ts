@@ -261,7 +261,7 @@ describe('Freedom broker transport runtime', () => {
     let now = 1_000;
     const proxyFetch = vi.fn()
       .mockRejectedValueOnce(new Error('429 rate limited'))
-      .mockResolvedValueOnce({ ok: true, symbol: 'AAPL.US' });
+      .mockResolvedValueOnce({ ok: true, source: 'authenticated_websocket', symbol: 'AAPL.US' });
     const runtime = createFreedomBrokerTransportRuntime({
       proxyFetch: proxyFetch as never,
       getActiveGatewaySecret: () => 'token-A',
@@ -275,6 +275,156 @@ describe('Freedom broker transport runtime', () => {
     now += 5_001;
     await expect(runtime.fetchFreedomTradeNetQuoteStreamOnce('AAPL')).resolves.toEqual({ ok: true, symbol: 'AAPL.US' });
     expect(proxyFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('rejects an already-aborted caller without dispatching a quote request', async () => {
+    const { runtime, proxyFetch } = createRuntime();
+    const controller = new AbortController();
+    controller.abort();
+
+    await expect(runtime.fetchFreedomTradeNetQuoteStreamOnce('AAPL', { signal: controller.signal }))
+      .rejects.toMatchObject({ name: 'AbortError' });
+    expect(proxyFetch).not.toHaveBeenCalled();
+  });
+
+  it('lets one subscriber abort while another continues using the coalesced quote request', async () => {
+    let resolveShared!: (value: unknown) => void;
+    let sharedSignal: AbortSignal | undefined;
+    const proxyFetch = vi.fn((_action?: string, _params?: unknown, options?: RequestInit) => {
+      sharedSignal = options?.signal ?? undefined;
+      return new Promise((resolve) => { resolveShared = resolve; });
+    });
+    const runtime = createFreedomBrokerTransportRuntime({
+      proxyFetch: proxyFetch as never,
+      getActiveGatewaySecret: () => 'token-A'
+    });
+    const firstController = new AbortController();
+    const secondController = new AbortController();
+
+    const first = runtime.fetchFreedomTradeNetQuoteStreamOnce('AAPL', { signal: firstController.signal });
+    const second = runtime.fetchFreedomTradeNetQuoteStreamOnce('AAPL', { signal: secondController.signal });
+    await Promise.resolve();
+
+    expect(proxyFetch).toHaveBeenCalledTimes(1);
+    expect(sharedSignal).toBeInstanceOf(AbortSignal);
+    expect(sharedSignal).not.toBe(firstController.signal);
+    firstController.abort();
+
+    await expect(first).rejects.toMatchObject({ name: 'AbortError' });
+    expect(sharedSignal?.aborted).toBe(false);
+
+    const quote = { ok: true, source: 'authenticated_websocket', symbol: 'AAPL.US' };
+    resolveShared(quote);
+    await expect(second).resolves.toEqual(quote);
+    expect(sharedSignal?.aborted).toBe(false);
+  });
+
+  it('aborts the underlying quote request when every subscriber has cancelled', async () => {
+    let sharedSignal: AbortSignal | undefined;
+    const proxyFetch = vi.fn((_action?: string, _params?: unknown, options?: RequestInit) => {
+      sharedSignal = options?.signal ?? undefined;
+      return new Promise((_resolve, reject) => {
+        sharedSignal?.addEventListener('abort', () => reject(sharedSignal?.reason), { once: true });
+      });
+    });
+    const runtime = createFreedomBrokerTransportRuntime({
+      proxyFetch: proxyFetch as never,
+      getActiveGatewaySecret: () => 'token-A'
+    });
+    const firstController = new AbortController();
+    const secondController = new AbortController();
+
+    const first = runtime.fetchFreedomTradeNetQuoteStreamOnce('AAPL', { signal: firstController.signal });
+    const second = runtime.fetchFreedomTradeNetQuoteStreamOnce('AAPL', { signal: secondController.signal });
+    await Promise.resolve();
+
+    firstController.abort();
+    secondController.abort();
+
+    await expect(first).rejects.toMatchObject({ name: 'AbortError' });
+    await expect(second).rejects.toMatchObject({ name: 'AbortError' });
+    expect(sharedSignal?.aborted).toBe(true);
+    expect(proxyFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('times out a shared quote request and permits recovery after the failure cooldown', async () => {
+    vi.useFakeTimers();
+    try {
+      const proxyFetch = vi.fn((_action?: string, _params?: unknown, options?: RequestInit) =>
+        new Promise((_resolve, reject) => {
+          options?.signal?.addEventListener('abort', () => reject(options.signal?.reason), { once: true });
+        })
+      );
+      const runtime = createFreedomBrokerTransportRuntime({
+        proxyFetch: proxyFetch as never,
+        getActiveGatewaySecret: () => 'token-A'
+      });
+
+      const pending = runtime.fetchFreedomTradeNetQuoteStreamOnce('AAPL');
+      await vi.advanceTimersByTimeAsync(9_000);
+      await expect(pending).rejects.toMatchObject({
+        name: 'TimeoutError',
+        message: 'TradeNet WebSocket quote request timed out.'
+      });
+      expect(proxyFetch).toHaveBeenCalledTimes(1);
+
+      await vi.advanceTimersByTimeAsync(5_001);
+      proxyFetch.mockResolvedValueOnce({ ok: true, source: 'authenticated_websocket', symbol: 'AAPL.US' });
+      await expect(runtime.fetchFreedomTradeNetQuoteStreamOnce('AAPL'))
+        .resolves.toMatchObject({ source: 'authenticated_websocket' });
+      expect(proxyFetch).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('aborts pending quote subscribers and prevents cache reuse when the active session changes', async () => {
+    let secret = 'token-A';
+    let sharedSignal: AbortSignal | undefined;
+    let calls = 0;
+    const proxyFetch = vi.fn((action?: string, params?: unknown, options?: RequestInit) => {
+      calls += 1;
+      if (calls === 1) {
+        sharedSignal = options?.signal ?? undefined;
+        return new Promise((_resolve, reject) => {
+          sharedSignal?.addEventListener('abort', () => reject(sharedSignal?.reason), { once: true });
+        });
+      }
+      return Promise.resolve({ action, params });
+    });
+    const runtime = createFreedomBrokerTransportRuntime({
+      proxyFetch: proxyFetch as never,
+      getActiveGatewaySecret: () => secret
+    });
+    const pending = runtime.fetchFreedomTradeNetQuoteStreamOnce('AAPL');
+    await Promise.resolve();
+
+    secret = 'token-B';
+    await expect(runtime.fetchFreedomTradeNetQuoteStreamOnce('AAPL'))
+      .resolves.toEqual({ action: 'freedom-quote-stream', params: { symbol: 'AAPL.US' } });
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+    expect(sharedSignal?.aborted).toBe(true);
+    expect(proxyFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('aborts a pending quote when the stream snapshot cache is explicitly reset', async () => {
+    let sharedSignal: AbortSignal | undefined;
+    const proxyFetch = vi.fn((_action?: string, _params?: unknown, options?: RequestInit) => {
+      sharedSignal = options?.signal ?? undefined;
+      return new Promise((_resolve, reject) => {
+        sharedSignal?.addEventListener('abort', () => reject(sharedSignal?.reason), { once: true });
+      });
+    });
+    const runtime = createFreedomBrokerTransportRuntime({
+      proxyFetch: proxyFetch as never,
+      getActiveGatewaySecret: () => 'token-A'
+    });
+    const pending = runtime.fetchFreedomTradeNetQuoteStreamOnce('AAPL');
+    await Promise.resolve();
+    runtime.clearFreedomStreamSnapshotCache();
+
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+    expect(sharedSignal?.aborted).toBe(true);
   });
 
   it('expires successful one-shot account snapshots and allows a bounded refresh', async () => {

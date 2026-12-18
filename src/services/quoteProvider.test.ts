@@ -55,6 +55,45 @@ describe('fetchLivePriceFromProviders', () => {
     });
   });
 
+  it('does not mark the WebSocket provider failed or launch fallback after caller cancellation', async () => {
+    const controller = new AbortController();
+    vi.mocked(fetchFreedomQuoteWebSocket).mockImplementationOnce((_symbol, signal) =>
+      new Promise((_resolve, reject) => {
+        signal?.addEventListener('abort', () => reject(signal.reason), { once: true });
+      })
+    );
+
+    const pending = fetchLivePriceFromProviders('AAPL', Date.now(), false, { signal: controller.signal });
+    controller.abort();
+
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+    expect(fetchFreedomQuote).not.toHaveBeenCalled();
+    expect(fetchYahooQuoteData).not.toHaveBeenCalled();
+    expect(fetchFallbackQuote).not.toHaveBeenCalled();
+    expect(marketDataProviderHealth.getSnapshot('FREEDOM_WEBSOCKET', Date.now(), 'AAPL'))
+      .toMatchObject({ failures: 0, successes: 0, status: 'unknown' });
+  });
+
+  it('does not fall through to Yahoo when the Freedom REST fallback is intentionally cancelled', async () => {
+    const controller = new AbortController();
+    vi.mocked(fetchFreedomQuoteWebSocket).mockRejectedValueOnce(new Error('socket unavailable'));
+    vi.mocked(fetchFreedomQuote).mockImplementationOnce((_symbol, _force, signal) =>
+      new Promise((_resolve, reject) => {
+        signal?.addEventListener('abort', () => reject(signal.reason), { once: true });
+      })
+    );
+
+    const pending = fetchLivePriceFromProviders('AAPL', Date.now(), false, { signal: controller.signal });
+    await vi.waitFor(() => expect(fetchFreedomQuote).toHaveBeenCalledTimes(1));
+    controller.abort();
+
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+    expect(fetchYahooQuoteData).not.toHaveBeenCalled();
+    expect(fetchFallbackQuote).not.toHaveBeenCalled();
+    expect(marketDataProviderHealth.getSnapshot('FREEDOM_REST', Date.now(), 'AAPL'))
+      .toMatchObject({ failures: 0, successes: 0, status: 'unknown' });
+  });
+
   it('uses a valid authenticated q quote without launching Yahoo or Freedom REST quote requests', async () => {
     vi.mocked(fetchFreedomQuoteWebSocket).mockResolvedValue({
       symbol: 'AAPL',

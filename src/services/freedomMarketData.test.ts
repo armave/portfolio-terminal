@@ -252,6 +252,9 @@ describe("normalizeFreedomQuote", () => {
 
   it("bypasses the closed-session cache for a forced Freedom quote", async () => {
     vi.mocked(proxyFetch).mockResolvedValue({
+      ok: true,
+      provider: 'Freedom TradeNet',
+      symbol: 'AAPL.US',
       data: { q: [{ c: "AAPL.US", ltp: 215, pp: 200, chg: 15, pcp: 7.5 }] }
     });
 
@@ -269,6 +272,9 @@ describe("normalizeFreedomQuote", () => {
     vi.mocked(proxyFetch)
       .mockRejectedValueOnce(new TypeError('Failed to fetch'))
       .mockResolvedValueOnce({
+        ok: true,
+        provider: 'Freedom TradeNet',
+        symbol: 'AAPL.US',
         data: { q: [{ c: 'AAPL.US', ltp: 215, pp: 200, chg: 15, pcp: 7.5 }] }
       });
 
@@ -306,11 +312,47 @@ describe("normalizeFreedomQuote", () => {
       utcOffset: -300,
       serverTime: "2026-11-03 15:30:01.000"
     });
-    expect(fetchFreedomTradeNetQuoteStreamOnce).toHaveBeenCalledWith(
-      "AAPL.US",
-      expect.objectContaining({ signal: expect.any(AbortSignal) })
-    );
+    expect(fetchFreedomTradeNetQuoteStreamOnce).toHaveBeenCalledWith("AAPL.US", {});
   });
+  it('rejects a caller-aborted one-shot quote before starting the shared transport request', async () => {
+    const controller = new AbortController();
+    controller.abort();
+
+    await expect(fetchFreedomQuoteWebSocket('AAPL', controller.signal))
+      .rejects.toMatchObject({ name: 'AbortError' });
+    expect(fetchFreedomTradeNetQuoteStreamOnce).not.toHaveBeenCalled();
+  });
+
+  it('forwards caller cancellation to the shared quote transport without translating it to timeout', async () => {
+    const controller = new AbortController();
+    vi.mocked(fetchFreedomTradeNetQuoteStreamOnce).mockImplementationOnce((_symbol, options) =>
+      new Promise((_resolve, reject) => {
+        options?.signal?.addEventListener('abort', () => reject(options.signal?.reason), { once: true });
+      })
+    );
+
+    const pending = fetchFreedomQuoteWebSocket('AAPL', controller.signal);
+    controller.abort();
+
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+    expect(fetchFreedomTradeNetQuoteStreamOnce).toHaveBeenCalledWith('AAPL.US', {
+      signal: controller.signal
+    });
+  });
+
+  it('rejects malformed and mismatched Freedom REST quote envelopes', async () => {
+    vi.mocked(proxyFetch).mockResolvedValueOnce({
+      ok: true, provider: 'Freedom TradeNet', symbol: 'MSFT.US',
+      data: { q: [{ c: 'MSFT.US', ltp: 215 }] }
+    });
+    await expect(fetchFreedomQuote('AAPL')).rejects.toThrow('different ticker');
+
+    vi.mocked(proxyFetch).mockResolvedValueOnce({
+      ok: false, error: 'Freedom quote unavailable'
+    });
+    await expect(fetchFreedomQuote('AAPL')).rejects.toThrow('Freedom quote unavailable');
+  });
+
 
   it("rejects unconfirmed, mismatched, and invalid WebSocket quote payloads", async () => {
     vi.mocked(fetchFreedomTradeNetQuoteStreamOnce).mockResolvedValueOnce({

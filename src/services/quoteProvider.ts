@@ -195,7 +195,9 @@ export async function fetchLivePriceFromProviders(
   // The Freedom REST quote is requested only when the q snapshot fails.
   if (!options.preferRestSnapshot && marketDataProviderHealth.canAttempt('FREEDOM_WEBSOCKET', Date.now(), symbol)) {
     try {
-      freedomQuote = await fetchFreedomQuoteWebSocket(symbol, options.signal);
+      freedomQuote = options.signal
+        ? await fetchFreedomQuoteWebSocket(symbol, options.signal)
+        : await fetchFreedomQuoteWebSocket(symbol);
       throwIfQuoteAborted(options.signal);
       if (!freedomQuote || !Number.isFinite(freedomQuote.price) || freedomQuote.price <= 0) {
         throw new Error('Freedom WebSocket returned an invalid quote.');
@@ -217,7 +219,9 @@ export async function fetchLivePriceFromProviders(
   // Outside that managed-stream path, REST remains the fallback for a failed q snapshot.
   if (!freedomQuote && marketDataProviderHealth.canAttempt('FREEDOM_REST', Date.now(), symbol)) {
     try {
-      freedomQuote = await fetchFreedomQuote(symbol, true, options.signal);
+      freedomQuote = options.signal
+        ? await fetchFreedomQuote(symbol, true, options.signal)
+        : await fetchFreedomQuote(symbol, true);
       throwIfQuoteAborted(options.signal);
       if (!freedomQuote || !Number.isFinite(freedomQuote.price) || freedomQuote.price <= 0) {
         throw new Error('Freedom REST returned an invalid quote.');
@@ -296,6 +300,7 @@ export async function fetchLivePriceFromProviders(
       const data = force
         ? await fetchYahooQuoteData(symbol, true)
         : await fetchYahooQuoteData(symbol);
+      throwIfQuoteAborted(options.signal);
       if (data?.price && typeof data.price === 'object') {
         const regularPrice = data.price.current ?? data.price.regularMarketPrice ?? data.regularMarketPrice;
         const prevClose = data.price.previousClose ??
@@ -371,6 +376,7 @@ export async function fetchLivePriceFromProviders(
     const fallback = force
       ? await fetchFallbackPrice(symbol, true)
       : await fetchFallbackPrice(symbol);
+    throwIfQuoteAborted(options.signal);
     if (fallback) {
       price = fallback.price;
       sourceName = fallback.sourceName;
