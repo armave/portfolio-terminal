@@ -55,13 +55,15 @@ describe('Portfolio Health Center', () => {
     expect(source).toContain("quoteState !== 'current'");
     expect(source).toContain("streamState !== 'live' && streamState !== 'verified'");
     expect(source).toContain("tradeState !== 'confirmed'");
-    expect(source).toContain('const showDetails = attentionCount > 0 || detailsOpen;');
+    expect(source).toContain('const showDetails = detailsOpen;');
     expect(source).toContain('data-testid="portfolio-health-summary"');
     expect(source).toContain('data-testid="portfolio-health-details-toggle"');
     expect(source).toContain('aria-expanded={showDetails}');
     expect(source).toContain('aria-controls="portfolioHealthDetails"');
     expect(source).toContain('min-h-11');
     expect(source).toContain('hidden={!showDetails}');
+    expect(source).not.toContain('disabled={attentionCount > 0}');
+    expect(source).toContain('<InfoTooltip label={title}>{detail}</InfoTooltip>');
     expect(source).toContain("actionLabel={streamState !== 'live' && streamState !== 'verified' ? translateText('Check account stream', language) : undefined}");
     expect(source).toContain('Quote stream paused while the market is closed. Last-known-good prices are retained.');
     expect(source).toContain('subscribeFreedomQuoteStreamStatus(setQuoteStreamStatus)');

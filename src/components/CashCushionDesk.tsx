@@ -26,6 +26,7 @@ import { getAssignableActiveTrancheCashQuantity } from '../domain/activeTrancheG
 import { getGuestAssignedCashHoldings, getGuestHoldingValuation } from '../domain/guestPortfolio';
 import { useCloudSyncStatus } from '../ui/uiStateStore';
 import { GuestPortfolioOverview } from './GuestPortfolioOverview';
+import { InfoTooltip } from './InfoTooltip';
 import { QuoteVolumeBadge } from './QuoteVolumeBadge';
 import { getAppLanguage, translateText } from '../services/i18n';
 import { emitUiEvent } from '../ui/uiEventBus';
@@ -713,7 +714,12 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
       {isAdmin && (
         <section aria-label={translateText('Holdings summary', getAppLanguage())} class="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
           <article class="min-w-0 rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2.5">
-            <p class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">{translateText('Cash holdings market value', getAppLanguage())}</p>
+            <div class="flex items-center gap-1">
+              <p class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">{translateText('Cash holdings market value', getAppLanguage())}</p>
+              {holdings.length > 0 && pricedHoldingCount > 0 && unpricedHoldingCount === 0 && balanceSync.hasSnapshot && (
+                <InfoTooltip label={translateText('Cash holdings market value', getAppLanguage())}>{translateText('Based on priced cash holdings.', getAppLanguage())}</InfoTooltip>
+              )}
+            </div>
             <p class="mt-1 text-xl font-black tabular-nums text-white">
               {holdings.length > 0 && pricedHoldingCount > 0
                 ? (unpricedHoldingCount > 0 ? '≥' : '') + formatUSD(stocksTotal)
@@ -726,7 +732,7 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
                   ? translateText('Priced holdings only; some quotes are unavailable.', getAppLanguage())
                   : !balanceSync.hasSnapshot
                   ? translateText('Holdings data is unavailable.', getAppLanguage())
-                  : translateText('Based on priced cash holdings.', getAppLanguage())}
+                  : ''}
             </p>
           </article>
           <article class="min-w-0 rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2.5">
@@ -1022,7 +1028,9 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
                     </button>
                   )}
                 </div>
-                <p class="text-[10px] leading-relaxed text-slate-500">{translateText('Holdings stay grouped by guest assignment; sorting is applied within each group.', getAppLanguage())}</p>
+                <div class="flex items-center justify-end">
+                  <InfoTooltip label={translateText('Cash-funded stock holdings', getAppLanguage())}>{translateText('Holdings stay grouped by guest assignment; sorting is applied within each group.', getAppLanguage())}</InfoTooltip>
+                </div>
               </section>
             )}
             <div id="cashStocksMobileCards" class="md:hidden space-y-2"

@@ -3,6 +3,8 @@ import { usePortfolioSelector } from '../store/portfolioStore';
 import { getAppLanguage, translateText } from '../services/i18n';
 import { buildPortfolioPerformanceReport } from '../domain/portfolioPerformanceIntegration';
 import { getDateTimeFormatter, getNumberFormatter } from '../utils/intlFormatters';
+import { InfoTooltip } from './InfoTooltip';
+import { InfoDisclosure } from './InfoDisclosure';
 
 const PERFORMANCE_RU_COPY: Record<string, string> = {
   "Portfolio performance": "Доходность портфеля",
@@ -209,13 +211,13 @@ export function PortfolioPerformancePanel() {
       aria-labelledby="portfolioPerformanceTitle"
     >
       <div class="flex flex-wrap items-start justify-between gap-2">
-        <div>
+        <div class="flex items-center gap-1">
           <h3 id="portfolioPerformanceTitle" class="text-sm font-bold text-slate-100">
             {label('Portfolio performance')}
           </h3>
-          <p class="mt-0.5 text-[11px] leading-4 text-slate-400">
+          <InfoTooltip label={label('Portfolio performance')}>
             {label('Cash-flow-adjusted returns from verified daily valuation history.')}
-          </p>
+          </InfoTooltip>
         </div>
         <span class={'rounded-full border px-2.5 py-1 text-[10px] font-semibold ' + statusTone(report.status)}>
           {label(statusLabel)}
@@ -237,7 +239,10 @@ export function PortfolioPerformancePanel() {
 
       {sourceCoverage && (
         <div class="mt-3 rounded-lg border border-slate-800 bg-slate-900/60 p-3" data-testid="performance-source-coverage">
-          <h4 class="text-xs font-semibold text-slate-200">{label('Data coverage')}</h4>
+          <div class="flex items-center gap-1">
+            <h4 class="text-xs font-semibold text-slate-200">{label('Data coverage')}</h4>
+            <InfoTooltip label={label('Data coverage')}>{label('Receipt time does not establish market observation freshness.')}</InfoTooltip>
+          </div>
           <div class="mt-2 grid grid-cols-2 gap-2 text-[11px] sm:grid-cols-4">
             <div><div class="text-slate-500">{label('Priced holdings')}</div><div class="mt-0.5 font-mono tabular-nums text-slate-200">{sourceCoverage.pricedHoldings}</div></div>
             <div><div class="text-slate-500">{label('Unpriced holdings')}</div><div class="mt-0.5 font-mono tabular-nums text-slate-200">{sourceCoverage.unpricedHoldings}</div></div>
@@ -250,7 +255,6 @@ export function PortfolioPerformancePanel() {
             <div>{label('Provider observation')}: <span class="text-slate-200">{dateLabel(sourceCoverage.brokerObservedAt)}</span></div>
             <div>{label('Client receipt')}: <span class="text-slate-200">{dateLabel(sourceCoverage.brokerReceivedAt)}</span></div>
           </div>
-          <p class="mt-2 text-[10px] leading-4 text-slate-500">{label('Receipt time does not establish market observation freshness.')}</p>
         </div>
       )}
 
@@ -361,7 +365,10 @@ export function PortfolioPerformancePanel() {
 
           {report.incomeCosts?.status !== 'unavailable' && report.incomeCosts && (
             <div class="mt-4">
-              <h4 class="text-xs font-semibold text-slate-200">{label('Income and costs')}</h4>
+              <div class="flex items-center gap-1">
+                <h4 class="text-xs font-semibold text-slate-200">{label('Income and costs')}</h4>
+                <InfoTooltip label={label('Income and costs')}>{label('Income and cost totals are explanatory and are not added again to return calculations.')}</InfoTooltip>
+              </div>
               <div class="mt-2 grid grid-cols-2 gap-2 text-[11px] sm:grid-cols-3 xl:grid-cols-6">
                 {([
                   ['Dividends', report.incomeCosts.value.dividends],
@@ -377,9 +384,6 @@ export function PortfolioPerformancePanel() {
                   </div>
                 ))}
               </div>
-              <p class="mt-1 text-[10px] text-slate-500">
-                {label('Income and cost totals are explanatory and are not added again to return calculations.')}
-              </p>
             </div>
           )}
 
@@ -407,9 +411,9 @@ export function PortfolioPerformancePanel() {
         </ul>
       )}
 
-      <p class="mt-3 border-t border-slate-800 pt-2 text-[10px] leading-4 text-slate-500">
-        {label('TWR uses linked Modified Dietz, a flow-weighted approximation. MWR uses XIRR with ACT/365. Historical FX and benchmark comparison are not enabled. See Performance methodology in Settings.')}
-      </p>
+      <InfoDisclosure label={label('Performance methodology')} className="mt-3">
+        <p>{label('TWR uses linked Modified Dietz, a flow-weighted approximation. MWR uses XIRR with ACT/365. Historical FX and benchmark comparison are not enabled. See Performance methodology in Settings.')}</p>
+      </InfoDisclosure>
     </section>
   );
 }

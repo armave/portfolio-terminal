@@ -10,6 +10,8 @@ import { getAppLanguage, translateText } from '../services/i18n';
 import { createLatestFramePublisher, type LatestFramePublisher } from '../services/marketDepthFramePublisher';
 import { TablePagination } from './TablePagination';
 import { sliceTablePage, useTablePagination } from '../ui/useTablePagination';
+import { InfoTooltip } from './InfoTooltip';
+import { InfoDisclosure } from './InfoDisclosure';
 
 export interface MarketDepthLevel {
   position: number;
@@ -351,7 +353,10 @@ export function MarketDepthModal({ ticker, sessionKey, onClose }: MarketDepthMod
         <div>
           <div class="text-[10px] font-mono font-bold uppercase tracking-[0.2em] text-emerald-300">{depthText('TradeNet · Order Book')}</div>
           <h2 id="marketDepthTitle" class="mt-1 text-xl font-black tracking-tight text-white">{ticker.trim().toUpperCase()} {depthText('Market Depth')}</h2>
-          <p class="mt-1 text-xs text-slate-400">{depthText('Authenticated live book · read-only · depth availability depends on TradeNet support for this instrument and session')}</p>
+          <div class="mt-1 flex items-center gap-1 text-xs text-slate-400">
+            <span>{depthText('Authenticated live book · read-only')}</span>
+            <InfoTooltip label={depthText('Market Depth')}>{depthText('depth availability depends on TradeNet support for this instrument and session')}</InfoTooltip>
+          </div>
         </div>
         <div class="flex shrink-0 items-center gap-2">
           <span class={`rounded-full border px-2.5 py-1 text-[10px] font-bold ${statusTone}`} role="status" aria-live="polite" aria-label={depthText(statusLabel)}>
@@ -401,7 +406,10 @@ export function MarketDepthModal({ ticker, sessionKey, onClose }: MarketDepthMod
               <p class="text-[10px] text-slate-500">{summary.spreadPercent !== null ? `${summary.spreadPercent.toFixed(3)}% ${depthText('of midpoint')}` : depthText('Two-sided quote unavailable')}</p>
             </div>
             <div class="rounded-xl border border-slate-800 bg-slate-900/60 p-3">
-              <p class="text-[10px] uppercase tracking-wider text-slate-500">{depthText('Visible size')}</p>
+              <div class="flex items-center gap-1">
+                <p class="text-[10px] uppercase tracking-wider text-slate-500">{depthText('Visible size')}</p>
+                <InfoTooltip label={depthText('Visible size')}>{depthText('Displayed size is the quantity visible in this live book, not total exchange liquidity. Rows at identical prices are combined.')}</InfoTooltip>
+              </div>
               <p class="mt-1 font-mono text-sm font-bold tabular-nums text-slate-100">{formatDepthNumber(summary.bidQuantity)} <span class="text-emerald-300">{depthText('bid')}</span></p>
               <p class="font-mono text-sm font-bold tabular-nums text-slate-100">{formatDepthNumber(summary.askQuantity)} <span class="text-rose-300">{depthText('ask')}</span></p>
             </div>
@@ -417,7 +425,10 @@ export function MarketDepthModal({ ticker, sessionKey, onClose }: MarketDepthMod
 
           {hasLevels ? <section aria-label={depthText('Proportional market depth ladder')} class="mb-4">
             <div class="mb-2 flex flex-wrap items-end justify-between gap-2">
-              <div><h3 class="text-sm font-bold text-slate-100">{depthText('Price-grouped liquidity ladder')}</h3><p class="text-[10px] text-slate-500">{depthText('Quantities at identical prices are combined · bars scale to the largest displayed price level')}</p></div>
+              <div class="flex items-center gap-1">
+                <h3 class="text-sm font-bold text-slate-100">{depthText('Price-grouped liquidity ladder')}</h3>
+                <InfoTooltip label={depthText('Price-grouped liquidity ladder')}>{depthText('Quantities at identical prices are combined · bars scale to the largest displayed price level')}</InfoTooltip>
+              </div>
               <div class="flex flex-wrap items-center gap-2">
                 {summary.midpoint !== null && <span class="rounded-full border border-slate-700 bg-slate-900 px-2.5 py-1 text-[10px] font-mono text-slate-300">{depthText('Mid')} {formatDepthNumber(summary.midpoint)}</span>}
                 <label class="flex items-center gap-2 text-[10px] text-slate-400">
@@ -507,25 +518,26 @@ export function MarketDepthModal({ ticker, sessionKey, onClose }: MarketDepthMod
             </div>}
           </details>
 
-          <p class="mt-3 text-[10px] leading-relaxed text-slate-500">
-            {depthText('Displayed size is the quantity visible in this live book, not total exchange liquidity. Rows at identical prices are combined.')}
-            {' '}{depthText('Visible levels:')} {liveSnapshot.bids.length} {depthText('bid')} / {liveSnapshot.asks.length} {depthText('ask')}.
-            {` ${depthText('TradeNet feed level:')} ${liveSnapshot.providerFeedLevel}.`}
-            {' '}{depthText('Feed level is provider metadata; the subscription does not request a specific number of rows.')}
-            {liveSnapshot.reportedDepth !== undefined ? ` ${depthText('TradeNet reported book depth:')} ${liveSnapshot.reportedDepth} (${depthText('total positions in the combined book')}).` : ''}
-            {liveSnapshot.providerLevelCount !== undefined
-              ? ` ${depthText('Current provider rows:')} ${liveSnapshot.providerLevelCount} (${liveSnapshot.providerBidRowCount ?? 0} ${depthText('bid')} / ${liveSnapshot.providerAskRowCount ?? 0} ${depthText('ask')}).`
-              : ''}
-            {liveSnapshot.initialRawInsertionCount !== undefined
-              ? ` ${depthText('First payload:')} ${liveSnapshot.initialRawInsertionCount} ${depthText('raw rows')}, ${liveSnapshot.initialAcceptedInsertionCount ?? 0} ${depthText('accepted')}, ${liveSnapshot.initialRejectedInsertionCount ?? 0} ${depthText('ignored')}.`
-              : ''}
-            {liveSnapshot.initialReportedDepth !== undefined
-              ? ` ${depthText('Initial provider depth:')} ${liveSnapshot.initialReportedDepth}.`
-              : ''}
-            {liveSnapshot.insertionsApplied !== undefined || liveSnapshot.rowUpdatesApplied !== undefined || liveSnapshot.deletionsApplied !== undefined
-              ? ` ${depthText('Changes captured:')} +${liveSnapshot.insertionsApplied ?? 0} / ~${liveSnapshot.rowUpdatesApplied ?? 0} / −${liveSnapshot.deletionsApplied ?? 0}.`
-              : ''}
-          </p>
+          <InfoDisclosure label={depthText('Feed diagnostics')} className="mt-3">
+            <p>
+              {depthText('Visible levels:')} {liveSnapshot.bids.length} {depthText('bid')} / {liveSnapshot.asks.length} {depthText('ask')}.
+              {` ${depthText('TradeNet feed level:')} ${liveSnapshot.providerFeedLevel}.`}
+              {' '}{depthText('Feed level is provider metadata; the subscription does not request a specific number of rows.')}
+              {liveSnapshot.reportedDepth !== undefined ? ` ${depthText('TradeNet reported book depth:')} ${liveSnapshot.reportedDepth} (${depthText('total positions in the combined book')}).` : ''}
+              {liveSnapshot.providerLevelCount !== undefined
+                ? ` ${depthText('Current provider rows:')} ${liveSnapshot.providerLevelCount} (${liveSnapshot.providerBidRowCount ?? 0} ${depthText('bid')} / ${liveSnapshot.providerAskRowCount ?? 0} ${depthText('ask')}).`
+                : ''}
+              {liveSnapshot.initialRawInsertionCount !== undefined
+                ? ` ${depthText('First payload:')} ${liveSnapshot.initialRawInsertionCount} ${depthText('raw rows')}, ${liveSnapshot.initialAcceptedInsertionCount ?? 0} ${depthText('accepted')}, ${liveSnapshot.initialRejectedInsertionCount ?? 0} ${depthText('ignored')}.`
+                : ''}
+              {liveSnapshot.initialReportedDepth !== undefined
+                ? ` ${depthText('Initial provider depth:')} ${liveSnapshot.initialReportedDepth}.`
+                : ''}
+              {liveSnapshot.insertionsApplied !== undefined || liveSnapshot.rowUpdatesApplied !== undefined || liveSnapshot.deletionsApplied !== undefined
+                ? ` ${depthText('Changes captured:')} +${liveSnapshot.insertionsApplied ?? 0} / ~${liveSnapshot.rowUpdatesApplied ?? 0} / −${liveSnapshot.deletionsApplied ?? 0}.`
+                : ''}
+            </p>
+          </InfoDisclosure>
         </>}
         {displayState === 'disconnected' && !error && !loading && <p role="status" class="rounded-lg border border-amber-900/60 bg-amber-950/20 p-4 text-sm text-amber-200">
           {depthText('No live Market Depth data is available.')}
