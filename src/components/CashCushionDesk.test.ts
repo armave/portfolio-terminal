@@ -310,7 +310,7 @@ describe('cash holdings quote context', () => {
     expect(deskSource).toContain('<QuoteVolumeBadge volumeValue={holding.quoteDetails?.volumeValue} currency={holding.quoteDetails?.currency} lastTradeTime={holding.quoteDetails?.lastTradeTime} serverTime={holding.quoteDetails?.serverTime} isAdmin={isAdmin} />');
     expect(deskSource).toContain('<QuoteVolumeBadge volumeValue={h.quoteDetails?.volumeValue} currency={h.quoteDetails?.currency} lastTradeTime={h.quoteDetails?.lastTradeTime} serverTime={h.quoteDetails?.serverTime} isAdmin={isAdmin} />');
     expect(deskSource).not.toContain('formatQuoteVolume');
-    expect(deskSource).toContain('Number.isFinite(h.quoteDetails?.changePercent)');
+    expect(deskSource).toContain('Number.isFinite(holding.quoteDetails?.changePercent)');
     expect(deskSource).toContain('isAdmin ? formatQuoteMetadata(holding, refreshIntervalMs) : formatQuoteProviderName(holding)');
     expect(deskSource).toContain('renderDailyQuoteSubtext(holding.quoteDetails)');
   });
@@ -793,8 +793,9 @@ describe('guest My Stocks presentation', () => {
   it('hides the overview for zero or one stock and keeps the guest stock cards visible', () => {
     expect(deskSource).toContain('guestUserId && guestHoldings.length > 1 &&');
     expect(deskSource).toContain('<GuestPortfolioOverview holdings={guestHoldings} />');
-    expect(deskSource).toContain('guestHoldings.length === 0');
-    expect(deskSource).toContain('guestHoldings.map((holding) =>');
+    expect(deskSource).toContain('guestCards.length === 0');
+    expect(deskSource).toContain('guestStockCards = useMemo<GuestStockCardViewModel[]>(() => guestHoldings.map((holding) =>');
+    expect(deskSource).toContain('guestCards.map((card) =>');
   });
 
   it('removes the shared-scope panel, data-health panel and dedicated refresh action', () => {
