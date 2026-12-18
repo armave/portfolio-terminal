@@ -39,7 +39,7 @@ describe('Margin browser smoke quote-context ownership', () => {
     expect(browserSmoke).toContain("const portfolioButton = nav.querySelector");
     expect(browserSmoke).toContain("portfolioLabel !== 'Portfolio'");
     expect(browserSmoke).toContain("data-nav-kind=\"margin-ticker\"");
-    expect(browserSmoke).toContain("The one-ticker portfolio must expose a generic Portfolio destination, not a ticker-symbol tab.");
+    expect(browserSmoke).toContain("A one-ticker portfolio must expose a generic Portfolio destination, not a ticker-symbol tab.");
     expect(browserSmoke).toContain("nav.querySelector(':scope > .workspace-nav-ticker-list')?.remove()");
   });
 
