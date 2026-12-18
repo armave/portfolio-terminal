@@ -180,16 +180,18 @@ export function createPortfolioSessionRuntime(
         }
       } finally {
         // A fresh authentication transition supersedes this logout cleanup.
-        if (logoutGeneration !== publishGeneration) return;
-        dependencies.clearSavedGatewaySecret();
-        try {
-          await dependencies.persistGatewaySecret();
-        } catch (error) {
-          dependencies.logSafeDiagnostic(error);
+        if (logoutGeneration === publishGeneration) {
+          dependencies.clearSavedGatewaySecret();
+          try {
+            await dependencies.persistGatewaySecret();
+          } catch (error) {
+            dependencies.logSafeDiagnostic(error);
+          }
+          if (logoutGeneration === publishGeneration) {
+            dependencies.clearStoreGatewaySecret();
+            dependencies.reloadPage();
+          }
         }
-        if (logoutGeneration !== publishGeneration) return;
-        dependencies.clearStoreGatewaySecret();
-        dependencies.reloadPage();
       }
     })();
   };
