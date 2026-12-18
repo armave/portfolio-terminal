@@ -114,6 +114,7 @@ describe('browser security source boundaries', () => {
   it('keeps portfolio-linked values and untrusted error details out of browser console diagnostics', () => {
     const app = readFileSync(join(SOURCE_ROOT, '..', 'app.ts'), 'utf8');
     const api = readFileSync(join(SOURCE_ROOT, 'services', 'api.ts'), 'utf8');
+    const insightsPanel = readFileSync(join(SOURCE_ROOT, 'components', 'MarketInsightsPanel.tsx'), 'utf8');
     const activeOrdersStart = app.indexOf("addBrokerEventListener('broker:active-orders'");
     const activeOrdersEnd = app.indexOf("addBrokerEventListener('broker:active-orders-error'", activeOrdersStart);
     const activeOrders = app.slice(activeOrdersStart, activeOrdersEnd);
