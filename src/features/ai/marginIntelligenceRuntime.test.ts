@@ -20,6 +20,29 @@ function createSnapshot() {
       tranches: [{ qty: 2, price: 80, date: '2026-01-01' }]
     }
   };
+  snapshot.brokerAccountInfo = {
+    loaded: true,
+    balances: [],
+    positions: [{
+      ticker: 'AAPL.US',
+      name: 'Apple',
+      quantity: 3,
+      currency: 'USD',
+      marketPrice: 100,
+      marketValue: 300,
+      averagePrice: 80,
+      profitClose: null,
+      accountPositionId: 1,
+      direction: 'long'
+    }],
+    status: 'current',
+    provider: 'freedom-tradenet',
+    quality: 'complete',
+    snapshotQuality: 'complete',
+    source: 'rest',
+    receivedAt: Date.UTC(2026, 10, 11, 8, 0, 0),
+    observedAt: Date.UTC(2026, 10, 11, 8, 0, 0)
+  };
   return snapshot;
 }
 
@@ -98,14 +121,10 @@ describe('Margin Intelligence runtime', () => {
     const fetchNews = vi.fn().mockResolvedValue([
       { headline: 'AAPL company update', source: 'Example', url: 'https://news.test/aapl', datetime: 1_798_000_000 }
     ]);
-    const generateAnalysis = vi.fn().mockResolvedValue(JSON.stringify({ findings: [{
-      ticker: 'AAPL',
-      priority: 'medium',
-      title: 'Position value is material',
-      detail: 'The position contributes to the current margin exposure.',
-      evidenceFields: ['positions:AAPL.marketValue'],
-      sourceIds: [],
-      nextCheck: 'Recheck the position value after the next accepted quote.'
+    const generateAnalysis = vi.fn().mockResolvedValue(JSON.stringify({ explanations: [{
+      findingId: 'broker-quantity-discrepancy:AAPL',
+      explanation: 'The records do not agree on the position quantity.',
+      sourceIds: ['N1']
     }] }));
     const saveDigest = vi.fn().mockResolvedValue(5);
 
@@ -132,7 +151,7 @@ describe('Margin Intelligence runtime', () => {
     expect(saveDigest.mock.calls[0][0]).toMatchObject({
       key: 'position:AAPL',
       ticker: 'AAPL',
-      analysis: expect.stringContaining('Position value is material'),
+      analysis: expect.stringContaining('Complete broker snapshot differs from app total shares'),
       promptVersion: MARGIN_REVIEW_PROMPT_VERSION,
       snapshotAsOf: nowIso()
     });
@@ -140,9 +159,79 @@ describe('Margin Intelligence runtime', () => {
       scope: 'position',
       ticker: 'AAPL',
       loading: false,
-      analysis: expect.stringContaining('Position value is material'),
+      analysis: expect.stringContaining('Complete broker snapshot differs from app total shares'),
       digestRevision: 5,
       stale: false
+    });
+    runtime.dispose();
+  });
+
+  it('stores a legitimate zero-finding review without calling Gemini or news providers', async () => {
+    const recorder = createStateRecorder();
+    const snapshot = createSnapshot();
+    snapshot.brokerAccountInfo!.positions[0].quantity = 2;
+    const fetchNews = vi.fn();
+    const generateAnalysis = vi.fn();
+    const saveDigest = vi.fn().mockResolvedValue(6);
+    const runtime = createMarginIntelligenceRuntime({
+      canViewMarginDesk: () => true,
+      getPortfolioState: () => snapshot,
+      refreshIntervalMs: 60_000,
+      setState: recorder.setState,
+      translate: message => message,
+      loadDigest: vi.fn().mockResolvedValue(null),
+      saveDigest,
+      fetchNews,
+      generateAnalysis,
+      now: () => now,
+      nowIso
+    });
+
+    await runtime.handleRequest({ ticker: 'AAPL', refresh: true });
+
+    expect(fetchNews).not.toHaveBeenCalled();
+    expect(generateAnalysis).not.toHaveBeenCalled();
+    expect(saveDigest).toHaveBeenCalledOnce();
+    expect(saveDigest.mock.calls[0][0]).toMatchObject({
+      analysis: 'No material finding met the evidence requirements.',
+      articles: [],
+      coverage: [],
+      promptVersion: MARGIN_REVIEW_PROMPT_VERSION
+    });
+    expect(recorder.getState()).toMatchObject({
+      loading: false,
+      analysis: 'No material finding met the evidence requirements.',
+      stale: false
+    });
+    runtime.dispose();
+  });
+
+  it('shows deterministic application findings when Gemini times out and no prior digest exists', async () => {
+    const recorder = createStateRecorder();
+    const snapshot = createSnapshot();
+    const saveDigest = vi.fn();
+    const runtime = createMarginIntelligenceRuntime({
+      canViewMarginDesk: () => true,
+      getPortfolioState: () => snapshot,
+      refreshIntervalMs: 60_000,
+      setState: recorder.setState,
+      translate: message => message,
+      loadDigest: vi.fn().mockResolvedValue(null),
+      saveDigest,
+      fetchNews: vi.fn().mockResolvedValue([]),
+      generateAnalysis: vi.fn().mockRejectedValue(new Error('Request timed out after 40 seconds.')),
+      now: () => now,
+      nowIso
+    });
+
+    await runtime.handleRequest({ ticker: 'AAPL', refresh: true });
+
+    expect(saveDigest).not.toHaveBeenCalled();
+    expect(recorder.getState()).toMatchObject({
+      ticker: 'AAPL',
+      loading: false,
+      analysis: expect.stringContaining('Complete broker snapshot differs from app total shares'),
+      error: 'Request timed out after 40 seconds.'
     });
     runtime.dispose();
   });
@@ -159,11 +248,10 @@ describe('Margin Intelligence runtime', () => {
       },
       revision: 9, migrationStatus: 'not-required'
     });
-    const generateAnalysis = vi.fn().mockResolvedValue(JSON.stringify({ findings: [{
-      ticker: 'AAPL', priority: 'high', title: 'AAPL exposure requires attention',
-      detail: 'The supplied AAPL market value is material in this position review.',
-      evidenceFields: ['positions:AAPL.marketValue'], sourceIds: [],
-      nextCheck: 'Recheck AAPL market value after the next accepted quote.'
+    const generateAnalysis = vi.fn().mockResolvedValue(JSON.stringify({ explanations: [{
+      findingId: 'broker-quantity-discrepancy:AAPL',
+      explanation: 'The records do not agree on the recorded quantity.',
+      sourceIds: []
     }] }));
     const saveDigest = vi.fn().mockResolvedValue(10);
     const runtime = createMarginIntelligenceRuntime({
@@ -175,10 +263,10 @@ describe('Margin Intelligence runtime', () => {
     expect(generateAnalysis).toHaveBeenCalledOnce();
     expect(saveDigest).toHaveBeenCalledWith(expect.objectContaining({
       promptVersion: MARGIN_REVIEW_PROMPT_VERSION,
-      analysis: expect.stringContaining('AAPL exposure requires attention')
+      analysis: expect.stringContaining('Complete broker snapshot differs from app total shares')
     }), 9);
     expect(recorder.getState()).toMatchObject({
-      analysis: expect.stringContaining('AAPL exposure requires attention'), stale: false
+      analysis: expect.stringContaining('Complete broker snapshot differs from app total shares'), stale: false
     });
     runtime.dispose();
   });
@@ -228,14 +316,10 @@ describe('Margin Intelligence runtime', () => {
       .mockResolvedValueOnce('retry-initial')
       .mockResolvedValueOnce('retry-cache')
       .mockResolvedValueOnce('retry-changed');
-    const validAnalysis = JSON.stringify({ findings: [{
-      ticker: 'AAPL',
-      priority: 'low',
-      title: 'Position value remains material',
-      detail: 'The supplied value remains part of the margin exposure.',
-      evidenceFields: ['positions:AAPL.marketValue'],
-      sourceIds: [],
-      nextCheck: 'Recheck after the next accepted quote.'
+    const validAnalysis = JSON.stringify({ explanations: [{
+      findingId: 'broker-quantity-discrepancy:AAPL',
+      explanation: 'The records do not agree on the current quantity.',
+      sourceIds: []
     }] });
     const generateAnalysis = vi.fn()
       .mockResolvedValueOnce(validAnalysis)
@@ -263,7 +347,7 @@ describe('Margin Intelligence runtime', () => {
     expect(recorder.getState()).toMatchObject({
       ticker: 'AAPL',
       loading: false,
-      analysis: expect.stringContaining('Position value remains material'),
+      analysis: expect.stringContaining('Complete broker snapshot differs from app total shares'),
       error: expect.stringContaining('portfolio changed while this review was being generated')
     });
     runtime.dispose();
