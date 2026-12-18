@@ -1331,7 +1331,7 @@ async function captureAuthenticatedPortfolioPerformance(browser) {
         await submitAuth(page, {
           name: 'Performance Admin',
           password: 'performance-admin-password',
-          bootstrapSecret: 'operations-smoke-secret'
+          bootstrapSecret: credentialSentinels.bootstrapSecret
         });
         await waitForAuthOverlay(page, false);
         stageTimings.authenticationMs = Date.now() - authenticationStartedAt;
