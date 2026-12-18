@@ -162,12 +162,12 @@ export interface ProxyFetchOptions extends RequestInit {
   /** Per-request deadline; removed before passing options to fetch. */
   timeoutMs?: number;
   secret?: string;
-  state?: Record<string, any> | PortfolioState;
+  state?: Record<string, unknown> | PortfolioState;
   /** Optional override for the shared read-only request scheduler. */
   requestPriority?: RequestPriority;
 }
 
-const proxyReadRequests = new Map<string, Promise<any>>();
+const proxyReadRequests = new Map<string, Promise<unknown>>();
 const COALESCED_READ_ACTIONS = new Set(['', 'quote', 'provider-quote', 'news', 'stocktwits', 'freedom-quote', 'provider-history', 'market-events', 'market-calendar', 'freedom-fx-rates']);
 const MARKET_DATA_ACTIONS = new Set([
   '', 'quote', 'provider-quote', 'news', 'stocktwits',
@@ -241,7 +241,7 @@ function dispatchProxyFetch(
   action: string,
   queryParams: Record<string, string | number | boolean | undefined | null>,
   fetchOptions: ProxyFetchOptions
-): Promise<any> {
+): Promise<unknown> {
   const isMarketData = MARKET_DATA_ACTIONS.has(action) &&
     (action !== '' || Boolean(queryParams.symbol));
   const shouldSchedule = SCHEDULED_READ_ACTIONS.has(action) ||
@@ -276,7 +276,7 @@ export function proxyFetch(
   action = '',
   queryParams: Record<string, string | number | boolean | undefined | null> = {},
   fetchOptions: ProxyFetchOptions = {}
-): Promise<any> {
+): Promise<unknown> {
   const method = (fetchOptions.method || 'GET').toUpperCase();
   const canCoalesce = !fetchOptions.signal && fetchOptions.cache !== 'no-store' && COALESCED_READ_ACTIONS.has(action) &&
     (method === 'GET' || (action === '' && method === 'POST')) &&
@@ -310,7 +310,7 @@ async function performProxyFetch(
   action = '',
   queryParams: Record<string, string | number | boolean | undefined | null> = {},
   fetchOptions: ProxyFetchOptions = {}
-): Promise<any> {
+): Promise<unknown> {
   const requestInit = { ...fetchOptions };
   const timeoutMs = requestInit.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
   delete requestInit.timeoutMs;
@@ -346,12 +346,14 @@ async function performProxyFetch(
     }
   }, async (res) => {
     const isJson = res.headers.get('content-type')?.includes('application/json');
-    const data = isJson ? await res.json() : await res.text();
+    const data: unknown = isJson ? await res.json() : await res.text();
 
     if (!res.ok) {
-      const errorMessage = typeof data === 'object' && data !== null
-        ? (data.error || data.message || `HTTP ${res.status}`)
-        : `HTTP ${res.status}`;
+      const errorPayload = data && typeof data === 'object' && !Array.isArray(data)
+        ? data as Record<string, unknown>
+        : undefined;
+      const errorValue = errorPayload?.error || errorPayload?.message || `HTTP ${res.status}`;
+      const errorMessage = String(errorValue);
       throw Object.assign(new Error(errorMessage), {
         status: res.status,
         headers: res.headers
@@ -425,6 +427,12 @@ export interface FreedomMarketStatusResponse {
   updatedAt: number;
 }
 
+function toUnknownRecord(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : null;
+}
+
 function readMarketScheduleValue(value: unknown): FreedomMarketScheduleValue {
   if (typeof value === 'string') return value.slice(0, 64);
   if (typeof value === 'number' && Number.isFinite(value)) return value;
@@ -446,19 +454,21 @@ function readExchangeMarketState(value: unknown): FreedomExchangeMarketState {
 /** Fetch a compact public market state and its documented exchange schedule fields. */
 export async function fetchFreedomMarketStatus(): Promise<FreedomMarketStatusResponse> {
   const response = await proxyFetch('freedom-market-status', undefined, { cache: 'no-store' });
-  const phase = typeof response?.marketStatus?.status === 'string'
-    ? response.marketStatus.status.trim().toUpperCase()
+  const responseRecord = toUnknownRecord(response);
+  const marketStatus = toUnknownRecord(responseRecord?.marketStatus);
+  const phase = typeof marketStatus?.status === 'string'
+    ? marketStatus.status.trim().toUpperCase()
     : '';
-  if (response?.ok !== true || !['PREMARKET', 'MARKET', 'POSTMARKET', 'CLOSED', 'MIXED'].includes(phase)) {
-    throw new Error(response?.error || 'US equity market status is unavailable.');
+  if (responseRecord?.ok !== true || !['PREMARKET', 'MARKET', 'POSTMARKET', 'CLOSED', 'MIXED'].includes(phase)) {
+    throw new Error(typeof responseRecord?.error === 'string' ? responseRecord.error : 'US equity market status is unavailable.');
   }
-  const rawMarket = response.marketStatus as Record<string, unknown>;
+  const rawMarket = marketStatus ?? {};
   const exchanges = Array.isArray(rawMarket.exchanges)
     ? rawMarket.exchanges.slice(0, 2).map(readExchangeMarketState)
     : [];
   return {
     ok: true,
-    provider: typeof response.provider === 'string' ? response.provider : 'Freedom TradeNet',
+    provider: typeof responseRecord?.provider === 'string' ? responseRecord.provider : 'Freedom TradeNet',
     marketStatus: {
       market: typeof rawMarket.market === 'string' ? rawMarket.market.slice(0, 64) : 'US equities',
       status: phase as FreedomMarketPhase,
@@ -468,8 +478,8 @@ export async function fetchFreedomMarketStatus(): Promise<FreedomMarketStatusRes
       providerTime: typeof rawMarket.providerTime === 'string' ? rawMarket.providerTime.slice(0, 64) : null,
       exchanges
     },
-    updatedAt: Number.isFinite(Number(response.updatedAt)) && Number(response.updatedAt) > 0
-      ? Number(response.updatedAt)
+    updatedAt: Number.isFinite(Number(responseRecord?.updatedAt)) && Number(responseRecord?.updatedAt) > 0
+      ? Number(responseRecord?.updatedAt)
       : Date.now()
   };
 }
@@ -494,12 +504,13 @@ export async function createFreedomQuoteStreamTicket(tickers: string[]): Promise
     { symbols: symbols.join(','), batchProtocolVersion: 1 },
     { cache: 'no-store' }
   );
-  if (response?.ok !== true || typeof response.ticket !== 'string' || !/^[a-f0-9]{64}$/i.test(response.ticket)) {
-    throw new Error(response?.error || 'The server did not issue a valid quote stream ticket.');
+  const responseRecord = toUnknownRecord(response);
+  if (responseRecord?.ok !== true || typeof responseRecord.ticket !== 'string' || !/^[a-f0-9]{64}$/i.test(responseRecord.ticket)) {
+    throw new Error(typeof responseRecord?.error === 'string' ? responseRecord.error : 'The server did not issue a valid quote stream ticket.');
   }
   return {
-    ticket: response.ticket,
-    expiresAt: Number(response.expiresAt) || 0,
+    ticket: responseRecord.ticket,
+    expiresAt: Number(responseRecord.expiresAt) || 0,
     symbols
   };
 }
@@ -527,13 +538,14 @@ export async function createFreedomAccountStreamTicket(): Promise<FreedomAccount
     { batchProtocolVersion: 1 },
     { cache: 'no-store' }
   );
-  if (response?.ok !== true || typeof response.ticket !== 'string' ||
-      !/^[a-f0-9]{64}$/i.test(response.ticket)) {
-    throw new Error(response?.error || 'The server did not issue a valid account stream ticket.');
+  const responseRecord = toUnknownRecord(response);
+  if (responseRecord?.ok !== true || typeof responseRecord.ticket !== 'string' ||
+      !/^[a-f0-9]{64}$/i.test(responseRecord.ticket)) {
+    throw new Error(typeof responseRecord?.error === 'string' ? responseRecord.error : 'The server did not issue a valid account stream ticket.');
   }
   return {
-    ticket: response.ticket,
-    expiresAt: Number(response.expiresAt) || 0,
+    ticket: responseRecord.ticket,
+    expiresAt: Number(responseRecord.expiresAt) || 0,
     events: ['portfolio', 'orders']
   };
 }
@@ -566,13 +578,14 @@ export async function createFreedomMarketDepthStreamTicket(ticker: string): Prom
     { symbol, batchProtocolVersion: 1 },
     { cache: 'no-store' }
   );
-  if (response?.ok !== true || typeof response.ticket !== 'string' ||
-      !/^[a-f0-9]{64}$/i.test(response.ticket) || response.symbol !== symbol) {
-    throw new Error(response?.error || 'The server did not issue a valid Market Depth stream ticket.');
+  const responseRecord = toUnknownRecord(response);
+  if (responseRecord?.ok !== true || typeof responseRecord.ticket !== 'string' ||
+      !/^[a-f0-9]{64}$/i.test(responseRecord.ticket) || responseRecord.symbol !== symbol) {
+    throw new Error(typeof responseRecord?.error === 'string' ? responseRecord.error : 'The server did not issue a valid Market Depth stream ticket.');
   }
   return {
-    ticket: response.ticket,
-    expiresAt: Number(response.expiresAt) || 0,
+    ticket: responseRecord.ticket,
+    expiresAt: Number(responseRecord.expiresAt) || 0,
     symbol
   };
 }

@@ -1376,7 +1376,7 @@ interface PortfolioSnapshotPersistResult {
  * If a later localStorage key fails, earlier compact writes are rolled back.
  */
 function persistPortfolioSnapshot(
-  state: Record<string, any>,
+  state: Record<string, unknown>,
   options: PortfolioSnapshotOptions = {},
   scope = activePortfolioStorageScope
 ): PortfolioSnapshotPersistResult {
@@ -1538,7 +1538,7 @@ export async function savePortfolioSnapshot<TState extends object>(
   const previousHistory = loadSavedHistory();
   if (!(await persistSavedHistorySnapshot(history, scope, { resetRecovery }))) return false;
 
-  const result = persistPortfolioSnapshot(state as Record<string, any>, options, scope);
+  const result = persistPortfolioSnapshot(state as unknown as Record<string, unknown>, options, scope);
   if (!result.success) {
     const restored = await persistSavedHistorySnapshot(previousHistory, scope, { resetRecovery });
     if (!restored) console.error('Failed to restore closed history after the portfolio snapshot could not be saved.');
@@ -1559,7 +1559,7 @@ export function savePortfolioStateSnapshot<TState extends object>(
 ): boolean {
   if (!state || typeof state !== 'object' || Array.isArray(state)) return false;
   const scope = activePortfolioStorageScope;
-  return persistPortfolioSnapshot(state as Record<string, any>, options, scope).success;
+  return persistPortfolioSnapshot(state as unknown as Record<string, unknown>, options, scope).success;
 }
 
 /**
@@ -1573,7 +1573,7 @@ export function saveState<TState extends object>(
   options: PortfolioSnapshotOptions = {}
 ): boolean {
   if (!state || typeof state !== 'object' || Array.isArray(state)) return false;
-  const mutableState = state as TState & Record<string, any>;
+  const mutableState = state as TState & Record<string, unknown>;
   const scope = activePortfolioStorageScope;
 
   const brokerExecutedTrades = Array.isArray(mutableState.brokerExecutedTrades) ? mutableState.brokerExecutedTrades : [];
@@ -1730,7 +1730,7 @@ export async function saveAuthoritativeCloudPortfolioSnapshot<TState extends obj
  * fallback. This service is deliberately UI-agnostic: it never reads or mutates
  * DOM elements, so it can safely run before the application is mounted.
  */
-export function loadSavedState<T extends Record<string, any>>(fallback: T): T {
+export function loadSavedState<T extends object>(fallback: T): T {
   try {
     const storage = getBrowserStorage();
     if (!storage) {
