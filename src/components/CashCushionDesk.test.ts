@@ -317,15 +317,15 @@ describe('cash holdings quote context', () => {
 
   it('shows administrator Market Depth controls only during an open US equity session', () => {
     const deskSource = readCashCushionComponentSources();
-    const guestCards = deskSource.indexOf('guestHoldings.map((holding)');
-    const tableComponentStart = deskSource.indexOf('export function CashCushionHoldingsTable');
-    expect(deskSource).toContain('onClick={() => onMarketDepthRequest(h.ticker)}');
+    const guestStocksSource = readFileSync(new URL('./CashCushionGuestStocks.tsx', import.meta.url), 'utf8');
+    const holdingsTableSource = readFileSync(new URL('./CashCushionHoldingsTable.tsx', import.meta.url), 'utf8');
+
+    expect(holdingsTableSource).toContain('{isAdmin && marketDepthAvailable && <button');
+    expect(holdingsTableSource).toContain('onClick={() => onMarketDepthRequest(h.ticker)}');
     expect(deskSource).toContain("onMarketDepthRequest={(ticker) => emitUiEvent('market:depth-request', { ticker })}");
     expect(deskSource).toContain('window.setInterval(refreshMarketSession, 30_000)');
     expect(deskSource).toContain("window.addEventListener('focus', refreshMarketSession)");
-    expect(guestCards).toBeGreaterThan(-1);
-    expect(tableComponentStart).toBeGreaterThan(guestCards);
-    expect(deskSource.slice(guestCards, tableComponentStart)).not.toContain('market:depth-request');
+    expect(guestStocksSource).not.toContain('market:depth-request');
   });
 
   it('keeps the row-level depth control available overnight and hidden during closed periods', () => {
