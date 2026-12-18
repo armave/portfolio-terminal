@@ -152,6 +152,27 @@ function resolveQuoteProvenance(
 export interface FetchLivePriceOptions {
   /** Use a REST bootstrap snapshot when the persistent q WebSocket is already responsible for live updates. */
   preferRestSnapshot?: boolean;
+  /** Cancel obsolete one-shot quote work without recording a provider failure or launching a fallback. */
+  signal?: AbortSignal;
+}
+
+function createQuoteAbortError(signal?: AbortSignal): Error {
+  if (signal?.reason && typeof signal.reason === 'object' &&
+      (signal.reason as { name?: unknown }).name === 'AbortError') {
+    return signal.reason as Error;
+  }
+  const error = new Error(signal?.reason instanceof Error ? signal.reason.message : 'Quote request aborted.');
+  error.name = 'AbortError';
+  return error;
+}
+
+function throwIfQuoteAborted(signal?: AbortSignal): void {
+  if (signal?.aborted) throw createQuoteAbortError(signal);
+}
+
+function isQuoteAbortError(error: unknown): boolean {
+  return Boolean(error && typeof error === 'object' &&
+    (error as { name?: unknown }).name === 'AbortError');
 }
 
 export async function fetchLivePriceFromProviders(
@@ -160,8 +181,9 @@ export async function fetchLivePriceFromProviders(
   force = false,
   options: FetchLivePriceOptions = {}
 ) {
+  throwIfQuoteAborted(options.signal);
   const requestSequence = nextLiveQuoteRequestSequence();
-  symbol = symbol.toUpperCase();
+  symbol = symbol.trim().toUpperCase();
   let price: number | null = null;
   let sourceName = "";
   let quoteDetails: QuoteDetails | null = null;
@@ -173,13 +195,17 @@ export async function fetchLivePriceFromProviders(
   // The Freedom REST quote is requested only when the q snapshot fails.
   if (!options.preferRestSnapshot && marketDataProviderHealth.canAttempt('FREEDOM_WEBSOCKET', Date.now(), symbol)) {
     try {
-      freedomQuote = await fetchFreedomQuoteWebSocket(symbol);
+      freedomQuote = await fetchFreedomQuoteWebSocket(symbol, options.signal);
+      throwIfQuoteAborted(options.signal);
       if (!freedomQuote || !Number.isFinite(freedomQuote.price) || freedomQuote.price <= 0) {
         throw new Error('Freedom WebSocket returned an invalid quote.');
       }
       freedomTransport = 'websocket';
       marketDataProviderHealth.recordSuccess('FREEDOM_WEBSOCKET', Date.now(), symbol);
     } catch (websocketError) {
+      if (options.signal?.aborted || isQuoteAbortError(websocketError)) {
+        throw createQuoteAbortError(options.signal);
+      }
       marketDataProviderHealth.recordFailure('FREEDOM_WEBSOCKET', Date.now(), symbol);
       logSafeDiagnostic('warn', 'market-data', websocketError);
     }
@@ -191,13 +217,17 @@ export async function fetchLivePriceFromProviders(
   // Outside that managed-stream path, REST remains the fallback for a failed q snapshot.
   if (!freedomQuote && marketDataProviderHealth.canAttempt('FREEDOM_REST', Date.now(), symbol)) {
     try {
-      freedomQuote = await fetchFreedomQuote(symbol, true);
+      freedomQuote = await fetchFreedomQuote(symbol, true, options.signal);
+      throwIfQuoteAborted(options.signal);
       if (!freedomQuote || !Number.isFinite(freedomQuote.price) || freedomQuote.price <= 0) {
         throw new Error('Freedom REST returned an invalid quote.');
       }
       freedomTransport = 'rest';
       marketDataProviderHealth.recordSuccess('FREEDOM_REST', Date.now(), symbol);
     } catch (restError) {
+      if (options.signal?.aborted || isQuoteAbortError(restError)) {
+        throw createQuoteAbortError(options.signal);
+      }
       marketDataProviderHealth.recordFailure('FREEDOM_REST', Date.now(), symbol);
       logSafeDiagnostic('warn', 'market-data', restError);
     }
@@ -260,6 +290,7 @@ export async function fetchLivePriceFromProviders(
   // Only if both authenticated TradeNet paths failed do we try the external
   // Yahoo quote endpoint, followed by Finnhub/Twelve Data. These are true
   // fallbacks now, not parallel requests competing with a successful q event.
+  throwIfQuoteAborted(options.signal);
   if (price === null && marketDataProviderHealth.canAttempt('YAHOO', Date.now(), symbol)) {
     try {
       const data = force
@@ -335,6 +366,7 @@ export async function fetchLivePriceFromProviders(
     }
   }
 
+  throwIfQuoteAborted(options.signal);
   if (price === null) {
     const fallback = force
       ? await fetchFallbackPrice(symbol, true)
