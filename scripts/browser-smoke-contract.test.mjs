@@ -35,6 +35,14 @@ describe('Margin browser smoke quote-context ownership', () => {
     expect(browserSmoke).toContain('await assertManyTickerNavigation(page);');
   });
 
+  it('keeps a one-ticker portfolio destination generic while testing the multi-ticker rail', () => {
+    expect(browserSmoke).toContain("const portfolioButton = nav.querySelector");
+    expect(browserSmoke).toContain("portfolioLabel !== 'Portfolio'");
+    expect(browserSmoke).toContain("data-nav-kind=\"margin-ticker\"");
+    expect(browserSmoke).toContain("A one-ticker portfolio must expose a generic Portfolio destination, not a ticker-symbol tab.");
+    expect(browserSmoke).toContain("nav.querySelector(':scope > .workspace-nav-ticker-list')?.remove()");
+  });
+
   it('finds Combined phone cards by their stable section structure', () => {
     expect(browserSmoke).toContain("const positionsCards = document.querySelector('.combined-positions > ul');");
     expect(browserSmoke).toContain('positionsCardsVisible: Boolean(positionsCards?.getClientRects().length)');
