@@ -307,7 +307,7 @@ describe('Stage 10 accessibility wiring', () => {
     const paths = [
       '../components/CashCushionHoldingsTable.tsx',
       '../components/GuestTrancheHistory.tsx',
-      '../components/SettingsDesk.tsx'
+      '../components/SettingsWorkspaceAdminSection.tsx'
     ];
     for (const path of paths) {
       const headers = getTableHeaderTags(readSource(path));
@@ -333,7 +333,10 @@ describe('Stage 10 accessibility wiring', () => {
   });
 
   it('warns before a manual cloud pull can replace local portfolio changes', () => {
-    const settings = readSource('../components/SettingsDesk.tsx');
+    const settings = [
+      readSource('../components/SettingsDesk.tsx'),
+      readSource('../components/SettingsSyncBackupSection.tsx')
+    ].join('\n');
     const app = readSource('../../app.ts');
 
     expect(settings).toContain("aria-label={translateText('Replace local portfolio from cloud')}");
@@ -359,13 +362,16 @@ describe('Stage 10 accessibility wiring', () => {
   });
 
   it('gives new user credentials explicit accessible names', () => {
-    const source = readSource('../components/SettingsDesk.tsx');
+    const source = readSource('../components/SettingsWorkspaceAdminSection.tsx');
     expect(source).toContain("aria-label={translateText('User name')}");
     expect(source).toContain("aria-label={translateText('Password (6+ characters)')}");
   });
 
   it('keeps admin user-management and broker-rule actions at least 44px for touch use', () => {
-    const source = readSource('../components/SettingsDesk.tsx');
+    const source = [
+      readSource('../components/SettingsWorkspaceAdminSection.tsx'),
+      readSource('../components/SettingsBrokerSection.tsx')
+    ].join('\n');
 
     expect(source.match(/min-h-11 min-w-11/g)).toHaveLength(5);
     expect(source).toContain("translateText('Add user')");
