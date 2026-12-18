@@ -13,6 +13,14 @@ const host = '127.0.0.1';
 const port = Number(process.env.OPERATIONS_SMOKE_PORT || 4174);
 const appUrl = `http://${host}:${port}/portfolio-terminal/`;
 const workerOrigin = 'https://trading-proxy.armenavetisyan-sa.workers.dev';
+const credentialSentinels = Object.freeze({
+  bootstrapSecret: 'PT16_BOOTSTRAP_CREDENTIAL_SENTINEL_20261218',
+  adminPassword: 'PT16_ADMIN_PASSWORD_SENTINEL_20261218',
+  adminSessionToken: 'PT16_ADMIN_SESSION_TOKEN_SENTINEL_20261218',
+  deletedGuestPassword: 'PT16_DELETED_GUEST_PASSWORD_SENTINEL_20261218',
+  keepGuestPassword: 'PT16_KEEP_GUEST_PASSWORD_SENTINEL_20261218',
+  updatedGuestPassword: 'PT16_UPDATED_GUEST_PASSWORD_SENTINEL_20261218'
+});
 async function installPortfolioStateSnapshotDecoder(page) {
   await page.addInitScript({
     content: `window.__decodePortfolioStateSnapshotJson = ${decodePortfolioStateSnapshotJson.toString()};`
@@ -66,7 +74,29 @@ async function mockWorkerApi(page, { portfolioPositions, portfolioTransactionEve
   let failNextConflictPull = false;
   let historyRevision = 0;
   let newsRequestCount = 0;
+  let nextCloudStateReadGate = null;
+  let nextLogoutResponseGate = null;
   let tenantDirectoryRevision = 0;
+
+  const createDeferred = () => {
+    let resolve;
+    const promise = new Promise((complete) => { resolve = complete; });
+    return { promise, resolve };
+  };
+  const delayNextCloudStateRead = () => {
+    if (nextCloudStateReadGate) throw new Error('A delayed cloud-state read is already armed.');
+    const started = createDeferred();
+    const release = createDeferred();
+    nextCloudStateReadGate = { started, release };
+    return { started: started.promise, release: () => release.resolve() };
+  };
+  const delayNextLogoutResponse = (status = 503) => {
+    if (nextLogoutResponseGate) throw new Error('A delayed logout response is already armed.');
+    const started = createDeferred();
+    const release = createDeferred();
+    nextLogoutResponseGate = { started, release, status };
+    return { started: started.promise, release: () => release.resolve() };
+  };
   const tenantDirectories = [];
   const mockedBrokerPositions = portfolioPositions
     ? Object.values(portfolioPositions).map((position, index) => {
@@ -221,13 +251,13 @@ async function mockWorkerApi(page, { portfolioPositions, portfolioTransactionEve
       return;
     }
     if (pathname === '/api/auth/bootstrap' && method === 'POST') {
-      if (bootstrapComplete || body.bootstrapSecret !== 'operations-smoke-secret') {
+      if (bootstrapComplete || body.bootstrapSecret !== credentialSentinels.bootstrapSecret) {
         await json(route, 401, { error: 'Invalid bootstrap credentials.' }, {}, call);
         return;
       }
       bootstrapComplete = true;
       currentUser = { ...makeUser('admin-operations', String(body.name).trim(), 'admin') };
-      currentToken = 'operations-admin-session';
+      currentToken = credentialSentinels.adminSessionToken;
       users.push({ ...currentUser, password: body.password });
       await json(route, 201, {
         token: currentToken, user: publicUser(currentUser), expiresAt: Date.now() + 3_600_000
@@ -720,7 +750,10 @@ async function mockWorkerApi(page, { portfolioPositions, portfolioTransactionEve
     },
     count: (method, pathname) => calls.filter((call) => call.method === method && call.pathname === pathname).length,
     findCalls: (method, pathname) => calls.filter((call) => call.method === method && call.pathname === pathname),
-    failNextStateConflict: () => { failNextStateConflict = true; }
+    failNextStateConflict: () => { failNextStateConflict = true; },
+    delayNextCloudStateRead,
+    delayNextLogoutResponse,
+    getCurrentAccount: () => currentUser ? publicUser(currentUser) : null
   };
 }
 
