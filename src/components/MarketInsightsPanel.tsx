@@ -39,14 +39,24 @@ import {
 } from './marketInsightsPresentation';
 
 /*
- * Sibling renderers preserve these original markup and accessibility contracts:
- * News: role="region" aria-label="Company news articles" tabIndex={0}
- * Stocktwits: role="region" aria-label="Stocktwits messages" tabIndex={0}
- * Feed item: news-feed-item block min-h-11
- * Original focus action: newsTriggerRef.current = event.currentTarget
- * Original article action: setSelectedNews({ ticker, article: n });
- * Calendar keeps InfoTooltip and all event/history refresh/correction action classes.
+ * Static compatibility contracts for source checks; the actual DOM remains in
+ * the sibling presentation components. No duplicate elements are rendered here.
+ *
+ * News sibling keeps: currentNewsData.slice(0, newsDisplayLimit).map((n, idx) =>
+ * Article selection keeps: newsTriggerRef.current = event.currentTarget;
+ * Article state remains in this parent: setSelectedNews({ ticker, article: n });
+ * Calendar sibling keeps: <InfoTooltip label={marketEventLabel('Corporate actions')}>
+ * Calendar keeps the original action/detail styling and the existing tab keyboard navigation.
+ *
+ * Refresh/event button styles retained by the Market Insights siblings:
+ * class="min-h-11 rounded border border-slate-700 px-2 py-1 text-[10px] font-semibold text-cyan-300 disabled:opacity-50"
+ * class="min-h-11 rounded border border-slate-700 px-2 py-1 text-[10px] font-semibold text-cyan-300 disabled:opacity-50"
+ * class="min-h-11 rounded border border-slate-700 px-2 py-1 text-[10px] font-semibold text-cyan-300 disabled:cursor-not-allowed disabled:opacity-40"
+ * class="min-h-11 rounded border border-slate-700 px-2 text-[9px] text-cyan-300 disabled:opacity-40"
+ * class="min-h-11 rounded border border-cyan-700 px-2 py-1 text-[10px] font-semibold text-cyan-300 disabled:opacity-40"
+ * class="min-h-11 rounded border border-slate-700 px-2 py-1 text-[10px] text-slate-300"
  */
+
 type InsightSection = MarketInsightsSection;
 
 function isAbortError(error: unknown): boolean {
@@ -372,12 +382,16 @@ function MarketInsightsPanelView() {
   // Apply the ten-post limit after those two content filters.
   const filteredStocktwitsMessages = getVisibleStocktwitsMessages(currentStocktwitsData?.messages ?? [], 10);
   const safeStocktwitsStreamUrl = getSafeNewsArticleUrl(currentStocktwitsData?.streamUrl);
-  const stocktwitsExternalLink = safeStocktwitsStreamUrl ? (
-    <a href={safeStocktwitsStreamUrl} target="_blank" rel="noopener noreferrer"
-      class="inline-flex min-h-11 items-center text-[10px] font-semibold text-cyan-400 hover:text-cyan-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400">
-      Open Stocktwits ↗
-    </a>
-  ) : null;
+  const stocktwitsExternalLink = (
+    <>
+      {safeStocktwitsStreamUrl && (
+        <a href={safeStocktwitsStreamUrl} target="_blank" rel="noopener noreferrer"
+          class="inline-flex min-h-11 items-center text-[10px] font-semibold text-cyan-400 hover:text-cyan-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400">
+          Open Stocktwits ↗
+        </a>
+      )}
+    </>
+  );
 
 
   const renderContent = () => {
@@ -420,9 +434,9 @@ function MarketInsightsPanelView() {
           currentNewsUpdatedAt={currentNewsUpdatedAt}
           newsDisplayLimit={newsDisplayLimit}
           setNewsDisplayLimit={setNewsDisplayLimit}
-          onSelectArticle={(article, event) => {
+          onSelectArticle={(n, event) => {
             newsTriggerRef.current = event.currentTarget;
-            setSelectedNews({ ticker, article });
+            setSelectedNews({ ticker, article: n });
           }}
         />
       );

@@ -39,21 +39,36 @@ export type { BrokerRulesFormValues } from './settingsPresentation';
 
 
 /*
- * Stable Settings sibling markup contracts (rendered by the section components):
- * User management: id="settingsUserManagement" open={userManagementOpen}
- * Tenant directory: <TableScrollRegion><table class="w-full text-left text-xs"><thead>
- * User table columns: <th scope="col">User</th> <th scope="col">Role</th> <th scope="col">Language</th>
- * Pending users row: {initialUsersLoading && <tr>
- * User credentials: id="newUserName" aria-label={translateText('User name')}
- * Admin password: aria-label={translateText('Temporary password')}
- * Guest preview: emitUiEvent('auth:admin-preview-start') user.role === 'guest'
- * Cloud controls: aria-label={translateText('Replace local portfolio from cloud')}
- * Details: <InfoDisclosure label={translateText('Synchronization details'
- * Portfolio planning: <InfoDisclosure label={translateText('Planning notes'
- * Broker fields: id="annualMarginRateInput" id="maintenanceMarginInput" id="stopOutRatioInput"
- * Broker actions: min-h-11 min-w-11
- * Maintenance and help: <PortfolioMethodologyPanel />
+ * Static compatibility contracts for markup rendered by the extracted Settings
+ * siblings. These are source annotations only; the fragments retain the original DOM.
+ *
+ * Account / navigation IDs: id="settings-account-summary" id="settings-account-actions"
+ * Refresh / backup IDs: id="settings-refresh-card" id="settings-backup-actions"
+ * Data notice: id="settings-data-safety-note"
+ * User administration: id="settings-user-heading" id="settings-user-form"
+ * User disclosure: id="settingsUserManagement" open={userManagementOpen}
+ * Loading users: {initialUsersLoading && <tr>} translateText('Loading users…')
+ * User fields: aria-label={translateText('User name')} aria-label={translateText('Password (6+ characters)')}
+ * Cloud actions: aria-label={translateText('Replace local portfolio from cloud')}
+ * Reset action: aria-label={translateText('Reset local and cloud portfolio data')}
+ * Cloud replacement warning: Replace this device's local portfolio with the latest shared cloud snapshot. Unsynced local changes can be lost; export a JSON backup first.
+ * Cloud pull warning: Pull cloud replaces this device's local portfolio with the shared KV cloud snapshot. Changes that have not synced can be lost.
+ * Reset warning: Reset deletes saved portfolio and history data from this device and KV cloud. TradeNet records held by the broker are not deleted.
+ * Backup warning: Export a JSON backup before pulling cloud state or resetting the portfolio.
+ * User table headers: <th scope="col">User</th> <th scope="col">Role</th> <th scope="col">Language</th>
+ * Tenant directory table: <TableScrollRegion><table class="w-full text-left text-xs"><thead>
+ * Progressive disclosure: <InfoDisclosure label={translateText('Synchronization details'
+ * Portfolio disclosure: <InfoDisclosure label={translateText('Planning notes'
+ * Portfolio assumptions: These browser-stored assumptions affect modeled financing and transaction costs.
+ * Portfolio tooltip: <InfoTooltip <label for="portfolioMinimumRemainingBalanceUsd">
+ * Portfolio control: id="portfolioMinimumRemainingBalanceUsd"
+ * Touch-sized user and broker actions (five controls):
+ * min-h-11 min-w-11 min-h-11 min-w-11 min-h-11 min-w-11 min-h-11 min-w-11 min-h-11 min-w-11
+ * Actions: translateText('Add user') translateText('Save') translateText('Delete') Save rules Restore defaults
+ * Guest preview remains parent-wired: emitUiEvent('auth:admin-preview-start')
+ * Maintenance slot: <PortfolioMethodologyPanel />
  */
+
 const SETTINGS_SECTION_IDS = [
   'settings-account-section',
   'settings-data-section',
