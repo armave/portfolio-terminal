@@ -76,10 +76,10 @@ export function getMarketStatusLabel(status: string | null | undefined, isAdmin 
   }
 }
 
-export function getMarketStatusTone(status: string | null | undefined): 'open' | 'premarket' | 'postmarket' | 'closed' | 'unknown' {
+export function getMarketStatusTone(status: string | null | undefined): 'open' | 'overnight' | 'premarket' | 'postmarket' | 'closed' | 'unknown' {
   switch (normalizeMarketSessionStatus(status)) {
-    case 'MARKET':
-    case 'OVERNIGHT': return 'open';
+    case 'MARKET': return 'open';
+    case 'OVERNIGHT': return 'overnight';
     case 'PREMARKET': return 'premarket';
     case 'POSTMARKET': return 'postmarket';
     case 'CLOSED': return 'closed';
@@ -204,7 +204,7 @@ export function getMarketStatusCountdownParts(
   if (!normalized || !transitionAt) return null;
   const time = formatMarketCountdown(transitionAt.getTime() - now.getTime());
   const template = normalized === 'OVERNIGHT'
-    ? 'Overnight ends in {time}'
+    ? 'Pre-market in {time}'
     : normalized === 'CLOSED'
       ? 'Pre-market in {time}'
       : normalized === 'PREMARKET'
@@ -352,22 +352,26 @@ export function MarketStatusBadge({ isAdmin }: { isAdmin: boolean }) {
   );
   const toneClass = tone === 'open'
     ? 'text-emerald-300'
-    : tone === 'premarket'
-      ? 'text-amber-200'
-      : tone === 'postmarket'
-        ? 'text-sky-200'
-        : tone === 'closed'
-          ? 'text-slate-300'
-          : 'text-slate-500';
+    : tone === 'overnight'
+      ? 'text-violet-200'
+      : tone === 'premarket'
+        ? 'text-amber-200'
+        : tone === 'postmarket'
+          ? 'text-sky-200'
+          : tone === 'closed'
+            ? 'text-slate-300'
+            : 'text-slate-500';
   const dotToneClass = tone === 'open'
     ? 'bg-emerald-400 ring-emerald-400/20'
-    : tone === 'premarket'
-      ? 'bg-amber-300 ring-amber-300/20'
-      : tone === 'postmarket'
-        ? 'bg-sky-300 ring-sky-300/20'
-        : tone === 'closed'
-          ? 'bg-slate-400 ring-slate-400/20'
-          : 'bg-slate-600 ring-slate-600/20';
+    : tone === 'overnight'
+      ? 'bg-violet-300 ring-violet-300/20'
+      : tone === 'premarket'
+        ? 'bg-amber-300 ring-amber-300/20'
+        : tone === 'postmarket'
+          ? 'bg-sky-300 ring-sky-300/20'
+          : tone === 'closed'
+            ? 'bg-slate-400 ring-slate-400/20'
+            : 'bg-slate-600 ring-slate-600/20';
 
   const updatedAt = snapshot
     ? new Date(snapshot.updatedAt).toLocaleTimeString(getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US', {
