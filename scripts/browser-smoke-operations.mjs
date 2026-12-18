@@ -455,6 +455,16 @@ async function mockWorkerApi(page, { portfolioPositions, portfolioTransactionEve
         return;
       }
       if (pathname === '/api/auth/logout' && method === 'POST') {
+        const pendingLogout = nextLogoutResponseGate;
+        if (pendingLogout) {
+          nextLogoutResponseGate = null;
+          pendingLogout.started.resolve(call);
+          await pendingLogout.release.promise;
+          if (pendingLogout.status !== 200) {
+            await json(route, pendingLogout.status, { error: 'PT16 synthetic remote logout failure.' }, {}, call);
+            return;
+          }
+        }
         currentUser = null;
         currentToken = '';
         previewAdminUser = null;
@@ -595,6 +605,12 @@ async function mockWorkerApi(page, { portfolioPositions, portfolioTransactionEve
           await json(route, 503, { error: 'Temporary conflict-reconciliation read failure.' }, {}, call);
           return;
         }
+        const pendingRead = nextCloudStateReadGate;
+        if (pendingRead) {
+          nextCloudStateReadGate = null;
+          pendingRead.started.resolve(call);
+          await pendingRead.release.promise;
+        }
         if (cloudStatePlainPayload) {
           await json(route, 200, cloudStatePlainPayload, { ETag: `"${stateRevision}"` }, call);
           return;
@@ -704,15 +720,49 @@ async function mockWorkerApi(page, { portfolioPositions, portfolioTransactionEve
       if (action === 'news') {
         newsRequestCount += 1;
         if (newsRequestCount === 1) {
-          await json(route, 503, { error: 'news provider temporarily unavailable' }, {}, call);
+          const hostileProviderError = [
+            'PT16_PROVIDER_ERROR_SENTINEL',
+            credentialSentinels.adminPassword,
+            '<script>window.__pt16Xss = 1</script>',
+            '<svg onload="window.__pt16Xss = 2"><img src=x onerror="window.__pt16Xss = 3">',
+            '<broken><p>malformed provider error'
+          ].join(' ');
+          await json(route, 503, { error: hostileProviderError }, {}, call);
         } else {
-          await json(route, 200, [{
-            id: 'operations-news-recovered',
-            headline: 'Recovered Market News',
-            summary: 'News transport recovered after retry.',
-            datetime: Math.floor(Date.now() / 1000),
-            source: 'Operations smoke'
-          }], {}, call);
+          await json(route, 200, [
+            {
+              id: 'operations-news-recovered',
+              headline: 'Recovered Market News',
+              summary: 'News transport recovered after retry.',
+              url: 'javascript:alert(1)',
+              datetime: Math.floor(Date.now() / 1000),
+              source: 'Operations smoke'
+            },
+            {
+              id: 'operations-news-hostile-svg',
+              headline: '<img src=x onerror="window.__pt16Xss = 4">',
+              summary: '<svg onload="window.__pt16Xss = 5"><script>window.__pt16Xss = 6</script></svg>',
+              url: 'data:text/html,<script>window.__pt16Xss = 7</script>',
+              datetime: Math.floor(Date.now() / 1000),
+              source: 'Untrusted synthetic provider'
+            },
+            {
+              id: 'operations-news-malformed',
+              headline: '</button><svg/onload=window.__pt16Xss=8><div>',
+              summary: '<div><p>Malformed <b>provider markup',
+              url: '//attacker.example/article',
+              datetime: Math.floor(Date.now() / 1000),
+              source: 'Untrusted synthetic provider'
+            },
+            {
+              id: 'operations-news-safe',
+              headline: 'Safe external news story',
+              summary: 'Plain text article summary.',
+              url: 'https://example.com/safe-article',
+              datetime: Math.floor(Date.now() / 1000),
+              source: 'Operations smoke'
+            }
+          ], {}, call);
         }
         return;
       }
