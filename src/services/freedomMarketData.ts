@@ -1,6 +1,6 @@
 import { fetchFreedomTradeNetQuoteStreamOnce, proxyFetch } from "./api";
 import { normalizeCurrencyCode, normalizeMarketHistoryResponse, type MarketHistoryResult } from './marketDataContracts';
-import { retryMarketDataRequest } from './marketDataRetry';
+import { isRetryableMarketDataError, retryMarketDataRequest } from './marketDataRetry';
 
 export interface FreedomQuote {
   symbol: string;
@@ -94,29 +94,42 @@ function freedomSymbol(symbol: string): string {
   return normalized.includes(".") ? normalized : `${normalized}.US`;
 }
 
-export async function fetchFreedomQuoteWebSocket(symbol: string): Promise<FreedomQuote> {
+function createAbortError(reason?: unknown): Error {
+  if (reason && typeof reason === 'object' && (reason as { name?: unknown }).name === 'AbortError') {
+    return reason as Error;
+  }
+  const message = reason instanceof Error
+    ? reason.message
+    : typeof reason === 'string' && reason.trim()
+      ? reason
+      : 'Request aborted.';
+  const error = new Error(message);
+  error.name = 'AbortError';
+  return error;
+}
+
+export async function fetchFreedomQuoteWebSocket(
+  symbol: string,
+  signal?: AbortSignal
+): Promise<FreedomQuote> {
   const normalized = symbol.trim().toUpperCase();
   if (!normalized) throw new Error("A ticker symbol is required.");
   const ticker = freedomSymbol(normalized);
   if (!/^[A-Z0-9.^=-]{1,32}$/.test(ticker)) {
     throw new Error("Enter one valid TradeNet ticker symbol.");
   }
+  if (signal?.aborted) throw createAbortError(signal.reason);
 
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 9_000);
   let payload: any;
   try {
-    payload = await fetchFreedomTradeNetQuoteStreamOnce(ticker, { signal: controller.signal });
-    if (payload === null) {
-      throw new Error("TradeNet WebSocket quote snapshot was already requested for this ticker during this app session.");
-    }
+    payload = await fetchFreedomTradeNetQuoteStreamOnce(ticker, signal ? { signal } : {});
   } catch (error) {
-    if (controller.signal.aborted) {
-      throw new Error("TradeNet WebSocket quote request timed out.");
-    }
+    if (signal?.aborted) throw createAbortError(signal.reason);
     throw error;
-  } finally {
-    clearTimeout(timeout);
+  }
+  if (signal?.aborted) throw createAbortError(signal.reason);
+  if (payload === null) {
+    throw new Error("TradeNet WebSocket quote snapshot was already requested for this ticker during this app session.");
   }
 
   if (
@@ -230,18 +243,45 @@ export async function fetchFreedomQuote(
 ): Promise<FreedomQuote> {
   const normalized = typeof symbol === 'string' ? symbol.trim().toUpperCase() : '';
   if (!normalized) throw new Error("A ticker symbol is required.");
+  if (signal?.aborted) throw createAbortError(signal.reason);
+  const ticker = freedomSymbol(normalized);
   const payload = await retryMarketDataRequest(
     () => proxyFetch(
       "freedom-quote",
-      { symbol: freedomSymbol(normalized) },
+      { symbol: ticker },
       {
         ...(force ? { cache: "no-store" as RequestCache } : {}),
         ...(signal ? { signal } : {})
       }
     ),
-    { attempts: 2, baseDelayMs: 0, maxDelayMs: 0 }
+    {
+      attempts: 2,
+      baseDelayMs: 0,
+      maxDelayMs: 0,
+      shouldRetry: (error) => !signal?.aborted && isRetryableMarketDataError(error)
+    }
   );
-  const quote = normalizeFreedomQuote(payload?.data, normalized);
+  if (signal?.aborted) throw createAbortError(signal.reason);
+  if (payload?.ok !== true || payload?.provider !== 'Freedom TradeNet') {
+    throw new Error(
+      typeof payload?.error === 'string'
+        ? payload.error
+        : 'Freedom TradeNet returned an invalid REST quote response.'
+    );
+  }
+  const returnedSymbol = typeof payload?.symbol === 'string'
+    ? payload.symbol.trim().toUpperCase()
+    : '';
+  if (returnedSymbol !== ticker) {
+    throw new Error('Freedom TradeNet returned a quote for a different ticker.');
+  }
+
+  const record = firstObject(payload.data);
+  const quoteSymbol = record?.c ?? record?.symbol ?? record?.ticker ?? record?.code;
+  if (typeof quoteSymbol === 'string' && quoteSymbol.trim().toUpperCase() !== ticker) {
+    throw new Error('Freedom TradeNet returned a quote for a different ticker.');
+  }
+  const quote = normalizeFreedomQuote(payload.data, normalized);
   if (!quote) throw new Error("Freedom TradeNet returned an unsupported quote payload.");
   return quote;
 }

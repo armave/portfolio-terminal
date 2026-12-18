@@ -19,7 +19,9 @@ import {
   publishGuestPortfolioSnapshot,
   publishGuestPortfolioSnapshots,
   clearApiRequestCaches,
+  cancelPendingApiReads,
   clearFreedomCashflowCache,
+  fetchFreedomTradeNetQuoteStreamOnce,
   fetchFreedomCashflows,
   fetchFreedomTradeNetTrades,
   fetchFallbackQuote,
@@ -76,6 +78,32 @@ async function encryptV2Fixture(value: unknown, secret: string): Promise<string>
 }
 
 
+
+describe('one-shot Freedom quote cancellation on account transition', () => {
+  it('aborts the active q transport when pending API reads are invalidated', async () => {
+    const previousFetch = globalThis.fetch;
+    let networkSignal: AbortSignal | null = null;
+    const fetchMock = vi.fn((_input: RequestInfo | URL, init?: RequestInit) =>
+      new Promise<Response>((_resolve, reject) => {
+        networkSignal = init?.signal ?? null;
+        networkSignal?.addEventListener('abort', () => reject(networkSignal?.reason), { once: true });
+      })
+    ) as unknown as typeof fetch;
+    globalThis.fetch = fetchMock;
+
+    try {
+      const pending = fetchFreedomTradeNetQuoteStreamOnce('AAPL');
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+
+      cancelPendingApiReads();
+
+      await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+      expect((networkSignal as AbortSignal | null)?.aborted).toBe(true);
+    } finally {
+      globalThis.fetch = previousFetch;
+    }
+  });
+});
 
 describe('proxy HTTP error metadata', () => {
   it('preserves status and Retry-After headers for bounded provider retries', async () => {

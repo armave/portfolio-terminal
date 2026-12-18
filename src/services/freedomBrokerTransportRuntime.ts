@@ -33,16 +33,53 @@ export function createFreedomBrokerTransportRuntime(
   let freedomCashflowCache: { secret: string; fromDate?: string; expiresAt: number; data: unknown } | null = null;
   let freedomCashflowRequest: { secret: string; fromDate?: string; promise: Promise<unknown> } | null = null;
   let streamScopeSecret = dependencies.getActiveGatewaySecret().trim();
+  interface StreamSnapshotSubscriber {
+    cancel: (reason: unknown) => void;
+  }
   interface StreamSnapshotCacheEntry {
     promise: Promise<unknown>;
     pending: boolean;
     expiresAt: number;
+    controller?: AbortController;
+    subscribers?: Set<StreamSnapshotSubscriber>;
+    abandoned?: boolean;
+    clearDeadline?: () => void;
   }
   const streamSnapshotRequests = new Map<string, StreamSnapshotCacheEntry>();
+  const QUOTE_SNAPSHOT_REQUEST_TIMEOUT_MS = 9_000;
+
+  const createAbortError = (reason?: unknown): Error => {
+    if (reason && typeof reason === 'object' && (reason as { name?: unknown }).name === 'AbortError') {
+      return reason as Error;
+    }
+    const message = reason instanceof Error
+      ? reason.message
+      : typeof reason === 'string' && reason.trim()
+        ? reason
+        : 'Request aborted.';
+    const error = new Error(message);
+    error.name = 'AbortError';
+    return error;
+  };
+
+  const isAbortError = (error: unknown): boolean =>
+    Boolean(error && typeof error === 'object' && (error as { name?: unknown }).name === 'AbortError');
+
+  const abortPendingQuoteSnapshots = (reason: unknown): void => {
+    const abortError = createAbortError(reason);
+    for (const [key, entry] of streamSnapshotRequests) {
+      if (!key.startsWith('quote:') || !entry.pending || !entry.controller) continue;
+      entry.abandoned = true;
+      entry.clearDeadline?.();
+      for (const subscriber of [...(entry.subscribers || [])]) subscriber.cancel(abortError);
+      if (!entry.controller.signal.aborted) entry.controller.abort(abortError);
+    }
+  };
 
   const syncStreamSnapshotScope = (): string => {
     const secret = dependencies.getActiveGatewaySecret().trim();
     if (secret !== streamScopeSecret) {
+      abortPendingQuoteSnapshots(new Error('Active Freedom session changed.'));
       streamSnapshotRequests.clear();
       streamScopeSecret = secret;
     }
@@ -50,6 +87,7 @@ export function createFreedomBrokerTransportRuntime(
   };
 
   const clearFreedomStreamSnapshotCache = (): void => {
+    abortPendingQuoteSnapshots(new Error('Freedom stream request cache was reset.'));
     streamSnapshotRequests.clear();
     streamScopeSecret = dependencies.getActiveGatewaySecret().trim();
   };
@@ -117,6 +155,177 @@ export function createFreedomBrokerTransportRuntime(
     }
   }, operation);
 
+  const subscribeToQuoteSnapshot = (
+    key: string,
+    entry: StreamSnapshotCacheEntry,
+    signal?: AbortSignal
+  ): Promise<unknown> => {
+    if (signal?.aborted) return Promise.reject(createAbortError(signal.reason));
+    if (!entry.pending) return entry.promise;
+
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      let subscriber: StreamSnapshotSubscriber;
+      let onAbort = (): void => {};
+      const cleanup = (): void => {
+        signal?.removeEventListener('abort', onAbort);
+        entry.subscribers?.delete(subscriber);
+      };
+      subscriber = {
+        cancel: (reason) => {
+          if (settled) return;
+          settled = true;
+          cleanup();
+          reject(reason);
+        }
+      };
+      onAbort = (): void => {
+        const reason = createAbortError(signal?.reason);
+        subscriber.cancel(reason);
+        if (entry.pending && (entry.subscribers?.size || 0) === 0) {
+          entry.abandoned = true;
+          entry.clearDeadline?.();
+          if (streamSnapshotRequests.get(key) === entry) streamSnapshotRequests.delete(key);
+          if (entry.controller && !entry.controller.signal.aborted) entry.controller.abort(reason);
+        }
+      };
+
+      entry.subscribers ??= new Set();
+      entry.subscribers.add(subscriber);
+      signal?.addEventListener('abort', onAbort, { once: true });
+      if (signal?.aborted) onAbort();
+
+      entry.promise.then(
+        (value) => {
+          if (settled) return;
+          settled = true;
+          cleanup();
+          resolve(value);
+        },
+        (error: unknown) => {
+          if (settled) return;
+          settled = true;
+          cleanup();
+          reject(error);
+        }
+      );
+    });
+  };
+
+  const runCachedQuoteSnapshot = (
+    key: string,
+    request: (signal: AbortSignal) => Promise<unknown>,
+    callerSignal?: AbortSignal
+  ): Promise<unknown> => {
+    if (callerSignal?.aborted) return Promise.reject(createAbortError(callerSignal.reason));
+    syncStreamSnapshotScope();
+
+    const cached = streamSnapshotRequests.get(key);
+    if (cached && (cached.pending || cached.expiresAt > now())) {
+      dependencies.recordMetric?.('stream_snapshot_cache_hit', { operation: 'freedom_quote' });
+      if (cached.pending && cached.controller) return subscribeToQuoteSnapshot(key, cached, callerSignal);
+      return cached.promise;
+    }
+
+    const requestScopeSecret = streamScopeSecret;
+    const controller = new AbortController();
+    const timeoutError = new Error('TradeNet WebSocket quote request timed out.');
+    timeoutError.name = 'TimeoutError';
+    const entry: StreamSnapshotCacheEntry = {
+      promise: Promise.resolve(undefined),
+      pending: true,
+      expiresAt: Number.POSITIVE_INFINITY,
+      controller,
+      subscribers: new Set(),
+      abandoned: false
+    };
+    const deadline = setTimeout(() => controller.abort(timeoutError), QUOTE_SNAPSHOT_REQUEST_TIMEOUT_MS);
+    entry.clearDeadline = () => clearTimeout(deadline);
+
+    const isCurrentRequest = (): boolean =>
+      !entry.abandoned &&
+      streamSnapshotRequests.get(key) === entry &&
+      dependencies.getActiveGatewaySecret().trim() === requestScopeSecret;
+
+    const abandonRequest = (reason: unknown): Error => {
+      const abortError = createAbortError(reason);
+      entry.pending = false;
+      entry.abandoned = true;
+      entry.clearDeadline?.();
+      if (streamSnapshotRequests.get(key) === entry) streamSnapshotRequests.delete(key);
+      for (const subscriber of [...(entry.subscribers || [])]) subscriber.cancel(abortError);
+      if (!controller.signal.aborted) controller.abort(abortError);
+      return abortError;
+    };
+
+    let resolveRequest!: (value: unknown | PromiseLike<unknown>) => void;
+    let rejectRequest!: (reason?: unknown) => void;
+    const requestResult = new Promise<unknown>((resolve, reject) => {
+      resolveRequest = resolve;
+      rejectRequest = reject;
+    });
+    const pending = requestResult.then(
+      (data) => {
+        // Session invalidation wins over a timeout that happened earlier. A
+        // stale-session request must never become a REST-fallback trigger.
+        if (!isCurrentRequest()) {
+          throw abandonRequest(new Error('Active Freedom session changed before quote acceptance.'));
+        }
+        // A transport is allowed to ignore AbortSignal. The local deadline is
+        // still authoritative: a response that settles after it cannot become
+        // a successful observation or enter the completed-response cache.
+        if (controller.signal.reason === timeoutError) {
+          entry.pending = false;
+          entry.clearDeadline?.();
+          entry.expiresAt = now() + STREAM_SNAPSHOT_FAILURE_COOLDOWN_MS;
+          throw timeoutError;
+        }
+        if (controller.signal.aborted) {
+          throw abandonRequest(controller.signal.reason);
+        }
+        entry.pending = false;
+        entry.clearDeadline?.();
+        entry.expiresAt = now() + STREAM_SNAPSHOT_SUCCESS_TTL_MS;
+        return data;
+      },
+      (error: unknown) => {
+        if (!isCurrentRequest()) {
+          throw abandonRequest(new Error('Active Freedom session changed.'));
+        }
+        if (controller.signal.reason === timeoutError) {
+          entry.pending = false;
+          entry.clearDeadline?.();
+          entry.expiresAt = now() + STREAM_SNAPSHOT_FAILURE_COOLDOWN_MS;
+          throw timeoutError;
+        }
+        if (controller.signal.aborted || isAbortError(error)) {
+          throw abandonRequest(isAbortError(error) ? error : controller.signal.reason);
+        }
+        entry.pending = false;
+        entry.clearDeadline?.();
+        entry.expiresAt = now() + STREAM_SNAPSHOT_FAILURE_COOLDOWN_MS;
+        throw error;
+      }
+    );
+    entry.promise = pending;
+    streamSnapshotRequests.set(key, entry);
+
+    // Start the shared network operation synchronously, preserving the existing
+    // one-shot transport contract while ensuring subscribers attach before its
+    // promise can settle.
+    try {
+      if (controller.signal.aborted) throw createAbortError(controller.signal.reason);
+      if (dependencies.getActiveGatewaySecret().trim() !== requestScopeSecret) {
+        throw createAbortError(new Error('Active Freedom session changed before quote dispatch.'));
+      }
+      resolveRequest(request(controller.signal));
+    } catch (error) {
+      rejectRequest(error);
+    }
+
+    return subscribeToQuoteSnapshot(key, entry, callerSignal);
+  };
+
   const fetchFreedomTradeNetQuoteStreamOnce = (symbol: string, fetchOptions: RequestInit = {}): Promise<unknown | null> => {
     const normalized = symbol.trim().toUpperCase();
     if (!normalized) return Promise.reject(new Error('A ticker symbol is required.'));
@@ -124,14 +333,15 @@ export function createFreedomBrokerTransportRuntime(
     if (!/^[A-Z0-9.^=-]{1,32}$/.test(ticker)) {
       return Promise.reject(new Error('Enter one valid TradeNet ticker symbol.'));
     }
-    return runCachedStreamSnapshot(
+    const { signal: callerSignal, ...requestOptions } = fetchOptions;
+    return runCachedQuoteSnapshot(
       `quote:${ticker}`,
-      () => dependencies.proxyFetch(
+      (signal) => dependencies.proxyFetch(
         'freedom-quote-stream',
         { symbol: ticker },
-        { ...fetchOptions, cache: 'no-store' }
+        { ...requestOptions, signal, cache: 'no-store' }
       ),
-      'freedom_quote'
+      callerSignal ?? undefined
     );
   };
 
