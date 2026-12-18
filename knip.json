@@ -2,8 +2,7 @@
   "$schema": "https://unpkg.com/knip@6.56.0/schema.json",
   "entry": [
     "src/**/*.test.{ts,tsx}",
-    "startup-critical.css",
-    "worker.js"
+    "startup-critical.css"
   ],
   "project": [
     "src/**/*.{ts,tsx}",
