@@ -355,7 +355,7 @@ export function MarketDepthModal({ ticker, sessionKey, onClose }: MarketDepthMod
           <h2 id="marketDepthTitle" class="mt-1 text-xl font-black tracking-tight text-white">{ticker.trim().toUpperCase()} {depthText('Market Depth')}</h2>
           <div class="mt-1 flex items-center gap-1 text-xs text-slate-400">
             <span>{depthText('Authenticated live book · read-only')}</span>
-            <InfoTooltip label={depthText('Market Depth')}>{depthText('Depth availability depends on TradeNet support for this instrument and session.')}</InfoTooltip>
+            <InfoTooltip label={depthText('Market Depth')}>{depthText('depth availability depends on TradeNet support for this instrument and session')}</InfoTooltip>
           </div>
         </div>
         <div class="flex shrink-0 items-center gap-2">

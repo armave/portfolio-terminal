@@ -19,10 +19,11 @@ export interface InfoTooltipProps {
   align?: 'start' | 'end';
 }
 
-/** A compact, touch-friendly information popover. It is closed on initial render. */
+/** A compact information popover: hover/focus on desktop, tap on touch devices. */
 export function InfoTooltip({ label, children, align = 'start' }: InfoTooltipProps) {
   const [open, setOpen] = useState(false);
-  const detailsRef = useRef<HTMLDetailsElement | null>(null);
+  const wrapperRef = useRef<HTMLSpanElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
   const tooltipId = useId();
   const accessibleLabel = translateText('More information about {label}', getAppLanguage())
     .replace('{label}', label);
@@ -31,18 +32,17 @@ export function InfoTooltip({ label, children, align = 'start' }: InfoTooltipPro
     if (!open) return;
 
     const closeOnOutsidePointer = (event: PointerEvent) => {
-      const details = detailsRef.current;
-      if (details && event.target instanceof Node && !details.contains(event.target)) {
+      const wrapper = wrapperRef.current;
+      if (wrapper && event.target instanceof Node && !wrapper.contains(event.target)) {
         setOpen(false);
       }
     };
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
-      const details = detailsRef.current;
-      if (!details?.open) return;
+      if (!wrapperRef.current?.contains(document.activeElement) && !wrapperRef.current?.matches(':hover')) return;
       event.preventDefault();
       setOpen(false);
-      details.querySelector('summary')?.focus();
+      triggerRef.current?.focus();
     };
 
     document.addEventListener('pointerdown', closeOnOutsidePointer);
@@ -54,31 +54,42 @@ export function InfoTooltip({ label, children, align = 'start' }: InfoTooltipPro
   }, [open]);
 
   return (
-    <details
-      ref={detailsRef}
-      open={open}
-      onToggle={(event) => setOpen((event.currentTarget as HTMLDetailsElement).open)}
+    <span
+      ref={wrapperRef}
       class="relative inline-flex shrink-0 align-middle"
       data-info-tooltip="true"
+      onMouseEnter={() => setOpen(true)}
+      onMouseLeave={() => {
+        if (!wrapperRef.current?.contains(document.activeElement)) setOpen(false);
+      }}
+      onFocus={() => setOpen(true)}
+      onBlur={(event) => {
+        const nextTarget = event.relatedTarget;
+        if (!(nextTarget instanceof Node) || (!event.currentTarget.contains(nextTarget) && !wrapperRef.current?.matches(':hover'))) {
+          setOpen(false);
+        }
+      }}
     >
-      <summary
+      <button
+        ref={triggerRef}
+        type="button"
         aria-label={accessibleLabel}
         aria-expanded={open}
         aria-controls={tooltipId}
         aria-describedby={open ? tooltipId : undefined}
-        title={accessibleLabel}
-        class="inline-flex min-h-11 min-w-11 list-none [&::-webkit-details-marker]:hidden cursor-pointer items-center justify-center rounded-full text-cyan-300/80 transition hover:bg-cyan-950/50 hover:text-cyan-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300"
+        onClick={() => setOpen(true)}
+        class="inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-full text-cyan-300/80 transition hover:bg-cyan-950/50 hover:text-cyan-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300"
       >
         <InfoMarker />
-      </summary>
-      <div
+      </button>
+      <span
         id={tooltipId}
         hidden={!open}
         role="tooltip"
-        class={'absolute bottom-full z-50 mb-2 w-64 max-w-[calc(100vw-2rem)] rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-left text-[11px] font-normal leading-5 text-slate-200 shadow-xl ' + (align === 'end' ? 'right-0' : 'left-0')}
+        class={'absolute bottom-full z-50 mb-2 block w-64 max-w-[calc(100vw-2rem)] rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-left text-[11px] font-normal leading-5 text-slate-200 shadow-xl ' + (align === 'end' ? 'right-0' : 'left-0')}
       >
         {children}
-      </div>
-    </details>
+      </span>
+    </span>
   );
 }

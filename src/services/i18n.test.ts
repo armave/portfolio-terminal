@@ -57,6 +57,7 @@ describe('app localization', () => {
       ['AI data use and storage', 'Использование ИИ и хранение данных'],
       ['Feed diagnostics', 'Диагностика потока'],
       ['Performance methodology', 'Методология доходности'],
+      ['depth availability depends on TradeNet support for this instrument and session', 'доступность глубины рынка зависит от поддержки этого инструмента и сессии в TradeNet'],
       ['Estimate assumptions', 'Допущения оценки'],
       ['Stress scenario assumptions', 'Допущения стресс-сценария'],
       ['Estimate only · no broker order is placed', 'Только оценка · брокерский ордер не размещается'],

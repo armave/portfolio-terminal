@@ -2,6 +2,7 @@
 export const RU_TRANSLATIONS: Record<string, string> = {
   "Portfolio health": "Состояние портфеля",
   'More information about {label}': 'Дополнительная информация: {label}',
+  'depth availability depends on TradeNet support for this instrument and session': 'доступность глубины рынка зависит от поддержки этого инструмента и сессии в TradeNet',
   'Estimate only · no broker order is placed': 'Только оценка · брокерский ордер не размещается',
   'Estimate only · no broker order is submitted': 'Только оценка · брокерский ордер не отправляется',
   'Estimate assumptions': 'Допущения оценки',
