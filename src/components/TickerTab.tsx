@@ -143,18 +143,18 @@ export const TickerTabs = memo(function TickerTabs({
           onPointerEnter={() => prefetchView(tickers[0])}
           onFocus={() => prefetchView(tickers[0])}
           onClick={() => selectView(tickers[0])}
-          aria-label={`${translateText('Margin', getAppLanguage())}: ${tickers[0]}`}
-          aria-pressed={activeView === tickers[0]}
-          class={workspaceNavigationButtonClass(activeView === tickers[0] && isMarginDeskActive, true)}
+          aria-label={translateText('Portfolio', getAppLanguage())}
+          aria-pressed={isMarginDeskActive}
+          class={workspaceNavigationButtonClass(isMarginDeskActive)}
           data-nav-tab="true"
-          data-nav-kind="margin-ticker"
+          data-nav-kind="portfolio"
           data-nav-index={0}
           ref={(element) => { tabButtonRefs.current[0] = element; }}
           onKeyDown={handleTabKeyDown}
-          title={`${translateText('Margin', getAppLanguage())}: ${tickers[0]}`}
+          title={translateText('Portfolio', getAppLanguage())}
         >
-          <WorkspaceNavigationIcon name="margin" />
-          <span class="workspace-nav-button__label"><span class="workspace-nav-button__context">{translateText('Margin', getAppLanguage())}: </span>{tickers[0]}</span>
+          <WorkspaceNavigationIcon name="portfolio" />
+          <span class="workspace-nav-button__label">{translateText('Portfolio', getAppLanguage())}</span>
         </button>
       )}
 
