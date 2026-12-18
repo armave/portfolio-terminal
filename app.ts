@@ -1869,13 +1869,12 @@ const portfolioSessionRuntime = createPortfolioSessionRuntime({
     }
       },
   clearWorkspaceForSignedOutSession: async () => {
-    // Authentication has already failed. Clear visible in-memory data before
-    // waiting for IndexedDB or any other asynchronous offline-scope work.
+    // A signed-out identity must not keep a previous account's workspace visible.
     portfolioStore.replaceWorkspace(createBlankPortfolioState(), false);
-        try {
+    try {
       await activatePortfolioStorageScope('offline');
     } catch {
-      // Keep the authentication failure path available if storage is unavailable.
+      // Keep the authentication flow available if local storage is unavailable.
     }
   },
   emitUserChanged: (user) => emitUiEvent('auth:user-changed', { user }),
