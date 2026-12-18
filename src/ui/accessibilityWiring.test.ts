@@ -45,7 +45,10 @@ describe('Stage 10 accessibility wiring', () => {
   });
 
   it('uses shared modal focus behavior for News and restores focus to the article trigger', () => {
-    const source = readSource('../components/MarketInsightsPanel.tsx');
+    const source = [
+      readSource('../components/MarketInsightsPanel.tsx'),
+      readSource('../components/MarketInsightsNewsSection.tsx')
+    ].join('\n');
     const dialog = readSource('../components/MarketNewsArticleDialog.tsx');
 
     expect(source).toContain("import { MarketNewsArticleDialog } from './MarketNewsArticleDialog';");
