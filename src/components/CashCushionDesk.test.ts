@@ -78,7 +78,7 @@ describe('active tranche operation accessibility', () => {
 
   it('keeps cash holdings value separate from the funding allocation summary', () => {
     const summaryStart = deskSource.indexOf("aria-label={translateText('Holdings summary'");
-    const summaryEnd = deskSource.indexOf('<div class="space-y-2">', summaryStart);
+    const summaryEnd = deskSource.indexOf('</section>', summaryStart);
     const cashValueCardEnd = deskSource.indexOf('</article>', summaryStart);
     expect(summaryStart).toBeGreaterThanOrEqual(0);
     expect(summaryEnd).toBeGreaterThan(summaryStart);
