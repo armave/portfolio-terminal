@@ -164,7 +164,7 @@ describe('commitPortfolioBackupImport', () => {
 
     const importFlow = appSource.slice(importStart, importEnd);
     expect(importFlow).toContain('commitPortfolioBackupImport(');
-    expect(importFlow).toContain('(snapshot) => portfolioStore.importState(snapshot as any)');
+    expect(importFlow).toContain('(snapshot) => portfolioStore.importState(snapshot as unknown as Partial<PortfolioState>)');
     expect(importFlow).not.toContain('previousState');
     expect(importFlow).not.toContain('saveState(state, pushStateToCloud)');
     expect(importFlow.indexOf('commitPortfolioBackupImport('))
