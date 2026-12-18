@@ -1,5 +1,6 @@
 import { addBrokerEventListener, type BrokerEventPayloads } from './brokerEventBus';
 import type { AuthUser, GuestPortfolioPublication } from './api';
+import type { FreedomExecutedTrade } from '../types/freedomTrade';
 import { getActiveTranchesFromTrades, normalizeActiveTrancheMix } from '../domain/freedomPortfolio';
 import { getAssignableActiveTrancheCashQuantity } from '../domain/activeTrancheGuestAssignment';
 import { buildClosedTradeGuestLedgerUpserts, resolveClosedTradeOperationDate } from '../domain/closedTradeGuestAssignments';
@@ -8,10 +9,16 @@ import { attributeClosedTradeExecutions } from '../domain/closedTradeAttribution
 import { calculateBrokerExecutionMetrics, normalizeExecutionTicker } from '../domain/brokerExecutionMetrics';
 import type {
   ActiveBrokerTranche,
+  ClosedTrade,
   ActiveTrancheGuestAssignmentDetail,
   GuestTrancheLedgerRecord,
   PortfolioState
 } from '../types/portfolio';
+
+type GuestAssignmentBrokerExecution = FreedomExecutedTrade & {
+  /** Legacy saved rows may retain the pre-normalized shares alias. */
+  shares?: number | string | null;
+};
 
 export interface GuestPortfolioAssignmentRuntimeDependencies {
   getAccountRole: () => 'admin' | 'guest' | null;
@@ -114,7 +121,7 @@ const publishGuestPortfolioSnapshots = (): Promise<void> => {
 
     // Closed Trades rows can be assigned directly after the broker sale. Mirror
     // those cash-funded quantities into the same guest-only durable LOTS ledger.
-    const appTradeSources = (current.closedTrades || []).map((trade: any, index: number) => {
+    const appTradeSources = (current.closedTrades || []).map((trade: ClosedTrade, index: number) => {
       const rawTicker = String(trade?.ticker || '').trim();
       const ticker = rawTicker.toUpperCase().replace(/\.US$/i, '');
       const fallback = String(trade?.closedAt ?? trade?.exitDate ?? trade?.date ?? index);
@@ -167,7 +174,7 @@ const publishGuestPortfolioSnapshots = (): Promise<void> => {
     });
     const brokerTradeMetrics = calculateBrokerExecutionMetrics(brokerExecutions);
     const brokerSaleRows = brokerSellExecutions
-      .map((trade: any, index: number) => {
+      .map((trade: GuestAssignmentBrokerExecution, index: number) => {
         const ticker = normalizeExecutionTicker(trade?.ticker);
         const quantity = Math.abs(Number(trade?.quantity ?? trade?.shares ?? 0));
         if (!ticker || !Number.isFinite(quantity) || quantity <= 0) return null;

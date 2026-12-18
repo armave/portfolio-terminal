@@ -1201,7 +1201,7 @@ function SummaryMetricsGridView({ isAdmin }: { isAdmin: boolean }) {
     : persistedBrokerTrades;
   const brokerOpenLots = getActiveTranchesFromTrades(
     brokerTrades,
-    state.brokerAccountInfo as any,
+    state.brokerAccountInfo,
     resolveCommissionConfig(rules),
     false
   );

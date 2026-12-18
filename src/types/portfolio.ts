@@ -55,7 +55,11 @@ export interface QuoteDetails {
   delayClass?: 'live' | 'delayed' | 'indicative' | 'unknown';
   dataQuality?: 'complete' | 'partial' | 'unknown';
   cacheStatus?: 'network' | 'fresh-cache' | 'stale-fallback';
-  [key: string]: any;
+  /** Local quote-request ordering token carried through normalized metadata. */
+  requestSequence?: number;
+  /** Transport provenance distinguishes ordered live ticks from one-shot responses. */
+  transport?: string;
+  [key: string]: unknown;
 }
 
 export interface PositionRecord {
@@ -148,11 +152,17 @@ export interface ClosedTrade {
   /** Journal sale event that produced this closed-trade row; absent on legacy history. */
   transactionEventId?: string;
   ticker: string;
+  /** Optional display name retained by legacy app-owned history rows. */
+  name?: string;
   shares?: number;
   avgBuyPrice?: number;
   entryPrice?: number;
   sellPrice?: number;
   exitPrice?: number;
+  /** Legacy sale-proceeds aliases accepted by guest ledger projections. */
+  sellValue?: number | string | null;
+  exitValue?: number | string | null;
+  proceeds?: number | string | null;
   buyDate?: string;
   purchaseDate?: string;
   sellDate?: string;

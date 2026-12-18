@@ -4,7 +4,9 @@ type FreedomAccountStreamStatus = 'connecting' | 'connected' | 'reconnecting' | 
 
 export interface FreedomAccountSocketLike {
   readonly readyState: number;
-  addEventListener: (type: string, listener: (event: any) => void) => void;
+  addEventListener(type: 'open' | 'error', listener: (event: Event) => void): void;
+  addEventListener(type: 'message', listener: (event: MessageEvent) => void): void;
+  addEventListener(type: 'close', listener: (event: CloseEvent) => void): void;
   send: (data: string) => void;
   close: (code?: number, reason?: string) => void;
 }
@@ -186,7 +188,7 @@ export function createFreedomAccountStreamRuntime(
         }, HEARTBEAT_MS);
       });
 
-      nextSocket.addEventListener('message', (event: any) => {
+      nextSocket.addEventListener('message', (event) => {
         if (!active || runGeneration !== generation || socket !== nextSocket) return;
         if (event?.data === 'pong') {
           lastPongAt = now();
@@ -244,7 +246,7 @@ nextSocket.addEventListener('error', () => {
         try { nextSocket.close(1011, 'Account stream connection error'); } catch { /* close event may already be pending */ }
       });
 
-      nextSocket.addEventListener('close', (event: any) => {
+      nextSocket.addEventListener('close', (event) => {
         // A retired socket may close after its replacement has installed a new
         // heartbeat. It may settle its own connect promise, but cannot mutate
         // shared connection state owned by the current generation.

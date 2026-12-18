@@ -4,8 +4,8 @@ export interface FreedomBrokerTransportRuntimeDependencies {
   proxyFetch: (
     action?: string,
     queryParams?: Record<string, string | number | boolean | undefined | null>,
-    fetchOptions?: RequestInit & { secret?: string; state?: Record<string, any>; requestPriority?: BrokerExecutionRequestPriority }
-  ) => Promise<any>;
+    fetchOptions?: RequestInit & { secret?: string; state?: Record<string, unknown>; requestPriority?: BrokerExecutionRequestPriority }
+  ) => Promise<unknown>;
   getActiveGatewaySecret: () => string;
   recordMetric?: (metric: string, details?: Record<string, unknown>) => void;
   now?: () => number;

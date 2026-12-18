@@ -17,7 +17,9 @@ interface FreedomQuoteStreamMessage {
 
 export interface FreedomQuoteSocketLike {
   readonly readyState: number;
-  addEventListener: (type: string, listener: (event: any) => void) => void;
+  addEventListener(type: 'open' | 'error', listener: (event: Event) => void): void;
+  addEventListener(type: 'message', listener: (event: MessageEvent) => void): void;
+  addEventListener(type: 'close', listener: (event: CloseEvent) => void): void;
   send: (data: string) => void;
   close: (code?: number, reason?: string) => void;
 }
@@ -250,7 +252,7 @@ export function createFreedomQuoteStreamRuntime(
         }, QUOTE_STREAM_HEARTBEAT_MS);
       });
 
-      nextSocket.addEventListener('message', (event: any) => {
+      nextSocket.addEventListener('message', (event) => {
         if (!active || runGeneration !== generation || socket !== nextSocket) return;
         const envelope = parseStreamMessage(event?.data);
         if (!envelope) return;
@@ -304,7 +306,7 @@ nextSocket.addEventListener('error', () => {
         finish(new Error('The live TradeNet quote socket encountered a connection error.'));
       });
 
-      nextSocket.addEventListener('close', (event: any) => {
+      nextSocket.addEventListener('close', (event) => {
         // A retired socket may close after its replacement has installed a new
         // heartbeat. It may settle its own connect promise, but cannot mutate
         // shared connection state owned by the current generation.

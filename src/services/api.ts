@@ -162,12 +162,12 @@ export interface ProxyFetchOptions extends RequestInit {
   /** Per-request deadline; removed before passing options to fetch. */
   timeoutMs?: number;
   secret?: string;
-  state?: Record<string, any> | PortfolioState;
+  state?: Record<string, unknown> | PortfolioState;
   /** Optional override for the shared read-only request scheduler. */
   requestPriority?: RequestPriority;
 }
 
-const proxyReadRequests = new Map<string, Promise<any>>();
+const proxyReadRequests = new Map<string, Promise<unknown>>();
 const COALESCED_READ_ACTIONS = new Set(['', 'quote', 'provider-quote', 'news', 'stocktwits', 'freedom-quote', 'provider-history', 'market-events', 'market-calendar', 'freedom-fx-rates']);
 const MARKET_DATA_ACTIONS = new Set([
   '', 'quote', 'provider-quote', 'news', 'stocktwits',
@@ -241,7 +241,7 @@ function dispatchProxyFetch(
   action: string,
   queryParams: Record<string, string | number | boolean | undefined | null>,
   fetchOptions: ProxyFetchOptions
-): Promise<any> {
+): Promise<unknown> {
   const isMarketData = MARKET_DATA_ACTIONS.has(action) &&
     (action !== '' || Boolean(queryParams.symbol));
   const shouldSchedule = SCHEDULED_READ_ACTIONS.has(action) ||
@@ -276,7 +276,7 @@ export function proxyFetch(
   action = '',
   queryParams: Record<string, string | number | boolean | undefined | null> = {},
   fetchOptions: ProxyFetchOptions = {}
-): Promise<any> {
+): Promise<unknown> {
   const method = (fetchOptions.method || 'GET').toUpperCase();
   const canCoalesce = !fetchOptions.signal && fetchOptions.cache !== 'no-store' && COALESCED_READ_ACTIONS.has(action) &&
     (method === 'GET' || (action === '' && method === 'POST')) &&
@@ -310,7 +310,7 @@ async function performProxyFetch(
   action = '',
   queryParams: Record<string, string | number | boolean | undefined | null> = {},
   fetchOptions: ProxyFetchOptions = {}
-): Promise<any> {
+): Promise<unknown> {
   const requestInit = { ...fetchOptions };
   const timeoutMs = requestInit.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
   delete requestInit.timeoutMs;
@@ -346,12 +346,14 @@ async function performProxyFetch(
     }
   }, async (res) => {
     const isJson = res.headers.get('content-type')?.includes('application/json');
-    const data = isJson ? await res.json() : await res.text();
+    const data: unknown = isJson ? await res.json() : await res.text();
 
     if (!res.ok) {
-      const errorMessage = typeof data === 'object' && data !== null
-        ? (data.error || data.message || `HTTP ${res.status}`)
-        : `HTTP ${res.status}`;
+      const errorPayload = data && typeof data === 'object' && !Array.isArray(data)
+        ? data as Record<string, unknown>
+        : undefined;
+      const errorValue = errorPayload?.error || errorPayload?.message || `HTTP ${res.status}`;
+      const errorMessage = String(errorValue);
       throw Object.assign(new Error(errorMessage), {
         status: res.status,
         headers: res.headers
