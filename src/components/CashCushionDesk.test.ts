@@ -17,10 +17,16 @@ import {
 import { mergeBrokerExecutionHistory } from '../domain/closedHistoryFees';
 import type { PortfolioTransactionEvent } from '../types/portfolioTransaction';
 import { loadRussianTranslations, translateText } from '../services/i18n';
+
+const readCashCushionComponentSources = () => [
+ 'CashCushionDesk.tsx','CashCushionHoldingsSummary.tsx','CashCushionGuestStocks.tsx',
+ 'CashCushionHoldingsTable.tsx','CashCushionPurchaseLots.tsx','CashCushionFundingAllocationEditor.tsx',
+ 'cashCushionPresentation.tsx'
+].map((file) => readFileSync(new URL('./' + file, import.meta.url), 'utf8')).join('\\n');
 beforeAll(() => loadRussianTranslations());
 
 describe('page-aware Balance data lifecycle', () => {
-  const deskSource = readFileSync(new URL('./CashCushionDesk.tsx', import.meta.url), 'utf8');
+  const deskSource = readCashCushionComponentSources();
   it('pauses broker listeners, optional analyst reads, and market-session polling while Balance is hidden', () => {
     expect(deskSource).toContain('isActive = true');
     expect(deskSource).toContain('if (!isActive || !isAdmin) return;');
@@ -32,7 +38,7 @@ describe('page-aware Balance data lifecycle', () => {
 });
 
 describe('active tranche operation accessibility', () => {
-  const deskSource = readFileSync(new URL('./CashCushionDesk.tsx', import.meta.url), 'utf8');
+  const deskSource = readCashCushionComponentSources();
 
   it('keeps funding choices touch-sized and keyboard visible inside the allocation editor', () => {
     expect(deskSource).toContain('funding-choice-group');
@@ -55,14 +61,14 @@ describe('active tranche operation accessibility', () => {
   });
 
   it('preserves configured funding defaults without presenting them as a page instruction', () => {
-    expect(deskSource).toContain('getActiveTrancheType(activeTrancheTypes, tranche.id, tranche.ticker, state.portfolioSettings?.defaultActiveTrancheType)');
+    expect(deskSource).toContain('getActiveTrancheType(activeTrancheTypes, tranche.id, tranche.ticker, defaultActiveTrancheType)');
     expect(deskSource).not.toContain('new operations default to Margin');
   });
 
   it('localizes dynamic funding editor accessible names without translating ticker values', () => {
-    expect(deskSource).toContain("translateText('Operation type', getAppLanguage()) + ': ' + tranche.ticker");
-    expect(deskSource).toContain("translateText('Cash shares', getAppLanguage()) + ': ' + tranche.ticker");
-    expect(deskSource).toContain("translateText('Margin shares', getAppLanguage()) + ': ' + tranche.ticker");
+    expect(deskSource).toContain("translateText('Operation type', getAppLanguage()) + ': ' + ticker");
+    expect(deskSource).toContain("translateText('Cash shares', getAppLanguage()) + ': ' + ticker");
+    expect(deskSource).toContain("translateText('Margin shares', getAppLanguage()) + ': ' + ticker");
     expect(deskSource).toContain("translateText('Guest assignment', getAppLanguage()) + ': ' + tranche.ticker");
     expect(translateText('Operation type', 'ru') + ': GOOGL').toBe('Тип операции: GOOGL');
     expect(translateText('Cash shares', 'ru') + ': GOOGL').toBe('Акции за денежные средства: GOOGL');
@@ -72,7 +78,7 @@ describe('active tranche operation accessibility', () => {
 
   it('keeps cash holdings value separate from the funding allocation summary', () => {
     const summaryStart = deskSource.indexOf("aria-label={translateText('Holdings summary'");
-    const summaryEnd = deskSource.indexOf('<div class="space-y-2">', summaryStart);
+    const summaryEnd = deskSource.indexOf('</section>', summaryStart);
     const cashValueCardEnd = deskSource.indexOf('</article>', summaryStart);
     expect(summaryStart).toBeGreaterThanOrEqual(0);
     expect(summaryEnd).toBeGreaterThan(summaryStart);
@@ -88,13 +94,13 @@ describe('active tranche operation accessibility', () => {
 });
 
 describe('cash / borrowed split editor', () => {
-  const deskSource = readFileSync(new URL('./CashCushionDesk.tsx', import.meta.url), 'utf8');
+  const deskSource = readCashCushionComponentSources();
 
   it('keeps share split drafts local until the explicit Save action', () => {
     expect(deskSource).toContain('value={draft.cash}');
     expect(deskSource).toContain('value={draft.margin}');
     expect(deskSource).toContain('validateActiveTrancheMixDraft(draft.cash, draft.margin, tranche.quantity)');
-    expect(deskSource).toContain('onClick={save}');
+    expect(deskSource).toContain('onSave={row.onSave}');
     expect(deskSource).toContain("translateText('Save allocation', getAppLanguage())");
     expect(deskSource).toContain("translateText('Cancel', getAppLanguage())");
     expect(deskSource).not.toContain('onBlur={(event) => commitMixInput');
@@ -134,7 +140,7 @@ describe('split allocation validation', () => {
 });
 
 describe('broker history adapter boundary', () => {
-  const deskSource = readFileSync(new URL('./CashCushionDesk.tsx', import.meta.url), 'utf8');
+  const deskSource = readCashCushionComponentSources();
 
   it('shows an explicit localized warning for position-integrity issues', () => {
     expect(deskSource).toContain("state.brokerAccountInfo?.positionIntegrityIssues");
@@ -146,7 +152,7 @@ describe('broker history adapter boundary', () => {
 });
 
 describe('broker history adapter boundary', () => {
-  const deskSource = readFileSync(new URL('./CashCushionDesk.tsx', import.meta.url), 'utf8');
+  const deskSource = readCashCushionComponentSources();
 
   it('normalizes cached executions through the provider adapter', () => {
     expect(deskSource).toContain("import { brokerAdapterRegistry } from '../services/brokerAdapters/registry';");
@@ -157,7 +163,7 @@ describe('broker history adapter boundary', () => {
 
 describe('Balance guest grouping', () => {
   it('keeps guest group headings as stable keyed table sibling rows', () => {
-    const deskSource = readFileSync(new URL('./CashCushionDesk.tsx', import.meta.url), 'utf8');
+    const deskSource = readCashCushionComponentSources();
     const modelSource = readFileSync(new URL('../features/cash/cashCushionModel.ts', import.meta.url), 'utf8');
 
     expect(modelSource).toContain("type: 'group'");
@@ -282,7 +288,7 @@ describe('cash holdings daily quote range', () => {
 });
 
 describe('guest stock subheader daily move formatting', () => {
-  const deskSource = readFileSync(new URL('./CashCushionDesk.tsx', import.meta.url), 'utf8');
+  const deskSource = readCashCushionComponentSources();
 
   it('shows the daily monetary price change with the shared USD symbol', () => {
     expect(deskSource).toContain('formatUSD(Math.abs(details.change))');
@@ -291,7 +297,7 @@ describe('guest stock subheader daily move formatting', () => {
 });
 
 describe('cash holdings quote context', () => {
-  const deskSource = readFileSync(new URL('./CashCushionDesk.tsx', import.meta.url), 'utf8');
+  const deskSource = readCashCushionComponentSources();
 
   it('localizes daily quote period, high and low labels', () => {
     expect(deskSource).toContain("translateText('Day:', getAppLanguage())");
@@ -304,22 +310,22 @@ describe('cash holdings quote context', () => {
     expect(deskSource).toContain('<QuoteVolumeBadge volumeValue={holding.quoteDetails?.volumeValue} currency={holding.quoteDetails?.currency} lastTradeTime={holding.quoteDetails?.lastTradeTime} serverTime={holding.quoteDetails?.serverTime} isAdmin={isAdmin} />');
     expect(deskSource).toContain('<QuoteVolumeBadge volumeValue={h.quoteDetails?.volumeValue} currency={h.quoteDetails?.currency} lastTradeTime={h.quoteDetails?.lastTradeTime} serverTime={h.quoteDetails?.serverTime} isAdmin={isAdmin} />');
     expect(deskSource).not.toContain('formatQuoteVolume');
-    expect(deskSource).toContain('Number.isFinite(h.quoteDetails?.changePercent)');
+    expect(deskSource).toContain('Number.isFinite(holding.quoteDetails?.changePercent)');
     expect(deskSource).toContain('isAdmin ? formatQuoteMetadata(holding, refreshIntervalMs) : formatQuoteProviderName(holding)');
     expect(deskSource).toContain('renderDailyQuoteSubtext(holding.quoteDetails)');
   });
 
   it('shows administrator Market Depth controls only during an open US equity session', () => {
-    const deskSource = readFileSync(new URL('./CashCushionDesk.tsx', import.meta.url), 'utf8');
-    const marketDepthAction = deskSource.indexOf("emitUiEvent('market:depth-request'");
-    const guestCards = deskSource.indexOf('guestHoldings.map((holding)');
+    const deskSource = readCashCushionComponentSources();
+    const guestStocksSource = readFileSync(new URL('./CashCushionGuestStocks.tsx', import.meta.url), 'utf8');
+    const holdingsTableSource = readFileSync(new URL('./CashCushionHoldingsTable.tsx', import.meta.url), 'utf8');
 
-    expect(marketDepthAction).toBeGreaterThan(-1);
-    expect(deskSource).toMatch(/\{isAdmin && marketDepthAvailable && <button[\s\S]{0,500}emitUiEvent\('market:depth-request'/);
-    expect(deskSource).toContain("window.setInterval(refreshMarketSession, 30_000)");
+    expect(holdingsTableSource).toContain('{isAdmin && marketDepthAvailable && <button');
+    expect(holdingsTableSource).toContain('onClick={() => onMarketDepthRequest(h.ticker)}');
+    expect(deskSource).toContain("onMarketDepthRequest={(ticker) => emitUiEvent('market:depth-request', { ticker })}");
+    expect(deskSource).toContain('window.setInterval(refreshMarketSession, 30_000)');
     expect(deskSource).toContain("window.addEventListener('focus', refreshMarketSession)");
-    expect(guestCards).toBeGreaterThan(-1);
-    expect(deskSource.slice(guestCards, marketDepthAction)).not.toContain("emitUiEvent('market:depth-request'");
+    expect(guestStocksSource).not.toContain('market:depth-request');
   });
 
   it('keeps the row-level depth control available overnight and hidden during closed periods', () => {
@@ -357,7 +363,7 @@ describe('cash holdings quote context', () => {
   });
 
   it('does not nest the group heading inside a conditional holding fragment', () => {
-    const deskSource = readFileSync(new URL('./CashCushionDesk.tsx', import.meta.url), 'utf8');
+    const deskSource = readCashCushionComponentSources();
     const modelSource = readFileSync(new URL('../features/cash/cashCushionModel.ts', import.meta.url), 'utf8');
     expect(modelSource).toContain('buildCashHoldingTableRows');
     expect(deskSource).toContain('buildCashHoldingDisplayGroups');
@@ -392,7 +398,7 @@ describe('Balance cache-first history retention', () => {
 });
 
 describe('Balance cache-first rendering wiring', () => {
-  const deskSource = readFileSync(new URL('./CashCushionDesk.tsx', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  const deskSource = readCashCushionComponentSources().replace(/\r\n/g, '\n');
   const appSource = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
   const brokerDataSource = readFileSync(new URL('../services/portfolioBrokerDataRuntime.ts', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 
@@ -432,7 +438,8 @@ describe('Balance cache-first rendering wiring', () => {
   });
 
   it('shows unpriced admin holdings as unavailable instead of zero-valued assets', () => {
-    expect(deskSource).toContain('getCashHoldingDisplayMetrics(h, stocksTotal, unpricedHoldingCount)');
+    expect(deskSource).toContain('getCashHoldingDisplayMetrics(holding, stocksTotal, unpricedHoldingCount)');
+    expect(deskSource).toContain('const cashHoldingTableRows = useMemo<CashHoldingTableRenderRow[]>');
     expect(deskSource).toContain("{price !== null ? formatUSD(price) : '—'}");
     expect(deskSource).toContain("{val !== null ? formatUSD(val) : '—'}");
     expect(deskSource).toContain("allocation !== null ? allocation.toFixed(1) + '%' : '—'");
@@ -547,7 +554,7 @@ describe('balance adjustment reversal access', () => {
   });
 
   it('keeps reversal controls restricted to the admin Balance desk and calls the guarded store command', () => {
-    const source = readFileSync(new URL('./CashCushionDesk.tsx', import.meta.url), 'utf8');
+    const source = readCashCushionComponentSources();
     expect(source).toContain('isAdmin && !guestUserId');
     expect(source).toContain('portfolioStore.reverseBalanceAdjustment(eventId, reason)');
     expect(source).toContain('data-balance-adjustment-event-id={event.id}');
@@ -672,7 +679,7 @@ describe('cash holding model summaries and display groups', () => {
 
 
 describe('guest holding card compact presentation', () => {
-  const source = readFileSync(new URL('./CashCushionDesk.tsx', import.meta.url), 'utf8');
+  const source = readCashCushionComponentSources();
 
   it('shows the My Stocks overview only when more than one distinct stock is present', () => {
     expect(source).toContain("guestUserId ? 'MY STOCKS'");
@@ -688,7 +695,7 @@ describe('guest holding card compact presentation', () => {
   });
 
   it('does not expose margin targets or PT labels in guest Stocks cards', () => {
-    const source = readFileSync(new URL('./CashCushionDesk.tsx', import.meta.url), 'utf8');
+    const source = readCashCushionComponentSources();
     expect(source).not.toContain('Margin PT');
     expect(source).not.toContain('Your PT');
     expect(source).not.toContain('Net return at target');
@@ -714,7 +721,7 @@ describe('guest holding card compact presentation', () => {
 
 
 describe('Balance and purchase-lot localization', () => {
-  const deskSource = readFileSync(new URL('./CashCushionDesk.tsx', import.meta.url), 'utf8');
+  const deskSource = readCashCushionComponentSources();
 
   it('routes holdings metrics, purchase-lot states, and funding editor copy through the locale system', () => {
     const copy = [
@@ -772,7 +779,7 @@ describe('Balance and purchase-lot localization', () => {
     }
     expect(deskSource).toContain("translateText(brokerExecutionHistory.status === 'stale'");
     expect(deskSource).toContain("translateText(!isAdmin && !guestUserId ?");
-    expect(deskSource).toContain("translateText(executedTrades.length ?");
+    expect(deskSource).toContain("translateText(executedTradesCount ?");
     expect(deskSource).toContain("translateText(editing ? 'Close editor' : 'Edit allocation'");
     expect(deskSource).toContain('allocationChanged');
     expect(deskSource).toContain('balanceSync.hasSnapshot ? holdings.length.toLocaleString');
@@ -781,13 +788,14 @@ describe('Balance and purchase-lot localization', () => {
 });
 
 describe('guest My Stocks presentation', () => {
-  const deskSource = readFileSync(new URL('./CashCushionDesk.tsx', import.meta.url), 'utf8');
+  const deskSource = readCashCushionComponentSources();
 
   it('hides the overview for zero or one stock and keeps the guest stock cards visible', () => {
     expect(deskSource).toContain('guestUserId && guestHoldings.length > 1 &&');
     expect(deskSource).toContain('<GuestPortfolioOverview holdings={guestHoldings} />');
-    expect(deskSource).toContain('guestHoldings.length === 0');
-    expect(deskSource).toContain('guestHoldings.map((holding) =>');
+    expect(deskSource).toContain('guestCards.length === 0');
+    expect(deskSource).toContain('guestStockCards = useMemo<GuestStockCardViewModel[]>(() => guestHoldings.map((holding) =>');
+    expect(deskSource).toContain('guestCards.map((card) =>');
   });
 
   it('removes the shared-scope panel, data-health panel and dedicated refresh action', () => {
@@ -799,7 +807,7 @@ describe('guest My Stocks presentation', () => {
 
   it('keeps a failed first load distinct from a confirmed empty My Stocks list', () => {
     expect(deskSource).toContain("guestSyncStatus.status === 'error' ? 'Unable to load My Stocks.'");
-    expect(deskSource).toContain("!state.guestPortfolioSnapshot");
+    expect(deskSource).toContain("!hasGuestPortfolioSnapshot");
     expect(deskSource).toContain('You do not have any stocks yet.');
   });
 
@@ -813,7 +821,7 @@ describe('guest My Stocks presentation', () => {
 
 
 describe('Balance holdings workbench', () => {
-  const deskSource = readFileSync(new URL('./CashCushionDesk.tsx', import.meta.url), 'utf8');
+  const deskSource = readCashCushionComponentSources();
 
   const rows: Array<{
     group: { key: string; label: string };
@@ -934,7 +942,7 @@ describe('Balance holdings workbench', () => {
 
 describe('device-persisted Balance disclosures', () => {
   it('stores the active purchase-lots section state but leaves allocation editor drafts transient', () => {
-    const source = readFileSync(new URL('./CashCushionDesk.tsx', import.meta.url), 'utf8');
+    const source = readCashCushionComponentSources();
     expect(source).toContain("useDeviceDisclosure('balance.active-tranches', true)");
     expect(source).toContain('aria-expanded={activeTranchesExpanded}');
     expect(source).toContain('const [allocationDrafts, setAllocationDrafts]');
@@ -943,7 +951,7 @@ describe('device-persisted Balance disclosures', () => {
 
 
 describe('Balance cross-device presentation', () => {
-  const presentationSource = readFileSync(new URL('./CashCushionDesk.tsx', import.meta.url), 'utf8');
+  const presentationSource = readCashCushionComponentSources();
 
   it('keeps desktop holdings table IDs and renders mobile cards with expandable details', () => {
     expect(presentationSource).toContain('id="cashStocksTable"');
