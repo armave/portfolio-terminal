@@ -72,6 +72,7 @@ describe('Settings layout organization', () => {
   it('separates account actions from refresh and backup controls with responsive groups', () => {
     const settings = [
       '../components/SettingsDesk.tsx',
+      '../components/SettingsPreferencesSection.tsx',
       '../components/SettingsSyncBackupSection.tsx',
       '../components/SettingsWorkspaceAdminSection.tsx'
     ].map(path => readSource(path)).join('\n');

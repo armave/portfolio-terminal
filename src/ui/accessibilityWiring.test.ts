@@ -217,6 +217,7 @@ describe('Stage 10 accessibility wiring', () => {
   it('keeps Market Insights and portfolio summary actions touch-sized', () => {
     const marketInsights = [
       '../components/MarketInsightsPanel.tsx',
+      '../components/MarketInsightsNewsSection.tsx',
       '../components/MarketInsightsCalendarSection.tsx',
       '../components/MarketInsightsSentimentSection.tsx'
     ].map(path => readSource(path)).join('\n');
