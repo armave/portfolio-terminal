@@ -40,15 +40,15 @@ describe('Cash Cushion extracted presentation components',()=>{
   expect(textOf(tree)).toContain('GOOGL');expect(textOf(tree)).toContain('Market quote unavailable.');expect(textOf(tree)).toContain('—');expect(textOf(tree)).not.toContain('$0.00');
  });
  it('forwards controlled search/sort input while preserving unavailable values',()=>{
-  const searchChanged=vi.fn(),sortChanged=vi.fn();
+  const searchChanged=vi.fn(),sortChanged=vi.fn(),pageChanged=vi.fn();
   const holding:CashStockHolding={ticker:'AAPL',shares:2,currentPrice:null,price:null,averagePrice:null};
   const row={group:{key:'unassigned',label:'Unassigned'},holding};
-  const tree=CashCushionHoldingsTable({isAdmin:true,holdings:[holding],displayHoldingRows:[row],filteredDisplayHoldingRows:[row],visibleDisplayTableRows:[{type:'holding',key:'holding-unassigned-AAPL',holding}],cashHoldingsPagination:{currentPage:1,pageCount:1,pageSize:10,start:1,end:1,setPage:vi.fn(),setPageSize:vi.fn()},holdingSearchInputRef:{current:null},holdingSearchQuery:'',holdingSortKey:'ticker',holdingSortDirection:'asc',unpricedOnly:false,hasActiveHoldingFilters:false,stocksTotal:0,pricedHoldingCount:0,unpricedHoldingCount:1,activeTranches:[],activeTrancheGuestAssignments:{},activeTrancheTypes:{},activeTrancheMixes:{},guestAnalystTargets:{},refreshIntervalMs:60_000,marketDepthAvailable:false,onSearchQueryChange:searchChanged,onSortKeyChange:sortChanged,onToggleSortDirection:vi.fn(),onToggleUnpricedOnly:vi.fn(),onResetFilters:vi.fn(),onMarketDepthRequest:vi.fn()});
+  const tree=CashCushionHoldingsTable({isAdmin:true,holdings:[holding],displayHoldingRows:[row],filteredDisplayHoldingRows:[row],visibleDisplayTableRows:[{type:'holding',key:'holding-unassigned-AAPL',holding}],cashHoldingsPagination:{currentPage:1,pageCount:1,pageSize:10,start:1,end:1,setPage:pageChanged,setPageSize:vi.fn()},holdingSearchInputRef:{current:null},holdingSearchQuery:'',holdingSortKey:'ticker',holdingSortDirection:'asc',unpricedOnly:false,hasActiveHoldingFilters:false,stocksTotal:0,pricedHoldingCount:0,unpricedHoldingCount:1,activeTranches:[],activeTrancheGuestAssignments:{},activeTrancheTypes:{},activeTrancheMixes:{},guestAnalystTargets:{},refreshIntervalMs:60_000,marketDepthAvailable:false,onSearchQueryChange:searchChanged,onSortKeyChange:sortChanged,onToggleSortDirection:vi.fn(),onToggleUnpricedOnly:vi.fn(),onResetFilters:vi.fn(),onMarketDepthRequest:vi.fn()});
   const nodes=nodesOf(tree),search=nodes.find(n=>n.type==='input'&&n.props.id==='cashCushionHoldingSearch'),sort=nodes.find(n=>n.type==='select'&&n.props.value==='ticker');
   expect(search).toBeDefined();expect(sort).toBeDefined();
   (search!.props.onInput as (e:{currentTarget:{value:string}})=>void)({currentTarget:{value:'aapl'}});
   (sort!.props.onChange as (e:{currentTarget:{value:string}})=>void)({currentTarget:{value:'marketValue'}});
-  expect(searchChanged).toHaveBeenCalledWith('aapl');expect(sortChanged).toHaveBeenCalledWith('marketValue');
+  expect(searchChanged).toHaveBeenCalledWith('aapl');expect(sortChanged).toHaveBeenCalledWith('marketValue');expect(pageChanged).toHaveBeenNthCalledWith(1,1);expect(pageChanged).toHaveBeenNthCalledWith(2,1);
   expect(textOf(tree)).toContain('—');expect(textOf(tree)).not.toContain('$0.00');
  });
  it('keeps allocation editor inputs callback-driven and blocks invalid saves',()=>{

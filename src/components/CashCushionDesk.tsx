@@ -671,10 +671,10 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
             defaultActiveTrancheType={state.portfolioSettings?.defaultActiveTrancheType}
             guestAnalystTargets={guestAnalystTargets} refreshIntervalMs={refreshIntervalMs}
             marketDepthAvailable={marketDepthAvailable}
-            onSearchQueryChange={(value) => { setHoldingSearchQuery(value); cashHoldingsPagination.setPage(1); }}
-            onSortKeyChange={(value) => { setHoldingSortKey(value); cashHoldingsPagination.setPage(1); }}
-            onToggleSortDirection={() => { setHoldingSortDirection((current) => current === 'asc' ? 'desc' : 'asc'); cashHoldingsPagination.setPage(1); }}
-            onToggleUnpricedOnly={() => { setUnpricedOnly((current) => !current); cashHoldingsPagination.setPage(1); }}
+            onSearchQueryChange={(value) => setHoldingSearchQuery(value)}
+            onSortKeyChange={(value) => setHoldingSortKey(value)}
+            onToggleSortDirection={() => setHoldingSortDirection((current) => current === 'asc' ? 'desc' : 'asc')}
+            onToggleUnpricedOnly={() => setUnpricedOnly((current) => !current)}
             onResetFilters={resetHoldingFilters}
             onMarketDepthRequest={(ticker) => emitUiEvent('market:depth-request', { ticker })}
           />
