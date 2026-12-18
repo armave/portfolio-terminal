@@ -3,8 +3,11 @@ import { CashCushionHoldingsSummary } from './CashCushionHoldingsSummary';
 import { CashCushionGuestStocks } from './CashCushionGuestStocks';
 import { CashCushionHoldingsTable } from './CashCushionHoldingsTable';
 import { CashCushionFundingAllocationEditor, type ActiveTrancheAllocationDraft } from './CashCushionFundingAllocationEditor';
+import { getGuestHoldingValuation } from '../domain/guestPortfolio';
+import { getCashHoldingDisplayMetrics } from '../features/cash/cashCushionModel';
 import type { GuestCashHolding } from '../domain/guestPortfolio';
 import type { CashStockHolding } from '../types/portfolio';
+import type { GuestStockCardViewModel, CashHoldingTableRenderRow } from './cashCushionPresentation';
 interface TestVNode { type: unknown; props: { children?: unknown; [key:string]: unknown }; }
 function nodesOf(value:unknown,nodes:TestVNode[]=[]):TestVNode[] {
  if(Array.isArray(value))value.forEach(v=>nodesOf(v,nodes));
@@ -31,19 +34,21 @@ describe('Cash Cushion extracted presentation components',()=>{
   expect(textOf(tree)).toContain('Priced holdings only; some quotes are unavailable.');
  });
  it('distinguishes a failed first guest snapshot from a confirmed empty portfolio',()=>{
-  const tree=CashCushionGuestStocks({guestHoldings:[],guestUserId:'guest-a',hasGuestPortfolioSnapshot:false,guestSyncStatus:{status:'error'},activeTranches:[],activeTrancheGuestAssignments:{},activeTrancheTypes:{},activeTrancheMixes:{},guestAnalystTargets:{},refreshIntervalMs:60_000,isAdmin:false});
+  const tree=CashCushionGuestStocks({guestCards:[],hasGuestPortfolioSnapshot:false,guestSyncStatus:{status:'error'},refreshIntervalMs:60_000,isAdmin:false});
   expect(textOf(tree)).toContain('Unable to load My Stocks.');expect(textOf(tree)).not.toContain('You do not have any stocks yet.');
  });
  it('keeps a missing guest quote unavailable rather than rendering a zero value',()=>{
   const holding:GuestCashHolding={ticker:'GOOGL',shares:2,averagePrice:100,currentPrice:null,price:null,marketValue:null};
-  const tree=CashCushionGuestStocks({guestHoldings:[holding],guestUserId:'guest-a',hasGuestPortfolioSnapshot:true,guestSyncStatus:{status:'ready'},activeTranches:[],activeTrancheGuestAssignments:{},activeTrancheTypes:{},activeTrancheMixes:{},guestAnalystTargets:{GOOGL:{status:'unavailable'}},refreshIntervalMs:60_000,isAdmin:false});
+  const card:GuestStockCardViewModel={holding,valuation:getGuestHoldingValuation(holding),relatedTranches:[],analystTarget:{status:'unavailable'}};
+  const tree=CashCushionGuestStocks({guestCards:[card],hasGuestPortfolioSnapshot:true,guestSyncStatus:{status:'ready'},refreshIntervalMs:60_000,isAdmin:false});
   expect(textOf(tree)).toContain('GOOGL');expect(textOf(tree)).toContain('Market quote unavailable.');expect(textOf(tree)).toContain('—');expect(textOf(tree)).not.toContain('$0.00');
  });
  it('forwards controlled search/sort input while preserving unavailable values',()=>{
   const searchChanged=vi.fn(),sortChanged=vi.fn(),pageChanged=vi.fn();
   const holding:CashStockHolding={ticker:'AAPL',shares:2,averagePrice:null};
   const row={group:{key:'unassigned',label:'Unassigned'},holding};
-  const tree=CashCushionHoldingsTable({isAdmin:true,holdings:[holding],displayHoldingRows:[row],filteredDisplayHoldingRows:[row],visibleDisplayTableRows:[{type:'holding',key:'holding-unassigned-AAPL',holding}],cashHoldingsPagination:{currentPage:1,pageCount:1,pageSize:10,start:1,end:1,setPage:pageChanged,setPageSize:vi.fn()},holdingSearchInputRef:{current:null},holdingSearchQuery:'',holdingSortKey:'ticker',holdingSortDirection:'asc',unpricedOnly:false,hasActiveHoldingFilters:false,stocksTotal:0,pricedHoldingCount:0,unpricedHoldingCount:1,activeTranches:[],activeTrancheTypes:{},activeTrancheMixes:{},guestAnalystTargets:{},refreshIntervalMs:60_000,marketDepthAvailable:false,onSearchQueryChange:searchChanged,onSortKeyChange:sortChanged,onToggleSortDirection:vi.fn(),onToggleUnpricedOnly:vi.fn(),onResetFilters:vi.fn(),onMarketDepthRequest:vi.fn()});
+  const tableRow:CashHoldingTableRenderRow={type:'holding',key:'holding-unassigned-AAPL',holding,metrics:getCashHoldingDisplayMetrics(holding,0,1),dailyPnl:null,hasDailyPnl:false,hasTotalPnl:false,hasAnalystTarget:false,relatedTranches:[],quoteMeta:'',direction:'unknown',badgeText:'Unknown',hasAveragePrice:false,hasMarketComparison:false};
+  const tree=CashCushionHoldingsTable({isAdmin:true,holdings:[holding],displayHoldingRows:[row],filteredDisplayHoldingRows:[row],visibleDisplayTableRows:[tableRow],cashHoldingsPagination:{currentPage:1,pageCount:1,pageSize:10,start:1,end:1,setPage:pageChanged,setPageSize:vi.fn()},holdingSearchInputRef:{current:null},holdingSearchQuery:'',holdingSortKey:'ticker',holdingSortDirection:'asc',unpricedOnly:false,hasActiveHoldingFilters:false,stocksTotal:0,pricedHoldingCount:0,unpricedHoldingCount:1,marketDepthAvailable:false,onSearchQueryChange:searchChanged,onSortKeyChange:sortChanged,onToggleSortDirection:vi.fn(),onToggleUnpricedOnly:vi.fn(),onResetFilters:vi.fn(),onMarketDepthRequest:vi.fn()});
   const nodes=nodesOf(tree),search=nodes.find(n=>n.type==='input'&&n.props.id==='cashCushionHoldingSearch'),sort=nodes.find(n=>n.type==='select'&&n.props.value==='ticker');
   expect(search).toBeDefined();expect(sort).toBeDefined();
   (search!.props.onInput as (e:{currentTarget:{value:string}})=>void)({currentTarget:{value:'aapl'}});

@@ -14,7 +14,6 @@ const BADGE_STYLES: Record<string,string> = {
  neutral:'border-slate-700 bg-slate-900 text-slate-300',
  unknown:'border-slate-800 bg-slate-950 text-slate-500'
 };
-interface CashHoldingPaginationState {currentPage:number;pageCount:number;pageSize:number;start:number;end:number;setPage:(page:number)=>void;setPageSize:(size:number)=>void;}
 export interface CashHoldingPaginationState {
   currentPage: number;
   pageCount: number;
@@ -41,7 +40,6 @@ export interface CashCushionHoldingsTableProps {
   stocksTotal: number;
   pricedHoldingCount: number;
   unpricedHoldingCount: number;
-  refreshIntervalMs: number;
   marketDepthAvailable: boolean;
   onSearchQueryChange: (value: string) => void;
   onSortKeyChange: (value: CashHoldingSortKey) => void;
@@ -55,7 +53,7 @@ export function CashCushionHoldingsTable({
   isAdmin, guestUserId, holdings, displayHoldingRows, filteredDisplayHoldingRows, visibleDisplayTableRows,
   cashHoldingsPagination, holdingSearchInputRef, holdingSearchQuery, holdingSortKey, holdingSortDirection,
   unpricedOnly, hasActiveHoldingFilters, stocksTotal, pricedHoldingCount, unpricedHoldingCount,
-  refreshIntervalMs, marketDepthAvailable, onSearchQueryChange, onSortKeyChange, onToggleSortDirection,
+  marketDepthAvailable, onSearchQueryChange, onSortKeyChange, onToggleSortDirection,
   onToggleUnpricedOnly, onResetFilters, onMarketDepthRequest
 }: CashCushionHoldingsTableProps) {
 return (

@@ -1,7 +1,9 @@
 import { nonAuthTextFieldProps } from '../ui/nonAuthFieldProps';
-import { useState, useEffect, useReducer, useRef, useMemo } from 'preact/hooks';
+import { useState, useEffect, useReducer, useRef, useMemo, useCallback } from 'preact/hooks';
+import { useDeviceDisclosure } from '../ui/useDeviceDisclosure';
 import { portfolioStore, usePortfolioSelector } from '../store/portfolioStore';
-import { formatUSD } from '../utils/formatters';
+import { formatUSD, formatQuoteMetadata } from '../utils/formatters';
+import { sentimentLabel, calculateTargetUpsidePercent, type SentimentDirection } from '../features/quotes/sentiment';
 import type { ActiveTrancheMix, ActiveTrancheType } from '../types/portfolio';
 import { getActiveTrancheType, getActiveTranchesFromTrades, normalizeActiveTrancheMix, FreedomExecutedTradeLike } from '../domain/freedomPortfolio';
 import { addBrokerEventListener, emitBrokerEvent } from '../services/brokerEventBus';
@@ -21,14 +23,15 @@ import { brokerExecutionHistoryReducer, createBrokerExecutionHistoryState } from
 import { balanceSyncReducer, createBalanceSyncState } from '../domain/balanceSyncState';
 import { createGuestDirectoryState, guestDirectoryReducer } from '../domain/guestDirectoryState';
 import { getAssignableActiveTrancheCashQuantity } from '../domain/activeTrancheGuestAssignment';
-import { getGuestAssignedCashHoldings } from '../domain/guestPortfolio';
+import { getGuestAssignedCashHoldings, getGuestHoldingValuation } from '../domain/guestPortfolio';
 import { useCloudSyncStatus } from '../ui/uiStateStore';
 import { GuestPortfolioOverview } from './GuestPortfolioOverview';
 import { CashCushionHoldingsSummary } from './CashCushionHoldingsSummary';
 import { CashCushionGuestStocks } from './CashCushionGuestStocks';
 import { CashCushionHoldingsTable } from './CashCushionHoldingsTable';
-import { CashCushionPurchaseLots } from './CashCushionPurchaseLots';
-import type { GuestAnalystTarget } from './cashCushionPresentation';
+import { CashCushionPurchaseLots, type CashCushionPurchaseLotRowViewModel } from './CashCushionPurchaseLots';
+import type { ActiveTrancheAllocationDraft } from './CashCushionFundingAllocationEditor';
+import type { GuestAnalystTarget, GuestStockCardViewModel, CashHoldingTableRenderRow } from './cashCushionPresentation';
 import { getAppLanguage, translateText } from '../services/i18n';
 import { emitUiEvent } from '../ui/uiEventBus';
 import {
@@ -37,10 +40,12 @@ import {
   filterAndSortCashHoldingDisplayRows,
   type CashHoldingSortKey,
   getActiveTrancheMarketPrice,
+  getCashHoldingDisplayMetrics,
   getReversibleBalanceAdjustmentEvents,
   selectCashCushionPortfolioState,
   shouldShowCashHoldingMarketDepth,
   summarizeCashHoldings,
+  validateActiveTrancheMixDraft,
 } from '../features/cash/cashCushionModel';
 import { DeskLoading } from './DeskLoading';
 import { DeskPageHeader } from './DeskPageHeader';
@@ -316,6 +321,11 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
     if (latestPrice === null || latestPrice === tranche.marketPrice) return tranche;
     return { ...tranche, marketPrice: latestPrice, marketValue: latestPrice * tranche.quantity };
   }), [activeTrancheSource, cashHoldings, positions]);
+  const [expandedAllocationTranches, setExpandedAllocationTranches] = useState<Set<string>>(() => new Set());
+  const [allocationDrafts, setAllocationDrafts] = useState<Record<string, ActiveTrancheAllocationDraft>>({});
+  const [activeTranchesExpanded, setActiveTranchesExpanded] = useDeviceDisclosure('balance.active-tranches', true);
+  const activeTranchePagination = useTablePagination('active-tranches', activeTranches.length, 10);
+  const visibleActiveTranches = sliceTablePage(activeTranches, activeTranchePagination.currentPage, activeTranchePagination.pageSize);
   const guestHoldings = useMemo(() => guestUserId
     ? getGuestAssignedCashHoldings({
       guestId: guestUserId,
@@ -376,7 +386,35 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
     return () => controller.abort();
   }, [guestUserId, guestAnalystTickerKey, isActive]);
 
-  const setActiveTrancheType = (
+  const guestStockCards = useMemo<GuestStockCardViewModel[]>(() => guestHoldings.map((holding) => {
+    const valuation = getGuestHoldingValuation(holding);
+    const relatedTranches = activeTranches
+      .filter((tranche) => activeTrancheGuestAssignments?.[tranche.id] === guestUserId && tranche.ticker.toUpperCase() === holding.ticker)
+      .map((tranche) => {
+        const trancheType = activeTrancheTypes?.[tranche.id] || activeTrancheTypes?.[holding.ticker] || 'cash';
+        const mix = normalizeActiveTrancheMix(
+          tranche.quantity,
+          activeTrancheMixes?.[tranche.id] || activeTrancheMixes?.[holding.ticker]
+        );
+        const assignedShares = getAssignableActiveTrancheCashQuantity(trancheType, tranche.quantity, mix);
+        return { ...tranche, trancheType, mix, assignedShares };
+      })
+      .filter((tranche) => tranche.assignedShares > 0)
+      .sort((a, b) => (b.purchasedAt ?? 0) - (a.purchasedAt ?? 0))
+      .map((tranche) => ({
+        id: tranche.id,
+        purchasedAt: tranche.purchasedAt,
+        assignedShares: tranche.assignedShares,
+        averagePrice: tranche.averagePrice
+      }));
+    const analystTarget = guestAnalystTargets[holding.ticker] || { status: 'loading' as const };
+    const upside = analystTarget.status === 'available' && analystTarget.targetPrice
+      ? calculateTargetUpsidePercent(analystTarget.targetPrice, valuation.currentPrice ?? Number.NaN)
+      : undefined;
+    return { holding, valuation, relatedTranches, analystTarget, upside };
+  }), [guestHoldings, activeTranches, activeTrancheGuestAssignments, activeTrancheTypes, activeTrancheMixes, guestUserId, guestAnalystTargets]);
+
+  const setActiveTrancheType = useCallback((
     ticker: string,
     type: ActiveTrancheType,
     mix?: { cash: number; margin: number }
@@ -384,7 +422,7 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
     emitBrokerEvent('broker:set-active-tranche-type', {
       ticker, type, ...(mix ? { mix } : {})
     });
-  };
+  }, []);
 
   const positionIntegrityIssues = state.brokerAccountInfo?.positionIntegrityIssues?.length
     ? state.brokerAccountInfo.positionIntegrityIssues
@@ -408,6 +446,7 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
     () => summarizeCashHoldings([...holdings]),
     [holdings]
   );
+  const defaultActiveTrancheType = state.portfolioSettings?.defaultActiveTrancheType;
   const fundingSummary = useMemo(() => {
     let cashMarketValue = 0;
     let marginMarketValue = 0;
@@ -505,12 +544,148 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
       const previous = pageRows[index - 1];
       return [
         ...(isAdmin && (!previous || previous.group.key !== item.group.key)
-          ? [{ type: 'group' as const, key: 'group-' + item.group.key, label: item.group.label }]
+          ? [{ type: 'group' as const, key: 'group-' + item.group.key, label: item.group.label }
           : []),
         { type: 'holding' as const, key: 'holding-' + item.group.key + '-' + item.holding.ticker, holding: item.holding }
       ];
     });
   }, [filteredDisplayHoldingRows, cashHoldingsPagination.currentPage, cashHoldingsPagination.pageSize, isAdmin]);
+  const cashHoldingTableRows = useMemo<CashHoldingTableRenderRow[]>(() => visibleDisplayTableRows.map((row) => {
+    if (row.type === 'group') return row;
+    const holding = row.holding;
+    const metrics = getCashHoldingDisplayMetrics(holding, stocksTotal, unpricedHoldingCount);
+    const dailyChange = holding.quoteDetails?.change;
+    const dailyPnl = holding.quoteDetails?.currency === 'USD' &&
+      typeof dailyChange === 'number' && Number.isFinite(dailyChange)
+      ? dailyChange * metrics.shares
+      : null;
+    const hasDailyPnl = dailyPnl !== null && Number.isFinite(dailyPnl);
+    const hasTotalPnl = metrics.unrealizedPnl !== null;
+    const analystTarget = guestAnalystTargets[holding.ticker.trim().toUpperCase()];
+    const hasAnalystTarget = analystTarget?.status === 'available' &&
+      typeof analystTarget.targetPrice === 'number' && Number.isFinite(analystTarget.targetPrice) &&
+      analystTarget.targetPrice > 0;
+    const relatedTranches = activeTranches
+      .filter((tranche) => tranche.ticker.trim().toUpperCase() === holding.ticker.trim().toUpperCase())
+      .map((tranche) => {
+        const type = getActiveTrancheType(activeTrancheTypes, tranche.id, tranche.ticker, defaultActiveTrancheType);
+        const mix = normalizeActiveTrancheMix(tranche.quantity, activeTrancheMixes[tranche.id] || activeTrancheMixes[tranche.ticker]);
+        const cashShares = getAssignableActiveTrancheCashQuantity(type, tranche.quantity, mix);
+        return { tranche, cashShares, marginShares: Math.max(0, tranche.quantity - cashShares) };
+      });
+    const quoteMeta = formatQuoteMetadata(holding, refreshIntervalMs);
+    const hasChange = typeof holding.quoteDetails?.change === 'number' && Number.isFinite(holding.quoteDetails.change);
+    const hasChangePercent = typeof holding.quoteDetails?.changePercent === 'number' && Number.isFinite(holding.quoteDetails?.changePercent);
+    const direction: SentimentDirection = hasChange
+      ? holding.quoteDetails!.change! > 0
+        ? 'bullish'
+        : holding.quoteDetails!.change! < 0
+          ? 'bearish'
+          : 'neutral'
+      : 'unknown';
+    const badgeText = hasChange && hasChangePercent
+      ? `${holding.quoteDetails!.changePercent!.toFixed(2)}%`
+      : sentimentLabel(direction);
+    return {
+      ...row, metrics, dailyPnl, hasDailyPnl, hasTotalPnl, analystTarget, hasAnalystTarget,
+      relatedTranches, quoteMeta, direction, badgeText,
+      hasAveragePrice: metrics.averagePrice !== null,
+      hasMarketComparison: metrics.unrealizedPnl !== null && metrics.unrealizedPnlPercent !== null
+    };
+  }), [visibleDisplayTableRows, stocksTotal, unpricedHoldingCount, guestAnalystTargets, activeTranches,
+    activeTrancheTypes, activeTrancheMixes, defaultActiveTrancheType, refreshIntervalMs]);
+  const purchaseLotRows = useMemo<CashCushionPurchaseLotRowViewModel[]>(() => {
+    const locale = getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US';
+    const qty = (value: number) => value.toLocaleString(locale, { maximumFractionDigits: 4 });
+    return visibleActiveTranches.map((tranche) => {
+      const type = getActiveTrancheType(activeTrancheTypes, tranche.id, tranche.ticker, defaultActiveTrancheType);
+      const mix = normalizeActiveTrancheMix(tranche.quantity, activeTrancheMixes[tranche.id] || activeTrancheMixes[tranche.ticker]);
+      const cashQuantity = getAssignableActiveTrancheCashQuantity(type, tranche.quantity, mix);
+      const assignedGuestId = activeTrancheGuestAssignments[tranche.id] || '';
+      const draft = allocationDrafts[tranche.id];
+      const editing = expandedAllocationTranches.has(tranche.id) && Boolean(draft);
+      const initialDraft: ActiveTrancheAllocationDraft = {
+        type,
+        cash: String(type === 'cash' ? tranche.quantity : type === 'mix' ? mix.cash : 0),
+        margin: String(type === 'margin' ? tranche.quantity : type === 'mix' ? mix.margin : 0),
+        quantity: tranche.quantity,
+        baseType: type,
+        baseCash: mix.cash,
+        baseMargin: mix.margin
+      };
+      const openEditor = () => {
+        setAllocationDrafts((current) => ({ ...current, [tranche.id]: initialDraft }));
+        setExpandedAllocationTranches(new Set([tranche.id]));
+      };
+      const closeEditor = () => {
+        setAllocationDrafts((current) => {
+          const next = { ...current };
+          delete next[tranche.id];
+          return next;
+        });
+        setExpandedAllocationTranches((current) => {
+          const next = new Set(current);
+          next.delete(tranche.id);
+          return next;
+        });
+      };
+      const chooseType = (nextType: ActiveTrancheType) => setAllocationDrafts((current) => {
+        const base = current[tranche.id] || initialDraft;
+        return { ...current, [tranche.id]: {
+          ...base,
+          type: nextType,
+          cash: nextType === 'cash' ? String(tranche.quantity) : nextType === 'margin' ? '0' : base.cash,
+          margin: nextType === 'margin' ? String(tranche.quantity) : nextType === 'cash' ? '0' : base.margin
+        } };
+      });
+      const validMix = draft?.type === 'mix'
+        ? validateActiveTrancheMixDraft(draft.cash, draft.margin, tranche.quantity)
+        : null;
+      const allocationChanged = Boolean(draft && (
+        draft.baseType !== type || draft.baseCash !== mix.cash || draft.baseMargin !== mix.margin
+      ));
+      const error = draft && draft.quantity !== tranche.quantity
+        ? translateText('Purchase lot quantity changed. Close and reopen this editor.', getAppLanguage())
+        : allocationChanged
+          ? translateText('Funding allocation changed. Close and reopen this editor before saving.', getAppLanguage())
+          : draft?.type === 'mix' && !validMix
+            ? translateText('Cash and margin shares must add up to {count}.', getAppLanguage()).replace('{count}', qty(tranche.quantity))
+            : null;
+      const canSave = Boolean(draft && draft.quantity === tranche.quantity && !allocationChanged && (draft.type !== 'mix' || validMix));
+      const save = () => {
+        const current = allocationDrafts[tranche.id];
+        if (!current || current.quantity !== tranche.quantity ||
+          current.baseType !== type || current.baseCash !== mix.cash || current.baseMargin !== mix.margin) return;
+        if (current.type === 'mix') {
+          const value = validateActiveTrancheMixDraft(current.cash, current.margin, tranche.quantity);
+          if (!value) return;
+          setActiveTrancheType(tranche.id, 'mix', value);
+        } else {
+          setActiveTrancheType(tranche.id, current.type);
+        }
+        closeEditor();
+      };
+      const fundingText = type === 'cash'
+        ? translateText('Cash · {count} shares', getAppLanguage()).replace('{count}', qty(tranche.quantity))
+        : type === 'margin'
+          ? translateText('Margin · {count} shares', getAppLanguage()).replace('{count}', qty(tranche.quantity))
+          : translateText('Split · {cash} cash / {margin} margin', getAppLanguage()).replace('{cash}', qty(mix.cash)).replace('{margin}', qty(mix.margin));
+      const tone = type === 'cash' ? 'border-cyan-800/70 bg-cyan-950/40 text-cyan-300'
+        : type === 'margin' ? 'border-amber-800/70 bg-amber-950/40 text-amber-300'
+          : 'border-violet-800/70 bg-violet-950/40 text-violet-300';
+      return {
+        tranche, cashQuantity, assignedGuestId, draft, editing, validMix, error, canSave, fundingText, tone,
+        editorId: 'funding-allocation-editor-' + tranche.id,
+        onToggleEditor: editing ? closeEditor : openEditor,
+        onChooseType: chooseType,
+        onCashChange: (value: string) => setAllocationDrafts((current) => ({ ...current, [tranche.id]: { ...(current[tranche.id] || draft || initialDraft), cash: value } })),
+        onMarginChange: (value: string) => setAllocationDrafts((current) => ({ ...current, [tranche.id]: { ...(current[tranche.id] || draft || initialDraft), margin: value } })),
+        onSave: save,
+        onCancel: closeEditor
+      };
+    });
+  }, [visibleActiveTranches, activeTrancheTypes, activeTrancheMixes, defaultActiveTrancheType,
+    activeTrancheGuestAssignments, allocationDrafts, expandedAllocationTranches, setActiveTrancheType]);
   const hasActiveHoldingFilters = holdingSearchQuery.trim().length > 0 ||
     unpricedOnly || holdingSortKey !== 'ticker' || holdingSortDirection !== 'asc';
   const resetHoldingFilters = () => {
@@ -518,7 +693,6 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
     setUnpricedOnly(false);
     setHoldingSortKey('ticker');
     setHoldingSortDirection('asc');
-    cashHoldingsPagination.setPage(1);
   };
 
   if (isAdmin && balanceSync.status === 'loading' && !balanceSync.hasSnapshot) {
@@ -651,26 +825,22 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
 
       <div class="space-y-2">
         {guestUserId ? (
-          <CashCushionGuestStocks guestHoldings={guestHoldings} guestUserId={guestUserId}
-            activeTrancheGuestAssignments={activeTrancheGuestAssignments}
-            hasGuestPortfolioSnapshot={Boolean(state.guestPortfolioSnapshot)} guestSyncStatus={guestSyncStatus}
-            activeTranches={activeTranches}
-            activeTrancheTypes={activeTrancheTypes} activeTrancheMixes={activeTrancheMixes}
-            guestAnalystTargets={guestAnalystTargets} refreshIntervalMs={refreshIntervalMs} isAdmin={isAdmin}
+          <CashCushionGuestStocks
+            guestCards={guestStockCards}
+            hasGuestPortfolioSnapshot={Boolean(state.guestPortfolioSnapshot)}
+            guestSyncStatus={guestSyncStatus}
+            refreshIntervalMs={refreshIntervalMs}
+            isAdmin={isAdmin}
           />
         ) : (
           <CashCushionHoldingsTable
             isAdmin={isAdmin} guestUserId={guestUserId} holdings={holdings}
             displayHoldingRows={displayHoldingRows} filteredDisplayHoldingRows={filteredDisplayHoldingRows}
-            visibleDisplayTableRows={visibleDisplayTableRows} cashHoldingsPagination={cashHoldingsPagination}
+            visibleDisplayTableRows={cashHoldingTableRows} cashHoldingsPagination={cashHoldingsPagination}
             holdingSearchInputRef={holdingSearchInputRef} holdingSearchQuery={holdingSearchQuery}
             holdingSortKey={holdingSortKey} holdingSortDirection={holdingSortDirection} unpricedOnly={unpricedOnly}
             hasActiveHoldingFilters={hasActiveHoldingFilters} stocksTotal={stocksTotal}
             pricedHoldingCount={pricedHoldingCount} unpricedHoldingCount={unpricedHoldingCount}
-            activeTranches={activeTranches}
-            activeTrancheTypes={activeTrancheTypes} activeTrancheMixes={activeTrancheMixes}
-            defaultActiveTrancheType={state.portfolioSettings?.defaultActiveTrancheType}
-            guestAnalystTargets={guestAnalystTargets} refreshIntervalMs={refreshIntervalMs}
             marketDepthAvailable={marketDepthAvailable}
             onSearchQueryChange={(value) => setHoldingSearchQuery(value)}
             onSortKeyChange={(value) => setHoldingSortKey(value)}
@@ -780,18 +950,22 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
           </section>
         )}
 
-        <CashCushionPurchaseLots
-          visible={showActiveTranches} activeTranches={activeTranches}
-          activeTrancheGuestAssignments={activeTrancheGuestAssignments}
-          activeTrancheTypes={activeTrancheTypes}
-          activeTrancheMixes={activeTrancheMixes} defaultActiveTrancheType={state.portfolioSettings?.defaultActiveTrancheType}
-          brokerAccountStatus={state.brokerAccountInfo?.status} brokerAccountLoaded={state.brokerAccountInfo?.loaded === true}
-          executedTradesCount={executedTrades.length} guestUsers={guestUsers} guestUsersLoading={guestUsersLoading}
-          guestDirectoryStatus={guestDirectory.status} guestDirectoryError={guestDirectory.error}
+        {showActiveTranches && <CashCushionPurchaseLots
+          activeTranches={activeTranches}
+          rows={purchaseLotRows}
+          activeTranchePagination={activeTranchePagination}
+          activeTranchesExpanded={activeTranchesExpanded}
+          onToggleExpanded={() => setActiveTranchesExpanded(!activeTranchesExpanded)}
+          brokerAccountStatus={state.brokerAccountInfo?.status}
+          brokerAccountLoaded={state.brokerAccountInfo?.loaded === true}
+          executedTradesCount={executedTrades.length}
+          guestUsers={guestUsers}
+          guestUsersLoading={guestUsersLoading}
+          guestDirectoryStatus={guestDirectory.status}
+          guestDirectoryError={guestDirectory.error}
           onRetryGuestUsers={retryGuestUsers}
-          onAssignGuest={(trancheId,guestId)=>emitBrokerEvent('broker:assign-active-tranche-guest',{trancheId,guestId})}
-          setActiveTrancheType={setActiveTrancheType}
-        />
+          onAssignGuest={(trancheId, guestId) => emitBrokerEvent('broker:assign-active-tranche-guest', { trancheId, guestId })}
+        />}
       </div>
     </div>
   );
