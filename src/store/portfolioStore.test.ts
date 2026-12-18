@@ -356,7 +356,7 @@ describe('device-local desk navigation', () => {
           tranches: [{ qty: 2, price: 180, date: '2026-10-01' }]
         }
       },
-      activeView: 'COMBINED'
+      activeView: 'SETTINGS'
     });
 
     const portfolioListener = vi.fn();
@@ -379,6 +379,62 @@ describe('device-local desk navigation', () => {
 
     unsubscribePortfolio();
     unsubscribeActiveView();
+  });
+
+  it('avoids Combined with one Margin ticker across restore, updates and navigation', () => {
+    const aapl: PositionRecord = {
+      ticker: 'AAPL',
+      shares: 2,
+      currentPrice: 190,
+      pt: 210,
+      commBuy: 0,
+      tranches: [{ qty: 2, price: 180, date: '2026-10-01' }]
+    };
+    const msft: PositionRecord = {
+      ticker: 'MSFT',
+      shares: 1,
+      currentPrice: 400,
+      pt: 440,
+      commBuy: 0,
+      tranches: [{ qty: 1, price: 400, date: '2026-10-01' }]
+    };
+
+    expect(saveState({ positions: { AAPL: aapl }, activeView: 'COMBINED' })).toBe(true);
+    sharedLocalStorage.setItem('portfolio_active_view', 'COMBINED');
+    const store = new PortfolioStore();
+
+    // A stale device preference must not open the combined dashboard on startup.
+    expect(store.getState().activeView).toBe('AAPL');
+    expect(sharedLocalStorage.getItem('portfolio_active_view')).toBe('AAPL');
+
+    // Combined remains available after a second active Margin ticker is added.
+    expect(store.importState({
+      positions: { AAPL: aapl, MSFT: msft },
+      activeView: 'COMBINED'
+    })).toBe(true);
+    store.setActiveView('COMBINED');
+    expect(store.getState().activeView).toBe('COMBINED');
+
+    // Removing one ticker from a Combined workspace selects the remaining ticker.
+    expect(store.importState({
+      positions: { AAPL: aapl },
+      activeView: 'COMBINED'
+    })).toBe(true);
+    expect(store.getState().activeView).toBe('AAPL');
+
+    // Explicit attempts to navigate to Combined are normalized as well.
+    store.setActiveView('COMBINED');
+    expect(store.getState().activeView).toBe('AAPL');
+    expect(sharedLocalStorage.getItem('portfolio_active_view')).toBe('AAPL');
+
+    // Other workspace destinations remain available with one Margin ticker.
+    store.setActiveView('BALANCE');
+    expect(store.getState().activeView).toBe('BALANCE');
+
+    // The empty-portfolio landing state remains available.
+    sharedLocalStorage.setItem('portfolio_active_view', 'COMBINED');
+    expect(store.importState({ positions: {}, activeView: 'COMBINED' })).toBe(true);
+    expect(store.getState().activeView).toBe('COMBINED');
   });
 
   it('replays the current desk and reports later normalized view changes', () => {
@@ -419,7 +475,7 @@ describe('device-local active-view migration', () => {
     tranches: [{ qty: 1, price: 90, date: '2026-12-01' }]
   };
 
-  it.each(['device preference', 'saved snapshot'])('moves the retired Risk route from a %s to Combined without deleting its same-named position', (source) => {
+  it.each(['device preference', 'saved snapshot'])('normalizes the retired Risk route to its only ticker without deleting that position', (source) => {
     expect(saveState({
       positions: { RISK: riskTickerPosition },
       activeView: 'RISK'
@@ -431,13 +487,13 @@ describe('device-local active-view migration', () => {
 
     const store = new PortfolioStore();
 
-    expect(store.getState().activeView).toBe('COMBINED');
+    expect(store.getState().activeView).toBe('RISK');
     expect(store.getState().positions.RISK).toMatchObject({
       ticker: 'RISK',
       shares: 1,
       currentPrice: 100
     });
-    expect(sharedLocalStorage.getItem('portfolio_active_view')).toBe('COMBINED');
+    expect(sharedLocalStorage.getItem('portfolio_active_view')).toBe('RISK');
   });
 });
 

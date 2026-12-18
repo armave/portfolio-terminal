@@ -119,12 +119,13 @@ describe('portfolio subscription adapters', () => {
 
   it('replays and streams device-local active-desk changes independently', () => {
     const store = new PortfolioStore();
+    const initialView = store.getState().activeView;
     const listener = vi.fn();
 
     const unsubscribe = subscribeToActiveView(listener, store);
 
     expect(listener).toHaveBeenCalledTimes(1);
-    expect(listener).toHaveBeenLastCalledWith('COMBINED');
+    expect(listener).toHaveBeenLastCalledWith(initialView);
 
     store.setActiveView('BALANCE');
     expect(listener).toHaveBeenCalledTimes(2);
