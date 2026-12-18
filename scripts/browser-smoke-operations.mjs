@@ -2134,7 +2134,7 @@ try {
   // Exercise the mobile guest card action and the separate, read-only preview session.
   await page.setViewportSize({ width: 390, height: 844 });
   const mobileGuestCard = visibleSettingsDesk().locator('.settings-user-card').filter({ hasText: 'Browser Guest Keep' });
-  const adminCloudSentinel = 'LEAKSENTINEL';
+  const adminCloudSentinel = 'PT16LEAK';
   const adminCloudSnapshot = await page.evaluate((ticker) => {
     const stored = localStorage.getItem('margin_portfolio_state_dynamic_v2::owner');
     if (!stored) throw new Error('Owner storage fixture was unavailable for the account-isolation regression.');
@@ -2175,7 +2175,10 @@ try {
   await delay(400);
   const guestIsolationEvidence = await page.evaluate((ticker) => {
     const guestStorage = Object.keys(localStorage).filter((key) => key.includes('::guest:'))
-      .map((key) => localStorage.getItem(key) || '').join('\\n');
+      .map((key) => {
+        const value = localStorage.getItem(key) || '';
+        try { return window.__decodePortfolioStateSnapshotJson(value); } catch { return value; }
+      }).join('\\n');
     const visibleText = document.body.textContent || '';
     return {
       visibleSentinel: visibleText.includes(ticker),
@@ -2441,7 +2444,7 @@ try {
   // backup or broker-rule management. The shared owner workspace is not read.
   const sharedWorkspaceReadsBeforeGuest = worker.count('GET', '/api/state');
   const userDirectoryReadsBeforeGuest = worker.count('GET', '/api/auth/users');
-  const logoutCloudSentinel = 'LOGOUTLEAKSENTINEL';
+  const logoutCloudSentinel = 'PT16OUT';
   const logoutCloudSnapshot = await page.evaluate((ticker) => {
     const stored = localStorage.getItem('margin_portfolio_state_dynamic_v2::owner');
     if (!stored) throw new Error('Owner storage fixture was missing before logout.');
@@ -2480,7 +2483,10 @@ try {
   const signedOutIsolation = await page.evaluate((ticker) => {
     const visibleText = document.body.textContent || '';
     const stateKeys = Object.keys(localStorage).filter((key) => key.includes('margin_portfolio_state_dynamic_v2'));
-    const storedValues = stateKeys.map((key) => localStorage.getItem(key) || '');
+    const storedValues = stateKeys.map((key) => {
+      const value = localStorage.getItem(key) || '';
+      try { return window.__decodePortfolioStateSnapshotJson(value); } catch { return value; }
+    });
     return {
       visibleSentinel: visibleText.includes(ticker),
       persistedSentinel: storedValues.some((value) => value.includes(ticker)),
