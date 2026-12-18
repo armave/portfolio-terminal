@@ -68,6 +68,7 @@ describe('browser security source boundaries', () => {
     const insightsPanel = readFileSync(join(SOURCE_ROOT, 'components', 'MarketInsightsPanel.tsx'), 'utf8');
     const urlValidator = readFileSync(join(SOURCE_ROOT, 'features', 'quotes', 'marketInsightsContent.ts'), 'utf8');
     const settings = readFileSync(join(SOURCE_ROOT, 'components', 'SettingsDesk.tsx'), 'utf8');
+    const marketInsights = readFileSync(join(SOURCE_ROOT, 'components', 'MarketInsightsPanel.tsx'), 'utf8');
 
     expect(boardLinks).toContain('const symbol = encodeURIComponent(ticker)');
     expect(boardLinks).toContain('https://finviz.com/stock');
@@ -142,6 +143,10 @@ describe('browser security source boundaries', () => {
 
     expect(api).toContain('createSafeApiMetricEntry(metric, details)');
     expect(api).not.toContain('JSON.stringify({ metric, ...details })');
+
+    // Provider error bodies are untrusted even when the Worker normally redacts them.
+    expect(marketInsights).toContain("translateText('Unable to load company news.', getAppLanguage())");
+    expect(marketInsights).not.toContain('setNewsError(err instanceof Error ? err.message');
   });
 
   it('keeps autofill opt-outs declarative and leaves authentication autocomplete intact', () => {
