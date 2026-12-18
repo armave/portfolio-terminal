@@ -132,9 +132,10 @@ describe('US-equities market status presentation', () => {
     expect(getMarketStatusTone('PREV_UNKNOWN')).toBe('unknown');
   });
 
-  it('uses distinct tones for premarket, regular market, postmarket, and closed', () => {
+  it('uses distinct tones for premarket, regular market, overnight, postmarket, and closed', () => {
     expect(getMarketStatusTone('PREMARKET')).toBe('premarket');
     expect(getMarketStatusTone('MARKET')).toBe('open');
+    expect(getMarketStatusTone('OVERNIGHT')).toBe('overnight');
     expect(getMarketStatusTone('POSTMARKET')).toBe('postmarket');
     expect(getMarketStatusTone('CLOSED')).toBe('closed');
   });
@@ -166,7 +167,7 @@ describe('US-equities market status presentation', () => {
     expect(normalizeMarketSessionStatus('OVERNIGHT SESSION')).toBe('OVERNIGHT');
     expect(getMarketStatusLabel('OVERNIGHT', true)).toBe('Overnight');
     expect(getMarketStatusLabel('OVERNIGHT', false)).toBe('Overnight trading session');
-    expect(getMarketStatusTone('OVERNIGHT')).toBe('open');
+    expect(getMarketStatusTone('OVERNIGHT')).toBe('overnight');
   });
 
   it('falls back to the New York calendar only when broker status is absent, stale, or implausibly future-dated', () => {
@@ -222,8 +223,15 @@ describe('US-equities market status presentation', () => {
 
   it('ends the overnight countdown at the 04:00 New York premarket transition', () => {
     const overnightWindow = new Date('2026-12-07T02:00:00.000Z'); // 21:00 New York time
-    expect(getMarketStatusCountdown('OVERNIGHT', overnightWindow)).toBe('Overnight ends in 7h');
-    expect(getEffectiveMarketStatusCountdownParts('CLOSED', overnightWindow.getTime(), overnightWindow)?.time).toBe('7h');
+    expect(getMarketStatusCountdown('OVERNIGHT', overnightWindow)).toBe('Pre-market in 7h');
+    expect(getMarketStatusCountdownParts('OVERNIGHT', overnightWindow)).toEqual({
+      label: 'Pre-market in ',
+      time: '7h'
+    });
+    expect(getEffectiveMarketStatusCountdownParts('CLOSED', overnightWindow.getTime(), overnightWindow)).toEqual({
+      label: 'Pre-market in ',
+      time: '7h'
+    });
   });
 
   it('formats countdowns in minutes, hours, and day-aware durations', () => {
@@ -266,7 +274,7 @@ describe('US-equities market status presentation', () => {
       .toBe('До конца сессии: 3 ч');
     expect(getMarketStatusLabel('OVERNIGHT', true)).toBe('Ночная сессия');
     expect(getMarketStatusCountdown('OVERNIGHT', new Date('2026-12-07T02:00:00.000Z')))
-      .toBe('До конца ночной сессии: 7 ч');
+      .toBe('До премаркета: 7 ч');
     expect(getMarketStatusCountdown('CLOSED', new Date('2026-12-07T01:30:00.000Z')))
       .toBe('До премаркета: 7 ч 30 мин');
   });
