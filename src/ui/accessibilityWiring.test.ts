@@ -196,7 +196,10 @@ describe('Stage 10 accessibility wiring', () => {
 
 
   it('keeps Market Insights news controls touch-sized and visibly keyboard-focused', () => {
-    const source = readSource('../components/MarketInsightsPanel.tsx');
+    const source = [
+      readSource('../components/MarketInsightsPanel.tsx'),
+      readSource('../components/MarketInsightsNewsSection.tsx')
+    ].join('\n');
     const dialog = readSource('../components/MarketNewsArticleDialog.tsx');
 
     expect(source).toContain('news-feed-item block min-h-11');
@@ -213,10 +216,12 @@ describe('Stage 10 accessibility wiring', () => {
 
   it('keeps Market Insights and portfolio summary actions touch-sized', () => {
     const marketInsights = readSource('../components/MarketInsightsPanel.tsx');
+    const marketInsightsNews = readSource('../components/MarketInsightsNewsSection.tsx');
     const articleDialog = readSource('../components/MarketNewsArticleDialog.tsx');
     const summary = readSource('../components/SummaryMetricsGrid.tsx');
     const summaryStyles = readSource('../../style.css');
 
+    expect(marketInsightsNews).toContain('news-feed-item block min-h-11');
     expect(marketInsights.match(/class="min-h-11 rounded border border-slate-700 px-2 py-1 text-\[10px\] font-semibold text-cyan-300 disabled:opacity-50"/g)).toHaveLength(2);
     expect(marketInsights).toContain('class="min-h-11 rounded border border-slate-700 px-2 py-1 text-[10px] font-semibold text-cyan-300 disabled:cursor-not-allowed disabled:opacity-40"');
     expect(marketInsights).toContain('class="min-h-11 rounded border border-slate-700 px-2 text-[9px] text-cyan-300 disabled:opacity-40"');
@@ -325,7 +330,7 @@ describe('Stage 10 accessibility wiring', () => {
   });
 
   it('warns before a manual cloud pull can replace local portfolio changes', () => {
-    const settings = readSource('../components/SettingsDesk.tsx');
+    const settings = readSource('../components/SettingsSyncBackupSection.tsx');
     const app = readSource('../../app.ts');
 
     expect(settings).toContain("aria-label={translateText('Replace local portfolio from cloud')}");
@@ -351,20 +356,22 @@ describe('Stage 10 accessibility wiring', () => {
   });
 
   it('gives new user credentials explicit accessible names', () => {
-    const source = readSource('../components/SettingsDesk.tsx');
+    const source = readSource('../components/SettingsWorkspaceAdminSection.tsx');
     expect(source).toContain("aria-label={translateText('User name')}");
     expect(source).toContain("aria-label={translateText('Password (6+ characters)')}");
   });
 
-  it('keeps admin user-management and broker-rule actions at least 44px for touch use', () => {
-    const source = readSource('../components/SettingsDesk.tsx');
+  it('keeps extracted admin and broker-rule actions at least 44px for touch use', () => {
+    const admin = readSource('../components/SettingsWorkspaceAdminSection.tsx');
+    const broker = readSource('../components/SettingsBrokerSection.tsx');
 
-    expect(source.match(/min-h-11 min-w-11/g)).toHaveLength(5);
-    expect(source).toContain("translateText('Add user')");
-    expect(source).toContain("translateText('Save')");
-    expect(source).toContain("translateText('Delete')");
-    expect(source).toContain('Save rules');
-    expect(source).toContain('Restore defaults');
+    expect(admin.match(/min-h-11 min-w-11/g)).toHaveLength(3);
+    expect(admin).toContain("translateText('Add user')");
+    expect(admin).toContain("translateText('Save')");
+    expect(admin).toContain("translateText('Delete')");
+    expect(broker.match(/min-h-11 min-w-11/g)).toHaveLength(2);
+    expect(broker).toContain('Save rules');
+    expect(broker).toContain('Restore defaults');
   });
 });
 
