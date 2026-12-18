@@ -4,7 +4,7 @@ import { getAppLanguage, translateText } from '../services/i18n';
 
 export function InfoMarker({ className = '' }: { className?: string }) {
   return (
-    <svg aria-hidden="true" viewBox="0 0 16 16" class={'h-3.5 w-3.5 shrink-0 ' + className} fill="none">
+    <svg aria-hidden="true" viewBox="0 0 16 16" class={'inline-block h-3.5 w-3.5 shrink-0 align-middle self-center ' + className} fill="none">
       <circle cx="8" cy="8" r="6.25" stroke="currentColor" strokeWidth="1.25" />
       <path d="M8 7.1v3.45" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" />
       <circle cx="8" cy="4.75" r=".75" fill="currentColor" />
