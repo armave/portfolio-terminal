@@ -446,7 +446,6 @@ export const RU_TRANSLATIONS: Record<string, string> = {
   'Overnight': 'Ночная сессия',
   'Overnight trading session': 'Ночная торговая сессия',
   'Overnight session in {time}': 'До ночной сессии: {time}',
-  'Overnight ends in {time}': 'До конца ночной сессии: {time}',
   'Mixed status': 'Разные статусы бирж',
   'Exchanges differ': 'Биржи: разные статусы',
   'Status unavailable': 'Статус недоступен',
