@@ -652,6 +652,7 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
       <div class="space-y-2">
         {guestUserId ? (
           <CashCushionGuestStocks guestHoldings={guestHoldings} guestUserId={guestUserId}
+            activeTrancheGuestAssignments={activeTrancheGuestAssignments}
             hasGuestPortfolioSnapshot={Boolean(state.guestPortfolioSnapshot)} guestSyncStatus={guestSyncStatus}
             activeTranches={activeTranches}
             activeTrancheTypes={activeTrancheTypes} activeTrancheMixes={activeTrancheMixes}
@@ -781,6 +782,7 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
 
         <CashCushionPurchaseLots
           visible={showActiveTranches} activeTranches={activeTranches}
+          activeTrancheGuestAssignments={activeTrancheGuestAssignments}
           activeTrancheTypes={activeTrancheTypes}
           activeTrancheMixes={activeTrancheMixes} defaultActiveTrancheType={state.portfolioSettings?.defaultActiveTrancheType}
           brokerAccountStatus={state.brokerAccountInfo?.status} brokerAccountLoaded={state.brokerAccountInfo?.loaded === true}
