@@ -114,6 +114,7 @@ describe('browser security source boundaries', () => {
   it('keeps portfolio-linked values and untrusted error details out of browser console diagnostics', () => {
     const app = readFileSync(join(SOURCE_ROOT, '..', 'app.ts'), 'utf8');
     const api = readFileSync(join(SOURCE_ROOT, 'services', 'api.ts'), 'utf8');
+    const insightsPanel = readFileSync(join(SOURCE_ROOT, 'components', 'MarketInsightsPanel.tsx'), 'utf8');
     const activeOrdersStart = app.indexOf("addBrokerEventListener('broker:active-orders'");
     const activeOrdersEnd = app.indexOf("addBrokerEventListener('broker:active-orders-error'", activeOrdersStart);
     const activeOrders = app.slice(activeOrdersStart, activeOrdersEnd);
@@ -142,6 +143,10 @@ describe('browser security source boundaries', () => {
 
     expect(api).toContain('createSafeApiMetricEntry(metric, details)');
     expect(api).not.toContain('JSON.stringify({ metric, ...details })');
+
+    // Provider error bodies are untrusted even when the Worker normally redacts them.
+    expect(insightsPanel).toContain("translateText('Unable to load company news.', getAppLanguage())");
+    expect(insightsPanel).not.toContain('setNewsError(err instanceof Error ? err.message');
   });
 
   it('keeps autofill opt-outs declarative and leaves authentication autocomplete intact', () => {

@@ -228,6 +228,38 @@ describe('auth transport runtime', () => {
     expect(fetchImpl).toHaveBeenCalledTimes(3);
   });
 
+  it('does not clear a newer session cache when an older logout response settles', async () => {
+    let activeToken = 'admin-session-token';
+    let resolveLogout!: (response: Response) => void;
+    const clearAllRequestCaches = vi.fn();
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).endsWith('/api/auth/logout')) {
+        return new Promise<Response>((resolve) => { resolveLogout = resolve; });
+      }
+      return new Response(JSON.stringify({ user: guest }), { status: 200 });
+    }) as unknown as typeof fetch;
+    const runtime = createAuthTransportRuntime({
+      apiUrl: 'https://worker.example',
+      getActiveGatewaySecret: () => activeToken,
+      fetchImpl,
+      now: () => 100,
+      clearAllRequestCaches
+    });
+
+    const pendingLogout = runtime.logoutAccount();
+    await vi.waitFor(() => expect(resolveLogout).toBeTypeOf('function'));
+    activeToken = 'new-guest-session-token';
+    await expect(runtime.getCurrentUser()).resolves.toMatchObject({ id: 'guest-1', role: 'guest' });
+    const requestsBeforeOldLogoutSettles = (fetchImpl as unknown as ReturnType<typeof vi.fn>).mock.calls.length;
+
+    resolveLogout(new Response(JSON.stringify({ success: true }), { status: 200 }));
+    await expect(pendingLogout).resolves.toBeUndefined();
+    await expect(runtime.getCurrentUser()).resolves.toMatchObject({ id: 'guest-1', role: 'guest' });
+
+    expect((fetchImpl as unknown as ReturnType<typeof vi.fn>).mock.calls).toHaveLength(requestsBeforeOldLogoutSettles);
+    expect(clearAllRequestCaches).not.toHaveBeenCalled();
+  });
+
   it('propagates authentication errors while clearing rejected in-flight GET entries', async () => {
     const fetchImpl = vi.fn()
       .mockResolvedValueOnce(new Response(JSON.stringify({ error: 'denied' }), { status: 403 }))

@@ -13,6 +13,16 @@ const host = '127.0.0.1';
 const port = Number(process.env.OPERATIONS_SMOKE_PORT || 4174);
 const appUrl = `http://${host}:${port}/portfolio-terminal/`;
 const workerOrigin = 'https://trading-proxy.armenavetisyan-sa.workers.dev';
+const credentialSentinels = Object.freeze({
+  bootstrapSecret: 'PT16_BOOTSTRAP_CREDENTIAL_SENTINEL_20261218',
+  adminPassword: 'PT16_ADMIN_PASSWORD_SENTINEL_20261218',
+  adminSessionToken: 'PT16_ADMIN_SESSION_TOKEN_SENTINEL_20261218',
+  guestSessionToken: 'PT16_GUEST_SESSION_TOKEN_SENTINEL_20261218',
+  previewSessionToken: 'PT16_PREVIEW_SESSION_TOKEN_SENTINEL_20261218',
+  deletedGuestPassword: 'PT16_DELETED_GUEST_PASSWORD_SENTINEL_20261218',
+  keepGuestPassword: 'PT16_KEEP_GUEST_PASSWORD_SENTINEL_20261218',
+  updatedGuestPassword: 'PT16_UPDATED_GUEST_PASSWORD_SENTINEL_20261218'
+});
 async function installPortfolioStateSnapshotDecoder(page) {
   await page.addInitScript({
     content: `window.__decodePortfolioStateSnapshotJson = ${decodePortfolioStateSnapshotJson.toString()};`
@@ -66,7 +76,29 @@ async function mockWorkerApi(page, { portfolioPositions, portfolioTransactionEve
   let failNextConflictPull = false;
   let historyRevision = 0;
   let newsRequestCount = 0;
+  let nextCloudStateReadGate = null;
+  let nextLogoutResponseGate = null;
   let tenantDirectoryRevision = 0;
+
+  const createDeferred = () => {
+    let resolve;
+    const promise = new Promise((complete) => { resolve = complete; });
+    return { promise, resolve };
+  };
+  const delayNextCloudStateRead = () => {
+    if (nextCloudStateReadGate) throw new Error('A delayed cloud-state read is already armed.');
+    const started = createDeferred();
+    const release = createDeferred();
+    nextCloudStateReadGate = { started, release };
+    return { started: started.promise, release: () => release.resolve() };
+  };
+  const delayNextLogoutResponse = (status = 503) => {
+    if (nextLogoutResponseGate) throw new Error('A delayed logout response is already armed.');
+    const started = createDeferred();
+    const release = createDeferred();
+    nextLogoutResponseGate = { started, release, status };
+    return { started: started.promise, release: () => release.resolve() };
+  };
   const tenantDirectories = [];
   const mockedBrokerPositions = portfolioPositions
     ? Object.values(portfolioPositions).map((position, index) => {
@@ -221,13 +253,13 @@ async function mockWorkerApi(page, { portfolioPositions, portfolioTransactionEve
       return;
     }
     if (pathname === '/api/auth/bootstrap' && method === 'POST') {
-      if (bootstrapComplete || body.bootstrapSecret !== 'operations-smoke-secret') {
+      if (bootstrapComplete || body.bootstrapSecret !== credentialSentinels.bootstrapSecret) {
         await json(route, 401, { error: 'Invalid bootstrap credentials.' }, {}, call);
         return;
       }
       bootstrapComplete = true;
       currentUser = { ...makeUser('admin-operations', String(body.name).trim(), 'admin') };
-      currentToken = 'operations-admin-session';
+      currentToken = credentialSentinels.adminSessionToken;
       users.push({ ...currentUser, password: body.password });
       await json(route, 201, {
         token: currentToken, user: publicUser(currentUser), expiresAt: Date.now() + 3_600_000
@@ -244,7 +276,7 @@ async function mockWorkerApi(page, { portfolioPositions, portfolioTransactionEve
         return;
       }
       currentUser = user;
-      currentToken = `operations-session-${user.id}`;
+      currentToken = credentialSentinels.guestSessionToken;
       previewAdminUser = null;
       previewAdminToken = '';
       await json(route, 200, {
@@ -290,7 +322,7 @@ async function mockWorkerApi(page, { portfolioPositions, portfolioTransactionEve
           impersonatedById: previewAdminUser.id,
           impersonatedByName: previewAdminUser.name
         };
-        currentToken = `operations-preview-session-${guest.id}`;
+        currentToken = credentialSentinels.previewSessionToken;
         call.issuedToken = currentToken;
         await json(route, 201, {
           token: currentToken,
@@ -425,6 +457,16 @@ async function mockWorkerApi(page, { portfolioPositions, portfolioTransactionEve
         return;
       }
       if (pathname === '/api/auth/logout' && method === 'POST') {
+        const pendingLogout = nextLogoutResponseGate;
+        if (pendingLogout) {
+          nextLogoutResponseGate = null;
+          pendingLogout.started.resolve(call);
+          await pendingLogout.release.promise;
+          if (pendingLogout.status !== 200) {
+            await json(route, pendingLogout.status, { error: 'PT16 synthetic remote logout failure.' }, {}, call);
+            return;
+          }
+        }
         currentUser = null;
         currentToken = '';
         previewAdminUser = null;
@@ -565,6 +607,12 @@ async function mockWorkerApi(page, { portfolioPositions, portfolioTransactionEve
           await json(route, 503, { error: 'Temporary conflict-reconciliation read failure.' }, {}, call);
           return;
         }
+        const pendingRead = nextCloudStateReadGate;
+        if (pendingRead) {
+          nextCloudStateReadGate = null;
+          pendingRead.started.resolve(call);
+          await pendingRead.release.promise;
+        }
         if (cloudStatePlainPayload) {
           await json(route, 200, cloudStatePlainPayload, { ETag: `"${stateRevision}"` }, call);
           return;
@@ -674,15 +722,49 @@ async function mockWorkerApi(page, { portfolioPositions, portfolioTransactionEve
       if (action === 'news') {
         newsRequestCount += 1;
         if (newsRequestCount === 1) {
-          await json(route, 503, { error: 'news provider temporarily unavailable' }, {}, call);
+          const hostileProviderError = [
+            'PT16_PROVIDER_ERROR_SENTINEL',
+            credentialSentinels.adminPassword,
+            '<script>window.__pt16Xss = 1</script>',
+            '<svg onload="window.__pt16Xss = 2"><img src=x onerror="window.__pt16Xss = 3">',
+            '<broken><p>malformed provider error'
+          ].join(' ');
+          await json(route, 503, { error: hostileProviderError }, {}, call);
         } else {
-          await json(route, 200, [{
-            id: 'operations-news-recovered',
-            headline: 'Recovered Market News',
-            summary: 'News transport recovered after retry.',
-            datetime: Math.floor(Date.now() / 1000),
-            source: 'Operations smoke'
-          }], {}, call);
+          await json(route, 200, [
+            {
+              id: 'operations-news-recovered',
+              headline: 'Recovered Market News',
+              summary: 'News transport recovered after retry.',
+              url: 'javascript:alert(1)',
+              datetime: Math.floor(Date.now() / 1000),
+              source: 'Operations smoke'
+            },
+            {
+              id: 'operations-news-hostile-svg',
+              headline: 'PT16_HOSTILE_SVG <img src=x onerror="window.__pt16Xss = 4">',
+              summary: '<svg onload="window.__pt16Xss = 5"><script>window.__pt16Xss = 6</script></svg>',
+              url: 'data:text/html,<script>window.__pt16Xss = 7</script>',
+              datetime: Math.floor(Date.now() / 1000),
+              source: 'Untrusted synthetic provider'
+            },
+            {
+              id: 'operations-news-malformed',
+              headline: 'PT16_MALFORMED </button><svg/onload=window.__pt16Xss=8><div>',
+              summary: '<div><p>Malformed <b>provider markup',
+              url: '//attacker.example/article',
+              datetime: Math.floor(Date.now() / 1000),
+              source: 'Untrusted synthetic provider'
+            },
+            {
+              id: 'operations-news-safe',
+              headline: 'Safe external news story',
+              summary: 'Plain text article summary.',
+              url: 'https://example.com/safe-article',
+              datetime: Math.floor(Date.now() / 1000),
+              source: 'Operations smoke'
+            }
+          ], {}, call);
         }
         return;
       }
@@ -720,7 +802,10 @@ async function mockWorkerApi(page, { portfolioPositions, portfolioTransactionEve
     },
     count: (method, pathname) => calls.filter((call) => call.method === method && call.pathname === pathname).length,
     findCalls: (method, pathname) => calls.filter((call) => call.method === method && call.pathname === pathname),
-    failNextStateConflict: () => { failNextStateConflict = true; }
+    failNextStateConflict: () => { failNextStateConflict = true; },
+    delayNextCloudStateRead,
+    delayNextLogoutResponse,
+    getCurrentAccount: () => currentUser ? publicUser(currentUser) : null
   };
 }
 
@@ -1246,7 +1331,7 @@ async function captureAuthenticatedPortfolioPerformance(browser) {
         await submitAuth(page, {
           name: 'Performance Admin',
           password: 'performance-admin-password',
-          bootstrapSecret: 'operations-smoke-secret'
+          bootstrapSecret: credentialSentinels.bootstrapSecret
         });
         await waitForAuthOverlay(page, false);
         stageTimings.authenticationMs = Date.now() - authenticationStartedAt;
@@ -1541,7 +1626,14 @@ try {
   traceStarted = true;
   await installPortfolioStateSnapshotDecoder(page);
   const pageErrors = [];
+  const consoleDiagnostics = [];
+  let mainFrameNavigationCount = 0;
+  page.on('framenavigated', (frame) => {
+    if (frame === page.mainFrame()) mainFrameNavigationCount += 1;
+  });
   page.on('pageerror', (error) => pageErrors.push(error.message));
+  page.on('console', (message) => consoleDiagnostics.push(message.text()));
+  await page.addInitScript(() => { window.__pt16Xss = 0; });
   const worker = await mockWorkerApi(page);
 
   await page.goto(appUrl, { waitUntil: 'domcontentloaded' });
@@ -1552,8 +1644,8 @@ try {
   );
   await submitAuth(page, {
     name: 'Operations Admin',
-    password: 'operations-admin-password',
-    bootstrapSecret: 'operations-smoke-secret'
+    password: credentialSentinels.adminPassword,
+    bootstrapSecret: credentialSentinels.bootstrapSecret
   });
   await waitForAuthOverlay(page, false);
   // Admin sign-in can restore the previously selected Balance view. Select the
@@ -1579,13 +1671,72 @@ try {
   await page.locator('#marketInsightsPanel').waitFor({ state: 'visible', timeout: 20_000 });
   await page.waitForFunction(() => document.querySelector('#marketInsightsTicker')?.textContent?.includes('AAPL'), null, { timeout: 20_000 });
   await waitForCondition(() => worker.findCalls('GET', '/') .some((call) => call.action === 'news' && call.responseStatus === 503), 'initial News provider failure');
-  await page.locator('#marketInsightsContent').getByText(/Failed to load news:/).waitFor({ state: 'visible', timeout: 10_000 });
+  const providerErrorNotice = page.locator('#marketInsightsContent').getByText(/Failed to load news:/);
+  await providerErrorNotice.waitFor({ state: 'visible', timeout: 10_000 });
+  const providerErrorText = await providerErrorNotice.textContent();
+  if (!providerErrorText?.includes('Unable to load company news.') ||
+      providerErrorText.includes(credentialSentinels.adminPassword) ||
+      providerErrorText.includes('PT16_PROVIDER_ERROR_SENTINEL') ||
+      providerErrorText.includes('<script') || providerErrorText.includes('<svg')) {
+    throw new Error('The company-news error surface exposed untrusted provider error content.');
+  }
   if (worker.findCalls('GET', '/').some((call) => call.action === 'stocktwits')) {
     throw new Error('Stocktwits was requested before the user opted in.');
   }
   await page.getByRole('button', { name: 'Refresh company news' }).click();
   await waitForCondition(() => worker.findCalls('GET', '/').some((call) => call.action === 'news' && call.responseStatus === 200), 'News retry recovery');
   await page.locator('#marketInsightsContent').getByText('Recovered Market News').waitFor({ state: 'visible', timeout: 10_000 });
+  await page.getByLabel('News count').selectOption('10');
+  await page.waitForFunction(() => document.querySelectorAll('#marketInsightsContent .news-feed-item').length === 4, null, { timeout: 10_000 });
+  const newsCards = page.locator('#marketInsightsContent .news-feed-item');
+  const newsPageUrl = page.url();
+  const hostileArticleCases = [
+    { label: 'Recovered Market News', safeExternalLink: false },
+    { label: 'PT16_HOSTILE_SVG', safeExternalLink: false },
+    { label: 'PT16_MALFORMED', safeExternalLink: false },
+    { label: 'Safe external news story', safeExternalLink: true }
+  ];
+  for (const articleCase of hostileArticleCases) {
+    const articleCard = newsCards.filter({ hasText: articleCase.label });
+    if (await articleCard.count() !== 1) {
+      throw new Error(`Expected one synthetic article card for ${articleCase.label}.`);
+    }
+    await articleCard.click();
+    const articleDialog = page.locator('.news-article-dialog');
+    await articleDialog.waitFor({ state: 'visible', timeout: 10_000 });
+    const articleSafety = await articleDialog.evaluate((dialog) => ({
+      dangerousElements: dialog.querySelectorAll('script,svg,img,iframe,object,embed').length,
+      eventHandlerAttributes: Array.from(dialog.querySelectorAll('*')).flatMap((element) =>
+        Array.from(element.attributes).filter((attribute) => /^on/i.test(attribute.name))
+          .map((attribute) => attribute.name)
+      ),
+      links: Array.from(dialog.querySelectorAll('a')).map((anchor) => ({
+        href: anchor.getAttribute('href'),
+        target: anchor.getAttribute('target'),
+        rel: anchor.getAttribute('rel')
+      }))
+    }));
+    if (articleSafety.dangerousElements !== 0 || articleSafety.eventHandlerAttributes.length !== 0) {
+      throw new Error('Hostile provider content created executable DOM nodes or event attributes.');
+    }
+    if (!articleCase.safeExternalLink && articleSafety.links.length !== 0) {
+      throw new Error('A javascript, data, or protocol-relative provider destination was rendered as a link.');
+    }
+    if (articleCase.safeExternalLink && (
+      articleSafety.links.length !== 1 ||
+      articleSafety.links[0].href !== 'https://example.com/safe-article' ||
+      articleSafety.links[0].target !== '_blank' ||
+      !articleSafety.links[0].rel?.split(/\s+/).includes('noopener') ||
+      !articleSafety.links[0].rel?.split(/\s+/).includes('noreferrer')
+    )) {
+      throw new Error('A safe external news destination lost its HTTP(S) validation or noopener/noreferrer attributes.');
+    }
+    const marker = await page.evaluate(() => window.__pt16Xss);
+    if (marker !== 0) throw new Error('Hostile provider markup executed in the browser document.');
+    await articleDialog.locator('[data-news-dialog-close]').click();
+    await articleDialog.waitFor({ state: 'detached', timeout: 10_000 });
+    if (page.url() !== newsPageUrl) throw new Error('Inspecting provider news unexpectedly navigated the browser.');
+  }
   const newsCallsBeforeDeepData = worker.findCalls('GET', '/').filter((call) => call.action === 'news').length;
   await page.getByRole('tab', { name: 'Fundamentals' }).click();
   await waitForCondition(() => worker.findCalls('POST', '/').some((call) => !call.action && call.symbol === 'AAPL'), 'deep market data request');
@@ -1984,8 +2135,8 @@ try {
     }
     await waitForUserRowClean(name);
   };
-  await createUser('Browser Guest Delete', 'delete-guest-password');
-  await createUser('Browser Guest Keep', 'keep-guest-password');
+  await createUser('Browser Guest Delete', credentialSentinels.deletedGuestPassword);
+  await createUser('Browser Guest Keep', credentialSentinels.keepGuestPassword);
 
   const rowForUser = (name) => visibleSettingsDesk().locator(`input[aria-label="Name for ${name}"]`)
     .locator('xpath=ancestor::tr[1]');
@@ -1993,6 +2144,31 @@ try {
   // Exercise the mobile guest card action and the separate, read-only preview session.
   await page.setViewportSize({ width: 390, height: 844 });
   const mobileGuestCard = visibleSettingsDesk().locator('.settings-user-card').filter({ hasText: 'Browser Guest Keep' });
+  const adminCloudSentinel = 'PT16LEAK';
+  const adminCloudSnapshot = await page.evaluate((ticker) => {
+    const stored = localStorage.getItem('margin_portfolio_state_dynamic_v2::owner');
+    if (!stored) throw new Error('Owner storage fixture was unavailable for the account-isolation regression.');
+    const state = JSON.parse(window.__decodePortfolioStateSnapshotJson(stored));
+    const positions = state.positions || {};
+    const positionTemplate = positions.AAPL || Object.values(positions)[0];
+    if (!positionTemplate) throw new Error('A valid synthetic position was unavailable for the account-isolation fixture.');
+    state.positions = {
+      ...positions,
+      [ticker]: { ...positionTemplate, ticker }
+    };
+    state.lastUpdated = Math.max(Date.now(), Number(state.lastUpdated) || 0) + 60_000;
+    return state;
+  }, adminCloudSentinel);
+  worker.setCloudStateSnapshot(adminCloudSnapshot);
+  const delayedAdminRead = worker.delayNextCloudStateRead();
+  const stateReadCountBeforePreview = worker.count('GET', '/api/state');
+  page.once('dialog', (dialog) => { void dialog.accept(); });
+  await visibleSettingsDesk().locator('#settings-recovery-section')
+    .getByRole('button', { name: 'Replace local portfolio from cloud' }).click();
+  const delayedAdminReadCall = await delayedAdminRead.started;
+  if (delayedAdminReadCall.token !== credentialSentinels.adminSessionToken) {
+    throw new Error('The delayed cloud request was not authenticated by the original administrator session.');
+  }
   const previewCallsBefore = worker.count('POST', '/api/auth/preview');
   await mobileGuestCard.getByRole('button', { name: 'View as Browser Guest Keep' }).click();
   await waitForCondition(
@@ -2002,12 +2178,57 @@ try {
   );
   await page.getByRole('button', { name: 'Return to admin' }).waitFor({ state: 'visible', timeout: 20_000 });
   await page.getByText('Guest preview: Browser Guest Keep').waitFor({ state: 'visible', timeout: 20_000 });
+  await waitForWorkspaceSyncReady(page);
+  await waitForCondition(() => worker.getCurrentAccount()?.role === 'guest', 'guest preview session activation');
+  const guestScopedSnapshotBefore = await page.evaluate(() => Object.fromEntries(
+    Object.keys(localStorage).filter((key) => key.includes('::guest%3A'))
+      .map((key) => [key, localStorage.getItem(key) || ''])
+  ));
+  if (Object.keys(guestScopedSnapshotBefore).length === 0) {
+    throw new Error('The guest preview did not activate a guest-scoped local storage snapshot.');
+  }
+  delayedAdminRead.release();
+  await waitForCondition(() => Number.isInteger(delayedAdminReadCall.responseStatus), 'late administrator cloud response');
+  await delay(400);
+  const guestIsolationEvidence = await page.evaluate(({ ticker, beforeSnapshot }) => {
+    const guestScopeSnapshotAfter = Object.fromEntries(
+      Object.keys(localStorage).filter((key) => key.includes('::guest%3A'))
+        .map((key) => [key, localStorage.getItem(key) || ''])
+    );
+    const guestScopeUnchanged = JSON.stringify(beforeSnapshot) === JSON.stringify(guestScopeSnapshotAfter);
+    const guestStorage = Object.keys(localStorage).filter((key) => key.includes('::guest%3A'))
+      .map((key) => {
+        const value = localStorage.getItem(key) || '';
+        try { return window.__decodePortfolioStateSnapshotJson(value); } catch { return value; }
+      }).join('\\n');
+    const visibleText = document.body.textContent || '';
+    return {
+      visibleSentinel: visibleText.includes(ticker),
+      guestStorageSentinel: guestStorage.includes(ticker),
+      guestScopeKeys: Object.keys(localStorage).filter((key) => key.includes('::guest%3A')),
+      guestScopeUnchanged,
+      roleLabel: visibleText.includes('Guest preview: Browser Guest Keep')
+    };
+  }, { ticker: adminCloudSentinel, beforeSnapshot: guestScopedSnapshotBefore });
+  if (guestIsolationEvidence.visibleSentinel || guestIsolationEvidence.guestStorageSentinel ||
+      !guestIsolationEvidence.guestScopeUnchanged || !guestIsolationEvidence.roleLabel) {
+    throw new Error('The delayed administrator cloud response leaked into the guest workspace: ' + JSON.stringify(guestIsolationEvidence));
+  }
+  const guestStateReadsAfterSwitch = worker.count('GET', '/api/state');
+  await delay(400);
+  if (worker.count('GET', '/api/state') !== guestStateReadsAfterSwitch ||
+      guestStateReadsAfterSwitch !== stateReadCountBeforePreview + 1) {
+    throw new Error('The guest preview initiated an administrator shared-portfolio read.');
+  }
+  if (delayedAdminReadCall.responseStatus !== 200) {
+    throw new Error('The delayed administrator cloud response did not complete successfully.');
+  }
   if (await visibleSettingsDesk().getByRole('button', { name: 'Sign out', exact: true }).count() !== 0) {
     throw new Error('Read-only guest preview exposed the normal Sign out action.');
   }
   const previewToken = worker.findCalls('POST', '/api/auth/preview').slice(previewCallsBefore)
     .find((call) => call.responseStatus === 201)?.issuedToken;
-  if (!previewToken || previewToken === 'operations-admin-session') {
+  if (!previewToken || previewToken === credentialSentinels.adminSessionToken) {
     throw new Error('Guest preview did not use a separate temporary session token.');
   }
   const readOnlyStatus = await page.evaluate(async ({ url, token }) => {
@@ -2031,7 +2252,7 @@ try {
   await page.getByText('Guest preview: Browser Guest Keep').waitFor({ state: 'detached', timeout: 20_000 });
   await openUserManagement();
   const adminIdentityAfterPreview = worker.findCalls('GET', '/api/auth/me').slice(-1)[0];
-  if (!adminIdentityAfterPreview || adminIdentityAfterPreview.token !== 'operations-admin-session') {
+  if (!adminIdentityAfterPreview || adminIdentityAfterPreview.token !== credentialSentinels.adminSessionToken) {
     throw new Error('Returning from preview did not restore the original administrator session.');
   }
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -2044,12 +2265,12 @@ try {
   await keepRow.getByLabel('Name for Browser Guest Keep').fill('Browser Guest Updated');
   await keepRow.getByLabel('Role for Browser Guest Keep').selectOption('admin');
   await keepRow.getByLabel('Language for Browser Guest Keep').selectOption('ru');
-  await keepRow.getByLabel('New password for Browser Guest Keep').fill('updated-guest-password');
+  await keepRow.getByLabel('New password for Browser Guest Keep').fill(credentialSentinels.updatedGuestPassword);
   page.once('dialog', (dialog) => { void dialog.accept(); });
   await keepRow.getByRole('button', { name: 'Save' }).click();
   await waitForCondition(
     () => worker.users.some((user) => user.name === 'Browser Guest Updated' && user.role === 'admin' &&
-      user.language === 'ru' && user.password === 'updated-guest-password'),
+      user.language === 'ru' && user.password === credentialSentinels.updatedGuestPassword),
     'user rename, role, language and password update'
   );
   await waitForUserRowClean('Browser Guest Updated');
@@ -2245,12 +2466,80 @@ try {
 
   // A guest sees the account preference and manual sync controls, never admin-only user,
   // backup or broker-rule management. The shared owner workspace is not read.
+  const logoutCloudSentinel = 'PT16OUT';
+  const logoutCloudSnapshot = await page.evaluate((ticker) => {
+    const stored = localStorage.getItem('margin_portfolio_state_dynamic_v2::owner');
+    if (!stored) throw new Error('Owner storage fixture was missing before logout.');
+    const state = JSON.parse(window.__decodePortfolioStateSnapshotJson(stored));
+    const positions = state.positions || {};
+    const positionTemplate = positions.AAPL || Object.values(positions)[0];
+    if (!positionTemplate) throw new Error('A valid synthetic position was unavailable for the account-isolation fixture.');
+    state.positions = {
+      ...positions,
+      [ticker]: { ...positionTemplate, ticker }
+    };
+    return state;
+  }, logoutCloudSentinel);
+  worker.setCloudStateSnapshot(logoutCloudSnapshot);
+  const ownerSnapshotBeforeLogout = await page.evaluate(() => localStorage.getItem('margin_portfolio_state_dynamic_v2::owner'));
+  const devicePreferenceBeforeLogout = await page.evaluate(() => localStorage.getItem('quote_refresh_interval'));
+  const pendingLogoutCloudRead = worker.delayNextCloudStateRead();
+  page.once('dialog', (dialog) => { void dialog.accept(); });
+  await visibleSettingsDesk().locator('#settings-recovery-section')
+    .getByRole('button', { name: 'Replace local portfolio from cloud' }).click();
+  const pendingLogoutCloudCall = await pendingLogoutCloudRead.started;
+  if (pendingLogoutCloudCall.token !== credentialSentinels.adminSessionToken) {
+    throw new Error('The pending logout cloud request did not use the administrator credential.');
+  }
+  // Count only after the intentional administrator pull has started; this baseline
+  // isolates requests initiated by the subsequent guest sign-in.
   const sharedWorkspaceReadsBeforeGuest = worker.count('GET', '/api/state');
   const userDirectoryReadsBeforeGuest = worker.count('GET', '/api/auth/users');
+  const heldRemoteLogout = worker.delayNextLogoutResponse(503);
   await visibleSettingsDesk().getByRole('button', { name: 'Sign out' }).click();
+  const remoteLogoutCall = await heldRemoteLogout.started;
+  if (remoteLogoutCall.token !== credentialSentinels.adminSessionToken) {
+    throw new Error('The pending logout request did not use the captured administrator credential.');
+  }
   await waitForAuthOverlay(page, true);
-  await submitAuth(page, { name: 'Browser Guest Updated', password: 'updated-guest-password' });
+  pendingLogoutCloudRead.release();
+  await waitForCondition(() => Number.isInteger(pendingLogoutCloudCall.responseStatus), 'old cloud response during sign-out');
+  await delay(400);
+  const signedOutIsolation = await page.evaluate((ticker) => {
+    const visibleText = document.body.textContent || '';
+    const stateKeys = Object.keys(localStorage).filter((key) => key.includes('margin_portfolio_state_dynamic_v2'));
+    const storedValues = stateKeys.map((key) => {
+      const value = localStorage.getItem(key) || '';
+      try { return window.__decodePortfolioStateSnapshotJson(value); } catch { return value; }
+    });
+    return {
+      visibleSentinel: visibleText.includes(ticker),
+      persistedSentinel: storedValues.some((value) => value.includes(ticker)),
+      ownerSnapshot: localStorage.getItem('margin_portfolio_state_dynamic_v2::owner'),
+      deviceRefreshPreference: localStorage.getItem('quote_refresh_interval')
+    };
+  }, logoutCloudSentinel);
+  if (signedOutIsolation.visibleSentinel || signedOutIsolation.persistedSentinel ||
+      signedOutIsolation.ownerSnapshot !== ownerSnapshotBeforeLogout ||
+      signedOutIsolation.deviceRefreshPreference !== devicePreferenceBeforeLogout) {
+    throw new Error('A delayed authenticated response restored signed-out data or cleared unrelated device preferences: ' + JSON.stringify(signedOutIsolation));
+  }
+  if (pendingLogoutCloudCall.responseStatus !== 200) {
+    throw new Error('The delayed logout cloud response did not complete successfully.');
+  }
+  // A newer guest login starts while the previous administrator logout is still pending.
+  // Its generation must win even when the old remote logout later fails.
+  await submitAuth(page, { name: 'Browser Guest Updated', password: credentialSentinels.updatedGuestPassword });
   await waitForAuthOverlay(page, false);
+  await waitForCondition(() => worker.getCurrentAccount()?.role === 'guest', 'new guest login superseding pending logout');
+  const guestNavigationCount = mainFrameNavigationCount;
+  heldRemoteLogout.release();
+  await waitForCondition(() => remoteLogoutCall.responseStatus === 503, 'simulated remote logout failure');
+  await waitForAuthOverlay(page, false);
+  await delay(300);
+  if (worker.getCurrentAccount()?.role !== 'guest' || mainFrameNavigationCount !== guestNavigationCount) {
+    throw new Error('The stale administrator logout superseded or reloaded the newer guest login.');
+  }
   await page.locator('#settingsBtn').click();
   await page.locator('#settingsDesk').waitFor({ state: 'visible', timeout: 20_000 });
   const guestTenantPanel = visibleSettingsDesk().locator('section[aria-labelledby="tenantDirectoryTitle"]');
@@ -2293,10 +2582,31 @@ try {
   if (worker.count('GET', '/api/state') !== sharedWorkspaceReadsBeforeGuest) {
     throw new Error('Guest sign-in attempted to read the administrator shared workspace.');
   }
-  if (worker.calls.some((call) => call.method === 'GET' && call.pathname === '/api/state' && call.token === 'operations-session-operations-user-2')) {
+  if (worker.calls.some((call) => call.method === 'GET' && call.pathname === '/api/state' && call.token === credentialSentinels.guestSessionToken)) {
     throw new Error('Guest session attempted to read the administrator shared workspace.');
   }
-  if (pageErrors.length) throw new Error('Browser errors: ' + pageErrors.join('; '));
+  const credentialExposure = await page.evaluate((secrets) => {
+    const browserVisibleValues = [
+      document.body.textContent || '',
+      window.location.href,
+      ...Array.from(document.querySelectorAll('*')).flatMap((element) =>
+        Array.from(element.attributes).map((attribute) => attribute.value)
+      ),
+      ...Array.from(document.querySelectorAll('input, textarea, select')).map((element) =>
+        'value' in element ? String(element.value) : ''
+      ),
+      ...Array.from(document.querySelectorAll('[href], [src], [action], [formaction]')).flatMap((element) =>
+        ['href', 'src', 'action', 'formaction'].map((name) => element.getAttribute(name) || '')
+      )
+    ];
+    return secrets.filter((secret) => browserVisibleValues.some((value) => value.includes(secret)));
+  }, Object.values(credentialSentinels));
+  const diagnosticCredentialExposure = Object.values(credentialSentinels)
+    .filter((secret) => [...consoleDiagnostics, ...pageErrors].some((entry) => entry.includes(secret)));
+  if (credentialExposure.length || diagnosticCredentialExposure.length) {
+    throw new Error('A synthetic credential reached browser-visible DOM, URL, external destinations or captured browser diagnostics.');
+  }
+  if (pageErrors.length) throw new Error(`Browser page errors observed: ${pageErrors.length}.`);
 
   await captureAuthenticatedPortfolioPerformance(browser);
 

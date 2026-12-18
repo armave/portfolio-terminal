@@ -37,6 +37,8 @@ A successfully validated /api/auth/me response is not enough to publish the sess
 
 A failed identity lookup invalidates the session, moves to the offline namespace when storage is available, and clears the in-memory workspace. The failed identity is never allowed to continue using the previous workspace.
 
+Explicit logout uses the same signed-out workspace boundary before waiting for the remote logout response: it advances the in-memory session generation, revokes cloud-write permission, cancels pending reads/writes, clears the cloud encryption-key cache, invalidates the session identity, clears the canonical in-memory workspace, and begins activation of the existing offline namespace. A delayed response captured by the prior identity therefore cannot publish data into the signed-out or next-account workspace. If remote logout fails, local credential clearing and reload still complete. If a newer authentication transition begins while remote logout is pending, its newer generation owns the workspace and prevents the stale logout finalizer from clearing its credentials or reloading it. The auth transport also compares the active Gateway Secret with the token that initiated logout before invalidating shared request caches, so an older successful response cannot invalidate caches populated under a newer token. Logout does not clear unrelated device-scoped configuration or another account's local storage namespace.
+
 ## Import and replacement semantics
 
 - `PortfolioStore.importState()` remains the same-workspace merge/restore path for backups and imports that are explicitly intended to preserve local append-only journals. It rejects conflicting event identities and invalid linked history.
@@ -120,6 +122,8 @@ Automated coverage verifies:
 - delayed history writes completing in the scope where they were started;
 - workspace replacement clearing previous journals;
 - authenticated session transition ordering, concurrent authentication checks, and cloud-write gating;
+- explicit logout invalidating the active generation and clearing the in-memory workspace before remote logout completion;
+- delayed authenticated cloud responses being ignored after guest preview and signed-out transitions;
 - fail-closed offline activation when localStorage is unavailable;
 - startup recovery when IndexedDB open requests or read transactions stall, including a quota-limited recovery-copy read that performs no sidecar rewrite;
 - authenticated workspace hydration without redundant local snapshot writes, and a fail-closed sign-in when identity activation cannot complete;
