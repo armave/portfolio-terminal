@@ -1,4 +1,4 @@
-export type MarginReviewFindingCategory =
+type MarginReviewFindingCategory =
   | 'stop-out-estimate-breach'
   | 'maintenance-estimate-breach'
   | 'broker-quantity-discrepancy'
@@ -6,9 +6,9 @@ export type MarginReviewFindingCategory =
   | 'unpriced-holdings'
   | 'account-equity-unavailable';
 
-export type MarginReviewFindingPriority = 'high' | 'medium';
+type MarginReviewFindingPriority = 'high' | 'medium';
 
-export interface MarginReviewFindingEvidence {
+interface MarginReviewFindingEvidence {
   ref: string;
   label: string;
   value: string;
