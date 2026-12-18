@@ -41,8 +41,8 @@ export function InfoTooltip({ label, children, align = 'start' }: InfoTooltipPro
       if (event.key !== 'Escape') return;
       if (!wrapperRef.current?.contains(document.activeElement) && !wrapperRef.current?.matches(':hover')) return;
       event.preventDefault();
-      setOpen(false);
       triggerRef.current?.focus();
+      setOpen(false);
     };
 
     document.addEventListener('pointerdown', closeOnOutsidePointer);

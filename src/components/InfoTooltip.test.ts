@@ -26,5 +26,7 @@ describe('InfoTooltip', () => {
     expect(source).toContain("document.addEventListener('keydown', closeOnEscape)");
     expect(source).toContain("event.key !== 'Escape'");
     expect(source).toContain('triggerRef.current?.focus()');
+    const escapeHandler = source.slice(source.indexOf('const closeOnEscape'), source.indexOf("document.addEventListener('pointerdown'"));
+    expect(escapeHandler.indexOf('triggerRef.current?.focus()')).toBeLessThan(escapeHandler.indexOf('setOpen(false)'));
   });
 });
