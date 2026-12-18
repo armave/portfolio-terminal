@@ -154,11 +154,11 @@ describe('margin review portfolio context', () => {
     const partial = createBlankPortfolioState(now);
     partial.balance = 1_000;
     setPosition(partial);
-    partial.positions.GOOGL.tranches.push({
+    partial.positions.GOOGL.tranches = [{
       qty: 'invalid' as unknown as number,
       price: 50,
       date: '2026-02-01'
-    });
+    }];
     const partialResult = buildMarginReviewContext(partial, null, now, 60_000);
     expect(partialResult.portfolioContext.otherOpenPositions[0]).toMatchObject({
       entryLotShares: null,
@@ -339,6 +339,8 @@ describe('margin review portfolio context', () => {
       AAPL: {
         ticker: 'AAPL',
         shares: 2,
+        pt: 0,
+        commBuy: 0,
         currentPrice: 100,
         quoteSource: 'Example',
         quoteUpdatedAt: now,
@@ -348,6 +350,8 @@ describe('margin review portfolio context', () => {
       MSFT: {
         ticker: 'MSFT',
         shares: 1,
+        pt: 0,
+        commBuy: 0,
         currentPrice: null as unknown as number,
         quoteSource: 'Example',
         quoteUpdatedAt: now,

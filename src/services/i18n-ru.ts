@@ -652,7 +652,6 @@ export const RU_TRANSLATIONS: Record<string, string> = {
   'Sources': 'Источники',
   'Next check': 'Следующая проверка',
   'Context': 'Контекст',
-  'shares': 'акций',
   'Yes': 'Да',
   'No': 'Нет',
   'Modeled stop-out buffer is breached': 'Расчётный буфер до стоп-аута исчерпан',
