@@ -49,7 +49,6 @@ export function MarketInsightsCalendarSection({
   onCorporateActionAction
 }: MarketInsightsCalendarSectionProps) {
   const {
-    calendar: cal,
     earningsHistory: eh,
     currentEvents,
     eventsLoading,

@@ -19,7 +19,8 @@ import {
   createMarketHistoryCorrectionEvent
 } from '../services/marketHistoryCorrections';
 import { getAppLanguage, translateText } from '../services/i18n';
-import { getSafeNewsArticleUrl, getVisibleStocktwitsMessages } from '../features/quotes/marketInsightsContent';
+import { getClosestDatedMarketEvents, getSafeNewsArticleUrl, getVisibleStocktwitsMessages } from '../features/quotes/marketInsightsContent';
+import { marketEventLabel } from '../features/quotes/marketEventPresentation';
 
 import { MarketNewsArticleDialog } from './MarketNewsArticleDialog';
 
@@ -471,7 +472,6 @@ function MarketInsightsPanelView() {
       return (
         <MarketInsightsCalendarSection
           viewModel={{
-            calendar: cal,
             earningsHistory: eh,
             currentEvents,
             eventsLoading,

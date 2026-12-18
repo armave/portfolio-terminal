@@ -1,6 +1,5 @@
 import { formatRelativeTime } from '../utils/relativeTime';
 import { decodeHtmlEntities } from '../utils/formatters';
-import { getAppLanguage, translateText } from '../services/i18n';
 import { renderStocktwitsBody } from '../features/quotes/stocktwitsMessagePresentation';
 import { getStocktwitsSentiment } from '../features/quotes/marketInsightsContent';
 import type { StocktwitsMessage, StocktwitsStream } from '../services/api';

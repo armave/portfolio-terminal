@@ -65,7 +65,6 @@ export interface MarketInsightsHistoryCorrectionDraft {
 export type MarketInsightsHistoryCorrectionApplication =
   ReturnType<typeof applyMarketHistoryCorrectionsToResult>;
 export interface MarketInsightsCalendarViewModel {
-  calendar: YahooDeepStockData['calendar'];
   earningsHistory: YahooDeepStockData['earningsHistory'];
   currentEvents: MarketEventsResult | null;
   eventsLoading: boolean;

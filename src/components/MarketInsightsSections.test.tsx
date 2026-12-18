@@ -80,7 +80,7 @@ describe('Market Insights extracted renderers', () => {
       currentStocktwitsUpdatedAt: null,
       stocktwitsRequested: false,
       filteredStocktwitsMessages: [],
-      safeStocktwitsStreamUrl: null,
+      stocktwitsExternalLink: null,
       onRefresh: () => undefined
     });
     expect(collectNodes(tree).some(node => node.type === 'section' && node.props['aria-labelledby'] === 'stocktwitsHeading')).toBe(true);

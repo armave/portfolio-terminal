@@ -1,4 +1,4 @@
-import { nonAuthFieldProps } from '../ui/nonAuthFieldProps';
+import { nonAuthTextFieldProps } from '../ui/nonAuthFieldProps';
 import { useState, useEffect, useRef } from 'preact/hooks';
 import { useDeviceDisclosure } from '../ui/useDeviceDisclosure';
 import { emitUiEvent } from '../ui/uiEventBus';
@@ -7,7 +7,7 @@ import {
   DEFAULT_ADMIN_REFRESH_INTERVAL_MS,
   DEFAULT_GUEST_REFRESH_INTERVAL_MS
 } from '../services/portfolioAutoRefresh';
-import { normalizePortfolioSettings, type PortfolioSettings } from '../domain/portfolioSettings';
+import { normalizePortfolioSettings } from '../domain/portfolioSettings';
 import { usePortfolio } from '../store/portfolioStore';
 import { listUsers, createUser, updateUser, updateMyLanguage, deleteUser, type AuthUser } from '../services/api';
 import { getAccountPermissions } from '../domain/accountPermissions';
@@ -28,7 +28,6 @@ import { SettingsBrokerSection } from './SettingsBrokerSection';
 import { SettingsMaintenanceSection } from './SettingsMaintenanceSection';
 import {
   toPortfolioSettingsFormValues,
-  toPortfolioSettings,
   type PortfolioSettingsFormValues,
   toBrokerRulesFormValues,
   type BrokerRulesFormValues
