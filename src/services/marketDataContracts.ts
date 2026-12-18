@@ -11,7 +11,7 @@ import { resolveExchangeSession } from './exchangeCalendar';
 export type MarketDelayClass = 'live' | 'delayed' | 'indicative' | 'unknown';
 export type MarketFreshness = 'fresh' | 'stale' | 'delayed' | 'indicative' | 'unknown';
 export type MarketDataQuality = 'complete' | 'partial' | 'unknown';
-export type MarketSession = 'PRE' | 'REGULAR' | 'POST' | 'CLOSED' | 'UNKNOWN';
+export type MarketSession = 'PRE' | 'REGULAR' | 'POST' | 'OVERNIGHT' | 'CLOSED' | 'UNKNOWN';
 export type MarketAssetType = 'EQUITY' | 'ETF' | 'FUND' | 'INDEX' | 'FX' | 'CRYPTO' | 'OPTION' | 'FUTURE' | 'BOND' | 'UNKNOWN';
 
 export interface InstrumentIdentityInput {
@@ -238,6 +238,7 @@ function normalizeMarketSession(value: unknown): MarketSession {
   if (['PRE', 'PREMARKET', 'PRE-MARKET'].includes(token)) return 'PRE';
   if (['REGULAR', 'MARKET', 'OPEN'].includes(token)) return 'REGULAR';
   if (['POST', 'POSTMARKET', 'POST-MARKET'].includes(token)) return 'POST';
+  if (['OVERNIGHT', 'OVERNIGHT-SESSION', 'OVERNIGHT SESSION', 'NIGHT', 'NIGHT-SESSION'].includes(token)) return 'OVERNIGHT';
   if (['CLOSED', 'CLOSE'].includes(token)) return 'CLOSED';
   return 'UNKNOWN';
 }
