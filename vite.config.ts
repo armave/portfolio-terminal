@@ -41,7 +41,7 @@ function normalizeRootPlugin(): Plugin {
     },
     configResolved(resolvedConfig) {
       const rootDir = findRootWithIndexHtml(resolvedConfig.root || '.');
-      (resolvedConfig as any).root = rootDir;
+      Object.assign(resolvedConfig, { root: rootDir });
       if (resolvedConfig.build?.rollupOptions) {
         resolvedConfig.build.rollupOptions.input = path.resolve(rootDir, 'index.html');
       }
