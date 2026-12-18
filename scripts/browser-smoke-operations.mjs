@@ -1624,7 +1624,10 @@ try {
   traceStarted = true;
   await installPortfolioStateSnapshotDecoder(page);
   const pageErrors = [];
+  const consoleDiagnostics = [];
   page.on('pageerror', (error) => pageErrors.push(error.message));
+  page.on('console', (message) => consoleDiagnostics.push(message.text()));
+  await page.addInitScript(() => { window.__pt16Xss = 0; });
   const worker = await mockWorkerApi(page);
 
   await page.goto(appUrl, { waitUntil: 'domcontentloaded' });
@@ -1635,8 +1638,8 @@ try {
   );
   await submitAuth(page, {
     name: 'Operations Admin',
-    password: 'operations-admin-password',
-    bootstrapSecret: 'operations-smoke-secret'
+    password: credentialSentinels.adminPassword,
+    bootstrapSecret: credentialSentinels.bootstrapSecret
   });
   await waitForAuthOverlay(page, false);
   // Admin sign-in can restore the previously selected Balance view. Select the
@@ -1662,13 +1665,62 @@ try {
   await page.locator('#marketInsightsPanel').waitFor({ state: 'visible', timeout: 20_000 });
   await page.waitForFunction(() => document.querySelector('#marketInsightsTicker')?.textContent?.includes('AAPL'), null, { timeout: 20_000 });
   await waitForCondition(() => worker.findCalls('GET', '/') .some((call) => call.action === 'news' && call.responseStatus === 503), 'initial News provider failure');
-  await page.locator('#marketInsightsContent').getByText(/Failed to load news:/).waitFor({ state: 'visible', timeout: 10_000 });
+  const providerErrorNotice = page.locator('#marketInsightsContent').getByText(/Failed to load news:/);
+  await providerErrorNotice.waitFor({ state: 'visible', timeout: 10_000 });
+  const providerErrorText = await providerErrorNotice.textContent();
+  if (!providerErrorText?.includes('Unable to load company news.') ||
+      providerErrorText.includes(credentialSentinels.adminPassword) ||
+      providerErrorText.includes('PT16_PROVIDER_ERROR_SENTINEL') ||
+      providerErrorText.includes('<script') || providerErrorText.includes('<svg')) {
+    throw new Error('The company-news error surface exposed untrusted provider error content.');
+  }
   if (worker.findCalls('GET', '/').some((call) => call.action === 'stocktwits')) {
     throw new Error('Stocktwits was requested before the user opted in.');
   }
   await page.getByRole('button', { name: 'Refresh company news' }).click();
   await waitForCondition(() => worker.findCalls('GET', '/').some((call) => call.action === 'news' && call.responseStatus === 200), 'News retry recovery');
   await page.locator('#marketInsightsContent').getByText('Recovered Market News').waitFor({ state: 'visible', timeout: 10_000 });
+  await page.getByLabel('News count').selectOption('10');
+  await page.waitForFunction(() => document.querySelectorAll('#marketInsightsContent .news-feed-item').length === 4, null, { timeout: 10_000 });
+  const newsCards = page.locator('#marketInsightsContent .news-feed-item');
+  const newsPageUrl = page.url();
+  for (let index = 0; index < 4; index += 1) {
+    await newsCards.nth(index).click();
+    const articleDialog = page.locator('.news-article-dialog');
+    await articleDialog.waitFor({ state: 'visible', timeout: 10_000 });
+    const articleSafety = await articleDialog.evaluate((dialog) => ({
+      dangerousElements: dialog.querySelectorAll('script,svg,img,iframe,object,embed').length,
+      eventHandlerAttributes: Array.from(dialog.querySelectorAll('*')).flatMap((element) =>
+        Array.from(element.attributes).filter((attribute) => /^on/i.test(attribute.name))
+          .map((attribute) => attribute.name)
+      ),
+      links: Array.from(dialog.querySelectorAll('a')).map((anchor) => ({
+        href: anchor.getAttribute('href'),
+        target: anchor.getAttribute('target'),
+        rel: anchor.getAttribute('rel')
+      }))
+    }));
+    if (articleSafety.dangerousElements !== 0 || articleSafety.eventHandlerAttributes.length !== 0) {
+      throw new Error('Hostile provider content created executable DOM nodes or event attributes.');
+    }
+    if (index < 3 && articleSafety.links.length !== 0) {
+      throw new Error('A javascript, data, or protocol-relative provider destination was rendered as a link.');
+    }
+    if (index === 3 && (
+      articleSafety.links.length !== 1 ||
+      articleSafety.links[0].href !== 'https://example.com/safe-article' ||
+      articleSafety.links[0].target !== '_blank' ||
+      !articleSafety.links[0].rel?.split(/\\s+/).includes('noopener') ||
+      !articleSafety.links[0].rel?.split(/\\s+/).includes('noreferrer')
+    )) {
+      throw new Error('A safe external news destination lost its HTTP(S) validation or noopener/noreferrer attributes.');
+    }
+    const marker = await page.evaluate(() => window.__pt16Xss);
+    if (marker !== 0) throw new Error('Hostile provider markup executed in the browser document.');
+    await articleDialog.locator('[data-news-dialog-close]').click();
+    await articleDialog.waitFor({ state: 'detached', timeout: 10_000 });
+    if (page.url() !== newsPageUrl) throw new Error('Inspecting provider news unexpectedly navigated the browser.');
+  }
   const newsCallsBeforeDeepData = worker.findCalls('GET', '/').filter((call) => call.action === 'news').length;
   await page.getByRole('tab', { name: 'Fundamentals' }).click();
   await waitForCondition(() => worker.findCalls('POST', '/').some((call) => !call.action && call.symbol === 'AAPL'), 'deep market data request');
