@@ -66,9 +66,9 @@ describe('active tranche operation accessibility', () => {
   });
 
   it('localizes dynamic funding editor accessible names without translating ticker values', () => {
-    expect(deskSource).toContain("translateText('Operation type', getAppLanguage()) + ': ' + tranche.ticker");
-    expect(deskSource).toContain("translateText('Cash shares', getAppLanguage()) + ': ' + tranche.ticker");
-    expect(deskSource).toContain("translateText('Margin shares', getAppLanguage()) + ': ' + tranche.ticker");
+    expect(deskSource).toContain("translateText('Operation type', getAppLanguage()) + ': ' + ticker");
+    expect(deskSource).toContain("translateText('Cash shares', getAppLanguage()) + ': ' + ticker");
+    expect(deskSource).toContain("translateText('Margin shares', getAppLanguage()) + ': ' + ticker");
     expect(deskSource).toContain("translateText('Guest assignment', getAppLanguage()) + ': ' + tranche.ticker");
     expect(translateText('Operation type', 'ru') + ': GOOGL').toBe('Тип операции: GOOGL');
     expect(translateText('Cash shares', 'ru') + ': GOOGL').toBe('Акции за денежные средства: GOOGL');
