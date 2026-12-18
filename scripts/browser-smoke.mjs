@@ -1526,23 +1526,36 @@ async function assertNewsDialogTouchTargets(page) {
 
 async function assertManyTickerNavigation(page) {
   await page.setViewportSize({ width: 360, height: 844 });
-  // The app intentionally renders a standalone ticker tab for a one-ticker
-  // portfolio. Build the same wrapper used by the multi-ticker state so this
-  // stress test can expand that real destination into a synthetic 50-ticker rail.
+  // A one-ticker portfolio uses a generic Portfolio destination instead of
+  // displaying the ticker symbol in the header. Build a temporary ticker rail
+  // from that destination so the 50-ticker responsive stress test stays real.
   const previousMarginActive = await page.locator('#tickerTabs').evaluate((nav) => {
     const previous = nav.getAttribute('data-margin-active');
     // This stress fixture represents an active Margin desk, even when the
     // preceding authenticated journey last visited Balance or Settings.
     nav.setAttribute('data-margin-active', 'true');
     if (nav.querySelector(':scope > .workspace-nav-ticker-list')) return previous;
-    const tickerButton = nav.querySelector(':scope > button[data-nav-tab="true"][data-nav-kind="margin-ticker"]');
-    if (!tickerButton) throw new Error('The workspace navigation has no ticker destination to extend.');
+    const portfolioButton = nav.querySelector(':scope > button[data-nav-tab="true"][data-nav-kind="portfolio"]');
+    const portfolioLabel = portfolioButton?.querySelector('.workspace-nav-button__label')?.textContent?.trim();
+    if (!portfolioButton || portfolioLabel !== 'Portfolio' ||
+        nav.querySelector(':scope > button[data-nav-tab="true"][data-nav-kind="margin-ticker"]')) {
+      throw new Error('A one-ticker portfolio must expose a generic Portfolio destination, not a ticker-symbol tab.');
+    }
+    const tickerButton = portfolioButton.cloneNode(true);
+    tickerButton.classList.add('workspace-nav-button--ticker');
+    tickerButton.setAttribute('data-nav-kind', 'margin-ticker');
+    tickerButton.setAttribute('aria-label', 'Margin: SMK00');
+    tickerButton.setAttribute('title', 'Margin: SMK00');
+    tickerButton.setAttribute('aria-pressed', 'true');
+    const tickerLabel = tickerButton.querySelector('.workspace-nav-button__label');
+    if (!tickerLabel) throw new Error('The generic Portfolio destination has no label to adapt for the ticker stress fixture.');
+    tickerLabel.textContent = 'SMK00';
     const strip = document.createElement('div');
     strip.className = 'workspace-nav-ticker-list';
     strip.setAttribute('role', 'group');
     strip.setAttribute('aria-label', 'MARGIN DESK');
-    nav.insertBefore(strip, tickerButton);
     strip.appendChild(tickerButton);
+    nav.insertBefore(strip, portfolioButton);
     return previous;
   });
   const mobileMeasurements = await page.locator('.workspace-nav-ticker-list').evaluate((strip) => {
@@ -1665,11 +1678,6 @@ async function assertManyTickerNavigation(page) {
     throw new Error('The legacy mobile header navigation must retain visible primary destinations: ' + JSON.stringify(mobileMeasurements));
   }
 
-  await page.locator('#tickerTabs').evaluate((nav, previous) => {
-    if (previous === null) nav.removeAttribute('data-margin-active');
-    else nav.setAttribute('data-margin-active', previous);
-  }, previousMarginActive);
-
   await page.setViewportSize({ width: 1024, height: 900 });
   const desktopMeasurements = await page.locator('.workspace-nav-ticker-list').evaluate((strip) => {
     const template = strip.querySelector('button');
@@ -1716,6 +1724,11 @@ async function assertManyTickerNavigation(page) {
   if (!desktopMeasurements.fixedDestinationVisible) {
     throw new Error('Fixed workspace destinations disappeared beside a long ticker list.');
   }
+  await page.locator('#tickerTabs').evaluate((nav, previous) => {
+    nav.querySelector(':scope > .workspace-nav-ticker-list')?.remove();
+    if (previous === null) nav.removeAttribute('data-margin-active');
+    else nav.setAttribute('data-margin-active', previous);
+  }, previousMarginActive);
 }
 
 async function assertVisibleControlsHaveNames(page, surface) {

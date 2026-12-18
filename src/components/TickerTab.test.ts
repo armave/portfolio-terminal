@@ -35,6 +35,17 @@ describe('standardized workspace navigation controls', () => {
     expect(getWorkspaceNavigationViews(['AAPL'], false, false))
       .toEqual(['BALANCE', 'SETTINGS']);
     expect(tickerTabSource).toContain('{isAdmin && tickers.length === 1 &&');
+    const singleTickerStart = tickerTabSource.indexOf('{isAdmin && tickers.length === 1 &&');
+    const singleTickerEnd = tickerTabSource.indexOf('{isAdmin && tickers.length === 0 &&', singleTickerStart);
+    const singleTickerDestination = tickerTabSource.slice(singleTickerStart, singleTickerEnd);
+    expect(getWorkspaceNavigationViews(['AAPL'], true, false))
+      .toEqual(['AAPL', 'BALANCE', 'CLOSED_HISTORY', 'SETTINGS']);
+    expect(singleTickerDestination).toContain("onClick={() => selectView(tickers[0])}");
+    expect(singleTickerDestination).toContain("aria-label={translateText('Portfolio', getAppLanguage())}");
+    expect(singleTickerDestination).toContain('data-nav-kind="portfolio"');
+    expect(singleTickerDestination).not.toContain('data-nav-kind="margin-ticker"');
+    expect(singleTickerDestination).not.toContain("translateText('Margin', getAppLanguage())");
+    expect(stylesheet).toContain('#tickerTabs[data-margin-active="true"] > button[data-nav-tab="true"]:not([data-nav-kind="margin-ticker"])');
     expect(tickerTabSource).toContain('{isAdmin && tickers.length > 1 &&');
     expect(tickerTabSource).toContain('{canViewGuestHistory && (');
     expect(tickerTabSource).toContain("translateText('History', getAppLanguage())");
