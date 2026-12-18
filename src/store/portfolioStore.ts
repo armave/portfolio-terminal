@@ -83,6 +83,15 @@ export type PortfolioStoreChangeSource = 'durable' | 'live-quote' | 'derived';
 const PORTFOLIO_PERSISTENCE_ERROR_MESSAGE =
   'Could not save portfolio changes. The current portfolio remains open; export a backup before reloading.';
 
+/** Keep a one-ticker Margin workspace on its ticker page instead of Combined. */
+function normalizeSingleTickerActiveView(
+  view: string,
+  positions: PortfolioState['positions']
+): string {
+  const tickers = Object.keys(positions || {});
+  return view === 'COMBINED' && tickers.length === 1 ? tickers[0] : view;
+}
+
 /**
  * Structured closed-history fee corrections must retain valid sale links and
  * revision lineage. Corrections after the latest reset must also reference
@@ -370,9 +379,10 @@ export class PortfolioStore {
     const deviceView = this.readDeviceActiveView();
     const requestedView = deviceView || (typeof raw.activeView === 'string' ? raw.activeView : 'COMBINED');
     const supportedViews = ['COMBINED', 'CASH_CUSHION', 'BALANCE', 'CLOSED_HISTORY', 'GUEST_HISTORY', 'SETTINGS'];
-    const activeView = supportedViews.includes(requestedView) || positions[requestedView]
+    const normalizedView = supportedViews.includes(requestedView) || positions[requestedView]
       ? requestedView
       : 'COMBINED';
+    const activeView = normalizeSingleTickerActiveView(normalizedView, positions);
 
     const normalized: PortfolioState = {
       ...raw,
@@ -1026,7 +1036,8 @@ export class PortfolioStore {
 
   public setActiveView(view: string): void {
     const supportedViews = ['COMBINED', 'CASH_CUSHION', 'BALANCE', 'CLOSED_HISTORY', 'GUEST_HISTORY', 'SETTINGS'];
-    const nextView = supportedViews.includes(view) || this.state.positions?.[view] ? view : 'COMBINED';
+    const requestedView = supportedViews.includes(view) || this.state.positions?.[view] ? view : 'COMBINED';
+    const nextView = normalizeSingleTickerActiveView(requestedView, this.state.positions);
     const previousActiveView = this.state.activeView;
 
     // A desk selection is a device-local UI preference, not a portfolio mutation.
