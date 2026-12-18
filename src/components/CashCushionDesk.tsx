@@ -544,7 +544,7 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
       const previous = pageRows[index - 1];
       return [
         ...(isAdmin && (!previous || previous.group.key !== item.group.key)
-          ? [{ type: 'group' as const, key: 'group-' + item.group.key, label: item.group.label }
+          ? [{ type: 'group' as const, key: 'group-' + item.group.key, label: item.group.label }]
           : []),
         { type: 'holding' as const, key: 'holding-' + item.group.key + '-' + item.holding.ticker, holding: item.holding }
       ];
