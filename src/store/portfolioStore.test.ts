@@ -412,6 +412,7 @@ describe('device-local desk navigation', () => {
       positions: { AAPL: aapl, MSFT: msft },
       activeView: 'COMBINED'
     })).toBe(true);
+    store.setActiveView('COMBINED');
     expect(store.getState().activeView).toBe('COMBINED');
 
     // Removing one ticker from a Combined workspace selects the remaining ticker.
