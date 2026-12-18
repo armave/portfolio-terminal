@@ -2119,8 +2119,8 @@ try {
     }
     await waitForUserRowClean(name);
   };
-  await createUser('Browser Guest Delete', 'delete-guest-password');
-  await createUser('Browser Guest Keep', 'keep-guest-password');
+  await createUser('Browser Guest Delete', credentialSentinels.deletedGuestPassword);
+  await createUser('Browser Guest Keep', credentialSentinels.keepGuestPassword);
 
   const rowForUser = (name) => visibleSettingsDesk().locator(`input[aria-label="Name for ${name}"]`)
     .locator('xpath=ancestor::tr[1]');
@@ -2128,6 +2128,32 @@ try {
   // Exercise the mobile guest card action and the separate, read-only preview session.
   await page.setViewportSize({ width: 390, height: 844 });
   const mobileGuestCard = visibleSettingsDesk().locator('.settings-user-card').filter({ hasText: 'Browser Guest Keep' });
+  const adminCloudSentinel = 'LEAKSENTINEL';
+  const adminCloudSnapshot = await page.evaluate((ticker) => {
+    const stored = localStorage.getItem('margin_portfolio_state_dynamic_v2::owner');
+    if (!stored) throw new Error('Owner storage fixture was unavailable for the account-isolation regression.');
+    const state = JSON.parse(window.__decodePortfolioStateSnapshotJson(stored));
+    state.positions = {
+      ...(state.positions || {}),
+      [ticker]: {
+        ticker, shares: 1, currentPrice: 123.45, pt: 123.45, commBuy: 0,
+        startDate: '2026-11-05',
+        tranches: [{ qty: 1, price: 123.45, date: '2026-11-05', buyCommission: 0 }]
+      }
+    };
+    state.lastUpdated = Math.max(Date.now(), Number(state.lastUpdated) || 0) + 60_000;
+    return state;
+  }, adminCloudSentinel);
+  worker.setCloudStateSnapshot(adminCloudSnapshot);
+  const delayedAdminRead = worker.delayNextCloudStateRead();
+  const stateReadCountBeforePreview = worker.count('GET', '/api/state');
+  page.once('dialog', (dialog) => { void dialog.accept(); });
+  await visibleSettingsDesk().locator('#settings-recovery-section')
+    .getByRole('button', { name: 'Replace local portfolio from cloud' }).click();
+  const delayedAdminReadCall = await delayedAdminRead.started;
+  if (delayedAdminReadCall.token !== credentialSentinels.adminSessionToken) {
+    throw new Error('The delayed cloud request was not authenticated by the original administrator session.');
+  }
   const previewCallsBefore = worker.count('POST', '/api/auth/preview');
   await mobileGuestCard.getByRole('button', { name: 'View as Browser Guest Keep' }).click();
   await waitForCondition(
@@ -2137,12 +2163,39 @@ try {
   );
   await page.getByRole('button', { name: 'Return to admin' }).waitFor({ state: 'visible', timeout: 20_000 });
   await page.getByText('Guest preview: Browser Guest Keep').waitFor({ state: 'visible', timeout: 20_000 });
+  await waitForCondition(() => worker.getCurrentAccount()?.role === 'guest', 'guest preview session activation');
+  delayedAdminRead.release();
+  await waitForCondition(() => Number.isInteger(delayedAdminReadCall.responseStatus), 'late administrator cloud response');
+  await delay(400);
+  const guestIsolationEvidence = await page.evaluate((ticker) => {
+    const guestStorage = Object.keys(localStorage).filter((key) => key.includes('::guest:'))
+      .map((key) => localStorage.getItem(key) || '').join('\\n');
+    const visibleText = document.body.textContent || '';
+    return {
+      visibleSentinel: visibleText.includes(ticker),
+      guestStorageSentinel: guestStorage.includes(ticker),
+      guestScopeKeys: Object.keys(localStorage).filter((key) => key.includes('::guest:')),
+      roleLabel: visibleText.includes('Guest preview: Browser Guest Keep')
+    };
+  }, adminCloudSentinel);
+  if (guestIsolationEvidence.visibleSentinel || guestIsolationEvidence.guestStorageSentinel || !guestIsolationEvidence.roleLabel) {
+    throw new Error('The delayed administrator cloud response leaked into the guest workspace: ' + JSON.stringify(guestIsolationEvidence));
+  }
+  const guestStateReadsAfterSwitch = worker.count('GET', '/api/state');
+  await delay(400);
+  if (worker.count('GET', '/api/state') !== guestStateReadsAfterSwitch ||
+      guestStateReadsAfterSwitch !== stateReadCountBeforePreview + 1) {
+    throw new Error('The guest preview initiated an administrator shared-portfolio read.');
+  }
+  if (delayedAdminReadCall.responseStatus !== 200) {
+    throw new Error('The delayed administrator cloud response did not complete successfully.');
+  }
   if (await visibleSettingsDesk().getByRole('button', { name: 'Sign out', exact: true }).count() !== 0) {
     throw new Error('Read-only guest preview exposed the normal Sign out action.');
   }
   const previewToken = worker.findCalls('POST', '/api/auth/preview').slice(previewCallsBefore)
     .find((call) => call.responseStatus === 201)?.issuedToken;
-  if (!previewToken || previewToken === 'operations-admin-session') {
+  if (!previewToken || previewToken === credentialSentinels.adminSessionToken) {
     throw new Error('Guest preview did not use a separate temporary session token.');
   }
   const readOnlyStatus = await page.evaluate(async ({ url, token }) => {
@@ -2166,7 +2219,7 @@ try {
   await page.getByText('Guest preview: Browser Guest Keep').waitFor({ state: 'detached', timeout: 20_000 });
   await openUserManagement();
   const adminIdentityAfterPreview = worker.findCalls('GET', '/api/auth/me').slice(-1)[0];
-  if (!adminIdentityAfterPreview || adminIdentityAfterPreview.token !== 'operations-admin-session') {
+  if (!adminIdentityAfterPreview || adminIdentityAfterPreview.token !== credentialSentinels.adminSessionToken) {
     throw new Error('Returning from preview did not restore the original administrator session.');
   }
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -2179,12 +2232,12 @@ try {
   await keepRow.getByLabel('Name for Browser Guest Keep').fill('Browser Guest Updated');
   await keepRow.getByLabel('Role for Browser Guest Keep').selectOption('admin');
   await keepRow.getByLabel('Language for Browser Guest Keep').selectOption('ru');
-  await keepRow.getByLabel('New password for Browser Guest Keep').fill('updated-guest-password');
+  await keepRow.getByLabel('New password for Browser Guest Keep').fill(credentialSentinels.updatedGuestPassword);
   page.once('dialog', (dialog) => { void dialog.accept(); });
   await keepRow.getByRole('button', { name: 'Save' }).click();
   await waitForCondition(
     () => worker.users.some((user) => user.name === 'Browser Guest Updated' && user.role === 'admin' &&
-      user.language === 'ru' && user.password === 'updated-guest-password'),
+      user.language === 'ru' && user.password === credentialSentinels.updatedGuestPassword),
     'user rename, role, language and password update'
   );
   await waitForUserRowClean('Browser Guest Updated');
@@ -2384,7 +2437,7 @@ try {
   const userDirectoryReadsBeforeGuest = worker.count('GET', '/api/auth/users');
   await visibleSettingsDesk().getByRole('button', { name: 'Sign out' }).click();
   await waitForAuthOverlay(page, true);
-  await submitAuth(page, { name: 'Browser Guest Updated', password: 'updated-guest-password' });
+  await submitAuth(page, { name: 'Browser Guest Updated', password: credentialSentinels.updatedGuestPassword });
   await waitForAuthOverlay(page, false);
   await page.locator('#settingsBtn').click();
   await page.locator('#settingsDesk').waitFor({ state: 'visible', timeout: 20_000 });
