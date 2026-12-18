@@ -28,6 +28,7 @@ describe('Market Insights news quantity control', () => {
   });
 });
 
+
 describe('Market Insights responsive feeds and keyboard tabs', () => {
   it('keeps the tablist keyboard-accessible with touch-sized tabs', () => {
     expect(source).toContain('id="marketInsightsTabs"');
@@ -42,13 +43,13 @@ describe('Market Insights responsive feeds and keyboard tabs', () => {
   it('uses container-width grids for News and Stocktwits while preserving narrow-sidebar single columns', () => {
     expect(source).toContain('news-feed-list @container h-[240px]');
     expect(source).toContain('stocktwits-feed-list @container h-[306px]');
-    expect(source.split('grid grid-cols-1 gap-2.5 @lg:grid-cols-2').length - 1).toBe(2);
+    expect(source.match(/grid grid-cols-1 gap-2\.5 @lg:grid-cols-2/g)?.length).toBe(2);
     expect(source).toContain('col-span-full rounded border border-slate-800');
   });
 
-  it('retains the existing loading, empty and error states for both feeds', () => {
-    expect(source).toContain('MarketInsightsLoadingSkeleton label="Loading company news…');
-    expect(source).toContain('MarketInsightsLoadingSkeleton label="Loading Stocktwits stream…');
+  it('retains the existing loading, empty, and error branches for both feeds', () => {
+    expect(source).toContain('MarketInsightsLoadingSkeleton label="Loading company news…"');
+    expect(source).toContain('MarketInsightsLoadingSkeleton label="Loading Stocktwits stream…"');
     expect(source).toContain('Failed to load news:');
     expect(source).toContain('No recent news found.');
     expect(source).toContain('Stocktwits unavailable:');

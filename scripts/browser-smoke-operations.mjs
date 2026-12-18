@@ -61,6 +61,7 @@ async function mockWorkerApi(page, { portfolioPositions, portfolioTransactionEve
   let nextUserId = 1;
   let stateRevision = 0;
   let cloudStatePayload = null;
+  let cloudStatePlainPayload = null;
   let failNextStateConflict = false;
   let failNextConflictPull = false;
   let historyRevision = 0;
@@ -564,6 +565,10 @@ async function mockWorkerApi(page, { portfolioPositions, portfolioTransactionEve
           await json(route, 503, { error: 'Temporary conflict-reconciliation read failure.' }, {}, call);
           return;
         }
+        if (cloudStatePlainPayload) {
+          await json(route, 200, cloudStatePlainPayload, { ETag: `"${stateRevision}"` }, call);
+          return;
+        }
         if (!cloudStatePayload) {
           await json(route, 404, { error: 'No cloud workspace has been saved yet.' }, { ETag: `"${stateRevision}"` }, call);
           return;
@@ -581,7 +586,10 @@ async function mockWorkerApi(page, { portfolioPositions, portfolioTransactionEve
         }, { ETag: `"${stateRevision}"` }, call);
         return;
       }
-      if (typeof body.encryptedPayload === 'string') cloudStatePayload = body.encryptedPayload;
+      if (typeof body.encryptedPayload === 'string') {
+        cloudStatePayload = body.encryptedPayload;
+        cloudStatePlainPayload = null;
+      }
       stateRevision += 1;
       await json(route, 200, { success: true, revision: stateRevision }, { ETag: `"${stateRevision}"` }, call);
       return;
@@ -699,6 +707,17 @@ async function mockWorkerApi(page, { portfolioPositions, portfolioTransactionEve
     users,
     mockedBrokerPositionCount: mockedBrokerPositions.length,
     mockedBrokerExecutionCount: mockedBrokerTrades.length,
+    setCloudStateSnapshot: (snapshot) => {
+      if (!snapshot || typeof snapshot !== 'object' || Array.isArray(snapshot)) {
+        throw new Error('The Operations cloud fixture requires a portfolio snapshot object.');
+      }
+      const cloudSnapshot = JSON.parse(JSON.stringify(snapshot));
+      for (const field of ['gatewaySecret', 'apiKeys', 'marginBalance', 'brokerExecutedTrades', 'cashflows', 'closedHistory']) {
+        delete cloudSnapshot[field];
+      }
+      cloudStatePlainPayload = cloudSnapshot;
+      cloudStatePayload = null;
+    },
     count: (method, pathname) => calls.filter((call) => call.method === method && call.pathname === pathname).length,
     findCalls: (method, pathname) => calls.filter((call) => call.method === method && call.pathname === pathname),
     failNextStateConflict: () => { failNextStateConflict = true; }
@@ -756,15 +775,10 @@ async function waitForCondition(predicate, label, timeoutMs = 20_000) {
   throw new Error('Timed out waiting for ' + label + '.');
 }
 /**
- * Workspace readiness precedes the deferred first quote refresh. Wait for
- * the initial broker/quote reads and their resulting store saves before the
- * benchmark writes its deterministic local/IndexedDB fixture.
- */
-/**
- * Page data is demand-driven: Combined needs quote/checkpoint data, while
- * broker snapshots and execution history are loaded by Balance and Trades.
- * Before replacing the canonical fixture, wait only for the startup requests
- * that actually ran and a short no-new-request quiet window.
+ * The data coordinator is page-aware: a fresh Combined workspace can be ready
+ * without any broker/history requests or quote symbols. Wait for only the
+ * authenticated startup requests that actually ran before replacing the
+ * canonical local/IndexedDB fixture, and require a short quiet window.
  */
 async function waitForWorkerRequestsToSettle(worker, label, timeoutMs = 20_000) {
   let quietSince = 0;
@@ -781,10 +795,16 @@ async function waitForWorkerRequestsToSettle(worker, label, timeoutMs = 20_000) 
     return Date.now() - quietSince >= 400;
   }, label, timeoutMs);
 }
-async function seedSyntheticPortfolio(page) {
-  await page.evaluate(() => {
-    // Authenticated administrator snapshots now live in the owner namespace.
+
+async function seedSyntheticPortfolio(page, worker) {
+  // Wait for the authenticated owner scope and initial recovery/cloud reconciliation
+  // to settle before replacing the canonical test portfolio.
+  await waitForWorkspaceSyncReady(page);
+  await waitForWorkerRequestsToSettle(worker, 'initial authenticated workspace requests to settle');
+
+  const seededCloudSnapshot = await page.evaluate(async () => {
     const key = 'margin_portfolio_state_dynamic_v2::owner';
+    const recoveryKey = 'margin_portfolio_state_dynamic_v2_recovery_v1::owner';
     const previous = localStorage.getItem(key);
     const state = previous ? JSON.parse(window.__decodePortfolioStateSnapshotJson(previous)) : {};
     const now = Date.now();
@@ -802,30 +822,163 @@ async function seedSyntheticPortfolio(page) {
       }
     };
     state.activeView = 'AAPL';
-    state.lastUpdated = now;
-    localStorage.setItem(key, JSON.stringify(state));
+    state.lastUpdated = Math.max(now, Number(state.lastUpdated) || 0) + 1;
+    const serialized = JSON.stringify(state);
+    localStorage.setItem(key, serialized);
+    // Startup chooses the newest valid current/recovery snapshot. Keep both
+    // local rows aligned so an older recovery copy cannot replace this fixture.
+    localStorage.setItem(recoveryKey, serialized);
     // The Market Insights assertion belongs to the Combined desk. Persist the
     // device-level desk choice before reload rather than relying on a tab button
     // that may not render until the authenticated workspace is ready.
     localStorage.setItem('portfolio_active_view', 'COMBINED');
+
+    // Portfolio snapshots are also mirrored in the owner-scoped IndexedDB
+    // current and last-known-good records. Mirror the synthetic fixture there;
+    // a localStorage-only seed can correctly lose to an older durable snapshot.
+    await new Promise((resolve, reject) => {
+      const request = indexedDB.open('portfolio-terminal-history-cache::owner', 1);
+      request.onupgradeneeded = () => {
+        if (!request.result.objectStoreNames.contains('history')) {
+          request.result.createObjectStore('history');
+        }
+      };
+      request.onerror = () => reject(request.error || new Error('Could not open the owner portfolio fixture database.'));
+      request.onblocked = () => reject(new Error('The owner portfolio fixture database upgrade was blocked.'));
+      request.onsuccess = () => {
+        const database = request.result;
+        database.onversionchange = () => database.close();
+        let transaction;
+        try {
+          transaction = database.transaction('history', 'readwrite');
+          const store = transaction.objectStore('history');
+          store.put(state, 'portfolio-state-v1');
+          store.put(state, 'portfolio-state-v1:last-known-good');
+        } catch (error) {
+          database.close();
+          reject(error);
+          return;
+        }
+        transaction.oncomplete = () => {
+          database.close();
+          resolve();
+        };
+        transaction.onerror = () => {
+          const error = transaction.error || new Error('Could not seed owner portfolio fixture recovery.');
+          database.close();
+          reject(error);
+        };
+        transaction.onabort = () => {
+          const error = transaction.error || new Error('Owner portfolio fixture recovery was aborted.');
+          database.close();
+          reject(error);
+        };
+      };
+    });
+    return state;
   });
 
-  await page.reload({ waitUntil: 'domcontentloaded' });
-  await waitForAuthOverlay(page, false);
-  await page.waitForFunction(() => {
-    try {
-      const raw = localStorage.getItem('margin_portfolio_state_dynamic_v2::owner');
-      const saved = raw ? JSON.parse(window.__decodePortfolioStateSnapshotJson(raw)) : null;
-      return Number(saved?.positions?.AAPL?.shares) >= 5;
-    } catch {
-      return false;
+  // Keep local and remote authorities consistent for the authenticated reload.
+  // The mock serves this as a legacy/plain cloud snapshot so the real startup
+  // flow accepts it and performs the normal encrypted replacement + read-back.
+  worker.setCloudStateSnapshot(seededCloudSnapshot);
+  const statePostsBeforeSeedReload = worker.count('POST', '/api/state');
+  try {
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await waitForAuthOverlay(page, false);
+    await waitForWorkspaceSyncReady(page);
+    await waitForWorkerRequestsToSettle(worker, 'seeded synthetic portfolio startup requests to settle');
+    await page.waitForFunction(() => {
+      try {
+        const raw = localStorage.getItem('margin_portfolio_state_dynamic_v2::owner');
+        const saved = raw ? JSON.parse(window.__decodePortfolioStateSnapshotJson(raw)) : null;
+        return Number(saved?.positions?.AAPL?.shares) >= 5;
+      } catch {
+        return false;
+      }
+    }, null, { timeout: 15_000 });
+    const seededCloudWrites = worker.findCalls('POST', '/api/state').slice(statePostsBeforeSeedReload);
+    if (!seededCloudWrites.some((call) => call.responseStatus === 200)) {
+      throw new Error('The accepted legacy cloud fixture was not upgraded to an encrypted snapshot.');
     }
-  }, null, { timeout: 15_000 });
+  } catch (error) {
+    // Capture only synthetic metadata from the four canonical sources so a
+    // restore failure identifies which durable snapshot won without logging
+    // full portfolio payloads or credentials.
+    const diagnostics = await page.evaluate(async () => {
+      const summarize = (raw) => {
+        if (!raw) return null;
+        try {
+          const snapshot = JSON.parse(window.__decodePortfolioStateSnapshotJson(raw));
+          return {
+            lastUpdated: Number(snapshot?.lastUpdated) || null,
+            positionTickers: Object.keys(snapshot?.positions || {}),
+            aaplShares: Number(snapshot?.positions?.AAPL?.shares)
+          };
+        } catch {
+          return { decodeFailed: true, rawLength: raw.length };
+        }
+      };
+      const readIndexedSnapshots = () => new Promise((resolve) => {
+        const request = indexedDB.open('portfolio-terminal-history-cache::owner', 1);
+        request.onerror = () => resolve({ openError: request.error?.name || 'unknown' });
+        request.onblocked = () => resolve({ openBlocked: true });
+        request.onsuccess = () => {
+          const database = request.result;
+          let transaction;
+          try {
+            transaction = database.transaction('history', 'readonly');
+            const store = transaction.objectStore('history');
+            const currentRequest = store.get('portfolio-state-v1');
+            const recoveryRequest = store.get('portfolio-state-v1:last-known-good');
+            let current;
+            let recovery;
+            currentRequest.onsuccess = () => { current = currentRequest.result; };
+            recoveryRequest.onsuccess = () => { recovery = recoveryRequest.result; };
+            transaction.oncomplete = () => {
+              database.close();
+              resolve({
+                current: current && {
+                  lastUpdated: Number(current.lastUpdated) || null,
+                  positionTickers: Object.keys(current.positions || {}),
+                  aaplShares: Number(current.positions?.AAPL?.shares)
+                },
+                recovery: recovery && {
+                  lastUpdated: Number(recovery.lastUpdated) || null,
+                  positionTickers: Object.keys(recovery.positions || {}),
+                  aaplShares: Number(recovery.positions?.AAPL?.shares)
+                }
+              });
+            };
+            transaction.onerror = () => {
+              database.close();
+              resolve({ readError: transaction.error?.name || 'unknown' });
+            };
+            transaction.onabort = () => {
+              database.close();
+              resolve({ readAborted: true });
+            };
+          } catch (error) {
+            database.close();
+            resolve({ readError: error instanceof Error ? error.name : 'unknown' });
+          }
+        };
+      });
+      return {
+        localStorageScopeMarker: localStorage.getItem('portfolio_session_storage_v1'),
+        deviceActiveView: localStorage.getItem('portfolio_active_view'),
+        localCurrent: summarize(localStorage.getItem('margin_portfolio_state_dynamic_v2::owner')),
+        localRecovery: summarize(localStorage.getItem('margin_portfolio_state_dynamic_v2_recovery_v1::owner')),
+        indexedDb: await readIndexedSnapshots()
+      };
+    });
+    throw new Error('Synthetic AAPL portfolio was not restored from durable storage: ' +
+      JSON.stringify({ diagnostics, cause: error instanceof Error ? error.message : String(error) }));
+  }
   if (await page.locator('#cmdInput').count()) {
     throw new Error('The removed command console is still present in the application.');
   }
 }
-
 async function seedAuthenticatedPerformancePortfolio(page, fixture, worker) {
   // The startup overlay waits only for active-desk rendering. Do not seed
   // account-scoped local storage while initial cloud reconciliation can still
@@ -903,8 +1056,7 @@ async function seedAuthenticatedPerformancePortfolio(page, fixture, worker) {
 
   const fixtureHydrationMs = Date.now() - fixtureHydrationStartedAt;
   const dashboardRenderStartedAt = Date.now();
-  const quoteCallsBeforeReload = worker.findCalls('GET', '/')
-    .filter((call) => call.action === 'quote').length;
+  const quoteCallsBeforeReload = worker.findCalls('GET', '/').filter((call) => call.action === 'quote').length;
   await page.reload({ waitUntil: 'domcontentloaded' });
   await waitForAuthOverlay(page, false);
   await waitForWorkspaceSyncReady(page);
@@ -913,9 +1065,7 @@ async function seedAuthenticatedPerformancePortfolio(page, fixture, worker) {
     'synthetic Combined portfolio quote refresh'
   );
   await waitForWorkerRequestsToSettle(worker, 'Combined portfolio quote requests to settle');
-  const syntheticQuoteCalls = worker.findCalls('GET', '/')
-    .filter((call) => call.action === 'quote')
-    .slice(quoteCallsBeforeReload);
+  const syntheticQuoteCalls = worker.findCalls('GET', '/').filter((call) => call.action === 'quote').slice(quoteCallsBeforeReload);
   if (!syntheticQuoteCalls.length || syntheticQuoteCalls.some((call) => call.responseStatus !== 200)) {
     throw new Error('Synthetic Combined portfolio quotes did not settle successfully: ' +
       JSON.stringify(syntheticQuoteCalls.map((call) => ({ status: call.responseStatus, symbol: call.symbol }))));
@@ -1122,14 +1272,18 @@ async function captureAuthenticatedPortfolioPerformance(browser) {
         const fixtureTimings = await seedAuthenticatedPerformancePortfolio(page, fixture, worker);
         stageTimings.fixtureHydrationMs = fixtureTimings.fixtureHydrationMs;
         stageTimings.dashboardFinancialRenderReadyMs = fixtureTimings.dashboardFinancialRenderReadyMs;
+        // Broker account data is intentionally loaded on Balance, not Combined.
+        // Exercise that page-scoped request explicitly, then prove reconciliation
+        // did not replace or duplicate the synthetic accounting fixture.
         const brokerRefreshStartedAt = Date.now();
+        const historyCallsBeforeBalance = worker.findCalls('GET', '/')
+          .filter((call) => call.action === 'freedom-trades').length;
+        const brokerPortfolioSnapshotCalls = () => worker.findCalls('GET', '/')
+          .filter((call) => ['freedom-portfolio-snapshot', 'freedom-positions'].includes(call.action));
         const balanceTab = isMobileViewport
           ? page.locator('[data-mobile-nav-kind="balance"]')
           : page.locator('#tickerTabs [data-nav-kind="balance"]');
         await balanceTab.waitFor({ state: 'visible', timeout: 10_000 });
-        const brokerSnapshotActions = ['freedom-portfolio-snapshot', 'freedom-positions'];
-        const historyCallsBeforeBalance = worker.findCalls('GET', '/')
-          .filter((call) => call.action === 'freedom-trades').length;
         await balanceTab.click();
         await page.waitForFunction(({ selector, mobile }) => {
           const navigationItem = document.querySelector(selector);
@@ -1140,14 +1294,13 @@ async function captureAuthenticatedPortfolioPerformance(browser) {
           selector: isMobileViewport ? '[data-mobile-nav-kind="balance"]' : '#tickerTabs [data-nav-kind="balance"]',
           mobile: isMobileViewport
         }, { timeout: 10_000 });
-        // A complete account snapshot may already have been accepted during
-        // authenticated session startup. The transport intentionally caches a
-        // successful portfolio snapshot per session, so Balance must be ready
-        // from that accepted value rather than force a second network request.
         try {
+          // The one-shot portfolio transport deduplicates an accepted snapshot
+          // across page navigation within this authenticated page session. The
+          // Balance readiness invariant is a complete accepted snapshot, not a
+          // second network request after the tab click.
           await waitForCondition(
-            () => worker.findCalls('GET', '/')
-              .some((call) => brokerSnapshotActions.includes(call.action) && call.responseStatus === 200),
+            () => brokerPortfolioSnapshotCalls().some((call) => call.responseStatus === 200),
             'complete broker portfolio snapshot available to Balance'
           );
         } catch (error) {
@@ -1160,12 +1313,11 @@ async function captureAuthenticatedPortfolioPerformance(browser) {
               method: call.method,
               status: call.responseStatus ?? null
             }));
-          throw new Error((error instanceof Error ? error.message : String(error)) +
-            ' Recent broker requests: ' + JSON.stringify(recentBrokerCalls), { cause: error });
+          throw new Error(String(error?.message || error) + ' Recent broker requests: ' +
+            JSON.stringify(recentBrokerCalls));
         }
         await waitForWorkerRequestsToSettle(worker, 'Balance broker account requests to settle');
-        const balanceSnapshotCall = worker.findCalls('GET', '/')
-          .filter((call) => brokerSnapshotActions.includes(call.action))
+        const balanceSnapshotCall = brokerPortfolioSnapshotCalls()
           .find((call) => call.responseStatus === 200);
         const brokerSnapshot = balanceSnapshotCall?.responsePayload?.data?.result?.ps;
         if (!brokerSnapshot?.loaded || !Array.isArray(brokerSnapshot.acc) ||
@@ -1206,7 +1358,7 @@ async function captureAuthenticatedPortfolioPerformance(browser) {
             persistedFixture.closedTradeCount !== fixture.summary.closedTradeCount ||
             persistedFixture.transactionEventCount < fixture.summary.transactionEventCount ||
             persistedFixture.missingOrDuplicatedFixtureEventCount !== 0) {
-          throw new Error('Authenticated synthetic portfolio changed during startup or mocked broker reconciliation: ' +
+          throw new Error('Authenticated synthetic portfolio changed during Balance broker reconciliation: ' +
             JSON.stringify(persistedFixture));
         }
         stageTimings.brokerRefreshAndParityMs = Date.now() - brokerRefreshStartedAt;
@@ -1224,6 +1376,8 @@ async function captureAuthenticatedPortfolioPerformance(browser) {
           selector: isMobileViewport ? '[data-mobile-nav-kind="portfolio"]' : '#tickerTabs [data-nav-kind="portfolio"]',
           mobile: isMobileViewport
         }, { timeout: 10_000 });
+        await page.locator('#portfolioMetricsGrid [data-header-metric="account-equity"]')
+          .waitFor({ state: 'visible', timeout: 20_000 });
         // This performance sample uses a fresh browser context, so Combined's
         // research disclosure starts closed. Expand it before measuring the
         // authenticated Market Insights readiness path.
@@ -1248,7 +1402,6 @@ async function captureAuthenticatedPortfolioPerformance(browser) {
           : page.locator('#tickerTabs [data-nav-kind="trades"]');
         await tradesTab.waitFor({ state: 'visible', timeout: 10_000 });
         await tradesTab.click();
-
         await page.waitForFunction(({ selector, mobile }) => {
           const navigationItem = document.querySelector(selector);
           return mobile
@@ -1409,7 +1562,7 @@ try {
   if (await combinedPortfolio.count()) await combinedPortfolio.click();
 
   // Seed a deterministic local-only portfolio fixture without a command surface or broker order.
-  await seedSyntheticPortfolio(page);
+  await seedSyntheticPortfolio(page, worker);
 
   // Combined now starts with Market research collapsed; open it before validating
   // provider error/recovery behavior and the ticker-scoped research experience.
@@ -1419,9 +1572,10 @@ try {
     if (!(await marketResearchDisclosure.evaluate(element => element.open))) await summary.click();
   }
 
-  // Market Insights reads the selected ticker from the canonical local portfolio.
-  // Broker-account snapshots are intentionally loaded on Balance, not Combined.
-  // Provider outages must be visible/recoverable and Stocktwits remains opt-in.
+  // Market Insights reads the selected ticker from the canonical local portfolio;
+  // Combined does not request broker-account snapshots under the page-aware
+  // loading contract. Broker snapshot coverage is exercised separately on Balance.
+  // Provider outages must remain visible/recoverable and Stocktwits stays opt-in.
   await page.locator('#marketInsightsPanel').waitFor({ state: 'visible', timeout: 20_000 });
   await page.waitForFunction(() => document.querySelector('#marketInsightsTicker')?.textContent?.includes('AAPL'), null, { timeout: 20_000 });
   await waitForCondition(() => worker.findCalls('GET', '/') .some((call) => call.action === 'news' && call.responseStatus === 503), 'initial News provider failure');
@@ -1700,8 +1854,8 @@ try {
   }
   await page.setViewportSize({ width: 1440, height: 900 });
 
-  // Exercise conflict recovery through the immediate refresh requested by the cadence control.
-  const syncButton = visibleSettingsDesk().getByRole('button', { name: 'Sync portfolio' });
+  // Startup accepted the matching legacy cloud fixture and verified its
+  // encrypted replacement. Exercise conflict recovery on that known baseline.
   const statePostsBeforeConflict = worker.count('POST', '/api/state');
   worker.failNextStateConflict();
   await visibleSettingsDesk().locator('#quoteRefreshInterval').selectOption('60000');
@@ -1742,6 +1896,7 @@ try {
     return button instanceof HTMLButtonElement && !button.disabled;
   }, null, { timeout: 30_000 });
 
+  const syncButton = visibleSettingsDesk().getByRole('button', { name: 'Sync portfolio' });
   const statePostsBeforeRecoverySync = worker.count('POST', '/api/state');
   await syncButton.click();
   await waitForCondition(

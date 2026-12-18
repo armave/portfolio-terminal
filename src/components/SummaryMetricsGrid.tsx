@@ -928,44 +928,48 @@ function SummaryMetricsGridView({ isAdmin }: { isAdmin: boolean }) {
         <section class="portfolio-header-kpis text-center" aria-label={translateText('Portfolio key indicators', getAppLanguage())}>
           <div class="grid min-w-0 w-full grid-cols-2 gap-2.5 sm:gap-3">
             <div class="col-span-2 min-w-0">
-              <PortfolioHeaderMetric metric="account-equity" label={translateText('Account equity', getAppLanguage())} value={equityText} />
+              <PortfolioHeaderMetric
+                metric="account-equity"
+                label={translateText('Account equity', getAppLanguage())}
+                value={equityText}
+              />
             </div>
             <PortfolioHeaderMetric
-            metric="margin-market-value"
-            label={translateText('Margin position value', getAppLanguage())}
-            value={tickers.length > 0 && pricedMarginPositionCount > 0
-            ? (unpricedMarginPositionCount > 0 ? '≥' : '') + formatUSD(totalMarketValue)
-            : '—'}
-            valueClass={unpricedMarginPositionCount > 0 ? 'is-warning' : ''}
-            detail={unpricedMarginPositionCount > 0
-            ? translateText('Some Margin positions are not priced', getAppLanguage())
-            : translateText('Based on tracked Margin positions', getAppLanguage())}
+              metric="margin-market-value"
+              label={translateText('Margin position value', getAppLanguage())}
+              value={tickers.length > 0 && pricedMarginPositionCount > 0
+                ? (unpricedMarginPositionCount > 0 ? '≥' : '') + formatUSD(totalMarketValue)
+                : '—'}
+              valueClass={unpricedMarginPositionCount > 0 ? 'is-warning' : ''}
+              detail={unpricedMarginPositionCount > 0
+                ? translateText('Some Margin positions are not priced', getAppLanguage())
+                : translateText('Based on tracked Margin positions', getAppLanguage())}
             />
             <PortfolioHeaderMetric
-            metric="gross-unrealized-pnl"
-            label={translateText('Gross unrealized P&L', getAppLanguage())}
-            value={totalUnrealized !== null && Number.isFinite(totalUnrealized) && Number.isFinite(unrealizedPct)
-            ? (totalUnrealized >= 0 ? '+' : '') + formatUSD(totalUnrealized)
-            : '—'}
-            valueClass={totalUnrealized === null ? 'is-muted' : totalUnrealized >= 0 ? 'is-positive' : 'is-negative'}
-            detail={Number.isFinite(unrealizedPct) && totalInvested > 0
-            ? (unrealizedPct >= 0 ? '+' : '') + unrealizedPct.toFixed(2) + '% ' + translateText('on cost basis', getAppLanguage())
-            : translateText('Requires complete quotes and cost basis', getAppLanguage())}
+              metric="gross-unrealized-pnl"
+              label={translateText('Gross unrealized P&L', getAppLanguage())}
+              value={totalUnrealized !== null && Number.isFinite(totalUnrealized) && Number.isFinite(unrealizedPct)
+                ? (totalUnrealized >= 0 ? '+' : '') + formatUSD(totalUnrealized)
+                : '—'}
+              valueClass={totalUnrealized === null ? 'is-muted' : totalUnrealized >= 0 ? 'is-positive' : 'is-negative'}
+              detail={Number.isFinite(unrealizedPct) && totalInvested > 0
+                ? (unrealizedPct >= 0 ? '+' : '') + unrealizedPct.toFixed(2) + '% ' + translateText('on cost basis', getAppLanguage())
+                : translateText('Requires complete quotes and cost basis', getAppLanguage())}
             />
             <PortfolioHeaderMetric
-            metric="margin-debt"
-            label={translateText('Margin Debt', getAppLanguage())}
-            value={totalDebt > 0 ? '-' + formatUSD(totalDebt) : formatUSD(0)}
-            valueId="boardMargin"
-            valueClass={totalDebt > 0 ? 'is-negative' : 'is-muted'}
-            detail={formatUSD(dailyAccrual) + ' ' + translateText('per day', getAppLanguage()) + ' @ ' + (dailyRate * 100).toFixed(4) + '%'}
+              metric="margin-debt"
+              label={translateText('Margin Debt', getAppLanguage())}
+              value={totalDebt > 0 ? '-' + formatUSD(totalDebt) : formatUSD(0)}
+              valueId="boardMargin"
+              valueClass={totalDebt > 0 ? 'is-negative' : 'is-muted'}
+              detail={formatUSD(dailyAccrual) + ' ' + translateText('per day', getAppLanguage()) + ' @ ' + (dailyRate * 100).toFixed(4) + '%'}
             />
             <PortfolioHeaderMetric
-            metric="margin-risk"
-            label={translateText('Margin Risk', getAppLanguage())}
-            value={risk.summaryText.split(' · ')[0]}
-            valueClass={getHeaderRiskValueClass(risk)}
-            detail={getHeaderRiskDetail(risk)}
+              metric="margin-risk"
+              label={translateText('Margin Risk', getAppLanguage())}
+              value={risk.summaryText.split(' · ')[0]}
+              valueClass={getHeaderRiskValueClass(risk)}
+              detail={getHeaderRiskDetail(risk)}
             />
           </div>
         </section>

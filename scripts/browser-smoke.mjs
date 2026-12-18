@@ -5,12 +5,11 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from 'playwright';
 import { captureBrowserFailureDiagnostics } from './browser-failure-diagnostics.mjs';
 
-const isBeforeVisualSnapshot = (process.env.UX_SCREENSHOT_DIR ?? '').endsWith('/before');
-const expectResponsiveShell = !isBeforeVisualSnapshot;
-
 const host = '127.0.0.1';
 const port = Number(process.env.BROWSER_SMOKE_PORT || 4173);
 const appUrl = `http://${host}:${port}/portfolio-terminal/`;
+const isBeforeVisualSnapshot = (process.env.UX_SCREENSHOT_DIR ?? '').endsWith('/before');
+const expectResponsiveShell = !isBeforeVisualSnapshot;
 const workerOrigin = 'https://trading-proxy.armenavetisyan-sa.workers.dev';
 
 const server = spawn(
@@ -1654,8 +1653,8 @@ async function assertManyTickerNavigation(page) {
   if (mobileMeasurements.documentWidth > mobileMeasurements.viewportWidth + 1) {
     throw new Error('A long mobile ticker rail caused page-level horizontal overflow: ' + JSON.stringify(mobileMeasurements));
   }
-  // The before/after visual snapshots can both render the responsive mobile bar.
-  // Validate the navigation model present in the page instead of inferring it from the snapshot stage.
+  // The visual-review baseline may already use the mobile destination bar. Validate
+  // the navigation model rendered by this build instead of inferring it from snapshot stage.
   if (mobileMeasurements.mobileNavigationDisplay !== 'none') {
     if (!mobileMeasurements.mobileDestinationsVisible ||
         mobileMeasurements.primaryNavigationDuplicatedInTickerRail) {

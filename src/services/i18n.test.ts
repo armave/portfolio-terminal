@@ -286,6 +286,7 @@ describe('app localization', () => {
     expect(translateText('Verified totals across all filtered rows; not only the current page.', 'ru'))
       .toBe('Подтверждённые итоги по всем строкам, соответствующим фильтрам, а не только на текущей странице.');
   });
+
   it('localizes Portfolio Health Center source statuses and reconciliation entry in Russian', () => {
     const healthCopy = [
       'Portfolio health',
