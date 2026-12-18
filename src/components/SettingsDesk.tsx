@@ -14,6 +14,7 @@ import { getAccountPermissions } from '../domain/accountPermissions';
 import { getAppLanguage, translateText, type AppLanguage } from '../services/i18n';
 import { logSafeDiagnostic } from '../services/safeDiagnostics';
 import { useCloudSyncStatus } from '../ui/uiStateStore';
+import { nonAuthFieldProps, nonAuthTextFieldProps } from '../ui/nonAuthFieldProps';
 import type { ManualPortfolioSyncResult } from '../services/manualPortfolioSync';
 import { DeskPageHeader } from './DeskPageHeader';
 import { SearchClearButton } from './SearchClearButton';

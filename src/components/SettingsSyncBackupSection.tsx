@@ -5,13 +5,14 @@ import { InfoDisclosure } from './InfoDisclosure';
 import { formatSettingsTimestamp, getManualSyncSourceResults } from './settingsPresentation';
 import type { AuthUser } from '../services/api';
 import type { ManualPortfolioSyncResult } from '../services/manualPortfolioSync';
+import type { CloudStatus } from '../ui/uiStateStore';
 
 interface SettingsSyncBackupSectionProps {
   account: AuthUser | null;
   refreshInterval: string;
   handleIntervalChange: (event: Event) => void;
   hasCloudConflict: boolean;
-  cloudSyncStatus: { status: string; lastSyncedAt: number | null };
+  cloudSyncStatus: CloudStatus;
   syncingPortfolio: boolean;
   handleManualPortfolioSync: () => Promise<void>;
   manualSyncResult: ManualPortfolioSyncResult | null;
