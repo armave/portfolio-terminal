@@ -205,7 +205,7 @@ export function createFreedomMarketDepthStreamRuntime(
           }, HEARTBEAT_MS);
         });
 
-        nextSocket.addEventListener('message', (event: any) => {
+        nextSocket.addEventListener('message', (event) => {
           if (run !== generation || socket !== nextSocket || activeSessionKey !== sessionKey) return;
           const envelope = parseMessage(event?.data);
           if (!envelope) return;

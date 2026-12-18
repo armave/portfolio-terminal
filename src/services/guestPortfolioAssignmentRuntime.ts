@@ -9,6 +9,7 @@ import { attributeClosedTradeExecutions } from '../domain/closedTradeAttribution
 import { calculateBrokerExecutionMetrics, normalizeExecutionTicker } from '../domain/brokerExecutionMetrics';
 import type {
   ActiveBrokerTranche,
+  ClosedTrade,
   ActiveTrancheGuestAssignmentDetail,
   GuestTrancheLedgerRecord,
   PortfolioState
@@ -168,9 +169,13 @@ const publishGuestPortfolioSnapshots = (): Promise<void> => {
     });
     const brokerTradeMetrics = calculateBrokerExecutionMetrics(brokerExecutions);
     const brokerSaleRows = brokerSellExecutions
-      .map((trade: any, index: number) => {
+      .map((trade: FreedomExecutedTrade, index: number) => {
+        const legacyTrade = trade as unknown as Record<string, unknown>;
+        const legacyDate = typeof legacyTrade.date === 'string' || typeof legacyTrade.date === 'number'
+          ? legacyTrade.date
+          : null;
         const ticker = normalizeExecutionTicker(trade?.ticker);
-        const quantity = Math.abs(Number(trade?.quantity ?? trade?.shares ?? 0));
+        const quantity = Math.abs(Number(trade?.quantity ?? legacyTrade.shares ?? 0));
         if (!ticker || !Number.isFinite(quantity) || quantity <= 0) return null;
 
         const attribution = brokerAttributions.get(trade);
@@ -193,11 +198,11 @@ const publishGuestPortfolioSnapshots = (): Promise<void> => {
         const totalFees = Number((commissions + fees).toFixed(2));
         const netProfit = trade?.profit == null || !commissionsComplete
           ? null : Number((Number(trade.profit) - totalFees).toFixed(2));
-        const rawTime = Date.parse(String(trade?.executedAt ?? trade?.date ?? ''));
+        const rawTime = Date.parse(String(trade?.executedAt ?? legacyDate ?? ''));
         const tradeCurrency = String(trade?.currency ?? '').trim().toUpperCase();
         const currencyIsUsd = tradeCurrency === '' || tradeCurrency === 'USD';
         const directTradeValue = Number(trade?.tradeValue);
-        const sellPrice = Math.abs(Number(trade?.price ?? trade?.executionPrice ?? 0));
+        const sellPrice = Math.abs(Number(trade?.price ?? legacyTrade.executionPrice ?? 0));
         const saleValue = !currencyIsUsd ? null
           : Number.isFinite(directTradeValue) && directTradeValue > 0
             ? directTradeValue

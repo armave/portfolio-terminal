@@ -241,7 +241,7 @@ function dispatchProxyFetch(
   action: string,
   queryParams: Record<string, string | number | boolean | undefined | null>,
   fetchOptions: ProxyFetchOptions
-): Promise<any> {
+): Promise<unknown> {
   const isMarketData = MARKET_DATA_ACTIONS.has(action) &&
     (action !== '' || Boolean(queryParams.symbol));
   const shouldSchedule = SCHEDULED_READ_ACTIONS.has(action) ||
@@ -310,7 +310,7 @@ async function performProxyFetch(
   action = '',
   queryParams: Record<string, string | number | boolean | undefined | null> = {},
   fetchOptions: ProxyFetchOptions = {}
-): Promise<any> {
+): Promise<unknown> {
   const requestInit = { ...fetchOptions };
   const timeoutMs = requestInit.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
   delete requestInit.timeoutMs;
@@ -427,6 +427,12 @@ export interface FreedomMarketStatusResponse {
   updatedAt: number;
 }
 
+function toUnknownRecord(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : null;
+}
+
 function readMarketScheduleValue(value: unknown): FreedomMarketScheduleValue {
   if (typeof value === 'string') return value.slice(0, 64);
   if (typeof value === 'number' && Number.isFinite(value)) return value;
@@ -472,8 +478,8 @@ export async function fetchFreedomMarketStatus(): Promise<FreedomMarketStatusRes
       providerTime: typeof rawMarket.providerTime === 'string' ? rawMarket.providerTime.slice(0, 64) : null,
       exchanges
     },
-    updatedAt: Number.isFinite(Number(response.updatedAt)) && Number(response.updatedAt) > 0
-      ? Number(response.updatedAt)
+    updatedAt: Number.isFinite(Number(responseRecord?.updatedAt)) && Number(responseRecord?.updatedAt) > 0
+      ? Number(responseRecord?.updatedAt)
       : Date.now()
   };
 }
@@ -532,13 +538,14 @@ export async function createFreedomAccountStreamTicket(): Promise<FreedomAccount
     { batchProtocolVersion: 1 },
     { cache: 'no-store' }
   );
-  if (response?.ok !== true || typeof response.ticket !== 'string' ||
-      !/^[a-f0-9]{64}$/i.test(response.ticket)) {
-    throw new Error(response?.error || 'The server did not issue a valid account stream ticket.');
+  const responseRecord = toUnknownRecord(response);
+  if (responseRecord?.ok !== true || typeof responseRecord.ticket !== 'string' ||
+      !/^[a-f0-9]{64}$/i.test(responseRecord.ticket)) {
+    throw new Error(typeof responseRecord?.error === 'string' ? responseRecord.error : 'The server did not issue a valid account stream ticket.');
   }
   return {
-    ticket: response.ticket,
-    expiresAt: Number(response.expiresAt) || 0,
+    ticket: responseRecord.ticket,
+    expiresAt: Number(responseRecord.expiresAt) || 0,
     events: ['portfolio', 'orders']
   };
 }

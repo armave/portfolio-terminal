@@ -70,50 +70,55 @@ export async function fetchFinnhubMarketCalendar(
   const payload = await proxyFetch('market-calendar', { exchange: normalizedExchange }, {
     ...(options.signal ? { signal: options.signal } : {})
   });
-  if (!payload || payload.ok !== true || payload.provider !== 'Finnhub' ||
-      String(payload.exchange || '').toUpperCase() !== normalizedExchange ||
-      typeof payload.providerExchange !== 'string' || !payload.providerExchange ||
-      typeof payload.timeZone !== 'string' || !payload.timeZone.trim()) {
+  const payloadRecord = toUnknownRecord(payload);
+  if (!payloadRecord || payloadRecord.ok !== true || payloadRecord.provider !== 'Finnhub' ||
+      String(payloadRecord.exchange || '').toUpperCase() !== normalizedExchange ||
+      typeof payloadRecord.providerExchange !== 'string' || !payloadRecord.providerExchange ||
+      typeof payloadRecord.timeZone !== 'string' || !payloadRecord.timeZone.trim()) {
     throw new Error('Finnhub returned an unverified exchange calendar.');
   }
-  const receivedAt = typeof payload.receivedAt === 'number' ? payload.receivedAt : Number(payload.receivedAt);
-  const market = payload.marketStatus && typeof payload.marketStatus === 'object' ? payload.marketStatus : null;
+  const receivedAt = typeof payloadRecord.receivedAt === 'number' ? payloadRecord.receivedAt : Number(payloadRecord.receivedAt);
+  const market = toUnknownRecord(payloadRecord.marketStatus);
   const observedAt = market ? (typeof market.timestamp === 'number' ? market.timestamp : Number(market.timestamp)) : Number.NaN;
   const statusTimeZone = market && typeof market.timeZone === 'string' ? market.timeZone : '';
   const statusReceivedAt = receivedAt;
   if (!Number.isFinite(receivedAt) || receivedAt <= 0 ||
       !market || !Number.isFinite(observedAt) || observedAt <= 0 ||
-      statusTimeZone !== payload.timeZone) {
+      statusTimeZone !== payloadRecord.timeZone) {
     throw new Error('Finnhub exchange calendar is missing a verifiable market-status timestamp or timezone.');
   }
-  const holidays = Array.isArray(payload.holidays)
-    ? payload.holidays.filter(isCalendarDate) : [];
+  const holidays = Array.isArray(payloadRecord.holidays)
+    ? payloadRecord.holidays.filter(isCalendarDate) : [];
   const earlyCloses: Record<string, number> = {};
-  if (payload.earlyCloses && typeof payload.earlyCloses === 'object' && !Array.isArray(payload.earlyCloses)) {
-    for (const [date, minuteValue] of Object.entries(payload.earlyCloses as Record<string, unknown>)) {
+  if (payloadRecord.earlyCloses && typeof payloadRecord.earlyCloses === 'object' && !Array.isArray(payloadRecord.earlyCloses)) {
+    for (const [date, minuteValue] of Object.entries(payloadRecord.earlyCloses as Record<string, unknown>)) {
       const minute = typeof minuteValue === 'number' ? minuteValue : Number(minuteValue);
       if (isCalendarDate(date) && Number.isInteger(minute) && minute > 0 && minute < 1440) earlyCloses[date] = minute;
     }
   }
-  const events = Array.isArray(payload.events) ? payload.events.flatMap((event: unknown) => {
-    if (!event || typeof event !== 'object' || Array.isArray(event)) return [];
-    const row = event as Record<string, unknown>;
-    if (!isCalendarDate(row.date)) return [];
-    if (row.kind === 'EARLY_CLOSE') {
-      const minute = Number(row.earlyCloseMinute);
-      if (!Number.isInteger(minute) || minute <= 0 || minute >= 1440) return [];
-      return [{ date: row.date, name: typeof row.name === 'string' ? row.name : null, kind: 'EARLY_CLOSE' as const, earlyCloseMinute: minute }];
+  const events: MarketCalendarSnapshot['events'] = [];
+  if (Array.isArray(payloadRecord.events)) {
+    for (const event of payloadRecord.events) {
+      if (!event || typeof event !== 'object' || Array.isArray(event)) continue;
+      const row = event as Record<string, unknown>;
+      if (!isCalendarDate(row.date)) continue;
+      const name = typeof row.name === 'string' ? row.name : null;
+      if (row.kind === 'EARLY_CLOSE') {
+        const minute = Number(row.earlyCloseMinute);
+        if (!Number.isInteger(minute) || minute <= 0 || minute >= 1440) continue;
+        events.push({ date: row.date, name, kind: 'EARLY_CLOSE', earlyCloseMinute: minute });
+      } else if (row.kind === 'CLOSED') {
+        events.push({ date: row.date, name, kind: 'CLOSED', earlyCloseMinute: null });
+      }
     }
-    if (row.kind === 'CLOSED') return [{ date: row.date, name: typeof row.name === 'string' ? row.name : null, kind: 'CLOSED' as const, earlyCloseMinute: null }];
-    return [];
-  }) : [];
+  }
   const isOpen = market.isOpen === true;
   const holiday = typeof market.holiday === 'string' && market.holiday.trim() ? market.holiday.trim() : null;
   const session = normalizeExchangeSession(market.session);
   return {
     exchange: normalizedExchange,
-    providerExchange: payload.providerExchange,
-    timeZone: payload.timeZone,
+    providerExchange: payloadRecord.providerExchange,
+    timeZone: payloadRecord.timeZone,
     receivedAt,
     holidays,
     earlyCloses,

@@ -126,7 +126,7 @@ export async function fetchFreedomQuoteWebSocket(
   }
   if (signal?.aborted) throw createAbortError(signal.reason);
 
-  let payload: any;
+  let payload: unknown;
   try {
     payload = await fetchFreedomTradeNetQuoteStreamOnce(ticker, signal ? { signal } : {});
   } catch (error) {
@@ -161,7 +161,7 @@ export async function fetchFreedomQuoteWebSocket(
     throw new Error("TradeNet WebSocket returned a quote for a different ticker.");
   }
 
-  const quote = normalizeFreedomQuote(payload.data, normalized);
+  const quote = normalizeFreedomQuote(payloadRecord.data, normalized);
   if (!quote) throw new Error("TradeNet WebSocket returned an unsupported quote payload.");
   return quote;
 }
@@ -241,7 +241,7 @@ export async function fetchFreedomHistory(
     currency: options.currency,
     exchange: options.exchange,
     assetType: options.assetType,
-    points: findHistoryRows(payload.data)
+    points: findHistoryRows(payloadRecord.data)
   });
 }
 

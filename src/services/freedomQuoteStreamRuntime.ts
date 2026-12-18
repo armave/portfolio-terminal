@@ -260,7 +260,7 @@ export function createFreedomQuoteStreamRuntime(
         }, QUOTE_STREAM_HEARTBEAT_MS);
       });
 
-      nextSocket.addEventListener('message', (event: any) => {
+      nextSocket.addEventListener('message', (event) => {
         if (!active || runGeneration !== generation || socket !== nextSocket) return;
         const envelope = parseStreamMessage(event?.data);
         if (!envelope) return;

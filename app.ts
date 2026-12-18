@@ -140,7 +140,7 @@ import { createGuestPortfolioHydrationRuntime } from './src/services/guestPortfo
 import { createGuestPortfolioAssignmentRuntime } from './src/services/guestPortfolioAssignmentRuntime';
 import { createSessionIdentityGuard } from './src/utils/sessionIdentityGuard';
 import type { BrokerAssumptions, PortfolioState, QuoteDetails } from './src/types/portfolio';
-import { addToast } from './src/ui/notificationStore';
+import { addToast, type ToastVariant } from './src/ui/notificationStore';
 import { privacySafeOperationalMetrics } from './src/services/privacySafeOperationalMetrics';
 
 // ==========================================
@@ -493,7 +493,7 @@ addBrokerEventListener('broker:active-orders', (orders) => {
 
   // Cache the broker's exact limit price so a slower account/trade refresh
   // cannot replace it with the locally calculated default target.
-  const marginQuantities = Object.values(portfolioStore.getState().positions || {}).reduce((quantities, position: any) => {
+  const marginQuantities = Object.values(portfolioStore.getState().positions || {}).reduce((quantities, position) => {
     const ticker = String(position?.ticker || '').trim().toUpperCase().replace(/\.US$/i, '');
     const shares = Number(position?.shares);
     if (ticker && Number.isFinite(shares) && shares > 0) quantities[ticker] = (quantities[ticker] || 0) + shares;
@@ -1285,6 +1285,7 @@ function renderBoardAnalystConsensus(ticker: string, force = false) {
   publish('Checking analyst target…', '', 'rounded border border-slate-700 bg-slate-900 px-2.5 py-1 text-[10px] font-semibold text-slate-400');
 
   const request = fetchBoardAnalystTarget(ticker, force).then(result => {
+    if (!result) return;
     boardAnalystSnapshots.set(ticker, { ...result, fetchedAt: Date.now() });
     boardAnalystErrors.delete(ticker);
   }).catch(requestError => {
@@ -1459,8 +1460,8 @@ async function performRefreshAllLivePrices(force = false): Promise<boolean> {
     : currentAccountRole === 'admin'
       ? Array.from(new Set<string>([
         ...Object.keys(current.positions || {}),
-        ...(cashHoldings || []).map((holding: any) => holding.ticker),
-        ...(current.cashStocks || []).map((holding: any) => holding.ticker)
+        ...(cashHoldings || []).map((holding) => holding.ticker),
+        ...(current.cashStocks || []).map((holding) => holding.ticker)
       ]))
       : [];
   const accountStreamSessionKey = currentAccountRole && currentAccountId
@@ -1781,7 +1782,7 @@ async function importBackupFile(file: File) {
     if (parsed && typeof parsed === 'object' && 'marginBalance' in parsed) {
       delete parsed.marginBalance;
     }
-    const importedState: any = normalizePortfolioBackup(parsed);
+    const importedState: LegacyPortfolioState = normalizePortfolioBackup(parsed);
     const importedPositionCount = Object.keys(importedState.positions || {}).length;
     const importedCashHoldingCount = Array.isArray(importedState.cashCushion?.holdings)
       ? importedState.cashCushion.holdings.length
@@ -2166,7 +2167,7 @@ function bindStartupActions() {
       try {
         saved = await saveApiKeys({
           secret: event.detail.secret,
-          showToast: (message, type) => showToast(message, type as any),
+          showToast: showToastWithStringVariant,
           logAppMessage
         });
         if (saved) {

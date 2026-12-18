@@ -50,10 +50,11 @@ export async function fetchTradeNetHistoricalFxRates(
     ...(normalized.source ? { source: normalized.source } : {})
   }, options.signal ? { signal: options.signal } : {});
 
-  if (payload?.ok !== true || payload.provider !== 'Freedom TradeNet') {
-    throw new Error(typeof payload?.error === 'string' ? payload.error : 'TradeNet returned an invalid historical FX response.');
+  const payloadRecord = toUnknownRecord(payload);
+  if (payloadRecord?.ok !== true || payloadRecord.provider !== 'Freedom TradeNet') {
+    throw new Error(typeof payloadRecord?.error === 'string' ? payloadRecord.error : 'TradeNet returned an invalid historical FX response.');
   }
-  const batch = normalizeHistoricalFxRateBatch(payload.data, normalized);
+  const batch = normalizeHistoricalFxRateBatch(payloadRecord.data, normalized);
   if (!batch) throw new Error('TradeNet historical FX response did not match the requested pair, date, or provenance contract.');
   return batch;
 }

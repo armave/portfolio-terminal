@@ -196,7 +196,7 @@ export function createFreedomAccountStreamRuntime(
         }, HEARTBEAT_MS);
       });
 
-      nextSocket.addEventListener('message', (event: any) => {
+      nextSocket.addEventListener('message', (event) => {
         if (!active || runGeneration !== generation || socket !== nextSocket) return;
         if (event?.data === 'pong') {
           lastPongAt = now();

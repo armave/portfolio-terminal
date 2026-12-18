@@ -360,15 +360,18 @@ export function createFreedomBrokerTransportRuntime(
           undefined,
           { cache: 'no-store' }
         );
-        const portfolio = snapshot?.data?.result?.ps;
+        const snapshotRecord = toUnknownRecord(snapshot);
+        const snapshotData = toUnknownRecord(snapshotRecord?.data);
+        const snapshotResult = toUnknownRecord(snapshotData?.result);
+        const portfolio = toUnknownRecord(snapshotResult?.ps);
         if (
-          snapshot?.ok !== true ||
-          snapshot?.source !== 'authenticated_websocket' ||
+          snapshotRecord?.ok !== true ||
+          snapshotRecord.source !== 'authenticated_websocket' ||
           portfolio?.loaded !== true ||
           !Array.isArray(portfolio?.acc) ||
           !Array.isArray(portfolio?.pos)
         ) {
-          throw new Error(snapshot?.error || 'TradeNet WebSocket portfolio snapshot is unavailable or incomplete.');
+          throw new Error(typeof snapshotRecord?.error === 'string' ? snapshotRecord.error : 'TradeNet WebSocket portfolio snapshot is unavailable or incomplete.');
         }
         dependencies.recordMetric?.('broker_portfolio_source', {
           source: 'websocket_snapshot',

@@ -1190,7 +1190,7 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
                           <h4 class="text-[10px] font-semibold uppercase tracking-wide text-slate-400">{translateText('FIFO-matched purchase lots', getAppLanguage())}</h4>
                           {Array.isArray(execution.matchedLots) && execution.matchedLots.length > 0 ? (
                             <div class="mt-2 space-y-2">
-                              {execution.matchedLots.map((lot: any) => (
+                              {execution.matchedLots.map((lot) => (
                                 <div key={lot.sourceExecutionId} class="grid min-w-0 grid-cols-2 gap-x-3 gap-y-1 rounded bg-slate-950/60 p-2 text-[10px] sm:grid-cols-3">
                                   <div class="col-span-2 min-w-0 sm:col-span-3">
                                     <p class="text-slate-500">{translateText('Purchase execution', getAppLanguage())}</p>

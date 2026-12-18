@@ -1538,7 +1538,7 @@ export async function savePortfolioSnapshot<TState extends object>(
   const previousHistory = loadSavedHistory();
   if (!(await persistSavedHistorySnapshot(history, scope, { resetRecovery }))) return false;
 
-  const result = persistPortfolioSnapshot(state as Record<string, any>, options, scope);
+  const result = persistPortfolioSnapshot(state as unknown as Record<string, unknown>, options, scope);
   if (!result.success) {
     const restored = await persistSavedHistorySnapshot(previousHistory, scope, { resetRecovery });
     if (!restored) console.error('Failed to restore closed history after the portfolio snapshot could not be saved.');
@@ -1573,7 +1573,7 @@ export function saveState<TState extends object>(
   options: PortfolioSnapshotOptions = {}
 ): boolean {
   if (!state || typeof state !== 'object' || Array.isArray(state)) return false;
-  const mutableState = state as TState & Record<string, any>;
+  const mutableState = state as TState & Record<string, unknown>;
   const scope = activePortfolioStorageScope;
 
   const brokerExecutedTrades = Array.isArray(mutableState.brokerExecutedTrades) ? mutableState.brokerExecutedTrades : [];
