@@ -1627,6 +1627,10 @@ try {
   await installPortfolioStateSnapshotDecoder(page);
   const pageErrors = [];
   const consoleDiagnostics = [];
+  let mainFrameNavigationCount = 0;
+  page.on('framenavigated', (frame) => {
+    if (frame === page.mainFrame()) mainFrameNavigationCount += 1;
+  });
   page.on('pageerror', (error) => pageErrors.push(error.message));
   page.on('console', (message) => consoleDiagnostics.push(message.text()));
   await page.addInitScript(() => { window.__pt16Xss = 0; });
@@ -2497,12 +2501,13 @@ try {
   await submitAuth(page, { name: 'Browser Guest Updated', password: credentialSentinels.updatedGuestPassword });
   await waitForAuthOverlay(page, false);
   await waitForCondition(() => worker.getCurrentAccount()?.role === 'guest', 'new guest login superseding pending logout');
+  const guestNavigationCount = mainFrameNavigationCount;
   heldRemoteLogout.release();
   await waitForCondition(() => remoteLogoutCall.responseStatus === 503, 'simulated remote logout failure');
   await waitForAuthOverlay(page, false);
   await delay(300);
-  if (worker.getCurrentAccount()?.role !== 'guest' || page.locator('#auth-container.auth-overlay-open').count()) {
-    throw new Error('The stale administrator logout superseded the newer guest login.');
+  if (worker.getCurrentAccount()?.role !== 'guest' || mainFrameNavigationCount !== guestNavigationCount) {
+    throw new Error('The stale administrator logout superseded or reloaded the newer guest login.');
   }
   await page.locator('#settingsBtn').click();
   await page.locator('#settingsDesk').waitFor({ state: 'visible', timeout: 20_000 });
