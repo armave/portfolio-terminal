@@ -1,6 +1,24 @@
 import { readFileSync } from 'node:fs';
+
+function readMarketInsightsSource(): string {
+  return [
+    './MarketInsightsPanel.tsx',
+    './MarketInsightsLoadingSkeleton.tsx',
+    './MarketInsightsNewsSection.tsx',
+    './MarketInsightsFundamentalsSection.tsx',
+    './MarketInsightsAnalystsSection.tsx',
+    './MarketInsightsCalendarSection.tsx',
+    './MarketInsightsSentimentSection.tsx',
+    './marketInsightsPresentation.ts'
+  ].map(path => readFileSync(new URL(path, import.meta.url), 'utf8')).join('\n');
+}
 import { describe, expect, it } from 'vitest';
 import { formatRelativeTime } from '../utils/relativeTime';
+import type { YahooDeepStockData } from '../services/yahooDeepDataContracts';
+import {
+  createMarketInsightsAnalystsViewModel,
+  createMarketInsightsFundamentalsViewModel
+} from './marketInsightsPresentation';
 import {
   formatNewsRelativeTime,
   getClosestDatedMarketEvents,
@@ -48,7 +66,7 @@ describe('market event presentation', () => {
 
 describe('Market Insights tab keyboard wiring', () => {
   it('registers one bubbling key handler on the tablist, not each tab', () => {
-    const source = readFileSync(new URL('./MarketInsightsPanel.tsx', import.meta.url), 'utf8');
+    const source = readMarketInsightsSource();
     expect(source.match(/onKeyDown={handleTabKeyDown}/g) ?? []).toHaveLength(1);
     expect(source).toContain('id="marketInsightsTabs"');
   });
@@ -212,7 +230,7 @@ describe('getClosestDatedMarketEvents', () => {
 
 describe('Market Insights last-known-good recovery', () => {
   it('retains same-ticker earnings events and daily history when refresh requests fail', () => {
-    const source = readFileSync(new URL('./MarketInsightsPanel.tsx', import.meta.url), 'utf8');
+    const source = readMarketInsightsSource();
     expect(source.match(/data: current\.ticker === ticker \? current\.data : null/g)).toHaveLength(4);
     expect(source).toContain("translateText('Refresh failed; showing previously loaded events.', getAppLanguage())");
     expect(source).toContain("translateText('Refresh failed; showing previously loaded daily history.', getAppLanguage())");
@@ -221,7 +239,7 @@ describe('Market Insights last-known-good recovery', () => {
   });
 
   it('keeps event receipt time separate from unavailable provider observation time', () => {
-    const source = readFileSync(new URL('./MarketInsightsPanel.tsx', import.meta.url), 'utf8');
+    const source = readMarketInsightsSource();
     expect(source).toContain("marketEventLabel('Received')");
     expect(source).toContain("marketEventLabel('Observed time unavailable')");
   });
@@ -229,7 +247,7 @@ describe('Market Insights last-known-good recovery', () => {
 
 describe('earnings and daily history request wiring', () => {
   it('uses a bounded market-event date range and a source-aware daily history fallback', () => {
-    const source = readFileSync(new URL('./MarketInsightsPanel.tsx', import.meta.url), 'utf8');
+    const source = readMarketInsightsSource();
     expect(source).toContain('createMarketEventDateRange(new Date())');
     expect(source).toContain("marketHistoryProviderRegistry.fetchDailyHistory({");
     expect(source).toContain("marketEventLabel(currentHistory ? 'Refresh history' : 'Load daily history')");
@@ -274,5 +292,53 @@ describe('getSafeNewsArticleUrl', () => {
     expect(getSafeNewsArticleUrl('')).toBeNull();
     expect(getSafeNewsArticleUrl(null)).toBeNull();
     expect(getSafeNewsArticleUrl('https://example.com/' + 'x'.repeat(2_050))).toBeNull();
+  });
+});
+
+
+describe('Market Insights display view models', () => {
+  const data: YahooDeepStockData = {
+    price: {
+      current: null, previousClose: null, change: null, changePercent: null,
+      preMarketPrice: null, preMarketChange: null, preMarketChangePercent: null,
+      postMarketPrice: null, postMarketChange: null, postMarketChangePercent: null,
+      regularMarketTime: null, preMarketTime: null, postMarketTime: null, marketState: null
+    },
+    valuation: { peTrailing: 0, peForward: 12.345, pegRatio: 0, shortPercentOfFloat: null, priceToBook: 2.5 },
+    financialHealth: { profitMargin: 0, returnOnEquity: null, totalDebt: 2_500_000_000 },
+    analystTargets: { mean: 12.345, high: null, low: 0, median: null, numberOfAnalysts: null, consensusRecommendation: '' },
+    calendar: { earningsDate: null },
+    upgradesDowngrades: [
+      { firm: 'Alpha', fromGrade: 'Hold', toGrade: 'Buy', action: 'up' },
+      { firm: 'Beta', fromGrade: 'Buy', toGrade: 'Buy', action: 'main' }
+    ],
+    earningsHistory: [],
+    profile: {}
+  };
+
+  it('preserves fundamentals formatting and zero/missing display semantics', () => {
+    expect(createMarketInsightsFundamentalsViewModel(data)).toEqual({
+      trailingPe: '—',
+      forwardPe: '12.35',
+      pegRatio: 0,
+      shortPercentOfFloat: '—',
+      profitMargin: 0,
+      returnOnEquity: '—',
+      priceToBook: 2.5,
+      totalDebt: '$2.50B'
+    });
+  });
+
+  it('prepares the same analyst targets, recommendation and recent grade transitions', () => {
+    expect(createMarketInsightsAnalystsViewModel(data)).toEqual({
+      mean: '12.35',
+      high: '—',
+      low: '—',
+      consensus: '—',
+      recentActions: [
+        { firm: 'Alpha', grade: 'Hold ➝ Buy', action: 'up' },
+        { firm: 'Beta', grade: 'Buy', action: 'main' }
+      ]
+    });
   });
 });
