@@ -1868,17 +1868,17 @@ const portfolioSessionRuntime = createPortfolioSessionRuntime({
       throw new Error('The authenticated portfolio workspace could not be loaded safely.');
     }
       },
-  clearWorkspaceOnAuthFailure: async () => {
-    // Authentication has already failed. Clear visible in-memory data before
-    // waiting for IndexedDB or any other asynchronous offline-scope work.
+  clearWorkspaceForSignedOutSession: async () => {
+    // A signed-out identity must not keep a previous account's workspace visible.
     portfolioStore.replaceWorkspace(createBlankPortfolioState(), false);
-        try {
+    try {
       await activatePortfolioStorageScope('offline');
     } catch {
-      // Keep the authentication failure path available if storage is unavailable.
+      // Keep the authentication flow available if local storage is unavailable.
     }
   },
   emitUserChanged: (user) => emitUiEvent('auth:user-changed', { user }),
+  showAuthContainer,
   showToast,
   translate: (message) => translateText(message, getAppLanguage()),
   logSafeDiagnostic: (error) => logSafeDiagnostic('warn', 'auth', error),

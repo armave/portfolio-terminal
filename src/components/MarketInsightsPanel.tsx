@@ -243,7 +243,7 @@ function MarketInsightsPanelView() {
         setNewsError(null);
       } catch (err: unknown) {
         if (disposed || currentRequestId !== newsRequestIdRef.current || isAbortError(err)) return;
-        setNewsError(err instanceof Error ? err.message : 'Unable to load company news.');
+        setNewsError(translateText('Unable to load company news.', getAppLanguage()));
       } finally {
         if (!disposed && currentRequestId === newsRequestIdRef.current) setNewsLoading(false);
       }
