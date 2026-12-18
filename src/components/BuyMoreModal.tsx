@@ -1,7 +1,6 @@
 import { nonAuthFieldProps } from '../ui/nonAuthFieldProps';
 import { createPortal } from 'preact/compat';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { useDeviceDisclosure } from '../ui/useDeviceDisclosure';
 import { ScenarioCalculator } from '../features/scenarios/scenarioCalculator';
 import {
   loadBuyMorePreferences, saveBuyMorePreferences, type BuyMoreSavedResult
@@ -12,6 +11,8 @@ import { formatUSD } from '../utils/formatters';
 import { getAppLanguage, translateText } from '../services/i18n';
 import { useDialogFocus } from '../ui/dialogFocus';
 import { ModalFrame } from './ModalFrame';
+import { InfoTooltip } from './InfoTooltip';
+import { InfoDisclosure } from './InfoDisclosure';
 import { BrokerScenarioCapacityNotice } from './BrokerScenarioCapacityNotice';
 import { TablePagination } from './TablePagination';
 import { sliceTablePage, useTablePagination } from '../ui/useTablePagination';
@@ -94,7 +95,6 @@ function valueTone(value: string): string {
 }
 
 export function BuyMoreModal({ initialTicker, storageKey, onClose }: BuyMoreModalProps) {
-  const [scenarioSummaryOpen, setScenarioSummaryOpen] = useDeviceDisclosure('buy-more.scenario-summary');
   const state = usePortfolio();
   const language = getAppLanguage();
   const tickers = Object.keys(state.positions || {}).filter(ticker => Number(state.positions[ticker]?.shares) > 0).sort();
@@ -210,8 +210,10 @@ export function BuyMoreModal({ initialTicker, storageKey, onClose }: BuyMoreModa
       <header class="flex shrink-0 items-start justify-between gap-3 border-b border-slate-800 bg-gradient-to-r from-slate-900 via-slate-950 to-purple-950/30 px-4 py-3 sm:px-6 sm:py-4">
         <div class="min-w-0">
           <span class="text-[10px] font-bold uppercase tracking-[0.18em] text-purple-300">{translateText('MARKET TOOLS', language)}</span>
-          <h2 id="buyMoreTitle" class="mt-1 text-lg font-bold text-white sm:text-xl">{translateText('Buy More', language)}</h2>
-          <p class="mt-1 max-w-3xl text-xs leading-relaxed text-slate-400">{translateText('Preview how a hypothetical purchase changes average entry, P&L and margin exposure. No order is placed.', language)}</p>
+          <div class="mt-1 flex items-center gap-1">
+            <h2 id="buyMoreTitle" class="text-lg font-bold text-white sm:text-xl">{translateText('Buy More', language)}</h2>
+            <InfoTooltip label={translateText('Buy More', language)}>{translateText('Preview how a hypothetical purchase changes average entry, P&L and margin exposure. No order is placed.', language)}</InfoTooltip>
+          </div>
         </div>
         <button
           ref={closeButtonRef} type="button" onClick={requestClose}
@@ -386,14 +388,9 @@ export function BuyMoreModal({ initialTicker, storageKey, onClose }: BuyMoreModa
             onPageSizeChange={tablePagination.setPageSize}
             controlsId="buyMoreProjectionTableBody"
           />
-          {displayedSummary && <details
-            class="rounded-lg border border-slate-800 bg-slate-900/40"
-            open={scenarioSummaryOpen}
-            onToggle={(event) => setScenarioSummaryOpen((event.currentTarget as HTMLDetailsElement).open)}
-          >
-            <summary class="cursor-pointer px-3 py-2.5 text-xs font-semibold text-slate-300">{translateText('Scenario summary', language)}</summary>
-            <pre class="max-h-48 overflow-auto whitespace-pre-wrap break-words border-t border-slate-800 px-3 py-3 text-[11px] leading-relaxed text-slate-300">{translateText(displayedSummary, language)}</pre>
-          </details>}
+          {displayedSummary && <InfoDisclosure label={translateText('Scenario summary', language)}>
+            <pre class="max-h-48 overflow-auto whitespace-pre-wrap break-words text-[11px] leading-relaxed text-slate-300">{translateText(displayedSummary, language)}</pre>
+          </InfoDisclosure>}
         </section>}
 
         {isSavedFallback && <p role="status" class="rounded-lg border border-amber-900/50 bg-amber-950/20 px-3 py-2.5 text-[11px] text-amber-200">
@@ -403,9 +400,12 @@ export function BuyMoreModal({ initialTicker, storageKey, onClose }: BuyMoreModa
           <p>{translateText('Inputs and latest results are saved automatically in this browser for this account.', language)}</p>
           {savedResult && <p>{translateText('Last saved', language)} · {formatSavedTime(savedResult.savedAt, language)}</p>}
         </div>
-        <p class="rounded-lg border border-slate-800 bg-slate-900/45 px-3 py-2.5 text-[10px] leading-relaxed text-slate-400">
-          {translateText('Estimate only. The model uses your saved shares, cost basis, commission settings, account balance and estimated margin interest. Future prices are assumptions; nothing is changed and no broker order is submitted.', language)}
-        </p>
+        <div class="space-y-2">
+          <p class="text-[10px] font-semibold text-slate-400">{translateText('Estimate only · no broker order is placed', language)}</p>
+          <InfoDisclosure label={translateText('Estimate assumptions', language)}>
+            <p>{translateText('The model uses your saved shares, cost basis, commission settings, account balance and estimated margin interest. Future prices are assumptions; nothing is changed and no broker order is submitted.', language)}</p>
+          </InfoDisclosure>
+        </div>
       </div>
     </ModalFrame>,
     document.body

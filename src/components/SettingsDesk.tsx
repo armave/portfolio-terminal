@@ -26,6 +26,8 @@ import { getStopOutValidationMessage } from '../domain/brokerRulesValidation';
 import { PwaUpdateStatus } from './PwaUpdateStatus';
 import { MarginDigestSecurityPanel } from './MarginDigestSecurityPanel';
 import { getDateTimeFormatter } from '../utils/intlFormatters';
+import { InfoTooltip } from './InfoTooltip';
+import { InfoDisclosure } from './InfoDisclosure';
 
 
 const SETTINGS_SECTION_IDS = [
@@ -795,9 +797,6 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
                   value={refreshInterval}
                   onChange={handleIntervalChange}
                   aria-label={translateText('Automatic portfolio refresh interval')}
-                  title={translateText(account?.role === 'guest'
-                    ? 'Assigned-stock quotes follow the selected interval. Your assigned holdings and LOTS history refresh independently every 60 seconds. Returning to the app triggers a fresh role-scoped refresh.'
-                    : 'Market quotes and administrator workspace checkpoints follow the selected interval. Broker REST fallback, executed-trade and active-order catch-up, Closed History and cashflows use separate refresh paths; healthy TradeNet streams update from events. Returning to the app triggers a fresh role-scoped refresh.')}
                   class="h-9 bg-slate-900 border border-slate-700 text-xs px-2 py-1 rounded text-slate-300 focus:outline-none focus:border-cyan-500"
                  {...nonAuthFieldProps}>
                   <option value="15000">{translateText('15 sec')}</option>
@@ -806,11 +805,11 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
                 </select>
               </label>
             </div>
-            <p class="settings-refresh-description text-left text-[11px] leading-relaxed text-slate-400">
-              {translateText(account?.role === 'guest'
+            <InfoDisclosure label={translateText('Synchronization details', getAppLanguage())} className="settings-refresh-description">
+              <p>{translateText(account?.role === 'guest'
                 ? 'Assigned-stock quotes follow the selected interval. Your assigned holdings and LOTS history refresh independently every 60 seconds. Returning to the app triggers a fresh role-scoped refresh.'
-                : 'Market quotes and administrator workspace checkpoints follow the selected interval. Broker REST fallback, executed-trade and active-order catch-up, Closed History and cashflows use separate refresh paths; healthy TradeNet streams update from events. Returning to the app triggers a fresh role-scoped refresh.')}
-            </p>
+                : 'Market quotes and administrator workspace checkpoints follow the selected interval. Broker REST fallback, executed-trade and active-order catch-up, Closed History and cashflows use separate refresh paths; healthy TradeNet streams update from events. Returning to the app triggers a fresh role-scoped refresh.')}</p>
+            </InfoDisclosure>
             <div class="settings-cadence-grid" aria-label={translateText('Synchronization cadence')}>
               {account?.role === 'guest' ? <>
                 <div><span>{translateText('Assigned-stock quotes')}</span><strong>{translateText('Selected interval')}</strong></div>
@@ -1105,9 +1104,9 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
       </section>}
 
       {permissions.canEditPortfolioSettings && <section id="settings-portfolio-section" class="settings-section" aria-labelledby="settingsPortfolioTitle">
-        <div class="settings-section-heading">
+        <div class="settings-section-heading flex items-center gap-2">
           <h2 id="settingsPortfolioTitle">{translateText('Portfolio planning settings')}</h2>
-          <p>{translateText('Configure app-side planning guardrails and defaults for newly observed broker positions.')}</p>
+          <InfoTooltip label={translateText('Portfolio planning settings', getAppLanguage())}>{translateText('Configure app-side planning guardrails and defaults for newly observed broker positions.', getAppLanguage())}</InfoTooltip>
         </div>
         <details
           class="settings-panel space-y-3"
@@ -1118,10 +1117,12 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
             {translateText('Planning controls')}
           </summary>
           <div class="space-y-3">
-          <div class="space-y-1">
-            <p class="text-xs leading-relaxed text-slate-400">{translateText('These are application planning settings, not broker-reported limits or liquidation guarantees. Broker rules remain separate below.')}</p>
-            <p class="settings-form-helper">{translateText('Planning defaults do not modify existing lots, cost basis, journal entries, or broker records.')}</p>
-          </div>
+          <InfoDisclosure label={translateText('Planning notes', getAppLanguage())} className="mb-1">
+            <div class="space-y-1">
+              <p>{translateText('These are application planning settings, not broker-reported limits or liquidation guarantees. Broker rules remain separate below.')}</p>
+              <p>{translateText('Planning defaults do not modify existing lots, cost basis, journal entries, or broker records.')}</p>
+            </div>
+          </InfoDisclosure>
           <form id="portfolioSettingsForm" class="settings-rules-form space-y-3" onSubmit={(event) => {
             event.preventDefault();
             const form = event.currentTarget as HTMLFormElement;
@@ -1130,13 +1131,15 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
           }}>
             <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div class="settings-field-group-heading">{translateText('Portfolio risk guardrails')}</div>
-              <label class="flex flex-col gap-1 text-xs text-slate-300">
-                {translateText('Minimum post-sale account balance (USD)')}
-                <input type="number" step="1" min="-1000000" max="1000000" required value={portfolioSettingValues.breakevenMinimumRemainingBalanceUsd}
+              <div class="flex flex-col gap-1 text-xs text-slate-300">
+                <div class="flex items-center gap-1">
+                  <label for="portfolioMinimumRemainingBalanceUsd">{translateText('Minimum post-sale account balance (USD)')}</label>
+                  <InfoTooltip label={translateText('Minimum post-sale account balance (USD)', getAppLanguage())}>{translateText('The horizon uses your PT, net sale proceeds after sell commission, and daily margin interest—not net-P&L breakeven.', getAppLanguage())}</InfoTooltip>
+                </div>
+                <input id="portfolioMinimumRemainingBalanceUsd" type="number" step="1" min="-1000000" max="1000000" required value={portfolioSettingValues.breakevenMinimumRemainingBalanceUsd}
                   onInput={(event) => setPortfolioSettingValues(current => ({ ...current, breakevenMinimumRemainingBalanceUsd: (event.currentTarget as HTMLInputElement).value }))}
                   class="h-9 rounded border border-slate-700 bg-slate-900 px-2 text-sm text-slate-100"  {...nonAuthFieldProps}/>
-                <span class="text-[11px] leading-relaxed text-slate-500">{translateText('The horizon uses your PT, net sale proceeds after sell commission, and daily margin interest—not net-P&L breakeven.')}</span>
-              </label>
+              </div>
               <label class="flex flex-col gap-1 text-xs text-slate-300">
                 {translateText('Buy More minimum equity (%)')}
                 <input type="number" step="0.5" min="0" max="100" required value={portfolioSettingValues.buyMoreMinimumEquityPercent}
@@ -1191,9 +1194,9 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
       </section>}
 
       {permissions.canEditBrokerRules && <section id="settings-broker-section" class="settings-section" aria-labelledby="settingsBrokerSectionTitle">
-        <div class="settings-section-heading">
+        <div class="settings-section-heading flex items-center gap-2">
           <h2 id="settingsBrokerSectionTitle">{translateText('Broker & Trading Model')}</h2>
-          <p>{translateText('These assumptions affect modeled financing, margin thresholds, and commissions. Confirm values with your broker.')}</p>
+          <InfoTooltip label={translateText('Broker & Trading Model', getAppLanguage())}>{translateText('These assumptions affect modeled financing, margin thresholds, and commissions. Confirm values with your broker.', getAppLanguage())}</InfoTooltip>
         </div>
               <details
         class="settings-panel settings-broker-rules space-y-3"
@@ -1220,10 +1223,10 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
                 {translateText(brokerRulesDirty ? 'Save to apply these assumptions.' : 'Broker assumptions are saved in this browser.')}
               </span>
             </div>
-            <p class="text-[11px] leading-relaxed text-slate-400">{translateText('These browser-stored assumptions affect modeled financing and transaction costs. Confirm every value with your broker; they are not live broker-reported requirements.')}</p>
-            <p class="text-[10px] uppercase tracking-wider text-slate-500">
-              Margin and commission rules (USD)
-            </p>
+            <div class="flex items-center gap-1">
+              <p class="text-[10px] uppercase tracking-wider text-slate-500">Margin and commission rules (USD)</p>
+              <InfoTooltip label={translateText('Margin and commission rules (USD)', getAppLanguage())}>{translateText('These browser-stored assumptions affect modeled financing and transaction costs. Confirm every value with your broker; they are not live broker-reported requirements.', getAppLanguage())}</InfoTooltip>
+            </div>
             <div class="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
               <div class="settings-field-group-heading">{translateText('Broker financing & rollover')}</div>
               <label class="flex flex-col gap-1 text-[10px] text-slate-400">

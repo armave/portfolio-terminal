@@ -49,6 +49,24 @@ describe('app localization', () => {
         .toEqual(placeholders(english));
     }
   });
+  it('localizes the shared information marker and disclosure labels in Russian', () => {
+    expect(translateText('More information about {label}', 'ru')).toBe('Дополнительная информация: {label}');
+    for (const [english, russian] of [
+      ['Synchronization details', 'Детали синхронизации'],
+      ['Planning notes', 'Примечания к планированию'],
+      ['AI data use and storage', 'Использование ИИ и хранение данных'],
+      ['Feed diagnostics', 'Диагностика потока'],
+      ['Performance methodology', 'Методология доходности'],
+      ['depth availability depends on TradeNet support for this instrument and session', 'доступность глубины рынка зависит от поддержки этого инструмента и сессии в TradeNet'],
+      ['Estimate assumptions', 'Допущения оценки'],
+      ['Stress scenario assumptions', 'Допущения стресс-сценария'],
+      ['Estimate only · no broker order is placed', 'Только оценка · брокерский ордер не размещается'],
+      ['Estimate only · no broker order is submitted', 'Только оценка · брокерский ордер не отправляется']
+    ]) {
+      expect(translateText(english, 'ru'), english).toBe(russian);
+    }
+  });
+
   it('localizes notification dismissal and password visibility labels in Russian', () => {
     const labels = [
       ['Dismiss notification', 'Закрыть уведомление'],

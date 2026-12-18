@@ -11,6 +11,7 @@ import { TickerTabs } from './components/TickerTab';
 import { MarketStatusBadge } from './components/MarketStatusBadge';
 import { CloudSyncIndicator } from './components/CloudSyncIndicator';
 import { ToastViewport } from './components/ToastViewport';
+import { InfoMarker } from './components/InfoTooltip';
 import { ProjectionsTable } from './components/ProjectionsTable';
 import { TableScrollRegion } from './components/TableScrollRegion';
 import { EmptyStatePanel } from './components/EmptyStatePanel';
@@ -578,7 +579,7 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
                             title={translateText('Click to view quote source and freshness', getAppLanguage())}
                             onClick={() => setQuoteProviderDetailsOpen((open) => !open)}
                           >
-                            {(dailyMovePercent > 0 ? '+' : '') + dailyMovePercent.toFixed(2)}%{dailyMoveUsdText ? ' / ' + dailyMoveUsdText : ''} {translateText('DAY', getAppLanguage())}
+                            {(dailyMovePercent > 0 ? '+' : '') + dailyMovePercent.toFixed(2)}%{dailyMoveUsdText ? ' / ' + dailyMoveUsdText : ''} {translateText('DAY', getAppLanguage())} <InfoMarker />
                           </button>
                         )}
                         {permissions.isAdmin && !["COMBINED", "CASH_CUSHION", "BALANCE", "CLOSED_HISTORY", "GUEST_HISTORY", "SETTINGS"].includes(activeDeskView) && (

@@ -2,6 +2,7 @@ import { createPortal } from 'preact/compat';
 import { useRef } from 'preact/hooks';
 import { useDialogFocus } from '../ui/dialogFocus';
 import { ModalFrame } from './ModalFrame';
+import { InfoDisclosure } from './InfoDisclosure';
 import { getAppLanguage, translateText } from '../services/i18n';
 import { translateMarginText } from './marginCopy';
 import type { AppLanguage } from '../services/i18n';
@@ -189,7 +190,9 @@ export function MarginRiskOverviewModal({
           {riskSnapshot && (
             <section class="margin-risk-stress" aria-label={translateText('Price shock sensitivity', language)}>
               <h3 class="margin-risk-label mb-2">{translateText('Price shock sensitivity', language)}</h3>
-              <p class="margin-risk-stress-note">{translateText('Uniform declines across tracked long holdings; cash and margin debt stay constant. Uses configured maintenance and stop-out equity ratios; excludes FX changes, short exposure, changing broker requirements and liquidation rules.', language)}</p>
+              <InfoDisclosure label={translateText('Stress scenario assumptions', language)} className="mb-2">
+                <p>{translateText('Uniform declines across tracked long holdings; cash and margin debt stay constant. Uses configured maintenance and stop-out equity ratios; excludes FX changes, short exposure, changing broker requirements and liquidation rules.', language)}</p>
+              </InfoDisclosure>
               {stressResult?.status === 'available' ? (
                 <div class="margin-risk-stress-table-wrap">
                   <table class="margin-risk-stress-table">

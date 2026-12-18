@@ -51,10 +51,12 @@ describe('Buy More table amount formatting', () => {
 });
 
 
-describe('device-persisted Buy More disclosure', () => {
-  it('remembers the read-only scenario summary expansion state on the device', () => {
+describe('Buy More explanation disclosure', () => {
+  it('keeps the scenario summary collapsed by default and does not persist explanatory state', () => {
     const source = readFileSync(new URL('./BuyMoreModal.tsx', import.meta.url), 'utf8');
-    expect(source).toContain("useDeviceDisclosure('buy-more.scenario-summary')");
-    expect(source).toContain('open={scenarioSummaryOpen}');
+    expect(source).toContain('<InfoDisclosure label={translateText(\'Scenario summary\', language)}>');
+    expect(source).toContain('<InfoDisclosure label={translateText(\'Estimate assumptions\', language)}>');
+    expect(source).not.toContain('useDeviceDisclosure');
+    expect(source).not.toContain('scenarioSummaryOpen');
   });
 });
