@@ -171,6 +171,9 @@ const publishGuestPortfolioSnapshots = (): Promise<void> => {
     const brokerSaleRows = brokerSellExecutions
       .map((trade: FreedomExecutedTrade, index: number) => {
         const legacyTrade = trade as unknown as Record<string, unknown>;
+        const legacyDate = typeof legacyTrade.date === 'string' || typeof legacyTrade.date === 'number'
+          ? legacyTrade.date
+          : null;
         const ticker = normalizeExecutionTicker(trade?.ticker);
         const quantity = Math.abs(Number(trade?.quantity ?? legacyTrade.shares ?? 0));
         if (!ticker || !Number.isFinite(quantity) || quantity <= 0) return null;
@@ -195,7 +198,7 @@ const publishGuestPortfolioSnapshots = (): Promise<void> => {
         const totalFees = Number((commissions + fees).toFixed(2));
         const netProfit = trade?.profit == null || !commissionsComplete
           ? null : Number((Number(trade.profit) - totalFees).toFixed(2));
-        const rawTime = Date.parse(String(trade?.executedAt ?? legacyTrade.date ?? ''));
+        const rawTime = Date.parse(String(trade?.executedAt ?? legacyDate ?? ''));
         const tradeCurrency = String(trade?.currency ?? '').trim().toUpperCase();
         const currencyIsUsd = tradeCurrency === '' || tradeCurrency === 'USD';
         const directTradeValue = Number(trade?.tradeValue);
@@ -221,7 +224,7 @@ const publishGuestPortfolioSnapshots = (): Promise<void> => {
           quantity,
           averagePrice: attribution?.averagePrice ?? null,
           purchasedAt: attribution?.purchasedAt ?? null,
-          operationAt: Number.isFinite(rawTime) ? rawTime : trade?.executedAt ?? legacyTrade.date ?? null,
+          operationAt: Number.isFinite(rawTime) ? rawTime : trade?.executedAt ?? legacyDate,
           value: saleValue,
           netProfit,
           guestMetrics,
