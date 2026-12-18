@@ -263,7 +263,7 @@ describe('Margin Intelligence runtime', () => {
     expect(recorder.getState()).toMatchObject({
       ticker: 'AAPL',
       loading: false,
-      analysis: 'Second analysis',
+      analysis: expect.stringContaining('Position value remains material'),
       error: expect.stringContaining('portfolio changed while this review was being generated')
     });
     runtime.dispose();

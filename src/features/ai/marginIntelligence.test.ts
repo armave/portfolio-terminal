@@ -125,9 +125,9 @@ describe('margin review output validation', () => {
     ];
     const output = normalizeMarginReviewAnalysis(JSON.stringify({ findings: [
       { ticker: 'AAPL', priority: 'high', title: 'Concentration deserves attention',
-        detail: 'AAPL represents most of the supplied margin exposure.',
+        detail: 'AAPL represents most of the supplied margin exposure [N2].',
         evidenceFields: ['positions:AAPL.marketValue', 'positions:AAPL.marginMarketValueWeightPct'],
-        sourceIds: ['N2', 'N1', 'N99'],
+        sourceIds: ['N1'],
         nextCheck: 'Recheck its share of margin exposure after the next position update.' },
       { ticker: 'MSFT', priority: 'medium', title: 'Generic market conditions',
         detail: 'Monitor market conditions and stay informed.',

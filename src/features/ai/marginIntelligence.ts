@@ -530,9 +530,9 @@ export function normalizeMarginReviewAnalysis(
     if (!finding) continue;
     const ticker = promptTicker(finding.ticker);
     const priority = promptEnum(finding.priority, ['high', 'medium', 'low']) as 'high' | 'medium' | 'low' | null;
-    const title = promptText(finding.title, 120);
-    const detail = promptText(finding.detail, 360);
-    const nextCheck = promptText(finding.nextCheck, 220);
+    const title = promptText(finding.title, 120)?.replace(/\[N\d{1,2}\]/g, '').trim() || null;
+    const detail = promptText(finding.detail, 360)?.replace(/\[N\d{1,2}\]/g, '').trim() || null;
+    const nextCheck = promptText(finding.nextCheck, 220)?.replace(/\[N\d{1,2}\]/g, '').trim() || null;
     if (!ticker || !validTickers.has(ticker) || !priority || !title || !detail || !nextCheck) continue;
     if ([title, detail, nextCheck].some(isGenericReviewText)) continue;
     if (!Array.isArray(finding.evidenceFields) || !Array.isArray(finding.sourceIds)) continue;
