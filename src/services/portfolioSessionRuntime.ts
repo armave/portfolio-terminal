@@ -14,7 +14,7 @@ export interface PortfolioSessionRuntimeDependencies {
   clearCloudEncryptionSecretCache: () => void;
   clearPendingCloudWrite: () => void;
   activateWorkspaceStorage: (user: AuthUser) => Promise<void>;
-  clearWorkspaceOnAuthFailure: () => Promise<void>;
+  clearWorkspaceForSignedOutSession: () => Promise<void>;
   emitUserChanged: (user: AuthUser | null) => void;
   showToast: (message: string, tone: 'error') => void;
   translate: (message: string) => string;
@@ -120,7 +120,7 @@ export function createPortfolioSessionRuntime(
       dependencies.setAccountId(null);
       dependencies.setSessionIdentity(null);
       try {
-        await dependencies.clearWorkspaceOnAuthFailure();
+        await dependencies.clearWorkspaceForSignedOutSession();
       } catch {
         // Keep the invalid session blocked even if local cleanup is unavailable.
       }
@@ -140,18 +140,52 @@ export function createPortfolioSessionRuntime(
   };
 
   const handleLogout = (_event: UiEvent<undefined>): void => {
+    // Invalidate every callback captured by the signed-in generation before the
+    // network logout can stall. A later login receives a newer generation and
+    // owns any subsequent workspace/credential state.
+    const logoutGeneration = ++publishGeneration;
+    activeWorkspaceIdentity = null;
+    pendingWorkspaceActivation = null;
+    dependencies.setCloudWritePermission(false);
+    dependencies.cancelPendingApiReads();
+    dependencies.clearCloudEncryptionSecretCache();
+    dependencies.clearPendingCloudWrite();
+    dependencies.setAccountRole(null);
+    dependencies.setAccountId(null);
+    dependencies.setSessionIdentity(null);
+    dependencies.emitUserChanged(null);
+
+    // This callback clears the canonical in-memory workspace synchronously,
+    // then switches to the existing device-local offline storage scope.
+    try {
+      void dependencies.clearWorkspaceForSignedOutSession().catch((error) => {
+        dependencies.logSafeDiagnostic(error);
+      });
+    } catch (error) {
+      dependencies.logSafeDiagnostic(error);
+    }
+
     void (async () => {
       try {
         await dependencies.logoutAccount();
       } catch (error) {
         dependencies.logSafeDiagnostic(error);
-        dependencies.showToast(
-          dependencies.translate('Could not sign out cleanly.'),
-          'error'
-        );
+        if (logoutGeneration === publishGeneration) {
+          dependencies.showToast(
+            dependencies.translate('Could not sign out cleanly.'),
+            'error'
+          );
+        }
       } finally {
+        // A fresh authentication transition supersedes this logout cleanup.
+        if (logoutGeneration !== publishGeneration) return;
         dependencies.clearSavedGatewaySecret();
-        await dependencies.persistGatewaySecret();
+        try {
+          await dependencies.persistGatewaySecret();
+        } catch (error) {
+          dependencies.logSafeDiagnostic(error);
+        }
+        if (logoutGeneration !== publishGeneration) return;
         dependencies.clearStoreGatewaySecret();
         dependencies.reloadPage();
       }

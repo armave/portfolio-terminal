@@ -1868,7 +1868,7 @@ const portfolioSessionRuntime = createPortfolioSessionRuntime({
       throw new Error('The authenticated portfolio workspace could not be loaded safely.');
     }
       },
-  clearWorkspaceOnAuthFailure: async () => {
+  clearWorkspaceForSignedOutSession: async () => {
     // Authentication has already failed. Clear visible in-memory data before
     // waiting for IndexedDB or any other asynchronous offline-scope work.
     portfolioStore.replaceWorkspace(createBlankPortfolioState(), false);

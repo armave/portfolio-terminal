@@ -51,7 +51,7 @@ function createFixture(initialRole: AuthUser['role'] | null = 'admin', initialId
     activateWorkspaceStorage: vi.fn(async (user: AuthUser) => {
       calls.push('activate-storage:' + (user.role === 'admin' ? 'owner' : 'guest:' + user.id));
     }),
-    clearWorkspaceOnAuthFailure: vi.fn(async () => {
+    clearWorkspaceForSignedOutSession: vi.fn(async () => {
       calls.push('clear-workspace-on-auth-failure');
     }),
     emitUserChanged: vi.fn((user: AuthUser | null) => calls.push(user ? `user:${user.role}:${user.id}` : 'user:none')),
@@ -218,7 +218,7 @@ describe('portfolio session runtime', () => {
     expect(fixture.dependencies.setSessionIdentity).toHaveBeenCalledWith(null);
     expect(fixture.dependencies.cancelPendingApiReads).toHaveBeenCalledTimes(1);
     expect(fixture.dependencies.clearPendingCloudWrite).toHaveBeenCalledTimes(1);
-    expect(fixture.dependencies.clearWorkspaceOnAuthFailure).toHaveBeenCalledTimes(1);
+    expect(fixture.dependencies.clearWorkspaceForSignedOutSession).toHaveBeenCalledTimes(1);
     expect(fixture.dependencies.emitUserChanged).toHaveBeenCalledWith(null);
   });
 
@@ -232,7 +232,7 @@ describe('portfolio session runtime', () => {
     });
 
     let finishCleanup: (() => void) | undefined;
-    fixture.dependencies.clearWorkspaceOnAuthFailure = vi.fn(async () => {
+    fixture.dependencies.clearWorkspaceForSignedOutSession = vi.fn(async () => {
       await new Promise<void>((resolve) => { finishCleanup = resolve; });
     });
     const runtime = createPortfolioSessionRuntime(fixture.dependencies);
@@ -271,6 +271,67 @@ describe('portfolio session runtime', () => {
       'Only administrators can export backups.',
       'error'
     );
+  });
+
+  it('invalidates the active session and workspace before a pending remote logout settles', async () => {
+    const fixture = createFixture();
+    let finishLogout: ((error?: Error) => void) | undefined;
+    fixture.dependencies.logoutAccount = vi.fn(() => new Promise<void>((resolve, reject) => {
+      finishLogout = (error) => error ? reject(error) : resolve();
+      fixture.calls.push('logout-api');
+    }));
+    const runtime = createPortfolioSessionRuntime(fixture.dependencies);
+    unbindLogout = runtime.bindLogout();
+
+    emitUiEvent('auth:logout');
+    await vi.waitFor(() => expect(finishLogout).toBeTypeOf('function'));
+
+    expect(fixture.getState()).toEqual({ role: null, accountId: null, canWriteCloudState: false });
+    expect(fixture.dependencies.setSessionIdentity).toHaveBeenCalledWith(null);
+    expect(fixture.dependencies.cancelPendingApiReads).toHaveBeenCalledTimes(1);
+    expect(fixture.dependencies.clearCloudEncryptionSecretCache).toHaveBeenCalledTimes(1);
+    expect(fixture.dependencies.clearPendingCloudWrite).toHaveBeenCalledTimes(1);
+    expect(fixture.dependencies.clearWorkspaceForSignedOutSession).toHaveBeenCalledTimes(1);
+    expect(fixture.dependencies.emitUserChanged).toHaveBeenCalledWith(null);
+    expect(fixture.dependencies.clearSavedGatewaySecret).not.toHaveBeenCalled();
+    expect(fixture.dependencies.reloadPage).not.toHaveBeenCalled();
+
+    finishLogout?.(new Error('PT16_REMOTE_LOGOUT_FAILURE_SENTINEL'));
+    await vi.waitFor(() => expect(fixture.dependencies.reloadPage).toHaveBeenCalledTimes(1));
+    expect(fixture.dependencies.clearSavedGatewaySecret).toHaveBeenCalledTimes(1);
+    expect(fixture.dependencies.persistGatewaySecret).toHaveBeenCalledTimes(1);
+    expect(fixture.dependencies.clearStoreGatewaySecret).toHaveBeenCalledTimes(1);
+    expect(fixture.dependencies.showToast).toHaveBeenCalledWith('Could not sign out cleanly.', 'error');
+    expect(JSON.stringify(vi.mocked(fixture.dependencies.showToast).mock.calls))
+      .not.toContain('PT16_REMOTE_LOGOUT_FAILURE_SENTINEL');
+  });
+
+  it('does not let a late remote logout clear or reload a newer authenticated session', async () => {
+    const fixture = createFixture();
+    let finishLogout: ((error?: Error) => void) | undefined;
+    fixture.dependencies.logoutAccount = vi.fn(() => new Promise<void>((resolve, reject) => {
+      finishLogout = (error) => error ? reject(error) : resolve();
+      fixture.calls.push('logout-api');
+    }));
+    fixture.dependencies.getCurrentUser = vi.fn(async () => adminUser);
+    const runtime = createPortfolioSessionRuntime(fixture.dependencies);
+    unbindLogout = runtime.bindLogout();
+
+    emitUiEvent('auth:logout');
+    await vi.waitFor(() => expect(finishLogout).toBeTypeOf('function'));
+    expect(fixture.getState().role).toBeNull();
+    await expect(runtime.publishCurrentUser()).resolves.toEqual(adminUser);
+    expect(fixture.getState()).toEqual({ role: 'admin', accountId: 'admin-a', canWriteCloudState: true });
+
+    finishLogout?.(new Error('PT16_SUPERSEDED_LOGOUT_SENTINEL'));
+    await vi.waitFor(() => expect(fixture.dependencies.logSafeDiagnostic).toHaveBeenCalled());
+    expect(fixture.getState()).toEqual({ role: 'admin', accountId: 'admin-a', canWriteCloudState: true });
+    expect(fixture.dependencies.clearSavedGatewaySecret).not.toHaveBeenCalled();
+    expect(fixture.dependencies.persistGatewaySecret).not.toHaveBeenCalled();
+    expect(fixture.dependencies.clearStoreGatewaySecret).not.toHaveBeenCalled();
+    expect(fixture.dependencies.reloadPage).not.toHaveBeenCalled();
+    expect(fixture.dependencies.showToast).not.toHaveBeenCalled();
+    expect(fixture.dependencies.emitUserChanged).toHaveBeenLastCalledWith(adminUser);
   });
 
   it('redacts remote logout errors while safely diagnosing and completing local sign-out', async () => {
