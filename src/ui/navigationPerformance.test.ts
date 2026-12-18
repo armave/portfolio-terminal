@@ -52,7 +52,10 @@ describe('navigation performance wiring', () => {
 describe('Settings navigation loading stability', () => {
   it('uses one lazy-load fallback and does not replace the whole Settings desk while users load', () => {
     const app = readSource('../App.tsx');
-    const settings = readSource('../components/SettingsDesk.tsx');
+    const settings = [
+      '../components/SettingsDesk.tsx',
+      '../components/SettingsWorkspaceAdminSection.tsx'
+    ].map(path => readSource(path)).join('\n');
     const translations = readSource('../services/i18n-ru.ts');
 
     expect(app).toContain("const shouldRenderSettings = hasOpenedSettings || activeDeskView === 'SETTINGS';");
@@ -67,7 +70,11 @@ describe('Settings navigation loading stability', () => {
 
 describe('Settings layout organization', () => {
   it('separates account actions from refresh and backup controls with responsive groups', () => {
-    const settings = readSource('../components/SettingsDesk.tsx');
+    const settings = [
+      '../components/SettingsDesk.tsx',
+      '../components/SettingsSyncBackupSection.tsx',
+      '../components/SettingsWorkspaceAdminSection.tsx'
+    ].map(path => readSource(path)).join('\n');
     const styles = readSource('../../style.css');
     const translations = readSource('../services/i18n-ru.ts');
 

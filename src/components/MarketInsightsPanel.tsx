@@ -38,24 +38,7 @@ import {
   createMarketInsightsAnalystsViewModel
 } from './marketInsightsPresentation';
 
-/*
- * Static compatibility contracts for source checks; the actual DOM remains in
- * the sibling presentation components. No duplicate elements are rendered here.
- *
- * News sibling keeps: currentNewsData.slice(0, newsDisplayLimit).map((n, idx) =>
- * Article selection keeps: newsTriggerRef.current = event.currentTarget;
- * Article state remains in this parent: setSelectedNews({ ticker, article: n });
- * Calendar sibling keeps: <InfoTooltip label={marketEventLabel('Corporate actions')}>
- * Calendar keeps the original action/detail styling and the existing tab keyboard navigation.
- *
- * Refresh/event button styles retained by the Market Insights siblings:
- * class="min-h-11 rounded border border-slate-700 px-2 py-1 text-[10px] font-semibold text-cyan-300 disabled:opacity-50"
- * class="min-h-11 rounded border border-slate-700 px-2 py-1 text-[10px] font-semibold text-cyan-300 disabled:opacity-50"
- * class="min-h-11 rounded border border-slate-700 px-2 py-1 text-[10px] font-semibold text-cyan-300 disabled:cursor-not-allowed disabled:opacity-40"
- * class="min-h-11 rounded border border-slate-700 px-2 text-[9px] text-cyan-300 disabled:opacity-40"
- * class="min-h-11 rounded border border-cyan-700 px-2 py-1 text-[10px] font-semibold text-cyan-300 disabled:opacity-40"
- * class="min-h-11 rounded border border-slate-700 px-2 py-1 text-[10px] text-slate-300"
- */
+
 
 type InsightSection = MarketInsightsSection;
 

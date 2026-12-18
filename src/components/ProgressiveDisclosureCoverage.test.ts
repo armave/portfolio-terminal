@@ -56,10 +56,17 @@ describe('progressive disclosure coverage', () => {
   });
 
   it('uses marked disclosures for long Settings explanations', () => {
-    const settings = read('./SettingsDesk.tsx');
+    const settings = [
+      read('./SettingsDesk.tsx'),
+      read('./SettingsSyncBackupSection.tsx'),
+      read('./SettingsWorkspaceAdminSection.tsx'),
+      read('./SettingsPortfolioSection.tsx'),
+      read('./SettingsBrokerSection.tsx'),
+      read('./SettingsMaintenanceSection.tsx')
+    ].join('\n');
     const risk = read('./MarginRiskOverviewModal.tsx');
     const summary = read('./SummaryMetricsGrid.tsx');
-    const insights = read('./MarketInsightsPanel.tsx');
+    const insights = [read('./MarketInsightsPanel.tsx'), read('./MarketInsightsCalendarSection.tsx')].join('\n');
     expect(risk).toContain('<InfoDisclosure');
     expect(risk).toContain("translateText('Stress scenario assumptions', language)");
     expect(risk).toContain('This sensitivity is illustrative, not a broker call price or liquidation forecast.');
