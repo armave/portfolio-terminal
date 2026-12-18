@@ -473,7 +473,7 @@ describe('device-local active-view migration', () => {
     tranches: [{ qty: 1, price: 90, date: '2026-12-01' }]
   };
 
-  it.each(['device preference', 'saved snapshot'])('moves the retired Risk route from a %s to Combined without deleting its same-named position', (source) => {
+  it.each(['device preference', 'saved snapshot'])('normalizes the retired Risk route to its only ticker without deleting that position', (source) => {
     expect(saveState({
       positions: { RISK: riskTickerPosition },
       activeView: 'RISK'
@@ -485,13 +485,13 @@ describe('device-local active-view migration', () => {
 
     const store = new PortfolioStore();
 
-    expect(store.getState().activeView).toBe('COMBINED');
+    expect(store.getState().activeView).toBe('RISK');
     expect(store.getState().positions.RISK).toMatchObject({
       ticker: 'RISK',
       shares: 1,
       currentPrice: 100
     });
-    expect(sharedLocalStorage.getItem('portfolio_active_view')).toBe('COMBINED');
+    expect(sharedLocalStorage.getItem('portfolio_active_view')).toBe('RISK');
   });
 });
 

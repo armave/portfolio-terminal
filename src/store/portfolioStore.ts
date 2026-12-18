@@ -303,7 +303,22 @@ export class PortfolioStore {
     // Only migrate legacy holdings when the persisted snapshot truly predates the
     // canonical positions field. An explicitly empty positions map is authoritative.
     const allowLegacyMigration = !Object.prototype.hasOwnProperty.call(saved || {}, 'positions');
-    return this.normalizeState(raw, allowLegacyMigration);
+    const normalized = this.normalizeState(raw, allowLegacyMigration);
+
+    // Persist the resolved device-local route after applying the one-ticker rule.
+    // This keeps legacy route migration and a stale Combined preference from
+    // restoring a view that no longer matches the active ticker count.
+    if (isRetiredRiskView || normalized.activeView !== activeView) {
+      try {
+        if (typeof localStorage !== 'undefined') {
+          localStorage.setItem('portfolio_active_view', normalized.activeView);
+        }
+      } catch {
+        // Keep the normalized in-memory view if browser preference storage is unavailable.
+      }
+    }
+
+    return normalized;
   }
 
   /**
