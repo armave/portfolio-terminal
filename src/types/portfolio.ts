@@ -51,7 +51,7 @@ export interface QuoteDetails {
   exchange?: string;
   currency?: string;
   assetType?: 'EQUITY' | 'ETF' | 'FUND' | 'INDEX' | 'FX' | 'CRYPTO' | 'OPTION' | 'FUTURE' | 'BOND' | 'UNKNOWN';
-  marketSession?: 'PRE' | 'REGULAR' | 'POST' | 'CLOSED' | 'UNKNOWN';
+  marketSession?: 'PRE' | 'REGULAR' | 'POST' | 'OVERNIGHT' | 'CLOSED' | 'UNKNOWN';
   delayClass?: 'live' | 'delayed' | 'indicative' | 'unknown';
   dataQuality?: 'complete' | 'partial' | 'unknown';
   cacheStatus?: 'network' | 'fresh-cache' | 'stale-fallback';

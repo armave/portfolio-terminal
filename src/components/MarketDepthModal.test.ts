@@ -216,7 +216,7 @@ describe('Market Depth modal wiring', () => {
     expect(modalSource).toContain('ariaLabelledBy="marketDepthTitle"');
     expect(modalSource).toContain("aria-label={depthText('Proportional market depth ladder')}");
     expect(modalSource).toContain('<details');
-    expect(modalSource).toContain('depth supplied by TradeNet');
+    expect(modalSource).toContain('depth availability depends on TradeNet support for this instrument and session');
     expect(modalSource).toContain('summary.spread < 0');
     expect(modalSource).toContain("Crossed order book: highest bid is above lowest ask.");
     expect(modalSource).toContain("TradeNet reported book depth:");

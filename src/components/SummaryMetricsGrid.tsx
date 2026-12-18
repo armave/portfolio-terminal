@@ -54,10 +54,10 @@ export function getUsableMarketPrice(value: unknown): number | null {
   return Number.isFinite(price) && price > 0 ? price : null;
 }
 
-/** Market Depth is shown only during premarket, regular, and postmarket sessions. */
+/** The read-only depth action is available overnight as a best-effort TradeNet feed probe. */
 export function shouldShowMarketDepthControls(date = new Date()): boolean {
   const session = getUsEquityMarketSession(date);
-  return session === 'PRE' || session === 'REGULAR' || session === 'POST';
+  return session === 'OVERNIGHT' || session === 'PRE' || session === 'REGULAR' || session === 'POST';
 }
 
 function getCashCushionValueFromState(state: BoardState): number {
