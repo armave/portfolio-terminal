@@ -66,7 +66,7 @@ describe('browser security source boundaries', () => {
     const articleDialog = readFileSync(join(SOURCE_ROOT, 'components', 'MarketNewsArticleDialog.tsx'), 'utf8');
     const marginDialog = readFileSync(join(SOURCE_ROOT, 'components', 'MarginIntelligenceModal.tsx'), 'utf8');
     const insightsPanel = readFileSync(join(SOURCE_ROOT, 'components', 'MarketInsightsPanel.tsx'), 'utf8');
-    const urlValidator = readFileSync(join(SOURCE_ROOT, 'features', 'quotes', 'insightsPanelContent.ts'), 'utf8');
+    const urlValidator = readFileSync(join(SOURCE_ROOT, 'features', 'quotes', 'marketInsightsContent.ts'), 'utf8');
     const settings = readFileSync(join(SOURCE_ROOT, 'components', 'SettingsDesk.tsx'), 'utf8');
 
     expect(boardLinks).toContain('const symbol = encodeURIComponent(ticker)');
@@ -107,7 +107,7 @@ describe('browser security source boundaries', () => {
       .match(/<a\b[^>]*href="[^"]+"/g) || [];
     expect(marginNavigationAnchors).toHaveLength(5);
     expect(marginNavigationAnchors.every(link =>
-      /href="#(?:tickerPositionOverview|tickerAccountContext|tickerMarketTools|tickerProjectionsSection|insightsPanelPanel)"/.test(link)
+      /href="#(?:tickerPositionOverview|tickerAccountContext|tickerMarketTools|tickerProjectionsSection|marketInsightsPanel)"/.test(link)
     )).toBe(true);
   });
 
