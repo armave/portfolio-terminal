@@ -1,0 +1,383 @@
+// @ts-check
+import { ALLOWED_GEMINI_MODELS, isValidDateOnly, jsonError, normalizeGeminiModel } from "./httpSecurity.js";
+const MAX_PROMPT_LENGTH = 12_000;
+
+/**
+ * @typedef {{
+ *   fetchWithTimeout: (input: string | URL | Request, init?: RequestInit, timeoutMs?: number) => Promise<Response>,
+ *   fetch: typeof fetch,
+ *   withProviderCache: (provider: string, key: string, fetcher: () => Promise<any>) => Promise<any>,
+ *   logServerDiagnostic: (level: string, event: string, error: unknown) => void,
+ *   userAgent: string
+ * }} MarketProxyDependencies
+ */
+
+/**
+ * Authentication, authorization, action/method and symbol validation plus per-role
+ * rate limiting intentionally remain in worker.js.
+ * @param {Request} request
+ * @param {any} env
+ * @param {URL} url
+ * @param {string | null} action
+ * @param {string} symbol
+ * @param {Record<string, string>} corsHeaders
+ * @param {MarketProxyDependencies} dependencies
+ * @returns {Promise<Response | null>}
+ */
+export async function handleMarketProxyRoute(request, env, url, action, symbol, corsHeaders, dependencies) {
+    if (action === "news") {
+        if (!symbol) throw new Error("Missing symbol for news.");
+        const toDate = new Date().toISOString().split("T")[0];
+        const fromDate = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString().split("T")[0];
+        const key = env.FINNHUB_KEY || env.FINNHUB_API_KEY;
+        if (!key) return new Response(JSON.stringify({ error: "Finnhub provider key is not configured." }), {
+            status: 500, headers: corsHeaders
+        });
+        let response;
+        try {
+            const endpoint = new URL("https://finnhub.io/api/v1/company-news");
+            endpoint.searchParams.set("symbol", symbol);
+            endpoint.searchParams.set("from", fromDate);
+            endpoint.searchParams.set("to", toDate);
+            response = await dependencies.fetchWithTimeout(endpoint.toString(), {
+                headers: { "X-Finnhub-Token": key, "Accept": "application/json" }
+            });
+        } catch {
+            return jsonError("Finnhub company news is temporarily unavailable.", 502, corsHeaders);
+        }
+        const data = await response.json().catch(() => null);
+        if (!response.ok) {
+            const message = response.status === 429
+                ? "Finnhub company news is rate limited; retry later."
+                : response.status === 401 || response.status === 403
+                    ? "Finnhub company news is unavailable for the configured key or plan."
+                    : "Finnhub company news is temporarily unavailable.";
+            return jsonError(message, response.status, corsHeaders);
+        }
+        if (!Array.isArray(data)) return new Response(
+            JSON.stringify({ error: "Finnhub returned an invalid news response." }),
+            { status: 502, headers: corsHeaders }
+        );
+        return new Response(JSON.stringify(data.slice(0, 10)), { headers: corsHeaders });
+    }
+
+    if (action === "stocktwits") {
+        if (!symbol || symbol.includes(",")) {
+            return jsonError("A single valid symbol is required for Stocktwits.", 400, corsHeaders);
+        }
+        let response;
+        try {
+            response = await dependencies.fetchWithTimeout(
+                "https://api.stocktwits.com/api/2/streams/symbol/" + encodeURIComponent(symbol) + ".json",
+                { headers: { "Accept": "application/json", "User-Agent": dependencies.userAgent } }
+            );
+        } catch {
+            return jsonError("Stocktwits stream is temporarily unavailable.", 502, corsHeaders);
+        }
+        const data = await response.json().catch(() => null);
+        if (!response.ok) {
+            const message = response.status === 429
+                ? "Stocktwits is rate limited; retry later."
+                : response.status === 401 || response.status === 403
+                    ? "Stocktwits stream is unavailable for this request."
+                    : "Stocktwits stream is temporarily unavailable.";
+            return jsonError(message, response.status, corsHeaders);
+        }
+        if (!data || !Array.isArray(data.messages)) {
+            return jsonError("Stocktwits returned an invalid stream response.", 502, corsHeaders);
+        }
+        const standaloneMessages = data.messages.filter((message) =>
+            message && message.conversation?.parent_message_id == null &&
+            message.in_reply_to == null && message.reply_to == null
+        );
+        return new Response(JSON.stringify({
+            symbol, messages: standaloneMessages.slice(0, 40),
+            streamUrl: "https://stocktwits.com/symbol/" + encodeURIComponent(symbol)
+        }), { headers: corsHeaders });
+    }
+
+    if (action === "gemini") {
+        const key = env.GEMINI_KEY || env.GEMINI_API_KEY || env.GOOGLE_API_KEY;
+        if (!key) return new Response(JSON.stringify({
+            error: "Gemini key is missing from Worker environment variables. Set GEMINI_KEY in Cloudflare settings."
+        }), { status: 500, headers: corsHeaders });
+        const body = await request.json().catch(() => null);
+        if (!body || typeof body !== "object" || Array.isArray(body)) {
+            return jsonError("Request body must be a JSON object.", 400, corsHeaders);
+        }
+        const prompt = body.prompt;
+        if (typeof prompt !== "string" || !prompt.trim()) {
+            return new Response(JSON.stringify({ error: "Missing 'prompt' in request body." }), {
+                status: 400, headers: corsHeaders
+            });
+        }
+        if (prompt.length > MAX_PROMPT_LENGTH) {
+            return jsonError("Prompt exceeds the 12,000-character limit.", 413, corsHeaders);
+        }
+        const requestedModel = body.model === undefined ? undefined : normalizeGeminiModel(body.model);
+        if (requestedModel !== undefined &&
+            (typeof requestedModel !== "string" || !ALLOWED_GEMINI_MODELS.includes(requestedModel))) {
+            return jsonError("Unsupported Gemini model.", 400, corsHeaders);
+        }
+        const models = /** @type {string[]} */ ([
+            requestedModel, "gemini-3.8-flash", "gemini-3.1-flash-lite", "gemini-3.5-flash-lite", "gemini-3.1-flash"
+        ].filter((model) => typeof model === "string")
+            .map((model) => model.replace(/^models\//, ""))
+            .filter((model) => ALLOWED_GEMINI_MODELS.includes(model)));
+        const candidates = Array.from(new Set(models)).slice(0, 3);
+        /** @type {Response | null} */
+        let lastResponse = null;
+        for (const rawModel of candidates) {
+            const model = rawModel.startsWith("models/") ? rawModel : "models/" + rawModel;
+            const controller = new AbortController();
+            let timeoutId;
+            try {
+                timeoutId = setTimeout(() => controller.abort(new Error("Gemini upstream request timed out after 10 seconds")), 10_000);
+                const upstream = await dependencies.fetch(
+                    "https://generativelanguage.googleapis.com/v1beta/" + model + ":generateContent",
+                    {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json", "x-goog-api-key": key.trim() },
+                        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }),
+                        signal: controller.signal
+                    }
+                );
+                const data = await upstream.json().catch(() => null);
+                if (upstream.ok && data) {
+                    return new Response(JSON.stringify(data), { status: 200, headers: corsHeaders });
+                }
+                lastResponse = upstream;
+                dependencies.logServerDiagnostic("warn", "gemini_provider_failed",
+                    new Error("Gemini upstream response was unsuccessful."));
+            } catch (error) {
+                dependencies.logServerDiagnostic("error", "gemini_provider_failed", error);
+            } finally {
+                if (timeoutId !== undefined) clearTimeout(timeoutId);
+            }
+        }
+        return jsonError("Gemini provider is temporarily unavailable.",
+            lastResponse && Number.isInteger(lastResponse.status) &&
+            lastResponse.status >= 400 && lastResponse.status <= 599 ? lastResponse.status : 502,
+            corsHeaders);
+    }
+
+    if (action === "provider-quote") {
+        const provider = url.searchParams.get("provider");
+        if (!symbol) return new Response(JSON.stringify({ error: "Missing required 'symbol' parameter." }), {
+            status: 400, headers: corsHeaders
+        });
+        let endpoint;
+        const headers = /** @type {Record<string, string>} */ ({
+            "Accept": "application/json", "User-Agent": dependencies.userAgent
+        });
+        let providerName;
+        if (provider === "finnhub") {
+            const key = env.FINNHUB_KEY || env.FINNHUB_API_KEY;
+            if (!key) return new Response(JSON.stringify({ error: "Finnhub provider key is not configured." }), {
+                status: 500, headers: corsHeaders
+            });
+            providerName = "Finnhub";
+            endpoint = "https://finnhub.io/api/v1/quote?symbol=" + encodeURIComponent(symbol);
+            headers["X-Finnhub-Token"] = key;
+        } else if (provider === "twelvedata") {
+            const key = env.TWELVE_KEY || env.TWELVEDATA_KEY;
+            if (!key) return new Response(JSON.stringify({ error: "Twelve Data provider key is not configured." }), {
+                status: 500, headers: corsHeaders
+            });
+            providerName = "Twelve Data";
+            endpoint = "https://api.twelvedata.com/quote?symbol=" + encodeURIComponent(symbol) +
+                "&apikey=" + encodeURIComponent(key);
+        } else {
+            return new Response(JSON.stringify({ error: "Unsupported quote provider." }), { status: 400, headers: corsHeaders });
+        }
+        try {
+            const cacheProvider = provider === "finnhub" ? "finnhub" : "twelvedata";
+            const data = await dependencies.withProviderCache(cacheProvider, symbol, async () => {
+                const upstream = await dependencies.fetchWithTimeout(endpoint, { headers });
+                const payload = await upstream.json().catch(() => null);
+                if (!upstream.ok) throw Object.assign(
+                    new Error(payload?.error || providerName + " returned HTTP " + upstream.status + "."),
+                    { status: upstream.status, headers: upstream.headers }
+                );
+                if (!payload || typeof payload !== "object") throw new Error(providerName + " returned an invalid response.");
+                return payload;
+            });
+            return new Response(JSON.stringify(data), { headers: corsHeaders });
+        } catch (error) {
+            const failure = /** @type {any} */ (error);
+            const status = Number.isInteger(failure?.status) && failure.status >= 400 && failure.status <= 599
+                ? failure.status : 502;
+            const responseHeaders = { ...corsHeaders };
+            if (Number.isFinite(Number(failure?.retryAfterSeconds)) && Number(failure.retryAfterSeconds) > 0) {
+                responseHeaders["Retry-After"] = String(Math.min(60, Math.ceil(Number(failure.retryAfterSeconds))));
+            }
+            dependencies.logServerDiagnostic("warn", "provider_quote_failed", error);
+            return jsonError(status === 429
+                ? providerName + " quote is rate limited; retry later."
+                : providerName + " quote is temporarily unavailable.", status, responseHeaders);
+        }
+    }
+
+    if (action === "provider-history") {
+        const ticker = symbol.trim();
+        const resolution = url.searchParams.get("resolution") || "D";
+        const from = Number(url.searchParams.get("from"));
+        const to = Number(url.searchParams.get("to"));
+        const supported = new Set(["1", "5", "15", "30", "60", "D", "W", "M"]);
+        const key = env.FINNHUB_KEY || env.FINNHUB_API_KEY;
+        if (!ticker || ticker.includes(",") || !/^[A-Z0-9.^=-]{1,20}$/.test(ticker)) {
+            return jsonError("A single valid historical symbol is required.", 400, corsHeaders);
+        }
+        if (!supported.has(resolution)) return jsonError("Unsupported Finnhub candle resolution.", 400, corsHeaders);
+        if (!Number.isSafeInteger(from) || !Number.isSafeInteger(to) || from <= 0 || to <= from ||
+            to - from > 20 * 366 * 86400) {
+            return jsonError("Historical date range is invalid or exceeds the 20-year limit.", 400, corsHeaders);
+        }
+        if (!key) return jsonError("Finnhub provider key is not configured.", 503, corsHeaders);
+        try {
+            const data = await dependencies.withProviderCache("finnhub_history",
+                [ticker, resolution, from, to].join(":"), async () => {
+                    const endpoint = new URL("https://finnhub.io/api/v1/stock/candle");
+                    endpoint.searchParams.set("symbol", ticker);
+                    endpoint.searchParams.set("resolution", resolution);
+                    endpoint.searchParams.set("from", String(from));
+                    endpoint.searchParams.set("to", String(to));
+                    const upstream = await dependencies.fetchWithTimeout(endpoint.toString(), {
+                        headers: {
+                            "Accept": "application/json", "User-Agent": dependencies.userAgent, "X-Finnhub-Token": key
+                        }
+                    });
+                    const raw = await upstream.json().catch(() => null);
+                    if (!upstream.ok) throw Object.assign(
+                        new Error("Finnhub historical data is temporarily unavailable."), { status: upstream.status }
+                    );
+                    if (!raw || raw.s !== "ok" || !Array.isArray(raw.t) || !Array.isArray(raw.c) ||
+                        raw.t.length !== raw.c.length || raw.t.length > 20_000) {
+                        throw Object.assign(new Error("Finnhub returned invalid historical candles."), { status: 502 });
+                    }
+                    /** @type {Array<Record<string, number>>} */
+                    const points = [];
+                    for (let index = 0; index < raw.t.length; index += 1) {
+                        const seconds = Number(raw.t[index]), close = Number(raw.c[index]);
+                        if (!Number.isSafeInteger(seconds) || seconds <= 0 || !Number.isFinite(close) || close <= 0) continue;
+                        const point = { timestamp: seconds * 1000, price: close };
+                        for (const [field, values] of [["open", raw.o], ["high", raw.h], ["low", raw.l], ["volume", raw.v]]) {
+                            const value = Array.isArray(values) ? Number(values[index]) : NaN;
+                            if (Number.isFinite(value) && (field === "volume" ? value >= 0 : value > 0)) point[field] = value;
+                        }
+                        points.push(point);
+                    }
+                    if (!points.length) throw Object.assign(
+                        new Error("Finnhub returned no valid historical prices."), { status: 502 }
+                    );
+                    points.sort((left, right) => left.timestamp - right.timestamp);
+                    return {
+                        ok: true, provider: "Finnhub", symbol: ticker, interval: resolution,
+                        observedAt: points[points.length - 1].timestamp, points
+                    };
+                });
+            return new Response(JSON.stringify({ ...data, receivedAt: Date.now() }), { headers: corsHeaders });
+        } catch (error) {
+            const failure = /** @type {any} */ (error);
+            const status = Number.isInteger(failure?.status) && failure.status >= 400 && failure.status <= 599
+                ? failure.status : 502;
+            return jsonError(status === 429
+                ? "Finnhub historical data is rate limited; retry later."
+                : "Finnhub historical data is temporarily unavailable.", status, corsHeaders);
+        }
+    }
+
+    if (action === "market-calendar") {
+        const requestedExchange = (url.searchParams.get("exchange") || "").trim().toUpperCase();
+        const exchangeCodes = /** @type {Record<string, string>} */ ({
+            US: "US", NASDAQ: "US", NYSE: "US", LSE: "L", XETRA: "DE", TSX: "TO", TSE: "T", HKEX: "HK"
+        });
+        const providerExchange = exchangeCodes[requestedExchange];
+        const key = env.FINNHUB_KEY || env.FINNHUB_API_KEY;
+        if (!providerExchange) return jsonError("Unsupported market calendar exchange.", 400, corsHeaders);
+        if (!key) return jsonError("Finnhub provider key is not configured.", 503, corsHeaders);
+        try {
+            const [holidayPayload, statusPayload] = await Promise.all([
+                dependencies.withProviderCache("finnhub_calendar", providerExchange, async () => {
+                    const endpoint = new URL("https://finnhub.io/api/v1/stock/market-holiday");
+                    endpoint.searchParams.set("exchange", providerExchange);
+                    const upstream = await dependencies.fetchWithTimeout(endpoint.toString(), {
+                        headers: {
+                            "Accept": "application/json", "User-Agent": dependencies.userAgent, "X-Finnhub-Token": key
+                        }
+                    });
+                    const raw = await upstream.json().catch(() => null);
+                    if (!upstream.ok || !raw || raw.exchange !== providerExchange ||
+                        typeof raw.timezone !== "string" || !Array.isArray(raw.data)) {
+                        throw Object.assign(new Error("Finnhub exchange holiday calendar is temporarily unavailable."),
+                            { status: upstream.status === 429 ? 429 : 502 });
+                    }
+                    return raw;
+                }),
+                dependencies.withProviderCache("finnhub_market_status", providerExchange, async () => {
+                    const endpoint = new URL("https://finnhub.io/api/v1/stock/market-status");
+                    endpoint.searchParams.set("exchange", providerExchange);
+                    const upstream = await dependencies.fetchWithTimeout(endpoint.toString(), {
+                        headers: {
+                            "Accept": "application/json", "User-Agent": dependencies.userAgent, "X-Finnhub-Token": key
+                        }
+                    });
+                    const raw = await upstream.json().catch(() => null);
+                    if (!upstream.ok || !raw || raw.exchange !== providerExchange ||
+                        typeof raw.timezone !== "string" || !Number.isFinite(Number(raw.t))) {
+                        throw Object.assign(new Error("Finnhub current market status is temporarily unavailable."),
+                            { status: upstream.status === 429 ? 429 : 502 });
+                    }
+                    return raw;
+                })
+            ]);
+            if (holidayPayload.timezone !== statusPayload.timezone) {
+                throw Object.assign(new Error("Finnhub exchange calendar timezone sources disagree."), { status: 502 });
+            }
+            const events = holidayPayload.data.slice(0, 300).flatMap((row) => {
+                if (!row || typeof row !== "object" || Array.isArray(row) ||
+                    typeof row.atDate !== "string" || !isValidDateOnly(row.atDate)) return [];
+                const eventName = typeof row.eventName === "string" && row.eventName.length <= 100 ? row.eventName : null;
+                const tradingHour = typeof row.tradingHour === "string" && row.tradingHour.length <= 32 ? row.tradingHour : "";
+                let earlyCloseMinute = null;
+                if (tradingHour) {
+                    const match = /^(\d{2}):(\d{2})-(\d{2}):(\d{2})$/.exec(tradingHour);
+                    if (match) {
+                        const openHour = Number(match[1]), openMinute = Number(match[2]);
+                        const closeHour = Number(match[3]), closeMinute = Number(match[4]);
+                        const valid = openHour < 24 && closeHour < 24 && openMinute < 60 && closeMinute < 60 &&
+                            closeHour * 60 + closeMinute > openHour * 60 + openMinute;
+                        if (valid) earlyCloseMinute = closeHour * 60 + closeMinute;
+                    }
+                }
+                return [{
+                    date: row.atDate, name: eventName, tradingHour: tradingHour || null,
+                    kind: earlyCloseMinute === null ? "CLOSED" : "EARLY_CLOSE", earlyCloseMinute
+                }];
+            });
+            const holidays = events.filter((event) => event.kind === "CLOSED").map((event) => event.date);
+            const earlyCloses = Object.fromEntries(events
+                .filter((event) => event.kind === "EARLY_CLOSE" && event.earlyCloseMinute !== null)
+                .map((event) => [event.date, event.earlyCloseMinute]));
+            return new Response(JSON.stringify({
+                ok: true, provider: "Finnhub", exchange: requestedExchange, providerExchange,
+                timeZone: holidayPayload.timezone, receivedAt: Date.now(), events, holidays, earlyCloses,
+                marketStatus: {
+                    isOpen: statusPayload.isOpen === true,
+                    session: typeof statusPayload.session === "string" ? statusPayload.session : null,
+                    holiday: typeof statusPayload.holiday === "string" ? statusPayload.holiday : null,
+                    timeZone: statusPayload.timezone,
+                    timestamp: Number(statusPayload.t) * 1000
+                }
+            }), { headers: corsHeaders });
+        } catch (error) {
+            const failure = /** @type {any} */ (error);
+            const status = Number.isInteger(failure?.status) && failure.status >= 400 && failure.status <= 599
+                ? failure.status : 502;
+            return jsonError(status === 429
+                ? "Finnhub exchange calendar is rate limited; retry later."
+                : "Finnhub exchange calendar is temporarily unavailable.", status, corsHeaders);
+        }
+    }
+    return null;
+}

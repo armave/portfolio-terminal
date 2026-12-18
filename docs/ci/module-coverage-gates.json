@@ -343,6 +343,34 @@
         "functions": 97,
         "branches": 85
       }
+    },
+    "worker/authRoutes.js": {
+      "baseline": {
+        "lines": 100,
+        "statements": 100,
+        "functions": 100,
+        "branches": 100
+      },
+      "minimum": {
+        "lines": 0,
+        "statements": 0,
+        "functions": 0,
+        "branches": 0
+      }
+    },
+    "worker/marketProxyRoutes.js": {
+      "baseline": {
+        "lines": 100,
+        "statements": 100,
+        "functions": 100,
+        "branches": 100
+      },
+      "minimum": {
+        "lines": 0,
+        "statements": 0,
+        "functions": 0,
+        "branches": 0
+      }
     }
   }
 }
