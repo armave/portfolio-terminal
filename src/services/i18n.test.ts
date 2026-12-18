@@ -719,7 +719,7 @@ describe('app localization', () => {
   it('localizes the live-only Market Depth modal and status states in Russian', () => {
     const marketDepthCopy = [
       'TradeNet · Order Book', 'Market Depth',
-      'Authenticated live book · read-only · depth supplied by TradeNet',
+      'Authenticated live book · read-only · depth availability depends on TradeNet support for this instrument and session',
       'Live', 'Connected · awaiting data', 'Connecting…', 'Disconnected', 'Stream error',
       'Opening the authenticated live book stream…',
       'Connection interrupted. Reconnecting to the live Market Depth stream…',
