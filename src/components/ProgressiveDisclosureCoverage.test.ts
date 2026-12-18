@@ -25,7 +25,7 @@ describe('progressive disclosure coverage', () => {
   });
 
   it('marks financial and data-quality caveats without removing them from the interface', () => {
-    const balance = read('./CashCushionDesk.tsx');
+    const balance = read('./CashCushionHoldingsSummary.tsx');
     const cash = read('./CashActivityLedger.tsx');
     const closed = read('./ClosedHistoryDesk.tsx');
     const performance = read('./PortfolioPerformancePanel.tsx');
