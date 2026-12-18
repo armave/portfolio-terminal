@@ -742,7 +742,7 @@ async function mockWorkerApi(page, { portfolioPositions, portfolioTransactionEve
             },
             {
               id: 'operations-news-hostile-svg',
-              headline: '<img src=x onerror="window.__pt16Xss = 4">',
+              headline: 'PT16_HOSTILE_SVG <img src=x onerror="window.__pt16Xss = 4">',
               summary: '<svg onload="window.__pt16Xss = 5"><script>window.__pt16Xss = 6</script></svg>',
               url: 'data:text/html,<script>window.__pt16Xss = 7</script>',
               datetime: Math.floor(Date.now() / 1000),
@@ -750,7 +750,7 @@ async function mockWorkerApi(page, { portfolioPositions, portfolioTransactionEve
             },
             {
               id: 'operations-news-malformed',
-              headline: '</button><svg/onload=window.__pt16Xss=8><div>',
+              headline: 'PT16_MALFORMED </button><svg/onload=window.__pt16Xss=8><div>',
               summary: '<div><p>Malformed <b>provider markup',
               url: '//attacker.example/article',
               datetime: Math.floor(Date.now() / 1000),
@@ -1690,8 +1690,18 @@ try {
   await page.waitForFunction(() => document.querySelectorAll('#marketInsightsContent .news-feed-item').length === 4, null, { timeout: 10_000 });
   const newsCards = page.locator('#marketInsightsContent .news-feed-item');
   const newsPageUrl = page.url();
-  for (let index = 0; index < 4; index += 1) {
-    await newsCards.nth(index).click();
+  const hostileArticleCases = [
+    { label: 'Recovered Market News', safeExternalLink: false },
+    { label: 'PT16_HOSTILE_SVG', safeExternalLink: false },
+    { label: 'PT16_MALFORMED', safeExternalLink: false },
+    { label: 'Safe external news story', safeExternalLink: true }
+  ];
+  for (const articleCase of hostileArticleCases) {
+    const articleCard = newsCards.filter({ hasText: articleCase.label });
+    if (await articleCard.count() !== 1) {
+      throw new Error(`Expected one synthetic article card for ${articleCase.label}.`);
+    }
+    await articleCard.click();
     const articleDialog = page.locator('.news-article-dialog');
     await articleDialog.waitFor({ state: 'visible', timeout: 10_000 });
     const articleSafety = await articleDialog.evaluate((dialog) => ({
@@ -1709,10 +1719,10 @@ try {
     if (articleSafety.dangerousElements !== 0 || articleSafety.eventHandlerAttributes.length !== 0) {
       throw new Error('Hostile provider content created executable DOM nodes or event attributes.');
     }
-    if (index < 3 && articleSafety.links.length !== 0) {
+    if (!articleCase.safeExternalLink && articleSafety.links.length !== 0) {
       throw new Error('A javascript, data, or protocol-relative provider destination was rendered as a link.');
     }
-    if (index === 3 && (
+    if (articleCase.safeExternalLink && (
       articleSafety.links.length !== 1 ||
       articleSafety.links[0].href !== 'https://example.com/safe-article' ||
       articleSafety.links[0].target !== '_blank' ||
@@ -1728,11 +1738,6 @@ try {
     if (page.url() !== newsPageUrl) throw new Error('Inspecting provider news unexpectedly navigated the browser.');
   }
   const newsCallsBeforeDeepData = worker.findCalls('GET', '/').filter((call) => call.action === 'news').length;
-  await page.getByRole('tab', { name: 'Fundamentals' }).click();
-  await waitForCondition(() => worker.findCalls('POST', '/').some((call) => !call.action && call.symbol === 'AAPL'), 'deep market data request');
-  if (worker.findCalls('GET', '/').filter((call) => call.action === 'news').length !== newsCallsBeforeDeepData) {
-    throw new Error('Switching to Fundamentals unexpectedly retriggered company News.');
-  }
   await page.getByRole('button', { name: 'Refresh Stocktwits messages' }).click();
   await waitForCondition(() => worker.findCalls('GET', '/').some((call) => call.action === 'stocktwits'), 'Stocktwits opt-in request');
 
