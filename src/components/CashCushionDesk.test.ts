@@ -322,12 +322,14 @@ describe('cash holdings quote context', () => {
     expect(deskSource.slice(guestCards, marketDepthAction)).not.toContain("emitUiEvent('market:depth-request'");
   });
 
-  it('keeps the row-level depth control hidden during closed, overnight, weekend and holiday periods', () => {
+  it('keeps the row-level depth control available overnight and hidden during closed periods', () => {
     expect(shouldShowCashHoldingMarketDepth(new Date('2026-11-02T12:00:00.000Z'))).toBe(true);
     expect(shouldShowCashHoldingMarketDepth(new Date('2026-11-02T15:00:00.000Z'))).toBe(true);
     expect(shouldShowCashHoldingMarketDepth(new Date('2026-11-02T22:00:00.000Z'))).toBe(true);
     expect(shouldShowCashHoldingMarketDepth(new Date('2026-11-03T02:00:00.000Z'))).toBe(false);
-    expect(shouldShowCashHoldingMarketDepth(new Date('2026-12-07T02:00:00.000Z'))).toBe(false);
+    expect(shouldShowCashHoldingMarketDepth(new Date('2026-12-07T02:00:00.000Z'))).toBe(true);
+    expect(shouldShowCashHoldingMarketDepth(new Date('2027-01-18T02:00:00.000Z'))).toBe(false);
+    expect(shouldShowCashHoldingMarketDepth(new Date('2027-01-19T02:00:00.000Z'))).toBe(true);
     expect(shouldShowCashHoldingMarketDepth(new Date('2026-11-07T15:00:00.000Z'))).toBe(false);
     expect(shouldShowCashHoldingMarketDepth(new Date('2026-11-26T15:00:00.000Z'))).toBe(false);
   });

@@ -2,7 +2,7 @@
 
 ## Scope
 
-The local New York calendar in `src/services/marketSession.ts` supports quote-refresh request gating and the shared Market Status badge. During an eligible overnight window, the badge displays `OVERNIGHT` when TradeNet reports `CLOSED` or its status is missing/stale. Fresh non-closed TradeNet phases, including `MIXED`, remain authoritative. This is a local session-display overlay: the raw broker status is preserved, and the label is not an order-routing calendar, per-symbol venue determination, or guarantee that a broker accepts an order. Market Depth eligibility is unchanged.
+The local New York calendar in `src/services/marketSession.ts` supports quote-refresh request gating and the shared Market Status badge. During an eligible overnight window, the badge displays `OVERNIGHT` when TradeNet reports `CLOSED` or its status is missing/stale. Fresh non-closed TradeNet phases, including `MIXED`, remain authoritative. This is a local session-display overlay: the raw broker status is preserved, and the label is not an order-routing calendar, per-symbol venue determination, or guarantee that a broker accepts an order. The existing administrator-only Market Depth modal is available during the local overnight window as a read-only TradeNet probe; only a validated provider snapshot is shown as live.
 
 ## Schedule
 
@@ -24,7 +24,28 @@ The quote-refresh calendar keys the overnight request window to its associated t
 
 `createMarketRequestGate` caches only completed successful responses during fully closed intervals. The effective session comes from fresh recognized TradeNet market status first; `MIXED` and fresh premarket/regular/postmarket states never enter the fully closed cache. Provider status older than 15 minutes or implausibly future-dated falls back to the local New York calendar. Because the local `OVERNIGHT` window is treated as open for quote-refresh purposes, it bypasses the closed-hours cache and allows normal quote refresh attempts. This request-gating behavior is not broker market status or proof of trading availability. Existing exact-request deduplication, in-flight coalescing and retry-on-error behavior remain unchanged. Explicit/manual quote refresh bypasses the closed-session cache.
 
-A healthy quote socket remains idle while the feed is quiet; absence of quote messages is not a reconnect signal when browser PONGs continue. If the quote socket closes during an effective full closure, reconnect attempts are paused and reevaluated using fresh provider status or the next local quote-refresh window. The next quote-refresh window is separate from the Market Status badge countdown: an eligible 21:00 ET overnight quote window can resume the feed before the local 04:00 ET premarket status transition. This does not enable Market Depth or assert that Freedom Broker accepts overnight trades. A fresh provider `CLOSED` phase uses a bounded five-minute recheck; a fresh `MIXED` phase is never treated as fully closed.
+A healthy quote socket remains idle while the feed is quiet; absence of quote messages is not a reconnect signal when browser PONGs continue. If the quote socket closes during an effective full closure, reconnect attempts are paused and reevaluated using fresh provider status or the next local quote-refresh window. The next quote-refresh window is separate from the Market Status badge countdown: an eligible 21:00 ET overnight quote window can resume the feed before the local 04:00 ET premarket status transition. The same local window exposes the existing administrator-only Market Depth modal as a read-only probe. A live state still requires an actual validated TradeNet book; this does not establish that Freedom accepts orders or supplies depth for every security. A fresh provider `CLOSED` phase uses a bounded five-minute recheck; a fresh `MIXED` phase is never treated as fully closed.
+
+## Freedom Broker extended-hours schedule
+
+Freedom Broker's FAQ updated December 11, 2026 describes a broker schedule in Astana time (UTC+5), distinct from the generic New York exchange calendar:
+
+| Astana time | Freedom ITS | Other US securities |
+|---|---|---|
+| 07:00–14:00 | Overnight; selected ITS symbols only; limit orders | No trading |
+| 14:00–19:30 | Premarket; limit orders | Premarket; market orders may be submitted but are executed at the main-session open |
+| 19:30–02:00 | Main session; limit and market orders | Main session; limit and market orders |
+| 02:00–03:45 | Postmarket; limit orders | Postmarket; limit orders |
+| 03:45–06:00 | Closed | Postmarket; limit orders |
+| 06:00–07:00 | Break | Break |
+
+OTC securities and options are limited to the main session. The 07:00 ITS start applies only to securities whose previous schedule began at 09:00; other ITS instruments retain their own instrument-specific start. The FAQ states that the extended schedule is in test mode and may be refined. It also documents US-holiday exceptions where ITS may continue trading while other US securities are closed.
+
+Weekend ITS is a separate schedule: available listed symbols can trade Saturday and Sunday from 10:00 to 00:00 Astana time, and weekend trades belong to Monday's trading day. This is not the weekday Nasdaq overnight phase. Freedom says the US daylight-saving transition on March 14, 2027 shifts other US security sessions one hour earlier in Astana time and that ITS schedule changes will be announced separately.
+
+The application does not currently ingest Freedom's authoritative per-instrument ITS trading-hours catalogue. It therefore cannot safely infer ticker eligibility or map every ITS/holiday/weekend schedule from the broad New York calendar. Overnight Market Depth is exposed as a best-effort, administrator-only, read-only probe during the app's generic New York overnight window. The modal reports live data only after receiving a validated TradeNet order-book snapshot; an unavailable/empty book is not zero liquidity and is not evidence of tradability. The existing quote trading-date partitioning is intentionally unchanged pending a venue-aware broker schedule.
+
+Source: [Freedom Broker — Extended trading hours in the US market](https://fbroker.kz/en/faq/question/extended-trading-hours-in-the-us-market). See also [Freedom Broker — ITS trading hours](https://fbroker.kz/faq/question/what-are-the-trading-hours-for-its).
 
 ## Boundaries and financial semantics
 
@@ -34,10 +55,12 @@ The market-session resolver and `src/domain/tradingCalendar.ts` both interpret i
 
 The trading calendar includes the observed Juneteenth market closure beginning in 2022, when NYSE began observing the holiday. Earlier dates are not retroactively marked as exchange holidays. The calendar change affects U.S.-equity trading-day and projection-date classification only; it does not modify margin-interest accrual, commission calculations, trade-date accounting, settlement, FIFO, cashflows, or persisted portfolio state.
 
-The TradeNet `markets` event remains the raw source for the shared status badge. The effective display preserves fresh recognized provider phases except that `CLOSED` is shown as `OVERNIGHT` while the eligible local New York overnight window is active; stale or unavailable status falls back to the local calendar, including its `OVERNIGHT` phase. The raw provider status and schedule values are not rewritten. Schedule values `o`, `c`, and `dt` remain raw because their units/timezone semantics are unverified. A mixed Nasdaq/NYSE provider report remains `MIXED`. The broad overnight label does not establish per-symbol venue/instrument tradability and does not enable Market Depth.
+The TradeNet `markets` event remains the raw source for the shared status badge. The effective display preserves fresh recognized provider phases except that `CLOSED` is shown as `OVERNIGHT` while the eligible local New York overnight window is active; stale or unavailable status falls back to the local calendar, including its `OVERNIGHT` phase. The raw provider status and schedule values are not rewritten. Schedule values `o`, `c`, and `dt` remain raw because their units/timezone semantics are unverified. A mixed Nasdaq/NYSE provider report remains `MIXED`. The broad overnight label does not establish per-symbol venue/instrument tradability. Market Depth can be requested through the existing read-only modal, but actual availability remains dependent on TradeNet's instrument/session feed.
 
 ## External schedule references
 
+- [Freedom Broker — Extended trading hours in the US market](https://fbroker.kz/en/faq/question/extended-trading-hours-in-the-us-market)
+- [Freedom Broker — ITS trading hours](https://fbroker.kz/faq/question/what-are-the-trading-hours-for-its)
 - [Nasdaq 23/5 Trading Information Hub](https://www.nasdaq.com/23-5-trading)
 - [Nasdaq Equity Trader Alert #2026-72 — Global Trading Hours Schedule (November 20, 2026)](https://www.nasdaqtrader.com/TraderNews.aspx?id=ETA2026-72)
 - [Nasdaq Data News #2026-8 — Direct 9:00 PM to 4:00 AM Market Data Access (September 24, 2026)](https://www.nasdaqtrader.com/TraderNews.aspx?id=DN2026-8)
