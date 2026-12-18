@@ -100,7 +100,7 @@ describe('cash / borrowed split editor', () => {
     expect(deskSource).toContain('value={draft.cash}');
     expect(deskSource).toContain('value={draft.margin}');
     expect(deskSource).toContain('validateActiveTrancheMixDraft(draft.cash, draft.margin, tranche.quantity)');
-    expect(deskSource).toContain('onClick={save}');
+    expect(deskSource).toContain('onSave={save}');
     expect(deskSource).toContain("translateText('Save allocation', getAppLanguage())");
     expect(deskSource).toContain("translateText('Cancel', getAppLanguage())");
     expect(deskSource).not.toContain('onBlur={(event) => commitMixInput');
@@ -321,6 +321,8 @@ describe('cash holdings quote context', () => {
     const tableComponentStart = deskSource.indexOf('export function CashCushionHoldingsTable');
     expect(deskSource).toContain('onClick={() => onMarketDepthRequest(h.ticker)}');
     expect(deskSource).toContain("onMarketDepthRequest={(ticker) => emitUiEvent('market:depth-request', { ticker })}");
+    expect(deskSource).toContain('window.setInterval(refreshMarketSession, 30_000)');
+    expect(deskSource).toContain("window.addEventListener('focus', refreshMarketSession)");
     expect(guestCards).toBeGreaterThan(-1);
     expect(tableComponentStart).toBeGreaterThan(guestCards);
     expect(deskSource.slice(guestCards, tableComponentStart)).not.toContain('market:depth-request');
