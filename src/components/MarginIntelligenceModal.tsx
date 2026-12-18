@@ -6,11 +6,7 @@ import { getAppLanguage, translateText } from '../services/i18n';
 import { useDialogFocus } from '../ui/dialogFocus';
 import { ModalFrame } from './ModalFrame';
 import type { MarginIntelligenceState } from '../features/ai/marginIntelligenceState';
-import {
-  formatMarginCoverageStatus,
-  formatMarginFetchedLabel,
-  formatMarginSourcesHeading
-} from '../features/ai/marginIntelligenceCopy';
+import { formatMarginSourcesHeading } from '../features/ai/marginIntelligenceCopy';
 
 interface MarginIntelligenceModalProps {
   data: MarginIntelligenceState;
@@ -122,6 +118,9 @@ export function MarginIntelligenceModal({ data, onClose, onRefresh }: MarginInte
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const closeRef = useRef<(() => void) | null>(null);
   const coverage = Array.isArray(data.coverage) ? data.coverage : [];
+  const citedSourceIds = new Set((data.analysis.match(/\[N\d{1,2}\]/g) || []).map(value => value.slice(1, -1)));
+  const citedArticles = data.articles.filter(article => article.sourceId && citedSourceIds.has(article.sourceId));
+  const failedFeedTickers = coverage.filter(item => item.status === 'error').map(item => item.ticker);
   const requestClose = () => { closeRef.current?.(); };
   useDialogFocus(dialogRef, { initialFocusRef: closeButtonRef, onEscape: requestClose });
   useEffect(() => {
@@ -143,7 +142,10 @@ export function MarginIntelligenceModal({ data, onClose, onRefresh }: MarginInte
             <div class="text-[10px] font-mono font-bold uppercase tracking-widest text-cyan-400">{translateText('Gemini · Margin Intelligence', getAppLanguage())}</div>
             <h2 id="marginIntelligenceTitle" class="mt-1 text-lg font-bold text-white">{data.title}</h2>
             <p class="mt-1 text-xs text-slate-400">{translateText('Read-only · No broker orders are changed', getAppLanguage())}</p>
-            <p class="mt-2 text-[11px] leading-5 text-slate-500">{translateText('When a Margin Intelligence review is generated, selected portfolio facts and up to 12 recent news headlines and summaries are sent to Google Gemini. The generated review and selected source metadata are saved as an encrypted cloud digest.', getAppLanguage())}</p>
+            <details class="mt-2 text-[11px] leading-5 text-slate-500">
+              <summary class="cursor-pointer select-none text-slate-400 hover:text-slate-200">{translateText('Review data and privacy', getAppLanguage())}</summary>
+              <p class="mt-1">{translateText('When a Margin Intelligence review is generated, selected portfolio facts and up to 12 recent news headlines and summaries are sent to Google Gemini. The generated review and selected source metadata are saved as an encrypted cloud digest.', getAppLanguage())}</p>
+            </details>
             <p class="mt-1 text-[11px] text-slate-500" title={data.syncedAt ? new Date(data.syncedAt).toLocaleString(getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US') : translateText('No server-synced digest yet', getAppLanguage())}>{relativeSyncLabel(data.syncedAt, now)}{data.syncedAt ? ` · ${new Date(data.syncedAt).toLocaleString(getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US')}` : ''}</p>
             <p class="mt-1 text-[11px] text-slate-500">{translateText('Portfolio snapshot', getAppLanguage())}: {dateTimeLabel(data.snapshotAsOf)}</p>
           </div>
@@ -163,27 +165,13 @@ export function MarginIntelligenceModal({ data, onClose, onRefresh }: MarginInte
           {data.loading && <div class="flex items-center gap-3 rounded-lg border border-cyan-900/40 bg-cyan-950/20 p-4 text-sm text-cyan-100" role="status"><span class="h-2 w-2 animate-pulse rounded-full bg-cyan-400" />{translateText('Syncing fresh news and regenerating the review…', getAppLanguage())}</div>}
           {data.error && <div class="rounded-lg border border-rose-900/60 bg-rose-950/30 p-3 text-sm text-rose-200">{data.error}</div>}
           {data.analysis && <div data-animate-content class="break-words text-sm leading-6 text-slate-200">{renderAnalysisMarkdown(data.analysis)}</div>}
-          {coverage.length > 0 && <section class="mt-4 rounded-lg border border-slate-800 bg-slate-900/40 p-3">
-            <h3 class="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-400">{translateText('News coverage by position', getAppLanguage())}</h3>
-            <ul class="grid gap-1 text-xs sm:grid-cols-2">
-              {coverage.map(item => <li key={item.ticker} class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                <span class="font-semibold text-cyan-200">{item.ticker}</span>
-                <span class={item.status === 'error' ? 'text-rose-300' : item.status === 'empty' ? 'text-amber-300' : 'text-slate-300'}>
-                  {formatMarginCoverageStatus(item, getAppLanguage())}
-                </span>
-                <span class="w-full text-right text-[10px] text-slate-500">{formatMarginFetchedLabel(dateTimeLabel(item.fetchedAt), getAppLanguage())}</span>
-              </li>)}
-            </ul>
-          </section>}
-          {!data.loading && !data.error && data.articles.length === 0 && data.analysis && <p class="mt-4 rounded border border-amber-900/50 bg-amber-950/20 p-3 text-xs text-amber-200">
-            {coverage.some(item => item.status === 'error')
-              ? translateText('Some news feeds failed. No source-backed news claims should be inferred from those positions.', getAppLanguage())
-              : translateText('No articles were available from the connected news feeds. News-dependent conclusions are limited.', getAppLanguage())}
+          {failedFeedTickers.length > 0 && <p class="mt-3 rounded border border-amber-900/50 bg-amber-950/20 p-2 text-xs text-amber-200" role="status">
+            {translateText('News feeds unavailable for', getAppLanguage())}: {failedFeedTickers.join(', ')}
           </p>}
-          {data.articles.length > 0 && <section class="mt-5 border-t border-slate-800 pt-4">
-            <h3 class="mb-2 text-xs font-bold uppercase tracking-wider text-slate-400">{formatMarginSourcesHeading(data.articles.length, getAppLanguage())}</h3>
+          {citedArticles.length > 0 && <section class="mt-5 border-t border-slate-800 pt-4">
+            <h3 class="mb-2 text-xs font-bold uppercase tracking-wider text-slate-400">{formatMarginSourcesHeading(citedArticles.length, getAppLanguage())}</h3>
             <ul class="space-y-2">
-              {data.articles.map((article, index) => {
+              {citedArticles.map((article, index) => {
                 const safeArticleUrl = getSafeNewsArticleUrl(article.url);
                 return (
                   <li key={article.url + index} data-animate-content class="rounded-lg border border-slate-800 bg-slate-900/50 p-3">

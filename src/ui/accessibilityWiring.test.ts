@@ -93,16 +93,17 @@ describe('Stage 10 accessibility wiring', () => {
     expect(source).toContain('role="region" aria-label="Stocktwits messages" tabIndex={0}');
   });
 
-  it('wires translated, focusable controls through the Margin Intelligence dialog', () => {
+  it('wires translated, focusable controls and cited sources through the Margin Intelligence dialog', () => {
     const intelligence = readSource('../components/MarginIntelligenceModal.tsx');
-    const coverageCopy = readSource('../features/ai/marginIntelligenceCopy.ts');
+    const sourceCopy = readSource('../features/ai/marginIntelligenceCopy.ts');
 
-    expect(intelligence).toContain('formatMarginCoverageStatus(item, getAppLanguage())');
-    expect(intelligence).toContain("translateText('News coverage by position', getAppLanguage())");
+    expect(intelligence).toContain('const citedArticles = data.articles.filter');
+    expect(intelligence).toContain('citedArticles.map((article, index)');
+    expect(intelligence).toContain("translateText('Review data and privacy', getAppLanguage())");
+    expect(intelligence).not.toContain('News coverage by position');
     expect(intelligence).toContain('min-h-11');
     expect(intelligence).toContain('focus-visible:ring-2');
-    expect(coverageCopy).toContain("translateText('Feed unavailable', language)");
-    expect(coverageCopy).toContain("translateText('Feed returned no articles', language)");
+    expect(sourceCopy).toContain("translateText('Sources cited', language)");
   });
 
   it('provides accessible, keyboard-managed controls in the Market Tools exit comparison dialog', () => {

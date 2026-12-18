@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createBlankPortfolioState } from '../../store/portfolioDefaults';
 import type { MarginIntelligenceState } from './marginIntelligenceState';
 import { createMarginIntelligenceRuntime } from './marginIntelligenceRuntime';
+import { MARGIN_REVIEW_PROMPT_VERSION } from './marginIntelligence';
 
 function createSnapshot() {
   const snapshot = createBlankPortfolioState(Date.UTC(2026, 10, 11, 8, 0, 0));
@@ -52,7 +53,7 @@ describe('Margin Intelligence runtime', () => {
         coverage: [],
         snapshotFingerprint: 'cached-fingerprint',
         snapshotAsOf: nowIso(),
-        promptVersion: 4,
+        promptVersion: MARGIN_REVIEW_PROMPT_VERSION - 1,
         syncedAt: nowIso()
       },
       revision: 4,
@@ -97,7 +98,15 @@ describe('Margin Intelligence runtime', () => {
     const fetchNews = vi.fn().mockResolvedValue([
       { headline: 'AAPL company update', source: 'Example', url: 'https://news.test/aapl', datetime: 1_798_000_000 }
     ]);
-    const generateAnalysis = vi.fn().mockResolvedValue('AAPL evidence-based review');
+    const generateAnalysis = vi.fn().mockResolvedValue(JSON.stringify({ findings: [{
+      ticker: 'AAPL',
+      priority: 'medium',
+      title: 'Position value is material',
+      detail: 'The position contributes to the current margin exposure.',
+      evidenceFields: ['positions:AAPL.marketValue'],
+      sourceIds: [],
+      nextCheck: 'Recheck the position value after the next accepted quote.'
+    }] }));
     const saveDigest = vi.fn().mockResolvedValue(5);
 
     const runtime = createMarginIntelligenceRuntime({
@@ -123,17 +132,53 @@ describe('Margin Intelligence runtime', () => {
     expect(saveDigest.mock.calls[0][0]).toMatchObject({
       key: 'position:AAPL',
       ticker: 'AAPL',
-      analysis: 'AAPL evidence-based review',
-      promptVersion: 5,
+      analysis: expect.stringContaining('Position value is material'),
+      promptVersion: MARGIN_REVIEW_PROMPT_VERSION,
       snapshotAsOf: nowIso()
     });
     expect(recorder.getState()).toMatchObject({
       scope: 'position',
       ticker: 'AAPL',
       loading: false,
-      analysis: 'AAPL evidence-based review',
+      analysis: expect.stringContaining('Position value is material'),
       digestRevision: 5,
       stale: false
+    });
+    runtime.dispose();
+  });
+
+  it('regenerates a saved review when its prompt version is obsolete', async () => {
+    const recorder = createStateRecorder();
+    const snapshot = createSnapshot();
+    const loadDigest = vi.fn().mockResolvedValue({
+      digest: {
+        key: 'position:AAPL', title: 'AAPL · Position Review', scope: 'position', ticker: 'AAPL',
+        analysis: 'Old generic analysis', articles: [], coverage: [],
+        snapshotFingerprint: 'old-fingerprint', snapshotAsOf: nowIso(),
+        promptVersion: MARGIN_REVIEW_PROMPT_VERSION - 1, syncedAt: nowIso()
+      },
+      revision: 9, migrationStatus: 'not-required'
+    });
+    const generateAnalysis = vi.fn().mockResolvedValue(JSON.stringify({ findings: [{
+      ticker: 'AAPL', priority: 'high', title: 'AAPL exposure requires attention',
+      detail: 'The supplied AAPL market value is material in this position review.',
+      evidenceFields: ['positions:AAPL.marketValue'], sourceIds: [],
+      nextCheck: 'Recheck AAPL market value after the next accepted quote.'
+    }] }));
+    const saveDigest = vi.fn().mockResolvedValue(10);
+    const runtime = createMarginIntelligenceRuntime({
+      canViewMarginDesk: () => true, getPortfolioState: () => snapshot, refreshIntervalMs: 60_000,
+      setState: recorder.setState, translate: message => message, loadDigest, saveDigest,
+      fetchNews: vi.fn().mockResolvedValue([]), generateAnalysis, now: () => now, nowIso
+    });
+    await runtime.handleRequest({ ticker: 'AAPL' });
+    expect(generateAnalysis).toHaveBeenCalledOnce();
+    expect(saveDigest).toHaveBeenCalledWith(expect.objectContaining({
+      promptVersion: MARGIN_REVIEW_PROMPT_VERSION,
+      analysis: expect.stringContaining('AAPL exposure requires attention')
+    }), 9);
+    expect(recorder.getState()).toMatchObject({
+      analysis: expect.stringContaining('AAPL exposure requires attention'), stale: false
     });
     runtime.dispose();
   });
@@ -183,9 +228,18 @@ describe('Margin Intelligence runtime', () => {
       .mockResolvedValueOnce('retry-initial')
       .mockResolvedValueOnce('retry-cache')
       .mockResolvedValueOnce('retry-changed');
+    const validAnalysis = JSON.stringify({ findings: [{
+      ticker: 'AAPL',
+      priority: 'low',
+      title: 'Position value remains material',
+      detail: 'The supplied value remains part of the margin exposure.',
+      evidenceFields: ['positions:AAPL.marketValue'],
+      sourceIds: [],
+      nextCheck: 'Recheck after the next accepted quote.'
+    }] });
     const generateAnalysis = vi.fn()
-      .mockResolvedValueOnce('First analysis')
-      .mockResolvedValueOnce('Second analysis');
+      .mockResolvedValueOnce(validAnalysis)
+      .mockResolvedValueOnce(validAnalysis);
     const saveDigest = vi.fn().mockResolvedValue(1);
     const runtime = createMarginIntelligenceRuntime({
       canViewMarginDesk: () => true,

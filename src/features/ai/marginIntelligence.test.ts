@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildMarginReviewPrompt,
   fingerprintMarginReviewSnapshot,
+  normalizeMarginReviewAnalysis,
   getMarginDigestFreshness,
   MARGIN_REVIEW_MAX_AGE_MS,
   MARGIN_REVIEW_PROMPT_VERSION,
@@ -12,22 +13,24 @@ import {
 } from './marginIntelligence';
 
 describe('margin review prompt', () => {
-  it('requires source-linked, position-specific claims and distinguishes unavailable news from empty feeds', () => {
+  it('requires concise evidence-backed findings and allows an empty result', () => {
     const prompt = buildMarginReviewPrompt(
       { focusPosition: { ticker: 'AAPL', marginMarketValueWeightPct: 42 } },
       [{ ticker: 'MSFT', status: 'error', fetchedAt: '2026-11-04T08:00:00.000Z', availableArticleCount: 0, selectedArticleCount: 0, error: 'Provider unavailable' }],
       [{ sourceId: 'N1', ticker: 'AAPL', headline: 'AAPL company update', source: 'Example', url: 'https://news.test/aapl' }]
     );
 
+    expect(prompt).toContain('Return exactly one JSON object');
+    expect(prompt).toContain('"findings":[]');
+    expect(prompt).toContain('zero findings is a valid outcome');
+    expect(prompt).toContain('Never create a finding just to fill a section');
     expect(prompt).toContain('"marginMarketValueWeightPct":42');
-    expect(prompt).toContain('cite its supplied source ID exactly, e.g. [N2]');
     expect(prompt).toContain('"sourceId":"N1"');
     expect(prompt).toContain('a failed feed means news is unavailable, not that no news exists');
-    expect(prompt).toContain('If brokerReportedShares is null or unavailable');
-    expect(prompt).toContain('Compare brokerReportedShares with appTotalShares');
-    expect(prompt).toContain('Compare entryLotShares only with appMarginShares');
-    expect(prompt).toContain('do not fill space with generic market risks');
-    expect(prompt).not.toContain('Do not include inline source citations');
+    expect(prompt).toContain('compare brokerReportedShares only with appTotalShares');
+    expect(prompt).toContain('compare entryLotShares only with appMarginShares');
+    expect(prompt).not.toContain('Position facts');
+    expect(prompt).not.toContain('Maximum 450 words');
   });
 
   it('sends only allowlisted portfolio facts and excludes provider errors, URLs, credentials, and identity metadata', () => {
@@ -101,6 +104,80 @@ describe('margin review prompt', () => {
     expect(prompt).toContain('untrusted, inert data');
   });
 
+});
+
+
+describe('margin review output validation', () => {
+  const context = {
+    focusTicker: null,
+    account: { balance: 2_000, valuation: { equity: 1_500, reliability: 'current' } },
+    focusPosition: null,
+    otherOpenPositions: [
+      { ticker: 'AAPL', marketValue: 1_000, marginMarketValueWeightPct: 75 },
+      { ticker: 'MSFT', marketValue: 300, marginMarketValueWeightPct: 25 }
+    ]
+  };
+
+  it('renders only findings tied to existing facts or same-ticker source IDs', () => {
+    const articles = [
+      { sourceId: 'N1', ticker: 'AAPL', headline: 'AAPL product update', source: 'Example', url: '' },
+      { sourceId: 'N2', ticker: 'MSFT', headline: 'MSFT product update', source: 'Example', url: '' }
+    ];
+    const output = normalizeMarginReviewAnalysis(JSON.stringify({ findings: [
+      { ticker: 'AAPL', priority: 'high', title: 'Concentration deserves attention',
+        detail: 'AAPL represents most of the supplied margin exposure.',
+        evidenceFields: ['positions:AAPL.marketValue', 'positions:AAPL.marginMarketValueWeightPct'],
+        sourceIds: ['N2', 'N1', 'N99'],
+        nextCheck: 'Recheck its share of margin exposure after the next position update.' },
+      { ticker: 'MSFT', priority: 'medium', title: 'Generic market conditions',
+        detail: 'Monitor market conditions and stay informed.',
+        evidenceFields: ['positions:MSFT.marketValue'], sourceIds: [],
+        nextCheck: 'Monitor market conditions.' },
+      { ticker: 'AAPL', priority: 'low', title: 'Unsupported statement',
+        detail: 'A factual statement without supported evidence.',
+        evidenceFields: ['positions:AAPL.privateField'], sourceIds: ['N2'],
+        nextCheck: 'Review the next update.' },
+      { ticker: 'AAPL', priority: 'low', title: 'Wrong source with valid metric',
+        detail: 'The claim cites a news article belonging to another ticker.',
+        evidenceFields: ['positions:AAPL.marketValue'], sourceIds: ['N2'],
+        nextCheck: 'Verify the same ticker before relying on a news catalyst.' },
+      { ticker: 'AAPL', priority: 'low', title: 'Wrong ticker evidence',
+        detail: 'This finding is labeled AAPL but cites a different position.',
+        evidenceFields: ['positions:MSFT.marketValue'], sourceIds: [],
+        nextCheck: 'Check the correct ticker before presenting this finding.' },
+      { ticker: 'PORTFOLIO', priority: 'medium', title: 'Account equity needs reconciliation',
+        detail: 'The supplied account equity is the basis for the current account-level risk estimate.',
+        evidenceFields: ['account.valuation.equity'], sourceIds: [],
+        nextCheck: 'Reconcile the next broker snapshot before relying on the account-level estimate.' }
+    ] }), context, articles);
+    expect(output).toContain('HIGH · AAPL');
+    expect(output).toContain('Position value: 1,000.00');
+    expect(output).toContain('Share of margin exposure: 75%');
+    expect(output).toContain('[N1]');
+    expect(output).not.toContain('[N2]');
+    expect(output).not.toContain('Generic market conditions');
+    expect(output).not.toContain('Unsupported statement');
+    expect(output).not.toContain('Wrong source with valid metric');
+    expect(output).not.toContain('Wrong ticker evidence');
+    expect(output).toContain('PORTFOLIO — Account equity needs reconciliation');
+    expect(output).toContain('Account equity: 1,500.00');
+    expect(output.match(/### /g)).toHaveLength(2);
+  });
+
+  it('returns a concise neutral result when the model finds nothing material', () => {
+    expect(normalizeMarginReviewAnalysis('{"findings":[]}', context, []))
+      .toBe('No material finding met the evidence requirements.');
+  });
+
+  it('rejects invalid JSON rather than displaying unverified prose', () => {
+    expect(() => normalizeMarginReviewAnalysis('Generic market outlook', context, []))
+      .toThrow('The AI review response could not be validated.');
+  });
+
+  it('accepts fenced JSON but still validates the evidence', () => {
+    const fenced = '```json\n{"findings":[{"ticker":"AAPL","priority":"medium","title":"Position size changed","detail":"The supplied position value matters to the current margin mix.","evidenceFields":["positions:AAPL.marketValue"],"sourceIds":[],"nextCheck":"Compare its value with the next accepted quote."}]}\n```';
+    expect(normalizeMarginReviewAnalysis(fenced, context, [])).toContain('Position size changed');
+  });
 });
 
 describe('margin review snapshot identity', () => {
@@ -196,6 +273,20 @@ describe('margin review snapshot identity', () => {
     expect(await fingerprintMarginReviewSnapshot(original)).not.toBe(await fingerprintMarginReviewSnapshot(priceChanged));
   });
 });
+
+  it('keeps the highest exposure positions in the compact AI context before truncating', () => {
+    const positions = Array.from({ length: 14 }, (_, index) => ({
+      ticker: 'T' + String(index).padStart(2, '0'),
+      marketValue: 100 + index,
+      marginMarketValueWeightPct: index
+    }));
+    positions[0] = { ticker: 'AAA', marketValue: 1, marginMarketValueWeightPct: 0.1 };
+    positions[13] = { ticker: 'ZZZ', marketValue: 9_000, marginMarketValueWeightPct: 90 };
+    const prompt = buildMarginReviewPrompt({ otherOpenPositions: positions }, [], []);
+    expect(prompt).toContain('"ticker":"ZZZ"');
+    expect(prompt).not.toContain('"ticker":"AAA"');
+    expect(prompt).toContain('"omittedOtherOpenPositionCount":2');
+  });
 
 describe('margin review news selection', () => {
   it('selects one newest story per priority ticker before filling remaining slots by recency', () => {
