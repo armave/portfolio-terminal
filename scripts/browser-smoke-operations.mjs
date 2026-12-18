@@ -2168,6 +2168,7 @@ try {
   );
   await page.getByRole('button', { name: 'Return to admin' }).waitFor({ state: 'visible', timeout: 20_000 });
   await page.getByText('Guest preview: Browser Guest Keep').waitFor({ state: 'visible', timeout: 20_000 });
+  await waitForWorkspaceSyncReady(page);
   await waitForCondition(() => worker.getCurrentAccount()?.role === 'guest', 'guest preview session activation');
   const guestScopedSnapshotBefore = await page.evaluate(() => Object.fromEntries(
     Object.keys(localStorage).filter((key) => key.includes('::guest:'))
