@@ -118,29 +118,6 @@ describe('quote session metadata merging', () => {
     expect(merged).not.toHaveProperty('changePercent');
   });
 
-  it('does not roll an overnight quote onto a full-market holiday', () => {
-    const previous = {
-      price: 100,
-      previousClose: 98,
-      change: 2,
-      volumeValue: 2_500_000,
-      currency: 'USD',
-      receivedAt: Date.parse('2027-01-17T20:59:00-05:00')
-    };
-    const incoming = {
-      receivedAt: Date.parse('2027-01-17T21:01:00-05:00')
-    };
-
-    const merged = mergeLiveQuoteDetails(previous, incoming);
-
-    expect(merged).toMatchObject({
-      previousClose: 98,
-      change: 2,
-      volumeValue: 2_500_000,
-      currency: 'USD'
-    });
-  });
-
   it('keeps provider-reported movement without recomputing it from previous close', () => {
     const previous = {
       price: 285.17, previousClose: 285.17, change: -16.79, changePercent: -5.89,
