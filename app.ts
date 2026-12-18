@@ -1879,6 +1879,7 @@ const portfolioSessionRuntime = createPortfolioSessionRuntime({
     }
   },
   emitUserChanged: (user) => emitUiEvent('auth:user-changed', { user }),
+  showAuthContainer,
   showToast,
   translate: (message) => translateText(message, getAppLanguage()),
   logSafeDiagnostic: (error) => logSafeDiagnostic('warn', 'auth', error),

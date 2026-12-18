@@ -16,6 +16,7 @@ export interface PortfolioSessionRuntimeDependencies {
   activateWorkspaceStorage: (user: AuthUser) => Promise<void>;
   clearWorkspaceForSignedOutSession: () => Promise<void>;
   emitUserChanged: (user: AuthUser | null) => void;
+  showAuthContainer: () => void;
   showToast: (message: string, tone: 'error') => void;
   translate: (message: string) => string;
   logSafeDiagnostic: (error: unknown) => void;
@@ -154,6 +155,7 @@ export function createPortfolioSessionRuntime(
     dependencies.setAccountId(null);
     dependencies.setSessionIdentity(null);
     dependencies.emitUserChanged(null);
+    dependencies.showAuthContainer();
 
     // This callback clears the canonical in-memory workspace synchronously,
     // then switches to the existing device-local offline storage scope.

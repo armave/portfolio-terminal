@@ -17,6 +17,8 @@ const credentialSentinels = Object.freeze({
   bootstrapSecret: 'PT16_BOOTSTRAP_CREDENTIAL_SENTINEL_20261218',
   adminPassword: 'PT16_ADMIN_PASSWORD_SENTINEL_20261218',
   adminSessionToken: 'PT16_ADMIN_SESSION_TOKEN_SENTINEL_20261218',
+  guestSessionToken: 'PT16_GUEST_SESSION_TOKEN_SENTINEL_20261218',
+  previewSessionToken: 'PT16_PREVIEW_SESSION_TOKEN_SENTINEL_20261218',
   deletedGuestPassword: 'PT16_DELETED_GUEST_PASSWORD_SENTINEL_20261218',
   keepGuestPassword: 'PT16_KEEP_GUEST_PASSWORD_SENTINEL_20261218',
   updatedGuestPassword: 'PT16_UPDATED_GUEST_PASSWORD_SENTINEL_20261218'
@@ -274,7 +276,7 @@ async function mockWorkerApi(page, { portfolioPositions, portfolioTransactionEve
         return;
       }
       currentUser = user;
-      currentToken = `operations-session-${user.id}`;
+      currentToken = credentialSentinels.guestSessionToken;
       previewAdminUser = null;
       previewAdminToken = '';
       await json(route, 200, {
@@ -320,7 +322,7 @@ async function mockWorkerApi(page, { portfolioPositions, portfolioTransactionEve
           impersonatedById: previewAdminUser.id,
           impersonatedByName: previewAdminUser.name
         };
-        currentToken = `operations-preview-session-${guest.id}`;
+        currentToken = credentialSentinels.previewSessionToken;
         call.issuedToken = currentToken;
         await json(route, 201, {
           token: currentToken,
@@ -1710,8 +1712,8 @@ try {
       articleSafety.links.length !== 1 ||
       articleSafety.links[0].href !== 'https://example.com/safe-article' ||
       articleSafety.links[0].target !== '_blank' ||
-      !articleSafety.links[0].rel?.split(/\\s+/).includes('noopener') ||
-      !articleSafety.links[0].rel?.split(/\\s+/).includes('noreferrer')
+      !articleSafety.links[0].rel?.split(/\s+/).includes('noopener') ||
+      !articleSafety.links[0].rel?.split(/\s+/).includes('noreferrer')
     )) {
       throw new Error('A safe external news destination lost its HTTP(S) validation or noopener/noreferrer attributes.');
     }
@@ -2490,11 +2492,18 @@ try {
   if (pendingLogoutCloudCall.responseStatus !== 200) {
     throw new Error('The delayed logout cloud response did not complete successfully.');
   }
-  heldRemoteLogout.release();
-  await waitForCondition(() => remoteLogoutCall.responseStatus === 503, 'simulated remote logout failure');
-  await waitForAuthOverlay(page, true);
+  // A newer guest login starts while the previous administrator logout is still pending.
+  // Its generation must win even when the old remote logout later fails.
   await submitAuth(page, { name: 'Browser Guest Updated', password: credentialSentinels.updatedGuestPassword });
   await waitForAuthOverlay(page, false);
+  await waitForCondition(() => worker.getCurrentAccount()?.role === 'guest', 'new guest login superseding pending logout');
+  heldRemoteLogout.release();
+  await waitForCondition(() => remoteLogoutCall.responseStatus === 503, 'simulated remote logout failure');
+  await waitForAuthOverlay(page, false);
+  await delay(300);
+  if (worker.getCurrentAccount()?.role !== 'guest' || page.locator('#auth-container.auth-overlay-open').count()) {
+    throw new Error('The stale administrator logout superseded the newer guest login.');
+  }
   await page.locator('#settingsBtn').click();
   await page.locator('#settingsDesk').waitFor({ state: 'visible', timeout: 20_000 });
   const guestTenantPanel = visibleSettingsDesk().locator('section[aria-labelledby="tenantDirectoryTitle"]');
@@ -2537,11 +2546,9 @@ try {
   if (worker.count('GET', '/api/state') !== sharedWorkspaceReadsBeforeGuest) {
     throw new Error('Guest sign-in attempted to read the administrator shared workspace.');
   }
-  if (worker.calls.some((call) => call.method === 'GET' && call.pathname === '/api/state' && call.token === 'operations-session-operations-user-2')) {
+  if (worker.calls.some((call) => call.method === 'GET' && call.pathname === '/api/state' && call.token === credentialSentinels.guestSessionToken)) {
     throw new Error('Guest session attempted to read the administrator shared workspace.');
   }
-  if (pageErrors.length) throw new Error('Browser errors: ' + pageErrors.join('; '));
-
   const credentialExposure = await page.evaluate((secrets) => {
     const browserVisibleValues = [
       document.body.textContent || '',
@@ -2549,18 +2556,21 @@ try {
       ...Array.from(document.querySelectorAll('*')).flatMap((element) =>
         Array.from(element.attributes).map((attribute) => attribute.value)
       ),
+      ...Array.from(document.querySelectorAll('input, textarea, select')).map((element) =>
+        'value' in element ? String(element.value) : ''
+      ),
       ...Array.from(document.querySelectorAll('[href], [src], [action], [formaction]')).flatMap((element) =>
         ['href', 'src', 'action', 'formaction'].map((name) => element.getAttribute(name) || '')
       )
     ];
     return secrets.filter((secret) => browserVisibleValues.some((value) => value.includes(secret)));
   }, Object.values(credentialSentinels));
-  const consoleCredentialExposure = Object.values(credentialSentinels)
-    .filter((secret) => consoleDiagnostics.some((entry) => entry.includes(secret)));
-  if (credentialExposure.length || consoleCredentialExposure.length) {
-    throw new Error('A synthetic credential reached browser-visible DOM, URL, external destinations or captured console diagnostics: ' +
-      JSON.stringify({ credentialExposure, consoleCredentialExposure }));
+  const diagnosticCredentialExposure = Object.values(credentialSentinels)
+    .filter((secret) => [...consoleDiagnostics, ...pageErrors].some((entry) => entry.includes(secret)));
+  if (credentialExposure.length || diagnosticCredentialExposure.length) {
+    throw new Error('A synthetic credential reached browser-visible DOM, URL, external destinations or captured browser diagnostics.');
   }
+  if (pageErrors.length) throw new Error(`Browser page errors observed: ${pageErrors.length}.`);
 
   await captureAuthenticatedPortfolioPerformance(browser);
 

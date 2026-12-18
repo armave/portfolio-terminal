@@ -55,6 +55,7 @@ function createFixture(initialRole: AuthUser['role'] | null = 'admin', initialId
       calls.push('clear-workspace-on-auth-failure');
     }),
     emitUserChanged: vi.fn((user: AuthUser | null) => calls.push(user ? `user:${user.role}:${user.id}` : 'user:none')),
+    showAuthContainer: vi.fn(() => calls.push('show-auth-container')),
     showToast: vi.fn((message: string, tone: 'error') => calls.push(`toast:${tone}:${message}`)),
     translate: vi.fn((message: string) => { calls.push(`translate:${message}`); return message; }),
     logSafeDiagnostic: vi.fn(() => calls.push('safe-auth-diagnostic')),
@@ -293,6 +294,7 @@ describe('portfolio session runtime', () => {
     expect(fixture.dependencies.clearPendingCloudWrite).toHaveBeenCalledTimes(1);
     expect(fixture.dependencies.clearWorkspaceForSignedOutSession).toHaveBeenCalledTimes(1);
     expect(fixture.dependencies.emitUserChanged).toHaveBeenCalledWith(null);
+    expect(fixture.dependencies.showAuthContainer).toHaveBeenCalledTimes(1);
     expect(fixture.dependencies.clearSavedGatewaySecret).not.toHaveBeenCalled();
     expect(fixture.dependencies.reloadPage).not.toHaveBeenCalled();
 
