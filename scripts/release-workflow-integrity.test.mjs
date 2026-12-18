@@ -153,7 +153,9 @@ describe('production deployment security gates', () => {
 
   it('keeps Knip focused on supported source patterns and Wrangler-derived Worker entries', () => {
     const knip = JSON.parse(readRepoFile('knip.json'));
-    expect(knip.entry).toContain('worker.js');
+    const wrangler = readRepoFile('wrangler.jsonc');
+    expect(knip.entry).not.toContain('worker.js');
+    expect(wrangler).toMatch(/"main":\s*"worker\.js"/);
     expect(knip.project).toContain('worker/**/*.js');
     expect(knip.project).not.toContain('tsconfig.worker.json');
     expect(knip.project).toContain('tenant-state-store.js');

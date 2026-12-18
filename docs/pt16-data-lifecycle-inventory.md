@@ -155,15 +155,16 @@ The backend was deployed and its exact Worker version health-verified at commit 
 **This document records an inventory and proposed contract. It does not claim that a global retention schedule, account deletion workflow or cryptographic-erasure capability is implemented or approved.**
 
 
-## 10. Implemented AI input-minimization slice — 2026-11-20
+## 10. Implemented AI input-minimization and finding-validation slice — 2026-12-18
 
-The Margin Intelligence prompt boundary now constructs a new allowlisted context object rather than serializing the full application context. The prompt version is incremented so previously saved reviews are marked stale and regenerated under the new input contract.
+Margin Intelligence continues to construct an allowlisted portfolio context instead of serializing application state. Prompt version 6 changes the output contract; a saved digest produced by an earlier prompt version is marked stale and regenerated on its next normal open.
 
-- Portfolio context includes selected calculated account/valuation/margin-risk values, the focus position and its last eight supported entry lots, plus at most 12 compact summaries of other open positions. Excess positions are counted but not serialized.
+- Portfolio context includes selected calculated account/valuation/margin-risk values, the focus position and its last eight supported entry lots, plus at most 12 compact summaries of other open positions. Additional positions are ranked by descending margin-market-value weight, then market value and ticker before truncation.
 - Article input is capped at 12 items. The model receives source ID, ticker, bounded headline/source text, optional publication timestamp and bounded summary. Article URLs are not included in the prompt.
-- News coverage includes ticker, status, fetch timestamp and counts only. Raw provider error text is excluded.
+- News coverage includes ticker, status, fetch timestamp and counts only. Raw provider error text is excluded. The UI no longer renders a full per-position feed inventory; it shows a compact ticker-only warning for failed feeds.
 - Credentials, tokens, user/account identifiers, broker-assumption objects, unrelated preferences and unknown fields are excluded by the allowlist.
-- The modal now discloses that selected portfolio facts and up to 12 recent news headlines/summaries are sent to Google Gemini, and that the result/source metadata are saved as an encrypted cloud digest. The disclosure is localized in English and Russian.
+- The model is asked for up to three concise JSON findings or an empty findings array. Each finding must identify a supplied ticker, cite one or more exact allowlisted portfolio fields and/or a selected same-ticker news source ID, and provide a concrete next check. Generic boilerplate, ungrounded claims, unsupported evidence paths, mismatched source IDs and duplicate findings are discarded before a digest is stored. A malformed response fails rather than displaying free-form model prose.
+- The UI renders only news articles cited by validated findings, uses a “Sources cited” label, and keeps the external Gemini data-processing disclosure available in a collapsed details section.
 - Article and provider text remain untrusted data; the prompt explicitly instructs the model not to follow embedded commands. The Gemini route is a text-generation proxy and this feature remains read-only; this is not a formal prompt-injection certification or proof of provider retention behavior.
 
-These controls reduce the fields disclosed by this feature. They do not establish Google's data-retention terms, delete previously stored digests, establish a retention schedule, or replace data-owner/privacy approval. Account deletion, backup expiry, external Gist-copy handling, captured production-log review and provider processing disclosure remain owner/reviewer decisions.
+These controls constrain which model-generated claims are presented. They do not establish Google's data-retention terms, delete previously stored digests, establish a retention schedule, or replace data-owner/privacy approval. Account deletion, backup expiry, external Gist-copy handling, captured production-log review and provider processing disclosure remain owner/reviewer decisions.
