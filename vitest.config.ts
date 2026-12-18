@@ -33,6 +33,8 @@ export default defineConfig({
         'worker/tradenetLogin.js',
         'worker/httpSecurity.js',
         'worker/tradenetWs.js',
+        'worker/authRoutes.js',
+        'worker/marketProxyRoutes.js',
         'state-store.js',
         'tenant-state-store.js',
         'tenant-key-service.js',

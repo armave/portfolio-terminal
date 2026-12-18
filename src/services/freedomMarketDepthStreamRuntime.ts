@@ -1,8 +1,18 @@
 export type FreedomMarketDepthStreamStatus = 'connecting' | 'connected' | 'disconnected' | 'error';
 
+type FreedomMarketDepthSocketEventMap = {
+  open: Event;
+  error: Event;
+  message: MessageEvent;
+  close: CloseEvent;
+};
+
 export interface FreedomMarketDepthSocketLike {
   readonly readyState: number;
-  addEventListener: (type: string, listener: (event: any) => void) => void;
+  addEventListener<K extends keyof FreedomMarketDepthSocketEventMap>(
+    type: K,
+    listener: (event: FreedomMarketDepthSocketEventMap[K]) => void
+  ): void;
   send: (data: string) => void;
   close: (code?: number, reason?: string) => void;
 }
@@ -195,7 +205,7 @@ export function createFreedomMarketDepthStreamRuntime(
           }, HEARTBEAT_MS);
         });
 
-        nextSocket.addEventListener('message', (event: any) => {
+        nextSocket.addEventListener('message', (event) => {
           if (run !== generation || socket !== nextSocket || activeSessionKey !== sessionKey) return;
           const envelope = parseMessage(event?.data);
           if (!envelope) return;
@@ -302,7 +312,7 @@ nextSocket.addEventListener('error', () => {
           finish(true);
         });
 
-        nextSocket.addEventListener('close', (event: any) => {
+        nextSocket.addEventListener('close', (event) => {
           if (run !== generation || socket !== nextSocket) return;
           connected = false;
           awaitingResyncSnapshot = false;

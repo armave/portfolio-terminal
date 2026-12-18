@@ -36,6 +36,7 @@
     "eslint/no-dupe-keys": "error",
     "eslint/no-unreachable": "error",
     "eslint/no-constant-binary-expression": "error",
-    "eslint/no-unsafe-finally": "error"
+    "eslint/no-unsafe-finally": "error",
+    "typescript/no-explicit-any": "error"
   }
 }

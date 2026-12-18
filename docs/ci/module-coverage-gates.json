@@ -343,6 +343,44 @@
         "functions": 97,
         "branches": 85
       }
+    },
+    "worker/authRoutes.js": {
+      "baseline": {
+        "lines": 98.63,
+        "statements": 97.59,
+        "functions": 100,
+        "branches": 91.07
+      },
+      "minimum": {
+        "lines": 95.63,
+        "statements": 94.59,
+        "functions": 97,
+        "branches": 88.07
+      },
+      "baselineSource": {
+        "commit": "ca8f3c68134e6e7006f76585fac753c6cde3d42a",
+        "workflowRunId": 50342660386,
+        "capturedAt": "2026-12-18T16:52:35Z"
+      }
+    },
+    "worker/marketProxyRoutes.js": {
+      "baseline": {
+        "lines": 94.73,
+        "statements": 89.33,
+        "functions": 70.83,
+        "branches": 80.73
+      },
+      "minimum": {
+        "lines": 91.73,
+        "statements": 86.33,
+        "functions": 67.83,
+        "branches": 77.73
+      },
+      "baselineSource": {
+        "commit": "ca8f3c68134e6e7006f76585fac753c6cde3d42a",
+        "workflowRunId": 50342660386,
+        "capturedAt": "2026-12-18T16:52:35Z"
+      }
     }
   }
 }

@@ -118,7 +118,11 @@ describe('proxy HTTP error metadata', () => {
     const error = await proxyFetch('provider-quote', { symbol: 'AAPL', provider: 'finnhub' })
       .catch(value => value);
     expect(error).toMatchObject({ status: 429, headers: expect.any(Headers) });
-    expect(error.headers.get('Retry-After')).toBe('9');
+    const errorHeaders = error instanceof Error && 'headers' in error && error.headers instanceof Headers
+      ? error.headers
+      : null;
+    expect(errorHeaders).not.toBeNull();
+    expect(errorHeaders?.get('Retry-After')).toBe('9');
     expect(fetchMock).toHaveBeenCalledOnce();
   });
 });
