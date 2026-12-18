@@ -2,7 +2,7 @@ import { h } from 'preact';
 import { RU_TRANSLATIONS } from './i18n-ru';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { getAppLanguage, loadRussianTranslations, setAppLanguage, subscribeAppLanguage, translateText } from './i18n';
-import { formatMarginCoverageStatus, formatMarginFetchedLabel, formatMarginSourcesHeading } from '../features/ai/marginIntelligenceCopy';
+import { formatMarginSourcesHeading } from '../features/ai/marginIntelligenceCopy';
 
 beforeAll(() => loadRussianTranslations());
 afterEach(() => setAppLanguage('en'));
@@ -674,11 +674,24 @@ describe('app localization', () => {
       'The review instructions have changed since this analysis was generated.',
       'The news evidence is more than 24 hours old or its timestamp is unavailable.',
       'This review predates the current evidence and freshness metadata.',
-      'News coverage by position', 'Feed unavailable', 'Feed returned no articles',
       'available', 'reviewed', 'Fetched',
-      'Some news feeds failed. No source-backed news claims should be inferred from those positions.',
-      'No articles were available from the connected news feeds. News-dependent conclusions are limited.',
-      'No server-synced digest yet', 'Portfolio snapshot',
+      'No server-synced digest yet', 'Portfolio snapshot', 'Sources cited', 'Evidence', 'Sources', 'Next check',
+      'No material finding met the evidence requirements.',
+      'The AI review response could not be validated. Refresh to try again.',
+      'News feeds unavailable for',
+      'App margin shares', 'App cash shares', 'Total app shares', 'Broker-reported shares',
+      'Entry-lot shares', 'Latest quote', 'Target or active sell limit', 'Position value',
+      'Average entry', 'Gross unrealized P&L (before costs)', 'Share of margin exposure',
+      'Quote freshness', 'Quantity reconciliation', 'Account balance', 'Cash balance',
+      'Free cash', 'Account equity', 'Gross assets', 'Equity ratio', 'Margin debt',
+      'Margin holdings value', 'Cash holdings value', 'Unpriced holdings',
+      'Valuation reliability', 'Modeled margin status', 'Margin-risk data quality',
+      'Margin-risk freshness', 'Calculated equity ratio', 'Estimated maintenance state',
+      'Eligible collateral source', 'Assumed eligible collateral', 'Estimated initial margin requirement',
+      'Estimated maintenance requirement', 'Estimated concentration add-on',
+      'Estimated maintenance buffer', 'Estimated stop-out buffer', 'Estimated margin-call buffer',
+      'Estimated stop-out buffer share', 'Estimated daily borrowing cost',
+      'Estimated annual borrowing cost', 'Configured annual borrowing rate',
       'Refresh margin intelligence', 'Close margin intelligence',
       'Switch to 7d', 'Lock 14d Best', 'Invert Comparison',
       'Portfolio context changed while the AI response was being prepared. No changes were made. Run the request again.',
@@ -687,18 +700,9 @@ describe('app localization', () => {
     for (const value of copy) expect(translateText(value, 'ru'), value).not.toBe(value);
   });
 
-  it('localizes margin intelligence dynamic feed counts and evidence timestamps', () => {
-    expect(formatMarginCoverageStatus({
-      status: 'loaded', availableArticleCount: 4, selectedArticleCount: 2
-    }, 'ru')).toBe('4 доступно · 2 просмотрено');
-    expect(formatMarginCoverageStatus({
-      status: 'empty', availableArticleCount: 0, selectedArticleCount: 0
-    }, 'ru')).toBe('Лента не вернула статей');
-    expect(formatMarginCoverageStatus({
-      status: 'error', availableArticleCount: 0, selectedArticleCount: 0, error: 'Timeout'
-    }, 'ru')).toBe('Лента недоступна: Timeout');
-    expect(formatMarginFetchedLabel('Nov 5, 2026', 'ru')).toBe('Получено Nov 5, 2026');
-    expect(formatMarginSourcesHeading(3, 'ru')).toBe('Изученные источники (3)');
+  it('localizes the cited-source heading used by Margin Intelligence', () => {
+    expect(formatMarginSourcesHeading(3, 'ru')).toBe('Цитируемые источники (3)');
+    expect(formatMarginSourcesHeading(3)).toBe('Sources cited (3)');
   });
 
   it('localizes Margin risk and financial-summary copy with dynamic values', () => {
