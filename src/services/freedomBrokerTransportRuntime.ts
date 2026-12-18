@@ -266,6 +266,11 @@ export function createFreedomBrokerTransportRuntime(
     });
     const pending = requestResult.then(
       (data) => {
+        // Session invalidation wins over a timeout that happened earlier. A
+        // stale-session request must never become a REST-fallback trigger.
+        if (!isCurrentRequest()) {
+          throw abandonRequest(new Error('Active Freedom session changed before quote acceptance.'));
+        }
         // A transport is allowed to ignore AbortSignal. The local deadline is
         // still authoritative: a response that settles after it cannot become
         // a successful observation or enter the completed-response cache.
@@ -275,8 +280,8 @@ export function createFreedomBrokerTransportRuntime(
           entry.expiresAt = now() + STREAM_SNAPSHOT_FAILURE_COOLDOWN_MS;
           throw timeoutError;
         }
-        if (!isCurrentRequest() || controller.signal.aborted) {
-          throw abandonRequest(new Error('Active Freedom session changed before quote acceptance.'));
+        if (controller.signal.aborted) {
+          throw abandonRequest(controller.signal.reason);
         }
         entry.pending = false;
         entry.clearDeadline?.();
@@ -284,14 +289,17 @@ export function createFreedomBrokerTransportRuntime(
         return data;
       },
       (error: unknown) => {
+        if (!isCurrentRequest()) {
+          throw abandonRequest(new Error('Active Freedom session changed.'));
+        }
         if (controller.signal.reason === timeoutError) {
           entry.pending = false;
           entry.clearDeadline?.();
           entry.expiresAt = now() + STREAM_SNAPSHOT_FAILURE_COOLDOWN_MS;
           throw timeoutError;
         }
-        if (!isCurrentRequest() || controller.signal.aborted || isAbortError(error)) {
-          throw abandonRequest(isAbortError(error) ? error : new Error('Active Freedom session changed.'));
+        if (controller.signal.aborted || isAbortError(error)) {
+          throw abandonRequest(isAbortError(error) ? error : controller.signal.reason);
         }
         entry.pending = false;
         entry.clearDeadline?.();

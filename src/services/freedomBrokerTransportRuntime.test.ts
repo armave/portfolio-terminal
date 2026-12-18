@@ -412,6 +412,35 @@ describe('Freedom broker transport runtime', () => {
     }
   });
 
+  it('treats session invalidation as cancellation when it follows the transport deadline', async () => {
+    vi.useFakeTimers();
+    try {
+      let secret = 'token-A';
+      let resolveFirst!: (value: unknown) => void;
+      let calls = 0;
+      const proxyFetch = vi.fn(() => {
+        calls += 1;
+        if (calls === 1) return new Promise((resolve) => { resolveFirst = resolve; });
+        return Promise.resolve({ version: 2 });
+      });
+      const runtime = createFreedomBrokerTransportRuntime({
+        proxyFetch: proxyFetch as never,
+        getActiveGatewaySecret: () => secret
+      });
+
+      const pending = runtime.fetchFreedomTradeNetQuoteStreamOnce('AAPL');
+      await vi.advanceTimersByTimeAsync(9_000);
+      secret = 'token-B';
+      resolveFirst({ version: 1 });
+
+      await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+      await expect(runtime.fetchFreedomTradeNetQuoteStreamOnce('AAPL')).resolves.toEqual({ version: 2 });
+      expect(proxyFetch).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('aborts pending quote subscribers and prevents cache reuse when the active session changes', async () => {
     let secret = 'token-A';
     let sharedSignal: AbortSignal | undefined;
