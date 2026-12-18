@@ -66,9 +66,8 @@ describe('browser security source boundaries', () => {
     const articleDialog = readFileSync(join(SOURCE_ROOT, 'components', 'MarketNewsArticleDialog.tsx'), 'utf8');
     const marginDialog = readFileSync(join(SOURCE_ROOT, 'components', 'MarginIntelligenceModal.tsx'), 'utf8');
     const insightsPanel = readFileSync(join(SOURCE_ROOT, 'components', 'MarketInsightsPanel.tsx'), 'utf8');
-    const urlValidator = readFileSync(join(SOURCE_ROOT, 'features', 'quotes', 'marketInsightsContent.ts'), 'utf8');
+    const urlValidator = readFileSync(join(SOURCE_ROOT, 'features', 'quotes', 'insightsPanelContent.ts'), 'utf8');
     const settings = readFileSync(join(SOURCE_ROOT, 'components', 'SettingsDesk.tsx'), 'utf8');
-    const marketInsights = readFileSync(join(SOURCE_ROOT, 'components', 'MarketInsightsPanel.tsx'), 'utf8');
 
     expect(boardLinks).toContain('const symbol = encodeURIComponent(ticker)');
     expect(boardLinks).toContain('https://finviz.com/stock');
@@ -108,7 +107,7 @@ describe('browser security source boundaries', () => {
       .match(/<a\b[^>]*href="[^"]+"/g) || [];
     expect(marginNavigationAnchors).toHaveLength(5);
     expect(marginNavigationAnchors.every(link =>
-      /href="#(?:tickerPositionOverview|tickerAccountContext|tickerMarketTools|tickerProjectionsSection|marketInsightsPanel)"/.test(link)
+      /href="#(?:tickerPositionOverview|tickerAccountContext|tickerMarketTools|tickerProjectionsSection|insightsPanelPanel)"/.test(link)
     )).toBe(true);
   });
 
@@ -145,8 +144,8 @@ describe('browser security source boundaries', () => {
     expect(api).not.toContain('JSON.stringify({ metric, ...details })');
 
     // Provider error bodies are untrusted even when the Worker normally redacts them.
-    expect(marketInsights).toContain("translateText('Unable to load company news.', getAppLanguage())");
-    expect(marketInsights).not.toContain('setNewsError(err instanceof Error ? err.message');
+    expect(insightsPanel).toContain("translateText('Unable to load company news.', getAppLanguage())");
+    expect(insightsPanel).not.toContain('setNewsError(err instanceof Error ? err.message');
   });
 
   it('keeps autofill opt-outs declarative and leaves authentication autocomplete intact', () => {

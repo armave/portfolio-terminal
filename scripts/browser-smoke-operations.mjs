@@ -2139,13 +2139,12 @@ try {
     const stored = localStorage.getItem('margin_portfolio_state_dynamic_v2::owner');
     if (!stored) throw new Error('Owner storage fixture was unavailable for the account-isolation regression.');
     const state = JSON.parse(window.__decodePortfolioStateSnapshotJson(stored));
+    const positions = state.positions || {};
+    const positionTemplate = positions.AAPL || Object.values(positions)[0];
+    if (!positionTemplate) throw new Error('A valid synthetic position was unavailable for the account-isolation fixture.');
     state.positions = {
-      ...(state.positions || {}),
-      [ticker]: {
-        ticker, shares: 1, currentPrice: 123.45, pt: 123.45, commBuy: 0,
-        startDate: '2026-11-05',
-        tranches: [{ qty: 1, price: 123.45, date: '2026-11-05', buyCommission: 0 }]
-      }
+      ...positions,
+      [ticker]: { ...positionTemplate, ticker }
     };
     state.lastUpdated = Math.max(Date.now(), Number(state.lastUpdated) || 0) + 60_000;
     return state;
@@ -2170,10 +2169,22 @@ try {
   await page.getByRole('button', { name: 'Return to admin' }).waitFor({ state: 'visible', timeout: 20_000 });
   await page.getByText('Guest preview: Browser Guest Keep').waitFor({ state: 'visible', timeout: 20_000 });
   await waitForCondition(() => worker.getCurrentAccount()?.role === 'guest', 'guest preview session activation');
+  const guestScopedSnapshotBefore = await page.evaluate(() => Object.fromEntries(
+    Object.keys(localStorage).filter((key) => key.includes('::guest:'))
+      .map((key) => [key, localStorage.getItem(key) || ''])
+  ));
+  if (Object.keys(guestScopedSnapshotBefore).length === 0) {
+    throw new Error('The guest preview did not activate a guest-scoped local storage snapshot.');
+  }
   delayedAdminRead.release();
   await waitForCondition(() => Number.isInteger(delayedAdminReadCall.responseStatus), 'late administrator cloud response');
   await delay(400);
-  const guestIsolationEvidence = await page.evaluate((ticker) => {
+  const guestIsolationEvidence = await page.evaluate((ticker, beforeSnapshot) => {
+    const guestScopeSnapshotAfter = Object.fromEntries(
+      Object.keys(localStorage).filter((key) => key.includes('::guest:'))
+        .map((key) => [key, localStorage.getItem(key) || ''])
+    );
+    const guestScopeUnchanged = JSON.stringify(beforeSnapshot) === JSON.stringify(guestScopeSnapshotAfter);
     const guestStorage = Object.keys(localStorage).filter((key) => key.includes('::guest:'))
       .map((key) => {
         const value = localStorage.getItem(key) || '';
@@ -2184,10 +2195,12 @@ try {
       visibleSentinel: visibleText.includes(ticker),
       guestStorageSentinel: guestStorage.includes(ticker),
       guestScopeKeys: Object.keys(localStorage).filter((key) => key.includes('::guest:')),
+      guestScopeUnchanged,
       roleLabel: visibleText.includes('Guest preview: Browser Guest Keep')
     };
-  }, adminCloudSentinel);
-  if (guestIsolationEvidence.visibleSentinel || guestIsolationEvidence.guestStorageSentinel || !guestIsolationEvidence.roleLabel) {
+  }, adminCloudSentinel, guestScopedSnapshotBefore);
+  if (guestIsolationEvidence.visibleSentinel || guestIsolationEvidence.guestStorageSentinel ||
+      !guestIsolationEvidence.guestScopeUnchanged || !guestIsolationEvidence.roleLabel) {
     throw new Error('The delayed administrator cloud response leaked into the guest workspace: ' + JSON.stringify(guestIsolationEvidence));
   }
   const guestStateReadsAfterSwitch = worker.count('GET', '/api/state');
@@ -2449,13 +2462,12 @@ try {
     const stored = localStorage.getItem('margin_portfolio_state_dynamic_v2::owner');
     if (!stored) throw new Error('Owner storage fixture was missing before logout.');
     const state = JSON.parse(window.__decodePortfolioStateSnapshotJson(stored));
+    const positions = state.positions || {};
+    const positionTemplate = positions.AAPL || Object.values(positions)[0];
+    if (!positionTemplate) throw new Error('A valid synthetic position was unavailable for the account-isolation fixture.');
     state.positions = {
-      ...(state.positions || {}),
-      [ticker]: {
-        ticker, shares: 1, currentPrice: 234.56, pt: 234.56, commBuy: 0,
-        startDate: '2026-11-05',
-        tranches: [{ qty: 1, price: 234.56, date: '2026-11-05', buyCommission: 0 }]
-      }
+      ...positions,
+      [ticker]: { ...positionTemplate, ticker }
     };
     return state;
   }, logoutCloudSentinel);
