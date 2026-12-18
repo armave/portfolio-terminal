@@ -24,6 +24,12 @@ export interface FreedomQuote {
   raw: unknown;
 }
 
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : null;
+}
+
 function firstObject(value: unknown): Record<string, unknown> | null {
   if (Array.isArray(value)) {
     for (const item of value) {
@@ -132,19 +138,21 @@ export async function fetchFreedomQuoteWebSocket(
     throw new Error("TradeNet WebSocket quote snapshot was already requested for this ticker during this app session.");
   }
 
+  const payloadRecord = asRecord(payload);
   if (
-    payload?.ok !== true ||
-    payload?.source !== "authenticated_websocket" ||
-    String(payload?.symbol || "").trim().toUpperCase() !== ticker
+    !payloadRecord ||
+    payloadRecord.ok !== true ||
+    payloadRecord.source !== "authenticated_websocket" ||
+    String(payloadRecord.symbol || "").trim().toUpperCase() !== ticker
   ) {
     throw new Error(
-      typeof payload?.error === "string"
-        ? payload.error
+      typeof payloadRecord?.error === "string"
+        ? payloadRecord.error
         : "TradeNet WebSocket did not confirm the requested production quote."
     );
   }
 
-  const record = firstObject(payload.data);
+  const record = firstObject(payloadRecord.data);
   const returnedSymbol = record?.c ?? record?.symbol ?? record?.ticker ?? record?.code;
   if (
     typeof returnedSymbol === "string" &&
@@ -210,15 +218,16 @@ export async function fetchFreedomHistory(
     ),
     { attempts: 2, baseDelayMs: 0, maxDelayMs: 0 }
   );
-  if (!payload || payload.ok !== true) {
+  const payloadRecord = asRecord(payload);
+  if (!payloadRecord || payloadRecord.ok !== true) {
     throw new Error(
-      typeof payload?.error === 'string'
-        ? payload.error
+      typeof payloadRecord?.error === 'string'
+        ? payloadRecord.error
         : 'Freedom TradeNet returned an invalid historical-price response.'
     );
   }
-  const returnedSymbol = typeof payload.symbol === 'string'
-    ? payload.symbol.trim().toUpperCase()
+  const returnedSymbol = typeof payloadRecord.symbol === 'string'
+    ? payloadRecord.symbol.trim().toUpperCase()
     : ticker;
   if (returnedSymbol !== ticker) {
     throw new Error('Freedom TradeNet returned history for a different ticker.');
@@ -262,26 +271,27 @@ export async function fetchFreedomQuote(
     }
   );
   if (signal?.aborted) throw createAbortError(signal.reason);
-  if (payload?.ok !== true || payload?.provider !== 'Freedom TradeNet') {
+  const payloadRecord = asRecord(payload);
+  if (!payloadRecord || payloadRecord.ok !== true || payloadRecord.provider !== 'Freedom TradeNet') {
     throw new Error(
-      typeof payload?.error === 'string'
-        ? payload.error
+      typeof payloadRecord?.error === 'string'
+        ? payloadRecord.error
         : 'Freedom TradeNet returned an invalid REST quote response.'
     );
   }
-  const returnedSymbol = typeof payload?.symbol === 'string'
-    ? payload.symbol.trim().toUpperCase()
+  const returnedSymbol = typeof payloadRecord.symbol === 'string'
+    ? payloadRecord.symbol.trim().toUpperCase()
     : '';
   if (returnedSymbol !== ticker) {
     throw new Error('Freedom TradeNet returned a quote for a different ticker.');
   }
 
-  const record = firstObject(payload.data);
+  const record = firstObject(payloadRecord.data);
   const quoteSymbol = record?.c ?? record?.symbol ?? record?.ticker ?? record?.code;
   if (typeof quoteSymbol === 'string' && quoteSymbol.trim().toUpperCase() !== ticker) {
     throw new Error('Freedom TradeNet returned a quote for a different ticker.');
   }
-  const quote = normalizeFreedomQuote(payload.data, normalized);
+  const quote = normalizeFreedomQuote(payloadRecord.data, normalized);
   if (!quote) throw new Error("Freedom TradeNet returned an unsupported quote payload.");
   return quote;
 }

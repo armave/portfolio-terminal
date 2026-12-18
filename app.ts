@@ -12,7 +12,8 @@ import {
   calculateMarginInterest,
   createPortfolioBackupSnapshot,
   normalizePortfolioBackup,
-  MAX_POST_SALE_BALANCE_FLOOR_SEARCH_DAYS
+  MAX_POST_SALE_BALANCE_FLOOR_SEARCH_DAYS,
+  type LegacyPortfolioState
 } from './src/domain/portfolio';
 import { bindPortfolioNavigationRuntime } from './src/services/portfolioNavigationRuntime';
 import {
@@ -189,9 +190,19 @@ let gistSyncTimeout: ReturnType<typeof setTimeout> | null = null;
 let guestCloudRefreshInFlight: Promise<unknown> | null = null;
 let lastRenderedDeskView: string | null = null;
 let initialQuoteRefreshPending = false;
-const boardAnalystSnapshots = new Map<string, any>();
-const boardAnalystErrors = new Map<string, any>();
+type BoardAnalystCacheEntry = NonNullable<Awaited<ReturnType<typeof fetchBoardAnalystTarget>>> & { fetchedAt: number };
+interface BoardAnalystError { failedAt: number; message: string; }
+const boardAnalystSnapshots = new Map<string, BoardAnalystCacheEntry>();
+const boardAnalystErrors = new Map<string, BoardAnalystError>();
 const boardAnalystRequests = new Map<string, Promise<void>>();
+function showToastWithStringVariant(message: string, variant?: string): void {
+  const typedVariant: ToastVariant | undefined =
+    variant === 'info' || variant === 'success' || variant === 'warning' || variant === 'error'
+      ? variant
+      : undefined;
+  showToast(message, typedVariant);
+}
+
 const BOARD_ANALYST_CACHE_TTL_MS = 5 * 60 * 1000;
 const BOARD_ANALYST_RETRY_MS = 60 * 1000;
 
@@ -902,7 +913,7 @@ async function syncCloudState(mode = 'push', pullOptions: { protectLocalEditsDur
       if (!applied) return false;
             return true;
     },
-    showToast: (msg: string, type?: string) => showToast(msg, type as any),
+    showToast: showToastWithStringVariant,
     logAppMessage,
     onPushStart: () => {
       if (pullOptions.announceProgress !== true) return;
@@ -1298,8 +1309,8 @@ function recordTrackedPrice(
   const current = portfolioStore.getState();
   const matched = Boolean(
     current.positions[symbol] ||
-    current.cashCushion?.holdings?.some((holding: any) => holding.ticker.trim().toUpperCase() === symbol) ||
-    current.cashStocks?.some((holding: any) => holding.ticker.trim().toUpperCase() === symbol) ||
+    current.cashCushion?.holdings?.some((holding) => holding.ticker.trim().toUpperCase() === symbol) ||
+    current.cashStocks?.some((holding) => holding.ticker.trim().toUpperCase() === symbol) ||
     current.guestPortfolioSnapshot?.tranches?.some((tranche) => tranche.ticker.trim().toUpperCase() === symbol)
   );
   if (!matched) return false;
@@ -1526,7 +1537,7 @@ async function performRefreshAllLivePrices(force = false): Promise<boolean> {
     }
     logAppMessage('[Warning]: The market quote snapshot returned no usable prices; the last-known-good ticker prices are retained.');
     return false;
-  } catch (err: any) {
+  } catch (err: unknown) {
     logSafeDiagnostic('error', 'market-data', err);
     logAppMessage('[Error]: Market quote snapshot failed.');
     return false;
@@ -1787,7 +1798,7 @@ async function importBackupFile(file: File) {
     importedState.lastUpdated = Date.now();
     commitPortfolioBackupImport(
       importedState,
-      (snapshot) => portfolioStore.importState(snapshot as any),
+      (snapshot) => portfolioStore.importState(snapshot as unknown as Partial<PortfolioState>),
       translateText('Backup transaction history conflicts with this device or is not supported.', getAppLanguage())
     );
         // importState is already the atomic local commit; schedule cloud sync only

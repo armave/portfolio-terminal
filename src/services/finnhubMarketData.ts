@@ -55,6 +55,12 @@ function normalizeExchangeSession(value: unknown): ExchangeSession | null {
   return null;
 }
 
+function toUnknownRecord(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : null;
+}
+
 export async function fetchFinnhubMarketCalendar(
   exchange: string,
   options: { signal?: AbortSignal } = {}
@@ -138,21 +144,22 @@ export async function fetchFinnhubHistory(
     ...(options.force ? { cache: 'no-store' as RequestCache } : {}),
     ...(request.signal ? { signal: request.signal } : {})
   });
-  if (!payload || payload.ok !== true || payload.provider !== 'Finnhub' ||
-      typeof payload.symbol !== 'string' || payload.symbol.toUpperCase() !== symbol.toUpperCase()) {
-    throw new Error(typeof payload?.error === 'string'
-      ? payload.error
+  const payloadRecord = toUnknownRecord(payload);
+  if (!payloadRecord || payloadRecord.ok !== true || payloadRecord.provider !== 'Finnhub' ||
+      typeof payloadRecord.symbol !== 'string' || payloadRecord.symbol.toUpperCase() !== symbol.toUpperCase()) {
+    throw new Error(typeof payloadRecord?.error === 'string'
+      ? payloadRecord.error
       : 'Finnhub returned an unverified historical response.');
   }
   const normalized = normalizeMarketHistoryResponse({
     symbol: request.instrument.symbol,
     provider: 'Finnhub',
-    receivedAt: payload.receivedAt,
+    receivedAt: payloadRecord.receivedAt,
     interval: resolution,
     exchange: request.instrument.exchange,
     assetType: request.instrument.assetType,
     currency: request.instrument.quoteCurrency,
-    points: payload.points
+    points: payloadRecord.points
   });
   if (!request.instrument.exchange) return normalized;
   const now = Date.now();

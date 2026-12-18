@@ -1,5 +1,6 @@
 import { addBrokerEventListener, type BrokerEventPayloads } from './brokerEventBus';
 import type { AuthUser, GuestPortfolioPublication } from './api';
+import type { FreedomExecutedTrade } from '../types/freedomTrade';
 import { getActiveTranchesFromTrades, normalizeActiveTrancheMix } from '../domain/freedomPortfolio';
 import { getAssignableActiveTrancheCashQuantity } from '../domain/activeTrancheGuestAssignment';
 import { buildClosedTradeGuestLedgerUpserts, resolveClosedTradeOperationDate } from '../domain/closedTradeGuestAssignments';
@@ -114,7 +115,7 @@ const publishGuestPortfolioSnapshots = (): Promise<void> => {
 
     // Closed Trades rows can be assigned directly after the broker sale. Mirror
     // those cash-funded quantities into the same guest-only durable LOTS ledger.
-    const appTradeSources = (current.closedTrades || []).map((trade: any, index: number) => {
+    const appTradeSources = (current.closedTrades || []).map((trade: ClosedTrade, index: number) => {
       const rawTicker = String(trade?.ticker || '').trim();
       const ticker = rawTicker.toUpperCase().replace(/\.US$/i, '');
       const fallback = String(trade?.closedAt ?? trade?.exitDate ?? trade?.date ?? index);
@@ -178,8 +179,8 @@ const publishGuestPortfolioSnapshots = (): Promise<void> => {
         const commissionCurrency = String(trade?.commissionCurrency ?? trade?.currency ?? '').trim().toUpperCase();
         const commissionCurrencyIsUsd = commissionCurrency === '' || commissionCurrency === 'USD';
         const rawSellCommission = !commissionCurrencyIsUsd ||
-          trade?.commission === null || trade?.commission === undefined || trade?.commission === ''
-          ? NaN : Math.abs(Number(trade.commission));
+          legacyTrade.commission === null || legacyTrade.commission === undefined || legacyTrade.commission === ''
+          ? NaN : Math.abs(Number(legacyTrade.commission));
         const sellCommission = Number.isFinite(rawSellCommission) ? rawSellCommission : null;
         const buyCommission = metrics?.buyCommission ?? null;
         const commissionsComplete = sellCommission !== null && buyCommission !== null;
@@ -214,11 +215,11 @@ const publishGuestPortfolioSnapshots = (): Promise<void> => {
         return {
           allocationKey: 'broker:' + String(trade?.id ?? ('tradenet-' + index)),
           ticker,
-          name: String(trade?.name || ticker),
+          name: String(legacyTrade.name || ticker),
           quantity,
           averagePrice: attribution?.averagePrice ?? null,
           purchasedAt: attribution?.purchasedAt ?? null,
-          operationAt: Number.isFinite(rawTime) ? rawTime : trade?.executedAt ?? trade?.date ?? null,
+          operationAt: Number.isFinite(rawTime) ? rawTime : trade?.executedAt ?? legacyDate,
           value: saleValue,
           netProfit,
           guestMetrics,

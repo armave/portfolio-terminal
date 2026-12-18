@@ -1166,7 +1166,7 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
                     <p class="text-[10px] leading-relaxed text-slate-500">
                       {translateText('These details show source executions and the existing FIFO matches; they do not change accounting.', getAppLanguage())}
                     </p>
-                    {saleExecutions.map((execution: any) => (
+                    {saleExecutions.map((execution) => (
                       <section key={execution.executionId} class="min-w-0 rounded-md border border-slate-800 bg-slate-900/50 p-2.5">
                         <div class="flex min-w-0 flex-wrap items-start justify-between gap-2">
                           <div class="min-w-0">

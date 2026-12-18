@@ -55,7 +55,11 @@ export interface QuoteDetails {
   delayClass?: 'live' | 'delayed' | 'indicative' | 'unknown';
   dataQuality?: 'complete' | 'partial' | 'unknown';
   cacheStatus?: 'network' | 'fresh-cache' | 'stale-fallback';
-  [key: string]: any;
+  /** Local quote-request ordering token carried through normalized metadata. */
+  requestSequence?: number;
+  /** Transport provenance distinguishes ordered live ticks from one-shot responses. */
+  transport?: string | null;
+  [key: string]: unknown;
 }
 
 export interface PositionRecord {

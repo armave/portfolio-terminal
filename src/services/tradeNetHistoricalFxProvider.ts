@@ -5,6 +5,12 @@ import {
   type HistoricalFxRateRequest
 } from './historicalFxRateContracts';
 
+function toUnknownRecord(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : null;
+}
+
 function normalizedRequest(request: HistoricalFxRateRequest): HistoricalFxRateRequest {
   const baseCurrency = typeof request.baseCurrency === 'string'
     ? request.baseCurrency.trim().toUpperCase()

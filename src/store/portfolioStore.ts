@@ -1909,10 +1909,10 @@ export class PortfolioStore {
         ...cashHoldings.filter((holding) => holding.ticker.toUpperCase() === clean)
           .map((holding) => Number(holding.quoteDetails?.sourceTimestamp) || 0),
         ...cashStocks.filter((holding) => holding.ticker.toUpperCase() === clean)
-          .map((holding) => Number((holding as any).quoteDetails?.sourceTimestamp) || 0),
+          .map((holding) => Number(holding.quoteDetails?.sourceTimestamp) || 0),
         ...(guestPortfolioSnapshot?.tranches || [])
           .filter((tranche) => tranche.ticker.trim().toUpperCase() === clean)
-          .map((tranche) => Number((tranche as any).quoteDetails?.sourceTimestamp) || 0)
+          .map((tranche) => Number(tranche.quoteDetails?.sourceTimestamp) || 0)
       );
       const incomingSourceTimestamp = Number(quote.quoteDetails?.sourceTimestamp) || 0;
 
