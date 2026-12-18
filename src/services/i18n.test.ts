@@ -56,7 +56,11 @@ describe('app localization', () => {
       ['Planning notes', 'Примечания к планированию'],
       ['AI data use and storage', 'Использование ИИ и хранение данных'],
       ['Feed diagnostics', 'Диагностика потока'],
-      ['Performance methodology', 'Методология доходности']
+      ['Performance methodology', 'Методология доходности'],
+      ['Estimate assumptions', 'Допущения оценки'],
+      ['Stress scenario assumptions', 'Допущения стресс-сценария'],
+      ['Estimate only · no broker order is placed', 'Только оценка · брокерский ордер не размещается'],
+      ['Estimate only · no broker order is submitted', 'Только оценка · брокерский ордер не отправляется']
     ]) {
       expect(translateText(english, 'ru'), english).toBe(russian);
     }

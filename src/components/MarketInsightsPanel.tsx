@@ -21,6 +21,7 @@ import {
 import { getAppLanguage, translateText } from '../services/i18n';
 import { renderStocktwitsBody } from '../features/quotes/stocktwitsMessagePresentation';
 import { MarketNewsArticleDialog } from './MarketNewsArticleDialog';
+import { InfoTooltip } from './InfoTooltip';
 import {
   formatMarketEventDate,
   marketEventLabel,
@@ -730,7 +731,10 @@ function MarketInsightsPanelView() {
 
           <section class="rounded border border-slate-800/80 bg-slate-900/40 p-2.5" aria-label={marketEventLabel('Corporate actions')}>
             <div class="mb-2">
-              <h4 class="text-[10px] font-bold uppercase tracking-wide text-slate-400">{marketEventLabel('Corporate actions')}</h4>
+              <div class="flex items-center gap-1">
+                <h4 class="text-[10px] font-bold uppercase tracking-wide text-slate-400">{marketEventLabel('Corporate actions')}</h4>
+                <InfoTooltip label={marketEventLabel('Corporate actions')}>{marketEventLabel('Dividend events are evidence only; cash is recorded when broker settlement is confirmed.')}</InfoTooltip>
+              </div>
               <p class="text-[9px] text-slate-500">{marketEventLabel('Stock splits and reverse splits')} · {marketEventLabel('Dividends')}</p>
             </div>
             {currentEvents?.corporateActionsAvailable === false && (
@@ -803,9 +807,6 @@ function MarketInsightsPanelView() {
                 );
               })}
             </div>
-            <p class="mt-2 border-t border-slate-800 pt-2 text-[9px] leading-4 text-slate-500">
-              {marketEventLabel('Dividend events are evidence only; cash is recorded when broker settlement is confirmed.')}
-            </p>
           </section>
 
           <section class="rounded border border-slate-800/80 bg-slate-900/40 p-2.5" aria-label={marketEventLabel('Daily price history')}>

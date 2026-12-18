@@ -2,6 +2,11 @@
 export const RU_TRANSLATIONS: Record<string, string> = {
   "Portfolio health": "Состояние портфеля",
   'More information about {label}': 'Дополнительная информация: {label}',
+  'Estimate only · no broker order is placed': 'Только оценка · брокерский ордер не размещается',
+  'Estimate only · no broker order is submitted': 'Только оценка · брокерский ордер не отправляется',
+  'Estimate assumptions': 'Допущения оценки',
+  'Stress scenario assumptions': 'Допущения стресс-сценария',
+  'This is not portfolio equity; negative values represent remaining margin debt.': 'Это не собственный капитал портфеля; отрицательные значения означают оставшийся маржинальный долг.',
   'Synchronization details': 'Детали синхронизации',
   'Planning notes': 'Примечания к планированию',
   'AI data use and storage': 'Использование ИИ и хранение данных',

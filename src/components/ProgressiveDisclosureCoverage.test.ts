@@ -41,9 +41,15 @@ describe('progressive disclosure coverage', () => {
 
   it('keeps AI data-use and live-feed diagnostics discoverable in collapsed disclosures', () => {
     const ai = read('./MarginIntelligenceModal.tsx');
+    const buyMore = read('./BuyMoreModal.tsx');
+    const exitComparison = read('./ExitComparisonModal.tsx');
     const depth = read('./MarketDepthModal.tsx');
     expect(ai).toContain("<InfoDisclosure label={translateText('AI data use and storage'");
     expect(ai).toContain('selected portfolio facts and up to 12 recent news headlines');
+    expect(buyMore).toContain('<InfoDisclosure label={translateText(\'Scenario summary\', language)}>');
+    expect(buyMore).not.toContain('useDeviceDisclosure');
+    expect(exitComparison).toContain('<InfoTooltip');
+    expect(exitComparison).toContain('Projected cash/debt balance');
     expect(depth).toContain("<InfoDisclosure label={depthText('Feed diagnostics'");
     expect(depth).toContain("depthText('Authenticated live book · read-only')");
     expect(depth).toContain('No live Market Depth data is available.');
@@ -51,6 +57,13 @@ describe('progressive disclosure coverage', () => {
 
   it('uses marked disclosures for long Settings explanations', () => {
     const settings = read('./SettingsDesk.tsx');
+    const risk = read('./MarginRiskOverviewModal.tsx');
+    const summary = read('./SummaryMetricsGrid.tsx');
+    const insights = read('./MarketInsightsPanel.tsx');
+    expect(risk).toContain('<InfoDisclosure label={translateText(\'Stress scenario assumptions\', language)}>');
+    expect(risk).toContain('This sensitivity is illustrative, not a broker call price or liquidation forecast.');
+    expect(summary).toContain('<InfoTooltip label={translateText(\'STOP-OUT BUFFER\', language)}>{stopOutTitle}</InfoTooltip>');
+    expect(insights).toContain('<InfoTooltip label={marketEventLabel(\'Corporate actions\')}>');
     expect(settings).toContain("<InfoDisclosure label={translateText('Synchronization details'");
     expect(settings).toContain("<InfoDisclosure label={translateText('Planning notes'");
     expect(settings).toContain('These browser-stored assumptions affect modeled financing and transaction costs.');

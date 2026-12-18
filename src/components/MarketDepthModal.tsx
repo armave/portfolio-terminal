@@ -406,7 +406,10 @@ export function MarketDepthModal({ ticker, sessionKey, onClose }: MarketDepthMod
               <p class="text-[10px] text-slate-500">{summary.spreadPercent !== null ? `${summary.spreadPercent.toFixed(3)}% ${depthText('of midpoint')}` : depthText('Two-sided quote unavailable')}</p>
             </div>
             <div class="rounded-xl border border-slate-800 bg-slate-900/60 p-3">
-              <p class="text-[10px] uppercase tracking-wider text-slate-500">{depthText('Visible size')}</p>
+              <div class="flex items-center gap-1">
+                <p class="text-[10px] uppercase tracking-wider text-slate-500">{depthText('Visible size')}</p>
+                <InfoTooltip label={depthText('Visible size')}>{depthText('Displayed size is the quantity visible in this live book, not total exchange liquidity. Rows at identical prices are combined.')}</InfoTooltip>
+              </div>
               <p class="mt-1 font-mono text-sm font-bold tabular-nums text-slate-100">{formatDepthNumber(summary.bidQuantity)} <span class="text-emerald-300">{depthText('bid')}</span></p>
               <p class="font-mono text-sm font-bold tabular-nums text-slate-100">{formatDepthNumber(summary.askQuantity)} <span class="text-rose-300">{depthText('ask')}</span></p>
             </div>
@@ -517,8 +520,7 @@ export function MarketDepthModal({ ticker, sessionKey, onClose }: MarketDepthMod
 
           <InfoDisclosure label={depthText('Feed diagnostics')} className="mt-3">
             <p>
-              {depthText('Displayed size is the quantity visible in this live book, not total exchange liquidity. Rows at identical prices are combined.')}
-              {' '}{depthText('Visible levels:')} {liveSnapshot.bids.length} {depthText('bid')} / {liveSnapshot.asks.length} {depthText('ask')}.
+              {depthText('Visible levels:')} {liveSnapshot.bids.length} {depthText('bid')} / {liveSnapshot.asks.length} {depthText('ask')}.
               {` ${depthText('TradeNet feed level:')} ${liveSnapshot.providerFeedLevel}.`}
               {' '}{depthText('Feed level is provider metadata; the subscription does not request a specific number of rows.')}
               {liveSnapshot.reportedDepth !== undefined ? ` ${depthText('TradeNet reported book depth:')} ${liveSnapshot.reportedDepth} (${depthText('total positions in the combined book')}).` : ''}
@@ -535,7 +537,8 @@ export function MarketDepthModal({ ticker, sessionKey, onClose }: MarketDepthMod
                 ? ` ${depthText('Changes captured:')} +${liveSnapshot.insertionsApplied ?? 0} / ~${liveSnapshot.rowUpdatesApplied ?? 0} / −${liveSnapshot.deletionsApplied ?? 0}.`
                 : ''}
             </p>
-          </InfoDisclosure>      </>}
+          </InfoDisclosure>
+        </>}
         {displayState === 'disconnected' && !error && !loading && <p role="status" class="rounded-lg border border-amber-900/60 bg-amber-950/20 p-4 text-sm text-amber-200">
           {depthText('No live Market Depth data is available.')}
         </p>}

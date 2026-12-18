@@ -210,8 +210,11 @@ function MarginRiskGaugeCard({ equityPct, risk, equityText, collateralText, rule
               : Number.isFinite(risk.baseMaintenanceBufferPct) ? risk.baseMaintenanceBufferPct.toFixed(1) + '%' : '—'}</strong>
             {risk.showMarginCall && <span class="margin-risk-buffer-trigger">{risk.marginCallText}</span>}
           </div>
-          <div class="margin-risk-buffer-stat" title={stopOutTitle}>
-            <span class="margin-risk-label">{translateText('STOP-OUT BUFFER', language)}</span>
+          <div class="margin-risk-buffer-stat">
+            <span class="margin-risk-label inline-flex items-center gap-1">
+              {translateText('STOP-OUT BUFFER', language)}
+              <InfoTooltip label={translateText('STOP-OUT BUFFER', language)}>{stopOutTitle}</InfoTooltip>
+            </span>
             <strong>{Number.isFinite(risk.stopOutBufferPct) ? risk.stopOutBufferPct.toFixed(1) + '%' : '—'}</strong>
             {risk.showStopOut && <span class="margin-risk-buffer-trigger">{risk.stopOutText}</span>}
           </div>
