@@ -98,7 +98,7 @@ describe('one-shot Freedom quote cancellation on account transition', () => {
       cancelPendingApiReads();
 
       await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
-      expect(networkSignal?.aborted).toBe(true);
+      expect((networkSignal as AbortSignal | null)?.aborted).toBe(true);
     } finally {
       globalThis.fetch = previousFetch;
     }
