@@ -17,6 +17,7 @@ import {
   summarizeQuoteFreshness
 } from '../utils/formatters';
 import { formatRelativeSyncTime, resolveCloudSyncTone } from './CloudSyncIndicator';
+import { InfoTooltip } from './InfoTooltip';
 import {
   resolveAccountStreamHealthState,
   resolvePortfolioQuoteHealthState,
@@ -52,9 +53,11 @@ function HealthItem({ title, status, detail, tone, actionLabel, onAction }: {
 }) {
   return (
     <article class="min-w-0 rounded-lg border border-slate-800 bg-slate-950/50 p-3">
-      <h3 class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">{title}</h3>
+      <div class="flex min-w-0 items-center gap-1">
+        <h3 class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">{title}</h3>
+        {detail && <InfoTooltip label={title}>{detail}</InfoTooltip>}
+      </div>
       <p class={'mt-1 text-sm font-semibold ' + healthToneClass(tone)}>{status}</p>
-      <p class="mt-1 break-words text-[11px] leading-5 text-slate-400">{detail}</p>
       {actionLabel && onAction && (
         <button
           type="button"
@@ -216,7 +219,7 @@ export function PortfolioHealthCenter({
     tradeState !== 'confirmed',
     cloudTone !== 'success'
   ].filter(Boolean).length;
-  const showDetails = attentionCount > 0 || detailsOpen;
+  const showDetails = detailsOpen;
 
   return (
     <section class="space-y-3 rounded-xl border border-slate-800 bg-slate-900/30 p-3 sm:p-4" aria-labelledby="portfolioHealthTitle" data-portfolio-health-center="true">
@@ -227,7 +230,10 @@ export function PortfolioHealthCenter({
         data-testid="portfolio-health-summary"
       >
         <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1" role="status" aria-live="polite">
-          <h2 id="portfolioHealthTitle" class="text-sm font-bold text-slate-100">{translateText('Portfolio health', language)}</h2>
+          <div class="flex items-center gap-1">
+            <h2 id="portfolioHealthTitle" class="text-sm font-bold text-slate-100">{translateText('Portfolio health', language)}</h2>
+            <InfoTooltip label={translateText('Portfolio health', language)}>{translateText('Source connectivity and confirmed update times. Quote quality and cloud synchronization are reported separately.', language)}</InfoTooltip>
+          </div>
           <span class={attentionCount > 0 ? 'text-xs font-semibold text-amber-200' : 'text-xs font-semibold text-emerald-300'}>
             {attentionCount > 0
               ? translateText('Needs attention', language) + ' · ' + translateText('{count} sources need attention', language).replace('{count}', String(attentionCount))
@@ -260,12 +266,12 @@ export function PortfolioHealthCenter({
         </div>
       </div>
       <div id="portfolioHealthDetails" hidden={!showDetails} class="space-y-3">
-        <p class="text-[11px] leading-5 text-slate-400">
-          {translateText('Source connectivity and confirmed update times. Quote quality and cloud synchronization are reported separately.', language)}
-        </p>
       {quoteSummary.total > 0 && (
         <div class="rounded-lg border border-slate-800 bg-slate-950/50 p-3" data-testid="portfolio-quote-quality-breakdown" aria-label={translateText('Quote data quality', language)}>
-          <h3 class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">{translateText('Quote data quality', language)}</h3>
+          <div class="flex items-center gap-1">
+            <h3 class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">{translateText('Quote data quality', language)}</h3>
+            <InfoTooltip label={translateText('Quote data quality', language)}>{translateText('Unknown observation time is not evidence of a fresh quote.', language)}</InfoTooltip>
+          </div>
           <div class="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-5">
             {([
               ['Fresh', quoteSummary.fresh, 'text-emerald-300'],
@@ -280,7 +286,6 @@ export function PortfolioHealthCenter({
               </div>
             ))}
           </div>
-          <p class="mt-2 text-[10px] leading-4 text-slate-500">{translateText('Unknown observation time is not evidence of a fresh quote.', language)}</p>
         </div>
       )}
       <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
@@ -311,10 +316,10 @@ export function PortfolioHealthCenter({
       </div>
       <div class="flex flex-col gap-2 border-t border-slate-800 pt-3 sm:flex-row sm:items-center sm:justify-between">
         <div class="min-w-0">
-          <h3 class="text-xs font-semibold text-slate-200">{translateText('Broker reconciliation', language)}</h3>
-          <p class="mt-1 text-[11px] leading-5 text-slate-400">
-            {translateText('Compare broker executions, cashflows and quote evidence with app journal records. The review is read-only.', language)}
-          </p>
+          <div class="flex items-center gap-1">
+            <h3 class="text-xs font-semibold text-slate-200">{translateText('Broker reconciliation', language)}</h3>
+            <InfoTooltip label={translateText('Broker reconciliation', language)}>{translateText('Compare broker executions, cashflows and quote evidence with app journal records. The review is read-only.', language)}</InfoTooltip>
+          </div>
         </div>
         <button
           type="button"

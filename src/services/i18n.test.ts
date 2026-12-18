@@ -49,6 +49,10 @@ describe('app localization', () => {
         .toEqual(placeholders(english));
     }
   });
+  it('localizes the shared information marker in Russian', () => {
+    expect(translateText('More information about {label}', 'ru')).toBe('Дополнительная информация: {label}');
+  });
+
   it('localizes notification dismissal and password visibility labels in Russian', () => {
     const labels = [
       ['Dismiss notification', 'Закрыть уведомление'],

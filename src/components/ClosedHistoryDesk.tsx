@@ -26,6 +26,7 @@ import { sliceTablePage, useTablePagination } from '../ui/useTablePagination';
 import { brokerExecutionHistoryReducer, createBrokerExecutionHistoryState } from '../domain/brokerExecutionHistoryState';
 import { getExecutionReconciliationFeedStatus } from '../domain/brokerTransactionReconciliation';
 import { buildClosedHistoryRows, filterClosedHistoryRows, sortClosedHistoryRows, summarizeClosedHistoryRows } from '../features/trades/closedHistoryRows';
+import { InfoTooltip } from './InfoTooltip';
 import { areTradesDeskPortfolioSelectionsEqual, selectTradesDeskPortfolioState } from '../features/trades/tradesDeskStateSelectors';
 import type {
   ClosedHistoryDateRange,
@@ -1064,11 +1065,13 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
 
       <div class="grid grid-cols-2 gap-2 lg:grid-cols-4 text-center" role="group" aria-label={translateText('Closed trade performance summary', getAppLanguage())}>
         <div class="rounded-lg border border-slate-800 bg-slate-950/50 p-3 flex flex-col justify-center">
-          <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500">{translateText(hasUnknownProfit ? 'Known net P&L' : 'Realized net P&L', getAppLanguage())}</div>
+          <div class="flex items-center gap-1">
+            <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500">{translateText(hasUnknownProfit ? 'Known net P&L' : 'Realized net P&L', getAppLanguage())}</div>
+            {hasUnknownProfit && <InfoTooltip label={translateText('Known net P&L', getAppLanguage())}>{translateText('Unknown or incomplete trade results are excluded from the net P&L total and win rate.', getAppLanguage())}</InfoTooltip>}
+          </div>
           <div class={`mt-1 font-mono text-lg font-bold ${realizedNet >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
             {knownProfitCount === 0 ? '—' : (realizedNet >= 0 ? '+' : '−') + formatUSD(Math.abs(realizedNet))}
           </div>
-          {hasUnknownProfit && <p class="mt-1 text-[10px] leading-relaxed text-slate-500">{translateText('Unknown or incomplete trade results are excluded from the net P&L total and win rate.', getAppLanguage())}</p>}
         </div>
         <div class="rounded-lg border border-slate-800 bg-slate-950/50 p-3 flex flex-col justify-center">
           <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500">{translateText('Win rate', getAppLanguage())}</div>
@@ -1076,9 +1079,11 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
           <div class="text-[10px] text-slate-500">{translateText(`${winningTrades} of ${knownProfitCount} records with known profit profitable`, getAppLanguage())}</div>
         </div>
         <div class="rounded-lg border border-slate-800 bg-slate-950/50 p-3 flex flex-col justify-center">
-          <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500">{translateText('Fees & commissions', getAppLanguage())}</div>
+          <div class="flex items-center gap-1">
+            <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500">{translateText('Fees & commissions', getAppLanguage())}</div>
+            {hasIncompleteCommissions && <InfoTooltip label={translateText('Fees & commissions', getAppLanguage())}>{translateText('Known fees and commissions are a lower bound; missing fee or commission inputs may increase actual costs.', getAppLanguage())}</InfoTooltip>}
+          </div>
           <div class="mt-1 font-mono text-lg font-bold text-slate-200">{hasIncompleteCommissions ? '≥' : ''}{formatUSD(totalFees)}</div>
-          {hasIncompleteCommissions && <p class="mt-1 text-[10px] leading-relaxed text-slate-500">{translateText('Known fees and commissions are a lower bound; missing fee or commission inputs may increase actual costs.', getAppLanguage())}</p>}
         </div>
         <div class="rounded-lg border border-slate-800 bg-slate-950/50 p-3 flex flex-col justify-center">
           <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500">{translateText('Avg. holding time', getAppLanguage())}</div>

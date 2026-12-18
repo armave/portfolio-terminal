@@ -1,6 +1,7 @@
 /** Russian static UI copy. Dynamic values are translated by i18n.ts. */
 export const RU_TRANSLATIONS: Record<string, string> = {
   "Portfolio health": "Состояние портфеля",
+  'More information about {label}': 'Дополнительная информация: {label}',
   'Holdings': 'Позиции',
   'Holdings summary': 'Сводка позиций',
   'Cash holdings market value': 'Рыночная стоимость денежных позиций',

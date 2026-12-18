@@ -23,6 +23,7 @@ import {
 import { TablePagination } from './TablePagination';
 import { SearchClearButton } from './SearchClearButton';
 import { TableScrollRegion } from './TableScrollRegion';
+import { InfoTooltip } from './InfoTooltip';
 import {
   getTablePaginationRange,
   normalizeTablePageSize,
@@ -557,9 +558,11 @@ export function CashActivityLedger({ viewState, onViewStateChange }: CashActivit
           <p class="mt-1 font-mono text-lg font-bold tabular-nums text-slate-100">{currencyAmount(currentDebt)}</p>
         </div>
         <div class="col-span-2 rounded-lg border border-slate-800 bg-slate-950/50 p-3 md:col-span-1">
-          <p class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">{translateText('Net cash result · USD', getAppLanguage())}</p>
+          <div class="flex items-center gap-1">
+            <p class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">{translateText('Net cash result · USD', getAppLanguage())}</p>
+            <InfoTooltip label={translateText('Net cash result · USD', getAppLanguage())}>{translateText('Verified inflows less outflows across the current filters · not realized trading P&L', getAppLanguage())}</InfoTooltip>
+          </div>
           <p class={'mt-1 font-mono text-xl font-bold tabular-nums ' + netMovementTone}>{historyAmount(netUsdMovement, netMovementSign)}</p>
-          <p class="mt-1 text-[10px] text-slate-500">{translateText('Verified inflows less outflows across the current filters · not realized trading P&L', getAppLanguage())}</p>
         </div>
       </div>
 
@@ -745,8 +748,10 @@ export function CashActivityLedger({ viewState, onViewStateChange }: CashActivit
               class="sticky top-0 z-20 -mx-3 border-y border-slate-800 bg-slate-950/95 px-3 py-2.5 shadow-sm backdrop-blur-sm">
               <div class="flex flex-wrap items-start justify-between gap-2">
                 <div class="min-w-0">
-                  <p class="text-[10px] font-semibold uppercase tracking-wide text-slate-400">{filteredRows.length} {translateText('records match filters', getAppLanguage())} · {rows.length} {translateText('total records', getAppLanguage())}</p>
-                  <p class="mt-0.5 text-[10px] text-slate-500">{translateText('Verified totals across all filtered rows; not only the current page.', getAppLanguage())}</p>
+                  <div class="flex items-center gap-1">
+                    <p class="text-[10px] font-semibold uppercase tracking-wide text-slate-400">{filteredRows.length} {translateText('records match filters', getAppLanguage())} · {rows.length} {translateText('total records', getAppLanguage())}</p>
+                    <InfoTooltip label={translateText('records match filters', getAppLanguage())}>{translateText('Verified totals across all filtered rows; not only the current page.', getAppLanguage())}</InfoTooltip>
+                  </div>
                 </div>
                 <div class="flex min-w-0 flex-1 flex-wrap justify-end gap-2">
                   <div class="min-w-[13rem] rounded border border-slate-800 bg-slate-900/70 px-2 py-1.5">

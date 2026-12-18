@@ -11,6 +11,7 @@ import { getUsEquityMarketSession } from '../services/marketSession';
 import { useQuoteRefreshInterval } from '../ui/useQuoteRefreshInterval';
 import { useBreakevenText } from '../ui/uiStateStore';
 import { QuoteVolumeBadge } from './QuoteVolumeBadge';
+import { InfoTooltip } from './InfoTooltip';
 import {
   calculateCommission,
   calculateMarginInterest,
@@ -506,71 +507,71 @@ function MarginMarketTools({ ticker, isAdmin }: { ticker?: string; isAdmin: bool
   const hasMarketDepthAction = Boolean(ticker && isAdmin && marketDepthAvailable);
 
   const buyMoreAction = (
-    <button
-      type="button"
-      class="market-tool-card market-tool-card--buy"
-      title={translateText('Preview average entry, P&L and margin impact. No order is placed.', language)}
-      aria-label={translateText('Simulate Buy', language)}
-      onClick={() => emitUiEvent('scenario:buy-more-request', ticker ? { ticker } : {})}
-    >
-      <span class="market-tool-icon" aria-hidden="true">⇧</span>
-      <span class="market-tool-copy">
-        <strong>{translateText('Simulate Buy', language)}</strong>
-        <span>{translateText('Preview average entry, P&L and margin impact. No order is placed.', language)}</span>
+    <div class="relative min-w-0 w-full">
+      <button type="button" class="market-tool-card market-tool-card--buy"
+        aria-label={translateText('Simulate Buy', language)}
+        onClick={() => emitUiEvent('scenario:buy-more-request', ticker ? { ticker } : {})}>
+        <span class="market-tool-icon" aria-hidden="true">⇧</span>
+        <span class="market-tool-copy"><strong>{translateText('Simulate Buy', language)}</strong></span>
+        <span class="market-tool-affordance" aria-hidden="true">↗</span>
+      </button>
+      <span class="absolute right-1 top-1 z-10">
+        <InfoTooltip label={translateText('Simulate Buy', language)} align="end">
+          {translateText('Preview average entry, P&L and margin impact. No order is placed.', language)}
+        </InfoTooltip>
       </span>
-      <span class="market-tool-affordance" aria-hidden="true">↗</span>
-    </button>
+    </div>
   );
 
   const compareExitsAction = (
-    <button
-      type="button"
-      class="market-tool-card market-tool-card--exit"
-      title={translateText('Compare hypothetical exit dates, prices and net proceeds.', language)}
-      aria-label={translateText('Compare Exits', language)}
-      onClick={() => emitUiEvent('scenario:exit-comparison-request', ticker ? { ticker } : {})}
-    >
-      <span class="market-tool-icon" aria-hidden="true">⇄</span>
-      <span class="market-tool-copy">
-        <strong>{translateText('Compare Exits', language)}</strong>
-        <span>{translateText('Compare hypothetical exit dates, prices and net proceeds.', language)}</span>
+    <div class="relative min-w-0 w-full">
+      <button type="button" class="market-tool-card market-tool-card--exit"
+        aria-label={translateText('Compare Exits', language)}
+        onClick={() => emitUiEvent('scenario:exit-comparison-request', ticker ? { ticker } : {})}>
+        <span class="market-tool-icon" aria-hidden="true">⇄</span>
+        <span class="market-tool-copy"><strong>{translateText('Compare Exits', language)}</strong></span>
+        <span class="market-tool-affordance" aria-hidden="true">↗</span>
+      </button>
+      <span class="absolute right-1 top-1 z-10">
+        <InfoTooltip label={translateText('Compare Exits', language)} align="end">
+          {translateText('Compare hypothetical exit dates, prices and net proceeds.', language)}
+        </InfoTooltip>
       </span>
-      <span class="market-tool-affordance" aria-hidden="true">↗</span>
-    </button>
+    </div>
   );
 
   const intelligenceAction = (
-    <button
-      type="button"
-      class="market-tool-card market-tool-card--ai"
-      title={translateText(reviewTitle, language)}
-      aria-label={translateText(reviewLabel, language)}
-      onClick={() => emitUiEvent('margin:intelligence-request', ticker ? { ticker } : {})}
-    >
-      <span class="market-tool-icon" aria-hidden="true">✦</span>
-      <span class="market-tool-copy">
-        <strong>{translateText(reviewLabel, language)}</strong>
-        <span>{translateText(reviewTitle, language)}</span>
+    <div class="relative min-w-0 w-full">
+      <button type="button" class="market-tool-card market-tool-card--ai"
+        aria-label={translateText(reviewLabel, language)}
+        onClick={() => emitUiEvent('margin:intelligence-request', ticker ? { ticker } : {})}>
+        <span class="market-tool-icon" aria-hidden="true">✦</span>
+        <span class="market-tool-copy"><strong>{translateText(reviewLabel, language)}</strong></span>
+        <span class="market-tool-affordance" aria-hidden="true">↗</span>
+      </button>
+      <span class="absolute right-1 top-1 z-10">
+        <InfoTooltip label={translateText(reviewLabel, language)} align="end">
+          {translateText(reviewTitle, language)}
+        </InfoTooltip>
       </span>
-      <span class="market-tool-affordance" aria-hidden="true">↗</span>
-    </button>
+    </div>
   );
 
   const marketDepthAction = hasMarketDepthAction && ticker ? (
-    <button
-      type="button"
-      class="market-tool-card market-tool-card--depth"
-      title={translateText('View live market depth for {ticker}', language).replace('{ticker}', ticker)}
-      aria-label={translateText('Market Depth for {ticker}', language).replace('{ticker}', ticker)}
-      onClick={() => emitUiEvent('market:depth-request', { ticker })}
-    >
-      <span class="market-tool-icon" aria-hidden="true">▤</span>
-      <span class="market-tool-copy">
-        <strong>{translateText('Live Order Book', language)}</strong>
-        <span>{translateText('Inspect live TradeNet bids and asks. Read-only.', language)}</span>
+    <div class="relative min-w-0 w-full">
+      <button type="button" class="market-tool-card market-tool-card--depth"
+        aria-label={translateText('Market Depth for {ticker}', language).replace('{ticker}', ticker)}
+        onClick={() => emitUiEvent('market:depth-request', { ticker })}>
+        <span class="market-tool-icon" aria-hidden="true">▤</span>
+        <span class="market-tool-copy"><strong>{translateText('Live Order Book', language)}</strong></span>
+        <span class="market-tool-affordance" aria-hidden="true">↗</span>
+      </button>
+      <span class="absolute right-1 top-1 z-10">
+        <InfoTooltip label={translateText('Live Order Book', language)} align="end">
+          {translateText('Inspect live TradeNet bids and asks. Read-only.', language)}
+        </InfoTooltip>
       </span>
-      <span class="market-tool-affordance" aria-hidden="true">↗</span>
-    </button>
+    </div>
   ) : null;
 
   return (
@@ -578,7 +579,6 @@ function MarginMarketTools({ ticker, isAdmin }: { ticker?: string; isAdmin: bool
       <header class="market-tools-header">
         <div class="market-tools-header-copy">
           <span class="market-tools-kicker">{translateText('MARKET TOOLS', language)}</span>
-          <p>{translateText('Model trades, compare exits and research market conditions.', language)}</p>
         </div>
       </header>
 
