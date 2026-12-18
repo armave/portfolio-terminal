@@ -2435,7 +2435,63 @@ try {
   // backup or broker-rule management. The shared owner workspace is not read.
   const sharedWorkspaceReadsBeforeGuest = worker.count('GET', '/api/state');
   const userDirectoryReadsBeforeGuest = worker.count('GET', '/api/auth/users');
+  const logoutCloudSentinel = 'LOGOUTLEAKSENTINEL';
+  const logoutCloudSnapshot = await page.evaluate((ticker) => {
+    const stored = localStorage.getItem('margin_portfolio_state_dynamic_v2::owner');
+    if (!stored) throw new Error('Owner storage fixture was missing before logout.');
+    const state = JSON.parse(window.__decodePortfolioStateSnapshotJson(stored));
+    state.positions = {
+      ...(state.positions || {}),
+      [ticker]: {
+        ticker, shares: 1, currentPrice: 234.56, pt: 234.56, commBuy: 0,
+        startDate: '2026-11-05',
+        tranches: [{ qty: 1, price: 234.56, date: '2026-11-05', buyCommission: 0 }]
+      }
+    };
+    return state;
+  }, logoutCloudSentinel);
+  worker.setCloudStateSnapshot(logoutCloudSnapshot);
+  const ownerSnapshotBeforeLogout = await page.evaluate(() => localStorage.getItem('margin_portfolio_state_dynamic_v2::owner'));
+  const devicePreferenceBeforeLogout = await page.evaluate(() => localStorage.getItem('quote_refresh_interval'));
+  const pendingLogoutCloudRead = worker.delayNextCloudStateRead();
+  page.once('dialog', (dialog) => { void dialog.accept(); });
+  await visibleSettingsDesk().locator('#settings-recovery-section')
+    .getByRole('button', { name: 'Replace local portfolio from cloud' }).click();
+  const pendingLogoutCloudCall = await pendingLogoutCloudRead.started;
+  if (pendingLogoutCloudCall.token !== credentialSentinels.adminSessionToken) {
+    throw new Error('The pending logout cloud request did not use the administrator credential.');
+  }
+  const heldRemoteLogout = worker.delayNextLogoutResponse(503);
   await visibleSettingsDesk().getByRole('button', { name: 'Sign out' }).click();
+  const remoteLogoutCall = await heldRemoteLogout.started;
+  if (remoteLogoutCall.token !== credentialSentinels.adminSessionToken) {
+    throw new Error('The pending logout request did not use the captured administrator credential.');
+  }
+  await waitForAuthOverlay(page, true);
+  pendingLogoutCloudRead.release();
+  await waitForCondition(() => Number.isInteger(pendingLogoutCloudCall.responseStatus), 'old cloud response during sign-out');
+  await delay(400);
+  const signedOutIsolation = await page.evaluate((ticker) => {
+    const visibleText = document.body.textContent || '';
+    const stateKeys = Object.keys(localStorage).filter((key) => key.includes('margin_portfolio_state_dynamic_v2'));
+    const storedValues = stateKeys.map((key) => localStorage.getItem(key) || '');
+    return {
+      visibleSentinel: visibleText.includes(ticker),
+      persistedSentinel: storedValues.some((value) => value.includes(ticker)),
+      ownerSnapshot: localStorage.getItem('margin_portfolio_state_dynamic_v2::owner'),
+      deviceRefreshPreference: localStorage.getItem('quote_refresh_interval')
+    };
+  }, logoutCloudSentinel);
+  if (signedOutIsolation.visibleSentinel || signedOutIsolation.persistedSentinel ||
+      signedOutIsolation.ownerSnapshot !== ownerSnapshotBeforeLogout ||
+      signedOutIsolation.deviceRefreshPreference !== devicePreferenceBeforeLogout) {
+    throw new Error('A delayed authenticated response restored signed-out data or cleared unrelated device preferences: ' + JSON.stringify(signedOutIsolation));
+  }
+  if (pendingLogoutCloudCall.responseStatus !== 200) {
+    throw new Error('The delayed logout cloud response did not complete successfully.');
+  }
+  heldRemoteLogout.release();
+  await waitForCondition(() => remoteLogoutCall.responseStatus === 503, 'simulated remote logout failure');
   await waitForAuthOverlay(page, true);
   await submitAuth(page, { name: 'Browser Guest Updated', password: credentialSentinels.updatedGuestPassword });
   await waitForAuthOverlay(page, false);
@@ -2485,6 +2541,26 @@ try {
     throw new Error('Guest session attempted to read the administrator shared workspace.');
   }
   if (pageErrors.length) throw new Error('Browser errors: ' + pageErrors.join('; '));
+
+  const credentialExposure = await page.evaluate((secrets) => {
+    const browserVisibleValues = [
+      document.body.textContent || '',
+      window.location.href,
+      ...Array.from(document.querySelectorAll('*')).flatMap((element) =>
+        Array.from(element.attributes).map((attribute) => attribute.value)
+      ),
+      ...Array.from(document.querySelectorAll('[href], [src], [action], [formaction]')).flatMap((element) =>
+        ['href', 'src', 'action', 'formaction'].map((name) => element.getAttribute(name) || '')
+      )
+    ];
+    return secrets.filter((secret) => browserVisibleValues.some((value) => value.includes(secret)));
+  }, Object.values(credentialSentinels));
+  const consoleCredentialExposure = Object.values(credentialSentinels)
+    .filter((secret) => consoleDiagnostics.some((entry) => entry.includes(secret)));
+  if (credentialExposure.length || consoleCredentialExposure.length) {
+    throw new Error('A synthetic credential reached browser-visible DOM, URL, external destinations or captured console diagnostics: ' +
+      JSON.stringify({ credentialExposure, consoleCredentialExposure }));
+  }
 
   await captureAuthenticatedPortfolioPerformance(browser);
 
