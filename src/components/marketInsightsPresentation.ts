@@ -27,7 +27,7 @@ export function createMarketInsightsFundamentalsViewModel(data: YahooDeepStockDa
     totalDebt: financialHealth.totalDebt ? '$' + (financialHealth.totalDebt / 1e9).toFixed(2) + 'B' : '—'
   };
 }
-export interface MarketInsightsAnalystActionViewModel {
+interface MarketInsightsAnalystActionViewModel {
   firm: string | null;
   grade: string;
   action: string | null;
@@ -62,7 +62,7 @@ export interface MarketInsightsHistoryCorrectionDraft {
   correctedPrice: string;
   reason: string;
 }
-export type MarketInsightsHistoryCorrectionApplication =
+type MarketInsightsHistoryCorrectionApplication =
   ReturnType<typeof applyMarketHistoryCorrectionsToResult>;
 export interface MarketInsightsCalendarViewModel {
   earningsHistory: YahooDeepStockData['earningsHistory'];
