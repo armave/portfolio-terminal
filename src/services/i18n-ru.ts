@@ -2,6 +2,12 @@
 export const RU_TRANSLATIONS: Record<string, string> = {
   "Portfolio health": "Состояние портфеля",
   'More information about {label}': 'Дополнительная информация: {label}',
+  'Synchronization details': 'Детали синхронизации',
+  'Planning notes': 'Примечания к планированию',
+  'AI data use and storage': 'Использование ИИ и хранение данных',
+  'Feed diagnostics': 'Диагностика потока',
+  'Performance methodology': 'Методология доходности',
+  'Depth availability depends on TradeNet support for this instrument and session.': 'Доступность глубины рынка зависит от поддержки этого инструмента и сессии в TradeNet.',
   'Holdings': 'Позиции',
   'Holdings summary': 'Сводка позиций',
   'Cash holdings market value': 'Рыночная стоимость денежных позиций',

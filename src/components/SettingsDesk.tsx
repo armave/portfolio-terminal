@@ -797,9 +797,6 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
                   value={refreshInterval}
                   onChange={handleIntervalChange}
                   aria-label={translateText('Automatic portfolio refresh interval')}
-                  title={translateText(account?.role === 'guest'
-                    ? 'Assigned-stock quotes follow the selected interval. Your assigned holdings and LOTS history refresh independently every 60 seconds. Returning to the app triggers a fresh role-scoped refresh.'
-                    : 'Market quotes and administrator workspace checkpoints follow the selected interval. Broker REST fallback, executed-trade and active-order catch-up, Closed History and cashflows use separate refresh paths; healthy TradeNet streams update from events. Returning to the app triggers a fresh role-scoped refresh.')}
                   class="h-9 bg-slate-900 border border-slate-700 text-xs px-2 py-1 rounded text-slate-300 focus:outline-none focus:border-cyan-500"
                  {...nonAuthFieldProps}>
                   <option value="15000">{translateText('15 sec')}</option>

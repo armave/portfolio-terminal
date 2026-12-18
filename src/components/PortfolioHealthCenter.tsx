@@ -257,8 +257,7 @@ export function PortfolioHealthCenter({
             aria-expanded={showDetails}
             aria-controls="portfolioHealthDetails"
             onClick={() => setDetailsOpen(current => !current)}
-            disabled={attentionCount > 0}
-            class="inline-flex min-h-11 items-center justify-center gap-2 rounded border border-slate-700 px-3 py-2 text-xs font-semibold text-slate-200 transition hover:border-cyan-700 hover:bg-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 disabled:cursor-not-allowed disabled:opacity-70"
+            class="inline-flex min-h-11 items-center justify-center gap-2 rounded border border-slate-700 px-3 py-2 text-xs font-semibold text-slate-200 transition hover:border-cyan-700 hover:bg-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300"
           >
             {translateText('Details', language)}
             <span aria-hidden="true">{showDetails ? '−' : '+'}</span>

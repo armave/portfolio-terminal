@@ -67,7 +67,7 @@ export function InfoTooltip({ label, children, align = 'start' }: InfoTooltipPro
         aria-controls={tooltipId}
         aria-describedby={open ? tooltipId : undefined}
         title={accessibleLabel}
-        class="inline-flex min-h-9 min-w-9 list-none cursor-pointer items-center justify-center rounded-full text-cyan-300/80 transition hover:bg-cyan-950/50 hover:text-cyan-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300"
+        class="inline-flex min-h-11 min-w-11 list-none [&::-webkit-details-marker]:hidden cursor-pointer items-center justify-center rounded-full text-cyan-300/80 transition hover:bg-cyan-950/50 hover:text-cyan-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300"
       >
         <InfoMarker />
       </summary>

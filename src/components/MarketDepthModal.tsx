@@ -516,26 +516,25 @@ export function MarketDepthModal({ ticker, sessionKey, onClose }: MarketDepthMod
           </details>
 
           <InfoDisclosure label={depthText('Feed diagnostics')} className="mt-3">
-          <p>
-          {depthText('Displayed size is the quantity visible in this live book, not total exchange liquidity. Rows at identical prices are combined.')}
-          {' '}{depthText('Visible levels:')} {liveSnapshot.bids.length} {depthText('bid')} / {liveSnapshot.asks.length} {depthText('ask')}.
-          {` ${depthText('TradeNet feed level:')} ${liveSnapshot.providerFeedLevel}.`}
-          {' '}{depthText('Feed level is provider metadata; the subscription does not request a specific number of rows.')}
-          {liveSnapshot.reportedDepth !== undefined ? ` ${depthText('TradeNet reported book depth:')} ${liveSnapshot.reportedDepth} (${depthText('total positions in the combined book')}).` : ''}
-          {liveSnapshot.providerLevelCount !== undefined
-          ? ` ${depthText('Current provider rows:')} ${liveSnapshot.providerLevelCount} (${liveSnapshot.providerBidRowCount ?? 0} ${depthText('bid')} / ${liveSnapshot.providerAskRowCount ?? 0} ${depthText('ask')}).`
-          : ''}
-          {liveSnapshot.initialRawInsertionCount !== undefined
-          ? ` ${depthText('First payload:')} ${liveSnapshot.initialRawInsertionCount} ${depthText('raw rows')}, ${liveSnapshot.initialAcceptedInsertionCount ?? 0} ${depthText('accepted')}, ${liveSnapshot.initialRejectedInsertionCount ?? 0} ${depthText('ignored')}.`
-          : ''}
-          {liveSnapshot.initialReportedDepth !== undefined
-          ? ` ${depthText('Initial provider depth:')} ${liveSnapshot.initialReportedDepth}.`
-          : ''}
-          {liveSnapshot.insertionsApplied !== undefined || liveSnapshot.rowUpdatesApplied !== undefined || liveSnapshot.deletionsApplied !== undefined
-          ? ` ${depthText('Changes captured:')} +${liveSnapshot.insertionsApplied ?? 0} / ~${liveSnapshot.rowUpdatesApplied ?? 0} / −${liveSnapshot.deletionsApplied ?? 0}.`
-          : ''}
-          </p>
-  
+            <p>
+              {depthText('Displayed size is the quantity visible in this live book, not total exchange liquidity. Rows at identical prices are combined.')}
+              {' '}{depthText('Visible levels:')} {liveSnapshot.bids.length} {depthText('bid')} / {liveSnapshot.asks.length} {depthText('ask')}.
+              {` ${depthText('TradeNet feed level:')} ${liveSnapshot.providerFeedLevel}.`}
+              {' '}{depthText('Feed level is provider metadata; the subscription does not request a specific number of rows.')}
+              {liveSnapshot.reportedDepth !== undefined ? ` ${depthText('TradeNet reported book depth:')} ${liveSnapshot.reportedDepth} (${depthText('total positions in the combined book')}).` : ''}
+              {liveSnapshot.providerLevelCount !== undefined
+                ? ` ${depthText('Current provider rows:')} ${liveSnapshot.providerLevelCount} (${liveSnapshot.providerBidRowCount ?? 0} ${depthText('bid')} / ${liveSnapshot.providerAskRowCount ?? 0} ${depthText('ask')}).`
+                : ''}
+              {liveSnapshot.initialRawInsertionCount !== undefined
+                ? ` ${depthText('First payload:')} ${liveSnapshot.initialRawInsertionCount} ${depthText('raw rows')}, ${liveSnapshot.initialAcceptedInsertionCount ?? 0} ${depthText('accepted')}, ${liveSnapshot.initialRejectedInsertionCount ?? 0} ${depthText('ignored')}.`
+                : ''}
+              {liveSnapshot.initialReportedDepth !== undefined
+                ? ` ${depthText('Initial provider depth:')} ${liveSnapshot.initialReportedDepth}.`
+                : ''}
+              {liveSnapshot.insertionsApplied !== undefined || liveSnapshot.rowUpdatesApplied !== undefined || liveSnapshot.deletionsApplied !== undefined
+                ? ` ${depthText('Changes captured:')} +${liveSnapshot.insertionsApplied ?? 0} / ~${liveSnapshot.rowUpdatesApplied ?? 0} / −${liveSnapshot.deletionsApplied ?? 0}.`
+                : ''}
+            </p>
           </InfoDisclosure>      </>}
         {displayState === 'disconnected' && !error && !loading && <p role="status" class="rounded-lg border border-amber-900/60 bg-amber-950/20 p-4 text-sm text-amber-200">
           {depthText('No live Market Depth data is available.')}

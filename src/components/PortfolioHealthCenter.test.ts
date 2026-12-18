@@ -62,6 +62,7 @@ describe('Portfolio Health Center', () => {
     expect(source).toContain('aria-controls="portfolioHealthDetails"');
     expect(source).toContain('min-h-11');
     expect(source).toContain('hidden={!showDetails}');
+    expect(source).not.toContain('disabled={attentionCount > 0}');
     expect(source).toContain('<InfoTooltip label={title}>{detail}</InfoTooltip>');
     expect(source).toContain("actionLabel={streamState !== 'live' && streamState !== 'verified' ? translateText('Check account stream', language) : undefined}");
     expect(source).toContain('Quote stream paused while the market is closed. Last-known-good prices are retained.');

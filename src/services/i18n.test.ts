@@ -49,8 +49,17 @@ describe('app localization', () => {
         .toEqual(placeholders(english));
     }
   });
-  it('localizes the shared information marker in Russian', () => {
+  it('localizes the shared information marker and disclosure labels in Russian', () => {
     expect(translateText('More information about {label}', 'ru')).toBe('Дополнительная информация: {label}');
+    for (const [english, russian] of [
+      ['Synchronization details', 'Детали синхронизации'],
+      ['Planning notes', 'Примечания к планированию'],
+      ['AI data use and storage', 'Использование ИИ и хранение данных'],
+      ['Feed diagnostics', 'Диагностика потока'],
+      ['Performance methodology', 'Методология доходности']
+    ]) {
+      expect(translateText(english, 'ru'), english).toBe(russian);
+    }
   });
 
   it('localizes notification dismissal and password visibility labels in Russian', () => {
