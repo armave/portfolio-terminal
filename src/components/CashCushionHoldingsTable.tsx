@@ -213,8 +213,8 @@ return (
                           <dt class="text-[10px] uppercase tracking-wide text-slate-500">{translateText('Analyst target', getAppLanguage())}</dt>
                           <dd class="mt-0.5 text-[11px] text-slate-300">
                             {hasAnalystTarget
-                              ? formatUSD(analystTarget.targetPrice!) +
-                                (analystTarget.analystCount ? ` · ${analystTarget.analystCount} ${translateText('Analysts', getAppLanguage())}` : '')
+                              ? formatUSD(analystTarget?.targetPrice!) +
+                                (analystTarget?.analystCount ? ` · ${analystTarget.analystCount} ${translateText('Analysts', getAppLanguage())}` : '')
                               : analystTarget?.status === 'loading'
                                 ? translateText('Loading analyst target…', getAppLanguage())
                                 : translateText('Analyst target unavailable', getAppLanguage())}
