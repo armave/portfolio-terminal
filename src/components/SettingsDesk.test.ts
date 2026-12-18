@@ -2,6 +2,19 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { findSettingsSectionMatches, readBrokerRulesFormValues, toBrokerRulesFormValues } from './SettingsDesk';
 
+function readSettingsSource(): string {
+  return [
+    './SettingsDesk.tsx',
+    './SettingsPreferencesSection.tsx',
+    './SettingsSyncBackupSection.tsx',
+    './SettingsWorkspaceAdminSection.tsx',
+    './SettingsPortfolioSection.tsx',
+    './SettingsBrokerSection.tsx',
+    './SettingsMaintenanceSection.tsx',
+    './settingsPresentation.ts'
+  ].map(path => readFileSync(new URL(path, import.meta.url), 'utf8')).join('\n');
+}
+
 describe('toBrokerRulesFormValues', () => {
   it('formats persisted broker rules once for controlled form inputs', () => {
     expect(toBrokerRulesFormValues({
@@ -24,7 +37,7 @@ describe('toBrokerRulesFormValues', () => {
 
 describe('expandable user management and guest preview actions', () => {
   it('keeps user management collapsed by default and provides guest-only preview actions', () => {
-    const source = readFileSync(new URL('./SettingsDesk.tsx', import.meta.url), 'utf8');
+    const source = readSettingsSource();
 
     expect(source).toContain('id="settingsUserManagement"');
     expect(source).toContain('open={userManagementOpen}');
@@ -40,7 +53,7 @@ describe('expandable user management and guest preview actions', () => {
 
 describe('automatic update settings', () => {
   it('documents role-specific refresh cadence and immediate resume behavior', () => {
-    const source = readFileSync(new URL('./SettingsDesk.tsx', import.meta.url), 'utf8');
+    const source = readSettingsSource();
 
     expect(source).toContain('DEFAULT_GUEST_REFRESH_INTERVAL_MS');
     expect(source).toContain('DEFAULT_ADMIN_REFRESH_INTERVAL_MS');
@@ -60,7 +73,7 @@ describe('automatic update settings', () => {
 
 describe('manual sync in Settings', () => {
   it('exposes the same full role-specific manual sync action to admins and guests', () => {
-    const source = readFileSync(new URL('./SettingsDesk.tsx', import.meta.url), 'utf8');
+    const source = readSettingsSource();
     expect(source).toContain("account?.role === \"admin\" || account?.role === \"guest\"");
     expect(source).toContain("emitUiEvent('portfolio:sync-request'");
     expect(source).toContain("translateText('Sync portfolio')");
@@ -70,7 +83,7 @@ describe('manual sync in Settings', () => {
 
 describe('Settings account error redaction', () => {
   it('never copies remote exception messages into account-management UI errors', () => {
-    const source = readFileSync(new URL('./SettingsDesk.tsx', import.meta.url), 'utf8');
+    const source = readSettingsSource();
 
     expect(source).not.toContain('error.message');
     expect(source).not.toContain('translateText(error.message)');
@@ -90,7 +103,7 @@ describe('Settings account error redaction', () => {
 
 describe('TradeNet Settings surface', () => {
   it('does not expose raw OPQ payload or unverified trading-limit diagnostic probes', () => {
-    const source = readFileSync(new URL('./SettingsDesk.tsx', import.meta.url), 'utf8');
+    const source = readSettingsSource();
     expect(source).not.toContain('tradeNetOpqTitle');
     expect(source).not.toContain('Unmapped provider payload (diagnostic)');
     expect(source).not.toContain('fetchFreedomTradeNetOpq');
@@ -101,7 +114,7 @@ describe('TradeNet Settings surface', () => {
 
 describe('PWA update status placement', () => {
   it('shows app update checks and waiting status in Settings diagnostics', () => {
-    const settingsSource = readFileSync(new URL('./SettingsDesk.tsx', import.meta.url), 'utf8');
+    const settingsSource = readSettingsSource();
     expect(settingsSource).toContain("import { PwaUpdateStatus } from './PwaUpdateStatus';");
     expect(settingsSource).toContain('<PwaUpdateStatus />');
     expect(settingsSource.indexOf('<PwaUpdateStatus />')).toBeLessThan(
@@ -113,7 +126,7 @@ describe('PWA update status placement', () => {
 
 describe('Device Check placement', () => {
   it('places device diagnostics in Settings instead of the Cash & Non-Margin Holdings desk', () => {
-    const settingsSource = readFileSync(new URL('./SettingsDesk.tsx', import.meta.url), 'utf8');
+    const settingsSource = readSettingsSource();
     const cashSource = readFileSync(new URL('./CashCushionDesk.tsx', import.meta.url), 'utf8');
 
     expect(settingsSource).not.toContain("import { DeviceCheckSummary } from './DeviceCheckSummary';");
@@ -128,7 +141,7 @@ describe('Device Check placement', () => {
 
 describe('multi-portfolio ownership Settings surface', () => {
   it('loads the tenant directory lazily in Settings and keeps financial tenancy disabled', () => {
-    const settingsSource = readFileSync(new URL('./SettingsDesk.tsx', import.meta.url), 'utf8');
+    const settingsSource = readSettingsSource();
     const componentSource = readFileSync(new URL('./TenantDirectoryPanel.tsx', import.meta.url), 'utf8');
 
     expect(settingsSource).toContain("void import('./TenantDirectoryPanel')");
@@ -151,7 +164,7 @@ describe('multi-portfolio ownership Settings surface', () => {
 
 describe('portfolio planning settings', () => {
   it('exposes app-side planning guardrails only through the admin capability and saves through a guarded runtime event', () => {
-    const source = readFileSync(new URL('./SettingsDesk.tsx', import.meta.url), 'utf8');
+    const source = readSettingsSource();
     const appSource = readFileSync(new URL('../../app.ts', import.meta.url), 'utf8');
     expect(source).toContain('permissions.canEditPortfolioSettings');
     expect(source).toContain('settings-portfolio-section');
@@ -167,7 +180,7 @@ describe('portfolio planning settings', () => {
 
 describe('broker rules disclosure state', () => {
   it('synchronizes native details toggles with Preact state across controlled form rerenders', () => {
-    const source = readFileSync(new URL('./SettingsDesk.tsx', import.meta.url), 'utf8');
+    const source = readSettingsSource();
     expect(source).toContain("const [brokerRulesOpen, setBrokerRulesOpen] = useDeviceDisclosure('settings.broker-rules');");
     expect(source).toContain('open={brokerRulesOpen}');
     expect(source).toContain('onToggle={(event) => setBrokerRulesOpen((event.currentTarget as HTMLDetailsElement).open)}');
@@ -183,7 +196,7 @@ describe('broker rules disclosure state', () => {
 
 describe('broker rules stop-out validation wiring', () => {
   it('updates custom validity as maintenance or stop-out values change', () => {
-    const source = readFileSync(new URL('./SettingsDesk.tsx', import.meta.url), 'utf8');
+    const source = readSettingsSource();
     expect(source).toContain('getStopOutValidationMessage(stopOutInput.value, maintenanceInput.value)');
     expect(source).toContain('updateStopOutValidity();');
     expect(source).toContain('updateStopOutValidity();');
@@ -228,7 +241,7 @@ describe('readBrokerRulesFormValues', () => {
 
 describe('Margin Intelligence encryption migration controls', () => {
   it('exposes the inventory and migration tool only to administrators', () => {
-    const source = readFileSync(new URL('./SettingsDesk.tsx', import.meta.url), 'utf8');
+    const source = readSettingsSource();
     const panel = readFileSync(new URL('./MarginDigestSecurityPanel.tsx', import.meta.url), 'utf8');
     expect(source).toContain("advancedMaintenanceOpen && <MarginDigestSecurityPanel currentUserId={account.id} />");
     expect(source).toContain("onToggle={(event) => setAdvancedMaintenanceOpen");
@@ -248,7 +261,7 @@ describe('Margin Intelligence encryption migration controls', () => {
 
 describe('guest Settings layout', () => {
   it('uses a single full-width action column for guests instead of leaving an empty second column', () => {
-    const source = readFileSync(new URL('./SettingsDesk.tsx', import.meta.url), 'utf8');
+    const source = readSettingsSource();
     const styles = readFileSync(new URL('../../style.css', import.meta.url), 'utf8');
     expect(source).toContain("account?.role === 'guest' ? 'settings-account-actions--guest' : ''");
     expect(styles).toContain('#settingsDesk .settings-account-actions--guest');
@@ -256,7 +269,7 @@ describe('guest Settings layout', () => {
   });
 
   it('does not mount or load portfolio ownership for guests', () => {
-    const source = readFileSync(new URL('./SettingsDesk.tsx', import.meta.url), 'utf8');
+    const source = readSettingsSource();
     expect(source).toContain("if (currentUser?.role !== 'admin')");
     expect(source).toContain("tenantDirectoryOpen && (LoadedTenantDirectoryPanel");
   });
@@ -305,7 +318,7 @@ describe('Settings Quick Find', () => {
   });
 
   it('keeps Quick Find and the mobile jump picker in a sticky utility bar separate from the desktop rail', () => {
-    const source = readFileSync(new URL('./SettingsDesk.tsx', import.meta.url), 'utf8');
+    const source = readSettingsSource();
     const utilityBar = source.indexOf('class="sticky top-0 z-20 bg-slate-950/95 py-2 backdrop-blur-sm lg:static lg:bg-transparent lg:p-0 lg:backdrop-blur-none');
     const quickFind = source.indexOf('class="settings-quick-find');
     const mobileJump = source.indexOf('class="settings-section-nav-mobile grid! lg:hidden!"');
@@ -317,7 +330,7 @@ describe('Settings Quick Find', () => {
   });
 
   it('provides an accessible Quick Find control above the existing grouped navigation', () => {
-    const source = readFileSync(new URL('./SettingsDesk.tsx', import.meta.url), 'utf8');
+    const source = readSettingsSource();
     expect(source).toContain('id="settingsQuickFind"');
     expect(source).toContain("translateText('Search settings and fields')");
     expect(source).toContain("section.querySelectorAll('h2, h3, h4, label, p, summary')");
@@ -330,7 +343,7 @@ describe('Settings Quick Find', () => {
 
 describe('Settings section navigation layout', () => {
   it('keeps each section label informative with a compact supporting description', () => {
-    const source = readFileSync(new URL('./SettingsDesk.tsx', import.meta.url), 'utf8');
+    const source = readSettingsSource();
     expect(source).toContain('<nav class="settings-section-nav');
     for (const label of [
       'Profile & language',
@@ -347,7 +360,7 @@ describe('Settings section navigation layout', () => {
   });
 
   it('uses grouped desktop navigation and a compact native section picker on mobile', () => {
-    const source = readFileSync(new URL('./SettingsDesk.tsx', import.meta.url), 'utf8');
+    const source = readSettingsSource();
     const styles = readFileSync(new URL('../../style.css', import.meta.url), 'utf8');
     expect(source).toContain('settings-section-nav-groups');
     expect(source).toContain('settings-section-nav-mobile');
@@ -361,7 +374,7 @@ describe('Settings section navigation layout', () => {
   });
 
   it('smooth-scrolls to selected sections while respecting reduced-motion preferences', () => {
-    const source = readFileSync(new URL('./SettingsDesk.tsx', import.meta.url), 'utf8');
+    const source = readSettingsSource();
     expect(source).toContain("window.matchMedia('(prefers-reduced-motion: reduce)').matches");
     expect(source).toContain("behavior: prefersReducedMotion ? 'auto' : 'smooth'");
     expect(source).toContain("block: 'start'");
@@ -382,7 +395,7 @@ describe('Settings section navigation layout', () => {
 
 describe('Settings information architecture', () => {
   it('provides role-aware section navigation and separates high-risk maintenance', () => {
-    const source = readFileSync(new URL('./SettingsDesk.tsx', import.meta.url), 'utf8');
+    const source = readSettingsSource();
     for (const section of [
       'settings-account-section',
       'settings-data-section',
@@ -406,7 +419,7 @@ describe('Settings information architecture', () => {
 
 describe('cloud conflict recovery in Settings', () => {
   it('shows administrator recovery actions and blocks ordinary stale sync', () => {
-    const source = readFileSync(new URL('./SettingsDesk.tsx', import.meta.url), 'utf8');
+    const source = readSettingsSource();
     expect(source).toContain("const hasCloudConflict = account?.role === 'admin' && cloudSyncStatus.status === 'conflict';");
     expect(source).toContain('settingsCloudConflictRecovery');
     expect(source).toContain("emitUiEvent('settings:export-backup')");
@@ -421,7 +434,7 @@ describe('cloud conflict recovery in Settings', () => {
 
 
 describe('Settings synchronization and recovery experience', () => {
-  const source = readFileSync(new URL('./SettingsDesk.tsx', import.meta.url), 'utf8');
+  const source = readSettingsSource();
   it('describes quote and supplemental refresh cadences separately for each role', () => {
     expect(source).toContain('Market quotes & workspace checkpoints');
     expect(source).toContain('Broker fallback & closed history');
@@ -481,7 +494,7 @@ describe('Settings synchronization and recovery experience', () => {
 
 describe('Settings semantic markup', () => {
   it('does not nest paragraph elements in Settings content', () => {
-    const source = readFileSync(new URL('./SettingsDesk.tsx', import.meta.url), 'utf8');
+    const source = readSettingsSource();
     expect(source).not.toMatch(/<p\b[^>]*>(?:(?!<\/p\s*>)[\s\S])*?<p\b/);
   });
 });
@@ -489,7 +502,7 @@ describe('Settings semantic markup', () => {
 
 describe('device-persisted Settings disclosures', () => {
   it('makes Portfolio planning settings collapsible and remembers its device-local state', () => {
-    const source = readFileSync(new URL('./SettingsDesk.tsx', import.meta.url), 'utf8');
+    const source = readSettingsSource();
     expect(source).toContain("useDeviceDisclosure('settings.portfolio-planning')");
     expect(source).toContain('open={portfolioPlanningOpen}');
     expect(source).toContain("translateText('Planning controls')");
@@ -502,7 +515,7 @@ describe('device-persisted Settings disclosures', () => {
 });
 
 describe('Settings responsive workspace and destructive-action framing', () => {
-  const source = readFileSync(new URL('./SettingsDesk.tsx', import.meta.url), 'utf8');
+  const source = readSettingsSource();
 
   it('keeps section IDs while placing a sticky desktop rail beside a constrained content column', () => {
     expect(source).toContain('lg:grid-cols-[220px_minmax(0,1fr)]');

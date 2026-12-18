@@ -41,7 +41,10 @@ describe('Market Insights request lifecycle wiring', () => {
   });
 
   it('does not display previous-ticker News, Stocktwits, or deep-data state', () => {
-    const panel = readSource('../../components/MarketInsightsPanel.tsx');
+    const panel = [
+      readSource('../../components/MarketInsightsPanel.tsx'),
+      readSource('../../components/MarketInsightsNewsSection.tsx')
+    ].join('\n');
     expect(panel).toContain('stockDataTicker === ticker ? stockData : null');
     expect(panel).toContain('hasCurrentNews ? newsData : []');
     expect(panel).toContain('hasCurrentStocktwits ? stocktwitsData : null');

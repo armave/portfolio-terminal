@@ -45,7 +45,10 @@ describe('Stage 10 accessibility wiring', () => {
   });
 
   it('uses shared modal focus behavior for News and restores focus to the article trigger', () => {
-    const source = readSource('../components/MarketInsightsPanel.tsx');
+    const source = [
+      readSource('../components/MarketInsightsPanel.tsx'),
+      readSource('../components/MarketInsightsNewsSection.tsx')
+    ].join('\n');
     const dialog = readSource('../components/MarketNewsArticleDialog.tsx');
 
     expect(source).toContain("import { MarketNewsArticleDialog } from './MarketNewsArticleDialog';");
@@ -87,7 +90,11 @@ describe('Stage 10 accessibility wiring', () => {
   });
 
   it('makes News and Stocktwits feeds keyboard-scrollable named regions', () => {
-    const source = readSource('../components/MarketInsightsPanel.tsx');
+    const source = [
+      readSource('../components/MarketInsightsPanel.tsx'),
+      readSource('../components/MarketInsightsNewsSection.tsx'),
+      readSource('../components/MarketInsightsSentimentSection.tsx')
+    ].join('\n');
 
     expect(source).toContain('role="region" aria-label="Company news articles" tabIndex={0}');
     expect(source).toContain('role="region" aria-label="Stocktwits messages" tabIndex={0}');
@@ -189,7 +196,10 @@ describe('Stage 10 accessibility wiring', () => {
 
 
   it('keeps Market Insights news controls touch-sized and visibly keyboard-focused', () => {
-    const source = readSource('../components/MarketInsightsPanel.tsx');
+    const source = [
+      readSource('../components/MarketInsightsPanel.tsx'),
+      readSource('../components/MarketInsightsNewsSection.tsx')
+    ].join('\n');
     const dialog = readSource('../components/MarketNewsArticleDialog.tsx');
 
     expect(source).toContain('news-feed-item block min-h-11');
@@ -205,7 +215,12 @@ describe('Stage 10 accessibility wiring', () => {
   });
 
   it('keeps Market Insights and portfolio summary actions touch-sized', () => {
-    const marketInsights = readSource('../components/MarketInsightsPanel.tsx');
+    const marketInsights = [
+      '../components/MarketInsightsPanel.tsx',
+      '../components/MarketInsightsNewsSection.tsx',
+      '../components/MarketInsightsCalendarSection.tsx',
+      '../components/MarketInsightsSentimentSection.tsx'
+    ].map(path => readSource(path)).join('\n');
     const articleDialog = readSource('../components/MarketNewsArticleDialog.tsx');
     const summary = readSource('../components/SummaryMetricsGrid.tsx');
     const summaryStyles = readSource('../../style.css');
@@ -292,7 +307,7 @@ describe('Stage 10 accessibility wiring', () => {
     const paths = [
       '../components/CashCushionHoldingsTable.tsx',
       '../components/GuestTrancheHistory.tsx',
-      '../components/SettingsDesk.tsx'
+      '../components/SettingsWorkspaceAdminSection.tsx'
     ];
     for (const path of paths) {
       const headers = getTableHeaderTags(readSource(path));
@@ -318,7 +333,10 @@ describe('Stage 10 accessibility wiring', () => {
   });
 
   it('warns before a manual cloud pull can replace local portfolio changes', () => {
-    const settings = readSource('../components/SettingsDesk.tsx');
+    const settings = [
+      readSource('../components/SettingsDesk.tsx'),
+      readSource('../components/SettingsSyncBackupSection.tsx')
+    ].join('\n');
     const app = readSource('../../app.ts');
 
     expect(settings).toContain("aria-label={translateText('Replace local portfolio from cloud')}");
@@ -344,13 +362,16 @@ describe('Stage 10 accessibility wiring', () => {
   });
 
   it('gives new user credentials explicit accessible names', () => {
-    const source = readSource('../components/SettingsDesk.tsx');
+    const source = readSource('../components/SettingsWorkspaceAdminSection.tsx');
     expect(source).toContain("aria-label={translateText('User name')}");
     expect(source).toContain("aria-label={translateText('Password (6+ characters)')}");
   });
 
   it('keeps admin user-management and broker-rule actions at least 44px for touch use', () => {
-    const source = readSource('../components/SettingsDesk.tsx');
+    const source = [
+      readSource('../components/SettingsWorkspaceAdminSection.tsx'),
+      readSource('../components/SettingsBrokerSection.tsx')
+    ].join('\n');
 
     expect(source.match(/min-h-11 min-w-11/g)).toHaveLength(5);
     expect(source).toContain("translateText('Add user')");
