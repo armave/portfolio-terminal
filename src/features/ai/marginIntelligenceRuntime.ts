@@ -18,6 +18,7 @@ import {
   type MarginNewsFetchResult
 } from './marginIntelligence';
 import { buildMarginReviewContext } from './marginIntelligenceContext';
+import { buildMarginReviewFindings } from './marginIntelligenceFindings';
 import {
   getMatchingMarginIntelligenceState,
   type MarginIntelligenceState
@@ -105,6 +106,10 @@ export function createMarginIntelligenceRuntime(
       dependencies.refreshIntervalMs
     );
     const { allPositions, focusPosition } = reviewInput;
+    const eligibleFindings = buildMarginReviewFindings(
+      reviewInput.portfolioContext,
+      dependencies.translate
+    );
 
     if (requestedTicker && !focusPosition) {
       dependencies.setState({
@@ -199,7 +204,12 @@ export function createMarginIntelligenceRuntime(
         });
       }
 
-      const newsPositions = isPortfolio ? allPositions : focusPosition ? [focusPosition] : [];
+      const findingTickers = new Set(eligibleFindings
+        .filter(finding => finding.ticker !== 'PORTFOLIO')
+        .map(finding => finding.ticker));
+      const newsPositions = allPositions.filter(position =>
+        findingTickers.has(normalizeMarginReviewTicker(position.ticker))
+      );
       const newsResults: MarginNewsFetchResult[] = await Promise.all(newsPositions.map(async position => {
         try {
           const items = await fetchNews(position.ticker, true);
@@ -219,15 +229,25 @@ export function createMarginIntelligenceRuntime(
       }));
       if (!requestGuard.isCurrent(requestId)) return;
 
-      const { articles, coverage } = selectMarginReviewNews(newsResults, reviewInput.priorityTickers);
-      const prompt = buildMarginReviewPrompt(reviewInput.portfolioContext, coverage, articles);
-      const generatedAnalysis = await generateAnalysis(prompt);
-      if (!generatedAnalysis) throw new Error('Gemini returned an empty analysis.');
+      const { articles, coverage } = eligibleFindings.length
+        ? selectMarginReviewNews(newsResults, reviewInput.priorityTickers)
+        : { articles: [], coverage: [] };
+      let generatedAnalysis = '';
+      if (eligibleFindings.length > 0) {
+        const prompt = buildMarginReviewPrompt(
+          reviewInput.portfolioContext,
+          coverage,
+          articles,
+          eligibleFindings
+        );
+        generatedAnalysis = await generateAnalysis(prompt);
+      }
       const analysis = normalizeMarginReviewAnalysis(
         generatedAnalysis,
         reviewInput.portfolioContext,
         articles,
-        dependencies.translate
+        dependencies.translate,
+        eligibleFindings
       );
       if (!requestGuard.isCurrent(requestId)) return;
 
@@ -310,7 +330,13 @@ export function createMarginIntelligenceRuntime(
           scope,
           ...(requestedTicker ? { ticker: requestedTicker } : {}),
           loading: false,
-          analysis: previous?.analysis || '',
+          analysis: previous?.analysis || normalizeMarginReviewAnalysis(
+            '',
+            reviewInput.portfolioContext,
+            [],
+            dependencies.translate,
+            eligibleFindings
+          ),
           articles: previous?.articles || [],
           ...(previous?.coverage ? { coverage: previous.coverage } : {}),
           ...(previous?.stale !== undefined ? { stale: previous.stale } : {}),
