@@ -2181,7 +2181,7 @@ try {
   await waitForWorkspaceSyncReady(page);
   await waitForCondition(() => worker.getCurrentAccount()?.role === 'guest', 'guest preview session activation');
   const guestScopedSnapshotBefore = await page.evaluate(() => Object.fromEntries(
-    Object.keys(localStorage).filter((key) => key.includes('::guest:'))
+    Object.keys(localStorage).filter((key) => key.includes('::guest%3A'))
       .map((key) => [key, localStorage.getItem(key) || ''])
   ));
   if (Object.keys(guestScopedSnapshotBefore).length === 0) {
@@ -2192,11 +2192,11 @@ try {
   await delay(400);
   const guestIsolationEvidence = await page.evaluate((ticker, beforeSnapshot) => {
     const guestScopeSnapshotAfter = Object.fromEntries(
-      Object.keys(localStorage).filter((key) => key.includes('::guest:'))
+      Object.keys(localStorage).filter((key) => key.includes('::guest%3A'))
         .map((key) => [key, localStorage.getItem(key) || ''])
     );
     const guestScopeUnchanged = JSON.stringify(beforeSnapshot) === JSON.stringify(guestScopeSnapshotAfter);
-    const guestStorage = Object.keys(localStorage).filter((key) => key.includes('::guest:'))
+    const guestStorage = Object.keys(localStorage).filter((key) => key.includes('::guest%3A'))
       .map((key) => {
         const value = localStorage.getItem(key) || '';
         try { return window.__decodePortfolioStateSnapshotJson(value); } catch { return value; }
@@ -2205,7 +2205,7 @@ try {
     return {
       visibleSentinel: visibleText.includes(ticker),
       guestStorageSentinel: guestStorage.includes(ticker),
-      guestScopeKeys: Object.keys(localStorage).filter((key) => key.includes('::guest:')),
+      guestScopeKeys: Object.keys(localStorage).filter((key) => key.includes('::guest%3A')),
       guestScopeUnchanged,
       roleLabel: visibleText.includes('Guest preview: Browser Guest Keep')
     };
