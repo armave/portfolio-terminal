@@ -405,6 +405,7 @@ describe('device-local desk navigation', () => {
 
     // A stale device preference must not open the combined dashboard on startup.
     expect(store.getState().activeView).toBe('AAPL');
+    expect(sharedLocalStorage.getItem('portfolio_active_view')).toBe('AAPL');
 
     // Combined remains available after a second active Margin ticker is added.
     expect(store.importState({
