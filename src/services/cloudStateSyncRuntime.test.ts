@@ -801,6 +801,42 @@ describe('startup cloud pull local-edit protection', () => {
     };
   }
 
+  it('ignores a completed administrator response after its session becomes obsolete', async () => {
+    const remote = {
+      positions: { AAPL: { ticker: 'AAPL', shares: 8 } },
+      balance: 600,
+      activeView: 'MSFT',
+      selectedTicker: 'MSFT',
+      lastRolloverTimestamp: 100,
+      lastUpdated: 200
+    };
+    const fixture = createRuntime(remote);
+    let currentSession = true;
+    const snapshotApplied = vi.fn();
+    let reportedSuccess: boolean | undefined;
+    const pull = fixture.runtime.pullCloudState({
+      ...fixture.options,
+      cloudAuthoritative: true,
+      isCurrentSession: () => currentSession,
+      onSnapshotApplied: snapshotApplied
+    }, (success) => { reportedSuccess = success; });
+
+    await fixture.fetchStarted;
+    currentSession = false;
+    fixture.resolveFetch(response(200, {
+      encryptedPayload: `aesgcm:v2:${encodeURIComponent(JSON.stringify(remote))}:nonce`
+    }, 2));
+
+    const result = await pull;
+    expect(result).toMatchObject(fixture.base);
+    expect(fixture.saved).toHaveLength(0);
+    expect(fixture.applied).toHaveLength(0);
+    expect(fixture.getRevision()).toBe(0);
+    expect(fixture.statuses).toEqual([]);
+    expect(snapshotApplied).not.toHaveBeenCalled();
+    expect(reportedSuccess).toBe(false);
+  });
+
   it('waits for an asynchronous authoritative local commit before accepting the cloud revision', async () => {
     const remote = {
       positions: { AAPL: { ticker: 'AAPL', shares: 8 } },

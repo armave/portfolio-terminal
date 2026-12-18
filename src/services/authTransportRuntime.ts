@@ -406,6 +406,9 @@ export function createAuthTransportRuntime(dependencies: AuthTransportRuntimeDep
   const logoutAccount = async (): Promise<void> => {
     const token = dependencies.getActiveGatewaySecret();
     if (token) await authRequest<{ success: boolean }>("/api/auth/logout", { method: "POST", token, body: {} });
+    // The response may settle after a newer login. Never let the old session's
+    // completion invalidate caches already populated under a different token.
+    if (dependencies.getActiveGatewaySecret() !== token) return;
     clearCloudSyncDiagnostics();
     clearRequestCaches();
     if (dependencies.clearAllRequestCaches) dependencies.clearAllRequestCaches();
