@@ -11,7 +11,7 @@ export interface GuestAnalystTarget {
   analystCount?: number;
 }
 
-export interface GuestStockRelatedTranche {
+interface GuestStockRelatedTranche {
   id: string;
   purchasedAt: number | null;
   assignedShares: number;
@@ -28,7 +28,7 @@ export interface GuestStockCardViewModel {
 
 export type CashHoldingLike = CashStockHolding | GuestCashHolding;
 
-export interface CashHoldingRelatedTranche {
+interface CashHoldingRelatedTranche {
   tranche: ActiveBrokerTranche;
   cashShares: number;
   marginShares: number;
