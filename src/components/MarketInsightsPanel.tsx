@@ -1,6 +1,6 @@
-import { nonAuthFieldProps, nonAuthTextFieldProps } from '../ui/nonAuthFieldProps';
-import { formatRelativeTime } from '../utils/relativeTime';
-import { decodeHtmlEntities } from '../utils/formatters';
+
+
+
 import { memo } from 'preact/compat';
 import { useState, useEffect, useRef } from 'preact/hooks';
 import { fetchMarketNews, fetchStocktwitsStream, fetchYahooDeepStockData, type MarketNewsItem, type StocktwitsStream, type YahooDeepStockData } from '../services/api';
@@ -19,68 +19,29 @@ import {
   createMarketHistoryCorrectionEvent
 } from '../services/marketHistoryCorrections';
 import { getAppLanguage, translateText } from '../services/i18n';
-import { renderStocktwitsBody } from '../features/quotes/stocktwitsMessagePresentation';
+import { marketEventLabel } from '../features/quotes/marketEventPresentation';
+import { getClosestDatedMarketEvents, getSafeNewsArticleUrl, getVisibleStocktwitsMessages } from '../features/quotes/marketInsightsContent';
+
 import { MarketNewsArticleDialog } from './MarketNewsArticleDialog';
-import { InfoTooltip } from './InfoTooltip';
+
+
+
+import { MarketInsightsNewsSection } from './MarketInsightsNewsSection';
+import { MarketInsightsFundamentalsSection } from './MarketInsightsFundamentalsSection';
+import { MarketInsightsAnalystsSection } from './MarketInsightsAnalystsSection';
+import { MarketInsightsCalendarSection } from './MarketInsightsCalendarSection';
+import { MarketInsightsSentimentSection } from './MarketInsightsSentimentSection';
+import { MarketInsightsLoadingSkeleton } from './MarketInsightsLoadingSkeleton';
 import {
-  formatMarketEventDate,
-  marketEventLabel,
-  marketEventTimingLabel
-} from '../features/quotes/marketEventPresentation';
-import {
-  formatNewsRelativeTime,
-  getClosestDatedMarketEvents,
-  getSafeNewsArticleUrl,
-  getStocktwitsSentiment,
-  getVisibleStocktwitsMessages
-} from '../features/quotes/marketInsightsContent';
+  createMarketInsightsFundamentalsViewModel,
+  createMarketInsightsAnalystsViewModel
+} from './marketInsightsPresentation';
+
 
 type InsightSection = MarketInsightsSection;
 
 function isAbortError(error: unknown): boolean {
   return Boolean(error && typeof error === 'object' && 'name' in error && error.name === 'AbortError');
-}
-
-type MarketInsightsLoadingSkeletonProps = {
-  label: string;
-  variant?: 'standard' | 'news' | 'community';
-};
-
-/** Reserve the feed's first-load footprint while its multi-card content is fetched. */
-function MarketInsightsLoadingSkeleton({
-  label,
-  variant = 'standard'
-}: MarketInsightsLoadingSkeletonProps) {
-  const minHeightClass = variant === 'news'
-    ? 'min-h-[296px]'
-    : variant === 'community'
-      ? 'min-h-[334px]'
-      : 'min-h-[240px]';
-  const loadingLabel = translateText(label, getAppLanguage());
-
-  return (
-    <div
-      role="status"
-      aria-busy="true"
-      class={`grid grid-rows-3 gap-2 ${minHeightClass}`}
-    >
-      <span class="sr-only">{loadingLabel}</span>
-      {Array.from({ length: 3 }, (_, index) => (
-        <div
-          key={index}
-          class="rounded-lg border border-slate-800/80 bg-slate-900/60 p-3"
-          aria-hidden="true"
-        >
-          <div class="flex items-center justify-between gap-3">
-            <div class="h-2 w-20 animate-pulse motion-reduce:animate-none rounded bg-slate-700/70" />
-            <div class="h-2 w-12 animate-pulse motion-reduce:animate-none rounded bg-slate-800" />
-          </div>
-          <div class="mt-3 h-3 w-full animate-pulse motion-reduce:animate-none rounded bg-slate-700/60" />
-          <div class="mt-2 h-2 w-4/5 animate-pulse motion-reduce:animate-none rounded bg-slate-800" />
-        </div>
-      ))}
-    </div>
-  );
 }
 
 const selectMarketInsightsTicker = (state: BoardState): string => getMarketInsightsTicker(state);
@@ -435,189 +396,30 @@ function MarketInsightsPanelView() {
     }
 
     if (activeSection === 'news') {
-      if (currentNewsLoading && currentNewsData.length === 0) {
-        return <MarketInsightsLoadingSkeleton label="Loading company news…" variant="news" />;
-      }
-      if (currentNewsError && currentNewsData.length === 0) {
-        return <div class="py-3 text-rose-400 text-xs">Failed to load news: {currentNewsError}</div>;
-      }
-      if (!currentNewsData || currentNewsData.length === 0) {
-        return <div class="py-3 text-slate-500 text-xs">No recent news found.</div>;
-      }
       return (
-        <div class="news-feed-enter space-y-2 mt-2">
-          {currentNewsError && <p class="text-[10px] text-amber-400">Refresh failed; showing previously loaded news.</p>}
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <p class="text-[10px] text-slate-500">{currentNewsUpdatedAt ? `Updated ${formatRelativeTime(Math.floor(currentNewsUpdatedAt / 1000) * 1000)}` : ''}{currentNewsLoading ? ' · Refreshing…' : ''}</p>
-            <label class="inline-flex items-center gap-1.5 text-[10px] text-slate-400">
-              <span>{translateText('News count', getAppLanguage())}</span>
-              <select
-                aria-label={translateText('News count', getAppLanguage())}
-                value={newsDisplayLimit}
-                onChange={event => {
-                  const value = Number((event.currentTarget as HTMLSelectElement).value);
-                  if (Number.isInteger(value) && value >= 3 && value <= 10) setNewsDisplayLimit(value);
-                }}
-                class="min-h-8 rounded border border-slate-700 bg-slate-900 px-2 text-[10px] text-slate-200"
-               {...nonAuthFieldProps}>
-                {Array.from({ length: 8 }, (_, index) => index + 3).map(value => (
-                  <option key={value} value={value}>{value}</option>
-                ))}
-              </select>
-            </label>
-          </div>
-          <div class="news-feed-list @container h-[240px] overflow-y-auto overscroll-contain pr-1" role="region" aria-label="Company news articles" tabIndex={0}>
-            <div class="grid grid-cols-1 gap-2.5 @lg:grid-cols-2">
-              {currentNewsData.slice(0, newsDisplayLimit).map((n, idx) => (
-              <button
-                key={n.id || n.url || idx}
-                type="button"
-                onClick={(event) => {
-                  newsTriggerRef.current = event.currentTarget;
-                  setSelectedNews({ ticker, article: n });
-                }}
-                aria-label={`Read news: ${n.headline || 'Untitled article'}`}
-                class="news-feed-item block min-h-11 w-full text-left bg-slate-900/60 p-2.5 rounded border border-slate-800 hover:border-cyan-800 transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400"
-              >
-                <div class="text-[10px] text-cyan-400 mb-1">
-                  {formatNewsRelativeTime(n.datetime)} · {n.source || 'News'}
-                </div>
-                <div class="text-slate-200 text-xs font-semibold leading-snug">
-                  {n.headline || 'Untitled article'}
-                </div>
-                {n.summary && <p class="mt-1.5 text-[11px] leading-relaxed text-slate-400 line-clamp-2">{n.summary}</p>}
-              </button>
-              ))}
-            </div>
-          </div>
-        </div>
+        <MarketInsightsNewsSection
+          currentNewsData={currentNewsData}
+          currentNewsLoading={currentNewsLoading}
+          currentNewsError={currentNewsError}
+          currentNewsUpdatedAt={currentNewsUpdatedAt}
+          newsDisplayLimit={newsDisplayLimit}
+          setNewsDisplayLimit={setNewsDisplayLimit}
+          onSelectArticle={(article, trigger) => {
+            newsTriggerRef.current = trigger;
+            setSelectedNews({ ticker, article });
+          }}
+        />
       );
     }
 
     const data = currentStockData ?? normalizeYahooDeepStockData(null);
 
     if (activeSection === 'fundamentals') {
-      const val = data.valuation || {};
-      const fh = data.financialHealth || {};
-
-      return (
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
-          <div class="bg-slate-900/70 p-2 rounded border border-slate-800/80">
-            <span class="text-[10px] text-slate-500 uppercase block">Trailing P/E</span>
-            <span class="text-white font-bold">
-              {val.peTrailing ? Number(val.peTrailing).toFixed(2) : '—'}
-            </span>
-          </div>
-          <div class="bg-slate-900/70 p-2 rounded border border-slate-800/80">
-            <span class="text-[10px] text-slate-500 uppercase block">Forward P/E</span>
-            <span class="text-white font-bold">
-              {val.peForward ? Number(val.peForward).toFixed(2) : '—'}
-            </span>
-          </div>
-          <div class="bg-slate-900/70 p-2 rounded border border-slate-800/80">
-            <span class="text-[10px] text-slate-500 uppercase block">PEG Ratio</span>
-            <span class="text-white font-bold">{val.pegRatio ?? '—'}</span>
-          </div>
-          <div class="bg-slate-900/70 p-2 rounded border border-slate-800/80">
-            <span class="text-[10px] text-slate-500 uppercase block">Short % Float</span>
-            <span class="text-amber-400 font-bold">{val.shortPercentOfFloat ?? '—'}</span>
-          </div>
-          <div class="bg-slate-900/70 p-2 rounded border border-slate-800/80">
-            <span class="text-[10px] text-slate-500 uppercase block">Profit Margin</span>
-            <span class="text-white font-bold">{fh.profitMargin ?? '—'}</span>
-          </div>
-          <div class="bg-slate-900/70 p-2 rounded border border-slate-800/80">
-            <span class="text-[10px] text-slate-500 uppercase block">ROE</span>
-            <span class="text-white font-bold">{fh.returnOnEquity ?? '—'}</span>
-          </div>
-          <div class="bg-slate-900/70 p-2 rounded border border-slate-800/80">
-            <span class="text-[10px] text-slate-500 uppercase block">Price to Book</span>
-            <span class="text-white font-bold">{val.priceToBook ?? '—'}</span>
-          </div>
-          <div class="bg-slate-900/70 p-2 rounded border border-slate-800/80">
-            <span class="text-[10px] text-slate-500 uppercase block">Total Debt</span>
-            <span class="text-rose-400 font-bold">
-              {fh.totalDebt ? '$' + (fh.totalDebt / 1e9).toFixed(2) + 'B' : '—'}
-            </span>
-          </div>
-        </div>
-      );
+      return <MarketInsightsFundamentalsSection viewModel={createMarketInsightsFundamentalsViewModel(data)} />;
     }
 
     if (activeSection === 'analysts') {
-      const t = data.analystTargets || {};
-      const upDown = data.upgradesDowngrades || [];
-
-      return (
-        <div>
-          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 border-b border-slate-800/60 pb-3">
-            <div>
-              <span class="text-slate-500 block text-[10px]">Mean</span>
-              <span class="text-emerald-400 font-bold">
-                ${t.mean ? Number(t.mean).toFixed(2) : '—'}
-              </span>
-            </div>
-            <div>
-              <span class="text-slate-500 block text-[10px]">High</span>
-              <span class="text-emerald-400 font-bold">
-                ${t.high ? Number(t.high).toFixed(2) : '—'}
-              </span>
-            </div>
-            <div>
-              <span class="text-slate-500 block text-[10px]">Low</span>
-              <span class="text-rose-400 font-bold">
-                ${t.low ? Number(t.low).toFixed(2) : '—'}
-              </span>
-            </div>
-            <div>
-              <span class="text-slate-500 block text-[10px]">Consensus</span>
-              <span class="text-cyan-300 font-bold uppercase">
-                {t.consensusRecommendation || '—'}
-              </span>
-            </div>
-          </div>
-          <div>
-            <span class="text-[10px] text-slate-500 uppercase block mb-2">
-              Recent Firm Actions
-            </span>
-            {upDown.length > 0 ? (
-              upDown.slice(0, 4).map((u, idx) => {
-
-                let fromToGrade = '';
-
-                if (u.fromGrade === u.toGrade) {
-                  fromToGrade = u.toGrade ?? '';
-                } else if (u.fromGrade) {
-                  fromToGrade = u.fromGrade + ' ➝ ' + (u.toGrade ?? '');
-                } else {
-                  fromToGrade = u.toGrade ?? '';
-                }
-
-                return (
-                  <div
-                    key={idx}
-                    class="flex justify-between items-center border-b border-slate-800/60 py-1.5 last:border-0"
-                  >
-                    <span class="text-slate-300">{u.firm}</span>
-                    <span
-                      class={`text-[10px] font-bold ${u.action === 'up'
-                        ? 'text-emerald-400'
-                        : u.action === 'down'
-                          ? 'text-rose-400'
-                          : 'text-cyan-400'
-                        }`}
-                    >
-                      {fromToGrade}
-                    </span>
-                  </div>
-                )
-              })
-            ) : (
-              <div class="text-slate-500">No recent actions</div>
-            )}
-          </div>
-        </div>
-      );
+      return <MarketInsightsAnalystsSection viewModel={createMarketInsightsAnalystsViewModel(data)} />;
     }
 
     if (activeSection === 'earnings') {
@@ -652,343 +454,106 @@ function MarketInsightsPanelView() {
       const latestHistory = currentHistory?.points.slice(-5).reverse() ?? [];
 
       return (
-        <div class="space-y-3">
-          <div class="bg-slate-900/70 p-2.5 rounded border border-slate-800/80 mb-3">
-            <span class="text-[10px] text-slate-500 uppercase block">Next Earnings Date</span>
-            <span class="text-purple-300 font-bold text-sm">{nextEarningsDate}</span>
-          </div>
-
-          <section class="rounded border border-slate-800/80 bg-slate-900/40 p-2.5" aria-label={marketEventLabel('Upcoming and recent events')}>
-            <div class="mb-2 flex items-center justify-between gap-2">
-              <h4 class="text-[10px] font-bold uppercase tracking-wide text-slate-400">{marketEventLabel('Upcoming and recent events')}</h4>
-              {eventsLoading && <span class="text-[10px] text-slate-500" role="status">{marketEventLabel('Loading events…')}</span>}
-            </div>
-            {currentEvents?.quality === 'partial' && (
-              <p class="mb-2 text-[10px] text-amber-300">{marketEventLabel('Partial provider coverage')}</p>
-            )}
-            {currentEventsError && !currentEvents && (
-              <p role="alert" class="mb-2 text-[10px] text-slate-500">{marketEventLabel('Events unavailable')}</p>
-            )}
-            {currentEventsError && currentEvents && (
-              <p role="alert" class="mb-2 text-[10px] text-amber-300">
-                {translateText('Refresh failed; showing previously loaded events.', getAppLanguage())}
-              </p>
-            )}
-
-            <div class="space-y-2">
-              <div>
-                <h5 class="mb-1 text-[10px] font-semibold text-slate-300">{marketEventLabel('Earnings')}</h5>
-                {currentEvents?.earningsAvailable === false ? (
-                  <p class="text-[10px] text-slate-500">{marketEventLabel('Earnings unavailable')}</p>
-                ) : upcomingEarnings.length ? upcomingEarnings.map(event => (
-                  <div key={event.id} class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/60 py-1.5 last:border-0">
-                    <div>
-                      <span class="text-[11px] font-semibold text-slate-200">{formatMarketEventDate(event.eventDate)}</span>
-                      <span class="ml-2 text-[10px] text-slate-500">{marketEventTimingLabel(event.timing)}</span>
-                    </div>
-                    <div class="text-right text-[10px] text-slate-400">
-                      {marketEventLabel('Estimate')}: {event.epsEstimate ?? '—'}
-                      {' · '}{marketEventLabel('Actual')}: {event.epsActual ?? '—'}
-                    </div>
-                  </div>
-                )) : currentEvents?.earningsAvailable === true && !eventsLoading ? (
-                  <p class="text-[10px] text-slate-500">{marketEventLabel('No earnings events in this period.')}</p>
-                ) : null}
-              </div>
-              <div>
-                <h5 class="mb-1 text-[10px] font-semibold text-slate-300">{marketEventLabel('Dividends')}</h5>
-                {currentEvents?.dividendsAvailable === false ? (
-                  <p class="text-[10px] text-slate-500">{marketEventLabel('Dividends unavailable')}</p>
-                ) : upcomingDividends.length ? upcomingDividends.map(event => (
-                  <div key={event.id} class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/60 py-1.5 last:border-0">
-                    <span class="text-[11px] font-semibold text-slate-200">{formatMarketEventDate(event.exDate)}</span>
-                    <span class="text-[10px] text-slate-400">
-                      {marketEventLabel('Ex-date')} · {event.amount === null
-                        ? marketEventLabel('Amount unavailable')
-                        : event.amount + (event.currency ? ' ' + event.currency : ' (' + marketEventLabel('Currency unknown; no conversion applied.') + ')')}
-                    </span>
-                  </div>
-                )) : currentEvents?.dividendsAvailable === true && !eventsLoading ? (
-                  <p class="text-[10px] text-slate-500">{marketEventLabel('No dividend events in this period.')}</p>
-                ) : null}
-              </div>
-            </div>
-
-            {currentEvents && (
-              <p class="mt-2 border-t border-slate-800 pt-2 text-[9px] leading-4 text-slate-500">
-                {currentEvents.provider || 'Provider'} · {marketEventLabel('Received')}: {currentEvents.receivedAt ? formatRelativeTime(currentEvents.receivedAt) : '—'}
-                {' · '}{currentEvents.observedAt === null ? marketEventLabel('Observed time unavailable') : formatRelativeTime(currentEvents.observedAt)}
-              </p>
-            )}
-            <div class="mt-2">
-              <button type="button" onClick={() => setMarketEventsRefreshRequest(value => value + 1)}
-                disabled={eventsLoading}
-                class="min-h-11 rounded border border-slate-700 px-2 py-1 text-[10px] font-semibold text-cyan-300 disabled:opacity-50">
-                {eventsLoading ? marketEventLabel('Loading events…') : marketEventLabel('Refresh')}
-              </button>
-            </div>
-          </section>
-
-          <section class="rounded border border-slate-800/80 bg-slate-900/40 p-2.5" aria-label={marketEventLabel('Corporate actions')}>
-            <div class="mb-2">
-              <div class="flex items-center gap-1">
-                <h4 class="text-[10px] font-bold uppercase tracking-wide text-slate-400">{marketEventLabel('Corporate actions')}</h4>
-                <InfoTooltip label={marketEventLabel('Corporate actions')}>{marketEventLabel('Dividend events are evidence only; cash is recorded when broker settlement is confirmed.')}</InfoTooltip>
-              </div>
-              <p class="text-[9px] text-slate-500">{marketEventLabel('Stock splits and reverse splits')} · {marketEventLabel('Dividends')}</p>
-            </div>
-            {currentEvents?.corporateActionsAvailable === false && (
-              <p class="text-[10px] text-slate-500">{marketEventLabel('Split data unavailable')}</p>
-            )}
-            {currentEvents?.corporateActionsAvailable === true &&
-              !corporateActions.some(event => event.kind === 'stock_split' || event.kind === 'reverse_split') &&
-              !eventsLoading && (
-              <p class="text-[10px] text-slate-500">{marketEventLabel('No verified split events in this period.')}</p>
-            )}
-            <div class="space-y-2">
-              {corporateActions.map(event => {
-                const alreadyRecorded = recordedCorporateActionIds.has(event.sourceId);
-                const priorAction = corporateActionHistory.find(item => item.sourceId === event.sourceId);
-                const isFeedback = corporateActionFeedback?.sourceId === event.sourceId;
-                const isDividend = event.kind === 'cash_dividend';
-                const alreadyApplied = priorAction?.status === 'applied';
-                const notApplicable = priorAction?.status === 'not_applicable';
-                return (
-                  <div key={event.id} class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/60 py-2 last:border-0">
-                    <div class="min-w-0">
-                      <div class="text-[11px] font-semibold text-slate-200">{formatMarketEventDate(event.effectiveDate)}</div>
-                      <div class="text-[10px] text-slate-500">
-                        {isDividend ? marketEventLabel('Cash dividend') : marketEventLabel(event.kind === 'stock_split' ? 'Split' : 'Reverse split')}
-                        {' · '}
-                        {isDividend
-                          ? (event.amountPerShare ?? '—') + (event.currency ? ' ' + event.currency : '')
-                          : marketEventLabel('Share ratio') + ': ' + event.fromFactor + ':' + event.toFactor}
-                      </div>
-                      {priorAction && (
-                        <p class="mt-1 text-[9px] text-amber-300">{marketEventLabel('Review required')}: {priorAction.note}</p>
-                      )}
-                      {isFeedback && (
-                        <p class="mt-1 text-[9px] text-cyan-300" role="status">{corporateActionFeedback.message}</p>
-                      )}
-                    </div>
-                    <button
-                      type="button"
-                      disabled={eventsLoading || (isDividend && alreadyRecorded) ||
-                        (!isDividend && (alreadyApplied || notApplicable))}
-                      onClick={() => {
-                        if (isDividend) {
-                          const saved = portfolioStore.recordCorporateActionEvidence(event);
-                          setCorporateActionFeedback({
-                            sourceId: event.sourceId,
-                            message: saved
-                              ? marketEventLabel('Dividend evidence saved')
-                              : marketEventLabel('Could not save this corporate action.')
-                          });
-                          return;
-                        }
-                        const confirmed = window.confirm(marketEventLabel('Apply the verified share ratio to every eligible pre-action lot? Total acquisition cost will remain unchanged. No cash receipt or investment profit will be created.'));
-                        if (!confirmed) return;
-                        const saved = portfolioStore.applyCorporateActionSplit(event);
-                        const message = !saved
-                          ? marketEventLabel('Could not save this corporate action.')
-                          : saved.status === 'applied'
-                            ? marketEventLabel('Split applied; cost basis preserved.')
-                            : marketEventLabel('Split evidence saved for review. No position or cash was changed.');
-                        setCorporateActionFeedback({ sourceId: event.sourceId, message });
-                      }}
-                      class="min-h-11 rounded border border-slate-700 px-2 py-1 text-[10px] font-semibold text-cyan-300 disabled:cursor-not-allowed disabled:opacity-40">
-                      {alreadyApplied ? marketEventLabel('Split already applied')
-                        : notApplicable ? marketEventLabel('No adjustment needed')
-                          : isDividend && alreadyRecorded ? marketEventLabel('Dividend evidence saved')
-                            : isDividend ? marketEventLabel('Record dividend evidence')
-                              : marketEventLabel('Apply split to eligible portfolio lots')}
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-
-          <section class="rounded border border-slate-800/80 bg-slate-900/40 p-2.5" aria-label={marketEventLabel('Daily price history')}>
-            <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
-              <h4 class="text-[10px] font-bold uppercase tracking-wide text-slate-400">{marketEventLabel('Daily price history')}</h4>
-              <button type="button" onClick={() => setMarketHistoryRequest(value => value + 1)}
-                disabled={historyLoading}
-                class="min-h-11 rounded border border-slate-700 px-2 py-1 text-[10px] font-semibold text-cyan-300 disabled:opacity-50">
-                {historyLoading ? marketEventLabel('Loading history…') : marketEventLabel(currentHistory ? 'Refresh history' : 'Load daily history')}
-              </button>
-            </div>
-            {historyError && !currentHistory && <p role="alert" class="text-[10px] text-slate-500">{marketEventLabel('Daily history unavailable')}</p>}
-            {historyError && currentHistory && (
-              <p role="alert" class="text-[10px] text-amber-300">
-                {translateText('Refresh failed; showing previously loaded daily history.', getAppLanguage())}
-              </p>
-            )}
-            {!currentHistory && !historyError && !historyLoading && <p class="text-[10px] text-slate-500">{marketEventLabel('No historical prices loaded.')}</p>}
-            {historyLoading && !currentHistory && <p class="text-[10px] text-slate-500" role="status">{marketEventLabel('Loading history…')}</p>}
-            {latestHistory.length > 0 && (
-              <div class="space-y-1">
-                {latestHistory.map(point => {
-                  const pointCorrections = marketHistoryCorrections.filter(event =>
-                    event.symbol === historySymbol &&
-                    (event.interval === '1D' || event.interval === 'D') &&
-                    event.timestamp === point.timestamp
-                  ).sort((a, b) => a.recordedAt - b.recordedAt);
-                  const correction = pointCorrections[pointCorrections.length - 1];
-                  const isCorrected = currentHistory?.correctionStatus === 'applied' && !!correction;
-                  const isEditing = historyCorrectionDraft?.timestamp === point.timestamp;
-                  return (
-                    <div key={point.timestamp} class="border-b border-slate-800/50 py-1.5 last:border-0">
-                      <div class="flex flex-wrap items-center justify-between gap-2 text-[10px]">
-                        <span class="text-slate-400">{new Date(point.timestamp).toLocaleDateString(getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US')}</span>
-                        <span class="flex items-center gap-2">
-                          {isCorrected && <span class="text-[9px] text-amber-300">{marketEventLabel('Corrected')}</span>}
-                          <span class="font-mono text-slate-200">{point.price.toFixed(2)}</span>
-                          <button type="button" disabled={!!historyCorrectionDraft}
-                            onClick={() => {
-                              setHistoryCorrectionFeedback(null);
-                              setHistoryCorrectionDraft({
-                                timestamp: point.timestamp,
-                                previous: point,
-                                correctedPrice: String(point.price),
-                                reason: ''
-                              });
-                            }}
-                            class="min-h-11 rounded border border-slate-700 px-2 text-[9px] text-cyan-300 disabled:opacity-40">
-                            {marketEventLabel('Correct close')}
-                          </button>
-                        </span>
-                      </div>
-                      {isCorrected && correction && (
-                        <p class="mt-1 text-[9px] text-slate-500">
-                          {marketEventLabel('Manual correction')} · {correction.previous?.price?.toFixed(2) ?? '—'} → {correction.corrected?.price?.toFixed(2) ?? '—'} · {correction.reason}
-                        </p>
-                      )}
-                      {isEditing && historyCorrectionDraft && (
-                        <div class="mt-2 space-y-2 rounded border border-slate-700/70 bg-slate-950/40 p-2">
-                          <label class="block text-[9px] text-slate-400">
-                            {marketEventLabel('New close price')}
-                            <input type="number" inputMode="decimal" min="0.00000001" step="any"
-                              value={historyCorrectionDraft.correctedPrice}
-                              onInput={event => setHistoryCorrectionDraft(current => current
-                                ? { ...current, correctedPrice: event.currentTarget.value }
-                                : current)}
-                              class="mt-1 min-h-9 w-full rounded border border-slate-700 bg-slate-900 px-2 text-[11px] text-slate-100"  {...nonAuthFieldProps}/>
-                          </label>
-                          <label class="block text-[9px] text-slate-400">
-                            {marketEventLabel('Reason for correction')}
-                            <textarea rows={2} maxLength={1000} value={historyCorrectionDraft.reason}
-                              onInput={event => setHistoryCorrectionDraft(current => current
-                                ? { ...current, reason: event.currentTarget.value }
-                                : current)}
-                              placeholder={marketEventLabel('Enter a corrected close and a reason.')}
-                              class="mt-1 w-full rounded border border-slate-700 bg-slate-900 p-2 text-[10px] text-slate-100"  {...nonAuthTextFieldProps}/>
-                          </label>
-                          <div class="flex flex-wrap gap-2">
-                            <button type="button"
-                              disabled={!Number.isFinite(Number(historyCorrectionDraft.correctedPrice)) ||
-                                Number(historyCorrectionDraft.correctedPrice) <= 0 ||
-                                Number(historyCorrectionDraft.correctedPrice) === historyCorrectionDraft.previous.price ||
-                                (historyCorrectionDraft.previous.high !== undefined &&
-                                  Number(historyCorrectionDraft.correctedPrice) > historyCorrectionDraft.previous.high) ||
-                                (historyCorrectionDraft.previous.low !== undefined &&
-                                  Number(historyCorrectionDraft.correctedPrice) < historyCorrectionDraft.previous.low) ||
-                                !historyCorrectionDraft.reason.trim()}
-                              onClick={() => {
-                                const recordedAt = Date.now();
-                                try {
-                                  const event = createMarketHistoryCorrectionEvent({
-                                    symbol: historySymbol,
-                                    interval: '1D',
-                                    timestamp: historyCorrectionDraft.timestamp,
-                                    provider: 'USER',
-                                    receivedAt: recordedAt,
-                                    recordedAt,
-                                    previous: historyCorrectionDraft.previous,
-                                    corrected: {
-                                      ...historyCorrectionDraft.previous,
-                                      price: Number(historyCorrectionDraft.correctedPrice)
-                                    },
-                                    reason: historyCorrectionDraft.reason
-                                  });
-                                  const saved = portfolioStore.recordMarketHistoryCorrection(event);
-                                  setHistoryCorrectionFeedback({
-                                    timestamp: historyCorrectionDraft.timestamp,
-                                    message: saved
-                                      ? marketEventLabel('Correction saved to history.')
-                                      : marketEventLabel('Could not save history correction.')
-                                  });
-                                  if (saved) setHistoryCorrectionDraft(null);
-                                } catch {
-                                  setHistoryCorrectionFeedback({
-                                    timestamp: historyCorrectionDraft.timestamp,
-                                    message: marketEventLabel('Could not save history correction.')
-                                  });
-                                }
-                              }}
-                              class="min-h-11 rounded border border-cyan-700 px-2 py-1 text-[10px] font-semibold text-cyan-300 disabled:opacity-40">
-                              {marketEventLabel('Save correction')}
-                            </button>
-                            <button type="button" onClick={() => setHistoryCorrectionDraft(null)}
-                              class="min-h-11 rounded border border-slate-700 px-2 py-1 text-[10px] text-slate-300">
-                              {marketEventLabel('Cancel')}
-                            </button>
-                          </div>
-                        </div>
-                      )}
-                      {historyCorrectionFeedback?.timestamp === point.timestamp && (
-                        <p class="mt-1 text-[9px] text-cyan-300" role="status">{historyCorrectionFeedback.message}</p>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-            {historyCorrectionApplication?.status === 'review_required' && (
-              <p class="mt-2 text-[9px] text-amber-300">{marketEventLabel('History correction needs review; provider prices are shown unchanged.')}</p>
-            )}
-            {historyCorrectionApplication?.status === 'applied' && (
-              <p class="mt-2 text-[9px] text-amber-300">{marketEventLabel('Manual corrections affect this history list only; saved portfolio valuations and P&L are not rewritten.')}</p>
-            )}
-            {currentHistory?.quality === 'partial' && (
-              <p class="mt-2 text-[9px] text-amber-300">{currentHistory.issues.map((issue) => marketEventLabel(issue)).join(' · ') || marketEventLabel('Currency unknown; no conversion applied.')}</p>
-            )}
-            {currentHistory && (
-              <p class="mt-2 border-t border-slate-800 pt-2 text-[9px] leading-4 text-slate-500">
-                {currentHistory.provider || 'Provider'} · {marketEventLabel('Received')}: {currentHistory.receivedAt ? formatRelativeTime(currentHistory.receivedAt) : '—'}
-                {' · '}{currentHistory.observedAt === null ? marketEventLabel('Observed time unavailable') : formatRelativeTime(currentHistory.observedAt)}
-              </p>
-            )}
-          </section>
-          <div>
-            <span class="text-[10px] text-slate-500 uppercase block mb-2">
-              Past Earnings Surprises
-            </span>
-            {eh.length > 0 ? (
-              eh.map((e, idx) => (
-                <div
-                  key={idx}
-                  class="flex justify-between items-center border-b border-slate-800/60 py-1.5 last:border-0"
-                >
-                  <span class="text-slate-300 font-bold">{e.quarter}</span>
-                  <span class="text-[10px]">
-                    <span>Est:</span> {e.epsEstimate} <span>|</span> <span>Act:</span>{' '}
-                    <span
-                      class={`${(e.epsDifference ?? 0) >= 0 ? 'text-emerald-400' : 'text-rose-400'
-                        } font-bold`}
-                    >
-                      {e.epsActual}
-                    </span>{' '}
-                    ({e.surprisePercent})
-                  </span>
-                </div>
-              ))
-            ) : (
-              <div class="text-slate-500">No recent earnings history</div>
-            )}
-          </div>
-        </div>
+        <MarketInsightsCalendarSection
+          viewModel={{
+            calendar: cal,
+            earningsHistory: eh,
+            currentEvents,
+            eventsLoading,
+            currentEventsError,
+            currentHistory,
+            historySymbol,
+            historyCorrectionApplication,
+            historyLoading,
+            historyError,
+            upcomingEarnings,
+            upcomingDividends,
+            corporateActions,
+            recordedCorporateActionIds,
+            nextEarningsDate,
+            latestHistory
+          }}
+          marketHistoryCorrections={marketHistoryCorrections}
+          corporateActionFeedback={corporateActionFeedback}
+          historyCorrectionDraft={historyCorrectionDraft}
+          historyCorrectionFeedback={historyCorrectionFeedback}
+          onRefreshEvents={() => setMarketEventsRefreshRequest(value => value + 1)}
+          onRefreshHistory={() => setMarketHistoryRequest(value => value + 1)}
+          onStartHistoryCorrection={(point) => {
+            setHistoryCorrectionFeedback(null);
+            setHistoryCorrectionDraft({
+              timestamp: point.timestamp,
+              previous: point,
+              correctedPrice: String(point.price),
+              reason: ''
+            });
+          }}
+          onCorrectionPriceChange={(value) => setHistoryCorrectionDraft(current => current
+            ? { ...current, correctedPrice: value }
+            : current)}
+          onCorrectionReasonChange={(value) => setHistoryCorrectionDraft(current => current
+            ? { ...current, reason: value }
+            : current)}
+          onSaveHistoryCorrection={() => {
+            if (!historyCorrectionDraft) return;
+            const recordedAt = Date.now();
+            try {
+              const event = createMarketHistoryCorrectionEvent({
+                symbol: historySymbol,
+                interval: '1D',
+                timestamp: historyCorrectionDraft.timestamp,
+                provider: 'USER',
+                receivedAt: recordedAt,
+                recordedAt,
+                previous: historyCorrectionDraft.previous,
+                corrected: {
+                  ...historyCorrectionDraft.previous,
+                  price: Number(historyCorrectionDraft.correctedPrice)
+                },
+                reason: historyCorrectionDraft.reason
+              });
+              const saved = portfolioStore.recordMarketHistoryCorrection(event);
+              setHistoryCorrectionFeedback({
+                timestamp: historyCorrectionDraft.timestamp,
+                message: saved
+                  ? marketEventLabel('Correction saved to history.')
+                  : marketEventLabel('Could not save history correction.')
+              });
+              if (saved) setHistoryCorrectionDraft(null);
+            } catch {
+              setHistoryCorrectionFeedback({
+                timestamp: historyCorrectionDraft.timestamp,
+                message: marketEventLabel('Could not save history correction.')
+              });
+            }
+          }}
+          onCancelHistoryCorrection={() => setHistoryCorrectionDraft(null)}
+          onCorporateActionAction={(event) => {
+            const priorAction = corporateActionHistory.find(item => item.sourceId === event.sourceId);
+            if (event.kind === 'cash_dividend') {
+              const saved = portfolioStore.recordCorporateActionEvidence(event);
+              setCorporateActionFeedback({
+                sourceId: event.sourceId,
+                message: saved
+                  ? marketEventLabel('Dividend evidence saved')
+                  : marketEventLabel('Could not save this corporate action.')
+              });
+              return;
+            }
+            if (priorAction?.status === 'applied' || priorAction?.status === 'not_applicable') return;
+            const confirmed = window.confirm(marketEventLabel('Apply the verified share ratio to every eligible pre-action lot? Total acquisition cost will remain unchanged. No cash receipt or investment profit will be created.'));
+            if (!confirmed) return;
+            const saved = portfolioStore.applyCorporateActionSplit(event);
+            const message = !saved
+              ? marketEventLabel('Could not save this corporate action.')
+              : saved.status === 'applied'
+                ? marketEventLabel('Split applied; cost basis preserved.')
+                : marketEventLabel('Split evidence saved for review. No position or cash was changed.');
+            setCorporateActionFeedback({ sourceId: event.sourceId, message });
+          }}
+        />
       );
+
     }
 
     return null;
@@ -1145,57 +710,18 @@ function MarketInsightsPanelView() {
           )}
         </div>
 
-        {!ticker ? (
-          <p class="py-2 text-xs text-slate-500">Select a ticker to view community posts.</p>
-        ) : currentStocktwitsLoading && !currentStocktwitsData?.messages.length ? (
-          <MarketInsightsLoadingSkeleton label="Loading Stocktwits stream…" variant="community" />
-        ) : currentStocktwitsError && !currentStocktwitsData?.messages.length ? (
-          <p class="py-2 text-xs text-rose-400">Stocktwits unavailable: {currentStocktwitsError}</p>
-        ) : !stocktwitsRequested ? (
-          <p class="py-2 text-xs text-slate-500">Load Stocktwits messages to view community posts.</p>
-        ) : !currentStocktwitsData?.messages.length ? (
-          <p class="py-2 text-xs text-slate-500">No recent Stocktwits messages found.</p>
-        ) : (
-          <div class="stocktwits-feed-enter space-y-2">
-            <p class="text-[10px] text-slate-500">{currentStocktwitsUpdatedAt ? `Updated ${formatRelativeTime(currentStocktwitsUpdatedAt)}` : ''}{currentStocktwitsLoading ? ' · Refreshing…' : ''}</p>
-            {currentStocktwitsError && <p class="text-[10px] text-amber-400">Refresh failed; showing previously loaded messages.</p>}
-            <div class="stocktwits-feed-list @container h-[306px] overflow-y-auto overscroll-contain pr-1" role="region" aria-label="Stocktwits messages" tabIndex={0}>
-              <div class="grid grid-cols-1 gap-2.5 @lg:grid-cols-2">
-                {filteredStocktwitsMessages.length === 0 ? (
-                <p class="col-span-full rounded border border-slate-800 bg-slate-900/40 p-3 text-xs text-slate-500">No single-ticker messages found.</p>
-              ) : filteredStocktwitsMessages.map((message, idx) => {
-                const sentiment = getStocktwitsSentiment(message);
-                const sentimentClass = sentiment?.toLowerCase() === 'bullish'
-                  ? 'text-emerald-400 border-emerald-900/70'
-                  : sentiment?.toLowerCase() === 'bearish'
-                    ? 'text-rose-400 border-rose-900/70'
-                    : 'text-slate-400 border-slate-700';
-                const createdAt = Date.parse(message.created_at ?? '');
-                return (
-                  <article key={message.id || idx} class="stocktwits-feed-item rounded border border-slate-800 bg-slate-900/50 p-2.5">
-                    <div class="mb-1 flex flex-wrap items-center gap-2 text-[10px] text-slate-500">
-                      <span class="font-semibold text-slate-300">@{message.user?.username || message.user?.name || 'user'}</span>
-                      {Number.isFinite(createdAt) && <span>{formatRelativeTime(createdAt)}</span>}
-                      {sentiment && <span class={`rounded border px-1.5 py-0.5 font-bold uppercase ${sentimentClass}`}>{sentiment}</span>}
-                      {typeof message.likes?.total === 'number' && <span class="text-rose-400">♥ {message.likes.total}</span>}
-                    </div>
-                    <p class="whitespace-pre-wrap break-words text-[13px] leading-relaxed text-slate-200">{renderStocktwitsBody(decodeHtmlEntities(typeof message.body === 'string' ? message.body : ''))}</p>
-                  </article>
-                );
-              })}
-              </div>
-            </div>
-          </div>
-        )}
-      </section>
-
-      <MarketNewsArticleDialog
-        article={currentSelectedNews}
-        restoreFocusRef={newsTriggerRef}
-        onClose={dismissNewsDialog}
+           <MarketInsightsSentimentSection
+        ticker={ticker}
+        currentStocktwitsData={currentStocktwitsData}
+        currentStocktwitsLoading={currentStocktwitsLoading}
+        currentStocktwitsError={currentStocktwitsError}
+        currentStocktwitsUpdatedAt={currentStocktwitsUpdatedAt}
+        stocktwitsRequested={stocktwitsRequested}
+        filteredStocktwitsMessages={filteredStocktwitsMessages}
+        safeStocktwitsStreamUrl={safeStocktwitsStreamUrl}
+        onRefresh={() => {
+          if (stocktwitsRequested) setStocktwitsRefreshRequest((value) => value + 1);
+          else setStocktwitsRequested(true);
+        }}
       />
-    </>
-  );
-}
 
-export const MarketInsightsPanel = memo(MarketInsightsPanelView);
