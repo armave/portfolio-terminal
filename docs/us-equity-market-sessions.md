@@ -28,9 +28,22 @@ A healthy quote socket remains idle while the feed is quiet; absence of quote me
 
 ## Freedom Broker extended-hours schedule
 
-Freedom Broker's FAQ updated December 11, 2026 lists trading hours in Astana time (UTC+5), rather than New York time. For selected ITS securities, its published overnight segment begins at 07:00 Astana time; other US securities and OTC/options have different schedules. The broker also documents separate weekend ITS hours and warns that the extended-hours rollout is in test mode. Its FAQ notes that the 07:00 start applies only to securities whose previous schedule began at 09:00; other ITS instruments retain their own start time.
+Freedom Broker's FAQ updated December 11, 2026 describes a broker schedule in Astana time (UTC+5), distinct from the generic New York exchange calendar:
 
-The application does not currently ingest Freedom's authoritative per-instrument ITS trading-hours catalogue. It therefore cannot safely infer that a ticker is eligible from its symbol or from the broad US-equity calendar. Overnight Market Depth is exposed as a best-effort, administrator-only, read-only probe. The modal reports live data only after receiving a validated TradeNet order-book snapshot; an unavailable/empty book is not zero liquidity and is not evidence of tradability. Weekend ITS is not included in the generic weekday overnight visibility gate.
+| Astana time | Freedom ITS | Other US securities |
+|---|---|---|
+| 07:00–14:00 | Overnight; selected ITS symbols only; limit orders | No trading |
+| 14:00–19:30 | Premarket; limit orders | Premarket; market orders may be submitted but are executed at the main-session open |
+| 19:30–02:00 | Main session; limit and market orders | Main session; limit and market orders |
+| 02:00–03:45 | Postmarket; limit orders | Postmarket; limit orders |
+| 03:45–06:00 | Closed | Postmarket; limit orders |
+| 06:00–07:00 | Break | Break |
+
+OTC securities and options are limited to the main session. The 07:00 ITS start applies only to securities whose previous schedule began at 09:00; other ITS instruments retain their own instrument-specific start. The FAQ states that the extended schedule is in test mode and may be refined. It also documents US-holiday exceptions where ITS may continue trading while other US securities are closed.
+
+Weekend ITS is a separate schedule: available listed symbols can trade Saturday and Sunday from 10:00 to 00:00 Astana time, and weekend trades belong to Monday's trading day. This is not the weekday Nasdaq overnight phase. Freedom says the US daylight-saving transition on March 14, 2027 shifts other US security sessions one hour earlier in Astana time and that ITS schedule changes will be announced separately.
+
+The application does not currently ingest Freedom's authoritative per-instrument ITS trading-hours catalogue. It therefore cannot safely infer ticker eligibility or map every ITS/holiday/weekend schedule from the broad New York calendar. Overnight Market Depth is exposed as a best-effort, administrator-only, read-only probe during the app's generic New York overnight window. The modal reports live data only after receiving a validated TradeNet order-book snapshot; an unavailable/empty book is not zero liquidity and is not evidence of tradability. The existing quote trading-date partitioning is intentionally unchanged pending a venue-aware broker schedule.
 
 Source: [Freedom Broker — Extended trading hours in the US market](https://fbroker.kz/en/faq/question/extended-trading-hours-in-the-us-market). See also [Freedom Broker — ITS trading hours](https://fbroker.kz/faq/question/what-are-the-trading-hours-for-its).
 
