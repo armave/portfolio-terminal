@@ -137,6 +137,9 @@ describe('US-equities market status presentation', () => {
     expect(getMarketStatusTone('MARKET')).toBe('open');
     expect(getMarketStatusTone('OVERNIGHT')).toBe('overnight');
     expect(getMarketStatusTone('POSTMARKET')).toBe('postmarket');
+    const source = readFileSync(new URL('./MarketStatusBadge.tsx', import.meta.url), 'utf8');
+    expect(source).toContain("? 'text-violet-200'");
+    expect(source).toContain("? 'bg-violet-300 ring-violet-300/20'");
     expect(getMarketStatusTone('CLOSED')).toBe('closed');
   });
 

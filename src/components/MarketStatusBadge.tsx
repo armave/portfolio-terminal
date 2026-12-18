@@ -355,23 +355,23 @@ export function MarketStatusBadge({ isAdmin }: { isAdmin: boolean }) {
     : tone === 'overnight'
       ? 'text-violet-200'
       : tone === 'premarket'
-      ? 'text-amber-200'
-      : tone === 'postmarket'
-        ? 'text-sky-200'
-        : tone === 'closed'
-          ? 'text-slate-300'
-          : 'text-slate-500';
+        ? 'text-amber-200'
+        : tone === 'postmarket'
+          ? 'text-sky-200'
+          : tone === 'closed'
+            ? 'text-slate-300'
+            : 'text-slate-500';
   const dotToneClass = tone === 'open'
     ? 'bg-emerald-400 ring-emerald-400/20'
     : tone === 'overnight'
       ? 'bg-violet-300 ring-violet-300/20'
       : tone === 'premarket'
-      ? 'bg-amber-300 ring-amber-300/20'
-      : tone === 'postmarket'
-        ? 'bg-sky-300 ring-sky-300/20'
-        : tone === 'closed'
-          ? 'bg-slate-400 ring-slate-400/20'
-          : 'bg-slate-600 ring-slate-600/20';
+        ? 'bg-amber-300 ring-amber-300/20'
+        : tone === 'postmarket'
+          ? 'bg-sky-300 ring-sky-300/20'
+          : tone === 'closed'
+            ? 'bg-slate-400 ring-slate-400/20'
+            : 'bg-slate-600 ring-slate-600/20';
 
   const updatedAt = snapshot
     ? new Date(snapshot.updatedAt).toLocaleTimeString(getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US', {
