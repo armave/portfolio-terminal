@@ -266,7 +266,16 @@ export function createFreedomBrokerTransportRuntime(
     });
     const pending = requestResult.then(
       (data) => {
-        if (!isCurrentRequest()) {
+        // A transport is allowed to ignore AbortSignal. The local deadline is
+        // still authoritative: a response that settles after it cannot become
+        // a successful observation or enter the completed-response cache.
+        if (controller.signal.reason === timeoutError) {
+          entry.pending = false;
+          entry.clearDeadline?.();
+          entry.expiresAt = now() + STREAM_SNAPSHOT_FAILURE_COOLDOWN_MS;
+          throw timeoutError;
+        }
+        if (!isCurrentRequest() || controller.signal.aborted) {
           throw abandonRequest(new Error('Active Freedom session changed before quote acceptance.'));
         }
         entry.pending = false;
@@ -275,7 +284,13 @@ export function createFreedomBrokerTransportRuntime(
         return data;
       },
       (error: unknown) => {
-        if (!isCurrentRequest() || isAbortError(error)) {
+        if (controller.signal.reason === timeoutError) {
+          entry.pending = false;
+          entry.clearDeadline?.();
+          entry.expiresAt = now() + STREAM_SNAPSHOT_FAILURE_COOLDOWN_MS;
+          throw timeoutError;
+        }
+        if (!isCurrentRequest() || controller.signal.aborted || isAbortError(error)) {
           throw abandonRequest(isAbortError(error) ? error : new Error('Active Freedom session changed.'));
         }
         entry.pending = false;

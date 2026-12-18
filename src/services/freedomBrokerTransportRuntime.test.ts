@@ -380,6 +380,37 @@ describe('Freedom broker transport runtime', () => {
     }
   });
 
+  it('rejects a response that resolves after the shared deadline even when the transport ignores abort', async () => {
+    vi.useFakeTimers();
+    try {
+      let resolveFirst!: (value: unknown) => void;
+      const response = { ok: true, source: 'authenticated_websocket', symbol: 'AAPL.US' };
+      const proxyFetch = vi.fn()
+        .mockImplementationOnce(() => new Promise((resolve) => { resolveFirst = resolve; }))
+        .mockResolvedValueOnce(response);
+      const runtime = createFreedomBrokerTransportRuntime({
+        proxyFetch: proxyFetch as never,
+        getActiveGatewaySecret: () => 'token-A'
+      });
+
+      const pending = runtime.fetchFreedomTradeNetQuoteStreamOnce('AAPL');
+      await vi.advanceTimersByTimeAsync(9_000);
+      resolveFirst(response);
+
+      await expect(pending).rejects.toMatchObject({
+        name: 'TimeoutError',
+        message: 'TradeNet WebSocket quote request timed out.'
+      });
+      expect(proxyFetch).toHaveBeenCalledTimes(1);
+
+      await vi.advanceTimersByTimeAsync(5_001);
+      await expect(runtime.fetchFreedomTradeNetQuoteStreamOnce('AAPL')).resolves.toEqual(response);
+      expect(proxyFetch).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('aborts pending quote subscribers and prevents cache reuse when the active session changes', async () => {
     let secret = 'token-A';
     let sharedSignal: AbortSignal | undefined;
