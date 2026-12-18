@@ -363,11 +363,12 @@ describe('Freedom broker transport runtime', () => {
       });
 
       const pending = runtime.fetchFreedomTradeNetQuoteStreamOnce('AAPL');
-      await vi.advanceTimersByTimeAsync(9_000);
-      await expect(pending).rejects.toMatchObject({
+      const timeoutAssertion = expect(pending).rejects.toMatchObject({
         name: 'TimeoutError',
         message: 'TradeNet WebSocket quote request timed out.'
       });
+      await vi.advanceTimersByTimeAsync(9_000);
+      await timeoutAssertion;
       expect(proxyFetch).toHaveBeenCalledTimes(1);
 
       await vi.advanceTimersByTimeAsync(5_001);
