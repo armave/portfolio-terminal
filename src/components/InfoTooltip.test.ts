@@ -17,6 +17,10 @@ describe('InfoTooltip', () => {
     expect(source).not.toContain('<summary');
   });
 
+  it('keeps the shared information marker centered and nonshrinking in inline and flex layouts', () => {
+    expect(source).toContain("class={'inline-block h-3.5 w-3.5 shrink-0 align-middle self-center ' + className}");
+  });
+
   it('supports hover, keyboard focus, tap and dismissal without nesting native disclosures', () => {
     expect(source).toContain('onMouseEnter={() => setOpen(true)}');
     expect(source).toContain('onMouseLeave={() => {');
