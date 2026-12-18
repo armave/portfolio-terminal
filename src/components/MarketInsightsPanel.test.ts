@@ -1,7 +1,20 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-const source = readFileSync(new URL('./MarketInsightsPanel.tsx', import.meta.url), 'utf8');
+const source = readMarketInsightsSource();
+
+function readMarketInsightsSource(): string {
+  return [
+    './MarketInsightsPanel.tsx',
+    './MarketInsightsLoadingSkeleton.tsx',
+    './MarketInsightsNewsSection.tsx',
+    './MarketInsightsFundamentalsSection.tsx',
+    './MarketInsightsAnalystsSection.tsx',
+    './MarketInsightsCalendarSection.tsx',
+    './MarketInsightsSentimentSection.tsx',
+    './marketInsightsPresentation.ts'
+  ].map(path => readFileSync(new URL(path, import.meta.url), 'utf8')).join('\n');
+}
 
 describe('Combined Market Insights ticker selection', () => {
   it('uses selectedTicker without navigating away from Combined', () => {
