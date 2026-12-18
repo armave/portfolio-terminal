@@ -2190,7 +2190,7 @@ try {
   delayedAdminRead.release();
   await waitForCondition(() => Number.isInteger(delayedAdminReadCall.responseStatus), 'late administrator cloud response');
   await delay(400);
-  const guestIsolationEvidence = await page.evaluate((ticker, beforeSnapshot) => {
+  const guestIsolationEvidence = await page.evaluate(({ ticker, beforeSnapshot }) => {
     const guestScopeSnapshotAfter = Object.fromEntries(
       Object.keys(localStorage).filter((key) => key.includes('::guest%3A'))
         .map((key) => [key, localStorage.getItem(key) || ''])
@@ -2209,7 +2209,7 @@ try {
       guestScopeUnchanged,
       roleLabel: visibleText.includes('Guest preview: Browser Guest Keep')
     };
-  }, adminCloudSentinel, guestScopedSnapshotBefore);
+  }, { ticker: adminCloudSentinel, beforeSnapshot: guestScopedSnapshotBefore });
   if (guestIsolationEvidence.visibleSentinel || guestIsolationEvidence.guestStorageSentinel ||
       !guestIsolationEvidence.guestScopeUnchanged || !guestIsolationEvidence.roleLabel) {
     throw new Error('The delayed administrator cloud response leaked into the guest workspace: ' + JSON.stringify(guestIsolationEvidence));
