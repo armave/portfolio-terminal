@@ -1,5 +1,5 @@
 import { getActivePortfolioStorageScope } from '../services/storage';
-import { getAppLanguage, translateText } from '../services/i18n';
+import { translateText } from '../services/i18n';
 import type { AuthUser } from '../services/api';
 import { PwaUpdateStatus } from './PwaUpdateStatus';
 import { MarginDigestSecurityPanel } from './MarginDigestSecurityPanel';

@@ -1,6 +1,7 @@
 
 
 
+import { nonAuthFieldProps } from '../ui/nonAuthFieldProps';
 import { memo } from 'preact/compat';
 import { useState, useEffect, useRef } from 'preact/hooks';
 import { fetchMarketNews, fetchStocktwitsStream, fetchYahooDeepStockData, type MarketNewsItem, type StocktwitsStream, type YahooDeepStockData } from '../services/api';

@@ -17,9 +17,11 @@ interface SettingsSyncBackupSectionProps {
   manualSyncResult: ManualPortfolioSyncResult | null;
   manualSyncCompletedAt: number | null;
   canManageBackups: boolean;
+  dangerZoneOpen: boolean;
+  setDangerZoneOpen: (open: boolean) => void;
 }
 
-export function SettingsSyncBackupSection({ account, refreshInterval, handleIntervalChange, hasCloudConflict, cloudSyncStatus, syncingPortfolio, handleManualPortfolioSync, manualSyncResult, manualSyncCompletedAt, canManageBackups }: SettingsSyncBackupSectionProps) {
+export function SettingsSyncBackupSection({ account, refreshInterval, handleIntervalChange, hasCloudConflict, cloudSyncStatus, syncingPortfolio, handleManualPortfolioSync, manualSyncResult, manualSyncCompletedAt, canManageBackups, dangerZoneOpen, setDangerZoneOpen }: SettingsSyncBackupSectionProps) {
   return (
     <>
       <section id="settings-data-section" class="settings-section" aria-labelledby="settingsDataTitle">
