@@ -38,7 +38,9 @@ describe('Compare Exits modal presentation', () => {
   });
 
   it('explains a negative signed cash/debt balance as remaining margin debt', () => {
-    expect(source).toContain("translateText('Projected cash/debt balance is not portfolio equity; negative values represent remaining margin debt.', language)");
+    expect(source).toContain("translateText('Projected cash/debt balance', language)");
+    expect(source).toContain("translateText('This is not portfolio equity; negative values represent remaining margin debt.', language)");
+    expect(source).toContain('<InfoTooltip');
     expect(source).toContain("translateText('Remaining margin debt', language)");
     expect(getProjectedCashDebtStatus('−$1,416.64')).toBe('debt');
     expect(parseScenarioSignedMoney('−$1,416.64')).toBe(-1416.64);
