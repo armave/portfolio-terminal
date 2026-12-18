@@ -2439,14 +2439,6 @@ table tbody tr:hover {
   transform: none;
 }
 
-/* Give the selected ticker's projections and research a balanced split on wide desktops. */
-@media (min-width: 1280px) {
-  #mainDeskContainer .margin-data-workspace--single-ticker {
-    grid-template-columns: minmax(0, 1.08fr) minmax(24rem, 0.92fr);
-    gap: clamp(1.25rem, 1.75vw, 1.75rem);
-  }
-}
-
 #marketInsightsPanel {
   min-width: 0;
   border-radius: var(--surface-radius);
@@ -2515,6 +2507,14 @@ table tbody tr:hover {
 @media (max-width: 767px) {
   .margin-data-workspace {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Give the selected ticker's projections and research a balanced split on wide desktops. */
+@media (min-width: 1280px) {
+  #mainDeskContainer .margin-data-workspace--single-ticker {
+    grid-template-columns: minmax(0, 1.08fr) minmax(24rem, 0.92fr);
+    gap: clamp(1.25rem, 1.75vw, 1.75rem);
   }
 }
 

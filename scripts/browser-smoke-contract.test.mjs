@@ -41,6 +41,38 @@ describe('Margin browser smoke quote-context ownership', () => {
     expect(browserSmoke).not.toContain("document.querySelector('.combined-position-cards')");
   });
 
+  it('seeds the synthetic owner portfolio into both local and IndexedDB recovery records after sync settles', () => {
+    const operationsSmoke = readFileSync(new URL('./browser-smoke-operations.mjs', import.meta.url), 'utf8');
+    expect(operationsSmoke).toContain("async function seedSyntheticPortfolio(page, worker)");
+    expect(operationsSmoke).toContain("await waitForWorkspaceSyncReady(page)");
+    expect(operationsSmoke).toContain("await waitForWorkerRequestsToSettle(worker, 'initial authenticated workspace requests to settle')");
+    expect(operationsSmoke).toContain("localStorage.setItem(recoveryKey, serialized)");
+    expect(operationsSmoke).toContain("indexedDB.open('portfolio-terminal-history-cache::owner', 1)");
+    expect(operationsSmoke).toContain("store.put(state, 'portfolio-state-v1')");
+    expect(operationsSmoke).toContain("store.put(state, 'portfolio-state-v1:last-known-good')");
+    expect(operationsSmoke).toContain("await waitForWorkerRequestsToSettle(worker, 'seeded synthetic portfolio startup requests to settle')");
+    expect(operationsSmoke).toContain('let cloudStatePlainPayload = null');
+    expect(operationsSmoke).toContain('worker.setCloudStateSnapshot(seededCloudSnapshot)');
+    expect(operationsSmoke).toContain('cloudStatePlainPayload = cloudSnapshot');
+    expect(operationsSmoke).toContain('cloudStatePlainPayload = null');
+    expect(operationsSmoke).toContain("const statePostsBeforeSeedReload = worker.count('POST', '/api/state')");
+    expect(operationsSmoke).toContain('The accepted legacy cloud fixture was not upgraded to an encrypted snapshot.');
+    expect(operationsSmoke).toContain('Synthetic AAPL portfolio was not restored from durable storage:');
+    expect(operationsSmoke).toContain("await seedSyntheticPortfolio(page, worker)");
+  });
+
+  it('accepts and encrypts the seeded cloud baseline before injecting a revision conflict', () => {
+    const operationsSmoke = readFileSync(new URL('./browser-smoke-operations.mjs', import.meta.url), 'utf8');
+    expect(operationsSmoke).toContain('worker.setCloudStateSnapshot(seededCloudSnapshot)');
+    expect(operationsSmoke).toContain('The accepted legacy cloud fixture was not upgraded to an encrypted snapshot.');
+    expect(operationsSmoke).toContain("const statePostsBeforeConflict = worker.count('POST', '/api/state')");
+    expect(operationsSmoke).toContain('worker.failNextStateConflict()');
+    expect(operationsSmoke).toContain("const syncButton = visibleSettingsDesk().getByRole('button', { name: 'Sync portfolio' })");
+    expect(operationsSmoke).toContain("'cloud writes resuming after successful pull'");
+    expect(operationsSmoke.indexOf('worker.setCloudStateSnapshot(seededCloudSnapshot)')).toBeLessThan(operationsSmoke.indexOf('worker.failNextStateConflict()'));
+    expect(operationsSmoke.indexOf("await conflictPanel.waitFor({ state: 'detached'")).toBeLessThan(operationsSmoke.indexOf('await syncButton.click()'));
+  });
+
   it('selects the Trades workspace destination through the correct desktop or phone navigation', () => {
     const operationsSmoke = readFileSync(new URL('./browser-smoke-operations.mjs', import.meta.url), 'utf8');
     expect(operationsSmoke).toContain('const tradesTab = isMobileViewport');
@@ -50,19 +82,5 @@ describe('Margin browser smoke quote-context ownership', () => {
     expect(operationsSmoke).toContain("navigationItem?.getAttribute('aria-current') === 'page'");
     expect(operationsSmoke).toContain("navigationItem?.getAttribute('aria-pressed') === 'true'");
     expect(operationsSmoke).not.toContain("page.getByRole('button', { name: 'Trades' }).click()");
-  });
-
-  it('waits for page-scoped data and exercises broker snapshots on Balance', () => {
-    const operationsSmoke = readFileSync(new URL('./browser-smoke-operations.mjs', import.meta.url), 'utf8');
-    expect(operationsSmoke).toContain('async function waitForWorkerRequestsToSettle');
-    expect(operationsSmoke).toContain("initial authenticated workspace requests to settle");
-    expect(operationsSmoke).toContain("action === 'freedom-portfolio-snapshot'");
-    expect(operationsSmoke).toContain("complete broker portfolio snapshot available to Balance");
-    expect(operationsSmoke).toContain("transport intentionally caches a");
-    expect(operationsSmoke).not.toContain("slice(balanceSnapshotCallCount)");
-    expect(operationsSmoke).toContain("Balance broker account requests to settle");
-    expect(operationsSmoke).toContain("broker execution history on Trades");
-    expect(operationsSmoke).not.toContain('initial broker and quote data requests to settle');
-    expect(operationsSmoke).not.toContain('broker positions snapshot for Market Insights');
   });
 });

@@ -1160,7 +1160,7 @@ function MarketInsightsPanelView() {
             {currentStocktwitsError && <p class="text-[10px] text-amber-400">Refresh failed; showing previously loaded messages.</p>}
             <div class="stocktwits-feed-list @container h-[306px] overflow-y-auto overscroll-contain pr-1" role="region" aria-label="Stocktwits messages" tabIndex={0}>
               <div class="grid grid-cols-1 gap-2.5 @lg:grid-cols-2">
-              {filteredStocktwitsMessages.length === 0 ? (
+                {filteredStocktwitsMessages.length === 0 ? (
                 <p class="col-span-full rounded border border-slate-800 bg-slate-900/40 p-3 text-xs text-slate-500">No single-ticker messages found.</p>
               ) : filteredStocktwitsMessages.map((message, idx) => {
                 const sentiment = getStocktwitsSentiment(message);
