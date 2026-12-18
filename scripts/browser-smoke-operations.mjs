@@ -1738,6 +1738,11 @@ try {
     if (page.url() !== newsPageUrl) throw new Error('Inspecting provider news unexpectedly navigated the browser.');
   }
   const newsCallsBeforeDeepData = worker.findCalls('GET', '/').filter((call) => call.action === 'news').length;
+  await page.getByRole('tab', { name: 'Fundamentals' }).click();
+  await waitForCondition(() => worker.findCalls('POST', '/').some((call) => !call.action && call.symbol === 'AAPL'), 'deep market data request');
+  if (worker.findCalls('GET', '/').filter((call) => call.action === 'news').length !== newsCallsBeforeDeepData) {
+    throw new Error('Switching to Fundamentals unexpectedly retriggered company News.');
+  }
   await page.getByRole('button', { name: 'Refresh Stocktwits messages' }).click();
   await waitForCondition(() => worker.findCalls('GET', '/').some((call) => call.action === 'stocktwits'), 'Stocktwits opt-in request');
 
