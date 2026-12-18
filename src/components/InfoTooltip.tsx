@@ -22,7 +22,7 @@ export interface InfoTooltipProps {
 /** A compact, touch-friendly information popover. It is closed on initial render. */
 export function InfoTooltip({ label, children, align = 'start' }: InfoTooltipProps) {
   const [open, setOpen] = useState(false);
-  const detailsRef = useRef<HTMLDetailsElement>(null);
+  const detailsRef = useRef<HTMLDetailsElement | null>(null);
   const tooltipId = useId();
   const accessibleLabel = translateText('More information about {label}', getAppLanguage())
     .replace('{label}', label);

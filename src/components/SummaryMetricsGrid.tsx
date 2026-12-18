@@ -515,7 +515,7 @@ function MarginMarketTools({ ticker, isAdmin }: { ticker?: string; isAdmin: bool
         <span class="market-tool-copy"><strong>{translateText('Simulate Buy', language)}</strong></span>
         <span class="market-tool-affordance" aria-hidden="true">↗</span>
       </button>
-      <span class="absolute right-1 top-1 z-10">
+      <span class="absolute right-1 bottom-1 z-10">
         <InfoTooltip label={translateText('Simulate Buy', language)} align="end">
           {translateText('Preview average entry, P&L and margin impact. No order is placed.', language)}
         </InfoTooltip>
@@ -532,7 +532,7 @@ function MarginMarketTools({ ticker, isAdmin }: { ticker?: string; isAdmin: bool
         <span class="market-tool-copy"><strong>{translateText('Compare Exits', language)}</strong></span>
         <span class="market-tool-affordance" aria-hidden="true">↗</span>
       </button>
-      <span class="absolute right-1 top-1 z-10">
+      <span class="absolute right-1 bottom-1 z-10">
         <InfoTooltip label={translateText('Compare Exits', language)} align="end">
           {translateText('Compare hypothetical exit dates, prices and net proceeds.', language)}
         </InfoTooltip>
@@ -549,7 +549,7 @@ function MarginMarketTools({ ticker, isAdmin }: { ticker?: string; isAdmin: bool
         <span class="market-tool-copy"><strong>{translateText(reviewLabel, language)}</strong></span>
         <span class="market-tool-affordance" aria-hidden="true">↗</span>
       </button>
-      <span class="absolute right-1 top-1 z-10">
+      <span class="absolute right-1 bottom-1 z-10">
         <InfoTooltip label={translateText(reviewLabel, language)} align="end">
           {translateText(reviewTitle, language)}
         </InfoTooltip>
@@ -566,7 +566,7 @@ function MarginMarketTools({ ticker, isAdmin }: { ticker?: string; isAdmin: bool
         <span class="market-tool-copy"><strong>{translateText('Live Order Book', language)}</strong></span>
         <span class="market-tool-affordance" aria-hidden="true">↗</span>
       </button>
-      <span class="absolute right-1 top-1 z-10">
+      <span class="absolute right-1 bottom-1 z-10">
         <InfoTooltip label={translateText('Live Order Book', language)} align="end">
           {translateText('Inspect live TradeNet bids and asks. Read-only.', language)}
         </InfoTooltip>

@@ -12,7 +12,7 @@ describe('InfoTooltip', () => {
     expect(source).toContain('aria-describedby={open ? tooltipId : undefined}');
     expect(source).toContain('role="tooltip"');
     expect(source).toContain('hidden={!open}');
-    expect(source).toContain('min-h-9 min-w-9');
+    expect(source).toContain('min-h-11 min-w-11');
   });
 
   it('closes on outside interaction and Escape', () => {

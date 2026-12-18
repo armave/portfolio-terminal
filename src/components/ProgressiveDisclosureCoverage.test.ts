@@ -1,0 +1,59 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+
+const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
+
+describe('progressive disclosure coverage', () => {
+  it('marks the existing quote provenance trigger and market action explanations', () => {
+    const app = read('../App.tsx');
+    const summary = read('./SummaryMetricsGrid.tsx');
+    expect(app).toContain('<InfoMarker />');
+    expect(app).toContain('aria-expanded={quoteProviderDetailsOpen}');
+    expect(summary).toContain('<InfoTooltip');
+    expect(summary).toContain('Preview average entry, P&L and margin impact. No order is placed.');
+    expect(summary).toContain('Compare hypothetical exit dates, prices and net proceeds.');
+    expect(summary).not.toContain("<p>{translateText('Model trades, compare exits and research market conditions.",);
+  });
+
+  it('keeps portfolio attention states visible while allowing diagnostics to remain collapsed', () => {
+    const health = read('./PortfolioHealthCenter.tsx');
+    expect(health).toContain("translateText('Needs attention', language)");
+    expect(health).toContain('const showDetails = detailsOpen;');
+    expect(health).toContain('hidden={!showDetails}');
+    expect(health).not.toContain('disabled={attentionCount > 0}');
+    expect(health).toContain('<InfoTooltip label={title}>{detail}</InfoTooltip>');
+  });
+
+  it('marks financial and data-quality caveats without removing them from the interface', () => {
+    const balance = read('./CashCushionDesk.tsx');
+    const cash = read('./CashActivityLedger.tsx');
+    const closed = read('./ClosedHistoryDesk.tsx');
+    const performance = read('./PortfolioPerformancePanel.tsx');
+    expect(balance).toContain('<InfoTooltip');
+    expect(balance).toContain("translateText('Priced holdings only; some quotes are unavailable.'");
+    expect(cash).toContain('<InfoTooltip');
+    expect(cash).toContain('Verified inflows less outflows across the current filters · not realized trading P&L');
+    expect(closed).toContain('<InfoTooltip');
+    expect(closed).toContain('Known fees and commissions are a lower bound; missing fee or commission inputs may increase actual costs.');
+    expect(performance).toContain('<InfoDisclosure');
+    expect(performance).toContain('TWR uses linked Modified Dietz, a flow-weighted approximation.');
+  });
+
+  it('keeps AI data-use and live-feed diagnostics discoverable in collapsed disclosures', () => {
+    const ai = read('./MarginIntelligenceModal.tsx');
+    const depth = read('./MarketDepthModal.tsx');
+    expect(ai).toContain("<InfoDisclosure label={translateText('AI data use and storage'");
+    expect(ai).toContain('selected portfolio facts and up to 12 recent news headlines');
+    expect(depth).toContain("<InfoDisclosure label={depthText('Feed diagnostics'");
+    expect(depth).toContain("depthText('Authenticated live book · read-only')");
+    expect(depth).toContain('No live Market Depth data is available.');
+  });
+
+  it('uses marked disclosures for long Settings explanations', () => {
+    const settings = read('./SettingsDesk.tsx');
+    expect(settings).toContain("<InfoDisclosure label={translateText('Synchronization details'");
+    expect(settings).toContain("<InfoDisclosure label={translateText('Planning notes'");
+    expect(settings).toContain('These browser-stored assumptions affect modeled financing and transaction costs.');
+    expect(settings).toContain('<InfoTooltip');
+  });
+});

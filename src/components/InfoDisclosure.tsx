@@ -14,7 +14,7 @@ export function InfoDisclosure({ label, children, className = '' }: InfoDisclosu
       class={'group rounded-lg border border-slate-800 bg-slate-950/40 px-3 ' + className}
       data-info-disclosure="true"
     >
-      <summary class="flex min-h-11 list-none cursor-pointer items-center justify-between gap-3 py-2 text-xs font-semibold text-slate-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300">
+      <summary class="flex min-h-11 list-none [&::-webkit-details-marker]:hidden cursor-pointer items-center justify-between gap-3 py-2 text-xs font-semibold text-slate-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300">
         <span>{label}</span>
         <span class="flex shrink-0 items-center gap-2 text-cyan-300/80">
           <InfoMarker />
