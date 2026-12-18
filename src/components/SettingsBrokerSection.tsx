@@ -5,6 +5,7 @@ import { InfoTooltip } from './InfoTooltip';
 import { readBrokerRulesFormValues, type BrokerRulesFormValues } from './settingsPresentation';
 
 interface SettingsBrokerSectionProps {
+  canEditBrokerRules: boolean;
   ruleValues: BrokerRulesFormValues;
   brokerRulesDirty: boolean;
   brokerRulesOpen: boolean;
@@ -14,10 +15,10 @@ interface SettingsBrokerSectionProps {
   updateStopOutValidity: () => void;
 }
 
-export function SettingsBrokerSection({ ruleValues, brokerRulesDirty, brokerRulesOpen, setBrokerRulesOpen, updateRuleValue, stopOutInputRef, updateStopOutValidity }: SettingsBrokerSectionProps) {
+export function SettingsBrokerSection({ canEditBrokerRules, ruleValues, brokerRulesDirty, brokerRulesOpen, setBrokerRulesOpen, updateRuleValue, stopOutInputRef, updateStopOutValidity }: SettingsBrokerSectionProps) {
   return (
     <>
-      {permissions.canEditBrokerRules && <section id="settings-broker-section" class="settings-section" aria-labelledby="settingsBrokerSectionTitle">
+      {canEditBrokerRules && <section id="settings-broker-section" class="settings-section" aria-labelledby="settingsBrokerSectionTitle">
         <div class="settings-section-heading flex items-center gap-2">
           <h2 id="settingsBrokerSectionTitle">{translateText('Broker & Trading Model')}</h2>
           <InfoTooltip label={translateText('Broker & Trading Model', getAppLanguage())}>{translateText('These assumptions affect modeled financing, margin thresholds, and commissions. Confirm values with your broker.', getAppLanguage())}</InfoTooltip>

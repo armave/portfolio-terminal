@@ -65,5 +65,5 @@ export function MarketInsightsAnalystsSection({ viewModel }: MarketInsightsAnaly
             )}
           </div>
         </div>
-      );;
+      );
 }

@@ -474,6 +474,7 @@ function MarketInsightsPanelView() {
             latestHistory
           }}
           marketHistoryCorrections={marketHistoryCorrections}
+          corporateActionHistory={corporateActionHistory}
           corporateActionFeedback={corporateActionFeedback}
           historyCorrectionDraft={historyCorrectionDraft}
           historyCorrectionFeedback={historyCorrectionFeedback}
@@ -687,30 +688,7 @@ function MarketInsightsPanelView() {
         {renderContent()}
       </div>
 
-      <section class="mt-3 rounded-lg border border-slate-800/80 bg-slate-950/70 p-3" aria-labelledby="stocktwitsHeading">
-        <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h3 id="stocktwitsHeading" class="text-xs font-black uppercase tracking-wider text-slate-100">
-              Stocktwits <span class="text-cyan-300">{ticker ? `· ${ticker}` : ''}</span>
-            </h3>
-          </div>
-          <button type="button" onClick={() => {
-            if (stocktwitsRequested) setStocktwitsRefreshRequest((value) => value + 1);
-            else setStocktwitsRequested(true);
-          }}
-            class="min-h-11 rounded border border-slate-700 px-2.5 py-1 text-[10px] font-semibold text-cyan-300 hover:border-cyan-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400"
-            aria-label="Refresh Stocktwits messages">
-            {currentStocktwitsLoading ? 'Refreshing…' : stocktwitsRequested ? 'Refresh' : 'Load'}
-          </button>
-          {safeStocktwitsStreamUrl && (
-            <a href={safeStocktwitsStreamUrl} target="_blank" rel="noopener noreferrer"
-              class="inline-flex min-h-11 items-center text-[10px] font-semibold text-cyan-400 hover:text-cyan-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400">
-              Open Stocktwits ↗
-            </a>
-          )}
-        </div>
-
-           <MarketInsightsSentimentSection
+      <MarketInsightsSentimentSection
         ticker={ticker}
         currentStocktwitsData={currentStocktwitsData}
         currentStocktwitsLoading={currentStocktwitsLoading}
@@ -725,3 +703,13 @@ function MarketInsightsPanelView() {
         }}
       />
 
+      <MarketNewsArticleDialog
+        article={currentSelectedNews}
+        restoreFocusRef={newsTriggerRef}
+        onClose={dismissNewsDialog}
+      />
+    </>
+  );
+}
+
+export const MarketInsightsPanel = memo(MarketInsightsPanelView);

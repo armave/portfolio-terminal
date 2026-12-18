@@ -6,6 +6,7 @@ import { InfoDisclosure } from './InfoDisclosure';
 import { toPortfolioSettings, type PortfolioSettingsFormValues } from './settingsPresentation';
 
 interface SettingsPortfolioSectionProps {
+  canEditPortfolioSettings: boolean;
   portfolioSettingValues: PortfolioSettingsFormValues;
   setPortfolioSettingValues: (value: PortfolioSettingsFormValues | ((current: PortfolioSettingsFormValues) => PortfolioSettingsFormValues)) => void;
   portfolioSettingsDirty: boolean;
@@ -13,10 +14,10 @@ interface SettingsPortfolioSectionProps {
   setPortfolioPlanningOpen: (open: boolean) => void;
 }
 
-export function SettingsPortfolioSection({ portfolioSettingValues, setPortfolioSettingValues, portfolioSettingsDirty, portfolioPlanningOpen, setPortfolioPlanningOpen }: SettingsPortfolioSectionProps) {
+export function SettingsPortfolioSection({ canEditPortfolioSettings, portfolioSettingValues, setPortfolioSettingValues, portfolioSettingsDirty, portfolioPlanningOpen, setPortfolioPlanningOpen }: SettingsPortfolioSectionProps) {
   return (
     <>
-      {permissions.canEditPortfolioSettings && <section id="settings-portfolio-section" class="settings-section" aria-labelledby="settingsPortfolioTitle">
+      {canEditPortfolioSettings && <section id="settings-portfolio-section" class="settings-section" aria-labelledby="settingsPortfolioTitle">
         <div class="settings-section-heading flex items-center gap-2">
           <h2 id="settingsPortfolioTitle">{translateText('Portfolio planning settings')}</h2>
           <InfoTooltip label={translateText('Portfolio planning settings', getAppLanguage())}>{translateText('Configure app-side planning guardrails and defaults for newly observed broker positions.', getAppLanguage())}</InfoTooltip>

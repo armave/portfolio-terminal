@@ -12,10 +12,12 @@ import type {
   MarketInsightsHistoryCorrectionDraft
 } from './marketInsightsPresentation';
 import type { MarketHistoryCorrectionEvent } from '../types/marketHistory';
+import type { PortfolioCorporateActionEvent } from '../types/corporateAction';
 
 interface MarketInsightsCalendarSectionProps {
   viewModel: MarketInsightsCalendarViewModel;
   marketHistoryCorrections: readonly MarketHistoryCorrectionEvent[];
+  corporateActionHistory: readonly PortfolioCorporateActionEvent[];
   corporateActionFeedback: { sourceId: string; message: string } | null;
   historyCorrectionDraft: MarketInsightsHistoryCorrectionDraft | null;
   historyCorrectionFeedback: { timestamp: number; message: string } | null;
@@ -33,6 +35,7 @@ interface MarketInsightsCalendarSectionProps {
 export function MarketInsightsCalendarSection({
   viewModel,
   marketHistoryCorrections,
+  corporateActionHistory,
   corporateActionFeedback,
   historyCorrectionDraft,
   historyCorrectionFeedback,
