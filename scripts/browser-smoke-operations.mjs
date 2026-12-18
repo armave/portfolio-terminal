@@ -2466,8 +2466,6 @@ try {
 
   // A guest sees the account preference and manual sync controls, never admin-only user,
   // backup or broker-rule management. The shared owner workspace is not read.
-  const sharedWorkspaceReadsBeforeGuest = worker.count('GET', '/api/state');
-  const userDirectoryReadsBeforeGuest = worker.count('GET', '/api/auth/users');
   const logoutCloudSentinel = 'PT16OUT';
   const logoutCloudSnapshot = await page.evaluate((ticker) => {
     const stored = localStorage.getItem('margin_portfolio_state_dynamic_v2::owner');
@@ -2493,6 +2491,10 @@ try {
   if (pendingLogoutCloudCall.token !== credentialSentinels.adminSessionToken) {
     throw new Error('The pending logout cloud request did not use the administrator credential.');
   }
+  // Count only after the intentional administrator pull has started; this baseline
+  // isolates requests initiated by the subsequent guest sign-in.
+  const sharedWorkspaceReadsBeforeGuest = worker.count('GET', '/api/state');
+  const userDirectoryReadsBeforeGuest = worker.count('GET', '/api/auth/users');
   const heldRemoteLogout = worker.delayNextLogoutResponse(503);
   await visibleSettingsDesk().getByRole('button', { name: 'Sign out' }).click();
   const remoteLogoutCall = await heldRemoteLogout.started;
