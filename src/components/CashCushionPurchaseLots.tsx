@@ -1,37 +1,64 @@
-import { useState } from 'preact/hooks';
 import { nonAuthFieldProps } from '../ui/nonAuthFieldProps';
 import { formatUSD } from '../utils/formatters';
-import { useDeviceDisclosure } from '../ui/useDeviceDisclosure';
-import { useTablePagination, sliceTablePage } from '../ui/useTablePagination';
 import type { ActiveBrokerTranche, ActiveTrancheMix, ActiveTrancheType } from '../types/portfolio';
 import type { AuthUser } from '../services/api';
-import { getActiveTrancheType, normalizeActiveTrancheMix } from '../domain/freedomPortfolio';
-import { getAssignableActiveTrancheCashQuantity } from '../domain/activeTrancheGuestAssignment';
-import { validateActiveTrancheMixDraft } from '../features/cash/cashCushionModel';
 import { getAppLanguage, translateText } from '../services/i18n';
 import { TablePagination } from './TablePagination';
 import { TableScrollRegion } from './TableScrollRegion';
 import { CashCushionFundingAllocationEditor, type ActiveTrancheAllocationDraft } from './CashCushionFundingAllocationEditor';
-interface CashCushionPurchaseLotsProps {
- visible:boolean;activeTranches:ActiveBrokerTranche[];activeTrancheGuestAssignments:Record<string,string>;
- activeTrancheTypes:Record<string,ActiveTrancheType>;activeTrancheMixes:Record<string,ActiveTrancheMix>;
- defaultActiveTrancheType?: 'cash' | 'margin';brokerAccountStatus?:string;brokerAccountLoaded:boolean;
- executedTradesCount:number;guestUsers:AuthUser[];guestUsersLoading:boolean;guestDirectoryStatus:string;guestDirectoryError:string;
- onRetryGuestUsers:()=>void;onAssignGuest:(trancheId:string,guestId:string)=>void;
- setActiveTrancheType:(ticker:string,type:ActiveTrancheType,mix?:{cash:number;margin:number})=>void;
+
+export interface CashCushionPurchaseLotRowViewModel {
+  tranche: ActiveBrokerTranche;
+  cashQuantity: number;
+  assignedGuestId: string;
+  draft?: ActiveTrancheAllocationDraft;
+  editing: boolean;
+  validMix: ActiveTrancheMix | null;
+  error: string | null;
+  canSave: boolean;
+  fundingText: string;
+  tone: string;
+  editorId: string;
+  onToggleEditor: () => void;
+  onChooseType: (type: ActiveTrancheType) => void;
+  onCashChange: (value: string) => void;
+  onMarginChange: (value: string) => void;
+  onSave: () => void;
+  onCancel: () => void;
 }
-/** Purchase lots own only the local editor draft, disclosure and page preference. */
+interface CashCushionPaginationState {
+  currentPage: number;
+  pageCount: number;
+  pageSize: number;
+  start: number;
+  end: number;
+  setPage: (page: number) => void;
+  setPageSize: (size: number) => void;
+}
+interface CashCushionPurchaseLotsProps {
+  activeTranches: ActiveBrokerTranche[];
+  rows: CashCushionPurchaseLotRowViewModel[];
+  activeTranchePagination: CashCushionPaginationState;
+  activeTranchesExpanded: boolean;
+  onToggleExpanded: () => void;
+  brokerAccountStatus?: string;
+  brokerAccountLoaded: boolean;
+  executedTradesCount: number;
+  guestUsers: AuthUser[];
+  guestUsersLoading: boolean;
+  guestDirectoryStatus: string;
+  guestDirectoryError: string;
+  onRetryGuestUsers: () => void;
+  onAssignGuest: (trancheId: string, guestId: string) => void;
+}
+/** Open purchase lots render parent-owned funding and pagination view models. */
 export function CashCushionPurchaseLots({
- visible,activeTranches,activeTrancheGuestAssignments,activeTrancheTypes,activeTrancheMixes,
- defaultActiveTrancheType,brokerAccountStatus,brokerAccountLoaded,executedTradesCount,guestUsers,guestUsersLoading,
- guestDirectoryStatus,guestDirectoryError,onRetryGuestUsers,onAssignGuest,setActiveTrancheType
-}:CashCushionPurchaseLotsProps) {
- const [expandedAllocationTranches, setExpandedAllocationTranches] = useState<Set<string>>(() => new Set());
- const [allocationDrafts, setAllocationDrafts] = useState<Record<string, ActiveTrancheAllocationDraft>>({});
- const [activeTranchesExpanded, setActiveTranchesExpanded] = useDeviceDisclosure('balance.active-tranches', true);
- const activeTranchePagination = useTablePagination('active-tranches', activeTranches.length, 10);
- const visibleActiveTranches = sliceTablePage(activeTranches, activeTranchePagination.currentPage, activeTranchePagination.pageSize);
- if (!visible) return null;
+  activeTranches, rows, activeTranchePagination, activeTranchesExpanded, onToggleExpanded,
+  brokerAccountStatus, brokerAccountLoaded, executedTradesCount, guestUsers, guestUsersLoading,
+  guestDirectoryStatus, guestDirectoryError, onRetryGuestUsers, onAssignGuest
+}: CashCushionPurchaseLotsProps) {
+  const locale = getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US';
+  const qty = (value: number) => value.toLocaleString(locale, { maximumFractionDigits: 4 });
  return (
 <section class="rounded-lg border border-slate-800 bg-slate-950/40 p-3 space-y-2" id="activeTranches" aria-labelledby="activeTranchesHeading">
           <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
@@ -43,7 +70,7 @@ export function CashCushionPurchaseLots({
               <span class={`text-[10px] font-bold uppercase tracking-wide ${brokerAccountStatus === 'stale' ? 'text-amber-400' : brokerAccountLoaded ? 'text-emerald-400' : 'text-slate-500'}`}>
                 {translateText(brokerAccountStatus === 'stale' ? 'Broker data stale' : executedTradesCount ? 'Trades synced' : 'Waiting for trade history', getAppLanguage())}
               </span>
-              <button type="button" aria-expanded={activeTranchesExpanded} aria-controls="activeTranchesPanel" onClick={() => setActiveTranchesExpanded(!activeTranchesExpanded)} class="inline-flex min-h-11 min-w-11 items-center justify-center rounded border border-slate-700 px-2 py-1 text-[10px] font-bold text-cyan-300 hover:bg-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400">
+              <button type="button" aria-expanded={activeTranchesExpanded} aria-controls="activeTranchesPanel" onClick={onToggleExpanded} class="inline-flex min-h-11 min-w-11 items-center justify-center rounded border border-slate-700 px-2 py-1 text-[10px] font-bold text-cyan-300 hover:bg-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400">
                 {translateText(activeTranchesExpanded ? 'Collapse' : 'Expand', getAppLanguage())}
               </button>
             </div>
@@ -95,87 +122,8 @@ export function CashCushionPurchaseLots({
                       <tr class="active-tranche-empty-row"><td colSpan={7} class="py-4 px-2 text-center font-sans text-slate-500 italic">
                         {translateText(executedTradesCount ? 'No open purchase lots.' : 'Open purchase lots will appear after Freedom trade history loads.', getAppLanguage())}
                       </td></tr>
-                    ) : visibleActiveTranches.flatMap((tranche) => {
-                      const type = getActiveTrancheType(activeTrancheTypes, tranche.id, tranche.ticker, defaultActiveTrancheType);
-                      const mix = normalizeActiveTrancheMix(tranche.quantity, activeTrancheMixes[tranche.id] || activeTrancheMixes[tranche.ticker]);
-                      const cashQuantity = getAssignableActiveTrancheCashQuantity(type, tranche.quantity, mix);
-                      const assignedGuestId = activeTrancheGuestAssignments[tranche.id] || '';
-                      const draft = allocationDrafts[tranche.id];
-                      const editing = expandedAllocationTranches.has(tranche.id) && Boolean(draft);
-                      const locale = getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US';
-                      const qty = (value: number) => value.toLocaleString(locale, { maximumFractionDigits: 4 });
-                      const initialDraft: ActiveTrancheAllocationDraft = {
-                        type,
-                        cash: String(type === 'cash' ? tranche.quantity : type === 'mix' ? mix.cash : 0),
-                        margin: String(type === 'margin' ? tranche.quantity : type === 'mix' ? mix.margin : 0),
-                        quantity: tranche.quantity,
-                        baseType: type,
-                        baseCash: mix.cash,
-                        baseMargin: mix.margin
-                      };
-                      const openEditor = () => {
-                        setAllocationDrafts((current) => ({ ...current, [tranche.id]: initialDraft }));
-                        setExpandedAllocationTranches(new Set([tranche.id]));
-                      };
-                      const closeEditor = () => {
-                        setAllocationDrafts((current) => {
-                          const next = { ...current };
-                          delete next[tranche.id];
-                          return next;
-                        });
-                        setExpandedAllocationTranches((current) => {
-                          const next = new Set(current);
-                          next.delete(tranche.id);
-                          return next;
-                        });
-                      };
-                      const chooseType = (nextType: ActiveTrancheType) => setAllocationDrafts((current) => {
-                        const base = current[tranche.id] || initialDraft;
-                        return { ...current, [tranche.id]: {
-                          ...base,
-                          type: nextType,
-                          cash: nextType === 'cash' ? String(tranche.quantity) : nextType === 'margin' ? '0' : base.cash,
-                          margin: nextType === 'margin' ? String(tranche.quantity) : nextType === 'cash' ? '0' : base.margin
-                        } };
-                      });
-                      const validMix = draft?.type === 'mix'
-                        ? validateActiveTrancheMixDraft(draft.cash, draft.margin, tranche.quantity)
-                        : null;
-                      const allocationChanged = Boolean(draft && (
-                        draft.baseType !== type ||
-                        draft.baseCash !== mix.cash ||
-                        draft.baseMargin !== mix.margin
-                      ));
-                      const error = draft && draft.quantity !== tranche.quantity
-                        ? translateText('Purchase lot quantity changed. Close and reopen this editor.', getAppLanguage())
-                        : allocationChanged
-                          ? translateText('Funding allocation changed. Close and reopen this editor before saving.', getAppLanguage())
-                          : draft?.type === 'mix' && !validMix
-                            ? translateText('Cash and margin shares must add up to {count}.', getAppLanguage()).replace('{count}', qty(tranche.quantity))
-                            : null;
-                      const canSave = Boolean(draft && draft.quantity === tranche.quantity && !allocationChanged && (draft.type !== 'mix' || validMix));
-                      const save = () => {
-                        const current = allocationDrafts[tranche.id];
-                        if (!current || current.quantity !== tranche.quantity ||
-                          current.baseType !== type || current.baseCash !== mix.cash || current.baseMargin !== mix.margin) return;
-                        if (current.type === 'mix') {
-                          const value = validateActiveTrancheMixDraft(current.cash, current.margin, tranche.quantity);
-                          if (!value) return;
-                          setActiveTrancheType(tranche.id, 'mix', value);
-                        } else {
-                          setActiveTrancheType(tranche.id, current.type);
-                        }
-                        closeEditor();
-                      };
-                      const fundingText = type === 'cash'
-                        ? translateText('Cash · {count} shares', getAppLanguage()).replace('{count}', qty(tranche.quantity))
-                        : type === 'margin'
-                          ? translateText('Margin · {count} shares', getAppLanguage()).replace('{count}', qty(tranche.quantity))
-                          : translateText('Split · {cash} cash / {margin} margin', getAppLanguage()).replace('{cash}', qty(mix.cash)).replace('{margin}', qty(mix.margin));
-                      const tone = type === 'cash' ? 'border-cyan-800/70 bg-cyan-950/40 text-cyan-300'
-                        : type === 'margin' ? 'border-amber-800/70 bg-amber-950/40 text-amber-300'
-                          : 'border-violet-800/70 bg-violet-950/40 text-violet-300';
-                      const editorId = 'funding-allocation-editor-' + tranche.id;
+                    ) : rows.flatMap((row) => {
+                      const { tranche, cashQuantity, assignedGuestId, draft, editing, validMix, error, canSave, fundingText, tone, editorId } = row;
                       return [
                         <tr key={tranche.id} class="active-tranche-row hover:bg-slate-900/50">
                           <td data-label={translateText('Ticker', getAppLanguage())} class="sticky left-0 z-10 bg-slate-950/95 py-2 px-2 font-bold text-cyan-300">{tranche.ticker}</td>
@@ -186,7 +134,7 @@ export function CashCushionPurchaseLots({
                           <td data-label={translateText('Funding', getAppLanguage())} class="py-2 px-2 text-center">
                             <div class="flex flex-col items-center gap-1.5">
                               <span class={'funding-summary max-w-full rounded-full border px-2 py-1 text-[10px] font-bold ' + tone}>{fundingText}</span>
-                              <button type="button" aria-expanded={editing} aria-controls={editorId} onClick={editing ? closeEditor : openEditor}
+                              <button type="button" aria-expanded={editing} aria-controls={editorId} onClick={row.onToggleEditor}
                                 class="inline-flex min-h-11 items-center justify-center rounded border border-slate-700 px-2.5 py-1 text-[10px] font-semibold text-cyan-300 hover:bg-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400">
                                 {translateText(editing ? 'Close editor' : 'Edit allocation', getAppLanguage())}
                               </button>
@@ -214,10 +162,8 @@ export function CashCushionPurchaseLots({
                               <CashCushionFundingAllocationEditor
                                 id={editorId} ticker={tranche.ticker} draft={draft} quantity={tranche.quantity}
                                 validMix={validMix} canSave={canSave} error={error}
-                                onChooseType={chooseType}
-                                onCashChange={(value) => setAllocationDrafts((current) => ({ ...current, [tranche.id]: { ...(current[tranche.id] || draft), cash: value } }))}
-                                onMarginChange={(value) => setAllocationDrafts((current) => ({ ...current, [tranche.id]: { ...(current[tranche.id] || draft), margin: value } }))}
-                                onSave={save} onCancel={closeEditor}
+                                onChooseType={row.onChooseType} onCashChange={row.onCashChange}
+                                onMarginChange={row.onMarginChange} onSave={row.onSave} onCancel={row.onCancel}
                               />
                             </td>
                           </tr>
@@ -246,4 +192,6 @@ export function CashCushionPurchaseLots({
           </div>
         </section>
  );
+}
+
 }

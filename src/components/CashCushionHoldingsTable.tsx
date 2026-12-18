@@ -1,6 +1,6 @@
 import { nonAuthFieldProps, nonAuthTextFieldProps } from '../ui/nonAuthFieldProps';
 import { formatUSD } from '../utils/formatters';
-import type { CashHoldingSortKey, type CashHoldingDisplayRow } from '../features/cash/cashCushionModel';
+import type { CashHoldingSortKey, CashHoldingDisplayRow } from '../features/cash/cashCushionModel';
 import { getAppLanguage, translateText } from '../services/i18n';
 import { QuoteVolumeBadge } from './QuoteVolumeBadge';
 import { InfoTooltip } from './InfoTooltip';
@@ -15,27 +15,50 @@ const BADGE_STYLES: Record<string,string> = {
  unknown:'border-slate-800 bg-slate-950 text-slate-500'
 };
 interface CashHoldingPaginationState {currentPage:number;pageCount:number;pageSize:number;start:number;end:number;setPage:(page:number)=>void;setPageSize:(size:number)=>void;}
-export interface CashCushionHoldingsTableProps {
- isAdmin:boolean; guestUserId?:string; holdings:CashHoldingLike[];
- displayHoldingRows:CashHoldingDisplayRow<CashHoldingLike>[]; filteredDisplayHoldingRows:CashHoldingDisplayRow<CashHoldingLike>[];
- visibleDisplayTableRows:CashHoldingTableRenderRow[]; cashHoldingsPagination:CashHoldingPaginationState;
- holdingSearchInputRef:{current:HTMLInputElement|null}; holdingSearchQuery:string;
- holdingSortKey:CashHoldingSortKey;holdingSortDirection:'asc'|'desc';unpricedOnly:boolean;hasActiveHoldingFilters:boolean;
- stocksTotal:number;pricedHoldingCount:number;unpricedHoldingCount:number;activeTranches:ActiveBrokerTranche[];
-activeTrancheTypes:Record<string,ActiveTrancheType>;
- activeTrancheMixes:Record<string,ActiveTrancheMix>;defaultActiveTrancheType?: 'cash' | 'margin';
- guestAnalystTargets:Record<string,GuestAnalystTarget>;refreshIntervalMs:number;marketDepthAvailable:boolean;
- onSearchQueryChange:(value:string)=>void;onSortKeyChange:(value:CashHoldingSortKey)=>void;
- onToggleSortDirection:()=>void;onToggleUnpricedOnly:()=>void;onResetFilters:()=>void;onMarketDepthRequest:(ticker:string)=>void;
+export interface CashHoldingPaginationState {
+  currentPage: number;
+  pageCount: number;
+  pageSize: number;
+  start: number;
+  end: number;
+  setPage: (page: number) => void;
+  setPageSize: (size: number) => void;
 }
-/** Responsive cash-holdings workbench; only presents the selected rows. */
+export interface CashCushionHoldingsTableProps {
+  isAdmin: boolean;
+  guestUserId?: string;
+  holdings: CashHoldingLike[];
+  displayHoldingRows: CashHoldingDisplayRow<CashHoldingLike>[];
+  filteredDisplayHoldingRows: CashHoldingDisplayRow<CashHoldingLike>[];
+  visibleDisplayTableRows: CashHoldingTableRenderRow[];
+  cashHoldingsPagination: CashHoldingPaginationState;
+  holdingSearchInputRef: { current: HTMLInputElement | null };
+  holdingSearchQuery: string;
+  holdingSortKey: CashHoldingSortKey;
+  holdingSortDirection: 'asc' | 'desc';
+  unpricedOnly: boolean;
+  hasActiveHoldingFilters: boolean;
+  stocksTotal: number;
+  pricedHoldingCount: number;
+  unpricedHoldingCount: number;
+  refreshIntervalMs: number;
+  marketDepthAvailable: boolean;
+  onSearchQueryChange: (value: string) => void;
+  onSortKeyChange: (value: CashHoldingSortKey) => void;
+  onToggleSortDirection: () => void;
+  onToggleUnpricedOnly: () => void;
+  onResetFilters: () => void;
+  onMarketDepthRequest: (ticker: string) => void;
+}
+/** Responsive cash-holdings workbench; it renders the prepared row view models. */
 export function CashCushionHoldingsTable({
- isAdmin,guestUserId,holdings,displayHoldingRows,filteredDisplayHoldingRows,visibleDisplayTableRows,
- cashHoldingsPagination,holdingSearchInputRef,holdingSearchQuery,holdingSortKey,holdingSortDirection,
- unpricedOnly,hasActiveHoldingFilters,stocksTotal,pricedHoldingCount,unpricedHoldingCount,refreshIntervalMs,marketDepthAvailable,onSearchQueryChange,onSortKeyChange,onToggleSortDirection,
- onToggleUnpricedOnly,onResetFilters,onMarketDepthRequest
-}:CashCushionHoldingsTableProps) {
- return (
+  isAdmin, guestUserId, holdings, displayHoldingRows, filteredDisplayHoldingRows, visibleDisplayTableRows,
+  cashHoldingsPagination, holdingSearchInputRef, holdingSearchQuery, holdingSortKey, holdingSortDirection,
+  unpricedOnly, hasActiveHoldingFilters, stocksTotal, pricedHoldingCount, unpricedHoldingCount,
+  refreshIntervalMs, marketDepthAvailable, onSearchQueryChange, onSortKeyChange, onToggleSortDirection,
+  onToggleUnpricedOnly, onResetFilters, onMarketDepthRequest
+}: CashCushionHoldingsTableProps) {
+return (
           <>
             {isAdmin && (
               <section class="space-y-3 rounded-lg border border-slate-800 bg-slate-950/40 p-3" aria-label={translateText('Holdings controls', getAppLanguage())}>
