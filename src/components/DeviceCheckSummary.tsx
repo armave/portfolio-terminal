@@ -278,6 +278,9 @@ const DEVICE_CHECK_RU: Record<string, string> = {
   'Needs attention': 'Требует внимания',
   'Checking…': 'Проверка…',
   'Run check': 'Проверить',
+  'Reconnect to the internet before running application checks. Sign-in and authenticated portfolio data require a connection.': 'Перед проверкой приложения восстановите подключение к интернету. Для входа и доступа к аутентифицированным данным портфеля требуется подключение.',
+  'Review the cloud synchronization and local persistence details below before choosing a recovery action. This check does not restore or repair portfolio records.': 'Перед восстановлением проверьте сведения о синхронизации с облаком и локальном хранении ниже. Эта проверка не восстанавливает и не исправляет записи портфеля.',
+  'A missing record may be expected in a first-use workspace; record presence does not validate contents or confirm a cloud copy.': 'Отсутствие записи возможно в новой рабочей области; наличие записи не подтверждает её корректность или наличие копии в облаке.',
   'Browser': 'Браузер',
   'Operating system': 'Операционная система',
   'Device type': 'Тип устройства',
@@ -565,7 +568,7 @@ export function DeviceCheckSummary({ storageScope, getActiveStorageScope }: Devi
           <span class={'rounded-full border px-2.5 py-1 text-[10px] font-semibold ' + healthTone(health)} role="status">
             {label(health === 'ready' ? 'Environment ready' : health === 'offline' ? 'Offline' : health === 'checking' ? 'Checking…' : 'Needs attention')}
           </span>
-          <button type="button" onClick={() => void runCheck()} disabled={checking} class="rounded border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-[10px] font-bold text-cyan-300 disabled:opacity-50">
+          <button type="button" onClick={() => void runCheck()} disabled={checking} class="min-h-11 min-w-11 rounded border border-slate-700 bg-slate-900 px-3 py-2 text-[10px] font-bold text-cyan-300 hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400 disabled:cursor-not-allowed disabled:opacity-50">
             {label(checking ? 'Checking…' : 'Run check')}
           </button>
         </div>
@@ -580,6 +583,8 @@ export function DeviceCheckSummary({ storageScope, getActiveStorageScope }: Devi
         ))}
         {!diagnostics && <p class="col-span-full text-xs text-slate-400" role="status">{label('Checking…')}</p>}
       </div>
+      {health === 'offline' && <p class="rounded-lg border border-amber-800/50 bg-amber-950/20 px-3 py-2 text-[11px] leading-5 text-amber-200" role="status">{label('Reconnect to the internet before running application checks. Sign-in and authenticated portfolio data require a connection.')}</p>}
+      {health === 'attention' && <p class="rounded-lg border border-amber-800/50 bg-amber-950/20 px-3 py-2 text-[11px] leading-5 text-amber-200" role="note">{label('Review the cloud synchronization and local persistence details below before choosing a recovery action. This check does not restore or repair portfolio records.')}</p>}
 
       <details class="settings-device-details" open={cloudSyncDetailsOpen} onToggle={(event) => setCloudSyncDetailsOpen((event.currentTarget as HTMLDetailsElement).open)}>
         <summary>{label('Cloud synchronization diagnostics')}</summary>
@@ -621,6 +626,7 @@ export function DeviceCheckSummary({ storageScope, getActiveStorageScope }: Devi
         </div>
         <p class="mt-3 text-[10px] leading-4 text-slate-500">
           {label('This check inspects record presence in the active workspace only. It does not modify portfolio or recovery records, repair or delete data, or upload results.')}
+          {' '}{label('A missing record may be expected in a first-use workspace; record presence does not validate contents or confirm a cloud copy.')}
         </p>
       </details>
 

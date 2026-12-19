@@ -282,17 +282,19 @@ describe('Settings Quick Find', () => {
       {
         id: 'settings-broker-section' as const,
         title: 'Broker & Trading Model',
-        searchableText: 'Annual margin rate\nMaintenance equity threshold\nCommission minimum'
+        searchableText: 'Annual margin rate\nMaintenance equity threshold\nCommission minimum',
+        searchableItems: ['Annual margin rate', 'Maintenance equity threshold', 'Commission minimum']
       },
       {
         id: 'settings-account-section' as const,
         title: 'Account & Preferences',
-        searchableText: 'Account language Profile'
+        searchableText: 'Account language Profile',
+        searchableItems: ['Account language', 'Profile']
       }
     ];
 
     expect(findSettingsSectionMatches('  COMMISSION   minimum ', candidates)).toEqual([
-      { id: 'settings-broker-section', title: 'Broker & Trading Model' }
+      { id: 'settings-broker-section', title: 'Broker & Trading Model', match: 'Commission minimum' }
     ]);
     expect(findSettingsSectionMatches('   ', candidates)).toEqual([]);
   });
@@ -302,19 +304,29 @@ describe('Settings Quick Find', () => {
       {
         id: 'settings-account-section' as const,
         title: 'Account & Preferences',
-        searchableText: 'Account language'
+        searchableText: 'Account language',
+        searchableItems: ['Account language']
       },
       {
         id: 'settings-data-section' as const,
         title: 'Data & synchronization',
-        searchableText: 'Refresh interval cloud status'
+        searchableText: 'Refresh interval cloud status',
+        searchableItems: ['Refresh interval', 'Cloud status']
       }
     ];
 
     expect(findSettingsSectionMatches('users and roles', guestSections)).toEqual([]);
     expect(findSettingsSectionMatches('language', guestSections)).toEqual([
-      { id: 'settings-account-section', title: 'Account & Preferences' }
+      { id: 'settings-account-section', title: 'Account & Preferences', match: 'Account language' }
     ]);
+  });
+
+  it('shows the matching field explanation without exposing field values or role-hidden sections', () => {
+    const source = readSettingsSource();
+    expect(source).toContain('searchableItems');
+    expect(source).toContain('{result.match}');
+    expect(source).toContain('section.querySelectorAll(\'h2, h3, h4, label, p, summary\')');
+    expect(source).not.toContain('input.value');
   });
 
   it('keeps Quick Find and the mobile jump picker in a sticky utility bar separate from the desktop rail', () => {
@@ -338,6 +350,19 @@ describe('Settings Quick Find', () => {
     expect(source).toContain('navigateToSettingsSection(result.id)');
     expect(source).toContain("currentUser?.id, currentUser?.role");
     expect(source).toContain('settings-section-nav-groups');
+  });
+});
+
+describe('Settings save and cancel presentation', () => {
+  it('provides explicit cancel actions that restore persisted drafts without changing save ownership', () => {
+    const source = readSettingsSource();
+    expect(source).toContain('onCancelChanges={cancelPortfolioSettingChanges}');
+    expect(source).toContain('onCancelChanges={cancelBrokerRuleChanges}');
+    expect(source).toContain('setPortfolioSettingValues(persistedPortfolioSettingForm)');
+    expect(source).toContain('setRuleValues(toBrokerRulesFormValues(rules))');
+    expect(source).toContain("emitUiEvent('settings:save-portfolio-settings'");
+    expect(source).toContain("emitUiEvent('settings:save-broker-rules'");
+    expect(source).toContain("translateText('Cancel changes')");
   });
 });
 
@@ -447,6 +472,8 @@ describe('Settings synchronization and recovery experience', () => {
     expect(source).toContain('getManualSyncSourceResults(manualSyncResult)');
     expect(source).toContain('Manual sync reports the result of that request only; it is not a live connection monitor.');
     expect(source).toContain('settings-manual-sync-results');
+    expect(source).toContain("role={manualSyncResult.success ? 'status' : 'alert'}");
+    expect(source).toContain("One or more requested sources could not be confirmed in this run.");
   });
   it('keeps cloud replacement in recovery and reset isolated in the collapsed danger zone', () => {
     expect(source).toContain('settings-recovery-section');

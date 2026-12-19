@@ -204,9 +204,11 @@ export function BuyMoreModal({ initialTicker, storageKey, onClose }: BuyMoreModa
       dialogClassName="buy-more-dialog flex max-h-[94dvh] w-full max-w-7xl flex-col overflow-hidden rounded-2xl border border-purple-900/50 bg-slate-950 shadow-2xl shadow-black/60"
       dialogRef={dialogRef}
       ariaLabelledBy="buyMoreTitle"
+      ariaDescribedBy="buyMoreDescription"
       closeRef={closeRef}
       onClose={onClose}
     >
+      <p id="buyMoreDescription" class="sr-only">{translateText('Preview how a hypothetical purchase changes average entry, P&L and margin exposure. No order is placed.', language)}</p>
       <header class="flex shrink-0 items-start justify-between gap-3 border-b border-slate-800 bg-gradient-to-r from-slate-900 via-slate-950 to-purple-950/30 px-4 py-3 sm:px-6 sm:py-4">
         <div class="min-w-0">
           <span class="text-[10px] font-bold uppercase tracking-[0.18em] text-purple-300">{translateText('MARKET TOOLS', language)}</span>
