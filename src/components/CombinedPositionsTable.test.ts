@@ -34,3 +34,18 @@ describe('Combined positions table', () => {
     expect(source).toContain("emitUiEvent('portfolio:set-active-view', { view: ticker })");
   });
 });
+
+describe('Combined positions mobile sorting', () => {
+  it('exposes all existing sort keys through a touch-sized phone control using the same sorted rows', () => {
+    expect(source).toContain('data-testid="combined-positions-mobile-sort"');
+    expect(source).toContain('value={sortKey}');
+    expect(source).toContain('onChange={(event) => changeMobileSort(event.currentTarget.value as SortKey)}');
+    expect(source).toContain("setSortDirection(key === 'ticker' ? 'asc' : 'desc')");
+    expect(source).toContain('min-h-11 w-full');
+    expect(source).toContain('toggleSortDirection');
+    expect(source).toContain('sortedRows.map(row => {');
+    for (const key of ['ticker', 'marketValue', 'unrealizedPnl', 'unrealizedPnlPct', 'weight']) {
+      expect(source).toContain('<option value="' + key + '"');
+    }
+  });
+});

@@ -1,3 +1,4 @@
+import { nonAuthFieldProps } from '../ui/nonAuthFieldProps';
 import { useState } from 'preact/hooks';
 import { formatQuoteMetadata, formatUSD } from '../utils/formatters';
 import { getMarginPositionMarketSummaries, type MarginPositionMarketSummary } from '../domain/portfolioSelectors';
@@ -66,6 +67,12 @@ export function CombinedPositionsTable({ positions, refreshIntervalMs, isAdmin }
       {label}<span aria-hidden="true">{sortKey === key ? (sortDirection === 'asc' ? ' ↑' : ' ↓') : ' ↕'}</span>
     </button>
   );
+  const mobileSortLabel = translateText('Sort by', language);
+  const changeMobileSort = (key: SortKey) => {
+    setSortKey(key);
+    setSortDirection(key === 'ticker' ? 'asc' : 'desc');
+  };
+  const toggleSortDirection = () => setSortDirection(current => current === 'asc' ? 'desc' : 'asc');
   const openPosition = (ticker: string) => emitUiEvent('portfolio:set-active-view', { view: ticker });
   const quoteStatus = (row: MarginPositionMarketSummary) => {
     const position = positions?.[row.ticker];
@@ -163,6 +170,30 @@ export function CombinedPositionsTable({ positions, refreshIntervalMs, isAdmin }
               </tbody>
             </table>
           </TableScrollRegion>
+          <div class="sm:hidden flex min-w-0 flex-wrap items-end gap-2 rounded-lg border border-slate-800 bg-slate-950/50 p-2.5" data-testid="combined-positions-mobile-sort">
+            <label class="min-w-0 flex-1 space-y-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+              <span>{mobileSortLabel}</span>
+              <select
+                value={sortKey}
+                aria-label={mobileSortLabel}
+                onChange={(event) => changeMobileSort(event.currentTarget.value as SortKey)}
+                class="min-h-11 w-full rounded border border-slate-700 bg-slate-950 px-3 text-xs font-normal normal-case tracking-normal text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400"
+                {...nonAuthFieldProps}
+              >
+                <option value="ticker">{translateText('Ticker', language)}</option>
+                <option value="marketValue">{translateText('Market value', language)}</option>
+                <option value="unrealizedPnl">{translateText('Gross unrealized P&L', language)}</option>
+                <option value="unrealizedPnlPct">{translateText('Return', language)}</option>
+                <option value="weight">{translateText('Margin weight', language)}</option>
+              </select>
+            </label>
+            <button type="button" onClick={toggleSortDirection}
+              aria-label={translateText(sortDirection === 'asc' ? 'Sort descending' : 'Sort ascending', language)}
+              class="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded border border-slate-700 px-3 text-xs font-semibold text-slate-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400">
+              <span aria-hidden="true">{sortDirection === 'asc' ? '↑' : '↓'}</span>
+              {translateText(sortDirection === 'asc' ? 'Ascending' : 'Descending', language)}
+            </button>
+          </div>
           <ul class="sm:hidden space-y-2" aria-label={translateText('Portfolio positions', language)}>
             {sortedRows.map(row => {
               const dailyPnlValue = dailyPnl(row);

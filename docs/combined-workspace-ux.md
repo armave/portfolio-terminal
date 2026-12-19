@@ -69,3 +69,9 @@ The Portfolio Health Center keeps stream readiness, quote freshness, execution-h
 The workspace header offers the existing role-scoped **Sync** operation to administrators and guests. It uses the shared manual-sync event owner, prevents duplicate clicks while that request is pending, and does not enable the action during an administrator cloud-revision conflict. The Cloud indicator uses plain-language state labels and shows the age of the last confirmed save.
 
 The Combined empty state distinguishes cash-only holdings, a not-yet-loaded first broker snapshot, a failed/stale refresh and a confirmed empty accepted snapshot. Balance and backup import remain separate actions. Missing or unconfirmed broker data is not treated as an empty portfolio.
+
+## Cross-device refinement
+
+The Combined headline keeps account equity as the full-width first metric, then presents margin-position value, gross unrealized P&L, margin debt and margin risk in a four-column supporting group on wide layouts. The ticker-specific facts card is visually separated from the account-allocated risk estimate section. These layout changes reuse the same domain outputs and keep unavailable values as unavailable.
+
+The position comparison keeps the keyboard-scrollable desktop table and labelled phone cards. Phone users now have a touch-sized sort selector and direction control backed by the same sort state and ordered rows as the desktop column headers; unavailable sort values retain their existing ordering behavior. The Portfolio Health Center source cards keep separate source status and recovery actions, with consistent card height and touch-sized actions. No combined source status is introduced.
