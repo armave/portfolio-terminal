@@ -787,11 +787,13 @@ async function assertStandardizedWorkspaceNavigation(page, role, { expectRespons
   // The visual-diff workflow runs this helper against the base build before the PR build.
   // Apply new sticky-header/mobile-dock assertions only to the PR after-snapshot.
 
-  for (const width of [390, 639, 640, 768, 1440]) {
+  for (const width of [320, 360, 390, 430, 639, 640, 768, 769, 1024, 1100, 1280, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => resolve())));
     const navigation = await page.evaluate(() => {
       const nav = document.querySelector('#tickerTabs');
+      const primaryNavigation = nav?.querySelector('.workspace-nav-primary-list');
+      const primaryNavigationButtons = Array.from(primaryNavigation?.querySelectorAll('button[data-nav-tab="true"]') || []);
       const controls = Array.from(nav?.querySelectorAll('button[data-nav-tab="true"]') || []);
       const visibleControls = controls.filter((button) => button.getClientRects().length > 0);
       const navStyle = nav ? getComputedStyle(nav) : null;
@@ -815,6 +817,7 @@ async function assertStandardizedWorkspaceNavigation(page, role, { expectRespons
           return {
             name: button.getAttribute('aria-label'),
             pressed: button.getAttribute('aria-pressed'),
+            current: button.getAttribute('aria-current'),
             height: bounds.height,
             icon: Boolean(icon?.getClientRects().length),
             labelText: label?.textContent?.trim() || '',
@@ -828,6 +831,10 @@ async function assertStandardizedWorkspaceNavigation(page, role, { expectRespons
         mobileNavPosition: mobileNavStyle?.position ?? null,
         mobileNavBottomGap: mobileNavBounds ? window.innerHeight - mobileNavBounds.bottom : null,
         mobileKinds: mobileButtons.map((button) => button.getAttribute('data-mobile-nav-kind')),
+        primaryNavigationVisible: Boolean(primaryNavigation?.getClientRects().length),
+        visiblePrimaryNavigationButtons: primaryNavigationButtons.filter((button) => button.getClientRects().length > 0).length,
+        documentWidth: document.documentElement.scrollWidth,
+        viewportWidth: document.documentElement.clientWidth,
         mobileButtons: mobileButtons.map((button) => {
           const bounds = button.getBoundingClientRect();
           return {
@@ -851,6 +858,9 @@ async function assertStandardizedWorkspaceNavigation(page, role, { expectRespons
       };
     });
 
+    if (navigation.documentWidth > navigation.viewportWidth + 1) {
+      throw new Error('Workspace navigation caused page-level horizontal overflow at ' + width + 'px: ' + JSON.stringify(navigation));
+    }
     const kindSet = new Set(navigation.kinds);
     for (const expected of expectations) {
       if (!kindSet.has(expected)) {
@@ -882,6 +892,9 @@ async function assertStandardizedWorkspaceNavigation(page, role, { expectRespons
           navigation.mobileNavBottomGap > 1) {
         throw new Error('The compact mobile destination bar must be fixed to the viewport footer below 640px: ' + JSON.stringify(navigation));
       }
+      if (navigation.primaryNavigationVisible || navigation.visiblePrimaryNavigationButtons !== 0) {
+        throw new Error('The phone dock must be the only visible primary destination navigation surface: ' + JSON.stringify(navigation));
+      }
       if (JSON.stringify(navigation.mobileKinds) !== JSON.stringify(mobileExpectations)) {
         throw new Error(role + ' mobile destinations do not match the account permission set: ' + JSON.stringify(navigation));
       }
@@ -900,6 +913,12 @@ async function assertStandardizedWorkspaceNavigation(page, role, { expectRespons
         throw new Error('The mobile Margin header rail should contain only horizontally snap-scrolling ticker pills.');
       }
     } else if (expectResponsiveShell) {
+      if (!navigation.primaryNavigationVisible || navigation.visiblePrimaryNavigationButtons < 2) {
+        throw new Error('Tablet and desktop must retain the complete primary destination group in the shared header.');
+      }
+      if (navigation.buttons.filter(button => button.current === 'page').length !== 1) {
+        throw new Error('The visible header navigation must announce exactly one current destination.');
+      }
       if (navigation.mobileNavDisplay !== 'none' || navigation.headerPosition !== 'sticky' ||
           navigation.headerZIndex !== '30') {
         throw new Error('Tablet and desktop should use the sticky shared header and hide the phone-only destination bar: ' + JSON.stringify(navigation));
@@ -907,6 +926,25 @@ async function assertStandardizedWorkspaceNavigation(page, role, { expectRespons
       if (navigation.buttons.length !== navigation.kinds.length) {
         throw new Error('All permitted header navigation controls must remain visible at tablet and desktop widths.');
       }
+    }
+  }
+  if (expectResponsiveShell) {
+    await page.setViewportSize({ width: 390, height: 900 });
+    const mobileTabs = page.locator('.mobile-workspace-nav button[data-mobile-nav-kind]');
+    const firstMobileTab = mobileTabs.first();
+    await firstMobileTab.focus();
+    await page.keyboard.press('End');
+    if (await page.evaluate(() => document.activeElement?.getAttribute('data-mobile-nav-kind')) !== 'settings') {
+      throw new Error('End did not focus the last role-authorized phone destination.');
+    }
+    await page.keyboard.press('ArrowRight');
+    const firstKind = await firstMobileTab.getAttribute('data-mobile-nav-kind');
+    if (await page.evaluate(() => document.activeElement?.getAttribute('data-mobile-nav-kind')) !== firstKind) {
+      throw new Error('ArrowRight did not wrap from the last phone destination to the first.');
+    }
+    await page.keyboard.press('Home');
+    if (await page.evaluate(() => document.activeElement?.getAttribute('data-mobile-nav-kind')) !== firstKind) {
+      throw new Error('Home did not focus the first phone destination.');
     }
   }
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -1548,7 +1586,9 @@ async function assertManyTickerNavigation(page) {
     // preceding authenticated journey last visited Balance or Settings.
     nav.setAttribute('data-margin-active', 'true');
     if (nav.querySelector(':scope > .workspace-nav-ticker-list')) return previous;
-    const portfolioButton = nav.querySelector(':scope > button[data-nav-tab="true"][data-nav-kind="portfolio"]');
+    const primaryNavigation = nav.querySelector('.workspace-nav-primary-list');
+    const portfolioButton = primaryNavigation?.querySelector(':scope > button[data-nav-tab="true"][data-nav-kind="portfolio"]') ||
+      nav.querySelector(':scope > button[data-nav-tab="true"][data-nav-kind="portfolio"]');
     const portfolioLabel = portfolioButton?.querySelector('.workspace-nav-button__label')?.textContent?.trim();
     if (!portfolioButton || portfolioLabel !== 'Portfolio' ||
         nav.querySelector(':scope > button[data-nav-tab="true"][data-nav-kind="margin-ticker"]')) {
@@ -1568,7 +1608,8 @@ async function assertManyTickerNavigation(page) {
     strip.setAttribute('role', 'group');
     strip.setAttribute('aria-label', 'MARGIN DESK');
     strip.appendChild(tickerButton);
-    nav.insertBefore(strip, portfolioButton);
+    if (primaryNavigation) nav.appendChild(strip);
+    else nav.insertBefore(strip, portfolioButton);
     return previous;
   });
   const mobileMeasurements = await page.locator('.workspace-nav-ticker-list').evaluate((strip) => {
@@ -1595,9 +1636,12 @@ async function assertManyTickerNavigation(page) {
     const mobileDestinationButtons = Array.from(
       mobileNav?.querySelectorAll('button[data-mobile-nav-kind]') || []
     );
-    const headerDestinationButtons = Array.from(
-      nav.querySelectorAll(':scope > button[data-nav-tab="true"]')
+    const primaryHeaderButtons = Array.from(
+      nav.querySelectorAll('.workspace-nav-primary-list > button[data-nav-tab="true"]')
     );
+    const headerDestinationButtons = primaryHeaderButtons.length
+      ? primaryHeaderButtons
+      : Array.from(nav.querySelectorAll(':scope > button[data-nav-tab="true"]'));
     const visibleHeaderDestinationButtons = headerDestinationButtons.filter((button) =>
       button.getClientRects().length > 0
     );
@@ -1655,7 +1699,7 @@ async function assertManyTickerNavigation(page) {
           bounds.left >= 0 && bounds.right <= window.innerWidth;
       }),
       primaryNavigationDuplicatedInTickerRail: Array.from(
-        nav.querySelectorAll(':scope > button[data-nav-tab="true"]')
+        strip.querySelectorAll('button[data-nav-tab="true"]')
       ).some((button) => button.getClientRects().length > 0 &&
         button.getAttribute('data-nav-kind') !== 'margin-ticker')
     };
@@ -1688,7 +1732,7 @@ async function assertManyTickerNavigation(page) {
     }
   } else if (mobileMeasurements.visibleHeaderDestinationCount < 3 ||
       !mobileMeasurements.visibleHeaderDestinationsInsideNav) {
-    throw new Error('The legacy mobile header navigation must retain visible primary destinations: ' + JSON.stringify(mobileMeasurements));
+    throw new Error('The phone navigation dock must own primary destinations while the ticker rail remains independent: ' + JSON.stringify(mobileMeasurements));
   }
 
   await page.setViewportSize({ width: 1024, height: 900 });
@@ -1745,7 +1789,7 @@ async function assertManyTickerNavigation(page) {
 }
 
 async function assertVisibleControlsHaveNames(page, surface) {
-  const unnamed = await page.evaluate(() => {
+  const readUnnamedControls = () => page.evaluate(() => {
     const selectors = [
       'button',
       'a[href]',
@@ -1811,6 +1855,15 @@ async function assertVisibleControlsHaveNames(page, surface) {
       }))
       .filter((control) => !control.name || !/[a-zA-ZА-Яа-яЁё0-9]/u.test(control.name));
   });
+
+  let unnamed;
+  try {
+    unnamed = await readUnnamedControls();
+  } catch (error) {
+    if (!String(error?.message ?? error).includes('Execution context was destroyed')) throw error;
+    await page.waitForLoadState('domcontentloaded', { timeout: 10_000 });
+    unnamed = await readUnnamedControls();
+  }
 
   if (unnamed.length > 0) {
     throw new Error(
@@ -1878,7 +1931,7 @@ try {
   if (await page.locator('#cloudStatus').count() !== 1) {
     throw new Error('Cloud synchronization health must have one persistent header indicator.');
   }
-  for (const width of [320, 360, 390, 768, 1024, 1440]) {
+  for (const width of [320, 360, 390, 430, 640, 768, 1024, 1280, 1440]) {
     await assertResponsiveLayout(page, width);
   }
   // The authenticated startup may restore Balance. Select the Combined Portfolio
