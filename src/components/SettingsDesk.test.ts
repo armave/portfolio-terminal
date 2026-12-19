@@ -610,7 +610,7 @@ describe('Settings layout consistency', () => {
   });
 
   it('keeps Settings inputs full-width and portfolio action controls usable on narrow screens', () => {
-    const fields = styles.match(/#settingsDesk \.settings-rules-form input,\s*#settingsDesk \.settings-rules-form select\s*\\{([^}]*)\\}/)?.[1] ?? '';
+    const fields = styles.match(/#settingsDesk \.settings-rules-form input,\s*#settingsDesk \.settings-rules-form select\s*\{(?=[^}]*width: 100%;)([^}]*)\}/)?.[1] ?? '';
     expect(fields).toContain('width: 100%;');
     expect(fields).toContain('min-height: 2.75rem;');
     expect(styles).toContain('#settingsDesk #portfolioSettingsForm > div:last-child > div');
