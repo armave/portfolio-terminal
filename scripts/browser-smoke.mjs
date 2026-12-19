@@ -1308,7 +1308,12 @@ async function assertFinancialHeaderLayout(page, view) {
     }
     // Two-action sections remain two-up on mobile; only exceptionally narrow
     // Market Tools panels fall back to a single card per row.
-    const marketToolsSupportsTwoColumns = layout.marketPanelWidth > 15 * 16;
+    // The visual-review "before" capture runs against the dev base worktree,
+    // whose responsive contract intentionally stacked actions on mobile. Apply
+    // the new 15rem two-up contract only to the PR build ("after" capture).
+    const marketToolsSupportsTwoColumns = isBeforeVisualSnapshot
+      ? viewport.width >= 768 && layout.marketPanelWidth > 22 * 16
+      : layout.marketPanelWidth > 15 * 16;
     const expectedScenarioColumns = marketToolsSupportsTwoColumns ? 2 : 1;
     const expectedIntelligenceColumns = marketToolsSupportsTwoColumns && layout.intelligenceCardCount > 1 ? 2 : 1;
     if (layout.scenarioColumns !== expectedScenarioColumns || layout.intelligenceColumns !== expectedIntelligenceColumns) {
