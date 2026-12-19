@@ -84,6 +84,9 @@ describe('app localization', () => {
     for (const copy of [
       'Cancel changes',
       'One or more requested sources could not be confirmed in this run. Successful sources may still have refreshed; review each source below. An unavailable result does not diagnose current connectivity.',
+      'Reconnect to the internet before running application checks. Sign-in and authenticated portfolio data require a connection.',
+      'Review the cloud synchronization and local persistence details below before choosing a recovery action. This check does not restore or repair portfolio records.',
+      'A missing record may be expected in a first-use workspace; record presence does not validate contents or confirm a cloud copy.',
       'Published',
       'App received',
       'Provider-sourced fundamentals',
