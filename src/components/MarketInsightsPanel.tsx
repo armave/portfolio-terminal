@@ -578,7 +578,7 @@ function MarketInsightsPanelView() {
         <div class="min-w-0">
           <div class="flex flex-wrap items-center gap-2">
             <h2 class="text-sm font-black uppercase tracking-wider text-slate-100">
-              Market insights{' '}
+              {translateText('Market insights', getAppLanguage())}{' '}
               <span id="marketInsightsTicker" class="text-cyan-300">
                 {ticker ? `· ${ticker}` : ''}
               </span>
@@ -589,7 +589,7 @@ function MarketInsightsPanelView() {
                 class="rounded-full border border-slate-700 bg-slate-900 px-2 py-0.5 text-[9px] font-semibold text-slate-400"
                 role="status"
               >
-                Loading
+                {translateText('Loading', getAppLanguage())}
               </span>
             )
             }
@@ -618,23 +618,25 @@ function MarketInsightsPanelView() {
             {translateText('Company research applies to the selected ticker; AI Portfolio Review remains portfolio-wide.', getAppLanguage())}
           </p>
         )}
-        {requestPlan.deepData && !error && (
+        {requestPlan.deepData && (!error || !currentStockData) && (
           <button
             type="button"
             onClick={() => setDeepDataRefreshRequest((value) => value + 1)}
             disabled={deepDataRequest.ticker === ticker && deepDataRequest.loading}
-            aria-busy={deepDataRequest.ticker === ticker && deepDataRequest.loading}
             class="min-h-11 rounded border border-slate-700 px-2.5 py-1 text-[10px] font-semibold text-cyan-300 transition hover:border-cyan-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400 disabled:cursor-not-allowed disabled:opacity-50"
-            aria-label="Refresh market data"
+            aria-label={translateText('Refresh market data', getAppLanguage())}
+            aria-busy={deepDataRequest.ticker === ticker && deepDataRequest.loading}
           >
-            {deepDataRequest.ticker === ticker && deepDataRequest.loading ? 'Refreshing…' : 'Refresh'}
+            {deepDataRequest.ticker === ticker && deepDataRequest.loading
+              ? translateText('Refreshing…', getAppLanguage())
+              : translateText(error ? 'Retry' : 'Refresh', getAppLanguage())}
           </button>
         )}
         {activeSection === 'news' && (
-          <button type="button" onClick={() => setNewsRefreshRequest((value) => value + 1)}
-            class="min-h-11 rounded border border-slate-700 px-2.5 py-1 text-[10px] font-semibold text-cyan-300 hover:border-cyan-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400"
-            aria-label="Refresh company news">
-            {currentNewsLoading ? 'Refreshing…' : 'Refresh'}
+          <button type="button" onClick={() => setNewsRefreshRequest((value) => value + 1)} disabled={currentNewsLoading}
+            class="min-h-11 rounded border border-slate-700 px-2.5 py-1 text-[10px] font-semibold text-cyan-300 hover:border-cyan-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400 disabled:cursor-not-allowed disabled:opacity-50"
+            aria-label={translateText('Refresh company news', getAppLanguage())} aria-busy={currentNewsLoading}>
+            {currentNewsLoading ? translateText('Refreshing…', getAppLanguage()) : translateText(currentNewsError ? 'Retry' : 'Refresh', getAppLanguage())}
           </button>
         )}
       </div>
@@ -644,7 +646,7 @@ function MarketInsightsPanelView() {
         onKeyDown={handleTabKeyDown}
         class="flex gap-1.5 overflow-x-auto border-b border-slate-800 pb-2"
         role="tablist"
-        aria-label="Market insight categories"
+        aria-label={translateText('Market insight categories', getAppLanguage())}
       >
         {INSIGHT_TABS.map((tab) => {
           const selected = activeSection === tab.id;
@@ -667,7 +669,7 @@ function MarketInsightsPanelView() {
                 : 'text-slate-400 hover:bg-slate-800 hover:text-slate-100'
                 }`}
             >
-              {tab.label}
+              {translateText(tab.label, getAppLanguage())}
             </button>
           );
         })}
@@ -686,14 +688,14 @@ function MarketInsightsPanelView() {
       >
         {error && currentStockData && (
           <div role="alert" class="mb-3 flex flex-wrap items-center justify-between gap-2 rounded border border-amber-900/60 bg-amber-950/20 px-2.5 py-2 text-[10px] text-amber-300">
-            <span>Refresh failed; showing previously loaded market data. {error}</span>
+            <span>{translateText('Refresh failed; showing previously loaded market data.', getAppLanguage())} {error}</span>
             <button
               type="button"
               onClick={() => setDeepDataRefreshRequest((value) => value + 1)}
               class="min-h-11 rounded border border-amber-800/70 px-2.5 py-1 font-semibold text-amber-100 transition hover:bg-amber-900/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300"
-              aria-label="Retry market data refresh"
+              aria-label={translateText('Retry market data refresh', getAppLanguage())}
             >
-              Retry
+              {translateText('Retry', getAppLanguage())}
             </button>
           </div>
         )}

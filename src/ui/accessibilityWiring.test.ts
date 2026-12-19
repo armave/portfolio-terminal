@@ -96,8 +96,8 @@ describe('Stage 10 accessibility wiring', () => {
       readSource('../components/MarketInsightsSentimentSection.tsx')
     ].join('\n');
 
-    expect(source).toContain('role="region" aria-label="Company news articles" tabIndex={0}');
-    expect(source).toContain('role="region" aria-label="Stocktwits messages" tabIndex={0}');
+    expect(source).toContain("role=\"region\" aria-label={translateText('Company news articles', getAppLanguage())} tabIndex={0}");
+    expect(source).toContain("role=\"region\" aria-label={translateText('Stocktwits messages', getAppLanguage())} tabIndex={0}");
   });
 
   it('wires translated, focusable controls and cited sources through the Margin Intelligence dialog', () => {

@@ -112,4 +112,30 @@ describe('shared modal frame', () => {
     expect(dialog).toContain('restoreFocusRef');
   });
 
+
+  it('adds safe-area backdrop padding and accessible dialog descriptions without taking over modal lifecycle', () => {
+    const frame = readSource('./ModalFrame.tsx');
+    expect(frame).toContain('ariaDescribedBy?: string');
+    expect(frame).toContain('aria-describedby={ariaDescribedBy}');
+    ['top', 'right', 'bottom', 'left'].forEach((side) => {
+      expect(frame).toContain(`env(safe-area-inset-${side})`);
+    });
+    expect(frame).toContain("overscrollBehavior: 'contain'");
+  });
+
+  it('describes each scenario dialog through the shared frame', () => {
+    const modalPaths = [
+      './ExitComparisonModal.tsx',
+      './BuyMoreModal.tsx',
+      './MarginRiskOverviewModal.tsx',
+      './MarginIntelligenceModal.tsx',
+      './MarketDepthModal.tsx',
+      './TrancheDetailsModal.tsx',
+      './MarketNewsArticleDialog.tsx'
+    ];
+
+    for (const path of modalPaths) {
+      expect(readSource(path), path).toContain('ariaDescribedBy=');
+    }
+  });
 });

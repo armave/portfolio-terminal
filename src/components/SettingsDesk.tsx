@@ -57,11 +57,13 @@ export interface SettingsSectionSearchCandidate {
   id: SettingsSectionId;
   title: string;
   searchableText: string;
+  searchableItems?: readonly string[];
 }
 
 export interface SettingsSectionSearchResult {
   id: SettingsSectionId;
   title: string;
+  match: string;
 }
 
 export function findSettingsSectionMatches(
@@ -71,9 +73,21 @@ export function findSettingsSectionMatches(
   const normalizedQuery = query.trim().replace(/\s+/g, ' ').toLocaleLowerCase();
   if (!normalizedQuery) return [];
 
-  return sections
-    .filter(section => section.searchableText.replace(/\s+/g, ' ').toLocaleLowerCase().includes(normalizedQuery))
-    .map(({ id, title }) => ({ id, title }));
+  return sections.flatMap((section) => {
+    const normalize = (value: string) => value.replace(/\s+/g, ' ').trim();
+    if (!normalize(section.searchableText).toLocaleLowerCase().includes(normalizedQuery)) return [];
+    const matchedItem = section.searchableItems
+      ?.map(normalize)
+      .filter(Boolean)
+      .filter(item => item.toLocaleLowerCase().includes(normalizedQuery))
+      .sort((left, right) => left.length - right.length)[0];
+    const match = matchedItem || normalize(section.searchableText);
+    return [{
+      id: section.id,
+      title: section.title,
+      match: match.length > 96 ? match.slice(0, 93).trimEnd() + '…' : match
+    }];
+  });
 }
 
 interface SettingsDeskProps {
@@ -436,6 +450,15 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
     setRuleValues((current) => ({ ...current, [field]: value }));
   };
 
+  const cancelBrokerRuleChanges = () => {
+    setRuleValues(toBrokerRulesFormValues(rules));
+    stopOutInputRef.current?.setCustomValidity('');
+  };
+
+  const cancelPortfolioSettingChanges = () => {
+    setPortfolioSettingValues(persistedPortfolioSettingForm);
+  };
+
   const handleIntervalChange = (e: Event) => {
     const val = (e.target as HTMLSelectElement).value;
     setRefreshInterval(val);
@@ -499,13 +522,14 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
     const candidates = SETTINGS_SECTION_IDS.flatMap(id => {
       const section = document.getElementById(id);
       if (!section) return [];
-      const searchableText = Array.from(
+      const searchableItems = Array.from(
         section.querySelectorAll('h2, h3, h4, label, p, summary')
-      ).map(element => element.textContent || '').join(' ');
+      ).map(element => (element.textContent || '').replace(/\s+/g, ' ').trim()).filter(Boolean);
       return [{
         id,
         title: section.querySelector('h2')?.textContent?.trim() || id,
-        searchableText
+        searchableText: searchableItems.join(' '),
+        searchableItems
       }];
     });
     setSettingsSearchResults(findSettingsSectionMatches(query, candidates));
@@ -574,7 +598,10 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
                         }}
                         class="flex min-h-11 w-full items-center justify-between gap-3 rounded-md border border-slate-800 px-3 py-2 text-left text-xs text-slate-200 hover:border-cyan-800 hover:bg-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400"
                       >
-                        <span>{result.title}</span>
+                        <span class="min-w-0 flex-1">
+                          <span class="block font-semibold text-slate-100">{result.title}</span>
+                          <span class="mt-0.5 block break-words text-[10px] leading-relaxed text-slate-400">{result.match}</span>
+                        </span>
                         <span class="shrink-0 text-[10px] text-cyan-300">{translateText('Go to section')}</span>
                       </button>
                     </li>
@@ -647,8 +674,8 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
       <SettingsPreferencesSection account={account} savingLanguage={savingLanguage} handleLanguageChange={handleLanguageChange} languageError={languageError} />
       <SettingsSyncBackupSection account={account} refreshInterval={refreshInterval} handleIntervalChange={handleIntervalChange} hasCloudConflict={hasCloudConflict} cloudSyncStatus={cloudSyncStatus} syncingPortfolio={syncingPortfolio} handleManualPortfolioSync={handleManualPortfolioSync} manualSyncResult={manualSyncResult} manualSyncCompletedAt={manualSyncCompletedAt} canManageBackups={permissions.canManageBackups} dangerZoneOpen={dangerZoneOpen} setDangerZoneOpen={setDangerZoneOpen} />
       <SettingsWorkspaceAdminSection account={account} userManagementOpen={userManagementOpen} setUserManagementOpen={setUserManagementOpen} newName={newName} setNewName={setNewName} newPassword={newPassword} setNewPassword={setNewPassword} newRole={newRole} setNewRole={setNewRole} newLanguage={newLanguage} setNewLanguage={setNewLanguage} savingUser={savingUser} viewingUserId={viewingUserId} handleCreateUser={handleCreateUser} users={users} visibleUsers={visibleUsers} initialUsersLoading={initialUsersLoading} editValues={editValues} setEditValues={setEditValues} handleViewAsUser={handleViewAsUser} handleUpdateUser={handleUpdateUser} handleDeleteUser={handleDeleteUser} usersPagination={usersPagination} usersError={usersError} usersSuccess={usersSuccess} tenantDirectoryOpen={tenantDirectoryOpen} setTenantDirectoryOpen={setTenantDirectoryOpen} LoadedTenantDirectoryPanel={LoadedTenantDirectoryPanel} tenantDirectoryLoadFailed={tenantDirectoryLoadFailed} />
-      <SettingsPortfolioSection canEditPortfolioSettings={permissions.canEditPortfolioSettings} portfolioSettingValues={portfolioSettingValues} setPortfolioSettingValues={setPortfolioSettingValues} portfolioSettingsDirty={portfolioSettingsDirty} portfolioPlanningOpen={portfolioPlanningOpen} setPortfolioPlanningOpen={setPortfolioPlanningOpen} />
-      <SettingsBrokerSection canEditBrokerRules={permissions.canEditBrokerRules} ruleValues={ruleValues} brokerRulesDirty={brokerRulesDirty} brokerRulesOpen={brokerRulesOpen} setBrokerRulesOpen={setBrokerRulesOpen} updateRuleValue={updateRuleValue} stopOutInputRef={stopOutInputRef} updateStopOutValidity={updateStopOutValidity} />
+      <SettingsPortfolioSection canEditPortfolioSettings={permissions.canEditPortfolioSettings} portfolioSettingValues={portfolioSettingValues} setPortfolioSettingValues={setPortfolioSettingValues} portfolioSettingsDirty={portfolioSettingsDirty} onCancelChanges={cancelPortfolioSettingChanges} portfolioPlanningOpen={portfolioPlanningOpen} setPortfolioPlanningOpen={setPortfolioPlanningOpen} />
+      <SettingsBrokerSection canEditBrokerRules={permissions.canEditBrokerRules} ruleValues={ruleValues} brokerRulesDirty={brokerRulesDirty} onCancelChanges={cancelBrokerRuleChanges} brokerRulesOpen={brokerRulesOpen} setBrokerRulesOpen={setBrokerRulesOpen} updateRuleValue={updateRuleValue} stopOutInputRef={stopOutInputRef} updateStopOutValidity={updateStopOutValidity} />
       <SettingsMaintenanceSection account={account} LoadedDeviceCheckSummary={LoadedDeviceCheckSummary} deviceCheckLoadFailed={deviceCheckLoadFailed} advancedMaintenanceOpen={advancedMaintenanceOpen} setAdvancedMaintenanceOpen={setAdvancedMaintenanceOpen} methodologyHelpOpen={methodologyHelpOpen} setMethodologyHelpOpen={setMethodologyHelpOpen} methodologyPanel={<PortfolioMethodologyPanel />} />
         </div>
       </div>

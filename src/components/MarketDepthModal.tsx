@@ -346,6 +346,7 @@ export function MarketDepthModal({ ticker, sessionKey, onClose }: MarketDepthMod
     dialogClassName="flex max-h-[94dvh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-emerald-900/60 bg-slate-950 shadow-2xl shadow-black/60"
     dialogRef={dialogRef}
     ariaLabelledBy="marketDepthTitle"
+    ariaDescribedBy="marketDepthDescription"
     closeRef={closeRef}
     onClose={onClose}
   >
@@ -353,7 +354,7 @@ export function MarketDepthModal({ ticker, sessionKey, onClose }: MarketDepthMod
         <div>
           <div class="text-[10px] font-mono font-bold uppercase tracking-[0.2em] text-emerald-300">{depthText('TradeNet · Order Book')}</div>
           <h2 id="marketDepthTitle" class="mt-1 text-xl font-black tracking-tight text-white">{ticker.trim().toUpperCase()} {depthText('Market Depth')}</h2>
-          <div class="mt-1 flex items-center gap-1 text-xs text-slate-400">
+          <div id="marketDepthDescription" class="mt-1 flex items-center gap-1 text-xs text-slate-400">
             <span>{depthText('Authenticated live book · read-only')}</span>
             <InfoTooltip label={depthText('Market Depth')}>{depthText('depth availability depends on TradeNet support for this instrument and session')}</InfoTooltip>
           </div>
@@ -362,7 +363,7 @@ export function MarketDepthModal({ ticker, sessionKey, onClose }: MarketDepthMod
           <span class={`rounded-full border px-2.5 py-1 text-[10px] font-bold ${statusTone}`} role="status" aria-live="polite" aria-label={depthText(statusLabel)}>
             {displayState === 'live' ? '● ' : ''}{depthText(statusLabel)}
           </span>
-          <button ref={closeButtonRef} type="button" onClick={requestClose} aria-label={depthText('Close')} class="rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-300 hover:bg-slate-800">{depthText('Close')}</button>
+          <button ref={closeButtonRef} type="button" onClick={requestClose} aria-label={depthText('Close')} class="min-h-11 min-w-11 rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-300 hover:bg-slate-800">{depthText('Close')}</button>
         </div>
       </header>
 

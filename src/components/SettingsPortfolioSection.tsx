@@ -10,11 +10,12 @@ interface SettingsPortfolioSectionProps {
   portfolioSettingValues: PortfolioSettingsFormValues;
   setPortfolioSettingValues: (value: PortfolioSettingsFormValues | ((current: PortfolioSettingsFormValues) => PortfolioSettingsFormValues)) => void;
   portfolioSettingsDirty: boolean;
+  onCancelChanges: () => void;
   portfolioPlanningOpen: boolean;
   setPortfolioPlanningOpen: (open: boolean) => void;
 }
 
-export function SettingsPortfolioSection({ canEditPortfolioSettings, portfolioSettingValues, setPortfolioSettingValues, portfolioSettingsDirty, portfolioPlanningOpen, setPortfolioPlanningOpen }: SettingsPortfolioSectionProps) {
+export function SettingsPortfolioSection({ canEditPortfolioSettings, portfolioSettingValues, setPortfolioSettingValues, portfolioSettingsDirty, onCancelChanges, portfolioPlanningOpen, setPortfolioPlanningOpen }: SettingsPortfolioSectionProps) {
   return (
     <>
       {canEditPortfolioSettings && <section id="settings-portfolio-section" class="settings-section" aria-labelledby="settingsPortfolioTitle">
@@ -94,10 +95,13 @@ export function SettingsPortfolioSection({ canEditPortfolioSettings, portfolioSe
                 {translateText(portfolioSettingsDirty ? 'Unsaved changes' : 'All portfolio settings saved.')}
               </span>
               <div class="flex flex-wrap gap-2">
-                <button type="button" disabled={!portfolioSettingsDirty} onClick={() => emitUiEvent('settings:reset-portfolio-settings')} class="h-9 rounded border border-slate-700 px-3 text-xs text-slate-300 disabled:opacity-40">
+                <button type="button" disabled={!portfolioSettingsDirty} onClick={() => emitUiEvent('settings:reset-portfolio-settings')} class="min-h-11 rounded border border-slate-700 px-3 text-xs text-slate-300 disabled:opacity-40">
                   {translateText('Restore portfolio defaults')}
                 </button>
-                <button type="submit" disabled={!portfolioSettingsDirty} class="h-9 rounded bg-cyan-700 px-3 text-xs font-semibold text-white disabled:opacity-40">
+                <button type="button" disabled={!portfolioSettingsDirty} onClick={onCancelChanges} class="min-h-11 rounded border border-slate-700 px-3 text-xs text-slate-300 disabled:opacity-40">
+                  {translateText('Cancel changes')}
+                </button>
+                <button type="submit" disabled={!portfolioSettingsDirty} class="min-h-11 rounded bg-cyan-700 px-3 text-xs font-semibold text-white disabled:opacity-40">
                   {translateText('Save portfolio settings')}
                 </button>
               </div>
