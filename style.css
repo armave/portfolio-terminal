@@ -4416,10 +4416,7 @@ table tbody tr:hover {
   width: 100%;
 }
 
-.workspace-header-destinations {
-  min-width: 0;
-  width: 100%;
-}
+
 
 .workspace-nav-primary-list {
   display: flex;
@@ -6978,13 +6975,6 @@ table tbody tr:hover {
 
   #tickerTabs > .workspace-nav-ticker-list {
     justify-content: flex-start;
-  }
-}
-
-@media (max-width: 639px) {
-  /* The phone dock owns primary destinations; don't leave a hidden header row. */
-  .workspace-header-destinations[data-margin-active="false"] {
-    display: none;
   }
 }
 

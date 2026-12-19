@@ -798,8 +798,7 @@ async function assertStandardizedWorkspaceNavigation(page, role, { expectRespons
       const visibleControls = controls.filter((button) => button.getClientRects().length > 0);
       const navStyle = nav ? getComputedStyle(nav) : null;
       const status = document.querySelector('.workspace-header-status');
-      const dock = document.querySelector('.workspace-header-destinations');
-      const dockStyle = dock ? getComputedStyle(dock) : null;
+      const dockStyle = navStyle;
       const mobileNav = document.querySelector('.mobile-workspace-nav');
       const mobileNavStyle = mobileNav ? getComputedStyle(mobileNav) : null;
       const mobileNavBounds = mobileNav?.getBoundingClientRect();
@@ -844,7 +843,7 @@ async function assertStandardizedWorkspaceNavigation(page, role, { expectRespons
           };
         }),
         dockPosition: dockStyle?.position ?? null,
-        headerDestinationsDisplay: dockStyle?.display ?? 'missing',
+        tickerTabsDisplay: dockStyle?.display ?? 'missing',
         statusOutsideNavigation: Boolean(status && nav && !nav.contains(status)),
         marketStatus: Boolean(status?.querySelector('[data-market-status-role]')),
         cloudStatus: Boolean(status?.querySelector('#cloudStatus')),
@@ -896,8 +895,8 @@ async function assertStandardizedWorkspaceNavigation(page, role, { expectRespons
       if (navigation.primaryNavigationVisible || navigation.visiblePrimaryNavigationButtons !== 0) {
         throw new Error('The phone dock must be the only visible primary destination navigation surface: ' + JSON.stringify(navigation));
       }
-      if (navigation.marginActive ? navigation.headerDestinationsDisplay === 'none' : navigation.headerDestinationsDisplay !== 'none') {
-        throw new Error('The hidden mobile header destination wrapper must collapse without removing an active Margin ticker rail: ' + JSON.stringify(navigation));
+      if (navigation.marginActive ? navigation.tickerTabsDisplay === 'none' : navigation.tickerTabsDisplay !== 'none') {
+        throw new Error('The inactive phone ticker surface must collapse while an active Margin ticker rail remains visible: ' + JSON.stringify(navigation));
       }
       if (JSON.stringify(navigation.mobileKinds) !== JSON.stringify(mobileExpectations)) {
         throw new Error(role + ' mobile destinations do not match the account permission set: ' + JSON.stringify(navigation));

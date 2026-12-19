@@ -457,8 +457,9 @@ describe('workspace density and responsive Market Tools layout', () => {
     expect(statusRule).toContain('padding: 0;');
     expect(statusRule).toContain('border: 0;');
     expect(statusRule).toContain('background: transparent;');
-    expect(stylesheet).toContain('.workspace-header-destinations[data-margin-active="false"]');
-    expect(appSource).toContain("data-margin-active={isMarginDeskActive && hasMarginPositions ? 'true' : 'false'}");
+    expect(stylesheet).toContain('#tickerTabs[data-margin-active="false"]');
+    expect(appSource).not.toContain('workspace-header-destinations');
+    expect(appSource).toContain('<div id="tickerTabs" role="group" data-margin-active=');
   });
 
   it('keeps two-action Market Tools sections side by side until the compact panel is genuinely narrow', () => {

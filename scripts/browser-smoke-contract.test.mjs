@@ -30,8 +30,8 @@ describe('Margin browser smoke quote-context ownership', () => {
     expect(browserSmoke).toContain('marketPanel.clientWidth -');
     expect(browserSmoke).toContain('marketPanelContentWidth,');
     expect(browserSmoke).toContain('const marketToolsSupportsTwoColumns = layout.marketPanelContentWidth > 15 * 16;');
-    expect(browserSmoke).toContain("headerDestinationsDisplay: dockStyle?.display ?? 'missing'");
-    expect(browserSmoke).toContain('The hidden mobile header destination wrapper must collapse');
+    expect(browserSmoke).toContain("tickerTabsDisplay: dockStyle?.display ?? 'missing'");
+    expect(browserSmoke).toContain('The inactive phone ticker surface must collapse');
     expect(browserSmoke).not.toContain('const baseAlreadyUsesTwoUpGrid = Boolean(');
     expect(browserSmoke).not.toContain('layout.marketPanelWidth > 15 * 16');
   });

@@ -28,8 +28,8 @@ describe('Stage 10 accessibility wiring', () => {
     expect(app).not.toContain("emitUiEvent('portfolio:sync-request'");
     expect(app).not.toContain('workspace-manual-sync__button');
     expect(app).not.toContain('currentWorkspaceManualSync');
-    expect(app).toContain('class="workspace-header-destinations"');
-    expect(app).toContain("data-margin-active={isMarginDeskActive && hasMarginPositions ? 'true' : 'false'}");
+    expect(app).not.toContain('workspace-header-destinations');
+    expect(app).toContain('id="tickerTabs" role="group" data-margin-active=');
     expect(app).toContain('class="workspace-header-status" role="group"');
     expect(app).toContain('id="tickerTabs" role="group"');
     expect(app).toContain('<MobileWorkspaceNavigation');
