@@ -23,6 +23,7 @@ describe('ToastViewport', () => {
     expect(items[0].props.role).toBe('status');
     expect(items[0].props['data-toast-variant']).toBe('success');
     expect(String(items[0].props.class)).toContain('border-emerald-800');
+    expect(String(items[0].props.class)).toContain('items-start');
     expect(items[1].props.role).toBe('alert');
     expect(items[1].props['data-toast-variant']).toBe('error');
     expect(String(items[1].props.class)).toContain('opacity-0 translate-x-2');
@@ -42,7 +43,13 @@ describe('ToastViewport', () => {
 
     expect(buttonProps?.type).toBe('button');
     expect(buttonProps?.['aria-label']).toBe('Dismiss notification');
+    expect(String(buttonProps?.class)).toContain('min-h-11 min-w-11');
     expect(String(buttonProps?.class)).toContain('focus-visible:ring-2');
+    const message = children.find((child) =>
+      typeof child === 'object' && child !== null && child.type === 'span'
+    ) as VNode | undefined;
+    const messageProps = message?.props as Record<string, unknown> | undefined;
+    expect(String(messageProps?.class)).toContain('[overflow-wrap:anywhere]');
 
     (buttonProps?.onClick as (() => void) | undefined)?.();
     expect(dismissSpy).toHaveBeenCalledWith('notice-dismiss');

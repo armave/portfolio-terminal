@@ -84,11 +84,11 @@ export function SettingsSyncBackupSection({ account, refreshInterval, handleInte
                 aria-busy={syncingPortfolio}
                 aria-label={translateText('Sync portfolio')}
                 title={translateText(hasCloudConflict ? 'Resolve the cloud conflict before syncing' : 'Sync portfolio')}
-                class="settings-sync-button h-10 rounded border border-cyan-700 bg-cyan-950/40 px-3 text-xs font-bold text-cyan-200 hover:bg-cyan-900/50 disabled:cursor-not-allowed disabled:opacity-50"
+                class="settings-sync-button min-h-11 rounded border border-cyan-700 bg-cyan-950/40 px-3 text-xs font-bold text-cyan-200 hover:bg-cyan-900/50 disabled:cursor-not-allowed disabled:opacity-50"
               >{syncingPortfolio ? translateText('Syncing…') : translateText('Sync portfolio now')}</button>}
 
             </div>
-            {manualSyncResult && <section class="settings-manual-sync-results" role="status" aria-live="polite" aria-label={translateText('Last manual sync')}>
+            {manualSyncResult && <section class="settings-manual-sync-results" role={manualSyncResult.success ? 'status' : 'alert'} aria-live={manualSyncResult.success ? 'polite' : 'assertive'} aria-label={translateText('Last manual sync')}>
               <div class="settings-manual-sync-heading">
                 <div>
                   <h3>{translateText('Last manual sync')}</h3>
@@ -102,6 +102,7 @@ export function SettingsSyncBackupSection({ account, refreshInterval, handleInte
                   <strong class={source.succeeded ? 'is-success' : 'is-warning'}>{translateText(source.succeeded ? 'Succeeded' : 'Unavailable')}</strong>
                 </li>)}
               </ul>
+              {!manualSyncResult.success && <p class="settings-manual-sync-footnote" role="note">{translateText('One or more requested sources could not be confirmed in this run. Successful sources may still have refreshed; review each source below. An unavailable result does not diagnose current connectivity.')}</p>}
               <p class="settings-manual-sync-footnote">{translateText('Manual sync reports the result of that request only; it is not a live connection monitor.')}</p>
             </section>}
 

@@ -22,6 +22,7 @@ export interface ModalFrameProps {
   closeRef: ModalCloseRef;
   onClose: () => void;
   ariaLabelledBy: string;
+  ariaDescribedBy?: string;
   children: ComponentChildren;
 }
 
@@ -36,6 +37,7 @@ export function ModalFrame({
   closeRef,
   onClose,
   ariaLabelledBy,
+  ariaDescribedBy,
   children
 }: ModalFrameProps) {
   const [phase, setPhase] = useState<ModalPhase>('opening');
@@ -103,6 +105,10 @@ export function ModalFrame({
       id={backdropId}
       class={backdropClassName}
       style={{
+        boxSizing: 'border-box',
+        padding: 'max(0.75rem, env(safe-area-inset-top)) max(0.75rem, env(safe-area-inset-right)) max(0.75rem, env(safe-area-inset-bottom)) max(0.75rem, env(safe-area-inset-left))',
+        overflowY: 'auto',
+        overscrollBehavior: 'contain',
         ...(typeof backdropStyle === 'object' && backdropStyle !== null ? backdropStyle : {}),
         opacity: isVisible ? 1 : 0,
         transition
@@ -118,6 +124,9 @@ export function ModalFrame({
         id={dialogId}
         class={dialogClassName}
         style={{
+          boxSizing: 'border-box',
+          minWidth: 0,
+          minHeight: 0,
           ...(typeof dialogStyle === 'object' && dialogStyle !== null ? dialogStyle : {}),
           opacity: isVisible ? 1 : 0,
           transform: isVisible ? 'translate3d(0, 0, 0) scale(1)' : 'translate3d(0, 10px, 0) scale(0.985)',
@@ -127,6 +136,7 @@ export function ModalFrame({
         role="dialog"
         aria-modal="true"
         aria-labelledby={ariaLabelledBy}
+        aria-describedby={ariaDescribedBy}
         tabIndex={-1}
       >
         {children}
