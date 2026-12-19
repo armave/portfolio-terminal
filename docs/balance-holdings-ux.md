@@ -41,3 +41,8 @@ The existing typed broker event and administrator authorization boundary remain 
 ## Responsive and accessibility behavior
 
 The holdings summary uses a responsive card grid. Purchase lots remain keyboard-scrollable on desktop and use the existing mobile card layout. Funding choices and Save/Cancel controls retain touch-sized targets, visible keyboard focus, explicit labels, aria-pressed, aria-expanded, and a controlled disclosure relationship. All static copy is localized through the English/Russian dictionaries.
+## Cross-device refinement
+
+The administrator holdings summary shows the existing priced and unpriced row counts beside the partial-value card, without changing its lower-bound (`≥`) or unavailable (`—`) behavior. Cash-holdings and guest-stock values wrap within narrow cards and use tabular numerals. Purchase-lot cards continue to use the established phone presentation while desktop retains the contained, keyboard-scrollable table.
+
+Guest Balance starts with an explicit **Assigned holdings / Read-only** indicator. Guest stock cards remain the primary content and continue to use only the guest projection supplied to the desk; administrator search, funding allocation and assignment controls remain outside the guest rendering path. Account refresh and execution-history refresh remain separate operations with their existing independent recovery actions.

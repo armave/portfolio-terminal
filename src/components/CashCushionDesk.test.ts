@@ -979,3 +979,31 @@ describe('Balance cross-device presentation', () => {
     expect(presentationSource).toContain('role="img"');
   });
 });
+
+describe('Balance role and valuation clarity', () => {
+  const presentationSource = readCashCushionComponentSources();
+
+  it('identifies guest-assigned holdings as read-only without exposing administrator controls', () => {
+    expect(presentationSource).toContain('data-testid="guest-assigned-holdings-readonly"');
+    expect(presentationSource).toContain("translateText('Assigned holdings', getAppLanguage())");
+    expect(presentationSource).toContain("translateText('Read-only', getAppLanguage())");
+    expect(presentationSource).toContain('guestUserId && (');
+    expect(presentationSource).toContain('guestUserId ? (');
+  });
+
+  it('shows explicit priced and unpriced row counts beside the existing partial-value presentation', () => {
+    const summary = readFileSync(new URL('./CashCushionHoldingsSummary.tsx', import.meta.url), 'utf8');
+    expect(summary).toContain('data-testid="cash-holdings-quality"');
+    expect(summary).toContain("translateText('Priced', getAppLanguage())");
+    expect(summary).toContain("translateText('Unpriced', getAppLanguage())");
+    expect(summary).toContain("(unpricedHoldingCount > 0 ? '≥' : '') + formatUSD(stocksTotal)");
+    expect(summary).toContain(": '—'");
+  });
+
+  it('keeps guest financial values shrinkable and tabular on narrow cards', () => {
+    const guest = readFileSync(new URL('./CashCushionGuestStocks.tsx', import.meta.url), 'utf8');
+    expect(guest).toContain('grid min-w-0 grid-cols-1');
+    expect(guest).toContain('guest-stock-card-enter min-w-0');
+    expect(guest).toContain('break-words font-mono text-sm font-bold tabular-nums');
+  });
+});

@@ -882,3 +882,18 @@ describe('Combined overview responsive hierarchy', () => {
     expect(styles).toContain('@container portfolio-market-tools (max-width: 22rem)');
   });
 });
+
+describe('portfolio and Margin responsive financial hierarchy', () => {
+  it('keeps account equity visually first and spreads supporting risk indicators across wide layouts', () => {
+    const source = readFileSync(new URL('./SummaryMetricsGrid.tsx', import.meta.url), 'utf8');
+    const combinedKpis = source.slice(source.indexOf("aria-label={translateText('Portfolio key indicators'"), source.indexOf('<section class="portfolio-scenario-outlook"'));
+    expect(combinedKpis).toContain('metric="account-equity"');
+    expect(combinedKpis).toContain('xl:grid-cols-4');
+    expect(combinedKpis).toContain('xl:col-span-4');
+    expect(source).toContain('data-testid="ticker-position-facts"');
+    expect(source).toContain('Risk & financing estimates');
+    expect(source).toContain('Single-ticker figures allocate account-level cash and debt by invested-cost weight.');
+    expect(source).toContain('tabular-nums');
+    expect(source).toContain('break-words');
+  });
+});
