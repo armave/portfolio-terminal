@@ -14,7 +14,7 @@ The shared header is a single workspace navigation surface, not a nested card st
 
 Below 640 CSS pixels the fixed phone dock owns primary destinations. When the active view does not need the Margin ticker rail, the header destination wrapper is removed from layout as well as its hidden child, so no empty grid row remains above market/cloud status. When a Margin ticker view is active, the header retains only its independent horizontally scrollable ticker rail.
 
-Market Tools scenario actions and multi-action intelligence are presented in two columns while the panel content box exceeds 18rem. A compact 22rem-and-below card treatment keeps labels and info affordances readable; only narrower panels stack the actions. Sections with one available action remain full-width. This is a presentation-only threshold and does not change action availability, market-session checks, or scenario calculations.
+Market Tools scenario actions and multi-action intelligence are presented in two columns while the panel content box exceeds 15rem. A compact 22rem-and-below card treatment keeps labels and info affordances readable; only narrower panels stack the actions. Sections with one available action remain full-width. This is a presentation-only threshold and does not change action availability, market-session checks, or scenario calculations.
 
 ## Roles and active state
 

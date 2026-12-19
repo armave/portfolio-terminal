@@ -1361,8 +1361,8 @@ async function assertFinancialHeaderLayout(page, view) {
       throw new Error('The transferred financial summary should expand to use the available desktop health-column space: ' + JSON.stringify(layout));
     }
     // Match the named CSS container query: two compact actions share a row
-    // while the Market Tools content box remains wider than 18rem.
-    const marketToolsSupportsTwoColumns = layout.marketPanelContentWidth > 18 * 16;
+    // while the Market Tools content box remains wider than 15rem.
+    const marketToolsSupportsTwoColumns = layout.marketPanelContentWidth > 15 * 16;
     const expectedScenarioColumns = marketToolsSupportsTwoColumns ? 2 : 1;
     const expectedIntelligenceColumns = marketToolsSupportsTwoColumns && layout.intelligenceCardCount > 1 ? 2 : 1;
     if (layout.scenarioColumns !== expectedScenarioColumns || layout.intelligenceColumns !== expectedIntelligenceColumns) {

@@ -5312,7 +5312,7 @@ table tbody tr:hover {
 }
 
 /* Stack only when two compact actions can no longer retain a usable touch target. */
-@container portfolio-market-tools (max-width: 18rem) {
+@container portfolio-market-tools (max-width: 15rem) {
   .portfolio-market-tools .market-tools-grid--two-up {
     grid-template-columns: minmax(0, 1fr);
   }
