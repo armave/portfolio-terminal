@@ -45,7 +45,11 @@ describe('ToastViewport', () => {
     expect(buttonProps?.['aria-label']).toBe('Dismiss notification');
     expect(String(buttonProps?.class)).toContain('min-h-11 min-w-11');
     expect(String(buttonProps?.class)).toContain('focus-visible:ring-2');
-    expect(String((children.find(child => typeof child === 'object' && child !== null && child.type === 'span') as VNode).props.class)).toContain('[overflow-wrap:anywhere]');
+    const message = children.find((child) =>
+      typeof child === 'object' && child !== null && child.type === 'span'
+    ) as VNode | undefined;
+    const messageProps = message?.props as Record<string, unknown> | undefined;
+    expect(String(messageProps?.class)).toContain('[overflow-wrap:anywhere]');
 
     (buttonProps?.onClick as (() => void) | undefined)?.();
     expect(dismissSpy).toHaveBeenCalledWith('notice-dismiss');
