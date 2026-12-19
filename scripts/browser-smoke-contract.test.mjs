@@ -25,7 +25,7 @@ describe('Margin browser smoke quote-context ownership', () => {
     expect(browserSmoke).toContain("page.locator('#boardTitle').click()");
   });
 
-  it('compares Market Tools card columns against each screenshot revision's panel-width contract', () => {
+  it('compares Market Tools card columns against each screenshot layout contract', () => {
     expect(browserSmoke).toContain('const baseAlreadyUsesTwoUpGrid = Boolean(');
     expect(browserSmoke).toContain('const marketToolsSupportsTwoColumns = isBeforeVisualSnapshot');
     expect(browserSmoke).toContain('layout.marketPanelWidth > 15 * 16');
