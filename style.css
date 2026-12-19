@@ -6630,7 +6630,7 @@ table tbody tr:hover {
   line-height: 1.2;
   text-decoration: none;
   scroll-snap-align: start;
-  transition: background-color 90ms ease-out, border-color 90ms ease-out, color 90ms ease-out;
+  transition: none;
 }
 @media (hover: hover) and (pointer: fine) {
   .margin-section-nav a:hover {
