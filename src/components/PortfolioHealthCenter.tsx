@@ -52,17 +52,17 @@ function HealthItem({ title, status, detail, tone, actionLabel, onAction }: {
   onAction?: () => void;
 }) {
   return (
-    <article class="min-w-0 rounded-lg border border-slate-800 bg-slate-950/50 p-3">
+    <article class="flex h-full min-w-0 flex-col rounded-lg border border-slate-800 bg-slate-950/50 p-3">
       <div class="flex min-w-0 items-center gap-1">
-        <h3 class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">{title}</h3>
+        <h3 class="min-w-0 break-words text-[10px] font-semibold uppercase tracking-wide text-slate-500">{title}</h3>
         {detail && <InfoTooltip label={title}>{detail}</InfoTooltip>}
       </div>
-      <p class={'mt-1 text-sm font-semibold ' + healthToneClass(tone)}>{status}</p>
+      <p class={'mt-1 break-words text-sm font-semibold leading-snug ' + healthToneClass(tone)}>{status}</p>
       {actionLabel && onAction && (
         <button
           type="button"
           onClick={onAction}
-          class="mt-2 inline-flex min-h-9 items-center self-start rounded border border-slate-700 px-2.5 py-1.5 text-[10px] font-semibold text-cyan-200 transition hover:border-cyan-700 hover:bg-cyan-950/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300"
+          class="mt-auto inline-flex min-h-11 items-center self-start rounded border border-slate-700 px-3 py-2 text-[10px] font-semibold text-cyan-200 transition hover:border-cyan-700 hover:bg-cyan-950/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300"
         >
           {actionLabel}
         </button>
