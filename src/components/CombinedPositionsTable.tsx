@@ -1,3 +1,4 @@
+import { nonAuthFieldProps } from '../ui/nonAuthFieldProps';
 import { useState } from 'preact/hooks';
 import { formatQuoteMetadata, formatUSD } from '../utils/formatters';
 import { getMarginPositionMarketSummaries, type MarginPositionMarketSummary } from '../domain/portfolioSelectors';
@@ -177,6 +178,7 @@ export function CombinedPositionsTable({ positions, refreshIntervalMs, isAdmin }
                 aria-label={mobileSortLabel}
                 onChange={(event) => changeMobileSort(event.currentTarget.value as SortKey)}
                 class="min-h-11 w-full rounded border border-slate-700 bg-slate-950 px-3 text-xs font-normal normal-case tracking-normal text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400"
+                {...nonAuthFieldProps}
               >
                 <option value="ticker">{translateText('Ticker', language)}</option>
                 <option value="marketValue">{translateText('Market value', language)}</option>

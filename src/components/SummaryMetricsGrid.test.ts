@@ -444,7 +444,7 @@ describe('cross-device financial header hierarchy', () => {
 
   it('prioritizes selected position facts and separates allocated account estimates', () => {
     const singleTickerView = source.slice(source.indexOf('// Single Ticker View'));
-    const positionStart = singleTickerView.indexOf('class="ticker-position-overview"');
+    const positionStart = singleTickerView.indexOf('class="ticker-position-overview');
     const scenarioStart = singleTickerView.indexOf('class="ticker-scenario-outlook"');
     const accountContextStart = singleTickerView.indexOf('class="ticker-account-context"');
     const riskToolsStart = singleTickerView.indexOf('id="tickerRiskTools"');
