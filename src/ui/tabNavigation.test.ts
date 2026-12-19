@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getWorkspaceNavigationViews, isBalanceDeskView, isMarginDeskView, resolveTabNavigationIndex, shouldRefreshQuotesOnNavigation, shouldRefreshQuotesWhenEnteringBalance } from './tabNavigation';
+import { getMobileWorkspaceNavigationViews, getWorkspaceNavigationViews, isBalanceDeskView, isMarginDeskView, resolveMobileWorkspaceNavigationView, resolveTabNavigationIndex, shouldRefreshQuotesOnNavigation, shouldRefreshQuotesWhenEnteringBalance } from './tabNavigation';
 
 describe('workspace destination ordering', () => {
   it('keeps administrator destinations after zero, one, or many ticker choices', () => {
@@ -16,6 +16,28 @@ describe('workspace destination ordering', () => {
       .toEqual(['BALANCE', 'GUEST_HISTORY', 'SETTINGS']);
     expect(getWorkspaceNavigationViews(['AAPL'], false, false))
       .toEqual(['BALANCE', 'SETTINGS']);
+  });
+});
+
+describe('mobile workspace destination ordering', () => {
+  it('keeps the administrator Portfolio destination and role-authorized destinations in the phone dock', () => {
+    expect(getMobileWorkspaceNavigationViews(true, false))
+      .toEqual(['COMBINED', 'BALANCE', 'CLOSED_HISTORY', 'SETTINGS']);
+  });
+
+  it('shows only Balance, assigned guest History, and Settings to guests', () => {
+    expect(getMobileWorkspaceNavigationViews(false, true))
+      .toEqual(['BALANCE', 'GUEST_HISTORY', 'SETTINGS']);
+    expect(getMobileWorkspaceNavigationViews(false, false))
+      .toEqual(['BALANCE', 'SETTINGS']);
+  });
+
+  it('resolves phone Portfolio to the sole ticker, otherwise to Combined Portfolio', () => {
+    expect(resolveMobileWorkspaceNavigationView('COMBINED', ['AAPL'], true)).toBe('AAPL');
+    expect(resolveMobileWorkspaceNavigationView('COMBINED', ['AAPL', 'MSFT'], true)).toBe('COMBINED');
+    expect(resolveMobileWorkspaceNavigationView('COMBINED', [], true)).toBe('COMBINED');
+    expect(resolveMobileWorkspaceNavigationView('COMBINED', ['AAPL'], false)).toBe('COMBINED');
+    expect(resolveMobileWorkspaceNavigationView('BALANCE', ['AAPL'], true)).toBe('BALANCE');
   });
 });
 

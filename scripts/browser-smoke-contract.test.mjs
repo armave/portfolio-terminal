@@ -31,16 +31,28 @@ describe('Margin browser smoke quote-context ownership', () => {
     expect(browserSmoke).toContain('mobileMeasurements.mobileDestinationsVisible');
     expect(browserSmoke).toContain('mobileMeasurements.primaryNavigationDuplicatedInTickerRail');
     expect(browserSmoke).toContain("mobileMeasurements.visibleHeaderDestinationCount < 3");
+    expect(browserSmoke).toContain("nav.querySelector('.workspace-nav-primary-list')");
+    expect(browserSmoke).toContain("primaryNavigationVisible: Boolean(primaryNavigation?.getClientRects().length)");
+    expect(browserSmoke).toContain('The phone dock must be the only visible primary destination navigation surface');
     expect(browserSmoke).not.toContain('The base mobile footer navigation must retain visible primary destinations');
     expect(browserSmoke).toContain('await assertManyTickerNavigation(page);');
   });
 
   it('keeps a one-ticker portfolio destination generic while testing the multi-ticker rail', () => {
-    expect(browserSmoke).toContain("const portfolioButton = nav.querySelector");
+    expect(browserSmoke).toContain("const primaryNavigation = nav.querySelector('.workspace-nav-primary-list')");
+    expect(browserSmoke).toContain("const portfolioButton = primaryNavigation?.querySelector");
     expect(browserSmoke).toContain("portfolioLabel !== 'Portfolio'");
     expect(browserSmoke).toContain("data-nav-kind=\"margin-ticker\"");
     expect(browserSmoke).toContain("A one-ticker portfolio must expose a generic Portfolio destination, not a ticker-symbol tab.");
     expect(browserSmoke).toContain("nav.querySelector(':scope > .workspace-nav-ticker-list')?.remove()");
+  });
+
+  it('covers the complete phone, tablet, and desktop navigation viewport matrix', () => {
+    expect(browserSmoke).toContain('[320, 360, 390, 430, 639, 640, 768, 769, 1024, 1100, 1280, 1440]');
+    expect(browserSmoke).toContain('[320, 360, 390, 430, 640, 768, 1024, 1280, 1440]');
+    expect(browserSmoke).toContain("document.activeElement?.getAttribute('data-mobile-nav-kind')");
+    expect(browserSmoke).toContain("page.keyboard.press('End')");
+    expect(browserSmoke).toContain("page.keyboard.press('Home')");
   });
 
   it('finds Combined phone cards by their stable section structure', () => {

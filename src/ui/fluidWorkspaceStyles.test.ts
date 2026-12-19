@@ -429,7 +429,7 @@ describe('responsive global workspace shell', () => {
 
   it('reserves workspace footer space for the phone navigation without changing tablet padding', () => {
     expect(appSource).toContain('pb-20 sm:pb-6');
-    expect(stylesheet).toMatch(/@media \(max-width:\s*639px\)\s*\{[^}]*#mainTerminalView\s*\{[^}]*padding-bottom:\s*5rem;/s);
+    expect(stylesheet).toMatch(/@media \(max-width:\s*639px\)\s*\{[^}]*#mainTerminalView\s*\{[^}]*padding-bottom:\s*calc\(5rem \+ env\(safe-area-inset-bottom\)\);/s);
     expect(stylesheet).toMatch(/@media \(min-width:\s*640px\)\s*\{[\s\S]*?#mainTerminalView\s*\{[^}]*padding-bottom:\s*1\.5rem;/s);
   });
 });
