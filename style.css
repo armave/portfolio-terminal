@@ -7398,7 +7398,16 @@ table tbody tr:hover {
   max-width: min(52vw, 52rem);
 }
 
-/* Make the Margin section rail a continuous, padded navigation surface. */
+/* Wider-screen navigation button spacing; phone controls retain their compact original inset. */
+
+@media (min-width: 481px) {
+  .workspace-nav-button {
+    min-height: 2.8rem;
+    padding: 0.5rem 0.85rem;
+  }
+}
+
+ /* Make the Margin section rail a continuous, padded navigation surface. */
 .margin-section-nav {
   top: calc(env(safe-area-inset-top, 0px) + 0.5rem);
   gap: 0.4rem;
