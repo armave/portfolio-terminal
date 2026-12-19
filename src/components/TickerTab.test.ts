@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { getWorkspaceNavigationViews } from '../ui/tabNavigation';
+import { getWorkspaceNavigationViews, resolveMobileWorkspaceNavigationView } from '../ui/tabNavigation';
 
 const tickerTabSource = readFileSync(new URL('./TickerTab.tsx', import.meta.url), 'utf8');
 const stylesheet = readFileSync(new URL('../../style.css', import.meta.url), 'utf8');
@@ -17,6 +17,24 @@ describe('standardized workspace navigation controls', () => {
     expect(tickerTabSource).toContain('data-nav-kind="settings"');
     expect(tickerTabSource).toContain('data-nav-kind="margin-ticker"');
     expect(tickerTabSource).toContain('aria-pressed={isCushionActive}');
+  });
+
+  it('resolves the phone Portfolio destination to the sole ticker when appropriate', () => {
+    expect(resolveMobileWorkspaceNavigationView('COMBINED', ['AAPL'], true)).toBe('AAPL');
+    expect(resolveMobileWorkspaceNavigationView('COMBINED', ['AAPL', 'MSFT'], true)).toBe('COMBINED');
+    expect(tickerTabSource).toContain('const tickers = usePortfolioSelector(selectPositionTickers, areTickerListsEqual)');
+    expect(tickerTabSource).toContain('data-nav-view={destinationView}');
+    expect(tickerTabSource).toContain('onClick={() => selectView(destinationView)}');
+  });
+
+  it('separates primary destinations from ticker selection and exposes the current page', () => {
+    expect(tickerTabSource).toContain('<div class="workspace-nav-primary-list">');
+    expect(tickerTabSource).toContain('class="workspace-nav-ticker-list"');
+    expect(tickerTabSource).toContain('data-nav-view={ticker}');
+    expect(tickerTabSource).toContain('aria-current={activeView === ticker ? \'page\' : undefined}');
+    expect(tickerTabSource).toContain('activeButton?.scrollIntoView({ block: \'nearest\', inline: \'nearest\', behavior: \'auto\' })');
+    expect(tickerTabSource).toContain('export const MobileWorkspaceNavigation');
+    expect(tickerTabSource).toContain('data-mobile-nav-kind={kind}');
   });
 
   it('removes the standalone Risk destination from administrator and guest navigation', () => {
@@ -45,7 +63,9 @@ describe('standardized workspace navigation controls', () => {
     expect(singleTickerDestination).toContain('data-nav-kind="portfolio"');
     expect(singleTickerDestination).not.toContain('data-nav-kind="margin-ticker"');
     expect(singleTickerDestination).not.toContain("translateText('Margin', getAppLanguage())");
-    expect(stylesheet).toContain('#tickerTabs[data-margin-active="true"] > button[data-nav-tab="true"]:not([data-nav-kind="margin-ticker"])');
+    expect(stylesheet).toContain('#tickerTabs[data-margin-active="true"] > .workspace-nav-primary-list');
+    expect(stylesheet).toContain('#tickerTabs[data-margin-active="true"] > .workspace-nav-ticker-list > button[data-nav-kind="margin-ticker"]');
+    expect(stylesheet).not.toContain('#tickerTabs[data-margin-active="true"] > button[data-nav-tab="true"]:not([data-nav-kind="margin-ticker"])');
     expect(tickerTabSource).toContain('{isAdmin && tickers.length > 1 &&');
     expect(tickerTabSource).toContain('{canViewGuestHistory && (');
     expect(tickerTabSource).toContain("translateText('History', getAppLanguage())");

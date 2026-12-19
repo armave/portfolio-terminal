@@ -4679,6 +4679,18 @@ table tbody tr:hover {
   width: 100%;
 }
 
+.workspace-nav-primary-list {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 0.375rem;
+  min-width: 0;
+  max-width: 100%;
+  padding-right: 0.625rem;
+  border-right: 1px solid rgba(100, 116, 139, 0.42);
+}
+
 .workspace-header-status {
   display: flex;
   max-width: none;
@@ -4786,7 +4798,7 @@ table tbody tr:hover {
 
 .workspace-nav-ticker-list {
   display: flex;
-  flex: 0 1 min(52vw, 52rem);
+  flex: 1 1 auto;
   align-items: center;
   gap: 0.375rem;
   min-width: 0;
@@ -4796,6 +4808,11 @@ table tbody tr:hover {
   overscroll-behavior-x: contain;
   -webkit-overflow-scrolling: touch;
   scrollbar-width: thin;
+}
+
+#tickerTabs > .workspace-nav-ticker-list {
+  flex: 1 1 auto;
+  max-width: min(52vw, 52rem);
 }
 
 .workspace-nav-equity-badge {
@@ -4887,15 +4904,30 @@ table tbody tr:hover {
 }
 
 @media (min-width: 769px) and (max-width: 1100px) {
-  /* Give the ticker its own scroll row; Balance/Trades/Settings remain visible below it. */
+  /* Give primary destinations and ticker selection separate full-width rows. */
   #tickerTabs {
     flex-wrap: wrap;
+    overflow: visible;
   }
 
+  #tickerTabs > .workspace-nav-primary-list,
   #tickerTabs > .workspace-nav-ticker-list {
     flex: 1 1 100%;
     width: 100%;
     max-width: 100%;
+  }
+
+  #tickerTabs > .workspace-nav-primary-list {
+    flex-wrap: wrap;
+    justify-content: center;
+    padding-right: 0;
+    padding-bottom: 0.5rem;
+    border-right: 0;
+    border-bottom: 1px solid rgba(100, 116, 139, 0.32);
+  }
+
+  #tickerTabs > .workspace-nav-ticker-list {
+    justify-content: flex-start;
   }
 }
 
@@ -7073,7 +7105,7 @@ table tbody tr:hover {
 /* Mobile workspace navigation: compact primary destinations live below the shell. */
 @media (max-width: 639px) {
   #mainTerminalView {
-    padding-bottom: 5rem;
+    padding-bottom: calc(5rem + env(safe-area-inset-bottom));
   }
 
   .mobile-workspace-nav {
@@ -7104,6 +7136,11 @@ table tbody tr:hover {
     touch-action: manipulation;
   }
 
+  .mobile-workspace-nav__tab:focus-visible {
+    outline: 2px solid var(--border-focus);
+    outline-offset: -2px;
+  }
+
   .mobile-workspace-nav__tab[aria-current="page"] {
     color: #5eead4;
   }
@@ -7120,7 +7157,7 @@ table tbody tr:hover {
     transform: translateX(-50%);
   }
 
-  /* Primary destinations live in the bottom bar; keep only Margin ticker pills in this rail. */
+  /* The phone dock owns destinations; the header retains only Margin tickers. */
   #tickerTabs[data-margin-active="false"] {
     display: none;
   }
@@ -7142,15 +7179,8 @@ table tbody tr:hover {
     scroll-snap-type: x proximity;
   }
 
-  #tickerTabs[data-margin-active="true"] > button[data-nav-tab="true"]:not([data-nav-kind="margin-ticker"]) {
+  #tickerTabs[data-margin-active="true"] > .workspace-nav-primary-list {
     display: none;
-  }
-
-  #tickerTabs[data-margin-active="true"] > button[data-nav-kind="margin-ticker"],
-  #tickerTabs[data-margin-active="true"] > .workspace-nav-ticker-list > button[data-nav-kind="margin-ticker"] {
-    min-height: 2.75rem;
-    flex: 0 0 auto;
-    scroll-snap-align: start;
   }
 
   #tickerTabs[data-margin-active="true"] > .workspace-nav-ticker-list {
@@ -7168,8 +7198,50 @@ table tbody tr:hover {
     scroll-snap-type: x proximity;
   }
 
-  #tickerTabs[data-margin-active="true"] > .workspace-nav-ticker-list > button:not([data-nav-kind="margin-ticker"]) {
-    display: none;
+  #tickerTabs[data-margin-active="true"] > .workspace-nav-ticker-list > button[data-nav-kind="margin-ticker"] {
+    min-height: 2.75rem;
+    flex: 0 0 auto;
+    scroll-snap-align: start;
+  }
+
+  .workspace-header-status {
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    width: 100%;
+  }
+
+  .workspace-header-status-pill {
+    max-width: 100%;
+    flex-wrap: wrap;
+    overflow: visible;
+    white-space: normal;
+  }
+}
+
+@media (min-width: 640px) and (max-width: 768px) {
+  #tickerTabs {
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+
+  #tickerTabs > .workspace-nav-primary-list,
+  #tickerTabs > .workspace-nav-ticker-list {
+    flex: 1 1 100%;
+    width: 100%;
+    max-width: 100%;
+  }
+
+  #tickerTabs > .workspace-nav-primary-list {
+    flex-wrap: wrap;
+    justify-content: center;
+    padding-right: 0;
+    padding-bottom: 0.5rem;
+    border-right: 0;
+    border-bottom: 1px solid rgba(100, 116, 139, 0.32);
+  }
+
+  #tickerTabs > .workspace-nav-ticker-list {
+    justify-content: flex-start;
   }
 }
 

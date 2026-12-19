@@ -38,6 +38,7 @@ This directory contains maintained product and engineering references, current o
 - [Compare Exits UX](exit-comparison-ux.md) — scenario cost breakdown, quote provenance, signed cash/debt interpretation, exact dates, and responsive results presentation.
 - [Portfolio Health Center and reconciliation entry](portfolio-health-center-ux.md) — source-specific freshness/status semantics and the direct entry to read-only broker reconciliation.
 - [Combined Margin workspace UX](combined-workspace-ux.md) — selected-position KPI hierarchy, cost-basis and allocation safeguards, sticky active section navigation, projections and research disclosures.
+- [Workspace navigation and responsive shell](workspace-navigation.md) — role-aware primary destinations, independent ticker selection, phone dock ownership, responsive breakpoints, keyboard behavior, and unchanged PWA shortcut routing.
 
 ## Security and release quality
 

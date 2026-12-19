@@ -30,7 +30,9 @@ describe('navigation performance wiring', () => {
   it('does not gate Margin navigation on quote refresh or remount the console per ticker', () => {
     const tabs = readSource('../components/TickerTab.tsx');
     const app = readSource('../App.tsx');
-    expect(tabs).toContain('if (refreshQuotes) void handleRefreshQuotes();');
+    expect(tabs).toContain('function selectWorkspaceNavigationView(');
+    expect(tabs).toContain('if (refreshQuotes) onRefreshQuotes();');
+    expect(tabs).toContain('const selectView = (view: string) => selectWorkspaceNavigationView(');
     expect(tabs).toContain('usePortfolioSelector(selectPositionTickers, areTickerListsEqual)');
     expect(tabs).toContain('BalanceEquityBadge');
     expect(tabs).not.toContain('const state = usePortfolio();');

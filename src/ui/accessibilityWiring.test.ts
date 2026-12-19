@@ -31,7 +31,12 @@ describe('Stage 10 accessibility wiring', () => {
     expect(app).toContain('class="workspace-header-destinations"');
     expect(app).toContain('class="workspace-header-status" role="group"');
     expect(app).toContain('id="tickerTabs" role="group"');
-    expect(ticker).toContain("scrollIntoView({ block: 'nearest', inline: 'nearest' })");
+    expect(app).toContain('<MobileWorkspaceNavigation');
+    expect(ticker).toContain('export const MobileWorkspaceNavigation');
+    expect(ticker).toContain('aria-current={isActive ? \'page\' : undefined}');
+    expect(ticker).toContain('data-nav-view={destinationView}');
+    expect(ticker).toContain('onKeyDown={handleTabKeyDown}');
+    expect(ticker).toContain("scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'auto' })");
   });
 
 

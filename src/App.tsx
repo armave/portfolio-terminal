@@ -7,7 +7,7 @@ import { AuthModal } from './components/AuthModal';
 import { StartupOverlay } from './components/StartupOverlay';
 import { DeskLoading } from './components/DeskLoading';
 import { ModalLoadingFallback } from './components/ModalLoadingFallback';
-import { TickerTabs } from './components/TickerTab';
+import { MobileWorkspaceNavigation, TickerTabs } from './components/TickerTab';
 import { MarketStatusBadge } from './components/MarketStatusBadge';
 import { CloudSyncIndicator } from './components/CloudSyncIndicator';
 import { ToastViewport } from './components/ToastViewport';
@@ -837,62 +837,10 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
 
       </main>
 
-      <nav
-        aria-label={translateText('Workspace navigation', getAppLanguage())}
-        class="mobile-workspace-nav sm:hidden fixed inset-x-0 bottom-0 z-30 border-t border-slate-800/90 bg-slate-950/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)]"
-      >
-        {permissions.canViewMarginDesk && (
-          <button
-            type="button"
-            data-mobile-nav-kind="portfolio"
-            aria-current={isMarginDeskActive ? 'page' : undefined}
-            onClick={() => emitUiEvent('portfolio:set-active-view', { view: 'COMBINED' })}
-            class="mobile-workspace-nav__tab min-h-12 min-w-0 flex-1 flex flex-col items-center justify-center gap-1 px-2 text-[0.68rem] font-semibold text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400"
-          >
-            {translateText('Portfolio', getAppLanguage())}
-          </button>
-        )}
-        <button
-          type="button"
-          data-mobile-nav-kind="balance"
-          aria-current={activeDeskView === 'BALANCE' || activeDeskView === 'CASH_CUSHION' ? 'page' : undefined}
-          onClick={() => emitUiEvent('portfolio:set-active-view', { view: 'BALANCE' })}
-          class="mobile-workspace-nav__tab min-h-12 min-w-0 flex-1 flex flex-col items-center justify-center gap-1 px-2 text-[0.68rem] font-semibold text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400"
-        >
-          {translateText('Balance', getAppLanguage())}
-        </button>
-        {permissions.canViewClosedHistory && (
-          <button
-            type="button"
-            data-mobile-nav-kind="trades"
-            aria-current={activeDeskView === 'CLOSED_HISTORY' ? 'page' : undefined}
-            onClick={() => emitUiEvent('portfolio:set-active-view', { view: 'CLOSED_HISTORY' })}
-            class="mobile-workspace-nav__tab min-h-12 min-w-0 flex-1 flex flex-col items-center justify-center gap-1 px-2 text-[0.68rem] font-semibold text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400"
-          >
-            {translateText('Trades', getAppLanguage())}
-          </button>
-        )}
-        {permissions.canViewGuestTrancheHistory && (
-          <button
-            type="button"
-            data-mobile-nav-kind="lots"
-            aria-current={activeDeskView === 'GUEST_HISTORY' ? 'page' : undefined}
-            onClick={() => emitUiEvent('portfolio:set-active-view', { view: 'GUEST_HISTORY' })}
-            class="mobile-workspace-nav__tab min-h-12 min-w-0 flex-1 flex flex-col items-center justify-center gap-1 px-2 text-[0.68rem] font-semibold text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400"
-          >
-            {translateText('Lots', getAppLanguage())}
-          </button>
-        )}
-        <button
-          type="button"
-          data-mobile-nav-kind="settings"
-          aria-current={activeDeskView === 'SETTINGS' ? 'page' : undefined}
-          onClick={() => emitUiEvent('portfolio:set-active-view', { view: 'SETTINGS' })}
-          class="mobile-workspace-nav__tab min-h-12 min-w-0 flex-1 flex flex-col items-center justify-center gap-1 px-2 text-[0.68rem] font-semibold text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400"
-        >
-          {translateText('Settings', getAppLanguage())}
-        </button>
-      </nav>
+      <MobileWorkspaceNavigation
+        isAdmin={permissions.isAdmin}
+        canViewGuestHistory={permissions.canViewGuestTrancheHistory}
+      />
 
       {/* Authentication is part of the application tree, not a second Preact root. */}
       <div id="auth-container" class={"auth-overlay " + (authOpen ? "auth-overlay-open" : "")}>
