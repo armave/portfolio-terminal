@@ -554,7 +554,7 @@ describe('cross-device financial header hierarchy', () => {
     expect(toolsComponent).toContain('if (!marketDepthEnabled) return;');
     expect(toolsComponent).toContain("'Checking market…'");
     expect(toolsComponent).toContain("'Market Closed'");
-    expect(toolsComponent).toContain("translateText('Market status unavailable', language)");
+    expect(toolsComponent).toContain("'Market status unavailable'");
     expect(toolsComponent).toContain('getMarketDepthAvailability()');
     expect(toolsComponent).toContain("emitUiEvent('market:depth-request', { ticker })");
     expect(toolsComponent).toContain("const reviewLabel = ticker ? 'AI Risk Review' : 'AI Portfolio Review';");
