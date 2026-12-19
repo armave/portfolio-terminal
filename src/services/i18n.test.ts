@@ -80,6 +80,23 @@ describe('app localization', () => {
     }
   });
 
+  it('localizes the refined Settings, performance and research workflow copy', () => {
+    for (const copy of [
+      'Cancel changes',
+      'Published',
+      'App received',
+      'Provider-sourced fundamentals',
+      'Provider analyst estimates · not a prediction',
+      'Represented period',
+      'Article details and source information for the selected market news item.',
+      'This read-only overview separates broker-reported inputs from configured assumptions and estimates.',
+      'Review available quantities and recorded acquisition details for this position.',
+      'Community posts are user discussion, not verified market evidence.'
+    ]) {
+      expect(translateText(copy, 'ru'), copy).not.toBe(copy);
+    }
+  });
+
   it('localizes shared market-history provenance and correction labels in Russian', () => {
     for (const copy of [
       'Last successful refresh',

@@ -19,7 +19,7 @@ The section navigation is sticky, grouped into Workspace, Portfolio, and Managem
 
 ## Quick Find
 
-Quick Find searches section headings, field labels, summaries and explanatory text in the Settings sections currently rendered for the signed-in role. It returns section destinations only; it does not expose hidden administrator sections, field values, or mutate settings. Selecting a result uses the existing section-navigation handler and anchor behavior. Search state and results reset when the signed-in account or role changes. Quick Find works alongside the grouped desktop navigation and mobile section picker; it does not replace either one.
+Quick Find searches section headings, field labels, summaries and explanatory text in the Settings sections currently rendered for the signed-in role. Each result pairs its section destination with the shortest matching visible label or explanatory snippet, so users can see why a result matched before jumping. It does not expose hidden administrator sections or input values, and it does not mutate settings. Selecting a result uses the existing section-navigation handler and anchor behavior. Search state and results reset when the signed-in account or role changes. Quick Find works alongside the grouped desktop navigation and mobile section picker; it does not replace either one.
 
 ## Synchronization status semantics
 
@@ -47,13 +47,13 @@ The diagnostic reads only the active account-scoped namespace and checks Indexed
 
 ## Financial settings presentation
 
-Portfolio planning guardrails are visually grouped separately from new-position defaults. Broker assumptions are grouped into financing/rollover, margin-risk thresholds, and trading commissions. Existing input IDs, typed event payloads, normalization, validation, persistence scope, and saved-value semantics remain unchanged.
+Portfolio planning guardrails are visually grouped separately from new-position defaults. Broker assumptions are grouped into financing/rollover, margin-risk thresholds, and trading commissions. Dirty drafts expose an explicit Cancel changes action that restores the latest persisted values; Save remains disabled when broker assumptions are unchanged. Existing input IDs, typed event payloads, normalization, validation, persistence scope, and saved-value semantics remain unchanged.
 
 Copy must continue to distinguish application planning guardrails from broker-reported requirements. Existing position targets/classifications and accounting records remain authoritative.
 
 ## Validation expectations
 
-- src/components/SettingsDesk.test.ts covers cadence wording, role-aware navigation, conflict recovery, unsaved user edits, and financial-settings grouping.
+- src/components/SettingsDesk.test.ts covers cadence wording, role-aware navigation, Quick Find match snippets, explicit draft cancellation, conflict recovery, unsaved user edits, and financial-settings grouping.
 - src/ui/fluidWorkspaceStyles.test.ts covers responsive sticky navigation, status panels, and Settings layout styles.
 - src/services/i18n.test.ts verifies the new English keys have Russian translations; the dictionary-wide parity test also checks non-empty values and interpolation placeholders.
 - Browser validation should cover admin and guest Settings at desktop and mobile widths, sticky nav/anchor offsets, keyboard operation, manual sync partial failure, conflict recovery, role-change confirmation, backup import preview, and the existing reset confirmation.
