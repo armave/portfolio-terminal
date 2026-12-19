@@ -151,6 +151,15 @@ describe('Cash Activity read-only ledger', () => {
     expect(readViewSummarySource()).toContain('resolveCashActivityMovementEligibility(row)');
   });
 
+
+  it('labels current account snapshots separately from filtered historical movement scope', () => {
+    const source = readSource();
+    expect(source).toContain("translateText('Current cash and margin debt are account-state snapshots; history filters do not change them.'");
+    expect(source).toContain("translateText('Historical movement across all matching rows, not a full-account lifetime total.'");
+    expect(source).toContain("translateText('Net cash result · USD'");
+    expect(source).toContain("translateText('Verified inflows less outflows across the current filters · not realized trading P&L'");
+  });
+
   it('uses the shared broker date parser and preserves date-only display precision', () => {
     const source = readSource();
     expect(source).toContain('parseFreedomCashflowDate(row.date)');

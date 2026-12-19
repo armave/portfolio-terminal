@@ -85,3 +85,16 @@ Each active filter is shown as a keyboard-accessible removable chip. Removing on
 ## Responsive history filters
 
 Closed trades retains all existing search, date, performance, funding and sort controls. On narrow screens the controls are grouped in a collapsible filter disclosure; desktop begins expanded. The active-filter count and chips remain visible when the mobile disclosure is collapsed, and Clear filters resets the same existing filter state and pagination. Filtered record counts and the financial summary continue to use the filtered rows rather than the visible page.
+
+
+## Review-filter recovery
+
+Closed Trades keeps search visible and groups the date, performance, funding and sort controls for narrow screens. Every non-default review control is surfaced as a keyboard-accessible removable chip. Removing one chip resets the page to the first result while preserving the other selections; **Clear all** returns search, filters and sort to their defaults. The mobile active-control count includes search as well as the collapsed controls. The filtered summary remains based on every matching row, not the current page.
+
+Cash Activity retains parent-owned search, category, period, source and data-quality filter state. Active chips and Clear All remain visible outside the mobile filter disclosure. Filtered USD and native-currency movements continue to summarize every matching row. Current available cash and margin debt remain account-state snapshots, independent from the historical period and other filters. The filtered history movement is not a full-account lifetime cash total.
+
+## Guest assignment history presentation
+
+Guest History is an assignment lifecycle ledger, not a current-holdings report. Its open cost-basis and market-value summary covers active assignments in the filtered records; closed sale proceeds and net profit remain distinct. Each row labels active market value separately from closed sale proceeds and labels active unrealized P&L separately from closed net P&L. A group with mixed lifecycle states does not receive a combined value or P&L.
+
+Ticker, lifecycle status and date filters expose individually removable chips and a single Clear All recovery action. Preset and custom date changes return pagination to the first page. Empty source history remains distinct from a non-empty source with no matching filtered records. Guest-only visibility and read-only presentation boundaries are unchanged.

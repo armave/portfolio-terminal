@@ -69,6 +69,40 @@ describe('guest History presentation', () => {
     expect(historySource).not.toContain('guest-history-date-preset');
   });
 
+
+  it('makes ticker, lifecycle and date filters individually removable and resets pagination', () => {
+    expect(historySource).toContain('const activeFilters: Array<{ key: string; label: string; remove: () => void }> = [];');
+    expect(historySource).toContain("key: 'ticker'");
+    expect(historySource).toContain("key: 'status'");
+    expect(historySource).toContain("key: 'date'");
+    expect(historySource).toContain("remove: () => { setTickerFilter(''); pagination.setPage(1); }");
+    expect(historySource).toContain("remove: () => { setStatusFilter('all'); pagination.setPage(1); }");
+    expect(historySource).toContain("setFromDate('');");
+    expect(historySource).toContain("setToDate('');");
+    expect(historySource).toContain('pagination.setPage(1);');
+    expect(historySource).toContain('onClick={clearAllFilters}');
+    expect(historySource).toContain("translateText('Clear all', getAppLanguage())");
+    expect(historySource).toContain("translateText('Remove filter', getAppLanguage())");
+  });
+
+  it('resets pagination when preset/custom dates change and distinguishes empty source from no matches', () => {
+    const preset = historySource.slice(historySource.indexOf('const applyDatePreset'), historySource.indexOf('const updateCustomDateRange'));
+    const custom = historySource.slice(historySource.indexOf('const updateCustomDateRange'), historySource.indexOf('const filteredRecords'));
+    expect(preset).toContain('pagination.setPage(1);');
+    expect(custom).toContain('pagination.setPage(1);');
+    expect(historySource).toContain('records.length === 0 ?');
+    expect(historySource).toContain('filteredRecords.length === 0 ?');
+    expect(historySource).toContain('onClick={clearAllFilters}');
+  });
+
+  it('explains guest assignment history and keeps active values separate from closed proceeds', () => {
+    expect(historySource).toContain('Assignment history is not the same as current holdings. Active assignment values and closed sale proceeds are reported separately.');
+    expect(historySource).toContain('These figures reflect the current filters. Open cost basis and market value include active assignments only; closed proceeds and net profit remain separate.');
+    expect(historySource).toContain("status === 'active' ? 'Current market value' : status === 'closed' ? 'Sale proceeds' : 'Value'");
+    expect(historySource).toContain("status === 'active' ? 'Unrealized P/L' : status === 'closed' ? 'Net P&L' : 'P&L unavailable'");
+    expect(historySource).toContain('currentOrExitPnl');
+  });
+
   it('uses stock-focused empty and removed states', () => {
     expect(historySource).toContain('No stock history yet.');
     expect(historySource).toContain('No stocks match these filters.');

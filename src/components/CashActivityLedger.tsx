@@ -563,8 +563,12 @@ export function CashActivityLedger({ viewState, onViewStateChange }: CashActivit
             <InfoTooltip label={translateText('Net cash result · USD', getAppLanguage())}>{translateText('Verified inflows less outflows across the current filters · not realized trading P&L', getAppLanguage())}</InfoTooltip>
           </div>
           <p class={'mt-1 font-mono text-xl font-bold tabular-nums ' + netMovementTone}>{historyAmount(netUsdMovement, netMovementSign)}</p>
+          <p class="mt-1 text-[10px] leading-relaxed text-slate-500">{translateText('Historical movement across all matching rows, not a full-account lifetime total.', getAppLanguage())}</p>
         </div>
       </div>
+      <p class="text-[10px] leading-relaxed text-slate-500">
+        {translateText('Current cash and margin debt are account-state snapshots; history filters do not change them.', getAppLanguage())}
+      </p>
 
       {verifiedCurrencySummaries.length > 0 && (
         <section
