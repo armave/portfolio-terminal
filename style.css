@@ -5143,10 +5143,75 @@ table tbody tr:hover {
   height: 1.9rem;
 }
 
+/* Keep two-action sections side by side on phones. Stack each card's icon
+   above its label so both actions remain legible in a narrow panel. */
 @container portfolio-market-tools (max-width: 22rem) {
+  .market-tools-section--scenario .market-tool-card,
+  .market-tools-section--intelligence:not(.market-tools-section--single-action) .market-tool-card {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto auto;
+    align-items: start;
+    min-height: 4.75rem;
+    padding: 0.4rem;
+    gap: 0.25rem 0.3rem;
+  }
+
+  .market-tools-section--scenario .market-tool-card .market-tool-icon,
+  .market-tools-section--intelligence:not(.market-tools-section--single-action) .market-tool-card .market-tool-icon {
+    grid-column: 1;
+    grid-row: 1;
+    width: 1.45rem;
+    height: 1.45rem;
+  }
+
+  .market-tools-section--scenario .market-tool-card .market-tool-copy,
+  .market-tools-section--intelligence:not(.market-tools-section--single-action) .market-tool-card .market-tool-copy {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    padding-right: 1.35rem;
+  }
+
+  .market-tools-section--scenario .market-tool-card .market-tool-affordance,
+  .market-tools-section--intelligence:not(.market-tools-section--single-action) .market-tool-card .market-tool-affordance {
+    grid-column: 2;
+    grid-row: 1;
+  }
+}
+
+/* Only fall back to one column when two touch-friendly cards would no longer fit. */
+@container portfolio-market-tools (max-width: 15rem) {
   .market-tools-section--scenario .market-tools-grid,
   .market-tools-section--intelligence:not(.market-tools-section--single-action) .market-tools-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .market-tools-section--scenario .market-tool-card,
+  .market-tools-section--intelligence:not(.market-tools-section--single-action) .market-tool-card {
+    grid-template-columns: 2.2rem minmax(0, 1fr) auto;
+    grid-template-rows: auto;
+    align-items: center;
+    min-height: 4rem;
+  }
+
+  .market-tools-section--scenario .market-tool-card .market-tool-icon,
+  .market-tools-section--intelligence:not(.market-tools-section--single-action) .market-tool-card .market-tool-icon,
+  .market-tools-section--scenario .market-tool-card .market-tool-copy,
+  .market-tools-section--intelligence:not(.market-tools-section--single-action) .market-tool-card .market-tool-copy,
+  .market-tools-section--scenario .market-tool-card .market-tool-affordance,
+  .market-tools-section--intelligence:not(.market-tools-section--single-action) .market-tool-card .market-tool-affordance {
+    grid-column: auto;
+    grid-row: auto;
+  }
+
+  .market-tools-section--scenario .market-tool-card .market-tool-icon,
+  .market-tools-section--intelligence:not(.market-tools-section--single-action) .market-tool-card .market-tool-icon {
+    width: 1.9rem;
+    height: 1.9rem;
+  }
+
+  .market-tools-section--scenario .market-tool-card .market-tool-copy,
+  .market-tools-section--intelligence:not(.market-tools-section--single-action) .market-tool-card .market-tool-copy {
+    padding-right: 0;
   }
 }
 
@@ -5159,11 +5224,6 @@ table tbody tr:hover {
   .portfolio-health-summary-column>.portfolio-micro-summary {
     flex: 0 0 auto;
     min-height: 0;
-  }
-
-  .market-tools-section--scenario .market-tools-grid,
-  .market-tools-section--intelligence .market-tools-grid {
-    grid-template-columns: minmax(0, 1fr);
   }
 }
 
