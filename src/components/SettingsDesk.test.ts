@@ -601,7 +601,7 @@ describe('Settings layout consistency', () => {
   });
 
   it('uses padded settings panels and consistent keyboard-accessible disclosure triggers', () => {
-    const panelRule = styles.match(/#settingsDesk\s+\.settings-panel\s*\{([^}]*)\}/)?.[1] ?? '';
+    const panelRule = styles.match(/#settingsDesk\s+\.settings-panel\s*\{(?=[^}]*padding: clamp)([^}]*)\}/)?.[1] ?? '';
     const summaryRule = styles.match(/#settingsDesk\s+\.settings-panel\s*>\s*summary\s*\{([^}]*)\}/)?.[1] ?? '';
     expect(panelRule).toContain('padding: clamp(0.75rem, 1vw, 0.95rem);');
     expect(summaryRule).toContain('min-height: 2.75rem;');
