@@ -1344,15 +1344,17 @@ async function assertFinancialHeaderLayout(page, view) {
     if (viewport.width >= 1024 && layout.healthColumnWidth > 30 * 16 && layout.summaryHeight < 220) {
       throw new Error('The transferred financial summary should expand to use the available desktop health-column space: ' + JSON.stringify(layout));
     }
-    // The before snapshot normally reflects the older one-column baseline.
-    // After the feature has already landed on the base branch, its explicit
-    // modifier is present in both snapshots and must use the 15rem contract.
+    // Compare each screenshot against the layout contract of its own revision.
+    // The base may use the legacy 15rem explicit-grid cutoff; this candidate
+    // stacks actions until the Market Tools panel exceeds 30rem.
     const baseAlreadyUsesTwoUpGrid = Boolean(
       layout.scenarioGridClass?.split(/\s+/).includes('market-tools-grid--two-up')
     );
-    const marketToolsSupportsTwoColumns = isBeforeVisualSnapshot && !baseAlreadyUsesTwoUpGrid
-      ? viewport.width >= 768 && layout.marketPanelWidth > 22 * 16
-      : layout.marketPanelWidth > 15 * 16;
+    const marketToolsSupportsTwoColumns = isBeforeVisualSnapshot
+      ? baseAlreadyUsesTwoUpGrid
+        ? layout.marketPanelWidth > 15 * 16
+        : viewport.width >= 768 && layout.marketPanelWidth > 22 * 16
+      : layout.marketPanelWidth > 30 * 16;
     const expectedScenarioColumns = marketToolsSupportsTwoColumns ? 2 : 1;
     const expectedIntelligenceColumns = marketToolsSupportsTwoColumns && layout.intelligenceCardCount > 1 ? 2 : 1;
     if (layout.scenarioColumns !== expectedScenarioColumns || layout.intelligenceColumns !== expectedIntelligenceColumns) {
