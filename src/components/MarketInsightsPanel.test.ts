@@ -31,6 +31,14 @@ describe('Combined Market Insights ticker selection', () => {
 });
 
 
+describe('Market Insights retry and stale-data presentation', () => {
+  it('keeps one retry affordance when stale research data is visible and a header retry when no snapshot exists', () => {
+    expect(source).toContain("requestPlan.deepData && (!error || !currentStockData)");
+    expect(source).toContain("translateText('Retry market data refresh', getAppLanguage())");
+    expect(source).toContain("translateText('Refresh failed; showing previously loaded market data.', getAppLanguage())");
+  });
+});
+
 describe('Market Insights news quantity control', () => {
   it('defaults to three visible articles and allows a bounded choice from three through ten', () => {
     expect(source).toContain('const [newsDisplayLimit, setNewsDisplayLimit] = useState(3)');

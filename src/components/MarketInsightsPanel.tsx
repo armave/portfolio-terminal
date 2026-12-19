@@ -589,7 +589,7 @@ function MarketInsightsPanelView() {
                 class="rounded-full border border-slate-700 bg-slate-900 px-2 py-0.5 text-[9px] font-semibold text-slate-400"
                 role="status"
               >
-                Loading
+                {translateText('Loading', getAppLanguage())}
               </span>
             )
             }
@@ -618,7 +618,7 @@ function MarketInsightsPanelView() {
             {translateText('Company research applies to the selected ticker; AI Portfolio Review remains portfolio-wide.', getAppLanguage())}
           </p>
         )}
-        {requestPlan.deepData && (
+        {requestPlan.deepData && (!error || !currentStockData) && (
           <button
             type="button"
             onClick={() => setDeepDataRefreshRequest((value) => value + 1)}
