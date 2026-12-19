@@ -39,10 +39,18 @@ describe('shared market-session source selection', () => {
     expect(getMarketDepthAvailability(closedNow + 16 * 60 * 1000)).toBe('unavailable');
   });
 
-  it('preserves the documented overnight read-only depth probe when provider status reports closed', () => {
+  it('preserves the documented overnight depth probe without changing quote-refresh calendar resolution', () => {
     const overnightNow = new Date('2026-12-07T02:30:00.000Z').getTime();
     setMarketSessionStatusSnapshot('CLOSED', overnightNow);
     expect(getMarketDepthAvailability(overnightNow)).toBe('available');
+
+    setMarketSessionStatusSnapshot('OVERNIGHT', overnightNow);
+    expect(getMarketDepthAvailability(overnightNow)).toBe('available');
+    expect(getMarketDataSessionResolution(overnightNow)).toMatchObject({
+      session: 'OVERNIGHT',
+      source: 'calendar',
+      providerStatusFresh: false
+    });
   });
 
   it('notifies mounted depth controls when market-status lifecycle changes', () => {
