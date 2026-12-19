@@ -60,6 +60,7 @@ describe('fluid workspace styles', () => {
     expect(stylesheet).toContain('.market-tools-section--scenario .market-tools-grid');
     expect(stylesheet).toContain('.market-tools-section--intelligence:not(.market-tools-section--single-action) .market-tools-grid');
     expect(stylesheet).toMatch(/grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/);
+    expect(stylesheet).toMatch(/\.market-tools-section--scenario \.market-tool-card,[\s\S]*?min-height:\s*4rem;/);
     expect(stylesheet).toMatch(/@container portfolio-market-tools \(max-width: 22rem\)/);
     expect(stylesheet).toContain('.market-tools-section--single-action .market-tools-grid,');
     expect(stylesheet).toContain('grid-template-columns: minmax(0, 1fr);');
