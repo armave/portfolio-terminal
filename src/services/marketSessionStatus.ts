@@ -149,7 +149,9 @@ export function clearMarketSessionStatusSnapshot(): void {
 export function getMarketDataSessionResolution(now = Date.now()): MarketDataSessionResolution {
   if (isFresh(providerSnapshot, now)) {
     const phase = normalizeProviderPhase(providerSnapshot?.status);
-    if (phase) {
+    // OVERNIGHT is a display/depth phase; quote-refresh session selection keeps
+    // its established local New York calendar fallback for this phase.
+    if (phase && phase !== 'OVERNIGHT') {
       const session: UsEquityMarketSession | 'MIXED' = phase === 'PREMARKET'
         ? 'PRE'
         : phase === 'MARKET'
