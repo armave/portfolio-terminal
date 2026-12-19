@@ -10,7 +10,9 @@ import {
 } from '../services/marketSession';
 import {
   clearMarketSessionStatusSnapshot,
-  setMarketSessionStatusSnapshot
+  setMarketSessionStatusLoading,
+  setMarketSessionStatusSnapshot,
+  setMarketSessionStatusUnavailable
 } from '../services/marketSessionStatus';
 
 const MARKET_STATUS_REFRESH_MS = 5 * 60 * 1000;
@@ -278,6 +280,7 @@ export function MarketStatusBadge({ isAdmin }: { isAdmin: boolean }) {
       } catch {
         if (isCurrentMarketStatusRequest(active, requestGeneration, authGeneration) && authenticated) {
           setFailed(true);
+          setMarketSessionStatusUnavailable();
         }
       } finally {
         inFlight = false;
@@ -300,6 +303,7 @@ export function MarketStatusBadge({ isAdmin }: { isAdmin: boolean }) {
       authGeneration += 1;
       clearMarketSessionStatusSnapshot();
       authenticated = Boolean(event.detail.user);
+      if (authenticated) setMarketSessionStatusLoading();
       setHasAuthenticatedSession(authenticated);
       hasLoaded = false;
       setSnapshot(null);
