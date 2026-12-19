@@ -67,6 +67,7 @@ describe('fluid workspace styles', () => {
     expect(stylesheet).toMatch(/@media\s*\(max-width:\s*767px\)[\s\S]*?\.market-tools-grid\s*\{[^}]*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/s);
     expect(stylesheet).toMatch(/@container portfolio-market-tools \(max-width: 22rem\)[\s\S]*?grid-column:\s*1\s*\/\s*-1;/);
     expect(stylesheet).toMatch(/@container portfolio-market-tools \(max-width: 15rem\)[\s\S]*?grid-template-columns:\s*minmax\(0,\s*1fr\)/);
+    expect(stylesheet).toMatch(/@container portfolio-market-tools \(min-width: 15\.01rem\)[\s\S]*?\.portfolio-market-tools \.market-tools-section--scenario \.market-tools-grid,[\s\S]*?grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/);
     expect(stylesheet).not.toContain(
       '.market-tools-section--scenario .market-tools-grid,\n  .market-tools-section--intelligence .market-tools-grid {\n    grid-template-columns: minmax(0, 1fr);\n  }'
     );
