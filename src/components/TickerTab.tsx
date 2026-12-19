@@ -1,6 +1,6 @@
 import { memo } from 'preact/compat';
 import { useEffect, useRef } from 'preact/hooks';
-import { getMobileWorkspaceNavigationViews, getWorkspaceNavigationViews, isBalanceDeskView, isMarginDeskView, resolveTabNavigationIndex, shouldRefreshQuotesOnNavigation } from '../ui/tabNavigation';
+import { getMobileWorkspaceNavigationViews, getWorkspaceNavigationViews, isBalanceDeskView, isMarginDeskView, resolveMobileWorkspaceNavigationView, resolveTabNavigationIndex, shouldRefreshQuotesOnNavigation } from '../ui/tabNavigation';
 import { useActiveView, usePortfolioSelector } from '../store/portfolioStore';
 import {
   calculatePortfolioValuation,
@@ -327,6 +327,7 @@ export const MobileWorkspaceNavigation = memo(function MobileWorkspaceNavigation
   canViewGuestHistory?: boolean;
 }) {
   const activeView = useActiveView();
+  const tickers = usePortfolioSelector(selectPositionTickers, areTickerListsEqual);
   const navigationViews = getMobileWorkspaceNavigationViews(isAdmin, canViewGuestHistory);
   const tabButtonRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
@@ -364,6 +365,7 @@ export const MobileWorkspaceNavigation = memo(function MobileWorkspaceNavigation
       class="mobile-workspace-nav sm:hidden fixed inset-x-0 bottom-0 z-30 border-t border-slate-800/90 bg-slate-950/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)]"
     >
       {navigationViews.map((view, index) => {
+        const destinationView = resolveMobileWorkspaceNavigationView(view, tickers, isAdmin);
         const isPortfolio = view === 'COMBINED';
         const isBalance = view === 'BALANCE';
         const kind = isPortfolio
@@ -394,14 +396,14 @@ export const MobileWorkspaceNavigation = memo(function MobileWorkspaceNavigation
             key={view}
             type="button"
             data-mobile-nav-kind={kind}
-            data-nav-view={view}
+            data-nav-view={destinationView}
             data-nav-index={index}
             aria-label={translateText(label, getAppLanguage())}
             aria-current={isActive ? 'page' : undefined}
             aria-pressed={isActive}
-            onPointerEnter={() => prefetchView(view)}
-            onFocus={() => prefetchView(view)}
-            onClick={() => selectView(view)}
+            onPointerEnter={() => prefetchView(destinationView)}
+            onFocus={() => prefetchView(destinationView)}
+            onClick={() => selectView(destinationView)}
             onKeyDown={handleTabKeyDown}
             ref={(element) => { tabButtonRefs.current[index] = element; }}
             title={translateText(label, getAppLanguage())}

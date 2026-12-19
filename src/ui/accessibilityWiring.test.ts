@@ -34,7 +34,7 @@ describe('Stage 10 accessibility wiring', () => {
     expect(app).toContain('<MobileWorkspaceNavigation');
     expect(ticker).toContain('export const MobileWorkspaceNavigation');
     expect(ticker).toContain('aria-current={isActive ? \'page\' : undefined}');
-    expect(ticker).toContain('data-nav-view={view}');
+    expect(ticker).toContain('data-nav-view={destinationView}');
     expect(ticker).toContain('onKeyDown={handleTabKeyDown}');
     expect(ticker).toContain("scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'auto' })");
   });

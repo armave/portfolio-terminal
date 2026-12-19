@@ -6,7 +6,7 @@ The portfolio store's active view remains the canonical workspace selection. Hea
 
 Desktop and tablet expose the primary workspace destinations separately from the administrator Margin ticker rail. The primary group contains the role-authorized Portfolio, Balance, Trades or guest History, and Settings destinations. The ticker rail contains only individual Margin ticker selections. A multi-ticker Combined Portfolio destination belongs to the primary group, not the ticker rail.
 
-On phone-sized viewports (up to 639 CSS pixels), the fixed bottom dock is the sole primary destination surface. The header keeps only the independently scrollable ticker rail while an administrator Margin view is active; it does not repeat Balance, Trades, guest History, or Settings. The dock's Portfolio action opens Combined Portfolio. At 640 CSS pixels and above, the header destinations remain visible; tablet widths give primary destinations and ticker selection separate rows so neither is squeezed by market or cloud status.
+On phone-sized viewports (up to 639 CSS pixels), the fixed bottom dock is the sole primary destination surface. The header keeps only the independently scrollable ticker rail while an administrator Margin view is active; it does not repeat Balance, Trades, guest History, or Settings. The dock's Portfolio action resolves to the sole ticker for a one-ticker administrator portfolio; when there are zero or multiple tickers it opens Combined Portfolio. At 640 CSS pixels and above, the header destinations remain visible; tablet widths give primary destinations and ticker selection separate rows so neither is squeezed by market or cloud status.
 
 ## Roles and active state
 

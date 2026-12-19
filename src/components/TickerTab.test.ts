@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { getWorkspaceNavigationViews } from '../ui/tabNavigation';
+import { getWorkspaceNavigationViews, resolveMobileWorkspaceNavigationView } from '../ui/tabNavigation';
 
 const tickerTabSource = readFileSync(new URL('./TickerTab.tsx', import.meta.url), 'utf8');
 const stylesheet = readFileSync(new URL('../../style.css', import.meta.url), 'utf8');
@@ -17,6 +17,14 @@ describe('standardized workspace navigation controls', () => {
     expect(tickerTabSource).toContain('data-nav-kind="settings"');
     expect(tickerTabSource).toContain('data-nav-kind="margin-ticker"');
     expect(tickerTabSource).toContain('aria-pressed={isCushionActive}');
+  });
+
+  it('resolves the phone Portfolio destination to the sole ticker when appropriate', () => {
+    expect(resolveMobileWorkspaceNavigationView('COMBINED', ['AAPL'], true)).toBe('AAPL');
+    expect(resolveMobileWorkspaceNavigationView('COMBINED', ['AAPL', 'MSFT'], true)).toBe('COMBINED');
+    expect(tickerTabSource).toContain('const tickers = usePortfolioSelector(selectPositionTickers, areTickerListsEqual)');
+    expect(tickerTabSource).toContain('data-nav-view={destinationView}');
+    expect(tickerTabSource).toContain('onClick={() => selectView(destinationView)}');
   });
 
   it('separates primary destinations from ticker selection and exposes the current page', () => {

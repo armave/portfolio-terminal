@@ -68,6 +68,15 @@ export function getMobileWorkspaceNavigationViews(
     : ["BALANCE", ...(canViewGuestHistory ? ["GUEST_HISTORY"] : []), "SETTINGS"];
 }
 
+/** Resolve the administrator phone Portfolio action without losing a sole ticker destination. */
+export function resolveMobileWorkspaceNavigationView(
+  view: string,
+  tickers: string[],
+  isAdmin: boolean
+): string {
+  return isAdmin && view === 'COMBINED' && tickers.length === 1 ? tickers[0] : view;
+}
+
 export function getWorkspaceNavigationViews(tickers: string[], isAdmin: boolean, canViewGuestHistory: boolean): string[] {
   const margin = tickers.length > 1 ? ['COMBINED', ...tickers] : [tickers[0] || 'COMBINED'];
   return isAdmin
