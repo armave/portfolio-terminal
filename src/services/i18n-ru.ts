@@ -482,6 +482,7 @@ export const RU_TRANSLATIONS: Record<string, string> = {
   'Exchanges report different states': 'Биржи сообщают разные состояния',
   'Updated at': 'Обновлено',
   'Market status unavailable': 'Статус рынка недоступен',
+  'Checking market…': 'Проверка состояния рынка…',
   'Loading market status': 'Загрузка статуса рынка',
   'Refresh failed': 'Ошибка обновления',
   'Settings': 'Настройки',

@@ -22,7 +22,11 @@ describe('Market Tools wiring', () => {
     expect(summarySource).toContain("const reviewLabel = ticker ? 'AI Risk Review' : 'AI Portfolio Review';");
     expect(summarySource).toContain('aria-label={translateText(reviewLabel, language)}');
     expect(summarySource).toContain("translateText('Live Order Book', language)");
-    expect(summarySource).toContain("ticker && isAdmin && marketDepthAvailable");
+    expect(summarySource).toContain('const hasMarketDepthAction = Boolean(ticker && isAdmin);');
+    expect(summarySource).toContain('disabled={!marketDepthEnabled}');
+    expect(summarySource).toContain('if (!marketDepthEnabled) return;');
+    expect(summarySource).toContain("subscribeMarketSessionStatus(refreshMarketSession)");
+    expect(marketToolsStyles).toContain('.market-tool-card:disabled');
   });
 
   it('keeps card hover and pressed feedback independent from page-entry animation', () => {
