@@ -7186,3 +7186,80 @@ table tbody tr:hover {
     backdrop-filter: blur(12px);
   }
 }
+
+/* Selective promotion: two-action Market Tools grids remain two-up on mobile. */
+.market-tools-grid--two-up {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* Outrank the legacy section/container mobile stack only for marked two-action grids. */
+.portfolio-market-tools .market-tools-grid--two-up {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.portfolio-market-tools .market-tools-section--scenario .market-tools-grid--two-up,
+.portfolio-market-tools .market-tools-section--intelligence .market-tools-grid--two-up {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* Preserve readable labels when cards share a narrow phone-width row. */
+@container portfolio-market-tools (max-width: 22rem) {
+  .market-tools-grid--two-up .market-tool-card {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto auto;
+    align-items: start;
+    min-height: 4.75rem;
+    padding: 0.4rem;
+    gap: 0.25rem 0.3rem;
+  }
+
+  .market-tools-grid--two-up .market-tool-card .market-tool-icon {
+    grid-column: 1;
+    grid-row: 1;
+    width: 1.45rem;
+    height: 1.45rem;
+  }
+
+  .market-tools-grid--two-up .market-tool-card .market-tool-copy {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    padding-right: 1.35rem;
+  }
+
+  .market-tools-grid--two-up .market-tool-card .market-tool-affordance {
+    grid-column: 2;
+    grid-row: 1;
+  }
+}
+
+/* Revert to one card per row only when the panel itself is exceptionally narrow. */
+@container portfolio-market-tools (max-width: 15rem) {
+  .portfolio-market-tools .market-tools-grid--two-up,
+  .portfolio-market-tools .market-tools-section--scenario .market-tools-grid--two-up,
+  .portfolio-market-tools .market-tools-section--intelligence .market-tools-grid--two-up {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .market-tools-grid--two-up .market-tool-card {
+    grid-template-columns: 2.2rem minmax(0, 1fr) auto;
+    grid-template-rows: auto;
+    align-items: center;
+    min-height: 4rem;
+  }
+
+  .market-tools-grid--two-up .market-tool-card .market-tool-icon,
+  .market-tools-grid--two-up .market-tool-card .market-tool-copy,
+  .market-tools-grid--two-up .market-tool-card .market-tool-affordance {
+    grid-column: auto;
+    grid-row: auto;
+  }
+
+  .market-tools-grid--two-up .market-tool-card .market-tool-icon {
+    width: 1.9rem;
+    height: 1.9rem;
+  }
+
+  .market-tools-grid--two-up .market-tool-card .market-tool-copy {
+    padding-right: 0;
+  }
+}

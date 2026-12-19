@@ -1156,6 +1156,10 @@ async function assertFinancialHeaderLayout(page, view) {
         summaryValueFontSize: summary?.querySelector('.portfolio-metric-value')
           ? Number.parseFloat(getComputedStyle(summary.querySelector('.portfolio-metric-value')).fontSize)
           : 0,
+        scenarioGridClass: actionGrid?.className ?? null,
+        scenarioGridTemplateColumns: actionGrid ? getComputedStyle(actionGrid).gridTemplateColumns : null,
+        intelligenceGridClass: intelligenceGrid?.className ?? null,
+        intelligenceGridTemplateColumns: intelligenceGrid ? getComputedStyle(intelligenceGrid).gridTemplateColumns : null,
         scenarioColumns: actionGrid ? getComputedStyle(actionGrid).gridTemplateColumns.split(/\s+/).filter(Boolean).length : 0,
         intelligenceColumns: intelligenceGrid ? getComputedStyle(intelligenceGrid).gridTemplateColumns.split(/\s+/).filter(Boolean).length : 0,
         intelligenceCardCount: intelligenceSection?.querySelectorAll('.market-tool-card').length ?? 0,
@@ -1302,8 +1306,16 @@ async function assertFinancialHeaderLayout(page, view) {
     if (viewport.width >= 1024 && layout.healthColumnWidth > 30 * 16 && layout.summaryHeight < 220) {
       throw new Error('The transferred financial summary should expand to use the available desktop health-column space: ' + JSON.stringify(layout));
     }
-    const expectedScenarioColumns = viewport.width >= 768 && layout.marketPanelWidth > 22 * 16 ? 2 : 1;
-    const expectedIntelligenceColumns = viewport.width >= 768 && layout.marketPanelWidth > 22 * 16 && layout.intelligenceCardCount > 1 ? 2 : 1;
+    // Two-action sections remain two-up on mobile; only exceptionally narrow
+    // Market Tools panels fall back to a single card per row.
+    // The visual-review "before" capture runs against the dev base worktree,
+    // whose responsive contract intentionally stacked actions on mobile. Apply
+    // the new 15rem two-up contract only to the PR build ("after" capture).
+    const marketToolsSupportsTwoColumns = isBeforeVisualSnapshot
+      ? viewport.width >= 768 && layout.marketPanelWidth > 22 * 16
+      : layout.marketPanelWidth > 15 * 16;
+    const expectedScenarioColumns = marketToolsSupportsTwoColumns ? 2 : 1;
+    const expectedIntelligenceColumns = marketToolsSupportsTwoColumns && layout.intelligenceCardCount > 1 ? 2 : 1;
     if (layout.scenarioColumns !== expectedScenarioColumns || layout.intelligenceColumns !== expectedIntelligenceColumns) {
       throw new Error('Scenario Planning and Market Intelligence should use two columns when two actions fit: ' + JSON.stringify(layout));
     }

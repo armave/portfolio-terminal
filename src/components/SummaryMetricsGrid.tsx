@@ -518,6 +518,8 @@ function MarginMarketTools({ ticker, isAdmin }: { ticker?: string; isAdmin: bool
       : marketDepthAvailability === 'unavailable'
         ? 'Market status unavailable'
         : null;
+  const marketToolsGridClass = (twoUp: boolean): string =>
+    `market-tools-grid${twoUp ? ' market-tools-grid--two-up' : ''}${ticker ? ' [&_button]:min-h-11' : ''}`;
 
   const buyMoreAction = (
     <div class="relative min-w-0 w-full">
@@ -608,7 +610,7 @@ function MarginMarketTools({ ticker, isAdmin }: { ticker?: string; isAdmin: bool
 
       <section class="market-tools-section market-tools-section--scenario" aria-label={translateText('SCENARIO PLANNING', language)}>
         <h3 class="market-tools-section-title">{translateText('SCENARIO PLANNING', language)}</h3>
-        <div class={ticker ? "market-tools-grid [&_button]:min-h-11" : "market-tools-grid"}>
+        <div class={marketToolsGridClass(true)}>
           {buyMoreAction}
           {compareExitsAction}
         </div>
@@ -619,7 +621,7 @@ function MarginMarketTools({ ticker, isAdmin }: { ticker?: string; isAdmin: bool
         aria-label={translateText('MARKET INTELLIGENCE', language)}
       >
         <h3 class="market-tools-section-title">{translateText('MARKET INTELLIGENCE', language)}</h3>
-        <div class={ticker ? "market-tools-grid [&_button]:min-h-11" : "market-tools-grid"}>
+        <div class={marketToolsGridClass(hasMarketDepthAction)}>
           {intelligenceAction}
           {marketDepthAction}
         </div>
