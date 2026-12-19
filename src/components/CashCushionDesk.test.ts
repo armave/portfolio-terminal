@@ -983,12 +983,11 @@ describe('Balance cross-device presentation', () => {
 describe('Balance role and valuation clarity', () => {
   const presentationSource = readCashCushionComponentSources();
 
-  it('identifies guest-assigned holdings as read-only without exposing administrator controls', () => {
-    expect(presentationSource).toContain('data-testid="guest-assigned-holdings-readonly"');
-    expect(presentationSource).toContain("translateText('Assigned holdings', getAppLanguage())");
-    expect(presentationSource).toContain("translateText('Read-only', getAppLanguage())");
-    expect(presentationSource).toContain('guestUserId && (');
+  it('avoids a duplicate assigned-holdings panel while keeping guest cards read-only', () => {
+    expect(presentationSource).not.toContain('guest-assigned-holdings-readonly');
+    expect(presentationSource).not.toContain("translateText('Assigned holdings', getAppLanguage())");
     expect(presentationSource).toContain('guestUserId ? (');
+    expect(presentationSource).toContain('<CashCushionGuestStocks');
   });
 
   it('shows explicit priced and unpriced row counts beside the existing partial-value presentation', () => {
