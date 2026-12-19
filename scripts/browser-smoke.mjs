@@ -1306,12 +1306,13 @@ async function assertFinancialHeaderLayout(page, view) {
     if (viewport.width >= 1024 && layout.healthColumnWidth > 30 * 16 && layout.summaryHeight < 220) {
       throw new Error('The transferred financial summary should expand to use the available desktop health-column space: ' + JSON.stringify(layout));
     }
-    // Two-action sections remain two-up on mobile; only exceptionally narrow
-    // Market Tools panels fall back to a single card per row.
-    // The visual-review "before" capture runs against the dev base worktree,
-    // whose responsive contract intentionally stacked actions on mobile. Apply
-    // the new 15rem two-up contract only to the PR build ("after" capture).
-    const marketToolsSupportsTwoColumns = isBeforeVisualSnapshot
+    // The before snapshot normally reflects the older one-column baseline.
+    // After the feature has already landed on the base branch, its explicit
+    // modifier is present in both snapshots and must use the 15rem contract.
+    const baseAlreadyUsesTwoUpGrid = Boolean(
+      layout.scenarioGridClass?.split(/\s+/).includes('market-tools-grid--two-up')
+    );
+    const marketToolsSupportsTwoColumns = isBeforeVisualSnapshot && !baseAlreadyUsesTwoUpGrid
       ? viewport.width >= 768 && layout.marketPanelWidth > 22 * 16
       : layout.marketPanelWidth > 15 * 16;
     const expectedScenarioColumns = marketToolsSupportsTwoColumns ? 2 : 1;
