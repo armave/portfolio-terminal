@@ -611,7 +611,8 @@ describe('app localization', () => {
       'AI Risk Review', 'AI Portfolio Review',
       'Review recent news and margin-position risks with Gemini',
       'Review recent news and risk across all margin positions with Gemini',
-      'Live Order Book', 'Inspect live TradeNet bids and asks. Read-only.'
+      'Live Order Book', 'Inspect live TradeNet bids and asks. Read-only.',
+      'Market Closed', 'Checking market…', 'Market status unavailable'
     ];
     for (const copy of marketToolsCopy) {
       expect(translateText(copy, 'ru'), copy).not.toBe(copy);
@@ -940,6 +941,8 @@ describe('app localization', () => {
     expect(translateText('Unavailable', 'ru')).toBe('Недоступно');
     expect(translateText('Updated at', 'ru')).toBe('Обновлено');
     expect(translateText('Market status unavailable', 'ru')).toBe('Статус рынка недоступен');
+    expect(translateText('Market Closed', 'ru')).toBe('Рынок закрыт');
+    expect(translateText('Checking market…', 'ru')).toBe('Проверка состояния рынка…');
     expect(translateText('Loading market status', 'ru')).toBe('Загрузка статуса рынка');
     expect(translateText('Refresh failed', 'ru')).toBe('Ошибка обновления');
     expect(translateText('User management', 'ru')).toBe('Управление пользователями');
