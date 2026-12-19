@@ -80,6 +80,27 @@ describe('app localization', () => {
     }
   });
 
+  it('localizes the refined Settings, performance and research workflow copy', () => {
+    for (const copy of [
+      'Cancel changes',
+      'One or more requested sources could not be confirmed in this run. Successful sources may still have refreshed; review each source below. An unavailable result does not diagnose current connectivity.',
+      'Reconnect to the internet before running application checks. Sign-in and authenticated portfolio data require a connection.',
+      'Review the cloud synchronization and local persistence details below before choosing a recovery action. This check does not restore or repair portfolio records.',
+      'A missing record may be expected in a first-use workspace; record presence does not validate contents or confirm a cloud copy.',
+      'Published',
+      'App received',
+      'Provider-sourced fundamentals',
+      'Provider analyst estimates · not a prediction',
+      'Represented period',
+      'Article details and source information for the selected market news item.',
+      'This read-only overview separates broker-reported inputs from configured assumptions and estimates.',
+      'Review available quantities and recorded acquisition details for this position.',
+      'Community posts are user discussion, not verified market evidence.'
+    ]) {
+      expect(translateText(copy, 'ru'), copy).not.toBe(copy);
+    }
+  });
+
   it('localizes shared market-history provenance and correction labels in Russian', () => {
     for (const copy of [
       'Last successful refresh',
@@ -139,7 +160,6 @@ describe('app localization', () => {
     ];
     for (const copy of balanceWorkbenchCopy) expect(translateText(copy, 'ru'), copy).not.toBe(copy);
   });
-
 
   it('localizes Guest History lifecycle and valuation scope explanations in Russian', () => {
     for (const copy of [

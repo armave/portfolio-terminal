@@ -17,7 +17,7 @@ These are readiness diagnostics, not performance results. A baseline-presence in
 
 ## Source coverage
 
-When a report is available, source coverage describes the latest usable valuation snapshot and the quality mix across the usable history. It includes priced/unpriced holding counts, provider identity, cashflow-baseline completeness, and observation-quality counts.
+When a report is available, the represented start/end dates and observation count are shown together as a distinct period summary above the source details. A provisional report receives an explicit caution beside the return metrics; the underlying readiness and calculation gates remain unchanged. Source coverage describes the latest usable valuation snapshot and the quality mix across the usable history. It includes priced/unpriced holding counts, provider identity, cashflow-baseline completeness, and observation-quality counts.
 
 Provider observation time and client receipt time are separate facts. A missing provider observation time remains unavailable even when a client receipt time exists; receipt time must not be interpreted as market observation freshness.
 
@@ -25,7 +25,7 @@ Provider observation time and client receipt time are separate facts. A missing 
 
 The Combined workspace trend chart is a presentation of the existing monthly performance series. It plots cumulative monthly returns from the report without recalculating returns, smoothing values, interpolating missing periods, or introducing another performance engine. It shows up to the latest 12 available monthly observations; the existing monthly table remains the numerical reference.
 
-The chart is omitted when fewer than two finite monthly observations are available or the monthly series is unavailable. Provisional report status remains visible alongside the chart. The zero-return baseline is included in the visual range so positive and negative values retain an interpretable reference. No new portfolio observations are written and no history is synthesized.
+The chart is omitted when fewer than two finite monthly observations are available or the monthly series is unavailable. Provisional report status remains visible alongside the chart. On narrow viewports the chart retains a readable minimum plot width in a keyboard-accessible horizontal scroll region rather than compressing labels into an unreadable strip. The zero-return baseline is included in the visual range so positive and negative values retain an interpretable reference. No new portfolio observations are written and no history is synthesized.
 
 ## Financial and persistence boundaries
 

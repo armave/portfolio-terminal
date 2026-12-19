@@ -214,6 +214,7 @@ describe('Market Depth modal wiring', () => {
     expect(modalSource).toContain('groupFreedomMarketDepthByPrice');
     expect(modalSource).toContain('<ModalFrame');
     expect(modalSource).toContain('ariaLabelledBy="marketDepthTitle"');
+    expect(modalSource).toContain('ariaDescribedBy="marketDepthDescription"');
     expect(modalSource).toContain("aria-label={depthText('Proportional market depth ladder')}");
     expect(modalSource).toContain('<details');
     expect(modalSource).toContain('depth availability depends on TradeNet support for this instrument and session');
@@ -246,6 +247,7 @@ describe('Market Depth modal wiring', () => {
     expect(modalSource).toContain("TradeNet feed level");
     expect(modalSource).toContain("min-h-11 min-w-12");
     expect(modalSource).toContain("focus-visible:outline-2");
+    expect(modalSource).toContain('min-h-11 min-w-11');
     expect(appSource).toContain('if (permissions.isAdmin) setMarketDepthTicker');
     expect(appSource).toContain('{permissions.isAdmin && marketDepthTicker');
     expect(appSource).toContain('setMarketDepthTicker(null)');

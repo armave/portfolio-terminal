@@ -269,37 +269,38 @@ export function PortfolioPerformancePanel() {
       ) : (
         <>
           <div class="mt-3 grid grid-cols-2 gap-2 lg:grid-cols-4">
-            <div class="rounded-lg border border-slate-800 bg-slate-900/70 p-3">
-              <div class="text-[10px] text-slate-500">{label('Time-weighted return')}</div>
-              <div class="mt-1 text-xl font-bold tabular-nums text-slate-100">
+            <div class="min-w-0 rounded-lg border border-slate-800 bg-slate-900/70 p-3">
+              <div class="break-words text-[10px] text-slate-500">{label('Time-weighted return')}</div>
+              <div class="mt-1 break-words text-lg font-bold tabular-nums text-slate-100 sm:text-xl">
                 {report.timeWeighted && report.timeWeighted.status !== 'unavailable'
                   ? formatPercent(report.timeWeighted.value.totalReturn)
                   : '—'}
               </div>
               <div class="mt-1 text-[10px] text-slate-500">{label('Linked Modified Dietz')}</div>
             </div>
-            <div class="rounded-lg border border-slate-800 bg-slate-900/70 p-3">
-              <div class="text-[10px] text-slate-500">{label('Money-weighted return')}</div>
-              <div class="mt-1 text-xl font-bold tabular-nums text-slate-100">
+            <div class="min-w-0 rounded-lg border border-slate-800 bg-slate-900/70 p-3">
+              <div class="break-words text-[10px] text-slate-500">{label('Money-weighted return')}</div>
+              <div class="mt-1 break-words text-lg font-bold tabular-nums text-slate-100 sm:text-xl">
                 {report.moneyWeighted && report.moneyWeighted.status !== 'unavailable'
                   ? formatPercent(report.moneyWeighted.value.annualizedReturn)
                   : '—'}
               </div>
               <div class="mt-1 text-[10px] text-slate-500">{label('Annualized XIRR · ACT/365')}</div>
             </div>
-            <div class="rounded-lg border border-slate-800 bg-slate-900/70 p-3">
-              <div class="text-[10px] text-slate-500">{label('Investment profit')}</div>
-              <div class="mt-1 text-xl font-bold tabular-nums text-slate-100">
+            <div class="min-w-0 rounded-lg border border-slate-800 bg-slate-900/70 p-3">
+              <div class="break-words text-[10px] text-slate-500">{label('Investment profit')}</div>
+              <div class="mt-1 break-words text-lg font-bold tabular-nums text-slate-100 sm:text-xl">
                 {report.profit === undefined ? '—' : formatMoney(report.profit, currency)}
               </div>
               <div class="mt-1 text-[10px] text-slate-500">{label('Since first verified valuation')}</div>
             </div>
           </div>
 
-          <div class="mt-3 flex flex-wrap justify-between gap-2 text-[10px] text-slate-500">
-            <span>{label('Period')}: {formatDate(report.startAt)} — {formatDate(report.endAt)}</span>
-            <span>{label('Observations')}: {report.observationCount}</span>
+          <div class="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg border border-slate-800 bg-slate-900/50 px-3 py-2 text-[10px] text-slate-400" data-testid="performance-period">
+            <span class="min-w-0 break-words"><strong class="font-semibold text-slate-300">{label('Represented period')}:</strong> {formatDate(report.startAt)} — {formatDate(report.endAt)}</span>
+            <span class="shrink-0 tabular-nums">{label('Observations')}: {report.observationCount}</span>
           </div>
+          {report.status === 'provisional' && <p class="mt-2 rounded-lg border border-amber-900/50 bg-amber-950/20 px-3 py-2 text-[10px] leading-relaxed text-amber-200" role="status">{label('Some valuation observations in this represented period are provisional; treat the return figures as provisional.')}</p>}
 
           {monthlyTrend && (
             <section class="mt-4 rounded-lg border border-slate-800 bg-slate-900/50 p-3" data-testid="performance-cumulative-trend">
@@ -307,8 +308,9 @@ export function PortfolioPerformancePanel() {
                 <h4 class="text-xs font-semibold text-slate-200">{label('Cumulative return trend')}</h4>
                 <span class="text-[10px] text-slate-500">{label('Up to the last 12 available monthly observations')}</span>
               </div>
+              <div class="mt-2 overflow-x-auto" role="region" aria-label={label('Monthly cumulative return trend')} tabIndex={0}>
               <svg
-                class="mt-2 h-28 w-full text-cyan-300"
+                class="h-28 min-w-[480px] w-full text-cyan-300"
                 viewBox="0 0 640 104"
                 role="img"
                 aria-label={label('Monthly cumulative return trend')}
@@ -327,6 +329,7 @@ export function PortfolioPerformancePanel() {
                   <circle key={point.period} cx={point.x} cy={point.y} r="3.5" fill="currentColor" />
                 ))}
               </svg>
+              </div>
               <div class="flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-500">
                 <span>{monthlyTrendPoints[0].period}</span>
                 <span class="font-mono tabular-nums text-slate-300">
@@ -341,7 +344,7 @@ export function PortfolioPerformancePanel() {
             <div class="mt-4">
               <h4 class="text-xs font-semibold text-slate-200">{label('Monthly performance')}</h4>
               <div class="mt-2 overflow-x-auto">
-                <table class="w-full min-w-[340px] text-xs">
+                <table class="w-full min-w-[380px] text-xs">
                   <thead class="text-[10px] uppercase tracking-wide text-slate-500">
                     <tr>
                       <th scope="col" class="sticky left-0 z-10 bg-slate-950/95 py-2 pr-3 text-left">{label('Month')}</th>

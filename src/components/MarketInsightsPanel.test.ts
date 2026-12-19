@@ -31,6 +31,14 @@ describe('Combined Market Insights ticker selection', () => {
 });
 
 
+describe('Market Insights retry and stale-data presentation', () => {
+  it('keeps one retry affordance when stale research data is visible and a header retry when no snapshot exists', () => {
+    expect(source).toContain("requestPlan.deepData && (!error || !currentStockData)");
+    expect(source).toContain("translateText('Retry market data refresh', getAppLanguage())");
+    expect(source).toContain("translateText('Refresh failed; showing previously loaded market data.', getAppLanguage())");
+  });
+});
+
 describe('Market Insights news quantity control', () => {
   it('defaults to three visible articles and allows a bounded choice from three through ten', () => {
     expect(source).toContain('const [newsDisplayLimit, setNewsDisplayLimit] = useState(3)');
@@ -60,12 +68,21 @@ describe('Market Insights responsive feeds and keyboard tabs', () => {
     expect(source).toContain('col-span-full rounded border border-slate-800');
   });
 
+  it('distinguishes provider publication time from app receipt time and labels estimates as sourced', () => {
+    expect(source).toContain("translateText('Published', getAppLanguage())");
+    expect(source).toContain("translateText('App received', getAppLanguage())");
+    expect(source).toContain("translateText('Provider-sourced fundamentals', getAppLanguage())");
+    expect(source).toContain("translateText('Provider analyst estimates · not a prediction', getAppLanguage())");
+    expect(source).toContain("translateText('Community posts are user discussion, not verified market evidence.', getAppLanguage())");
+    expect(source).toContain('aria-busy={currentNewsLoading}');
+  });
+
   it('retains the existing loading, empty, and error branches for both feeds', () => {
-    expect(source).toContain('MarketInsightsLoadingSkeleton label="Loading company news…"');
-    expect(source).toContain('MarketInsightsLoadingSkeleton label="Loading Stocktwits stream…"');
-    expect(source).toContain('Failed to load news:');
-    expect(source).toContain('No recent news found.');
-    expect(source).toContain('Stocktwits unavailable:');
-    expect(source).toContain('No recent Stocktwits messages found.');
+    expect(source).toContain("translateText('Loading company news…', getAppLanguage())");
+    expect(source).toContain("translateText('Loading Stocktwits stream…', getAppLanguage())");
+    expect(source).toContain("translateText('Failed to load news', getAppLanguage())");
+    expect(source).toContain("translateText('No recent news found.', getAppLanguage())");
+    expect(source).toContain("translateText('Stocktwits unavailable', getAppLanguage())");
+    expect(source).toContain("translateText('No recent Stocktwits messages found.', getAppLanguage())");
   });
 });

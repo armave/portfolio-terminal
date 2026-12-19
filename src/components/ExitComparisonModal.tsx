@@ -394,9 +394,11 @@ export function ExitComparisonModal({ initialTicker, storageKey, onClose }: Exit
       dialogClassName="exit-comparison-dialog flex w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-cyan-900/50 bg-slate-950 shadow-2xl shadow-black/60"
       dialogRef={dialogRef}
       ariaLabelledBy="exitComparisonTitle"
+      ariaDescribedBy="exitComparisonDescription"
       closeRef={closeRef}
       onClose={onClose}
     >
+        <p id="exitComparisonDescription" class="sr-only">{translateText('Compare two hypothetical exit periods by date and price. Results update as you edit.', language)}</p>
         <header class="flex shrink-0 items-start justify-between gap-3 border-b border-slate-800 bg-gradient-to-r from-slate-900 via-slate-900 to-cyan-950/30 px-4 py-4 sm:px-6">
           <div class="min-w-0">
             <span class="text-[10px] font-bold uppercase tracking-[0.18em] text-cyan-300">{translateText('MARKET TOOLS', language)}</span>
