@@ -2014,4 +2014,12 @@ export const RU_TRANSLATIONS: Record<string, string> = {
   "Reconnect to the internet before running application checks. Sign-in and authenticated portfolio data require a connection.": "Перед проверкой приложения восстановите подключение к интернету. Для входа и доступа к аутентифицированным данным портфеля требуется подключение.",
   "Review the cloud synchronization and local persistence details below before choosing a recovery action. This check does not restore or repair portfolio records.": "Перед восстановлением проверьте сведения о синхронизации с облаком и локальном хранении ниже. Эта проверка не восстанавливает и не исправляет записи портфеля.",
   "A missing record may be expected in a first-use workspace; record presence does not validate contents or confirm a cloud copy.": "Отсутствие записи возможно в новой рабочей области; наличие записи не подтверждает её корректность или наличие копии в облаке.",
+
+  // Portfolio history review scope and guest assignment lifecycle.
+  'Assignment history is not the same as current holdings. Active assignment values and closed sale proceeds are reported separately.': 'История назначений не равна текущим позициям. Стоимость активных назначений и выручка от закрытых продаж показаны отдельно.',
+  'These figures reflect the current filters. Open cost basis and market value include active assignments only; closed proceeds and net profit remain separate.': 'Эти показатели соответствуют текущим фильтрам. Себестоимость и рыночная стоимость открытых позиций включают только активные назначения; выручка и чистая прибыль по закрытым назначениям показаны отдельно.',
+  'Sale proceeds': 'Выручка от продажи',
+  'P&L unavailable': 'Прибыль/убыток недоступны',
+  'Current cash and margin debt are account-state snapshots; history filters do not change them.': 'Текущие денежные средства и маржинальный долг — снимки состояния счёта; фильтры истории на них не влияют.',
+  'Historical movement across all matching rows, not a full-account lifetime total.': 'Историческое движение по всем подходящим строкам, а не совокупный итог по счёту за всё время.',
 };
