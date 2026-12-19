@@ -448,8 +448,9 @@ describe('workspace density and responsive Market Tools layout', () => {
     expect(stylesheet).toContain('border: 0;\n  border-bottom: 1px solid rgba(100, 116, 139, 0.3);');
     expect(stylesheet).toContain('padding: 0 0 0.55rem;');
     expect(stylesheet).toContain('box-shadow: none;');
-    const primaryRule = stylesheet.slice(stylesheet.lastIndexOf('.workspace-nav-primary-list {')).split('}')[0];
-    const statusRule = stylesheet.slice(stylesheet.lastIndexOf('.workspace-header-status {')).split('}')[0];
+    const headerStylesStart = stylesheet.indexOf('/* Shared cross-role workspace navigation and status system.');
+    const primaryRule = stylesheet.slice(stylesheet.indexOf('.workspace-nav-primary-list {', headerStylesStart)).split('}')[0];
+    const statusRule = stylesheet.slice(stylesheet.indexOf('.workspace-header-status {', headerStylesStart)).split('}')[0];
     expect(primaryRule).toContain('padding: 0;');
     expect(primaryRule).toContain('border: 0;');
     expect(primaryRule).toContain('background: transparent;');
