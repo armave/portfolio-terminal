@@ -1076,6 +1076,17 @@ async function assertFinancialHeaderLayout(page, view) {
       const toolsBounds = tools?.getBoundingClientRect();
       const marketPanel = tools?.querySelector('.portfolio-market-tools');
       const panelBounds = marketPanel?.getBoundingClientRect();
+      const marketPanelStyle = marketPanel ? getComputedStyle(marketPanel) : null;
+      // CSS container size queries use the content box. Exclude panel padding
+      // instead of comparing the border-box width to the 30rem breakpoint.
+      const marketPanelContentWidth = marketPanel && marketPanelStyle
+        ? Math.max(
+          0,
+          marketPanel.clientWidth -
+            Number.parseFloat(marketPanelStyle.paddingLeft || '0') -
+            Number.parseFloat(marketPanelStyle.paddingRight || '0')
+        )
+        : 0;
       const actionGrid = marketPanel?.querySelector('.market-tools-section--scenario .market-tools-grid');
       const intelligenceGrid = marketPanel?.querySelector('.market-tools-section--intelligence .market-tools-grid');
       const intelligenceSection = marketPanel?.querySelector('.market-tools-section--intelligence');
@@ -1202,6 +1213,7 @@ async function assertFinancialHeaderLayout(page, view) {
         intelligenceColumns: intelligenceGrid ? getComputedStyle(intelligenceGrid).gridTemplateColumns.split(/\s+/).filter(Boolean).length : 0,
         intelligenceCardCount: intelligenceSection?.querySelectorAll('.market-tool-card').length ?? 0,
         marketPanelWidth: panelBounds?.width ?? 0,
+        marketPanelContentWidth,
         sideBlocksSameHeight: Boolean(
           healthColumnBounds && panelBounds &&
           Math.abs(healthColumnBounds.top - panelBounds.top) <= 2 &&
@@ -1344,17 +1356,9 @@ async function assertFinancialHeaderLayout(page, view) {
     if (viewport.width >= 1024 && layout.healthColumnWidth > 30 * 16 && layout.summaryHeight < 220) {
       throw new Error('The transferred financial summary should expand to use the available desktop health-column space: ' + JSON.stringify(layout));
     }
-    // Compare each screenshot against the layout contract of its own revision.
-    // The base may use the legacy 15rem explicit-grid cutoff; this candidate
-    // stacks actions until the Market Tools panel exceeds 30rem.
-    const baseAlreadyUsesTwoUpGrid = Boolean(
-      layout.scenarioGridClass?.split(/\s+/).includes('market-tools-grid--two-up')
-    );
-    const marketToolsSupportsTwoColumns = isBeforeVisualSnapshot
-      ? baseAlreadyUsesTwoUpGrid
-        ? layout.marketPanelWidth > 15 * 16
-        : viewport.width >= 768 && layout.marketPanelWidth > 22 * 16
-      : layout.marketPanelWidth > 30 * 16;
+    // Match the named CSS container query: two actions fit only when the
+    // Market Tools content box exceeds the same 30rem breakpoint.
+    const marketToolsSupportsTwoColumns = layout.marketPanelContentWidth > 30 * 16;
     const expectedScenarioColumns = marketToolsSupportsTwoColumns ? 2 : 1;
     const expectedIntelligenceColumns = marketToolsSupportsTwoColumns && layout.intelligenceCardCount > 1 ? 2 : 1;
     if (layout.scenarioColumns !== expectedScenarioColumns || layout.intelligenceColumns !== expectedIntelligenceColumns) {
