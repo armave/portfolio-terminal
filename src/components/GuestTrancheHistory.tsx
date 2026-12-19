@@ -344,7 +344,7 @@ export function GuestTrancheHistory({ records, activeTranches }: GuestTrancheHis
           <button
             type="button"
             onClick={clearAllFilters}
-            class="min-h-8 rounded border border-slate-700 px-3 text-[10px] font-semibold text-slate-300 transition hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300"
+            class="min-h-11 rounded border border-slate-700 px-3 text-[10px] font-semibold text-slate-300 transition hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300"
           >
             {translateText('Clear all', getAppLanguage())}
           </button>
@@ -359,7 +359,7 @@ export function GuestTrancheHistory({ records, activeTranches }: GuestTrancheHis
       ) : filteredRecords.length === 0 ? (
         <div class="rounded-lg border border-dashed border-slate-800 px-3 py-5 text-center text-xs text-slate-500">
           <p>{translateText('No stocks match these filters.', getAppLanguage())}</p>
-          <button type="button" onClick={clearAllFilters} class="mt-3 min-h-9 rounded border border-slate-700 px-3 font-semibold text-slate-200 transition hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300">
+          <button type="button" onClick={clearAllFilters} class="mt-3 min-h-11 rounded border border-slate-700 px-3 font-semibold text-slate-200 transition hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300">
             {translateText('Clear filters', getAppLanguage())}
           </button>
         </div>

@@ -904,6 +904,10 @@ describe('Closed Trades removable filters', () => {
     expect(source).toContain('const activeNonDefaultTradeFilterCount = activeTradeFilters.length;');
     expect(source).toContain('onClick={clearTradeFilters}');
   });
+
+  it('keeps the Clear all filter action at the 44px touch-target minimum', () => {
+    expect(readSource()).toContain('onClick={clearTradeFilters} class="min-h-11 rounded border border-slate-700');
+  });
 });
 
 describe('device-persisted Trades disclosures', () => {
