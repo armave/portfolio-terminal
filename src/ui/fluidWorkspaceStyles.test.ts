@@ -55,17 +55,20 @@ describe('fluid workspace styles', () => {
     expect(stylesheet).toMatch(/\.portfolio-health-summary-column\s*\.portfolio-micro-row\s*\.portfolio-metric-value\s*\{[^}]*font-size:\s*0\.88rem;/s);
   });
 
-  it('uses two-column Market Tools grids when the panel has enough width', () => {
+  it('keeps two-action Market Tools grids two-up on mobile and narrow panels', () => {
     expect(stylesheet).toMatch(/\.portfolio-market-tools\s*\{[^}]*container-name:\s*portfolio-market-tools;/s);
     expect(stylesheet).toContain('.market-tools-section--scenario .market-tools-grid');
     expect(stylesheet).toContain('.market-tools-section--intelligence:not(.market-tools-section--single-action) .market-tools-grid');
     expect(stylesheet).toMatch(/grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/);
     expect(stylesheet).toMatch(/\.market-tools-section--scenario \.market-tool-card,[\s\S]*?min-height:\s*4rem;/);
-    expect(stylesheet).toMatch(/@container portfolio-market-tools \(max-width: 22rem\)/);
     expect(stylesheet).toContain('.market-tools-section--single-action .market-tools-grid,');
     expect(stylesheet).toContain('grid-template-columns: minmax(0, 1fr);');
-    expect(stylesheet).toMatch(/@container portfolio-market-tools \(max-width: 22rem\)[\s\S]*?grid-template-columns:\s*minmax\(0,\s*1fr\)/);
-    expect(stylesheet).toMatch(/@media\s*\(max-width:\s*767px\)[\s\S]*?\.market-tools-section--scenario \.market-tools-grid[\s\S]*?grid-template-columns:\s*minmax\(0,\s*1fr\)/);
+    expect(stylesheet).toMatch(/@container portfolio-market-tools \(max-width: 22rem\)[\s\S]*?grid-template-columns:\s*minmax\(0,\s*1fr\)\s+auto;/);
+    expect(stylesheet).toMatch(/@container portfolio-market-tools \(max-width: 22rem\)[\s\S]*?grid-column:\s*1\s*\/\s*-1;/);
+    expect(stylesheet).toMatch(/@container portfolio-market-tools \(max-width: 15rem\)[\s\S]*?grid-template-columns:\s*minmax\(0,\s*1fr\)/);
+    expect(stylesheet).not.toContain(
+      '.market-tools-section--scenario .market-tools-grid,\n  .market-tools-section--intelligence .market-tools-grid {\n    grid-template-columns: minmax(0, 1fr);\n  }'
+    );
   });
 
   it('stretches the health and Market Tools side blocks to the same desktop height', () => {
