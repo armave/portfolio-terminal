@@ -4241,7 +4241,7 @@ table tbody tr:hover {
   gap: 0.85rem;
   width: 100%;
   min-width: 0;
-  padding: 0.9rem;
+  padding: 0.9rem 0.4rem;
   border: 1px solid rgba(148, 163, 184, 0.12);
   border-radius: 0.75rem;
   background: rgba(2, 6, 23, 0.55);
@@ -4436,7 +4436,7 @@ table tbody tr:hover {
 @media (max-width: 767px) {
   .portfolio-market-tools {
     gap: 0.75rem;
-    padding: 0.75rem;
+    padding: 0.75rem 0.35rem;
   }
 
   .market-tools-grid {
