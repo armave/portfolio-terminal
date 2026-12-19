@@ -29,11 +29,11 @@ describe('shared workspace navigation visual system', () => {
   });
 
   it('uses inset surfaces for the workspace banner, primary/ticker groups, and status cluster', () => {
-    const headerSurface = stylesheet.match(/#boardHeaderBanner\s*\{([^}]*)\}/)?.[1] ?? '';
-    const primaryGroup = stylesheet.match(/\.workspace-nav-primary-list\s*\{([^}]*)\}/)?.[1] ?? '';
-    const tickerGroup = stylesheet.match(/\.workspace-nav-ticker-list\s*\{([^}]*)\}/)?.[1] ?? '';
-    const statusGroup = stylesheet.match(/\.workspace-header-status\s*\{([^}]*)\}/)?.[1] ?? '';
-    const navButton = stylesheet.match(/\.workspace-nav-button\s*\{([^}]*)\}/)?.[1] ?? '';
+    const headerSurface = stylesheet.match(/^#boardHeaderBanner\s*\{([^}]*)\}/m)?.[1] ?? '';
+    const primaryGroup = stylesheet.match(/^\.workspace-nav-primary-list\s*\{([^}]*)\}/m)?.[1] ?? '';
+    const tickerGroup = stylesheet.match(/^\.workspace-nav-ticker-list\s*\{([^}]*)\}/m)?.[1] ?? '';
+    const statusGroup = stylesheet.match(/^\.workspace-header-status\s*\{([^}]*)\}/m)?.[1] ?? '';
+    const navButton = stylesheet.match(/^\.workspace-nav-button\s*\{([^}]*)\}/m)?.[1] ?? '';
 
     expect(headerSurface).toContain('padding: clamp(0.65rem, 1vw, 0.9rem);');
     expect(headerSurface).toContain('border-radius: 1rem;');
