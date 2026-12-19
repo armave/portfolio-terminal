@@ -123,9 +123,11 @@ export function TrancheDetailsModal({
       dialogRef={dialogRef}
       dialogId="trancheDetailsDialog"
       ariaLabelledBy="trancheDetailsTitle"
+      ariaDescribedBy="trancheDetailsDescription"
       closeRef={closeRef}
       onClose={onClose}
     >
+      <p id="trancheDetailsDescription" class="sr-only">{translateText('Review available quantities and recorded acquisition details for this position.', language)}</p>
       <header class="tranche-details-header">
         <div class="min-w-0">
           <p class="tranche-details-eyebrow">{translateText('Position tranches', language)}</p>

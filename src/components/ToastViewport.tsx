@@ -26,15 +26,15 @@ export function ToastViewport({ toasts }: ToastViewportProps) {
         <div
           key={toast.id}
           role={toast.variant === 'error' ? 'alert' : 'status'}
-          class={`pointer-events-auto flex max-w-full items-center rounded-lg border bg-slate-900/95 px-3.5 py-2 text-xs font-mono font-semibold shadow-lg backdrop-blur transition-[opacity,transform] duration-200 ease-out ${VARIANT_CLASSES[toast.variant]} ${toast.isClosing ? 'opacity-0 translate-x-2' : ''}`.trim()}
+          class={`pointer-events-auto flex max-w-full items-start rounded-lg border bg-slate-900/95 px-3.5 py-2 text-xs font-mono font-semibold shadow-lg backdrop-blur transition-[opacity,transform] duration-200 ease-out ${VARIANT_CLASSES[toast.variant]} ${toast.isClosing ? 'opacity-0 translate-x-2' : ''}`.trim()}
           data-toast-variant={toast.variant}
         >
-          <span class="min-w-0 flex-1">{toast.message}</span>
+          <span class="min-w-0 flex-1 whitespace-normal break-words leading-relaxed [overflow-wrap:anywhere]">{toast.message}</span>
           <button
             type="button"
             onClick={() => dismissToast(toast.id)}
             aria-label={translateText('Dismiss notification', getAppLanguage())}
-            class="ml-2 inline-flex min-h-6 min-w-6 shrink-0 items-center justify-center rounded text-slate-400 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 focus-visible:ring-offset-1 focus-visible:ring-offset-slate-900"
+            class="ml-2 inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded text-slate-400 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 focus-visible:ring-offset-1 focus-visible:ring-offset-slate-900"
           >
             <span aria-hidden="true">×</span>
           </button>
