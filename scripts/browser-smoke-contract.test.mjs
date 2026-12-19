@@ -25,11 +25,13 @@ describe('Margin browser smoke quote-context ownership', () => {
     expect(browserSmoke).toContain("page.locator('#boardTitle').click()");
   });
 
-  it('compares Market Tools card columns against each screenshot layout contract', () => {
-    expect(browserSmoke).toContain('const baseAlreadyUsesTwoUpGrid = Boolean(');
-    expect(browserSmoke).toContain('const marketToolsSupportsTwoColumns = isBeforeVisualSnapshot');
-    expect(browserSmoke).toContain('layout.marketPanelWidth > 15 * 16');
-    expect(browserSmoke).toContain('layout.marketPanelWidth > 30 * 16');
+  it('compares Market Tools card columns against the CSS container content-width contract', () => {
+    expect(browserSmoke).toContain('const marketPanelContentWidth = marketPanel && marketPanelStyle');
+    expect(browserSmoke).toContain('marketPanel.clientWidth -');
+    expect(browserSmoke).toContain('marketPanelContentWidth,');
+    expect(browserSmoke).toContain('const marketToolsSupportsTwoColumns = layout.marketPanelContentWidth > 30 * 16;');
+    expect(browserSmoke).not.toContain('const baseAlreadyUsesTwoUpGrid = Boolean(');
+    expect(browserSmoke).not.toContain('layout.marketPanelWidth > 15 * 16');
   });
 
   it('validates the rendered mobile navigation model for both visual-review snapshots', () => {
