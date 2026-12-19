@@ -6827,3 +6827,12 @@ table tbody tr:hover {
     backdrop-filter: blur(12px);
   }
 }
+
+/* High-specificity mobile/container override: keep two-action sections two-up
+   after the generic mobile grid reset, but preserve the ultra-narrow fallback. */
+@container portfolio-market-tools (min-width: 15.01rem) {
+  .portfolio-market-tools .market-tools-section--scenario .market-tools-grid,
+  .portfolio-market-tools .market-tools-section--intelligence:not(.market-tools-section--single-action) .market-tools-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
