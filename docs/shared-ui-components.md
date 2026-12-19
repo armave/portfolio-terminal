@@ -2,6 +2,13 @@
 
 These components standardize presentation across desks without introducing a second owner for application state, financial data, synchronization, or notification lifecycle.
 
+## ModalFrame
+
+- **Component:** `src/components/ModalFrame.tsx`
+- Provides the shared backdrop, dialog semantics, reduced-motion-aware transition, and close lifecycle for secondary workflow dialogs.
+- The backdrop respects safe areas and contains its own overscroll. Dialog content remains independently scrollable in each caller.
+- Callers provide a title and optional description through `ariaLabelledBy` / `ariaDescribedBy`. `useDialogFocus` remains the focus-entry, Escape, restoration, stacking and document scroll-lock owner; do not add another modal lifecycle or scroll-lock implementation.
+
 ## OperationActivityIndicator
 
 - **Component:** `src/components/OperationActivityIndicator.tsx`
