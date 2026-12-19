@@ -98,3 +98,15 @@ describe('Portfolio Health Center', () => {
   });
 
 });
+
+describe('Portfolio Health Center cross-device source cards', () => {
+  it('keeps source cards equal-height, readable and independently actionable at touch size', () => {
+    const source = readSource();
+    expect(source).toContain('flex h-full min-w-0 flex-col');
+    expect(source).toContain('break-words text-sm font-semibold leading-snug');
+    expect(source).toContain('mt-auto inline-flex min-h-11');
+    for (const title of ['TradeNet account stream', 'Market quotes', 'Trade history']) {
+      expect(source).toContain(title);
+    }
+  });
+});
