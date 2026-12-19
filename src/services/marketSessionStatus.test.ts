@@ -2,12 +2,58 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   clearMarketSessionStatusSnapshot,
   getMarketDataSessionResolution,
+  getMarketDepthAvailability,
   getQuoteStreamPauseResolution,
   isMarketDataSessionClosed,
-  setMarketSessionStatusSnapshot
+  setMarketSessionStatusLoading,
+  setMarketSessionStatusSnapshot,
+  setMarketSessionStatusUnavailable,
+  subscribeMarketSessionStatus
 } from './marketSessionStatus';
 
 describe('shared market-session source selection', () => {
+  it('fails closed until an authenticated fresh status is available', () => {
+    const now = new Date('2026-12-07T15:00:00.000Z').getTime();
+    expect(getMarketDepthAvailability(now)).toBe('checking');
+
+    setMarketSessionStatusLoading();
+    expect(getMarketDepthAvailability(now)).toBe('checking');
+
+    setMarketSessionStatusSnapshot('MARKET', now);
+    expect(getMarketDepthAvailability(now)).toBe('available');
+
+    setMarketSessionStatusUnavailable();
+    expect(getMarketDepthAvailability(now)).toBe('unavailable');
+  });
+
+  it('enables fresh open and mixed phases, but disables confirmed closed and stale phases', () => {
+    const openNow = new Date('2026-12-07T15:00:00.000Z').getTime();
+    setMarketSessionStatusSnapshot('PREMARKET', openNow);
+    expect(getMarketDepthAvailability(openNow)).toBe('available');
+    setMarketSessionStatusSnapshot('MIXED', openNow);
+    expect(getMarketDepthAvailability(openNow)).toBe('available');
+
+    const closedNow = new Date('2026-12-12T16:00:00.000Z').getTime();
+    setMarketSessionStatusSnapshot('CLOSED', closedNow);
+    expect(getMarketDepthAvailability(closedNow)).toBe('closed');
+    expect(getMarketDepthAvailability(closedNow + 16 * 60 * 1000)).toBe('unavailable');
+  });
+
+  it('preserves the documented overnight read-only depth probe when provider status reports closed', () => {
+    const overnightNow = new Date('2026-12-07T02:30:00.000Z').getTime();
+    setMarketSessionStatusSnapshot('CLOSED', overnightNow);
+    expect(getMarketDepthAvailability(overnightNow)).toBe('available');
+  });
+
+  it('notifies mounted depth controls when market-status lifecycle changes', () => {
+    let notifications = 0;
+    const unsubscribe = subscribeMarketSessionStatus(() => { notifications += 1; });
+    setMarketSessionStatusLoading();
+    setMarketSessionStatusSnapshot('MARKET', Date.now());
+    setMarketSessionStatusUnavailable();
+    unsubscribe();
+    expect(notifications).toBe(3);
+  });
   afterEach(() => clearMarketSessionStatusSnapshot());
 
   it('lets a fresh provider-open phase override a locally closed interval', () => {
