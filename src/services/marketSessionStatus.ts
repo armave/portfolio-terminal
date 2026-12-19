@@ -6,7 +6,10 @@ import {
 } from './marketSession';
 import { getDateTimeFormatter } from '../utils/intlFormatters';
 
-type ProviderMarketPhase = 'PREMARKET' | 'MARKET' | 'POSTMARKET' | 'CLOSED' | 'MIXED';
+type ProviderMarketPhase = 'PREMARKET' | 'MARKET' | 'POSTMARKET' | 'OVERNIGHT' | 'CLOSED' | 'MIXED';
+
+export type MarketDepthAvailability = 'checking' | 'available' | 'closed' | 'unavailable';
+type MarketStatusLifecycle = 'unknown' | 'loading' | 'ready' | 'unavailable';
 
 interface MarketSessionStatusSnapshot {
   status: string;
@@ -31,6 +34,44 @@ const MARKET_STATUS_FUTURE_TOLERANCE_MS = 60 * 1000;
 const PROVIDER_CLOSED_RECHECK_MS = 5 * 60 * 1000;
 
 let providerSnapshot: MarketSessionStatusSnapshot | null = null;
+let marketStatusLifecycle: MarketStatusLifecycle = 'unknown';
+const marketStatusListeners = new Set<() => void>();
+
+function notifyMarketStatusListeners(): void {
+  for (const listener of marketStatusListeners) listener();
+}
+
+/** Subscribe UI consumers to the compact status lifecycle; no provider payload is exposed. */
+export function subscribeMarketSessionStatus(listener: () => void): () => void {
+  marketStatusListeners.add(listener);
+  return () => marketStatusListeners.delete(listener);
+}
+
+export function setMarketSessionStatusLoading(): void {
+  marketStatusLifecycle = 'loading';
+  notifyMarketStatusListeners();
+}
+
+/** Mark the current status unusable while preserving its last-known-good snapshot for other consumers. */
+export function setMarketSessionStatusUnavailable(): void {
+  marketStatusLifecycle = 'unavailable';
+  notifyMarketStatusListeners();
+}
+
+/** Depth is enabled only by a fresh, recognized provider phase. Unknown and stale status fail closed. */
+export function getMarketDepthAvailability(now = Date.now()): MarketDepthAvailability {
+  if (marketStatusLifecycle === 'unknown' || marketStatusLifecycle === 'loading') return 'checking';
+  if (marketStatusLifecycle === 'unavailable' || !isFresh(providerSnapshot, now)) return 'unavailable';
+
+  const phase = normalizeProviderPhase(providerSnapshot?.status);
+  if (!phase) return 'unavailable';
+  if (phase === 'CLOSED') {
+    // Keep the existing documented overnight depth probe, while treating every
+    // other provider-confirmed closed phase as unavailable for live depth.
+    return getUsEquityMarketSession(new Date(now)) === 'OVERNIGHT' ? 'available' : 'closed';
+  }
+  return 'available';
+}
 
 function normalizeProviderPhase(value: unknown): ProviderMarketPhase | null {
   const normalized = String(value ?? '').trim().toUpperCase()
@@ -52,6 +93,9 @@ function normalizeProviderPhase(value: unknown): ProviderMarketPhase | null {
     case 'AFTER':
     case 'AFTERHOURS':
       return 'POSTMARKET';
+    case 'OVERNIGHT':
+    case 'OVERNIGHTSESSION':
+      return 'OVERNIGHT';
     case 'CLOSE':
     case 'CLOSED':
       return 'CLOSED';
@@ -87,13 +131,19 @@ export function setMarketSessionStatusSnapshot(
   const normalized = normalizeProviderPhase(status);
   if (!normalized || !Number.isFinite(updatedAt) || Number(updatedAt) < 0) {
     providerSnapshot = null;
+    marketStatusLifecycle = 'unavailable';
+    notifyMarketStatusListeners();
     return;
   }
   providerSnapshot = { status: normalized, updatedAt: Number(updatedAt) };
+  marketStatusLifecycle = 'ready';
+  notifyMarketStatusListeners();
 }
 
 export function clearMarketSessionStatusSnapshot(): void {
   providerSnapshot = null;
+  marketStatusLifecycle = 'unknown';
+  notifyMarketStatusListeners();
 }
 
 export function getMarketDataSessionResolution(now = Date.now()): MarketDataSessionResolution {
