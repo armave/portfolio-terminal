@@ -569,6 +569,7 @@ describe('cross-device financial header hierarchy', () => {
     expect(styles).toContain('.market-tools-grid--two-up .market-tool-card');
     expect(styles).toContain('.market-tool-card:focus-visible {');
     expect(styles).toContain('.market-tools-section--portfolio .market-tools-grid {');
+    expect(styles).toContain('@container portfolio-market-tools (max-width: 30rem)');
     expect(styles).toContain('@media (max-width: 767px)');
   });
 

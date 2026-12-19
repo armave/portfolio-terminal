@@ -63,7 +63,7 @@ describe('fluid workspace styles', () => {
     expect(mobilePanelRule).toContain('padding: 0.75rem 0.35rem;');
   });
 
-  it('keeps explicitly marked two-action Market Tools grids two-up on mobile', () => {
+  it('adapts explicitly marked two-action Market Tools grids to the panel width', () => {
     expect(stylesheet).toContain('.portfolio-market-tools {');
     expect(stylesheet).toContain('container-name: portfolio-market-tools;');
     expect(stylesheet).toContain('.market-tools-grid--two-up {');
@@ -72,7 +72,7 @@ describe('fluid workspace styles', () => {
     expect(stylesheet).toContain('@container portfolio-market-tools (max-width: 22rem)');
     expect(stylesheet).toContain('grid-template-columns: minmax(0, 1fr) auto;');
     expect(stylesheet).toContain('grid-column: 1 / -1;');
-    expect(stylesheet).toContain('@container portfolio-market-tools (max-width: 15rem)');
+    expect(stylesheet).toContain('@container portfolio-market-tools (max-width: 30rem)');
     expect(stylesheet).toContain('.portfolio-market-tools .market-tools-grid--two-up {');
     expect(stylesheet).toContain('.market-tools-section--single-action .market-tools-grid,');
     expect(stylesheet).toContain('.market-tools-section--portfolio .market-tools-grid {');
