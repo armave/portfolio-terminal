@@ -116,11 +116,13 @@ export function GuestTrancheHistory({ records, activeTranches }: GuestTrancheHis
     setFromDate(range.fromDate);
     setToDate(range.toDate);
     setDatePreset(preset);
+    pagination.setPage(1);
   };
   const updateCustomDateRange = (nextFromDate: string, nextToDate: string) => {
     setFromDate(nextFromDate);
     setToDate(nextToDate);
     setDatePreset(nextFromDate || nextToDate ? 'custom' : 'all');
+    pagination.setPage(1);
   };
 
   const filteredRecords = useMemo(() => filterGuestTrancheLedger(records, {
@@ -136,6 +138,44 @@ export function GuestTrancheHistory({ records, activeTranches }: GuestTrancheHis
     () => summarizeGuestTrancheLedger(filteredRecords, activeTranches),
     [filteredRecords, activeTranches]
   );
+  const activeFilters: Array<{ key: string; label: string; remove: () => void }> = [];
+  if (tickerFilter.trim()) {
+    activeFilters.push({
+      key: 'ticker',
+      label: translateText('Ticker', getAppLanguage()) + ': ' + tickerFilter.trim(),
+      remove: () => { setTickerFilter(''); pagination.setPage(1); }
+    });
+  }
+  if (statusFilter !== 'all') {
+    activeFilters.push({
+      key: 'status',
+      label: translateText(STATUS_LABELS[statusFilter], getAppLanguage()),
+      remove: () => { setStatusFilter('all'); pagination.setPage(1); }
+    });
+  }
+  if (fromDate || toDate) {
+    const dateLabel = datePreset === 'custom'
+      ? [fromDate || '—', toDate || '—'].join(' – ')
+      : translateText(DATE_RANGE_PRESETS.find((preset) => preset.value === datePreset)?.label ?? 'All time', getAppLanguage());
+    activeFilters.push({
+      key: 'date',
+      label: translateText('Date range', getAppLanguage()) + ': ' + dateLabel,
+      remove: () => {
+        setFromDate('');
+        setToDate('');
+        setDatePreset('all');
+        pagination.setPage(1);
+      }
+    });
+  }
+  const clearAllFilters = () => {
+    setTickerFilter('');
+    setStatusFilter('all');
+    setFromDate('');
+    setToDate('');
+    setDatePreset('all');
+    pagination.setPage(1);
+  };
   const marketValueLabel = summary.unpricedOpenTranches > 0
     ? summary.pricedOpenTranches > 0 ? '≥ ' + formatUSD(summary.currentMarketValue) : '—'
     : formatUSD(summary.currentMarketValue);
@@ -183,6 +223,10 @@ export function GuestTrancheHistory({ records, activeTranches }: GuestTrancheHis
         }
       />
 
+      <p class="max-w-4xl text-xs leading-relaxed text-slate-400">
+        {translateText('Assignment history is not the same as current holdings. Active assignment values and closed sale proceeds are reported separately.', getAppLanguage())}
+      </p>
+
       <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <div class="rounded-lg border border-slate-800 bg-slate-900/70 p-2.5">
           <p class="text-[11px] uppercase tracking-wide text-slate-400">{translateText('Active assignments', getAppLanguage())}</p>
@@ -201,6 +245,9 @@ export function GuestTrancheHistory({ records, activeTranches }: GuestTrancheHis
           <p class="mt-1 font-mono text-lg font-bold text-cyan-300">{summary.pricedOpenTranches + summary.unpricedOpenTranches > 0 ? marketValueLabel : '—'}</p>
         </div>
       </div>
+      <p class="text-[10px] leading-relaxed text-slate-500">
+        {translateText('These figures reflect the current filters. Open cost basis and market value include active assignments only; closed proceeds and net profit remain separate.', getAppLanguage())}
+      </p>
       <div class="space-y-3">
         <div class="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-end">
           <div class="flex min-w-0 flex-col gap-1 text-[11px] font-semibold uppercase tracking-wide text-slate-400 sm:min-w-[8rem] sm:flex-1">
@@ -280,6 +327,29 @@ export function GuestTrancheHistory({ records, activeTranches }: GuestTrancheHis
           {renderDateControls()}
         </div>
       </div>
+      {activeFilters.length > 0 && (
+        <div class="history-filter-chip-list" role="group" aria-label={translateText('Active filters', getAppLanguage())}>
+          {activeFilters.map((filter) => (
+            <button
+              key={filter.key}
+              type="button"
+              class="history-filter-chip cursor-pointer transition hover:border-cyan-500/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300"
+              aria-label={translateText('Remove filter', getAppLanguage()) + ': ' + filter.label}
+              onClick={filter.remove}
+            >
+              <span>{filter.label}</span>
+              <span class="ml-1 shrink-0" aria-hidden="true">×</span>
+            </button>
+          ))}
+          <button
+            type="button"
+            onClick={clearAllFilters}
+            class="min-h-8 rounded border border-slate-700 px-3 text-[10px] font-semibold text-slate-300 transition hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300"
+          >
+            {translateText('Clear all', getAppLanguage())}
+          </button>
+        </div>
+      )}
 
       {records.length === 0 ? (
         <div class="rounded-lg border border-dashed border-slate-800 px-3 py-5 text-center text-xs text-slate-500">
@@ -287,14 +357,19 @@ export function GuestTrancheHistory({ records, activeTranches }: GuestTrancheHis
           <p class="mt-2 leading-relaxed">{translateText('Your stock purchases and completed trades will appear here after the next portfolio update.', getAppLanguage())}</p>
         </div>
       ) : filteredRecords.length === 0 ? (
-        <p class="rounded-lg border border-dashed border-slate-800 px-3 py-5 text-center text-xs text-slate-500">{translateText('No stocks match these filters.', getAppLanguage())}</p>
+        <div class="rounded-lg border border-dashed border-slate-800 px-3 py-5 text-center text-xs text-slate-500">
+          <p>{translateText('No stocks match these filters.', getAppLanguage())}</p>
+          <button type="button" onClick={clearAllFilters} class="mt-3 min-h-9 rounded border border-slate-700 px-3 font-semibold text-slate-200 transition hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300">
+            {translateText('Clear filters', getAppLanguage())}
+          </button>
+        </div>
       ) : (
         <>
 
         <div id="guestTrancheHistoryMobileCards" class="sm:hidden space-y-2">
           {visibleGroupedRecords.map((group) => {
             const metrics = getGuestHistoryRowMetrics(group, activeTranches);
-            const { record, assignedQuantity, averagePrice, status, statusLabel, statusClass, currentOrExitPnl } = metrics;
+            const { record, assignedQuantity, averagePrice, status, statusLabel, statusClass, value, currentOrExitPnl } = metrics;
             return (
               <article key={metrics.grouped.map((item) => item.assignmentId).join('|')} class="rounded-lg border border-slate-800 bg-slate-950/70 p-3">
                 <div class="flex flex-wrap items-start justify-between gap-2">
@@ -313,8 +388,12 @@ export function GuestTrancheHistory({ records, activeTranches }: GuestTrancheHis
                     <dt class="text-[10px] uppercase tracking-wide text-slate-500">{translateText('Entry price', getAppLanguage())}</dt>
                     <dd class="mt-0.5 font-mono text-sm font-semibold tabular-nums text-slate-200">{averagePrice !== null ? formatUSD(averagePrice) : '—'}</dd>
                   </div>
-                  <div class="col-span-2">
-                    <dt class="text-[10px] uppercase tracking-wide text-slate-500">{translateText(status === 'active' ? 'Unrealized P/L' : 'Net P&L', getAppLanguage())}</dt>
+                  <div>
+                    <dt class="text-[10px] uppercase tracking-wide text-slate-500">{translateText(status === 'active' ? 'Current market value' : status === 'closed' ? 'Sale proceeds' : 'Value', getAppLanguage())}</dt>
+                    <dd class="mt-0.5 font-mono text-sm font-semibold tabular-nums text-slate-200">{value !== null ? formatUSD(value) : '—'}</dd>
+                  </div>
+                  <div>
+                    <dt class="text-[10px] uppercase tracking-wide text-slate-500">{translateText(status === 'active' ? 'Unrealized P/L' : status === 'closed' ? 'Net P&L' : 'P&L unavailable', getAppLanguage())}</dt>
                     <dd class={`mt-0.5 font-mono text-sm font-semibold tabular-nums ${currentOrExitPnl === null ? 'text-slate-500' : currentOrExitPnl >= 0 ? 'text-emerald-300' : 'text-rose-300'}`}>
                       {currentOrExitPnl !== null ? (currentOrExitPnl > 0 ? '+' : currentOrExitPnl < 0 ? '−' : '') + formatUSD(Math.abs(currentOrExitPnl)) : '—'}
                     </dd>
@@ -345,7 +424,7 @@ export function GuestTrancheHistory({ records, activeTranches }: GuestTrancheHis
               {visibleGroupedRecords.map((group) => {
                 const metrics = getGuestHistoryRowMetrics(group, activeTranches);
                 const { grouped, record, isClosedTrade, assignedQuantity, openQuantity, averagePrice,
-                  statusLabel, statusClass, value, netProfit } = metrics;
+                  status, statusLabel, statusClass, value, currentOrExitPnl } = metrics;
                 return (
                   <tr key={grouped.map((item) => item.assignmentId).join('|')} class="hover:bg-slate-900/60">
                     <td data-label={translateText('Ticker', getAppLanguage())} class="sticky left-0 z-10 bg-slate-950/95 px-2 py-2 font-bold text-cyan-300">{record.ticker}</td>
@@ -354,9 +433,9 @@ export function GuestTrancheHistory({ records, activeTranches }: GuestTrancheHis
                     <td data-label={translateText('Shares', getAppLanguage())} class="px-2 py-2 text-right tabular-nums text-slate-200">{assignedQuantity.toLocaleString(undefined, { maximumFractionDigits: 4 })}</td>
                     <td data-label={translateText('Remaining shares', getAppLanguage())} class="px-2 py-2 text-right tabular-nums text-slate-200">{openQuantity.toLocaleString(undefined, { maximumFractionDigits: 4 })}</td>
                     <td data-label={translateText('Average cost', getAppLanguage())} class="px-2 py-2 text-right tabular-nums text-slate-300">{averagePrice !== null ? formatUSD(averagePrice) : '—'}</td>
-                    <td data-label={translateText('Value', getAppLanguage())} class="px-2 py-2 text-right tabular-nums text-slate-300">{value !== null ? formatUSD(value) : '—'}</td>
-                    <td data-label={translateText('Net P&L', getAppLanguage())} class={`px-2 py-2 text-right tabular-nums ${netProfit === null ? 'text-slate-500' : netProfit >= 0 ? 'text-emerald-300' : 'text-rose-300'}`}>
-                      {netProfit !== null ? formatUSD(netProfit) : '—'}
+                    <td data-label={translateText(status === 'active' ? 'Current market value' : status === 'closed' ? 'Sale proceeds' : 'Value', getAppLanguage())} class="px-2 py-2 text-right tabular-nums text-slate-300">{value !== null ? formatUSD(value) : '—'}</td>
+                    <td data-label={translateText(status === 'active' ? 'Unrealized P/L' : status === 'closed' ? 'Net P&L' : 'P&L unavailable', getAppLanguage())} class={`px-2 py-2 text-right tabular-nums ${currentOrExitPnl === null ? 'text-slate-500' : currentOrExitPnl >= 0 ? 'text-emerald-300' : 'text-rose-300'}`}>
+                      {currentOrExitPnl !== null ? formatUSD(currentOrExitPnl) : '—'}
                     </td>
                     <td data-label={translateText('Status', getAppLanguage())} class="px-2 py-2 text-right">
                       <span class={statusClass}>{translateText(statusLabel, getAppLanguage())}</span>

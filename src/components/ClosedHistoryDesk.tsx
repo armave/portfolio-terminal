@@ -831,20 +831,44 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
     () => summarizeClosedHistoryRows(filteredTrades),
     [filteredTrades]
   );
-  const activeTradeFilterLabels = [
-    tradeSearchQuery.trim() ? translateText('Search', getAppLanguage()) + ': ' + tradeSearchQuery.trim() : '',
-    dateRange !== 'all' ? translateText(({ '7d': 'Last 7 days', '30d': 'Last 30 days', '90d': 'Last 90 days', year: 'This year' } as const)[dateRange], getAppLanguage()) : '',
-    performanceFilter !== 'all' ? translateText(({ profitable: 'Profitable', losing: 'Losing', breakeven: 'Breakeven', unknown: 'Unknown P&L' } as const)[performanceFilter], getAppLanguage()) : '',
-    fundingFilter !== 'all' ? translateText(({ cash: 'Cash', margin: 'Margin', mix: 'Mix' } as const)[fundingFilter], getAppLanguage()) : '',
-    sortOrder !== 'newest' ? translateText('Sort by', getAppLanguage()) + ': ' + translateText(({ oldest: 'Oldest first', 'profit-high': 'Highest net P&L', 'profit-low': 'Lowest net P&L', largest: 'Largest position' } as const)[sortOrder], getAppLanguage()) : ''
-  ].filter(Boolean);
-  const hasActiveTradeFilters = activeTradeFilterLabels.length > 0;
-  const activeNonDefaultTradeFilterCount = [
-    dateRange !== 'all',
-    performanceFilter !== 'all',
-    fundingFilter !== 'all',
-    sortOrder !== 'newest'
-  ].filter(Boolean).length;
+  const activeTradeFilters: Array<{ key: string; label: string; remove: () => void }> = [];
+  if (tradeSearchQuery.trim()) {
+    activeTradeFilters.push({
+      key: 'search',
+      label: translateText('Search', getAppLanguage()) + ': ' + tradeSearchQuery.trim(),
+      remove: () => { setTradeSearchQuery(''); pagination.setPage(1); }
+    });
+  }
+  if (dateRange !== 'all') {
+    activeTradeFilters.push({
+      key: 'date',
+      label: translateText(({ '7d': 'Last 7 days', '30d': 'Last 30 days', '90d': 'Last 90 days', year: 'This year' } as const)[dateRange], getAppLanguage()),
+      remove: () => { setDateRange('all'); pagination.setPage(1); }
+    });
+  }
+  if (performanceFilter !== 'all') {
+    activeTradeFilters.push({
+      key: 'performance',
+      label: translateText(({ profitable: 'Profitable', losing: 'Losing', breakeven: 'Breakeven', unknown: 'Unknown P&L' } as const)[performanceFilter], getAppLanguage()),
+      remove: () => { setPerformanceFilter('all'); pagination.setPage(1); }
+    });
+  }
+  if (fundingFilter !== 'all') {
+    activeTradeFilters.push({
+      key: 'funding',
+      label: translateText(({ cash: 'Cash', margin: 'Margin', mix: 'Mix' } as const)[fundingFilter], getAppLanguage()),
+      remove: () => { setFundingFilter('all'); pagination.setPage(1); }
+    });
+  }
+  if (sortOrder !== 'newest') {
+    activeTradeFilters.push({
+      key: 'sort',
+      label: translateText('Sort by', getAppLanguage()) + ': ' + translateText(({ oldest: 'Oldest first', 'profit-high': 'Highest net P&L', 'profit-low': 'Lowest net P&L', largest: 'Largest position' } as const)[sortOrder], getAppLanguage()),
+      remove: () => { setSortOrder('newest'); pagination.setPage(1); }
+    });
+  }
+  const hasActiveTradeFilters = activeTradeFilters.length > 0;
+  const activeNonDefaultTradeFilterCount = activeTradeFilters.length;
   const defaultFiltersExpanded = typeof window === 'undefined' || typeof window.matchMedia !== 'function' ||
     window.matchMedia('(min-width: 640px)').matches;
   const [filtersExpanded, setFiltersExpanded] = useDeviceDisclosure('trades.filters', defaultFiltersExpanded);
@@ -1053,12 +1077,23 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
           <p class="text-slate-400">{translateText('Summary reflects current filters', getAppLanguage())}</p>
           <div class="flex items-center gap-3">
             <span class="font-mono tabular-nums text-slate-300">{filteredTrades.length} / {trades.length} {translateText('records', getAppLanguage())}</span>
-            {hasActiveTradeFilters && <button type="button" onClick={clearTradeFilters} class="min-h-9 rounded border border-slate-700 px-3 font-semibold text-slate-300 transition hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-400">{translateText('Clear filters', getAppLanguage())}</button>}
+            {hasActiveTradeFilters && <button type="button" onClick={clearTradeFilters} class="min-h-9 rounded border border-slate-700 px-3 font-semibold text-slate-300 transition hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-400">{translateText('Clear all', getAppLanguage())}</button>}
           </div>
         </div>
-        {activeTradeFilterLabels.length > 0 && (
+        {activeTradeFilters.length > 0 && (
           <div class="history-filter-chip-list" role="group" aria-label={translateText('Active filters', getAppLanguage())}>
-            {activeTradeFilterLabels.map((label, index) => <span key={index} class="history-filter-chip">{label}</span>)}
+            {activeTradeFilters.map((filter) => (
+              <button
+                key={filter.key}
+                type="button"
+                class="history-filter-chip cursor-pointer transition hover:border-purple-500/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-300"
+                aria-label={translateText('Remove filter', getAppLanguage()) + ': ' + filter.label}
+                onClick={filter.remove}
+              >
+                <span>{filter.label}</span>
+                <span class="ml-1 shrink-0" aria-hidden="true">×</span>
+              </button>
+            ))}
           </div>
         )}
       </section>

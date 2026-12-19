@@ -1997,4 +1997,14 @@ export const RU_TRANSLATIONS: Record<string, string> = {
   "Observed at": "Время наблюдения",
   "Received at": "Время получения",
   "Historical corrections applied": "Исторические корректировки применены",
+
+  // Portfolio history review scope and guest assignment lifecycle.
+  "Assignment history is not the same as current holdings. Active assignment values and closed sale proceeds are reported separately.": "История назначений не равна текущим позициям. Стоимость активных назначений и выручка от закрытых продаж показаны отдельно.",
+  "These figures reflect the current filters. Open cost basis and market value include active assignments only; closed proceeds and net profit remain separate.": "Эти показатели соответствуют текущим фильтрам. Себестоимость и рыночная стоимость открытых позиций включают только активные назначения; выручка и чистая прибыль по закрытым назначениям показаны отдельно.",
+  "Current market value": "Текущая рыночная стоимость",
+  "Sale proceeds": "Выручка от продажи",
+  "P&L unavailable": "Прибыль/убыток недоступны",
+  "Current cash and margin debt are account-state snapshots; history filters do not change them.": "Текущие денежные средства и маржинальный долг — снимки состояния счёта; фильтры истории на них не влияют.",
+  "Historical movement across all matching rows, not a full-account lifetime total.": "Историческое движение по всем подходящим строкам, а не совокупный итог по счёту за всё время.",
+
 };
