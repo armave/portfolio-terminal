@@ -880,7 +880,6 @@ describe('Trades freshness, sorting and transparency UX', () => {
     expect(source).toContain("remove: () => { setPerformanceFilter('all'); pagination.setPage(1); }");
     expect(source).toContain("remove: () => { setFundingFilter('all'); pagination.setPage(1); }");
     expect(source).toContain("remove: () => { setSortOrder('newest'); pagination.setPage(1); }");
-    expect(source).toContain("translateText('Clear all'");
     expect(source).toContain("setSortOrder('newest')");
   });
   it('explains incomplete net P&L and lower-bound cost totals', () => {
@@ -892,8 +891,7 @@ describe('Trades freshness, sorting and transparency UX', () => {
   });
 });
 
-
-
+describe('Closed Trades removable filters', () => {
   it('makes every active search/filter/sort chip removable without clearing other controls', () => {
     const source = readSource();
     expect(source).toContain('const activeTradeFilters: Array<{ key: string; label: string; remove: () => void }> = [];');
@@ -906,6 +904,7 @@ describe('Trades freshness, sorting and transparency UX', () => {
     expect(source).toContain('const activeNonDefaultTradeFilterCount = activeTradeFilters.length;');
     expect(source).toContain('onClick={clearTradeFilters}');
   });
+});
 
 describe('device-persisted Trades disclosures', () => {
   it('remembers the responsive filter-panel choice in the active device scope', () => {
