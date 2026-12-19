@@ -1,0 +1,117 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+
+const browserSmoke = readFileSync(new URL('./browser-smoke.mjs', import.meta.url), 'utf8');
+
+describe('Margin browser smoke quote-context ownership', () => {
+  it('keeps the selected-ticker summary free of Quote Context after it moves to the ticker header', () => {
+    expect(browserSmoke).toContain('marketSectionVisible: Boolean(marketSection?.getClientRects().length)');
+    expect(browserSmoke).toContain("if (view === 'ticker' && layout.marketSectionVisible)");
+    expect(browserSmoke).toContain('The selected-ticker summary must not reintroduce the removed Quote Context panel');
+  });
+
+  it('checks equal-height Quote Context and Position Basis panels only in Combined view', () => {
+    expect(browserSmoke).toContain("if (view === 'combined' && layout.summaryColumnCount > 1 && !layout.marketAndTranchesSameHeight)");
+    expect(browserSmoke).not.toContain('if (layout.summaryColumnCount > 1 && !layout.marketAndTranchesSameHeight)');
+  });
+
+  it('exercises the ticker quote provenance tooltip without header layout shift', () => {
+    expect(browserSmoke).toContain("if (process.env.UX_EXPECT_NEW_HEADER !== 'false') {");
+    expect(browserSmoke).toContain("const quoteDisclosureTrigger = page.locator('.ticker-daily-move-trigger')");
+    expect(browserSmoke).toContain("quoteDisclosure.waitFor({ state: 'visible'");
+    expect(browserSmoke).toContain("quoteDisclosure.waitFor({ state: 'hidden'");
+    expect(browserSmoke).toContain('headerBeforeDisclosure.height - headerAfterDisclosure.height');
+    expect(browserSmoke).toContain("page.keyboard.press('Escape')");
+    expect(browserSmoke).toContain("page.locator('#boardTitle').click()");
+  });
+
+  it('validates the rendered mobile navigation model for both visual-review snapshots', () => {
+    expect(browserSmoke).toContain("mobileNavigationDisplay: mobileNav ? getComputedStyle(mobileNav).display : 'none'");
+    expect(browserSmoke).toContain("if (mobileMeasurements.mobileNavigationDisplay !== 'none')");
+    expect(browserSmoke).toContain('mobileMeasurements.mobileDestinationsVisible');
+    expect(browserSmoke).toContain('mobileMeasurements.primaryNavigationDuplicatedInTickerRail');
+    expect(browserSmoke).toContain("mobileMeasurements.visibleHeaderDestinationCount < 3");
+    expect(browserSmoke).toContain("nav.querySelector('.workspace-nav-primary-list')");
+    expect(browserSmoke).toContain("primaryNavigationVisible: Boolean(primaryNavigation?.getClientRects().length)");
+    expect(browserSmoke).toContain('The phone dock must be the only visible primary destination navigation surface');
+    expect(browserSmoke).not.toContain('The base mobile footer navigation must retain visible primary destinations');
+    expect(browserSmoke).toContain('await assertManyTickerNavigation(page);');
+  });
+
+  it('keeps a one-ticker portfolio destination generic while testing the multi-ticker rail', () => {
+    expect(browserSmoke).toContain("const primaryNavigation = nav.querySelector('.workspace-nav-primary-list')");
+    expect(browserSmoke).toContain("const portfolioButton = primaryNavigation?.querySelector");
+    expect(browserSmoke).toContain("portfolioLabel !== 'Portfolio'");
+    expect(browserSmoke).toContain("data-nav-kind=\"margin-ticker\"");
+    expect(browserSmoke).toContain("A one-ticker portfolio must expose a generic Portfolio destination, not a ticker-symbol tab.");
+    expect(browserSmoke).toContain("nav.querySelector(':scope > .workspace-nav-ticker-list')?.remove()");
+  });
+
+  it('covers the complete phone, tablet, and desktop navigation viewport matrix', () => {
+    expect(browserSmoke).toContain('[320, 360, 390, 430, 639, 640, 768, 769, 1024, 1100, 1280, 1440]');
+    expect(browserSmoke).toContain('[320, 360, 390, 430, 640, 768, 1024, 1280, 1440]');
+    expect(browserSmoke).toContain("document.activeElement?.getAttribute('data-mobile-nav-kind')");
+    expect(browserSmoke).toContain("page.keyboard.press('End')");
+    expect(browserSmoke).toContain("page.keyboard.press('Home')");
+  });
+
+  it('finds Combined phone cards by their stable section structure', () => {
+    expect(browserSmoke).toContain("const positionsCards = document.querySelector('.combined-positions > ul');");
+    expect(browserSmoke).toContain('positionsCardsVisible: Boolean(positionsCards?.getClientRects().length)');
+    expect(browserSmoke).not.toContain("document.querySelector('.combined-position-cards')");
+  });
+
+  it('seeds the synthetic owner portfolio into both local and IndexedDB recovery records after sync settles', () => {
+    const operationsSmoke = readFileSync(new URL('./browser-smoke-operations.mjs', import.meta.url), 'utf8');
+    expect(operationsSmoke).toContain("async function seedSyntheticPortfolio(page, worker)");
+    expect(operationsSmoke).toContain("await waitForWorkspaceSyncReady(page)");
+    expect(operationsSmoke).toContain("await waitForWorkerRequestsToSettle(worker, 'initial authenticated workspace requests to settle')");
+    expect(operationsSmoke).toContain("localStorage.setItem(recoveryKey, serialized)");
+    expect(operationsSmoke).toContain("indexedDB.open('portfolio-terminal-history-cache::owner', 1)");
+    expect(operationsSmoke).toContain("store.put(state, 'portfolio-state-v1')");
+    expect(operationsSmoke).toContain("store.put(state, 'portfolio-state-v1:last-known-good')");
+    expect(operationsSmoke).toContain("await waitForWorkerRequestsToSettle(worker, 'seeded synthetic portfolio startup requests to settle')");
+    expect(operationsSmoke).toContain('let cloudStatePlainPayload = null');
+    expect(operationsSmoke).toContain('worker.setCloudStateSnapshot(seededCloudSnapshot)');
+    expect(operationsSmoke).toContain('cloudStatePlainPayload = cloudSnapshot');
+    expect(operationsSmoke).toContain('cloudStatePlainPayload = null');
+    expect(operationsSmoke).toContain("const statePostsBeforeSeedReload = worker.count('POST', '/api/state')");
+    expect(operationsSmoke).toContain('The accepted legacy cloud fixture was not upgraded to an encrypted snapshot.');
+    expect(operationsSmoke).toContain('Synthetic AAPL portfolio was not restored from durable storage:');
+    expect(operationsSmoke).toContain("await seedSyntheticPortfolio(page, worker)");
+  });
+
+  it('accepts and encrypts the seeded cloud baseline before injecting a revision conflict', () => {
+    const operationsSmoke = readFileSync(new URL('./browser-smoke-operations.mjs', import.meta.url), 'utf8');
+    expect(operationsSmoke).toContain('worker.setCloudStateSnapshot(seededCloudSnapshot)');
+    expect(operationsSmoke).toContain('The accepted legacy cloud fixture was not upgraded to an encrypted snapshot.');
+    expect(operationsSmoke).toContain("const statePostsBeforeConflict = worker.count('POST', '/api/state')");
+    expect(operationsSmoke).toContain('worker.failNextStateConflict()');
+    expect(operationsSmoke).toContain("const syncButton = visibleSettingsDesk().getByRole('button', { name: 'Sync portfolio' })");
+    expect(operationsSmoke).toContain("'cloud writes resuming after successful pull'");
+    expect(operationsSmoke.indexOf('worker.setCloudStateSnapshot(seededCloudSnapshot)')).toBeLessThan(operationsSmoke.indexOf('worker.failNextStateConflict()'));
+    expect(operationsSmoke.indexOf("await conflictPanel.waitFor({ state: 'detached'")).toBeLessThan(operationsSmoke.indexOf('await syncButton.click()'));
+  });
+
+  it('verifies page-scoped broker snapshots on Balance and execution history on Trades', () => {
+    const operationsSmoke = readFileSync(new URL('./browser-smoke-operations.mjs', import.meta.url), 'utf8');
+    expect(operationsSmoke).toContain("const brokerPortfolioSnapshotCalls = () => worker.findCalls('GET', '/')");
+    expect(operationsSmoke).toContain("['freedom-portfolio-snapshot', 'freedom-positions'].includes(call.action)");
+    expect(operationsSmoke).toContain("'complete broker portfolio snapshot available to Balance'");
+    expect(operationsSmoke).toContain("'Balance broker account requests to settle'");
+    expect(operationsSmoke).toContain("const historyCallsBeforeBalance = worker.findCalls('GET', '/')");
+    expect(operationsSmoke).toContain("'broker execution history on Trades'");
+    expect(operationsSmoke).not.toContain('broker positions snapshot for Market Insights');
+  });
+
+  it('selects the Trades workspace destination through the correct desktop or phone navigation', () => {
+    const operationsSmoke = readFileSync(new URL('./browser-smoke-operations.mjs', import.meta.url), 'utf8');
+    expect(operationsSmoke).toContain('const tradesTab = isMobileViewport');
+    expect(operationsSmoke).toContain("page.locator('[data-mobile-nav-kind=\"trades\"]')");
+    expect(operationsSmoke).toContain("page.locator('#tickerTabs [data-nav-kind=\"trades\"]')");
+    expect(operationsSmoke).toContain("selector: isMobileViewport ? '[data-mobile-nav-kind=\"trades\"]' : '#tickerTabs [data-nav-kind=\"trades\"]'");
+    expect(operationsSmoke).toContain("navigationItem?.getAttribute('aria-current') === 'page'");
+    expect(operationsSmoke).toContain("navigationItem?.getAttribute('aria-pressed') === 'true'");
+    expect(operationsSmoke).not.toContain("page.getByRole('button', { name: 'Trades' }).click()");
+  });
+});
