@@ -1,6 +1,6 @@
 import { memo } from 'preact/compat';
 import { useEffect, useRef } from 'preact/hooks';
-import { getWorkspaceNavigationViews, isMarginDeskView, resolveTabNavigationIndex, shouldRefreshQuotesOnNavigation } from '../ui/tabNavigation';
+import { getMobileWorkspaceNavigationViews, getWorkspaceNavigationViews, isBalanceDeskView, isMarginDeskView, resolveMobileWorkspaceNavigationView, resolveTabNavigationIndex, shouldRefreshQuotesOnNavigation } from '../ui/tabNavigation';
 import { useActiveView, usePortfolioSelector } from '../store/portfolioStore';
 import {
   calculatePortfolioValuation,
@@ -35,6 +35,29 @@ function workspaceNavigationButtonClass(active: boolean, ticker = false): string
     (ticker ? ' workspace-nav-button--ticker' : '');
 }
 
+
+function requestNavigationQuoteRefresh(): Promise<void> {
+  return new Promise<void>((resolve) => {
+    emitUiEvent('portfolio:refresh-live-prices', { resolve });
+  });
+}
+
+/** Keep header and phone destinations on the same role-aware navigation path. */
+function selectWorkspaceNavigationView(
+  currentView: string,
+  nextView: string,
+  isAdmin: boolean,
+  canViewGuestHistory: boolean,
+  onRefreshQuotes: () => void
+): void {
+  if (!isAdmin && nextView !== 'BALANCE' && nextView !== 'SETTINGS' &&
+      !(canViewGuestHistory && nextView === 'GUEST_HISTORY')) return;
+
+  const refreshQuotes = shouldRefreshQuotesOnNavigation(currentView, nextView, isAdmin);
+  emitUiEvent('portfolio:set-active-view', { view: nextView });
+  if (refreshQuotes) onRefreshQuotes();
+}
+
 export const TickerTabs = memo(function TickerTabs({
   isAdmin = false,
   userId
@@ -44,13 +67,14 @@ export const TickerTabs = memo(function TickerTabs({
 } = {}) {
   const tickers = usePortfolioSelector(selectPositionTickers, areTickerListsEqual);
   const activeView = useActiveView();
-  const selectView = (view: string) => {
-    if (!isAdmin && view !== 'BALANCE' && view !== 'SETTINGS' && !(userId && view === 'GUEST_HISTORY')) return;
-    const refreshQuotes = shouldRefreshQuotesOnNavigation(activeView, view, isAdmin);
-    emitUiEvent('portfolio:set-active-view', { view });
-    if (refreshQuotes) void handleRefreshQuotes();
-  };
-
+  const canViewGuestHistory = !isAdmin && Boolean(userId);
+  const selectView = (view: string) => selectWorkspaceNavigationView(
+    activeView,
+    view,
+    isAdmin,
+    canViewGuestHistory,
+    () => { void requestNavigationQuoteRefresh(); }
+  );
   const prefetchView = (view: string) => prefetchWorkspaceDesk(view, isAdmin);
 
   const isCushionActive = activeView === 'CASH_CUSHION' || activeView === 'BALANCE';
@@ -64,8 +88,8 @@ export const TickerTabs = memo(function TickerTabs({
     if (isMarginDeskActive) emitBrokerEvent('broker:request-active-orders');
   }, [isMarginDeskActive]);
 
-  const canViewGuestHistory = !isAdmin && Boolean(userId);
   const navigationViews = getWorkspaceNavigationViews(tickers, isAdmin, canViewGuestHistory);
+  const navigationSignature = navigationViews.join('|');
   const balanceNavIndex = navigationViews.indexOf('BALANCE');
   const guestHistoryNavIndex = navigationViews.indexOf('GUEST_HISTORY');
   const closedHistoryNavIndex = navigationViews.indexOf('CLOSED_HISTORY');
@@ -74,26 +98,36 @@ export const TickerTabs = memo(function TickerTabs({
 
   const handleTabKeyDown = (event: KeyboardEvent) => {
     const currentButton = event.currentTarget as HTMLButtonElement;
-    const currentIndex = Number(currentButton.dataset.navIndex);
-    const nextIndex = resolveTabNavigationIndex(currentIndex, navigationViews.length, event.key);
+    const visibleButtons = tabButtonRefs.current.filter(
+      (button): button is HTMLButtonElement => Boolean(button?.getClientRects().length)
+    );
+    const currentIndex = visibleButtons.indexOf(currentButton);
+    const nextIndex = resolveTabNavigationIndex(currentIndex, visibleButtons.length, event.key);
     if (nextIndex === null) return;
+
+    const nextButton = visibleButtons[nextIndex];
+    const nextView = nextButton.dataset.navView;
+    if (!nextView) return;
+
     event.preventDefault();
-    const nextButton = tabButtonRefs.current[nextIndex];
-    nextButton?.focus({ preventScroll: true });
-    nextButton?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-    selectView(navigationViews[nextIndex]);
+    nextButton.focus({ preventScroll: true });
+    nextButton.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'auto' });
+    selectView(nextView);
   };
 
-  const handleRefreshQuotes = async (): Promise<void> => {
-    await new Promise<void>((resolve) => {
-      emitUiEvent('portfolio:refresh-live-prices', { resolve });
-    });
-  };
+  // Keep programmatic, deep-link and PWA navigation selections visible in the
+  // independently scrollable ticker rail without taking ownership of the view.
+  useEffect(() => {
+    const activeButton = tabButtonRefs.current.find(
+      (button) => button?.dataset.navView === activeView && Boolean(button.getClientRects().length)
+    );
+    activeButton?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'auto' });
+  }, [activeView, navigationSignature]);
 
   return (
     <>
-      {isAdmin && tickers.length > 1 && (
-        <div class="workspace-nav-ticker-list" role="group" aria-label={translateText('MARGIN DESK', getAppLanguage())}>
+      <div class="workspace-nav-primary-list">
+        {isAdmin && tickers.length > 1 && (
           <button
             type="button"
             onPointerEnter={() => prefetchView('COMBINED')}
@@ -101,9 +135,11 @@ export const TickerTabs = memo(function TickerTabs({
             onClick={() => selectView('COMBINED')}
             aria-label={translateText('COMBINED PORTFOLIO', getAppLanguage())}
             aria-pressed={activeView === 'COMBINED'}
-            class={workspaceNavigationButtonClass(activeView === 'COMBINED' && isMarginDeskActive)}
+            aria-current={activeView === 'COMBINED' ? 'page' : undefined}
+            class={workspaceNavigationButtonClass(activeView === 'COMBINED')}
             data-nav-tab="true"
             data-nav-kind="portfolio"
+            data-nav-view="COMBINED"
             data-nav-index={0}
             ref={(element) => { tabButtonRefs.current[0] = element; }}
             onKeyDown={handleTabKeyDown}
@@ -113,6 +149,147 @@ export const TickerTabs = memo(function TickerTabs({
             <span class="workspace-nav-button__label workspace-nav-label--desktop">{translateText('COMBINED PORTFOLIO', getAppLanguage())}</span>
             <span class="workspace-nav-button__label workspace-nav-label--mobile">{translateText('Portfolio', getAppLanguage())}</span>
           </button>
+        )}
+
+        {isAdmin && tickers.length === 1 && (
+          <button
+            type="button"
+            onPointerEnter={() => prefetchView(tickers[0])}
+            onFocus={() => prefetchView(tickers[0])}
+            onClick={() => selectView(tickers[0])}
+            aria-label={translateText('Portfolio', getAppLanguage())}
+            aria-pressed={isMarginDeskActive}
+            aria-current={isMarginDeskActive ? 'page' : undefined}
+            class={workspaceNavigationButtonClass(isMarginDeskActive)}
+            data-nav-tab="true"
+            data-nav-kind="portfolio"
+            data-nav-view={tickers[0]}
+            data-nav-index={0}
+            ref={(element) => { tabButtonRefs.current[0] = element; }}
+            onKeyDown={handleTabKeyDown}
+            title={translateText('Portfolio', getAppLanguage())}
+          >
+            <WorkspaceNavigationIcon name="portfolio" />
+            <span class="workspace-nav-button__label">{translateText('Portfolio', getAppLanguage())}</span>
+          </button>
+        )}
+
+        {isAdmin && tickers.length === 0 && (
+          <button
+            type="button"
+            data-nav-tab="true"
+            data-nav-kind="margin"
+            data-nav-view="COMBINED"
+            data-nav-index={0}
+            ref={(element) => { tabButtonRefs.current[0] = element; }}
+            onKeyDown={handleTabKeyDown}
+            onPointerEnter={() => prefetchView('COMBINED')}
+            onFocus={() => prefetchView('COMBINED')}
+            onClick={() => selectView('COMBINED')}
+            aria-label={translateText('COMBINED PORTFOLIO', getAppLanguage())}
+            aria-pressed={isMarginDeskActive}
+            aria-current={isMarginDeskActive ? 'page' : undefined}
+            class={workspaceNavigationButtonClass(isMarginDeskActive)}
+            title={translateText('MARGIN DESK', getAppLanguage())}
+          >
+            <WorkspaceNavigationIcon name="margin" />
+            <span class="workspace-nav-button__label">{translateText('MARGIN DESK', getAppLanguage())}</span>
+          </button>
+        )}
+
+        <button
+          type="button"
+          onPointerEnter={() => prefetchView('BALANCE')}
+          onFocus={() => prefetchView('BALANCE')}
+          onClick={() => selectView('BALANCE')}
+          aria-label={translateText('Balance', getAppLanguage())}
+          aria-pressed={isCushionActive}
+          aria-current={isCushionActive ? 'page' : undefined}
+          class={workspaceNavigationButtonClass(isCushionActive)}
+          data-nav-tab="true"
+          data-nav-kind="balance"
+          data-nav-view="BALANCE"
+          data-nav-index={balanceNavIndex}
+          ref={(element) => { tabButtonRefs.current[balanceNavIndex] = element; }}
+          onKeyDown={handleTabKeyDown}
+          title={translateText('Balance', getAppLanguage())}
+        >
+          <WorkspaceNavigationIcon name="balance" />
+          <span class="workspace-nav-button__label">{translateText('Balance', getAppLanguage())}</span>
+          <BalanceEquityBadge isAdmin={isAdmin} userId={userId} />
+        </button>
+
+        {canViewGuestHistory && (
+          <button
+            type="button"
+            onPointerEnter={() => prefetchView('GUEST_HISTORY')}
+            onFocus={() => prefetchView('GUEST_HISTORY')}
+            onClick={() => selectView('GUEST_HISTORY')}
+            aria-label={translateText('History', getAppLanguage())}
+            aria-pressed={isGuestHistoryActive}
+            aria-current={isGuestHistoryActive ? 'page' : undefined}
+            class={workspaceNavigationButtonClass(isGuestHistoryActive)}
+            data-nav-tab="true"
+            data-nav-kind="lots"
+            data-nav-view="GUEST_HISTORY"
+            data-nav-index={guestHistoryNavIndex}
+            ref={(element) => { tabButtonRefs.current[guestHistoryNavIndex] = element; }}
+            onKeyDown={handleTabKeyDown}
+            title={translateText('History', getAppLanguage())}
+          >
+            <WorkspaceNavigationIcon name="lots" />
+            <span class="workspace-nav-button__label">{translateText('History', getAppLanguage())}</span>
+          </button>
+        )}
+
+        {isAdmin && (
+          <button
+            type="button"
+            onPointerEnter={() => prefetchView('CLOSED_HISTORY')}
+            onFocus={() => prefetchView('CLOSED_HISTORY')}
+            onClick={() => selectView('CLOSED_HISTORY')}
+            aria-label={translateText('Trades', getAppLanguage())}
+            aria-pressed={isClosedHistoryActive}
+            aria-current={isClosedHistoryActive ? 'page' : undefined}
+            class={workspaceNavigationButtonClass(isClosedHistoryActive)}
+            data-nav-tab="true"
+            data-nav-kind="trades"
+            data-nav-view="CLOSED_HISTORY"
+            data-nav-index={closedHistoryNavIndex}
+            ref={(element) => { tabButtonRefs.current[closedHistoryNavIndex] = element; }}
+            onKeyDown={handleTabKeyDown}
+            title={translateText('Trades', getAppLanguage())}
+          >
+            <WorkspaceNavigationIcon name="trades" />
+            <span class="workspace-nav-button__label">{translateText('TRADES', getAppLanguage())}</span>
+          </button>
+        )}
+
+        <button
+          id="settingsBtn"
+          type="button"
+          aria-pressed={isSettingsActive}
+          aria-current={isSettingsActive ? 'page' : undefined}
+          onPointerEnter={() => prefetchView('SETTINGS')}
+          onFocus={() => prefetchView('SETTINGS')}
+          onClick={() => selectView('SETTINGS')}
+          class={workspaceNavigationButtonClass(isSettingsActive)}
+          data-nav-tab="true"
+          data-nav-kind="settings"
+          data-nav-view="SETTINGS"
+          data-nav-index={settingsNavIndex}
+          ref={(element) => { tabButtonRefs.current[settingsNavIndex] = element; }}
+          onKeyDown={handleTabKeyDown}
+          aria-label={translateText('Settings', getAppLanguage())}
+          title={translateText('Settings', getAppLanguage())}
+        >
+          <WorkspaceNavigationIcon name="settings" />
+          <span class="workspace-nav-button__label">{translateText('Settings', getAppLanguage())}</span>
+        </button>
+      </div>
+
+      {isAdmin && tickers.length > 1 && (
+        <div class="workspace-nav-ticker-list" role="group" aria-label={translateText('MARGIN DESK', getAppLanguage())}>
           {tickers.map((ticker, index) => (
             <button
               key={ticker}
@@ -120,15 +297,17 @@ export const TickerTabs = memo(function TickerTabs({
               onPointerEnter={() => prefetchView(ticker)}
               onFocus={() => prefetchView(ticker)}
               onClick={() => selectView(ticker)}
-              aria-label={`${translateText('Margin', getAppLanguage())}: ${ticker}`}
+              aria-label={translateText('Margin', getAppLanguage()) + ': ' + ticker}
               aria-pressed={activeView === ticker}
-              class={workspaceNavigationButtonClass(activeView === ticker && isMarginDeskActive, true)}
+              aria-current={activeView === ticker ? 'page' : undefined}
+              class={workspaceNavigationButtonClass(activeView === ticker, true)}
               data-nav-tab="true"
               data-nav-kind="margin-ticker"
+              data-nav-view={ticker}
               data-nav-index={index + 1}
               ref={(element) => { tabButtonRefs.current[index + 1] = element; }}
               onKeyDown={handleTabKeyDown}
-              title={`${translateText('Margin', getAppLanguage())}: ${ticker}`}
+              title={translateText('Margin', getAppLanguage()) + ': ' + ticker}
             >
               <WorkspaceNavigationIcon name="margin" />
               <span class="workspace-nav-button__label">{ticker}</span>
@@ -136,131 +315,105 @@ export const TickerTabs = memo(function TickerTabs({
           ))}
         </div>
       )}
-
-      {isAdmin && tickers.length === 1 && (
-        <button
-          type="button"
-          onPointerEnter={() => prefetchView(tickers[0])}
-          onFocus={() => prefetchView(tickers[0])}
-          onClick={() => selectView(tickers[0])}
-          aria-label={translateText('Portfolio', getAppLanguage())}
-          aria-pressed={isMarginDeskActive}
-          class={workspaceNavigationButtonClass(isMarginDeskActive)}
-          data-nav-tab="true"
-          data-nav-kind="portfolio"
-          data-nav-index={0}
-          ref={(element) => { tabButtonRefs.current[0] = element; }}
-          onKeyDown={handleTabKeyDown}
-          title={translateText('Portfolio', getAppLanguage())}
-        >
-          <WorkspaceNavigationIcon name="portfolio" />
-          <span class="workspace-nav-button__label">{translateText('Portfolio', getAppLanguage())}</span>
-        </button>
-      )}
-
-      {isAdmin && tickers.length === 0 && (
-        <button
-          type="button"
-          data-nav-tab="true"
-          data-nav-kind="margin"
-          data-nav-index={0}
-          ref={(element) => { tabButtonRefs.current[0] = element; }}
-          onKeyDown={handleTabKeyDown}
-          onPointerEnter={() => prefetchView('COMBINED')}
-          onFocus={() => prefetchView('COMBINED')}
-          onClick={() => selectView('COMBINED')}
-          aria-label={translateText('COMBINED PORTFOLIO', getAppLanguage())}
-          aria-pressed={isMarginDeskActive}
-          class={workspaceNavigationButtonClass(isMarginDeskActive)}
-          title={translateText('MARGIN DESK', getAppLanguage())}
-        >
-          <WorkspaceNavigationIcon name="margin" />
-          <span class="workspace-nav-button__label">{translateText('MARGIN DESK', getAppLanguage())}</span>
-        </button>
-      )}
-
-      <button
-        type="button"
-        onPointerEnter={() => prefetchView('BALANCE')}
-        onFocus={() => prefetchView('BALANCE')}
-        onClick={() => selectView('BALANCE')}
-        aria-label={translateText('Balance', getAppLanguage())}
-        aria-pressed={isCushionActive}
-        class={workspaceNavigationButtonClass(isCushionActive)}
-        data-nav-tab="true"
-        data-nav-kind="balance"
-        data-nav-index={balanceNavIndex}
-        ref={(element) => { tabButtonRefs.current[balanceNavIndex] = element; }}
-        onKeyDown={handleTabKeyDown}
-        title={translateText('Balance', getAppLanguage())}
-      >
-        <WorkspaceNavigationIcon name="balance" />
-        <span class="workspace-nav-button__label">{translateText('Balance', getAppLanguage())}</span>
-        <BalanceEquityBadge isAdmin={isAdmin} userId={userId} />
-      </button>
-
-      {canViewGuestHistory && (
-        <button
-          type="button"
-          onPointerEnter={() => prefetchView('GUEST_HISTORY')}
-          onFocus={() => prefetchView('GUEST_HISTORY')}
-          onClick={() => selectView('GUEST_HISTORY')}
-          aria-label={translateText('History', getAppLanguage())}
-          aria-pressed={isGuestHistoryActive}
-          class={workspaceNavigationButtonClass(isGuestHistoryActive)}
-          data-nav-tab="true"
-          data-nav-kind="lots"
-          data-nav-index={guestHistoryNavIndex}
-          ref={(element) => { tabButtonRefs.current[guestHistoryNavIndex] = element; }}
-          onKeyDown={handleTabKeyDown}
-          title={translateText('History', getAppLanguage())}
-        >
-          <WorkspaceNavigationIcon name="lots" />
-          <span class="workspace-nav-button__label">{translateText('History', getAppLanguage())}</span>
-        </button>
-      )}
-
-      {isAdmin && (
-        <button
-          type="button"
-          onPointerEnter={() => prefetchView('CLOSED_HISTORY')}
-          onFocus={() => prefetchView('CLOSED_HISTORY')}
-          onClick={() => selectView('CLOSED_HISTORY')}
-          aria-label={translateText('Trades', getAppLanguage())}
-          aria-pressed={isClosedHistoryActive}
-          class={workspaceNavigationButtonClass(isClosedHistoryActive)}
-          data-nav-tab="true"
-          data-nav-kind="trades"
-          data-nav-index={closedHistoryNavIndex}
-          ref={(element) => { tabButtonRefs.current[closedHistoryNavIndex] = element; }}
-          onKeyDown={handleTabKeyDown}
-          title={translateText('Trades', getAppLanguage())}
-        >
-          <WorkspaceNavigationIcon name="trades" />
-          <span class="workspace-nav-button__label">{translateText('TRADES', getAppLanguage())}</span>
-        </button>
-      )}
-
-      <button
-        id="settingsBtn"
-        type="button"
-        aria-pressed={isSettingsActive}
-        onPointerEnter={() => prefetchView('SETTINGS')}
-        onFocus={() => prefetchView('SETTINGS')}
-        onClick={() => selectView('SETTINGS')}
-        class={workspaceNavigationButtonClass(isSettingsActive)}
-        data-nav-tab="true"
-        data-nav-kind="settings"
-        data-nav-index={settingsNavIndex}
-        ref={(element) => { tabButtonRefs.current[settingsNavIndex] = element; }}
-        onKeyDown={handleTabKeyDown}
-        aria-label={translateText('Settings', getAppLanguage())}
-        title={translateText('Settings', getAppLanguage())}
-      >
-        <WorkspaceNavigationIcon name="settings" />
-        <span class="workspace-nav-button__label">{translateText('Settings', getAppLanguage())}</span>
-      </button>
     </>
+  );
+});
+
+export const MobileWorkspaceNavigation = memo(function MobileWorkspaceNavigation({
+  isAdmin = false,
+  canViewGuestHistory = false
+}: {
+  isAdmin?: boolean;
+  canViewGuestHistory?: boolean;
+}) {
+  const activeView = useActiveView();
+  const tickers = usePortfolioSelector(selectPositionTickers, areTickerListsEqual);
+  const navigationViews = getMobileWorkspaceNavigationViews(isAdmin, canViewGuestHistory);
+  const tabButtonRefs = useRef<Array<HTMLButtonElement | null>>([]);
+
+  const selectView = (view: string) => selectWorkspaceNavigationView(
+    activeView,
+    view,
+    isAdmin,
+    canViewGuestHistory,
+    () => { void requestNavigationQuoteRefresh(); }
+  );
+  const prefetchView = (view: string) => prefetchWorkspaceDesk(view, isAdmin);
+
+  const handleTabKeyDown = (event: KeyboardEvent) => {
+    const currentButton = event.currentTarget as HTMLButtonElement;
+    const visibleButtons = tabButtonRefs.current.filter(
+      (button): button is HTMLButtonElement => Boolean(button?.getClientRects().length)
+    );
+    const currentIndex = visibleButtons.indexOf(currentButton);
+    const nextIndex = resolveTabNavigationIndex(currentIndex, visibleButtons.length, event.key);
+    if (nextIndex === null) return;
+
+    const nextButton = visibleButtons[nextIndex];
+    const nextView = nextButton.dataset.navView;
+    if (!nextView) return;
+
+    event.preventDefault();
+    nextButton.focus({ preventScroll: true });
+    nextButton.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'auto' });
+    selectView(nextView);
+  };
+
+  return (
+    <nav
+      aria-label={translateText('Workspace navigation', getAppLanguage())}
+      class="mobile-workspace-nav sm:hidden fixed inset-x-0 bottom-0 z-30 border-t border-slate-800/90 bg-slate-950/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)]"
+    >
+      {navigationViews.map((view, index) => {
+        const destinationView = resolveMobileWorkspaceNavigationView(view, tickers, isAdmin);
+        const isPortfolio = view === 'COMBINED';
+        const isBalance = view === 'BALANCE';
+        const kind = isPortfolio
+          ? 'portfolio'
+          : isBalance
+            ? 'balance'
+            : view === 'CLOSED_HISTORY'
+              ? 'trades'
+              : view === 'GUEST_HISTORY'
+                ? 'lots'
+                : 'settings';
+        const label = isPortfolio
+          ? 'Portfolio'
+          : isBalance
+            ? 'Balance'
+            : view === 'CLOSED_HISTORY'
+              ? 'Trades'
+              : view === 'GUEST_HISTORY'
+                ? 'History'
+                : 'Settings';
+        const isActive = isPortfolio
+          ? isMarginDeskView(activeView, isAdmin)
+          : isBalance
+            ? isBalanceDeskView(activeView)
+            : activeView === view;
+        return (
+          <button
+            key={view}
+            type="button"
+            data-mobile-nav-kind={kind}
+            data-nav-view={destinationView}
+            data-nav-index={index}
+            aria-label={translateText(label, getAppLanguage())}
+            aria-current={isActive ? 'page' : undefined}
+            aria-pressed={isActive}
+            onPointerEnter={() => prefetchView(destinationView)}
+            onFocus={() => prefetchView(destinationView)}
+            onClick={() => selectView(destinationView)}
+            onKeyDown={handleTabKeyDown}
+            ref={(element) => { tabButtonRefs.current[index] = element; }}
+            title={translateText(label, getAppLanguage())}
+            class="mobile-workspace-nav__tab min-h-12 min-w-0 flex-1 flex flex-col items-center justify-center gap-1 px-2 text-[0.68rem] font-semibold text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400"
+          >
+            {translateText(label, getAppLanguage())}
+          </button>
+        );
+      })}
+    </nav>
   );
 });
 
