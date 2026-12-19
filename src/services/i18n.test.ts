@@ -83,6 +83,7 @@ describe('app localization', () => {
   it('localizes the refined Settings, performance and research workflow copy', () => {
     for (const copy of [
       'Cancel changes',
+      'One or more requested sources could not be confirmed in this run. Successful sources may still have refreshed; review each source below. An unavailable result does not diagnose current connectivity.',
       'Published',
       'App received',
       'Provider-sourced fundamentals',

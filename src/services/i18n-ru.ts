@@ -2010,4 +2010,5 @@ export const RU_TRANSLATIONS: Record<string, string> = {
   "Represented period": "Отображаемый период",
   "Some valuation observations in this represented period are provisional; treat the return figures as provisional.": "Некоторые оценки стоимости за этот период являются предварительными; показатели доходности также следует считать предварительными.",
   "Community posts are user discussion, not verified market evidence.": "Сообщения сообщества отражают мнения пользователей и не являются проверенными рыночными данными.",
+  "One or more requested sources could not be confirmed in this run. Successful sources may still have refreshed; review each source below. An unavailable result does not diagnose current connectivity.": "Не все запрошенные источники удалось подтвердить в этом запуске. Некоторые источники могли успешно обновиться; проверьте результаты ниже. Статус «Недоступно» не является диагностикой текущего подключения.",
 };

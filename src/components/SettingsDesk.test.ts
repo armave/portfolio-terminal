@@ -472,6 +472,8 @@ describe('Settings synchronization and recovery experience', () => {
     expect(source).toContain('getManualSyncSourceResults(manualSyncResult)');
     expect(source).toContain('Manual sync reports the result of that request only; it is not a live connection monitor.');
     expect(source).toContain('settings-manual-sync-results');
+    expect(source).toContain("role={manualSyncResult.success ? 'status' : 'alert'}");
+    expect(source).toContain("One or more requested sources could not be confirmed in this run.");
   });
   it('keeps cloud replacement in recovery and reset isolated in the collapsed danger zone', () => {
     expect(source).toContain('settings-recovery-section');
