@@ -456,7 +456,7 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
   };
 
   const cancelPortfolioSettingChanges = () => {
-    setPortfolioSettingValues(toPortfolioSettingsFormValues(portfolio.portfolioSettings));
+    setPortfolioSettingValues(persistedPortfolioSettingForm);
   };
 
   const handleIntervalChange = (e: Event) => {

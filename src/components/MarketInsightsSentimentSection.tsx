@@ -37,6 +37,7 @@ export function MarketInsightsSentimentSection({
             <h3 id="stocktwitsHeading" class="text-xs font-black uppercase tracking-wider text-slate-100">
               Stocktwits <span class="text-cyan-300">{ticker ? `· ${ticker}` : ''}</span>
             </h3>
+            <p class="mt-1 text-[10px] text-slate-500">{translateText('Community posts are user discussion, not verified market evidence.', getAppLanguage())}</p>
           </div>
           <button type="button" onClick={onRefresh} disabled={currentStocktwitsLoading}
             class="min-h-11 rounded border border-slate-700 px-2.5 py-1 text-[10px] font-semibold text-cyan-300 hover:border-cyan-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400 disabled:cursor-not-allowed disabled:opacity-50"
