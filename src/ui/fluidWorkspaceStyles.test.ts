@@ -55,6 +55,14 @@ describe('fluid workspace styles', () => {
     expect(stylesheet).toMatch(/\.portfolio-health-summary-column\s*\.portfolio-micro-row\s*\.portfolio-metric-value\s*\{[^}]*font-size:\s*0\.88rem;/s);
   });
 
+  it('reduces the Market Tools parent horizontal inset while preserving vertical spacing', () => {
+    const panelRule = stylesheet.match(/\.portfolio-market-tools\s*\{([^}]*)\}/)?.[1] ?? '';
+    const mobilePanelRule = stylesheet.match(/@media\s*\(max-width:\s*767px\)\s*\{\s*\.portfolio-market-tools\s*\{([^}]*)\}/s)?.[1] ?? '';
+
+    expect(panelRule).toContain('padding: 0.9rem 0.4rem;');
+    expect(mobilePanelRule).toContain('padding: 0.75rem 0.35rem;');
+  });
+
   it('keeps explicitly marked two-action Market Tools grids two-up on mobile', () => {
     expect(stylesheet).toContain('.portfolio-market-tools {');
     expect(stylesheet).toContain('container-name: portfolio-market-tools;');
