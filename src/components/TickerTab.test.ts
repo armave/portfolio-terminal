@@ -55,7 +55,9 @@ describe('standardized workspace navigation controls', () => {
     expect(singleTickerDestination).toContain('data-nav-kind="portfolio"');
     expect(singleTickerDestination).not.toContain('data-nav-kind="margin-ticker"');
     expect(singleTickerDestination).not.toContain("translateText('Margin', getAppLanguage())");
-    expect(stylesheet).toContain('#tickerTabs[data-margin-active="true"] > button[data-nav-tab="true"]:not([data-nav-kind="margin-ticker"])');
+    expect(stylesheet).toContain('#tickerTabs[data-margin-active="true"] > .workspace-nav-primary-list');
+    expect(stylesheet).toContain('#tickerTabs[data-margin-active="true"] > .workspace-nav-ticker-list > button[data-nav-kind="margin-ticker"]');
+    expect(stylesheet).not.toContain('#tickerTabs[data-margin-active="true"] > button[data-nav-tab="true"]:not([data-nav-kind="margin-ticker"])');
     expect(tickerTabSource).toContain('{isAdmin && tickers.length > 1 &&');
     expect(tickerTabSource).toContain('{canViewGuestHistory && (');
     expect(tickerTabSource).toContain("translateText('History', getAppLanguage())");

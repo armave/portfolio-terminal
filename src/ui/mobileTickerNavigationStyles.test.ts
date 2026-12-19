@@ -52,11 +52,12 @@ describe('mobile workspace primary navigation', () => {
   it('shows only role-authorized localized primary destinations and announces the current page', () => {
     for (const [kind, label] of [
       ['portfolio', 'Portfolio'], ['balance', 'Balance'], ['trades', 'Trades'],
-      ['lots', 'History'], ['settings', 'Settings']
+      ['lots', 'History']
     ]) {
       expect(mobileNavigationSource).toContain(" ? '" + kind + "'");
       expect(mobileNavigationSource).toContain("'" + label + "'");
     }
+    expect(mobileNavigationSource).toContain(": 'Settings'");
     expect(mobileNavigationSource).toContain('aria-current={isActive ?');
     expect(mobileNavigationSource).toContain('aria-pressed={isActive}');
     expect(mobileNavigationSource).toContain('min-h-12');

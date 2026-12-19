@@ -48,7 +48,11 @@ describe('US-equities market status presentation', () => {
     expect(controlsRule).toContain('max-content');
     expect(statusRules.length).toBeGreaterThan(0);
     expect(statusRules[0]).toContain('flex-wrap: nowrap;');
-    expect(statusRules.every((rule) => !/flex-wrap:\s*wrap;/.test(rule))).toBe(true);
+    const phoneNavigationStart = sharedLayout.indexOf('/* Mobile workspace navigation:');
+    const phoneNavigationStyles = phoneNavigationStart >= 0 ? sharedLayout.slice(phoneNavigationStart) : '';
+    const phoneStatusRule = phoneNavigationStyles.match(/\.workspace-header-status\s*\{([^}]*)\}/s)?.[1] ?? '';
+    expect(phoneStatusRule).toContain('flex-wrap: wrap;');
+    expect(phoneStatusRule).toContain('width: 100%;');
   });
 
 

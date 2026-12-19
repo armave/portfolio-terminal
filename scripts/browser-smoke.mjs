@@ -1789,7 +1789,7 @@ async function assertManyTickerNavigation(page) {
 }
 
 async function assertVisibleControlsHaveNames(page, surface) {
-  const unnamed = await page.evaluate(() => {
+  const readUnnamedControls = () => page.evaluate(() => {
     const selectors = [
       'button',
       'a[href]',
@@ -1855,6 +1855,15 @@ async function assertVisibleControlsHaveNames(page, surface) {
       }))
       .filter((control) => !control.name || !/[a-zA-ZА-Яа-яЁё0-9]/u.test(control.name));
   });
+
+  let unnamed;
+  try {
+    unnamed = await readUnnamedControls();
+  } catch (error) {
+    if (!String(error?.message ?? error).includes('Execution context was destroyed')) throw error;
+    await page.waitForLoadState('domcontentloaded', { timeout: 10_000 });
+    unnamed = await readUnnamedControls();
+  }
 
   if (unnamed.length > 0) {
     throw new Error(

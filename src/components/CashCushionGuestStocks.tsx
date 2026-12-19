@@ -6,7 +6,7 @@ interface CashCushionGuestStocksProps { guestCards:GuestStockCardViewModel[];has
 /** Guest stock cards; the desk supplies already-derived portfolio values and funding data. */
 export function CashCushionGuestStocks({guestCards,hasGuestPortfolioSnapshot,guestSyncStatus,refreshIntervalMs,isAdmin}:CashCushionGuestStocksProps) {
  return (
-          <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-2" aria-label={translateText('Your active stock cards', getAppLanguage())}>
+          <div class="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-2" aria-label={translateText('Your active stock cards', getAppLanguage())}>
             {guestCards.length === 0 ? (
               <div class="col-span-full rounded-lg border border-dashed border-slate-700 p-6 text-center text-sm text-slate-400" role={guestSyncStatus.status === 'error' ? 'alert' : 'status'} aria-live="polite">
                 {!hasGuestPortfolioSnapshot ? (
@@ -31,7 +31,7 @@ export function CashCushionGuestStocks({guestCards,hasGuestPortfolioSnapshot,gue
               return (
                 <article
                   key={holding.ticker}
-                  class={'guest-stock-card-enter rounded-xl border border-slate-800 bg-slate-950/60 p-3 shadow-sm ' + (guestCards.length === 1 ? 'sm:col-span-2 sm:mx-auto sm:w-full sm:max-w-2xl' : '')}
+                  class={'guest-stock-card-enter min-w-0 rounded-xl border border-slate-800 bg-slate-950/60 p-3 shadow-sm ' + (guestCards.length === 1 ? 'sm:col-span-2 sm:mx-auto sm:w-full sm:max-w-2xl' : '')}
                 >
                   <div class="flex items-start justify-between gap-3">
                     <div>
@@ -48,7 +48,7 @@ export function CashCushionGuestStocks({guestCards,hasGuestPortfolioSnapshot,gue
                     <div class="instrument-target-segment guest-stock-market-value">
                       <div>
                         <p class="instrument-target-label">{translateText('Current market value', getAppLanguage())}</p>
-                        <p class="mt-1 text-2xl font-black tabular-nums text-white">{marketValue !== null ? formatUSD(marketValue) : '—'}</p>
+                        <p class="mt-1 break-words text-2xl font-black tabular-nums text-white">{marketValue !== null ? formatUSD(marketValue) : '—'}</p>
                         {!hasMarketPrice && <p class="mt-1 text-[10px] leading-relaxed text-amber-300" role="status">{translateText('Market quote unavailable. Market value and unrealized P/L will appear when a valid quote is received.', getAppLanguage())}</p>}
                         {renderDailyQuoteSubtext(holding.quoteDetails)}
                         <p class="mt-1 text-[11px] text-slate-400">{isAdmin ? formatQuoteMetadata(holding, refreshIntervalMs) : formatQuoteProviderName(holding)}</p>
@@ -91,10 +91,10 @@ export function CashCushionGuestStocks({guestCards,hasGuestPortfolioSnapshot,gue
                     })()}
                   </div>
                   <div class="guest-stock-metrics-grid mt-3 grid grid-cols-2 gap-2.5 border-t border-slate-800 pt-3">
-                    <div><p class="text-[10px] text-slate-500">{translateText('Total shares', getAppLanguage())}</p><p class="mt-1 font-mono text-lg font-bold text-slate-200">{shares.toLocaleString(getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US', { maximumFractionDigits: 3 })}</p></div>
-                    <div><p class="text-[10px] text-slate-500">{translateText('Price · share', getAppLanguage())}</p><p class="mt-1 font-mono text-sm font-bold text-emerald-300">{price !== null ? formatUSD(price) : '—'}</p></div>
-                    <div><p class="text-[10px] text-slate-500">{translateText('Avg. entry', getAppLanguage())}</p><p class="mt-1 font-mono text-sm text-slate-300">{hasCost ? formatUSD(averagePrice) : '—'}</p></div>
-                    <div><p class="text-[10px] text-slate-500">{translateText('Unrealized P/L', getAppLanguage())}</p><p class={`mt-1 font-mono text-sm font-bold ${pnl === null ? 'text-slate-500' : pnl >= 0 ? 'text-emerald-300' : 'text-rose-300'}`}>{pnl === null ? '—' : `${pnl >= 0 ? '+' : '−'}${formatUSD(Math.abs(pnl))}`}{pnlPercent !== null ? <span class="block text-[10px] font-normal">{pnlPercent >= 0 ? '+' : ''}{pnlPercent.toFixed(2)}%</span> : null}</p></div>
+                    <div class="min-w-0"><p class="text-[10px] text-slate-500">{translateText('Total shares', getAppLanguage())}</p><p class="mt-1 break-words font-mono text-lg font-bold tabular-nums text-slate-200">{shares.toLocaleString(getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US', { maximumFractionDigits: 3 })}</p></div>
+                    <div class="min-w-0"><p class="text-[10px] text-slate-500">{translateText('Price · share', getAppLanguage())}</p><p class="mt-1 break-words font-mono text-sm font-bold tabular-nums text-emerald-300">{price !== null ? formatUSD(price) : '—'}</p></div>
+                    <div class="min-w-0"><p class="text-[10px] text-slate-500">{translateText('Avg. entry', getAppLanguage())}</p><p class="mt-1 break-words font-mono text-sm tabular-nums text-slate-300">{hasCost ? formatUSD(averagePrice) : '—'}</p></div>
+                    <div class="min-w-0"><p class="text-[10px] text-slate-500">{translateText('Unrealized P/L', getAppLanguage())}</p><p class={`mt-1 break-words font-mono text-sm font-bold tabular-nums ${pnl === null ? 'text-slate-500' : pnl >= 0 ? 'text-emerald-300' : 'text-rose-300'}`}>{pnl === null ? '—' : `${pnl >= 0 ? '+' : '−'}${formatUSD(Math.abs(pnl))}`}{pnlPercent !== null ? <span class="block text-[10px] font-normal">{pnlPercent >= 0 ? '+' : ''}{pnlPercent.toFixed(2)}%</span> : null}</p></div>
                   </div>
                   <div class="mt-3 border-t border-slate-800 pt-2">
                     {relatedTranches.length === 0 ? (

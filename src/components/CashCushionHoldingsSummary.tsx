@@ -23,11 +23,19 @@ export function CashCushionHoldingsSummary({
                 <InfoTooltip label={translateText('Cash holdings market value', getAppLanguage())}>{translateText('Based on priced cash holdings.', getAppLanguage())}</InfoTooltip>
               )}
             </div>
-            <p class="mt-1 text-xl font-black tabular-nums text-white">
+            <p class="mt-1 break-words text-xl font-black tabular-nums text-white" data-testid="cash-holdings-market-value">
               {holdings.length > 0 && pricedHoldingCount > 0
                 ? (unpricedHoldingCount > 0 ? '≥' : '') + formatUSD(stocksTotal)
                 : '—'}
             </p>
+            {balanceSync.hasSnapshot && holdings.length > 0 && (
+              <div class="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[10px] tabular-nums" data-testid="cash-holdings-quality">
+                <span class="text-emerald-300">{pricedHoldingCount} {translateText('Priced', getAppLanguage())}</span>
+                {unpricedHoldingCount > 0 && (
+                  <span class="text-amber-300">{unpricedHoldingCount} {translateText('Unpriced', getAppLanguage())}</span>
+                )}
+              </div>
+            )}
             <p class="mt-0.5 text-[10px] text-slate-500">
               {holdings.length === 0
                 ? translateText('No cash holdings are currently tracked.', getAppLanguage())
@@ -40,7 +48,7 @@ export function CashCushionHoldingsSummary({
           </article>
           <article class="min-w-0 rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2.5">
             <p class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">{translateText('Cash holdings', getAppLanguage())}</p>
-            <p class="mt-1 text-xl font-black tabular-nums text-white">{balanceSync.hasSnapshot ? holdings.length.toLocaleString(getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US') : '—'}</p>
+            <p class="mt-1 break-words text-xl font-black tabular-nums text-white">{balanceSync.hasSnapshot ? holdings.length.toLocaleString(getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US') : '—'}</p>
             <p class="mt-0.5 text-[10px] text-slate-500">
               {balanceSync.status === 'stale'
                 ? translateText('Last saved broker holdings; latest refresh failed.', getAppLanguage())

@@ -749,6 +749,14 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
         )}
       />
 
+      {guestUserId && (
+        <section data-testid="guest-assigned-holdings-readonly"
+          aria-label={translateText('Assigned holdings', getAppLanguage())}
+          class="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-700 bg-slate-950/50 px-3 py-2.5">
+          <span class="min-w-0 text-xs font-semibold text-slate-200">{translateText('Assigned holdings', getAppLanguage())}</span>
+          <span class="shrink-0 rounded-full border border-slate-700 bg-slate-900 px-2.5 py-1 text-[10px] font-bold text-slate-300">{translateText('Read-only', getAppLanguage())}</span>
+        </section>
+      )}
       {guestUserId && guestHoldings.length > 1 && (
         <GuestPortfolioOverview holdings={guestHoldings} />
       )}
