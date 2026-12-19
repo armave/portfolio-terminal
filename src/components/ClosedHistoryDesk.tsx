@@ -1077,7 +1077,7 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
           <p class="text-slate-400">{translateText('Summary reflects current filters', getAppLanguage())}</p>
           <div class="flex items-center gap-3">
             <span class="font-mono tabular-nums text-slate-300">{filteredTrades.length} / {trades.length} {translateText('records', getAppLanguage())}</span>
-            {hasActiveTradeFilters && <button type="button" onClick={clearTradeFilters} class="min-h-9 rounded border border-slate-700 px-3 font-semibold text-slate-300 transition hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-400">{translateText('Clear filters', getAppLanguage())}</button>}
+            {hasActiveTradeFilters && <button type="button" onClick={clearTradeFilters} class="min-h-9 rounded border border-slate-700 px-3 font-semibold text-slate-300 transition hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-400">{translateText('Clear all', getAppLanguage())}</button>}
           </div>
         </div>
         {activeTradeFilters.length > 0 && (
@@ -1094,13 +1094,6 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
                 <span class="ml-1 shrink-0" aria-hidden="true">×</span>
               </button>
             ))}
-            <button
-              type="button"
-              onClick={clearTradeFilters}
-              class="min-h-8 rounded border border-slate-700 px-3 text-[10px] font-semibold text-slate-300 transition hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-300"
-            >
-              {translateText('Clear all', getAppLanguage())}
-            </button>
           </div>
         )}
       </section>

@@ -880,7 +880,7 @@ describe('Trades freshness, sorting and transparency UX', () => {
     expect(source).toContain("remove: () => { setPerformanceFilter('all'); pagination.setPage(1); }");
     expect(source).toContain("remove: () => { setFundingFilter('all'); pagination.setPage(1); }");
     expect(source).toContain("remove: () => { setSortOrder('newest'); pagination.setPage(1); }");
-    expect(source).toContain("translateText('Clear filters'");
+    expect(source).toContain("translateText('Clear all'");
     expect(source).toContain("setSortOrder('newest')");
   });
   it('explains incomplete net P&L and lower-bound cost totals', () => {
