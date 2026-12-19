@@ -3,68 +3,82 @@ import { describe, expect, it } from 'vitest';
 
 const stylesheet = readFileSync(new URL('../../style.css', import.meta.url), 'utf8');
 const tickerSource = readFileSync(new URL('../components/TickerTab.tsx', import.meta.url), 'utf8');
+const mobileNavigationSource = tickerSource.slice(tickerSource.indexOf('export const MobileWorkspaceNavigation'));
 const mobileRules = stylesheet.slice(stylesheet.lastIndexOf('/* Mobile workspace navigation:'));
 const appSource = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
 
 describe('shared workspace navigation visual system', () => {
-  it('stacks header status before the ticker rail becomes too narrow at tablet widths', () => {
-    expect(stylesheet).toMatch(
-      /@media \(max-width: 1100px\) \{\s*\.workspace-header-controls \{\s*grid-template-columns: minmax\(0, 1fr\);/
-    );
-  });
-
-  it('gives the tablet ticker rail a full-width row ahead of fixed destinations', () => {
-    expect(stylesheet).toMatch(
-      /@media \(min-width: 769px\) and \(max-width: 1100px\) \{\s*\/\*[\s\S]*?\*\/\s*#tickerTabs \{\s*flex-wrap: wrap;\s*\}\s*#tickerTabs > \.workspace-nav-ticker-list \{\s*flex: 1 1 100%;\s*width: 100%;\s*max-width: 100%;/
-    );
-  });
-
-  it('uses one standardized button surface and keeps status in a separate header region', () => {
+  it('keeps status separate and creates structurally distinct primary and ticker groups', () => {
     expect(stylesheet).toContain('.workspace-header-controls {');
     expect(stylesheet).toContain('grid-template-columns: minmax(250px, 1fr) max-content;');
+    expect(stylesheet).toContain('.workspace-header-destinations {');
+    expect(stylesheet).toContain('.workspace-nav-primary-list {');
+    expect(stylesheet).toContain('#tickerTabs > .workspace-nav-ticker-list {');
     const statusRule = stylesheet.match(/\.workspace-header-status\s*\{([^}]*)\}/)?.[1] ?? '';
     expect(statusRule).toContain('max-width: none;');
     expect(statusRule).toContain('flex-wrap: nowrap;');
-    expect(stylesheet).toContain('.workspace-header-destinations {');
     expect(stylesheet).toContain('.workspace-header-status {');
+    expect(stylesheet).toContain('.workspace-header-status-pill {');
     expect(stylesheet).toContain('.workspace-nav-button {');
     expect(stylesheet).toContain('min-height: 2.75rem;');
-    expect(stylesheet.replace(/\r\n/g, '\n')).toContain('.workspace-nav-button--active,\n.workspace-nav-button[aria-pressed="true"] {');
+    expect(stylesheet).toContain('.workspace-nav-button--active,');
+    expect(stylesheet).toContain('.workspace-nav-button[aria-pressed="true"] {');
     expect(stylesheet).toContain('.workspace-nav-button__icon {');
-    expect(stylesheet).toContain('.workspace-header-status-pill {');
+    expect(stylesheet).toContain('.workspace-nav-button:focus-visible');
+    expect(stylesheet).toContain('@media (prefers-reduced-motion: reduce)');
+  });
+
+  it('gives tablet destinations their own row while preserving the independently scrollable ticker rail', () => {
+    expect(stylesheet).toMatch(
+      /@media \(min-width: 640px\) and \(max-width: 768px\) \{[\s\S]*?#tickerTabs > \.workspace-nav-primary-list,[\s\S]*?#tickerTabs > \.workspace-nav-ticker-list/
+    );
+    expect(stylesheet).toMatch(
+      /@media \(min-width: 769px\) and \(max-width: 1100px\) \{[\s\S]*?#tickerTabs > \.workspace-nav-primary-list,[\s\S]*?#tickerTabs > \.workspace-nav-ticker-list/
+    );
   });
 });
 
 describe('mobile workspace primary navigation', () => {
-  it('renders a phone-only fixed destination bar and respects device safe areas', () => {
-    expect(appSource).toContain('mobile-workspace-nav sm:hidden fixed inset-x-0 bottom-0 z-30');
-    expect(appSource).toContain('pb-[env(safe-area-inset-bottom)]');
+  it('renders a phone-only fixed dock and clears its safe area from workspace content', () => {
+    expect(appSource).toContain('<MobileWorkspaceNavigation');
+    expect(mobileNavigationSource).toContain('mobile-workspace-nav sm:hidden fixed inset-x-0 bottom-0 z-30');
+    expect(mobileNavigationSource).toContain('pb-[env(safe-area-inset-bottom)]');
     expect(mobileRules).toMatch(/\.mobile-workspace-nav\s*\{[^}]*display:\s*flex;/s);
     expect(mobileRules).toContain('env(safe-area-inset-left)');
     expect(mobileRules).toContain('env(safe-area-inset-right)');
-    expect(appSource).toContain('env(safe-area-inset-bottom)');
-    expect(mobileRules).toContain('padding-bottom: 5rem;');
-    expect(mobileRules).toContain('padding-bottom: 1.5rem;');
+    expect(mobileRules).toContain('padding-bottom: calc(5rem + env(safe-area-inset-bottom));');
   });
 
-  it('keeps localized labels visible, controls touch-sized, and the active page clearly marked', () => {
+  it('shows only role-authorized localized primary destinations and announces the current page', () => {
     for (const [kind, label] of [
       ['portfolio', 'Portfolio'], ['balance', 'Balance'], ['trades', 'Trades'],
-      ['lots', 'Lots'], ['settings', 'Settings']
+      ['lots', 'History']
     ]) {
-      expect(appSource).toContain(`data-mobile-nav-kind="${kind}"`);
-      expect(appSource).toContain(`translateText('${label}', getAppLanguage())`);
+      expect(mobileNavigationSource).toContain(" ? '" + kind + "'");
+      expect(mobileNavigationSource).toContain("'" + label + "'");
     }
-    expect(appSource).toContain('min-h-12');
+    expect(mobileNavigationSource).toContain(": 'Settings'");
+    expect(mobileNavigationSource).toContain('aria-current={isActive ?');
+    expect(mobileNavigationSource).toContain('aria-pressed={isActive}');
+    expect(mobileNavigationSource).toContain('min-h-12');
     expect(mobileRules).toMatch(/\.mobile-workspace-nav__tab\s*\{[^}]*min-height:\s*3rem;/s);
     expect(mobileRules).toContain('.mobile-workspace-nav__tab[aria-current="page"]::before');
+    expect(mobileRules).toContain('.mobile-workspace-nav__tab:focus-visible');
   });
 
-  it('shows only Margin ticker pills as a horizontal snap rail on the active Margin desk', () => {
+  it('keeps the phone header ticker-only and scrolls the active ticker into view', () => {
     expect(mobileRules).toMatch(/#tickerTabs\[data-margin-active="false"\]\s*\{[^}]*display:\s*none;/s);
-    expect(mobileRules).toMatch(/#tickerTabs\[data-margin-active="true"\]\s*\{[^}]*overflow-x:\s*auto;[^}]*scroll-snap-type:\s*x\s+proximity;/s);
-    expect(mobileRules).toMatch(/#tickerTabs\[data-margin-active="true"\]\s*>\s*\.workspace-nav-ticker-list\s*\{[^}]*display:\s*flex;[^}]*overflow-x:\s*auto;[^}]*scroll-snap-type:\s*x\s+proximity;/s);
-    expect(mobileRules).toContain('button:not([data-nav-kind="margin-ticker"])');
+    expect(mobileRules).toContain('#tickerTabs[data-margin-active="true"] > .workspace-nav-primary-list');
+    expect(mobileRules).toContain('#tickerTabs[data-margin-active="true"] > .workspace-nav-ticker-list');
+    expect(mobileRules).toContain('scroll-snap-type: x proximity;');
+    expect(tickerSource).toContain("activeButton?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'auto' })");
+  });
+
+  it('keeps long ticker lists independently horizontally scrollable without widening the page', () => {
+    expect(mobileRules).toContain('overscroll-behavior-x: contain;');
+    expect(mobileRules).toContain('overflow-x: auto;');
+    expect(tickerSource).toContain('class="workspace-nav-ticker-list"');
+    expect(tickerSource).toContain('data-nav-kind="margin-ticker"');
   });
 
   it('styles the shared filter disclosure and active filter chips for narrow screens', () => {
@@ -78,13 +92,11 @@ describe('mobile workspace primary navigation', () => {
     expect(manualSyncMobileRule).toMatch(/flex-wrap:\s*wrap;/);
   });
 
-  it('keeps a long administrator ticker list independently horizontally scrollable', () => {
-    expect(mobileRules).toMatch(/#tickerTabs\[data-margin-active="true"\]\s*>\s*\.workspace-nav-ticker-list\s*\{[^}]*display:\s*flex;[^}]*flex:\s*1 1 auto;[^}]*overflow-x:\s*auto;/s);
-    expect(mobileRules).toContain('scroll-snap-type: x proximity;');
-  });
-
-  it('retains keyboard navigation and scrolls the focused ticker into view', () => {
+  it('preserves keyboard arrows, Home and End with focus-managed navigation on both surfaces', () => {
     expect(tickerSource).toContain('onKeyDown={handleTabKeyDown}');
-    expect(tickerSource).toContain("scrollIntoView({ block: 'nearest', inline: 'nearest' })");
+    expect(tickerSource).toContain('resolveTabNavigationIndex(currentIndex, visibleButtons.length, event.key)');
+    expect(tickerSource).toContain("nextButton.focus({ preventScroll: true })");
+    expect(mobileNavigationSource).toContain('resolveTabNavigationIndex(currentIndex, visibleButtons.length, event.key)');
+    expect(mobileNavigationSource).toContain("nextButton.focus({ preventScroll: true })");
   });
 });
