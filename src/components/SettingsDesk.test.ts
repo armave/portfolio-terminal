@@ -587,3 +587,34 @@ describe('Settings responsive workspace and destructive-action framing', () => {
     expect(source).toContain("translateText('Reset local and cloud portfolio data')");
   });
 });
+
+
+describe('Settings layout consistency', () => {
+  const styles = readFileSync(new URL('../../style.css', import.meta.url), 'utf8');
+
+  it('keeps explicitly flex-based section headings and their info triggers on one aligned row', () => {
+    const headingRule = styles.match(/#settingsDesk\s+\.settings-section-heading\.flex\s*\{([^}]*)\}/)?.[1] ?? '';
+    expect(headingRule).toContain('display: flex;');
+    expect(headingRule).toContain('align-items: center;');
+    expect(headingRule).toContain('flex-wrap: wrap;');
+    expect(styles).toContain('#settingsDesk .settings-section-heading.flex > [data-info-tooltip]');
+  });
+
+  it('uses padded settings panels and consistent keyboard-accessible disclosure triggers', () => {
+    const panelRule = styles.match(/#settingsDesk\s+\.settings-panel\s*\{(?=[^}]*padding: clamp)([^}]*)\}/)?.[1] ?? '';
+    const summaryRule = styles.match(/#settingsDesk\s+\.settings-panel\s*>\s*summary\s*\{([^}]*)\}/)?.[1] ?? '';
+    expect(panelRule).toContain('padding: clamp(0.75rem, 1vw, 0.95rem);');
+    expect(summaryRule).toContain('min-height: 2.75rem;');
+    expect(summaryRule).toContain('padding: 0.65rem 0.8rem;');
+    expect(styles).toContain('#settingsDesk .settings-panel > summary:focus-visible');
+  });
+
+  it('keeps settings inputs full-width and portfolio action controls usable on narrow screens', () => {
+    const fieldRule = styles.match(/#settingsDesk \.settings-rules-form input,\s*#settingsDesk \.settings-rules-form select\s*\{([^}]*)\}/)?.[1] ?? '';
+    expect(fieldRule).toContain('width: 100%;');
+    expect(fieldRule).toContain('min-height: 2.75rem;');
+    expect(styles).toContain('#settingsDesk #portfolioSettingsForm > div:last-child > div');
+    expect(styles).toContain('@media (max-width: 639px)');
+    expect(styles).toContain('#settingsDesk #portfolioSettingsForm > div:last-child button');
+  });
+});
