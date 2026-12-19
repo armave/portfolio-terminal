@@ -101,7 +101,7 @@ export function SettingsPortfolioSection({ canEditPortfolioSettings, portfolioSe
                 <button type="button" disabled={!portfolioSettingsDirty} onClick={onCancelChanges} class="min-h-11 rounded border border-slate-700 px-3 text-xs text-slate-300 disabled:opacity-40">
                   {translateText('Cancel changes')}
                 </button>
-                <button type="submit" disabled={!portfolioSettingsDirty} class="h-9 rounded bg-cyan-700 px-3 text-xs font-semibold text-white disabled:opacity-40">
+                <button type="submit" disabled={!portfolioSettingsDirty} class="min-h-11 rounded bg-cyan-700 px-3 text-xs font-semibold text-white disabled:opacity-40">
                   {translateText('Save portfolio settings')}
                 </button>
               </div>
