@@ -1,7 +1,6 @@
 import { nonAuthFieldProps } from '../ui/nonAuthFieldProps';
 import { formatRelativeTime } from '../utils/relativeTime';
 import { getAppLanguage, translateText } from '../services/i18n';
-import { getAppLanguage, translateText } from '../services/i18n';
 import { formatNewsRelativeTime } from '../features/quotes/marketInsightsContent';
 import type { MarketNewsItem } from '../services/api';
 import type { TargetedMouseEvent } from 'preact';

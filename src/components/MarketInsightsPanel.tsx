@@ -623,7 +623,6 @@ function MarketInsightsPanelView() {
             type="button"
             onClick={() => setDeepDataRefreshRequest((value) => value + 1)}
             disabled={deepDataRequest.ticker === ticker && deepDataRequest.loading}
-            aria-busy={deepDataRequest.ticker === ticker && deepDataRequest.loading}
             class="min-h-11 rounded border border-slate-700 px-2.5 py-1 text-[10px] font-semibold text-cyan-300 transition hover:border-cyan-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400 disabled:cursor-not-allowed disabled:opacity-50"
             aria-label={translateText('Refresh market data', getAppLanguage())}
             aria-busy={deepDataRequest.ticker === ticker && deepDataRequest.loading}
@@ -694,9 +693,9 @@ function MarketInsightsPanelView() {
               type="button"
               onClick={() => setDeepDataRefreshRequest((value) => value + 1)}
               class="min-h-11 rounded border border-amber-800/70 px-2.5 py-1 font-semibold text-amber-100 transition hover:bg-amber-900/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300"
-              aria-label="Retry market data refresh"
+              aria-label={translateText('Retry market data refresh', getAppLanguage())}
             >
-              Retry
+              {translateText('Retry', getAppLanguage())}
             </button>
           </div>
         )}
