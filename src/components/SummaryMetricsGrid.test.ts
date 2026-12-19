@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { getHeaderBreakevenValue, getMarginTrancheQuantity, getMarginTrancheQuantities, getUsableMarketPrice, shouldShowMarketDepthControls } from './SummaryMetricsGrid';
+import { getHeaderBreakevenValue, getMarginTrancheQuantity, getMarginTrancheQuantities, getUsableMarketPrice } from './SummaryMetricsGrid';
 
 import { translateMarginText } from './marginCopy';
 
@@ -349,24 +349,6 @@ describe('Margin Intelligence risk context integration', () => {
 });
 
 
-describe('market depth action session visibility', () => {
-  it('keeps depth controls available during premarket, regular, postmarket, and overnight sessions', () => {
-    expect(shouldShowMarketDepthControls(new Date('2026-11-02T12:00:00.000Z'))).toBe(true);
-    expect(shouldShowMarketDepthControls(new Date('2026-11-02T15:00:00.000Z'))).toBe(true);
-    expect(shouldShowMarketDepthControls(new Date('2026-11-02T22:00:00.000Z'))).toBe(true);
-    expect(shouldShowMarketDepthControls(new Date('2026-12-07T02:00:00.000Z'))).toBe(true);
-    expect(shouldShowMarketDepthControls(new Date('2026-12-07T08:59:00.000Z'))).toBe(true);
-    expect(shouldShowMarketDepthControls(new Date('2027-01-18T02:00:00.000Z'))).toBe(false);
-    expect(shouldShowMarketDepthControls(new Date('2027-01-19T02:00:00.000Z'))).toBe(true);
-  });
-
-  it('hides depth controls after postmarket, on weekends, and on market holidays', () => {
-    expect(shouldShowMarketDepthControls(new Date('2026-11-03T02:00:00.000Z'))).toBe(false);
-    expect(shouldShowMarketDepthControls(new Date('2026-11-07T15:00:00.000Z'))).toBe(false);
-    expect(shouldShowMarketDepthControls(new Date('2026-11-26T15:00:00.000Z'))).toBe(false);
-  });
-});
-
 describe('margin-call buffer presentation', () => {
   it('always labels the buffer as margin-call buffer and displays a percentage without bottom captions', () => {
     const source = readFileSync(new URL('./SummaryMetricsGrid.tsx', import.meta.url), 'utf8');
@@ -567,7 +549,13 @@ describe('cross-device financial header hierarchy', () => {
     expect(toolsComponent).toContain("translateText('SCENARIO PLANNING', language)");
     expect(toolsComponent).toContain("translateText('MARKET INTELLIGENCE', language)");
     expect(toolsComponent).toContain('class={ticker ? "market-tools-grid [&_button]:min-h-11" : "market-tools-grid"}');
-    expect(toolsComponent).toContain("const hasMarketDepthAction = Boolean(ticker && isAdmin && marketDepthAvailable);");
+    expect(toolsComponent).toContain('const hasMarketDepthAction = Boolean(ticker && isAdmin);');
+    expect(toolsComponent).toContain('disabled={!marketDepthEnabled}');
+    expect(toolsComponent).toContain('if (!marketDepthEnabled) return;');
+    expect(toolsComponent).toContain("translateText('Checking market…', language)");
+    expect(toolsComponent).toContain("translateText('Market Closed', language)");
+    expect(toolsComponent).toContain("translateText('Market status unavailable', language)");
+    expect(toolsComponent).toContain('getMarketDepthAvailability()');
     expect(toolsComponent).toContain("emitUiEvent('market:depth-request', { ticker })");
     expect(toolsComponent).toContain("const reviewLabel = ticker ? 'AI Risk Review' : 'AI Portfolio Review';");
     expect(toolsComponent).toContain("translateText('Simulate Buy', language)");
