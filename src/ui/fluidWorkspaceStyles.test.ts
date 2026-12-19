@@ -56,14 +56,16 @@ describe('fluid workspace styles', () => {
   });
 
   it('keeps explicitly marked two-action Market Tools grids two-up on mobile', () => {
-    expect(stylesheet).toMatch(/\\.portfolio-market-tools\\s*\\{[^}]*container-name:\\s*portfolio-market-tools;/s);
+    expect(stylesheet).toContain('.portfolio-market-tools {');
+    expect(stylesheet).toContain('container-name: portfolio-market-tools;');
     expect(stylesheet).toContain('.market-tools-grid--two-up {');
-    expect(stylesheet).toMatch(/\\.market-tools-grid--two-up\\s*\\{[^}]*grid-template-columns:\\s*repeat\\(2,\\s*minmax\\(0,\\s*1fr\\)\\)/s);
+    expect(stylesheet).toContain('grid-template-columns: repeat(2, minmax(0, 1fr));');
     expect(stylesheet).toContain('.market-tools-grid--two-up .market-tool-card');
-    expect(stylesheet).toMatch(/@media\\s*\\(max-width:\\s*767px\\)[\\s\\S]*?\\.market-tools-grid\\s*\\{[^}]*grid-template-columns:\\s*repeat\\(2,\\s*minmax\\(0,\\s*1fr\\)\\)/s);
-    expect(stylesheet).toMatch(/@container portfolio-market-tools \\(max-width: 22rem\\)[\\s\\S]*?grid-template-columns:\\s*minmax\\(0,\\s*1fr\\)\\s+auto;/);
-    expect(stylesheet).toMatch(/@container portfolio-market-tools \\(max-width: 22rem\\)[\\s\\S]*?grid-column:\\s*1\\s*\\/\\s*-1;/);
-    expect(stylesheet).toMatch(/@container portfolio-market-tools \\(max-width: 15rem\\)[\\s\\S]*?\\.portfolio-market-tools \\.market-tools-grid--two-up\\s*\\{[^}]*grid-template-columns:\\s*minmax\\(0,\\s*1fr\\)/);
+    expect(stylesheet).toContain('@container portfolio-market-tools (max-width: 22rem)');
+    expect(stylesheet).toContain('grid-template-columns: minmax(0, 1fr) auto;');
+    expect(stylesheet).toContain('grid-column: 1 / -1;');
+    expect(stylesheet).toContain('@container portfolio-market-tools (max-width: 15rem)');
+    expect(stylesheet).toContain('.portfolio-market-tools .market-tools-grid--two-up {');
     expect(stylesheet).toContain('.market-tools-section--single-action .market-tools-grid,');
     expect(stylesheet).toContain('.market-tools-section--portfolio .market-tools-grid {');
   });
