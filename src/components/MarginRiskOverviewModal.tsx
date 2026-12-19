@@ -132,9 +132,11 @@ export function MarginRiskOverviewModal({
       dialogClassName="margin-risk-overview-dialog"
       dialogRef={dialogRef}
       ariaLabelledBy="marginRiskOverviewTitle"
+      ariaDescribedBy="marginRiskOverviewDescription"
       closeRef={closeRef}
       onClose={onClose}
     >
+        <p id="marginRiskOverviewDescription" class="sr-only">{translateText('This read-only overview separates broker-reported inputs from configured assumptions and estimates.', language)}</p>
         <header class="margin-risk-overview-header">
           <div>
             <span class="margin-risk-label">{translateMarginText(isAllocatedTicker ? 'ALLOCATED POSITION RISK' : 'ACCOUNT EQUITY HEALTH', language)}</span>

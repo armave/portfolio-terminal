@@ -19,7 +19,7 @@ The section navigation is sticky, grouped into Workspace, Portfolio, and Managem
 
 ## Quick Find
 
-Quick Find searches section headings, field labels, summaries and explanatory text in the Settings sections currently rendered for the signed-in role. It returns section destinations only; it does not expose hidden administrator sections, field values, or mutate settings. Selecting a result uses the existing section-navigation handler and anchor behavior. Search state and results reset when the signed-in account or role changes. Quick Find works alongside the grouped desktop navigation and mobile section picker; it does not replace either one.
+Quick Find searches section headings, field labels, summaries and explanatory text in the Settings sections currently rendered for the signed-in role. Each result pairs its section destination with the shortest matching visible label or explanatory snippet, so users can see why a result matched before jumping. It does not expose hidden administrator sections or input values, and it does not mutate settings. Selecting a result uses the existing section-navigation handler and anchor behavior. Search state and results reset when the signed-in account or role changes. Quick Find works alongside the grouped desktop navigation and mobile section picker; it does not replace either one.
 
 ## Synchronization status semantics
 
@@ -35,7 +35,7 @@ Keep the cadence text aligned with ROLE_SYNC_POLICY.md; update both this documen
 
 The Device Check panel in **Settings → Diagnostics & Maintenance** includes a collapsed **Local persistence & recovery** section. It reports only whether the active workspace's portfolio snapshot, last-known-good portfolio recovery record, closed-history snapshot, and closed-history recovery record are present, missing, unreadable, or not inspectable, plus the IndexedDB availability state. The Device Check panel is code-split and loads when Settings is opened; its local persistence inspection is fetched asynchronously, so it does not add the storage inspection module to the broker reconciliation UI chunk.
 
-The diagnostic reads only the active account-scoped namespace and checks IndexedDB record keys without loading stored financial payloads. It does not write a probe, trigger recovery, repair or delete records, expose account identifiers, or upload results. A missing record is distinct from a storage inspection failure; first-use workspaces may legitimately have no saved snapshot or history. Record presence does not validate the financial schema, guarantee browser retention, or confirm a cloud copy.
+The diagnostic reads only the active account-scoped namespace and checks IndexedDB record keys without loading stored financial payloads. It does not write a probe, trigger recovery, repair or delete records, expose account identifiers, or upload results. A missing record is distinct from a storage inspection failure; first-use workspaces may legitimately have no saved snapshot or history. Record presence does not validate the financial schema, guarantee browser retention, or confirm a cloud copy. Device Check adds state-specific guidance when the browser reports offline or the local environment needs attention, but it remains read-only and directs the user to inspect the Cloud synchronization diagnostics and Local persistence & recovery details before choosing an existing recovery action.
 
 ## Recovery and destructive actions
 
@@ -47,13 +47,13 @@ The diagnostic reads only the active account-scoped namespace and checks Indexed
 
 ## Financial settings presentation
 
-Portfolio planning guardrails are visually grouped separately from new-position defaults. Broker assumptions are grouped into financing/rollover, margin-risk thresholds, and trading commissions. Existing input IDs, typed event payloads, normalization, validation, persistence scope, and saved-value semantics remain unchanged.
+Portfolio planning guardrails are visually grouped separately from new-position defaults. Broker assumptions are grouped into financing/rollover, margin-risk thresholds, and trading commissions. Dirty drafts expose an explicit Cancel changes action that restores the latest persisted values; Save remains disabled when broker assumptions are unchanged. Existing input IDs, typed event payloads, normalization, validation, persistence scope, and saved-value semantics remain unchanged.
 
 Copy must continue to distinguish application planning guardrails from broker-reported requirements. Existing position targets/classifications and accounting records remain authoritative.
 
 ## Validation expectations
 
-- src/components/SettingsDesk.test.ts covers cadence wording, role-aware navigation, conflict recovery, unsaved user edits, and financial-settings grouping.
+- src/components/SettingsDesk.test.ts covers cadence wording, role-aware navigation, Quick Find match snippets, explicit draft cancellation, conflict recovery, unsaved user edits, and financial-settings grouping.
 - src/ui/fluidWorkspaceStyles.test.ts covers responsive sticky navigation, status panels, and Settings layout styles.
 - src/services/i18n.test.ts verifies the new English keys have Russian translations; the dictionary-wide parity test also checks non-empty values and interpolation placeholders.
 - Browser validation should cover admin and guest Settings at desktop and mobile widths, sticky nav/anchor offsets, keyboard operation, manual sync partial failure, conflict recovery, role-change confirmation, backup import preview, and the existing reset confirmation.

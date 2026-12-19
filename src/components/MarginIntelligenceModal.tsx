@@ -135,6 +135,7 @@ export function MarginIntelligenceModal({ data, onClose, onRefresh }: MarginInte
       dialogClassName="margin-intelligence-dialog flex max-h-[92dvh] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-cyan-900/60 bg-slate-950 shadow-2xl"
       dialogRef={dialogRef}
       ariaLabelledBy="marginIntelligenceTitle"
+      ariaDescribedBy="marginIntelligenceDescription"
       closeRef={closeRef}
       onClose={onClose}
     >
@@ -142,7 +143,7 @@ export function MarginIntelligenceModal({ data, onClose, onRefresh }: MarginInte
           <div class="min-w-0">
             <div class="text-[10px] font-mono font-bold uppercase tracking-widest text-cyan-400">{translateText('Gemini · Margin Intelligence', getAppLanguage())}</div>
             <h2 id="marginIntelligenceTitle" class="mt-1 text-lg font-bold text-white">{data.title}</h2>
-            <p class="mt-1 text-xs text-slate-400">{translateText('Read-only · No broker orders are changed', getAppLanguage())}</p>
+            <p id="marginIntelligenceDescription" class="mt-1 text-xs text-slate-400">{translateText('Read-only · No broker orders are changed', getAppLanguage())}</p>
             <InfoDisclosure label={translateText('AI data use and storage', getAppLanguage())} className="mt-2">
               <p>{translateText('When a Margin Intelligence review is generated, selected portfolio facts and up to 12 recent news headlines and summaries are sent to Google Gemini. The generated review and selected source metadata are saved as an encrypted cloud digest.', getAppLanguage())}</p>
             </InfoDisclosure>

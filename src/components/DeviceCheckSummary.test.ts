@@ -165,6 +165,16 @@ describe('Device Check summary diagnostics', () => {
 
 
 describe('Device Check progressive disclosure', () => {
+  it('provides contextual recovery guidance without treating Device Check as a repair action', () => {
+    const source = readFileSync(new URL('./DeviceCheckSummary.tsx', import.meta.url), 'utf8');
+    expect(source).toContain("health === 'offline'");
+    expect(source).toContain("health === 'attention'");
+    expect(source).toContain('Sign-in and authenticated portfolio data require a connection.');
+    expect(source).toContain('This check does not restore or repair portfolio records.');
+    expect(source).toContain('A missing record may be expected in a first-use workspace');
+    expect(source).toContain('min-h-11 min-w-11');
+  });
+
   it('keeps technical device diagnostics collapsed behind the health summary', () => {
     const source = readFileSync(new URL('./DeviceCheckSummary.tsx', import.meta.url), 'utf8');
     expect(source).toContain('open={cloudSyncDetailsOpen}');

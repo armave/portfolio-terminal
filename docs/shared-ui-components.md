@@ -2,6 +2,13 @@
 
 These components standardize presentation across desks without introducing a second owner for application state, financial data, synchronization, or notification lifecycle.
 
+## ModalFrame
+
+- **Component:** `src/components/ModalFrame.tsx`
+- Provides the shared backdrop, dialog semantics, reduced-motion-aware transition, and close lifecycle for secondary workflow dialogs.
+- The backdrop respects safe areas and contains its own overscroll. Dialog content remains independently scrollable in each caller.
+- Callers provide a title and optional description through `ariaLabelledBy` / `ariaDescribedBy`. `useDialogFocus` remains the focus-entry, Escape, restoration, stacking and document scroll-lock owner; do not add another modal lifecycle or scroll-lock implementation.
+
 ## OperationActivityIndicator
 
 - **Component:** `src/components/OperationActivityIndicator.tsx`
@@ -33,7 +40,15 @@ These components standardize presentation across desks without introducing a sec
 - **Component:** `src/components/ToastViewport.tsx`
 - **Current caller:** the application shell in `src/App.tsx`
 - Renders typed app notifications consistently at desktop and mobile widths, preserving error alerts and polite status announcements.
+- Dismiss controls use a 44px minimum touch target, and notification copy wraps long unbroken text without forcing horizontal overflow.
 - `src/ui/notificationStore.ts` remains the owner of notification IDs, retention limits, automatic dismissal, and exit timers. The viewport does not schedule or mutate notifications.
+
+## OfflineStatusBanner
+
+- **Component:** `src/components/OfflineStatusBanner.tsx`
+- Presents application connectivity states only: offline, reconnecting, or application-service unavailable.
+- The offline message clarifies that only the application shell is cached and authenticated portfolio data still requires a connection. Application service availability does not imply broker connectivity, quote freshness, or cloud synchronization.
+- The banner's retry action reuses the existing PWA connectivity runtime. It does not own sync state or cache authenticated data.
 
 ## Adoption and extension rules
 
