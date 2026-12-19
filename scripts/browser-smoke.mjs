@@ -1302,8 +1302,11 @@ async function assertFinancialHeaderLayout(page, view) {
     if (viewport.width >= 1024 && layout.healthColumnWidth > 30 * 16 && layout.summaryHeight < 220) {
       throw new Error('The transferred financial summary should expand to use the available desktop health-column space: ' + JSON.stringify(layout));
     }
-    const expectedScenarioColumns = viewport.width >= 768 && layout.marketPanelWidth > 22 * 16 ? 2 : 1;
-    const expectedIntelligenceColumns = viewport.width >= 768 && layout.marketPanelWidth > 22 * 16 && layout.intelligenceCardCount > 1 ? 2 : 1;
+    // Two-action sections remain two-up on mobile; only exceptionally narrow
+    // Market Tools panels fall back to a single card per row.
+    const marketToolsSupportsTwoColumns = layout.marketPanelWidth > 15 * 16;
+    const expectedScenarioColumns = marketToolsSupportsTwoColumns ? 2 : 1;
+    const expectedIntelligenceColumns = marketToolsSupportsTwoColumns && layout.intelligenceCardCount > 1 ? 2 : 1;
     if (layout.scenarioColumns !== expectedScenarioColumns || layout.intelligenceColumns !== expectedIntelligenceColumns) {
       throw new Error('Scenario Planning and Market Intelligence should use two columns when two actions fit: ' + JSON.stringify(layout));
     }
