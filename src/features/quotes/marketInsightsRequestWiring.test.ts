@@ -36,8 +36,8 @@ describe('Market Insights request lifecycle wiring', () => {
     expect(panel).toContain('const loading = requestPlan.deepData && !currentStockData');
     expect(panel).toContain('if (error && !currentStockData)');
     expect(panel).toContain('{error && currentStockData && (');
-    expect(panel).toContain('aria-label="Refresh market data"');
-    expect(panel).toContain('aria-label="Retry market data refresh"');
+    expect(panel).toContain("aria-label={translateText('Refresh market data', getAppLanguage())}");
+    expect(panel).toContain("aria-label={translateText('Retry market data refresh', getAppLanguage())}");
   });
 
   it('does not display previous-ticker News, Stocktwits, or deep-data state', () => {

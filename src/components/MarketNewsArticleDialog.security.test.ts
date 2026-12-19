@@ -23,7 +23,7 @@ describe('company news article untrusted text boundary', () => {
     expect(headlineExpressionStart).toBeGreaterThan(headlineStart);
     expect(headlineEnd).toBeGreaterThan(headlineExpressionStart);
     expect(dialogSource.slice(headlineExpressionStart, headlineEnd))
-      .toContain("{article.headline || 'Untitled article'}");
+      .toContain("{article.headline || translateText('Untitled article', getAppLanguage())}");
 
     const articleRegionStart = dialogSource.indexOf('class="news-article-content');
     const bodyElementStart = dialogSource.indexOf('class="whitespace-pre-wrap break-words leading-relaxed text-slate-300"', articleRegionStart);
@@ -34,7 +34,7 @@ describe('company news article untrusted text boundary', () => {
     expect(bodyExpressionStart).toBeGreaterThan(bodyElementStart);
     expect(bodyElementEnd).toBeGreaterThan(bodyExpressionStart);
     expect(dialogSource.slice(bodyExpressionStart, bodyElementEnd))
-      .toContain("{article.summary || article.description || article.content || 'A summary is not available from the news provider. Open the original article for the full story.'}");
+      .toContain("{article.summary || article.description || article.content || translateText('A summary is not available from the news provider. Open the original article for the full story.', getAppLanguage())}");
   });
 
   it('does not introduce raw HTML insertion APIs in the article dialog', () => {
