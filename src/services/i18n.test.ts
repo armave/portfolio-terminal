@@ -140,6 +140,19 @@ describe('app localization', () => {
     for (const copy of balanceWorkbenchCopy) expect(translateText(copy, 'ru'), copy).not.toBe(copy);
   });
 
+
+  it('localizes Guest History lifecycle and valuation scope explanations in Russian', () => {
+    for (const copy of [
+      'Assignment history is not the same as current holdings. Active assignment values and closed sale proceeds are reported separately.',
+      'These figures reflect the current filters. Open cost basis and market value include active assignments only; closed proceeds and net profit remain separate.',
+      'Current market value',
+      'Sale proceeds',
+      'P&L unavailable'
+    ]) {
+      expect(translateText(copy, 'ru'), copy).not.toBe(copy);
+    }
+  });
+
   it('localizes Closed Trades execution audit details in Russian', () => {
     const auditCopy = [
       'Execution and FIFO details', 'Sell executions ({count})',
@@ -208,6 +221,8 @@ describe('app localization', () => {
       "Period",
       "Review deposits, withdrawals, dividends, interest and broker-reported cash activity.",
       "Cash Activity ledger",
+      "Current cash and margin debt are account-state snapshots; history filters do not change them.",
+      "Historical movement across all matching rows, not a full-account lifetime total.",
       "Current available USD cash",
       "Current margin debt",
       "Filtered verified inflows · USD",

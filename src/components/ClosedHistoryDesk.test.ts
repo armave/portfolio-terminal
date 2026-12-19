@@ -872,7 +872,14 @@ describe('Trades freshness, sorting and transparency UX', () => {
     expect(source).toContain('activeNonDefaultTradeFilterCount');
     expect(source).toContain("sortOrder !== 'newest'");
     expect(source).toContain("window.matchMedia('(min-width: 640px)').matches");
-    expect(source).toContain('activeTradeFilterLabels.map((label, index)');
+    expect(source).toContain('activeTradeFilters.map((filter) =>');
+    expect(source).toContain("translateText('Remove filter', getAppLanguage())");
+    expect(source).toContain("translateText('Clear all', getAppLanguage())");
+    expect(source).toContain("remove: () => { setTradeSearchQuery(''); pagination.setPage(1); }");
+    expect(source).toContain("remove: () => { setDateRange('all'); pagination.setPage(1); }");
+    expect(source).toContain("remove: () => { setPerformanceFilter('all'); pagination.setPage(1); }");
+    expect(source).toContain("remove: () => { setFundingFilter('all'); pagination.setPage(1); }");
+    expect(source).toContain("remove: () => { setSortOrder('newest'); pagination.setPage(1); }");
     expect(source).toContain("translateText('Clear filters'");
     expect(source).toContain("setSortOrder('newest')");
   });
@@ -885,6 +892,20 @@ describe('Trades freshness, sorting and transparency UX', () => {
   });
 });
 
+
+
+  it('makes every active search/filter/sort chip removable without clearing other controls', () => {
+    const source = readSource();
+    expect(source).toContain('const activeTradeFilters: Array<{ key: string; label: string; remove: () => void }> = [];');
+    expect(source).toContain("key: 'search'");
+    expect(source).toContain("key: 'date'");
+    expect(source).toContain("key: 'performance'");
+    expect(source).toContain("key: 'funding'");
+    expect(source).toContain("key: 'sort'");
+    expect(source).toContain('onClick={filter.remove}');
+    expect(source).toContain('const activeNonDefaultTradeFilterCount = activeTradeFilters.length;');
+    expect(source).toContain('onClick={clearTradeFilters}');
+  });
 
 describe('device-persisted Trades disclosures', () => {
   it('remembers the responsive filter-panel choice in the active device scope', () => {
