@@ -19,6 +19,16 @@ describe('standardized workspace navigation controls', () => {
     expect(tickerTabSource).toContain('aria-pressed={isCushionActive}');
   });
 
+  it('separates primary destinations from ticker selection and exposes the current page', () => {
+    expect(tickerTabSource).toContain('<div class="workspace-nav-primary-list">');
+    expect(tickerTabSource).toContain('class="workspace-nav-ticker-list"');
+    expect(tickerTabSource).toContain('data-nav-view={ticker}');
+    expect(tickerTabSource).toContain('aria-current={activeView === ticker ? \'page\' : undefined}');
+    expect(tickerTabSource).toContain('activeButton?.scrollIntoView({ block: \'nearest\', inline: \'nearest\', behavior: \'auto\' })');
+    expect(tickerTabSource).toContain('export const MobileWorkspaceNavigation');
+    expect(tickerTabSource).toContain('data-mobile-nav-kind={kind}');
+  });
+
   it('removes the standalone Risk destination from administrator and guest navigation', () => {
     expect(getWorkspaceNavigationViews([], true, false)).not.toContain('RISK');
     expect(getWorkspaceNavigationViews(['AAPL'], true, false)).not.toContain('RISK');

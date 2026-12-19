@@ -58,6 +58,16 @@ export function shouldRefreshQuotesOnNavigation(
 }
 
 
+/** Destinations owned by the phone navigation dock, constrained by the active role. */
+export function getMobileWorkspaceNavigationViews(
+  isAdmin: boolean,
+  canViewGuestHistory: boolean
+): string[] {
+  return isAdmin
+    ? ["COMBINED", "BALANCE", "CLOSED_HISTORY", "SETTINGS"]
+    : ["BALANCE", ...(canViewGuestHistory ? ["GUEST_HISTORY"] : []), "SETTINGS"];
+}
+
 export function getWorkspaceNavigationViews(tickers: string[], isAdmin: boolean, canViewGuestHistory: boolean): string[] {
   const margin = tickers.length > 1 ? ['COMBINED', ...tickers] : [tickers[0] || 'COMBINED'];
   return isAdmin
