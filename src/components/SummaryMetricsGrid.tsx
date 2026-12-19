@@ -7,7 +7,11 @@ import { arePortfolioPositionsFinanciallyEqual, calculateCombinedMetrics } from 
 import { resolveMarginPositionAllocationBasis, resolveMarginPositionCostBasis } from '../domain/marginCostBasis';
 import { FREEDOM_BROKER_TIME_ZONE } from '../domain/brokerAssumptions';
 import { getAppLanguage, translateText } from '../services/i18n';
-import { getUsEquityMarketSession } from '../services/marketSession';
+import {
+  getMarketDepthAvailability,
+  subscribeMarketSessionStatus,
+  type MarketDepthAvailability
+} from '../services/marketSessionStatus';
 import { useQuoteRefreshInterval } from '../ui/useQuoteRefreshInterval';
 import { useBreakevenText } from '../ui/uiStateStore';
 import { QuoteVolumeBadge } from './QuoteVolumeBadge';
@@ -53,12 +57,6 @@ export function getUsableMarketPrice(value: unknown): number | null {
   if (value === null || value === undefined || value === '') return null;
   const price = Number(value);
   return Number.isFinite(price) && price > 0 ? price : null;
-}
-
-/** The read-only depth action is available overnight as a best-effort TradeNet feed probe. */
-export function shouldShowMarketDepthControls(date = new Date()): boolean {
-  const session = getUsEquityMarketSession(date);
-  return session === 'OVERNIGHT' || session === 'PRE' || session === 'REGULAR' || session === 'POST';
 }
 
 function getCashCushionValueFromState(state: BoardState): number {
@@ -496,18 +494,30 @@ export function getMarginTrancheQuantity(
 
 function MarginMarketTools({ ticker, isAdmin }: { ticker?: string; isAdmin: boolean }) {
   const language = getAppLanguage();
-  const [marketDepthAvailable, setMarketDepthAvailable] = useState(() => shouldShowMarketDepthControls());
+  const [marketDepthAvailability, setMarketDepthAvailability] = useState<MarketDepthAvailability>(() => getMarketDepthAvailability());
   useEffect(() => {
-    const refreshMarketSession = () => setMarketDepthAvailable(shouldShowMarketDepthControls());
+    const refreshMarketSession = () => setMarketDepthAvailability(getMarketDepthAvailability());
+    const unsubscribe = subscribeMarketSessionStatus(refreshMarketSession);
     refreshMarketSession();
     const intervalId = window.setInterval(refreshMarketSession, 30_000);
-    return () => window.clearInterval(intervalId);
+    return () => {
+      unsubscribe();
+      window.clearInterval(intervalId);
+    };
   }, []);
   const reviewLabel = ticker ? 'AI Risk Review' : 'AI Portfolio Review';
   const reviewTitle = ticker
     ? 'Review recent news and margin-position risks with Gemini'
     : 'Review recent news and risk across all margin positions with Gemini';
-  const hasMarketDepthAction = Boolean(ticker && isAdmin && marketDepthAvailable);
+  const hasMarketDepthAction = Boolean(ticker && isAdmin);
+  const marketDepthEnabled = marketDepthAvailability === 'available';
+  const marketDepthStatusLabel = marketDepthAvailability === 'checking'
+    ? 'Checking market…'
+    : marketDepthAvailability === 'closed'
+      ? 'Market Closed'
+      : marketDepthAvailability === 'unavailable'
+        ? 'Market status unavailable'
+        : null;
 
   const buyMoreAction = (
     <div class="relative min-w-0 w-full">
@@ -563,10 +573,21 @@ function MarginMarketTools({ ticker, isAdmin }: { ticker?: string; isAdmin: bool
   const marketDepthAction = hasMarketDepthAction && ticker ? (
     <div class="relative min-w-0 w-full">
       <button type="button" class="market-tool-card market-tool-card--depth"
-        aria-label={translateText('Market Depth for {ticker}', language).replace('{ticker}', ticker)}
-        onClick={() => emitUiEvent('market:depth-request', { ticker })}>
+        aria-label={marketDepthEnabled
+          ? translateText('Market Depth for {ticker}', language).replace('{ticker}', ticker)
+          : `${translateText('Market Depth for {ticker}', language).replace('{ticker}', ticker)}: ${translateText(marketDepthStatusLabel || 'Market status unavailable', language)}`}
+        disabled={!marketDepthEnabled}
+        onClick={() => {
+          if (!marketDepthEnabled) return;
+          emitUiEvent('market:depth-request', { ticker });
+        }}>
         <span class="market-tool-icon" aria-hidden="true">▤</span>
-        <span class="market-tool-copy"><strong>{translateText('Live Order Book', language)}</strong></span>
+        <span class="market-tool-copy">
+          <strong>{translateText('Live Order Book', language)}</strong>
+          {!marketDepthEnabled && marketDepthStatusLabel && (
+            <span>{translateText(marketDepthStatusLabel, language)}</span>
+          )}
+        </span>
         <span class="market-tool-affordance" aria-hidden="true">↗</span>
       </button>
       <span class="absolute right-1 bottom-1 z-10">
