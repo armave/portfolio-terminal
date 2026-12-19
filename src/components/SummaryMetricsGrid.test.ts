@@ -552,8 +552,8 @@ describe('cross-device financial header hierarchy', () => {
     expect(toolsComponent).toContain('const hasMarketDepthAction = Boolean(ticker && isAdmin);');
     expect(toolsComponent).toContain('disabled={!marketDepthEnabled}');
     expect(toolsComponent).toContain('if (!marketDepthEnabled) return;');
-    expect(toolsComponent).toContain("translateText('Checking market…', language)");
-    expect(toolsComponent).toContain("translateText('Market Closed', language)");
+    expect(toolsComponent).toContain("'Checking market…'");
+    expect(toolsComponent).toContain("'Market Closed'");
     expect(toolsComponent).toContain("translateText('Market status unavailable', language)");
     expect(toolsComponent).toContain('getMarketDepthAvailability()');
     expect(toolsComponent).toContain("emitUiEvent('market:depth-request', { ticker })");
@@ -862,7 +862,9 @@ describe('Combined overview responsive hierarchy', () => {
     expect(tools).toContain('class={ticker ? "market-tools-grid [&_button]:min-h-11" : "market-tools-grid"}');
     expect(tools).toContain('class="market-tools-section market-tools-section--scenario"');
     expect(tools).toContain('class={`market-tools-section market-tools-section--intelligence');
-    expect(tools).toContain('const hasMarketDepthAction = Boolean(ticker && isAdmin && marketDepthAvailable);');
+    expect(tools).toContain('const hasMarketDepthAction = Boolean(ticker && isAdmin);');
+    expect(tools).toContain('disabled={!marketDepthEnabled}');
+    expect(tools).toContain('if (!marketDepthEnabled) return;');
     expect(tools).toContain('class="market-tool-card market-tool-card--exit"');
     expect(tools).toContain('class="market-tool-card market-tool-card--buy"');
     expect(tools).toContain('class="market-tool-card market-tool-card--depth"');
