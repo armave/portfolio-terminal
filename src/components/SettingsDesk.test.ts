@@ -587,3 +587,34 @@ describe('Settings responsive workspace and destructive-action framing', () => {
     expect(source).toContain("translateText('Reset local and cloud portfolio data')");
   });
 });
+
+
+describe('Settings layout consistency', () => {
+  const styles = readFileSync(new URL('../../style.css', import.meta.url), 'utf8');
+
+  it('keeps explicitly flex-based section headings and their info triggers on one aligned row', () => {
+    const heading = styles.match(/#settingsDesk\s+\.settings-section-heading\.flex\s*\{([^}]*)\}/)?.[1] ?? '';
+    expect(heading).toContain('display: flex;');
+    expect(heading).toContain('align-items: center;');
+    expect(heading).toContain('flex-wrap: wrap;');
+    expect(styles).toContain('#settingsDesk .settings-section-heading.flex > [data-info-tooltip]');
+  });
+
+  it('uses padded settings panels and consistent keyboard-accessible disclosure triggers', () => {
+    const panel = styles.match(/#settingsDesk\s+\.settings-panel\s*\{(?=[^}]*padding: clamp\(0\.75rem, 1vw, 0\.95rem\);)([^}]*)\}/)?.[1] ?? '';
+    const summary = styles.match(/#settingsDesk\s+\.settings-panel\s*>\s*summary\s*\{([^}]*)\}/)?.[1] ?? '';
+    expect(panel).toContain('padding: clamp(0.75rem, 1vw, 0.95rem);');
+    expect(summary).toContain('min-height: 2.75rem;');
+    expect(summary).toContain('padding: 0.65rem 0.8rem;');
+    expect(styles).toContain('#settingsDesk .settings-panel > summary:focus-visible');
+  });
+
+  it('keeps Settings inputs full-width and portfolio action controls usable on narrow screens', () => {
+    const fields = styles.match(/#settingsDesk \.settings-rules-form input,\\s*#settingsDesk \.settings-rules-form select\\s*\\{([^}]*)\\}/)?.[1] ?? '';
+    expect(fields).toContain('width: 100%;');
+    expect(fields).toContain('min-height: 2.75rem;');
+    expect(styles).toContain('#settingsDesk #portfolioSettingsForm > div:last-child > div');
+    expect(styles).toContain('@media (max-width: 639px)');
+    expect(styles).toContain('#settingsDesk #portfolioSettingsForm > div:last-child button');
+  });
+});
