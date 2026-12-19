@@ -120,6 +120,7 @@ describe('navigation polish surfaces', () => {
   it('pads the Margin section rail while retaining immediate active-section feedback', () => {
     const rail = stylesheet.match(/\.margin-section-nav\s*\{(?=[^}]*padding: 0\.45rem 0\.5rem;)([^}]*)\}/)?.[1] ?? '';
     const links = stylesheet.match(/\.margin-section-nav a\s*\{(?=[^}]*padding: 0\.5rem 0\.9rem;)([^}]*)\}/)?.[1] ?? '';
+    expect(rail).toContain('padding: 0.45rem 0.5rem;');
     expect(stylesheet).toContain('scroll-snap-type: x proximity;');
     expect(links).toContain('min-height: 2.75rem;');
     expect(links).toContain('transition: none;');
