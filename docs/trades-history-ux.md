@@ -89,7 +89,7 @@ Closed trades retains all existing search, date, performance, funding and sort c
 
 ## Review-filter recovery
 
-Closed Trades keeps search visible and groups the date, performance, funding and sort controls for narrow screens. Every non-default review control is surfaced as a keyboard-accessible removable chip. Removing one chip resets the page to the first result while preserving the other selections; **Clear all** returns search, filters and sort to their defaults. The mobile active-control count includes search as well as the collapsed controls. The filtered summary remains based on every matching row, not the current page.
+Closed Trades keeps search visible and groups the date, performance, funding and sort controls for narrow screens. Every non-default review control is surfaced as a keyboard-accessible removable chip. Removing one chip resets the page to the first result while preserving the other selections; **Clear all** returns search, filters and sort to their defaults. The mobile active-control count includes search as well as the collapsed controls. The filtered summary remains based on every matching row, not the current page. Clear-all and empty-results recovery actions in Closed Trades and Guest History use a minimum 44px control height for touch accessibility.
 
 Cash Activity retains parent-owned search, category, period, source and data-quality filter state. Active chips and Clear All remain visible outside the mobile filter disclosure. Filtered USD and native-currency movements continue to summarize every matching row. Current available cash and margin debt remain account-state snapshots, independent from the historical period and other filters. The filtered history movement is not a full-account lifetime cash total.
 
