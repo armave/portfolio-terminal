@@ -7304,8 +7304,8 @@ table tbody tr:hover {
   }
 }
 
-/* Revert to one card per row only when the panel itself is exceptionally narrow. */
-@container portfolio-market-tools (max-width: 15rem) {
+/* Stack actions before a two-up layout makes their labels and info controls cramped. */
+@container portfolio-market-tools (max-width: 30rem) {
   .portfolio-market-tools .market-tools-grid--two-up,
   .portfolio-market-tools .market-tools-section--scenario .market-tools-grid--two-up,
   .portfolio-market-tools .market-tools-section--intelligence .market-tools-grid--two-up {
