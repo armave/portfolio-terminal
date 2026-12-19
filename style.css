@@ -3977,6 +3977,24 @@ table tbody tr:hover {
   transform: translateY(0);
 }
 
+.market-tool-card:disabled,
+.market-tool-card:disabled:hover,
+.market-tool-card:disabled:active {
+  cursor: not-allowed;
+  opacity: 0.62;
+  border-color: rgba(100, 116, 139, 0.24);
+  background: rgba(15, 23, 42, 0.48);
+  transform: none;
+}
+
+.market-tool-card:disabled .market-tool-copy strong {
+  color: #94a3b8;
+}
+
+.market-tool-card:disabled .market-tool-affordance {
+  color: #475569;
+}
+
 .market-tool-card:focus-visible {
   outline: 2px solid #67e8f9;
   outline-offset: 2px;
@@ -5114,9 +5132,9 @@ table tbody tr:hover {
 
 .market-tools-section--scenario .market-tool-card,
 .market-tools-section--intelligence:not(.market-tools-section--single-action) .market-tool-card {
-  min-height: 6rem;
-  padding: 0.6rem;
-  gap: 0.45rem;
+  min-height: 4rem;
+  padding: 0.45rem;
+  gap: 0.4rem;
 }
 
 .market-tools-section--scenario .market-tool-card .market-tool-icon,
@@ -5126,7 +5144,6 @@ table tbody tr:hover {
 }
 
 @container portfolio-market-tools (max-width: 22rem) {
-
   .market-tools-section--scenario .market-tools-grid,
   .market-tools-section--intelligence:not(.market-tools-section--single-action) .market-tools-grid {
     grid-template-columns: minmax(0, 1fr);
