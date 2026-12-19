@@ -1310,7 +1310,7 @@ async function assertFinancialHeaderLayout(page, view) {
     // After the feature has already landed on the base branch, its explicit
     // modifier is present in both snapshots and must use the 15rem contract.
     const baseAlreadyUsesTwoUpGrid = Boolean(
-      layout.scenarioGridClass?.split(/\\s+/).includes('market-tools-grid--two-up')
+      layout.scenarioGridClass?.split(/\s+/).includes('market-tools-grid--two-up')
     );
     const marketToolsSupportsTwoColumns = isBeforeVisualSnapshot && !baseAlreadyUsesTwoUpGrid
       ? viewport.width >= 768 && layout.marketPanelWidth > 22 * 16
