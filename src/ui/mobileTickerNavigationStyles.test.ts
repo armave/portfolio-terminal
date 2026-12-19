@@ -108,7 +108,7 @@ describe('navigation polish surfaces', () => {
     const primary = stylesheet.match(/\.workspace-nav-primary-list\s*\{(?=[^}]*padding: 0\.3rem;)([^}]*)\}/)?.[1] ?? '';
     const status = stylesheet.match(/\.workspace-header-status\s*\{(?=[^}]*padding: 0\.25rem 0\.35rem;)([^}]*)\}/)?.[1] ?? '';
     const ticker = stylesheet.match(/\.workspace-nav-ticker-list\s*\{(?=[^}]*padding: 0\.3rem;)([^}]*)\}/)?.[1] ?? '';
-    const button = stylesheet.match(/\.workspace-nav-button\s*\{(?=[^}]*min-height: 2\.8rem;)([^}]*)\}/)?.[1] ?? '';
+    const button = stylesheet.match(/@media \(min-width: 481px\)\s*\{\s*\.workspace-nav-button\s*\{([^}]*)\}/s)?.[1] ?? '';
 
     expect(header).toContain('border-radius: 1rem;');
     expect(primary).toContain('border-radius: 0.9rem;');
