@@ -8,6 +8,7 @@ interface SettingsBrokerSectionProps {
   canEditBrokerRules: boolean;
   ruleValues: BrokerRulesFormValues;
   brokerRulesDirty: boolean;
+  onCancelChanges: () => void;
   brokerRulesOpen: boolean;
   setBrokerRulesOpen: (open: boolean) => void;
   updateRuleValue: (field: keyof BrokerRulesFormValues, value: string) => void;
@@ -15,7 +16,7 @@ interface SettingsBrokerSectionProps {
   updateStopOutValidity: () => void;
 }
 
-export function SettingsBrokerSection({ canEditBrokerRules, ruleValues, brokerRulesDirty, brokerRulesOpen, setBrokerRulesOpen, updateRuleValue, stopOutInputRef, updateStopOutValidity }: SettingsBrokerSectionProps) {
+export function SettingsBrokerSection({ canEditBrokerRules, ruleValues, brokerRulesDirty, onCancelChanges, brokerRulesOpen, setBrokerRulesOpen, updateRuleValue, stopOutInputRef, updateStopOutValidity }: SettingsBrokerSectionProps) {
   return (
     <>
       {canEditBrokerRules && <section id="settings-broker-section" class="settings-section" aria-labelledby="settingsBrokerSectionTitle">
@@ -179,9 +180,18 @@ export function SettingsBrokerSection({ canEditBrokerRules, ruleValues, brokerRu
             <div class="flex flex-wrap items-center gap-2">
               <button
                 type="submit"
-                class="min-h-11 min-w-11 rounded bg-cyan-800 px-3 py-1.5 text-xs font-bold text-cyan-100 hover:bg-cyan-700"
+                disabled={!brokerRulesDirty}
+                class="min-h-11 min-w-11 rounded bg-cyan-800 px-3 py-1.5 text-xs font-bold text-cyan-100 hover:bg-cyan-700 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 Save rules
+              </button>
+              <button
+                type="button"
+                onClick={onCancelChanges}
+                disabled={!brokerRulesDirty}
+                class="min-h-11 rounded border border-slate-700 px-3 py-1.5 text-xs text-slate-300 hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                {translateText('Cancel changes')}
               </button>
               <button
                 id="resetBrokerRulesButton"
