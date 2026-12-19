@@ -5172,8 +5172,8 @@ table tbody tr:hover {
   height: 1.9rem;
 }
 
-/* Keep both actions side by side on phones; stack each card's icon above
-   its label to preserve readable copy and a comfortable touch target. */
+/* In compact panels, stack each card's icon above its label to preserve
+   readable copy and a comfortable touch target. */
 @container portfolio-market-tools (max-width: 22rem) {
   .market-tools-grid--two-up .market-tool-card {
     grid-template-columns: minmax(0, 1fr) auto;
@@ -5203,8 +5203,8 @@ table tbody tr:hover {
   }
 }
 
-/* Only use one column when the panel is too narrow for two touch-friendly cards. */
-@container portfolio-market-tools (max-width: 15rem) {
+/* Stack the actions before a two-up layout makes their labels and info controls cramped. */
+@container portfolio-market-tools (max-width: 30rem) {
   .portfolio-market-tools .market-tools-grid--two-up {
     grid-template-columns: minmax(0, 1fr);
   }
