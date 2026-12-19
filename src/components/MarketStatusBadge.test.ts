@@ -298,4 +298,10 @@ describe('US-equities market status presentation', () => {
     expect(appSource).not.toContain('{currentUser && <MarketStatusBadge');
     expect(appSource).not.toContain('{permissions.isAdmin && <MarketStatusBadge');
   });
+
+  it('centers the market-status container on phone layouts', () => {
+    const styles = readFileSync(new URL('../../style.css', import.meta.url), 'utf8');
+    const phoneStyles = styles.slice(styles.lastIndexOf('@media (max-width: 639px)'));
+    expect(phoneStyles).toMatch(/\.workspace-header-status\s*\{[^}]*justify-content:\s*center;/);
+  });
 });
