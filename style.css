@@ -7388,6 +7388,11 @@ table tbody tr:hover {
   border: 1px solid rgba(100, 116, 139, 0.3);
   border-radius: 0.9rem;
   background: rgba(2, 6, 23, 0.28);
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
 }
 
 #tickerTabs > .workspace-nav-ticker-list {
