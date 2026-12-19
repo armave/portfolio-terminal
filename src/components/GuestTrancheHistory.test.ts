@@ -103,6 +103,11 @@ describe('guest History presentation', () => {
     expect(historySource).toContain('currentOrExitPnl');
   });
 
+  it('keeps filter-clear recovery actions at the 44px touch-target minimum', () => {
+    expect(historySource).toContain('onClick={clearAllFilters}\n            class="min-h-11 rounded border border-slate-700');
+    expect(historySource).toContain('onClick={clearAllFilters} class="mt-3 min-h-11 rounded border border-slate-700');
+  });
+
   it('uses stock-focused empty and removed states', () => {
     expect(historySource).toContain('No stock history yet.');
     expect(historySource).toContain('No stocks match these filters.');
