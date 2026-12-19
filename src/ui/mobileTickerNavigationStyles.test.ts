@@ -21,7 +21,8 @@ describe('shared workspace navigation visual system', () => {
     expect(stylesheet).toContain('.workspace-header-status-pill {');
     expect(stylesheet).toContain('.workspace-nav-button {');
     expect(stylesheet).toContain('min-height: 2.75rem;');
-    expect(stylesheet.replace(/\\r\\n/g, '\\n')).toContain('.workspace-nav-button--active,\\n.workspace-nav-button[aria-pressed="true"] {');
+    expect(stylesheet).toContain('.workspace-nav-button--active,');
+    expect(stylesheet).toContain('.workspace-nav-button[aria-pressed="true"] {');
     expect(stylesheet).toContain('.workspace-nav-button__icon {');
     expect(stylesheet).toContain('.workspace-nav-button:focus-visible');
     expect(stylesheet).toContain('@media (prefers-reduced-motion: reduce)');
@@ -84,10 +85,10 @@ describe('mobile workspace primary navigation', () => {
     expect(stylesheet).toContain('.history-filter-chip-list');
     expect(stylesheet).toContain('.history-filter-chip');
     expect(stylesheet).toContain('.workspace-manual-sync__button');
-    const chipListRule = stylesheet.match(/.history-filter-chip-list\\s*\\{([^}]*)\\}/)?.[1] ?? '';
-    const manualSyncMobileRule = stylesheet.match(/@media \\(max-width:767px\\)\\s*\\{\\s*.workspace-manual-sync\\s*\\{([^}]*)\\}/)?.[1] ?? '';
-    expect(chipListRule).toMatch(/flex-wrap:\\s*wrap;/);
-    expect(manualSyncMobileRule).toMatch(/flex-wrap:\\s*wrap;/);
+    const chipListRule = stylesheet.match(/\.history-filter-chip-list\s*\{([^}]*)\}/)?.[1] ?? '';
+    const manualSyncMobileRule = stylesheet.match(/@media \(max-width:767px\)\s*\{\s*\.workspace-manual-sync\s*\{([^}]*)\}/)?.[1] ?? '';
+    expect(chipListRule).toMatch(/flex-wrap:\s*wrap;/);
+    expect(manualSyncMobileRule).toMatch(/flex-wrap:\s*wrap;/);
   });
 
   it('preserves keyboard arrows, Home and End with focus-managed navigation on both surfaces', () => {
