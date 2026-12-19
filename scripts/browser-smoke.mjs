@@ -1156,6 +1156,10 @@ async function assertFinancialHeaderLayout(page, view) {
         summaryValueFontSize: summary?.querySelector('.portfolio-metric-value')
           ? Number.parseFloat(getComputedStyle(summary.querySelector('.portfolio-metric-value')).fontSize)
           : 0,
+        scenarioGridClass: actionGrid?.className ?? null,
+        scenarioGridTemplateColumns: actionGrid ? getComputedStyle(actionGrid).gridTemplateColumns : null,
+        intelligenceGridClass: intelligenceGrid?.className ?? null,
+        intelligenceGridTemplateColumns: intelligenceGrid ? getComputedStyle(intelligenceGrid).gridTemplateColumns : null,
         scenarioColumns: actionGrid ? getComputedStyle(actionGrid).gridTemplateColumns.split(/\s+/).filter(Boolean).length : 0,
         intelligenceColumns: intelligenceGrid ? getComputedStyle(intelligenceGrid).gridTemplateColumns.split(/\s+/).filter(Boolean).length : 0,
         intelligenceCardCount: intelligenceSection?.querySelectorAll('.market-tool-card').length ?? 0,
