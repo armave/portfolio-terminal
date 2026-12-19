@@ -605,10 +605,7 @@ summary:hover {
   padding: 0.75rem;
 }
 
-#boardHeaderBanner {
-  padding-bottom: 0.5rem;
-  margin-bottom: 0;
-}
+
 
 #portfolioMetricsGrid {
   display: grid;
@@ -3973,7 +3970,8 @@ table tbody tr:hover {
   gap: 0.85rem;
   width: 100%;
   min-width: 0;
-  padding: 0.9rem 0.4rem;
+  box-sizing: border-box;
+  padding: 0.9rem 0.8rem;
   border: 1px solid rgba(148, 163, 184, 0.12);
   border-radius: 0.75rem;
   background: rgba(2, 6, 23, 0.55);
@@ -4168,7 +4166,7 @@ table tbody tr:hover {
 @media (max-width: 767px) {
   .portfolio-market-tools {
     gap: 0.75rem;
-    padding: 0.75rem 0.35rem;
+    padding: 0.75rem 0.7rem;
   }
 
   .market-tools-grid {
@@ -4395,25 +4393,25 @@ table tbody tr:hover {
   }
 }
 
-/* Shared cross-role workspace navigation and status system. */
-/* The banner is a single inset surface; its child groups are visually distinct without
-   changing their role-aware destinations, focus order, or independent scrolling. */
+/* Shared cross-role workspace navigation and status system.
+   The banner is a single lightweight divider; destination controls carry their own styling. */
 #boardHeaderBanner {
   box-sizing: border-box;
   min-width: 0;
-  margin-bottom: 0.25rem;
-  padding: clamp(0.65rem, 1vw, 0.9rem);
-  border: 1px solid rgba(100, 116, 139, 0.34);
-  border-radius: 1rem;
-  background: rgba(15, 23, 42, 0.54);
-  box-shadow: 0 0.55rem 1.35rem rgba(2, 6, 23, 0.16);
+  margin: 0 0 0.45rem;
+  padding: 0 0 0.55rem;
+  border: 0;
+  border-bottom: 1px solid rgba(100, 116, 139, 0.3);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
 .workspace-header-controls {
   display: grid;
-  grid-template-columns: minmax(250px, 1fr) max-content;
+  grid-template-columns: minmax(0, 1fr) max-content;
   align-items: center;
-  gap: 0.625rem 1rem;
+  gap: 0.5rem 0.85rem;
   min-width: 0;
   width: 100%;
 }
@@ -4425,16 +4423,16 @@ table tbody tr:hover {
 
 .workspace-nav-primary-list {
   display: flex;
-  flex: 0 0 auto;
+  flex: 0 1 auto;
   flex-wrap: nowrap;
   align-items: center;
   gap: 0.45rem;
   min-width: 0;
   max-width: 100%;
-  padding: 0.3rem;
-  border: 1px solid rgba(100, 116, 139, 0.34);
-  border-radius: 0.9rem;
-  background: rgba(2, 6, 23, 0.3);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
 }
 
 .workspace-header-status {
@@ -4443,13 +4441,13 @@ table tbody tr:hover {
   flex-wrap: nowrap;
   align-items: center;
   justify-content: flex-end;
-  gap: 0.45rem;
+  gap: 0.4rem;
   min-width: 0;
   flex: 0 1 auto;
-  padding: 0.25rem 0.35rem;
-  border: 1px solid rgba(100, 116, 139, 0.3);
-  border-radius: 0.85rem;
-  background: rgba(2, 6, 23, 0.28);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
 }
 
 #tickerTabs {
@@ -4553,10 +4551,10 @@ table tbody tr:hover {
   gap: 0.45rem;
   min-width: 0;
   max-width: min(52vw, 52rem);
-  padding: 0.3rem;
-  border: 1px solid rgba(100, 116, 139, 0.3);
-  border-radius: 0.9rem;
-  background: rgba(2, 6, 23, 0.28);
+  padding: 0.125rem 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
   overflow-x: auto;
   overflow-y: hidden;
   overscroll-behavior-x: contain;
@@ -4591,28 +4589,29 @@ table tbody tr:hover {
 }
 
 .workspace-header-status-pill {
-  min-height: 2.75rem;
+  min-height: 2.25rem;
+  padding: 0.4rem 0.65rem;
   justify-content: center;
-  border-radius: 0.7rem;
+  border-radius: 0.65rem;
   white-space: nowrap;
 }
 
 .workspace-header-sync {
   display: inline-flex;
-  min-height: 2.75rem;
+  min-height: 2.25rem;
   align-items: center;
 }
 
 .workspace-header-sync .cloud-sync-indicator__trigger {
   display: inline-flex;
-  min-width: 2.75rem;
-  min-height: 2.75rem;
+  min-width: 2.25rem;
+  min-height: 2.25rem;
   align-items: center;
   justify-content: center;
-  gap: 0.45rem;
-  padding: 0.4rem 0.65rem;
+  gap: 0.4rem;
+  padding: 0.3rem 0.55rem;
   border: 1px solid rgba(100, 116, 139, 0.55);
-  border-radius: 0.7rem;
+  border-radius: 0.65rem;
   background: rgba(15, 23, 42, 0.74);
   color: #cbd5e1;
 }
@@ -4624,7 +4623,7 @@ table tbody tr:hover {
 
 /* Admin header sync keeps its meaning and accessible details in a compact state-only chip. */
 .workspace-header-sync.cloud-sync-indicator--compact {
-  min-height: 1.9rem;
+  min-height: 2.25rem;
 }
 
 .cloud-sync-indicator--compact .cloud-sync-indicator__primary,
@@ -4634,9 +4633,9 @@ table tbody tr:hover {
 
 .workspace-header-sync.cloud-sync-indicator--compact .cloud-sync-indicator__trigger {
   min-width: 0;
-  min-height: 1.9rem;
+  min-height: 2.25rem;
   gap: 0.35rem;
-  padding: 0.25rem 0.5rem;
+  padding: 0.3rem 0.55rem;
 }
 
 /* At compact desktop/tablet widths, keep status on a second row so the ticker rail retains usable width. */
@@ -4674,8 +4673,9 @@ table tbody tr:hover {
   #tickerTabs > .workspace-nav-primary-list {
     flex-wrap: wrap;
     justify-content: center;
-    padding: 0.3rem;
-    border: 1px solid rgba(100, 116, 139, 0.34);
+    padding: 0;
+    border: 0;
+    background: transparent;
   }
 
   #tickerTabs > .workspace-nav-ticker-list {
@@ -5311,8 +5311,8 @@ table tbody tr:hover {
   }
 }
 
-/* Stack the actions before a two-up layout makes their labels and info controls cramped. */
-@container portfolio-market-tools (max-width: 30rem) {
+/* Stack only when two compact actions can no longer retain a usable touch target. */
+@container portfolio-market-tools (max-width: 18rem) {
   .portfolio-market-tools .market-tools-grid--two-up {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -6971,12 +6971,20 @@ table tbody tr:hover {
   #tickerTabs > .workspace-nav-primary-list {
     flex-wrap: wrap;
     justify-content: center;
-    padding: 0.3rem;
-    border: 1px solid rgba(100, 116, 139, 0.34);
+    padding: 0;
+    border: 0;
+    background: transparent;
   }
 
   #tickerTabs > .workspace-nav-ticker-list {
     justify-content: flex-start;
+  }
+}
+
+@media (max-width: 639px) {
+  /* The phone dock owns primary destinations; don't leave a hidden header row. */
+  .workspace-header-destinations[data-margin-active="false"] {
+    display: none;
   }
 }
 

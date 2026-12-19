@@ -844,6 +844,7 @@ async function assertStandardizedWorkspaceNavigation(page, role, { expectRespons
           };
         }),
         dockPosition: dockStyle?.position ?? null,
+        headerDestinationsDisplay: dockStyle?.display ?? 'missing',
         statusOutsideNavigation: Boolean(status && nav && !nav.contains(status)),
         marketStatus: Boolean(status?.querySelector('[data-market-status-role]')),
         cloudStatus: Boolean(status?.querySelector('#cloudStatus')),
@@ -894,6 +895,9 @@ async function assertStandardizedWorkspaceNavigation(page, role, { expectRespons
       }
       if (navigation.primaryNavigationVisible || navigation.visiblePrimaryNavigationButtons !== 0) {
         throw new Error('The phone dock must be the only visible primary destination navigation surface: ' + JSON.stringify(navigation));
+      }
+      if (navigation.marginActive ? navigation.headerDestinationsDisplay === 'none' : navigation.headerDestinationsDisplay !== 'none') {
+        throw new Error('The hidden mobile header destination wrapper must collapse without removing an active Margin ticker rail: ' + JSON.stringify(navigation));
       }
       if (JSON.stringify(navigation.mobileKinds) !== JSON.stringify(mobileExpectations)) {
         throw new Error(role + ' mobile destinations do not match the account permission set: ' + JSON.stringify(navigation));
@@ -1356,9 +1360,9 @@ async function assertFinancialHeaderLayout(page, view) {
     if (viewport.width >= 1024 && layout.healthColumnWidth > 30 * 16 && layout.summaryHeight < 220) {
       throw new Error('The transferred financial summary should expand to use the available desktop health-column space: ' + JSON.stringify(layout));
     }
-    // Match the named CSS container query: two actions fit only when the
-    // Market Tools content box exceeds the same 30rem breakpoint.
-    const marketToolsSupportsTwoColumns = layout.marketPanelContentWidth > 30 * 16;
+    // Match the named CSS container query: two compact actions share a row
+    // while the Market Tools content box remains wider than 18rem.
+    const marketToolsSupportsTwoColumns = layout.marketPanelContentWidth > 18 * 16;
     const expectedScenarioColumns = marketToolsSupportsTwoColumns ? 2 : 1;
     const expectedIntelligenceColumns = marketToolsSupportsTwoColumns && layout.intelligenceCardCount > 1 ? 2 : 1;
     if (layout.scenarioColumns !== expectedScenarioColumns || layout.intelligenceColumns !== expectedIntelligenceColumns) {

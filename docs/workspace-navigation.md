@@ -8,6 +8,14 @@ Desktop and tablet expose the primary workspace destinations separately from the
 
 On phone-sized viewports (up to 639 CSS pixels), the fixed bottom dock is the sole primary destination surface. The header keeps only the independently scrollable ticker rail while an administrator Margin view is active; it does not repeat Balance, Trades, guest History, or Settings. The dock's Portfolio action resolves to the sole ticker for a one-ticker administrator portfolio; when there are zero or multiple tickers it opens Combined Portfolio. At 640 CSS pixels and above, the header destinations remain visible; tablet widths give primary destinations and ticker selection separate rows so neither is squeezed by market or cloud status.
 
+## Header density and compact actions
+
+The shared header is a single workspace navigation surface, not a nested card stack. The banner uses a restrained divider; primary destinations, the optional Margin ticker rail and the market/cloud status group do not add another enclosing border or background. Each destination and status retains its own visible control treatment and focus indicator.
+
+Below 640 CSS pixels the fixed phone dock owns primary destinations. When the active view does not need the Margin ticker rail, the header destination wrapper is removed from layout as well as its hidden child, so no empty grid row remains above market/cloud status. When a Margin ticker view is active, the header retains only its independent horizontally scrollable ticker rail.
+
+Market Tools scenario actions and multi-action intelligence are presented in two columns while the panel content box exceeds 18rem. A compact 22rem-and-below card treatment keeps labels and info affordances readable; only narrower panels stack the actions. Sections with one available action remain full-width. This is a presentation-only threshold and does not change action availability, market-session checks, or scenario calculations.
+
 ## Roles and active state
 
 Administrators retain Portfolio, Balance, Trades, and Settings; ticker-specific Margin destinations remain administrator-only. Guests retain Balance and Settings, plus their assigned History destination only when the authenticated session has guest-history access. The view list used by the mobile dock is derived from the existing account permissions; the runtime still validates all navigation requests.
