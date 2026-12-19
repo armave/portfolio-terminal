@@ -56,13 +56,10 @@ describe('Stage 3 before/after visual review evidence', () => {
     expect(smokeSource).toContain('process.env.UX_SCREENSHOT_DIR');
   });
 
-  it('uses the existing base layout when the PR base already has two-up Market Tools', () => {
-    expect(smokeSource).toContain('const baseAlreadyUsesTwoUpGrid = Boolean(');
-    expect(smokeSource).toContain("layout.scenarioGridClass?.split(/\\s+/).includes('market-tools-grid--two-up')");
-    expect(smokeSource).toContain('const marketToolsSupportsTwoColumns = isBeforeVisualSnapshot');
-    expect(smokeSource).toContain('viewport.width >= 768 && layout.marketPanelWidth > 22 * 16');
-    expect(smokeSource).toContain('layout.marketPanelWidth > 15 * 16');
-    expect(smokeSource).toContain('layout.marketPanelWidth > 30 * 16');
+  it('uses the production Market Tools container content-width threshold for both visual snapshots', () => {
+    expect(smokeSource).toContain('const marketPanelContentWidth = marketPanel && marketPanelStyle');
+    expect(smokeSource).toContain('marketPanel.clientWidth -');
+    expect(smokeSource).toContain('const marketToolsSupportsTwoColumns = layout.marketPanelContentWidth > 30 * 16;');
   });
 
   it('compares the PR base build with the PR head and uploads the matching captures', () => {

@@ -100,3 +100,30 @@ describe('mobile workspace primary navigation', () => {
     expect(mobileNavigationSource).toContain("nextButton.focus({ preventScroll: true })");
   });
 });
+
+
+describe('navigation polish surfaces', () => {
+  it('gives the workspace header and its primary, status, and ticker groups consistent insets', () => {
+    const header = stylesheet.match(/#boardHeaderBanner\s*\{(?=[^}]*padding: clamp\(0\.65rem, 1vw, 0\.9rem\);)([^}]*)\}/)?.[1] ?? '';
+    const primary = stylesheet.match(/\.workspace-nav-primary-list\s*\{(?=[^}]*padding: 0\.3rem;)([^}]*)\}/)?.[1] ?? '';
+    const status = stylesheet.match(/\.workspace-header-status\s*\{(?=[^}]*padding: 0\.25rem 0\.35rem;)([^}]*)\}/)?.[1] ?? '';
+    const ticker = stylesheet.match(/\.workspace-nav-ticker-list\s*\{(?=[^}]*padding: 0\.3rem;)([^}]*)\}/)?.[1] ?? '';
+    const button = stylesheet.match(/@media \(min-width: 481px\)\s*\{\s*\.workspace-nav-button\s*\{([^}]*)\}/s)?.[1] ?? '';
+
+    expect(header).toContain('border-radius: 1rem;');
+    expect(primary).toContain('border-radius: 0.9rem;');
+    expect(status).toContain('border: 1px solid');
+    expect(ticker).toContain('overflow-x: auto;');
+    expect(button).toContain('padding: 0.5rem 0.85rem;');
+  });
+
+  it('pads the Margin section rail while retaining immediate active-section feedback', () => {
+    const rail = stylesheet.match(/\.margin-section-nav\s*\{(?=[^}]*padding: 0\.45rem 0\.5rem;)([^}]*)\}/)?.[1] ?? '';
+    const links = stylesheet.match(/\.margin-section-nav a\s*\{(?=[^}]*padding: 0\.5rem 0\.9rem;)([^}]*)\}/)?.[1] ?? '';
+    expect(rail).toContain('padding: 0.45rem 0.5rem;');
+    expect(stylesheet).toContain('scroll-snap-type: x proximity;');
+    expect(links).toContain('min-height: 2.75rem;');
+    expect(links).toContain('transition: none;');
+    expect(stylesheet).toContain('.margin-section-nav a[aria-current="location"]');
+  });
+});
