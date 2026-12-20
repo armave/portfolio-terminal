@@ -30,6 +30,7 @@ describe('Cash Cushion extracted presentation components',()=>{
   const tree=CashCushionHoldingsSummary({holdings:[{ticker:'AAPL'},{ticker:'MSFT'}],pricedHoldingCount:1,unpricedHoldingCount:1,stocksTotal:250,balanceSync:{hasSnapshot:true,status:'ready'},fundingSummary:{cashPercent:65,marginPercent:35},showActiveTranches:false,brokerExecutionHistory:{status:'ready'},executedTradesCount:2,activeTrancheCount:2});
   const nodes=nodesOf(tree), section=nodes.find(n=>n.type==='section'&&n.props['aria-label']==='Holdings summary'), cashCard=nodes.find(n=>n.type==='article');
   expect(section).toBeDefined();
+  expect(section!.props.class).toContain('cash-holdings-summary');
   expect(section!.props.class).toContain('grid-cols-2');
   expect(section!.props.class).toContain('md:grid-cols-3');
   expect(textOf(cashCard)).not.toMatch(/margin/i);
@@ -53,7 +54,8 @@ describe('Cash Cushion extracted presentation components',()=>{
   const searchChanged=vi.fn(),sortChanged=vi.fn(),pageChanged=vi.fn();
   const holding:CashStockHolding={ticker:'AAPL',shares:2,averagePrice:null};
   const row={group:{key:'unassigned',label:'Unassigned'},holding};
-  const tableRow:CashHoldingTableRenderRow={type:'holding',key:'holding-unassigned-AAPL',holding,metrics:getCashHoldingDisplayMetrics(holding,0,1),dailyPnl:null,hasDailyPnl:false,hasTotalPnl:false,hasAnalystTarget:false,relatedTranches:[],quoteMeta:'',direction:'unknown',badgeText:'Unknown',hasAveragePrice:false,hasMarketComparison:false};
+  const quoteMeta='Stale · Freedom TradeNet · Last fetched: 4:30 PM';
+  const tableRow:CashHoldingTableRenderRow={type:'holding',key:'holding-unassigned-AAPL',holding,metrics:getCashHoldingDisplayMetrics(holding,0,1),dailyPnl:null,hasDailyPnl:false,hasTotalPnl:false,hasAnalystTarget:false,relatedTranches:[],quoteMeta,direction:'unknown',badgeText:'Unknown',hasAveragePrice:false,hasMarketComparison:false};
   const tree=CashCushionHoldingsTable({isAdmin:true,holdings:[holding],displayHoldingRows:[row],filteredDisplayHoldingRows:[row],visibleDisplayTableRows:[tableRow],cashHoldingsPagination:{currentPage:1,pageCount:1,pageSize:10,start:1,end:1,setPage:pageChanged,setPageSize:vi.fn()},holdingSearchInputRef:{current:null},holdingSearchQuery:'',holdingSortKey:'ticker',holdingSortDirection:'asc',unpricedOnly:false,hasActiveHoldingFilters:false,stocksTotal:0,pricedHoldingCount:0,unpricedHoldingCount:1,marketDepthAvailable:false,onSearchQueryChange:searchChanged,onSortKeyChange:sortChanged,onToggleSortDirection:vi.fn(),onToggleUnpricedOnly:vi.fn(),onResetFilters:vi.fn(),onMarketDepthRequest:vi.fn()});
   const nodes=nodesOf(tree),search=nodes.find(n=>n.type==='input'&&n.props.id==='cashCushionHoldingSearch'),sort=nodes.find(n=>n.type==='select'&&n.props.value==='ticker');
   expect(search).toBeDefined();expect(sort).toBeDefined();
@@ -66,6 +68,12 @@ describe('Cash Cushion extracted presentation components',()=>{
   (sort!.props.onChange as (e:{currentTarget:{value:string}})=>void)({currentTarget:{value:'marketValue'}});
   expect(searchChanged).toHaveBeenCalledWith('aapl');expect(sortChanged).toHaveBeenCalledWith('marketValue');expect(pageChanged).toHaveBeenNthCalledWith(1,1);expect(pageChanged).toHaveBeenNthCalledWith(2,1);
   expect(textOf(tree)).toContain('—');expect(textOf(tree)).not.toContain('$0.00');
+  const marketCell=nodes.find(n=>n.type==='td'&&String(n.props.class).includes('cash-holdings-market-cell'));
+  const provenance=nodes.find(n=>n.type==='span'&&String(n.props.class).includes('cash-holdings-quote-provenance'));
+  expect(marketCell).toBeDefined();
+  expect(textOf(marketCell)).toContain('Unknown');
+  expect(provenance?.props.title).toBe(quoteMeta);
+  expect(textOf(provenance)).toContain('Stale · Freedom TradeNet');
  });
  it('keeps allocation editor inputs callback-driven and blocks invalid saves',()=>{
   const draft:ActiveTrancheAllocationDraft={type:'mix',cash:'1.25',margin:'0.75',quantity:2,baseType:'mix',baseCash:1.25,baseMargin:0.75};

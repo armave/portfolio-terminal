@@ -483,7 +483,7 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
     <>
       {currentUser?.isImpersonating && (
         <aside
-          class="mx-auto mb-3 flex w-full max-w-6xl flex-col gap-3 rounded-xl border border-amber-700/70 bg-amber-950/35 p-3 text-amber-100 shadow-lg sm:flex-row sm:items-center sm:justify-between"
+          class="mx-auto mb-3 flex w-full max-w-[96rem] flex-col gap-3 rounded-xl border border-amber-700/70 bg-amber-950/35 p-3 text-amber-100 shadow-lg sm:flex-row sm:items-center sm:justify-between"
           role="region"
           aria-label={translateText('Guest preview', getAppLanguage())}
           aria-live="polite"
@@ -513,7 +513,7 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
         id="mainTerminalView"
         data-workspace-sync-ready={workspaceSyncReady ? 'true' : 'false'}
         aria-label={translateText('Portfolio workspace', getAppLanguage())}
-        class="border-card p-4 sm:p-6 pb-20 sm:pb-6 rounded-xl space-y-2 max-w-6xl mx-auto"
+        class="border-card p-4 sm:p-6 pb-20 sm:pb-6 rounded-xl space-y-2 mx-auto"
       >
         {/* Asset View Tabs */}
         <div

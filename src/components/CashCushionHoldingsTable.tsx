@@ -247,11 +247,11 @@ return (
                 <caption class="sr-only">{translateText('Cash-funded stock holdings', getAppLanguage())}</caption>
                 <thead class="sticky top-0 z-10 bg-slate-950/95 backdrop-blur-sm">
                   <tr class="border-b border-slate-800 text-slate-400 font-medium">
-                    <th scope="col" class="sticky left-0 z-20 w-[12%] bg-slate-950/95 py-2 px-2">{translateText('Ticker', getAppLanguage())}</th>
-                    <th scope="col" class="w-[9%] py-2 px-2 text-right whitespace-nowrap">{translateText('Qty', getAppLanguage())}</th>
-                    <th scope="col" class="w-[12%] py-2 px-2 text-right whitespace-nowrap">{translateText('Market', getAppLanguage())}</th>
-                    <th scope="col" class="w-[12%] py-2 px-2 text-right whitespace-nowrap">{translateText('Avg. Entry', getAppLanguage())}</th>
-                    <th scope="col" class="w-[16%] py-2 px-2 text-right whitespace-nowrap">{translateText('Avg. Value', getAppLanguage())}</th>
+                    <th scope="col" class="sticky left-0 z-20 w-[11%] bg-slate-950/95 py-2 px-2">{translateText('Ticker', getAppLanguage())}</th>
+                    <th scope="col" class="w-[8%] py-2 px-2 text-right whitespace-nowrap">{translateText('Qty', getAppLanguage())}</th>
+                    <th scope="col" class="w-[16%] py-2 px-2 text-right whitespace-nowrap">{translateText('Market', getAppLanguage())}</th>
+                    <th scope="col" class="w-[11%] py-2 px-2 text-right whitespace-nowrap">{translateText('Avg. Entry', getAppLanguage())}</th>
+                    <th scope="col" class="w-[15%] py-2 px-2 text-right whitespace-nowrap">{translateText('Avg. Value', getAppLanguage())}</th>
                     <th scope="col" class="w-[16%] py-2 px-2 text-right whitespace-nowrap">{translateText('Market Value', getAppLanguage())}</th>
                     <th scope="col" class="w-[13%] py-2 px-2 text-right whitespace-nowrap">{translateText('P/L', getAppLanguage())}</th>
                     <th scope="col" class="w-[10%] py-2 px-2 text-right whitespace-nowrap">{translateText('Allocation', getAppLanguage())}</th>
@@ -292,21 +292,9 @@ return (
 
                       return (
                         <tr key={row.key} class="cash-holding-row hover:bg-slate-900/40">
-                          <td data-label={translateText('Ticker', getAppLanguage())} class="sticky left-0 z-10 bg-slate-950/95 py-2 px-3 text-cyan-300 font-bold">
+                          <td data-label={translateText('Ticker', getAppLanguage())} class="sticky left-0 z-10 bg-slate-950/95 py-1.5 px-2 text-cyan-300 font-bold">
                             <div class="inline-flex flex-wrap items-center gap-1.5">
                               <span>{h.ticker}</span>
-                              <span
-                                data-sentiment={direction}
-                                title={
-                                  direction === 'unknown'
-                                    ? translateText('The selected data source did not provide a sentiment signal.', getAppLanguage())
-                                    : translateText('A directional marker based only on the provider values shown in this section.', getAppLanguage())
-                                }
-                                class={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${BADGE_STYLES[direction] || BADGE_STYLES.unknown
-                                  }`}
-                              >
-                                {badgeText}
-                              </span>
                               <QuoteVolumeBadge volumeValue={h.quoteDetails?.volumeValue} currency={h.quoteDetails?.currency} lastTradeTime={h.quoteDetails?.lastTradeTime} serverTime={h.quoteDetails?.serverTime} isAdmin={isAdmin} />
                               {isAdmin && marketDepthAvailable && <button
                                 type="button"
@@ -317,26 +305,34 @@ return (
                               >{translateText('Depth', getAppLanguage())}</button>}
                             </div>
                           </td>
-                          <td data-label={translateText('Shares', getAppLanguage())} class="py-2 px-3 text-right text-slate-200 tabular-nums w-20 whitespace-nowrap">
+                          <td data-label={translateText('Shares', getAppLanguage())} class="py-1.5 px-2 text-right text-slate-200 tabular-nums w-20 whitespace-nowrap">
                             {shares.toLocaleString(getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US', { maximumFractionDigits: 3 })}
                           </td>
-                          <td data-label={translateText('Market price', getAppLanguage())} class="py-2 px-3 text-right text-emerald-400 font-semibold tabular-nums whitespace-nowrap">
-                            <span>{price !== null ? formatUSD(price) : '—'}</span>
-                            {renderDailyQuoteSubtext(h.quoteDetails)}
-                            <span class="mt-0.5 block text-[11px] font-normal text-slate-400">
+                          <td data-label={translateText('Market price', getAppLanguage())} class="cash-holdings-market-cell py-1.5 px-2 text-right align-middle text-emerald-400 font-semibold tabular-nums">
+                            <div class="cash-holdings-market-primary">
+                              <span data-testid="cash-holdings-market-price" class="whitespace-nowrap">{price !== null ? formatUSD(price) : '—'}</span>
+                              <span
+                                data-sentiment={direction}
+                                class={`cash-holdings-market-change inline-flex items-center rounded-full border px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide ${BADGE_STYLES[direction] || BADGE_STYLES.unknown}`}
+                              >
+                                {badgeText}
+                              </span>
+                              <span class="cash-holdings-daily-move">{renderDailyQuoteSubtext(h.quoteDetails)}</span>
+                            </div>
+                            <span class="cash-holdings-quote-provenance" title={quoteMeta} aria-label={quoteMeta}>
                               {quoteMeta}
                             </span>
                           </td>
-                          <td data-label={translateText('Average entry', getAppLanguage())} class="py-2 px-3 text-right text-slate-200 font-semibold tabular-nums whitespace-nowrap">
+                          <td data-label={translateText('Average entry', getAppLanguage())} class="py-1.5 px-2 text-right text-slate-200 font-semibold tabular-nums whitespace-nowrap">
                             {hasAveragePrice ? formatUSD(averagePrice) : '—'}
                           </td>
-                          <td data-label={translateText('Average value', getAppLanguage())} class="py-2 px-3 text-right text-slate-200 font-semibold tabular-nums whitespace-nowrap">
+                          <td data-label={translateText('Average value', getAppLanguage())} class="py-1.5 px-2 text-right text-slate-200 font-semibold tabular-nums whitespace-nowrap">
                             {averageValue !== null ? formatUSD(averageValue) : '—'}
                           </td>
-                          <td data-label={translateText('Market value', getAppLanguage())} class="py-2 px-3 text-right text-white font-semibold tabular-nums whitespace-nowrap">
+                          <td data-label={translateText('Market value', getAppLanguage())} class="py-1.5 px-2 text-right text-white font-semibold tabular-nums whitespace-nowrap">
                             {val !== null ? formatUSD(val) : '—'}
                           </td>
-                          <td data-label={translateText('Unrealized P/L', getAppLanguage())} class="py-2 px-3 text-right font-semibold tabular-nums whitespace-nowrap">
+                          <td data-label={translateText('Unrealized P/L', getAppLanguage())} class="py-1.5 px-2 text-right font-semibold tabular-nums whitespace-nowrap">
                             {hasMarketComparison ? (
                               <span
                                 class={
@@ -359,7 +355,7 @@ return (
                               <span class="text-slate-500">—</span>
                             )}
                           </td>
-                          <td data-label={translateText('Allocation', getAppLanguage())} class="py-2 px-3 text-right text-slate-300 tabular-nums">
+                          <td data-label={translateText('Allocation', getAppLanguage())} class="py-1.5 px-2 text-right text-slate-300 tabular-nums">
                             {allocation !== null ? allocation.toFixed(1) + '%' : '—'}
                           </td>
                         </tr>
@@ -373,10 +369,10 @@ return (
                       <td data-label={translateText('Summary', getAppLanguage())} class="py-2 px-3 text-slate-300 font-bold" colSpan={6}>
                         {holdings.length} holding{holdings.length === 1 ? '' : 's'} · {translateText('Priced market value', getAppLanguage())}
                       </td>
-                      <td data-label={translateText('Priced market value', getAppLanguage())} class="py-2 px-3 text-right text-white font-bold">
+                      <td data-label={translateText('Priced market value', getAppLanguage())} class="py-1.5 px-2 text-right text-white font-bold">
                         {pricedHoldingCount > 0 ? (unpricedHoldingCount > 0 ? '≥' : '') + formatUSD(stocksTotal) : '—'}
                       </td>
-                      <td data-label={translateText('Allocation', getAppLanguage())} class="py-2 px-3 text-right text-slate-300 font-bold">
+                      <td data-label={translateText('Allocation', getAppLanguage())} class="py-1.5 px-2 text-right text-slate-300 font-bold">
                         {unpricedHoldingCount === 0 && stocksTotal > 0 ? '100.0%' : '—'}
                       </td>
                     </tr>
