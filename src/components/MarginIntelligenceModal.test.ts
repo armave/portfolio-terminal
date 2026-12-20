@@ -38,4 +38,21 @@ describe('Margin Intelligence source article links', () => {
     expect(source).toContain('data.error && !invalidReview');
   });
 
+  it('refreshes canonical portfolio inputs before requesting a new AI assessment', () => {
+    const app = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
+    const refreshStart = app.indexOf('const refreshMarginIntelligence = useCallback');
+    const refreshEnd = app.indexOf('const closeExitComparison', refreshStart);
+    const refreshHandler = app.slice(refreshStart, refreshEnd);
+
+    expect(refreshStart).toBeGreaterThanOrEqual(0);
+    expect(refreshHandler).toContain("view: 'BALANCE'");
+    expect(refreshHandler).toContain("trigger: 'refresh'");
+    expect(refreshHandler).toContain('if (!portfolioDataRefreshed)');
+    expect(refreshHandler).toContain("emitUiEvent('margin:intelligence-request'");
+    expect(refreshHandler.indexOf('if (!portfolioDataRefreshed)'))
+      .toBeLessThan(refreshHandler.indexOf("emitUiEvent('margin:intelligence-request'"));
+    expect(refreshHandler).toContain('marginIntelligenceRefreshGenerationRef.current');
+    expect(app).toContain('onRefresh={refreshMarginIntelligence}');
+  });
+
 });
