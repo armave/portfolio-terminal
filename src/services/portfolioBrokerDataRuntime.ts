@@ -191,8 +191,10 @@ export function createPortfolioBrokerDataRuntime(
   ): Promise<boolean> => {
     if (!dependencies.isSessionCurrent(session)) return false;
     const sessionRequestKey = getSessionIdentityRequestKey(session);
-    const requestKey = forceRest ? `${sessionRequestKey}:force` : sessionRequestKey;
-    const existing = accountRequests.get(requestKey);
+    const forceRequestKey = `${sessionRequestKey}:force`;
+    const requestKey = forceRest ? forceRequestKey : sessionRequestKey;
+    const existing = accountRequests.get(requestKey) ??
+      (!forceRest ? accountRequests.get(forceRequestKey) : undefined);
     if (existing) return existing;
 
     // A forced review refresh must not join a normal stream-first request that
