@@ -121,6 +121,7 @@ describe('portfolio broker data runtime', () => {
 
     expect(fixture.dependencies.restoreGatewaySecret).toHaveBeenCalledOnce();
     expect(fixture.dependencies.fetchAccountInfo).toHaveBeenCalledOnce();
+    expect(fixture.dependencies.fetchAccountInfo).toHaveBeenCalledWith(true);
     expect(fixture.events).toContainEqual({
       type: 'broker:account-info',
       payload: { loaded: true, balances: [], positions: [] }
