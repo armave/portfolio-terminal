@@ -162,7 +162,10 @@ export function MarginIntelligenceModal({ data, onClose, onRefresh }: MarginInte
         </header>
         <div class="min-h-0 flex-1 overflow-y-auto p-4" role="region" aria-labelledby="marginIntelligenceTitle" tabIndex={0}>
           {invalidReview && <div class="mb-3 rounded-lg border border-rose-700/70 bg-rose-950/30 p-4 text-sm leading-6 text-rose-100" role="alert">
-            <p class="font-semibold">{translateText('This generated review did not match the portfolio snapshot after a retry. Its conclusions and source evidence have been hidden; refresh to generate a current review.', getAppLanguage())}</p>
+            <p class="font-semibold">{translateText('This generated review failed snapshot or evidence validation. Its conclusions and source evidence have been hidden; refresh to generate a current review.', getAppLanguage())}</p>
+            {data.staleReasons?.includes('snapshot-changed') && <span class="mt-1 block text-xs">{translateText('The portfolio facts have changed since this review was generated.', getAppLanguage())}</span>}
+            {data.staleReasons?.includes('news-old') && <span class="mt-1 block text-xs">{translateText('The news evidence is more than 24 hours old or its timestamp is unavailable.', getAppLanguage())}</span>}
+            {data.staleReasons?.includes('metadata-missing') && <span class="mt-1 block text-xs">{translateText('This review predates the current evidence and freshness metadata.', getAppLanguage())}</span>}
           </div>}
           {data.stale && !invalidReview && <div class="mb-3 rounded-lg border border-amber-800/60 bg-amber-950/25 p-3 text-xs leading-5 text-amber-200" role="status">
             {translateText('This saved review is from an earlier snapshot. It may not reflect the current portfolio or news.', getAppLanguage())}

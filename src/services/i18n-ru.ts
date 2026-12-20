@@ -702,7 +702,7 @@ export const RU_TRANSLATIONS: Record<string, string> = {
   'Refresh the broker account balances and holding prices, and verify the app free-cash input before relying on account equity.': 'Обновите балансы брокерского счёта и цены активов, а также проверьте значение свободных денежных средств в приложении, прежде чем полагаться на капитал счёта.',
   'No material finding met the evidence requirements.': 'Нет существенных выводов, подтверждённых данными.',
   'The AI review response could not be validated. Refresh to try again.': 'Не удалось проверить ответ ИИ. Обновите анализ и повторите попытку.',
-  'This generated review did not match the portfolio snapshot after a retry. Its conclusions and source evidence have been hidden; refresh to generate a current review.': 'Этот анализ не совпал со снимком портфеля даже после повторной попытки. Выводы и источники скрыты; обновите анализ, чтобы получить актуальный результат.',
+  'This generated review failed snapshot or evidence validation. Its conclusions and source evidence have been hidden; refresh to generate a current review.': 'Этот анализ не прошёл проверку снимка портфеля или актуальности данных. Выводы и источники скрыты; обновите анализ, чтобы получить актуальный результат.',
   'This saved review is from an earlier snapshot. It may not reflect the current portfolio or news.': 'Этот сохранённый анализ относится к более раннему снимку и может не отражать текущий портфель или новости.',
   'This is a previous saved review, not a current assessment.': 'Это предыдущий сохранённый анализ, а не текущая оценка.',
   'This review was validated against the current portfolio snapshot and available evidence.': 'Анализ проверен на соответствие текущему снимку портфеля и доступным данным.',

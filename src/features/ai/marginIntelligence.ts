@@ -706,7 +706,7 @@ export function getMarginDigestFreshness(
   const reviewTime = digest.syncedAt ? Date.parse(digest.syncedAt) : Number.NaN;
   const oldestEvidenceTime = newsTimes.length ? Math.min(...newsTimes) : reviewTime;
   if (
-    (articles.length > 0 && !hasValidArticleTimes) ||
+    !hasValidArticleTimes ||
     !Number.isFinite(oldestEvidenceTime) ||
     now - oldestEvidenceTime > MARGIN_REVIEW_MAX_AGE_MS
   ) {

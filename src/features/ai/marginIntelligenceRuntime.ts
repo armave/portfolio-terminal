@@ -197,7 +197,7 @@ export function createMarginIntelligenceRuntime(
           staleReasons: ['snapshot-changed'],
           reviewStatus: 'invalid',
           ...(cached.digest.snapshotAsOf ? { snapshotAsOf: cached.digest.snapshotAsOf } : {}),
-          error: dependencies.translate('This generated review did not match the portfolio snapshot after a retry. Its conclusions and source evidence have been hidden; refresh to generate a current review.')
+          error: dependencies.translate('This generated review failed snapshot or evidence validation. Its conclusions and source evidence have been hidden; refresh to generate a current review.')
         });
         return;
       }

@@ -488,6 +488,16 @@ describe('margin review digest freshness', () => {
     expect(getMarginDigestFreshness(missing, 'same-snapshot', now).reasons).toContain('metadata-missing');
   });
 
+  it('never validates an explicitly invalidated digest as fresh', () => {
+    expect(getMarginDigestFreshness({
+      ...freshDigest,
+      validationStatus: 'invalid'
+    }, 'same-snapshot', now)).toMatchObject({
+      stale: true,
+      reasons: expect.arrayContaining(['snapshot-changed'])
+    });
+  });
+
   it('accepts recent article timestamps supplied in seconds or milliseconds', () => {
     const articles = [
       { ticker: 'AAPL', headline: 'Recent seconds', source: 'Example', url: 'https://example.test/seconds', publishedAt: Math.floor(now / 1_000) },
