@@ -47,6 +47,24 @@ describe('Freedom broker transport runtime', () => {
     );
   });
 
+  it('bypasses the 45-second stream snapshot cache for explicit portfolio REST refreshes', async () => {
+    const rest = { data: { result: { ps: { loaded: true, acc: [], pos: [] } } } };
+    const { runtime, proxyFetch } = createRuntime({
+      resolve: (action) => action === 'freedom-positions' ? rest : undefined
+    });
+
+    await expect(runtime.fetchFreedomTradeNetPositions(true)).resolves.toEqual(rest);
+    await expect(runtime.fetchFreedomTradeNetPositions(true)).resolves.toEqual(rest);
+
+    expect(proxyFetch.mock.calls.map(([action]) => action)).toEqual([
+      'freedom-positions',
+      'freedom-positions'
+    ]);
+    expect(proxyFetch.mock.calls.every(([, , options]) =>
+      (options as { cache?: string } | undefined)?.cache === 'no-store'
+    )).toBe(true);
+  });
+
   it('uses the authenticated portfolio WebSocket as primary and returns the normalizer envelope', async () => {
     const data = {
       result: {
