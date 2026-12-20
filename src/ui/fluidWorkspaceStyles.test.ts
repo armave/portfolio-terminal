@@ -60,12 +60,21 @@ describe('fluid workspace styles', () => {
     const panelRule = stylesheet.match(/\.portfolio-market-tools\s*\{([^}]*)\}/)?.[1] ?? '';
     const mobilePanelRule = stylesheet.match(/@media\s*\(max-width:\s*767px\)\s*\{\s*\.portfolio-market-tools\s*\{([^}]*)\}/s)?.[1] ?? '';
 
-    expect(panelRule).toContain('padding: 0.9rem 0.4rem;');
-    expect(mobilePanelRule).toContain('padding: 0.75rem 0.35rem;');
+    expect(panelRule).toContain('padding: 0.9rem 0.8rem;');
+    expect(mobilePanelRule).toContain('padding: 0.75rem 0.7rem;');
   });
 
   it('adapts explicitly marked two-action Market Tools grids to the panel width', () => {
     expect(stylesheet).toContain('.portfolio-market-tools {');
+    const marketToolsPanelRule = stylesheet.match(/\.portfolio-market-tools\s*\{([^}]*)\}/)?.[1] ?? '';
+    expect(marketToolsPanelRule).toContain('display: flex;');
+    expect(marketToolsPanelRule).toContain('flex-direction: column;');
+    expect(marketToolsPanelRule).toContain('align-items: stretch;');
+    expect(marketToolsPanelRule).toContain('justify-content: flex-start;');
+    const sectionRule = stylesheet.match(/\.market-tools-section,\s*\.market-tools-external\s*\{([^}]*)\}/)?.[1] ?? '';
+    const gridRule = stylesheet.match(/\.market-tools-grid\s*\{([^}]*)\}/)?.[1] ?? '';
+    expect(sectionRule).toContain('width: 100%;');
+    expect(gridRule).toContain('width: 100%;');
     expect(stylesheet).toContain('container-name: portfolio-market-tools;');
     expect(stylesheet).toContain('.market-tools-grid--two-up {');
     expect(stylesheet).toContain('grid-template-columns: repeat(2, minmax(0, 1fr));');
@@ -73,19 +82,22 @@ describe('fluid workspace styles', () => {
     expect(stylesheet).toContain('@container portfolio-market-tools (max-width: 22rem)');
     expect(stylesheet).toContain('grid-template-columns: minmax(0, 1fr) auto;');
     expect(stylesheet).toContain('grid-column: 1 / -1;');
-    expect(stylesheet).toContain('@container portfolio-market-tools (max-width: 30rem)');
+    expect(stylesheet).toContain('@container portfolio-market-tools (max-width: 15rem)');
     expect(stylesheet).toContain('.portfolio-market-tools .market-tools-grid--two-up {');
     expect(stylesheet).toContain('.market-tools-section--single-action .market-tools-grid,');
     expect(stylesheet).toContain('.market-tools-section--portfolio .market-tools-grid {');
     expect(smokeSource).toContain('const marketPanelContentWidth = marketPanel && marketPanelStyle');
     expect(smokeSource).toContain('marketPanel.clientWidth -');
     expect(smokeSource).toContain('marketPanelContentWidth,');
-    expect(smokeSource).toContain('const marketToolsSupportsTwoColumns = layout.marketPanelContentWidth > 30 * 16;');
+    expect(smokeSource).toContain('scenarioGridWidth: actionBounds?.width ?? 0,');
+    expect(smokeSource).toContain('const marketToolsTwoColumnBreakpoint = expectResponsiveShell ? 15 * 16 : 30 * 16;');
+    expect(smokeSource).toContain('if (expectResponsiveShell && Math.abs(layout.scenarioGridWidth - layout.marketPanelContentWidth) > 3)');
+    expect(smokeSource).toContain('layout.marketPanelContentWidth > marketToolsTwoColumnBreakpoint');
   });
   it('stretches the health and Market Tools side blocks to the same desktop height', () => {
     expect(stylesheet).toMatch(/@media\s*\(min-width:\s*768px\)[\s\S]*?\.portfolio-risk-tools-row\s*\{[^}]*align-items:\s*stretch;[^}]*grid-auto-rows:\s*minmax\(0,\s*1fr\);/s);
     expect(stylesheet).toMatch(/\.portfolio-risk-tools-row\s*>\s*\.portfolio-health-summary-column,\s*\.portfolio-risk-tools-row\s*>\s*\.portfolio-market-tools-row\s*\{[^}]*height:\s*100%;[^}]*min-height:\s*100%;/s);
-    expect(stylesheet).toMatch(/\.portfolio-risk-tools-row\s*\.portfolio-market-tools\s*\{[^}]*height:\s*100%;[^}]*align-content:\s*space-between;/s);
+    expect(stylesheet).toMatch(/\.portfolio-risk-tools-row\s*\.portfolio-market-tools\s*\{[^}]*height:\s*100%;[^}]*justify-content:\s*space-between;/s);
     expect(stylesheet).toMatch(/@media\s*\(max-width:\s*767px\)[\s\S]*?\.portfolio-risk-tools-row\s*>\s*\.portfolio-health-summary-column,[\s\S]*?height:\s*auto;/s);
   });
 
@@ -436,5 +448,44 @@ describe('responsive global workspace shell', () => {
     expect(appSource).toContain('pb-20 sm:pb-6');
     expect(stylesheet).toMatch(/@media \(max-width:\s*639px\)\s*\{[^}]*#mainTerminalView\s*\{[^}]*padding-bottom:\s*calc\(5rem \+ env\(safe-area-inset-bottom\)\);/s);
     expect(stylesheet).toMatch(/@media \(min-width:\s*640px\)\s*\{[\s\S]*?#mainTerminalView\s*\{[^}]*padding-bottom:\s*1\.5rem;/s);
+  });
+});
+
+
+describe('workspace density and responsive Market Tools layout', () => {
+  it('flattens redundant header surfaces while preserving individual navigation controls', () => {
+    const appSource = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
+
+    expect(stylesheet).toContain('margin: 0 0 0.45rem;');
+    expect(stylesheet).toContain('border: 0;\n  border-bottom: 1px solid rgba(100, 116, 139, 0.3);');
+    expect(stylesheet).toContain('padding: 0 0 0.55rem;');
+    expect(stylesheet).toContain('box-shadow: none;');
+    const headerStylesStart = stylesheet.indexOf('/* Shared cross-role workspace navigation and status system.');
+    const primaryRule = stylesheet.slice(stylesheet.indexOf('.workspace-nav-primary-list {', headerStylesStart)).split('}')[0];
+    const statusRule = stylesheet.slice(stylesheet.indexOf('.workspace-header-status {', headerStylesStart)).split('}')[0];
+    expect(primaryRule).toContain('padding: 0;');
+    expect(primaryRule).toContain('border: 0;');
+    expect(primaryRule).toContain('background: transparent;');
+    expect(statusRule).toContain('padding: 0;');
+    expect(statusRule).toContain('border: 0;');
+    expect(statusRule).toContain('background: transparent;');
+    expect(stylesheet).toContain('#tickerTabs[data-margin-active="false"]');
+    expect(appSource).not.toContain('workspace-header-destinations');
+    expect(appSource).toContain('<div id="tickerTabs" role="group" data-margin-active=');
+  });
+
+  it('keeps two-action Market Tools sections side by side until the compact panel is genuinely narrow', () => {
+    const twoUpRule = stylesheet.split('.market-tools-grid--two-up {')[1]?.split('}')[0] ?? '';
+    const stackRule = stylesheet.split('@container portfolio-market-tools (max-width: 15rem) {')[1]?.split('}')[0] ?? '';
+    const panelRule = stylesheet.split('.portfolio-market-tools {')[1]?.split('}')[0] ?? '';
+
+    expect(twoUpRule).toContain('grid-template-columns: repeat(2, minmax(0, 1fr));');
+    expect(stackRule).toContain('grid-template-columns: minmax(0, 1fr);');
+    expect(panelRule).toContain('padding: 0.9rem 0.8rem;');
+    expect(stylesheet).toContain('padding: 0.75rem 0.7rem;');
+    expect(stylesheet).toContain('@container portfolio-market-tools (max-width: 22rem)');
+    expect(smokeSource).toContain('const marketToolsTwoColumnBreakpoint = expectResponsiveShell ? 15 * 16 : 30 * 16;');
+    expect(smokeSource).toContain('if (expectResponsiveShell && Math.abs(layout.scenarioGridWidth - layout.marketPanelContentWidth) > 3)');
+    expect(smokeSource).toContain('layout.marketPanelContentWidth > marketToolsTwoColumnBreakpoint');
   });
 });

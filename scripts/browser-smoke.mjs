@@ -798,8 +798,7 @@ async function assertStandardizedWorkspaceNavigation(page, role, { expectRespons
       const visibleControls = controls.filter((button) => button.getClientRects().length > 0);
       const navStyle = nav ? getComputedStyle(nav) : null;
       const status = document.querySelector('.workspace-header-status');
-      const dock = document.querySelector('.workspace-header-destinations');
-      const dockStyle = dock ? getComputedStyle(dock) : null;
+      const dockStyle = navStyle;
       const mobileNav = document.querySelector('.mobile-workspace-nav');
       const mobileNavStyle = mobileNav ? getComputedStyle(mobileNav) : null;
       const mobileNavBounds = mobileNav?.getBoundingClientRect();
@@ -844,6 +843,7 @@ async function assertStandardizedWorkspaceNavigation(page, role, { expectRespons
           };
         }),
         dockPosition: dockStyle?.position ?? null,
+        tickerTabsDisplay: dockStyle?.display ?? 'missing',
         statusOutsideNavigation: Boolean(status && nav && !nav.contains(status)),
         marketStatus: Boolean(status?.querySelector('[data-market-status-role]')),
         cloudStatus: Boolean(status?.querySelector('#cloudStatus')),
@@ -894,6 +894,9 @@ async function assertStandardizedWorkspaceNavigation(page, role, { expectRespons
       }
       if (navigation.primaryNavigationVisible || navigation.visiblePrimaryNavigationButtons !== 0) {
         throw new Error('The phone dock must be the only visible primary destination navigation surface: ' + JSON.stringify(navigation));
+      }
+      if (navigation.marginActive ? navigation.tickerTabsDisplay === 'none' : navigation.tickerTabsDisplay !== 'none') {
+        throw new Error('The inactive phone ticker surface must collapse while an active Margin ticker rail remains visible: ' + JSON.stringify(navigation));
       }
       if (JSON.stringify(navigation.mobileKinds) !== JSON.stringify(mobileExpectations)) {
         throw new Error(role + ' mobile destinations do not match the account permission set: ' + JSON.stringify(navigation));
@@ -1207,6 +1210,7 @@ async function assertFinancialHeaderLayout(page, view) {
           : 0,
         scenarioGridClass: actionGrid?.className ?? null,
         scenarioGridTemplateColumns: actionGrid ? getComputedStyle(actionGrid).gridTemplateColumns : null,
+        scenarioGridWidth: actionBounds?.width ?? 0,
         intelligenceGridClass: intelligenceGrid?.className ?? null,
         intelligenceGridTemplateColumns: intelligenceGrid ? getComputedStyle(intelligenceGrid).gridTemplateColumns : null,
         scenarioColumns: actionGrid ? getComputedStyle(actionGrid).gridTemplateColumns.split(/\s+/).filter(Boolean).length : 0,
@@ -1356,9 +1360,13 @@ async function assertFinancialHeaderLayout(page, view) {
     if (viewport.width >= 1024 && layout.healthColumnWidth > 30 * 16 && layout.summaryHeight < 220) {
       throw new Error('The transferred financial summary should expand to use the available desktop health-column space: ' + JSON.stringify(layout));
     }
-    // Match the named CSS container query: two actions fit only when the
-    // Market Tools content box exceeds the same 30rem breakpoint.
-    const marketToolsSupportsTwoColumns = layout.marketPanelContentWidth > 30 * 16;
+    // The before visual snapshot runs the base branch, whose fallback is
+    // 30rem; the after snapshot enforces this PR's 15rem two-action layout.
+    const marketToolsTwoColumnBreakpoint = expectResponsiveShell ? 15 * 16 : 30 * 16;
+    if (expectResponsiveShell && Math.abs(layout.scenarioGridWidth - layout.marketPanelContentWidth) > 3) {
+      throw new Error('Market Tools sections must fill the full panel content track: ' + JSON.stringify(layout));
+    }
+    const marketToolsSupportsTwoColumns = layout.marketPanelContentWidth > marketToolsTwoColumnBreakpoint;
     const expectedScenarioColumns = marketToolsSupportsTwoColumns ? 2 : 1;
     const expectedIntelligenceColumns = marketToolsSupportsTwoColumns && layout.intelligenceCardCount > 1 ? 2 : 1;
     if (layout.scenarioColumns !== expectedScenarioColumns || layout.intelligenceColumns !== expectedIntelligenceColumns) {

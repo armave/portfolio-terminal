@@ -521,10 +521,8 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
           class="board-header-banner sm:sticky sm:top-0 sm:z-30 sm:bg-slate-950/92 sm:backdrop-blur-md border-b border-slate-700/70 pb-3"
         >
           <div class="workspace-header-controls">
-            <div class="workspace-header-destinations">
-              <div id="tickerTabs" role="group" data-margin-active={isMarginDeskActive && hasMarginPositions ? 'true' : 'false'} aria-label={translateText('Workspace navigation', getAppLanguage())}>
-                <MemoTickerTabs isAdmin={permissions.isAdmin} userId={currentUser?.role === 'guest' ? currentUser.id : undefined} />
-              </div>
+            <div id="tickerTabs" role="group" data-margin-active={isMarginDeskActive && hasMarginPositions ? 'true' : 'false'} aria-label={translateText('Workspace navigation', getAppLanguage())}>
+              <MemoTickerTabs isAdmin={permissions.isAdmin} userId={currentUser?.role === 'guest' ? currentUser.id : undefined} />
             </div>
             <div class="workspace-header-status" role="group" aria-label={translateText('Market and sync status', getAppLanguage())}>
               <MarketStatusBadge isAdmin={permissions.isAdmin} />

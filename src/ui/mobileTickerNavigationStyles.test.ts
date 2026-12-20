@@ -8,40 +8,51 @@ const mobileRules = stylesheet.slice(stylesheet.lastIndexOf('/* Mobile workspace
 const appSource = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
 
 describe('shared workspace navigation visual system', () => {
-  it('keeps status separate and creates structurally distinct primary and ticker groups', () => {
+  const headerStyles = stylesheet.slice(
+    stylesheet.lastIndexOf('/* Shared cross-role workspace navigation and status system.')
+  );
+
+  it('keeps the ticker rail as a direct header child without a redundant destination wrapper', () => {
     expect(stylesheet).toContain('.workspace-header-controls {');
-    expect(stylesheet).toContain('grid-template-columns: minmax(250px, 1fr) max-content;');
-    expect(stylesheet).toContain('.workspace-header-destinations {');
+    expect(stylesheet).toContain('grid-template-columns: minmax(0, 1fr) max-content;');
     expect(stylesheet).toContain('.workspace-nav-primary-list {');
     expect(stylesheet).toContain('#tickerTabs > .workspace-nav-ticker-list {');
-    const statusRule = stylesheet.match(/\.workspace-header-status\s*\{([^}]*)\}/)?.[1] ?? '';
+    expect(appSource).not.toContain('workspace-header-destinations');
+    expect(appSource).toContain('<div id="tickerTabs" role="group" data-margin-active=');
+    expect(headerStyles).toContain('#tickerTabs {');
+    expect(headerStyles).toContain('.workspace-header-status {');
+    const statusRule = headerStyles.match(/\.workspace-header-status\s*\{([^}]*)\}/)?.[1] ?? '';
     expect(statusRule).toContain('max-width: none;');
     expect(statusRule).toContain('flex-wrap: nowrap;');
-    expect(stylesheet).toContain('.workspace-header-status {');
-    expect(stylesheet).toContain('.workspace-header-status-pill {');
-    expect(stylesheet).toContain('.workspace-nav-button {');
-    expect(stylesheet).toContain('min-height: 2.75rem;');
     expect(stylesheet).toContain('.workspace-nav-button--active,');
     expect(stylesheet).toContain('.workspace-nav-button[aria-pressed="true"] {');
-    expect(stylesheet).toContain('.workspace-nav-button__icon {');
     expect(stylesheet).toContain('.workspace-nav-button:focus-visible');
     expect(stylesheet).toContain('@media (prefers-reduced-motion: reduce)');
   });
 
-  it('uses inset surfaces for the workspace banner, primary/ticker groups, and status cluster', () => {
-    const headerSurface = stylesheet.match(/#boardHeaderBanner\s*\{(?=[^}]*padding: clamp)([^}]*)\}/)?.[1] ?? '';
-    const primaryGroup = stylesheet.match(/^\.workspace-nav-primary-list\s*\{([^}]*)\}/m)?.[1] ?? '';
-    const tickerGroup = stylesheet.match(/^\.workspace-nav-ticker-list\s*\{([^}]*)\}/m)?.[1] ?? '';
-    const statusGroup = stylesheet.match(/^\.workspace-header-status\s*\{([^}]*)\}/m)?.[1] ?? '';
-    const navButton = stylesheet.match(/^\.workspace-nav-button\s*\{([^}]*)\}/m)?.[1] ?? '';
+  it('uses one lightweight header surface with individually styled destination and status controls', () => {
+    const headerSurface = headerStyles.match(/#boardHeaderBanner\s*\{([^}]*)\}/)?.[1] ?? '';
+    const primaryGroup = headerStyles.match(/^\.workspace-nav-primary-list\s*\{([^}]*)\}/m)?.[1] ?? '';
+    const tickerGroup = headerStyles.match(/^\.workspace-nav-ticker-list\s*\{([^}]*)\}/m)?.[1] ?? '';
+    const statusGroup = headerStyles.match(/^\.workspace-header-status\s*\{([^}]*)\}/m)?.[1] ?? '';
+    const statusPill = headerStyles.match(/^\.workspace-header-status-pill\s*\{([^}]*)\}/m)?.[1] ?? '';
+    const navButton = headerStyles.match(/^\.workspace-nav-button\s*\{([^}]*)\}/m)?.[1] ?? '';
 
-    expect(headerSurface).toContain('padding: clamp(0.65rem, 1vw, 0.9rem);');
-    expect(headerSurface).toContain('border-radius: 1rem;');
-    expect(primaryGroup).toContain('padding: 0.3rem;');
-    expect(primaryGroup).toContain('border-radius: 0.9rem;');
-    expect(tickerGroup).toContain('padding: 0.3rem;');
+    expect(headerSurface).toContain('padding: 0 0 0.55rem;');
+    expect(headerSurface).toContain('border: 0;');
+    expect(headerSurface).toContain('border-bottom: 1px solid rgba(100, 116, 139, 0.3);');
+    expect(headerSurface).toContain('background: transparent;');
+    expect(headerSurface).toContain('box-shadow: none;');
+    expect(primaryGroup).toContain('padding: 0;');
+    expect(primaryGroup).toContain('border: 0;');
+    expect(primaryGroup).toContain('background: transparent;');
+    expect(tickerGroup).toContain('padding: 0.125rem 0;');
+    expect(tickerGroup).toContain('border: 0;');
     expect(tickerGroup).toContain('overflow-x: auto;');
-    expect(statusGroup).toContain('padding: 0.25rem 0.35rem;');
+    expect(statusGroup).toContain('padding: 0;');
+    expect(statusGroup).toContain('border: 0;');
+    expect(statusGroup).toContain('background: transparent;');
+    expect(statusPill).toContain('min-height: 2.25rem;');
     expect(navButton).toContain('min-height: 2.8rem;');
     expect(navButton).toContain('padding: 0.5rem 0.85rem;');
   });
