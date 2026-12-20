@@ -40,6 +40,7 @@ PWA update discovery is non-blocking. Startup may apply a worker that is already
 - Broker account snapshots, Closed History/cashflows, and guest projections use independent 60-second freshness windows.
 - Navigation reuses accepted data while its freshness window is valid; returning to a visible tab forces active-page revalidation.
 - Guest projection is applied before quotes for its newly assigned ticker set.
+- AI Margin Intelligence's explicit Refresh action forces the Balance data domains before starting a new review: administrator broker-account data and quotes, or the guest's assigned projection followed by quotes. It bypasses the normal resource freshness window but reuses the coordinator's account/session coalescing and last-known-good behavior. This refresh trigger never writes a portfolio checkpoint; only after all required inputs refresh successfully does the app regenerate the review with forced news and revalidate the resulting evidence against the accepted canonical store snapshot.
 - Requests are coalesced per authenticated account/session generation and resource domain.
 - Failed requests do not advance freshness; the next demand retries.
 - A previous session generation cannot mark a current resource fresh.
