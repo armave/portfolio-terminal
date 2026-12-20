@@ -424,10 +424,11 @@ export function createMarginIntelligenceRuntime(
               : {}),
             ...(hasPreviousResult && recoveryRevision !== undefined
               ? { digestRevision: recoveryRevision }
-              : (hasPreviousResult && previousDigest && cached ? { digestRevision: cached.revision } :
-                (hasPreviousResult && previous?.digestRevision !== undefined
+              : hasPreviousResult && previousDigest && cached
+                ? { digestRevision: cached.revision }
+                : hasPreviousResult && previous?.digestRevision !== undefined
                   ? { digestRevision: previous.digestRevision }
-                  : {})),
+                  : {}),
             error: 'The portfolio changed while the review was being saved. Refresh to review the current snapshot.'
           };
         });
