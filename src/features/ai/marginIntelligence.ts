@@ -667,7 +667,7 @@ export function getMarginDigestFreshness(
   const coverage = Array.isArray(digest.coverage) ? digest.coverage : [];
   const articles = Array.isArray(digest.articles) ? digest.articles : [];
   const articleTimes = articles.map(article => {
-    const publishedAt = article?.publishedAt;
+    const publishedAt = article.publishedAt;
     if (typeof publishedAt !== 'number' || !Number.isFinite(publishedAt) || publishedAt <= 0) return Number.NaN;
     const timestamp = publishedAt > 1e12 ? publishedAt : publishedAt * 1_000;
     return Number.isFinite(timestamp) && timestamp <= now + 5 * 60_000 ? timestamp : Number.NaN;
@@ -690,7 +690,10 @@ export function getMarginDigestFreshness(
   ) {
     reasons.add('metadata-missing');
   }
-  if (digest.snapshotFingerprint && digest.snapshotFingerprint !== currentSnapshotFingerprint) reasons.add('snapshot-changed');
+  if (digest.validationStatus === 'invalid' ||
+      (digest.snapshotFingerprint && digest.snapshotFingerprint !== currentSnapshotFingerprint)) {
+    reasons.add('snapshot-changed');
+  }
   if (digest.promptVersion && digest.promptVersion !== MARGIN_REVIEW_PROMPT_VERSION) reasons.add('prompt-changed');
 
   const newsTimes = [

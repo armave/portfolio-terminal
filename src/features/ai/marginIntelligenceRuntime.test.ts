@@ -203,7 +203,8 @@ describe('Margin Intelligence runtime', () => {
     expect(recorder.getState()).toMatchObject({
       loading: false,
       analysis: 'No material finding met the evidence requirements.',
-      stale: false
+      stale: false,
+      reviewStatus: 'current'
     });
     runtime.dispose();
   });
@@ -235,6 +236,67 @@ describe('Margin Intelligence runtime', () => {
       analysis: expect.stringContaining('Complete broker snapshot differs from app total shares'),
       reviewStatus: 'failed',
       error: 'Request timed out after 40 seconds.'
+    });
+    runtime.dispose();
+  });
+
+
+  it('keeps saved reviews with missing publication timestamps explicitly previous', async () => {
+    const recorder = createStateRecorder();
+    const snapshot = createSnapshot();
+    const loadDigest = vi.fn().mockResolvedValue({
+      digest: {
+        key: 'position:AAPL',
+        title: 'AAPL · Position Review',
+        scope: 'position',
+        ticker: 'AAPL',
+        analysis: 'Saved analysis with an undated citation [N1]',
+        articles: [{
+          sourceId: 'N1',
+          ticker: 'AAPL',
+          headline: 'Undated market news',
+          source: 'Example',
+          url: 'https://news.test/undated'
+        }],
+        coverage: [{
+          ticker: 'AAPL',
+          status: 'loaded',
+          fetchedAt: nowIso(),
+          availableArticleCount: 1,
+          selectedArticleCount: 1
+        }],
+        snapshotFingerprint: 'same-snapshot',
+        snapshotAsOf: nowIso(),
+        promptVersion: MARGIN_REVIEW_PROMPT_VERSION,
+        syncedAt: nowIso()
+      },
+      revision: 8,
+      migrationStatus: 'not-required'
+    });
+    const fingerprint = vi.fn().mockResolvedValue('same-snapshot');
+    const fetchNews = vi.fn();
+    const runtime = createMarginIntelligenceRuntime({
+      canViewMarginDesk: () => true,
+      getPortfolioState: () => snapshot,
+      refreshIntervalMs: 60_000,
+      setState: recorder.setState,
+      translate: message => message,
+      fingerprint,
+      loadDigest,
+      fetchNews,
+      generateAnalysis: vi.fn(),
+      now: () => now,
+      nowIso
+    });
+
+    await runtime.handleRequest({ ticker: 'AAPL' });
+
+    expect(fetchNews).not.toHaveBeenCalled();
+    expect(recorder.getState()).toMatchObject({
+      analysis: 'Saved analysis with an undated citation [N1]',
+      stale: true,
+      reviewStatus: 'previous',
+      staleReasons: expect.arrayContaining(['metadata-missing', 'news-old'])
     });
     runtime.dispose();
   });

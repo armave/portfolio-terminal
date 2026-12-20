@@ -152,7 +152,7 @@ export function createMarginIntelligenceRuntime(
 
     dependencies.setState((current) => {
       const previous = getMatchingMarginIntelligenceState(current, requestIdentity);
-      const hasPreviousResult = Boolean(previous?.analysis && previous.reviewStatus !== 'invalid');
+      const hasPreviousResult = Boolean(previous?.analysis && previous.reviewStatus !== 'invalid' && previous.reviewStatus !== 'failed');
       return {
         title,
         scope,
@@ -311,7 +311,7 @@ export function createMarginIntelligenceRuntime(
           const previous = getMatchingMarginIntelligenceState(current, requestIdentity);
           const previousDigest = cached?.digest.validationStatus === 'invalid' ? null : cached?.digest;
           const previousAnalysis = previousDigest?.analysis ||
-            (previous?.reviewStatus !== 'invalid' ? previous?.analysis || '' : '');
+            (previous?.reviewStatus !== 'invalid' && previous?.reviewStatus !== 'failed' ? previous?.analysis || '' : '');
           const hasPreviousResult = Boolean(previousAnalysis);
           return {
             title,
@@ -404,7 +404,7 @@ export function createMarginIntelligenceRuntime(
         dependencies.setState((current) => {
           const previous = getMatchingMarginIntelligenceState(current, requestIdentity);
           const previousAnalysis = previousDigest?.analysis ||
-            (previous?.reviewStatus !== 'invalid' ? previous?.analysis || '' : '');
+            (previous?.reviewStatus !== 'invalid' && previous?.reviewStatus !== 'failed' ? previous?.analysis || '' : '');
           const hasPreviousResult = Boolean(previousAnalysis);
           return {
             title,
@@ -470,7 +470,7 @@ export function createMarginIntelligenceRuntime(
           ...(previous?.snapshotAsOf ? { snapshotAsOf: previous.snapshotAsOf } : {}),
           ...(previous?.syncedAt ? { syncedAt: previous.syncedAt } : {}),
           ...(previous?.digestRevision !== undefined ? { digestRevision: previous.digestRevision } : {}),
-          reviewStatus: previous?.analysis && previous.reviewStatus !== 'invalid'
+          reviewStatus: previous?.analysis && previous.reviewStatus !== 'invalid' && previous.reviewStatus !== 'failed'
             ? 'previous'
             : 'failed',
           error: message
