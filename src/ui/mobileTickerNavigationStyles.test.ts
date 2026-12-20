@@ -108,17 +108,24 @@ describe('mobile workspace primary navigation', () => {
 
 
 describe('navigation polish surfaces', () => {
-  it('gives the workspace header and its primary, status, and ticker groups consistent insets', () => {
-    const header = stylesheet.match(/#boardHeaderBanner\s*\{(?=[^}]*padding: clamp\(0\.65rem, 1vw, 0\.9rem\);)([^}]*)\}/)?.[1] ?? '';
-    const primary = stylesheet.match(/\.workspace-nav-primary-list\s*\{(?=[^}]*padding: 0\.3rem;)([^}]*)\}/)?.[1] ?? '';
-    const status = stylesheet.match(/\.workspace-header-status\s*\{(?=[^}]*padding: 0\.25rem 0\.35rem;)([^}]*)\}/)?.[1] ?? '';
-    const ticker = stylesheet.match(/\.workspace-nav-ticker-list\s*\{(?=[^}]*padding: 0\.3rem;)([^}]*)\}/)?.[1] ?? '';
-    const button = stylesheet.match(/@media \(min-width: 481px\)\s*\{\s*\.workspace-nav-button\s*\{([^}]*)\}/s)?.[1] ?? '';
+  it('uses one lightweight header surface with individually styled navigation and status controls', () => {
+    const headerRules = [...stylesheet.matchAll(/#boardHeaderBanner\\s*\\{([^}]*)\\}/g)].map((match) => match[1]);
+    const header = headerRules.at(-1) ?? '';
+    const sharedDensity = stylesheet.slice(stylesheet.lastIndexOf('/* Shared workspace header density:'));
+    const button = stylesheet.match(/@media \\(min-width: 481px\\)\\s*\\{\\s*\\.workspace-nav-button\\s*\\{([^}]*)\\}/s)?.[1] ?? '';
 
-    expect(header).toContain('border-radius: 1rem;');
-    expect(primary).toContain('border-radius: 0.9rem;');
-    expect(status).toContain('border: 1px solid');
-    expect(ticker).toContain('overflow-x: auto;');
+    expect(header).toContain('padding: 0 0 0.55rem;');
+    expect(header).toContain('border: 0;');
+    expect(header).toContain('border-bottom: 1px solid rgba(100, 116, 139, 0.3);');
+    expect(header).toContain('background: transparent;');
+    expect(header).toContain('box-shadow: none;');
+    expect(sharedDensity).toContain('.workspace-nav-primary-list,');
+    expect(sharedDensity).toContain('.workspace-header-status,');
+    expect(sharedDensity).toContain('.workspace-nav-ticker-list,');
+    expect(sharedDensity).toContain('padding: 0;');
+    expect(sharedDensity).toContain('border: 0;');
+    expect(sharedDensity).toContain('height: 2.25rem;');
+    expect(button).toContain('min-height: 2.8rem;');
     expect(button).toContain('padding: 0.5rem 0.85rem;');
   });
 
