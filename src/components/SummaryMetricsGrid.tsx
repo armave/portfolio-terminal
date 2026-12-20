@@ -374,7 +374,7 @@ function PortfolioHeaderMetric({
     <div class="portfolio-header-metric min-w-0 gap-0.5" data-header-metric={metric}>
       <span class="portfolio-header-metric-label min-w-0 break-words leading-tight">{label}</span>
       <strong id={valueId} title={valueTitle} class={'portfolio-header-metric-value min-w-0 max-w-full break-words leading-tight tabular-nums ' + valueClass}>{value}</strong>
-      {detail && <span class="portfolio-header-metric-detail min-w-0 break-words text-[9px] leading-snug sm:text-[10px]">{detail}</span>}
+      {detail && <span class="portfolio-header-metric-detail min-w-0 break-words text-[10px] leading-snug">{detail}</span>}
     </div>
   );
 }

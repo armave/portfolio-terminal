@@ -572,7 +572,7 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
       <div class="sticky top-0 z-20 space-y-1.5 bg-slate-950/95 py-1 backdrop-blur-sm lg:static lg:space-y-2 lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
         <div class="settings-quick-find rounded-lg border border-slate-800 bg-slate-950/60 p-2 lg:p-3">
           <button type="button"
-            class="flex min-h-9 w-full items-center justify-between gap-2 rounded-md px-1 text-left text-[11px] font-semibold text-slate-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400 lg:hidden"
+            class="flex min-h-11 w-full items-center justify-between gap-2 rounded-md px-1 text-left text-[11px] font-semibold text-slate-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400 lg:hidden"
             aria-expanded={quickFindExpanded}
             aria-controls="settingsQuickFindPanel"
             onClick={() => setQuickFindExpanded(value => !value)}
