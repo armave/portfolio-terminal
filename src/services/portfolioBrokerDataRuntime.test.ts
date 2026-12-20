@@ -111,6 +111,61 @@ describe('portfolio broker data runtime', () => {
     ]);
   });
 
+  it('forces a new REST account snapshot when the live stream already has a current portfolio snapshot', async () => {
+    const fixture = createFixture();
+    setFreedomAccountStreamStatus(fixture.session.identity, 'connected');
+    markFreedomAccountStreamSnapshot(fixture.session.identity, 'portfolio');
+    markFreedomAccountStreamSnapshot(fixture.session.identity, 'orders');
+
+    await expect(fixture.runtime.refreshAccountInfo(fixture.session, true)).resolves.toBe(true);
+
+    expect(fixture.dependencies.restoreGatewaySecret).toHaveBeenCalledOnce();
+    expect(fixture.dependencies.fetchAccountInfo).toHaveBeenCalledOnce();
+    expect(fixture.dependencies.fetchAccountInfo).toHaveBeenCalledWith(true);
+    expect(fixture.events).toContainEqual({
+      type: 'broker:account-info',
+      payload: { loaded: true, balances: [], positions: [] }
+    });
+  });
+
+  it('coalesces concurrent forced account reads for one session', async () => {
+    let releaseFetch!: (value: unknown) => void;
+    const fetchAccountInfo = vi.fn(() => new Promise<unknown>((resolve) => { releaseFetch = resolve; }));
+    const fixture = createFixture({ fetchAccountInfo });
+    setFreedomAccountStreamStatus(fixture.session.identity, 'connected');
+    markFreedomAccountStreamSnapshot(fixture.session.identity, 'portfolio');
+
+    const first = fixture.runtime.refreshAccountInfo(fixture.session, true);
+    const second = fixture.runtime.refreshAccountInfo(fixture.session, true);
+    await vi.waitFor(() => expect(fetchAccountInfo).toHaveBeenCalledOnce());
+    releaseFetch({ provider: 'broker' });
+
+    await expect(Promise.all([first, second])).resolves.toEqual([true, true]);
+    expect(fetchAccountInfo).toHaveBeenCalledOnce();
+  });
+
+  it('keeps a newer live portfolio event authoritative over a forced REST response', async () => {
+    const fixture = createFixture({
+      fetchAccountInfo: vi.fn(async () => {
+        markFreedomAccountStreamSnapshot(fixture.session.identity, 'portfolio');
+        return { provider: 'broker-rest' };
+      })
+    });
+    setFreedomAccountStreamStatus(fixture.session.identity, 'connected');
+    markFreedomAccountStreamSnapshot(fixture.session.identity, 'portfolio');
+
+    await expect(fixture.runtime.refreshAccountInfo(fixture.session, true)).resolves.toBe(true);
+
+    expect(fixture.dependencies.fetchAccountInfo).toHaveBeenCalledOnce();
+    expect(fixture.events).toContainEqual({
+      type: 'broker:account-info-refresh-complete',
+      payload: undefined
+    });
+    expect(fixture.events).not.toContainEqual(expect.objectContaining({
+      type: 'broker:account-info'
+    }));
+  });
+
   it('starts one account socket before parallel startup broker reads', async () => {
     const startAccountStream = vi.fn(async (sessionKey: string) => {
       setFreedomAccountStreamStatus(sessionKey, 'connected');

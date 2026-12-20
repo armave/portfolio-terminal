@@ -18,7 +18,7 @@ export interface FreedomBrokerTransportRuntimeDependencies {
 }
 
 export interface FreedomBrokerTransportRuntime {
-  fetchFreedomTradeNetPositions: () => Promise<unknown>;
+  fetchFreedomTradeNetPositions: (forceRest?: boolean) => Promise<unknown>;
   fetchFreedomTradeNetTrades: (fromDate?: string, priority?: BrokerExecutionRequestPriority) => Promise<unknown>;
   fetchFreedomTradeNetActiveOrders: () => Promise<unknown>;
   fetchFreedomTradeNetQuoteStreamOnce: (symbol: string, fetchOptions?: RequestInit) => Promise<unknown | null>;
@@ -351,8 +351,16 @@ export function createFreedomBrokerTransportRuntime(
     );
   };
 
-  const fetchFreedomTradeNetPositions = (): Promise<unknown> =>
-    runStreamSnapshotOnce(
+  const fetchFreedomTradeNetPositions = (forceRest = false): Promise<unknown> => {
+    // An explicit review refresh requires a new broker observation, not the
+    // 45-second stream-snapshot reuse path. This direct signed REST read is
+    // still session-authenticated and no-store; the broker runtime rejects it
+    // if a newer validated live event arrives while the request is pending.
+    if (forceRest) {
+      return dependencies.proxyFetch('freedom-positions', undefined, { cache: 'no-store' });
+    }
+
+    return runStreamSnapshotOnce(
       'portfolio',
       async () => {
         const snapshot = await dependencies.proxyFetch(
@@ -383,6 +391,7 @@ export function createFreedomBrokerTransportRuntime(
       () => dependencies.proxyFetch('freedom-positions', undefined, { cache: 'no-store' }),
       'freedom_portfolio'
     );
+  };
 
   const fetchFreedomTradeNetTrades = (
     fromDate?: string,

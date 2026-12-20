@@ -24,7 +24,7 @@ export interface UiEventPayloads {
   'portfolio:set-active-view': { view: string };
   'portfolio:page-data-demand': {
     view: string;
-    trigger: 'navigation' | 'section';
+    trigger: 'navigation' | 'section' | 'refresh';
     section?: 'performance-history' | 'market-insights' | 'cash-activity' | 'broker-reconciliation' | 'settings-user-management';
     resolve?: (succeeded: boolean) => void;
   };

@@ -189,7 +189,7 @@ interface BrokerAdapterCapabilities {
 }
 
 export interface BrokerAdapterTransport {
-  fetchPortfolio(): Promise<unknown>;
+  fetchPortfolio(forceRest?: boolean): Promise<unknown>;
   fetchActiveOrders(): Promise<unknown>;
   fetchExecutions(fromDate?: string, priority?: BrokerExecutionRequestPriority): Promise<unknown>;
   fetchCashflows(fromDate?: string): Promise<unknown>;
@@ -205,7 +205,7 @@ export interface BrokerAdapter {
   readonly displayName: string;
   readonly readOnly: true;
   readonly capabilities: BrokerAdapterCapabilities;
-  readonly fetchPortfolio: () => Promise<unknown>;
+  readonly fetchPortfolio: (forceRest?: boolean) => Promise<unknown>;
   readonly fetchActiveOrders: () => Promise<unknown>;
   readonly fetchExecutions: (fromDate?: string, priority?: BrokerExecutionRequestPriority) => Promise<unknown>;
   readonly fetchCashflows: (fromDate?: string) => Promise<unknown>;

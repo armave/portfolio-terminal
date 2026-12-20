@@ -497,7 +497,7 @@ describe('Balance cache-first rendering wiring', () => {
     const accountLoaderStart = brokerDataSource.indexOf('const loadFreedomAccount');
     const tradesLoaderStart = brokerDataSource.indexOf('const refreshAccountInfo', accountLoaderStart);
     const accountLoader = brokerDataSource.slice(accountLoaderStart, tradesLoaderStart);
-    expect(accountLoader).toContain('fetchAccountInfo()');
+    expect(accountLoader).toContain('fetchAccountInfo(forceRest)');
     expect(accountLoader).not.toContain('fromDate');
     expect(accountLoader).not.toContain('beginDate');
     expect(accountLoader).not.toContain('endDate');

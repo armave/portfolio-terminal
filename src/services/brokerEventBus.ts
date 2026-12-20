@@ -44,7 +44,7 @@ export interface BrokerEventPayloads {
   'broker:active-orders': FreedomActiveOrder[];
   'broker:active-orders-error': undefined;
   'broker:request-account-info': undefined;
-  'broker:request-account-info-and-wait': { resolve: (success: boolean) => void };
+  'broker:request-account-info-and-wait': { resolve: (success: boolean) => void; force?: boolean };
   'broker:request-executed-trades': { priority?: BrokerExecutionRequestPriority } | undefined;
   'broker:request-executed-trades-and-wait': {
     resolve: (success: boolean) => void;
