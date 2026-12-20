@@ -1095,6 +1095,23 @@ async function assertFinancialHeaderLayout(page, view) {
       const intelligenceSection = marketPanel?.querySelector('.market-tools-section--intelligence');
       const externalResearch = marketPanel?.querySelector('.market-tools-external');
       const actionBounds = actionGrid?.getBoundingClientRect();
+      const scenarioSection = actionGrid?.parentElement;
+      const scenarioSectionBounds = scenarioSection?.getBoundingClientRect();
+      const scenarioSectionStyle = scenarioSection ? getComputedStyle(scenarioSection) : null;
+      const actionGridStyle = actionGrid ? getComputedStyle(actionGrid) : null;
+      const panelChildLayout = Array.from(marketPanel?.children ?? []).map((child) => {
+        const bounds = child.getBoundingClientRect();
+        const style = getComputedStyle(child);
+        return {
+          className: typeof child.className === 'string' ? child.className : child.tagName,
+          width: bounds.width,
+          cssWidth: style.width,
+          display: style.display,
+          maxWidth: style.maxWidth,
+          alignSelf: style.alignSelf,
+          flex: style.flex
+        };
+      });
       const externalResearchBounds = externalResearch?.getBoundingClientRect();
       const tranchesValue = healthColumn?.querySelector('.portfolio-micro-basis #boardTranches');
       const tranchesRow = tranchesValue?.closest('.portfolio-micro-row');
@@ -1218,6 +1235,19 @@ async function assertFinancialHeaderLayout(page, view) {
         intelligenceCardCount: intelligenceSection?.querySelectorAll('.market-tool-card').length ?? 0,
         marketPanelWidth: panelBounds?.width ?? 0,
         marketPanelContentWidth,
+        marketPanelClientWidth: marketPanel?.clientWidth ?? 0,
+        marketPanelDisplay: marketPanelStyle?.display ?? null,
+        marketPanelFlexDirection: marketPanelStyle?.flexDirection ?? null,
+        marketPanelAlignItems: marketPanelStyle?.alignItems ?? null,
+        marketPanelContainerType: marketPanelStyle?.containerType ?? null,
+        marketPanelChildLayout: panelChildLayout,
+        scenarioSectionWidth: scenarioSectionBounds?.width ?? 0,
+        scenarioSectionCssWidth: scenarioSectionStyle?.width ?? null,
+        scenarioSectionDisplay: scenarioSectionStyle?.display ?? null,
+        scenarioSectionAlignSelf: scenarioSectionStyle?.alignSelf ?? null,
+        scenarioGridCssWidth: actionGridStyle?.width ?? null,
+        scenarioGridMaxWidth: actionGridStyle?.maxWidth ?? null,
+        scenarioGridJustifySelf: actionGridStyle?.justifySelf ?? null,
         sideBlocksSameHeight: Boolean(
           healthColumnBounds && panelBounds &&
           Math.abs(healthColumnBounds.top - panelBounds.top) <= 2 &&
