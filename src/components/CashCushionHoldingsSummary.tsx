@@ -33,7 +33,7 @@ export function CashCushionHoldingsSummary({
   return (
     <section
       aria-label={translateText('Holdings summary', getAppLanguage())}
-      class="grid grid-cols-2 gap-2 md:grid-cols-3"
+      class="cash-holdings-summary grid grid-cols-2 items-stretch gap-2 md:grid-cols-3"
     >
       <article class="flex min-w-0 flex-col gap-0.5 rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2">
         <div class="flex min-w-0 items-center gap-1">
@@ -46,7 +46,7 @@ export function CashCushionHoldingsSummary({
             </InfoTooltip>
           )}
         </div>
-        <p class="break-words text-lg font-black tabular-nums text-white" data-testid="cash-holdings-market-value">
+        <p class="whitespace-nowrap text-base font-black leading-tight tabular-nums text-white sm:text-lg" data-testid="cash-holdings-market-value">
           {holdings.length > 0 && pricedHoldingCount > 0
             ? (unpricedHoldingCount > 0 ? '≥' : '') + formatUSD(stocksTotal)
             : '—'}
@@ -78,7 +78,7 @@ export function CashCushionHoldingsSummary({
         <p class="text-[9px] font-semibold uppercase tracking-wide text-slate-400">
           {translateText('Cash holdings', getAppLanguage())}
         </p>
-        <p class="text-lg font-black tabular-nums text-white">
+        <p class="text-base font-black leading-tight tabular-nums text-white sm:text-lg">
           {balanceSync.hasSnapshot ? holdings.length.toLocaleString(locale) : '—'}
         </p>
         <p class="text-[9px] leading-4 text-slate-500">
@@ -95,7 +95,7 @@ export function CashCushionHoldingsSummary({
           <p class="text-[9px] font-semibold uppercase tracking-wide text-slate-400">
             {translateText('Open purchase lots', getAppLanguage())}
           </p>
-          <p class="text-lg font-black tabular-nums text-white">
+          <p class="text-base font-black leading-tight tabular-nums text-white sm:text-lg">
             {brokerExecutionHistory.status === 'loading' || (brokerExecutionHistory.status === 'error' && executedTradesCount === 0)
               ? '—'
               : activeTrancheCount.toLocaleString(locale)}
