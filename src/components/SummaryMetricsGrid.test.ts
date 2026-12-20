@@ -822,7 +822,7 @@ describe('Combined overview responsive hierarchy', () => {
     const end = componentSource.indexOf('<section class="portfolio-scenario-outlook"', start);
     const overview = componentSource.slice(start, end);
 
-    expect(overview).toContain('grid min-w-0 w-full grid-cols-2 gap-2.5');
+    expect(overview).toContain('grid min-w-0 w-full grid-cols-2 gap-x-2 gap-y-1.5');
     expect(overview).toContain('col-span-2 min-w-0');
     expect(overview).toContain('metric="account-equity"');
     expect(overview.indexOf('metric="account-equity"')).toBeLessThan(
@@ -896,5 +896,18 @@ describe('portfolio and Margin responsive financial hierarchy', () => {
     expect(source).toContain('Single-ticker figures allocate account-level cash and debt by invested-cost weight.');
     expect(source).toContain('tabular-nums');
     expect(source).toContain('break-words');
+  });
+});
+
+describe('compact mobile Margin metric presentation', () => {
+  it('reduces secondary metric spacing without changing metric values or risk ownership', () => {
+    const source = readFileSync(new URL('./SummaryMetricsGrid.tsx', import.meta.url), 'utf8');
+    expect(source).toContain('gap-x-2 gap-y-1.5 sm:gap-x-3 sm:gap-y-2 xl:grid-cols-4');
+    expect(source).toContain('portfolio-header-metric min-w-0 gap-0.5');
+    expect(source).toContain('metric="account-equity"');
+    expect(source).toContain('metric="margin-risk"');
+    expect(source).toContain('Gross unrealized P&L is before commissions and financing.');
+    expect(source).toContain('Single-ticker figures allocate account-level cash and debt by invested-cost weight.');
+    expect(source).toContain("risk.status !== 'available'");
   });
 });

@@ -1157,6 +1157,7 @@ export const RU_TRANSLATIONS: Record<string, string> = {
   "Market quote": "Рыночная котировка",
   "A valid market quote is required to calculate market value and unrealized P/L.": "Для расчёта рыночной стоимости и нереализованной прибыли/убытка необходима корректная рыночная котировка.",
   "Stocktwits unavailable": "Stocktwits недоступен",
+  "Show more": "Показать ещё",
   "Show less": "Показать меньше",
   "New": "Новая",
   "Day:": "За день:",
