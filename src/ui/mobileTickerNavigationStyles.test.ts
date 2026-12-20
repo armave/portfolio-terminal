@@ -10,8 +10,13 @@ const appSource = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
 describe('shared workspace navigation visual system', () => {
   it('keeps status separate and creates structurally distinct primary and ticker groups', () => {
     expect(stylesheet).toContain('.workspace-header-controls {');
-    expect(stylesheet).toContain('grid-template-columns: minmax(250px, 1fr) max-content;');
-    expect(stylesheet).toContain('.workspace-header-destinations {');
+    expect(stylesheet).toContain('grid-template-columns: minmax(0, 1fr) max-content;');
+    expect(stylesheet).not.toContain('.workspace-header-destinations {');
+    expect(appSource).not.toContain('workspace-header-destinations');
+    expect(stylesheet).toContain('border-bottom: 1px solid rgba(100, 116, 139, 0.3);');
+    expect(stylesheet).toContain('background: transparent;');
+    expect(stylesheet).toContain('height: 2.25rem;');
+    expect(stylesheet).toMatch(/@media \(max-width: 768px\)\s*\{[^}]*\.workspace-header-controls\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\);/s);
     expect(stylesheet).toContain('.workspace-nav-primary-list {');
     expect(stylesheet).toContain('#tickerTabs > .workspace-nav-ticker-list {');
     const statusRule = stylesheet.match(/\.workspace-header-status\s*\{([^}]*)\}/)?.[1] ?? '';
@@ -103,17 +108,24 @@ describe('mobile workspace primary navigation', () => {
 
 
 describe('navigation polish surfaces', () => {
-  it('gives the workspace header and its primary, status, and ticker groups consistent insets', () => {
-    const header = stylesheet.match(/#boardHeaderBanner\s*\{(?=[^}]*padding: clamp\(0\.65rem, 1vw, 0\.9rem\);)([^}]*)\}/)?.[1] ?? '';
-    const primary = stylesheet.match(/\.workspace-nav-primary-list\s*\{(?=[^}]*padding: 0\.3rem;)([^}]*)\}/)?.[1] ?? '';
-    const status = stylesheet.match(/\.workspace-header-status\s*\{(?=[^}]*padding: 0\.25rem 0\.35rem;)([^}]*)\}/)?.[1] ?? '';
-    const ticker = stylesheet.match(/\.workspace-nav-ticker-list\s*\{(?=[^}]*padding: 0\.3rem;)([^}]*)\}/)?.[1] ?? '';
+  it('uses one lightweight header surface with individually styled navigation and status controls', () => {
+    const headerRules = [...stylesheet.matchAll(/#boardHeaderBanner\s*\{([^}]*)\}/g)].map((match) => match[1]);
+    const header = headerRules.find((rule) => rule.includes('padding: 0 0 0.55rem;')) ?? '';
+    const sharedDensity = stylesheet.slice(stylesheet.lastIndexOf('/* Shared workspace header density:'));
     const button = stylesheet.match(/@media \(min-width: 481px\)\s*\{\s*\.workspace-nav-button\s*\{([^}]*)\}/s)?.[1] ?? '';
 
-    expect(header).toContain('border-radius: 1rem;');
-    expect(primary).toContain('border-radius: 0.9rem;');
-    expect(status).toContain('border: 1px solid');
-    expect(ticker).toContain('overflow-x: auto;');
+    expect(header).toContain('padding: 0 0 0.55rem;');
+    expect(header).toContain('border: 0;');
+    expect(header).toContain('border-bottom: 1px solid rgba(100, 116, 139, 0.3);');
+    expect(header).toContain('background: transparent;');
+    expect(header).toContain('box-shadow: none;');
+    expect(sharedDensity).toContain('.workspace-nav-primary-list,');
+    expect(sharedDensity).toContain('.workspace-header-status,');
+    expect(sharedDensity).toContain('.workspace-nav-ticker-list,');
+    expect(sharedDensity).toContain('padding: 0;');
+    expect(sharedDensity).toContain('border: 0;');
+    expect(sharedDensity).toContain('height: 2.25rem;');
+    expect(button).toContain('min-height: 2.8rem;');
     expect(button).toContain('padding: 0.5rem 0.85rem;');
   });
 

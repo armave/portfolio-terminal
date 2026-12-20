@@ -56,10 +56,13 @@ describe('Stage 3 before/after visual review evidence', () => {
     expect(smokeSource).toContain('process.env.UX_SCREENSHOT_DIR');
   });
 
-  it('uses the production Market Tools container content-width threshold for both visual snapshots', () => {
+  it('uses the correct Market Tools threshold for the production before/after snapshots', () => {
     expect(smokeSource).toContain('const marketPanelContentWidth = marketPanel && marketPanelStyle');
     expect(smokeSource).toContain('marketPanel.clientWidth -');
-    expect(smokeSource).toContain('const marketToolsSupportsTwoColumns = layout.marketPanelContentWidth > 30 * 16;');
+    expect(smokeSource).toContain('scenarioGridWidth: actionBounds?.width ?? 0,');
+    expect(smokeSource).toContain('const marketToolsTwoColumnBreakpoint = expectResponsiveShell ? 15 * 16 : 30 * 16;');
+    expect(smokeSource).toContain('if (expectResponsiveShell && Math.abs(layout.scenarioGridWidth - layout.marketPanelContentWidth) > 3)');
+    expect(smokeSource).toContain('layout.marketPanelContentWidth > marketToolsTwoColumnBreakpoint');
   });
 
   it('compares the PR base build with the PR head and uploads the matching captures', () => {

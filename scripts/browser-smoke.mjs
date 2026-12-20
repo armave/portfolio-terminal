@@ -1207,6 +1207,7 @@ async function assertFinancialHeaderLayout(page, view) {
           : 0,
         scenarioGridClass: actionGrid?.className ?? null,
         scenarioGridTemplateColumns: actionGrid ? getComputedStyle(actionGrid).gridTemplateColumns : null,
+        scenarioGridWidth: actionBounds?.width ?? 0,
         intelligenceGridClass: intelligenceGrid?.className ?? null,
         intelligenceGridTemplateColumns: intelligenceGrid ? getComputedStyle(intelligenceGrid).gridTemplateColumns : null,
         scenarioColumns: actionGrid ? getComputedStyle(actionGrid).gridTemplateColumns.split(/\s+/).filter(Boolean).length : 0,
@@ -1356,9 +1357,13 @@ async function assertFinancialHeaderLayout(page, view) {
     if (viewport.width >= 1024 && layout.healthColumnWidth > 30 * 16 && layout.summaryHeight < 220) {
       throw new Error('The transferred financial summary should expand to use the available desktop health-column space: ' + JSON.stringify(layout));
     }
-    // Match the named CSS container query: two actions fit only when the
-    // Market Tools content box exceeds the same 30rem breakpoint.
-    const marketToolsSupportsTwoColumns = layout.marketPanelContentWidth > 30 * 16;
+    // The before snapshot uses main's 30rem fallback; the after snapshot
+    // checks the new 15rem multi-action threshold and full-width panel track.
+    const marketToolsTwoColumnBreakpoint = expectResponsiveShell ? 15 * 16 : 30 * 16;
+    if (expectResponsiveShell && Math.abs(layout.scenarioGridWidth - layout.marketPanelContentWidth) > 3) {
+      throw new Error('Market Tools sections must fill the full panel content track: ' + JSON.stringify(layout));
+    }
+    const marketToolsSupportsTwoColumns = layout.marketPanelContentWidth > marketToolsTwoColumnBreakpoint;
     const expectedScenarioColumns = marketToolsSupportsTwoColumns ? 2 : 1;
     const expectedIntelligenceColumns = marketToolsSupportsTwoColumns && layout.intelligenceCardCount > 1 ? 2 : 1;
     if (layout.scenarioColumns !== expectedScenarioColumns || layout.intelligenceColumns !== expectedIntelligenceColumns) {
