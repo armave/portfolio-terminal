@@ -5,7 +5,7 @@ export type PageDataDomain =
   | 'closed-history'
   | 'guest-projection'
   | 'portfolio-checkpoint';
-type PageDataTrigger = 'startup' | 'navigation' | 'section' | 'scheduled' | 'visibility';
+type PageDataTrigger = 'startup' | 'navigation' | 'section' | 'scheduled' | 'visibility' | 'refresh';
 export type PageDataSection =
   | 'performance-history'
   | 'market-insights'
@@ -105,7 +105,7 @@ export function createPageDataLoadingCoordinator(
     const existing = inFlight.get(key);
     if (existing) return existing;
     const previousSuccess = lastSuccess.get(key);
-    if (trigger !== 'visibility' && previousSuccess !== undefined &&
+    if (trigger !== 'visibility' && trigger !== 'refresh' && previousSuccess !== undefined &&
       now() - previousSuccess < freshnessWindow(domain)) {
       return Promise.resolve(true);
     }
@@ -155,7 +155,7 @@ export function createPageDataLoadingCoordinator(
       const projectionKey = session.key + ':guest-projection';
       const previousProjectionSuccess = lastSuccess.get(projectionKey);
       const projectionNeedsRefresh = domains.includes('guest-projection') && (
-        trigger === 'visibility' || previousProjectionSuccess === undefined ||
+        (trigger === 'visibility' || trigger === 'refresh') || previousProjectionSuccess === undefined ||
         now() - previousProjectionSuccess >= freshnessWindow('guest-projection')
       );
       const projectionSucceeded = domains.includes('guest-projection')
@@ -179,7 +179,7 @@ export function createPageDataLoadingCoordinator(
     const primaryDomains = domains.filter((domain) => domain !== 'portfolio-checkpoint');
     const primaryNeedsRefresh = primaryDomains.map((domain) => {
       const previousSuccess = lastSuccess.get(session.key + ':' + domain);
-      return trigger === 'visibility' || previousSuccess === undefined ||
+      return trigger === 'visibility' || trigger === 'refresh' || previousSuccess === undefined ||
         now() - previousSuccess >= freshnessWindow(domain);
     });
     const primaryResults = await Promise.all(

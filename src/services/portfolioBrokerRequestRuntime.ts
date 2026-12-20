@@ -5,7 +5,7 @@ export interface PortfolioBrokerRequestRuntimeDependencies {
   /** Normal account-info refresh; owns stale-session error publication. */
   refreshAccountInfo: () => Promise<boolean>;
   /** Waitable account-info refresh preserves the resolve(false) failure contract. */
-  refreshAccountInfoForWait: () => Promise<boolean>;
+  refreshAccountInfoForWait: (force?: boolean) => Promise<boolean>;
   refreshExecutedTrades: (priority?: BrokerExecutionRequestPriority) => Promise<boolean>;
   /** Explicit Manual Sync path; ordinary startup requests stay stream-first. */
   refreshExecutedTradesForWait?: (priority?: BrokerExecutionRequestPriority) => Promise<boolean>;
@@ -60,7 +60,7 @@ export function bindPortfolioBrokerRequestRuntime(
   const disposers = [
     addBrokerEventListener('broker:request-account-info', () => run(dependencies.refreshAccountInfo)),
     addBrokerEventListener('broker:request-account-info-and-wait', (request) => {
-      resolveWaiter(dependencies.refreshAccountInfoForWait, request.resolve);
+      resolveWaiter(() => dependencies.refreshAccountInfoForWait(request.force), request.resolve);
     }),
     addBrokerEventListener('broker:request-executed-trades', (request) => {
       run(() => dependencies.refreshExecutedTrades(request?.priority));

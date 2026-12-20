@@ -56,6 +56,21 @@ describe('portfolio broker refresh runtime', () => {
     });
   });
 
+  it('requests an explicit account REST revalidation when force is true', async () => {
+    const emit = vi.fn((type: string, payload: unknown) => {
+      if (type === 'broker:request-account-info-and-wait') {
+        (payload as { resolve: (success: boolean) => void }).resolve(true);
+      }
+    });
+    const runtime = createPortfolioBrokerRefreshRuntime(emit as unknown as BrokerEventEmitter);
+
+    await expect(runtime.refreshAccountInfo(true)).resolves.toBe(true);
+    expect(emit).toHaveBeenCalledWith('broker:request-account-info-and-wait', {
+      resolve: expect.any(Function),
+      force: true
+    });
+  });
+
   it('resolves each waitable broker request from its corresponding broker event', async () => {
     const runtime = createPortfolioBrokerRefreshRuntime();
 

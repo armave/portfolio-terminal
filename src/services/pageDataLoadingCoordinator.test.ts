@@ -78,6 +78,31 @@ describe('page-aware resource lifecycle', () => {
     expect(fixture.loaders['portfolio-checkpoint']).not.toHaveBeenCalled();
   });
 
+  it('forces a current administrator Balance refresh without creating a portfolio checkpoint', async () => {
+    const fixture = createFixture('admin');
+    await fixture.coordinator.requestPage('BALANCE', 'navigation');
+
+    await expect(fixture.coordinator.requestPage('BALANCE', 'refresh')).resolves.toBe(true);
+
+    expect(fixture.loaders.quotes).toHaveBeenCalledTimes(2);
+    expect(fixture.loaders['broker-account']).toHaveBeenCalledTimes(2);
+    expect(fixture.loaders['portfolio-checkpoint']).not.toHaveBeenCalled();
+  });
+
+  it('refreshes the guest projection before assigned quotes even when both resources are fresh', async () => {
+    const fixture = createFixture('guest');
+    await fixture.coordinator.requestPage('BALANCE', 'navigation');
+
+    await expect(fixture.coordinator.requestPage('BALANCE', 'refresh')).resolves.toBe(true);
+
+    expect(fixture.calls).toEqual([
+      'guest-projection', 'quotes',
+      'guest-projection', 'quotes'
+    ]);
+    expect(fixture.loaders['broker-account']).not.toHaveBeenCalled();
+    expect(fixture.loaders['portfolio-checkpoint']).not.toHaveBeenCalled();
+  });
+
   it('re-quotes newly assigned guest tickers after refresh and does not quote stale assignments on failure', async () => {
     const fixture = createFixture('guest');
     await fixture.coordinator.requestPage('BALANCE', 'startup');

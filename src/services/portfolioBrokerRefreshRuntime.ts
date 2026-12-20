@@ -9,7 +9,7 @@ export interface PortfolioBrokerRefreshRuntime {
   requestExecutedTrades: (priority?: BrokerExecutionRequestPriority) => void;
   requestActiveOrders: () => void;
   requestAll: () => void;
-  refreshAccountInfo: () => Promise<boolean>;
+  refreshAccountInfo: (force?: boolean) => Promise<boolean>;
   refreshExecutedTrades: (priority?: BrokerExecutionRequestPriority) => Promise<boolean>;
   refreshActiveOrders: () => Promise<boolean>;
 }
@@ -29,8 +29,8 @@ export function createPortfolioBrokerRefreshRuntime(
   };
   const requestActiveOrders = (): void => emit('broker:request-active-orders');
 
-  const refreshAccountInfo = (): Promise<boolean> => new Promise((resolve) => {
-    emit('broker:request-account-info-and-wait', { resolve });
+  const refreshAccountInfo = (force = false): Promise<boolean> => new Promise((resolve) => {
+    emit('broker:request-account-info-and-wait', { resolve, ...(force ? { force: true } : {}) });
   });
   const refreshExecutedTrades = (priority?: BrokerExecutionRequestPriority): Promise<boolean> => new Promise((resolve) => {
     emit('broker:request-executed-trades-and-wait', {
