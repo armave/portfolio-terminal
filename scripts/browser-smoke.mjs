@@ -1080,39 +1080,6 @@ async function assertFinancialHeaderLayout(page, view) {
       const marketPanel = tools?.querySelector('.portfolio-market-tools');
       const panelBounds = marketPanel?.getBoundingClientRect();
       const marketPanelStyle = marketPanel ? getComputedStyle(marketPanel) : null;
-      const matchingMarketPanelRules = marketPanel
-        ? Array.from(document.styleSheets).flatMap((sheet) => {
-          try {
-            const collectRules = (rules) => Array.from(rules).flatMap((rule) => {
-              const nested = 'cssRules' in rule ? collectRules(rule.cssRules) : [];
-              if (!('selectorText' in rule) || !rule.selectorText) return nested;
-              try {
-                if (!marketPanel.matches(rule.selectorText)) return nested;
-              } catch {
-                return nested;
-              }
-              const style = rule.style;
-              if (!style || (!style.display && !rule.selectorText.includes('portfolio-market-tools'))) return nested;
-              const owner = sheet.ownerNode;
-              return [{
-                sheetHref: sheet.href || null,
-                ownerTag: owner?.tagName ?? null,
-                ownerId: owner?.id ?? null,
-                ownerClassName: typeof owner?.className === 'string' ? owner.className : null,
-                ownerTextIncludesMarketTools: owner?.textContent?.includes('portfolio-market-tools') ?? false,
-                selector: rule.selectorText,
-                display: style.display || null,
-                width: style.width || null,
-                maxWidth: style.maxWidth || null,
-                cssText: style.cssText
-              }, ...nested];
-            });
-            return collectRules(sheet.cssRules);
-          } catch {
-            return [];
-          }
-        })
-        : [];
       // CSS container size queries use the content box. Exclude panel padding
       // instead of comparing the border-box width to the 30rem breakpoint.
       const marketPanelContentWidth = marketPanel && marketPanelStyle
@@ -1128,23 +1095,6 @@ async function assertFinancialHeaderLayout(page, view) {
       const intelligenceSection = marketPanel?.querySelector('.market-tools-section--intelligence');
       const externalResearch = marketPanel?.querySelector('.market-tools-external');
       const actionBounds = actionGrid?.getBoundingClientRect();
-      const scenarioSection = actionGrid?.parentElement;
-      const scenarioSectionBounds = scenarioSection?.getBoundingClientRect();
-      const scenarioSectionStyle = scenarioSection ? getComputedStyle(scenarioSection) : null;
-      const actionGridStyle = actionGrid ? getComputedStyle(actionGrid) : null;
-      const panelChildLayout = Array.from(marketPanel?.children ?? []).map((child) => {
-        const bounds = child.getBoundingClientRect();
-        const style = getComputedStyle(child);
-        return {
-          className: typeof child.className === 'string' ? child.className : child.tagName,
-          width: bounds.width,
-          cssWidth: style.width,
-          display: style.display,
-          maxWidth: style.maxWidth,
-          alignSelf: style.alignSelf,
-          flex: style.flex
-        };
-      });
       const externalResearchBounds = externalResearch?.getBoundingClientRect();
       const tranchesValue = healthColumn?.querySelector('.portfolio-micro-basis #boardTranches');
       const tranchesRow = tranchesValue?.closest('.portfolio-micro-row');
@@ -1268,23 +1218,6 @@ async function assertFinancialHeaderLayout(page, view) {
         intelligenceCardCount: intelligenceSection?.querySelectorAll('.market-tool-card').length ?? 0,
         marketPanelWidth: panelBounds?.width ?? 0,
         marketPanelContentWidth,
-        marketPanelClassName: marketPanel?.className ?? null,
-        marketPanelInlineStyle: marketPanel?.getAttribute('style') ?? null,
-        marketPanelMatchesGridUtility: Boolean(marketPanel?.classList.contains('grid')),
-        matchingMarketPanelRules,
-        marketPanelClientWidth: marketPanel?.clientWidth ?? 0,
-        marketPanelDisplay: marketPanelStyle?.display ?? null,
-        marketPanelFlexDirection: marketPanelStyle?.flexDirection ?? null,
-        marketPanelAlignItems: marketPanelStyle?.alignItems ?? null,
-        marketPanelContainerType: marketPanelStyle?.containerType ?? null,
-        marketPanelChildLayout: panelChildLayout,
-        scenarioSectionWidth: scenarioSectionBounds?.width ?? 0,
-        scenarioSectionCssWidth: scenarioSectionStyle?.width ?? null,
-        scenarioSectionDisplay: scenarioSectionStyle?.display ?? null,
-        scenarioSectionAlignSelf: scenarioSectionStyle?.alignSelf ?? null,
-        scenarioGridCssWidth: actionGridStyle?.width ?? null,
-        scenarioGridMaxWidth: actionGridStyle?.maxWidth ?? null,
-        scenarioGridJustifySelf: actionGridStyle?.justifySelf ?? null,
         sideBlocksSameHeight: Boolean(
           healthColumnBounds && panelBounds &&
           Math.abs(healthColumnBounds.top - panelBounds.top) <= 2 &&
@@ -1427,12 +1360,13 @@ async function assertFinancialHeaderLayout(page, view) {
     if (viewport.width >= 1024 && layout.healthColumnWidth > 30 * 16 && layout.summaryHeight < 220) {
       throw new Error('The transferred financial summary should expand to use the available desktop health-column space: ' + JSON.stringify(layout));
     }
-    // Match the named CSS container query: two compact actions share a row
-    // while the Market Tools content box remains wider than 15rem.
-    if (Math.abs(layout.scenarioGridWidth - layout.marketPanelContentWidth) > 3) {
+    // The before visual snapshot runs the base branch, whose fallback is
+    // 30rem; the after snapshot enforces this PR's 15rem two-action layout.
+    const marketToolsTwoColumnBreakpoint = expectResponsiveShell ? 15 * 16 : 30 * 16;
+    if (expectResponsiveShell && Math.abs(layout.scenarioGridWidth - layout.marketPanelContentWidth) > 3) {
       throw new Error('Market Tools sections must fill the full panel content track: ' + JSON.stringify(layout));
     }
-    const marketToolsSupportsTwoColumns = layout.marketPanelContentWidth > 15 * 16;
+    const marketToolsSupportsTwoColumns = layout.marketPanelContentWidth > marketToolsTwoColumnBreakpoint;
     const expectedScenarioColumns = marketToolsSupportsTwoColumns ? 2 : 1;
     const expectedIntelligenceColumns = marketToolsSupportsTwoColumns && layout.intelligenceCardCount > 1 ? 2 : 1;
     if (layout.scenarioColumns !== expectedScenarioColumns || layout.intelligenceColumns !== expectedIntelligenceColumns) {

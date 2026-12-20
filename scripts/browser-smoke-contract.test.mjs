@@ -25,22 +25,15 @@ describe('Margin browser smoke quote-context ownership', () => {
     expect(browserSmoke).toContain("page.locator('#boardTitle').click()");
   });
 
-  it('compares Market Tools card columns against the CSS container content-width contract', () => {
+  it('compares Market Tools card columns against stage-specific CSS container widths', () => {
     expect(browserSmoke).toContain('const marketPanelContentWidth = marketPanel && marketPanelStyle');
     expect(browserSmoke).toContain('marketPanel.clientWidth -');
     expect(browserSmoke).toContain('marketPanelContentWidth,');
     expect(browserSmoke).toContain('scenarioGridWidth: actionBounds?.width ?? 0,');
-    expect(browserSmoke).toContain('marketPanelFlexDirection: marketPanelStyle?.flexDirection ?? null');
-    expect(browserSmoke).toContain('marketPanelChildLayout: panelChildLayout');
-    expect(browserSmoke).toContain('marketPanelClassName: marketPanel?.className ?? null');
-    expect(browserSmoke).toContain('marketPanelMatchesGridUtility: Boolean(marketPanel?.classList.contains(\'grid\'))');
-    expect(browserSmoke).toContain('matchingMarketPanelRules');
-    expect(browserSmoke).toContain('sheetHref: sheet.href || null');
-    expect(browserSmoke).toContain('ownerTextIncludesMarketTools');
-    expect(browserSmoke).toContain('scenarioSectionWidth: scenarioSectionBounds?.width ?? 0');
-    expect(browserSmoke).toContain('scenarioGridCssWidth: actionGridStyle?.width ?? null');
+    expect(browserSmoke).toContain('const marketToolsTwoColumnBreakpoint = expectResponsiveShell ? 15 * 16 : 30 * 16;');
+    expect(browserSmoke).toContain('if (expectResponsiveShell && Math.abs(layout.scenarioGridWidth - layout.marketPanelContentWidth) > 3)');
+    expect(browserSmoke).toContain('layout.marketPanelContentWidth > marketToolsTwoColumnBreakpoint');
     expect(browserSmoke).toContain('Market Tools sections must fill the full panel content track');
-    expect(browserSmoke).toContain('const marketToolsSupportsTwoColumns = layout.marketPanelContentWidth > 15 * 16;');
     expect(browserSmoke).toContain("tickerTabsDisplay: dockStyle?.display ?? 'missing'");
     expect(browserSmoke).toContain('The inactive phone ticker surface must collapse');
     expect(browserSmoke).not.toContain('const baseAlreadyUsesTwoUpGrid = Boolean(');

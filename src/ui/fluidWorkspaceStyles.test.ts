@@ -90,8 +90,9 @@ describe('fluid workspace styles', () => {
     expect(smokeSource).toContain('marketPanel.clientWidth -');
     expect(smokeSource).toContain('marketPanelContentWidth,');
     expect(smokeSource).toContain('scenarioGridWidth: actionBounds?.width ?? 0,');
-    expect(smokeSource).toContain('layout.scenarioGridWidth - layout.marketPanelContentWidth');
-    expect(smokeSource).toContain('const marketToolsSupportsTwoColumns = layout.marketPanelContentWidth > 15 * 16;');
+    expect(smokeSource).toContain('const marketToolsTwoColumnBreakpoint = expectResponsiveShell ? 15 * 16 : 30 * 16;');
+    expect(smokeSource).toContain('if (expectResponsiveShell && Math.abs(layout.scenarioGridWidth - layout.marketPanelContentWidth) > 3)');
+    expect(smokeSource).toContain('layout.marketPanelContentWidth > marketToolsTwoColumnBreakpoint');
   });
   it('stretches the health and Market Tools side blocks to the same desktop height', () => {
     expect(stylesheet).toMatch(/@media\s*\(min-width:\s*768px\)[\s\S]*?\.portfolio-risk-tools-row\s*\{[^}]*align-items:\s*stretch;[^}]*grid-auto-rows:\s*minmax\(0,\s*1fr\);/s);
