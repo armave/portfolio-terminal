@@ -10,8 +10,12 @@ const appSource = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
 describe('shared workspace navigation visual system', () => {
   it('keeps status separate and creates structurally distinct primary and ticker groups', () => {
     expect(stylesheet).toContain('.workspace-header-controls {');
-    expect(stylesheet).toContain('grid-template-columns: minmax(250px, 1fr) max-content;');
-    expect(stylesheet).toContain('.workspace-header-destinations {');
+    expect(stylesheet).toContain('grid-template-columns: minmax(0, 1fr) max-content;');
+    expect(stylesheet).not.toContain('.workspace-header-destinations {');
+    expect(appSource).not.toContain('workspace-header-destinations');
+    expect(stylesheet).toContain('border-bottom: 1px solid rgba(100, 116, 139, 0.3);');
+    expect(stylesheet).toContain('background: transparent;');
+    expect(stylesheet).toContain('height: 2.25rem;');
     expect(stylesheet).toContain('.workspace-nav-primary-list {');
     expect(stylesheet).toContain('#tickerTabs > .workspace-nav-ticker-list {');
     const statusRule = stylesheet.match(/\.workspace-header-status\s*\{([^}]*)\}/)?.[1] ?? '';

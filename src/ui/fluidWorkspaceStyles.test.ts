@@ -2,9 +2,19 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 const stylesheet = readFileSync(new URL('../../style.css', import.meta.url), 'utf8');
+const smokeSource = readFileSync(new URL('../../scripts/browser-smoke.mjs', import.meta.url), 'utf8');
 const marker = '/* Fluid workspace layout: adapt to the space each desk actually receives. */';
 const compactStyles = (source: string) => source.replace(/\s+/g, '');
 const fluidStyles = stylesheet.slice(stylesheet.lastIndexOf(marker));
+
+describe('workspace top inset density', () => {
+  it('reduces empty space above the workspace while retaining horizontal gutters and phone dock clearance', () => {
+    expect(stylesheet).toContain('padding: clamp(0.375rem, 0.75vw, 0.75rem) clamp(0.5rem, 1.4vw, 1.5rem) calc(1.25rem + env(safe-area-inset-bottom));');
+    expect(stylesheet).toContain('padding-top: clamp(0.625rem, 1.1vw, 1.125rem);');
+    expect(stylesheet).toMatch(/@media \(max-width: 640px\)\s*\{\s*#mainTerminalView\s*\{[^}]*padding-top: 0\.5rem;/s);
+    expect(stylesheet).toContain('padding-bottom: calc(5rem + env(safe-area-inset-bottom));');
+  });
+});
 
 describe('fluid workspace styles', () => {
   it('keeps the main portfolio workspace single-column without a command console', () => {
@@ -55,12 +65,20 @@ describe('fluid workspace styles', () => {
     expect(stylesheet).toMatch(/\.portfolio-health-summary-column\s*\.portfolio-micro-row\s*\.portfolio-metric-value\s*\{[^}]*font-size:\s*0\.88rem;/s);
   });
 
-  it('reduces the Market Tools parent horizontal inset while preserving vertical spacing', () => {
+  it('gives Market Tools full-width sections with consistent panel insets', () => {
     const panelRule = stylesheet.match(/\.portfolio-market-tools\s*\{([^}]*)\}/)?.[1] ?? '';
     const mobilePanelRule = stylesheet.match(/@media\s*\(max-width:\s*767px\)\s*\{\s*\.portfolio-market-tools\s*\{([^}]*)\}/s)?.[1] ?? '';
+    const sectionRule = stylesheet.match(/\.portfolio-market-tools\s*>\s*\.market-tools-section,\s*\.portfolio-market-tools\s*>\s*\.market-tools-external\s*\{([^}]*)\}/s)?.[1] ?? '';
+    const gridRule = stylesheet.match(/\.market-tools-grid\s*\{([^}]*)\}/)?.[1] ?? '';
 
-    expect(panelRule).toContain('padding: 0.9rem 0.4rem;');
-    expect(mobilePanelRule).toContain('padding: 0.75rem 0.35rem;');
+    expect(panelRule).toContain('display: flex;');
+    expect(panelRule).toContain('flex-direction: column;');
+    expect(panelRule).toContain('align-items: stretch;');
+    expect(panelRule).toContain('justify-content: flex-start;');
+    expect(panelRule).toContain('padding: 0.9rem 0.8rem;');
+    expect(mobilePanelRule).toContain('padding: 0.75rem 0.7rem;');
+    expect(sectionRule).toContain('width: 100%;');
+    expect(gridRule).toContain('width: 100%;');
   });
 
   it('adapts explicitly marked two-action Market Tools grids to the panel width', () => {
@@ -72,7 +90,11 @@ describe('fluid workspace styles', () => {
     expect(stylesheet).toContain('@container portfolio-market-tools (max-width: 22rem)');
     expect(stylesheet).toContain('grid-template-columns: minmax(0, 1fr) auto;');
     expect(stylesheet).toContain('grid-column: 1 / -1;');
-    expect(stylesheet).toContain('@container portfolio-market-tools (max-width: 30rem)');
+    expect(stylesheet).toContain('@container portfolio-market-tools (max-width: 15rem)');
+    expect(smokeSource).toContain('scenarioGridWidth: actionBounds?.width ?? 0,');
+    expect(smokeSource).toContain('const marketToolsTwoColumnBreakpoint = expectResponsiveShell ? 15 * 16 : 30 * 16;');
+    expect(smokeSource).toContain('if (expectResponsiveShell && Math.abs(layout.scenarioGridWidth - layout.marketPanelContentWidth) > 3)');
+    expect(smokeSource).toContain('layout.marketPanelContentWidth > marketToolsTwoColumnBreakpoint');
     expect(stylesheet).toContain('.portfolio-market-tools .market-tools-grid--two-up {');
     expect(stylesheet).toContain('.market-tools-section--single-action .market-tools-grid,');
     expect(stylesheet).toContain('.market-tools-section--portfolio .market-tools-grid {');
@@ -80,7 +102,7 @@ describe('fluid workspace styles', () => {
   it('stretches the health and Market Tools side blocks to the same desktop height', () => {
     expect(stylesheet).toMatch(/@media\s*\(min-width:\s*768px\)[\s\S]*?\.portfolio-risk-tools-row\s*\{[^}]*align-items:\s*stretch;[^}]*grid-auto-rows:\s*minmax\(0,\s*1fr\);/s);
     expect(stylesheet).toMatch(/\.portfolio-risk-tools-row\s*>\s*\.portfolio-health-summary-column,\s*\.portfolio-risk-tools-row\s*>\s*\.portfolio-market-tools-row\s*\{[^}]*height:\s*100%;[^}]*min-height:\s*100%;/s);
-    expect(stylesheet).toMatch(/\.portfolio-risk-tools-row\s*\.portfolio-market-tools\s*\{[^}]*height:\s*100%;[^}]*align-content:\s*space-between;/s);
+    expect(stylesheet).toMatch(/\.portfolio-risk-tools-row\s*\.portfolio-market-tools\s*\{[^}]*height:\s*100%;[^}]*justify-content:\s*space-between;/s);
     expect(stylesheet).toMatch(/@media\s*\(max-width:\s*767px\)[\s\S]*?\.portfolio-risk-tools-row\s*>\s*\.portfolio-health-summary-column,[\s\S]*?height:\s*auto;/s);
   });
 

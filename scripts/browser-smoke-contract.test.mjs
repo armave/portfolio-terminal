@@ -25,11 +25,14 @@ describe('Margin browser smoke quote-context ownership', () => {
     expect(browserSmoke).toContain("page.locator('#boardTitle').click()");
   });
 
-  it('compares Market Tools card columns against the CSS container content-width contract', () => {
+  it('compares Market Tools card columns against the stage-specific CSS container content-width contract', () => {
     expect(browserSmoke).toContain('const marketPanelContentWidth = marketPanel && marketPanelStyle');
     expect(browserSmoke).toContain('marketPanel.clientWidth -');
     expect(browserSmoke).toContain('marketPanelContentWidth,');
-    expect(browserSmoke).toContain('const marketToolsSupportsTwoColumns = layout.marketPanelContentWidth > 30 * 16;');
+    expect(browserSmoke).toContain('scenarioGridWidth: actionBounds?.width ?? 0,');
+    expect(browserSmoke).toContain('const marketToolsTwoColumnBreakpoint = expectResponsiveShell ? 15 * 16 : 30 * 16;');
+    expect(browserSmoke).toContain('if (expectResponsiveShell && Math.abs(layout.scenarioGridWidth - layout.marketPanelContentWidth) > 3)');
+    expect(browserSmoke).toContain('layout.marketPanelContentWidth > marketToolsTwoColumnBreakpoint');
     expect(browserSmoke).not.toContain('const baseAlreadyUsesTwoUpGrid = Boolean(');
     expect(browserSmoke).not.toContain('layout.marketPanelWidth > 15 * 16');
   });

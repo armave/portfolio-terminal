@@ -2186,7 +2186,7 @@ table td {
 #root {
   width: 100%;
   min-width: 0;
-  padding: clamp(0.5rem, 1.15vw, 1.125rem) clamp(0.5rem, 1.4vw, 1.5rem) calc(1.25rem + env(safe-area-inset-bottom));
+  padding: clamp(0.375rem, 0.75vw, 0.75rem) clamp(0.5rem, 1.4vw, 1.5rem) calc(1.25rem + env(safe-area-inset-bottom));
 }
 
 #mainTerminalView {
@@ -2194,6 +2194,7 @@ table td {
   max-width: 96rem;
   min-width: 0;
   padding: clamp(0.875rem, 1.65vw, 1.75rem);
+  padding-top: clamp(0.625rem, 1.1vw, 1.125rem);
   border-radius: clamp(0.875rem, 1.1vw, 1.25rem);
   container-name: portfolio-workspace;
   container-type: inline-size;
@@ -2450,6 +2451,7 @@ table tbody tr:hover {
 @media (max-width: 640px) {
   #mainTerminalView {
     padding: clamp(0.75rem, 3vw, 1rem);
+    padding-top: 0.5rem;
   }
 
   #boardHeaderBanner {
@@ -4236,15 +4238,24 @@ table tbody tr:hover {
 }
 
 .portfolio-market-tools {
-  display: grid;
-  align-content: start;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
   gap: 0.85rem;
   width: 100%;
   min-width: 0;
-  padding: 0.9rem 0.4rem;
+  box-sizing: border-box;
+  padding: 0.9rem 0.8rem;
   border: 1px solid rgba(148, 163, 184, 0.12);
   border-radius: 0.75rem;
   background: rgba(2, 6, 23, 0.55);
+}
+
+.portfolio-market-tools > .market-tools-section,
+.portfolio-market-tools > .market-tools-external {
+  width: 100%;
+  min-width: 0;
 }
 
 .market-tools-header {
@@ -4296,6 +4307,7 @@ table tbody tr:hover {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
   gap: 0.55rem;
+  width: 100%;
   min-width: 0;
 }
 
@@ -4436,7 +4448,7 @@ table tbody tr:hover {
 @media (max-width: 767px) {
   .portfolio-market-tools {
     gap: 0.75rem;
-    padding: 0.75rem 0.35rem;
+    padding: 0.75rem 0.7rem;
   }
 
   .market-tools-grid {
@@ -4634,7 +4646,7 @@ table tbody tr:hover {
 
 .portfolio-risk-tools-row .portfolio-market-tools {
   min-height: 100%;
-  align-content: center;
+  justify-content: flex-start;
 }
 
 @media (min-width: 768px) {
@@ -4670,11 +4682,6 @@ table tbody tr:hover {
   grid-template-columns: minmax(250px, 1fr) max-content;
   align-items: center;
   gap: 0.625rem 1rem;
-  min-width: 0;
-  width: 100%;
-}
-
-.workspace-header-destinations {
   min-width: 0;
   width: 100%;
 }
@@ -5540,10 +5547,9 @@ table tbody tr:hover {
 }
 
 
-@container portfolio-market-tools (max-width: 22rem) {
-
-  .market-tools-section--scenario .market-tools-grid,
-  .market-tools-section--intelligence:not(.market-tools-section--single-action) .market-tools-grid {
+@container portfolio-market-tools (max-width: 15rem) {
+  .market-tools-section--scenario .market-tools-grid--two-up,
+  .market-tools-section--intelligence:not(.market-tools-section--single-action) .market-tools-grid--two-up {
     grid-template-columns: minmax(0, 1fr);
   }
 }
@@ -5559,8 +5565,8 @@ table tbody tr:hover {
     min-height: 0;
   }
 
-  .market-tools-section--scenario .market-tools-grid,
-  .market-tools-section--intelligence .market-tools-grid {
+  .market-tools-section--scenario .market-tools-grid:not(.market-tools-grid--two-up),
+  .market-tools-section--intelligence .market-tools-grid:not(.market-tools-grid--two-up) {
     grid-template-columns: minmax(0, 1fr);
   }
 }
@@ -5587,7 +5593,7 @@ table tbody tr:hover {
     flex: 1 1 auto;
     height: 100%;
     min-height: 100%;
-    align-content: space-between;
+    justify-content: space-between;
   }
 }
 
@@ -5630,7 +5636,7 @@ table tbody tr:hover {
   }
 
   .portfolio-risk-tools-row .portfolio-market-tools {
-    align-content: start;
+    justify-content: flex-start;
   }
 }
 
@@ -7305,7 +7311,7 @@ table tbody tr:hover {
 }
 
 /* Stack actions before a two-up layout makes their labels and info controls cramped. */
-@container portfolio-market-tools (max-width: 30rem) {
+@container portfolio-market-tools (max-width: 15rem) {
   .portfolio-market-tools .market-tools-grid--two-up,
   .portfolio-market-tools .market-tools-section--scenario .market-tools-grid--two-up,
   .portfolio-market-tools .market-tools-section--intelligence .market-tools-grid--two-up {
@@ -7341,12 +7347,13 @@ table tbody tr:hover {
   box-sizing: border-box;
   min-width: 0;
   width: 100%;
-  margin-bottom: 0.25rem;
-  padding: clamp(0.65rem, 1vw, 0.9rem);
-  border: 1px solid rgba(100, 116, 139, 0.34);
-  border-radius: 1rem;
-  background: rgba(15, 23, 42, 0.54);
-  box-shadow: 0 0.55rem 1.35rem rgba(2, 6, 23, 0.16);
+  margin: 0 0 0.45rem;
+  padding: 0 0 0.55rem;
+  border: 0;
+  border-bottom: 1px solid rgba(100, 116, 139, 0.3);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
 .workspace-header-controls {
@@ -7543,5 +7550,41 @@ table tbody tr:hover {
     justify-content: center;
     flex-wrap: wrap;
     width: 100%;
+  }
+}
+
+
+/* Shared workspace header density: one surface, individual controls, no nested frames. */
+.workspace-header-controls {
+  grid-template-columns: minmax(0, 1fr) max-content;
+  align-items: center;
+}
+
+.workspace-nav-primary-list,
+#tickerTabs > .workspace-nav-primary-list,
+.workspace-header-status,
+.workspace-nav-ticker-list,
+#tickerTabs > .workspace-nav-ticker-list {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.workspace-header-status-pill,
+.workspace-header-sync,
+.workspace-header-sync .cloud-sync-indicator__trigger,
+.workspace-header-sync.cloud-sync-indicator--compact,
+.workspace-header-sync.cloud-sync-indicator--compact .cloud-sync-indicator__trigger {
+  box-sizing: border-box;
+  height: 2.25rem;
+  min-height: 2.25rem;
+}
+
+@media (min-width: 640px) {
+  #boardHeaderBanner {
+    background: rgb(2 6 23 / 92%);
+    backdrop-filter: blur(12px);
   }
 }
