@@ -45,6 +45,8 @@ export interface MarginDigestFreshnessInput {
   snapshotAsOf?: string;
   promptVersion?: number;
   coverage?: MarginNewsCoverage[];
+  articles?: MarginIntelligenceArticle[];
+  validationStatus?: 'invalid';
   syncedAt?: string;
 }
 
@@ -663,15 +665,24 @@ export function getMarginDigestFreshness(
 ): MarginDigestFreshness {
   const reasons = new Set<MarginDigestFreshness['reasons'][number]>();
   const coverage = Array.isArray(digest.coverage) ? digest.coverage : [];
+  const articles = Array.isArray(digest.articles) ? digest.articles : [];
+  const articleTimes = articles.map(article => {
+    const publishedAt = article.publishedAt;
+    if (typeof publishedAt !== 'number' || !Number.isFinite(publishedAt) || publishedAt <= 0) return Number.NaN;
+    const timestamp = publishedAt > 1e12 ? publishedAt : publishedAt * 1_000;
+    return Number.isFinite(timestamp) && timestamp <= now + 5 * 60_000 ? timestamp : Number.NaN;
+  });
   const hasValidCoverage = Array.isArray(digest.coverage) && coverage.every(item =>
     Boolean(item && typeof item.ticker === 'string' &&
       ['loaded', 'empty', 'error'].includes(item.status) &&
       typeof item.fetchedAt === 'string' && Number.isFinite(Date.parse(item.fetchedAt)))
   );
+  const hasValidArticleTimes = Array.isArray(digest.articles) && articleTimes.every(Number.isFinite);
   if (
     !digest.snapshotFingerprint ||
     !digest.promptVersion ||
     !hasValidCoverage ||
+    !hasValidArticleTimes ||
     !digest.snapshotAsOf ||
     !Number.isFinite(Date.parse(digest.snapshotAsOf)) ||
     !digest.syncedAt ||
@@ -679,16 +690,26 @@ export function getMarginDigestFreshness(
   ) {
     reasons.add('metadata-missing');
   }
-  if (digest.snapshotFingerprint && digest.snapshotFingerprint !== currentSnapshotFingerprint) reasons.add('snapshot-changed');
+  if (digest.validationStatus === 'invalid' ||
+      (digest.snapshotFingerprint && digest.snapshotFingerprint !== currentSnapshotFingerprint)) {
+    reasons.add('snapshot-changed');
+  }
   if (digest.promptVersion && digest.promptVersion !== MARGIN_REVIEW_PROMPT_VERSION) reasons.add('prompt-changed');
 
-  const newsTimes = coverage
-    .filter(item => item && typeof item.fetchedAt === 'string')
-    .map(item => Date.parse(item.fetchedAt))
-    .filter(value => Number.isFinite(value));
+  const newsTimes = [
+    ...coverage
+      .filter(item => item && typeof item.fetchedAt === 'string')
+      .map(item => Date.parse(item.fetchedAt))
+      .filter(value => Number.isFinite(value)),
+    ...articleTimes.filter(Number.isFinite)
+  ];
   const reviewTime = digest.syncedAt ? Date.parse(digest.syncedAt) : Number.NaN;
   const oldestEvidenceTime = newsTimes.length ? Math.min(...newsTimes) : reviewTime;
-  if (!Number.isFinite(oldestEvidenceTime) || now - oldestEvidenceTime > MARGIN_REVIEW_MAX_AGE_MS) {
+  if (
+    !hasValidArticleTimes ||
+    !Number.isFinite(oldestEvidenceTime) ||
+    now - oldestEvidenceTime > MARGIN_REVIEW_MAX_AGE_MS
+  ) {
     reasons.add('news-old');
   }
 

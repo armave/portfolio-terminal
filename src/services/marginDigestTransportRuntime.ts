@@ -12,6 +12,8 @@ export interface SyncedMarginDigest {
   snapshotAsOf?: string;
   promptVersion?: number;
   coverage?: MarginNewsCoverage[];
+  /** Invalidated placeholder only; never contains generated analysis or citations. */
+  validationStatus?: 'invalid';
   syncedAt: string;
 }
 
