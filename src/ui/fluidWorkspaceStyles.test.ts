@@ -66,6 +66,8 @@ describe('fluid workspace styles', () => {
 
   it('adapts explicitly marked two-action Market Tools grids to the panel width', () => {
     expect(stylesheet).toContain('.portfolio-market-tools {');
+    const marketToolsPanelRule = stylesheet.match(/\\.portfolio-market-tools\\s*\\{([^}]*)\\}/)?.[1] ?? '';
+    expect(marketToolsPanelRule).toContain('grid-template-columns: minmax(0, 1fr);');
     expect(stylesheet).toContain('container-name: portfolio-market-tools;');
     expect(stylesheet).toContain('.market-tools-grid--two-up {');
     expect(stylesheet).toContain('grid-template-columns: repeat(2, minmax(0, 1fr));');
@@ -80,6 +82,8 @@ describe('fluid workspace styles', () => {
     expect(smokeSource).toContain('const marketPanelContentWidth = marketPanel && marketPanelStyle');
     expect(smokeSource).toContain('marketPanel.clientWidth -');
     expect(smokeSource).toContain('marketPanelContentWidth,');
+    expect(smokeSource).toContain('scenarioGridWidth: actionBounds?.width ?? 0,');
+    expect(smokeSource).toContain('layout.scenarioGridWidth - layout.marketPanelContentWidth');
     expect(smokeSource).toContain('const marketToolsSupportsTwoColumns = layout.marketPanelContentWidth > 15 * 16;');
   });
   it('stretches the health and Market Tools side blocks to the same desktop height', () => {

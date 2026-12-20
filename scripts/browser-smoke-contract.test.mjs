@@ -29,6 +29,8 @@ describe('Margin browser smoke quote-context ownership', () => {
     expect(browserSmoke).toContain('const marketPanelContentWidth = marketPanel && marketPanelStyle');
     expect(browserSmoke).toContain('marketPanel.clientWidth -');
     expect(browserSmoke).toContain('marketPanelContentWidth,');
+    expect(browserSmoke).toContain('scenarioGridWidth: actionBounds?.width ?? 0,');
+    expect(browserSmoke).toContain('Market Tools sections must fill the full panel content track');
     expect(browserSmoke).toContain('const marketToolsSupportsTwoColumns = layout.marketPanelContentWidth > 15 * 16;');
     expect(browserSmoke).toContain("tickerTabsDisplay: dockStyle?.display ?? 'missing'");
     expect(browserSmoke).toContain('The inactive phone ticker surface must collapse');

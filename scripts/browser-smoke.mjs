@@ -1210,6 +1210,7 @@ async function assertFinancialHeaderLayout(page, view) {
           : 0,
         scenarioGridClass: actionGrid?.className ?? null,
         scenarioGridTemplateColumns: actionGrid ? getComputedStyle(actionGrid).gridTemplateColumns : null,
+        scenarioGridWidth: actionBounds?.width ?? 0,
         intelligenceGridClass: intelligenceGrid?.className ?? null,
         intelligenceGridTemplateColumns: intelligenceGrid ? getComputedStyle(intelligenceGrid).gridTemplateColumns : null,
         scenarioColumns: actionGrid ? getComputedStyle(actionGrid).gridTemplateColumns.split(/\s+/).filter(Boolean).length : 0,
@@ -1361,6 +1362,9 @@ async function assertFinancialHeaderLayout(page, view) {
     }
     // Match the named CSS container query: two compact actions share a row
     // while the Market Tools content box remains wider than 15rem.
+    if (Math.abs(layout.scenarioGridWidth - layout.marketPanelContentWidth) > 3) {
+      throw new Error('Market Tools sections must fill the full panel content track: ' + JSON.stringify(layout));
+    }
     const marketToolsSupportsTwoColumns = layout.marketPanelContentWidth > 15 * 16;
     const expectedScenarioColumns = marketToolsSupportsTwoColumns ? 2 : 1;
     const expectedIntelligenceColumns = marketToolsSupportsTwoColumns && layout.intelligenceCardCount > 1 ? 2 : 1;
