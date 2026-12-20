@@ -90,9 +90,9 @@ describe('fluid workspace styles', () => {
     expect(smokeSource).toContain('marketPanel.clientWidth -');
     expect(smokeSource).toContain('marketPanelContentWidth,');
     expect(smokeSource).toContain('scenarioGridWidth: actionBounds?.width ?? 0,');
-    expect(smokeSource).toContain('const marketToolsTwoColumnBreakpoint = expectResponsiveShell ? 15 * 16 : 30 * 16;');
-    expect(smokeSource).toContain('if (expectResponsiveShell && Math.abs(layout.scenarioGridWidth - layout.marketPanelContentWidth) > 3)');
-    expect(smokeSource).toContain('layout.marketPanelContentWidth > marketToolsTwoColumnBreakpoint');
+    expect(smokeSource).toContain('const marketToolsSupportsTwoColumns = layout.marketPanelContentWidth > 15 * 16;');
+    expect(smokeSource).toContain('if (Math.abs(layout.scenarioGridWidth - layout.marketPanelContentWidth) > 3)');
+    expect(smokeSource).not.toContain('const marketToolsTwoColumnBreakpoint = expectResponsiveShell ? 15 * 16 : 30 * 16;');
   });
   it('stretches the health and Market Tools side blocks to the same desktop height', () => {
     expect(stylesheet).toMatch(/@media\s*\(min-width:\s*768px\)[\s\S]*?\.portfolio-risk-tools-row\s*\{[^}]*align-items:\s*stretch;[^}]*grid-auto-rows:\s*minmax\(0,\s*1fr\);/s);
@@ -493,8 +493,8 @@ describe('workspace density and responsive Market Tools layout', () => {
     expect(panelRule).toContain('padding: 0.9rem 0.8rem;');
     expect(stylesheet).toContain('padding: 0.75rem 0.7rem;');
     expect(stylesheet).toContain('@container portfolio-market-tools (max-width: 22rem)');
-    expect(smokeSource).toContain('const marketToolsTwoColumnBreakpoint = expectResponsiveShell ? 15 * 16 : 30 * 16;');
-    expect(smokeSource).toContain('if (expectResponsiveShell && Math.abs(layout.scenarioGridWidth - layout.marketPanelContentWidth) > 3)');
-    expect(smokeSource).toContain('layout.marketPanelContentWidth > marketToolsTwoColumnBreakpoint');
+    expect(smokeSource).toContain('const marketToolsSupportsTwoColumns = layout.marketPanelContentWidth > 15 * 16;');
+    expect(smokeSource).toContain('if (Math.abs(layout.scenarioGridWidth - layout.marketPanelContentWidth) > 3)');
+    expect(smokeSource).not.toContain('const marketToolsTwoColumnBreakpoint = expectResponsiveShell ? 15 * 16 : 30 * 16;');
   });
 });
