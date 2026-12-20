@@ -60,14 +60,18 @@ describe('fluid workspace styles', () => {
     const panelRule = stylesheet.match(/\.portfolio-market-tools\s*\{([^}]*)\}/)?.[1] ?? '';
     const mobilePanelRule = stylesheet.match(/@media\s*\(max-width:\s*767px\)\s*\{\s*\.portfolio-market-tools\s*\{([^}]*)\}/s)?.[1] ?? '';
 
-    expect(panelRule).toContain('padding: 0.9rem 0.4rem;');
-    expect(mobilePanelRule).toContain('padding: 0.75rem 0.35rem;');
+    expect(panelRule).toContain('padding: 0.9rem 0.8rem;');
+    expect(mobilePanelRule).toContain('padding: 0.75rem 0.7rem;');
   });
 
   it('adapts explicitly marked two-action Market Tools grids to the panel width', () => {
     expect(stylesheet).toContain('.portfolio-market-tools {');
     const marketToolsPanelRule = stylesheet.match(/\.portfolio-market-tools\s*\{([^}]*)\}/)?.[1] ?? '';
     expect(marketToolsPanelRule).toContain('grid-template-columns: minmax(0, 1fr);');
+    const sectionRule = stylesheet.match(/\.market-tools-section,\s*\.market-tools-external\s*\{([^}]*)\}/)?.[1] ?? '';
+    const gridRule = stylesheet.match(/\.market-tools-grid\s*\{([^}]*)\}/)?.[1] ?? '';
+    expect(sectionRule).toContain('width: 100%;');
+    expect(gridRule).toContain('width: 100%;');
     expect(stylesheet).toContain('container-name: portfolio-market-tools;');
     expect(stylesheet).toContain('.market-tools-grid--two-up {');
     expect(stylesheet).toContain('grid-template-columns: repeat(2, minmax(0, 1fr));');

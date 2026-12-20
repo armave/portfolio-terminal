@@ -39,7 +39,7 @@ describe('US-equities market status presentation', () => {
   });
 
   it('keeps market status and cloud sync indicators together on one horizontal row', () => {
-    const sharedLayoutStart = workspaceStyles.indexOf('/* Shared cross-role workspace navigation and status system. */');
+    const sharedLayoutStart = workspaceStyles.lastIndexOf('/* Shared cross-role workspace navigation and status system.');
     const sharedLayout = sharedLayoutStart >= 0 ? workspaceStyles.slice(sharedLayoutStart) : '';
     const controlsRule = sharedLayout.match(/\.workspace-header-controls\s*\{([^}]*)\}/s)?.[1] ?? '';
     const statusRules = [...sharedLayout.matchAll(/\.workspace-header-status\s*\{([^}]*)\}/gs)]

@@ -4011,6 +4011,7 @@ table tbody tr:hover {
 .market-tools-external {
   display: grid;
   gap: 0.5rem;
+  width: 100%;
   min-width: 0;
 }
 
@@ -4027,6 +4028,7 @@ table tbody tr:hover {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
   gap: 0.55rem;
+  width: 100%;
   min-width: 0;
 }
 
