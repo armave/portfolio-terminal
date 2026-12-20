@@ -536,7 +536,10 @@ describe('Margin Intelligence snapshot validation and recovery', () => {
     const fingerprint = vi.fn()
       .mockResolvedValueOnce('initial')
       .mockResolvedValueOnce('cache')
-      .mockResolvedValueOnce('before-save')
+      .mockResolvedValueOnce('changed-during-generation')
+      .mockResolvedValueOnce('retry-snapshot')
+      .mockResolvedValueOnce('retry-cache')
+      .mockResolvedValueOnce('retry-snapshot')
       .mockResolvedValueOnce('changed-during-save');
     const saveDigest = vi.fn().mockResolvedValueOnce(1).mockResolvedValueOnce(2);
     const runtime = createMarginIntelligenceRuntime({
