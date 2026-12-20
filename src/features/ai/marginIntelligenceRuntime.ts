@@ -138,6 +138,7 @@ export function createMarginIntelligenceRuntime(
         loading: false,
         analysis: '',
         articles: [],
+        reviewStatus: 'failed',
         error: 'No active margin position was found for ' + requestedTicker + '. Select an active margin ticker and try again.'
       });
       return;
@@ -151,19 +152,21 @@ export function createMarginIntelligenceRuntime(
 
     dependencies.setState((current) => {
       const previous = getMatchingMarginIntelligenceState(current, requestIdentity);
+      const hasPreviousResult = Boolean(previous?.analysis && previous.reviewStatus !== 'invalid' && previous.reviewStatus !== 'failed');
       return {
         title,
         scope,
         ...(requestedTicker ? { ticker: requestedTicker } : {}),
         loading: true,
-        analysis: previous?.analysis || '',
-        articles: previous?.articles || [],
-        ...(previous?.coverage ? { coverage: previous.coverage } : {}),
-        ...(previous?.stale !== undefined ? { stale: previous.stale } : {}),
-        ...(previous?.staleReasons ? { staleReasons: previous.staleReasons } : {}),
-        ...(previous?.snapshotAsOf ? { snapshotAsOf: previous.snapshotAsOf } : {}),
-        ...(previous?.syncedAt ? { syncedAt: previous.syncedAt } : {}),
-        ...(previous?.digestRevision !== undefined ? { digestRevision: previous.digestRevision } : {})
+        analysis: hasPreviousResult ? previous?.analysis || '' : '',
+        articles: hasPreviousResult ? previous?.articles || [] : [],
+        ...(hasPreviousResult && previous?.coverage ? { coverage: previous.coverage } : {}),
+        ...(hasPreviousResult && previous?.stale !== undefined ? { stale: previous.stale } : { stale: false }),
+        ...(hasPreviousResult && previous?.staleReasons ? { staleReasons: previous.staleReasons } : {}),
+        ...(hasPreviousResult && previous?.snapshotAsOf ? { snapshotAsOf: previous.snapshotAsOf } : {}),
+        ...(hasPreviousResult && previous?.syncedAt ? { syncedAt: previous.syncedAt } : {}),
+        ...(hasPreviousResult && previous?.digestRevision !== undefined ? { digestRevision: previous.digestRevision } : {}),
+        reviewStatus: hasPreviousResult ? 'previous' : 'refreshing'
       };
     });
 
@@ -181,6 +184,24 @@ export function createMarginIntelligenceRuntime(
       const latestCacheFingerprint = await fingerprint(latestCacheInput.snapshotIdentity);
       if (!requestGuard.isCurrent(requestId)) return;
 
+      if (cached?.digest.validationStatus === 'invalid' && !detail?.refresh) {
+        dependencies.setState({
+          title,
+          scope,
+          ...(requestedTicker ? { ticker: requestedTicker } : {}),
+          loading: false,
+          analysis: '',
+          articles: [],
+          coverage: [],
+          stale: true,
+          staleReasons: ['snapshot-changed'],
+          reviewStatus: 'invalid',
+          ...(cached.digest.snapshotAsOf ? { snapshotAsOf: cached.digest.snapshotAsOf } : {}),
+          error: dependencies.translate('This generated review failed snapshot or evidence validation. Its conclusions and source evidence have been hidden; refresh to generate a current review.')
+        });
+        return;
+      }
+
       if (cached && !detail?.refresh) {
         const freshness = getMarginDigestFreshness(cached.digest, latestCacheFingerprint, now());
         if (!freshness.reasons.includes('prompt-changed') || cached.migrationStatus === 'pending') {
@@ -194,6 +215,7 @@ export function createMarginIntelligenceRuntime(
             ...(cached.digest.coverage ? { coverage: cached.digest.coverage } : {}),
             stale: freshness.stale,
             staleReasons: freshness.reasons,
+            reviewStatus: freshness.stale ? 'previous' : 'current',
             ...(cached.digest.snapshotAsOf ? { snapshotAsOf: cached.digest.snapshotAsOf } : {}),
             syncedAt: cached.digest.syncedAt,
             digestRevision: cached.revision,
@@ -217,6 +239,7 @@ export function createMarginIntelligenceRuntime(
           ...(cached.digest.coverage ? { coverage: cached.digest.coverage } : {}),
           stale: freshness.stale,
           staleReasons: freshness.reasons,
+          reviewStatus: 'previous',
           ...(cached.digest.snapshotAsOf ? { snapshotAsOf: cached.digest.snapshotAsOf } : {}),
           syncedAt: cached.digest.syncedAt,
           digestRevision: cached.revision
@@ -284,16 +307,34 @@ export function createMarginIntelligenceRuntime(
           await processRequest({ ...detail, refresh: true }, snapshotRetry + 1);
           return;
         }
-        dependencies.setState({
-          title,
-          scope,
-          ...(requestedTicker ? { ticker: requestedTicker } : {}),
-          loading: false,
-          analysis,
-          articles,
-          coverage,
-          snapshotAsOf: reviewInput.portfolioContext.asOf,
-          error: 'The portfolio changed while this review was being generated. Refresh to review the current snapshot.'
+        dependencies.setState((current) => {
+          const previous = getMatchingMarginIntelligenceState(current, requestIdentity);
+          const previousDigest = cached?.digest.validationStatus === 'invalid' ? null : cached?.digest;
+          const previousAnalysis = previousDigest?.analysis ||
+            (previous?.reviewStatus !== 'invalid' && previous?.reviewStatus !== 'failed' ? previous?.analysis || '' : '');
+          const hasPreviousResult = Boolean(previousAnalysis);
+          return {
+            title,
+            scope,
+            ...(requestedTicker ? { ticker: requestedTicker } : {}),
+            loading: false,
+            analysis: previousAnalysis,
+            articles: previousDigest?.articles || (hasPreviousResult ? previous?.articles || [] : []),
+            ...(previousDigest?.coverage ? { coverage: previousDigest.coverage } :
+              (hasPreviousResult && previous?.coverage ? { coverage: previous.coverage } : { coverage: [] })),
+            stale: true,
+            staleReasons: ['snapshot-changed'],
+            reviewStatus: hasPreviousResult ? 'previous' : 'invalid',
+            ...((previousDigest?.snapshotAsOf || previous?.snapshotAsOf)
+              ? { snapshotAsOf: previousDigest?.snapshotAsOf || previous?.snapshotAsOf }
+              : {}),
+            ...((previousDigest?.syncedAt || previous?.syncedAt)
+              ? { syncedAt: previousDigest?.syncedAt || previous?.syncedAt }
+              : {}),
+            ...(previousDigest ? { digestRevision: cached?.revision } :
+              (previous?.digestRevision !== undefined ? { digestRevision: previous.digestRevision } : {})),
+            error: 'The portfolio changed while this review was being generated. Refresh to review the current snapshot.'
+          };
         });
         return;
       }
@@ -324,6 +365,75 @@ export function createMarginIntelligenceRuntime(
       const postSaveFingerprint = await fingerprint(postSaveInput.snapshotIdentity);
       if (!requestGuard.isCurrent(requestId)) return;
       const freshness = getMarginDigestFreshness(digest, postSaveFingerprint, now());
+      if (freshness.stale) {
+        const previousDigest = cached?.digest.validationStatus === 'invalid' ? null : cached?.digest;
+        let recoveryRevision: number | undefined;
+        const invalidDigest: SyncedMarginDigest = {
+          key: digestKey,
+          title,
+          scope,
+          ...(requestedTicker ? { ticker: requestedTicker } : {}),
+          analysis: '',
+          articles: [],
+          coverage: [],
+          snapshotFingerprint,
+          snapshotAsOf: reviewInput.portfolioContext.asOf,
+          promptVersion: MARGIN_REVIEW_PROMPT_VERSION,
+          validationStatus: 'invalid',
+          syncedAt
+        };
+        try {
+          if (previousDigest) {
+            // Restore only against the revision just written; a concurrent newer
+            // writer wins and is never overwritten by this rollback.
+            recoveryRevision = await saveDigest(previousDigest, nextRevision);
+          } else {
+            // Never leave a generated conclusion in the current digest slot.
+            recoveryRevision = await saveDigest(invalidDigest, nextRevision);
+          }
+        } catch {
+          // Retry the invalidation marker if the restore failed transiently.
+          // A revision conflict still protects any newer concurrent writer.
+          try {
+            recoveryRevision = await saveDigest(invalidDigest, nextRevision);
+          } catch {
+            // The invalid analysis stays hidden in this request either way.
+          }
+        }
+        if (!requestGuard.isCurrent(requestId)) return;
+        dependencies.setState((current) => {
+          const previous = getMatchingMarginIntelligenceState(current, requestIdentity);
+          const previousAnalysis = previousDigest?.analysis ||
+            (previous?.reviewStatus !== 'invalid' && previous?.reviewStatus !== 'failed' ? previous?.analysis || '' : '');
+          const hasPreviousResult = Boolean(previousAnalysis);
+          return {
+            title,
+            scope,
+            ...(requestedTicker ? { ticker: requestedTicker } : {}),
+            loading: false,
+            analysis: previousAnalysis,
+            articles: previousDigest?.articles || (hasPreviousResult ? previous?.articles || [] : []),
+            ...(previousDigest?.coverage ? { coverage: previousDigest.coverage } :
+              (hasPreviousResult && previous?.coverage ? { coverage: previous.coverage } : { coverage: [] })),
+            stale: true,
+            staleReasons: freshness.reasons,
+            reviewStatus: hasPreviousResult ? 'previous' : 'invalid',
+            snapshotAsOf: previousDigest?.snapshotAsOf || previous?.snapshotAsOf || reviewInput.portfolioContext.asOf,
+            ...((previousDigest?.syncedAt || previous?.syncedAt)
+              ? { syncedAt: previousDigest?.syncedAt || previous?.syncedAt }
+              : {}),
+            ...(hasPreviousResult && recoveryRevision !== undefined
+              ? { digestRevision: recoveryRevision }
+              : hasPreviousResult && previousDigest && cached
+                ? { digestRevision: cached.revision }
+                : hasPreviousResult && previous?.digestRevision !== undefined
+                  ? { digestRevision: previous.digestRevision }
+                  : {}),
+            error: 'The portfolio changed while the review was being saved. Refresh to review the current snapshot.'
+          };
+        });
+        return;
+      }
       dependencies.setState({
         title,
         scope,
@@ -333,9 +443,9 @@ export function createMarginIntelligenceRuntime(
         articles,
         coverage,
         snapshotAsOf: reviewInput.portfolioContext.asOf,
-        stale: freshness.stale,
-        staleReasons: freshness.reasons,
-        ...(freshness.stale ? { error: 'The portfolio changed while the review was being saved. Refresh to review the current snapshot.' } : {}),
+        stale: false,
+        staleReasons: [],
+        reviewStatus: 'current',
         syncedAt,
         digestRevision: nextRevision
       });
@@ -363,6 +473,9 @@ export function createMarginIntelligenceRuntime(
           ...(previous?.snapshotAsOf ? { snapshotAsOf: previous.snapshotAsOf } : {}),
           ...(previous?.syncedAt ? { syncedAt: previous.syncedAt } : {}),
           ...(previous?.digestRevision !== undefined ? { digestRevision: previous.digestRevision } : {}),
+          reviewStatus: previous?.analysis && previous.reviewStatus !== 'invalid' && previous.reviewStatus !== 'failed'
+            ? 'previous'
+            : 'failed',
           error: message
         };
       });
