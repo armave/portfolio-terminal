@@ -74,12 +74,20 @@ describe('app localization', () => {
       ['This is a previous saved review, not a current assessment.', 'Это предыдущий сохранённый анализ, а не текущая оценка.'],
       ['This review was validated against the current portfolio snapshot and available evidence.', 'Анализ проверен на соответствие текущему снимку портфеля и доступным данным.'],
       ['The AI review could not be refreshed. Findings shown below are deterministic application checks, not a new AI assessment.', 'Не удалось обновить анализ ИИ. Показанные ниже выводы основаны на детерминированных проверках приложения, а не на новой оценке ИИ.'],
+      ['Portfolio data could not be refreshed. The saved review was not regenerated.', 'Не удалось обновить данные портфеля. Сохранённый анализ не был пересоздан.'],
       ['Refresh review', 'Обновить анализ']
     ] as const;
     for (const [english, russian] of labels) {
       expect(RU_TRANSLATIONS[english]).toBe(russian);
       expect(translateText(english, 'ru')).toBe(russian);
     }
+  });
+
+  it('localizes the AI review portfolio refresh progress copy in Russian', () => {
+    expect(RU_TRANSLATIONS['Refreshing portfolio data, news and regenerating the review…'])
+      .toBe('Обновление данных портфеля, новостей и повторная генерация анализа…');
+    expect(translateText('Refreshing portfolio data, news and regenerating the review…', 'ru'))
+      .toBe('Обновление данных портфеля, новостей и повторная генерация анализа…');
   });
 
   it('localizes notification dismissal and password visibility labels in Russian', () => {
