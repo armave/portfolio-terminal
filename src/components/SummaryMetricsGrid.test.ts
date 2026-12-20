@@ -822,7 +822,7 @@ describe('Combined overview responsive hierarchy', () => {
     const end = componentSource.indexOf('<section class="portfolio-scenario-outlook"', start);
     const overview = componentSource.slice(start, end);
 
-    expect(overview).toContain('grid min-w-0 w-full grid-cols-2 gap-2.5');
+    expect(overview).toContain('grid min-w-0 w-full grid-cols-2 gap-x-2 gap-y-1.5');
     expect(overview).toContain('col-span-2 min-w-0');
     expect(overview).toContain('metric="account-equity"');
     expect(overview.indexOf('metric="account-equity"')).toBeLessThan(
