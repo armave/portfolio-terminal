@@ -313,6 +313,11 @@ return (
                               <span data-testid="cash-holdings-market-price" class="whitespace-nowrap">{price !== null ? formatUSD(price) : '—'}</span>
                               <span
                                 data-sentiment={direction}
+                                title={
+                                  direction === 'unknown'
+                                    ? translateText('The selected data source did not provide a sentiment signal.', getAppLanguage())
+                                    : translateText('A directional marker based only on the provider values shown in this section.', getAppLanguage())
+                                }
                                 class={`cash-holdings-market-change inline-flex items-center rounded-full border px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide ${BADGE_STYLES[direction] || BADGE_STYLES.unknown}`}
                               >
                                 {badgeText}

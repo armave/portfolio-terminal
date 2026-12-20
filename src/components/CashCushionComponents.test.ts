@@ -72,6 +72,8 @@ describe('Cash Cushion extracted presentation components',()=>{
   const provenance=nodes.find(n=>n.type==='span'&&String(n.props.class).includes('cash-holdings-quote-provenance'));
   expect(marketCell).toBeDefined();
   expect(textOf(marketCell)).toContain('Unknown');
+  const sentiment=nodes.find(n=>n.type==='span'&&n.props['data-sentiment']==='unknown'&&String(n.props.class).includes('cash-holdings-market-change'));
+  expect(sentiment?.props.title).toBe('The selected data source did not provide a sentiment signal.');
   expect(provenance?.props.title).toBe(quoteMeta);
   expect(textOf(provenance)).toContain('Stale · Freedom TradeNet');
  });
