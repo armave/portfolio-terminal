@@ -932,3 +932,17 @@ describe('closed-history trade typing', () => {
     expect(source).toContain('const trade = row.trade;');
   });
 });
+
+describe('compact mobile closed-trade filters', () => {
+  it('keeps search, active count and removable filters visible while grouping controls into two mobile columns', () => {
+    const source = readSource();
+    expect(source).toContain('id="closedHistorySearch"');
+    expect(source).toContain('aria-expanded={filtersExpanded}');
+    expect(source).toContain('activeNonDefaultTradeFilterCount');
+    expect(source).toContain('grid grid-cols-2 gap-2 sm:col-span-4 sm:grid-cols-4');
+    expect(source).toContain("role=\"group\" aria-label={translateText('Active filters', getAppLanguage())}");
+    expect(source).toContain('onClick={clearTradeFilters}');
+    expect(source).toContain('pagination.setPage(1)');
+    expect(source).toContain('min-h-11 w-full rounded border');
+  });
+});

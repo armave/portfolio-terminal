@@ -201,7 +201,7 @@ export function BuyMoreModal({ initialTicker, storageKey, onClose }: BuyMoreModa
       backdropId="buyMoreModal"
       backdropClassName="buy-more-backdrop fixed inset-0 z-[10000] flex items-center justify-center overflow-y-auto bg-black/80 p-2 backdrop-blur-sm sm:p-4"
       dialogId="buyMoreDialog"
-      dialogClassName="buy-more-dialog flex max-h-[94dvh] w-full max-w-7xl flex-col overflow-hidden rounded-2xl border border-purple-900/50 bg-slate-950 shadow-2xl shadow-black/60"
+      dialogClassName="buy-more-dialog flex max-h-[calc(100dvh_-_env(safe-area-inset-top)_-_env(safe-area-inset-bottom)_-_1.5rem)] w-full max-w-7xl flex-col overflow-hidden rounded-2xl border border-purple-900/50 bg-slate-950 shadow-2xl shadow-black/60"
       dialogRef={dialogRef}
       ariaLabelledBy="buyMoreTitle"
       ariaDescribedBy="buyMoreDescription"
@@ -209,7 +209,7 @@ export function BuyMoreModal({ initialTicker, storageKey, onClose }: BuyMoreModa
       onClose={onClose}
     >
       <p id="buyMoreDescription" class="sr-only">{translateText('Preview how a hypothetical purchase changes average entry, P&L and margin exposure. No order is placed.', language)}</p>
-      <header class="flex shrink-0 items-start justify-between gap-3 border-b border-slate-800 bg-gradient-to-r from-slate-900 via-slate-950 to-purple-950/30 px-4 py-3 sm:px-6 sm:py-4">
+      <header class="flex shrink-0 items-start justify-between gap-3 border-b border-slate-800 bg-gradient-to-r from-slate-900 via-slate-950 to-purple-950/30 px-3 py-3 sm:px-6 sm:py-4">
         <div class="min-w-0">
           <span class="text-[10px] font-bold uppercase tracking-[0.18em] text-purple-300">{translateText('MARKET TOOLS', language)}</span>
           <div class="mt-1 flex items-center gap-1">
@@ -224,7 +224,7 @@ export function BuyMoreModal({ initialTicker, storageKey, onClose }: BuyMoreModa
         >{translateText('Close · Esc', language)}</button>
       </header>
 
-      <div class="min-h-0 space-y-4 overflow-y-auto p-3 sm:p-5">
+      <div class="min-h-0 space-y-3 overflow-y-auto overscroll-contain p-2.5 sm:space-y-4 sm:p-5">
         <section class="rounded-xl border border-slate-800 bg-slate-900/60 p-3 sm:p-4" aria-label={translateText('Buy More Scenario', language)}>
           <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
             <h3 class="text-xs font-bold uppercase tracking-[0.14em] text-slate-300">{translateText('Buy More Scenario', language)}</h3>

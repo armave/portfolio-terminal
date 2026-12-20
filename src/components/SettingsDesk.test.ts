@@ -331,7 +331,7 @@ describe('Settings Quick Find', () => {
 
   it('keeps Quick Find and the mobile jump picker in a sticky utility bar separate from the desktop rail', () => {
     const source = readSettingsSource();
-    const utilityBar = source.indexOf('class="sticky top-0 z-20 bg-slate-950/95 py-2 backdrop-blur-sm lg:static lg:bg-transparent lg:p-0 lg:backdrop-blur-none');
+    const utilityBar = source.indexOf('class="sticky top-0 z-20 space-y-1.5 bg-slate-950/95 py-1 backdrop-blur-sm lg:static lg:space-y-2 lg:bg-transparent lg:p-0 lg:backdrop-blur-none');
     const quickFind = source.indexOf('class="settings-quick-find');
     const mobileJump = source.indexOf('class="settings-section-nav-mobile grid! lg:hidden!"');
     const desktopRail = source.indexOf('<nav class="settings-section-nav');
@@ -566,7 +566,7 @@ describe('Settings responsive workspace and destructive-action framing', () => {
   });
 
   it('keeps mobile Quick Find and section jumping sticky below the desktop breakpoint', () => {
-    expect(source).toContain('sticky top-0 z-20 bg-slate-950/95 py-2 backdrop-blur-sm lg:static lg:bg-transparent lg:p-0 lg:backdrop-blur-none');
+    expect(source).toContain('sticky top-0 z-20 space-y-1.5 bg-slate-950/95 py-1 backdrop-blur-sm lg:static lg:space-y-2 lg:bg-transparent lg:p-0 lg:backdrop-blur-none');
     expect(source).toContain('settings-section-nav-mobile grid! lg:hidden!');
     expect(source).toContain('id="settingsQuickFind"');
   });
@@ -616,5 +616,18 @@ describe('Settings layout consistency', () => {
     expect(styles).toContain('#settingsDesk #portfolioSettingsForm > div:last-child > div');
     expect(styles).toContain('@media (max-width: 639px)');
     expect(styles).toContain('#settingsDesk #portfolioSettingsForm > div:last-child button');
+  });
+});
+
+describe('compact mobile Settings utility bar', () => {
+  it('keeps Quick Find collapsed by default on narrow screens and available on desktop', () => {
+    const source = readSettingsSource();
+    expect(source).toContain('const [quickFindExpanded, setQuickFindExpanded] = useState(false)');
+    expect(source).toContain('aria-expanded={quickFindExpanded}');
+    expect(source).toContain('aria-controls="settingsQuickFindPanel"');
+    expect(source).toContain("quickFindExpanded ? 'mt-1 block lg:mt-0' : 'mt-1 hidden lg:mt-0 lg:block'");
+    expect(source).toContain('if (quickFindExpanded) settingsSearchInputRef.current?.focus()');
+    expect(source).toContain('setQuickFindExpanded(false)');
+    expect(source).toContain('min-h-11 w-full rounded-md');
   });
 });
