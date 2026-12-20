@@ -35,6 +35,8 @@ describe('Margin browser smoke quote-context ownership', () => {
     expect(browserSmoke).toContain('marketPanelClassName: marketPanel?.className ?? null');
     expect(browserSmoke).toContain('marketPanelMatchesGridUtility: Boolean(marketPanel?.classList.contains(\'grid\'))');
     expect(browserSmoke).toContain('matchingMarketPanelRules');
+    expect(browserSmoke).toContain('sheetHref: sheet.href || null');
+    expect(browserSmoke).toContain('ownerTextIncludesMarketTools');
     expect(browserSmoke).toContain('scenarioSectionWidth: scenarioSectionBounds?.width ?? 0');
     expect(browserSmoke).toContain('scenarioGridCssWidth: actionGridStyle?.width ?? null');
     expect(browserSmoke).toContain('Market Tools sections must fill the full panel content track');

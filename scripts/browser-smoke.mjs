@@ -1093,7 +1093,13 @@ async function assertFinancialHeaderLayout(page, view) {
               }
               const style = rule.style;
               if (!style || (!style.display && !rule.selectorText.includes('portfolio-market-tools'))) return nested;
+              const owner = sheet.ownerNode;
               return [{
+                sheetHref: sheet.href || null,
+                ownerTag: owner?.tagName ?? null,
+                ownerId: owner?.id ?? null,
+                ownerClassName: typeof owner?.className === 'string' ? owner.className : null,
+                ownerTextIncludesMarketTools: owner?.textContent?.includes('portfolio-market-tools') ?? false,
                 selector: rule.selectorText,
                 display: style.display || null,
                 width: style.width || null,
