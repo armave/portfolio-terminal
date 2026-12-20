@@ -42,6 +42,15 @@ describe('Freedom TradeNet broker adapter', () => {
     expect(snapshot.warnings).toContain('The provider did not supply a verifiable observation timestamp.');
   });
 
+  it('forwards an explicit portfolio revalidation request through the broker adapter', async () => {
+    const transport = createTransport();
+    const adapter = createFreedomTradeNetBrokerAdapter(transport);
+
+    await adapter.fetchPortfolio(true);
+
+    expect(transport.fetchPortfolio).toHaveBeenCalledWith(true);
+  });
+
   it('preserves the documented TradeNet numeric type fields without interpreting them as position direction', () => {
     const adapter = createFreedomTradeNetBrokerAdapter(createTransport());
     const snapshot = adapter.normalizePortfolio({
