@@ -750,7 +750,7 @@ async function assertResponsiveLayout(page, width) {
 }
 
 async function assertResponsiveSurface(page, selector, surface) {
-  for (const width of [320, 360, 390, 768, 1024, 1440]) {
+  for (const width of [320, 336, 360, 375, 390, 414, 430, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => resolve())));
     const layout = await page.locator(selector).evaluate((element) => {
@@ -787,7 +787,7 @@ async function assertStandardizedWorkspaceNavigation(page, role, { expectRespons
   // The visual-diff workflow runs this helper against the base build before the PR build.
   // Apply new sticky-header/mobile-dock assertions only to the PR after-snapshot.
 
-  for (const width of [320, 360, 390, 430, 639, 640, 768, 769, 1024, 1100, 1280, 1440]) {
+  for (const width of [320, 336, 360, 375, 390, 414, 430, 639, 640, 768, 769, 1024, 1100, 1280, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => resolve())));
     const navigation = await page.evaluate(() => {

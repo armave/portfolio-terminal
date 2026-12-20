@@ -58,3 +58,11 @@ describe('Compare Exits modal presentation', () => {
     expect(source).toContain("translateText('Fee breakdown is unavailable for this older saved estimate. Recalculate to see the component costs.', language)");
   });
 });
+
+describe('mobile Compare Exits modal ergonomics', () => {
+  it('caps the dialog to the safe-area viewport and retains an independently scrollable body', () => {
+    expect(source).toContain('max-h-[calc(100dvh_-_env(safe-area-inset-top)_-_env(safe-area-inset-bottom)_-_1.5rem)]');
+    expect(source).toContain('min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain');
+    expect(source).toContain('useDialogFocus');
+  });
+});

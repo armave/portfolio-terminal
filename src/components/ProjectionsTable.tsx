@@ -153,9 +153,9 @@ function ProjectionsTableView() {
         if (kind === 'entry') {
           return (
             <tr key={`entry-${daysFromToday}-${idx}`} class="projection-page-row border-b border-slate-800/50 text-slate-500">
-              <td class="sticky left-0 z-10 backdrop-blur-sm py-1 px-1 text-left projection-date-cell">
+              <td class="sticky left-0 z-10 border-r border-slate-800/80 bg-slate-950/95 py-1 px-1 text-left projection-date-cell shadow-md">
                 <span class="text-[10px] font-medium text-slate-400">{translateText('Entry', getAppLanguage())}</span>
-                <span class="text-[10px] text-slate-500 font-mono">{dateFormatted}</span>
+                <span class="whitespace-nowrap text-[10px] text-slate-500 font-mono">{dateFormatted}</span>
               </td>
               <td colSpan={3} class="projection-entry-cell py-1 px-1 text-[10px] italic text-center">
                 <span class="projection-entry-description">
@@ -211,8 +211,8 @@ function ProjectionsTableView() {
 
         return (
           <tr key={`${kind}-${daysFromToday}-${idx}`} class={`${rowClass} projection-page-row`}>
-            <td class="sticky left-0 z-10 backdrop-blur-sm py-1 px-1 text-slate-300 font-semibold projection-date-cell">
-              <span>{dateFormatted}</span>
+            <td class="sticky left-0 z-10 border-r border-slate-800/80 bg-slate-950/95 py-1 px-1 text-slate-300 font-semibold projection-date-cell shadow-md">
+              <span class="whitespace-nowrap">{dateFormatted}</span>
               <span class={badgeClass}>{badgeText}</span>
             </td>
             <td class={`projection-number-cell py-1 px-1 text-right tabular-nums ${netClass} font-semibold`}>

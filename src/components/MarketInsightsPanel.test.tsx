@@ -342,3 +342,23 @@ describe('Market Insights display view models', () => {
     });
   });
 });
+
+describe('mobile Market Insights navigation and feed ergonomics', () => {
+  it('scrolls the selected tab into the tab rail without scrolling the page', () => {
+    const source = readMarketInsightsSource();
+    expect(source).toContain('const tabListRef = useRef<HTMLDivElement | null>(null)');
+    expect(source).toContain('const tabBounds = activeTab.getBoundingClientRect()');
+    expect(source).toContain("tabList.scrollTo({ left: nextScrollLeft, behavior: reducedMotion ? 'auto' : 'smooth' })");
+    expect(source).toContain('ref={tabListRef}');
+  });
+
+  it('keeps the company and community feeds in the primary page scroll and supports expandable summaries', () => {
+    const source = readMarketInsightsSource();
+    expect(source).toContain("translateText(expanded ? 'Show less' : 'Show more', getAppLanguage())");
+    expect(source).toContain('aria-expanded={expanded}');
+    expect(source).not.toContain('h-[240px] overflow-y-auto');
+    expect(source).not.toContain('h-[306px] overflow-y-auto');
+    expect(source).toContain('Community posts are user discussion, not verified market evidence.');
+    expect(source).toContain("translateText('Published', getAppLanguage())");
+  });
+});
