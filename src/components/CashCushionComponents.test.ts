@@ -29,9 +29,15 @@ describe('Cash Cushion extracted presentation components',()=>{
  it('keeps lower-bound cash value separate from funding attribution',()=>{
   const tree=CashCushionHoldingsSummary({holdings:[{ticker:'AAPL'},{ticker:'MSFT'}],pricedHoldingCount:1,unpricedHoldingCount:1,stocksTotal:250,balanceSync:{hasSnapshot:true,status:'ready'},fundingSummary:{cashPercent:65,marginPercent:35},showActiveTranches:false,brokerExecutionHistory:{status:'ready'},executedTradesCount:2,activeTrancheCount:2});
   const nodes=nodesOf(tree), section=nodes.find(n=>n.type==='section'&&n.props['aria-label']==='Holdings summary'), cashCard=nodes.find(n=>n.type==='article');
-  expect(section).toBeDefined();expect(textOf(cashCard)).not.toMatch(/margin/i);
+  expect(section).toBeDefined();
+  expect(section!.props.class).toContain('grid-cols-2');
+  expect(section!.props.class).toContain('md:grid-cols-3');
+  expect(textOf(cashCard)).not.toMatch(/margin/i);
   expect(textOf(tree)).toContain('≥');expect(textOf(tree)).toContain('65.0%');expect(textOf(tree)).toContain('35.0%');
   expect(textOf(tree)).toContain('Priced holdings only; some quotes are unavailable.');
+  const fundingBar=nodes.find(n=>n.type==='svg'&&n.props.role==='img');
+  expect(fundingBar).toBeDefined();
+  expect(fundingBar!.props.class).toContain('h-1.5');
  });
  it('distinguishes a failed first guest snapshot from a confirmed empty portfolio',()=>{
   const tree=CashCushionGuestStocks({guestCards:[],hasGuestPortfolioSnapshot:false,guestSyncStatus:{status:'error'},refreshIntervalMs:60_000,isAdmin:false});
@@ -51,6 +57,11 @@ describe('Cash Cushion extracted presentation components',()=>{
   const tree=CashCushionHoldingsTable({isAdmin:true,holdings:[holding],displayHoldingRows:[row],filteredDisplayHoldingRows:[row],visibleDisplayTableRows:[tableRow],cashHoldingsPagination:{currentPage:1,pageCount:1,pageSize:10,start:1,end:1,setPage:pageChanged,setPageSize:vi.fn()},holdingSearchInputRef:{current:null},holdingSearchQuery:'',holdingSortKey:'ticker',holdingSortDirection:'asc',unpricedOnly:false,hasActiveHoldingFilters:false,stocksTotal:0,pricedHoldingCount:0,unpricedHoldingCount:1,marketDepthAvailable:false,onSearchQueryChange:searchChanged,onSortKeyChange:sortChanged,onToggleSortDirection:vi.fn(),onToggleUnpricedOnly:vi.fn(),onResetFilters:vi.fn(),onMarketDepthRequest:vi.fn()});
   const nodes=nodesOf(tree),search=nodes.find(n=>n.type==='input'&&n.props.id==='cashCushionHoldingSearch'),sort=nodes.find(n=>n.type==='select'&&n.props.value==='ticker');
   expect(search).toBeDefined();expect(sort).toBeDefined();
+  const controls=nodes.find(n=>n.type==='section'&&n.props['aria-label']==='Holdings controls');
+  expect(controls).toBeDefined();
+  expect(controls!.props.class).toContain('space-y-2');
+  expect(controls!.props.class).toContain('p-2');
+  expect(search!.props.class).toContain('min-h-11');
   (search!.props.onInput as (e:{currentTarget:{value:string}})=>void)({currentTarget:{value:'aapl'}});
   (sort!.props.onChange as (e:{currentTarget:{value:string}})=>void)({currentTarget:{value:'marketValue'}});
   expect(searchChanged).toHaveBeenCalledWith('aapl');expect(sortChanged).toHaveBeenCalledWith('marketValue');expect(pageChanged).toHaveBeenNthCalledWith(1,1);expect(pageChanged).toHaveBeenNthCalledWith(2,1);

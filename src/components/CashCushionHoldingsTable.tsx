@@ -59,9 +59,9 @@ export function CashCushionHoldingsTable({
 return (
           <>
             {isAdmin && (
-              <section class="space-y-3 rounded-lg border border-slate-800 bg-slate-950/40 p-3" aria-label={translateText('Holdings controls', getAppLanguage())}>
-                <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(10rem,0.7fr)_auto_auto]">
-                  <div class="flex min-w-0 flex-col gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+              <section class="space-y-2 rounded-lg border border-slate-800 bg-slate-950/40 p-2 sm:p-2.5" aria-label={translateText('Holdings controls', getAppLanguage())}>
+                <div class="grid grid-cols-2 items-end gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(9rem,0.7fr)_auto_auto]">
+                  <div class="col-span-2 flex min-w-0 flex-col gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400 sm:col-span-1">
                     <label htmlFor="cashCushionHoldingSearch">{translateText('Search holdings', getAppLanguage())}</label>
                     <div class="relative">
                       <input
@@ -87,7 +87,7 @@ return (
                       />
                     </div>
                   </div>
-                  <label class="flex min-w-0 flex-col gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                  <label class="col-span-2 flex min-w-0 flex-col gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400 sm:col-span-1">
                     {translateText('Sort by', getAppLanguage())}
                     <select
                       value={holdingSortKey}
@@ -112,7 +112,7 @@ return (
                       onToggleSortDirection();
                       cashHoldingsPagination.setPage(1);
                     }}
-                    class="inline-flex min-h-11 items-center justify-center gap-2 self-end rounded border border-slate-700 px-3 text-xs font-semibold text-slate-200 transition hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400"
+                    class="col-span-1 inline-flex min-h-11 items-center justify-center gap-2 rounded border border-slate-700 px-2.5 text-[11px] font-semibold text-slate-200 transition hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400"
                   >
                     <span aria-hidden="true">{holdingSortDirection === 'asc' ? '↑' : '↓'}</span>
                     {translateText(holdingSortDirection === 'asc' ? 'Ascending' : 'Descending', getAppLanguage())}
@@ -124,29 +124,29 @@ return (
                       onToggleUnpricedOnly();
                       cashHoldingsPagination.setPage(1);
                     }}
-                    class={'inline-flex min-h-11 items-center justify-center rounded border px-3 text-xs font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400 ' + (unpricedOnly
+                    class={'col-span-1 inline-flex min-h-11 items-center justify-center rounded border px-2.5 text-[11px] font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400 ' + (unpricedOnly
                       ? 'border-amber-700/70 bg-amber-950/30 text-amber-200'
                       : 'border-slate-700 text-slate-300 hover:bg-slate-800')}
                   >
                     {translateText('Unpriced only', getAppLanguage())}
                   </button>
                 </div>
-                <div class="flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-500">
+                <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[10px] text-slate-500">
                   <span>{translateText('{count} of {total} holding rows', getAppLanguage())
                     .replace('{count}', filteredDisplayHoldingRows.length.toLocaleString(getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US'))
                     .replace('{total}', displayHoldingRows.length.toLocaleString(getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US'))}</span>
-                  {hasActiveHoldingFilters && (
-                    <button
-                      type="button"
-                      onClick={onResetFilters}
-                      class="min-h-9 rounded border border-slate-700 px-3 font-semibold text-slate-300 transition hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400"
-                    >
-                      {translateText('Clear filters', getAppLanguage())}
-                    </button>
-                  )}
-                </div>
-                <div class="flex items-center justify-end">
-                  <InfoTooltip label={translateText('Cash-funded stock holdings', getAppLanguage())}>{translateText('Holdings stay grouped by guest assignment; sorting is applied within each group.', getAppLanguage())}</InfoTooltip>
+                  <div class="flex flex-wrap items-center gap-2">
+                    {hasActiveHoldingFilters && (
+                      <button
+                        type="button"
+                        onClick={onResetFilters}
+                        class="min-h-11 rounded border border-slate-700 px-2.5 font-semibold text-slate-300 transition hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400"
+                      >
+                        {translateText('Clear filters', getAppLanguage())}
+                      </button>
+                    )}
+                    <InfoTooltip label={translateText('Cash-funded stock holdings', getAppLanguage())}>{translateText('Holdings stay grouped by guest assignment; sorting is applied within each group.', getAppLanguage())}</InfoTooltip>
+                  </div>
                 </div>
               </section>
             )}

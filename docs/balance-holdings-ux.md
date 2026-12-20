@@ -22,6 +22,14 @@ Holdings remain grouped by their existing guest-assignment group; sorting is app
 
 Pagination applies after search and filtering, and a changed query, filter, or sort returns the table to its first page. The filtered record count is shown separately from the account-wide holdings summary. These controls are presentation-only: they do not change portfolio totals, quote state, cash holdings, guest assignments, or purchase lots. Guest stock cards are unchanged.
 
+## Compact administrator summary and controls
+
+The administrator summary uses a responsive two-column mobile / three-column wider-screen metric strip for cash-holdings market value, holding-record count, and open purchase-lot count. Funding attribution is a separate, shallow full-width meter row. The smaller cards reduce vertical weight without combining cash holdings with margin funding or changing any value/status semantics.
+
+The holdings workbench keeps ticker search, sort key, sort direction, and the unpriced-only toggle visible in a compact toolbar. On narrow screens, search and sort use the full row width while the two quick controls share a row. The filtered-row count, clear action, and grouping tooltip share one metadata line. Controls remain labelled, keyboard reachable, and retain the existing touch target height.
+
+These are layout-only changes: search/filter/sort continue to apply to display rows and pagination only, the filtered row count remains distinct from the account-wide holdings summary, and the funding meter remains descriptive rather than a consolidated balance metric.
+
 ## Funding allocation editor
 
 The purchase-lot table displays a compact current funding summary and one **Edit allocation** action per lot. Editing opens a dedicated inline panel with Cash, Margin, and Split choices. Split requires explicit cash and margin share quantities. Save is enabled only when both quantities are finite, non-negative, within the lot quantity, and sum to the exact open-lot quantity (within a small IEEE-754 precision tolerance). The editor keeps drafts local until Save; Cancel discards them. A lot quantity change invalidates the open draft and requires reopening the editor.
