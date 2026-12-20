@@ -452,6 +452,15 @@ describe('responsive global workspace shell', () => {
 });
 
 
+describe('workspace top inset density', () => {
+  it('reduces empty space above the workspace without changing its horizontal gutters or dock clearance', () => {
+    expect(stylesheet).toContain('padding: clamp(0.375rem, 0.75vw, 0.75rem) clamp(0.5rem, 1.4vw, 1.5rem) calc(1.25rem + env(safe-area-inset-bottom));');
+    expect(stylesheet).toContain('padding-top: clamp(0.625rem, 1.1vw, 1.125rem);');
+    expect(stylesheet).toMatch(/@media \(max-width: 640px\)\s*\{\s*#mainTerminalView\s*\{[^}]*padding-top: 0\.5rem;/s);
+    expect(stylesheet).toContain('padding-bottom: calc(5rem + env(safe-area-inset-bottom));');
+  });
+});
+
 describe('workspace density and responsive Market Tools layout', () => {
   it('flattens redundant header surfaces while preserving individual navigation controls', () => {
     const appSource = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
