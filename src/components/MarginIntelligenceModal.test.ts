@@ -56,6 +56,9 @@ describe('Margin Intelligence source article links', () => {
 
     const appRuntime = readFileSync(new URL('../../app.ts', import.meta.url), 'utf8');
     expect(appRuntime).toContain("quotes: (trigger) => refreshAllLivePrices(trigger === 'startup' || trigger === 'refresh')");
+    expect(appRuntime).toContain("'broker-account': (trigger) => refreshSupplementalPortfolioData(trigger === 'refresh')");
+    expect(appRuntime).toContain('portfolioBrokerRefreshRuntime.refreshAccountInfo(true)');
+    expect(app).toContain('refreshAccountInfoForWait: (force) => brokerDataRuntime.refreshAccountInfo(session, force)');
   });
 
 });
