@@ -61,7 +61,7 @@ export function MarketInsightsSentimentSection({
           <div class="stocktwits-feed-enter space-y-2">
             <p class="text-[10px] text-slate-500">{currentStocktwitsUpdatedAt ? `${translateText('App received', getAppLanguage())} ${formatRelativeTime(currentStocktwitsUpdatedAt)}` : ''}{currentStocktwitsLoading ? ` · ${translateText('Refreshing…', getAppLanguage())}` : ''}</p>
             {currentStocktwitsError && <p class="text-[10px] text-amber-400">{translateText('Refresh failed; showing previously loaded messages.', getAppLanguage())}</p>}
-            <div class="stocktwits-feed-list @container h-[306px] overflow-y-auto overscroll-contain pr-1" role="region" aria-label={translateText('Stocktwits messages', getAppLanguage())} tabIndex={0}>
+            <div class="stocktwits-feed-list @container min-w-0" role="region" aria-label={translateText('Stocktwits messages', getAppLanguage())} tabIndex={0}>
               <div class="grid grid-cols-1 gap-2.5 @lg:grid-cols-2">
                 {filteredStocktwitsMessages.length === 0 ? (
                 <p class="col-span-full rounded border border-slate-800 bg-slate-900/40 p-3 text-xs text-slate-500">{translateText('No single-ticker messages found.', getAppLanguage())}</p>
@@ -74,7 +74,7 @@ export function MarketInsightsSentimentSection({
                     : 'text-slate-400 border-slate-700';
                 const createdAt = Date.parse(message.created_at ?? '');
                 return (
-                  <article key={message.id || idx} class="stocktwits-feed-item rounded border border-slate-800 bg-slate-900/50 p-2.5">
+                  <article key={message.id || idx} class="stocktwits-feed-item rounded border border-slate-800 bg-slate-900/50 p-2">
                     <div class="mb-1 flex flex-wrap items-center gap-2 text-[10px] text-slate-500">
                       <span class="font-semibold text-slate-300">@{message.user?.username || message.user?.name || 'user'}</span>
                       {Number.isFinite(createdAt) && <span>{formatRelativeTime(createdAt)}</span>}

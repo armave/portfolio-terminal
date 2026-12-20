@@ -125,6 +125,7 @@ function MarketInsightsPanelView() {
   const newsTickerRef = useRef<string | null>(null);
   const stocktwitsTickerRef = useRef<string | null>(null);
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const tabListRef = useRef<HTMLDivElement | null>(null);
   const requestPlan = getMarketInsightsRequestPlan(ticker, activeSection, stocktwitsRequested);
   const currentStockData = stockDataTicker === ticker ? stockData : null;
   // Keep the last successful snapshot visible during a manual refresh. A first
@@ -341,6 +342,32 @@ function MarketInsightsPanelView() {
       marketHistoryRequestIdRef.current += 1;
     };
   }, [ticker, activeSection, marketHistoryRequest]);
+
+  useEffect(() => {
+    const tabList = tabListRef.current;
+    const activeTab = tabRefs.current[activeSection];
+    if (!tabList || !activeTab) return;
+
+    const listBounds = tabList.getBoundingClientRect();
+    const tabBounds = activeTab.getBoundingClientRect();
+    const tabLeft = tabBounds.left - listBounds.left + tabList.scrollLeft;
+    const tabRight = tabLeft + tabBounds.width;
+    let nextScrollLeft = tabList.scrollLeft;
+
+    if (tabLeft < tabList.scrollLeft) nextScrollLeft = Math.max(0, tabLeft - 8);
+    else if (tabRight > tabList.scrollLeft + tabList.clientWidth) {
+      nextScrollLeft = tabRight - tabList.clientWidth + 8;
+    }
+
+    if (nextScrollLeft === tabList.scrollLeft) return;
+    const reducedMotion = typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (typeof tabList.scrollTo === 'function') {
+      tabList.scrollTo({ left: nextScrollLeft, behavior: reducedMotion ? 'auto' : 'smooth' });
+    } else {
+      tabList.scrollLeft = nextScrollLeft;
+    }
+  }, [activeSection]);
 
   const handleTabKeyDown = (event: KeyboardEvent) => {
     if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
@@ -643,8 +670,9 @@ function MarketInsightsPanelView() {
 
       <div
         id="marketInsightsTabs"
+        ref={tabListRef}
         onKeyDown={handleTabKeyDown}
-        class="flex gap-1.5 overflow-x-auto border-b border-slate-800 pb-2"
+        class="flex gap-1 overflow-x-auto overscroll-x-contain border-b border-slate-800 pb-2"
         role="tablist"
         aria-label={translateText('Market insight categories', getAppLanguage())}
       >
@@ -664,7 +692,7 @@ function MarketInsightsPanelView() {
               aria-controls="marketInsightsContent"
               aria-selected={selected}
               tabIndex={selected ? 0 : -1}
-              class={`insight-tab min-h-11 whitespace-nowrap rounded px-3 py-1.5 text-[10px] font-bold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400 ${selected
+              class={`insight-tab min-h-11 whitespace-nowrap rounded px-2.5 py-1.5 text-[10px] font-bold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400 ${selected
                 ? 'bg-cyan-400 text-slate-950 shadow-sm shadow-cyan-950'
                 : 'text-slate-400 hover:bg-slate-800 hover:text-slate-100'
                 }`}

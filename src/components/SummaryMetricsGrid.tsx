@@ -371,10 +371,10 @@ function PortfolioHeaderMetric({
   valueTitle?: string;
 }) {
   return (
-    <div class="portfolio-header-metric min-w-0" data-header-metric={metric}>
-      <span class="portfolio-header-metric-label min-w-0 break-words">{label}</span>
+    <div class="portfolio-header-metric min-w-0 gap-0.5" data-header-metric={metric}>
+      <span class="portfolio-header-metric-label min-w-0 break-words leading-tight">{label}</span>
       <strong id={valueId} title={valueTitle} class={'portfolio-header-metric-value min-w-0 max-w-full break-words leading-tight tabular-nums ' + valueClass}>{value}</strong>
-      {detail && <span class="portfolio-header-metric-detail min-w-0 break-words leading-snug">{detail}</span>}
+      {detail && <span class="portfolio-header-metric-detail min-w-0 break-words text-[9px] leading-snug sm:text-[10px]">{detail}</span>}
     </div>
   );
 }
@@ -952,7 +952,7 @@ function SummaryMetricsGridView({ isAdmin }: { isAdmin: boolean }) {
     return (
       <>
         <section class="portfolio-header-kpis text-center" aria-label={translateText('Portfolio key indicators', getAppLanguage())}>
-          <div class="grid min-w-0 w-full grid-cols-2 gap-2.5 sm:gap-3 xl:grid-cols-4">
+          <div class="grid min-w-0 w-full grid-cols-2 gap-x-2 gap-y-1.5 sm:gap-x-3 sm:gap-y-2 xl:grid-cols-4">
             <div class="col-span-2 min-w-0 xl:col-span-4">
               <PortfolioHeaderMetric
                 metric="account-equity"
@@ -1357,7 +1357,7 @@ function SummaryMetricsGridView({ isAdmin }: { isAdmin: boolean }) {
   return (
     <>
 
-      <section id="tickerPositionOverview" data-testid="ticker-position-facts" class="ticker-position-overview rounded-xl border border-cyan-900/40 bg-cyan-950/10 p-3 sm:p-4" aria-labelledby="tickerPositionOverviewTitle">
+      <section id="tickerPositionOverview" data-testid="ticker-position-facts" class="ticker-position-overview rounded-xl border border-cyan-900/40 bg-cyan-950/10 p-2.5 sm:p-4" aria-labelledby="tickerPositionOverviewTitle">
         <h2 id="tickerPositionOverviewTitle" class="portfolio-section-heading">{translateText('Position overview', getAppLanguage())}</h2>
         <div class="portfolio-header-kpis text-center" aria-label={translateText('Position overview', getAppLanguage())}>
           <PortfolioHeaderMetric

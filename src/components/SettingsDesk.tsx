@@ -155,6 +155,7 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
   const [manualSyncCompletedAt, setManualSyncCompletedAt] = useState<number | null>(null);
   const [activeSettingsSection, setActiveSettingsSection] = useState<string>('settings-account-section');
   const [settingsSearchQuery, setSettingsSearchQuery] = useState('');
+  const [quickFindExpanded, setQuickFindExpanded] = useState(false);
   const settingsSearchInputRef = useRef<HTMLInputElement>(null);
   const [settingsSearchResults, setSettingsSearchResults] = useState<SettingsSectionSearchResult[]>([]);
   const portfolioSyncPromise = useRef<Promise<ManualPortfolioSyncResult> | null>(null);
@@ -192,7 +193,12 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
   useEffect(() => {
     setSettingsSearchQuery('');
     setSettingsSearchResults([]);
+    setQuickFindExpanded(false);
   }, [currentUser?.id, currentUser?.role]);
+
+  useEffect(() => {
+    if (quickFindExpanded) settingsSearchInputRef.current?.focus();
+  }, [quickFindExpanded]);
 
   useEffect(() => {
     // jsdom and older embedded browsers may not expose IntersectionObserver.
@@ -492,6 +498,7 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
     if (!target) return;
 
     setActiveSettingsSection(sectionId);
+    setQuickFindExpanded(false);
     const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     target.scrollIntoView({
       behavior: prefersReducedMotion ? 'auto' : 'smooth',
@@ -562,56 +569,63 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
         description={translateText('Manage account, data, and application preferences.', getAppLanguage())}
       />
 
-      <div class="sticky top-0 z-20 bg-slate-950/95 py-2 backdrop-blur-sm lg:static lg:bg-transparent lg:p-0 lg:backdrop-blur-none space-y-2">
-      <div class="settings-quick-find rounded-lg border border-slate-800 bg-slate-950/60 p-3">
-          <div class="flex flex-col gap-1.5">
-            <label class="text-[11px] font-semibold text-slate-300" htmlFor="settingsQuickFind">{translateText('Find a setting')}</label>
-            <div class="relative">
-              <input
-                ref={settingsSearchInputRef}
-                id="settingsQuickFind"
-                type="search"
-                value={settingsSearchQuery}
-                onInput={handleSettingsSearchInput}
-                aria-label={translateText('Search settings and fields')}
-                placeholder={translateText('Search settings and fields')}
-                class="min-h-11 w-full rounded-md border border-slate-700 bg-slate-900 px-3 pr-9 text-xs text-slate-100 placeholder:text-slate-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400"
-               {...nonAuthTextFieldProps}/>
-              <SearchClearButton
-                value={settingsSearchQuery}
-                inputRef={settingsSearchInputRef}
-                onClear={() => updateSettingsSearchQuery('')}
-              />
+      <div class="sticky top-0 z-20 space-y-1.5 bg-slate-950/95 py-1 backdrop-blur-sm lg:static lg:space-y-2 lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
+        <div class="settings-quick-find rounded-lg border border-slate-800 bg-slate-950/60 p-2 lg:p-3">
+          <button type="button"
+            class="flex min-h-9 w-full items-center justify-between gap-2 rounded-md px-1 text-left text-[11px] font-semibold text-slate-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400 lg:hidden"
+            aria-expanded={quickFindExpanded}
+            aria-controls="settingsQuickFindPanel"
+            onClick={() => setQuickFindExpanded(value => !value)}
+          >
+            <span>{translateText('Find a setting')}</span>
+            <span aria-hidden="true" class="text-cyan-300">{quickFindExpanded ? '−' : '+'}</span>
+          </button>
+          <div id="settingsQuickFindPanel" class={quickFindExpanded ? 'mt-1 block lg:mt-0' : 'mt-1 hidden lg:mt-0 lg:block'}>
+            <div class="flex flex-col gap-1.5">
+              <label class="hidden text-[11px] font-semibold text-slate-300 lg:block" htmlFor="settingsQuickFind">{translateText('Find a setting')}</label>
+              <div class="relative">
+                <input
+                  ref={settingsSearchInputRef}
+                  id="settingsQuickFind"
+                  type="search"
+                  value={settingsSearchQuery}
+                  onInput={handleSettingsSearchInput}
+                  aria-label={translateText('Search settings and fields')}
+                  placeholder={translateText('Search settings and fields')}
+                  class="min-h-11 w-full rounded-md border border-slate-700 bg-slate-900 px-3 pr-9 text-xs text-slate-100 placeholder:text-slate-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400"
+                 {...nonAuthTextFieldProps}/>
+                <SearchClearButton value={settingsSearchQuery} inputRef={settingsSearchInputRef} onClear={() => updateSettingsSearchQuery('')} />
+              </div>
             </div>
+            {settingsSearchQuery.trim() && (
+              <div class="mt-2 space-y-1" role="region" aria-label={translateText('Settings search results')} aria-live="polite">
+                {settingsSearchResults.length > 0 ? (
+                  <ul class="space-y-1">
+                    {settingsSearchResults.map(result => (
+                      <li key={result.id}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            navigateToSettingsSection(result.id);
+                            updateSettingsSearchQuery('');
+                          }}
+                          class="flex min-h-11 w-full items-center justify-between gap-3 rounded-md border border-slate-800 px-3 py-2 text-left text-xs text-slate-200 hover:border-cyan-800 hover:bg-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400"
+                        >
+                          <span class="min-w-0 flex-1">
+                            <span class="block font-semibold text-slate-100">{result.title}</span>
+                            <span class="mt-0.5 block break-words text-[10px] leading-relaxed text-slate-400">{result.match}</span>
+                          </span>
+                          <span class="shrink-0 text-[10px] text-cyan-300">{translateText('Go to section')}</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p class="px-1 py-2 text-[11px] text-slate-500" role="status">{translateText('No matching settings found.')}</p>
+                )}
+              </div>
+            )}
           </div>
-          {settingsSearchQuery.trim() && (
-            <div class="mt-2 space-y-1" role="region" aria-label={translateText('Settings search results')} aria-live="polite">
-              {settingsSearchResults.length > 0 ? (
-                <ul class="space-y-1">
-                  {settingsSearchResults.map(result => (
-                    <li key={result.id}>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          navigateToSettingsSection(result.id);
-                          updateSettingsSearchQuery('');
-                        }}
-                        class="flex min-h-11 w-full items-center justify-between gap-3 rounded-md border border-slate-800 px-3 py-2 text-left text-xs text-slate-200 hover:border-cyan-800 hover:bg-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400"
-                      >
-                        <span class="min-w-0 flex-1">
-                          <span class="block font-semibold text-slate-100">{result.title}</span>
-                          <span class="mt-0.5 block break-words text-[10px] leading-relaxed text-slate-400">{result.match}</span>
-                        </span>
-                        <span class="shrink-0 text-[10px] text-cyan-300">{translateText('Go to section')}</span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p class="px-1 py-2 text-[11px] text-slate-500" role="status">{translateText('No matching settings found.')}</p>
-              )}
-            </div>
-          )}
         </div>
         <label class="settings-section-nav-mobile grid! lg:hidden!">
           <span>{translateText('Jump to section')}</span>
