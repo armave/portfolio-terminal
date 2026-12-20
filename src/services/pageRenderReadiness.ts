@@ -4,9 +4,9 @@ export interface PageRenderReadinessOptions {
   document: Document;
   getRoot: () => Element | null;
   onReady: () => void;
-  /** Maximum time the full-screen startup overlay may wait for optional desk content. */
+  /** Maximum time the full-screen startup overlay may wait for the first active-desk render. */
   timeoutMs?: number;
-  /** Diagnostic hook when the active desk still has a loading placeholder at the deadline. */
+  /** Diagnostic hook when the active desk has not rendered meaningful content by the deadline. */
   onTimeout?: () => void;
 }
 
@@ -29,47 +29,35 @@ export function resolveActivePageRootId(activeView: string): string {
 }
 
 /**
- * Loading placeholders and busy regions are explicit page-readiness contracts.
- * The root is scoped to the active desk so background work in hidden pages does
- * not keep the initial overlay visible. Native lazy images remain deferred.
+ * A desk is initially usable when it has mounted user-facing content. Its own
+ * loading and retry states are valid first renders; images, fonts, animations,
+ * and aria-busy work inside optional sections continue independently.
  */
-export function isPageRenderReady(
-  root: Pick<Element, 'querySelector' | 'querySelectorAll'>,
-  fontsReady = true
-): boolean {
-  if (!fontsReady) return false;
-  if (root.querySelector('[data-page-loading="true"], [aria-busy="true"]')) return false;
-
-  return Array.from(root.querySelectorAll('img')).every((image) => {
-    const pageImage = image as HTMLImageElement;
-    return pageImage.complete || pageImage.loading === 'lazy';
-  });
-}
-
-function hasActiveFiniteAnimations(root: Element): boolean {
-  if (typeof root.getAnimations !== 'function') return false;
-
-  return root.getAnimations({ subtree: true }).some((animation) => {
-    if (animation.playState !== 'running' && !animation.pending) return false;
-    return animation.effect?.getComputedTiming().iterations !== Infinity;
-  });
+export function isPageRenderReady(root: Pick<Element, 'textContent'>): boolean {
+  return Boolean(root.textContent?.trim());
 }
 
 /**
- * Keep the startup overlay until the active page has no pending UI regions,
- * eager images/fonts have settled, and two stable paint frames have passed
- * after its finite entrance animations complete. Returns a disposer for page changes.
+ * Wait for the active desk to mount content, not for every optional resource
+ * beneath it. A missing root is observed through the app mount until it appears;
+ * once present, observation is narrowed to that desk. Checks are mutation-driven
+ * (plus one initial paint frame), never a requestAnimationFrame polling loop.
+ *
+ * The disposer is owned by the caller's active-page effect. It prevents a stale
+ * observer from releasing startup after navigation or component teardown.
  */
 export function watchPageRenderReadiness(
   options: PageRenderReadinessOptions
 ): () => void {
   const { document: documentRef, getRoot, onReady } = options;
   const windowRef = documentRef.defaultView;
-  const observeTarget = documentRef.getElementById('root') ?? documentRef.body ?? documentRef.documentElement;
+  const appRoot = documentRef.getElementById('root') ??
+    documentRef.body ??
+    documentRef.documentElement;
 
   if (
     !windowRef ||
-    !observeTarget ||
+    !appRoot ||
     typeof windowRef.requestAnimationFrame !== 'function' ||
     typeof windowRef.MutationObserver !== 'function'
   ) {
@@ -81,58 +69,59 @@ export function watchPageRenderReadiness(
   let disposed = false;
   let frameId: number | null = null;
   let timeoutId: ReturnType<typeof setTimeout> | null = null;
-  let stableFrames = 0;
-  let currentRoot: Element | null = null;
+  let hasObservedRoot = false;
+  let observedRoot: Element | null = null;
 
   const observer = new browserWindow.MutationObserver(() => {
-    stableFrames = 0;
+    if (disposed) return;
+    observeActiveRoot(getRoot());
     scheduleCheck();
   });
 
-  const cleanup = () => {
+  const cleanup = (): void => {
     if (disposed) return;
     disposed = true;
+
     if (frameId !== null) browserWindow.cancelAnimationFrame(frameId);
     frameId = null;
+
     if (timeoutId !== null) clearTimeout(timeoutId);
     timeoutId = null;
+
     observer.disconnect();
-    observeTarget.removeEventListener('load', scheduleCheck, true);
-    observeTarget.removeEventListener('error', scheduleCheck, true);
   };
 
-  const checkReadiness = () => {
+  const observeActiveRoot = (root: Element | null): void => {
+    if (hasObservedRoot && root === observedRoot) return;
+
+    if (hasObservedRoot) {
+      observer.disconnect();
+    } else {
+      hasObservedRoot = true;
+    }
+    observedRoot = root;
+    observer.observe(root ?? appRoot, {
+      childList: true,
+      subtree: true,
+      characterData: true
+    });
+  };
+
+  const checkReadiness = (): void => {
     frameId = null;
     if (disposed) return;
 
     const root = getRoot();
-    if (root !== currentRoot) {
-      currentRoot = root;
-      stableFrames = 0;
-    }
+    observeActiveRoot(root);
+    if (!root || !isPageRenderReady(root)) return;
 
-    const fontsReady = !documentRef.fonts || documentRef.fonts.status === 'loaded';
-    const ready = Boolean(
-      root &&
-      isPageRenderReady(root, fontsReady) &&
-      !hasActiveFiniteAnimations(root)
-    );
-
-    if (ready) {
-      stableFrames += 1;
-      if (stableFrames >= 2) {
-        cleanup();
-        onReady();
-        return;
-      }
-    } else {
-      stableFrames = 0;
-    }
-
-    scheduleCheck();
+    // The page content is already in the DOM; one paint boundary lets the
+    // browser render it before the overlay is removed in the same frame.
+    cleanup();
+    onReady();
   };
 
-  function scheduleCheck() {
+  function scheduleCheck(): void {
     if (disposed || frameId !== null) return;
     frameId = browserWindow.requestAnimationFrame(checkReadiness);
   }
@@ -141,9 +130,8 @@ export function watchPageRenderReadiness(
   if (readinessTimeoutMs > 0) {
     timeoutId = setTimeout(() => {
       if (disposed) return;
-      // A stalled optional lazy chunk, eager image, or font must not retain the
-      // full-screen app shell forever. The active desk keeps its own local
-      // fallback while navigation and recovery controls remain available.
+      // Preserve a bounded recovery path if the active desk never mounts.
+      // The page-level fallback remains responsible for its own loading/error UI.
       cleanup();
       try {
         options.onTimeout?.();
@@ -153,16 +141,7 @@ export function watchPageRenderReadiness(
     }, readinessTimeoutMs);
   }
 
-  observer.observe(observeTarget, {
-    attributes: true,
-    childList: true,
-    subtree: true,
-    characterData: true,
-    attributeFilter: ['class', 'hidden', 'aria-busy', 'data-page-loading', 'src', 'srcset', 'loading']
-  });
-  observeTarget.addEventListener('load', scheduleCheck, true);
-  observeTarget.addEventListener('error', scheduleCheck, true);
-  void documentRef.fonts?.ready.then(scheduleCheck, scheduleCheck);
+  observeActiveRoot(getRoot());
   scheduleCheck();
 
   return cleanup;
