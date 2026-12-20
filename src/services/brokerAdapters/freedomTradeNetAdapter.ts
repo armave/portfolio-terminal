@@ -291,7 +291,7 @@ export function createFreedomTradeNetBrokerAdapter(
       cashflows: true,
       orderPlacement: false
     },
-    fetchPortfolio: () => transport.fetchPortfolio(),
+    fetchPortfolio: (forceRest) => transport.fetchPortfolio(forceRest),
     fetchActiveOrders: () => transport.fetchActiveOrders(),
     fetchExecutions: (fromDate, priority) => transport.fetchExecutions(fromDate, priority),
     fetchCashflows: (fromDate) => transport.fetchCashflows(fromDate),
