@@ -707,6 +707,8 @@ export const RU_TRANSLATIONS: Record<string, string> = {
   'This is a previous saved review, not a current assessment.': 'Это предыдущий сохранённый анализ, а не текущая оценка.',
   'This review was validated against the current portfolio snapshot and available evidence.': 'Анализ проверен на соответствие текущему снимку портфеля и доступным данным.',
   'The AI review could not be refreshed. Findings shown below are deterministic application checks, not a new AI assessment.': 'Не удалось обновить анализ ИИ. Показанные ниже выводы основаны на детерминированных проверках приложения, а не на новой оценке ИИ.',
+  'Refreshing portfolio data, news and regenerating the review…': 'Обновление данных портфеля, новостей и повторная генерация анализа…',
+  'Portfolio data could not be refreshed. The saved review was not regenerated.': 'Не удалось обновить данные портфеля. Сохранённый анализ не был пересоздан.',
   'Refresh review': 'Обновить анализ',
   'News feeds unavailable for': 'Новостные ленты недоступны для',
   'App margin shares': 'Акции в маржинальном портфеле приложения',
