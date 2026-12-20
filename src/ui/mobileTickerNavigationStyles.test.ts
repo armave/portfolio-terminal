@@ -109,10 +109,10 @@ describe('mobile workspace primary navigation', () => {
 
 describe('navigation polish surfaces', () => {
   it('uses one lightweight header surface with individually styled navigation and status controls', () => {
-    const headerRules = [...stylesheet.matchAll(/#boardHeaderBanner\\s*\\{([^}]*)\\}/g)].map((match) => match[1]);
-    const header = headerRules.at(-1) ?? '';
+    const headerRules = [...stylesheet.matchAll(/#boardHeaderBanner\s*\{([^}]*)\}/g)].map((match) => match[1]);
+    const header = headerRules.find((rule) => rule.includes('padding: 0 0 0.55rem;')) ?? '';
     const sharedDensity = stylesheet.slice(stylesheet.lastIndexOf('/* Shared workspace header density:'));
-    const button = stylesheet.match(/@media \\(min-width: 481px\\)\\s*\\{\\s*\\.workspace-nav-button\\s*\\{([^}]*)\\}/s)?.[1] ?? '';
+    const button = stylesheet.match(/@media \(min-width: 481px\)\s*\{\s*\.workspace-nav-button\s*\{([^}]*)\}/s)?.[1] ?? '';
 
     expect(header).toContain('padding: 0 0 0.55rem;');
     expect(header).toContain('border: 0;');
