@@ -48,7 +48,7 @@ export interface PortfolioBrokerDataRuntimeDependencies {
   brokerAdapter?: BrokerAdapter;
   /** Optional overrides keep provider/storage boundaries directly testable. */
   restoreGatewaySecret?: () => Promise<string>;
-  fetchAccountInfo?: () => Promise<unknown>;
+  fetchAccountInfo?: (forceRest?: boolean) => Promise<unknown>;
   normalizeAccountInfo?: (response: unknown) => FreedomPortfolioSnapshot;
   fetchExecutedTrades?: (fromDate?: string, priority?: BrokerExecutionRequestPriority) => Promise<unknown>;
   normalizeExecutedTrades?: (response: unknown) => FreedomExecutedTrade[];
@@ -221,7 +221,7 @@ export function createPortfolioBrokerDataRuntime(
       const secret = await restoreSecret();
       if (!secret.trim()) throw new Error('Gateway Secret is not available.');
       if (!dependencies.isSessionCurrent(session)) return false;
-      const response = await fetchAccountInfo();
+      const response = await fetchAccountInfo(forceRest);
       if (!dependencies.isSessionCurrent(session)) return false;
 
       // A newer validated stream event wins over this REST response, but the
