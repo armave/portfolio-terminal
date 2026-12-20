@@ -1080,6 +1080,33 @@ async function assertFinancialHeaderLayout(page, view) {
       const marketPanel = tools?.querySelector('.portfolio-market-tools');
       const panelBounds = marketPanel?.getBoundingClientRect();
       const marketPanelStyle = marketPanel ? getComputedStyle(marketPanel) : null;
+      const matchingMarketPanelRules = marketPanel
+        ? Array.from(document.styleSheets).flatMap((sheet) => {
+          try {
+            const collectRules = (rules) => Array.from(rules).flatMap((rule) => {
+              const nested = 'cssRules' in rule ? collectRules(rule.cssRules) : [];
+              if (!('selectorText' in rule) || !rule.selectorText) return nested;
+              try {
+                if (!marketPanel.matches(rule.selectorText)) return nested;
+              } catch {
+                return nested;
+              }
+              const style = rule.style;
+              if (!style || (!style.display && !rule.selectorText.includes('portfolio-market-tools'))) return nested;
+              return [{
+                selector: rule.selectorText,
+                display: style.display || null,
+                width: style.width || null,
+                maxWidth: style.maxWidth || null,
+                cssText: style.cssText
+              }, ...nested];
+            });
+            return collectRules(sheet.cssRules);
+          } catch {
+            return [];
+          }
+        })
+        : [];
       // CSS container size queries use the content box. Exclude panel padding
       // instead of comparing the border-box width to the 30rem breakpoint.
       const marketPanelContentWidth = marketPanel && marketPanelStyle
@@ -1235,6 +1262,10 @@ async function assertFinancialHeaderLayout(page, view) {
         intelligenceCardCount: intelligenceSection?.querySelectorAll('.market-tool-card').length ?? 0,
         marketPanelWidth: panelBounds?.width ?? 0,
         marketPanelContentWidth,
+        marketPanelClassName: marketPanel?.className ?? null,
+        marketPanelInlineStyle: marketPanel?.getAttribute('style') ?? null,
+        marketPanelMatchesGridUtility: Boolean(marketPanel?.classList.contains('grid')),
+        matchingMarketPanelRules,
         marketPanelClientWidth: marketPanel?.clientWidth ?? 0,
         marketPanelDisplay: marketPanelStyle?.display ?? null,
         marketPanelFlexDirection: marketPanelStyle?.flexDirection ?? null,
