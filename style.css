@@ -7588,3 +7588,11 @@ table tbody tr:hover {
     backdrop-filter: blur(12px);
   }
 }
+
+
+/* Keep the shared header stacked when status and navigation need separate rows. */
+@media (max-width: 768px) {
+  .workspace-header-controls {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

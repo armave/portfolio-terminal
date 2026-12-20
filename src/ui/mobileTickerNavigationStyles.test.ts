@@ -16,6 +16,7 @@ describe('shared workspace navigation visual system', () => {
     expect(stylesheet).toContain('border-bottom: 1px solid rgba(100, 116, 139, 0.3);');
     expect(stylesheet).toContain('background: transparent;');
     expect(stylesheet).toContain('height: 2.25rem;');
+    expect(stylesheet).toMatch(/@media \(max-width: 768px\)\s*\{[^}]*\.workspace-header-controls\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\);/s);
     expect(stylesheet).toContain('.workspace-nav-primary-list {');
     expect(stylesheet).toContain('#tickerTabs > .workspace-nav-ticker-list {');
     const statusRule = stylesheet.match(/\.workspace-header-status\s*\{([^}]*)\}/)?.[1] ?? '';
