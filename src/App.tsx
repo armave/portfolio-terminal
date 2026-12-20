@@ -522,7 +522,7 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
 
     return bindPortfolioBrokerRequestRuntime({
       refreshAccountInfo: () => brokerDataRuntime.refreshAccountInfo(session),
-      refreshAccountInfoForWait: () => brokerDataRuntime.loadFreedomAccount(session),
+      refreshAccountInfoForWait: (force) => brokerDataRuntime.refreshAccountInfo(session, force),
       refreshExecutedTrades: (priority) => brokerDataRuntime.loadExecutedTrades(session, priority),
       refreshExecutedTradesForWait: (priority) => brokerDataRuntime.refreshExecutedTrades(session, priority),
       refreshActiveOrders: () => brokerDataRuntime.loadActiveOrders(session)
