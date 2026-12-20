@@ -53,6 +53,9 @@ describe('Margin Intelligence source article links', () => {
       .toBeLessThan(refreshHandler.indexOf("emitUiEvent('margin:intelligence-request'"));
     expect(refreshHandler).toContain('marginIntelligenceRefreshGenerationRef.current');
     expect(app).toContain('onRefresh={refreshMarginIntelligence}');
+
+    const appRuntime = readFileSync(new URL('../../app.ts', import.meta.url), 'utf8');
+    expect(appRuntime).toContain("quotes: (trigger) => refreshAllLivePrices(trigger === 'startup' || trigger === 'refresh')");
   });
 
 });
