@@ -67,7 +67,10 @@ describe('fluid workspace styles', () => {
   it('adapts explicitly marked two-action Market Tools grids to the panel width', () => {
     expect(stylesheet).toContain('.portfolio-market-tools {');
     const marketToolsPanelRule = stylesheet.match(/\.portfolio-market-tools\s*\{([^}]*)\}/)?.[1] ?? '';
-    expect(marketToolsPanelRule).toContain('grid-template-columns: minmax(0, 1fr);');
+    expect(marketToolsPanelRule).toContain('display: flex;');
+    expect(marketToolsPanelRule).toContain('flex-direction: column;');
+    expect(marketToolsPanelRule).toContain('align-items: stretch;');
+    expect(marketToolsPanelRule).toContain('justify-content: flex-start;');
     const sectionRule = stylesheet.match(/\.market-tools-section,\s*\.market-tools-external\s*\{([^}]*)\}/)?.[1] ?? '';
     const gridRule = stylesheet.match(/\.market-tools-grid\s*\{([^}]*)\}/)?.[1] ?? '';
     expect(sectionRule).toContain('width: 100%;');
@@ -93,7 +96,7 @@ describe('fluid workspace styles', () => {
   it('stretches the health and Market Tools side blocks to the same desktop height', () => {
     expect(stylesheet).toMatch(/@media\s*\(min-width:\s*768px\)[\s\S]*?\.portfolio-risk-tools-row\s*\{[^}]*align-items:\s*stretch;[^}]*grid-auto-rows:\s*minmax\(0,\s*1fr\);/s);
     expect(stylesheet).toMatch(/\.portfolio-risk-tools-row\s*>\s*\.portfolio-health-summary-column,\s*\.portfolio-risk-tools-row\s*>\s*\.portfolio-market-tools-row\s*\{[^}]*height:\s*100%;[^}]*min-height:\s*100%;/s);
-    expect(stylesheet).toMatch(/\.portfolio-risk-tools-row\s*\.portfolio-market-tools\s*\{[^}]*height:\s*100%;[^}]*align-content:\s*space-between;/s);
+    expect(stylesheet).toMatch(/\.portfolio-risk-tools-row\s*\.portfolio-market-tools\s*\{[^}]*height:\s*100%;[^}]*justify-content:\s*space-between;/s);
     expect(stylesheet).toMatch(/@media\s*\(max-width:\s*767px\)[\s\S]*?\.portfolio-risk-tools-row\s*>\s*\.portfolio-health-summary-column,[\s\S]*?height:\s*auto;/s);
   });
 

@@ -3965,9 +3965,10 @@ table tbody tr:hover {
 }
 
 .portfolio-market-tools {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-content: start;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
   gap: 0.85rem;
   width: 100%;
   min-width: 0;
@@ -4257,7 +4258,7 @@ table tbody tr:hover {
   }
 
   .portfolio-market-tools {
-    justify-content: center;
+    justify-content: flex-start;
   }
 }
 
@@ -4367,7 +4368,7 @@ table tbody tr:hover {
 
 .portfolio-risk-tools-row .portfolio-market-tools {
   min-height: 100%;
-  align-content: center;
+  justify-content: flex-start;
 }
 
 @media (min-width: 768px) {
@@ -5375,7 +5376,7 @@ table tbody tr:hover {
     flex: 1 1 auto;
     height: 100%;
     min-height: 100%;
-    align-content: space-between;
+    justify-content: space-between;
   }
 }
 
@@ -5418,7 +5419,7 @@ table tbody tr:hover {
   }
 
   .portfolio-risk-tools-row .portfolio-market-tools {
-    align-content: start;
+    justify-content: flex-start;
   }
 }
 
