@@ -109,6 +109,7 @@ describe('Margin Intelligence runtime', () => {
       analysis: 'Saved analysis',
       digestRevision: 4,
       stale: true,
+      reviewStatus: 'previous',
       staleReasons: ['snapshot-changed', 'prompt-changed'],
       error: expect.stringContaining('translated:')
     });
@@ -119,7 +120,7 @@ describe('Margin Intelligence runtime', () => {
     const recorder = createStateRecorder();
     const snapshot = createSnapshot();
     const fetchNews = vi.fn().mockResolvedValue([
-      { headline: 'AAPL company update', source: 'Example', url: 'https://news.test/aapl', datetime: 1_798_000_000 }
+      { headline: 'AAPL company update', source: 'Example', url: 'https://news.test/aapl', datetime: Math.floor(now / 1_000) - 60 }
     ]);
     const generateAnalysis = vi.fn().mockResolvedValue(JSON.stringify({ explanations: [{
       findingId: 'broker-quantity-discrepancy:AAPL',
@@ -161,7 +162,8 @@ describe('Margin Intelligence runtime', () => {
       loading: false,
       analysis: expect.stringContaining('Complete broker snapshot differs from app total shares'),
       digestRevision: 5,
-      stale: false
+      stale: false,
+      reviewStatus: 'current'
     });
     runtime.dispose();
   });
@@ -231,6 +233,7 @@ describe('Margin Intelligence runtime', () => {
       ticker: 'AAPL',
       loading: false,
       analysis: expect.stringContaining('Complete broker snapshot differs from app total shares'),
+      reviewStatus: 'failed',
       error: 'Request timed out after 40 seconds.'
     });
     runtime.dispose();
@@ -266,7 +269,8 @@ describe('Margin Intelligence runtime', () => {
       analysis: expect.stringContaining('Complete broker snapshot differs from app total shares')
     }), 9);
     expect(recorder.getState()).toMatchObject({
-      analysis: expect.stringContaining('Complete broker snapshot differs from app total shares'), stale: false
+      analysis: expect.stringContaining('Complete broker snapshot differs from app total shares'), stale: false,
+      reviewStatus: 'current'
     });
     runtime.dispose();
   });
@@ -347,7 +351,11 @@ describe('Margin Intelligence runtime', () => {
     expect(recorder.getState()).toMatchObject({
       ticker: 'AAPL',
       loading: false,
-      analysis: expect.stringContaining('Complete broker snapshot differs from app total shares'),
+      analysis: '',
+      articles: [],
+      stale: true,
+      reviewStatus: 'invalid',
+      staleReasons: ['snapshot-changed'],
       error: expect.stringContaining('portfolio changed while this review was being generated')
     });
     runtime.dispose();
@@ -402,9 +410,202 @@ describe('Margin Intelligence timeout recovery', () => {
       loading: false,
       analysis: 'Previously saved analysis',
       stale: true,
+      reviewStatus: 'previous',
       error: 'Request timed out after 40 seconds.'
     });
     expect(recorder.getState()?.staleReasons).toContain('news-old');
+    runtime.dispose();
+  });
+});
+
+
+describe('Margin Intelligence snapshot validation and recovery', () => {
+  const now = Date.UTC(2026, 10, 11, 8, 0, 0);
+  const nowIso = () => new Date(now).toISOString();
+  const validAnalysis = JSON.stringify({ explanations: [{
+    findingId: 'broker-quantity-discrepancy:AAPL',
+    explanation: 'The records do not agree on the current quantity.',
+    sourceIds: []
+  }] });
+
+  it('retries a changed generation and accepts only the stable retry snapshot', async () => {
+    const recorder = createStateRecorder();
+    const snapshot = createSnapshot();
+    const fingerprint = vi.fn()
+      .mockResolvedValueOnce('initial')
+      .mockResolvedValueOnce('cache')
+      .mockResolvedValueOnce('changed')
+      .mockResolvedValueOnce('retry')
+      .mockResolvedValueOnce('retry-cache')
+      .mockResolvedValueOnce('retry')
+      .mockResolvedValueOnce('retry');
+    const saveDigest = vi.fn().mockResolvedValue(2);
+    const runtime = createMarginIntelligenceRuntime({
+      canViewMarginDesk: () => true,
+      getPortfolioState: () => snapshot,
+      refreshIntervalMs: 60_000,
+      setState: recorder.setState,
+      translate: message => message,
+      fingerprint,
+      loadDigest: vi.fn().mockResolvedValue(null),
+      saveDigest,
+      fetchNews: vi.fn().mockResolvedValue([]),
+      generateAnalysis: vi.fn().mockResolvedValue(validAnalysis),
+      now: () => now,
+      nowIso
+    });
+
+    await runtime.handleRequest({ ticker: 'AAPL', refresh: true });
+
+    expect(fingerprint).toHaveBeenCalledTimes(7);
+    expect(saveDigest).toHaveBeenCalledOnce();
+    expect(recorder.getState()).toMatchObject({
+      loading: false,
+      stale: false,
+      reviewStatus: 'current',
+      analysis: expect.stringContaining('Complete broker snapshot differs from app total shares')
+    });
+    runtime.dispose();
+  });
+
+  it('replaces a result saved against a changing snapshot with a non-renderable invalid marker', async () => {
+    const recorder = createStateRecorder();
+    const snapshot = createSnapshot();
+    const fingerprint = vi.fn()
+      .mockResolvedValueOnce('initial')
+      .mockResolvedValueOnce('cache')
+      .mockResolvedValueOnce('before-save')
+      .mockResolvedValueOnce('changed-during-save');
+    const saveDigest = vi.fn().mockResolvedValueOnce(1).mockResolvedValueOnce(2);
+    const runtime = createMarginIntelligenceRuntime({
+      canViewMarginDesk: () => true,
+      getPortfolioState: () => snapshot,
+      refreshIntervalMs: 60_000,
+      setState: recorder.setState,
+      translate: message => message,
+      fingerprint,
+      loadDigest: vi.fn().mockResolvedValue(null),
+      saveDigest,
+      fetchNews: vi.fn().mockResolvedValue([]),
+      generateAnalysis: vi.fn().mockResolvedValue(validAnalysis),
+      now: () => now,
+      nowIso
+    });
+
+    await runtime.handleRequest({ ticker: 'AAPL', refresh: true });
+
+    expect(saveDigest).toHaveBeenCalledTimes(2);
+    expect(saveDigest.mock.calls[0][0].analysis).toContain('Complete broker snapshot differs from app total shares');
+    expect(saveDigest.mock.calls[1][0]).toMatchObject({
+      key: 'position:AAPL',
+      analysis: '',
+      articles: [],
+      coverage: [],
+      validationStatus: 'invalid'
+    });
+    expect(saveDigest.mock.calls[1][1]).toBe(1);
+    expect(recorder.getState()).toMatchObject({
+      loading: false,
+      analysis: '',
+      articles: [],
+      stale: true,
+      reviewStatus: 'invalid',
+      error: expect.stringContaining('portfolio changed while the review was being saved')
+    });
+    expect(recorder.getState()).not.toHaveProperty('syncedAt');
+    expect(recorder.getState()).not.toHaveProperty('digestRevision');
+    runtime.dispose();
+  });
+
+  it('restores the last saved digest with a compare-and-swap revision after a save-time mismatch', async () => {
+    const recorder = createStateRecorder();
+    const snapshot = createSnapshot();
+    const savedDigest = {
+      key: 'position:AAPL',
+      title: 'AAPL · Position Review',
+      scope: 'position' as const,
+      ticker: 'AAPL',
+      analysis: 'Previously validated analysis',
+      articles: [],
+      coverage: [],
+      snapshotFingerprint: 'stable',
+      snapshotAsOf: nowIso(),
+      promptVersion: MARGIN_REVIEW_PROMPT_VERSION,
+      syncedAt: nowIso()
+    };
+    const fingerprint = vi.fn()
+      .mockResolvedValueOnce('stable')
+      .mockResolvedValueOnce('stable')
+      .mockResolvedValueOnce('stable')
+      .mockResolvedValueOnce('changed');
+    const saveDigest = vi.fn().mockResolvedValueOnce(5).mockResolvedValueOnce(6);
+    const runtime = createMarginIntelligenceRuntime({
+      canViewMarginDesk: () => true,
+      getPortfolioState: () => snapshot,
+      refreshIntervalMs: 60_000,
+      setState: recorder.setState,
+      translate: message => message,
+      fingerprint,
+      loadDigest: vi.fn().mockResolvedValue({ digest: savedDigest, revision: 4, migrationStatus: 'not-required' }),
+      saveDigest,
+      fetchNews: vi.fn().mockResolvedValue([]),
+      generateAnalysis: vi.fn().mockResolvedValue(validAnalysis),
+      now: () => now,
+      nowIso
+    });
+
+    await runtime.handleRequest({ ticker: 'AAPL', refresh: true });
+
+    expect(saveDigest).toHaveBeenCalledTimes(2);
+    expect(saveDigest.mock.calls[1][0]).toBe(savedDigest);
+    expect(saveDigest.mock.calls[1][1]).toBe(5);
+    expect(recorder.getState()).toMatchObject({
+      analysis: 'Previously validated analysis',
+      reviewStatus: 'previous',
+      stale: true,
+      digestRevision: 6
+    });
+    runtime.dispose();
+  });
+
+  it('recovers to a current assessment after an invalid snapshot result', async () => {
+    const recorder = createStateRecorder();
+    const snapshot = createSnapshot();
+    const fingerprint = vi.fn()
+      .mockResolvedValueOnce('initial')
+      .mockResolvedValueOnce('cache')
+      .mockResolvedValueOnce('changed')
+      .mockResolvedValueOnce('retry')
+      .mockResolvedValueOnce('retry-cache')
+      .mockResolvedValueOnce('retry-changed');
+    const saveDigest = vi.fn().mockResolvedValue(3);
+    const runtime = createMarginIntelligenceRuntime({
+      canViewMarginDesk: () => true,
+      getPortfolioState: () => snapshot,
+      refreshIntervalMs: 60_000,
+      setState: recorder.setState,
+      translate: message => message,
+      fingerprint,
+      loadDigest: vi.fn().mockResolvedValue(null),
+      saveDigest,
+      fetchNews: vi.fn().mockResolvedValue([]),
+      generateAnalysis: vi.fn().mockResolvedValue(validAnalysis),
+      now: () => now,
+      nowIso
+    });
+
+    await runtime.handleRequest({ ticker: 'AAPL', refresh: true });
+    expect(recorder.getState()).toMatchObject({ reviewStatus: 'invalid', analysis: '' });
+
+    fingerprint.mockResolvedValue('stable');
+    await runtime.handleRequest({ ticker: 'AAPL', refresh: true });
+
+    expect(recorder.getState()).toMatchObject({
+      reviewStatus: 'current',
+      stale: false,
+      loading: false,
+      analysis: expect.stringContaining('Complete broker snapshot differs from app total shares')
+    });
     runtime.dispose();
   });
 });

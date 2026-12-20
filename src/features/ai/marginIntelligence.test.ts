@@ -450,6 +450,7 @@ describe('margin review digest freshness', () => {
     snapshotAsOf: new Date(now).toISOString(),
     promptVersion: MARGIN_REVIEW_PROMPT_VERSION,
     syncedAt: new Date(now).toISOString(),
+    articles: [],
     coverage: [{
       ticker: 'AAPL',
       status: 'loaded' as const,
@@ -469,14 +470,30 @@ describe('margin review digest freshness', () => {
     expect(getMarginDigestFreshness({ syncedAt: freshDigest.syncedAt }, 'same-snapshot', now).reasons).toContain('metadata-missing');
   });
 
-  it('marks news older than 24 hours stale', () => {
+  it('marks news older than 24 hours stale even when the feed was fetched recently', () => {
     const old = {
       ...freshDigest,
-      coverage: [{
-        ...freshDigest.coverage[0],
-        fetchedAt: new Date(now - MARGIN_REVIEW_MAX_AGE_MS - 1).toISOString()
-      }]
+      articles: [{ ticker: 'AAPL', headline: 'Old news', source: 'Example', url: 'https://example.test', publishedAt: now - MARGIN_REVIEW_MAX_AGE_MS - 1 }],
+      coverage: [{ ...freshDigest.coverage[0], fetchedAt: new Date(now).toISOString() }]
     };
     expect(getMarginDigestFreshness(old, 'same-snapshot', now).reasons).toContain('news-old');
+  });
+
+  it('treats missing or invalid article publication timestamps as stale evidence', () => {
+    const missing = {
+      ...freshDigest,
+      articles: [{ ticker: 'AAPL', headline: 'Undated news', source: 'Example', url: 'https://example.test' }]
+    };
+    expect(getMarginDigestFreshness(missing, 'same-snapshot', now).reasons).toContain('news-old');
+    expect(getMarginDigestFreshness(missing, 'same-snapshot', now).reasons).toContain('metadata-missing');
+  });
+
+  it('accepts recent article timestamps supplied in seconds or milliseconds', () => {
+    const articles = [
+      { ticker: 'AAPL', headline: 'Recent seconds', source: 'Example', url: 'https://example.test/seconds', publishedAt: Math.floor(now / 1_000) },
+      { ticker: 'AAPL', headline: 'Recent milliseconds', source: 'Example', url: 'https://example.test/milliseconds', publishedAt: now }
+    ];
+    expect(getMarginDigestFreshness({ ...freshDigest, articles }, 'same-snapshot', now))
+      .toEqual({ stale: false, reasons: [] });
   });
 });

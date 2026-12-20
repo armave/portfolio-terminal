@@ -67,6 +67,21 @@ describe('app localization', () => {
     }
   });
 
+  it('localizes Margin Intelligence validity and recovery states in Russian', () => {
+    const labels = [
+      ['This generated review did not match the portfolio snapshot after a retry. Its conclusions and source evidence have been hidden; refresh to generate a current review.', 'Этот анализ не совпал со снимком портфеля даже после повторной попытки. Выводы и источники скрыты; обновите анализ, чтобы получить актуальный результат.'],
+      ['This saved review is from an earlier snapshot. It may not reflect the current portfolio or news.', 'Этот сохранённый анализ относится к более раннему снимку и может не отражать текущий портфель или новости.'],
+      ['This is a previous saved review, not a current assessment.', 'Это предыдущий сохранённый анализ, а не текущая оценка.'],
+      ['This review was validated against the current portfolio snapshot and available evidence.', 'Анализ проверен на соответствие текущему снимку портфеля и доступным данным.'],
+      ['The AI review could not be refreshed. Findings shown below are deterministic application checks, not a new AI assessment.', 'Не удалось обновить анализ ИИ. Показанные ниже выводы основаны на детерминированных проверках приложения, а не на новой оценке ИИ.'],
+      ['Refresh review', 'Обновить анализ']
+    ] as const;
+    for (const [english, russian] of labels) {
+      expect(RU_TRANSLATIONS[english]).toBe(russian);
+      expect(translateText(english, 'ru')).toBe(russian);
+    }
+  });
+
   it('localizes notification dismissal and password visibility labels in Russian', () => {
     const labels = [
       ['Dismiss notification', 'Закрыть уведомление'],
