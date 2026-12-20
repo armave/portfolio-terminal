@@ -25,14 +25,14 @@ describe('Margin browser smoke quote-context ownership', () => {
     expect(browserSmoke).toContain("page.locator('#boardTitle').click()");
   });
 
-  it('compares Market Tools card columns against the stage-specific CSS container content-width contract', () => {
+  it('compares Market Tools card columns against the shared production container content-width contract', () => {
     expect(browserSmoke).toContain('const marketPanelContentWidth = marketPanel && marketPanelStyle');
     expect(browserSmoke).toContain('marketPanel.clientWidth -');
     expect(browserSmoke).toContain('marketPanelContentWidth,');
     expect(browserSmoke).toContain('scenarioGridWidth: actionBounds?.width ?? 0,');
-    expect(browserSmoke).toContain('const marketToolsTwoColumnBreakpoint = expectResponsiveShell ? 15 * 16 : 30 * 16;');
-    expect(browserSmoke).toContain('if (expectResponsiveShell && Math.abs(layout.scenarioGridWidth - layout.marketPanelContentWidth) > 3)');
-    expect(browserSmoke).toContain('layout.marketPanelContentWidth > marketToolsTwoColumnBreakpoint');
+    expect(browserSmoke).toContain('const marketToolsSupportsTwoColumns = layout.marketPanelContentWidth > 15 * 16;');
+    expect(browserSmoke).toContain('if (Math.abs(layout.scenarioGridWidth - layout.marketPanelContentWidth) > 3)');
+    expect(browserSmoke).not.toContain('const marketToolsTwoColumnBreakpoint = expectResponsiveShell ? 15 * 16 : 30 * 16;');
     expect(browserSmoke).toContain('Market Tools sections must fill the full panel content track');
     expect(browserSmoke).toContain("tickerTabsDisplay: dockStyle?.display ?? 'missing'");
     expect(browserSmoke).toContain('The inactive phone ticker surface must collapse');

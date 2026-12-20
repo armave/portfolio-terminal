@@ -1362,13 +1362,12 @@ async function assertFinancialHeaderLayout(page, view) {
     }
     // The production before snapshot retains the 30rem baseline; the dev
     // after snapshot validates the 15rem layout and full-width panel track.
-    if (expectResponsiveShell && Math.abs(layout.scenarioGridWidth - layout.marketPanelContentWidth) > 3) {
+    if (Math.abs(layout.scenarioGridWidth - layout.marketPanelContentWidth) > 3) {
       throw new Error('Market Tools sections must fill the full panel content track: ' + JSON.stringify(layout));
     }
-    // The before snapshot retains main's 30rem fallback; the after snapshot
-    // validates the 15rem multi-action layout and full-width panel track.
-    const marketToolsTwoColumnBreakpoint = expectResponsiveShell ? 15 * 16 : 30 * 16;
-    const marketToolsSupportsTwoColumns = layout.marketPanelContentWidth > marketToolsTwoColumnBreakpoint;
+    // Main and dev both carry the 15rem layout, so the before and after
+    // snapshots use the same live Market Tools width contract.
+    const marketToolsSupportsTwoColumns = layout.marketPanelContentWidth > 15 * 16;
     const expectedScenarioColumns = marketToolsSupportsTwoColumns ? 2 : 1;
     const expectedIntelligenceColumns = marketToolsSupportsTwoColumns && layout.intelligenceCardCount > 1 ? 2 : 1;
     if (layout.scenarioColumns !== expectedScenarioColumns || layout.intelligenceColumns !== expectedIntelligenceColumns) {
