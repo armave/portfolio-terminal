@@ -1706,7 +1706,7 @@ const pageDataLoadingCoordinator = createPageDataLoadingCoordinator({
     currentAccountRole === 'guest' ? 'guest' : 'admin'
   ),
   loaders: {
-    quotes: (trigger) => refreshAllLivePrices(trigger === 'startup'),
+    quotes: (trigger) => refreshAllLivePrices(trigger === 'startup' || trigger === 'refresh'),
     'broker-account': () => refreshSupplementalPortfolioData(),
     'closed-history': () => currentAccountRole === 'admin' ? syncAdminClosedHistory('scheduler') : false,
     'guest-projection': () => currentAccountRole === 'guest' ? pullGuestPortfolioSnapshot() : false,
