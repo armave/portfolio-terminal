@@ -94,9 +94,12 @@ export function watchPageRenderReadiness(
   const observeActiveRoot = (root: Element | null): void => {
     if (hasObservedRoot && root === observedRoot) return;
 
-    observer.disconnect();
+    if (hasObservedRoot) {
+      observer.disconnect();
+    } else {
+      hasObservedRoot = true;
+    }
     observedRoot = root;
-    hasObservedRoot = true;
     observer.observe(root ?? appRoot, {
       childList: true,
       subtree: true,
