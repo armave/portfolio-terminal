@@ -1,6 +1,6 @@
 import type { MarginIntelligenceArticle, MarginNewsCoverage } from './marginIntelligence';
 
-export type MarginIntelligenceReviewStatus = 'refreshing' | 'current' | 'previous' | 'invalid' | 'failed';
+type MarginIntelligenceReviewStatus = 'refreshing' | 'current' | 'previous' | 'invalid' | 'failed';
 
 export interface MarginIntelligenceState {
   title: string;
