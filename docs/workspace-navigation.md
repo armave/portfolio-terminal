@@ -10,13 +10,11 @@ On phone-sized viewports (up to 639 CSS pixels), the fixed bottom dock is the so
 
 ## Header density and compact actions
 
-The shared header is one workspace navigation surface rather than a stack of nested cards. The banner keeps a restrained divider; primary destinations, the optional Margin ticker rail, and market/cloud status do not add enclosing borders or backgrounds. Individual destination buttons and status controls retain their own treatment, accessible names, focus indicators, and sticky behavior.
+The shared header is a single workspace navigation surface, not a nested card stack. The banner uses a restrained divider; primary destinations, the optional Margin ticker rail and the market/cloud status group do not add another enclosing border or background. Each destination and status retains its own visible control treatment and focus indicator.
 
-The header places the ticker navigation directly beside the status group. On phone-sized viewports the fixed dock owns primary destinations; when the Margin ticker rail is inactive, the ticker surface itself is removed from layout so no empty wrapper reserves a row above market/cloud status.
+Below 640 CSS pixels the fixed phone dock owns primary destinations. When the active view does not need the Margin ticker rail, the ticker navigation element itself is removed from layout; there is no extra destination wrapper left to reserve an empty grid row above market/cloud status. When a Margin ticker view is active, the header retains only its independent horizontally scrollable ticker rail.
 
-Market Tools uses a full-width vertical section stack with consistent desktop and mobile insets. Explicitly marked two-action Scenario Planning and multi-action Market Intelligence grids remain two-up while panel content exceeds 15rem; the compact 22rem card treatment remains in place, and only narrower panels stack the actions. Single-action sections remain full-width. These presentation thresholds do not change action availability, market-session checks, or scenario calculations.
-
-The shell and workspace card use a smaller top inset while retaining horizontal gutters and phone-dock safe-area clearance.
+Market Tools scenario actions and multi-action intelligence are presented in two columns while the panel content box exceeds 15rem. A compact 22rem-and-below card treatment keeps labels and info affordances readable; only narrower panels stack the actions. Sections with one available action remain full-width. This is a presentation-only threshold and does not change action availability, market-session checks, or scenario calculations.
 
 ## Roles and active state
 
