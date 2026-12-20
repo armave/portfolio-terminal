@@ -1549,12 +1549,19 @@ function refreshAllLivePricesAfterCurrent(force = false): Promise<boolean> {
   return liveQuoteRefreshCoordinator.refreshAfterCurrent(force);
 }
 
-async function refreshSupplementalPortfolioData(): Promise<boolean> {
+async function refreshSupplementalPortfolioData(forceAccountRest = false): Promise<boolean> {
   if (document.hidden) return false;
 
   if (currentAccountRole === 'admin') {
     const sessionKey = currentAccountId ? `admin:${currentAccountId}` : '';
     if (!sessionKey) return false;
+
+    if (forceAccountRest) {
+      // Margin Intelligence needs a new broker observation even while the live
+      // account stream is healthy; the broker runtime keeps newer stream events
+      // authoritative if one arrives while this bounded REST read is pending.
+      return portfolioBrokerRefreshRuntime.refreshAccountInfo(true);
+    }
 
     try {
       const accountStreamRuntime = await getFreedomAccountStreamRuntime();
@@ -1707,7 +1714,7 @@ const pageDataLoadingCoordinator = createPageDataLoadingCoordinator({
   ),
   loaders: {
     quotes: (trigger) => refreshAllLivePrices(trigger === 'startup' || trigger === 'refresh'),
-    'broker-account': () => refreshSupplementalPortfolioData(),
+    'broker-account': (trigger) => refreshSupplementalPortfolioData(trigger === 'refresh'),
     'closed-history': () => currentAccountRole === 'admin' ? syncAdminClosedHistory('scheduler') : false,
     'guest-projection': () => currentAccountRole === 'guest' ? pullGuestPortfolioSnapshot() : false,
     'portfolio-checkpoint': () => currentAccountRole === 'admin' ? pushStateToCloud(true, false) : false
