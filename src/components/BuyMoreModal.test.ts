@@ -60,3 +60,14 @@ describe('Buy More explanation disclosure', () => {
     expect(source).not.toContain('scenarioSummaryOpen');
   });
 });
+
+describe('mobile Buy More modal ergonomics', () => {
+  it('uses safe-area viewport height and keeps every control in the scrollable dialog body', () => {
+    const source = readFileSync(new URL('./BuyMoreModal.tsx', import.meta.url), 'utf8');
+    expect(source).toContain('max-h-[calc(100dvh_-_env(safe-area-inset-top)_-_env(safe-area-inset-bottom)_-_1.5rem)]');
+    expect(source).toContain('min-h-0 space-y-3 overflow-y-auto overscroll-contain');
+    expect(source).toContain('useDialogFocus');
+    expect(source).toContain('<BrokerScenarioCapacityNotice />');
+    expect(source).toContain("aria-label={translateText('Buy More Scenario', language)}");
+  });
+});

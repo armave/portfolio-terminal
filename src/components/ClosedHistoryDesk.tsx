@@ -1029,7 +1029,7 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
         </div>
       )}
 
-      <section class="rounded-lg border border-slate-800 bg-slate-950/30 px-3 py-3" aria-label={translateText('Trade history filters', getAppLanguage())}>
+      <section class="rounded-lg border border-slate-800 bg-slate-950/30 px-2.5 py-2 sm:px-3 sm:py-3" aria-label={translateText('Trade history filters', getAppLanguage())}>
         <div class="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2 sm:grid-cols-5">
           <div class="flex min-w-0 flex-col gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
             <label htmlFor="closedHistorySearch">{translateText('Search ticker', getAppLanguage())}</label>
@@ -1046,7 +1046,7 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
             <span class="min-w-5 rounded bg-slate-800 px-1.5 py-0.5 font-mono tabular-nums text-slate-200">{activeNonDefaultTradeFilterCount}</span>
           </button>
           <div id="closedHistoryFilterControls"
-            class={filtersExpanded ? 'col-span-2 grid grid-cols-1 gap-2 sm:col-span-4 sm:grid-cols-4' : 'col-span-2 hidden grid-cols-1 gap-2 sm:col-span-4 sm:grid sm:grid-cols-4'}>
+            class={filtersExpanded ? 'col-span-2 grid grid-cols-2 gap-2 sm:col-span-4 sm:grid-cols-4' : 'col-span-2 hidden grid-cols-2 gap-2 sm:col-span-4 sm:grid sm:grid-cols-4'}>
             <label class="flex min-w-0 flex-col gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
               {translateText('Date range', getAppLanguage())}
               <select id="closedHistoryDateRange" value={dateRange} onChange={(event) => { setDateRange((event.currentTarget as HTMLSelectElement).value as ClosedHistoryDateRange); pagination.setPage(1); }} class="min-h-11 w-full rounded border border-slate-700 bg-slate-950 px-2.5 text-xs font-normal normal-case tracking-normal text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-400" {...nonAuthFieldProps}>

@@ -62,8 +62,8 @@ describe('Market Insights responsive feeds and keyboard tabs', () => {
   });
 
   it('uses container-width grids for News and Stocktwits while preserving narrow-sidebar single columns', () => {
-    expect(source).toContain('news-feed-list @container h-[240px]');
-    expect(source).toContain('stocktwits-feed-list @container h-[306px]');
+    expect(source).toContain('news-feed-list @container min-w-0');
+    expect(source).toContain('stocktwits-feed-list @container min-w-0');
     expect(source.match(/grid grid-cols-1 gap-2\.5 @lg:grid-cols-2/g)?.length).toBe(2);
     expect(source).toContain('col-span-full rounded border border-slate-800');
   });
