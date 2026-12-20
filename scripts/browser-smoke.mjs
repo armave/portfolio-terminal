@@ -1360,11 +1360,13 @@ async function assertFinancialHeaderLayout(page, view) {
     if (viewport.width >= 1024 && layout.healthColumnWidth > 30 * 16 && layout.summaryHeight < 220) {
       throw new Error('The transferred financial summary should expand to use the available desktop health-column space: ' + JSON.stringify(layout));
     }
-    // PR #1164 already moved dev to the 15rem layout, so both the before
-    // and after snapshots for this follow-up must use the same live contract.
+    // The production before snapshot retains the 30rem baseline; the dev
+    // after snapshot validates the 15rem layout and full-width panel track.
     if (Math.abs(layout.scenarioGridWidth - layout.marketPanelContentWidth) > 3) {
       throw new Error('Market Tools sections must fill the full panel content track: ' + JSON.stringify(layout));
     }
+    // Main and dev both carry the 15rem layout, so the before and after
+    // snapshots use the same live Market Tools width contract.
     const marketToolsSupportsTwoColumns = layout.marketPanelContentWidth > 15 * 16;
     const expectedScenarioColumns = marketToolsSupportsTwoColumns ? 2 : 1;
     const expectedIntelligenceColumns = marketToolsSupportsTwoColumns && layout.intelligenceCardCount > 1 ? 2 : 1;
