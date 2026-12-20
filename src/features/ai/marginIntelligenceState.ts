@@ -1,9 +1,12 @@
 import type { MarginIntelligenceArticle, MarginNewsCoverage } from './marginIntelligence';
 
+type MarginIntelligenceReviewStatus = 'refreshing' | 'current' | 'previous' | 'invalid' | 'failed';
+
 export interface MarginIntelligenceState {
   title: string;
   scope: 'position' | 'portfolio';
   ticker?: string;
+  reviewStatus?: MarginIntelligenceReviewStatus;
   loading: boolean;
   analysis: string;
   articles: MarginIntelligenceArticle[];
