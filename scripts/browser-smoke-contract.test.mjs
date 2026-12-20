@@ -63,7 +63,8 @@ describe('Margin browser smoke quote-context ownership', () => {
   });
 
   it('covers the complete phone, tablet, and desktop navigation viewport matrix', () => {
-    expect(browserSmoke).toContain('[320, 360, 390, 430, 639, 640, 768, 769, 1024, 1100, 1280, 1440]');
+    expect(browserSmoke).toContain('[320, 336, 360, 375, 390, 414, 430, 768, 1024, 1440]');
+    expect(browserSmoke).toContain('[320, 336, 360, 375, 390, 414, 430, 639, 640, 768, 769, 1024, 1100, 1280, 1440]');
     expect(browserSmoke).toContain('[320, 360, 390, 430, 640, 768, 1024, 1280, 1440]');
     expect(browserSmoke).toContain("document.activeElement?.getAttribute('data-mobile-nav-kind')");
     expect(browserSmoke).toContain("page.keyboard.press('End')");

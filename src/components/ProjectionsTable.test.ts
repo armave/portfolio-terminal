@@ -48,3 +48,13 @@ describe('Projection Table cost-basis availability', () => {
     expect(source).toContain('calculateProjectedAccountBalanceAfterSale');
   });
 });
+
+describe('mobile projection table scroll readability', () => {
+  it('keeps the identifying date column legible while numeric columns remain right-aligned', () => {
+    expect(source).toContain('sticky left-0 z-10 border-r border-slate-800/80 bg-slate-950/95');
+    expect(source).toContain('projection-date-cell shadow-md');
+    expect(source).toContain('whitespace-nowrap text-[10px] text-slate-500 font-mono');
+    expect(source).toContain('class="whitespace-nowrap">{dateFormatted}</span>');
+    expect(source).toContain('projection-number-cell py-1 px-1 text-right tabular-nums');
+  });
+});
