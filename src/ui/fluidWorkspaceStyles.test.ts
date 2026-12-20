@@ -66,7 +66,7 @@ describe('fluid workspace styles', () => {
 
   it('adapts explicitly marked two-action Market Tools grids to the panel width', () => {
     expect(stylesheet).toContain('.portfolio-market-tools {');
-    const marketToolsPanelRule = stylesheet.match(/\\.portfolio-market-tools\\s*\\{([^}]*)\\}/)?.[1] ?? '';
+    const marketToolsPanelRule = stylesheet.match(/\.portfolio-market-tools\s*\{([^}]*)\}/)?.[1] ?? '';
     expect(marketToolsPanelRule).toContain('grid-template-columns: minmax(0, 1fr);');
     expect(stylesheet).toContain('container-name: portfolio-market-tools;');
     expect(stylesheet).toContain('.market-tools-grid--two-up {');

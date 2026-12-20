@@ -21,7 +21,7 @@ describe('shared workspace navigation visual system', () => {
     expect(appSource).toContain('<div id="tickerTabs" role="group" data-margin-active=');
     expect(headerStyles).toContain('#tickerTabs {');
     expect(headerStyles).toContain('.workspace-header-status {');
-    const statusRule = headerStyles.match(/\\.workspace-header-status\\s*\\{([^}]*)\\}/)?.[1] ?? '';
+    const statusRule = headerStyles.match(/\.workspace-header-status\s*\{([^}]*)\}/)?.[1] ?? '';
     expect(statusRule).toContain('max-width: none;');
     expect(statusRule).toContain('flex-wrap: nowrap;');
     expect(stylesheet).toContain('.workspace-nav-button--active,');
@@ -31,12 +31,12 @@ describe('shared workspace navigation visual system', () => {
   });
 
   it('uses one lightweight header surface with individually styled destination and status controls', () => {
-    const headerSurface = headerStyles.match(/#boardHeaderBanner\\s*\\{([^}]*)\\}/)?.[1] ?? '';
-    const primaryGroup = headerStyles.match(/^\\.workspace-nav-primary-list\\s*\\{([^}]*)\\}/m)?.[1] ?? '';
-    const tickerGroup = headerStyles.match(/^\\.workspace-nav-ticker-list\\s*\\{([^}]*)\\}/m)?.[1] ?? '';
-    const statusGroup = headerStyles.match(/^\\.workspace-header-status\\s*\\{([^}]*)\\}/m)?.[1] ?? '';
-    const statusPill = headerStyles.match(/^\\.workspace-header-status-pill\\s*\\{([^}]*)\\}/m)?.[1] ?? '';
-    const navButton = headerStyles.match(/^\\.workspace-nav-button\\s*\\{([^}]*)\\}/m)?.[1] ?? '';
+    const headerSurface = headerStyles.match(/#boardHeaderBanner\s*\{([^}]*)\}/)?.[1] ?? '';
+    const primaryGroup = headerStyles.match(/^\.workspace-nav-primary-list\s*\{([^}]*)\}/m)?.[1] ?? '';
+    const tickerGroup = headerStyles.match(/^\.workspace-nav-ticker-list\s*\{([^}]*)\}/m)?.[1] ?? '';
+    const statusGroup = headerStyles.match(/^\.workspace-header-status\s*\{([^}]*)\}/m)?.[1] ?? '';
+    const statusPill = headerStyles.match(/^\.workspace-header-status-pill\s*\{([^}]*)\}/m)?.[1] ?? '';
+    const navButton = headerStyles.match(/^\.workspace-nav-button\s*\{([^}]*)\}/m)?.[1] ?? '';
 
     expect(headerSurface).toContain('padding: 0 0 0.55rem;');
     expect(headerSurface).toContain('border: 0;');
