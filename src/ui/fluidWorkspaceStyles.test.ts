@@ -8,6 +8,19 @@ const compactStyles = (source: string) => source.replace(/\s+/g, '');
 const fluidStyles = stylesheet.slice(stylesheet.lastIndexOf(marker));
 
 describe('fluid workspace styles', () => {
+  it('uses the full desktop canvas without removing the workspace readability cap', () => {
+    const fluidRootStart = stylesheet.indexOf(marker);
+    const rootStart = stylesheet.indexOf('#root {', fluidRootStart);
+    const rootRule = stylesheet.slice(rootStart, stylesheet.indexOf('}', rootStart));
+    const workspaceStart = stylesheet.indexOf('#mainTerminalView {', fluidRootStart);
+    const workspaceRule = stylesheet.slice(workspaceStart, stylesheet.indexOf('}', workspaceStart));
+
+    expect(rootRule).toContain('max-width: none;');
+    expect(rootRule).toContain('box-sizing: border-box;');
+    expect(workspaceRule).toContain('width: min(100%, 96rem);');
+    expect(workspaceRule).toContain('max-width: 96rem;');
+  });
+
   it('keeps the main portfolio workspace single-column without a command console', () => {
     expect(fluidStyles).toMatch(/container-name:\s*portfolio-workspace;/);
     expect(fluidStyles).toMatch(/#tradingWorkspaceGrid\.trading-workspace-grid\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/s);
