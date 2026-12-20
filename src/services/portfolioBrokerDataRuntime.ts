@@ -71,8 +71,8 @@ export interface PortfolioBrokerDataRuntimeDependencies {
 }
 
 export interface PortfolioBrokerDataRuntime {
-  loadFreedomAccount: (session: SessionIdentityToken) => Promise<boolean>;
-  refreshAccountInfo: (session: SessionIdentityToken) => Promise<boolean>;
+  loadFreedomAccount: (session: SessionIdentityToken, forceRest?: boolean) => Promise<boolean>;
+  refreshAccountInfo: (session: SessionIdentityToken, forceRest?: boolean) => Promise<boolean>;
   loadExecutedTrades: (session: SessionIdentityToken, priority?: BrokerExecutionRequestPriority) => Promise<boolean>;
   /** Waitable history catch-up; interactive Manual Sync bypasses stream/recent-read shortcuts. */
   refreshExecutedTrades: (session: SessionIdentityToken, priority?: BrokerExecutionRequestPriority) => Promise<boolean>;
@@ -185,26 +185,34 @@ export function createPortfolioBrokerDataRuntime(
     return request;
   };
 
-  const loadFreedomAccount = async (session: SessionIdentityToken): Promise<boolean> => {
+  const loadFreedomAccount = async (
+    session: SessionIdentityToken,
+    forceRest = false
+  ): Promise<boolean> => {
     if (!dependencies.isSessionCurrent(session)) return false;
-    if (hasFreedomAccountStreamSnapshot(session.identity, 'portfolio')) {
-      // The account stream already applied a current snapshot. Notify mounted
-      // desks waiting for the request lifecycle even though no new payload or
-      // REST request is needed.
-      emit('broker:account-info-refresh-complete');
-      return true;
-    }
-    const requestKey = getSessionIdentityRequestKey(session);
+    const sessionRequestKey = getSessionIdentityRequestKey(session);
+    const requestKey = forceRest ? `${sessionRequestKey}:force` : sessionRequestKey;
     const existing = accountRequests.get(requestKey);
     if (existing) return existing;
 
-    const streamRevisionAtStart = getFreedomAccountStreamSnapshotRevision(session.identity, 'portfolio');
-    // Preserve the synchronous refresh-start event for current UI subscribers.
-    emit('broker:account-info-refreshing');
+    // A forced review refresh must not join a normal stream-first request that
+    // can complete without reading a new broker snapshot. Let that request
+    // settle, then take a fresh REST observation under the same session guard.
+    const pendingNormalRequest = forceRest ? accountRequests.get(sessionRequestKey) : undefined;
     const request = (async () => {
+      if (pendingNormalRequest) await pendingNormalRequest.catch(() => false);
+      if (!dependencies.isSessionCurrent(session)) return false;
+      if (!forceRest && hasFreedomAccountStreamSnapshot(session.identity, 'portfolio')) {
+        emit('broker:account-info-refresh-complete');
+        return true;
+      }
+
+      const streamRevisionAtStart = getFreedomAccountStreamSnapshotRevision(session.identity, 'portfolio');
+      // Preserve the synchronous refresh-start event for current UI subscribers.
+      emit('broker:account-info-refreshing');
       await ensureAccountStream(session);
       if (!dependencies.isSessionCurrent(session)) return false;
-      if (hasFreedomAccountStreamSnapshot(session.identity, 'portfolio')) {
+      if (!forceRest && hasFreedomAccountStreamSnapshot(session.identity, 'portfolio')) {
         emit('broker:account-info-refresh-complete');
         return true;
       }
@@ -213,22 +221,18 @@ export function createPortfolioBrokerDataRuntime(
       if (!dependencies.isSessionCurrent(session)) return false;
       const response = await fetchAccountInfo();
       if (!dependencies.isSessionCurrent(session)) return false;
-      // A valid live event that arrived during the request is newer than this
-      // one-shot snapshot, even if the stream disconnects before the request ends.
-      if (
-        getFreedomAccountStreamSnapshotRevision(session.identity, 'portfolio') > streamRevisionAtStart ||
-        hasFreedomAccountStreamSnapshot(session.identity, 'portfolio')
-      ) {
+
+      // A newer validated stream event wins over this REST response, but the
+      // snapshot already present when an explicit refresh began must not make
+      // the REST request a no-op.
+      if (getFreedomAccountStreamSnapshotRevision(session.identity, 'portfolio') > streamRevisionAtStart) {
         emit('broker:account-info-refresh-complete');
         return true;
       }
 
       const brokerSnapshot = normalizeAccountSnapshot(response);
       if (!dependencies.isSessionCurrent(session)) return false;
-      if (
-        getFreedomAccountStreamSnapshotRevision(session.identity, 'portfolio') > streamRevisionAtStart ||
-        hasFreedomAccountStreamSnapshot(session.identity, 'portfolio')
-      ) {
+      if (getFreedomAccountStreamSnapshotRevision(session.identity, 'portfolio') > streamRevisionAtStart) {
         emit('broker:account-info-refresh-complete');
         return true;
       }
@@ -251,9 +255,12 @@ export function createPortfolioBrokerDataRuntime(
     }
   };
 
-  const refreshAccountInfo = async (session: SessionIdentityToken): Promise<boolean> => {
+  const refreshAccountInfo = async (
+    session: SessionIdentityToken,
+    forceRest = false
+  ): Promise<boolean> => {
     try {
-      return await loadFreedomAccount(session);
+      return await loadFreedomAccount(session, forceRest);
     } catch {
       // An old account's rejection must never mark the next account's snapshot stale.
       if (dependencies.isSessionCurrent(session)) emit('broker:account-info-error');
