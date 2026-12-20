@@ -235,7 +235,56 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
   const [buyMoreRequest, setBuyMoreRequest] = useState<{ ticker?: string } | null>(null);
   const [marginIntelligence, setMarginIntelligence] = useState<MarginIntelligenceState | null>(null);
   const [marketDepthTicker, setMarketDepthTicker] = useState<string | null>(null);
-  const closeMarginIntelligence = useCallback(() => setMarginIntelligence(null), []);
+  const marginIntelligenceRefreshGenerationRef = useRef(0);
+  const closeMarginIntelligence = useCallback(() => {
+    marginIntelligenceRefreshGenerationRef.current += 1;
+    setMarginIntelligence(null);
+  }, []);
+  const refreshMarginIntelligence = useCallback(async () => {
+    const requestedReview = marginIntelligence;
+    if (!requestedReview || requestedReview.loading) return;
+
+    const generation = ++marginIntelligenceRefreshGenerationRef.current;
+    setMarginIntelligence((current) => {
+      if (!current || current.scope !== requestedReview.scope || current.ticker !== requestedReview.ticker) return current;
+      return {
+        ...current,
+        loading: true,
+        reviewStatus: current.analysis ? 'previous' : 'refreshing',
+        error: undefined
+      };
+    });
+
+    const portfolioDataRefreshed = await new Promise<boolean>((resolve) => {
+      emitUiEvent('portfolio:page-data-demand', {
+        view: 'BALANCE',
+        trigger: 'refresh',
+        resolve
+      });
+    });
+    if (generation !== marginIntelligenceRefreshGenerationRef.current) return;
+
+    if (!portfolioDataRefreshed) {
+      setMarginIntelligence((current) => {
+        if (!current || current.scope !== requestedReview.scope || current.ticker !== requestedReview.ticker) return current;
+        return {
+          ...current,
+          loading: false,
+          stale: Boolean(current.analysis) || Boolean(current.stale),
+          reviewStatus: current.analysis ? 'previous' : 'failed',
+          error: translateText('Portfolio data could not be refreshed. The saved review was not regenerated.', getAppLanguage())
+        };
+      });
+      return;
+    }
+
+    // The runtime now reads the accepted canonical PortfolioStore snapshot and
+    // separately forces fresh news before generating and validating the review.
+    emitUiEvent('margin:intelligence-request', {
+      ticker: requestedReview.ticker,
+      refresh: true
+    });
+  }, [marginIntelligence]);
   const closeExitComparison = useCallback(() => setExitComparisonRequest(null), []);
   const closeBuyMore = useCallback(() => setBuyMoreRequest(null), []);
 
@@ -308,6 +357,8 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
       const user = event.detail.user;
       // Invalidate broker work synchronously, before Preact schedules the state update.
       brokerSessionIdentityRef.current.setIdentity(user ? `${user.role}:${user.id}` : null);
+      marginIntelligenceRefreshGenerationRef.current += 1;
+      setMarginIntelligence(null);
       setMarketDepthTicker(null);
       setExitComparisonRequest(null);
       setWorkspaceSyncReady(false);
@@ -860,7 +911,7 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
           onClose={closeBuyMore}
         />
       </Suspense>}
-      {permissions.canViewMarginDesk && marginIntelligence && <Suspense fallback={<ModalLoadingFallback />}><MarginIntelligenceModal data={marginIntelligence} onClose={closeMarginIntelligence} onRefresh={() => emitUiEvent('margin:intelligence-request', { ticker: marginIntelligence.ticker, refresh: true })} /></Suspense>}
+      {permissions.canViewMarginDesk && marginIntelligence && <Suspense fallback={<ModalLoadingFallback />}><MarginIntelligenceModal data={marginIntelligence} onClose={closeMarginIntelligence} onRefresh={refreshMarginIntelligence} /></Suspense>}
       {permissions.isAdmin && marketDepthTicker && <Suspense fallback={<ModalLoadingFallback />}><MarketDepthModal key={`${marketDepthTicker}:${currentUser?.id || ''}`} ticker={marketDepthTicker} sessionKey={`admin:${currentUser?.id || ''}`} onClose={() => setMarketDepthTicker(null)} /></Suspense>}
       <ToastViewport toasts={toasts} />
       {permissions.canManageBackups && <input
