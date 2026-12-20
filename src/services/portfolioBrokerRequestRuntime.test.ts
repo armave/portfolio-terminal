@@ -89,6 +89,22 @@ describe('portfolio broker request runtime', () => {
     });
   });
 
+  it('forwards a forced account refresh to the session-scoped broker loader', async () => {
+    const dependencies: PortfolioBrokerRequestRuntimeDependencies = {
+      refreshAccountInfo: vi.fn(async () => true),
+      refreshAccountInfoForWait: vi.fn(async (force) => force === true),
+      refreshExecutedTrades: vi.fn(async () => true),
+      refreshActiveOrders: vi.fn(async () => true)
+    };
+    dispose = bindPortfolioBrokerRequestRuntime(dependencies);
+
+    const resolve = vi.fn();
+    emitBrokerEvent('broker:request-account-info-and-wait', { resolve, force: true });
+
+    await vi.waitFor(() => expect(resolve).toHaveBeenCalledWith(true));
+    expect(dependencies.refreshAccountInfoForWait).toHaveBeenCalledWith(true);
+  });
+
   it('uses the explicit catch-up loader only for waitable Manual Sync requests', async () => {
     const dependencies: PortfolioBrokerRequestRuntimeDependencies = {
       refreshAccountInfo: vi.fn(async () => true),
