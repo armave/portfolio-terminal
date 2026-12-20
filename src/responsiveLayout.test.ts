@@ -5,11 +5,17 @@ describe('responsive app shell width', () => {
   const styles = readFileSync(new URL('../style.css', import.meta.url), 'utf8');
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 
-  it('keeps the desktop root mount centered within a maximum width', () => {
+  it('keeps the desktop workspace fluid while retaining its readable maximum width', () => {
     expect(html).toContain('id="root" class="max-w-6xl mx-auto pt-10"');
+    const fluidLayoutStart = styles.indexOf('/* Fluid workspace layout: adapt to the space each desk actually receives. */');
+    const rootStart = styles.indexOf('#root {', fluidLayoutStart);
+    const rootRule = styles.slice(rootStart, styles.indexOf('}', rootStart));
+    expect(rootRule).toContain('max-width: none;');
+    expect(rootRule).toContain('box-sizing: border-box;');
+    expect(styles).toMatch(/#mainTerminalView\s*\{[^}]*width:\s*min\(100%,\s*96rem\);[^}]*max-width:\s*96rem;/s);
   });
 
-  it('stretches the body, root, and workspace to the mobile viewport', () => {
+  it('stretches the body, root, and workspace to the mobile viewport without changing phone gutters', () => {
     const mobileShellStart = styles.indexOf('/* Mobile shell: stretch the workspace across narrow viewports. */');
     expect(mobileShellStart).toBeGreaterThanOrEqual(0);
     const mobileShell = styles.slice(mobileShellStart);
