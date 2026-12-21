@@ -14,10 +14,10 @@ describe('Market Tools wiring', () => {
     expect(marketToolsSource).toContain('<BoardExternalLinks />');
     expect(summarySource).toContain('<MarginMarketTools isAdmin={isAdmin} />');
     expect(summarySource).toContain('<MarginMarketTools ticker={pos.ticker} isAdmin={isAdmin} />');
-    expect(summarySource).toContain("emitUiEvent('margin:intelligence-request', ticker ? { ticker } : {})");
-    expect(summarySource).toContain("emitUiEvent('market:depth-request', { ticker })");
-    expect(summarySource).toContain("emitUiEvent('scenario:buy-more-request', ticker ? { ticker } : {})");
-    expect(summarySource).toContain("emitUiEvent('scenario:exit-comparison-request', ticker ? { ticker } : {})");
+    expect(marketToolsSource).toContain("emitUiEvent('margin:intelligence-request', ticker ? { ticker } : {})");
+    expect(marketToolsSource).toContain("emitUiEvent('market:depth-request', { ticker })");
+    expect(marketToolsSource).toContain("emitUiEvent('scenario:buy-more-request', ticker ? { ticker } : {})");
+    expect(marketToolsSource).toContain("emitUiEvent('scenario:exit-comparison-request', ticker ? { ticker } : {})");
     expect(summarySource).toContain("translateText('Simulate Buy', language)");
     expect(summarySource).toContain("translateText('Compare Exits', language)");
     expect(summarySource).toContain("const reviewLabel = ticker ? 'AI Risk Review' : 'AI Portfolio Review';");
