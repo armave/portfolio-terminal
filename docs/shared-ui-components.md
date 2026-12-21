@@ -9,6 +9,18 @@ These components standardize presentation across desks without introducing a sec
 - The backdrop respects safe areas and contains its own overscroll. Dialog content remains independently scrollable in each caller.
 - Callers provide a title and optional description through `ariaLabelledBy` / `ariaDescribedBy`. `useDialogFocus` remains the focus-entry, Escape, restoration, stacking and document scroll-lock owner; do not add another modal lifecycle or scroll-lock implementation.
 
+## Margin workspace lazy presentation modules
+
+The Margin workspace's independently opened presentation panels live in separate modules so loading quote metadata, section navigation, or the target-sale scenario does not pull the complete summary dashboard into the same eager module.
+
+- `src/components/MarginMarketTools.tsx` owns the Market Tools presentation; it emits existing typed UI requests and reads market-session availability but does not own scenario or broker state.
+- `src/components/MarginQuoteHeaderMeta.tsx` renders quote volume and provenance from canonical position state.
+- `src/components/MarginSectionNavigation.tsx` owns the selected-ticker section navigation and scroll observation for its own navigation element.
+- `src/components/MarginScenarioOutlook.tsx` renders the existing target-sale scenario using the shared `PortfolioHeaderMetric`.
+- `src/components/PortfolioHeaderMetric.tsx` is the shared presentation primitive; it contains no portfolio state or financial calculation.
+
+The application shell lazy-loads these panels independently. `SummaryMetricsGrid` retains the existing selectors, domain calculations, and canonical `PortfolioStore` subscription. Quote-price validity is a pure helper in `src/domain/quotePrice.ts`; moving it does not change accepted values or rounding.
+
 ## OperationActivityIndicator
 
 - **Component:** `src/components/OperationActivityIndicator.tsx`

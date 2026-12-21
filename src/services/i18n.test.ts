@@ -90,6 +90,31 @@ describe('app localization', () => {
       .toBe('Обновление данных портфеля, новостей и повторная генерация анализа…');
   });
 
+  it('localizes authentication setup, sign-in, progress and app-owned fallback copy in Russian', () => {
+    const authCopy = [
+      'Create administrator account',
+      'Portfolio Navigator sign in',
+      'Initial setup is one-time. Use the Worker Gateway Secret to create the first admin account.',
+      'Sign in with the account created by an administrator.',
+      'Checking account setup…',
+      'Name',
+      'Password',
+      'Use at least 6 characters.',
+      'Gateway Secret',
+      'Loading portfolio…',
+      'Create admin account',
+      'Sign in',
+      'Loading your portfolio and assigned stocks. Please wait…',
+      'Could not connect to the authentication service.',
+      'The account was created, but this device could not establish its session.',
+      'Authentication failed.'
+    ];
+    for (const copy of authCopy) {
+      expect(RU_TRANSLATIONS[copy], copy).toBeTruthy();
+      expect(translateText(copy, 'ru'), copy).not.toBe(copy);
+    }
+  });
+
   it('localizes notification dismissal and password visibility labels in Russian', () => {
     const labels = [
       ['Dismiss notification', 'Закрыть уведомление'],

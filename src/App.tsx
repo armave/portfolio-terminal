@@ -1,5 +1,6 @@
 import { emitUiEvent, addUiEventListener, removeUiEventListener, type UiEvent } from './ui/uiEventBus';
 import { registerKeyboardShortcuts } from './ui/keyboardShortcuts';
+import { isMarginDeskView, isMarginWorkspaceView, isTickerMarginDeskView } from './ui/tabNavigation';
 import { useCloudStatus, useCloudSyncStatus, useAnalystConsensus, useBoardTitle } from './ui/uiStateStore';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { lazy, memo, Suspense } from 'preact/compat';
@@ -42,22 +43,22 @@ const MemoSummaryMetricsGrid = lazy(() =>
   }))
 );
 const MemoMarginScenarioOutlook = lazy(() =>
-  import('./components/SummaryMetricsGrid').then(({ MarginScenarioOutlook }) => ({
+  import('./components/MarginScenarioOutlook').then(({ MarginScenarioOutlook }) => ({
     default: memo(MarginScenarioOutlook)
   }))
 );
 const MemoMarginSectionNavigation = lazy(() =>
-  import('./components/SummaryMetricsGrid').then(({ MarginSectionNavigation }) => ({
+  import('./components/MarginSectionNavigation').then(({ MarginSectionNavigation }) => ({
     default: memo(MarginSectionNavigation)
   }))
 );
 const MemoMarginQuoteHeaderMeta = lazy(() =>
-  import('./components/SummaryMetricsGrid').then(({ MarginQuoteHeaderMeta }) => ({
+  import('./components/MarginQuoteHeaderMeta').then(({ MarginQuoteHeaderMeta }) => ({
     default: memo(MarginQuoteHeaderMeta)
   }))
 );
 const MemoMarginQuoteProvenancePopover = lazy(() =>
-  import('./components/SummaryMetricsGrid').then(({ MarginQuoteProvenancePopover }) => ({
+  import('./components/MarginQuoteHeaderMeta').then(({ MarginQuoteProvenancePopover }) => ({
     default: memo(MarginQuoteProvenancePopover)
   }))
 );
@@ -145,8 +146,9 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
   );
   const activeDeskView = useActiveView();
   const isMarginDeskActive = permissions.canViewMarginDesk &&
-    !["CASH_CUSHION", "BALANCE", "CLOSED_HISTORY", "GUEST_HISTORY", "SETTINGS"].includes(activeDeskView);
-  const isSingleTickerMarginDesk = isMarginDeskActive && activeDeskView !== 'COMBINED';
+    isMarginDeskView(activeDeskView, permissions.isAdmin);
+  const isMarginTickerDeskActive = isTickerMarginDeskView(activeDeskView, permissions.isAdmin);
+  const isSingleTickerMarginDesk = isMarginDeskActive && isMarginTickerDeskActive;
 
   useEffect(() => registerKeyboardShortcuts({
     permissions,
@@ -585,7 +587,7 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
         {/* Desk content and terminal share a responsive grid. It creates two columns only when both can fit. */}
         <div id="tradingWorkspaceGrid" class="trading-workspace-grid">
           {/* Main Board Content */}
-          {permissions.canViewMarginDesk && <div id="mainDeskContainer" class={"space-y-4 " + (!permissions.canViewMarginDesk || ["CASH_CUSHION", "BALANCE", "CLOSED_HISTORY", "GUEST_HISTORY", "SETTINGS"].includes(activeDeskView) ? "hidden" : "")}>
+          {permissions.canViewMarginDesk && <div id="mainDeskContainer" class={"space-y-4 " + (!permissions.canViewMarginDesk || !isMarginWorkspaceView(activeDeskView) ? "hidden" : "")}>
             <div class="desk-content-reveal">
 
               <div
@@ -631,13 +633,13 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
                             {(dailyMovePercent > 0 ? '+' : '') + dailyMovePercent.toFixed(2)}%{dailyMoveUsdText ? ' / ' + dailyMoveUsdText : ''} {translateText('DAY', getAppLanguage())} <InfoMarker />
                           </button>
                         )}
-                        {permissions.isAdmin && !["COMBINED", "CASH_CUSHION", "BALANCE", "CLOSED_HISTORY", "GUEST_HISTORY", "SETTINGS"].includes(activeDeskView) && (
+                        {permissions.isAdmin && isMarginTickerDeskActive && (
                           <Suspense fallback={null}>
                             <MemoMarginQuoteProvenancePopover key={activeDeskView} ticker={activeDeskView} open={quoteProviderDetailsOpen} />
                           </Suspense>
                         )}
                       </div>
-                      {permissions.isAdmin && !["COMBINED", "CASH_CUSHION", "BALANCE", "CLOSED_HISTORY", "GUEST_HISTORY", "SETTINGS"].includes(activeDeskView) && (
+                      {permissions.isAdmin && isMarginTickerDeskActive && (
                         <Suspense fallback={null}>
                           <MemoMarginQuoteHeaderMeta key={activeDeskView} ticker={activeDeskView} />
                         </Suspense>
@@ -714,7 +716,7 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
 
               {permissions.canViewMarginDesk &&
                 activeDeskView !== 'COMBINED' &&
-                !["CASH_CUSHION", "BALANCE", "CLOSED_HISTORY", "GUEST_HISTORY", "SETTINGS"].includes(activeDeskView) && (
+                isMarginWorkspaceView(activeDeskView) && (
                   <Suspense fallback={null}>
                     <MemoMarginSectionNavigation />
                   </Suspense>
@@ -726,7 +728,7 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
                 class={"portfolio-metrics-grid gap-2 text-xs text-slate-300 " + (emptyStateVisible ? "hidden" : "")}
               >
                 {permissions.canViewMarginDesk &&
-                  !["CASH_CUSHION", "BALANCE", "CLOSED_HISTORY", "GUEST_HISTORY", "SETTINGS"].includes(activeDeskView) && (
+                  isMarginWorkspaceView(activeDeskView) && (
                     <Suspense fallback={<DeskLoading title={translateText('Preparing portfolio metrics', getAppLanguage())} message={translateText('Loading portfolio metrics…', getAppLanguage())} accent="cyan" />}>
                       <MemoSummaryMetricsGrid isAdmin={permissions.isAdmin} />
                     </Suspense>
@@ -803,10 +805,10 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
                 <div class="workspace-panel workspace-panel--research" data-workspace-panel="research">
                 <section
                   id="marketInsightsPanel"
-                  class={"market-insights-workspace space-y-4 rounded-lg border border-cyan-900/50 bg-gradient-to-br from-slate-900/80 to-slate-950/90 p-4 shadow-lg shadow-black/10 " + (["CASH_CUSHION", "BALANCE", "CLOSED_HISTORY", "GUEST_HISTORY", "SETTINGS"].includes(activeDeskView) ? "hidden" : "")}
+                  class={"market-insights-workspace space-y-4 rounded-lg border border-cyan-900/50 bg-gradient-to-br from-slate-900/80 to-slate-950/90 p-4 shadow-lg shadow-black/10 " + (!isMarginWorkspaceView(activeDeskView) ? "hidden" : "")}
                   aria-label={translateText('Market insights', getAppLanguage())}
                 >
-                  {activeDeskView === 'COMBINED' || !['CASH_CUSHION', 'BALANCE', 'CLOSED_HISTORY', 'GUEST_HISTORY', 'SETTINGS'].includes(activeDeskView) ? (
+                  {isMarginWorkspaceView(activeDeskView) ? (
                     <Suspense fallback={<DeskLoading title={translateText('Preparing market insights', getAppLanguage())} message={translateText('Loading market data panels…', getAppLanguage())} accent="cyan" />}>
                       <MarketInsightsPanel />
                     </Suspense>

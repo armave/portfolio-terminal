@@ -2,21 +2,21 @@ import { lazy, memo, Suspense } from 'preact/compat';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { BrokerAssumptions, PortfolioState, QuoteDetails } from '../types/portfolio';
 import { useActiveView, usePortfolioSelector } from '../store/portfolioStore';
-import { formatUSD, formatQuoteFreshnessSummary, formatQuoteLastFetched, formatQuoteMetadata, formatRiskTrigger, getQuoteFreshness, summarizeQuoteFreshness } from '../utils/formatters';
+import { formatUSD, formatQuoteFreshnessSummary, formatQuoteMetadata, formatRiskTrigger, getQuoteFreshness, summarizeQuoteFreshness } from '../utils/formatters';
 import { arePortfolioPositionsFinanciallyEqual, calculateCombinedMetrics } from '../domain/portfolioSelectors';
 import { resolveMarginPositionAllocationBasis, resolveMarginPositionCostBasis } from '../domain/marginCostBasis';
 import { buildAllocatedPositionMarginRiskInput } from '../domain/allocatedPositionMarginRisk';
 import { FREEDOM_BROKER_TIME_ZONE } from '../domain/brokerAssumptions';
 import { getAppLanguage, translateText } from '../services/i18n';
-import {
-  getMarketDepthAvailability,
-  subscribeMarketSessionStatus,
-  type MarketDepthAvailability
-} from '../services/marketSessionStatus';
+import { getUsableMarketPrice } from '../domain/quotePrice';
+export { getUsableMarketPrice } from '../domain/quotePrice';
+import { PortfolioHeaderMetric, getHeaderBreakevenValue } from './PortfolioHeaderMetric';
+export { getHeaderBreakevenValue } from './PortfolioHeaderMetric';
+import { MarginMarketTools } from './MarginMarketTools';
 import { useQuoteRefreshInterval } from '../ui/useQuoteRefreshInterval';
 import { useBreakevenText } from '../ui/uiStateStore';
-import { QuoteVolumeBadge } from './QuoteVolumeBadge';
 import { InfoTooltip } from './InfoTooltip';
+import { QuoteVolumeBadge } from './QuoteVolumeBadge';
 import {
   calculateCommission,
   calculateMarginInterest,
@@ -40,7 +40,6 @@ import { getActiveTranchesFromTrades } from '../domain/freedomPortfolio';
 import { loadSavedHistory } from '../services/storage';
 import { brokerAdapterRegistry } from '../services/brokerAdapters/registry';
 import { emitUiEvent } from '../ui/uiEventBus';
-import { BoardExternalLinks } from './BoardExternalLinks';
 import { MarginRiskOverviewModal } from './MarginRiskOverviewModal';
 import { translateMarginText } from './marginCopy';
 import { CombinedPositionsTable } from './CombinedPositionsTable';
@@ -53,13 +52,6 @@ const freedomBrokerAdapter = brokerAdapterRegistry.get('freedom-tradenet');
 const TrancheDetailsModal = lazy(() =>
   import('./TrancheDetailsModal').then(({ TrancheDetailsModal }) => ({ default: TrancheDetailsModal }))
 );
-
-export function getUsableMarketPrice(value: unknown): number | null {
-  if (value === null || value === undefined || value === '') return null;
-  const price = Number(value);
-  return Number.isFinite(price) && price > 0 ? price : null;
-}
-
 
 function MarginRiskGaugeCard({ equityPct, risk, equityText, collateralText, rules, valuationStatus = 'current', accountBalanceAvailable = true, unpricedHoldings = 0, scope, healthReferenceRatio, inputUnavailableReason }: {
   equityPct: number;
@@ -342,32 +334,6 @@ function computeMarginRiskDisplay(input: MarginRiskInput): MarginRiskDisplay {
   };
 }
 
-function PortfolioHeaderMetric({
-  metric,
-  label,
-  value,
-  detail,
-  valueClass = '',
-  valueId,
-  valueTitle
-}: {
-  metric: string;
-  label: string;
-  value: string;
-  detail?: string;
-  valueClass?: string;
-  valueId?: string;
-  valueTitle?: string;
-}) {
-  return (
-    <div class="portfolio-header-metric min-w-0 gap-0.5" data-header-metric={metric}>
-      <span class="portfolio-header-metric-label min-w-0 break-words leading-tight">{label}</span>
-      <strong id={valueId} title={valueTitle} class={'portfolio-header-metric-value min-w-0 max-w-full break-words leading-tight tabular-nums ' + valueClass}>{value}</strong>
-      {detail && <span class="portfolio-header-metric-detail min-w-0 break-words text-[10px] leading-snug">{detail}</span>}
-    </div>
-  );
-}
-
 function getHeaderRiskDetail(risk: MarginRiskDisplay): string {
   if (risk.status === 'provisional') return translateText('Provisional estimate', getAppLanguage());
   if (risk.status === 'unavailable') return '';
@@ -378,11 +344,6 @@ function getHeaderRiskValueClass(risk: MarginRiskDisplay): string {
   if (risk.status !== 'available' || risk.riskLevel === 'Elevated') return 'is-warning';
   if (risk.riskLevel === 'Healthy' || risk.riskLevel === 'No margin debt') return 'is-positive';
   return 'is-negative';
-}
-
-export function getHeaderBreakevenValue(value: string): string {
-  const displayValue = value.replace(/^(?:Breakeven|BE|Post-sale floor):\s*/i, '').trim();
-  return displayValue || '—';
 }
 
 function getStoredMarginTrancheQuantity(tranche: unknown): number | null {
@@ -480,153 +441,6 @@ export function getMarginTrancheQuantity(
   return getMarginTrancheQuantities([tranche], brokerLots, ticker)[0] ?? null;
 }
 
-
-function MarginMarketTools({ ticker, isAdmin }: { ticker?: string; isAdmin: boolean }) {
-  const language = getAppLanguage();
-  const [marketDepthAvailability, setMarketDepthAvailability] = useState<MarketDepthAvailability>(() => getMarketDepthAvailability());
-  useEffect(() => {
-    const refreshMarketSession = () => setMarketDepthAvailability(getMarketDepthAvailability());
-    const unsubscribe = subscribeMarketSessionStatus(refreshMarketSession);
-    refreshMarketSession();
-    const intervalId = window.setInterval(refreshMarketSession, 30_000);
-    return () => {
-      unsubscribe();
-      window.clearInterval(intervalId);
-    };
-  }, []);
-  const reviewLabel = ticker ? 'AI Risk Review' : 'AI Portfolio Review';
-  const reviewTitle = ticker
-    ? 'Review recent news and margin-position risks with Gemini'
-    : 'Review recent news and risk across all margin positions with Gemini';
-  const hasMarketDepthAction = Boolean(ticker && isAdmin);
-  const marketDepthEnabled = marketDepthAvailability === 'available';
-  const marketDepthStatusLabel = marketDepthAvailability === 'checking'
-    ? 'Checking market…'
-    : marketDepthAvailability === 'closed'
-      ? 'Market Closed'
-      : marketDepthAvailability === 'unavailable'
-        ? 'Market status unavailable'
-        : null;
-  const marketToolsGridClass = (twoUp: boolean): string =>
-    `market-tools-grid${twoUp ? ' market-tools-grid--two-up' : ''}${ticker ? ' [&_button]:min-h-11' : ''}`;
-
-  const buyMoreAction = (
-    <div class="relative min-w-0 w-full">
-      <button type="button" class="market-tool-card market-tool-card--buy"
-        aria-label={translateText('Simulate Buy', language)}
-        onClick={() => emitUiEvent('scenario:buy-more-request', ticker ? { ticker } : {})}>
-        <span class="market-tool-icon" aria-hidden="true">⇧</span>
-        <span class="market-tool-copy"><strong>{translateText('Simulate Buy', language)}</strong></span>
-        <span class="market-tool-affordance" aria-hidden="true">↗</span>
-      </button>
-      <span class="absolute right-1 bottom-1 z-10">
-        <InfoTooltip label={translateText('Simulate Buy', language)} align="end">
-          {translateText('Preview average entry, P&L and margin impact. No order is placed.', language)}
-        </InfoTooltip>
-      </span>
-    </div>
-  );
-
-  const compareExitsAction = (
-    <div class="relative min-w-0 w-full">
-      <button type="button" class="market-tool-card market-tool-card--exit"
-        aria-label={translateText('Compare Exits', language)}
-        onClick={() => emitUiEvent('scenario:exit-comparison-request', ticker ? { ticker } : {})}>
-        <span class="market-tool-icon" aria-hidden="true">⇄</span>
-        <span class="market-tool-copy"><strong>{translateText('Compare Exits', language)}</strong></span>
-        <span class="market-tool-affordance" aria-hidden="true">↗</span>
-      </button>
-      <span class="absolute right-1 bottom-1 z-10">
-        <InfoTooltip label={translateText('Compare Exits', language)} align="end">
-          {translateText('Compare hypothetical exit dates, prices and net proceeds.', language)}
-        </InfoTooltip>
-      </span>
-    </div>
-  );
-
-  const intelligenceAction = (
-    <div class="relative min-w-0 w-full">
-      <button type="button" class="market-tool-card market-tool-card--ai"
-        aria-label={translateText(reviewLabel, language)}
-        onClick={() => emitUiEvent('margin:intelligence-request', ticker ? { ticker } : {})}>
-        <span class="market-tool-icon" aria-hidden="true">✦</span>
-        <span class="market-tool-copy"><strong>{translateText(reviewLabel, language)}</strong></span>
-        <span class="market-tool-affordance" aria-hidden="true">↗</span>
-      </button>
-      <span class="absolute right-1 bottom-1 z-10">
-        <InfoTooltip label={translateText(reviewLabel, language)} align="end">
-          {translateText(reviewTitle, language)}
-        </InfoTooltip>
-      </span>
-    </div>
-  );
-
-  const marketDepthAction = hasMarketDepthAction && ticker ? (
-    <div class="relative min-w-0 w-full">
-      <button type="button" class="market-tool-card market-tool-card--depth"
-        aria-label={marketDepthEnabled
-          ? translateText('Market Depth for {ticker}', language).replace('{ticker}', ticker)
-          : `${translateText('Market Depth for {ticker}', language).replace('{ticker}', ticker)}: ${translateText(marketDepthStatusLabel || 'Market status unavailable', language)}`}
-        disabled={!marketDepthEnabled}
-        onClick={() => {
-          if (!marketDepthEnabled) return;
-          emitUiEvent('market:depth-request', { ticker });
-        }}>
-        <span class="market-tool-icon" aria-hidden="true">▤</span>
-        <span class="market-tool-copy">
-          <strong>{translateText('Live Order Book', language)}</strong>
-          {!marketDepthEnabled && marketDepthStatusLabel && (
-            <span>{translateText(marketDepthStatusLabel, language)}</span>
-          )}
-        </span>
-        <span class="market-tool-affordance" aria-hidden="true">↗</span>
-      </button>
-      <span class="absolute right-1 bottom-1 z-10">
-        <InfoTooltip label={translateText('Live Order Book', language)} align="end">
-          {translateText('Inspect live TradeNet bids and asks. Read-only.', language)}
-        </InfoTooltip>
-      </span>
-    </div>
-  ) : null;
-
-  return (
-    <div class="portfolio-market-tools" role="group" aria-label={translateText('Portfolio actions', language)}>
-      <header class="market-tools-header">
-        <div class="market-tools-header-copy">
-          <span class="market-tools-kicker">{translateText('MARKET TOOLS', language)}</span>
-        </div>
-      </header>
-
-      <section class="market-tools-section market-tools-section--scenario" aria-label={translateText('SCENARIO PLANNING', language)}>
-        <h3 class="market-tools-section-title">{translateText('SCENARIO PLANNING', language)}</h3>
-        <div class={marketToolsGridClass(true)}>
-          {buyMoreAction}
-          {compareExitsAction}
-        </div>
-      </section>
-
-      <section
-        class={`market-tools-section market-tools-section--intelligence${hasMarketDepthAction ? '' : ' market-tools-section--single-action'}${ticker ? '' : ' market-tools-section--portfolio'}`}
-        aria-label={translateText('MARKET INTELLIGENCE', language)}
-      >
-        <h3 class="market-tools-section-title">{translateText('MARKET INTELLIGENCE', language)}</h3>
-        <div class={marketToolsGridClass(hasMarketDepthAction)}>
-          {intelligenceAction}
-          {marketDepthAction}
-        </div>
-      </section>
-
-      {ticker && (
-        <div class="market-tools-external" aria-label={translateText('External market research links', language)}>
-          <span class="market-tools-section-title">{translateText('EXTERNAL RESEARCH', language)}</span>
-          <div class="market-links-group">
-            <BoardExternalLinks />
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
 
 type SummaryMetricsStoreSlice = Pick<
   PortfolioState,
@@ -1415,255 +1229,6 @@ function SummaryMetricsGridView({ isAdmin }: { isAdmin: boolean }) {
         </Suspense>
       )}
     </>
-  );
-}
-
-export function MarginQuoteHeaderMeta({ ticker }: { ticker: string }) {
-  const position = usePortfolioSelector((state) => state.positions?.[ticker] ?? null);
-  if (!position) return null;
-
-  return (
-    <span class="ticker-quote-header-meta" role="group" aria-label={translateText('Ticker market data', getAppLanguage())}>
-      <QuoteVolumeBadge
-        volumeValue={position.quoteDetails?.volumeValue}
-        currency={position.quoteDetails?.currency}
-        lastTradeTime={position.quoteDetails?.lastTradeTime}
-        serverTime={position.quoteDetails?.serverTime}
-        isAdmin
-      />
-    </span>
-  );
-}
-
-export function MarginQuoteProvenancePopover({ ticker, open }: { ticker: string; open: boolean }) {
-  const position = usePortfolioSelector((state) => state.positions?.[ticker] ?? null);
-  const refreshIntervalMs = useQuoteRefreshInterval();
-  if (!position) return null;
-
-  const usableMarketPrice = getUsableMarketPrice(position.currentPrice);
-  const freshness = usableMarketPrice === null
-    ? 'unavailable'
-    : getQuoteFreshness(position, Date.now(), refreshIntervalMs);
-  const language = getAppLanguage();
-  const isManualQuote = position.quoteSource === 'Manual' || position.quoteSource === 'Trade input';
-  const provider = isManualQuote ? undefined : position.quoteSource || position.quoteDetails?.provider;
-  const hasSuccessfulReceipt = (typeof position.quoteUpdatedAt === 'number' && Number.isSafeInteger(position.quoteUpdatedAt) && position.quoteUpdatedAt > 0) ||
-    (typeof position.quoteDetails?.receivedAt === 'number' && Number.isSafeInteger(position.quoteDetails.receivedAt) && position.quoteDetails.receivedAt > 0);
-  const freshnessLabel = isManualQuote
-    ? 'Not fetched'
-    : freshness === 'fresh'
-      ? 'Fresh'
-      : freshness === 'stale'
-        ? 'Stale'
-        : freshness === 'delayed'
-          ? 'Delayed'
-          : freshness === 'unknown' || (freshness === 'unavailable' && (provider || hasSuccessfulReceipt))
-            ? 'Unknown'
-            : 'Not fetched';
-  const providerLabel = isManualQuote
-    ? translateText('Manual / trade price', language)
-    : provider || translateText('Source unavailable', language);
-  const lastFetchedLabel = isManualQuote
-    ? translateText('Last fetched time unavailable', language)
-    : formatQuoteLastFetched(position);
-
-  return (
-    <div
-      id="marginQuoteProvenancePopover"
-      class="ticker-quote-header-meta__popover"
-      data-freshness={freshness}
-      hidden={!open}
-      role="tooltip"
-      aria-label={translateText('Quote status', language) + ': ' + translateText(freshnessLabel, language)}
-    >
-      <span><strong>{translateText('Provider', language)}</strong><span>{providerLabel}</span></span>
-      <span><strong>{translateText('Freshness', language)}</strong><span>{translateText(freshnessLabel, language)}</span></span>
-      <span class="ticker-quote-header-meta__last-fetched">{lastFetchedLabel}</span>
-    </div>
-  );
-}
-
-export function MarginSectionNavigation() {
-  const activeView = useActiveView();
-  const [activeMarginSection, setActiveMarginSection] = useState('tickerPositionOverview');
-  const marginSectionNavRef = useRef<HTMLElement | null>(null);
-  const activeSectionPreferenceRef = useRef<'tickerProjectionsSection' | 'marketInsightsPanel' | null>(null);
-
-  useEffect(() => {
-    const sectionIds = [
-      'tickerPositionOverview',
-      'tickerAccountContext',
-      'tickerMarketTools',
-      'tickerProjectionsSection',
-      'marketInsightsPanel'
-    ] as const;
-    let pendingFrame: number | null = null;
-
-    const updateActiveSection = () => {
-      if (pendingFrame !== null) window.cancelAnimationFrame(pendingFrame);
-      pendingFrame = window.requestAnimationFrame(() => {
-        const navBottom = marginSectionNavRef.current?.getBoundingClientRect().bottom ?? 0;
-        const activationTop = Math.max(80, navBottom + 48);
-        const sectionPositions: Array<{ id: typeof sectionIds[number]; top: number; bottom: number }> = [];
-
-        for (const sectionId of sectionIds) {
-          const section = document.getElementById(sectionId);
-          if (section) {
-            const bounds = section.getBoundingClientRect();
-            sectionPositions.push({ id: sectionId, top: bounds.top, bottom: bounds.bottom });
-          }
-        }
-
-        const visibleSections = sectionPositions
-          .filter(section => section.bottom > 0 && section.top < window.innerHeight)
-          .sort((left, right) =>
-            Math.abs(left.top - activationTop) - Math.abs(right.top - activationTop)
-          );
-        const crossedSections = sectionPositions.filter(section =>
-          section.top <= activationTop && section.bottom > activationTop
-        );
-        const preferredSection = activeSectionPreferenceRef.current
-          ? sectionPositions.find(section => section.id === activeSectionPreferenceRef.current)
-          : undefined;
-        const nearestSection = visibleSections[0];
-        const nearestDistance = nearestSection
-          ? Math.abs(nearestSection.top - activationTop)
-          : Number.POSITIVE_INFINITY;
-        const hasVisiblePreference = Boolean(preferredSection &&
-          preferredSection.bottom > 0 &&
-          preferredSection.top < window.innerHeight &&
-          Math.abs(preferredSection.top - activationTop) <= nearestDistance + 48);
-        let nextActiveSection: typeof sectionIds[number] = hasVisiblePreference
-          ? preferredSection!.id
-          : crossedSections[crossedSections.length - 1]?.id ?? nearestSection?.id ?? sectionIds[0];
-
-        if (!hasVisiblePreference) activeSectionPreferenceRef.current = null;
-
-        // Projections and Research share a two-column row on wider screens.
-        // Their vertical positions can therefore be identical; keep the
-        // explicitly chosen peer active instead of letting DOM order win.
-        const projections = sectionPositions.find(section => section.id === 'tickerProjectionsSection');
-        const research = sectionPositions.find(section => section.id === 'marketInsightsPanel');
-        const peersShareRow = projections && research &&
-          Math.abs(projections.top - research.top) < 24 &&
-          projections.bottom > 0 && research.bottom > 0 &&
-          projections.top < window.innerHeight && research.top < window.innerHeight;
-
-        if (peersShareRow && !hasVisiblePreference &&
-            projections!.top <= activationTop && research!.top <= activationTop) {
-          nextActiveSection = 'tickerProjectionsSection';
-        }
-
-        setActiveMarginSection(nextActiveSection);
-        pendingFrame = null;
-      });
-    };
-
-    window.addEventListener('scroll', updateActiveSection, { passive: true });
-    document.addEventListener('scroll', updateActiveSection, true);
-    window.addEventListener('resize', updateActiveSection);
-    updateActiveSection();
-
-    return () => {
-      window.removeEventListener('scroll', updateActiveSection);
-      document.removeEventListener('scroll', updateActiveSection, true);
-      window.removeEventListener('resize', updateActiveSection);
-      if (pendingFrame !== null) window.cancelAnimationFrame(pendingFrame);
-    };
-  }, [activeView]);
-
-  useEffect(() => {
-    const nav = marginSectionNavRef.current;
-    const activeLink = nav
-      ? Array.from(nav.querySelectorAll<HTMLAnchorElement>('a'))
-        .find((link) => link.hash === `#${activeMarginSection}`)
-      : null;
-    if (!nav || !activeLink) return;
-
-    const navBounds = nav.getBoundingClientRect();
-    const linkBounds = activeLink.getBoundingClientRect();
-    if (linkBounds.left >= navBounds.left && linkBounds.right <= navBounds.right) return;
-
-    const desiredLeft = nav.scrollLeft + linkBounds.left - navBounds.left -
-      (nav.clientWidth - linkBounds.width) / 2;
-    nav.scrollTo({
-      left: Math.max(0, Math.min(nav.scrollWidth - nav.clientWidth, desiredLeft)),
-      behavior: 'auto'
-    });
-  }, [activeMarginSection]);
-
-  return (
-    <nav
-      ref={marginSectionNavRef}
-      class="margin-section-nav"
-      aria-label={translateMarginText('Margin section navigation', getAppLanguage())}
-    >
-      <a
-        href="#tickerPositionOverview"
-        aria-current={activeMarginSection === 'tickerPositionOverview' ? 'location' : undefined}
-        onClick={() => {
-          activeSectionPreferenceRef.current = null;
-          setActiveMarginSection('tickerPositionOverview');
-        }}
-      >{translateMarginText('Overview', getAppLanguage())}</a>
-      <a
-        href="#tickerAccountContext"
-        aria-current={activeMarginSection === 'tickerAccountContext' ? 'location' : undefined}
-        onClick={() => {
-          activeSectionPreferenceRef.current = null;
-          setActiveMarginSection('tickerAccountContext');
-        }}
-      >{translateMarginText('Risk', getAppLanguage())}</a>
-      <a
-        href="#tickerMarketTools"
-        aria-current={activeMarginSection === 'tickerMarketTools' ? 'location' : undefined}
-        onClick={() => {
-          activeSectionPreferenceRef.current = null;
-          setActiveMarginSection('tickerMarketTools');
-        }}
-      >{translateMarginText('Actions', getAppLanguage())}</a>
-      <a
-        href="#tickerProjectionsSection"
-        aria-current={activeMarginSection === 'tickerProjectionsSection' ? 'location' : undefined}
-        onClick={() => {
-          activeSectionPreferenceRef.current = 'tickerProjectionsSection';
-          setActiveMarginSection('tickerProjectionsSection');
-        }}
-      >{translateMarginText('Projections', getAppLanguage())}</a>
-      <a
-        href="#marketInsightsPanel"
-        aria-current={activeMarginSection === 'marketInsightsPanel' ? 'location' : undefined}
-        onClick={() => {
-          activeSectionPreferenceRef.current = 'marketInsightsPanel';
-          setActiveMarginSection('marketInsightsPanel');
-        }}
-      >{translateMarginText('Research', getAppLanguage())}</a>
-    </nav>
-  );
-}
-
-export function MarginScenarioOutlook() {
-  const breakevenText = useBreakevenText();
-  const language = getAppLanguage();
-
-  return (
-    <section id="tickerScenarioOutlook" class="ticker-scenario-outlook" aria-label={translateMarginText('Target-sale scenario', language)}>
-      <div class="ticker-scenario-outlook__header">
-        <h2 class="portfolio-section-heading">{translateMarginText('Target-sale scenario', language)}</h2>
-        <p>{translateMarginText('This is a target-sale scenario horizon, not current margin risk or net-P&L breakeven.', language)}</p>
-      </div>
-      <div class="portfolio-header-kpis text-center">
-        <PortfolioHeaderMetric
-          metric="carry-break-even"
-          label={translateMarginText('Time to balance floor', language)}
-          value={getHeaderBreakevenValue(breakevenText)}
-          valueId="daysToBreakeven"
-          valueTitle={translateMarginText('Estimated time until target-sale balance breaches the configured floor', language)}
-          valueClass="is-carry"
-          detail={translateMarginText('At configured target prices, after modeled sell commission and daily margin interest.', language)}
-        />
-      </div>
-    </section>
   );
 }
 

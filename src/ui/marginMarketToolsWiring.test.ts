@@ -2,30 +2,31 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 const summarySource = readFileSync(new URL('../components/SummaryMetricsGrid.tsx', import.meta.url), 'utf8');
+const marketToolsSource = readFileSync(new URL('../components/MarginMarketTools.tsx', import.meta.url), 'utf8');
 const appSource = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
 const marketToolsStyles = readFileSync(new URL('../../style.css', import.meta.url), 'utf8');
 
 describe('Market Tools wiring', () => {
   it('keeps Market Insights and Margin Intelligence launchers in a separate tools row after Margin Health', () => {
-    expect(summarySource).toContain('class="portfolio-market-tools"');
+    expect(marketToolsSource).toContain('class="portfolio-market-tools"');
     expect(summarySource).toContain('<div class="portfolio-market-tools-row">');
     expect(summarySource.indexOf('<MarginRiskGaugeCard')).toBeLessThan(summarySource.indexOf('<div class="portfolio-market-tools-row">'));
-    expect(summarySource).toContain('<BoardExternalLinks />');
+    expect(marketToolsSource).toContain('<BoardExternalLinks />');
     expect(summarySource).toContain('<MarginMarketTools isAdmin={isAdmin} />');
     expect(summarySource).toContain('<MarginMarketTools ticker={pos.ticker} isAdmin={isAdmin} />');
-    expect(summarySource).toContain("emitUiEvent('margin:intelligence-request', ticker ? { ticker } : {})");
-    expect(summarySource).toContain("emitUiEvent('market:depth-request', { ticker })");
-    expect(summarySource).toContain("emitUiEvent('scenario:buy-more-request', ticker ? { ticker } : {})");
-    expect(summarySource).toContain("emitUiEvent('scenario:exit-comparison-request', ticker ? { ticker } : {})");
-    expect(summarySource).toContain("translateText('Simulate Buy', language)");
-    expect(summarySource).toContain("translateText('Compare Exits', language)");
-    expect(summarySource).toContain("const reviewLabel = ticker ? 'AI Risk Review' : 'AI Portfolio Review';");
-    expect(summarySource).toContain('aria-label={translateText(reviewLabel, language)}');
-    expect(summarySource).toContain("translateText('Live Order Book', language)");
-    expect(summarySource).toContain('const hasMarketDepthAction = Boolean(ticker && isAdmin);');
-    expect(summarySource).toContain('disabled={!marketDepthEnabled}');
-    expect(summarySource).toContain('if (!marketDepthEnabled) return;');
-    expect(summarySource).toContain("subscribeMarketSessionStatus(refreshMarketSession)");
+    expect(marketToolsSource).toContain("emitUiEvent('margin:intelligence-request', ticker ? { ticker } : {})");
+    expect(marketToolsSource).toContain("emitUiEvent('market:depth-request', { ticker })");
+    expect(marketToolsSource).toContain("emitUiEvent('scenario:buy-more-request', ticker ? { ticker } : {})");
+    expect(marketToolsSource).toContain("emitUiEvent('scenario:exit-comparison-request', ticker ? { ticker } : {})");
+    expect(marketToolsSource).toContain("translateText('Simulate Buy', language)");
+    expect(marketToolsSource).toContain("translateText('Compare Exits', language)");
+    expect(marketToolsSource).toContain("const reviewLabel = ticker ? 'AI Risk Review' : 'AI Portfolio Review';");
+    expect(marketToolsSource).toContain('aria-label={translateText(reviewLabel, language)}');
+    expect(marketToolsSource).toContain("translateText('Live Order Book', language)");
+    expect(marketToolsSource).toContain('const hasMarketDepthAction = Boolean(ticker && isAdmin);');
+    expect(marketToolsSource).toContain('disabled={!marketDepthEnabled}');
+    expect(marketToolsSource).toContain('if (!marketDepthEnabled) return;');
+    expect(marketToolsSource).toContain("subscribeMarketSessionStatus(refreshMarketSession)");
     expect(marketToolsStyles).toContain('.market-tool-card:disabled');
   });
 
