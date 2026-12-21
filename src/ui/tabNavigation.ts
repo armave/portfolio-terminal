@@ -30,9 +30,24 @@ export function resolveTabNavigationIndex(
 
 const NON_MARGIN_DESK_VIEWS = new Set(['CASH_CUSHION', 'BALANCE', 'CLOSED_HISTORY', 'GUEST_HISTORY', 'SETTINGS']);
 
+/** Whether a destination is one of the non-Margin desks. */
+export function isNonMarginDeskView(view: string): boolean {
+  return NON_MARGIN_DESK_VIEWS.has(view);
+}
+
+/** Whether the destination belongs to the shared Margin workspace, including Combined. */
+export function isMarginWorkspaceView(view: string): boolean {
+  return !isNonMarginDeskView(view);
+}
+
+/** Whether a destination is an administrator's individual ticker workspace, not Combined. */
+export function isTickerMarginDeskView(view: string, isAdmin: boolean): boolean {
+  return isAdmin && view !== 'COMBINED' && isMarginWorkspaceView(view);
+}
+
 /** Whether the current session can see the administrator Margin workspace. */
 export function isMarginDeskView(view: string, isAdmin: boolean): boolean {
-  return isAdmin && !NON_MARGIN_DESK_VIEWS.has(view);
+  return isAdmin && isMarginWorkspaceView(view);
 }
 
 /** Balance is stored as CASH_CUSHION after the navigation event is normalized. */

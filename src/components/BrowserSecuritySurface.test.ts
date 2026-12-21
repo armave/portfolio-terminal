@@ -97,13 +97,13 @@ describe('browser security source boundaries', () => {
     expect(anchorFiles).toEqual([
       'BoardExternalLinks.tsx',
       'MarginIntelligenceModal.tsx',
+      'MarginSectionNavigation.tsx',
       'MarketInsightsPanel.tsx',
       'MarketNewsArticleDialog.tsx',
       'SettingsDesk.tsx',
-      'SummaryMetricsGrid.tsx'
     ]);
 
-    const marginNavigationAnchors = readFileSync(join(componentRoot, 'SummaryMetricsGrid.tsx'), 'utf8')
+    const marginNavigationAnchors = readFileSync(join(componentRoot, 'MarginSectionNavigation.tsx'), 'utf8')
       .match(/<a\b[^>]*href="[^"]+"/g) || [];
     expect(marginNavigationAnchors).toHaveLength(5);
     expect(marginNavigationAnchors.every(link =>

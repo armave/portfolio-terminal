@@ -7,11 +7,12 @@ describe('progressive disclosure coverage', () => {
   it('marks the existing quote provenance trigger and market action explanations', () => {
     const app = read('../App.tsx');
     const summary = read('./SummaryMetricsGrid.tsx');
+    const marketTools = read('./MarginMarketTools.tsx');
     expect(app).toContain('<InfoMarker />');
     expect(app).toContain('aria-expanded={quoteProviderDetailsOpen}');
     expect(summary).toContain('<InfoTooltip');
-    expect(summary).toContain('Preview average entry, P&L and margin impact. No order is placed.');
-    expect(summary).toContain('Compare hypothetical exit dates, prices and net proceeds.');
+    expect(marketTools).toContain('Preview average entry, P&L and margin impact. No order is placed.');
+    expect(marketTools).toContain('Compare hypothetical exit dates, prices and net proceeds.');
     expect(summary).not.toContain("<p>{translateText('Model trades, compare exits and research market conditions.",);
   });
 

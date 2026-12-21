@@ -51,6 +51,28 @@ describe('on-demand application code splitting', () => {
     expect(app).toContain('Preparing settings');
   });
 
+  it('loads Margin presentation panels from independent lazy modules', () => {
+    const app = readSource('../App.tsx');
+    const summary = readSource('../components/SummaryMetricsGrid.tsx');
+    const modules = [
+      ['MarginScenarioOutlook', 'MarginScenarioOutlook'],
+      ['MarginSectionNavigation', 'MarginSectionNavigation'],
+      ['MarginQuoteHeaderMeta', 'MarginQuoteHeaderMeta'],
+      ['MarginQuoteProvenancePopover', 'MarginQuoteHeaderMeta']
+    ] as const;
+
+    for (const [component, moduleName] of modules) {
+      expect(app, component).toContain(`import('./components/${moduleName}')`);
+      expect(app, component).not.toContain(`import('./components/SummaryMetricsGrid').then(({ ${component} })`);
+    }
+    expect(summary).toContain("import { MarginMarketTools } from './MarginMarketTools';");
+    expect(summary).not.toContain('export function MarginSectionNavigation');
+    expect(summary).not.toContain('export function MarginScenarioOutlook');
+    expect(readSource('../components/MarginSectionNavigation.tsx')).toContain('export function MarginSectionNavigation');
+    expect(readSource('../components/MarginScenarioOutlook.tsx')).toContain('export function MarginScenarioOutlook');
+    expect(readSource('../components/MarginQuoteHeaderMeta.tsx')).toContain('export function MarginQuoteProvenancePopover');
+  });
+
   it('defers modal-only code until the corresponding dialog is opened', () => {
     const app = readSource('../App.tsx');
     const components = [
