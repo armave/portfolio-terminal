@@ -12,7 +12,8 @@ function readSettingsSource(): string {
     './SettingsPortfolioSection.tsx',
     './SettingsBrokerSection.tsx',
     './SettingsMaintenanceSection.tsx',
-    './settingsPresentation.ts'
+    './settingsPresentation.ts',
+    './useSettingsFinancialForms.ts',
   ].map(path => readFileSync(new URL(path, import.meta.url), 'utf8')).join('\n');
 }
 
@@ -192,6 +193,33 @@ describe('portfolio planning settings', () => {
     expect(source).toContain('Buy More maintenance reserve (percentage points)');
     expect(source).toContain('Default funding for new broker positions');
     expect(source).toContain("emitUiEvent('settings:save-portfolio-settings'");
+    expect(appSource).toContain("requireAdmin('change portfolio planning settings')");
+    expect(appSource).toContain("requireAdmin('reset portfolio planning settings')");
+  });
+});
+
+describe('Settings financial form controller', () => {
+  it('keeps broker-rule and portfolio-planning drafts derived from their canonical persisted settings', () => {
+    const source = readSettingsSource();
+    expect(source).toContain('useSettingsFinancialForms({');
+    expect(source).toContain('rules,');
+    expect(source).toContain('portfolioSettings: portfolio.portfolioSettings');
+    expect(source).toContain('toBrokerRulesFormValues(rules)');
+    expect(source).toContain('toPortfolioSettingsFormValues(portfolioSettings)');
+    expect(source).toContain('setRuleValues(toBrokerRulesFormValues(rules))');
+    expect(source).toContain('setPortfolioSettingValues(toPortfolioSettingsFormValues(portfolioSettings))');
+    expect(source).toContain('stopOutInputRef.current?.setCustomValidity(\'\')');
+    expect(source).toContain('setPortfolioSettingValues(persistedPortfolioSettingForm)');
+    expect(source).toContain('setRuleValues(toBrokerRulesFormValues(rules))');
+  });
+
+  it('leaves save/reset authority in the existing Settings sections and admin runtime handlers', () => {
+    const source = readSettingsSource();
+    const appSource = readFileSync(new URL('../../app.ts', import.meta.url), 'utf8');
+    expect(source).toContain("emitUiEvent('settings:save-portfolio-settings'");
+    expect(source).toContain("emitUiEvent('settings:save-broker-rules'");
+    expect(appSource).toContain("requireAdmin('change broker rules')");
+    expect(appSource).toContain("requireAdmin('reset broker rules')");
     expect(appSource).toContain("requireAdmin('change portfolio planning settings')");
     expect(appSource).toContain("requireAdmin('reset portfolio planning settings')");
   });
