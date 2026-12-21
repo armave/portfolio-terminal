@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getMobileWorkspaceNavigationViews, getWorkspaceNavigationViews, isBalanceDeskView, isMarginDeskView, resolveMobileWorkspaceNavigationView, resolveTabNavigationIndex, shouldRefreshQuotesOnNavigation, shouldRefreshQuotesWhenEnteringBalance } from './tabNavigation';
+import { getMobileWorkspaceNavigationViews, getWorkspaceNavigationViews, isBalanceDeskView, isMarginDeskView, isMarginWorkspaceView, isNonMarginDeskView, isTickerMarginDeskView, resolveMobileWorkspaceNavigationView, resolveTabNavigationIndex, shouldRefreshQuotesOnNavigation, shouldRefreshQuotesWhenEnteringBalance } from './tabNavigation';
 
 describe('workspace destination ordering', () => {
   it('keeps administrator destinations after zero, one, or many ticker choices', () => {
@@ -59,6 +59,23 @@ describe('resolveTabNavigationIndex', () => {
     expect(resolveTabNavigationIndex(-1, 3, 'ArrowRight')).toBeNull();
     expect(resolveTabNavigationIndex(3, 3, 'ArrowLeft')).toBeNull();
     expect(resolveTabNavigationIndex(0, 1, 'ArrowRight')).toBeNull();
+  });
+});
+
+
+describe('Margin workspace view classification', () => {
+  it('classifies non-Margin desks consistently for every app-shell consumer', () => {
+    for (const view of ['CASH_CUSHION', 'BALANCE', 'CLOSED_HISTORY', 'GUEST_HISTORY', 'SETTINGS']) {
+      expect(isNonMarginDeskView(view)).toBe(true);
+      expect(isMarginWorkspaceView(view)).toBe(false);
+      expect(isTickerMarginDeskView(view, true)).toBe(false);
+    }
+    expect(isNonMarginDeskView('COMBINED')).toBe(false);
+    expect(isMarginWorkspaceView('COMBINED')).toBe(true);
+    expect(isTickerMarginDeskView('COMBINED', true)).toBe(false);
+    expect(isMarginWorkspaceView('AAPL')).toBe(true);
+    expect(isTickerMarginDeskView('AAPL', true)).toBe(true);
+    expect(isTickerMarginDeskView('AAPL', false)).toBe(false);
   });
 });
 
