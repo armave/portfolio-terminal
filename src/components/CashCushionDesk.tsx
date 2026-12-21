@@ -4,7 +4,7 @@ import { useDeviceDisclosure } from '../ui/useDeviceDisclosure';
 import { portfolioStore, usePortfolioSelector } from '../store/portfolioStore';
 import { formatUSD, formatQuoteMetadata } from '../utils/formatters';
 import { sentimentLabel, type SentimentDirection } from '../features/quotes/sentiment';
-import type { ActiveTrancheMix, ActiveTrancheType } from '../types/portfolio';
+import type { ActiveTrancheType } from '../types/portfolio';
 import { getActiveTrancheType, normalizeActiveTrancheMix, FreedomExecutedTradeLike } from '../domain/freedomPortfolio';
 import { addBrokerEventListener, emitBrokerEvent } from '../services/brokerEventBus';
 import { useQuoteRefreshInterval } from '../ui/useQuoteRefreshInterval';
@@ -32,7 +32,7 @@ import { CashCushionHoldingsTable } from './CashCushionHoldingsTable';
 import { CashCushionPurchaseLots, type CashCushionPurchaseLotRowViewModel } from './CashCushionPurchaseLots';
 import type { ActiveTrancheAllocationDraft } from './CashCushionFundingAllocationEditor';
 import type { GuestAnalystTarget, GuestStockCardViewModel, CashHoldingTableRenderRow } from './cashCushionPresentation';
-import { EMPTY_GUEST_ASSIGNMENTS, EMPTY_TRANCHE_MIXES, EMPTY_TRANCHE_TYPES, buildGuestStockCardViewModels, deriveCashCushionActiveTranches, deriveGuestAnalystTickerKey, summarizeCashCushionFundingMix } from './cashCushionViewModels';
+import { buildGuestStockCardViewModels, deriveCashCushionActiveTranches, deriveGuestAnalystTickerKey, summarizeCashCushionFundingMix } from './cashCushionViewModels';
 import { getAppLanguage, translateText } from '../services/i18n';
 import { emitUiEvent } from '../ui/uiEventBus';
 import {
