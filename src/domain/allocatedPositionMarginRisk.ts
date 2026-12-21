@@ -6,7 +6,7 @@ import {
   isValidFreeCashInput,
   isValidSignedAccountBalance
 } from './portfolioValuation';
-import { getQuoteFreshness, summarizeQuoteFreshness } from '../utils/formatters';
+import { summarizeQuoteFreshness } from '../utils/formatters';
 import type { BoardState, BrokerAssumptions, PositionRecord } from '../types/portfolio';
 
 function usableMarketPrice(value: unknown): number | null {
