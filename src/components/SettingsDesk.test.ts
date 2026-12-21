@@ -5,6 +5,7 @@ import { findSettingsSectionMatches, readBrokerRulesFormValues, toBrokerRulesFor
 function readSettingsSource(): string {
   return [
     './SettingsDesk.tsx',
+    './useSettingsUserManagement.ts',
     './SettingsPreferencesSection.tsx',
     './SettingsSyncBackupSection.tsx',
     './SettingsWorkspaceAdminSection.tsx',
@@ -48,6 +49,17 @@ describe('expandable user management and guest preview actions', () => {
     expect(source).toContain("translateText('View as')");
     expect(source).toContain("translateText('Shared workspace')");
     expect(source).toContain("!account?.isImpersonating &&");
+  });
+});
+
+describe('Settings access management controller extraction', () => {
+  it('keeps user-directory loading scoped to expanded administrator management with stale-response guards', () => {
+    const source = readSettingsSource();
+    expect(source).toContain('useSettingsUserManagement({');
+    expect(source).toContain('if (currentUser?.role !== "admin" || !userManagementOpen)');
+    expect(source).toContain('if (generation !== usersLoadGenerationRef.current) return;');
+    expect(source).toContain('usersLoadGenerationRef.current += 1;');
+    expect(source).toContain("await deleteUser(user.id)");
   });
 });
 
