@@ -63,6 +63,7 @@ describe('Settings access management controller extraction', () => {
     expect(source).toContain('operationGenerationRef.current');
     expect(source).toContain('operationGeneration !== operationGenerationRef.current');
     expect(source).toContain('currentUser?.id, currentUser?.role');
+    expect(source).toContain('usersScopeKey === currentUserScopeKey ? users : []');
   });
 });
 
