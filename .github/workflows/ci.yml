@@ -400,6 +400,7 @@ jobs:
 
             UX_EXPECT_NEW_HEADER=true \
               UX_EXPECT_REDACT_CLOUD_ERRORS=true \
+              UX_EXPECT_STICKY_STACKING=true \
               BROWSER_DIAGNOSTICS_DIR="$GITHUB_WORKSPACE/artifacts/browser-diagnostics/after" \
               UX_SCREENSHOT_DIR="$GITHUB_WORKSPACE/artifacts/ux-visual-review/after" \
               BROWSER_SMOKE_PORT=4174 \

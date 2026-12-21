@@ -1983,6 +1983,7 @@ table td {
 }
 
 #mainTerminalView {
+  --workspace-sticky-header-offset: 0rem;
   width: min(100%, 96rem);
   max-width: 96rem;
   min-width: 0;
@@ -4469,6 +4470,8 @@ table tbody tr:hover {
   gap: 0.5rem 0.85rem;
   min-width: 0;
   width: 100%;
+  padding-block: 0.15rem 0.3rem;
+  padding-inline: clamp(0.35rem, 0.8vw, 0.75rem);
 }
 
 
@@ -4511,7 +4514,7 @@ table tbody tr:hover {
   width: 100%;
   min-width: 0;
   max-width: 100%;
-  padding: 0.125rem 0.05rem;
+  padding: 0.125rem 0.35rem;
   overflow-x: auto;
   overflow-y: hidden;
   overscroll-behavior-x: contain;
@@ -4740,7 +4743,7 @@ table tbody tr:hover {
     flex-wrap: wrap;
     justify-content: center;
     overflow: visible;
-    padding: 0.125rem 0;
+    padding: 0.125rem 0.35rem;
   }
 
   #tickerTabs>.workspace-nav-ticker-list {
@@ -6643,8 +6646,8 @@ table tbody tr:hover {
 /* Selected ticker section navigation: immediate, low-paint interaction feedback. */
 .margin-section-nav {
   position: sticky;
-  top: calc(env(safe-area-inset-top, 0px) + 0.5rem);
-  z-index: 40;
+  top: calc(env(safe-area-inset-top, 0px) + var(--workspace-sticky-header-offset, 0rem) + 0.5rem);
+  z-index: 20;
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
@@ -6714,7 +6717,7 @@ table tbody tr:hover {
 #tickerProjectionsSection,
 #projectionTableContainer,
 #marketInsightsPanel {
-  scroll-margin-top: calc(env(safe-area-inset-top, 0px) + 4.5rem);
+  scroll-margin-top: calc(env(safe-area-inset-top, 0px) + var(--workspace-sticky-header-offset, 0rem) + 4.5rem);
 }
 .ticker-scenario-outlook__header>p {
   margin: 0;
@@ -7036,6 +7039,7 @@ table tbody tr:hover {
 @media (min-width: 640px) {
   #mainTerminalView {
     padding-bottom: 1.5rem;
+    --workspace-sticky-header-offset: 4rem;
   }
 
   #boardHeaderBanner {
@@ -7044,6 +7048,17 @@ table tbody tr:hover {
     z-index: 30;
     background: rgb(2 6 23 / 92%);
     backdrop-filter: blur(12px);
+  }
+}
+
+/* The header grows when navigation and status groups wrap into separate rows. */
+@media (min-width: 640px) and (max-width: 1100px) {
+  #mainTerminalView {
+    --workspace-sticky-header-offset: 6rem;
+  }
+
+  #mainTerminalView:has(#tickerTabs > .workspace-nav-ticker-list) {
+    --workspace-sticky-header-offset: 10rem;
   }
 }
 

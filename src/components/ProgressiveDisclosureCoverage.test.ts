@@ -39,12 +39,12 @@ describe('progressive disclosure coverage', () => {
     expect(performance).toContain('TWR uses linked Modified Dietz, a flow-weighted approximation.');
   });
 
-  it('keeps AI data-use and live-feed diagnostics discoverable in collapsed disclosures', () => {
+  it('keeps AI data-use details discoverable through a tooltip and live-feed diagnostics in disclosures', () => {
     const ai = read('./MarginIntelligenceModal.tsx');
     const buyMore = read('./BuyMoreModal.tsx');
     const exitComparison = read('./ExitComparisonModal.tsx');
     const depth = read('./MarketDepthModal.tsx');
-    expect(ai).toContain("<InfoDisclosure label={translateText('AI data use and storage'");
+    expect(ai).toContain("<InfoTooltip label={translateText('AI data use and storage'");
     expect(ai).toContain('selected portfolio facts and up to 12 recent news headlines');
     expect(buyMore).toContain('<InfoDisclosure label={translateText(\'Scenario summary\', language)}>');
     expect(buyMore).not.toContain('useDeviceDisclosure');
