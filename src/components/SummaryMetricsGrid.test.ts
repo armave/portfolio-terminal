@@ -691,10 +691,10 @@ describe('selected Margin navigation and progressive disclosure', () => {
     expect(sectionNavigationSource).toContain("window.addEventListener('scroll', updateActiveSection, { passive: true })");
     expect(sectionNavigationSource).toContain("document.addEventListener('scroll', updateActiveSection, true)");
     expect(sectionNavigationSource).toContain("window.addEventListener('resize', updateActiveSection)");
-    expect(marginSource).toContain('const activationTop = Math.max(80, navBottom + 48);');
+    expect(sectionNavigationSource).toContain('const activationTop = Math.max(80, navBottom + 48);');
     expect(sectionNavigationSource).toContain("window.removeEventListener('scroll', updateActiveSection)");
     expect(sectionNavigationSource).toContain("document.removeEventListener('scroll', updateActiveSection, true)");
-    expect(marginSource).toContain('window.cancelAnimationFrame(pendingFrame)');
+    expect(sectionNavigationSource).toContain('window.cancelAnimationFrame(pendingFrame)');
     expect(sectionNavigationSource).toContain("const activeSectionPreferenceRef = useRef<'tickerProjectionsSection' | 'marketInsightsPanel' | null>(null)");
     expect(sectionNavigationSource).toContain("section.bottom > 0 && section.top < window.innerHeight");
     expect(sectionNavigationSource).toContain("Math.abs(left.top - activationTop) - Math.abs(right.top - activationTop)");
@@ -714,9 +714,9 @@ describe('selected Margin navigation and progressive disclosure', () => {
     expect(sectionNavigationSource).toContain("crossedSections[crossedSections.length - 1]?.id ?? nearestSection?.id");
     expect(sectionNavigationSource).toContain("if (!hasVisiblePreference) activeSectionPreferenceRef.current = null");
     expect(sectionNavigationSource).toContain("activeSectionPreferenceRef.current = null;");
-    expect(marginSource).toContain("activeSectionPreferenceRef.current = null;");
-    expect(marginSource).toContain("activeSectionPreferenceRef.current = null;");
-    expect(marginSource).toContain('nav.scrollTo({');
+    expect(sectionNavigationSource).toContain("activeSectionPreferenceRef.current = null;");
+    expect(sectionNavigationSource).toContain("activeSectionPreferenceRef.current = null;");
+    expect(sectionNavigationSource).toContain('nav.scrollTo({');
     expect(appSource.indexOf('<MemoMarginSectionNavigation />')).toBeLessThan(
       appSource.indexOf('id="portfolioMetricsGrid"')
     );
