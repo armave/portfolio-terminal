@@ -23,6 +23,8 @@ export function useSettingsUserManagement({
   const [users, setUsers] = useState<AuthUser[]>([]);
   const [usersScopeKey, setUsersScopeKey] = useState<string | null>(null);
   const currentUserScopeKey = JSON.stringify([currentUser?.id ?? null, currentUser?.role ?? null]);
+  const userManagementOpenRef = useRef(userManagementOpen);
+  userManagementOpenRef.current = userManagementOpen;
   const scopedUsers = usersScopeKey === currentUserScopeKey ? users : [];
   const [usersError, setUsersError] = useState("");
   const [usersSuccess, setUsersSuccess] = useState("");
@@ -64,7 +66,7 @@ export function useSettingsUserManagement({
     // Only request the admin directory while its disclosure panel is open.
     // Ignore late responses after collapse or an account/role transition.
     const generation = ++usersLoadGenerationRef.current;
-    if (currentUser?.role !== "admin" || !userManagementOpen) {
+    if (currentUser?.role !== "admin" || !userManagementOpenRef.current) {
       setUsers([]);
       setEditValues({});
       setUsersError("");
@@ -137,7 +139,7 @@ export function useSettingsUserManagement({
   };
 
   const handleUpdateUser = async (userId: string) => {
-    const user = users.find((record) => record.id === userId);
+    const user = scopedUsers.find((record) => record.id === userId);
     const values = editValues[userId];
     if (!user || !values || savingUser) return;
     const operationGeneration = operationGenerationRef.current;
