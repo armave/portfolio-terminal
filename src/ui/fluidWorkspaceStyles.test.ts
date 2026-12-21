@@ -459,7 +459,7 @@ describe('responsive global workspace shell', () => {
     expect(stylesheet).toMatch(/\.table-scroll-wrapper table thead th,[\s\S]*?\{[^}]*position:\s*sticky;[^}]*z-index:\s*10;/s);
     expect(stylesheet).toMatch(/\.tranche-details-table thead th\s*\{[^}]*position:\s*sticky;[^}]*z-index:\s*10;/s);
     expect(stylesheet).toMatch(/\.ticker-quote-header-meta__popover\s*\{[^}]*z-index:\s*40;/s);
-    expect(stylesheet).toMatch(/\.margin-section-nav\s*\{[^}]*z-index:\s*40;/s);
+    expect(stylesheet).toMatch(/\.margin-section-nav\s*\{[^}]*z-index:\s*20;/s);
   });
 
   it('reserves workspace footer space for the phone navigation without changing tablet padding', () => {
