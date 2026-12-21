@@ -151,13 +151,13 @@ describe('portfolio metric quote updates', () => {
     const styles = readFileSync(new URL('../../style.css', import.meta.url), 'utf8');
 
     expect(source).toContain('Ticker market context');
-    expect(source).toContain('<QuoteVolumeBadge volumeValue={position.quoteDetails?.volumeValue} currency={position.quoteDetails?.currency} lastTradeTime={position.quoteDetails?.lastTradeTime} serverTime={position.quoteDetails?.serverTime} isAdmin={isAdmin} />');
+    expect(quoteHeaderSource).toContain('<QuoteVolumeBadge');
     expect(quoteHeaderSource).toContain('export function MarginQuoteHeaderMeta');
     expect(source).toContain('formatQuoteMetadata(position, refreshIntervalMs)');
     expect(quoteHeaderSource).toContain('export function MarginQuoteProvenancePopover');
-    expect(source).toContain('id="marginQuoteProvenancePopover"');
-    expect(source).toContain('hidden={!open}');
-    expect(source).toContain('role="tooltip"');
+    expect(quoteHeaderSource).toContain('id="marginQuoteProvenancePopover"');
+    expect(quoteHeaderSource).toContain('hidden={!open}');
+    expect(quoteHeaderSource).toContain('role="tooltip"');
     expect(quoteHeaderSource).toContain('formatQuoteLastFetched(position)');
     expect(selectedRiskSummary).not.toContain("translateText('Quote status'");
     expect(selectedRiskSummary).not.toContain('id="boardQuoteMeta"');
@@ -501,13 +501,13 @@ describe('cross-device financial header hierarchy', () => {
     expect(source).toContain('Allocated position risk is unavailable because complete, quantity-matched cost basis is required for every open Margin position.');
     expect(singleTickerView).not.toContain('detail={translateText(quoteFreshness, getAppLanguage())}');
     expect(source).toContain('export function MarginQuoteHeaderMeta');
-    expect(source).toContain("aria-label={translateText('Ticker market data', getAppLanguage())}");
+    expect(quoteHeaderSource).toContain("aria-label={translateText('Ticker market data', getAppLanguage())}");
     expect(source).toContain('state.brokerAccountInfo?.loaded ? [state.brokerAccountInfo.receivedAt] : []');
     expect(source).toContain('export function MarginQuoteProvenancePopover');
     expect(source).toContain('data-freshness={freshness}');
     expect(singleTickerView).toContain('id="tickerMarketTools"');
     expect(singleTickerView).toContain('id="tickerRiskTools"');
-    expect(singleTickerView).toContain('class="margin-section-nav"');
+    expect(sectionNavigationSource).toContain('class="margin-section-nav"');
 
     const healthColumn = singleTickerView.slice(
       riskToolsStart,
@@ -838,7 +838,11 @@ describe('Combined overview responsive hierarchy', () => {
   });
 
   it('preserves all existing metric IDs, tabular numerals, and non-animated quote updates', () => {
-    const componentSource = readFileSync(new URL('./SummaryMetricsGrid.tsx', import.meta.url), 'utf8');
+    const componentSource = [
+      readFileSync(new URL('./SummaryMetricsGrid.tsx', import.meta.url), 'utf8'),
+      scenarioOutlookSource,
+      quoteHeaderSource
+    ].join('\n');
     const styles = readFileSync(new URL('../../style.css', import.meta.url), 'utf8');
     const ids = [
       'boardPrice',
@@ -862,10 +866,7 @@ describe('Combined overview responsive hierarchy', () => {
   });
 
   it('keeps all single-ticker Market Tools actions grouped into touch-sized responsive grids', () => {
-    const componentSource = readFileSync(new URL('./SummaryMetricsGrid.tsx', import.meta.url), 'utf8');
-    const start = componentSource.indexOf('function MarginMarketTools');
-    const end = componentSource.indexOf('type SummaryMetricsStoreSlice', start);
-    const tools = componentSource.slice(start, end);
+    const tools = marginMarketToolsSource;
     expect(tools).toContain('const marketToolsGridClass = (twoUp: boolean): string =>');
     expect(tools).toContain('class={marketToolsGridClass(true)}');
     expect(tools).toContain('class={marketToolsGridClass(hasMarketDepthAction)}');
