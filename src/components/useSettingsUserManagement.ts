@@ -236,7 +236,7 @@ export function useSettingsUserManagement({
   };
 
   return {
-    users,
+    users: scopedUsers,
     usersError,
     usersSuccess,
     initialUsersLoading,
