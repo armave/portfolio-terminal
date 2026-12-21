@@ -53,6 +53,13 @@ describe('Margin browser smoke quote-context ownership', () => {
     expect(browserSmoke).toContain('await assertManyTickerNavigation(page);');
   });
 
+  it('enables sticky header stacking checks for dev/main push builds while retaining the before-build baseline', () => {
+    const workflow = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
+    expect(workflow).toContain("UX_EXPECT_STICKY_STACKING: ${{ github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main' }}");
+    expect(workflow).toContain('UX_EXPECT_STICKY_STACKING=false \\');
+    expect(workflow).toContain('UX_EXPECT_STICKY_STACKING=true \\');
+  });
+
   it('checks that the sticky Margin section rail sits below the sticky workspace header without overlap', () => {
     expect(browserSmoke).toContain('const assertMarginNavigationStacking = async (context) =>');
     expect(browserSmoke).toContain("process.env.UX_EXPECT_STICKY_STACKING !== 'true'");

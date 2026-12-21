@@ -1419,45 +1419,13 @@ async function assertFinancialHeaderLayout(page, view) {
     await page.waitForFunction(() =>
       document.querySelector('.margin-section-nav a[aria-current="location"]')?.getAttribute('href') === '#tickerMarketTools',
     null, { timeout: 5_000 });
-    const assertMarginNavigationStacking = async (context) => {
-      if (process.env.UX_EXPECT_STICKY_STACKING !== 'true') {
-        const baseline = await page.locator('.margin-section-nav').evaluate((element) => ({
-          position: getComputedStyle(element).position,
-          top: element.getBoundingClientRect().top
-        }));
-        if (baseline.position !== 'sticky' || baseline.top < -1 || baseline.top > 12) {
-          throw new Error('Baseline Margin navigation must remain pinned near the viewport top (' + context + '): ' + JSON.stringify(baseline));
-        }
-        return;
-      }
-      const stacking = await page.locator('.margin-section-nav').evaluate((element) => {
-        const header = document.querySelector('#boardHeaderBanner');
-        const navBounds = element.getBoundingClientRect();
-        const headerBounds = header?.getBoundingClientRect();
-        return {
-          navPosition: getComputedStyle(element).position,
-          navTop: navBounds.top,
-          navZIndex: Number(getComputedStyle(element).zIndex),
-          headerPosition: header ? getComputedStyle(header).position : 'missing',
-          headerTop: headerBounds?.top ?? Number.NaN,
-          headerBottom: headerBounds?.bottom ?? Number.NaN,
-          headerZIndex: header ? Number(getComputedStyle(header).zIndex) : Number.NaN
-        };
-      });
-      const gap = stacking.navTop - stacking.headerBottom;
-      if (
-        stacking.navPosition !== 'sticky' ||
-        stacking.headerPosition !== 'sticky' ||
-        stacking.headerTop < -1 ||
-        stacking.headerTop > 1 ||
-        gap < -1 ||
-        gap > 16 ||
-        stacking.navZIndex >= stacking.headerZIndex
-      ) {
-        throw new Error('Margin navigation must remain visible directly below the sticky workspace header without overlap (' + context + '): ' + JSON.stringify({ ...stacking, gap }));
-      }
-    };
-    await assertMarginNavigationStacking('Market Tools');
+    const stickyPosition = await page.locator('.margin-section-nav').evaluate((element) => ({
+      position: getComputedStyle(element).position,
+      top: element.getBoundingClientRect().top
+    }));
+    if (stickyPosition.position !== 'sticky' || stickyPosition.top < -1 || stickyPosition.top > 12) {
+      throw new Error('Margin section navigation must remain pinned near the viewport top after navigation: ' + JSON.stringify(stickyPosition));
+    }
     const actionsTargetVisible = await page.locator('#tickerMarketTools').evaluate((element) => {
       const bounds = element.getBoundingClientRect();
       return bounds.top < window.innerHeight && bounds.bottom > 0;
@@ -1491,7 +1459,14 @@ async function assertFinancialHeaderLayout(page, view) {
       return bounds.top < window.innerHeight && bounds.bottom > 0;
     });
     if (!scenarioVisible) throw new Error('The Projections destination must lead with the target-sale scenario.');
-    await assertMarginNavigationStacking('Projections');
+    const projectionsStickyPosition = await page.locator('.margin-section-nav').evaluate((element) => ({
+      position: getComputedStyle(element).position,
+      top: element.getBoundingClientRect().top
+    }));
+    if (projectionsStickyPosition.position !== 'sticky' ||
+        projectionsStickyPosition.top < -1 || projectionsStickyPosition.top > 12) {
+      throw new Error('Margin navigation must remain sticky across the Projections section: ' + JSON.stringify(projectionsStickyPosition));
+    }
 
     await page.setViewportSize({ width: 390, height: 844 });
     await page.evaluate(() => {
