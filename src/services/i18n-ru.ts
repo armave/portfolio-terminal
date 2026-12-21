@@ -2037,4 +2037,8 @@ export const RU_TRANSLATIONS: Record<string, string> = {
   'P&L unavailable': 'Прибыль/убыток недоступны',
   'Current cash and margin debt are account-state snapshots; history filters do not change them.': 'Текущие денежные средства и маржинальный долг — снимки состояния счёта; фильтры истории на них не влияют.',
   'Historical movement across all matching rows, not a full-account lifetime total.': 'Историческое движение по всем подходящим строкам, а не совокупный итог по счёту за всё время.',
+  'Could not connect to the authentication service.': 'Не удалось подключиться к службе аутентификации.',
+  'The account was created, but this device could not establish its session.': 'Учётная запись создана, но этому устройству не удалось установить сеанс.',
+  'Authentication failed.': 'Не удалось выполнить вход.',
+
 };
