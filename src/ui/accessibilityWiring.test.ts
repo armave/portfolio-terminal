@@ -281,10 +281,11 @@ describe('Stage 10 accessibility wiring', () => {
     expect(source).toContain('unpricedMarginPositionCount > 0');
     expect(source).toContain("translateText('Unpriced positions', getAppLanguage())");
     expect(source).toContain('valuationStatus={valuationStatus}');
-    expect(source).toContain("const riskValuationStatus = allocationBasis.status !== 'complete' || !Number.isFinite(allocatedDebt) ? 'incomplete' : positionValuationStatus;");
+    const riskInputs = readSource('../domain/allocatedPositionMarginRisk.ts');
+    expect(source).toContain('const riskValuationStatus = allocatedRiskInput.quality;');
     expect(source).toContain('valuationStatus={riskValuationStatus}');
-    expect(source).toContain('cashHoldingsForQuotes');
-    expect(source).toContain('accountBalanceStale: brokerBalanceIsStale');
+    expect(riskInputs).toContain('cashHoldingsForQuotes');
+    expect(riskInputs).toContain('accountBalanceStale: brokerBalanceIsStale');
     expect(source).toContain("valuationStatus === 'incomplete'");
     expect(source).toContain('Margin risk estimate unavailable until the account balance and every holding can be valued.');
     expect(source).not.toContain('Some market quotes or broker account data are stale, delayed, or lack verifiable observation times.');
