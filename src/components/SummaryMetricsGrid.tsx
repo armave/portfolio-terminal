@@ -5,6 +5,7 @@ import { useActiveView, usePortfolioSelector } from '../store/portfolioStore';
 import { formatUSD, formatQuoteFreshnessSummary, formatQuoteLastFetched, formatQuoteMetadata, formatRiskTrigger, getQuoteFreshness, summarizeQuoteFreshness } from '../utils/formatters';
 import { arePortfolioPositionsFinanciallyEqual, calculateCombinedMetrics } from '../domain/portfolioSelectors';
 import { resolveMarginPositionAllocationBasis, resolveMarginPositionCostBasis } from '../domain/marginCostBasis';
+import { buildAllocatedPositionMarginRiskInput } from '../domain/allocatedPositionMarginRisk';
 import { FREEDOM_BROKER_TIME_ZONE } from '../domain/brokerAssumptions';
 import { getAppLanguage, translateText } from '../services/i18n';
 import {
@@ -1248,107 +1249,15 @@ function SummaryMetricsGridView({ isAdmin }: { isAdmin: boolean }) {
     commSell
   )} ${translateText('sell', getAppLanguage())})`;
   const marginChargedText = Number.isFinite(posMarginCharged) ? formatUSD(posMarginCharged) : '—';
-  const cashUnpricedHoldingCount = (state.cashCushion?.holdings || []).filter((holding) => {
-    const shares = Number(holding.shares);
-    const marketPrice = getUsableMarketPrice(holding.currentPrice) ?? getUsableMarketPrice(holding.price);
-    return Number.isFinite(shares) && shares > 0 && marketPrice === null;
-  }).length;
-  const positionUnpricedHoldingCount = (usableMarketPrice === null ? 1 : 0) + cashUnpricedHoldingCount;
-  const cashHoldingsForQuotes = (state.cashCushion?.holdings || [])
-    .filter((holding) => Number(holding.shares) > 0)
-    .map((holding) =>
-      (getUsableMarketPrice(holding.currentPrice) ?? getUsableMarketPrice(holding.price)) === null
-        ? { ...holding, quoteUpdatedAt: undefined, quoteSource: undefined, quoteDetails: undefined }
-        : holding
-    );
-  const positionQuoteHolding = usableMarketPrice === null
-    ? { ...pos, quoteUpdatedAt: undefined, quoteSource: undefined, quoteDetails: undefined }
-    : pos;
-  const positionQuoteSummary = summarizeQuoteFreshness(
-    [positionQuoteHolding, ...cashHoldingsForQuotes],
+  const allocatedRiskInput = buildAllocatedPositionMarginRiskInput(
+    state,
+    selectedTicker,
+    rules,
     Date.now(),
     refreshIntervalMs
   );
-  const accountBalanceAvailable = isValidSignedAccountBalance(state.balance);
-  const freeCashAvailable = isValidFreeCashInput(freeCashInput);
-  const hasCurrentBrokerUsdBalance = state.brokerAccountInfo?.loaded === true &&
-    Array.isArray(state.brokerAccountInfo.balances) &&
-    state.brokerAccountInfo.balances.some((balance) =>
-      String(balance.currency ?? '').toUpperCase() === 'USD' &&
-      isValidSignedAccountBalance(balance.amount)
-    );
-  const brokerBalanceIsStale = isBrokerAccountBalanceProvisional({
-    loaded: state.brokerAccountInfo?.loaded,
-    status: state.brokerAccountInfo?.status,
-    quality: state.brokerAccountInfo?.quality,
-    hasCurrentUsdBalance: hasCurrentBrokerUsdBalance
-  });
-  const positionValuationStatus = getPortfolioValuationReliability({
-    accountBalanceAvailable,
-    freeCashAvailable,
-    accountBalanceStale: brokerBalanceIsStale,
-    unpricedHoldings: positionUnpricedHoldingCount,
-    staleQuotes: positionQuoteSummary.stale,
-    delayedQuotes: positionQuoteSummary.delayed,
-    unknownQuotes: positionQuoteSummary.unknown,
-    unavailableQuotes: positionQuoteSummary.unavailable
-  });
-  const riskValuationStatus = allocationBasis.status !== 'complete' || !Number.isFinite(allocatedDebt) ? 'incomplete' : positionValuationStatus;
-  const allocatedLongExposure = currentMktVal + allocatedCashHoldingsValue;
-  const positionAssets = allocatedLongExposure + allocatedCashBalance;
-  const positionEquity = positionAssets - allocatedDebt;
-  const equityInputsAvailable = accountBalanceAvailable && freeCashAvailable && riskValuationStatus !== 'incomplete' &&
-    Number.isFinite(positionEquity) && Number.isFinite(positionAssets) && positionAssets > 0;
-  const equityPct = equityInputsAvailable ? (positionEquity / positionAssets) * 100 : Number.NaN;
-  const equityText = equityInputsAvailable
-    ? `${formatUSD(positionEquity)} (${Number.isFinite(equityPct) ? equityPct.toFixed(2) + "%" : "N/A"})`
-    : translateMarginText('Allocated equity unavailable', getAppLanguage());
-  const inputUnavailableReason = allocationBasis.status !== 'complete'
-    ? 'Allocated position risk is unavailable because complete, quantity-matched cost basis is required for every open Margin position.'
-    : undefined;
-
-  const riskObservationValues: unknown[] = [
-    state.brokerAccountInfo?.observedAt,
-    pos.quoteDetails?.sourceTimestamp,
-    ...(cashHoldingsForQuotes.map(holding => holding.quoteDetails?.sourceTimestamp))
-  ];
-  const riskObservedAt = riskObservationValues.length > 0 &&
-    riskObservationValues.every(value => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0)
-    ? Math.min(...riskObservationValues as number[])
-    : null;
-  const riskReceiptValues: unknown[] = [
-    ...(state.brokerAccountInfo?.loaded ? [state.brokerAccountInfo.receivedAt] : []),
-    pos.quoteUpdatedAt ?? pos.quoteDetails?.receivedAt,
-    ...cashHoldingsForQuotes.map(holding => holding.quoteUpdatedAt ?? holding.quoteDetails?.receivedAt)
-  ];
-  const riskReceivedAt = riskReceiptValues.length > 0 &&
-    riskReceiptValues.every(value => typeof value === 'number' && Number.isSafeInteger(value) && value > 0)
-    ? Math.min(...riskReceiptValues as number[])
-    : null;
-  const riskFreshness = positionQuoteSummary.stale > 0
-    ? 'stale'
-    : positionQuoteSummary.delayed > 0
-      ? 'delayed'
-      : positionQuoteSummary.unknown > 0 || positionQuoteSummary.unavailable > 0
-        ? 'unknown'
-        : 'fresh';
-  const risk = computeMarginRiskDisplay({
-    currency: 'USD',
-    positionIntegrityComplete: !hasUnresolvedBrokerPositionIntegrity(state.brokerAccountInfo),
-    longExposure: allocatedLongExposure,
-    shortExposure: 0,
-    cashBalance: allocatedCashBalance,
-    marginDebt: allocatedDebt,
-    eligibleCollateral: allocatedCashBalance,
-    eligibleCollateralSource: 'configured-assumption',
-    assumptions: rules,
-    accountEquityHealthReferenceRatio: state.portfolioSettings?.accountEquityHealthReferenceRatio,
-    quality: riskValuationStatus,
-    freshness: riskFreshness,
-    observedAt: riskObservedAt,
-    receivedAt: riskReceivedAt,
-    calculatedAt: Date.now()
-  });
+  if (!allocatedRiskInput) return null;
+  const risk = computeMarginRiskDisplay(allocatedRiskInput);
   const positionRiskValue = allocationBasis.status === 'complete' ? risk.summaryText.split(' · ')[0] : translateText('Unavailable', getAppLanguage());
   const positionRiskDetail = allocationBasis.status === 'complete'
     ? getHeaderRiskDetail(risk)
