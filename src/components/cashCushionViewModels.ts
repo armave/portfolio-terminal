@@ -1,5 +1,5 @@
 import type { ActiveBrokerTranche, ActiveTrancheMix, ActiveTrancheType, CashStockHolding, PositionRecord } from '../types/portfolio';
-import type { FreedomExecutedTrade } from '../types/freedomTrade';
+import type { FreedomExecutedTradeLike } from '../domain/freedomPortfolio';
 import { getActiveTrancheType, getActiveTranchesFromTrades, normalizeActiveTrancheMix } from '../domain/freedomPortfolio';
 import { getAssignableActiveTrancheCashQuantity } from '../domain/activeTrancheGuestAssignment';
 import { getActiveTrancheMarketPrice } from '../features/cash/cashCushionModel';
@@ -14,7 +14,7 @@ export const EMPTY_GUEST_ASSIGNMENTS: Record<string, string> = {};
 export function deriveCashCushionActiveTranches(input: {
   guestUserId?: string;
   guestTranches?: ActiveBrokerTranche[];
-  executedTrades: FreedomExecutedTrade[];
+  executedTrades: FreedomExecutedTradeLike[];
   brokerAccountInfo: Parameters<typeof getActiveTranchesFromTrades>[1];
   activeTrancheGuestAssignments?: Record<string, string>;
   activeTrancheTypes?: Record<string, ActiveTrancheType>;
