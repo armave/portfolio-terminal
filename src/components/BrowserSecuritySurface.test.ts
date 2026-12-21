@@ -101,7 +101,6 @@ describe('browser security source boundaries', () => {
       'MarketInsightsPanel.tsx',
       'MarketNewsArticleDialog.tsx',
       'SettingsDesk.tsx',
-      'SummaryMetricsGrid.tsx'
     ]);
 
     const marginNavigationAnchors = readFileSync(join(componentRoot, 'MarginSectionNavigation.tsx'), 'utf8')
