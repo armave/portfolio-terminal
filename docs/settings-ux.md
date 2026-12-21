@@ -45,6 +45,12 @@ The diagnostic reads only the active account-scoped namespace and checks Indexed
 - Reset is isolated in a collapsed Danger zone. The existing runtime confirmation and requireAdmin boundary remain in place. Reset clears local and cloud portfolio/history state, not broker-held TradeNet records.
 - Do not create a second cloud-pull action for the same event or provide a client-only shortcut around authorization.
 
+## Financial form draft ownership
+
+The extracted `src/components/useSettingsFinancialForms.ts` hook owns the local editable drafts and dirty/cancel state for broker assumptions and app-side portfolio planning settings. Its persisted inputs remain the canonical `PortfolioStore.brokerAssumptions` and optional `PortfolioState.portfolioSettings` values. Incoming persisted-field changes continue to reinitialize their corresponding draft, preserving the existing Restore defaults behavior; Cancel restores the latest persisted values rather than a stale mount-time copy.
+
+The hook also retains the stop-out-versus-maintenance custom-validity check used by the broker form. The section components still read and validate the submitted controls, convert them with the existing `settingsPresentation.ts` functions, and emit the same typed save/reset events. `app.ts` remains responsible for administrator authorization and store persistence. No financial formulas, numeric precision, broker assumptions, planning defaults, persisted keys, or save semantics are changed.
+
 ## Financial settings presentation
 
 Portfolio planning guardrails are visually grouped separately from new-position defaults. Broker assumptions are grouped into financing/rollover, margin-risk thresholds, and trading commissions. Dirty drafts expose an explicit Cancel changes action that restores the latest persisted values; Save remains disabled when broker assumptions are unchanged. Existing input IDs, typed event payloads, normalization, validation, persistence scope, and saved-value semantics remain unchanged.
