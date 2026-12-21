@@ -56,7 +56,7 @@ describe('Settings access management controller extraction', () => {
   it('keeps user-directory loading scoped to expanded administrator management with stale-response guards', () => {
     const source = readSettingsSource();
     expect(source).toContain('useSettingsUserManagement({');
-    expect(source).toContain('if (currentUser?.role !== "admin" || !userManagementOpen)');
+    expect(source).toContain('if (currentUser?.role !== "admin" || !userManagementOpenRef.current)');
     expect(source).toContain('if (generation !== usersLoadGenerationRef.current) return;');
     expect(source).toContain('usersLoadGenerationRef.current += 1;');
     expect(source).toContain("await deleteUser(user.id)");
