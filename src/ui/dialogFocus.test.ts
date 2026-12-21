@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { acquireDialogScrollLock, focusElementWithoutScrolling, getDialogFocusableElements, isolateDialogBackground, isTopmostActiveDialog, registerActiveDialog, resolveDialogRestoreTarget, resolveDialogRestoreTargetOnClose, restoreScrollPositionImmediately, trapDialogTabKey } from './dialogFocus';
 
@@ -88,6 +89,13 @@ function makeEvent(shiftKey = false) {
 }
 
 describe('dialog focus management', () => {
+  it('isolates the workspace in a layout effect before the modal can be painted', () => {
+    const source = readFileSync(new URL('./dialogFocus.ts', import.meta.url), 'utf8');
+    expect(source).toContain("import { useLayoutEffect, useRef } from 'preact/hooks';");
+    expect(source).toContain('useLayoutEffect(() => {');
+    expect(source).not.toContain("import { useEffect, useRef } from 'preact/hooks';");
+  });
+
   it('gives keyboard ownership to the newest open dialog and restores the previous layer', () => {
     const firstDialog = {} as HTMLElement;
     const secondDialog = {} as HTMLElement;
