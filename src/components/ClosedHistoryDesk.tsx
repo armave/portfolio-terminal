@@ -43,7 +43,6 @@ import type {
   ClosedHistoryFundingFilter,
   ClosedHistoryPerformanceFilter,
   ClosedHistorySortOrder,
-  ClosedHistoryTradeLike,
   ClosedTradeRecord
 } from '../features/trades/closedHistoryRows';
 import type { ClosedTradeAllocation } from '../types/portfolio';
@@ -753,9 +752,8 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
     showDelayMs: WORKSPACE_ACTIVITY_INDICATOR_SHOW_DELAY_MS,
     minimumVisibleMs: 650
   });
-  const locale = getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US';
   const lastBrokerRefreshText = lastBrokerRefreshAt
-    ? getClosedTradeTimestampFormatter(locale === 'ru-RU' ? 'ru-RU' : 'en-US').format(new Date(lastBrokerRefreshAt))
+    ? formatClosedTradeTimestamp(lastBrokerRefreshAt)
     : translateText('No provider refresh confirmed yet', getAppLanguage());
   const brokerHistoryStatus = brokerTradesError ? 'Stale' : lastBrokerRefreshAt ? 'Updated' : brokerTrades.length > 0 ? 'Cached' : 'Not loaded';
   const cashflowStatus = cashflowSyncMessage ? 'Needs attention'
