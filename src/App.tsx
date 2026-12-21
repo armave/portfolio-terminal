@@ -639,7 +639,7 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
                           </Suspense>
                         )}
                       </div>
-                      {permissions.isAdmin && !["COMBINED", "CASH_CUSHION", "BALANCE", "CLOSED_HISTORY", "GUEST_HISTORY", "SETTINGS"].includes(activeDeskView) && (
+                      {permissions.isAdmin && isMarginTickerDeskActive && (
                         <Suspense fallback={null}>
                           <MemoMarginQuoteHeaderMeta key={activeDeskView} ticker={activeDeskView} />
                         </Suspense>
@@ -728,7 +728,7 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
                 class={"portfolio-metrics-grid gap-2 text-xs text-slate-300 " + (emptyStateVisible ? "hidden" : "")}
               >
                 {permissions.canViewMarginDesk &&
-                  !["CASH_CUSHION", "BALANCE", "CLOSED_HISTORY", "GUEST_HISTORY", "SETTINGS"].includes(activeDeskView) && (
+                  isMarginWorkspaceView(activeDeskView) && (
                     <Suspense fallback={<DeskLoading title={translateText('Preparing portfolio metrics', getAppLanguage())} message={translateText('Loading portfolio metrics…', getAppLanguage())} accent="cyan" />}>
                       <MemoSummaryMetricsGrid isAdmin={permissions.isAdmin} />
                     </Suspense>
@@ -805,10 +805,10 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
                 <div class="workspace-panel workspace-panel--research" data-workspace-panel="research">
                 <section
                   id="marketInsightsPanel"
-                  class={"market-insights-workspace space-y-4 rounded-lg border border-cyan-900/50 bg-gradient-to-br from-slate-900/80 to-slate-950/90 p-4 shadow-lg shadow-black/10 " + (["CASH_CUSHION", "BALANCE", "CLOSED_HISTORY", "GUEST_HISTORY", "SETTINGS"].includes(activeDeskView) ? "hidden" : "")}
+                  class={"market-insights-workspace space-y-4 rounded-lg border border-cyan-900/50 bg-gradient-to-br from-slate-900/80 to-slate-950/90 p-4 shadow-lg shadow-black/10 " + (!isMarginWorkspaceView(activeDeskView) ? "hidden" : "")}
                   aria-label={translateText('Market insights', getAppLanguage())}
                 >
-                  {activeDeskView === 'COMBINED' || isMarginWorkspaceView(activeDeskView) ? (
+                  {isMarginWorkspaceView(activeDeskView) ? (
                     <Suspense fallback={<DeskLoading title={translateText('Preparing market insights', getAppLanguage())} message={translateText('Loading market data panels…', getAppLanguage())} accent="cyan" />}>
                       <MarketInsightsPanel />
                     </Suspense>
