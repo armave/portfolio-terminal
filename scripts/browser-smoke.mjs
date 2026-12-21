@@ -1421,14 +1421,25 @@ async function assertFinancialHeaderLayout(page, view) {
     null, { timeout: 5_000 });
     const assertMarginNavigationStacking = async (context) => {
       if (process.env.UX_EXPECT_STICKY_STACKING !== 'true') {
-        const baseline = await page.locator('.margin-section-nav').evaluate((element) => ({
-          position: getComputedStyle(element).position,
-          top: element.getBoundingClientRect().top
-        }));
-        if (baseline.position !== 'sticky' || baseline.top < -1 || baseline.top > 12) {
-          throw new Error('Baseline Margin navigation must remain pinned near the viewport top (' + context + '): ' + JSON.stringify(baseline));
+        const baseline = await page.locator('.margin-section-nav').evaluate((element) => {
+          const workspace = document.querySelector('#mainTerminalView');
+          return {
+            position: getComputedStyle(element).position,
+            top: element.getBoundingClientRect().top,
+            stickyHeaderOffset: workspace
+              ? getComputedStyle(workspace).getPropertyValue('--workspace-sticky-header-offset').trim()
+              : ''
+          };
+        });
+        // A history-only PR can have an identical before/after tree because the
+        // baseline branch already contains this layout. Use the legacy top-pinned
+        // assertion only for builds without the responsive sticky-offset contract.
+        if (!baseline.stickyHeaderOffset || Number.parseFloat(baseline.stickyHeaderOffset) <= 0) {
+          if (baseline.position !== 'sticky' || baseline.top < -1 || baseline.top > 12) {
+            throw new Error('Baseline Margin navigation must remain pinned near the viewport top (' + context + '): ' + JSON.stringify(baseline));
+          }
+          return;
         }
-        return;
       }
       const stacking = await page.locator('.margin-section-nav').evaluate((element) => {
         const header = document.querySelector('#boardHeaderBanner');
