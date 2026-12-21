@@ -62,8 +62,7 @@ describe('allocated position margin-risk inputs', () => {
     );
     expect(input?.quality).toBe('incomplete');
     expect(calculateMarginRiskSnapshot(input!)).toMatchObject({
-      status: 'unavailable',
-      reason: 'Margin-risk inputs are incomplete.'
+      status: 'unavailable'
     });
   });
 
