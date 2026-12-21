@@ -16,19 +16,23 @@ describe('Margin-only Russian copy localization', () => {
 describe('Margin risk confidence and scope disclosures', () => {
   it('does not collapse malformed cash or signed balance in single-ticker risk allocations', () => {
     const source = readFileSync(new URL('./SummaryMetricsGrid.tsx', import.meta.url), 'utf8');
+    const riskInputs = readFileSync(new URL('../domain/allocatedPositionMarginRisk.ts', import.meta.url), 'utf8');
     expect(source).toContain('if (!isValidFreeCashInput(freeCashInput)) return Number.NaN;');
-    expect(source).toContain('const signedAccountBalance = isValidSignedAccountBalance(state.balance)');
-    expect(source).not.toContain('Math.max(0, Number(state.cashCushion?.freeCash) || 0)');
-    expect(source).not.toContain('Math.max(0, -(Number(state.balance) || 0))');
+    expect(riskInputs).toContain('isValidSignedAccountBalance(state.balance)');
+    expect(riskInputs).not.toContain('Math.max(0, Number(state.cashCushion?.freeCash) || 0)');
+    expect(riskInputs).not.toContain('Math.max(0, -(Number(state.balance) || 0))');
   });
-  it('uses one strict financial-input and broker-freshness policy across both portfolio views', () => {
+  it('shares strict financial-input and broker-freshness policy across ticker risk consumers', () => {
     const source = readFileSync(new URL('./SummaryMetricsGrid.tsx', import.meta.url), 'utf8');
-    expect(source.split('isBrokerAccountBalanceProvisional(')).toHaveLength(3);
+    const riskInputs = readFileSync(new URL('../domain/allocatedPositionMarginRisk.ts', import.meta.url), 'utf8');
+    expect(source.split('isBrokerAccountBalanceProvisional(')).toHaveLength(2);
+    expect(source).toContain('buildAllocatedPositionMarginRiskInput(');
+    expect(riskInputs).toContain('isBrokerAccountBalanceProvisional({');
+    expect(riskInputs).toContain('getPortfolioValuationReliability({');
+    expect(riskInputs).toContain('const freeCashAvailable = isValidFreeCashInput(freeCashInput);');
     expect(source).toContain('freeCashAvailable: valuation.freeCashAvailable');
     expect(source).toContain('    freeCashAvailable,');
-    expect(source).toContain('isValidSignedAccountBalance(state.balance)');
     expect(source).toContain('const freeCashInput = state.cashCushion?.freeCash === undefined');
-    expect(source).toContain('const freeCashAvailable = isValidFreeCashInput(freeCashInput);');
     expect(source).toContain("translateText('Account balance or free cash unavailable'");
   });
   it('keeps provisional risk styling while avoiding redundant status and period labels', () => {
