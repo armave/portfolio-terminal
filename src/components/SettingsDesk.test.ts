@@ -5,13 +5,15 @@ import { findSettingsSectionMatches, readBrokerRulesFormValues, toBrokerRulesFor
 function readSettingsSource(): string {
   return [
     './SettingsDesk.tsx',
+    './useSettingsUserManagement.ts',
     './SettingsPreferencesSection.tsx',
     './SettingsSyncBackupSection.tsx',
     './SettingsWorkspaceAdminSection.tsx',
     './SettingsPortfolioSection.tsx',
     './SettingsBrokerSection.tsx',
     './SettingsMaintenanceSection.tsx',
-    './settingsPresentation.ts'
+    './settingsPresentation.ts',
+    './useSettingsFinancialForms.ts',
   ].map(path => readFileSync(new URL(path, import.meta.url), 'utf8')).join('\n');
 }
 
@@ -42,12 +44,30 @@ describe('expandable user management and guest preview actions', () => {
     expect(source).toContain('id="settingsUserManagement"');
     expect(source).toContain('open={userManagementOpen}');
     expect(source).toContain("onToggle={(event) => setUserManagementOpen");
-    expect(source).toContain('if (currentUser?.role !== "admin" || !userManagementOpen)');
+    expect(source).toContain('if (currentUser?.role !== "admin" || !userManagementOpenRef.current)');
     expect(source).toContain("emitUiEvent('auth:admin-preview-start'");
     expect(source).toContain("user.role === 'guest'");
     expect(source).toContain("translateText('View as')");
     expect(source).toContain("translateText('Shared workspace')");
     expect(source).toContain("!account?.isImpersonating &&");
+  });
+});
+
+describe('Settings access management controller extraction', () => {
+  it('keeps user-directory loading scoped to expanded administrator management with stale-response guards', () => {
+    const source = readSettingsSource();
+    expect(source).toContain('useSettingsUserManagement({');
+    expect(source).toContain('if (currentUser?.role !== "admin" || !userManagementOpenRef.current)');
+    expect(source).toContain('if (generation !== usersLoadGenerationRef.current) return;');
+    expect(source).toContain('usersLoadGenerationRef.current += 1;');
+    expect(source).toContain("await deleteUser(user.id)");
+    expect(source).toContain('operationGenerationRef.current');
+    expect(source).toContain('operationGeneration !== operationGenerationRef.current');
+    expect(source).toContain('currentUser?.id, currentUser?.role');
+    expect(source).toContain('usersScopeKey === currentUserScopeKey ? users : []');
+    expect(source).toContain('users: scopedUsers');
+    expect(source).toContain('!userManagementOpenRef.current');
+    expect(source).toContain('const user = scopedUsers.find');
   });
 });
 
@@ -173,6 +193,33 @@ describe('portfolio planning settings', () => {
     expect(source).toContain('Buy More maintenance reserve (percentage points)');
     expect(source).toContain('Default funding for new broker positions');
     expect(source).toContain("emitUiEvent('settings:save-portfolio-settings'");
+    expect(appSource).toContain("requireAdmin('change portfolio planning settings')");
+    expect(appSource).toContain("requireAdmin('reset portfolio planning settings')");
+  });
+});
+
+describe('Settings financial form controller', () => {
+  it('keeps broker-rule and portfolio-planning drafts derived from their canonical persisted settings', () => {
+    const source = readSettingsSource();
+    expect(source).toContain('useSettingsFinancialForms({');
+    expect(source).toContain('rules,');
+    expect(source).toContain('portfolioSettings: portfolio.portfolioSettings');
+    expect(source).toContain('toBrokerRulesFormValues(rules)');
+    expect(source).toContain('toPortfolioSettingsFormValues(portfolioSettings)');
+    expect(source).toContain('setRuleValues(toBrokerRulesFormValues(rules))');
+    expect(source).toContain('setPortfolioSettingValues(toPortfolioSettingsFormValues(portfolioSettings))');
+    expect(source).toContain('stopOutInputRef.current?.setCustomValidity(\'\')');
+    expect(source).toContain('setPortfolioSettingValues(persistedPortfolioSettingForm)');
+    expect(source).toContain('setRuleValues(toBrokerRulesFormValues(rules))');
+  });
+
+  it('leaves save/reset authority in the existing Settings sections and admin runtime handlers', () => {
+    const source = readSettingsSource();
+    const appSource = readFileSync(new URL('../../app.ts', import.meta.url), 'utf8');
+    expect(source).toContain("emitUiEvent('settings:save-portfolio-settings'");
+    expect(source).toContain("emitUiEvent('settings:save-broker-rules'");
+    expect(appSource).toContain("requireAdmin('change broker rules')");
+    expect(appSource).toContain("requireAdmin('reset broker rules')");
     expect(appSource).toContain("requireAdmin('change portfolio planning settings')");
     expect(appSource).toContain("requireAdmin('reset portfolio planning settings')");
   });
