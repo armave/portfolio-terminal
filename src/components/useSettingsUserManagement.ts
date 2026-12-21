@@ -26,6 +26,7 @@ export function useSettingsUserManagement({
   const [initialUsersLoading, setInitialUsersLoading] = useState(false);
   const [viewingUserId, setViewingUserId] = useState<string | null>(null);
   const usersLoadGenerationRef = useRef(0);
+  const operationGenerationRef = useRef(0);
   const [newName, setNewName] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [newRole, setNewRole] = useState<"guest" | "admin">("guest");
@@ -34,6 +35,26 @@ export function useSettingsUserManagement({
   const [editValues, setEditValues] = useState<Record<string, SettingsUserEditValues>>({});
   const usersPagination = useTablePagination('settings-users', users.length, 10);
   const visibleUsers = sliceTablePage(users, usersPagination.currentPage, usersPagination.pageSize);
+
+  // User-directory state and mutation callbacks are scoped to one signed-in identity.
+  useEffect(() => {
+    const generation = ++operationGenerationRef.current;
+    usersLoadGenerationRef.current += 1;
+    setUsers([]);
+    setEditValues({});
+    setUsersError("");
+    setUsersSuccess("");
+    setInitialUsersLoading(false);
+    setSavingUser(false);
+    setViewingUserId(null);
+    setNewName("");
+    setNewPassword("");
+    setNewRole("guest");
+    setNewLanguage("en");
+    return () => {
+      if (operationGenerationRef.current === generation) operationGenerationRef.current += 1;
+    };
+  }, [currentUser?.id, currentUser?.role]);
 
   const refreshUsers = async () => {
     // Only request the admin directory while its disclosure panel is open.
@@ -88,11 +109,13 @@ export function useSettingsUserManagement({
   const handleCreateUser = async (event: Event) => {
     event.preventDefault();
     if (savingUser) return;
+    const operationGeneration = operationGenerationRef.current;
     setSavingUser(true);
     setUsersError("");
     setUsersSuccess("");
     try {
       await createUser({ name: newName.trim(), password: newPassword, role: newRole, language: newLanguage });
+      if (operationGeneration !== operationGenerationRef.current) return;
       setNewName("");
       setNewPassword("");
       setNewRole("guest");
@@ -100,9 +123,11 @@ export function useSettingsUserManagement({
       await refreshUsers();
     } catch (error) {
       logSafeDiagnostic('warn', 'auth', error);
-      setUsersError(translateText('Could not create user.'));
+      if (operationGeneration === operationGenerationRef.current) {
+        setUsersError(translateText('Could not create user.'));
+      }
     } finally {
-      setSavingUser(false);
+      if (operationGeneration === operationGenerationRef.current) setSavingUser(false);
     }
   };
 
@@ -110,6 +135,7 @@ export function useSettingsUserManagement({
     const user = users.find((record) => record.id === userId);
     const values = editValues[userId];
     if (!user || !values || savingUser) return;
+    const operationGeneration = operationGenerationRef.current;
     if (
       values.role !== user.role &&
       !window.confirm(translateText("Changing a user's role immediately changes their access and may revoke their sessions. Continue?"))
@@ -124,6 +150,7 @@ export function useSettingsUserManagement({
         language: values.language,
         ...(values.password ? { password: values.password } : {})
       });
+      if (operationGeneration !== operationGenerationRef.current) return;
       if (updated.id === account?.id) {
         onAccountUpdated(updated);
         emitUiEvent('auth:user-changed', { user: updated });
@@ -131,14 +158,17 @@ export function useSettingsUserManagement({
       await refreshUsers();
     } catch (error) {
       logSafeDiagnostic('warn', 'auth', error);
-      setUsersError(translateText('Could not update user.'));
+      if (operationGeneration === operationGenerationRef.current) {
+        setUsersError(translateText('Could not update user.'));
+      }
     } finally {
-      setSavingUser(false);
+      if (operationGeneration === operationGenerationRef.current) setSavingUser(false);
     }
   };
 
   const handleViewAsUser = async (user: AuthUser) => {
     if (savingUser || viewingUserId || account?.role !== 'admin' || user.role !== 'guest') return;
+    const operationGeneration = operationGenerationRef.current;
     setViewingUserId(user.id);
     setUsersError("");
     setUsersSuccess("");
@@ -146,20 +176,23 @@ export function useSettingsUserManagement({
       const error = await new Promise<string | undefined>((resolve) => {
         emitUiEvent('auth:admin-preview-start', { userId: user.id, resolve });
       });
-      if (error) {
+      if (error && operationGeneration === operationGenerationRef.current) {
         logSafeDiagnostic('warn', 'auth');
         setUsersError(translateText('Could not open guest preview.'));
       }
     } catch (error) {
       logSafeDiagnostic('warn', 'auth', error);
-      setUsersError(translateText('Could not open guest preview.'));
+      if (operationGeneration === operationGenerationRef.current) {
+        setUsersError(translateText('Could not open guest preview.'));
+      }
     } finally {
-      setViewingUserId(null);
+      if (operationGeneration === operationGenerationRef.current) setViewingUserId(null);
     }
   };
 
   const handleDeleteUser = async (user: AuthUser) => {
     if (savingUser) return;
+    const operationGeneration = operationGenerationRef.current;
     const roleDescription = user.role === 'guest'
       ? translateText('Their server-side guest projection and assignment history will be deleted if present. Tenant memberships and grants will be revoked if present. Local copies and external backups on other devices are not remotely erased.')
       : translateText('Their sessions and tenant memberships will be revoked. The shared owner portfolio is not deleted. A separate tenant owner account cannot be deleted until the tenant is transferred or archived. Local copies and external backups on other devices are not remotely erased.');
@@ -171,6 +204,7 @@ export function useSettingsUserManagement({
     setUsersSuccess("");
     try {
       const result = await deleteUser(user.id);
+      if (operationGeneration !== operationGenerationRef.current) return;
       const completed = [translateText('Account deleted.')];
       if (result.deletedSurfaces.includes('guest-projection')) {
         completed.push(translateText('Guest projection and its assignment history deleted.'));
@@ -186,9 +220,11 @@ export function useSettingsUserManagement({
       await refreshUsers();
     } catch (error) {
       logSafeDiagnostic('warn', 'auth', error);
-      setUsersError(translateText('Could not delete user.'));
+      if (operationGeneration === operationGenerationRef.current) {
+        setUsersError(translateText('Could not delete user.'));
+      }
     } finally {
-      setSavingUser(false);
+      if (operationGeneration === operationGenerationRef.current) setSavingUser(false);
     }
   };
 
