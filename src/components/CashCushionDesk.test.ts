@@ -21,7 +21,7 @@ import { loadRussianTranslations, translateText } from '../services/i18n';
 const readCashCushionComponentSources = () => [
  'CashCushionDesk.tsx','CashCushionHoldingsSummary.tsx','CashCushionGuestStocks.tsx',
  'CashCushionHoldingsTable.tsx','CashCushionPurchaseLots.tsx','CashCushionFundingAllocationEditor.tsx',
- 'cashCushionPresentation.tsx'
+ 'cashCushionPresentation.tsx','cashCushionViewModels.ts'
 ].map((file) => readFileSync(new URL('./' + file, import.meta.url), 'utf8')).join('\\n');
 beforeAll(() => loadRussianTranslations());
 
@@ -466,10 +466,16 @@ describe('Balance cache-first rendering wiring', () => {
     expect(appSource).toContain('{shouldRenderCashCushion');
   });
 
-  it('subscribes Balance only to portfolio slices it renders', () => {
+  it('subscribes Balance to canonical portfolio slices and derives active tranches through the pure view-model boundary', () => {
+    const viewModelSource = readFileSync(new URL('./cashCushionViewModels.ts', import.meta.url), 'utf8');
     expect(deskSource).toContain('usePortfolioSelector(selectCashCushionPortfolioState, areCashCushionPortfolioStatesEqual)');
     expect(deskSource).not.toContain('const state = usePortfolio();');
-    expect(deskSource).toContain('useMemo(() => activeTrancheSource.map');
+    expect(deskSource).toContain('deriveCashCushionActiveTranches({');
+    expect(deskSource).toContain('cashHoldings,');
+    expect(deskSource).toContain('positions');
+    expect(viewModelSource).toContain('getActiveTranchesFromTrades(input.executedTrades, input.brokerAccountInfo)');
+    expect(viewModelSource).toContain('getActiveTrancheMarketPrice(tranche, input.cashHoldings, input.positions)');
+    expect(viewModelSource).toContain('marketValue: latestPrice * tranche.quantity');
   });
 
   it('keeps guest group rows stable without exposing raw IDs while names resolve', () => {
@@ -790,12 +796,18 @@ describe('Balance and purchase-lot localization', () => {
 describe('guest My Stocks presentation', () => {
   const deskSource = readCashCushionComponentSources();
 
-  it('hides the overview for zero or one stock and keeps the guest stock cards visible', () => {
+  it('hides the overview for zero or one stock and keeps extracted guest stock view models rendered', () => {
+    const viewModelSource = readFileSync(new URL('./cashCushionViewModels.ts', import.meta.url), 'utf8');
+    const guestCardSource = readFileSync(new URL('./CashCushionGuestStocks.tsx', import.meta.url), 'utf8');
     expect(deskSource).toContain('guestUserId && guestHoldings.length > 1 &&');
     expect(deskSource).toContain('<GuestPortfolioOverview holdings={guestHoldings} />');
     expect(deskSource).toContain('guestCards.length === 0');
-    expect(deskSource).toContain('guestStockCards = useMemo<GuestStockCardViewModel[]>(() => guestHoldings.map((holding) =>');
-    expect(deskSource).toContain('guestCards.map((card) =>');
+    expect(deskSource).toContain('buildGuestStockCardViewModels({');
+    expect(viewModelSource).toContain('input.holdings.map(holding => {');
+    expect(viewModelSource).toContain('const valuation = getGuestHoldingValuation(holding)');
+    expect(viewModelSource).toContain('return { holding, valuation, relatedTranches, analystTarget, upside };');
+    expect(guestCardSource).toContain('guestCards.length === 0');
+    expect(guestCardSource).toContain('guestCards.map((card) => {');
   });
 
   it('removes the shared-scope panel, data-health panel and dedicated refresh action', () => {

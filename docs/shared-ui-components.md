@@ -9,6 +9,14 @@ These components standardize presentation across desks without introducing a sec
 - The backdrop respects safe areas and contains its own overscroll. Dialog content remains independently scrollable in each caller.
 - Callers provide a title and optional description through `ariaLabelledBy` / `ariaDescribedBy`. `useDialogFocus` remains the focus-entry, Escape, restoration, stacking and document scroll-lock owner; do not add another modal lifecycle or scroll-lock implementation.
 
+## Cash Cushion derived view models
+
+- **Module:** `src/components/cashCushionViewModels.ts`
+- Contains deterministic transformations only: selection/enrichment of active tranche rows, normalized guest analyst ticker keys, guest stock card view models, and the displayed cash/margin funding ratio.
+- It receives an already-selected portfolio snapshot and the latest accepted quote/analyst values. It does not subscribe to `PortfolioStore`, read local storage, fetch broker/API data, persist allocations, or own request lifecycles.
+- Broker execution history reducers/listeners, guest-directory request generations, analyst fetch abort controllers, balance adjustments and allocation editor drafts remain owned by `CashCushionDesk` and its existing domain/services.
+- Funding-ratio completeness rules remain unchanged: any unpriced non-zero tranche or a missing positive cash or margin side suppresses the summary instead of guessing a partial ratio.
+
 ## Margin workspace lazy presentation modules
 
 The Margin workspace's independently opened presentation panels live in separate modules so loading quote metadata, section navigation, or the target-sale scenario does not pull the complete summary dashboard into the same eager module.
