@@ -569,7 +569,7 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
         {/* Asset View Tabs */}
         <div
           id="boardHeaderBanner"
-          class="board-header-banner sm:sticky sm:top-0 sm:z-30 sm:bg-slate-950/92 sm:backdrop-blur-md border-b border-slate-700/70 pb-3"
+          class="board-header-banner sm:sticky sm:top-0 sm:z-30 sm:bg-slate-950/92 sm:backdrop-blur-md border-b border-slate-700/70"
         >
           <div class="workspace-header-controls">
             <div id="tickerTabs" role="group" data-margin-active={isMarginDeskActive && hasMarginPositions ? 'true' : 'false'} aria-label={translateText('Workspace navigation', getAppLanguage())}>
