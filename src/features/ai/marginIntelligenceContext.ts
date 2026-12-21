@@ -5,6 +5,7 @@ import {
   reconcileMarginReviewShares,
   sumMarginReviewCashShares
 } from './marginIntelligence';
+import { buildAllocatedPositionMarginRiskInput } from '../../domain/allocatedPositionMarginRisk';
 import { DEFAULT_ADMIN_REFRESH_INTERVAL_MS } from '../../services/portfolioAutoRefresh';
 import { getQuoteFreshness } from '../../utils/formatters';
 import type { BoardState, PositionRecord } from '../../types/portfolio';
@@ -327,8 +328,43 @@ export function buildMarginReviewContext(
       qualification: marginRisk.value.disclaimer
     } : null
   };
+  // Reuse the exact single-ticker risk inputs displayed by the Margin header.
+  // Keep the result in snapshot identity so changes to allocation, quote quality,
+  // cash/debt inputs or risk assumptions invalidate a saved review.
+  const focusPositionKey = focusPosition
+    ? Object.entries(snapshot.positions || {}).find(([, position]) => position === focusPosition)?.[0] || focusPosition.ticker
+    : null;
+  const allocatedPositionRiskInput = focusPosition && focusPositionKey && assumptions
+    ? buildAllocatedPositionMarginRiskInput(snapshot, focusPositionKey, assumptions, now, refreshIntervalMs)
+    : null;
+  const allocatedPositionRiskCalculation = allocatedPositionRiskInput
+    ? calculateMarginRiskSnapshot(allocatedPositionRiskInput)
+    : null;
+  const allocatedPositionRisk = allocatedPositionRiskCalculation === null
+    ? null
+    : allocatedPositionRiskCalculation.status === 'unavailable'
+      ? {
+        status: 'unavailable',
+        reason: allocatedPositionRiskCalculation.reason
+      }
+      : {
+        status: allocatedPositionRiskCalculation.status,
+        quality: allocatedPositionRiskCalculation.value.quality,
+        riskLevel: allocatedPositionRiskCalculation.value.riskLevel,
+        observedAt: allocatedPositionRiskCalculation.value.observedAt,
+        freshness: allocatedPositionRiskCalculation.value.freshness,
+        equityRatioPct: allocatedPositionRiskCalculation.value.equityRatio === null
+          ? null
+          : allocatedPositionRiskCalculation.value.equityRatio * 100,
+        eligibleCollateralSource: allocatedPositionRiskCalculation.value.eligibleCollateralSource,
+        maintenanceState: allocatedPositionRiskCalculation.value.maintenanceState,
+        maintenanceBuffer: allocatedPositionRiskCalculation.value.maintenanceBuffer,
+        stopOutState: allocatedPositionRiskCalculation.value.stopOutState,
+        stopOutBuffer: allocatedPositionRiskCalculation.value.stopOutBuffer
+      };
   const identity = {
     focusTicker: requestedTicker,
+    allocatedPositionRisk,
     account,
     focusPosition: focusPosition ? positionsByTicker.get(normalizeMarginReviewTicker(focusPosition.ticker)) : null,
     otherOpenPositions: positionsWithWeight.filter(position =>
