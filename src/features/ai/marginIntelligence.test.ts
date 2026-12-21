@@ -345,6 +345,41 @@ describe('margin review snapshot identity and quantities', () => {
     expect(first).not.toBe(changed);
   });
 
+  it('ignores derived risk calculation timestamps while retaining calculated risk facts', async () => {
+    const original = {
+      account: {
+        marginRisk: {
+          calculatedAt: 1_800_000_000_000,
+          annualBorrowCostEstimate: 3_354.55,
+          equityRatioPct: 18
+        }
+      }
+    };
+    const recalculated = {
+      account: {
+        marginRisk: {
+          calculatedAt: 1_800_000_100_000,
+          annualBorrowCostEstimate: 3_354.55,
+          equityRatioPct: 18
+        }
+      }
+    };
+    const changedRisk = {
+      account: {
+        marginRisk: {
+          calculatedAt: 1_800_000_200_000,
+          annualBorrowCostEstimate: 3_400,
+          equityRatioPct: 18
+        }
+      }
+    };
+
+    expect(await fingerprintMarginReviewSnapshot(recalculated))
+      .toBe(await fingerprintMarginReviewSnapshot(original));
+    expect(await fingerprintMarginReviewSnapshot(changedRisk))
+      .not.toBe(await fingerprintMarginReviewSnapshot(recalculated));
+  });
+
   it('ignores volatile receipt metadata but fingerprints a change in evidence completeness', async () => {
     const original = {
       brokerSnapshotReceivedAt: 1000,

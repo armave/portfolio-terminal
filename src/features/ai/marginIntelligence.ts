@@ -524,6 +524,9 @@ function stableSerialize(value: unknown): string {
 }
 
 const VOLATILE_MARGIN_REVIEW_METADATA_KEYS = new Set([
+  // Recalculation time is diagnostic metadata; the derived risk facts below it
+  // remain fingerprinted and continue to invalidate materially changed reviews.
+  'calculatedAt',
   'brokerSnapshotReceivedAt',
   'brokerSnapshotStatus',
   'quoteUpdatedAt',
