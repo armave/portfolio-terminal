@@ -19,13 +19,13 @@ import { DeskPageHeader } from './DeskPageHeader';
 import { SearchClearButton } from './SearchClearButton';
 import { sliceTablePage, useTablePagination } from '../ui/useTablePagination';
 import { PortfolioMethodologyPanel } from './PortfolioMethodologyPanel';
+import { useSettingsFinancialForms } from './useSettingsFinancialForms';
 import { SettingsPreferencesSection } from './SettingsPreferencesSection';
 import { SettingsSyncBackupSection } from './SettingsSyncBackupSection';
 import { SettingsWorkspaceAdminSection } from './SettingsWorkspaceAdminSection';
 import { SettingsPortfolioSection } from './SettingsPortfolioSection';
 import { SettingsBrokerSection } from './SettingsBrokerSection';
 import { SettingsMaintenanceSection } from './SettingsMaintenanceSection';
-import { useSettingsFinancialForms } from './useSettingsFinancialForms';
 export { readBrokerRulesFormValues, toBrokerRulesFormValues } from './settingsPresentation';
 export type { BrokerRulesFormValues } from './settingsPresentation';
 
