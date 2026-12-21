@@ -18,15 +18,15 @@ describe('Market Tools wiring', () => {
     expect(marketToolsSource).toContain("emitUiEvent('market:depth-request', { ticker })");
     expect(marketToolsSource).toContain("emitUiEvent('scenario:buy-more-request', ticker ? { ticker } : {})");
     expect(marketToolsSource).toContain("emitUiEvent('scenario:exit-comparison-request', ticker ? { ticker } : {})");
-    expect(summarySource).toContain("translateText('Simulate Buy', language)");
-    expect(summarySource).toContain("translateText('Compare Exits', language)");
-    expect(summarySource).toContain("const reviewLabel = ticker ? 'AI Risk Review' : 'AI Portfolio Review';");
+    expect(marketToolsSource).toContain("translateText('Simulate Buy', language)");
+    expect(marketToolsSource).toContain("translateText('Compare Exits', language)");
+    expect(marketToolsSource).toContain("const reviewLabel = ticker ? 'AI Risk Review' : 'AI Portfolio Review';");
     expect(marketToolsSource).toContain('aria-label={translateText(reviewLabel, language)}');
-    expect(summarySource).toContain("translateText('Live Order Book', language)");
+    expect(marketToolsSource).toContain("translateText('Live Order Book', language)");
     expect(marketToolsSource).toContain('const hasMarketDepthAction = Boolean(ticker && isAdmin);');
     expect(marketToolsSource).toContain('disabled={!marketDepthEnabled}');
     expect(marketToolsSource).toContain('if (!marketDepthEnabled) return;');
-    expect(summarySource).toContain("subscribeMarketSessionStatus(refreshMarketSession)");
+    expect(marketToolsSource).toContain("subscribeMarketSessionStatus(refreshMarketSession)");
     expect(marketToolsStyles).toContain('.market-tool-card:disabled');
   });
 
