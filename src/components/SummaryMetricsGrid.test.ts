@@ -727,8 +727,8 @@ describe('selected Margin navigation and progressive disclosure', () => {
     expect(marginSource).not.toContain('class="ticker-data-quality"');
     expect(marginSource).not.toContain('ticker-data-quality__provenance');
     expect(marginSource).not.toContain('quoteSourceText');
-    expect(marginSource).toContain('data-freshness={freshness}');
-    expect(marginSource).toContain("translateText(freshnessLabel, language)");
+    expect(quoteHeaderSource).toContain('data-freshness={freshness}');
+    expect(quoteHeaderSource).toContain("translateText(freshnessLabel, language)");
     expect(marginSource).toContain('riskReason={inputUnavailableReason || risk.reason}');
     expect(marginSource).toContain("const inputUnavailableReason = allocationBasis.status !== 'complete'");
   });
