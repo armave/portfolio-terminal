@@ -16,6 +16,7 @@ import { MarginMarketTools } from './MarginMarketTools';
 import { useQuoteRefreshInterval } from '../ui/useQuoteRefreshInterval';
 import { useBreakevenText } from '../ui/uiStateStore';
 import { InfoTooltip } from './InfoTooltip';
+import { QuoteVolumeBadge } from './QuoteVolumeBadge';
 import {
   calculateCommission,
   calculateMarginInterest,
