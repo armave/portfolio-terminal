@@ -500,11 +500,11 @@ describe('cross-device financial header hierarchy', () => {
     expect(source).toContain('translateMarginText(inputUnavailableReason, language)');
     expect(source).toContain('Allocated position risk is unavailable because complete, quantity-matched cost basis is required for every open Margin position.');
     expect(singleTickerView).not.toContain('detail={translateText(quoteFreshness, getAppLanguage())}');
-    expect(source).toContain('export function MarginQuoteHeaderMeta');
+    expect(quoteHeaderSource).toContain('export function MarginQuoteHeaderMeta');
     expect(quoteHeaderSource).toContain("aria-label={translateText('Ticker market data', getAppLanguage())}");
     expect(source).toContain('state.brokerAccountInfo?.loaded ? [state.brokerAccountInfo.receivedAt] : []');
-    expect(source).toContain('export function MarginQuoteProvenancePopover');
-    expect(source).toContain('data-freshness={freshness}');
+    expect(quoteHeaderSource).toContain('export function MarginQuoteProvenancePopover');
+    expect(quoteHeaderSource).toContain('data-freshness={freshness}');
     expect(singleTickerView).toContain('id="tickerMarketTools"');
     expect(singleTickerView).toContain('id="tickerRiskTools"');
     expect(sectionNavigationSource).toContain('class="margin-section-nav"');
