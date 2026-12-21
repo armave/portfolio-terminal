@@ -295,12 +295,13 @@ describe('daily quote context localization', () => {
 describe('canonical margin risk integration', () => {
   it('routes combined and single-ticker dashboard risk through the same risk snapshot', () => {
     const source = readFileSync(new URL('./SummaryMetricsGrid.tsx', import.meta.url), 'utf8');
+    const allocatedRiskInputs = readFileSync(new URL('../domain/allocatedPositionMarginRisk.ts', import.meta.url), 'utf8');
     expect(source).toContain('calculateMarginRiskSnapshot');
     expect(source).toContain('hasUnresolvedBrokerPositionIntegrity(state.brokerAccountInfo)');
     expect(source).toContain('positionIntegrityComplete');
     expect(source).toContain('longExposure: valuation.totalHoldingsValue');
     expect(source).toContain('cashBalance: valuation.cashBalance');
-    expect(source).toContain('longExposure: allocatedLongExposure');
+    expect(allocatedRiskInputs).toContain('longExposure: allocatedLongExposure');
     expect(source).not.toContain('calculateMarginRiskMetrics(');
   });
 
@@ -320,10 +321,11 @@ describe('canonical margin risk integration', () => {
 
   it('keeps cash-cushion securities out of assumed cash collateral', () => {
     const source = readFileSync(new URL('./SummaryMetricsGrid.tsx', import.meta.url), 'utf8');
-    expect(source).toContain("eligibleCollateralSource: 'configured-assumption'");
-    expect(source).toContain('eligibleCollateral: allocatedCashBalance');
+    const allocatedRiskInputs = readFileSync(new URL('../domain/allocatedPositionMarginRisk.ts', import.meta.url), 'utf8');
+    expect(allocatedRiskInputs).toContain("eligibleCollateralSource: 'configured-assumption'");
+    expect(allocatedRiskInputs).toContain('eligibleCollateral: allocatedCashBalance');
     expect(source).toContain('eligibleCollateral: valuation.cashBalance');
-    expect(source).toContain('allocatedCashHoldingsValue');
+    expect(allocatedRiskInputs).toContain('allocatedCashHoldingsValue');
   });
 
   it('preserves unknown margin inputs and their explicit percentage mappings without implying a complete broker buffer', () => {
