@@ -19,7 +19,6 @@ import { nonAuthFieldProps, nonAuthTextFieldProps } from '../ui/nonAuthFieldProp
 import type { ManualPortfolioSyncResult } from '../services/manualPortfolioSync';
 import { DeskPageHeader } from './DeskPageHeader';
 import { SearchClearButton } from './SearchClearButton';
-
 import { PortfolioMethodologyPanel } from './PortfolioMethodologyPanel';
 import { getStopOutValidationMessage } from '../domain/brokerRulesValidation';
 import { SettingsPreferencesSection } from './SettingsPreferencesSection';
