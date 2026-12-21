@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'preact/hooks';
+import { useLayoutEffect, useRef } from 'preact/hooks';
 
 const FOCUSABLE_SELECTOR = [
   'a[href]',
@@ -283,7 +283,8 @@ export function useDialogFocus(
   const onEscapeRef = useRef(onEscape);
   onEscapeRef.current = onEscape;
 
-  useEffect(() => {
+  // Modal isolation must be applied before paint so the workspace never remains interactive behind a visible dialog.
+  useLayoutEffect(() => {
     if (!active) return;
     const dialog = dialogRef.current;
     if (!dialog) return;
