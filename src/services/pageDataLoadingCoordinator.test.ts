@@ -89,6 +89,98 @@ describe('page-aware resource lifecycle', () => {
     expect(fixture.loaders['portfolio-checkpoint']).not.toHaveBeenCalled();
   });
 
+
+  it('queues an explicit Balance refresh behind weaker in-flight loads', async () => {
+    type Trigger = 'startup' | 'navigation' | 'section' | 'scheduled' | 'visibility' | 'refresh';
+    type Domain = 'quotes' | 'broker-account';
+    const calls: Array<{ domain: Domain; trigger: Trigger }> = [];
+    const navigationResolvers: Partial<Record<Domain, (succeeded: boolean) => void>> = {};
+    const refreshResolvers: Partial<Record<Domain, (succeeded: boolean) => void>> = {};
+    const createLoader = (domain: Domain) => vi.fn((trigger: Trigger) => {
+      calls.push({ domain, trigger });
+      return new Promise<boolean>((resolve) => {
+        if (trigger === 'navigation') navigationResolvers[domain] = resolve;
+        else if (trigger === 'refresh') refreshResolvers[domain] = resolve;
+        else resolve(true);
+      });
+    });
+    const quotes = createLoader('quotes');
+    const brokerAccount = createLoader('broker-account');
+    const coordinator = createPageDataLoadingCoordinator({
+      getRole: () => 'admin',
+      getSessionKey: () => 'admin:account:1:generation-1',
+      getActiveView: () => 'BALANCE',
+      isVisible: () => true,
+      isWorkspaceReady: () => true,
+      getQuoteRefreshInterval: () => 15_000,
+      loaders: { quotes, 'broker-account': brokerAccount }
+    });
+
+    const navigationRequest = coordinator.requestPage('BALANCE', 'navigation');
+    await Promise.resolve();
+    expect(calls).toEqual([
+      { domain: 'quotes', trigger: 'navigation' },
+      { domain: 'broker-account', trigger: 'navigation' }
+    ]);
+
+    const refreshRequest = coordinator.requestPage('BALANCE', 'refresh');
+    await Promise.resolve();
+    expect(calls).toHaveLength(2);
+
+    navigationResolvers.quotes?.(true);
+    navigationResolvers['broker-account']?.(true);
+    await expect(navigationRequest).resolves.toBe(true);
+
+    expect(calls).toEqual([
+      { domain: 'quotes', trigger: 'navigation' },
+      { domain: 'broker-account', trigger: 'navigation' },
+      { domain: 'quotes', trigger: 'refresh' },
+      { domain: 'broker-account', trigger: 'refresh' }
+    ]);
+    refreshResolvers.quotes?.(true);
+    refreshResolvers['broker-account']?.(true);
+    await expect(refreshRequest).resolves.toBe(true);
+  });
+
+  it('cancels a queued explicit refresh when the account session changes', async () => {
+    type Trigger = 'startup' | 'navigation' | 'section' | 'scheduled' | 'visibility' | 'refresh';
+    type Domain = 'quotes' | 'broker-account';
+    let sessionKey = 'admin:account:1:generation-1';
+    const calls: Array<{ domain: Domain; trigger: Trigger }> = [];
+    const navigationResolvers: Partial<Record<Domain, (succeeded: boolean) => void>> = {};
+    const createLoader = (domain: Domain) => vi.fn((trigger: Trigger) => {
+      calls.push({ domain, trigger });
+      return new Promise<boolean>((resolve) => {
+        if (trigger === 'navigation') navigationResolvers[domain] = resolve;
+        else resolve(true);
+      });
+    });
+    const quotes = createLoader('quotes');
+    const brokerAccount = createLoader('broker-account');
+    const coordinator = createPageDataLoadingCoordinator({
+      getRole: () => 'admin',
+      getSessionKey: () => sessionKey,
+      getActiveView: () => 'BALANCE',
+      isVisible: () => true,
+      isWorkspaceReady: () => true,
+      getQuoteRefreshInterval: () => 15_000,
+      loaders: { quotes, 'broker-account': brokerAccount }
+    });
+
+    const navigationRequest = coordinator.requestPage('BALANCE', 'navigation');
+    await Promise.resolve();
+    const refreshRequest = coordinator.requestPage('BALANCE', 'refresh');
+    sessionKey = 'admin:account:1:generation-2';
+    navigationResolvers.quotes?.(true);
+    navigationResolvers['broker-account']?.(true);
+
+    await expect(Promise.all([navigationRequest, refreshRequest])).resolves.toEqual([false, false]);
+    expect(calls).toEqual([
+      { domain: 'quotes', trigger: 'navigation' },
+      { domain: 'broker-account', trigger: 'navigation' }
+    ]);
+  });
+
   it('refreshes the guest projection before assigned quotes even when both resources are fresh', async () => {
     const fixture = createFixture('guest');
     await fixture.coordinator.requestPage('BALANCE', 'navigation');
