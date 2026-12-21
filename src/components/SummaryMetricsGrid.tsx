@@ -1,6 +1,6 @@
 import { lazy, memo, Suspense } from 'preact/compat';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import type { BoardState, BrokerAssumptions, PortfolioState, QuoteDetails } from '../types/portfolio';
+import type { BrokerAssumptions, PortfolioState, QuoteDetails } from '../types/portfolio';
 import { useActiveView, usePortfolioSelector } from '../store/portfolioStore';
 import { formatUSD, formatQuoteFreshnessSummary, formatQuoteLastFetched, formatQuoteMetadata, formatRiskTrigger, getQuoteFreshness, summarizeQuoteFreshness } from '../utils/formatters';
 import { arePortfolioPositionsFinanciallyEqual, calculateCombinedMetrics } from '../domain/portfolioSelectors';
