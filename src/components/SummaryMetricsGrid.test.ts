@@ -447,7 +447,7 @@ describe('cross-device financial header hierarchy', () => {
     expect(styles).toContain('.portfolio-health-summary-column .portfolio-micro-column {');
     expect(styles).toContain('.portfolio-health-summary-column .portfolio-micro-row .portfolio-metric-value {');
     expect(source).not.toContain('class="portfolio-micro-heading"');
-    expect(source).toContain('id={valueId}');
+    expect(headerMetricSource).toContain('id={valueId}');
     expect(combinedView).toContain('valueId="boardNetTargetReturn"');
     expect(combinedView).toContain('valueId="daysToBreakeven"');
     expect(combinedView).toContain('valueId="boardMargin"');
@@ -456,13 +456,20 @@ describe('cross-device financial header hierarchy', () => {
   it('prioritizes selected position facts and separates allocated account estimates', () => {
     const singleTickerView = source.slice(source.indexOf('// Single Ticker View'));
     const positionStart = singleTickerView.indexOf('class="ticker-position-overview');
-    const scenarioStart = singleTickerView.indexOf('class="ticker-scenario-outlook"');
     const accountContextStart = singleTickerView.indexOf('class="ticker-account-context"');
     const riskToolsStart = singleTickerView.indexOf('id="tickerRiskTools"');
+    const scenarioOutlook = scenarioOutlookSource;
+    const appSource = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
+    const summaryMount = appSource.indexOf('<MemoSummaryMetricsGrid');
+    const scenarioMount = appSource.indexOf('<MemoMarginScenarioOutlook');
+    const projectionsMount = appSource.indexOf('<MemoProjectionsTable');
     expect(positionStart).toBeGreaterThan(-1);
     expect(accountContextStart).toBeGreaterThan(positionStart);
     expect(riskToolsStart).toBeGreaterThan(accountContextStart);
-    expect(scenarioStart).toBeGreaterThan(riskToolsStart);
+    expect(summaryMount).toBeGreaterThan(-1);
+    expect(scenarioMount).toBeGreaterThan(summaryMount);
+    expect(projectionsMount).toBeGreaterThan(scenarioMount);
+    expect(scenarioOutlook).toContain('class="ticker-scenario-outlook"');
 
     const positionOverview = singleTickerView.slice(positionStart, accountContextStart);
     expect(positionOverview).toContain('metric="position-open-shares"');
@@ -474,7 +481,6 @@ describe('cross-device financial header hierarchy', () => {
     expect(positionOverview).toContain('Gross unrealized P&L is before commissions and financing.');
     expect(singleTickerView).toContain('const unrealizedValueAvailable = unrealized !== null && Number.isFinite(unrealized)');
 
-    const scenarioOutlook = singleTickerView.slice(scenarioStart);
     expect(scenarioOutlook).toContain('metric="carry-break-even"');
     expect(scenarioOutlook).toContain("translateMarginText('Time to balance floor', language)");
     expect(scenarioOutlook).toContain("translateMarginText('Target-sale scenario', language)");
@@ -900,7 +906,7 @@ describe('portfolio and Margin responsive financial hierarchy', () => {
     expect(source).toContain('Risk & financing estimates');
     expect(source).toContain('Single-ticker figures allocate account-level cash and debt by invested-cost weight.');
     expect(source).toContain('tabular-nums');
-    expect(source).toContain('break-words');
+    expect(headerMetricSource).toContain('break-words');
   });
 });
 
