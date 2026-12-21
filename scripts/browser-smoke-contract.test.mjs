@@ -53,6 +53,17 @@ describe('Margin browser smoke quote-context ownership', () => {
     expect(browserSmoke).toContain('await assertManyTickerNavigation(page);');
   });
 
+  it('checks that the sticky Margin section rail sits below the sticky workspace header without overlap', () => {
+    expect(browserSmoke).toContain('const assertMarginNavigationStacking = async (context) =>');
+    expect(browserSmoke).toContain("document.querySelector('#boardHeaderBanner')");
+    expect(browserSmoke).toContain('const gap = stacking.navTop - stacking.headerBottom;');
+    expect(browserSmoke).toContain('gap < -1');
+    expect(browserSmoke).toContain('stacking.navZIndex >= stacking.headerZIndex');
+    expect(browserSmoke).toContain("await assertMarginNavigationStacking('Market Tools');");
+    expect(browserSmoke).toContain("await assertMarginNavigationStacking('Projections');");
+    expect(browserSmoke).not.toContain('Margin section navigation must remain pinned near the viewport top');
+  });
+
   it('keeps a one-ticker portfolio destination generic while testing the multi-ticker rail', () => {
     expect(browserSmoke).toContain("const primaryNavigation = nav.querySelector('.workspace-nav-primary-list')");
     expect(browserSmoke).toContain("const portfolioButton = primaryNavigation?.querySelector");
