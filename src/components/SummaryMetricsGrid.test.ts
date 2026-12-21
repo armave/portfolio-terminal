@@ -30,7 +30,7 @@ describe('Margin risk confidence and scope disclosures', () => {
     expect(riskInputs).toContain('getPortfolioValuationReliability({');
     expect(riskInputs).toContain('const freeCashAvailable = isValidFreeCashInput(freeCashInput);');
     expect(source).toContain('freeCashAvailable: valuation.freeCashAvailable');
-    expect(source).toContain('    freeCashAvailable,');
+    expect(riskInputs).toContain('    freeCashAvailable,');
     expect(source).toContain('const freeCashInput = state.cashCushion?.freeCash === undefined');
     expect(source).toContain("translateText('Account balance or free cash unavailable'");
   });
