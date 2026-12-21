@@ -374,7 +374,7 @@ jobs:
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha || '' }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           RUN_VISUAL_DIFF: ${{ needs.detect-changes.outputs.run_visual_diff }}
-          UX_EXPECT_STICKY_STACKING: ${{ github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main' }}
+          UX_EXPECT_STICKY_STACKING: ${{ github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main' || github.base_ref == 'dev' || github.base_ref == 'main' }}
         run: |
           if [[ "$GITHUB_EVENT_NAME" == "pull_request" && "$RUN_VISUAL_DIFF" == "true" && -n "$PR_BASE_SHA" ]]; then
             BEFORE_WORKTREE="$RUNNER_TEMP/ux-visual-before"

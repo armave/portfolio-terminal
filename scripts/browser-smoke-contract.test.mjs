@@ -55,7 +55,7 @@ describe('Margin browser smoke quote-context ownership', () => {
 
   it('enables sticky header checks on dev/main pushes while retaining the before-build baseline', () => {
     const workflow = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
-    expect(workflow).toContain("UX_EXPECT_STICKY_STACKING: ${{ github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main' }}");
+    expect(workflow).toContain("UX_EXPECT_STICKY_STACKING: ${{ github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main' || github.base_ref == 'dev' || github.base_ref == 'main' }}");
     expect(workflow).toContain('UX_EXPECT_STICKY_STACKING=false \\');
     expect(workflow).toContain('UX_EXPECT_STICKY_STACKING=true \\');
   });
