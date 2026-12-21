@@ -25,7 +25,7 @@ Quick Find searches section headings, field labels, summaries and explanatory te
 
 The extracted `src/components/useSettingsUserManagement.ts` hook owns the administrator directory's UI state: user-list loading, create/update/delete and guest-preview actions, per-row drafts, and pagination. `SettingsDesk` remains the owner of the signed-in account identity and self-service language update. The hook uses the existing authenticated API methods and typed `auth:user-changed` / `auth:admin-preview-start` events; it does not define authorization or replace Worker/Durable Object checks.
 
-The directory is requested only while the administrator user-management disclosure is expanded. Collapsing it or changing the current account/role invalidates outstanding list responses. Failed list requests keep the last accepted list visible and surface sanitized localized feedback. Existing confirmation requirements for role changes and account deletion, as well as server-confirmed deletion/revocation result messaging, remain unchanged.
+The directory is requested only while the administrator user-management disclosure is expanded. Changing the signed-in account or role clears account-specific rows and drafts, and invalidates outstanding list requests and mutation callbacks; unmounting also invalidates pending callbacks. Within one identity, failed list requests keep the last accepted list visible and surface sanitized localized feedback. Existing confirmation requirements for role changes and account deletion, as well as server-confirmed deletion/revocation result messaging, remain unchanged.
 
 ## Synchronization status semantics
 
