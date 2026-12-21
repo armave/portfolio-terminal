@@ -6,6 +6,11 @@ export type PageDataDomain =
   | 'guest-projection'
   | 'portfolio-checkpoint';
 type PageDataTrigger = 'startup' | 'navigation' | 'section' | 'scheduled' | 'visibility' | 'refresh';
+
+interface InFlightPageDataRequest {
+  trigger: PageDataTrigger;
+  promise: Promise<boolean>;
+}
 export type PageDataSection =
   | 'performance-history'
   | 'market-insights'
@@ -68,7 +73,7 @@ export function createPageDataLoadingCoordinator(
   dependencies: PageDataLoadingDependencies
 ): PageDataLoadingCoordinator {
   const now = dependencies.now ?? (() => Date.now());
-  const inFlight = new Map<string, Promise<boolean>>();
+  const inFlight = new Map<string, InFlightPageDataRequest>();
   const lastSuccess = new Map<string, number>();
   let activeSessionKey: string | null = null;
 
@@ -103,7 +108,15 @@ export function createPageDataLoadingCoordinator(
   ): Promise<boolean> => {
     const key = session.key + ':' + domain;
     const existing = inFlight.get(key);
-    if (existing) return existing;
+    if (existing) {
+      // An explicit refresh must not inherit weaker navigation or scheduled work.
+      // Wait for that request to settle, then revalidate under the captured session.
+      // Concurrent refreshes still coalesce, and weaker requests can join a refresh.
+      if (trigger !== 'refresh' || existing.trigger === 'refresh') return existing.promise;
+      return existing.promise.then(() =>
+        isCurrentSession(session) ? runResource(domain, 'refresh', session) : false
+      );
+    }
     const previousSuccess = lastSuccess.get(key);
     if (trigger !== 'visibility' && trigger !== 'refresh' && previousSuccess !== undefined &&
       now() - previousSuccess < freshnessWindow(domain)) {
@@ -112,8 +125,8 @@ export function createPageDataLoadingCoordinator(
     const loader = dependencies.loaders[domain];
     if (!loader) return Promise.resolve(false);
 
-    let request: Promise<boolean>;
-    request = Promise.resolve()
+    let flight!: InFlightPageDataRequest;
+    const request = Promise.resolve()
       .then(() => {
         if (!isCurrentSession(session) || !dependencies.isVisible()) return false;
         return loader(trigger);
@@ -129,9 +142,10 @@ export function createPageDataLoadingCoordinator(
         return false;
       })
       .finally(() => {
-        if (inFlight.get(key) === request) inFlight.delete(key);
+        if (inFlight.get(key) === flight) inFlight.delete(key);
       });
-    inFlight.set(key, request);
+    flight = { trigger, promise: request };
+    inFlight.set(key, flight);
     return request;
   };
 
@@ -165,7 +179,7 @@ export function createPageDataLoadingCoordinator(
       if (projectionNeedsRefresh && domains.includes('quotes')) {
         // An assignment refresh can change the ticker set. Wait for older quote
         // work, then invalidate its freshness before fetching the new assigned set.
-        const priorQuoteRequest = inFlight.get(session.key + ':quotes');
+        const priorQuoteRequest = inFlight.get(session.key + ':quotes')?.promise;
         if (priorQuoteRequest) await priorQuoteRequest;
         if (!isCurrentSession(session)) return false;
         lastSuccess.delete(session.key + ':quotes');
