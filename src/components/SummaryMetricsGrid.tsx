@@ -2,7 +2,7 @@ import { lazy, memo, Suspense } from 'preact/compat';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { BrokerAssumptions, PortfolioState, QuoteDetails } from '../types/portfolio';
 import { useActiveView, usePortfolioSelector } from '../store/portfolioStore';
-import { formatUSD, formatQuoteFreshnessSummary, formatQuoteMetadata, formatQuoteFreshness, formatRiskTrigger, summarizeQuoteFreshness } from '../utils/formatters';
+import { formatUSD, formatQuoteFreshnessSummary, formatQuoteMetadata, formatRiskTrigger, getQuoteFreshness, summarizeQuoteFreshness } from '../utils/formatters';
 import { arePortfolioPositionsFinanciallyEqual, calculateCombinedMetrics } from '../domain/portfolioSelectors';
 import { resolveMarginPositionAllocationBasis, resolveMarginPositionCostBasis } from '../domain/marginCostBasis';
 import { buildAllocatedPositionMarginRiskInput } from '../domain/allocatedPositionMarginRisk';
