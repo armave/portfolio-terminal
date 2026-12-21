@@ -60,6 +60,9 @@ describe('Settings access management controller extraction', () => {
     expect(source).toContain('if (generation !== usersLoadGenerationRef.current) return;');
     expect(source).toContain('usersLoadGenerationRef.current += 1;');
     expect(source).toContain("await deleteUser(user.id)");
+    expect(source).toContain('operationGenerationRef.current');
+    expect(source).toContain('operationGeneration !== operationGenerationRef.current');
+    expect(source).toContain('currentUser?.id, currentUser?.role');
   });
 });
 
