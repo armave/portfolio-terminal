@@ -245,6 +245,21 @@ describe('CI changed-file classification', () => {
     });
   });
 
+  it('runs full UI validation for the Settings access-management controller extraction', () => {
+    expect(classifyChangedFiles([
+      'src/components/SettingsDesk.tsx',
+      'src/components/useSettingsUserManagement.ts',
+      'src/components/SettingsDesk.test.ts'
+    ])).toMatchObject({
+      classification: 'application',
+      runQuality: true,
+      runBrowser: true,
+      runCodeql: true,
+      runWorkflowSecurity: false,
+      runVisualDiff: true
+    });
+  });
+
   it('does not request before/after visual review for domain-only changes', () => {
     expect(classifyChangedFiles(['src/domain/portfolioValuation.ts']).runVisualDiff).toBe(false);
   });

@@ -21,6 +21,12 @@ The section navigation is sticky, grouped into Workspace, Portfolio, and Managem
 
 Quick Find searches section headings, field labels, summaries and explanatory text in the Settings sections currently rendered for the signed-in role. Each result pairs its section destination with the shortest matching visible label or explanatory snippet, so users can see why a result matched before jumping. It does not expose hidden administrator sections or input values, and it does not mutate settings. Selecting a result uses the existing section-navigation handler and anchor behavior. Search state and results reset when the signed-in account or role changes. Quick Find works alongside the grouped desktop navigation and mobile section picker; it does not replace either one.
 
+## Access-management lifecycle ownership
+
+The extracted `src/components/useSettingsUserManagement.ts` hook owns the administrator directory's UI state: user-list loading, create/update/delete and guest-preview actions, per-row drafts, and pagination. `SettingsDesk` remains the owner of the signed-in account identity and self-service language update. The hook uses the existing authenticated API methods and typed `auth:user-changed` / `auth:admin-preview-start` events; it does not define authorization or replace Worker/Durable Object checks.
+
+The directory is requested only while the administrator user-management disclosure is expanded. Changing the signed-in account or role immediately hides rows from the prior identity, clears account-specific drafts, and invalidates outstanding list requests and mutation callbacks; unmounting also invalidates pending callbacks. Within one identity, failed list requests keep the last accepted list visible and surface sanitized localized feedback. Existing confirmation requirements for role changes and account deletion, as well as server-confirmed deletion/revocation result messaging, remain unchanged.
+
 ## Synchronization status semantics
 
 - Cloud/assigned-data status and its last-confirmed timestamp are sourced from the existing cloud synchronization state store. A successful timestamp is retained across later failures.
