@@ -14,9 +14,12 @@ describe('shared UI palette tokens', () => {
   });
 
   it('uses the shared palette for repeated interface colors outside the token declarations', () => {
-    expect(stylesheet).toContain('var(--palette-slate-400)');
-    expect(stylesheet).toContain('var(--palette-cyan-400)');
-    expect(stylesheet).toContain('var(--palette-emerald-400)');
-    expect(stylesheet).not.toMatch(/(?<![\w-])#94a3b8\b/);
+    const rootEnd = stylesheet.indexOf('}\n\nhtml');
+    expect(rootEnd).toBeGreaterThan(-1);
+    const applicationStyles = stylesheet.slice(rootEnd + 1);
+    expect(applicationStyles).toContain('var(--palette-slate-400)');
+    expect(applicationStyles).toContain('var(--palette-cyan-400)');
+    expect(applicationStyles).toContain('var(--palette-emerald-400)');
+    expect(applicationStyles).not.toContain('#94a3b8');
   });
 });
