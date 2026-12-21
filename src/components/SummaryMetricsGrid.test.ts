@@ -483,8 +483,9 @@ describe('cross-device financial header hierarchy', () => {
     expect(accountContext).toContain('Single-ticker figures allocate account-level cash and debt by invested-cost weight. They are estimates, not broker-reported per-position margin.');
     expect(singleTickerView).toContain('resolveMarginPositionCostBasis(pos)');
     expect(singleTickerView).toContain('resolveMarginPositionAllocationBasis(state.positions, selectedTicker)');
-    expect(singleTickerView).toContain("const riskValuationStatus = allocationBasis.status !== 'complete'");
-    expect(singleTickerView).toContain("const freeCashAvailable = isValidFreeCashInput(freeCashInput)");
+    const allocatedRiskInputs = readFileSync(new URL('../domain/allocatedPositionMarginRisk.ts', import.meta.url), 'utf8');
+    expect(singleTickerView).toContain('const riskValuationStatus = allocatedRiskInput.quality;');
+    expect(allocatedRiskInputs).toContain('const freeCashAvailable = isValidFreeCashInput(freeCashInput);');
     expect(singleTickerView).not.toContain('ticker-data-quality');
     expect(singleTickerView).toContain('inputUnavailableReason={inputUnavailableReason}');
     expect(source).toContain('translateMarginText(scopeTitle, language)');
