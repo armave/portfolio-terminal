@@ -28,13 +28,13 @@ describe('Margin Intelligence source article links', () => {
 
   it('renders only source cards explicitly cited by validated analysis', () => {
     const source = readFileSync(new URL('./MarginIntelligenceModal.tsx', import.meta.url), 'utf8');
-    expect(source).toContain('const citedArticles = invalidReview || reviewStatus === \'failed\'');
-    expect(source).toContain('const showAnalysis = !invalidReview && Boolean(data.analysis)');
+    expect(source).toContain('const citedArticles = data.loading || invalidReview || reviewStatus === \'failed\'');
+    expect(source).toContain('const showAnalysis = !data.loading && !invalidReview && Boolean(data.analysis)');
     expect(source).toContain('citedArticles.map((article, index)');
     expect(source).not.toContain('data.articles.map((article, index)');
     expect(source).not.toContain('News coverage by position');
     expect(source).toContain('{showAnalysis && <div data-animate-content');
-    expect(source).toContain('{invalidReview && <div');
+    expect(source).toContain('{invalidReview && !data.loading && <div');
     expect(source).toContain('data.error && !invalidReview');
   });
 

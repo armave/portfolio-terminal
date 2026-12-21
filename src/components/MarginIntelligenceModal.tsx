@@ -156,9 +156,6 @@ export function MarginIntelligenceModal({ data, onClose, onRefresh }: MarginInte
           <div class="min-w-0">
             <div class="flex min-w-0 flex-wrap items-center gap-2">
               <div class="text-[10px] font-mono font-bold uppercase tracking-widest text-cyan-400">{translateText('Gemini · Margin Intelligence', getAppLanguage())}</div>
-              <InfoTooltip label={translateText('AI data use and storage', getAppLanguage())} align="end">
-                <p>{translateText('When a Margin Intelligence review is generated, selected portfolio facts and up to 12 recent news headlines and summaries are sent to Google Gemini. The generated review and selected source metadata are saved as an encrypted cloud digest.', getAppLanguage())}</p>
-              </InfoTooltip>
               <span id="marginIntelligenceDescription" class="min-w-0 text-xs text-slate-400">{translateText('Read-only · No broker orders are changed', getAppLanguage())}</span>
             </div>
             <h2 id="marginIntelligenceTitle" class="mt-1 text-lg font-bold text-white">{data.title}</h2>
@@ -205,7 +202,14 @@ export function MarginIntelligenceModal({ data, onClose, onRefresh }: MarginInte
             </ul>
           </details>}
         </div>
-        <footer class="border-t border-slate-800 px-4 py-3 text-[10px] leading-4 text-slate-500">{translateText('AI-generated analysis can be wrong or incomplete. Verify material facts from original sources. This is not personalized financial advice; use your own judgment before changing a position.', getAppLanguage())}</footer>
+        <footer class="border-t border-slate-800 px-4 py-3 text-[10px] leading-4 text-slate-500">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span>{translateText('AI-generated analysis can be wrong or incomplete. Verify material facts from original sources. This is not personalized financial advice; use your own judgment before changing a position.', getAppLanguage())}</span>
+            <InfoTooltip label={translateText('AI data use and storage', getAppLanguage())} align="end">
+              <p>{translateText('When a Margin Intelligence review is generated, selected portfolio facts and up to 12 recent news headlines and summaries are sent to Google Gemini. The generated review and selected source metadata are saved as an encrypted cloud digest.', getAppLanguage())}</p>
+            </InfoTooltip>
+          </div>
+        </footer>
       </ModalFrame>
   );
 }
