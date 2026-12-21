@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 
 const summarySource = readFileSync(new URL('../components/SummaryMetricsGrid.tsx', import.meta.url), 'utf8');
 const marketToolsSource = readFileSync(new URL('../components/MarginMarketTools.tsx', import.meta.url), 'utf8');
-const marketToolsSource = readFileSync(new URL('../components/MarginMarketTools.tsx', import.meta.url), 'utf8');
 const appSource = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
 const marketToolsStyles = readFileSync(new URL('../../style.css', import.meta.url), 'utf8');
 
