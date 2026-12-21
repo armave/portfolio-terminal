@@ -230,6 +230,7 @@ describe('Stage 10 accessibility wiring', () => {
     ].map(path => readSource(path)).join('\n');
     const articleDialog = readSource('../components/MarketNewsArticleDialog.tsx');
     const summary = readSource('../components/SummaryMetricsGrid.tsx');
+    const marketTools = readSource('../components/MarginMarketTools.tsx');
     const summaryStyles = readSource('../../style.css');
 
     expect(marketInsights.match(/class="min-h-11 rounded border border-slate-700 px-2 py-1 text-\[10px\] font-semibold text-cyan-300 disabled:opacity-50"/g)).toHaveLength(2);
@@ -238,13 +239,13 @@ describe('Stage 10 accessibility wiring', () => {
     expect(marketInsights).toContain('class="min-h-11 rounded border border-cyan-700 px-2 py-1 text-[10px] font-semibold text-cyan-300 disabled:opacity-40"');
     expect(marketInsights).toContain('class="min-h-11 rounded border border-slate-700 px-2 py-1 text-[10px] text-slate-300"');
     expect(articleDialog).toContain('inline-flex min-h-11 items-center gap-2');
-    expect(summary).toContain('class="market-tool-card market-tool-card--buy"');
-    expect(summary).toContain('class="market-tool-card market-tool-card--exit"');
-    expect(summary).toContain('class="market-tool-card market-tool-card--ai"');
-    expect(summary).toContain('class="market-tool-card market-tool-card--depth"');
+    expect(marketTools).toContain('class="market-tool-card market-tool-card--buy"');
+    expect(marketTools).toContain('class="market-tool-card market-tool-card--exit"');
+    expect(marketTools).toContain('class="market-tool-card market-tool-card--ai"');
+    expect(marketTools).toContain('class="market-tool-card market-tool-card--depth"');
     expect(summaryStyles).toContain('.market-tool-card {');
     expect(summaryStyles).toContain('min-height: 5.15rem;');
-    expect(summary).toContain('aria-label={translateText(reviewLabel, language)}');
+    expect(marketTools).toContain('aria-label={translateText(reviewLabel, language)}');
     expect(summary).toContain('data-tranche-details-trigger');
     expect(summary).toContain('aria-haspopup="dialog"');
     expect(summaryStyles.replace(/\s+/g, ' ')).toMatch(/\.tranche-details-trigger\s*\{[^}]*display:\s*inline-flex;[^}]*min-height:\s*2\.75rem;/);
