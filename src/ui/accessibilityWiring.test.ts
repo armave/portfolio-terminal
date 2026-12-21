@@ -110,11 +110,11 @@ describe('Stage 10 accessibility wiring', () => {
     const intelligence = readSource('../components/MarginIntelligenceModal.tsx');
     const sourceCopy = readSource('../features/ai/marginIntelligenceCopy.ts');
 
-    expect(intelligence).toContain("const citedArticles = invalidReview || reviewStatus === 'failed'");
-    expect(intelligence).toContain('const showAnalysis = !invalidReview && Boolean(data.analysis)');
+    expect(intelligence).toContain("const citedArticles = data.loading || invalidReview || reviewStatus === 'failed'");
+    expect(intelligence).toContain('const showAnalysis = !data.loading && !invalidReview && Boolean(data.analysis)');
     expect(intelligence).toContain('citedArticles.map((article, index)');
     expect(intelligence).toContain("translateText('AI data use and storage', getAppLanguage())");
-    expect(intelligence).toContain('<InfoDisclosure');
+    expect(intelligence).toContain('<InfoTooltip');
     expect(intelligence).not.toContain('News coverage by position');
     expect(intelligence).toContain('min-h-11');
     expect(intelligence).toContain('focus-visible:ring-2');

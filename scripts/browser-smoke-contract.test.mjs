@@ -53,6 +53,28 @@ describe('Margin browser smoke quote-context ownership', () => {
     expect(browserSmoke).toContain('await assertManyTickerNavigation(page);');
   });
 
+  it('enables sticky header checks on dev/main pushes while retaining the before-build baseline', () => {
+    const workflow = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
+    expect(workflow).toContain("UX_EXPECT_STICKY_STACKING: ${{ github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main' || github.base_ref == 'dev' || github.base_ref == 'main' }}");
+    expect(workflow).toContain('UX_EXPECT_STICKY_STACKING=false \\');
+    expect(workflow).toContain('UX_EXPECT_STICKY_STACKING=true \\');
+  });
+
+  it('checks that the sticky Margin section rail sits below the sticky workspace header without overlap', () => {
+    expect(browserSmoke).toContain('const assertMarginNavigationStacking = async (context) =>');
+    expect(browserSmoke).toContain("process.env.UX_EXPECT_STICKY_STACKING !== 'true'");
+    expect(browserSmoke).toContain("getPropertyValue('--workspace-sticky-header-offset')");
+    expect(browserSmoke).toContain('Number.parseFloat(baseline.stickyHeaderOffset) <= 0');
+    expect(browserSmoke).toContain("Baseline Margin navigation must remain pinned near the viewport top");
+    expect(browserSmoke).toContain("document.querySelector('#boardHeaderBanner')");
+    expect(browserSmoke).toContain('const gap = stacking.navTop - stacking.headerBottom;');
+    expect(browserSmoke).toContain('gap < -1');
+    expect(browserSmoke).toContain('stacking.navZIndex >= stacking.headerZIndex');
+    expect(browserSmoke).toContain("await assertMarginNavigationStacking('Market Tools');");
+    expect(browserSmoke).toContain("await assertMarginNavigationStacking('Projections');");
+    expect(browserSmoke).not.toContain('Margin section navigation must remain pinned near the viewport top');
+  });
+
   it('keeps a one-ticker portfolio destination generic while testing the multi-ticker rail', () => {
     expect(browserSmoke).toContain("const primaryNavigation = nav.querySelector('.workspace-nav-primary-list')");
     expect(browserSmoke).toContain("const portfolioButton = primaryNavigation?.querySelector");

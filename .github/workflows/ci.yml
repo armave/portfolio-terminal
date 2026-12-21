@@ -374,6 +374,7 @@ jobs:
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha || '' }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           RUN_VISUAL_DIFF: ${{ needs.detect-changes.outputs.run_visual_diff }}
+          UX_EXPECT_STICKY_STACKING: ${{ github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main' || github.base_ref == 'dev' || github.base_ref == 'main' }}
         run: |
           if [[ "$GITHUB_EVENT_NAME" == "pull_request" && "$RUN_VISUAL_DIFF" == "true" && -n "$PR_BASE_SHA" ]]; then
             BEFORE_WORKTREE="$RUNNER_TEMP/ux-visual-before"
@@ -393,6 +394,7 @@ jobs:
               npm run build
               UX_EXPECT_NEW_HEADER=true \
                 UX_EXPECT_REDACT_CLOUD_ERRORS=false \
+                UX_EXPECT_STICKY_STACKING=false \
                 UX_SCREENSHOT_DIR="$GITHUB_WORKSPACE/artifacts/ux-visual-review/before" \
                 BROWSER_SMOKE_PORT=4173 \
                 node "$GITHUB_WORKSPACE/scripts/browser-smoke.mjs"
@@ -400,6 +402,7 @@ jobs:
 
             UX_EXPECT_NEW_HEADER=true \
               UX_EXPECT_REDACT_CLOUD_ERRORS=true \
+              UX_EXPECT_STICKY_STACKING=true \
               BROWSER_DIAGNOSTICS_DIR="$GITHUB_WORKSPACE/artifacts/browser-diagnostics/after" \
               UX_SCREENSHOT_DIR="$GITHUB_WORKSPACE/artifacts/ux-visual-review/after" \
               BROWSER_SMOKE_PORT=4174 \
