@@ -7039,7 +7039,7 @@ table tbody tr:hover {
 @media (min-width: 640px) {
   #mainTerminalView {
     padding-bottom: 1.5rem;
-    --workspace-sticky-header-offset: 5rem;
+    --workspace-sticky-header-offset: 4rem;
   }
 
   #boardHeaderBanner {
@@ -7054,11 +7054,11 @@ table tbody tr:hover {
 /* The header grows when navigation and status groups wrap into separate rows. */
 @media (min-width: 640px) and (max-width: 1100px) {
   #mainTerminalView {
-    --workspace-sticky-header-offset: 7.75rem;
+    --workspace-sticky-header-offset: 6rem;
   }
 
   #mainTerminalView:has(#tickerTabs > .workspace-nav-ticker-list) {
-    --workspace-sticky-header-offset: 11rem;
+    --workspace-sticky-header-offset: 10rem;
   }
 }
 
