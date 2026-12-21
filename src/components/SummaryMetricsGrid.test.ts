@@ -15,7 +15,6 @@ describe('Margin-only Russian copy localization', () => {
 
 describe('Margin risk confidence and scope disclosures', () => {
   it('does not collapse malformed cash or signed balance in single-ticker risk allocations', () => {
-    const source = readFileSync(new URL('./SummaryMetricsGrid.tsx', import.meta.url), 'utf8');
     const riskInputs = readFileSync(new URL('../domain/allocatedPositionMarginRisk.ts', import.meta.url), 'utf8');
     expect(riskInputs).toContain('if (!isValidFreeCashInput(freeCashInput)) return Number.NaN;');
     expect(riskInputs).toContain('isValidSignedAccountBalance(state.balance)');
