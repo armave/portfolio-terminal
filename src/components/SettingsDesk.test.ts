@@ -5,6 +5,7 @@ import { findSettingsSectionMatches, readBrokerRulesFormValues, toBrokerRulesFor
 function readSettingsSource(): string {
   return [
     './SettingsDesk.tsx',
+    './useSettingsUserManagement.ts',
     './SettingsPreferencesSection.tsx',
     './SettingsSyncBackupSection.tsx',
     './SettingsWorkspaceAdminSection.tsx',
@@ -42,12 +43,30 @@ describe('expandable user management and guest preview actions', () => {
     expect(source).toContain('id="settingsUserManagement"');
     expect(source).toContain('open={userManagementOpen}');
     expect(source).toContain("onToggle={(event) => setUserManagementOpen");
-    expect(source).toContain('if (currentUser?.role !== "admin" || !userManagementOpen)');
+    expect(source).toContain('if (currentUser?.role !== "admin" || !userManagementOpenRef.current)');
     expect(source).toContain("emitUiEvent('auth:admin-preview-start'");
     expect(source).toContain("user.role === 'guest'");
     expect(source).toContain("translateText('View as')");
     expect(source).toContain("translateText('Shared workspace')");
     expect(source).toContain("!account?.isImpersonating &&");
+  });
+});
+
+describe('Settings access management controller extraction', () => {
+  it('keeps user-directory loading scoped to expanded administrator management with stale-response guards', () => {
+    const source = readSettingsSource();
+    expect(source).toContain('useSettingsUserManagement({');
+    expect(source).toContain('if (currentUser?.role !== "admin" || !userManagementOpenRef.current)');
+    expect(source).toContain('if (generation !== usersLoadGenerationRef.current) return;');
+    expect(source).toContain('usersLoadGenerationRef.current += 1;');
+    expect(source).toContain("await deleteUser(user.id)");
+    expect(source).toContain('operationGenerationRef.current');
+    expect(source).toContain('operationGeneration !== operationGenerationRef.current');
+    expect(source).toContain('currentUser?.id, currentUser?.role');
+    expect(source).toContain('usersScopeKey === currentUserScopeKey ? users : []');
+    expect(source).toContain('users: scopedUsers');
+    expect(source).toContain('!userManagementOpenRef.current');
+    expect(source).toContain('const user = scopedUsers.find');
   });
 });
 
