@@ -5,14 +5,14 @@ import { findSettingsSectionMatches, readBrokerRulesFormValues, toBrokerRulesFor
 function readSettingsSource(): string {
   return [
     './SettingsDesk.tsx',
-    './useSettingsFinancialForms.ts',
     './SettingsPreferencesSection.tsx',
     './SettingsSyncBackupSection.tsx',
     './SettingsWorkspaceAdminSection.tsx',
     './SettingsPortfolioSection.tsx',
     './SettingsBrokerSection.tsx',
     './SettingsMaintenanceSection.tsx',
-    './settingsPresentation.ts'
+    './settingsPresentation.ts',
+    './useSettingsFinancialForms.ts',
   ].map(path => readFileSync(new URL(path, import.meta.url), 'utf8')).join('\n');
 }
 
