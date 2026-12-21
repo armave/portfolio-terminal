@@ -230,6 +230,21 @@ describe('CI changed-file classification', () => {
     expect(classifyChangedFiles([path]).runVisualDiff).toBe(true);
   });
 
+  it('runs full UI and browser validation for Cash Cushion presentation/view-model extractions', () => {
+    expect(classifyChangedFiles([
+      'src/components/CashCushionDesk.tsx',
+      'src/components/cashCushionViewModels.ts',
+      'src/components/cashCushionViewModels.test.ts'
+    ])).toMatchObject({
+      classification: 'application',
+      runQuality: true,
+      runBrowser: true,
+      runCodeql: true,
+      runWorkflowSecurity: false,
+      runVisualDiff: true
+    });
+  });
+
   it('does not request before/after visual review for domain-only changes', () => {
     expect(classifyChangedFiles(['src/domain/portfolioValuation.ts']).runVisualDiff).toBe(false);
   });
