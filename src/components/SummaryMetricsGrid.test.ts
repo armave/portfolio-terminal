@@ -15,20 +15,23 @@ describe('Margin-only Russian copy localization', () => {
 
 describe('Margin risk confidence and scope disclosures', () => {
   it('does not collapse malformed cash or signed balance in single-ticker risk allocations', () => {
-    const source = readFileSync(new URL('./SummaryMetricsGrid.tsx', import.meta.url), 'utf8');
-    expect(source).toContain('if (!isValidFreeCashInput(freeCashInput)) return Number.NaN;');
-    expect(source).toContain('const signedAccountBalance = isValidSignedAccountBalance(state.balance)');
-    expect(source).not.toContain('Math.max(0, Number(state.cashCushion?.freeCash) || 0)');
-    expect(source).not.toContain('Math.max(0, -(Number(state.balance) || 0))');
+    const riskInputs = readFileSync(new URL('../domain/allocatedPositionMarginRisk.ts', import.meta.url), 'utf8');
+    expect(riskInputs).toContain('if (!isValidFreeCashInput(freeCashInput)) return Number.NaN;');
+    expect(riskInputs).toContain('isValidSignedAccountBalance(state.balance)');
+    expect(riskInputs).not.toContain('Math.max(0, Number(state.cashCushion?.freeCash) || 0)');
+    expect(riskInputs).not.toContain('Math.max(0, -(Number(state.balance) || 0))');
   });
-  it('uses one strict financial-input and broker-freshness policy across both portfolio views', () => {
+  it('shares strict financial-input and broker-freshness policy across ticker risk consumers', () => {
     const source = readFileSync(new URL('./SummaryMetricsGrid.tsx', import.meta.url), 'utf8');
-    expect(source.split('isBrokerAccountBalanceProvisional(')).toHaveLength(3);
+    const riskInputs = readFileSync(new URL('../domain/allocatedPositionMarginRisk.ts', import.meta.url), 'utf8');
+    expect(source.split('isBrokerAccountBalanceProvisional(')).toHaveLength(2);
+    expect(source).toContain('buildAllocatedPositionMarginRiskInput(');
+    expect(riskInputs).toContain('isBrokerAccountBalanceProvisional({');
+    expect(riskInputs).toContain('getPortfolioValuationReliability({');
+    expect(riskInputs).toContain('const freeCashAvailable = isValidFreeCashInput(freeCashInput);');
     expect(source).toContain('freeCashAvailable: valuation.freeCashAvailable');
-    expect(source).toContain('    freeCashAvailable,');
-    expect(source).toContain('isValidSignedAccountBalance(state.balance)');
+    expect(riskInputs).toContain('    freeCashAvailable,');
     expect(source).toContain('const freeCashInput = state.cashCushion?.freeCash === undefined');
-    expect(source).toContain('const freeCashAvailable = isValidFreeCashInput(freeCashInput);');
     expect(source).toContain("translateText('Account balance or free cash unavailable'");
   });
   it('keeps provisional risk styling while avoiding redundant status and period labels', () => {
@@ -292,12 +295,13 @@ describe('daily quote context localization', () => {
 describe('canonical margin risk integration', () => {
   it('routes combined and single-ticker dashboard risk through the same risk snapshot', () => {
     const source = readFileSync(new URL('./SummaryMetricsGrid.tsx', import.meta.url), 'utf8');
+    const allocatedRiskInputs = readFileSync(new URL('../domain/allocatedPositionMarginRisk.ts', import.meta.url), 'utf8');
     expect(source).toContain('calculateMarginRiskSnapshot');
     expect(source).toContain('hasUnresolvedBrokerPositionIntegrity(state.brokerAccountInfo)');
     expect(source).toContain('positionIntegrityComplete');
     expect(source).toContain('longExposure: valuation.totalHoldingsValue');
     expect(source).toContain('cashBalance: valuation.cashBalance');
-    expect(source).toContain('longExposure: allocatedLongExposure');
+    expect(allocatedRiskInputs).toContain('longExposure: allocatedLongExposure');
     expect(source).not.toContain('calculateMarginRiskMetrics(');
   });
 
@@ -317,10 +321,11 @@ describe('canonical margin risk integration', () => {
 
   it('keeps cash-cushion securities out of assumed cash collateral', () => {
     const source = readFileSync(new URL('./SummaryMetricsGrid.tsx', import.meta.url), 'utf8');
-    expect(source).toContain("eligibleCollateralSource: 'configured-assumption'");
-    expect(source).toContain('eligibleCollateral: allocatedCashBalance');
+    const allocatedRiskInputs = readFileSync(new URL('../domain/allocatedPositionMarginRisk.ts', import.meta.url), 'utf8');
+    expect(allocatedRiskInputs).toContain("eligibleCollateralSource: 'configured-assumption'");
+    expect(allocatedRiskInputs).toContain('eligibleCollateral: allocatedCashBalance');
     expect(source).toContain('eligibleCollateral: valuation.cashBalance');
-    expect(source).toContain('allocatedCashHoldingsValue');
+    expect(allocatedRiskInputs).toContain('allocatedCashHoldingsValue');
   });
 
   it('preserves unknown margin inputs and their explicit percentage mappings without implying a complete broker buffer', () => {
@@ -480,8 +485,9 @@ describe('cross-device financial header hierarchy', () => {
     expect(accountContext).toContain('Single-ticker figures allocate account-level cash and debt by invested-cost weight. They are estimates, not broker-reported per-position margin.');
     expect(singleTickerView).toContain('resolveMarginPositionCostBasis(pos)');
     expect(singleTickerView).toContain('resolveMarginPositionAllocationBasis(state.positions, selectedTicker)');
-    expect(singleTickerView).toContain("const riskValuationStatus = allocationBasis.status !== 'complete'");
-    expect(singleTickerView).toContain("const freeCashAvailable = isValidFreeCashInput(freeCashInput)");
+    const allocatedRiskInputs = readFileSync(new URL('../domain/allocatedPositionMarginRisk.ts', import.meta.url), 'utf8');
+    expect(singleTickerView).toContain('const riskValuationStatus = allocatedRiskInput.quality;');
+    expect(allocatedRiskInputs).toContain('const freeCashAvailable = isValidFreeCashInput(freeCashInput);');
     expect(singleTickerView).not.toContain('ticker-data-quality');
     expect(singleTickerView).toContain('inputUnavailableReason={inputUnavailableReason}');
     expect(source).toContain('translateMarginText(scopeTitle, language)');

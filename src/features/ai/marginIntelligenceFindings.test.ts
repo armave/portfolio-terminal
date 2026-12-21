@@ -16,8 +16,9 @@ interface FindingTestPosition {
 }
 
 interface FindingTestContext {
-  focusTicker: null;
-  focusPosition: null;
+  focusTicker: string | null;
+  focusPosition: FindingTestPosition | null;
+  allocatedPositionRisk?: Record<string, unknown> | null;
   account: {
     brokerSnapshotCompleteness: string;
     valuation: Record<string, unknown>;
@@ -225,6 +226,84 @@ describe('application-owned Margin Intelligence findings', () => {
     };
     expect(buildMarginReviewFindings(context).map(item => item.id))
       .toEqual(['broker-quantity-discrepancy:AAPL']);
+  });
+
+  it('reports the selected ticker\'s elevated allocated-risk estimate with explicit estimate provenance', () => {
+    const context = baseContext();
+    context.focusTicker = 'AAPL';
+    context.focusPosition = context.otherOpenPositions[0];
+    context.account.brokerSnapshotCompleteness = 'partial';
+    context.otherOpenPositions[0].brokerReportedShares = null;
+    context.otherOpenPositions[0].quantityReconciliation.appTotalSharesMatchBroker = null;
+    context.allocatedPositionRisk = {
+      status: 'provisional',
+      quality: 'provisional',
+      riskLevel: 'Elevated',
+      equityRatioPct: 42.3,
+      eligibleCollateralSource: 'configured-assumption'
+    };
+
+    const findings = buildMarginReviewFindings(context);
+    expect(findings).toHaveLength(1);
+    expect(findings[0]).toMatchObject({
+      id: 'allocated-position-risk-elevated:AAPL',
+      category: 'allocated-position-risk-elevated',
+      ticker: 'AAPL',
+      priority: 'medium',
+      title: 'Allocated position risk estimate is elevated',
+      evidenceRefs: [
+        'allocatedPositionRisk.riskLevel',
+        'allocatedPositionRisk.quality',
+        'allocatedPositionRisk.equityRatioPct',
+        'allocatedPositionRisk.eligibleCollateralSource'
+      ]
+    });
+    expect(findings[0].detail).toContain('not broker-reported per-position margin');
+    expect(findings[0].evidence).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        ref: 'allocatedPositionRisk.riskLevel',
+        value: 'Elevated'
+      }),
+      expect.objectContaining({
+        ref: 'allocatedPositionRisk.equityRatioPct',
+        value: '42.3%'
+      }),
+      expect.objectContaining({
+        ref: 'allocatedPositionRisk.eligibleCollateralSource',
+        value: 'configured-assumption'
+      })
+    ]));
+  });
+
+  it('does not apply ticker-scoped allocated risk to portfolio reviews or unavailable/non-elevated estimates', () => {
+    const portfolio = baseContext();
+    portfolio.allocatedPositionRisk = {
+      status: 'provisional',
+      quality: 'provisional',
+      riskLevel: 'Elevated'
+    };
+    expect(buildMarginReviewFindings(portfolio).map(item => item.id))
+      .not.toContain('allocated-position-risk-elevated:AAPL');
+
+    const focused = baseContext();
+    focused.focusTicker = 'AAPL';
+    focused.focusPosition = focused.otherOpenPositions[0];
+    focused.account.brokerSnapshotCompleteness = 'partial';
+    focused.otherOpenPositions[0].brokerReportedShares = null;
+    focused.otherOpenPositions[0].quantityReconciliation.appTotalSharesMatchBroker = null;
+    focused.allocatedPositionRisk = {
+      status: 'unavailable',
+      quality: 'incomplete',
+      riskLevel: 'Elevated'
+    };
+    expect(buildMarginReviewFindings(focused)).toEqual([]);
+
+    focused.allocatedPositionRisk = {
+      status: 'provisional',
+      quality: 'provisional',
+      riskLevel: 'Healthy'
+    };
+    expect(buildMarginReviewFindings(focused)).toEqual([]);
   });
 
   it('returns no findings when no application eligibility predicate is met', () => {

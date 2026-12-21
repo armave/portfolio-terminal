@@ -134,6 +134,26 @@ describe('margin review portfolio context', () => {
     });
   });
 
+  it('includes the exact selected-ticker allocated risk estimate in the review identity', () => {
+    const snapshot = createBlankPortfolioState(now);
+    snapshot.balance = -200;
+    snapshot.cashCushion = { freeCash: 10, holdings: [] };
+    setPosition(snapshot);
+
+    const positionReview = buildMarginReviewContext(snapshot, 'GOOGL', now, 60_000);
+    expect(positionReview.portfolioContext.allocatedPositionRisk).toMatchObject({
+      status: 'provisional',
+      quality: 'provisional',
+      riskLevel: 'Elevated',
+      eligibleCollateralSource: 'configured-assumption'
+    });
+    expect(positionReview.snapshotIdentity.allocatedPositionRisk)
+      .toEqual(positionReview.portfolioContext.allocatedPositionRisk);
+
+    const portfolioReview = buildMarginReviewContext(snapshot, null, now, 60_000);
+    expect(portfolioReview.portfolioContext.allocatedPositionRisk).toBeNull();
+  });
+
   it('does not infer an app-versus-lot discrepancy when entry-lot evidence is absent or incomplete', () => {
     const missing = createBlankPortfolioState(now);
     missing.balance = 1_000;
