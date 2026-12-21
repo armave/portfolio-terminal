@@ -41,7 +41,6 @@ import {
   buildCashHoldingDisplayGroups,
   filterAndSortCashHoldingDisplayRows,
   type CashHoldingSortKey,
-  getActiveTrancheMarketPrice,
   getCashHoldingDisplayMetrics,
   getReversibleBalanceAdjustmentEvents,
   selectCashCushionPortfolioState,
