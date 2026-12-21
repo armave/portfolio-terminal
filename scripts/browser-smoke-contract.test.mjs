@@ -55,6 +55,8 @@ describe('Margin browser smoke quote-context ownership', () => {
 
   it('checks that the sticky Margin section rail sits below the sticky workspace header without overlap', () => {
     expect(browserSmoke).toContain('const assertMarginNavigationStacking = async (context) =>');
+    expect(browserSmoke).toContain("process.env.UX_EXPECT_STICKY_STACKING !== 'true'");
+    expect(browserSmoke).toContain("Baseline Margin navigation must remain pinned near the viewport top");
     expect(browserSmoke).toContain("document.querySelector('#boardHeaderBanner')");
     expect(browserSmoke).toContain('const gap = stacking.navTop - stacking.headerBottom;');
     expect(browserSmoke).toContain('gap < -1');

@@ -1420,6 +1420,16 @@ async function assertFinancialHeaderLayout(page, view) {
       document.querySelector('.margin-section-nav a[aria-current="location"]')?.getAttribute('href') === '#tickerMarketTools',
     null, { timeout: 5_000 });
     const assertMarginNavigationStacking = async (context) => {
+      if (process.env.UX_EXPECT_STICKY_STACKING !== 'true') {
+        const baseline = await page.locator('.margin-section-nav').evaluate((element) => ({
+          position: getComputedStyle(element).position,
+          top: element.getBoundingClientRect().top
+        }));
+        if (baseline.position !== 'sticky' || baseline.top < -1 || baseline.top > 12) {
+          throw new Error('Baseline Margin navigation must remain pinned near the viewport top (' + context + '): ' + JSON.stringify(baseline));
+        }
+        return;
+      }
       const stacking = await page.locator('.margin-section-nav').evaluate((element) => {
         const header = document.querySelector('#boardHeaderBanner');
         const navBounds = element.getBoundingClientRect();

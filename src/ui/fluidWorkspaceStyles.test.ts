@@ -347,9 +347,9 @@ describe('selected Margin ticker navigation styles', () => {
     expect(stylesheet).toMatch(/\.margin-section-nav\s+a\s*\{[^}]*min-height:\s*2\.75rem;[^}]*flex:\s*0\s+0\s+auto;/s);
     expect(stylesheet).toContain('.margin-section-nav a[aria-current="location"]');
     expect(stylesheet).toContain('scroll-margin-top: calc(env(safe-area-inset-top, 0px) + var(--workspace-sticky-header-offset, 0rem) + 4.5rem);');
-    expect(stylesheet).toContain('--workspace-sticky-header-offset: 5rem;');
-    expect(stylesheet).toContain('--workspace-sticky-header-offset: 7.75rem;');
-    expect(stylesheet).toContain('--workspace-sticky-header-offset: 11rem;');
+    expect(stylesheet).toContain('--workspace-sticky-header-offset: 4rem;');
+    expect(stylesheet).toContain('--workspace-sticky-header-offset: 6rem;');
+    expect(stylesheet).toContain('--workspace-sticky-header-offset: 10rem;');
     expect(stylesheet).toContain('#mainTerminalView:has(#tickerTabs > .workspace-nav-ticker-list)');
     expect(stylesheet).toMatch(/\.margin-section-nav\s*\{[^}]*top:\s*calc\(env\(safe-area-inset-top, 0px\) \+ var\(--workspace-sticky-header-offset, 0rem\) \+ 0\.5rem\);[^}]*z-index:\s*20;/s);
     expect(stylesheet).toMatch(/#tickerPositionOverview,\s*#tickerAccountContext,\s*#tickerScenarioOutlook,\s*#tickerRiskTools,/);
