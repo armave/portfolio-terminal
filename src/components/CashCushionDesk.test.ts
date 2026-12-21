@@ -21,7 +21,7 @@ import { loadRussianTranslations, translateText } from '../services/i18n';
 const readCashCushionComponentSources = () => [
  'CashCushionDesk.tsx','CashCushionHoldingsSummary.tsx','CashCushionGuestStocks.tsx',
  'CashCushionHoldingsTable.tsx','CashCushionPurchaseLots.tsx','CashCushionFundingAllocationEditor.tsx',
- 'cashCushionPresentation.tsx'
+ 'cashCushionPresentation.tsx','cashCushionViewModels.ts'
 ].map((file) => readFileSync(new URL('./' + file, import.meta.url), 'utf8')).join('\\n');
 beforeAll(() => loadRussianTranslations());
 
