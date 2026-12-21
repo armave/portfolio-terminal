@@ -1258,6 +1258,19 @@ function SummaryMetricsGridView({ isAdmin }: { isAdmin: boolean }) {
   );
   if (!allocatedRiskInput) return null;
   const risk = computeMarginRiskDisplay(allocatedRiskInput);
+  const positionAssets = allocatedRiskInput.longExposure + allocatedRiskInput.cashBalance;
+  const positionEquity = positionAssets - allocatedRiskInput.marginDebt;
+  const equityInputsAvailable = allocatedRiskInput.quality !== 'incomplete' &&
+    Number.isFinite(positionEquity) && Number.isFinite(positionAssets) && positionAssets > 0;
+  const equityPct = equityInputsAvailable
+    ? (positionEquity / positionAssets) * 100
+    : Number.NaN;
+  const equityText = equityInputsAvailable
+    ? `${formatUSD(positionEquity)} (${Number.isFinite(equityPct) ? equityPct.toFixed(2) + "%" : "N/A"})`
+    : translateMarginText('Allocated equity unavailable', getAppLanguage());
+  const inputUnavailableReason = allocationBasis.status !== 'complete'
+    ? 'Allocated position risk is unavailable because complete, quantity-matched cost basis is required for every open Margin position.'
+    : undefined;
   const positionRiskValue = allocationBasis.status === 'complete' ? risk.summaryText.split(' · ')[0] : translateText('Unavailable', getAppLanguage());
   const positionRiskDetail = allocationBasis.status === 'complete'
     ? getHeaderRiskDetail(risk)
