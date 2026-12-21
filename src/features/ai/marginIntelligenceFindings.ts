@@ -1,4 +1,5 @@
 type MarginReviewFindingCategory =
+  | 'allocated-position-risk-elevated'
   | 'stop-out-estimate-breach'
   | 'maintenance-estimate-breach'
   | 'broker-quantity-discrepancy'
@@ -144,6 +145,36 @@ export function buildMarginReviewFindings(
   const valuation = asRecord(account?.valuation);
   const marginRisk = asRecord(account?.marginRisk);
   const positions = positionRecords(context);
+  const requestedTicker = typeof context.focusTicker === 'string'
+    ? context.focusTicker.trim()
+    : '';
+  const focusPosition = asRecord(context.focusPosition);
+  const focusTicker = typeof focusPosition?.ticker === 'string' && focusPosition.ticker.trim()
+    ? focusPosition.ticker.trim().toUpperCase()
+    : requestedTicker.toUpperCase();
+  const allocatedPositionRisk = asRecord(context.allocatedPositionRisk);
+  if (
+    focusTicker &&
+    allocatedPositionRisk &&
+    (allocatedPositionRisk.status === 'available' || allocatedPositionRisk.status === 'provisional') &&
+    allocatedPositionRisk.riskLevel === 'Elevated'
+  ) {
+    findings.push(finding({
+      id: 'allocated-position-risk-elevated:' + focusTicker,
+      category: 'allocated-position-risk-elevated',
+      ticker: focusTicker,
+      priority: 'medium',
+      title: translate('Allocated position risk estimate is elevated'),
+      detail: translate("The application's existing allocated-position risk model classifies this estimate as Elevated. It allocates account-level cash and debt using the existing invested-cost weight and configured assumptions; it is not broker-reported per-position margin or a broker liquidation assessment."),
+      evidence: [
+        textEvidence('allocatedPositionRisk.riskLevel', 'Allocated position risk level', allocatedPositionRisk.riskLevel, translate),
+        textEvidence('allocatedPositionRisk.quality', 'Allocated risk estimate quality', allocatedPositionRisk.quality, translate),
+        numberEvidence('allocatedPositionRisk.equityRatioPct', 'Allocated position equity ratio', allocatedPositionRisk.equityRatioPct, 'percent', translate),
+        textEvidence('allocatedPositionRisk.eligibleCollateralSource', 'Eligible collateral source', allocatedPositionRisk.eligibleCollateralSource, translate)
+      ],
+      nextCheck: translate('Verify the account cash and debt inputs, the complete position-lot allocation basis, and current broker margin requirements before relying on this estimate.')
+    }));
+  }
 
   if (marginRisk && (marginRisk.status === 'available' || marginRisk.status === 'provisional') && marginRisk.stopOutState === 'stop-out-breach') {
     findings.push(finding({
@@ -275,12 +306,13 @@ export function buildMarginReviewFindings(
   }
 
   const categoryOrder: Record<MarginReviewFindingCategory, number> = {
+    'allocated-position-risk-elevated': 2,
     'stop-out-estimate-breach': 0,
     'maintenance-estimate-breach': 1,
-    'broker-quantity-discrepancy': 2,
-    'entry-lot-quantity-discrepancy': 3,
-    'unpriced-holdings': 4,
-    'account-equity-unavailable': 5
+    'broker-quantity-discrepancy': 3,
+    'entry-lot-quantity-discrepancy': 4,
+    'unpriced-holdings': 5,
+    'account-equity-unavailable': 6
   };
   const priorityOrder: Record<MarginReviewFindingPriority, number> = { high: 0, medium: 1 };
   return findings
