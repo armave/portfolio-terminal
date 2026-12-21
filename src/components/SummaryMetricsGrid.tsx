@@ -60,18 +60,6 @@ export function getUsableMarketPrice(value: unknown): number | null {
   return Number.isFinite(price) && price > 0 ? price : null;
 }
 
-function getCashCushionValueFromState(state: BoardState): number {
-  const freeCashInput = state.cashCushion?.freeCash === undefined
-    ? state.cashBalance
-    : state.cashCushion.freeCash;
-  if (!isValidFreeCashInput(freeCashInput)) return Number.NaN;
-  const freeCash = Number(freeCashInput ?? 0);
-  return freeCash + (state.cashCushion?.holdings || []).reduce((sum, holding) => {
-    const shares = Number(holding.shares);
-    const price = getUsableMarketPrice(holding.currentPrice) ?? getUsableMarketPrice(holding.price);
-    return sum + (Number.isFinite(shares) && shares > 0 && price !== null ? shares * price : 0);
-  }, 0);
-}
 
 function MarginRiskGaugeCard({ equityPct, risk, equityText, collateralText, rules, valuationStatus = 'current', accountBalanceAvailable = true, unpricedHoldings = 0, scope, healthReferenceRatio, inputUnavailableReason }: {
   equityPct: number;
@@ -1198,10 +1186,7 @@ function SummaryMetricsGridView({ isAdmin }: { isAdmin: boolean }) {
   const brokerCashBalance = Number.isFinite(signedAccountBalance)
     ? Math.max(0, signedAccountBalance)
     : Number.NaN;
-  const cashCushionValue = getCashCushionValueFromState(state);
-  const cashHoldingsMarketValue = Number.isFinite(cashCushionValue) && Number.isFinite(freeCashBalance) ? Math.max(0, cashCushionValue - freeCashBalance) : Number.NaN;
   const allocatedCashBalance = Number.isFinite(weight) && Number.isFinite(freeCashBalance) && Number.isFinite(brokerCashBalance) ? (freeCashBalance + brokerCashBalance) * weight : Number.NaN;
-  const allocatedCashHoldingsValue = Number.isFinite(weight) && Number.isFinite(cashHoldingsMarketValue) ? cashHoldingsMarketValue * weight : Number.NaN;
   const allocatedDailyAccrual = Number.isFinite(allocatedDebt) && Number.isFinite(dailyRate) ? allocatedDebt * dailyRate : Number.NaN;
   const tranches =
     pos.tranches && pos.tranches.length > 0
@@ -1258,6 +1243,14 @@ function SummaryMetricsGridView({ isAdmin }: { isAdmin: boolean }) {
   );
   if (!allocatedRiskInput) return null;
   const risk = computeMarginRiskDisplay(allocatedRiskInput);
+  const accountBalanceAvailable = isValidSignedAccountBalance(state.balance);
+  const cashUnpricedHoldingCount = (state.cashCushion?.holdings || []).filter((holding) => {
+    const shares = Number(holding.shares);
+    const marketPrice = getUsableMarketPrice(holding.currentPrice) ?? getUsableMarketPrice(holding.price);
+    return Number.isFinite(shares) && shares > 0 && marketPrice === null;
+  }).length;
+  const positionUnpricedHoldingCount = (usableMarketPrice === null ? 1 : 0) + cashUnpricedHoldingCount;
+  const riskValuationStatus = allocatedRiskInput.quality;
   const positionAssets = allocatedRiskInput.longExposure + allocatedRiskInput.cashBalance;
   const positionEquity = positionAssets - allocatedRiskInput.marginDebt;
   const equityInputsAvailable = allocatedRiskInput.quality !== 'incomplete' &&
