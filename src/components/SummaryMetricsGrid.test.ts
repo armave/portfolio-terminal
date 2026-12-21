@@ -4,6 +4,12 @@ import { getHeaderBreakevenValue, getMarginTrancheQuantity, getMarginTrancheQuan
 
 import { translateMarginText } from './marginCopy';
 
+const marginMarketToolsSource = readFileSync(new URL('./MarginMarketTools.tsx', import.meta.url), 'utf8');
+const quoteHeaderSource = readFileSync(new URL('./MarginQuoteHeaderMeta.tsx', import.meta.url), 'utf8');
+const sectionNavigationSource = readFileSync(new URL('./MarginSectionNavigation.tsx', import.meta.url), 'utf8');
+const scenarioOutlookSource = readFileSync(new URL('./MarginScenarioOutlook.tsx', import.meta.url), 'utf8');
+const headerMetricSource = readFileSync(new URL('./PortfolioHeaderMetric.tsx', import.meta.url), 'utf8');
+
 describe('Margin-only Russian copy localization', () => {
   it('keeps selected ticker copy localized within the lazy Margin feature', () => {
     const labels = ["Margin section navigation","Overview","Risk","Actions","Projections","Research","Quote provenance","Margin input quality","Position basis","Allocation basis","Selected quote","Complete","Available","Position risk estimate","Allocated equity","Allocated equity ratio","Allocated cash / collateral","Allocated cash balance","Allocated margin debt","Allocated long exposure","Allocated short exposure","Allocated eligible collateral","Allocated equity unavailable","ALLOCATED POSITION RISK","View risk details","Time to balance floor","Target-sale scenario","At configured target prices, after modeled sell commission and daily margin interest.","This is a target-sale scenario horizon, not current margin risk or net-P&L breakeven.","Selected position cost basis is unavailable because its open lots are missing or do not match the recorded shares.","Position allocations require complete, quantity-matched open lots across all Margin positions.","Allocated position risk is unavailable because complete, quantity-matched cost basis is required for every open Margin position.","Allocated initial margin requirement","Allocated maintenance requirement","Allocated concentration add-on","Allocated total maintenance requirement","Allocated base maintenance buffer (before concentration add-on)","Allocated total maintenance buffer","Allocated configured stop-out cushion","Estimated allocated annual financing","Estimated allocated daily financing","Configured stop-out threshold and allocated cash are used as assumptions for this estimate; actual broker requirements may differ.","Estimated time until target-sale balance breaches the configured floor","Quote source","Provider observation","Client receipt","Source unavailable","Observation time unavailable","Receipt time unavailable"];
@@ -146,13 +152,13 @@ describe('portfolio metric quote updates', () => {
 
     expect(source).toContain('Ticker market context');
     expect(source).toContain('<QuoteVolumeBadge volumeValue={position.quoteDetails?.volumeValue} currency={position.quoteDetails?.currency} lastTradeTime={position.quoteDetails?.lastTradeTime} serverTime={position.quoteDetails?.serverTime} isAdmin={isAdmin} />');
-    expect(source).toContain('export function MarginQuoteHeaderMeta');
+    expect(quoteHeaderSource).toContain('export function MarginQuoteHeaderMeta');
     expect(source).toContain('formatQuoteMetadata(position, refreshIntervalMs)');
-    expect(source).toContain('export function MarginQuoteProvenancePopover');
+    expect(quoteHeaderSource).toContain('export function MarginQuoteProvenancePopover');
     expect(source).toContain('id="marginQuoteProvenancePopover"');
     expect(source).toContain('hidden={!open}');
     expect(source).toContain('role="tooltip"');
-    expect(source).toContain('formatQuoteLastFetched(position)');
+    expect(quoteHeaderSource).toContain('formatQuoteLastFetched(position)');
     expect(selectedRiskSummary).not.toContain("translateText('Quote status'");
     expect(selectedRiskSummary).not.toContain('id="boardQuoteMeta"');
     expect(selectedRiskSummary).not.toContain('id="boardDailyQuote"');
@@ -404,7 +410,7 @@ describe('cross-device financial header hierarchy', () => {
   const styles = readFileSync(new URL('../../style.css', import.meta.url), 'utf8');
 
   it('keeps decision KPIs and stacks the compact financial summary above Account Equity Health', () => {
-    expect(source).toContain('data-header-metric={metric}');
+    expect(headerMetricSource).toContain('data-header-metric={metric}');
     const combinedView = source.slice(source.indexOf('if (isCombined)'), source.indexOf('// Single Ticker View'));
     const headline = combinedView.slice(combinedView.indexOf('class="portfolio-header-kpis'), combinedView.indexOf('</section>'));
     expect(headline).toContain('metric="account-equity"');
@@ -540,9 +546,7 @@ describe('cross-device financial header hierarchy', () => {
   });
 
   it('keeps ticker Market Tools grouped into responsive Scenario Planning and Market Intelligence grids', () => {
-    const toolsStart = source.indexOf('function MarginMarketTools');
-    const toolsEnd = source.indexOf('function SummaryMetricsGridView', toolsStart);
-    const toolsComponent = source.slice(toolsStart, toolsEnd);
+    const toolsComponent = marginMarketToolsSource;
     const scenarioSection = toolsComponent.indexOf('class="market-tools-section market-tools-section--scenario"');
     const intelligenceSection = toolsComponent.indexOf('market-tools-section--intelligence');
     const externalResearch = toolsComponent.indexOf('market-tools-external');
@@ -585,10 +589,7 @@ describe('cross-device financial header hierarchy', () => {
       singleTickerView.indexOf('class="portfolio-health-summary-column"'),
       singleTickerView.indexOf('<div class="portfolio-market-tools-row">')
     );
-    const toolsComponent = source.slice(
-      source.indexOf('function MarginMarketTools'),
-      source.indexOf('function SummaryMetricsGridView')
-    );
+    const toolsComponent = marginMarketToolsSource;
     expect(toolsComponent.indexOf("translateText('MARKET INTELLIGENCE', language)")).toBeGreaterThan(-1);
     expect(toolsComponent.indexOf('market-tools-external')).toBeGreaterThan(
       toolsComponent.indexOf("translateText('MARKET INTELLIGENCE', language)")
@@ -674,9 +675,9 @@ describe('selected Margin navigation and progressive disclosure', () => {
   const appSource = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
 
   it('keeps all five internal destinations active and synchronized with scrolling', () => {
-    const navStart = marginSource.indexOf('<nav');
-    const navEnd = marginSource.indexOf('</nav>', navStart) + '</nav>'.length;
-    const navigation = marginSource.slice(navStart, navEnd);
+    const navStart = sectionNavigationSource.indexOf('<nav');
+    const navEnd = sectionNavigationSource.indexOf('</nav>', navStart) + '</nav>'.length;
+    const navigation = sectionNavigationSource.slice(navStart, navEnd);
     const destinations = [
       '#tickerPositionOverview',
       '#tickerAccountContext',
@@ -687,32 +688,32 @@ describe('selected Margin navigation and progressive disclosure', () => {
     for (const destination of destinations) expect(navigation).toContain(`href="${destination}"`);
     expect(navigation).toContain('aria-current=');
     expect(navigation).toContain('setActiveMarginSection');
-    expect(marginSource).toContain("window.addEventListener('scroll', updateActiveSection, { passive: true })");
-    expect(marginSource).toContain("document.addEventListener('scroll', updateActiveSection, true)");
-    expect(marginSource).toContain("window.addEventListener('resize', updateActiveSection)");
+    expect(sectionNavigationSource).toContain("window.addEventListener('scroll', updateActiveSection, { passive: true })");
+    expect(sectionNavigationSource).toContain("document.addEventListener('scroll', updateActiveSection, true)");
+    expect(sectionNavigationSource).toContain("window.addEventListener('resize', updateActiveSection)");
     expect(marginSource).toContain('const activationTop = Math.max(80, navBottom + 48);');
-    expect(marginSource).toContain("window.removeEventListener('scroll', updateActiveSection)");
-    expect(marginSource).toContain("document.removeEventListener('scroll', updateActiveSection, true)");
+    expect(sectionNavigationSource).toContain("window.removeEventListener('scroll', updateActiveSection)");
+    expect(sectionNavigationSource).toContain("document.removeEventListener('scroll', updateActiveSection, true)");
     expect(marginSource).toContain('window.cancelAnimationFrame(pendingFrame)');
-    expect(marginSource).toContain("const activeSectionPreferenceRef = useRef<'tickerProjectionsSection' | 'marketInsightsPanel' | null>(null)");
-    expect(marginSource).toContain("section.bottom > 0 && section.top < window.innerHeight");
-    expect(marginSource).toContain("Math.abs(left.top - activationTop) - Math.abs(right.top - activationTop)");
-    expect(marginSource).toContain("Math.abs(projections.top - research.top) < 24");
-    expect(marginSource).toContain("projections.bottom > 0 && research.bottom > 0");
-    expect(marginSource).toContain("if (peersShareRow && !hasVisiblePreference &&");
-    expect(marginSource).toContain("projections!.top <= activationTop && research!.top <= activationTop");
-    expect(marginSource).toContain("nextActiveSection = 'tickerProjectionsSection'");
-    expect(marginSource).toContain("activeSectionPreferenceRef.current = 'marketInsightsPanel'");
-    expect(marginSource).toContain("activeSectionPreferenceRef.current = 'tickerProjectionsSection'");
-    expect(marginSource).toContain("const nearestDistance = nearestSection");
-    expect(marginSource).toContain("Math.abs(preferredSection.top - activationTop) <= nearestDistance + 48");
-    expect(marginSource).toContain("const hasVisiblePreference = Boolean(preferredSection");
-    expect(marginSource).toContain("const crossedSections = sectionPositions.filter(section =>");
-    expect(marginSource).toContain("section.top <= activationTop && section.bottom > activationTop");
-    expect(marginSource).toContain("let nextActiveSection: typeof sectionIds[number] = hasVisiblePreference");
-    expect(marginSource).toContain("crossedSections[crossedSections.length - 1]?.id ?? nearestSection?.id");
-    expect(marginSource).toContain("if (!hasVisiblePreference) activeSectionPreferenceRef.current = null");
-    expect(marginSource).toContain("activeSectionPreferenceRef.current = null;");
+    expect(sectionNavigationSource).toContain("const activeSectionPreferenceRef = useRef<'tickerProjectionsSection' | 'marketInsightsPanel' | null>(null)");
+    expect(sectionNavigationSource).toContain("section.bottom > 0 && section.top < window.innerHeight");
+    expect(sectionNavigationSource).toContain("Math.abs(left.top - activationTop) - Math.abs(right.top - activationTop)");
+    expect(sectionNavigationSource).toContain("Math.abs(projections.top - research.top) < 24");
+    expect(sectionNavigationSource).toContain("projections.bottom > 0 && research.bottom > 0");
+    expect(sectionNavigationSource).toContain("if (peersShareRow && !hasVisiblePreference &&");
+    expect(sectionNavigationSource).toContain("projections!.top <= activationTop && research!.top <= activationTop");
+    expect(sectionNavigationSource).toContain("nextActiveSection = 'tickerProjectionsSection'");
+    expect(sectionNavigationSource).toContain("activeSectionPreferenceRef.current = 'marketInsightsPanel'");
+    expect(sectionNavigationSource).toContain("activeSectionPreferenceRef.current = 'tickerProjectionsSection'");
+    expect(sectionNavigationSource).toContain("const nearestDistance = nearestSection");
+    expect(sectionNavigationSource).toContain("Math.abs(preferredSection.top - activationTop) <= nearestDistance + 48");
+    expect(sectionNavigationSource).toContain("const hasVisiblePreference = Boolean(preferredSection");
+    expect(sectionNavigationSource).toContain("const crossedSections = sectionPositions.filter(section =>");
+    expect(sectionNavigationSource).toContain("section.top <= activationTop && section.bottom > activationTop");
+    expect(sectionNavigationSource).toContain("let nextActiveSection: typeof sectionIds[number] = hasVisiblePreference");
+    expect(sectionNavigationSource).toContain("crossedSections[crossedSections.length - 1]?.id ?? nearestSection?.id");
+    expect(sectionNavigationSource).toContain("if (!hasVisiblePreference) activeSectionPreferenceRef.current = null");
+    expect(sectionNavigationSource).toContain("activeSectionPreferenceRef.current = null;");
     expect(marginSource).toContain("activeSectionPreferenceRef.current = null;");
     expect(marginSource).toContain("activeSectionPreferenceRef.current = null;");
     expect(marginSource).toContain('nav.scrollTo({');
@@ -733,10 +734,7 @@ describe('selected Margin navigation and progressive disclosure', () => {
   });
 
   it('places the target-sale horizon before the projection table, not in the position overview', () => {
-    const summaryView = marginSource.slice(
-      marginSource.indexOf('function SummaryMetricsGridView'),
-      marginSource.indexOf('export function MarginScenarioOutlook')
-    );
+    const summaryView = marginSource.slice(marginSource.indexOf('function SummaryMetricsGridView'));
     const projectionPanelStart = appSource.indexOf('id="tickerProjectionsSection"');
     const researchPanelStart = appSource.indexOf('data-workspace-panel="research"', projectionPanelStart);
     const projectionPanel = appSource.slice(projectionPanelStart, researchPanelStart);
@@ -746,7 +744,7 @@ describe('selected Margin navigation and progressive disclosure', () => {
       projectionPanel.indexOf('<TableScrollRegion')
     );
     expect(projectionPanel).toContain('id="tickerProjectionsSection"');
-    expect(marginSource).toContain('export function MarginScenarioOutlook()');
+    expect(scenarioOutlookSource).toContain('export function MarginScenarioOutlook()');
   });
 
   it('removes the repeated share-count badge from the selected ticker header', () => {
@@ -757,7 +755,7 @@ describe('selected Margin navigation and progressive disclosure', () => {
 
 describe('Margin navigation interaction latency', () => {
   it('uses immediate tab feedback and immediate active-item reveal while preserving visible focus', () => {
-    const source = readFileSync(new URL('./SummaryMetricsGrid.tsx', import.meta.url), 'utf8');
+    const source = sectionNavigationSource;
     const styles = readFileSync(new URL('../../style.css', import.meta.url), 'utf8');
     const navStart = styles.indexOf('.margin-section-nav {');
     const navEnd = styles.indexOf('.ticker-scenario-outlook__header>p', navStart);
@@ -774,7 +772,7 @@ describe('Margin navigation interaction latency', () => {
 
 describe('selected ticker quote header disclosure', () => {
   it('keeps turnover visible while quote source and freshness are disclosed on demand', () => {
-    const componentSource = readFileSync(new URL('./SummaryMetricsGrid.tsx', import.meta.url), 'utf8');
+    const componentSource = quoteHeaderSource;
     const appSource = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
     const styles = readFileSync(new URL('../../style.css', import.meta.url), 'utf8');
 
@@ -909,7 +907,7 @@ describe('compact mobile Margin metric presentation', () => {
   it('reduces secondary metric spacing without changing metric values or risk ownership', () => {
     const source = readFileSync(new URL('./SummaryMetricsGrid.tsx', import.meta.url), 'utf8');
     expect(source).toContain('gap-x-2 gap-y-1.5 sm:gap-x-3 sm:gap-y-2 xl:grid-cols-4');
-    expect(source).toContain('portfolio-header-metric min-w-0 gap-0.5');
+    expect(headerMetricSource).toContain('portfolio-header-metric min-w-0 gap-0.5');
     expect(source).toContain('metric="account-equity"');
     expect(source).toContain('metric="margin-risk"');
     expect(source).toContain('Gross unrealized P&L is before commissions and financing.');
