@@ -7062,3 +7062,42 @@ table tbody tr:hover {
   }
 }
 
+/* Workspace header: center navigation and status controls in one balanced row. */
+@media (min-width: 1101px) {
+  #boardHeaderBanner.board-header-banner {
+    box-sizing: border-box;
+    align-items: center;
+    padding-block: 0.25rem;
+  }
+
+  #boardHeaderBanner .workspace-header-controls {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    min-height: 3.5rem;
+    padding: 0;
+  }
+
+  #boardHeaderBanner #tickerTabs {
+    min-height: 3.5rem;
+    align-items: center;
+    padding-block: 0;
+  }
+
+  #boardHeaderBanner #tickerTabs > .workspace-nav-primary-list,
+  #boardHeaderBanner #tickerTabs > .workspace-nav-ticker-list {
+    align-items: center;
+  }
+
+  #boardHeaderBanner .workspace-header-status {
+    align-self: center;
+    align-items: center;
+    flex-shrink: 0;
+  }
+
+  #boardHeaderBanner .workspace-header-status-pill,
+  #boardHeaderBanner .workspace-header-sync {
+    align-self: center;
+  }
+}
