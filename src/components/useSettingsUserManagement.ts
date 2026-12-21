@@ -21,6 +21,9 @@ export function useSettingsUserManagement({
   userManagementOpen
 }: UseSettingsUserManagementOptions) {
   const [users, setUsers] = useState<AuthUser[]>([]);
+  const [usersScopeKey, setUsersScopeKey] = useState<string | null>(null);
+  const currentUserScopeKey = JSON.stringify([currentUser?.id ?? null, currentUser?.role ?? null]);
+  const scopedUsers = usersScopeKey === currentUserScopeKey ? users : [];
   const [usersError, setUsersError] = useState("");
   const [usersSuccess, setUsersSuccess] = useState("");
   const [initialUsersLoading, setInitialUsersLoading] = useState(false);
@@ -33,14 +36,15 @@ export function useSettingsUserManagement({
   const [newLanguage, setNewLanguage] = useState<AppLanguage>("en");
   const [savingUser, setSavingUser] = useState(false);
   const [editValues, setEditValues] = useState<Record<string, SettingsUserEditValues>>({});
-  const usersPagination = useTablePagination('settings-users', users.length, 10);
-  const visibleUsers = sliceTablePage(users, usersPagination.currentPage, usersPagination.pageSize);
+  const usersPagination = useTablePagination('settings-users', scopedUsers.length, 10);
+  const visibleUsers = sliceTablePage(scopedUsers, usersPagination.currentPage, usersPagination.pageSize);
 
   // User-directory state and mutation callbacks are scoped to one signed-in identity.
   useEffect(() => {
     const generation = ++operationGenerationRef.current;
     usersLoadGenerationRef.current += 1;
     setUsers([]);
+    setUsersScopeKey(null);
     setEditValues({});
     setUsersError("");
     setUsersSuccess("");
@@ -71,6 +75,7 @@ export function useSettingsUserManagement({
       const records = await listUsers();
       if (generation !== usersLoadGenerationRef.current) return;
       setUsers(records);
+      setUsersScopeKey(currentUserScopeKey);
       setEditValues(Object.fromEntries(records.map((user) => [user.id, { name: user.name, role: user.role, language: user.language ?? "en", password: "" }])));
       setUsersError("");
     } catch (error) {
