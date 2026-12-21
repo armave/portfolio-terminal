@@ -5,7 +5,7 @@ import { portfolioStore, usePortfolioSelector } from '../store/portfolioStore';
 import { formatUSD, formatQuoteMetadata } from '../utils/formatters';
 import { sentimentLabel, type SentimentDirection } from '../features/quotes/sentiment';
 import type { ActiveTrancheType } from '../types/portfolio';
-import { normalizeActiveTrancheMix, FreedomExecutedTradeLike } from '../domain/freedomPortfolio';
+import { getActiveTrancheType, normalizeActiveTrancheMix, FreedomExecutedTradeLike } from '../domain/freedomPortfolio';
 import { getAssignableActiveTrancheCashQuantity } from '../domain/activeTrancheGuestAssignment';
 import { addBrokerEventListener, emitBrokerEvent } from '../services/brokerEventBus';
 import { useQuoteRefreshInterval } from '../ui/useQuoteRefreshInterval';
@@ -295,7 +295,7 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
 
   const cashHoldings = state.cashHoldings || [];
   const positions = state.positions || {};
-  const { source: activeTrancheSource, guestAssignments: activeTrancheGuestAssignments, types: activeTrancheTypes, mixes: activeTrancheMixes, tranches: activeTranches } = useMemo(
+  const { guestAssignments: activeTrancheGuestAssignments, types: activeTrancheTypes, mixes: activeTrancheMixes, tranches: activeTranches } = useMemo(
     () => deriveCashCushionActiveTranches({
       guestUserId,
       guestTranches: state.guestPortfolioSnapshot?.tranches,
