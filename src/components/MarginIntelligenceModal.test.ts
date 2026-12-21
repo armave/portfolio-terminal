@@ -18,12 +18,12 @@ describe('Margin Intelligence source article links', () => {
     expect(source).toContain('rel="noopener noreferrer"');
     expect(source).not.toContain('href={article.url}');
   });
-  it('keeps the external AI-provider disclosure available but collapsed by default', () => {
+  it('keeps AI-provider data-use details available through a compact tooltip', () => {
     const source = readFileSync(new URL('./MarginIntelligenceModal.tsx', import.meta.url), 'utf8');
-    expect(source).toContain("import { InfoDisclosure } from './InfoDisclosure';");
-    expect(source).toContain("<InfoDisclosure label={translateText('AI data use and storage', getAppLanguage())} className=\"mt-2\">");
+    expect(source).toContain("import { InfoTooltip } from './InfoTooltip';");
+    expect(source).toContain("<InfoTooltip label={translateText('AI data use and storage', getAppLanguage())} align=\"end\">");
     expect(source).toContain('When a Margin Intelligence review is generated, selected portfolio facts and up to 12 recent news headlines and summaries are sent to Google Gemini. The generated review and selected source metadata are saved as an encrypted cloud digest.');
-    expect(source).toContain('translateText(');
+    expect(source).not.toContain('InfoDisclosure');
   });
 
   it('renders only source cards explicitly cited by validated analysis', () => {
@@ -36,6 +36,22 @@ describe('Margin Intelligence source article links', () => {
     expect(source).toContain('{showAnalysis && <div data-animate-content');
     expect(source).toContain('{invalidReview && <div');
     expect(source).toContain('data.error && !invalidReview');
+  });
+
+  it('hides the previous analysis and source cards while a refresh is in flight', () => {
+    const source = readFileSync(new URL('./MarginIntelligenceModal.tsx', import.meta.url), 'utf8');
+    expect(source).toContain('const showAnalysis = !data.loading && !invalidReview && Boolean(data.analysis)');
+    expect(source).toContain("const citedArticles = data.loading || invalidReview || reviewStatus === 'failed'");
+    expect(source).toContain('{data.loading && <div');
+    expect(source).toContain('data.stale && !invalidReview && !data.loading');
+    expect(source).not.toContain("reviewStatus === 'current' && !data.loading && <div");
+  });
+
+  it('keeps citation cards collapsed until the user opens the sources section', () => {
+    const source = readFileSync(new URL('./MarginIntelligenceModal.tsx', import.meta.url), 'utf8');
+    expect(source).toContain('<details class="mt-5 border-t border-slate-800 pt-4">');
+    expect(source).toContain('<summary class="cursor-pointer text-xs font-bold uppercase tracking-wider text-slate-400">');
+    expect(source).toContain('<ul class="mt-3 space-y-2">');
   });
 
   it('refreshes canonical portfolio inputs before requesting a new AI assessment', () => {

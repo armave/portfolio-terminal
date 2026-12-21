@@ -346,7 +346,12 @@ describe('selected Margin ticker navigation styles', () => {
     expect(stylesheet).toMatch(/\.margin-section-nav\s*\{[^}]*position:\s*sticky;[^}]*overflow-x:\s*auto;[^}]*scroll-snap-type:\s*x\s+proximity;/s);
     expect(stylesheet).toMatch(/\.margin-section-nav\s+a\s*\{[^}]*min-height:\s*2\.75rem;[^}]*flex:\s*0\s+0\s+auto;/s);
     expect(stylesheet).toContain('.margin-section-nav a[aria-current="location"]');
-    expect(stylesheet).toContain('scroll-margin-top: calc(env(safe-area-inset-top, 0px) + 4.5rem);');
+    expect(stylesheet).toContain('scroll-margin-top: calc(env(safe-area-inset-top, 0px) + var(--workspace-sticky-header-offset, 0rem) + 4.5rem);');
+    expect(stylesheet).toContain('--workspace-sticky-header-offset: 5rem;');
+    expect(stylesheet).toContain('--workspace-sticky-header-offset: 7.75rem;');
+    expect(stylesheet).toContain('--workspace-sticky-header-offset: 11rem;');
+    expect(stylesheet).toContain('#mainTerminalView:has(#tickerTabs > .workspace-nav-ticker-list)');
+    expect(stylesheet).toMatch(/\.margin-section-nav\s*\{[^}]*top:\s*calc\(env\(safe-area-inset-top, 0px\) \+ var\(--workspace-sticky-header-offset, 0rem\) \+ 0\.5rem\);[^}]*z-index:\s*20;/s);
     expect(stylesheet).toMatch(/#tickerPositionOverview,\s*#tickerAccountContext,\s*#tickerScenarioOutlook,\s*#tickerRiskTools,/);
     expect(stylesheet).not.toContain('.ticker-data-quality');
     expect(stylesheet).toContain('.ticker-scenario-outlook');
@@ -483,6 +488,10 @@ describe('workspace density and responsive Market Tools layout', () => {
     expect(stylesheet).toContain('padding: 0 0 0.55rem;');
     expect(stylesheet).toContain('box-shadow: none;');
     const headerStylesStart = stylesheet.indexOf('/* Shared cross-role workspace navigation and status system.');
+    const controlsRule = stylesheet.slice(stylesheet.indexOf('.workspace-header-controls {', headerStylesStart)).split('}')[0];
+    expect(controlsRule).toContain('padding-block: 0.15rem 0.3rem;');
+    expect(controlsRule).toContain('padding-inline: clamp(0.35rem, 0.8vw, 0.75rem);');
+    expect(stylesheet).toContain('padding: 0.125rem 0.35rem;');
     const primaryRule = stylesheet.slice(stylesheet.indexOf('.workspace-nav-primary-list {', headerStylesStart)).split('}')[0];
     const statusRule = stylesheet.slice(stylesheet.indexOf('.workspace-header-status {', headerStylesStart)).split('}')[0];
     expect(primaryRule).toContain('padding: 0;');
