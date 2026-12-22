@@ -182,7 +182,7 @@ export function saveWorkspaceDisclosurePreferences(preferences: WorkspaceDisclos
 }
 
 
-export type PortfolioPerformancePeriod = 'month' | 'ytd' | 'year' | 'custom';
+export type PortfolioPerformancePeriod = 'week' | 'month' | 'ytd' | 'year' | 'all' | 'custom';
 
 export interface PortfolioPerformancePeriodPreference {
   period: PortfolioPerformancePeriod;
@@ -193,7 +193,7 @@ export interface PortfolioPerformancePeriodPreference {
 const DEFAULT_PORTFOLIO_PERFORMANCE_PERIOD: PortfolioPerformancePeriodPreference = { period: 'ytd' };
 
 function isPortfolioPerformancePeriod(value: unknown): value is PortfolioPerformancePeriod {
-  return value === 'month' || value === 'ytd' || value === 'year' || value === 'custom';
+  return value === 'week' || value === 'month' || value === 'ytd' || value === 'year' || value === 'all' || value === 'custom';
 }
 
 function isValidPortfolioPerformanceDate(value: unknown): value is string {

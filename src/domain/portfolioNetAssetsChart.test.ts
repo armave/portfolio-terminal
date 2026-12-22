@@ -15,6 +15,17 @@ describe('Net Assets period bounds', () => {
     });
   });
 
+  it('resolves a rolling seven-day week and the complete available history', () => {
+    expect(buildNetAssetsPeriodBounds({ period: 'week' }, now)).toEqual({
+      startAt: now - 7 * 86_400_000,
+      endAt: now
+    });
+    expect(buildNetAssetsPeriodBounds({ period: 'all' }, now)).toEqual({
+      startAt: 0,
+      endAt: now
+    });
+  });
+
   it('uses a rolling 365-day window and validates inclusive custom dates', () => {
     expect(buildNetAssetsPeriodBounds({ period: 'year' }, now)).toEqual({
       startAt: now - 365 * 86_400_000,

@@ -1,4 +1,4 @@
-type NetAssetsChartPeriod = 'month' | 'ytd' | 'year' | 'custom';
+type NetAssetsChartPeriod = 'week' | 'month' | 'ytd' | 'year' | 'all' | 'custom';
 
 interface NetAssetsChartPeriodPreference {
   period: NetAssetsChartPeriod;
@@ -51,12 +51,16 @@ export function buildNetAssetsPeriodBounds(
   const current = new Date(endAt);
   let startAt: number;
 
-  if (preference.period === 'month') {
+  if (preference.period === 'week') {
+    startAt = Math.max(0, endAt - 7 * NET_ASSETS_DAY_MS);
+  } else if (preference.period === 'month') {
     startAt = Date.UTC(current.getUTCFullYear(), current.getUTCMonth(), 1);
   } else if (preference.period === 'ytd') {
     startAt = Date.UTC(current.getUTCFullYear(), 0, 1);
   } else if (preference.period === 'year') {
     startAt = Math.max(0, endAt - 365 * NET_ASSETS_DAY_MS);
+  } else if (preference.period === 'all') {
+    startAt = 0;
   } else {
     const start = parseUtcDateInput(preference.startDate);
     const end = parseUtcDateInput(preference.endDate);

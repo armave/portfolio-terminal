@@ -50,6 +50,8 @@ describe('Portfolio Performance panel integration', () => {
     expect(source).toContain('buildMonthlyTrendGeometry(monthlyTrendPoints)');
     const chartSource = readFileSync(new URL('./PortfolioNetAssetsChart.tsx', import.meta.url), 'utf8');
     expect(chartSource).toContain('data-testid="portfolio-net-assets-trend"');
+    expect(chartSource).toContain("['week', 'Week']");
+    expect(chartSource).toContain("['all', 'All time']");
     expect(chartSource).toContain('buildNetAssetsTrendGeometry(netAssetsSnapshots.map');
     expect(chartSource).toContain('savePortfolioPerformancePeriodPreference(next)');
   });
@@ -73,7 +75,9 @@ describe('Portfolio Performance panel integration', () => {
     expect(translatePortfolioPerformanceText('Cumulative return trend', 'ru')).toBe('Динамика накопленной доходности');
     expect(translatePortfolioPerformanceText('Monthly cumulative return trend', 'ru')).toBe('Динамика накопленной доходности по месяцам');
     expect(translatePortfolioPerformanceText('Net assets', 'ru')).toBe('Чистые активы');
+    expect(translatePortfolioPerformanceText('Week', 'ru')).toBe('Неделя');
     expect(translatePortfolioPerformanceText('Year-to-date', 'ru')).toBe('С начала года');
+    expect(translatePortfolioPerformanceText('All time', 'ru')).toBe('За всё время');
     expect(translatePortfolioPerformanceText(
       'A broker income/cost row ambiguously matches multiple manual Cash Activity postings; the summary is withheld until the records are reviewed.',
       'ru'

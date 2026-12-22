@@ -99,9 +99,11 @@ export function PortfolioNetAssetsChart({
 
       <div class="mt-3 flex flex-wrap gap-1.5" role="group" aria-label={label('Net assets period')} data-testid="net-assets-period-controls">
         {([
+          ['week', 'Week'],
           ['month', 'Month'],
           ['ytd', 'Year-to-date'],
           ['year', 'Past year'],
+          ['all', 'All time'],
           ['custom', 'Period selection']
         ] as Array<[PortfolioPerformancePeriod, string]>).map(([period, title]) => (
           <button

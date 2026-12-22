@@ -269,12 +269,18 @@ describe('storage service', () => {
       savePortfolioPerformancePeriodPreference(selected);
       expect(getPortfolioPerformancePeriodPreference()).toEqual(selected);
 
+      savePortfolioPerformancePeriodPreference({ period: 'week' });
+      expect(getPortfolioPerformancePeriodPreference()).toEqual({ period: 'week' });
+
+      savePortfolioPerformancePeriodPreference({ period: 'all' });
+      expect(getPortfolioPerformancePeriodPreference()).toEqual({ period: 'all' });
+
       await activatePortfolioStorageScope('guest:performance-period-b');
       expect(getPortfolioPerformancePeriodPreference()).toEqual({ period: 'ytd' });
 
       await activatePortfolioStorageScope('guest:performance-period-a');
-      expect(getPortfolioPerformancePeriodPreference()).toEqual(selected);
-      expect(storageMap.get('portfolio_performance_period_v1::guest%3Aperformance-period-a')).toBe(JSON.stringify(selected));
+      expect(getPortfolioPerformancePeriodPreference()).toEqual({ period: 'all' });
+      expect(storageMap.get('portfolio_performance_period_v1::guest%3Aperformance-period-a')).toBe(JSON.stringify({ period: 'all' }));
     });
 
     it('falls back safely for malformed values and saves only valid ISO calendar dates', async () => {
