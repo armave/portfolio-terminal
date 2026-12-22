@@ -20,9 +20,10 @@ describe('standardized workspace navigation controls', () => {
   });
 
   it('rerenders the memoized phone dock when the application language changes', () => {
-    expect(tickerTabSource).toContain('useState(getAppLanguage())');
-    expect(tickerTabSource).toContain('subscribeAppLanguage(setLanguage)');
-    expect(tickerTabSource).toContain('translateText(label, language)');
+    expect(tickerTabSource).toContain('const [, setLanguageRevision] = useState(0)');
+    expect(tickerTabSource).toContain('subscribeAppLanguage(() =>');
+    expect(tickerTabSource).toContain('setLanguageRevision((revision) => revision + 1)');
+    expect(tickerTabSource).toContain('translateText(label, getAppLanguage())');
   });
 
   it('resolves the phone Portfolio destination to the sole ticker when appropriate', () => {
