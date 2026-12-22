@@ -35,8 +35,17 @@ const MAX_UPDATE_ROWS = MAX_BOOK_POSITIONS;
  *   captureDurationMs?: number,
  *   bids: MarketDepthSnapshotLevel[],
  *   asks: MarketDepthSnapshotLevel[]
- * }} FreedomMarketDepthSnapshot
+ * }} FreedomMarketDepthBookSnapshot
  */
+
+/**
+ * @param {NormalizedMarketDepthRow | null} row
+ * @returns {row is MarketDepthBookLevel}
+ */
+function isBookLevel(row) {
+  return row !== null && typeof row.price === "number" &&
+    typeof row.quantity === "number";
+}
 
 export class FreedomMarketDepthOutOfSyncError extends Error {
   /** @param {string} message */
@@ -61,7 +70,7 @@ function rows(value) {
 /**
  * Stateful accumulator for TradeNet's single, shared bid/ask position space.
  * @param {unknown} requestedSymbol
- * @returns {{apply: (payload: unknown) => number, snapshot: (captureDurationMs?: number) => FreedomMarketDepthSnapshot, readonly updateCount: number}}
+ * @returns {{apply: (payload: unknown) => number, snapshot: (captureDurationMs?: number) => FreedomMarketDepthBookSnapshot, readonly updateCount: number}}
  */
 export function createFreedomMarketDepthBook(requestedSymbol) {
   const symbol = String(requestedSymbol || "").trim().toUpperCase();
@@ -72,11 +81,15 @@ export function createFreedomMarketDepthBook(requestedSymbol) {
   const levels = new Map();
   let maxPosition = -1;
   let updateCount = 0;
+  /** @type {number | undefined} */
   let sequence;
+  /** @type {number | undefined} */
   let reportedDepth;
   // TradeNet documents a missing `level` as feed level 1.
   let providerFeedLevel = 1;
+  /** @type {number | undefined} */
   let minStep;
+  /** @type {number | undefined} */
   let stepPrice;
   let deletionsApplied = 0;
   let insertionsApplied = 0;
@@ -84,12 +97,19 @@ export function createFreedomMarketDepthBook(requestedSymbol) {
   // Retain a compact, bounded update trail so position drift can be traced to the first bad delta.
   /** @type {RecentMarketDepthUpdate[]} */
   const recentUpdates = [];
+  /** @type {number | undefined} */
   let initialSequence;
+  /** @type {number | undefined} */
   let initialReportedDepth;
+  /** @type {number | undefined} */
   let initialRawInsertionCount;
+  /** @type {number | undefined} */
   let initialAcceptedInsertionCount;
+  /** @type {number | undefined} */
   let initialRejectedInsertionCount;
+  /** @type {number | undefined} */
   let initialBidInsertionCount;
+  /** @type {number | undefined} */
   let initialAskInsertionCount;
 
   // TradeNet sends n=0 as a complete replacement snapshot, including after a resubscription.
@@ -276,7 +296,9 @@ export function createFreedomMarketDepthBook(requestedSymbol) {
       if (normalizedDeletions.some(row => row === null)) {
         throw new Error("TradeNet Market Depth deletion row did not contain a valid global position.");
       }
-      const deletions = normalizedDeletions.filter((row) => row !== null);
+      const deletions = normalizedDeletions.filter(
+        (row) => row !== null
+      );
       const rawInsertions = rows(update.ins);
       const insertions = rawInsertions.map((row) => normalizeRow(row)).filter(isBookLevel);
       const rawRowUpdates = rows(update.upd);
@@ -397,7 +419,7 @@ export function createFreedomMarketDepthBook(requestedSymbol) {
     return applied;
   };
 
-  /** @param {number | undefined} [captureDurationMs] @returns {FreedomMarketDepthSnapshot} */
+  /** @param {number | undefined} [captureDurationMs] @returns {FreedomMarketDepthBookSnapshot} */
   const snapshot = (captureDurationMs = undefined) => {
     /** @param {MarketDepthSide} side @returns {MarketDepthSnapshotLevel[]} */
     const collectSide = side => {
@@ -448,8 +470,9 @@ export function createFreedomMarketDepthBook(requestedSymbol) {
 
 /**
  * Aggregate multiple broker rows at the same price into market-by-price levels.
- * @param {FreedomMarketDepthSnapshot} snapshot
- * @returns {FreedomMarketDepthSnapshot}
+ * @template {{bids: MarketDepthSnapshotLevel[], asks: MarketDepthSnapshotLevel[]}} T
+ * @param {T} snapshot
+ * @returns {T}
  */
 export function groupFreedomMarketDepthByPrice(snapshot) {
   /** @param {MarketDepthSnapshotLevel[]} levels @returns {MarketDepthSnapshotLevel[]} */
@@ -473,7 +496,7 @@ export function groupFreedomMarketDepthByPrice(snapshot) {
  * @param {unknown} payload
  * @param {unknown} requestedSymbol
  * @param {number | undefined} [captureDurationMs]
- * @returns {FreedomMarketDepthSnapshot}
+ * @returns {FreedomMarketDepthBookSnapshot}
  */
 export function sanitizeFreedomMarketDepth(payload, requestedSymbol, captureDurationMs = undefined) {
   const book = createFreedomMarketDepthBook(requestedSymbol);

@@ -15,7 +15,7 @@ import {
   secureEqual,
   toHex,
   validAccountInput
-} from "./cloudRecordChunking.js";
+} from "../../worker/cloudRecordChunking.js";
 
 describe("cloud record chunking and account helpers", () => {
   it("constructs revision-scoped chunk keys and validates manifest bounds", () => {

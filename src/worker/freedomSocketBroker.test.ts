@@ -8,7 +8,7 @@ import {
   scheduleFreedomSocketFlush,
   sendFreedomSocketPong,
   writeFreedomTradeNetLoginCooldown
-} from "./freedomSocketBroker.js";
+} from "../../worker/freedomSocketBroker.js";
 
 function createState() {
   const values = new Map();

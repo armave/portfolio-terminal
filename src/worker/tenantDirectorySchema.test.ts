@@ -10,11 +10,21 @@ import {
   isTenantDirectoryTimestamp,
   normalizeTenantDisplayName,
   tenantAuditKey
-} from "./tenantDirectorySchema.js";
+} from "../../worker/tenantDirectorySchema.js";
 
 const CREATED_AT = "2026-12-22T00:00:00.000Z";
 
-/** @typedef {{version:number,revision:number,tenants:Array<Record<string,unknown>>,workspaces:Array<Record<string,unknown>>,portfolios:Array<Record<string,unknown>>,memberships:Array<Record<string,unknown>>,grants:Array<Record<string,unknown>>}} DirectoryFixture */
+/**
+ * @typedef {{
+ *   version: number,
+ *   revision: number,
+ *   tenants: Record<string, unknown>[],
+ *   workspaces: Record<string, unknown>[],
+ *   portfolios: Record<string, unknown>[],
+ *   memberships: Record<string, unknown>[],
+ *   grants: Record<string, unknown>[]
+ * }} DirectoryFixture
+ */
 /** @param {keyof typeof TENANT_ROLE_CAPABILITIES} [role="owner"] @returns {DirectoryFixture} */
 function createDirectory(role = "owner") {
   const capabilities = TENANT_ROLE_CAPABILITIES[role];
