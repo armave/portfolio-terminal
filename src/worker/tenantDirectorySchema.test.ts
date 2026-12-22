@@ -14,19 +14,19 @@ import {
 
 const CREATED_AT = "2026-12-22T00:00:00.000Z";
 
-/**
- * @param {"owner" | "manager" | "investor" | "guest"} [role="owner"]
- * @returns {{
- *   version: number,
- *   revision: number,
- *   tenants: Record<string, unknown>[],
- *   workspaces: Record<string, unknown>[],
- *   portfolios: Record<string, unknown>[],
- *   memberships: Record<string, unknown>[],
- *   grants: Record<string, unknown>[]
- * }}
- */
-function createDirectory(role = "owner") {
+type DirectoryRole = keyof typeof TENANT_ROLE_CAPABILITIES;
+
+type DirectoryFixture = {
+  version: number;
+  revision: number;
+  tenants: Array<Record<string, unknown>>;
+  workspaces: Array<Record<string, unknown>>;
+  portfolios: Array<Record<string, unknown>>;
+  memberships: Array<Record<string, unknown>>;
+  grants: Array<Record<string, unknown>>;
+};
+
+function createDirectory(role: DirectoryRole = "owner"): DirectoryFixture {
   const capabilities = role === "manager"
     ? TENANT_ROLE_CAPABILITIES.manager
     : role === "investor"
@@ -58,7 +58,7 @@ function createDirectory(role = "owner") {
       createdAt: CREATED_AT, createdBy: null
     }],
     memberships: [membership],
-    grants: /** @type {Record<string, unknown>[]} */ ([])
+    grants: []
   };
 }
 
