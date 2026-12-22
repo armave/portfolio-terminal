@@ -287,6 +287,17 @@ async function mockWorkerApi(page, { portfolioPositions, portfolioTransactionEve
     if (pathname.startsWith('/api/auth/')) {
       // A preview session and its parent administrator session remain distinct,
       // concurrently valid credentials on the real Worker.
+      if (pathname === '/api/auth/startup-bundle' && method === 'GET' &&
+          currentUser?.isImpersonating && previewAdminUser && token === previewAdminToken) {
+        await json(route, 200, {
+          user: publicUser(previewAdminUser),
+          cloudKey: 'operations-smoke-workspace-key',
+          state: ignoreCloudStatePulls ? null : cloudStatePlainPayload ??
+            (cloudStatePayload ? { encryptedPayload: cloudStatePayload } : null),
+          stateRevision
+        }, { 'Cache-Control': 'no-store' }, call);
+        return;
+      }
       if (pathname === '/api/auth/me' && method === 'GET' &&
           currentUser?.isImpersonating && previewAdminUser && token === previewAdminToken) {
         await json(route, 200, { user: publicUser(previewAdminUser) }, {}, call);
@@ -341,6 +352,36 @@ async function mockWorkerApi(page, { portfolioPositions, portfolioTransactionEve
         previewAdminUser = null;
         previewAdminToken = '';
         await json(route, 200, { success: true }, {}, call);
+        return;
+      }
+      if (pathname === '/api/auth/startup-bundle' && method === 'GET') {
+        const user = currentUser.isImpersonating
+          ? {
+              ...publicUser(currentUser),
+              isImpersonating: true,
+              impersonatedById: currentUser.impersonatedById,
+              impersonatedByName: currentUser.impersonatedByName
+            }
+          : publicUser(currentUser);
+        if (currentUser.role === 'admin') {
+          await json(route, 200, {
+            user,
+            cloudKey: 'operations-smoke-workspace-key',
+            state: ignoreCloudStatePulls ? null : cloudStatePlainPayload ??
+              (cloudStatePayload ? { encryptedPayload: cloudStatePayload } : null),
+            stateRevision
+          }, { 'Cache-Control': 'no-store' }, call);
+          return;
+        }
+        await json(route, 200, {
+          user,
+          guestPortfolio: {
+            snapshot: { updatedAt: Date.now(), tranches: [] },
+            ledger: [],
+            ledgerUpdatedAt: Date.now(),
+            revision: 0
+          }
+        }, { 'Cache-Control': 'no-store' }, call);
         return;
       }
       if (pathname === '/api/auth/me' && method === 'GET') {
@@ -2585,8 +2626,10 @@ try {
   await visibleSettingsDesk()
     .locator('button.settings-sync-button')
     .waitFor({ state: 'visible', timeout: 10_000 });
-  if (worker.count('GET', '/api/guest-portfolio') < 1) {
-    throw new Error('Guest sign-in did not hydrate its assigned projection.');
+  if (!worker.calls.some((call) => call.method === 'GET' && call.pathname === '/api/auth/startup-bundle' &&
+      call.token === credentialSentinels.guestSessionToken && call.responseStatus === 200 &&
+      call.responsePayload?.guestPortfolio && !('cloudKey' in call.responsePayload) && !('state' in call.responsePayload))) {
+    throw new Error('Guest sign-in did not hydrate its isolated startup projection.');
   }
   if (worker.count('GET', '/api/auth/users') !== userDirectoryReadsBeforeGuest) {
     throw new Error('Guest sign-in requested the administrator user directory.');

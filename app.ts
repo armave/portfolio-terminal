@@ -46,6 +46,7 @@ import { createTradesHistorySyncRuntime, type TradesHistorySyncMode, type Trades
 import { createAdminClosedHistorySyncOperation } from './src/services/adminClosedHistorySyncOperation';
 import { createPortfolioStartupRuntime, type PortfolioStartupPreparation } from './src/services/portfolioStartupRuntime';
 import { createPortfolioAuthenticatedStartupRuntime } from './src/services/portfolioAuthenticatedStartupRuntime';
+import { preloadDeskChunks } from './src/services/deskChunkPreloader';
 import { createPageDataLoadingCoordinator } from './src/services/pageDataLoadingCoordinator';
 import { createStartupCloudWriteGate } from './src/services/startupCloudWriteGate';
 import { createPortfolioSessionRuntime } from './src/services/portfolioSessionRuntime';
@@ -79,6 +80,7 @@ import {
   pushCloudHistory,
   setSecretGetter,
   syncCloudState as syncCloudStateService,
+  prepareSessionStartupBundle,
   validateGatewaySecret,
   getUserForGatewaySecret,
   getAuthStatus,
@@ -91,7 +93,8 @@ import {
   getGuestPortfolioSnapshot,
   publishGuestPortfolioSnapshots as publishGuestPortfolioSnapshotsBatch,
   cancelPendingApiReads,
-  clearCloudEncryptionSecretCache
+  clearCloudEncryptionSecretCache,
+  getStartupBundleContext
 } from './src/services/api';
 import {
   activatePortfolioStorageScope,
@@ -1910,6 +1913,7 @@ const portfolioSessionRuntime = createPortfolioSessionRuntime({
 const { publishCurrentUser, requireAdmin } = portfolioSessionRuntime;
 
 const portfolioAuthenticationRuntime = createPortfolioAuthenticationRuntime({
+  prepareStartupBundle: prepareSessionStartupBundle,
   validateGatewaySecret,
   saveGatewaySecret,
   publishCurrentUser,
@@ -1969,6 +1973,61 @@ const portfolioAuthenticatedStartupRuntime = createPortfolioAuthenticatedStartup
   initializeOfflineHistoryStorage: () => initializeSavedHistoryStorage(),
   setGatewaySecret: (secret) => { portfolioStore.setState({ gatewaySecret: secret }); },
   getAccountRole: () => currentAccountRole,
+  getActiveView: () => String(portfolioStore.getState().activeView || ''),
+  // The encrypted owner snapshot cannot reveal a trustworthy target view
+  // before the account-scoped IndexedDB partition is active. Preload the safe
+  // role default, then preload the real restored view after activation.
+  getPreparedStartupContext: getStartupBundleContext,
+  preloadDeskChunks: (view, role) => {
+    void preloadDeskChunks(view, role).catch((error) => {
+      logSafeDiagnostic('warn', 'startup', error);
+    });
+  },
+  getTrackedQuoteSymbols: () => {
+    const current = portfolioStore.getState();
+    const tickers = currentAccountRole === 'guest'
+      ? (current.guestPortfolioSnapshot?.tranches || []).map((tranche) => tranche.ticker)
+      : currentAccountRole === 'admin'
+        ? [
+          ...Object.keys(current.positions || {}),
+          ...(current.cashCushion?.holdings || []).map((holding) => holding.ticker),
+          ...(current.cashStocks || []).map((holding) => holding.ticker)
+        ]
+        : [];
+    return Array.from(new Set(tickers
+      .filter((ticker): ticker is string => typeof ticker === 'string')
+      .map((ticker) => ticker.trim().toUpperCase())
+      .filter(Boolean)));
+  },
+  refreshNewTrackedQuotes: async (tickers) => {
+    const sessionKey = currentAccountRole && currentAccountId
+      ? `${currentAccountRole}:${currentAccountId}`
+      : '';
+    if (!sessionKey || tickers.length === 0) return;
+    const result = await refreshTrackedQuotes(
+      tickers,
+      Date.now(),
+      (ticker, price, sourceName, updatedAt, quoteDetails, requestStartedAt) => {
+        const activeSessionKey = currentAccountRole && currentAccountId
+          ? `${currentAccountRole}:${currentAccountId}`
+          : '';
+        if (activeSessionKey !== sessionKey) return false;
+        return recordTrackedPrice(ticker, price, sourceName, updatedAt, quoteDetails, requestStartedAt);
+      },
+      false,
+      sessionKey,
+      Date.now,
+      QUOTE_SNAPSHOT_FALLBACK_SUCCESS_TTL_MS
+    );
+    const currentSessionKey = currentAccountRole && currentAccountId
+      ? `${currentAccountRole}:${currentAccountId}`
+      : '';
+    if (currentSessionKey !== sessionKey) return;
+    if (result.updatedCount > 0) {
+      saveState(portfolioStore.getState());
+      renderBoard();
+    }
+  },
   pullGuestPortfolioSnapshot: async () => {
     try {
       const succeeded = await pullGuestPortfolioSnapshot();

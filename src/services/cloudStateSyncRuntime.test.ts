@@ -179,6 +179,66 @@ describe('cloud state sync options', () => {
 
 
 describe('bounded cloud startup requests', () => {
+  it('applies the authenticated startup snapshot through normal decrypt, validation and revision commit without another state request', async () => {
+    const savedStates: Array<Record<string, unknown>> = [];
+    const acceptedRevisions: number[] = [];
+    const fetchImpl = vi.fn() as unknown as typeof fetch;
+    const prepareCloudDecryptionKey = vi.fn(async () => undefined);
+    const onSnapshotApplied = vi.fn();
+    const expectedState = {
+      balance: 900,
+      activeView: 'AAPL',
+      positions: { AAPL: { shares: 2 } }
+    };
+    const runtime = createCloudStateSyncRuntime({
+      workerProxyUrl: 'https://portfolio.example.test',
+      getActiveGatewaySecret: () => 'test-secret',
+      encryptCloudPayload: async () => 'aesgcm:v2:test-ciphertext:nonce',
+      decryptCloudPayload: vi.fn(async () => ({
+        plaintext: JSON.stringify(expectedState),
+        legacy: false
+      })),
+      prepareCloudDecryptionKey,
+      readCloudRevision: (headers) => {
+        const etag = headers?.get('ETag');
+        const revision = etag ? Number(etag.replaceAll('"', '')) : NaN;
+        return Number.isSafeInteger(revision) && revision >= 0 ? revision : null;
+      },
+      revisionCoordinator: {
+        recordPulledRevision: (revision) => acceptedRevisions.push(revision),
+        setRevision: () => {},
+        enqueueWrite: (operation) => operation(0)
+      },
+      processRollovers: () => false,
+      loadSavedState: (fallback) => fallback,
+      loadSavedHistory: () => ({ brokerExecutedTrades: [], cashflows: [] }),
+      saveState: (state) => { savedStates.push(state); return true; },
+      normalizeFreedomTrades: () => [],
+      fetchImpl
+    });
+
+    await expect(runtime.pullCloudState({
+      secret: 'test-secret',
+      state: { balance: 100 },
+      startupSnapshot: {
+        state: { encryptedPayload: 'aesgcm:v2:encrypted-startup-state' },
+        stateRevision: 8
+      },
+      cloudAuthoritative: true,
+      allowCloudWrites: false,
+      onSnapshotApplied,
+      showToast: () => {},
+      logAppMessage: () => {}
+    })).resolves.toMatchObject(expectedState);
+
+    expect(prepareCloudDecryptionKey).toHaveBeenCalledWith('test-secret');
+    expect(savedStates).toHaveLength(1);
+    expect(savedStates[0]).toMatchObject(expectedState);
+    expect(acceptedRevisions).toEqual([8]);
+    expect(onSnapshotApplied).toHaveBeenCalledTimes(1);
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
   it('falls back to the supplied local workspace when a cloud pull never returns headers', async () => {
     vi.useFakeTimers();
     try {

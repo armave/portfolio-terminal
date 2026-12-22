@@ -18,6 +18,21 @@ export interface AuthSession {
   user: AuthUser;
   expiresAt: number;
 }
+
+export interface AuthGuestPortfolioBundle {
+  snapshot?: { updatedAt?: number; tranches?: unknown[] };
+  ledger?: unknown;
+  ledgerUpdatedAt?: number;
+  revision?: number;
+}
+
+export interface AuthStartupBundle {
+  user: AuthUser;
+  cloudKey?: string;
+  state?: Record<string, unknown> | null;
+  stateRevision?: number;
+  guestPortfolio?: AuthGuestPortfolioBundle;
+}
 type AccountDeletedSurface = "account" | "guest-projection";
 type AccountRevokedSurface = "sessions" | "tenant-memberships";
 interface AccountDeletionResult {
@@ -40,6 +55,8 @@ export interface AuthTransportRuntimeDependencies {
 export interface AuthTransportRuntime {
   authRequest: <T>(path: string, options?: AuthRequestOptions) => Promise<T>;
   validateGatewaySecret: (secret: string) => Promise<boolean>;
+  fetchStartupBundle: (secret: string) => Promise<AuthStartupBundle | null>;
+  consumeStartupBundle: (secret: string) => AuthStartupBundle | null;
   /** Returns null only for an actual unauthorized/forbidden response; transport and server errors reject. */
   getUserForGatewaySecret: (secret: string) => Promise<AuthUser | null>;
   getAuthStatus: () => Promise<{ setupRequired: boolean; userCount: number }>;
@@ -69,6 +86,7 @@ export function createAuthTransportRuntime(dependencies: AuthTransportRuntimeDep
   const CURRENT_USER_READ_TTL_MS = 5_000;
   const authReadRequests = new Map<string, Promise<unknown>>();
   let currentUserCache: { token: string; expiresAt: number; user: AuthUser } | null = null;
+  let startupBundleCache: { token: string; bundle: AuthStartupBundle } | null = null;
   let usersCache: { token: string; expiresAt: number; users: AuthUser[] } | null = null;
   let usersRequest: { token: string; generation: number; promise: Promise<AuthUser[]> } | null = null;
   let usersCacheGeneration = 0;
@@ -101,12 +119,14 @@ export function createAuthTransportRuntime(dependencies: AuthTransportRuntimeDep
     usersCache = null;
     usersRequest = null;
     currentUserCache = null;
+    if (startupBundleCache?.token === token) startupBundleCache = null;
     authReadRequests.delete(JSON.stringify(["/api/auth/users", token]));
   };
 
   const clearRequestCaches = (): void => {
     authReadRequests.clear();
     currentUserCache = null;
+    startupBundleCache = null;
     usersCache = null;
     usersRequest = null;
     usersCacheGeneration += 1;
@@ -154,44 +174,178 @@ export function createAuthTransportRuntime(dependencies: AuthTransportRuntimeDep
     return performAuthRequest<T>(path, options);
   };
 
-  const validateGatewaySecret = async (secret: string): Promise<boolean> => {
-    const cleanSecret = typeof secret === "string" ? secret.trim() : "";
-    if (!cleanSecret) return false;
-    try {
-      return await fetchAndConsumeWithTimeout(fetchImpl, new URL("/api/auth/me", dependencies.apiUrl), {
-        method: "GET",
-        headers: {
-          "Content-Type": "application/json",
-          "X-App-Auth": cleanSecret,
-          Authorization: `Bearer ${cleanSecret}`
+  const isRecord = (value: unknown): value is Record<string, unknown> =>
+    Boolean(value && typeof value === "object" && !Array.isArray(value));
+
+  const requestStartupResource = (
+    path: string,
+    token: string
+  ): Promise<{ response: Response; payload: unknown }> => fetchAndConsumeWithTimeout(
+    fetchImpl,
+    new URL(path, dependencies.apiUrl),
+    {
+      method: "GET",
+      headers: {
+        "Content-Type": "application/json",
+        "X-App-Auth": token,
+        Authorization: `Bearer ${token}`
+      },
+      cache: "no-store"
+    },
+    async (response) => ({
+      response,
+      payload: response.status === 401 || response.status === 403 ||
+        typeof response.json !== "function"
+        ? null
+        : await response.json().catch(() => null)
+    }),
+    DEFAULT_REQUEST_TIMEOUT_MS
+  );
+
+  const normalizeStartupBundle = (value: unknown): AuthStartupBundle | null => {
+    if (!isRecord(value)) return null;
+    const user = normalizeAuthUser(value.user);
+    if (!user) return null;
+    if (user.role === "admin") {
+      if (typeof value.cloudKey !== "string" || !value.cloudKey ||
+          !Number.isSafeInteger(value.stateRevision) || Number(value.stateRevision) < 0 ||
+          !(value.state === null || isRecord(value.state))) return null;
+      if (Object.prototype.hasOwnProperty.call(value, "guestPortfolio")) return null;
+      return {
+        user,
+        cloudKey: value.cloudKey,
+        state: value.state as Record<string, unknown> | null,
+        stateRevision: Number(value.stateRevision)
+      };
+    }
+    if (Object.prototype.hasOwnProperty.call(value, "cloudKey") ||
+        Object.prototype.hasOwnProperty.call(value, "state") ||
+        Object.prototype.hasOwnProperty.call(value, "stateRevision") ||
+        !isRecord(value.guestPortfolio) ||
+        !isRecord(value.guestPortfolio.snapshot) ||
+        !Array.isArray(value.guestPortfolio.snapshot.tranches) ||
+        !Array.isArray(value.guestPortfolio.ledger) ||
+        !Number.isFinite(value.guestPortfolio.ledgerUpdatedAt) ||
+        !Number.isSafeInteger(value.guestPortfolio.revision) ||
+        Number(value.guestPortfolio.revision) < 0) return null;
+    return {
+      user,
+      guestPortfolio: {
+        snapshot: {
+          updatedAt: Number(value.guestPortfolio.snapshot.updatedAt) || 0,
+          tranches: value.guestPortfolio.snapshot.tranches
         },
-        cache: "no-store"
-      }, async (response) => {
-        if (response.status === 401 || response.status === 403) {
-          if (currentUserCache?.token === cleanSecret) currentUserCache = null;
-          return false;
+        ledger: value.guestPortfolio.ledger,
+        ledgerUpdatedAt: Number(value.guestPortfolio.ledgerUpdatedAt),
+        revision: Number(value.guestPortfolio.revision)
+      }
+    };
+  };
+
+  const fetchLegacyStartupBundle = async (token: string): Promise<AuthStartupBundle | null> => {
+    const identity = await requestStartupResource("/api/auth/me", token);
+    if (identity.response.status === 401 || identity.response.status === 403) {
+      if (currentUserCache?.token === token) currentUserCache = null;
+      if (startupBundleCache?.token === token) startupBundleCache = null;
+      return null;
+    }
+    if (!identity.response.ok) {
+      throw new Error(isRecord(identity.payload) && typeof identity.payload.error === "string"
+        ? identity.payload.error
+        : `Account session validation failed (HTTP ${identity.response.status}).`);
+    }
+    const user = normalizeAuthUser(isRecord(identity.payload) ? identity.payload.user : null);
+    if (!user) throw new Error("The authenticated user response was invalid.");
+
+    let bundle: AuthStartupBundle;
+    if (user.role === "admin") {
+      const [keyResult, stateResult] = await Promise.all([
+        requestStartupResource("/api/auth/cloud-key", token),
+        requestStartupResource("/api/state", token)
+      ]);
+      if (!keyResult.response.ok || !isRecord(keyResult.payload) ||
+          typeof keyResult.payload.key !== "string" || !keyResult.payload.key) {
+        throw new Error(isRecord(keyResult.payload) && typeof keyResult.payload.error === "string"
+          ? keyResult.payload.error
+          : `Cloud key request failed (HTTP ${keyResult.response.status}).`);
+      }
+      let state: Record<string, unknown> | null = null;
+      if (stateResult.response.status !== 404) {
+        if (!stateResult.response.ok || !isRecord(stateResult.payload)) {
+          throw new Error(isRecord(stateResult.payload) && typeof stateResult.payload.error === "string"
+            ? stateResult.payload.error
+            : `Cloud state request failed (HTTP ${stateResult.response.status}).`);
         }
-        const payload = typeof response.json === "function"
-          ? await response.json().catch(() => null)
-          : null;
-        if (!response.ok) {
-          throw Object.assign(
-            new Error(payload?.error || `Account session validation failed (HTTP ${response.status}).`),
-            { status: response.status }
-          );
-        }
-        const user = normalizeAuthUser(payload?.user);
-        if (!user) throw new Error("The authenticated user response was invalid.");
-        rememberCurrentUser(cleanSecret, user);
-        return true;
-      }, DEFAULT_REQUEST_TIMEOUT_MS);
+        state = stateResult.payload;
+      }
+      const etag = stateResult.response.headers.get("ETag");
+      const revisionValue = etag?.startsWith('W/') ? etag.slice(2) : etag || '';
+      const revision = etag ? Number(revisionValue.replaceAll('"', '')) : 0;
+      bundle = {
+        user,
+        cloudKey: keyResult.payload.key,
+        state,
+        stateRevision: Number.isSafeInteger(revision) && revision >= 0 ? revision : 0
+      };
+    } else {
+      const guestResult = await requestStartupResource("/api/guest-portfolio", token);
+      if (!guestResult.response.ok || !isRecord(guestResult.payload)) {
+        throw new Error(isRecord(guestResult.payload) && typeof guestResult.payload.error === "string"
+          ? guestResult.payload.error
+          : `Guest portfolio request failed (HTTP ${guestResult.response.status}).`);
+      }
+      const guestBundle = normalizeStartupBundle({ user, guestPortfolio: guestResult.payload });
+      if (!guestBundle) throw new Error("The guest startup response was invalid.");
+      bundle = guestBundle;
+    }
+
+    rememberCurrentUser(token, bundle.user);
+    startupBundleCache = { token, bundle };
+    return bundle;
+  };
+
+  const fetchStartupBundle = async (secret: string): Promise<AuthStartupBundle | null> => {
+    const cleanSecret = typeof secret === "string" ? secret.trim() : "";
+    if (!cleanSecret) return null;
+    try {
+      const result = await requestStartupResource("/api/auth/startup-bundle", cleanSecret);
+      if (result.response.status === 401 || result.response.status === 403) {
+        if (currentUserCache?.token === cleanSecret) currentUserCache = null;
+        if (startupBundleCache?.token === cleanSecret) startupBundleCache = null;
+        return null;
+      }
+      if (result.response.status === 404 || result.response.status === 405) {
+        return await fetchLegacyStartupBundle(cleanSecret);
+      }
+      if (!result.response.ok) {
+        throw new Error(isRecord(result.payload) && typeof result.payload.error === "string"
+          ? result.payload.error
+          : `Account startup validation failed (HTTP ${result.response.status}).`);
+      }
+      if (!isRecord(result.payload) || !normalizeAuthUser(result.payload.user)) {
+        throw new Error("The authenticated user response was invalid.");
+      }
+      const bundle = normalizeStartupBundle(result.payload);
+      if (!bundle) throw new Error("The authenticated startup bundle was invalid.");
+      rememberCurrentUser(cleanSecret, bundle.user);
+      startupBundleCache = { token: cleanSecret, bundle };
+      return bundle;
     } catch (error) {
-      // An unavailable gateway is not evidence that a saved credential is
-      // invalid. Let startup retain the credential and surface a retryable error.
       warn("Account session validation failed:", error);
       throw error instanceof Error ? error : new Error("Account session validation failed.");
     }
   };
+
+  const consumeStartupBundle = (secret: string): AuthStartupBundle | null => {
+    const cleanSecret = typeof secret === "string" ? secret.trim() : "";
+    if (!cleanSecret || startupBundleCache?.token !== cleanSecret) return null;
+    const bundle = startupBundleCache.bundle;
+    startupBundleCache = null;
+    return bundle;
+  };
+
+  const validateGatewaySecret = async (secret: string): Promise<boolean> =>
+    (await fetchStartupBundle(secret)) !== null;
 
   const getUserForGatewaySecret = async (secret: string): Promise<AuthUser | null> => {
     const cleanSecret = typeof secret === "string" ? secret.trim() : "";
@@ -226,6 +380,9 @@ export function createAuthTransportRuntime(dependencies: AuthTransportRuntimeDep
     authRequest("/api/auth/status");
 
   const loginAccount = async (name: string, password: string): Promise<AuthSession> => {
+    // A newly issued session must never inherit a token-scoped bundle/identity
+    // from a previous sign-in, even if a provider reuses an opaque token.
+    clearRequestCaches();
     const session = normalizeAuthSession(await authRequest<AuthSession>("/api/auth/login", {
       method: "POST", body: { name, password }
     }));
@@ -234,6 +391,8 @@ export function createAuthTransportRuntime(dependencies: AuthTransportRuntimeDep
   };
 
   const bootstrapAdmin = async (name: string, password: string, bootstrapSecret: string): Promise<AuthSession> => {
+    // First-account creation is also a new session boundary.
+    clearRequestCaches();
     const session = normalizeAuthSession(await authRequest<AuthSession>("/api/auth/bootstrap", {
       method: "POST", body: { name, password, bootstrapSecret }
     }));
@@ -417,6 +576,8 @@ export function createAuthTransportRuntime(dependencies: AuthTransportRuntimeDep
   return {
     authRequest,
     validateGatewaySecret,
+    fetchStartupBundle,
+    consumeStartupBundle,
     getUserForGatewaySecret,
     getAuthStatus,
     loginAccount,

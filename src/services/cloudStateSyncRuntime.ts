@@ -76,6 +76,8 @@ export interface SyncOptions {
   onLocalChangesPreserved?: () => void;
   /** Disable startup-cache writes for uploads that require a separate verification step. */
   persistAcceptedSnapshotCache?: boolean;
+  /** Authenticated startup bundle payload; applied through the normal decrypt/validate/commit path. */
+  startupSnapshot?: { state: Record<string, unknown> | null; stateRevision: number };
 }
 export interface CloudStateSyncRuntimeDependencies {
   workerProxyUrl: string;
@@ -419,6 +421,7 @@ async function pullCloudState(
   // The fast path is startup-only. Manual pulls and recovery flows continue to
   // fetch, decrypt, validate and apply the complete current cloud payload.
   if (
+    !handlers.startupSnapshot &&
     handlers.skipUnchangedSnapshotOnStartup === true &&
     handlers.cloudAuthoritative === true &&
     handlers.replaceLocalState !== true &&
@@ -505,13 +508,22 @@ async function pullCloudState(
   // showToast('Pulling portfolio from KV cloud...', 'info');
 
   try {
-    const url = apiUrl('/api/state');
     if (!isCurrentSession()) return stalePullFallback();
-    const res = await fetchWithTimeout(url, {
-      method: 'GET',
-      headers: authHeaders(currentSecret),
-      cache: 'no-store'
-    });
+    const res = handlers.startupSnapshot
+      ? new Response(
+        handlers.startupSnapshot.state === null
+          ? JSON.stringify({ error: 'Portfolio state not found.' })
+          : JSON.stringify(handlers.startupSnapshot.state),
+        {
+          status: handlers.startupSnapshot.state === null ? 404 : 200,
+          headers: { ETag: `"${handlers.startupSnapshot.stateRevision}"` }
+        }
+      )
+      : await fetchWithTimeout(apiUrl('/api/state'), {
+        method: 'GET',
+        headers: authHeaders(currentSecret),
+        cache: 'no-store'
+      });
     if (!isCurrentSession()) return stalePullFallback();
 
     diagnosticHttpStatus = res.status;

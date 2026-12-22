@@ -48,17 +48,56 @@ describe('auth transport runtime', () => {
     expect(fetchImpl).toHaveBeenCalledTimes(2);
   });
 
-  it('validates the session through /api/auth/me and reuses its normalized user', async () => {
-    const fetchImpl = vi.fn().mockResolvedValue(new Response(JSON.stringify({ user: admin }), { status: 200 })) as unknown as typeof fetch;
+  it('validates and caches the role-scoped startup bundle in one request', async () => {
+    const bundle = {
+      user: admin,
+      cloudKey: 'shared-cloud-key',
+      state: { encryptedPayload: 'aesgcm:v2:cloud-ciphertext' },
+      stateRevision: 9
+    };
+    const fetchImpl = vi.fn().mockResolvedValue(new Response(JSON.stringify(bundle), { status: 200 })) as unknown as typeof fetch;
     const { runtime } = createRuntime(fetchImpl);
     await expect(runtime.validateGatewaySecret(' session-token ')).resolves.toBe(true);
     await expect(runtime.getCurrentUser()).resolves.toMatchObject({ id: 'admin-1', language: 'ru' });
+    expect(runtime.consumeStartupBundle('different-session')).toBeNull();
+    expect(runtime.consumeStartupBundle('session-token')).toMatchObject({
+      user: { id: 'admin-1' },
+      cloudKey: 'shared-cloud-key',
+      stateRevision: 9,
+      state: { encryptedPayload: 'aesgcm:v2:cloud-ciphertext' }
+    });
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     const [url, options] = (fetchImpl as unknown as ReturnType<typeof vi.fn>).mock.calls[0];
-    expect(String(url)).toBe('https://worker.example/api/auth/me');
+    expect(String(url)).toBe('https://worker.example/api/auth/startup-bundle');
     expect(options.headers['X-App-Auth']).toBe('session-token');
     expect(options.cache).toBe('no-store');
     expect(options.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it('falls back to the existing endpoints when the startup bundle is not deployed yet', async () => {
+    const fetchImpl = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ error: 'Not Found' }), { status: 404 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ user: admin }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ key: 'legacy-cloud-key' }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ encryptedPayload: 'legacy-ciphertext' }), {
+        status: 200,
+        headers: { ETag: '"4"' }
+      })) as unknown as typeof fetch;
+    const { runtime } = createRuntime(fetchImpl);
+
+    await expect(runtime.validateGatewaySecret('session-token')).resolves.toBe(true);
+    expect(runtime.consumeStartupBundle('session-token')).toMatchObject({
+      user: { role: 'admin' },
+      cloudKey: 'legacy-cloud-key',
+      state: { encryptedPayload: 'legacy-ciphertext' },
+      stateRevision: 4
+    });
+    expect((fetchImpl as unknown as ReturnType<typeof vi.fn>).mock.calls.map(([url]) => String(url))).toEqual([
+      'https://worker.example/api/auth/startup-bundle',
+      'https://worker.example/api/auth/me',
+      'https://worker.example/api/auth/cloud-key',
+      'https://worker.example/api/state'
+    ]);
   });
 
   it('distinguishes invalid sessions from transient gateway validation failures', async () => {
@@ -109,6 +148,78 @@ describe('auth transport runtime', () => {
       .rejects.toThrow('authenticated user response was invalid');
     await expect(runtime.getCurrentUser()).rejects.toThrow('authenticated user response was invalid');
     expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it('fetches the role-scoped startup bundle immediately after first-admin bootstrap and reuses it during validation', async () => {
+    const bundle = {
+      user: admin,
+      cloudKey: 'shared-cloud-key',
+      state: { encryptedPayload: 'aesgcm:v2:cloud-ciphertext' },
+      stateRevision: 3
+    };
+    const fetchImpl = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        token: 'bootstrap-token',
+        user: admin,
+        expiresAt: 99
+      }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify(bundle), {
+        status: 200,
+        headers: { 'Cache-Control': 'no-store' }
+      })) as unknown as typeof fetch;
+    const { runtime } = createRuntime(fetchImpl);
+
+    await expect(runtime.bootstrapAdmin('Admin', 'password', 'bootstrap'))
+      .resolves.toMatchObject({ token: 'bootstrap-token' });
+    await expect(runtime.validateGatewaySecret('bootstrap-token')).resolves.toBe(true);
+    expect(runtime.consumeStartupBundle('bootstrap-token')).toMatchObject({
+      user: { id: 'admin-1' },
+      cloudKey: 'shared-cloud-key',
+      stateRevision: 3
+    });
+    expect((fetchImpl as unknown as ReturnType<typeof vi.fn>).mock.calls.map(([url]) => String(url))).toEqual([
+      'https://worker.example/api/auth/bootstrap',
+      'https://worker.example/api/auth/startup-bundle'
+    ]);
+  });
+
+  it('does not reuse a previous token-scoped bundle when bootstrap issues the same opaque token again', async () => {
+    const fetchImpl = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        user: admin,
+        cloudKey: 'old-cloud-key',
+        state: { encryptedPayload: 'old-ciphertext' },
+        stateRevision: 1
+      }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        token: 'session-token',
+        user: admin,
+        expiresAt: 99
+      }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        user: admin,
+        cloudKey: 'new-cloud-key',
+        state: { encryptedPayload: 'new-ciphertext' },
+        stateRevision: 2
+      }), { status: 200 })) as unknown as typeof fetch;
+    const { runtime } = createRuntime(fetchImpl);
+
+    await expect(runtime.validateGatewaySecret('session-token')).resolves.toBe(true);
+    runtime.consumeStartupBundle('session-token');
+    await expect(runtime.bootstrapAdmin('Admin', 'password', 'bootstrap'))
+      .resolves.toMatchObject({ token: 'session-token' });
+    await expect(runtime.validateGatewaySecret('session-token')).resolves.toBe(true);
+
+    expect(runtime.consumeStartupBundle('session-token')).toMatchObject({
+      cloudKey: 'new-cloud-key',
+      stateRevision: 2,
+      state: { encryptedPayload: 'new-ciphertext' }
+    });
+    expect((fetchImpl as unknown as ReturnType<typeof vi.fn>).mock.calls.map(([url]) => String(url))).toEqual([
+      'https://worker.example/api/auth/startup-bundle',
+      'https://worker.example/api/auth/bootstrap',
+      'https://worker.example/api/auth/startup-bundle'
+    ]);
   });
 
   it('normalizes legacy account language and rejects malformed user records', async () => {
@@ -217,7 +328,12 @@ describe('auth transport runtime', () => {
 
   it('clears cached identity and invokes application-wide cache clearing after logout', async () => {
     const fetchImpl = vi.fn()
-      .mockResolvedValueOnce(new Response(JSON.stringify({ user: admin }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        user: admin,
+        cloudKey: 'shared-cloud-key',
+        state: null,
+        stateRevision: 0
+      }), { status: 200 }))
       .mockResolvedValueOnce(new Response(JSON.stringify({ success: true }), { status: 200 }))
       .mockResolvedValueOnce(new Response(JSON.stringify({ error: 'session expired' }), { status: 401 })) as unknown as typeof fetch;
     const { runtime, clearAllRequestCaches } = createRuntime(fetchImpl);

@@ -131,7 +131,10 @@ async function mockWorkerApi(page) {
     profit: '5'
   }];
   const json = async (route, status, payload, extraHeaders = {}, call = null) => {
-    if (call) call.responseStatus = status;
+    if (call) {
+      call.responseStatus = status;
+      call.responsePayload = payload;
+    }
     const origin = route.request().headers().origin || '*';
     await route.fulfill({
       status,
@@ -201,6 +204,32 @@ async function mockWorkerApi(page) {
       currentUser = guestUser;
       currentToken = 'smoke-guest-session';
       await json(route, 200, { token: currentToken, user: guestUser, expiresAt: Date.now() + 3600000 }, {}, call);
+      return;
+    }
+    if (pathname === '/api/auth/startup-bundle' && method === 'GET') {
+      if (!currentUser || token !== currentToken) {
+        await json(route, 401, { error: 'Not signed in.' }, { 'Cache-Control': 'no-store' }, call);
+        return;
+      }
+      if (currentUser.role === 'admin') {
+        await json(route, 200, {
+          user: currentUser,
+          cloudKey: 'smoke-workspace-encryption-key',
+          state: stateExists ? { encryptedPayload: stateCiphertext } : null,
+          stateRevision
+        }, { 'Cache-Control': 'no-store' }, call);
+        return;
+      }
+      const ownPublication = guestPublication?.snapshots?.find((item) => item.guestId === currentUser.id);
+      await json(route, 200, {
+        user: currentUser,
+        guestPortfolio: {
+          snapshot: ownPublication?.snapshot || { updatedAt: 1, tranches: [] },
+          ledger: ownPublication?.ledgerUpserts || [],
+          ledgerUpdatedAt: guestPublication ? Date.now() : 1,
+          revision: 0
+        }
+      }, { 'Cache-Control': 'no-store' }, call);
       return;
     }
     if (pathname === '/api/auth/me' && method === 'GET') {
@@ -1926,6 +1955,8 @@ async function assertVisibleControlsHaveNames(page, surface) {
   }
 }
 
+const expectStartupBundle = process.env.UX_EXPECT_STARTUP_BUNDLE !== 'false';
+
 try {
   await waitForPreview();
   browser = await chromium.launch({ headless: true });
@@ -2017,8 +2048,9 @@ try {
   if (worker.count('POST', '/api/auth/bootstrap') !== 1) {
     throw new Error('Administrator bootstrap did not reach the mocked Worker exactly once.');
   }
-  if (worker.count('GET', '/api/state') < 1) {
-    throw new Error('Administrator startup did not request the shared workspace.');
+  if (expectStartupBundle && !worker.calls.some((call) => call.method === 'GET' &&
+      call.pathname === '/api/auth/startup-bundle' && call.responseStatus === 200)) {
+    throw new Error('Administrator startup did not receive the authenticated startup bundle.');
   }
   if (worker.count('GET', '/api/guest-portfolio') !== 0) {
     throw new Error('Administrator startup unexpectedly requested the guest-scoped projection.');
@@ -2676,8 +2708,10 @@ try {
   if (!workspaceRestored) {
     throw new Error('Closing the authentication dialog did not restore background workspace interaction.');
   }
-  if (worker.count('GET', '/api/guest-portfolio') < 1) {
-    throw new Error('Guest login did not request the authenticated guest projection.');
+  if (expectStartupBundle && !worker.calls.some((call) => call.method === 'GET' && call.pathname === '/api/auth/startup-bundle' &&
+      call.token === 'smoke-guest-session' && call.responseStatus === 200 &&
+      call.responsePayload?.guestPortfolio && !('cloudKey' in call.responsePayload) && !('state' in call.responsePayload))) {
+    throw new Error('Guest login did not receive an isolated authenticated startup bundle.');
   }
   if (worker.count('GET', '/api/state') !== sharedWorkspaceReadsBeforeGuest) {
     throw new Error('Guest login attempted to read the administrator shared workspace.');
