@@ -13,7 +13,7 @@ import {
   type PerformanceIncomeCostSummary
 } from './portfolioPerformance';
 import { getPortfolioPerformanceValuationSource, isPortfolioPerformanceValuationSnapshot } from './portfolioPerformanceCapture';
-import type { PortfolioState } from '../types/portfolio';
+import type { PortfolioPerformanceValuationSnapshot, PortfolioState } from '../types/portfolio';
 import {
   mapAttributionItemFlows,
   mapExternalCashFlows,
@@ -135,8 +135,10 @@ export function buildPortfolioPerformanceReport(
     };
   }
 
+  const valuationSourceForCoverage: 'broker' | 'app-derived' =
+    usableSource === 'broker' ? 'broker' : 'app-derived';
   const sourceCoverage = {
-    valuationSource: usableSource === 'broker' ? 'broker' : 'app-derived',
+    valuationSource: valuationSourceForCoverage,
     pricedHoldings: usableSnapshots[usableSnapshots.length - 1].pricedHoldings,
     unpricedHoldings: usableSnapshots[usableSnapshots.length - 1].unpricedHoldings,
     provider: usableSnapshots[usableSnapshots.length - 1].provider,
