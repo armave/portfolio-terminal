@@ -208,6 +208,7 @@ describe('auth transport runtime', () => {
     runtime.consumeStartupBundle('session-token');
     await expect(runtime.bootstrapAdmin('Admin', 'password', 'bootstrap'))
       .resolves.toMatchObject({ token: 'session-token' });
+    await expect(runtime.validateGatewaySecret('session-token')).resolves.toBe(true);
 
     expect(runtime.consumeStartupBundle('session-token')).toMatchObject({
       cloudKey: 'new-cloud-key',
