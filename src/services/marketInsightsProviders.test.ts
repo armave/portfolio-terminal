@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createMarketInsightsProviderClient } from './marketInsightsProviders';
+import { createMarketInsightsProviderClient, type MarketNewsFeed } from './marketInsightsProviders';
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -65,18 +65,20 @@ describe('market insights provider client', () => {
     expect(fetchStocktwits).toHaveBeenCalledTimes(2);
   });
 
-  it('accepts the Worker news envelope while preserving the array consumer contract', async () => {
+  it('preserves Worker cache provenance on the legacy news array payload', async () => {
+    const payload = [{ headline: 'Cached headline' }] as MarketNewsFeed;
+    Object.defineProperty(payload, 'cacheMetadata', {
+      value: {
+        provider: 'finnhub_news',
+        fetchedAt: 12_000,
+        freshUntil: 912_000,
+        staleUntil: 912_000,
+        freshness: 'fresh'
+      },
+      enumerable: false
+    });
     const client = createMarketInsightsProviderClient({
-      fetchNews: vi.fn().mockResolvedValue({
-        items: [{ headline: 'Cached headline' }],
-        cacheMetadata: {
-          provider: 'finnhub_news',
-          fetchedAt: 12_000,
-          freshUntil: 912_000,
-          staleUntil: 912_000,
-          freshness: 'fresh'
-        }
-      }),
+      fetchNews: vi.fn().mockResolvedValue(payload),
       fetchStocktwits: vi.fn().mockResolvedValue({ messages: [] })
     });
 

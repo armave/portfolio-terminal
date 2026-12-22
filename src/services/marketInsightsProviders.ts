@@ -262,7 +262,10 @@ function normalizeNews(value: unknown): MarketNewsFeed {
     }
     return item;
   }) as MarketNewsFeed;
-  const cacheMetadata = normalizeCacheMetadata(envelope?.cacheMetadata);
+  const arrayMetadata = Array.isArray(value)
+    ? (value as MarketNewsFeed).cacheMetadata
+    : undefined;
+  const cacheMetadata = normalizeCacheMetadata(envelope?.cacheMetadata ?? arrayMetadata);
   if (cacheMetadata) {
     Object.defineProperty(items, 'cacheMetadata', {
       value: cacheMetadata,
