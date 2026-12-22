@@ -168,7 +168,9 @@ describe('cloud history runtime', () => {
     );
 
     await expect(runtime.pullCloudHistory('test-secret')).resolves.toEqual(canonicalHistory);
-    expect(savedPlaintext).toBe(legacyPlaintext);
+    expect(savedPlaintext).toBe(JSON.stringify(canonicalHistory));
+    expect(methods).toEqual(['GET', 'POST', 'GET']);
+    await expect(runtime.pushCloudHistory(canonicalHistory, 'test-secret')).resolves.toBe(false);
     expect(methods).toEqual(['GET', 'POST', 'GET']);
     expect(markMigrationComplete).toHaveBeenCalledTimes(1);
   });
