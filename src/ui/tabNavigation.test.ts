@@ -20,17 +20,18 @@ describe('workspace destination ordering', () => {
 });
 
 describe('administrator performance history visibility', () => {
-  it('shows Net Assets on Combined and the sole ticker desk', () => {
-    expect(shouldShowPortfolioPerformanceHistory('COMBINED', [], true)).toBe(true);
-    expect(shouldShowPortfolioPerformanceHistory('COMBINED', ['AAPL'], true)).toBe(true);
-    expect(shouldShowPortfolioPerformanceHistory('AAPL', ['AAPL'], true)).toBe(true);
+  it('shows account-wide Net Assets on Combined and every ticker desk', () => {
+    expect(shouldShowPortfolioPerformanceHistory('COMBINED', true)).toBe(true);
+    expect(shouldShowPortfolioPerformanceHistory('AAPL', true)).toBe(true);
+    expect(shouldShowPortfolioPerformanceHistory('MSFT', true)).toBe(true);
   });
 
-  it('does not expose individual ticker desks in multi-ticker workspaces or guests', () => {
-    expect(shouldShowPortfolioPerformanceHistory('AAPL', ['AAPL', 'MSFT'], true)).toBe(false);
-    expect(shouldShowPortfolioPerformanceHistory('MSFT', ['AAPL'], true)).toBe(false);
-    expect(shouldShowPortfolioPerformanceHistory('AAPL', ['AAPL'], false)).toBe(false);
-    expect(shouldShowPortfolioPerformanceHistory('COMBINED', ['AAPL'], false)).toBe(false);
+  it('hides performance history outside the administrator Margin workspace and from guests', () => {
+    for (const view of ['BALANCE', 'CASH_CUSHION', 'CLOSED_HISTORY', 'GUEST_HISTORY', 'SETTINGS']) {
+      expect(shouldShowPortfolioPerformanceHistory(view, true)).toBe(false);
+    }
+    expect(shouldShowPortfolioPerformanceHistory('AAPL', false)).toBe(false);
+    expect(shouldShowPortfolioPerformanceHistory('COMBINED', false)).toBe(false);
   });
 });
 
