@@ -49,6 +49,9 @@ describe('Margin browser smoke quote-context ownership', () => {
     expect(browserSmoke).toContain("nav.querySelector('.workspace-nav-primary-list')");
     expect(browserSmoke).toContain("primaryNavigationVisible: Boolean(primaryNavigation?.getClientRects().length)");
     expect(browserSmoke).toContain('The phone dock must be the only visible primary destination navigation surface');
+    expect(browserSmoke).toContain('navigation.mobileNavBottomGap < 6');
+    expect(browserSmoke).toContain('navigation.mobileNavBottomGap > 48');
+    expect(browserSmoke).toContain('The floating mobile destination dock must clear the viewport edge and safe area');
     expect(browserSmoke).not.toContain('The base mobile footer navigation must retain visible primary destinations');
     expect(browserSmoke).toContain('await assertManyTickerNavigation(page);');
   });

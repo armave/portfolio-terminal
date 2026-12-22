@@ -464,7 +464,7 @@ describe('responsive global workspace shell', () => {
 
   it('reserves workspace footer space for the phone navigation without changing tablet padding', () => {
     expect(appSource).toContain('pb-20 sm:pb-6');
-    expect(stylesheet).toMatch(/@media \(max-width:\s*639px\)\s*\{[^}]*#mainTerminalView\s*\{[^}]*padding-bottom:\s*calc\(5rem \+ env\(safe-area-inset-bottom\)\);/s);
+    expect(stylesheet).toMatch(/@media \(max-width:\s*639px\)\s*\{[^}]*#mainTerminalView\s*\{[^}]*padding-bottom:\s*calc\(6rem \+ env\(safe-area-inset-bottom\)\);/s);
     expect(stylesheet).toMatch(/@media \(min-width:\s*640px\)\s*\{[\s\S]*?#mainTerminalView\s*\{[^}]*padding-bottom:\s*1\.5rem;/s);
   });
 });
@@ -475,7 +475,7 @@ describe('workspace top inset density', () => {
     expect(stylesheet).toContain('padding: clamp(0.375rem, 0.75vw, 0.75rem) clamp(0.5rem, 1.4vw, 1.5rem) calc(1.25rem + env(safe-area-inset-bottom));');
     expect(stylesheet).toContain('padding-top: clamp(0.625rem, 1.1vw, 1.125rem);');
     expect(stylesheet).toMatch(/@media \(max-width: 640px\)\s*\{\s*#mainTerminalView\s*\{[^}]*padding-top: 0\.5rem;/s);
-    expect(stylesheet).toContain('padding-bottom: calc(5rem + env(safe-area-inset-bottom));');
+    expect(stylesheet).toContain('padding-bottom: calc(6rem + env(safe-area-inset-bottom));');
   });
 });
 
