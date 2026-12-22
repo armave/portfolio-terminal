@@ -12,7 +12,7 @@ import {
   buildScopedStorageKey,
   buildScopedHistoryDatabaseName
 } from './portfolioStorageNamespace';
-import { decodePortfolioStateSnapshotJson } from './portfolioStateStorageCodec.js';
+import { decodePortfolioStateSnapshotJson } from './portfolioStateStorageCodec.ts';
 
 export type LocalPersistenceRecordStatus = 'present' | 'missing' | 'unreadable' | 'unavailable';
 export type LocalPersistenceIndexedDbStatus = 'available' | 'not_initialized' | 'unsupported' | 'error';
