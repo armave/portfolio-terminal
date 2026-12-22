@@ -18,7 +18,7 @@ import {
   text,
   ticker,
   timestamp
-} from './normalization';
+} from '../brokerReconciliationNormalization';
 
 const at = Date.parse('2026-11-06T10:00:00.000Z');
 let eventSequence = 0;
