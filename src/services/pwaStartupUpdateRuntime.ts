@@ -1,3 +1,13 @@
+export function isPwaInitializationInProgress(input: {
+  startupOverlayDismissed: boolean;
+  initialWorkspaceSyncSettled: boolean;
+  initialServiceWorkerUpdateCheckPending: boolean;
+}): boolean {
+  return !input.startupOverlayDismissed ||
+    !input.initialWorkspaceSyncSettled ||
+    input.initialServiceWorkerUpdateCheckPending;
+}
+
 export interface PwaStartupUpdateEnvironment<Worker extends object> {
   isVisible: () => boolean;
   hasController: () => boolean;

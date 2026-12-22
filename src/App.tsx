@@ -1,6 +1,6 @@
 import { emitUiEvent, addUiEventListener, removeUiEventListener, type UiEvent } from './ui/uiEventBus';
 import { registerKeyboardShortcuts } from './ui/keyboardShortcuts';
-import { isMarginDeskView, isMarginWorkspaceView, isTickerMarginDeskView } from './ui/tabNavigation';
+import { isMarginDeskView, isMarginWorkspaceView, isTickerMarginDeskView, shouldShowPortfolioPerformanceHistory } from './ui/tabNavigation';
 import { useCloudStatus, useCloudSyncStatus, useAnalystConsensus, useBoardTitle } from './ui/uiStateStore';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { lazy, memo, Suspense } from 'preact/compat';
@@ -158,7 +158,17 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
     permissions.canViewClosedHistory,
     permissions.canViewGuestTrancheHistory
   ]);
-  const hasMarginPositions = usePortfolioSelector((state) => Object.keys(state.positions || {}).length > 0);
+  const marginPositionTickers = usePortfolioSelector(
+    (state) => Object.keys(state.positions || {}),
+    (previous, next) => previous.length === next.length &&
+      previous.every((ticker, index) => ticker === next[index])
+  );
+  const hasMarginPositions = marginPositionTickers.length > 0;
+  const showPortfolioPerformanceHistory = shouldShowPortfolioPerformanceHistory(
+    activeDeskView,
+    marginPositionTickers,
+    permissions.isAdmin
+  );
   const emptyStateContext = usePortfolioSelector(
     (state) => ({
       hasCashHoldings: (state.cashCushion?.holdings || []).some((holding) => Number(holding.shares) > 0),
@@ -735,7 +745,7 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
                   )}
               </div>
 
-              {permissions.isAdmin && activeDeskView === 'COMBINED' && (
+              {showPortfolioPerformanceHistory && (
                 <details
                   class="workspace-disclosure"
                   data-workspace-disclosure="performance"

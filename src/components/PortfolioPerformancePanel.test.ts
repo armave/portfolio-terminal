@@ -30,10 +30,14 @@ describe('monthly performance trend geometry', () => {
 });
 
 describe('Portfolio Performance panel integration', () => {
-  it('keeps the performance panel restricted to the administrator combined desk', () => {
+  it('keeps the performance panel admin-only and available on the sole ticker desk', () => {
     const source = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
-    expect(source).toContain("permissions.isAdmin && activeDeskView === 'COMBINED'");
+    expect(source).toContain('shouldShowPortfolioPerformanceHistory');
+    expect(source).toContain('marginPositionTickers');
+    expect(source).toContain('{showPortfolioPerformanceHistory && (');
     expect(source).toContain('<PortfolioPerformancePanel isAdmin={permissions.isAdmin} />');
+    const navigationSource = readFileSync(new URL('../ui/tabNavigation.ts', import.meta.url), 'utf8');
+    expect(navigationSource).toContain('export function shouldShowPortfolioPerformanceHistory');
     const panelSource = readFileSync(new URL('./PortfolioPerformancePanel.tsx', import.meta.url), 'utf8');
     expect(panelSource).toContain('export function PortfolioPerformancePanel({ isAdmin }: { isAdmin: boolean })');
     expect(panelSource).toContain('{isAdmin && (');

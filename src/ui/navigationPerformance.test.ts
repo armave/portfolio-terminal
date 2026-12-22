@@ -15,7 +15,9 @@ describe('navigation performance wiring', () => {
     expect(runtime).toContain('shouldRefreshQuotesWhenEnteringBalance');
     expect(runtime).toContain('dependencies.refreshLivePrices().catch(() => undefined)');
     expect(rootRuntime).toContain('getActiveView: () => portfolioStore.getState().activeView');
-    expect(app).toContain('const hasMarginPositions = usePortfolioSelector((state) => Object.keys(state.positions || {}).length > 0);');
+    expect(app).toContain('const marginPositionTickers = usePortfolioSelector(');
+    expect(app).toContain('const hasMarginPositions = marginPositionTickers.length > 0;');
+    expect(app).toContain('shouldShowPortfolioPerformanceHistory(');
     const marketInsights = readSource('../components/MarketInsightsPanel.tsx');
     expect(marketInsights).toContain('usePortfolioSelector(selectMarketInsightsTicker)');
     expect(marketInsights).not.toContain('usePortfolio()');
