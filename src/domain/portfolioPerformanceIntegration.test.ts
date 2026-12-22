@@ -78,6 +78,36 @@ describe('capturePortfolioPerformanceValuation', () => {
     expect(result?.items.reduce((sum, item) => sum + item.value, 0)).toBeCloseTo(200, 10);
   });
 
+  it('uses signed broker free cash plus broker market values without adding local cash', () => {
+    const initial = makeState();
+    const brokerInfo = initial.brokerAccountInfo!;
+    const result = capturePortfolioPerformanceValuation(makeState({
+      balance: -125,
+      cashCushion: { freeCash: 9_999, holdings: [] },
+      brokerAccountInfo: {
+        ...brokerInfo,
+        balances: [{ ...brokerInfo.balances[0], amount: -125 }],
+        positions: [
+          { ...brokerInfo.positions[0], marketValue: 750 },
+          { ...brokerInfo.positions[0], ticker: 'MSFT', quantity: 1, marketValue: 300 }
+        ]
+      }
+    }), BASE, true);
+
+    expect(result).toMatchObject({
+      source: 'broker',
+      equity: 925,
+      currency: 'USD'
+    });
+    expect(result?.items).toEqual(expect.arrayContaining([
+      { key: 'position:GOOGL', value: 750 },
+      { key: 'position:MSFT', value: 300 },
+      { key: 'cash', value: 0 },
+      { key: 'margin-debt', value: -125 }
+    ]));
+    expect(result?.items.reduce((sum, item) => sum + item.value, 0)).toBe(925);
+  });
+
   it('marks unverifiable quotes and stale account snapshots provisional', () => {
     const result = capturePortfolioPerformanceValuation(makeState({
       brokerAccountInfo: {
