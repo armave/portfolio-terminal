@@ -2,7 +2,7 @@
 
 ## Status
 
-Implemented as client-side orchestration using existing encrypted portfolio/history endpoints, guest-projection boundaries, broker request owners, and account-scoped local persistence. No new Worker API, resource manifest, persistence schema, or independently writable financial fragments are introduced.
+Implemented as client-side orchestration using a new read-only, role-scoped startup bundle plus the existing encrypted portfolio/history endpoints, guest-projection boundaries, broker request owners, and account-scoped local persistence. The bundle adds no persistence schema or independently writable financial fragments.
 
 ## Ownership
 
@@ -29,7 +29,13 @@ Section demand is narrower: Cash Activity requests the Trades history domain; br
 
 ## Startup delivery and PWA update discovery
 
-The browser entry in `src/main.ts` keeps the first-load graph small: it mounts the recovery-capable Preact/PWA shell first, then dynamically loads the root orchestration module (`app.ts`) after the shell's initial paint. Startup, sign-in, and account-stream callbacks share one cached module promise; the browser-exposed cloud helpers load the API module on demand. Keep the root orchestrator out of static imports from the entry point so its dependency graph does not delay initial shell delivery.
+The browser entry in `src/main.ts` mounts the recovery-capable Preact/PWA shell and arms its bounded watchdog, then immediately starts downloading the root orchestration module (`app.ts`) through the existing dynamic `import('../app')`. The import remains out of the static entry graph. Runtime initialization is still deferred until after first paint and the PWA-safe waiting-worker decision, so a staged service worker can activate and reload before the prepared application is initialized. The API/Worker origin is preconnected from `index.html` to reduce connection setup on the authentication critical path.
+
+During read-only preparation, `GET /api/auth/startup-bundle` validates the bearer session once inside `PORTFOLIO_STATE_DO`. Administrators receive only their public user, shared cloud encryption key, encrypted owner-state envelope and its revision; guests receive only their public user and their own decrypted, server-filtered guest projection/ledger. The route is `Cache-Control: no-store`, uses the same IP-edge limiter as `/api/auth/me`, and places guest calls in the same per-account rate-limit bucket as `/api/auth/me`. Internal principal headers used for the guest limiter are stripped by the Worker before forwarding. Invalid/expired sessions retain the `/api/auth/me` 401 behavior. During rolling deployments, 404/405 responses transparently fall back to the existing identity plus role-specific key/state or guest-projection endpoints.
+
+The response remains token-scoped in memory until `publishCurrentUser()` activates the correct account-scoped IndexedDB partition. The admin envelope is then passed through the existing cloud decrypt, portfolio schema validation, canonical store commit, revision acceptance, history migration and conflict handling; it is not written directly to the store. Because account changes intentionally clear the previous encryption-key cache, the bundled shared key is primed again only after the new identity has activated. Guest bundles enter the existing guest projection hydrator and never expose administrator cloud state or key material.
+
+As soon as the prepared role/target view is known, `preloadDeskChunks()` starts downloading the active desk's still-lazy modules in parallel with IndexedDB hydration. After local workspace hydration, the actual restored view is checked again to prevent a stale cloud hint from preloading the wrong desk. Initial admin quote-only loading begins from locally restored tracked symbols while the bundled cloud snapshot is applied; if the accepted snapshot adds symbols, only those delta symbols receive a targeted quote request. Cloud-write suppression and full workspace/PWA readiness remain gated until snapshot application and existing history/encryption migration work settle.
 
 PWA update discovery is non-blocking. Startup may apply a worker that is already staged, but it does not wait for the service worker's network update check. A worker discovered later remains staged and is handled by `pwaSafeUpdateRuntime`; activation remains gated on the startup overlay being dismissed, initial workspace synchronization settling, a visible tab, no active editor/dialog/cloud write, and confirmation that this is the only app client. This preserves the existing safe-update and cross-tab behavior without placing network update discovery on the critical startup path.
 
@@ -56,6 +62,8 @@ PWA update discovery is non-blocking. Startup may apply a worker that is already
 The portfolio snapshot remains atomic for financially coupled state: positions, tranches, cash/debt, and transaction-journal changes are not split into independently mergeable fragments. Closed History/cashflows remain a separately revisioned record with their existing deterministic reconciliation owner. Guest projections remain server-filtered, account-scoped, and read-only. Broker records remain read-only evidence; the coordinator does not create app-owned financial postings.
 
 Missing, malformed, stale, or unavailable data is never converted to zero or an empty snapshot. Last-known-good data remains visible as stale/unavailable and failed requests do not appear successful.
+
+The read-only `/api/auth/startup-bundle` endpoint is the only new Worker route. It returns the existing encrypted administrator state envelope/revision or the existing account-scoped guest projection; it introduces no encryption format, persisted portfolio schema, or independently writable financial fragment. Existing `/api/auth/me`, `/api/auth/cloud-key`, `/api/state`, `/api/guest-portfolio`, `/api/history`, and broker interfaces retain their authorization, encryption, revision/ETag, idempotency, recovery, and last-known-good contracts.
 
 ## Validation
 

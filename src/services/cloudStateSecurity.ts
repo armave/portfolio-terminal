@@ -10,6 +10,7 @@ export interface CloudStateSecurityDependencies {
 export interface CloudStateSecurity {
   setSecretGetter: (getter: () => string) => void;
   clearCloudEncryptionSecretCache: () => void;
+  primeCloudEncryptionSecret: (secret: string) => void;
   getActiveGatewaySecret: () => string;
   /** Resolve the shared workspace key before an encrypted cloud payload is ready to decrypt. */
   prepareCloudEncryptionKey: (sessionToken: string) => Promise<void>;
@@ -155,6 +156,11 @@ export function createCloudStateSecurity(
   return {
     setSecretGetter: (getter) => { activeSecretGetter = getter; },
     clearCloudEncryptionSecretCache: () => { cloudEncryptionSecretPromise = null; },
+    primeCloudEncryptionSecret: (secret) => {
+      const cleanSecret = typeof secret === 'string' ? secret.trim() : '';
+      if (!cleanSecret) throw new Error('A valid shared cloud encryption key is required.');
+      cloudEncryptionSecretPromise = Promise.resolve(cleanSecret);
+    },
     getActiveGatewaySecret,
     prepareCloudEncryptionKey: async (sessionToken) => {
       await resolveCloudEncryptionSecret(sessionToken);

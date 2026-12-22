@@ -6,8 +6,15 @@ import {
   watchPageRenderReadiness
 } from './pageRenderReadiness';
 
-function createRoot(textContent = 'Portfolio workspace'): Element {
-  return { textContent } as unknown as Element;
+function createRoot(textContent = 'Portfolio workspace', loadingFallbackText?: string): Element {
+  return {
+    textContent,
+    querySelector: vi.fn((selector: string) =>
+      selector === '[data-desk-loading="true"]' && loadingFallbackText !== undefined
+        ? { textContent: loadingFallbackText }
+        : null
+    )
+  } as unknown as Element;
 }
 
 function createReadinessWatcherFixture() {
@@ -74,8 +81,10 @@ describe('page render readiness', () => {
     vi.useRealTimers();
   });
 
-  it('treats a mounted desk loading fallback as a meaningful initial render', () => {
-    expect(isPageRenderReady(createRoot('Preparing balance'))).toBe(true);
+  it('ignores a Suspense desk-loading fallback until real desk content renders', () => {
+    expect(isPageRenderReady(createRoot('Preparing balance', 'Preparing balance'))).toBe(false);
+    expect(isPageRenderReady(createRoot('Preparing balance 12.5% complete', 'Preparing balance'))).toBe(true);
+    expect(isPageRenderReady(createRoot('Portfolio workspace'))).toBe(true);
     expect(isPageRenderReady(createRoot('  \n  '))).toBe(false);
     expect(isPageRenderReady(createRoot(''))).toBe(false);
   });

@@ -62,6 +62,10 @@ export async function handleAuthRoute(request, env, corsHeaders, dependencies) {
         }
     }
 
+    if (pathname === "/api/auth/startup-bundle" && request.method !== "GET" && request.method !== "OPTIONS") {
+        return jsonError("Method not allowed.", 405, { ...corsHeaders, "Cache-Control": "no-store" });
+    }
+
     let forwardedRequest = request;
     if (request.method === "POST") {
         if (request.headers.get("Content-Type")?.toLowerCase().includes("application/json") !== true) {
@@ -132,8 +136,28 @@ export async function handleAuthRoute(request, env, corsHeaders, dependencies) {
         dependencies.logServerDiagnostic("error", "account_durable_object_request_failed", error);
         return jsonError("Account service unavailable. Check the Cloudflare Worker logs.", 503, corsHeaders);
     }
+    // The startup bundle includes the already-validated principal. Apply the
+    // same guest/account limiter after the single DO read, before any bundle bytes
+    // are returned to the browser; the IP edge limiter still runs before the DO.
+    if (request.method === "GET" && pathname === "/api/auth/startup-bundle" &&
+        (env.GUEST_ACCOUNT_RATE_LIMITER || env.PROXY_RATE_LIMITER_REQUIRED === "true")) {
+        const principalRole = authResponse.headers.get("X-Portfolio-Auth-Role");
+        const principalId = authResponse.headers.get("X-Portfolio-Auth-Account");
+        if (principalRole === "guest" && principalId) {
+            const limited = await dependencies.enforceAccountRateLimit(
+                request, env, "me", "guest", principalId, corsHeaders
+            );
+            if (limited) return limited;
+        }
+    }
+
     const authHeaders = new Headers(authResponse.headers);
     Object.entries(corsHeaders).forEach(([name, value]) => authHeaders.set(name, value));
+    if (pathname === "/api/auth/startup-bundle") {
+        authHeaders.delete("X-Portfolio-Auth-Role");
+        authHeaders.delete("X-Portfolio-Auth-Account");
+        authHeaders.set("Cache-Control", "no-store");
+    }
     return new Response(authResponse.body, {
         status: authResponse.status, statusText: authResponse.statusText, headers: authHeaders
     });

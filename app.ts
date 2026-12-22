@@ -46,6 +46,7 @@ import { createTradesHistorySyncRuntime, type TradesHistorySyncMode, type Trades
 import { createAdminClosedHistorySyncOperation } from './src/services/adminClosedHistorySyncOperation';
 import { createPortfolioStartupRuntime, type PortfolioStartupPreparation } from './src/services/portfolioStartupRuntime';
 import { createPortfolioAuthenticatedStartupRuntime } from './src/services/portfolioAuthenticatedStartupRuntime';
+import { preloadDeskChunks } from './src/services/deskChunkPreloader';
 import { createPageDataLoadingCoordinator } from './src/services/pageDataLoadingCoordinator';
 import { createStartupCloudWriteGate } from './src/services/startupCloudWriteGate';
 import { createPortfolioSessionRuntime } from './src/services/portfolioSessionRuntime';
@@ -91,7 +92,8 @@ import {
   getGuestPortfolioSnapshot,
   publishGuestPortfolioSnapshots as publishGuestPortfolioSnapshotsBatch,
   cancelPendingApiReads,
-  clearCloudEncryptionSecretCache
+  clearCloudEncryptionSecretCache,
+  getStartupBundleContext
 } from './src/services/api';
 import {
   activatePortfolioStorageScope,
@@ -1969,6 +1971,68 @@ const portfolioAuthenticatedStartupRuntime = createPortfolioAuthenticatedStartup
   initializeOfflineHistoryStorage: () => initializeSavedHistoryStorage(),
   setGatewaySecret: (secret) => { portfolioStore.setState({ gatewaySecret: secret }); },
   getAccountRole: () => currentAccountRole,
+  getActiveView: () => String(portfolioStore.getState().activeView || ''),
+  getPreparedStartupContext: (secret) => {
+    const context = getStartupBundleContext(secret);
+    if (!context || context.role === 'guest') return context;
+    // This is a module-preload hint only. The authenticated account's actual
+    // persisted view is read after its IndexedDB scope activates and rechecked.
+    const viewHint = portfolioStore.getState().activeView;
+    return {
+      ...context,
+      view: typeof viewHint === 'string' && viewHint.trim() ? viewHint.trim() : context.view
+    };
+  },
+  preloadDeskChunks: (view, role) => {
+    void preloadDeskChunks(view, role).catch((error) => {
+      logSafeDiagnostic('warn', 'startup', error);
+    });
+  },
+  getTrackedQuoteSymbols: () => {
+    const current = portfolioStore.getState();
+    const tickers = currentAccountRole === 'guest'
+      ? (current.guestPortfolioSnapshot?.tranches || []).map((tranche) => tranche.ticker)
+      : currentAccountRole === 'admin'
+        ? [
+          ...Object.keys(current.positions || {}),
+          ...(current.cashCushion?.holdings || []).map((holding) => holding.ticker),
+          ...(current.cashStocks || []).map((holding) => holding.ticker)
+        ]
+        : [];
+    return Array.from(new Set(tickers
+      .filter((ticker): ticker is string => typeof ticker === 'string')
+      .map((ticker) => ticker.trim().toUpperCase())
+      .filter(Boolean)));
+  },
+  refreshNewTrackedQuotes: async (tickers) => {
+    const sessionKey = currentAccountRole && currentAccountId
+      ? `${currentAccountRole}:${currentAccountId}`
+      : '';
+    if (!sessionKey || tickers.length === 0) return;
+    const result = await refreshTrackedQuotes(
+      tickers,
+      Date.now(),
+      (ticker, price, sourceName, updatedAt, quoteDetails, requestStartedAt) => {
+        const activeSessionKey = currentAccountRole && currentAccountId
+          ? `${currentAccountRole}:${currentAccountId}`
+          : '';
+        if (activeSessionKey !== sessionKey) return false;
+        return recordTrackedPrice(ticker, price, sourceName, updatedAt, quoteDetails, requestStartedAt);
+      },
+      false,
+      sessionKey,
+      Date.now,
+      QUOTE_SNAPSHOT_FALLBACK_SUCCESS_TTL_MS
+    );
+    const currentSessionKey = currentAccountRole && currentAccountId
+      ? `${currentAccountRole}:${currentAccountId}`
+      : '';
+    if (currentSessionKey !== sessionKey) return;
+    if (result.updatedCount > 0) {
+      saveState(portfolioStore.getState());
+      renderBoard();
+    }
+  },
   pullGuestPortfolioSnapshot: async () => {
     try {
       const succeeded = await pullGuestPortfolioSnapshot();

@@ -48,17 +48,56 @@ describe('auth transport runtime', () => {
     expect(fetchImpl).toHaveBeenCalledTimes(2);
   });
 
-  it('validates the session through /api/auth/me and reuses its normalized user', async () => {
-    const fetchImpl = vi.fn().mockResolvedValue(new Response(JSON.stringify({ user: admin }), { status: 200 })) as unknown as typeof fetch;
+  it('validates and caches the role-scoped startup bundle in one request', async () => {
+    const bundle = {
+      user: admin,
+      cloudKey: 'shared-cloud-key',
+      state: { encryptedPayload: 'aesgcm:v2:cloud-ciphertext' },
+      stateRevision: 9
+    };
+    const fetchImpl = vi.fn().mockResolvedValue(new Response(JSON.stringify(bundle), { status: 200 })) as unknown as typeof fetch;
     const { runtime } = createRuntime(fetchImpl);
     await expect(runtime.validateGatewaySecret(' session-token ')).resolves.toBe(true);
     await expect(runtime.getCurrentUser()).resolves.toMatchObject({ id: 'admin-1', language: 'ru' });
+    expect(runtime.consumeStartupBundle('different-session')).toBeNull();
+    expect(runtime.consumeStartupBundle('session-token')).toMatchObject({
+      user: { id: 'admin-1' },
+      cloudKey: 'shared-cloud-key',
+      stateRevision: 9,
+      state: { encryptedPayload: 'aesgcm:v2:cloud-ciphertext' }
+    });
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     const [url, options] = (fetchImpl as unknown as ReturnType<typeof vi.fn>).mock.calls[0];
-    expect(String(url)).toBe('https://worker.example/api/auth/me');
+    expect(String(url)).toBe('https://worker.example/api/auth/startup-bundle');
     expect(options.headers['X-App-Auth']).toBe('session-token');
     expect(options.cache).toBe('no-store');
     expect(options.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it('falls back to the existing endpoints when the startup bundle is not deployed yet', async () => {
+    const fetchImpl = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ error: 'Not Found' }), { status: 404 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ user: admin }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ key: 'legacy-cloud-key' }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ encryptedPayload: 'legacy-ciphertext' }), {
+        status: 200,
+        headers: { ETag: '"4"' }
+      })) as unknown as typeof fetch;
+    const { runtime } = createRuntime(fetchImpl);
+
+    await expect(runtime.validateGatewaySecret('session-token')).resolves.toBe(true);
+    expect(runtime.consumeStartupBundle('session-token')).toMatchObject({
+      user: { role: 'admin' },
+      cloudKey: 'legacy-cloud-key',
+      state: { encryptedPayload: 'legacy-ciphertext' },
+      stateRevision: 4
+    });
+    expect((fetchImpl as unknown as ReturnType<typeof vi.fn>).mock.calls.map(([url]) => String(url))).toEqual([
+      'https://worker.example/api/auth/startup-bundle',
+      'https://worker.example/api/auth/me',
+      'https://worker.example/api/auth/cloud-key',
+      'https://worker.example/api/state'
+    ]);
   });
 
   it('distinguishes invalid sessions from transient gateway validation failures', async () => {

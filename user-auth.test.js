@@ -129,6 +129,97 @@ async function sessionStorageKey(token) {
 describe("Durable Object account authentication", () => {
   afterEach(() => vi.unstubAllGlobals());
 
+  it("returns an authenticated administrator startup bundle with the shared key and revisioned encrypted state", async () => {
+    vi.stubGlobal("crypto", webcrypto);
+    const { store, storage } = createStore();
+    const admin = await bootstrap(store);
+    await store.ensureInitialized();
+    const encryptedState = { encryptedPayload: "aesgcm:v2:encrypted-admin-state" };
+    await storage.put("record", {
+      payload: JSON.stringify(encryptedState),
+      revision: 12
+    });
+
+    const response = await store.fetch(new Request("https://durable.test/api/auth/startup-bundle", {
+      headers: { Authorization: "Bearer " + admin.token }
+    }));
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    await expect(response.json()).resolves.toEqual({
+      user: expect.objectContaining({ id: admin.user.id, role: "admin" }),
+      cloudKey: "legacy-shared-cloud-key",
+      state: encryptedState,
+      stateRevision: 12
+    });
+  });
+
+  it("returns only the authenticated guest projection and ledger in a guest startup bundle", async () => {
+    vi.stubGlobal("crypto", webcrypto);
+    const { store, storage } = createStore();
+    const admin = await bootstrap(store);
+    const created = await request(store, "/api/auth/users", {
+      action: "create",
+      name: "Startup Bundle Guest",
+      password: "another-long-password-123",
+      role: "guest"
+    }, admin.token);
+    expect(created.status).toBe(201);
+    const guest = (await created.json()).user;
+    const login = await request(store, "/api/auth/login", {
+      name: guest.name,
+      password: "another-long-password-123"
+    });
+    expect(login.status).toBe(200);
+    const guestSession = await login.json();
+
+    const snapshot = {
+      updatedAt: 1_800_000_000_000,
+      tranches: [{ id: "guest-tranche-1", ticker: "AAPL", quantity: 2 }]
+    };
+    const ledger = [{
+      assignmentId: "guest-assignment-1",
+      trancheId: "guest-tranche-1",
+      ticker: "AAPL",
+      status: "active",
+      assignedQuantity: 2,
+      openQuantity: 2
+    }];
+    await storage.put("guest-portfolio:" + guest.id, {
+      encryptedSnapshot: await store.encryptGuestProjection(snapshot),
+      encryptedLedger: await store.encryptGuestPayload({ updatedAt: 1_800_000_000_100, records: ledger }),
+      revision: 4
+    });
+
+    const response = await store.fetch(new Request("https://durable.test/api/auth/startup-bundle", {
+      headers: { Authorization: "Bearer " + guestSession.token }
+    }));
+
+    expect(response.status).toBe(200);
+    const payload = await response.json();
+    expect(payload.user).toMatchObject({ id: guest.id, role: "guest" });
+    expect(payload.guestPortfolio).toEqual({
+      snapshot,
+      ledger,
+      ledgerUpdatedAt: 1_800_000_000_100,
+      revision: 4
+    });
+    expect(payload).not.toHaveProperty("cloudKey");
+    expect(payload).not.toHaveProperty("state");
+    expect(payload).not.toHaveProperty("stateRevision");
+  });
+
+  it("rejects invalid or expired startup-bundle credentials with the existing /me 401 response", async () => {
+    const { store } = createStore();
+    const response = await store.fetch(new Request("https://durable.test/api/auth/startup-bundle", {
+      headers: { Authorization: "Bearer expired-or-invalid-token" }
+    }));
+
+    expect(response.status).toBe(401);
+    await expect(response.json()).resolves.toEqual({ error: "Authentication required." });
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+  });
+
   it("uses the Durable Object transaction handle for every account mutation transaction", async () => {
     vi.stubGlobal("crypto", webcrypto);
     const { store } = createStore({}, true);

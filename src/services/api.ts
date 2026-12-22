@@ -3,13 +3,15 @@ import { createRequestScheduler, type RequestPriority, type RequestSchedulerSnap
 import { createCloudStateSecurity } from './cloudStateSecurity';
 import { createCloudRevisionCoordinator } from './cloudRevisionCoordinator';
 import { createCloudStateSyncRuntime } from './cloudStateSyncRuntime';
+import type { SyncOptions } from './cloudStateSyncRuntime';
 import { createAuthTransportRuntime } from './authTransportRuntime';
+import type { AuthStartupBundle, AuthGuestPortfolioBundle } from './authTransportRuntime';
 import { createFreedomBrokerTransportRuntime } from './freedomBrokerTransportRuntime';
 import { createMarketDataTransportRuntime } from './marketDataTransportRuntime';
 import { createSafeApiMetricEntry } from './safeApiMetrics';
 import { DEFAULT_REQUEST_TIMEOUT_MS, fetchAndConsumeWithTimeout } from './requestTimeout';
 import { createMarginDigestTransportRuntime } from './marginDigestTransportRuntime';
-export type { AuthUser, AuthSession } from './authTransportRuntime';
+export type { AuthUser, AuthSession, AuthStartupBundle } from './authTransportRuntime';
 export type { SyncOptions, CloudHistoryPushOptions } from './cloudStateSyncRuntime';
 import { processRollovers } from '../domain/portfolio';
 import type { RolloverState } from '../domain/portfolio';
@@ -69,6 +71,8 @@ export type {
 export type { YahooDeepStockData, YahooDeepAnalystTargets, YahooDeepFinancialHealth, YahooDeepPrice, YahooDeepValuation, YahooEarningsHistoryItem, YahooUpgradeDowngrade } from './yahooDeepDataContracts';
 
 const WORKER_PROXY_URL = 'https://trading-proxy.armenavetisyan-sa.workers.dev';
+
+let startupBundleForSession: { secret: string; bundle: AuthStartupBundle } | null = null;
 
 const cloudRevisionCoordinator = createCloudRevisionCoordinator();
 
@@ -130,9 +134,41 @@ const cloudStateSyncRuntime = createCloudStateSyncRuntime({
   normalizeFreedomTrades: (trades) => normalizeFreedomTrades(trades)
 });
 
-export const pullCloudState = cloudStateSyncRuntime.pullCloudState;
+function withStartupSnapshot(options: SyncOptions): SyncOptions {
+  const secret = (options.secret || getActiveGatewaySecret()).trim();
+  const pending = startupBundleForSession;
+  if (!secret || pending?.secret !== secret || pending.bundle.user.role !== 'admin') return options;
+  startupBundleForSession = null;
+  if (pending.bundle.cloudKey) {
+    // publishCurrentUser() clears the previous identity's key cache while the
+    // correct account-scoped IndexedDB partition activates. Re-prime only now,
+    // after that identity transition, immediately before the encrypted pull.
+    cloudStateSecurity.primeCloudEncryptionSecret(pending.bundle.cloudKey);
+  }
+  return {
+    ...options,
+    startupSnapshot: {
+      state: pending.bundle.state ?? null,
+      stateRevision: pending.bundle.stateRevision ?? 0
+    }
+  };
+}
+
+export const pullCloudState = (
+  options: SyncOptions | ((state: import('./cloudWorkspaceSyncHelpers').CloudStateRecord) => void | Promise<void>) = {},
+  reportResult?: (success: boolean) => void
+) => cloudStateSyncRuntime.pullCloudState(
+  typeof options === 'function' ? options : withStartupSnapshot(options),
+  reportResult
+);
 export const pushCloudState = cloudStateSyncRuntime.pushCloudState;
-export const syncCloudState = cloudStateSyncRuntime.syncCloudState;
+export const syncCloudState = (
+  mode: string = 'push',
+  options: SyncOptions = {}
+) => cloudStateSyncRuntime.syncCloudState(
+  mode,
+  mode === 'pull' ? withStartupSnapshot(options) : options
+);
 export const pushCloudHistory = cloudStateSyncRuntime.pushCloudHistory;
 export const clearCloudHistory = cloudStateSyncRuntime.clearCloudHistory;
 export const pullCloudHistory = cloudStateSyncRuntime.pullCloudHistory;
@@ -382,7 +418,31 @@ export const fetchYahooDeepStockData = marketDataTransportRuntime.fetchYahooDeep
 export const fetchMarketNews = marketDataTransportRuntime.fetchMarketNews;
 export const fetchStocktwitsStream = marketDataTransportRuntime.fetchStocktwitsStream;
 export const clearYahooDeepStockDataCache = marketDataTransportRuntime.clearYahooDeepStockDataCache;
-export const validateGatewaySecret = authTransportRuntime.validateGatewaySecret;
+export async function validateGatewaySecret(secret: string): Promise<boolean> {
+  const cleanSecret = typeof secret === 'string' ? secret.trim() : '';
+  const valid = await authTransportRuntime.validateGatewaySecret(cleanSecret);
+  if (!valid) {
+    if (startupBundleForSession?.secret === cleanSecret) startupBundleForSession = null;
+    return false;
+  }
+  const bundle = authTransportRuntime.consumeStartupBundle(cleanSecret);
+  startupBundleForSession = bundle ? { secret: cleanSecret, bundle } : null;
+  if (bundle?.user.role === 'admin' && bundle.cloudKey) {
+    cloudStateSecurity.primeCloudEncryptionSecret(bundle.cloudKey);
+  }
+  return true;
+}
+
+/** A lightweight role/desk hint available before account-scoped IndexedDB hydration. */
+export function getStartupBundleContext(secret: string): { role: 'admin' | 'guest'; view: string } | null {
+  const cleanSecret = typeof secret === 'string' ? secret.trim() : '';
+  const pending = startupBundleForSession;
+  if (!cleanSecret || pending?.secret !== cleanSecret) return null;
+  if (pending.bundle.user.role === 'guest') return { role: 'guest', view: 'BALANCE' };
+  // The administrator state envelope is encrypted; don't infer plaintext desk
+  // state from it. Use the safe default until the authenticated local scope loads.
+  return { role: 'admin', view: 'COMBINED' };
+}
 export const getUserForGatewaySecret = authTransportRuntime.getUserForGatewaySecret;
 
 
@@ -623,6 +683,7 @@ export function cancelPendingApiReads(reason: unknown = new Error('Active accoun
 
 export function clearApiRequestCaches(): void {
   cancelPendingApiReads(new Error('API request context was reset.'));
+  startupBundleForSession = null;
   authTransportRuntime.clearRequestCaches();
   cloudStateSyncRuntime.clearRequestCache();
   clearGuestPortfolioPublicationCache();
@@ -665,21 +726,32 @@ function guestPublicationFingerprint(publication: GuestPortfolioPublication): st
 }
 
 /** Read the current projection and durable assignment history scoped by the server to this guest. */
+function isActiveBrokerTranche(value: unknown): value is ActiveBrokerTranche {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const tranche = value as Partial<ActiveBrokerTranche>;
+  return typeof tranche.id === 'string' && typeof tranche.ticker === 'string' &&
+    Number.isFinite(Number(tranche.quantity)) && Number(tranche.quantity) > 0;
+}
+
+/** Read the current projection and durable assignment history scoped by the server to this guest. */
 export async function getGuestPortfolioSnapshot(): Promise<GuestPortfolioSnapshot> {
   const token = getActiveGatewaySecret();
   if (!token) throw new Error("Not signed in.");
-  const response = await authRequest<{
-    snapshot?: { updatedAt?: number; tranches?: ActiveBrokerTranche[] };
-    ledger?: unknown;
-    ledgerUpdatedAt?: number;
-  }>("/api/guest-portfolio", { token });
+  const pending = startupBundleForSession;
+  const bundledGuestPortfolio = pending?.secret === token && pending.bundle.user.role === 'guest'
+    ? pending.bundle.guestPortfolio
+    : null;
+  const response: AuthGuestPortfolioBundle = bundledGuestPortfolio || await authRequest<AuthGuestPortfolioBundle>(
+    "/api/guest-portfolio",
+    { token }
+  );
+  if (bundledGuestPortfolio) startupBundleForSession = null;
   const snapshot = response?.snapshot;
   return {
     updatedAt: Number(snapshot?.updatedAt) || 0,
-    tranches: Array.isArray(snapshot?.tranches) ? snapshot.tranches.filter((tranche) =>
-      tranche && typeof tranche.id === "string" && typeof tranche.ticker === "string" &&
-      Number.isFinite(Number(tranche.quantity)) && Number(tranche.quantity) > 0
-    ) : [],
+    tranches: Array.isArray(snapshot?.tranches)
+      ? snapshot.tranches.filter(isActiveBrokerTranche)
+      : [],
     ledger: normalizeGuestLedgerRecords(response?.ledger),
     ledgerUpdatedAt: Number(response?.ledgerUpdatedAt) || 0
   };

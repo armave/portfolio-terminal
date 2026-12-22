@@ -2352,6 +2352,36 @@ export class PortfolioStateDO {
     );
   }
 
+  async readSharedCloudEncryptionKey() {
+    const key = await this.ctx.storage.get(AUTH_CLOUD_KEY_KEY);
+    return typeof key === "string" && key ? key : null;
+  }
+
+  async readCloudRecordPayload(recordKey) {
+    const record = await this.ctx.storage.get(recordKey);
+    if (!record) return { status: 404, revision: 0 };
+    let payload = record.payload;
+    if (record.format === CLOUD_RECORD_CHUNK_FORMAT) {
+      try {
+        payload = await readChunkedCloudRecordPayload(this.ctx.storage, recordKey, record);
+      } catch {
+        return {
+          status: 503,
+          error: "Stored cloud record is incomplete or could not be verified.",
+          revision: record.revision ?? null
+        };
+      }
+    }
+    if (typeof payload !== "string") {
+      return {
+        status: 503,
+        error: "Stored cloud record is invalid.",
+        revision: record.revision ?? null
+      };
+    }
+    return { status: 200, payload, revision: record.revision };
+  }
+
   async handleAuth(request) {
     const url = new URL(request.url);
     const pathname = url.pathname;
@@ -2446,8 +2476,8 @@ export class PortfolioStateDO {
       const session = await this.resolveSession(request);
       if (!session) return authJson({ error: "Authentication required." }, 401);
       if (session.user.role !== "admin") return authJson({ error: "Administrator access required." }, 403);
-      const key = await this.ctx.storage.get(AUTH_CLOUD_KEY_KEY);
-      if (typeof key !== "string" || !key) return authJson({ error: "Shared cloud encryption key is not initialized." }, 500);
+      const key = await this.readSharedCloudEncryptionKey();
+      if (!key) return authJson({ error: "Shared cloud encryption key is not initialized." }, 500);
       return authJson({ key });
     }
 
@@ -2471,17 +2501,62 @@ export class PortfolioStateDO {
       await this.ctx.storage.delete(session.sessionKey);
       return authJson({ success: true });
     }
+    const authenticatedUser = {
+      ...publicUser(session.user),
+      ...(session.sessionType === "admin-preview" && session.impersonatedBy ? {
+        isImpersonating: true,
+        impersonatedById: session.impersonatedBy.id,
+        impersonatedByName: session.impersonatedBy.name
+      } : {})
+    };
     if (request.method === "GET" && pathname === "/api/auth/me") {
-      return authJson({
-        user: {
-          ...publicUser(session.user),
-          ...(session.sessionType === "admin-preview" && session.impersonatedBy ? {
-            isImpersonating: true,
-            impersonatedById: session.impersonatedBy.id,
-            impersonatedByName: session.impersonatedBy.name
-          } : {})
+      return authJson({ user: authenticatedUser });
+    }
+    if (request.method === "GET" && pathname === "/api/auth/startup-bundle") {
+      const startupBundleResponse = (payload, status = 200) => {
+        const response = authJson(payload, status);
+        // Internal Worker-only metadata avoids cloning/parsing a large snapshot
+        // body just to apply the same guest account limiter as /api/auth/me.
+        response.headers.set("X-Portfolio-Auth-Role", session.user.role);
+        response.headers.set("X-Portfolio-Auth-Account", session.user.id);
+        return response;
+      };
+      if (session.user.role === "guest") {
+        try {
+          const guestPortfolio = await this.readGuestPortfolioForSession(session);
+          return startupBundleResponse({ user: authenticatedUser, guestPortfolio });
+        } catch {
+          return startupBundleResponse({ error: "Guest portfolio data could not be decrypted." }, 500);
         }
-      });
+      }
+
+      const cloudKey = await this.readSharedCloudEncryptionKey();
+      if (!cloudKey) {
+        return authJson({ error: "Shared cloud encryption key is not initialized." }, 500);
+      }
+      await this.ensureInitialized();
+      const cloudRecord = await this.readCloudRecordPayload("record");
+      if (cloudRecord.status !== 200 && cloudRecord.status !== 404) {
+        return authJson({ error: cloudRecord.error || "Stored cloud record is invalid." }, 503);
+      }
+      let state = null;
+      let stateRevision = 0;
+      if (cloudRecord.status === 200) {
+        try {
+          const parsedState = JSON.parse(cloudRecord.payload);
+          if (!parsedState || typeof parsedState !== "object" || Array.isArray(parsedState)) {
+            throw new Error("Invalid stored cloud state.");
+          }
+          if (!Number.isSafeInteger(cloudRecord.revision) || cloudRecord.revision < 0) {
+            throw new Error("Invalid stored cloud revision.");
+          }
+          state = parsedState;
+          stateRevision = cloudRecord.revision;
+        } catch {
+          return authJson({ error: "Stored cloud record is invalid." }, 503);
+        }
+      }
+      return startupBundleResponse({ user: authenticatedUser, cloudKey, state, stateRevision });
     }
     if (request.method === "POST" && pathname === "/api/auth/me") {
       if (!isSupportedLanguage(body.language)) {
@@ -3816,35 +3891,40 @@ export class PortfolioStateDO {
     return jsonResponse(result);
   }
 
+  async readGuestPortfolioForSession(session) {
+    const record = await this.ctx.storage.get("guest-portfolio:" + session.user.id);
+    const revision = Number.isSafeInteger(record?.revision) ? record.revision : 0;
+    let snapshot = { updatedAt: 0, tranches: [] };
+    let ledger = { updatedAt: 0, records: [] };
+    if (record?.encryptedSnapshot) snapshot = await this.decryptGuestProjection(record.encryptedSnapshot);
+    if (record?.encryptedLedger) {
+      const decryptedLedger = await this.decryptGuestPayload(record.encryptedLedger);
+      if (!Array.isArray(decryptedLedger.records)) throw new Error("Invalid guest tranche ledger.");
+      ledger = { updatedAt: Number(decryptedLedger.updatedAt) || 0, records: decryptedLedger.records };
+    }
+    return {
+      snapshot,
+      ledger: ledger.records,
+      ledgerUpdatedAt: ledger.updatedAt,
+      revision
+    };
+  }
+
   async handleGuestPortfolio(request) {
     const session = await this.resolveSession(request);
     if (!session) return authJson({ error: "Authentication required." }, 401);
 
     if (request.method === "GET") {
       if (session.user.role !== "guest") return authJson({ error: "Guest account required." }, 403);
-      const record = await this.ctx.storage.get("guest-portfolio:" + session.user.id);
-      const revision = Number.isSafeInteger(record?.revision) ? record.revision : 0;
-      let snapshot = { updatedAt: 0, tranches: [] };
-      let ledger = { updatedAt: 0, records: [] };
       try {
-        if (record?.encryptedSnapshot) snapshot = await this.decryptGuestProjection(record.encryptedSnapshot);
-        if (record?.encryptedLedger) {
-          const decryptedLedger = await this.decryptGuestPayload(record.encryptedLedger);
-          if (!Array.isArray(decryptedLedger.records)) throw new Error("Invalid guest tranche ledger.");
-          ledger = { updatedAt: Number(decryptedLedger.updatedAt) || 0, records: decryptedLedger.records };
-        }
+        const guestPortfolio = await this.readGuestPortfolioForSession(session);
+        return new Response(JSON.stringify(guestPortfolio), {
+          status: 200,
+          headers: { ...CORS_HEADERS, "Cache-Control": "no-store", ETag: `"${guestPortfolio.revision}"` }
+        });
       } catch {
         return authJson({ error: "Guest portfolio data could not be decrypted." }, 500);
       }
-      return new Response(JSON.stringify({
-        snapshot,
-        ledger: ledger.records,
-        ledgerUpdatedAt: ledger.updatedAt,
-        revision
-      }), {
-        status: 200,
-        headers: { ...CORS_HEADERS, "Cache-Control": "no-store", ETag: `"${revision}"` }
-      });
     }
 
     if (request.method !== "POST" || session.user.role !== "admin") {
@@ -4183,25 +4263,16 @@ export class PortfolioStateDO {
     }
 
     if (request.method === "GET") {
-      const record = await this.ctx.storage.get(recordKey);
-      if (!record) {
+      const cloudRecord = await this.readCloudRecordPayload(recordKey);
+      if (cloudRecord.status === 404) {
         return jsonResponse({ error: "Portfolio state not found." }, 404, 0);
       }
-      let payload = record.payload;
-      if (record.format === CLOUD_RECORD_CHUNK_FORMAT) {
-        try {
-          payload = await readChunkedCloudRecordPayload(this.ctx.storage, recordKey, record);
-        } catch {
-          // Never return a partial snapshot or an empty successful response.
-          return jsonResponse({ error: "Stored cloud record is incomplete or could not be verified." }, 503, record.revision ?? null);
-        }
+      if (cloudRecord.status !== 200) {
+        return jsonResponse({ error: cloudRecord.error }, 503, cloudRecord.revision ?? null);
       }
-      if (typeof payload !== "string") {
-        return jsonResponse({ error: "Stored cloud record is invalid." }, 503, record.revision ?? null);
-      }
-      return new Response(payload, {
+      return new Response(cloudRecord.payload, {
         status: 200,
-        headers: { ...CORS_HEADERS, ETag: `"${record.revision}"` }
+        headers: { ...CORS_HEADERS, ETag: `"${cloudRecord.revision}"` }
       });
     }
 

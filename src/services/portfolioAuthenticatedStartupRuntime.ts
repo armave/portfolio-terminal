@@ -11,6 +11,11 @@ export interface PortfolioAuthenticatedStartupDependencies {
   initializeOfflineHistoryStorage: () => Promise<unknown>;
   setGatewaySecret: (secret: string) => void;
   getAccountRole: () => AuthenticatedStartupRole;
+  getActiveView?: () => string;
+  getPreparedStartupContext?: (secret: string) => { role: 'admin' | 'guest'; view: string } | null;
+  preloadDeskChunks?: (view: string, role: AuthenticatedStartupRole) => void;
+  getTrackedQuoteSymbols?: () => string[];
+  refreshNewTrackedQuotes?: (tickers: string[]) => Promise<unknown>;
   pullGuestPortfolioSnapshot: () => Promise<unknown>;
   importSavedAdminWorkspace: () => void;
   applyOvernightRollover: () => void;
@@ -113,6 +118,14 @@ export function createPortfolioAuthenticatedStartupRuntime(
   const startApp = async (secret: string): Promise<void> => {
     // Re-arm cloud-write suppression on every startup, including account switches.
     dependencies.beginWorkspaceActivation();
+    // Credential validation already established this role and view. Start the
+    // corresponding lazy chunks before awaiting account-scoped IndexedDB hydration.
+    if (secret) {
+      const preparedContext = dependencies.getPreparedStartupContext?.(secret);
+      if (preparedContext) {
+        dependencies.preloadDeskChunks?.(preparedContext.view, preparedContext.role);
+      }
+    }
     // Resolve identity and activate its account-scoped storage before reading rules.
     // Offline history is initialized only after we know no account workspace applies.
     if (secret) {
@@ -129,6 +142,8 @@ export function createPortfolioAuthenticatedStartupRuntime(
     dependencies.loadBrokerRules();
     dependencies.setGatewaySecret(secret);
     const role = dependencies.getAccountRole();
+    const activeView = dependencies.getActiveView?.() || (role === 'guest' ? 'BALANCE' : 'COMBINED');
+    dependencies.preloadDeskChunks?.(activeView, role);
     if (role !== 'guest') {
       dependencies.importSavedAdminWorkspace();
       dependencies.applyOvernightRollover();
@@ -148,13 +163,30 @@ export function createPortfolioAuthenticatedStartupRuntime(
     // Local/account workspace and its initial cloud/guest snapshot are ready.
     // Live quotes and cloud-write recovery continue without blocking navigation.
     dependencies.hideStartupLoading();
+    const initialTrackedSymbols = new Set(dependencies.getTrackedQuoteSymbols?.() || []);
     let initialQuotesStarted = false;
     const startInitialQuotesOnce = (): void => {
       if (initialQuotesStarted) return;
       initialQuotesStarted = true;
       startInitialQuoteRefresh(role);
     };
-    const workspaceSync = synchronizeWorkspaceInBackground(role, secret, startInitialQuotesOnce);
+    const handleSnapshotApplied = (): void => {
+      if (!initialQuotesStarted) {
+        startInitialQuotesOnce();
+        return;
+      }
+      const addedSymbols = (dependencies.getTrackedQuoteSymbols?.() || [])
+        .filter((ticker) => !initialTrackedSymbols.has(ticker));
+      if (addedSymbols.length === 0 || !dependencies.refreshNewTrackedQuotes) return;
+      void dependencies.refreshNewTrackedQuotes(addedSymbols).catch((error) => {
+        reportBackgroundError(dependencies, 'initial-quotes', error);
+      });
+    };
+    // Local administrator state was loaded only after the authenticated identity
+    // activated its account-scoped IndexedDB partition. Fetch its tracked quotes
+    // immediately while the bundled cloud snapshot is applied in parallel.
+    if (role === 'admin' && initialTrackedSymbols.size > 0) startInitialQuotesOnce();
+    const workspaceSync = synchronizeWorkspaceInBackground(role, secret, handleSnapshotApplied);
     // Start the initial quote-only pass as soon as an authoritative cloud snapshot
     // (or confirmed empty baseline) has been committed. Scheduler work and queued
     // cloud writes remain gated until the complete pull/migration flow settles.
