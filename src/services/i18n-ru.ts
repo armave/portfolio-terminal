@@ -802,6 +802,7 @@ export const RU_TRANSLATIONS: Record<string, string> = {
   'Current price unavailable': 'Текущая цена недоступна',
   'Assigned shares': 'Назначенные акции',
   'Price · share': 'Цена · акция',
+  'Price per share': 'Цена за акцию',
   'Avg. entry': 'Средняя цена входа',
   'Unrealized P/L': 'Нереализованная прибыль/убыток',
   'No active tranche details available.': 'Данные об активных лотах отсутствуют.',

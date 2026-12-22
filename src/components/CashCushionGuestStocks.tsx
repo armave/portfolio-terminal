@@ -95,7 +95,7 @@ export function CashCushionGuestStocks({guestCards,hasGuestPortfolioSnapshot,gue
                   </div>
                   <div class="guest-stock-metrics-grid mt-3 grid grid-cols-2 gap-2.5 border-t border-slate-800 pt-3">
                     <div class="min-w-0"><p class="text-[10px] text-slate-500">{translateText('Total shares', getAppLanguage())}</p><p class="mt-1 break-words font-mono text-lg font-bold tabular-nums text-slate-200">{shares.toLocaleString(getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US', { maximumFractionDigits: 3 })}</p></div>
-                    <div class="min-w-0"><p class="text-[10px] text-slate-500">{translateText('Price · share', getAppLanguage())}</p><p class="mt-1 break-words font-mono text-sm font-bold tabular-nums text-emerald-300">{price !== null ? formatUSD(price) : '—'}</p></div>
+                    <div class="min-w-0"><p class="text-[10px] text-slate-500">{translateText('Price per share', getAppLanguage())}</p><p class="mt-1 break-words font-mono text-sm font-bold tabular-nums text-emerald-300">{price !== null ? formatUSD(price) : '—'}</p></div>
                     <div class="min-w-0"><p class="text-[10px] text-slate-500">{translateText('Avg. entry', getAppLanguage())}</p><p class="mt-1 break-words font-mono text-sm tabular-nums text-slate-300">{hasCost ? formatUSD(averagePrice) : '—'}</p></div>
                     <div class="min-w-0"><p class="text-[10px] text-slate-500">{translateText('Unrealized P/L', getAppLanguage())}</p><p class={`mt-1 break-words font-mono text-sm font-bold tabular-nums ${pnl === null ? 'text-slate-500' : pnl >= 0 ? 'text-emerald-300' : 'text-rose-300'}`}>{pnl === null ? '—' : `${pnl >= 0 ? '+' : '−'}${formatUSD(Math.abs(pnl))}`}{pnlPercent !== null ? <span class="block text-[10px] font-normal">{pnlPercent >= 0 ? '+' : ''}{pnlPercent.toFixed(2)}%</span> : null}</p></div>
                   </div>
@@ -105,7 +105,7 @@ export function CashCushionGuestStocks({guestCards,hasGuestPortfolioSnapshot,gue
                     ) : (
                       <details class="guest-tranche-details">
                         <summary class="flex min-h-11 list-none cursor-pointer items-center justify-between gap-2 rounded px-1 py-1 text-xs font-semibold text-slate-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400">
-                          <span class="rounded-full bg-slate-800 px-2 py-0.5 text-[10px] font-semibold text-slate-300">{relatedTranches.length} {relatedTranches.length === 1 ? translateText('tranche', getAppLanguage()) : translateText('tranches', getAppLanguage())}</span>
+                          <span class="rounded-full bg-slate-800 px-2 py-0.5 text-[10px] font-semibold text-slate-300">{translateText(`${relatedTranches.length} tranches`, getAppLanguage())}</span>
                           <span class="text-cyan-300">{translateText('Details', getAppLanguage())} <span class="details-symbol" aria-hidden="true">⌄</span></span>
                         </summary>
                         <div class="mt-2 space-y-2">

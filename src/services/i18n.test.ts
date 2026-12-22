@@ -1068,6 +1068,17 @@ describe('app localization', () => {
     expect(translateText('3 tranches', 'ru')).toBe('3 лота');
     expect(translateText('2 records', 'ru')).toBe('2 записи');
     expect(translateText('Show 4 tranches', 'ru')).toBe('Показать 4 лота');
+    for (const [count, expected] of [
+      [1, '1 лот'],
+      [2, '2 лота'],
+      [4, '4 лота'],
+      [5, '5 лотов'],
+      [11, '11 лотов'],
+      [21, '21 лот']
+    ] as const) {
+      expect(translateText(`${count} tranches`, 'ru')).toBe(expected);
+    }
+    expect(translateText('Price per share', 'ru')).toBe('Цена за акцию');
   });
 
   it('localizes incomplete open-lot projection guidance', () => {
