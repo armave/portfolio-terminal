@@ -1473,7 +1473,9 @@ export function sanitizeFreedomPositions(response) {
             q: quantity,
             curr: "USD",
             mkt_price: numberOrNull(row.mkt_price),
-            market_value: numberOrNull(row.market_value),
+            // TradeNet documents both pos.market_value and pos.s as the position market value.
+            // Preserve the documented alias before the browser normalizer receives this allowlisted row.
+            market_value: numberOrNull(row.market_value) ?? numberOrNull(row.s),
             bal_price_a: numberOrNull(row.bal_price_a),
             profit_close: numberOrNull(row.profit_close),
             acc_pos_id: numberOrNull(row.acc_pos_id),
