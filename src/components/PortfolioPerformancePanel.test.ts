@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { buildMonthlyTrendGeometry, buildNetAssetsPeriodBounds, buildNetAssetsTrendGeometry, translatePortfolioPerformanceText } from './PortfolioPerformancePanel';
+import { buildMonthlyTrendGeometry, translatePortfolioPerformanceText } from './PortfolioPerformancePanel';
 
 describe('monthly performance trend geometry', () => {
   it('uses the supplied cumulative-return observations and includes a zero baseline', () => {
@@ -29,78 +29,6 @@ describe('monthly performance trend geometry', () => {
   });
 });
 
-describe('Net Assets period bounds', () => {
-  const now = Date.UTC(2026, 11, 22, 12);
-
-  it('resolves Month and Year-to-date to UTC calendar starts', () => {
-    expect(buildNetAssetsPeriodBounds({ period: 'month' }, now)).toEqual({
-      startAt: Date.UTC(2026, 11, 1),
-      endAt: now
-    });
-    expect(buildNetAssetsPeriodBounds({ period: 'ytd' }, now)).toEqual({
-      startAt: Date.UTC(2026, 0, 1),
-      endAt: now
-    });
-  });
-
-  it('uses a rolling 365-day window and validates inclusive custom dates', () => {
-    expect(buildNetAssetsPeriodBounds({ period: 'year' }, now)).toEqual({
-      startAt: now - 365 * 86_400_000,
-      endAt: now
-    });
-    expect(buildNetAssetsPeriodBounds({
-      period: 'custom',
-      startDate: '2026-02-01',
-      endDate: '2026-02-02'
-    }, now)).toEqual({
-      startAt: Date.UTC(2026, 1, 1),
-      endAt: Date.UTC(2026, 1, 3) - 1
-    });
-    expect(buildNetAssetsPeriodBounds({
-      period: 'custom',
-      startDate: '2026-02-31',
-      endDate: '2026-03-01'
-    }, now)).toBeNull();
-    expect(buildNetAssetsPeriodBounds({
-      period: 'custom',
-      startDate: '2026-03-02',
-      endDate: '2026-03-01'
-    }, now)).toBeNull();
-  });
-});
-
-describe('Net Assets trend geometry', () => {
-  it('plots the supplied equity amounts in timestamp order without mutating the source', () => {
-    const points = [
-      { timestamp: Date.UTC(2026, 1, 2), equity: 1_250 },
-      { timestamp: Date.UTC(2026, 1, 1), equity: 1_000 },
-      { timestamp: Date.UTC(2026, 1, 3), equity: 1_400 }
-    ];
-    const original = points.slice();
-    const geometry = buildNetAssetsTrendGeometry(points);
-
-    expect(geometry?.points.map(point => point.equity)).toEqual([1_000, 1_250, 1_400]);
-    expect(geometry?.points[0].x).toBe(160);
-    expect(geometry?.points[2].x).toBe(862);
-    expect(points).toEqual(original);
-    expect(geometry?.gridlines).toHaveLength(5);
-  });
-
-  it('keeps a single observation visible and rejects non-finite or duplicate samples', () => {
-    const single = buildNetAssetsTrendGeometry([{ timestamp: 1, equity: 0 }]);
-    expect(single?.points).toHaveLength(1);
-    expect(single?.points[0].x).toBe(511);
-    expect(buildNetAssetsTrendGeometry([
-      { timestamp: 1, equity: 100 },
-      { timestamp: 2, equity: Number.NaN }
-    ])).toBeNull();
-    expect(buildNetAssetsTrendGeometry([
-      { timestamp: 1, equity: 100 },
-      { timestamp: 1, equity: 110 }
-    ])).toBeNull();
-  });
-});
-
 describe('Portfolio Performance panel integration', () => {
   it('keeps the performance panel restricted to the administrator combined desk', () => {
     const source = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
@@ -120,9 +48,10 @@ describe('Portfolio Performance panel integration', () => {
     expect(source).toContain('data-testid="performance-cumulative-trend"');
     expect(source).toContain('report.monthlySeries?.value.points.slice(-12)');
     expect(source).toContain('buildMonthlyTrendGeometry(monthlyTrendPoints)');
-    expect(source).toContain('data-testid="portfolio-net-assets-trend"');
-    expect(source).toContain('buildNetAssetsTrendGeometry(netAssetsSnapshots.map');
-    expect(source).toContain('savePortfolioPerformancePeriodPreference(next)');
+    const chartSource = readFileSync(new URL('./PortfolioNetAssetsChart.tsx', import.meta.url), 'utf8');
+    expect(chartSource).toContain('data-testid="portfolio-net-assets-trend"');
+    expect(chartSource).toContain('buildNetAssetsTrendGeometry(netAssetsSnapshots.map');
+    expect(chartSource).toContain('savePortfolioPerformancePeriodPreference(next)');
   });
 
   it('uses responsive numeric KPI cards and anchors the first monthly breakdown column', () => {

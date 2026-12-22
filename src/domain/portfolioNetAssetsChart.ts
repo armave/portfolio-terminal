@@ -1,0 +1,113 @@
+export type NetAssetsChartPeriod = 'month' | 'ytd' | 'year' | 'custom';
+
+export interface NetAssetsChartPeriodPreference {
+  period: NetAssetsChartPeriod;
+  startDate?: string;
+  endDate?: string;
+}
+
+export interface NetAssetsTrendInput {
+  timestamp: number;
+  equity: number;
+}
+
+export interface NetAssetsTrendCoordinate extends NetAssetsTrendInput {
+  x: number;
+  y: number;
+}
+
+export interface NetAssetsTrendGridline {
+  value: number;
+  y: number;
+}
+
+export interface NetAssetsTrendGeometry {
+  points: NetAssetsTrendCoordinate[];
+  gridlines: NetAssetsTrendGridline[];
+}
+
+export interface NetAssetsPeriodBounds {
+  startAt: number;
+  endAt: number;
+}
+
+const NET_ASSETS_DAY_MS = 86_400_000;
+
+/** Validate strict UTC date-only inputs without relying on the host timezone. */
+function parseUtcDateInput(value: string | undefined): number | null {
+  if (typeof value !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return null;
+  const timestamp = Date.parse(value + 'T00:00:00.000Z');
+  if (!Number.isFinite(timestamp) || new Date(timestamp).toISOString().slice(0, 10) !== value) return null;
+  return timestamp;
+}
+
+/** Resolve chart period boundaries using UTC calendar dates, never host-local dates. */
+export function buildNetAssetsPeriodBounds(
+  preference: NetAssetsChartPeriodPreference,
+  now = Date.now()
+): NetAssetsPeriodBounds | null {
+  if (!Number.isFinite(now) || now < 0) return null;
+  const endAt = Math.floor(now);
+  const current = new Date(endAt);
+  let startAt: number;
+
+  if (preference.period === 'month') {
+    startAt = Date.UTC(current.getUTCFullYear(), current.getUTCMonth(), 1);
+  } else if (preference.period === 'ytd') {
+    startAt = Date.UTC(current.getUTCFullYear(), 0, 1);
+  } else if (preference.period === 'year') {
+    startAt = Math.max(0, endAt - 365 * NET_ASSETS_DAY_MS);
+  } else {
+    const start = parseUtcDateInput(preference.startDate);
+    const end = parseUtcDateInput(preference.endDate);
+    if (start === null || end === null || start > end) return null;
+    return { startAt: start, endAt: end + NET_ASSETS_DAY_MS - 1 };
+  }
+
+  return { startAt, endAt };
+}
+
+/** Project account-currency equity observations into chart coordinates without changing the values. */
+export function buildNetAssetsTrendGeometry(
+  input: readonly NetAssetsTrendInput[]
+): NetAssetsTrendGeometry | null {
+  if (input.length === 0 || input.some(point =>
+    !Number.isSafeInteger(point.timestamp) ||
+    point.timestamp <= 0 ||
+    typeof point.equity !== 'number' ||
+    !Number.isFinite(point.equity)
+  )) return null;
+
+  const points = input.slice().sort((a, b) => a.timestamp - b.timestamp);
+  if (points.some((point, index) => index > 0 && point.timestamp === points[index - 1].timestamp)) return null;
+
+  const values = points.map(point => point.equity);
+  const minimum = Math.min(...values);
+  const maximum = Math.max(...values);
+  const spread = maximum - minimum;
+  const padding = spread > 0
+    ? spread * 0.1
+    : Math.max(Math.abs(maximum) * 0.04, 1);
+  const lowerBound = minimum - padding;
+  const upperBound = maximum + padding;
+  const left = 160;
+  const right = 862;
+  const top = 18;
+  const bottom = 178;
+  const yFor = (value: number) =>
+    bottom - ((value - lowerBound) / (upperBound - lowerBound)) * (bottom - top);
+
+  return {
+    points: points.map((point, index) => ({
+      ...point,
+      x: points.length === 1
+        ? (left + right) / 2
+        : left + ((right - left) * index) / (points.length - 1),
+      y: yFor(point.equity)
+    })),
+    gridlines: Array.from({ length: 5 }, (_, index) => {
+      const value = upperBound - ((upperBound - lowerBound) * index) / 4;
+      return { value, y: yFor(value) };
+    })
+  };
+}
