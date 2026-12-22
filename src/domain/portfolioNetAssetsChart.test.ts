@@ -58,6 +58,18 @@ describe('Net Assets trend geometry', () => {
     expect(geometry?.gridlines).toHaveLength(5);
   });
 
+  it('spaces observations by elapsed time rather than assuming a complete daily series', () => {
+    const geometry = buildNetAssetsTrendGeometry([
+      { timestamp: Date.UTC(2026, 1, 1), equity: 1_000 },
+      { timestamp: Date.UTC(2026, 1, 2), equity: 1_100 },
+      { timestamp: Date.UTC(2026, 1, 6), equity: 1_200 }
+    ]);
+
+    expect(geometry?.points[0].x).toBe(160);
+    expect(geometry?.points[1].x).toBeCloseTo(300.4, 4);
+    expect(geometry?.points[2].x).toBe(862);
+  });
+
   it('keeps a single observation visible and rejects non-finite or duplicate samples', () => {
     const single = buildNetAssetsTrendGeometry([{ timestamp: 1, equity: 0 }]);
     expect(single?.points).toHaveLength(1);

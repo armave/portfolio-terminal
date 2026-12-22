@@ -35,7 +35,7 @@ const NET_ASSETS_DAY_MS = 86_400_000;
 
 /** Validate strict UTC date-only inputs without relying on the host timezone. */
 function parseUtcDateInput(value: string | undefined): number | null {
-  if (typeof value !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return null;
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
   const timestamp = Date.parse(value + 'T00:00:00.000Z');
   if (!Number.isFinite(timestamp) || new Date(timestamp).toISOString().slice(0, 10) !== value) return null;
   return timestamp;
@@ -102,7 +102,8 @@ export function buildNetAssetsTrendGeometry(
       ...point,
       x: points.length === 1
         ? (left + right) / 2
-        : left + ((right - left) * index) / (points.length - 1),
+        : left + ((right - left) * (point.timestamp - points[0].timestamp)) /
+          (points[points.length - 1].timestamp - points[0].timestamp),
       y: yFor(point.equity)
     })),
     gridlines: Array.from({ length: 5 }, (_, index) => {

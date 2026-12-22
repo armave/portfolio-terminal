@@ -13,6 +13,7 @@ import {
 import type { PortfolioPerformanceValuationSnapshot } from '../types/portfolio';
 import { getAppLanguage } from '../services/i18n';
 import { getDateTimeFormatter } from '../utils/intlFormatters';
+import { nonAuthFieldProps } from '../ui/nonAuthFieldProps';
 
 interface PortfolioNetAssetsChartProps {
   snapshots: readonly PortfolioPerformanceValuationSnapshot[];
@@ -128,6 +129,7 @@ export function PortfolioNetAssetsChart({
             <input
               type="date"
               value={periodPreference.startDate || ''}
+              {...nonAuthFieldProps}
               class="min-h-9 rounded-md border border-slate-700 bg-slate-950 px-2 text-xs text-slate-100"
               onChange={event => updatePeriodPreference({
                 ...periodPreference,
@@ -141,6 +143,7 @@ export function PortfolioNetAssetsChart({
             <input
               type="date"
               value={periodPreference.endDate || ''}
+              {...nonAuthFieldProps}
               class="min-h-9 rounded-md border border-slate-700 bg-slate-950 px-2 text-xs text-slate-100"
               onChange={event => updatePeriodPreference({
                 ...periodPreference,
