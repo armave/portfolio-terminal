@@ -98,7 +98,7 @@ export function buildNetAssetsTrendGeometry(
     bottom - ((value - lowerBound) / (upperBound - lowerBound)) * (bottom - top);
 
   return {
-    points: points.map((point, index) => ({
+    points: points.map(point => ({
       ...point,
       x: points.length === 1
         ? (left + right) / 2
