@@ -2019,6 +2019,32 @@ try {
   );
   await assertVisibleControlsHaveNames(page, 'administrator bootstrap dialog');
 
+  await page.evaluate(() => {
+    const form = document.querySelector('#auth-container form');
+    const button = document.querySelector('#auth-container .auth-submit-button');
+    sessionStorage.setItem('pn-startup-form-metadata', JSON.stringify({
+      formCount: document.querySelectorAll('#auth-container form').length,
+      formClass: form?.className || '',
+      formAction: form?.getAttribute('action') || '',
+      formMethod: form?.getAttribute('method') || '',
+      buttonCount: document.querySelectorAll('#auth-container .auth-submit-button').length,
+      buttonType: button?.getAttribute('type') || '',
+      heading: document.querySelector('#authModalTitle')?.textContent || ''
+    }));
+    document.addEventListener('submit', (event) => {
+      const target = event.target;
+      sessionStorage.setItem('pn-startup-dom-submit', JSON.stringify({
+        tag: target instanceof Element ? target.tagName : '',
+        id: target instanceof Element ? target.id : '',
+        className: target instanceof Element ? target.className : '',
+        action: target instanceof HTMLFormElement ? target.getAttribute('action') || '' : '',
+        method: target instanceof HTMLFormElement ? target.getAttribute('method') || '' : ''
+      }));
+      queueMicrotask(() => {
+        sessionStorage.setItem('pn-startup-dom-submit-prevented', String(event.defaultPrevented));
+      });
+    }, true);
+  });
   await submitAuth(page, {
     name: 'Smoke Admin',
     password: 'valid-smoke-password',
@@ -2085,7 +2111,8 @@ try {
       }));
     const startupPreflightState = await page.evaluate(() => ({
       session: Object.fromEntries([
-        'pn-startup-auth-modal', 'pn-startup-app', 'pn-startup-main', 'pn-startup-api', 'pn-startup-runtime'
+        'pn-startup-auth-modal', 'pn-startup-app', 'pn-startup-main', 'pn-startup-api', 'pn-startup-runtime',
+        'pn-startup-form-metadata', 'pn-startup-dom-submit', 'pn-startup-dom-submit-prevented'
       ].map((key) => [key, sessionStorage.getItem(key) || ''])),
       navigationType: performance.getEntriesByType('navigation')[0]?.type || ''
     }));
