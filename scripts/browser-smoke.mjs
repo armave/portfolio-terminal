@@ -2605,6 +2605,14 @@ try {
   }
   await assertVisibleControlsHaveNames(page, 'sign-in dialog');
 
+  // Preact applies the modal's accessibility isolation from an effect. Wait for
+  // that observable state rather than racing the effect immediately after the
+  // dialog becomes visible; the assertion below still fails if isolation never occurs.
+  await page.waitForFunction(() => {
+    const element = document.querySelector('#mainTerminalView');
+    const inertAncestor = element?.closest('[inert]');
+    return Boolean(inertAncestor && inertAncestor.getAttribute('aria-hidden') === 'true');
+  }, null, { timeout: 5_000 });
   const workspaceIsIsolated = await page.locator('#mainTerminalView').evaluate((element) => {
     const inertAncestor = element.closest('[inert]');
     return Boolean(inertAncestor && inertAncestor.getAttribute('aria-hidden') === 'true');
