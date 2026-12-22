@@ -26,15 +26,15 @@ function stateWithBrokerIntegrity(overrides: Record<string, unknown>): Portfolio
 }
 
 describe('capturePortfolioPerformanceValuation position integrity', () => {
-  it('does not create a provisional return from a partial broker position snapshot', () => {
+  it('labels an app-derived fallback when the broker snapshot is partial', () => {
     expect(capturePortfolioPerformanceValuation(
       stateWithBrokerIntegrity({ quality: 'partial' }),
       TIMESTAMP,
       true
-    )).toBeNull();
+    )).toMatchObject({ source: 'app-derived', quality: 'provisional', equity: 2_000 });
   });
 
-  it('does not create a return when a last-known-good snapshot has unresolved position diagnostics', () => {
+  it('uses an app-derived fallback when the broker snapshot has unresolved position diagnostics', () => {
     expect(capturePortfolioPerformanceValuation(
       stateWithBrokerIntegrity({
         quality: 'complete',
@@ -46,10 +46,10 @@ describe('capturePortfolioPerformanceValuation position integrity', () => {
       }),
       TIMESTAMP,
       true
-    )).toBeNull();
+    )).toMatchObject({ source: 'app-derived', quality: 'provisional', equity: 2_000 });
   });
 
-  it('does not create a return when the latest rejected broker refresh contains position diagnostics', () => {
+  it('uses an app-derived fallback when the latest broker refresh has position diagnostics', () => {
     expect(capturePortfolioPerformanceValuation(
       stateWithBrokerIntegrity({
         quality: 'complete',
@@ -68,6 +68,6 @@ describe('capturePortfolioPerformanceValuation position integrity', () => {
       }),
       TIMESTAMP,
       true
-    )).toBeNull();
+    )).toMatchObject({ source: 'app-derived', quality: 'provisional', equity: 2_000 });
   });
 });
