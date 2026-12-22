@@ -41,7 +41,6 @@ import { MarginRiskGaugeCard } from './SummaryMarginRiskGaugeCard';
 import { SummaryCombinedHealthColumns, SummaryPositionHealthColumns } from './SummaryHealthColumns';
 import {
   computeMarginRiskDisplay,
-  getDailyQuoteMeta,
   getHeaderRiskDetail,
   getHeaderRiskValueClass
 } from './summaryMetricsPresentation';

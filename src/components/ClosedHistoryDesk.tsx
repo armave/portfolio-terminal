@@ -28,7 +28,6 @@ import type {
   ClosedHistoryFundingFilter,
   ClosedHistoryPerformanceFilter,
   ClosedHistorySortOrder,
-  ClosedTradeRecord
 } from '../features/trades/closedHistoryRows';
 import { useDelayedActivityVisibility, WORKSPACE_ACTIVITY_INDICATOR_SHOW_DELAY_MS } from '../ui/delayedActivityVisibility';
 import { OperationActivityIndicator } from './OperationActivityIndicator';
