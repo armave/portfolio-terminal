@@ -1195,6 +1195,7 @@ describe('Gateway Secret validation', () => {
       stateRevision: 4
     }), { status: 200, headers: { 'Cache-Control': 'no-store' } }));
     vi.stubGlobal('fetch', fetchMock);
+    storage.setGatewaySecret('entry-session-token');
 
     await expect(prepareSessionStartupBundle('entry-session-token')).resolves.toBe(true);
     await expect(validateGatewaySecret('entry-session-token')).resolves.toBe(true);
