@@ -1,6 +1,6 @@
 import { logSafeDiagnostic } from './safeDiagnostics';
 import type { BrokerAssumptions } from '../types/portfolio';
-import { STORAGE_KEY_RULES,STORAGE_KEY_RULES_RECOVERY,STORAGE_KEY_REFRESH_INTERVAL,STORAGE_KEY_GUEST_REFRESH_INTERVAL,STORAGE_KEY_WORKSPACE_DISCLOSURES,getBrowserStorage,scopedStorageKey,parseJsonRecord } from './portfolioStorageContext';
+import { STORAGE_KEY_RULES,STORAGE_KEY_RULES_RECOVERY,STORAGE_KEY_REFRESH_INTERVAL,STORAGE_KEY_GUEST_REFRESH_INTERVAL,STORAGE_KEY_WORKSPACE_DISCLOSURES,STORAGE_KEY_PORTFOLIO_PERFORMANCE_PERIOD,getBrowserStorage,scopedStorageKey,parseJsonRecord } from './portfolioStorageContext';
 import { DEFAULT_ADMIN_REFRESH_INTERVAL_MS,isSupportedQuoteRefreshInterval,normalizeQuoteRefreshInterval } from './portfolioAutoRefresh';
 export function loadBrokerRules(): unknown {
   const storage = getBrowserStorage();
@@ -176,6 +176,73 @@ export function saveWorkspaceDisclosurePreferences(preferences: WorkspaceDisclos
   const safePreferences = normalizeWorkspaceDisclosurePreferences(preferences);
   try {
     storage.setItem(scopedStorageKey(STORAGE_KEY_WORKSPACE_DISCLOSURES), JSON.stringify(safePreferences));
+  } catch (error) {
+    logSafeDiagnostic('warn', 'browser-storage', error);
+  }
+}
+
+
+export type PortfolioPerformancePeriod = 'week' | 'month' | 'ytd' | 'year' | 'all' | 'custom';
+
+export interface PortfolioPerformancePeriodPreference {
+  period: PortfolioPerformancePeriod;
+  startDate?: string;
+  endDate?: string;
+}
+
+const DEFAULT_PORTFOLIO_PERFORMANCE_PERIOD: PortfolioPerformancePeriodPreference = { period: 'ytd' };
+
+function isPortfolioPerformancePeriod(value: unknown): value is PortfolioPerformancePeriod {
+  return value === 'week' || value === 'month' || value === 'ytd' || value === 'year' || value === 'all' || value === 'custom';
+}
+
+function isValidPortfolioPerformanceDate(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const timestamp = Date.parse(value + 'T00:00:00.000Z');
+  return Number.isFinite(timestamp) && new Date(timestamp).toISOString().slice(0, 10) === value;
+}
+
+function normalizePortfolioPerformancePeriodPreference(
+  value: Record<string, unknown> | null
+): PortfolioPerformancePeriodPreference {
+  if (!value || !isPortfolioPerformancePeriod(value.period)) {
+    return { ...DEFAULT_PORTFOLIO_PERFORMANCE_PERIOD };
+  }
+  const result: PortfolioPerformancePeriodPreference = { period: value.period };
+  if (isValidPortfolioPerformanceDate(value.startDate)) result.startDate = value.startDate;
+  if (isValidPortfolioPerformanceDate(value.endDate)) result.endDate = value.endDate;
+  return result;
+}
+
+/** Read the Net Assets chart period from the active device/account namespace. */
+export function getPortfolioPerformancePeriodPreference(): PortfolioPerformancePeriodPreference {
+  const storage = getBrowserStorage();
+  if (!storage) return { ...DEFAULT_PORTFOLIO_PERFORMANCE_PERIOD };
+  try {
+    return normalizePortfolioPerformancePeriodPreference(
+      parseJsonRecord(storage.getItem(scopedStorageKey(STORAGE_KEY_PORTFOLIO_PERFORMANCE_PERIOD)))
+    );
+  } catch (error) {
+    logSafeDiagnostic('warn', 'browser-storage', error);
+    return { ...DEFAULT_PORTFOLIO_PERFORMANCE_PERIOD };
+  }
+}
+
+/** Persist only chart presentation state locally; it is not portfolio or cloud state. */
+export function savePortfolioPerformancePeriodPreference(
+  preference: PortfolioPerformancePeriodPreference
+): void {
+  if (!preference || !isPortfolioPerformancePeriod(preference.period)) return;
+  const normalized: PortfolioPerformancePeriodPreference = { period: preference.period };
+  if (isValidPortfolioPerformanceDate(preference.startDate)) normalized.startDate = preference.startDate;
+  if (isValidPortfolioPerformanceDate(preference.endDate)) normalized.endDate = preference.endDate;
+  const storage = getBrowserStorage();
+  if (!storage) return;
+  try {
+    storage.setItem(
+      scopedStorageKey(STORAGE_KEY_PORTFOLIO_PERFORMANCE_PERIOD),
+      JSON.stringify(normalized)
+    );
   } catch (error) {
     logSafeDiagnostic('warn', 'browser-storage', error);
   }

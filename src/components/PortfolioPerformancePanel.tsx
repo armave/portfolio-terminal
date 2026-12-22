@@ -2,12 +2,28 @@ import { useMemo } from 'preact/hooks';
 import { usePortfolioSelector } from '../store/portfolioStore';
 import { getAppLanguage, translateText } from '../services/i18n';
 import { buildPortfolioPerformanceReport } from '../domain/portfolioPerformanceIntegration';
+import { PortfolioNetAssetsChart } from './PortfolioNetAssetsChart';
 import { getDateTimeFormatter, getNumberFormatter } from '../utils/intlFormatters';
 import { InfoTooltip } from './InfoTooltip';
 import { InfoDisclosure } from './InfoDisclosure';
 
 const PERFORMANCE_RU_COPY: Record<string, string> = {
   "Portfolio performance": "Доходность портфеля",
+  "Net assets": "Чистые активы",
+  "Net assets period": "Период чистых активов",
+  "Week": "Неделя",
+  "Year-to-date": "С начала года",
+  "All time": "За всё время",
+  "Past year": "За последний год",
+  "Period selection": "Выбрать период",
+  "Start date": "Начальная дата",
+  "End date": "Конечная дата",
+  "As of": "На дату",
+  "No net assets observations for this period.": "За выбранный период нет наблюдений по чистым активам.",
+  "Select a valid date range.": "Выберите корректный диапазон дат.",
+  "Currency changes within this period; a single net-assets chart is unavailable.": "В выбранном периоде меняется валюта; единый график чистых активов недоступен.",
+  "Net assets history contains invalid or duplicate observations.": "История чистых активов содержит некорректные или повторяющиеся наблюдения.",
+  "Some net assets observations are provisional.": "Некоторые наблюдения чистых активов являются предварительными.",
   "Data coverage": "Покрытие данных",
   "History readiness": "Готовность истории",
   "Stored observations": "Сохранённые наблюдения",
@@ -170,7 +186,7 @@ export function buildMonthlyTrendGeometry(
   };
 }
 
-export function PortfolioPerformancePanel() {
+export function PortfolioPerformancePanel({ isAdmin }: { isAdmin: boolean }) {
   const history = usePortfolioSelector(
     (state) => ({
       performanceValuations: state.performanceValuations || [],
@@ -256,6 +272,14 @@ export function PortfolioPerformancePanel() {
             <div>{label('Client receipt')}: <span class="text-slate-200">{dateLabel(sourceCoverage.brokerReceivedAt)}</span></div>
           </div>
         </div>
+      )}
+
+      {isAdmin && (
+        <PortfolioNetAssetsChart
+          snapshots={history.performanceValuations}
+          label={label}
+          formatMoney={formatMoney}
+        />
       )}
 
       {report.status === 'unavailable' ? (
