@@ -2587,7 +2587,9 @@ try {
   await page.getByRole('button', { name: 'Sign out' }).click();
   await waitForAuthOverlay(page, true);
   await waitForCondition(() => {
-    const authStatusCalls = worker.findCalls('GET', '/api/auth/status');
+    const authStatusCalls = worker.calls.filter((call) =>
+      call.method === 'GET' && call.pathname === '/api/auth/status'
+    );
     return authStatusCalls.length > authStatusChecksBeforeSignOut &&
       Number.isInteger(authStatusCalls.at(-1)?.responseStatus);
   }, 'authentication status response after sign-out');
