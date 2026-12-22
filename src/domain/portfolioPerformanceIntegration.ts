@@ -136,7 +136,7 @@ export function buildPortfolioPerformanceReport(
   }
 
   const sourceCoverage = {
-    valuationSource: usableSource === 'mixed' ? 'app-derived' : usableSource,
+    valuationSource: usableSource === 'broker' ? 'broker' : 'app-derived',
     pricedHoldings: usableSnapshots[usableSnapshots.length - 1].pricedHoldings,
     unpricedHoldings: usableSnapshots[usableSnapshots.length - 1].unpricedHoldings,
     provider: usableSnapshots[usableSnapshots.length - 1].provider,
