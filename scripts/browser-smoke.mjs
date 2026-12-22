@@ -2079,8 +2079,14 @@ try {
         status: call.responseStatus,
         hasToken: Boolean(call.token)
       }));
+    const startupPreflightDom = await page.evaluate(() => ({
+      authModal: document.documentElement.dataset.startupPreflightAuthModal || '',
+      app: document.documentElement.dataset.startupPreflightApp || '',
+      main: document.documentElement.dataset.startupPreflightMain || '',
+      api: document.documentElement.dataset.startupPreflightApi || ''
+    }));
     throw new Error('Administrator startup did not receive the authenticated startup bundle: ' +
-      JSON.stringify({ startupCalls, authCalls, browserAuthRequests, startupPreflightMessages }));
+      JSON.stringify({ startupCalls, authCalls, browserAuthRequests, startupPreflightMessages, startupPreflightDom }));
   }
   if (worker.count('GET', '/api/guest-portfolio') !== 0) {
     throw new Error('Administrator startup unexpectedly requested the guest-scoped projection.');

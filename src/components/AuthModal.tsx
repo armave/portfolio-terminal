@@ -63,6 +63,7 @@ export function AuthModal({ isOpen, onSaveSecret }: AuthModalProps) {
         : await loginAccount(name.trim(), password);
       // The auth form owns session issuance, so prepare the one-hop bundle here
       // before any app-level identity/session activation work can begin.
+      document.documentElement.dataset.startupPreflightAuthModal = 'submit';
       console.warn('[startup-preflight] AuthModal submit reached');
       if (!(await prepareSessionStartupBundle(session.token))) {
         throw new Error(translateText('The new account session could not be validated.', getAppLanguage()));

@@ -438,10 +438,12 @@ export async function prepareSessionStartupBundle(secret: string): Promise<boole
     console.warn('[startup-preflight] reused prepared bundle');
     return true;
   }
+  document.documentElement.dataset.startupPreflightApi = 'fetching';
   console.warn('[startup-preflight] fetching role-scoped bundle');
   // Force a fresh role-scoped read for newly issued credentials. This becomes
   // the single prepared bundle consumed after the account storage scope activates.
   const bundle = await authTransportRuntime.fetchStartupBundle(cleanSecret);
+  document.documentElement.dataset.startupPreflightApi = bundle ? 'accepted' : 'rejected';
   console.warn('[startup-preflight] ' + (bundle ? 'accepted' : 'rejected') + ' bundle');
   startupBundleForSession = bundle ? { secret: cleanSecret, bundle } : null;
   if (bundle?.user.role === 'admin' && bundle.cloudKey) {

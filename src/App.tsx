@@ -898,6 +898,7 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
         <AuthModal
           isOpen={authOpen}
           onSaveSecret={async (secret) => {
+            document.documentElement.dataset.startupPreflightApp = 'callback';
             console.warn('[startup-preflight] App callback reached');
             // Prepare the verified role-scoped snapshot at the sign-in component
             // boundary before the app runtime publishes identity or activates storage.
