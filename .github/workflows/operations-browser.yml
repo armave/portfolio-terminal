@@ -66,6 +66,7 @@ jobs:
         run: echo "No browser-impacting source or dependency changes were detected; caller classification succeeded and the production build was correctly skipped."
 
       - name: Check out repository
+        if: ${{ always() }}
         id: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
