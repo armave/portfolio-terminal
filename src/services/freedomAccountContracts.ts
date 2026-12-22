@@ -284,7 +284,7 @@ export function normalizeFreedomPortfolio(response: unknown): FreedomPortfolioSn
       currency: 'USD',
       marketPrice: numberOrNull(row.mkt_price),
       // TradeNet documents both `market_value` and `s` as position market value.
-      marketValue: numberOrNull(readFirst(row, ['market_value', 's'])),
+      marketValue: numberOrNull(row.market_value) ?? numberOrNull(row.s),
       averagePrice: numberOrNull(row.bal_price_a),
       profitClose: numberOrNull(row.profit_close),
       accountPositionId: numberOrNull(row.acc_pos_id),
