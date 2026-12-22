@@ -100,14 +100,10 @@ export function getWorkspaceNavigationViews(tickers: string[], isAdmin: boolean,
 }
 
 
-/** Show administrator performance history on Combined or the sole ticker desk. */
+/** Show account-wide performance history on every administrator Margin desk. */
 export function shouldShowPortfolioPerformanceHistory(
   view: string,
-  tickers: readonly string[],
   isAdmin: boolean
 ): boolean {
-  return isAdmin && (
-    view === 'COMBINED' ||
-    (tickers.length === 1 && view === tickers[0])
-  );
+  return isMarginDeskView(view, isAdmin);
 }
