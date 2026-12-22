@@ -113,8 +113,13 @@ export function AuthModal({ isOpen, onSaveSecret }: AuthModalProps) {
               }}
                 aria-pressed={showPassword}
                 aria-label={translateText(showPassword ? 'Hide password' : 'Show password', getAppLanguage())}
-                class="min-h-11 min-w-11 inline-flex items-center justify-center rounded border border-slate-700 bg-slate-800 px-3 text-slate-300 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950">
-                <span aria-hidden="true">{showPassword ? '◉' : '◉̸'}</span>
+                class="auth-password-toggle min-h-11 min-w-11 inline-flex items-center justify-center rounded border border-slate-700 bg-slate-800 px-3 text-slate-300 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950">
+                <svg aria-hidden="true" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z" />
+                  {showPassword
+                    ? <circle cx="12" cy="12" r="3" />
+                    : <path d="M4 4 20 20" />}
+                </svg>
               </button>
             </div>
             {setupRequired && <span class="text-[10px] text-slate-500">{translateText('Use at least 6 characters.', getAppLanguage())}</span>}
