@@ -58,7 +58,7 @@ This directory contains maintained product and engineering references, current o
 
 - [Remaining work and promotion gate register](remaining-work-implementation-plan.md) — current production/development baseline, owner-confirmed PT-02–PT-04/performance acceptance, production-deployed but disabled tenant-storage boundary, and remaining PT-05/PT-16/PT-17 approval gates.
 - [Wave 2 delivery record](wave-2/README.md) — completed foundation streams and their integration history.
-- [Wave 2 performance methodology](wave-2/performance-methodology.md) — deterministic performance-calculation input and quality contract.
+- [Wave 2 performance methodology](wave-2/performance-methodology.md) — deterministic performance-calculation input, TradeNet broker-authoritative Net Assets valuation, clearly labelled app-derived fallback, and source-consistent return quality contract.
 - [Performance data-quality visibility](performance-data-quality-visibility.md) — the meaning and limits of quote-quality counts, valuation-history readiness, and source timestamps.
 - [Wave 2.5 transparency slice](wave-2.5/README.md) — investor-facing explanations of existing calculations and data quality.
 - [Wave 3 roadmap and implementation model](wave-3/README.md) — current ownership, transaction-trust, and integrated-intelligence workstreams.
