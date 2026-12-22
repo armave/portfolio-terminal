@@ -156,3 +156,12 @@ The GitHub connection used for this work exposes ruleset reads but no ruleset-wr
 ## Wrangler CLI pin alignment — 2026-12-22
 
 The production Worker workflow now sets `wranglerVersion: '4.176.0'` for both the dry-run and deploy steps, matching `package.json` and the lockfile. The release-integrity suite checks both workflow inputs against `devDependencies.wrangler`, so the action's downloaded CLI cannot silently lag behind the validated repository toolchain.
+
+
+## Change-aware Operations Browser required-check continuity — 2026-12-22
+
+A workflow-only PR exposed a required-check naming gap. When the caller job in `.github/workflows/ci.yml` skipped the reusable Operations Browser workflow for a confirmed non-browser change, GitHub reported only the short `Operations Browser Journey` caller check. The live `main-protection` ruleset requires the fully-qualified reusable-workflow check `Operations Browser Journey / Account, Settings and guest browser journey`, so the required context was absent and the PR remained blocked despite all applicable CI/security jobs passing.
+
+The caller now always invokes the reusable workflow and passes two explicit booleans: whether the browser journey applies, and whether change classification/build prerequisites were completed consistently. The reusable workflow always emits the fully-qualified child check. It runs the actual account/Settings/guest browser journey when applicable; it emits a successful no-op only when classification succeeded, the browser journey was correctly classified as unnecessary, and the production-build job was skipped as expected. If classification fails or the build result conflicts with the classification, the child check fails closed instead of reporting success.
+
+This preserves the exact required context without running Chromium or installing application dependencies for documentation/workflow-only changes. It also prevents skipped change-detection/build prerequisites from being mistaken for a passed browser check. The release-integrity suite covers this caller/callee contract.
