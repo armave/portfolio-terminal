@@ -426,6 +426,19 @@ export const fetchYahooDeepStockData = marketDataTransportRuntime.fetchYahooDeep
 export const fetchMarketNews = marketDataTransportRuntime.fetchMarketNews;
 export const fetchStocktwitsStream = marketDataTransportRuntime.fetchStocktwitsStream;
 export const clearYahooDeepStockDataCache = marketDataTransportRuntime.clearYahooDeepStockDataCache;
+export async function prepareSessionStartupBundle(secret: string): Promise<boolean> {
+  const cleanSecret = typeof secret === 'string' ? secret.trim() : '';
+  if (!cleanSecret) return false;
+  // Force a fresh role-scoped read for newly issued credentials. This becomes
+  // the single prepared bundle consumed after the account storage scope activates.
+  const bundle = await authTransportRuntime.fetchStartupBundle(cleanSecret);
+  startupBundleForSession = bundle ? { secret: cleanSecret, bundle } : null;
+  if (bundle?.user.role === 'admin' && bundle.cloudKey) {
+    cloudStateSecurity.primeCloudEncryptionSecret(bundle.cloudKey);
+  }
+  return bundle !== null;
+}
+
 export async function validateGatewaySecret(secret: string): Promise<boolean> {
   const cleanSecret = typeof secret === 'string' ? secret.trim() : '';
   if (startupBundleForSession?.secret === cleanSecret) return true;
