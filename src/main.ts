@@ -44,6 +44,7 @@ function loadApiRuntime(): Promise<ApiRuntime> {
 }
 
 const handleSaveGatewaySecret = async (secret: string): Promise<boolean> => {
+  console.warn('[startup-preflight] main callback reached');
   // Prepare the session-scoped snapshot at the actual entry-point handoff,
   // before the lazily loaded app publishes identity or activates IndexedDB.
   // This main-module API instance is also used by AuthModal, avoiding reliance

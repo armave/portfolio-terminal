@@ -39,6 +39,7 @@ export function createPortfolioAuthenticationRuntime(
   dependencies: PortfolioAuthenticationRuntimeDependencies
 ): PortfolioAuthenticationRuntime {
   const handleSaveGatewaySecret = async (secret: string): Promise<boolean> => {
+    console.warn('[startup-preflight] app runtime callback reached');
     const submittedSecret = secret.trim();
     if (!submittedSecret) {
       dependencies.showToast('Please sign in with your account.', 'error');
