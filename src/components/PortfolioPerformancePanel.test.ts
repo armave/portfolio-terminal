@@ -33,7 +33,11 @@ describe('Portfolio Performance panel integration', () => {
   it('keeps the performance panel restricted to the administrator combined desk', () => {
     const source = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
     expect(source).toContain("permissions.isAdmin && activeDeskView === 'COMBINED'");
-    expect(source).toContain('<PortfolioPerformancePanel />');
+    expect(source).toContain('<PortfolioPerformancePanel isAdmin={permissions.isAdmin} />');
+    const panelSource = readFileSync(new URL('./PortfolioPerformancePanel.tsx', import.meta.url), 'utf8');
+    expect(panelSource).toContain('export function PortfolioPerformancePanel({ isAdmin }: { isAdmin: boolean })');
+    expect(panelSource).toContain('{isAdmin && (');
+    expect(panelSource).toContain('<PortfolioNetAssetsChart');
   });
 
   it('discloses Modified Dietz approximation, XIRR methodology, and unavailable FX/benchmarks', () => {

@@ -186,7 +186,7 @@ export function buildMonthlyTrendGeometry(
   };
 }
 
-export function PortfolioPerformancePanel() {
+export function PortfolioPerformancePanel({ isAdmin }: { isAdmin: boolean }) {
   const history = usePortfolioSelector(
     (state) => ({
       performanceValuations: state.performanceValuations || [],
@@ -274,11 +274,13 @@ export function PortfolioPerformancePanel() {
         </div>
       )}
 
-      <PortfolioNetAssetsChart
-        snapshots={history.performanceValuations}
-        label={label}
-        formatMoney={formatMoney}
-      />
+      {isAdmin && (
+        <PortfolioNetAssetsChart
+          snapshots={history.performanceValuations}
+          label={label}
+          formatMoney={formatMoney}
+        />
+      )}
 
       {report.status === 'unavailable' ? (
         <div class="mt-3 rounded-lg border border-slate-800 bg-slate-900/70 p-3">
