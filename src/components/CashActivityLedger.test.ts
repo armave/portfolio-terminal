@@ -5,6 +5,10 @@ function readSource(): string {
   return readFileSync(new URL('./CashActivityLedger.tsx', import.meta.url), 'utf8');
 }
 
+function readRowsSource(): string {
+  return readFileSync(new URL('../features/trades/cashActivityRows.ts', import.meta.url), 'utf8');
+}
+
 function readViewSummarySource(): string {
   return readFileSync(new URL('../domain/cashActivityViewSummary.ts', import.meta.url), 'utf8');
 }
@@ -32,15 +36,16 @@ describe('Cash Activity read-only ledger', () => {
 
   it('shows an expandable evidence and summary-treatment disclosure on mobile and desktop', () => {
     const source = readSource();
+    const rows = readRowsSource();
     const evidence = readFileSync(new URL('../domain/cashActivityEvidence.ts', import.meta.url), 'utf8');
 
     expect(source).toContain("translateText('Evidence details'");
     expect(source).toContain('<CashActivityEvidenceDisclosure row={row} />');
     expect(source).toContain("translateText('Summary treatment'");
     expect(source).toContain('row.evidenceFields.map');
-    expect(source).toContain('buildBrokerCashActivityEvidence');
-    expect(source).toContain('buildAppCashActivityEvidence');
-    expect(source).toContain('row.evidenceFields.flatMap');
+    expect(rows).toContain('buildBrokerCashActivityEvidence');
+    expect(rows).toContain('buildAppCashActivityEvidence');
+    expect(rows).toContain('row.evidenceFields.flatMap');
     expect(evidence).toContain('typecodename');
     expect(source).toContain('resolveCashActivityMovementEligibility(row)');
     expect(source).not.toContain('JSON.stringify(row.raw)');
@@ -61,14 +66,15 @@ describe('Cash Activity read-only ledger', () => {
 
   it('renders trade settlements as signed cash legs and order holds as non-settled reservations', () => {
     const source = readSource();
-    expect(source).toContain("trade: 'Trade settlement'");
-    expect(source).toContain("order_reservation: 'Order reservation'");
+    const rows = readRowsSource();
+    expect(rows).toContain("trade: 'Trade settlement'");
+    expect(rows).toContain("order_reservation: 'Order reservation'");
     expect(source).toContain("row.category === 'order_reservation'");
     expect(source).toContain("translateText('Reservation only · no settled cash impact'");
     expect(source).toContain("translateText('order reservations / releases'");
-    expect(source).toContain('typeCode: raw.type_code');
-    expect(source).toContain('category: classification.category');
-    expect(source).toContain('hasKnownCashflowDirection(classification.category)');
+    expect(rows).toContain('typeCode: raw.type_code');
+    expect(rows).toContain('category: classification.category');
+    expect(rows).toContain('hasKnownCashflowDirection(classification.category)');
     expect(source).toContain("or because they are not settled cash movements.");
   });
 
@@ -86,7 +92,7 @@ describe('Cash Activity read-only ledger', () => {
 
   it('filters by search, category, period, source and data quality, and can clear filters', () => {
     const source = readSource();
-    expect(source).toContain('row.id, row.description');
+    expect(readRowsSource()).toContain('row.id, row.description');
     expect(source).toContain('sourceFilter');
     expect(source).toContain('qualityFilter');
     expect(source).toContain("translateText('All sources'");
@@ -162,8 +168,9 @@ describe('Cash Activity read-only ledger', () => {
 
   it('uses the shared broker date parser and preserves date-only display precision', () => {
     const source = readSource();
-    expect(source).toContain('parseFreedomCashflowDate(row.date)');
-    expect(source).toContain('dateOnly: parsedDate?.dateOnly ?? false');
+    const rows = readRowsSource();
+    expect(rows).toContain('parseFreedomCashflowDate(row.date)');
+    expect(rows).toContain('dateOnly: parsedDate?.dateOnly ?? false');
     expect(source).toContain('formatDate(row.timestamp, row.dateOnly)');
     expect(source).toContain("timeZone: 'UTC'");
     expect(source).toContain("{ dateStyle: 'short', timeZone: 'UTC' }");
@@ -174,18 +181,19 @@ describe('Cash Activity read-only ledger', () => {
 
   it('shows signed broker-reported amounts without inventing classified cash impact', () => {
     const source = readSource();
-    expect(source).toContain('reportedAmount: amount');
-    expect(source).toContain('hasExplicitSignedCashAmount || hasLegacyTradeSignedCashEvidence');
-    expect(source).toContain(': normalizeClassifiedCashflowAmount(classification.category, amount, classificationText)');
-    expect(source).toContain('hasExplicitSignedCashflowAmount(raw)');
-    expect(source).toContain('hasLegacyTradeCashDirectionEvidence({');
-    expect(source).toContain("row.identityQuality === 'provider'");
-    expect(source.replace(/\s+/g, ' ')).toContain("const identityQuality = fallbackIdentity ? 'fallback' : row.identityQuality === 'provider' ? 'provider' : undefined;");
-    expect(source).not.toContain("Boolean(providerReference)) ? 'provider'");
-    expect(source).toContain('id: row.id');
-    expect(source).toContain('hasConflictingCashflowDirectionEvidence(raw)');
-    expect(source).toContain("classification.category === 'trade' || classification.category === 'transfer'");
-    expect(source).toContain('cashDirectionUnverified');
+    const rows = readRowsSource();
+    expect(rows).toContain('reportedAmount: amount');
+    expect(rows).toContain('hasExplicitSignedCashAmount || hasLegacyTradeSignedCashEvidence');
+    expect(rows).toContain(': normalizeClassifiedCashflowAmount(classification.category, amount, classificationText)');
+    expect(rows).toContain('hasExplicitSignedCashflowAmount(raw)');
+    expect(rows).toContain('hasLegacyTradeCashDirectionEvidence({');
+    expect(rows).toContain("row.identityQuality === 'provider'");
+    expect(rows.replace(/\s+/g, ' ')).toContain("const identityQuality = fallbackIdentity ? 'fallback' : row.identityQuality === 'provider' ? 'provider' : undefined;");
+    expect(rows).not.toContain("Boolean(providerReference)) ? 'provider'");
+    expect(rows).toContain('id: row.id');
+    expect(rows).toContain('hasConflictingCashflowDirectionEvidence(raw)');
+    expect(rows).toContain("classification.category === 'trade' || classification.category === 'transfer'");
+    expect(rows).toContain('cashDirectionUnverified');
     expect(source).toContain('row.signedCash === null');
     expect(source).toContain("translateText('Broker-reported amount'");
     expect(readViewSummarySource()).toContain("if (row.quality === 'unclassified') unclassifiedCount += 1;");
@@ -221,11 +229,12 @@ describe('Cash Activity read-only ledger', () => {
 
   it('retains historical manual rows as provisional and excludes them from verified summaries', () => {
     const source = readSource();
-    expect(source).toContain("event.source === 'manual-cash-activity'");
-    expect(source).toContain("quality: event.source === 'manual-cash-activity'");
+    const rows = readRowsSource();
+    expect(rows).toContain("event.source === 'manual-cash-activity'");
+    expect(rows).toContain("quality: event.source === 'manual-cash-activity'");
     expect(source).toContain("'Historical manual entry · unverified'");
     expect(readViewSummarySource()).toContain("row.quality !== 'verified'");
-    expect(source).toContain("'margin.adjustment'");
+    expect(rows).toContain("'margin.adjustment'");
     expect(source).toContain('signedDebt');
   });
 
@@ -254,9 +263,10 @@ describe('Cash Activity read-only ledger', () => {
 describe('Cash Activity large-history projection optimization', () => {
   it('precomputes normalized search text with the localized row projection', () => {
     const source = readSource();
-    expect(source).toContain('searchText: [');
-    expect(source).toContain('categoryLabel(row.category)');
+    expect(readRowsSource()).toContain('searchText: [');
+    expect(readRowsSource()).toContain('categoryLabel(row.category, language)');
     expect(source).toContain('row.searchText.includes(query)');
+    expect(source).toContain('buildCashActivityRows(snapshot, language)');
     expect(source).toContain('snapshot.cashflows, snapshot.transactionEvents, language');
   });
 
