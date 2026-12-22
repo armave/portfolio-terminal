@@ -877,7 +877,7 @@ async function waitForWorkerRequestsToSettle(worker, label, timeoutMs = 20_000) 
       return false;
     }
     if (quietSince === 0) quietSince = Date.now();
-    return Date.now() - quietSince >= 400;
+    return Date.now() - quietSince >= 1_200;
   }, label, timeoutMs);
 }
 
