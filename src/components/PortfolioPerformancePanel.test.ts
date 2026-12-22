@@ -61,9 +61,11 @@ describe('Portfolio Performance panel integration', () => {
     expect(chartSource).toContain('data-testid="portfolio-net-assets-trend"');
     expect(chartSource).toContain("['week', 'Week']");
     expect(chartSource).toContain("['all', 'All time']");
-    expect(chartSource).toContain('buildNetAssetsTrendGeometry(netAssetsSnapshots.map');
+    expect(chartSource).toContain('selectBrokerNetAssetsSnapshots(netAssetsSnapshots)');
+    expect(chartSource).toContain('buildNetAssetsTrendGeometry(brokerNetAssetsSnapshots.map');
     expect(chartSource).toContain('savePortfolioPerformancePeriodPreference(next)');
-    expect(chartSource).toContain('getPortfolioPerformanceValuationSource(latest)');
+    expect(chartSource).toContain("data-valuation-source=\"broker\"");
+    expect(chartSource).toContain('data-testid="net-assets-single-observation"');
     expect(chartSource).toContain('data-testid="net-assets-source"');
     expect(chartSource).toContain('data-testid="net-assets-fallback-warning"');
     expect(chartSource).toContain('data-testid="net-assets-source-legend"');
@@ -96,6 +98,11 @@ describe('Portfolio Performance panel integration', () => {
     expect(translatePortfolioPerformanceText('Week', 'ru')).toBe('Неделя');
     expect(translatePortfolioPerformanceText('Year-to-date', 'ru')).toBe('С начала года');
     expect(translatePortfolioPerformanceText('All time', 'ru')).toBe('За всё время');
+    expect(translatePortfolioPerformanceText('Broker observations', 'ru')).toBe('Наблюдения брокера');
+    expect(translatePortfolioPerformanceText(
+      'No broker-reported net assets observations for this period.',
+      'ru'
+    )).toBe('За выбранный период нет наблюдений по чистым активам, предоставленных брокером.');
     expect(translatePortfolioPerformanceText(
       'A broker income/cost row ambiguously matches multiple manual Cash Activity postings; the summary is withheld until the records are reviewed.',
       'ru'

@@ -1,8 +1,9 @@
 import { useState } from 'preact/hooks';
-import { getPortfolioPerformanceValuationSource, isPortfolioPerformanceValuationSnapshot } from '../domain/portfolioPerformanceCapture';
+import { isPortfolioPerformanceValuationSnapshot } from '../domain/portfolioPerformanceCapture';
 import {
   buildNetAssetsPeriodBounds,
-  buildNetAssetsTrendGeometry
+  buildNetAssetsTrendGeometry,
+  selectBrokerNetAssetsSnapshots
 } from '../domain/portfolioNetAssetsChart';
 import {
   getPortfolioPerformancePeriodPreference,
@@ -67,27 +68,20 @@ export function PortfolioNetAssetsChart({
       .slice()
       .sort((a, b) => a.timestamp - b.timestamp)
     : [];
-  const currencies = [...new Set(netAssetsSnapshots.map(snapshot => snapshot.currency))];
+  const brokerNetAssetsSnapshots = selectBrokerNetAssetsSnapshots(netAssetsSnapshots);
+  const currencies = [...new Set(brokerNetAssetsSnapshots.map(snapshot => snapshot.currency))];
   const currency = currencies.length === 1 ? currencies[0] : null;
   const geometry = currency
-    ? buildNetAssetsTrendGeometry(netAssetsSnapshots.map(snapshot => ({
+    ? buildNetAssetsTrendGeometry(brokerNetAssetsSnapshots.map(snapshot => ({
         timestamp: snapshot.timestamp,
         equity: snapshot.equity
       })))
     : null;
-  const hasProvisional = netAssetsSnapshots.some(snapshot => snapshot.quality === 'provisional');
-  const hasAppDerivedObservations = netAssetsSnapshots.some(snapshot =>
-    getPortfolioPerformanceValuationSource(snapshot) === 'app-derived'
-  );
-  const brokerObservationCount = netAssetsSnapshots.filter(snapshot =>
-    getPortfolioPerformanceValuationSource(snapshot) === 'broker'
-  ).length;
+  const hasProvisional = brokerNetAssetsSnapshots.some(snapshot => snapshot.quality === 'provisional');
+  const brokerObservationCount = brokerNetAssetsSnapshots.length;
   const appDerivedObservationCount = netAssetsSnapshots.length - brokerObservationCount;
-  const valuationSourceByTimestamp = new Map(netAssetsSnapshots.map(snapshot => [
-    snapshot.timestamp,
-    getPortfolioPerformanceValuationSource(snapshot)
-  ] as const));
-  const latest = netAssetsSnapshots[netAssetsSnapshots.length - 1] || null;
+  const hasAppDerivedObservations = appDerivedObservationCount > 0;
+  const latest = brokerNetAssetsSnapshots[brokerObservationCount - 1] || null;
 
   return (
     <section class="mt-4 rounded-xl border border-slate-800 bg-slate-950/40 p-3 sm:p-4" data-testid="portfolio-net-assets-trend">
@@ -108,23 +102,23 @@ export function PortfolioNetAssetsChart({
         </div>
         {netAssetsSnapshots.length > 0 && (
           <span class="text-[10px] tabular-nums text-slate-500">
-            {label('Observations')}: {netAssetsSnapshots.length}
+            {label('Broker observations')}: {brokerObservationCount}
           </span>
         )}
       </div>
 
       {hasAppDerivedObservations && (
         <p class="mt-2 rounded-lg border border-amber-900/50 bg-amber-950/20 px-3 py-2 text-[10px] leading-4 text-amber-200" role="status" data-testid="net-assets-fallback-warning">
-          {label('Some observations are app-derived fallback estimates because complete broker valuation data was unavailable. They are not broker-reported.')}
+          {label('Some observations are app-derived fallback estimates because complete broker valuation data was unavailable. They are not broker-reported and are excluded from this chart.')}
         </p>
       )}
       {netAssetsSnapshots.length > 0 && (
         <div class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[10px]" aria-label={label('Valuation source legend')} data-testid="net-assets-source-legend">
           {brokerObservationCount > 0 && (
-            <span class="text-emerald-300">{label('Broker-reported')}: {brokerObservationCount}</span>
+            <span class="text-emerald-300">{label('Broker-reported (plotted)')}: {brokerObservationCount}</span>
           )}
           {appDerivedObservationCount > 0 && (
-            <span class="text-amber-300">{label('App-derived fallback')}: {appDerivedObservationCount}</span>
+            <span class="text-amber-300">{label('App-derived fallback (excluded)')}: {appDerivedObservationCount}</span>
           )}
         </div>
       )}
@@ -193,9 +187,9 @@ export function PortfolioNetAssetsChart({
         <p class="mt-3 rounded-lg border border-amber-900/50 bg-amber-950/20 p-3 text-xs text-amber-200" role="status">
           {label('Select a valid date range.')}
         </p>
-      ) : netAssetsSnapshots.length === 0 ? (
+      ) : brokerNetAssetsSnapshots.length === 0 ? (
         <p class="mt-3 rounded-lg border border-slate-800 bg-slate-900/60 p-3 text-xs text-slate-400" role="status">
-          {label('No net assets observations for this period.')}
+          {label('No broker-reported net assets observations for this period.')}
         </p>
       ) : currencies.length !== 1 ? (
         <p class="mt-3 rounded-lg border border-amber-900/50 bg-amber-950/20 p-3 text-xs text-amber-200" role="status">
@@ -224,48 +218,54 @@ export function PortfolioNetAssetsChart({
                   </text>
                 </g>
               ))}
-              <polygon
-                points={geometry.points.map(point => point.x + ',' + point.y).join(' ') + ' ' +
-                  geometry.points[geometry.points.length - 1].x + ',178 ' +
-                  geometry.points[0].x + ',178'}
-                fill="currentColor"
-                opacity="0.09"
-              />
-              <polyline
-                points={geometry.points.map(point => point.x + ',' + point.y).join(' ')}
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.75"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-              {geometry.points.map(point => {
-                const source = valuationSourceByTimestamp.get(point.timestamp);
-                const brokerReported = source === 'broker';
-                return (
-                  <circle
-                    key={point.timestamp}
-                    cx={point.x}
-                    cy={point.y}
-                    r="3.5"
+              {geometry.points.length > 1 && (
+                <>
+                  <polygon
+                    points={geometry.points.map(point => point.x + ',' + point.y).join(' ') + ' ' +
+                      geometry.points[geometry.points.length - 1].x + ',178 ' +
+                      geometry.points[0].x + ',178'}
                     fill="currentColor"
-                    class={brokerReported ? 'text-emerald-300' : 'text-amber-300'}
-                    data-testid="net-assets-observation"
-                    data-valuation-source={brokerReported ? 'broker' : 'app-derived'}
-                  >
-                    <title>{formatUtcDate(point.timestamp)} · {formatMoney(point.equity, currency)} · {label(brokerReported ? 'Broker-reported' : 'App-derived fallback')}</title>
-                  </circle>
-                );
-              })}
+                    opacity="0.09"
+                  />
+                  <polyline
+                    points={geometry.points.map(point => point.x + ',' + point.y).join(' ')}
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.75"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </>
+              )}
+              {geometry.points.map(point => (
+                <circle
+                  key={point.timestamp}
+                  cx={point.x}
+                  cy={point.y}
+                  r="3.5"
+                  fill="currentColor"
+                  class="text-emerald-300"
+                  data-testid="net-assets-observation"
+                  data-valuation-source="broker"
+                >
+                  <title>{formatUtcDate(point.timestamp)} · {formatMoney(point.equity, currency)} · {label('Broker-reported')}</title>
+                </circle>
+              ))}
             </svg>
           </div>
-          <div class="mt-1 flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-500">
-            <span>{formatUtcDate(netAssetsSnapshots[0].timestamp)}</span>
-            <span class="font-mono tabular-nums text-slate-300">
-              {formatMoney(netAssetsSnapshots[0].equity, currency)} → {formatMoney(latest?.equity ?? netAssetsSnapshots[0].equity, currency)}
-            </span>
-            <span>{formatUtcDate(latest?.timestamp ?? netAssetsSnapshots[0].timestamp)}</span>
-          </div>
+          {brokerObservationCount > 1 ? (
+            <div class="mt-1 flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-500">
+              <span>{formatUtcDate(brokerNetAssetsSnapshots[0].timestamp)}</span>
+              <span class="font-mono tabular-nums text-slate-300">
+                {formatMoney(brokerNetAssetsSnapshots[0].equity, currency)} → {formatMoney(latest?.equity ?? brokerNetAssetsSnapshots[0].equity, currency)}
+              </span>
+              <span>{formatUtcDate(latest?.timestamp ?? brokerNetAssetsSnapshots[0].timestamp)}</span>
+            </div>
+          ) : (
+            <p class="mt-2 text-[10px] text-slate-500" role="status" data-testid="net-assets-single-observation">
+              {label('One broker observation is available; a trend requires at least two.')}
+            </p>
+          )}
           {hasProvisional && (
             <p class="mt-2 rounded-lg border border-amber-900/50 bg-amber-950/20 px-3 py-2 text-[10px] text-amber-200" role="status">
               {label('Some net assets observations are provisional.')}
