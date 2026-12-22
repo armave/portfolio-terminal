@@ -40,15 +40,6 @@ function quoteQuality(
   return 'fresh';
 }
 
-/**
- * Capture one account-currency valuation using canonical app positions and
- * cash-backed holdings. Broker aggregates are used only to resolve currency;
- * they never replace app-owned quantities or lots.
- *
- * Returns null when a comparable, single-currency equity snapshot cannot be
- * built. Stale or unverifiable inputs can be captured, but remain provisional.
- */
-
 /** Legacy records without provenance remain explicitly app-derived. */
 export function getPortfolioPerformanceValuationSource(
   snapshot: Pick<PortfolioPerformanceValuationSnapshot, 'source'>
@@ -96,12 +87,13 @@ function captureBrokerPortfolioPerformanceValuation(
     }
     const quantity = finiteNumber(position.quantity);
     const marketValue = finiteNumber(position.marketValue);
-    if (quantity === null || quantity < 0 || marketValue === null) return null;
+    if (quantity === null || quantity < 0) return null;
     if (position.direction !== undefined && position.direction !== 'long') return null;
     if (quantity === 0) {
-      if (Math.abs(marketValue) > 0.01) return null;
+      if (marketValue !== null && Math.abs(marketValue) > 0.01) return null;
       continue;
     }
+    if (marketValue === null) return null;
     const key = 'position:' + position.ticker.trim().toUpperCase();
     marketItems.set(key, (marketItems.get(key) || 0) + marketValue);
     pricedHoldings += 1;
@@ -207,10 +199,10 @@ function captureAppDerivedPerformanceValuation(
   const reliability = getPortfolioValuationReliability({
     accountBalanceAvailable: valuation.accountBalanceAvailable,
     freeCashAvailable: valuation.freeCashAvailable,
-    accountBalanceStale: account?.status !== 'current' ||
+    accountBalanceStale: !account ||
+      account.status !== 'current' ||
       account.quality !== 'complete' ||
       !Number.isFinite(account.observedAt) ||
-      !account ||
       hasPositionIntegrityIssues(account),
     unpricedHoldings: valuation.unpricedHoldings,
     staleQuotes,
