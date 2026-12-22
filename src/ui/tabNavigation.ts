@@ -98,3 +98,16 @@ export function getWorkspaceNavigationViews(tickers: string[], isAdmin: boolean,
     ? [...margin, 'BALANCE', 'CLOSED_HISTORY', 'SETTINGS']
     : ['BALANCE', ...(canViewGuestHistory ? ['GUEST_HISTORY'] : []), 'SETTINGS'];
 }
+
+
+/** Show administrator performance history on Combined or the sole ticker desk. */
+export function shouldShowPortfolioPerformanceHistory(
+  view: string,
+  tickers: readonly string[],
+  isAdmin: boolean
+): boolean {
+  return isAdmin && (
+    view === 'COMBINED' ||
+    (tickers.length === 1 && view === tickers[0])
+  );
+}
