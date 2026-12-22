@@ -19,6 +19,12 @@ describe('standardized workspace navigation controls', () => {
     expect(tickerTabSource).toContain('aria-pressed={isCushionActive}');
   });
 
+  it('rerenders the memoized phone dock when the application language changes', () => {
+    expect(tickerTabSource).toContain('useState(getAppLanguage())');
+    expect(tickerTabSource).toContain('subscribeAppLanguage(setLanguage)');
+    expect(tickerTabSource).toContain('translateText(label, language)');
+  });
+
   it('resolves the phone Portfolio destination to the sole ticker when appropriate', () => {
     expect(resolveMobileWorkspaceNavigationView('COMBINED', ['AAPL'], true)).toBe('AAPL');
     expect(resolveMobileWorkspaceNavigationView('COMBINED', ['AAPL', 'MSFT'], true)).toBe('COMBINED');
