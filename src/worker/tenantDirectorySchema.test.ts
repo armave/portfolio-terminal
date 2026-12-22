@@ -27,7 +27,13 @@ const CREATED_AT = "2026-12-22T00:00:00.000Z";
  * }}
  */
 function createDirectory(role = "owner") {
-  const capabilities = TENANT_ROLE_CAPABILITIES[role];
+  const capabilities = role === "manager"
+    ? TENANT_ROLE_CAPABILITIES.manager
+    : role === "investor"
+      ? TENANT_ROLE_CAPABILITIES.investor
+      : role === "guest"
+        ? TENANT_ROLE_CAPABILITIES.guest
+        : TENANT_ROLE_CAPABILITIES.owner;
   const tenantId = "tenant-123456";
   const workspaceId = "workspace-123456";
   const portfolioId = "portfolio-123456";
@@ -52,7 +58,7 @@ function createDirectory(role = "owner") {
       createdAt: CREATED_AT, createdBy: null
     }],
     memberships: [membership],
-    grants: []
+    grants: /** @type {Record<string, unknown>[]} */ ([])
   };
 }
 
