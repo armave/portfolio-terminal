@@ -60,7 +60,7 @@ describe('cloud history runtime', () => {
       }
       throw new Error('Unexpected request method: ' + method);
     }) as unknown as typeof fetch;
-    const decrypt = vi.fn(async payload => ({
+    const decrypt = vi.fn(async (payload: string) => ({
       plaintext: JSON.stringify({ brokerExecutedTrades: [{ id: payload }], cashflows: [] }),
       legacy: false
     }));
