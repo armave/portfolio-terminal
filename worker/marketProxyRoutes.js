@@ -363,8 +363,8 @@ export async function handleMarketProxyRoute(request, env, url, action, symbol, 
             if (holidayPayload.timezone !== statusPayload.timezone) {
                 throw Object.assign(new Error("Finnhub exchange calendar timezone sources disagree."), { status: 502 });
             }
-            const holidays = /** @type {FinnhubHolidayPayload} */ (holidayPayload).data;
-            const events = holidays.slice(0, 300).flatMap((row) => {
+            const holidayRows = /** @type {FinnhubHolidayPayload} */ (holidayPayload).data;
+            const events = holidayRows.slice(0, 300).flatMap((row) => {
                 if (!isRecord(row) || typeof row.atDate !== "string" || !isValidDateOnly(row.atDate)) return [];
                 const eventName = typeof row.eventName === "string" && row.eventName.length <= 100 ? row.eventName : null;
                 const tradingHour = typeof row.tradingHour === "string" && row.tradingHour.length <= 32 ? row.tradingHour : "";
