@@ -6,6 +6,18 @@
  * the shared transport while another consumer still needs the result.
  */
 
+export interface MarketInsightsCacheMetadata {
+  provider: string;
+  fetchedAt: number;
+  freshUntil: number;
+  staleUntil: number;
+  freshness: 'fresh' | 'stale';
+}
+
+export type MarketNewsFeed = MarketNewsItem[] & {
+  readonly cacheMetadata?: MarketInsightsCacheMetadata;
+};
+
 export interface MarketNewsItem {
   id?: number | string;
   url?: string;
@@ -38,6 +50,7 @@ export interface StocktwitsStream {
   symbol: string;
   messages: StocktwitsMessage[];
   streamUrl: string;
+  cacheMetadata?: MarketInsightsCacheMetadata;
 }
 
 export interface MarketInsightsProviderOptions {
@@ -73,8 +86,8 @@ interface SymbolResource<T> {
 }
 
 const DEFAULT_MAX_ENTRIES = 500;
-const MARKET_NEWS_TTL_MS = 5 * 60 * 1000;
-const STOCKTWITS_TTL_MS = 2 * 60 * 1000;
+const MARKET_NEWS_TTL_MS = 15 * 60 * 1000;
+const STOCKTWITS_TTL_MS = 5 * 60 * 1000;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -212,9 +225,29 @@ function createSymbolResource<T>(options: SymbolResourceOptions<T>): SymbolResou
   return { fetch, clear };
 }
 
-function normalizeNews(value: unknown): MarketNewsItem[] {
-  if (!Array.isArray(value)) return [];
-  return value.filter(isRecord).map(record => {
+function normalizeCacheMetadata(value: unknown): MarketInsightsCacheMetadata | undefined {
+  if (!isRecord(value) || typeof value.provider !== 'string' || !value.provider.trim() ||
+      typeof value.fetchedAt !== 'number' || !Number.isSafeInteger(value.fetchedAt) ||
+      typeof value.freshUntil !== 'number' || !Number.isSafeInteger(value.freshUntil) ||
+      typeof value.staleUntil !== 'number' || !Number.isSafeInteger(value.staleUntil) ||
+      value.fetchedAt <= 0 || value.freshUntil <= value.fetchedAt ||
+      value.staleUntil < value.freshUntil ||
+      (value.freshness !== 'fresh' && value.freshness !== 'stale')) {
+    return undefined;
+  }
+  return {
+    provider: value.provider,
+    fetchedAt: Number(value.fetchedAt),
+    freshUntil: Number(value.freshUntil),
+    staleUntil: Number(value.staleUntil),
+    freshness: value.freshness
+  };
+}
+
+function normalizeNews(value: unknown): MarketNewsFeed {
+  const envelope = isRecord(value) ? value : null;
+  const rows = Array.isArray(value) ? value : envelope && Array.isArray(envelope.items) ? envelope.items : [];
+  const items = rows.filter(isRecord).map(record => {
     const item: MarketNewsItem = {};
     if (typeof record.id === 'string' || (typeof record.id === 'number' && Number.isFinite(record.id))) {
       item.id = record.id;
@@ -228,7 +261,19 @@ function normalizeNews(value: unknown): MarketNewsItem[] {
       }
     }
     return item;
-  });
+  }) as MarketNewsFeed;
+  const arrayMetadata = Array.isArray(value)
+    ? (value as MarketNewsFeed).cacheMetadata
+    : undefined;
+  const cacheMetadata = normalizeCacheMetadata(envelope?.cacheMetadata ?? arrayMetadata);
+  if (cacheMetadata) {
+    Object.defineProperty(items, 'cacheMetadata', {
+      value: cacheMetadata,
+      enumerable: false,
+      configurable: false
+    });
+  }
+  return items;
 }
 
 function normalizeStocktwitsSentiment(value: unknown): StocktwitsMessage['sentiment'] | undefined {
@@ -299,14 +344,20 @@ function normalizeStocktwits(symbol: string, value: unknown): StocktwitsStream {
   const streamUrl = typeof record.streamUrl === 'string' && record.streamUrl
     ? record.streamUrl
     : 'https://stocktwits.com/symbol/' + encodeURIComponent(symbol);
-  return { symbol, messages, streamUrl };
+  const cacheMetadata = normalizeCacheMetadata(record.cacheMetadata);
+  return {
+    symbol,
+    messages,
+    streamUrl,
+    ...(cacheMetadata ? { cacheMetadata } : {})
+  };
 }
 
 export function createMarketInsightsProviderClient(options: MarketInsightsProviderOptions) {
   const now = options.now ?? Date.now;
   const maxEntries = options.maxEntries ?? DEFAULT_MAX_ENTRIES;
 
-  const news = createSymbolResource<MarketNewsItem[]>({
+  const news = createSymbolResource<MarketNewsFeed>({
     ttlMs: MARKET_NEWS_TTL_MS,
     now,
     maxEntries,
@@ -327,7 +378,7 @@ export function createMarketInsightsProviderClient(options: MarketInsightsProvid
     ticker: string,
     force = false,
     signal?: AbortSignal
-  ): Promise<MarketNewsItem[]> {
+  ): Promise<MarketNewsFeed> {
     const symbol = normalizeSymbol(ticker);
     if (!symbol) return [];
     try {

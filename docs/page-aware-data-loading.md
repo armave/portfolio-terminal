@@ -57,6 +57,16 @@ PWA update discovery is non-blocking. Startup may apply a worker that is already
 - Legacy-encryption migration writes deliberately do not advance the marker before their separate authenticated read-back verification completes. The cache remains an optional optimization: missing metadata, digest/storage failure, changed local state, changed cloud revision, or a failed probe falls back to the existing full validation path.
 - Leaving a page stops its scheduled domain refresh. In-flight requests may finish only under their existing session guards.
 
+## Market research freshness
+
+Market Insights keeps relatively static research separate from page-aware live quote and broker synchronization. The shared Yahoo deep-data cache is keyed by normalized ticker and reused by Portfolio Board, Market Insights and guest Cash Cushion. Its successful automatic provider refresh window is six hours; Worker KV is the cross-isolate reuse layer when configured. The bundled Yahoo quoteSummary response also contains valuation, financial-health, earnings-date and price fields, so it is cached as one response rather than creating additional provider calls solely to assign different field TTLs. Its price fields are supplemental research only and never replace the separate live quote pipeline.
+
+Company news uses a 15-minute successful-result cache and Stocktwits uses five minutes. Provider fetch timestamps are preserved when Worker cache metadata is available. Completed daily/weekly/monthly historical windows may be shared for 24 hours; current/incomplete windows and intraday history remain on a five-minute cache. Exchange calendar holidays use 24 hours, market events three hours, and current market status retains its 15-second policy. Complete date-scoped historical FX remains eligible for 24-hour reuse; partial and unavailable FX results retain their short retry windows.
+
+A stale Yahoo research result may be returned for up to 18 hours after its six-hour fresh window when the provider is unavailable. It carries the original provider fetch timestamp and an explicit stale marker. The browser retains that value but retries local revalidation after five minutes; it does not relabel the stale response as a fresh six-hour success. Manual refresh can request revalidation, but Worker cache freshness still prevents an upstream provider call during the valid six-hour window.
+
+The Worker KV cache stores only public market research with versioned, hashed keys. It must never store broker/account records, user identifiers, API credentials, session tokens or in-flight Promises. KV is eventually consistent and does not provide a global lock, so concurrent cold-cache misses across isolates may still create duplicate provider calls. See [the complete resource policy](market-data-refresh-policy.md).
+
 ## Financial and security boundaries
 
 The portfolio snapshot remains atomic for financially coupled state: positions, tranches, cash/debt, and transaction-journal changes are not split into independently mergeable fragments. Closed History/cashflows remain a separately revisioned record with their existing deterministic reconciliation owner. Guest projections remain server-filtered, account-scoped, and read-only. Broker records remain read-only evidence; the coordinator does not create app-owned financial postings.

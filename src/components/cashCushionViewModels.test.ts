@@ -89,6 +89,23 @@ describe('Cash Cushion derived view models', () => {
     expect(cards[0].upside).toBeCloseTo(25);
   });
 
+  it('retains the target and calculates upside when the analyst result is explicitly stale', () => {
+    const holding = {
+      ticker: 'AAPL', shares: 3, averagePrice: 10, currentPrice: 12
+    } as GuestCashHolding;
+    const [card] = buildGuestStockCardViewModels({
+      holdings: [holding],
+      activeTranches: [],
+      guestAssignments: {},
+      trancheTypes: {},
+      trancheMixes: {},
+      guestUserId: 'guest-1',
+      analystTargets: { AAPL: { status: 'stale', targetPrice: 15, analystCount: 3 } }
+    });
+    expect(card.analystTarget.status).toBe('stale');
+    expect(card.upside).toBeCloseTo(25);
+  });
+
   it('returns loading analyst state and no upside when no current-price evidence is available', () => {
     const holding = {
       ticker: 'AAPL', shares: 2, averagePrice: 10, currentPrice: null

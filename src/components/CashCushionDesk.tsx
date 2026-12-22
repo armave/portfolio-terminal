@@ -350,7 +350,11 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
           ? rawAnalystCount
           : undefined;
         return [ticker, targetPrice
-          ? { status: 'available' as const, targetPrice, ...(analystCount !== undefined ? { analystCount } : {}) }
+          ? {
+            status: data.cacheMetadata?.freshness === 'stale' ? 'stale' as const : 'available' as const,
+            targetPrice,
+            ...(analystCount !== undefined ? { analystCount } : {})
+          }
           : { status: 'unavailable' as const }] as const;
       } catch {
         return controller.signal.aborted
