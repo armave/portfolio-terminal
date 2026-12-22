@@ -51,7 +51,10 @@ export function AuthModal({ isOpen, onSaveSecret }: AuthModalProps) {
   }, [isOpen, statusLoading]);
 
   const handleSubmit = async (event: Event) => {
-    if (typeof document !== 'undefined') document.documentElement.dataset.startupPreflightAuthModal = 'submit-start';
+    if (typeof document !== 'undefined') {
+      document.documentElement.dataset.startupPreflightAuthModal = 'submit-start';
+      try { window.sessionStorage.setItem('pn-startup-auth-modal', 'submit-start'); } catch { /* diagnostics only */ }
+    }
     event.preventDefault();
     setShowPassword(false);
     if (passwordRef.current) passwordRef.current.type = 'password';
@@ -62,7 +65,10 @@ export function AuthModal({ isOpen, onSaveSecret }: AuthModalProps) {
       const session = setupRequired
         ? await bootstrapAdmin(name.trim(), password, bootstrapSecret)
         : await loginAccount(name.trim(), password);
-      if (typeof document !== 'undefined') document.documentElement.dataset.startupPreflightAuthSession = 'returned';
+      if (typeof document !== 'undefined') {
+        document.documentElement.dataset.startupPreflightAuthSession = 'returned';
+        try { window.sessionStorage.setItem('pn-startup-auth-modal', 'session-returned'); } catch { /* diagnostics only */ }
+      }
       // The auth form owns session issuance, so prepare the one-hop bundle here
       // before any app-level identity/session activation work can begin.
       if (typeof document !== 'undefined') document.documentElement.dataset.startupPreflightAuthModal = 'submit';

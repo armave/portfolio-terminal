@@ -1964,7 +1964,11 @@ try {
   const context = await browser.newContext({ serviceWorkers: 'block' });
   page = await context.newPage();
   const browserAuthRequests = [];
+  const startupNavigations = [];
   const startupPreflightMessages = [];
+  page.on('framenavigated', (frame) => {
+    if (frame === page.mainFrame()) startupNavigations.push(frame.url());
+  });
   page.on('console', (message) => {
     const content = message.text();
     if (content.startsWith('[startup-preflight]')) startupPreflightMessages.push(content);
@@ -2079,6 +2083,12 @@ try {
         status: call.responseStatus,
         hasToken: Boolean(call.token)
       }));
+    const startupPreflightState = await page.evaluate(() => ({
+      session: Object.fromEntries([
+        'pn-startup-auth-modal', 'pn-startup-app', 'pn-startup-main', 'pn-startup-api', 'pn-startup-runtime'
+      ].map((key) => [key, sessionStorage.getItem(key) || ''])),
+      navigationType: performance.getEntriesByType('navigation')[0]?.type || ''
+    }));
     const startupPreflightDom = await page.evaluate(() => ({
       authModal: document.documentElement.dataset.startupPreflightAuthModal || '',
       app: document.documentElement.dataset.startupPreflightApp || '',
@@ -2086,7 +2096,7 @@ try {
       api: document.documentElement.dataset.startupPreflightApi || ''
     }));
     throw new Error('Administrator startup did not receive the authenticated startup bundle: ' +
-      JSON.stringify({ startupCalls, authCalls, browserAuthRequests, startupPreflightMessages, startupPreflightDom }));
+      JSON.stringify({ startupCalls, authCalls, browserAuthRequests, startupPreflightMessages, startupPreflightDom, startupPreflightState, startupNavigations }));
   }
   if (worker.count('GET', '/api/guest-portfolio') !== 0) {
     throw new Error('Administrator startup unexpectedly requested the guest-scoped projection.');

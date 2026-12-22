@@ -44,7 +44,10 @@ function loadApiRuntime(): Promise<ApiRuntime> {
 }
 
 const handleSaveGatewaySecret = async (secret: string): Promise<boolean> => {
-  if (typeof document !== 'undefined') document.documentElement.dataset.startupPreflightMain = 'callback';
+  if (typeof document !== 'undefined') {
+    document.documentElement.dataset.startupPreflightMain = 'callback';
+    try { window.sessionStorage.setItem('pn-startup-main', 'callback'); } catch { /* diagnostics only */ }
+  }
   console.warn('[startup-preflight] main callback reached');
   // Prepare the session-scoped snapshot at the actual entry-point handoff,
   // before the lazily loaded app publishes identity or activates IndexedDB.
