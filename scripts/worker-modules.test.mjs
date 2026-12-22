@@ -532,7 +532,7 @@ describe('Worker HTTP security boundary helpers', () => {
         Vary: 'Origin',
         'Access-Control-Allow-Methods': 'GET, HEAD, POST, PUT, OPTIONS',
         'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-App-Auth, If-Match, Idempotency-Key',
-        'Access-Control-Expose-Headers': 'ETag, Idempotency-Replayed, Retry-After'
+        'Access-Control-Expose-Headers': 'ETag, Idempotency-Replayed, Retry-After, X-Provider-Cache-Metadata'
       });
       expect(headers).not.toHaveProperty('Access-Control-Allow-Origin');
     });
