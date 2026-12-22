@@ -83,6 +83,29 @@ describe('automated promotion checks without manual evidence', () => {
   });
 });
 
+describe('required Operations Browser branch-protection context', () => {
+  it('emits the fully-qualified required check for both applicable and non-applicable changes', () => {
+    const ci = readRepoFile('.github/workflows/ci.yml');
+    const operations = readRepoFile('.github/workflows/operations-browser.yml');
+    const callerStart = ci.indexOf('  operations-browser:');
+    const callerEnd = ci.indexOf('  coverage:', callerStart);
+    const caller = ci.slice(callerStart, callerEnd);
+
+    expect(caller).toContain('name: Operations Browser Journey');
+    expect(caller).toContain('if: ${{ always() }}');
+    expect(caller).toContain('run_journey: ${{ needs.detect-changes.result == \'success\'');
+    expect(caller).toContain('prerequisites_valid: ${{ needs.detect-changes.result == \'success\'');
+    expect(caller).toContain("needs.production-build.result == 'skipped'");
+    expect(caller).toContain("needs.detect-changes.outputs.run_browser == 'false'");
+    expect(operations).toContain('name: Account, Settings and guest browser journey');
+    expect(operations).toContain('name: Fail closed when caller validation prerequisites are missing');
+    expect(operations).toContain("if: ${{ github.event_name != 'workflow_dispatch' && !inputs.prerequisites_valid }}");
+    expect(operations).toContain('name: Confirm browser journey is not applicable to this change');
+    expect(operations).toContain("if: ${{ github.event_name != 'workflow_dispatch' && inputs.prerequisites_valid && !inputs.run_journey }}");
+    expect(operations).toContain('No browser-impacting source or dependency changes were detected');
+  });
+});
+
 describe('production deployment security gates', () => {
   it('accepts only a successful security workflow run for the exact main push commit', () => {
     const script = readRepoFile('.github/scripts/require-main-push-security-success.sh');
@@ -209,6 +232,44 @@ describe('production deployment security gates', () => {
     expect(gate).not.toContain('workflow_dispatch');
     expect(security).toContain('name: New-commit secret scan');
     expect(security).toContain("github.event_name == 'pull_request' || github.event_name == 'push'");
+  });
+
+  it('keeps checked-in branch ruleset references aligned with required CI and security contexts', () => {
+    const expectedContexts = [
+      'Static validation and unit tests',
+      'Production build and artifact',
+      'Production browser smoke and performance',
+      'Operations Browser Journey / Account, Settings and guest browser journey',
+      'Workflow lint and security analysis',
+      'New-commit secret scan',
+      'CodeQL JavaScript and TypeScript',
+      'Coverage baseline and thresholds'
+    ];
+
+    for (const [path, target] of [
+      ['docs/ci/github-rulesets/main-protection.json', '~DEFAULT_BRANCH'],
+      ['docs/ci/github-rulesets/dev-protection.json', 'refs/heads/dev']
+    ]) {
+      const ruleset = JSON.parse(readRepoFile(path));
+      const requiredChecks = ruleset.rules.find(rule => rule.type === 'required_status_checks');
+
+      expect(ruleset.enforcement).toBe('active');
+      expect(ruleset.conditions.ref_name.include).toContain(target);
+      expect(ruleset.rules.some(rule => rule.type === 'pull_request')).toBe(true);
+      expect(ruleset.rules.some(rule => rule.type === 'non_fast_forward')).toBe(true);
+      expect(ruleset.rules.some(rule => rule.type === 'update')).toBe(true);
+      expect(requiredChecks.parameters.strict_required_status_checks_policy).toBe(true);
+      expect(requiredChecks.parameters.required_status_checks.map(check => check.context)).toEqual(expectedContexts);
+    }
+  });
+
+  it('keeps both Worker action Wrangler CLI pins aligned with the repository dependency', () => {
+    const worker = readRepoFile('.github/workflows/deploy-worker.yml');
+    const manifest = JSON.parse(readRepoFile('package.json'));
+    const wranglerCliPins = [...worker.matchAll(/^\s*wranglerVersion:\s*'([^']+)'$/gm)].map((match) => match[1]);
+
+    expect(wranglerCliPins).toHaveLength(2);
+    expect(wranglerCliPins).toEqual([manifest.devDependencies.wrangler, manifest.devDependencies.wrangler]);
   });
 
   it('keeps Worker deployment behind the same-commit security gate', () => {

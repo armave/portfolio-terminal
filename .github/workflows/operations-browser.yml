@@ -13,6 +13,16 @@ on:
         required: false
         type: boolean
         default: true
+      run_journey:
+        description: Run browser journeys only when the caller has a validated production build.
+        required: false
+        type: boolean
+        default: true
+      prerequisites_valid:
+        description: Caller classification/build results were complete and internally consistent.
+        required: false
+        type: boolean
+        default: true
       performance_baseline_runs:
         description: Authenticated synthetic-portfolio performance samples per viewport.
         required: false
@@ -45,13 +55,25 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
+      - name: Fail closed when caller validation prerequisites are missing
+        if: ${{ github.event_name != 'workflow_dispatch' && !inputs.prerequisites_valid }}
+        run: |
+          echo "::error::Change classification or the required production build did not complete successfully; the Operations Browser check cannot be reported as not applicable."
+          exit 1
+
+      - name: Confirm browser journey is not applicable to this change
+        if: ${{ github.event_name != 'workflow_dispatch' && inputs.prerequisites_valid && !inputs.run_journey }}
+        run: echo "No browser-impacting source or dependency changes were detected; caller classification succeeded and the production build was correctly skipped."
+
       - name: Check out repository
+        if: ${{ always() }}
         id: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Set up Node.js
+        if: ${{ github.event_name == 'workflow_dispatch' || inputs.run_journey }}
         id: setup_node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -59,27 +81,30 @@ jobs:
           cache: npm
 
       - name: Install dependencies
+        if: ${{ github.event_name == 'workflow_dispatch' || inputs.run_journey }}
         id: install_dependencies
         run: npm ci
 
       - name: Build production site for standalone manual runs
-        if: ${{ !inputs.reuse_build_artifact }}
+        if: ${{ (github.event_name == 'workflow_dispatch' || inputs.run_journey) && !inputs.reuse_build_artifact }}
         id: build
         run: npm run build
 
       - name: Download caller production build
         id: download_build
-        if: ${{ inputs.reuse_build_artifact }}
+        if: ${{ (github.event_name == 'workflow_dispatch' || inputs.run_journey) && inputs.reuse_build_artifact }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ${{ inputs.artifact_name }}
           path: dist/
 
       - name: Install isolated browser runner
+        if: ${{ github.event_name == 'workflow_dispatch' || inputs.run_journey }}
         id: install_playwright
         run: npm run setup:browser-tests
 
       - name: Cache Playwright Chromium
+        if: ${{ github.event_name == 'workflow_dispatch' || inputs.run_journey }}
         id: cache_chromium
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -88,10 +113,11 @@ jobs:
 
       - name: Install Chromium
         id: install_chromium
-        if: steps.cache_chromium.outputs.cache-hit != 'true'
+        if: ${{ (github.event_name == 'workflow_dispatch' || inputs.run_journey) && steps.cache_chromium.outputs.cache-hit != 'true' }}
         run: node node_modules/playwright/cli.js install chromium
 
       - name: Exercise account and Settings journeys in production browser
+        if: ${{ github.event_name == 'workflow_dispatch' || inputs.run_journey }}
         id: operations_browser
         env:
           OPERATIONS_BROWSER_DIAGNOSTICS_DIR: artifacts/operations-browser-diagnostics
@@ -100,7 +126,7 @@ jobs:
 
       - name: Upload authenticated synthetic-portfolio performance baseline
         id: upload_performance_baseline
-        if: always()
+        if: ${{ always() && (github.event_name == 'workflow_dispatch' || inputs.run_journey) }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: authenticated-portfolio-performance-${{ github.run_id }}-${{ github.run_attempt }}
@@ -110,7 +136,7 @@ jobs:
 
       - name: Upload operations browser failure diagnostics
         id: upload_browser_diagnostics
-        if: always()
+        if: ${{ always() && (github.event_name == 'workflow_dispatch' || inputs.run_journey) }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: operations-browser-failure-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}
@@ -127,7 +153,7 @@ jobs:
           CHROMIUM_RESULT: ${{ steps.install_chromium.outcome || 'not-run' }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || 'not-applicable' }}
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha || 'not-applicable' }}
-          BROWSER_RESULT: ${{ steps.operations_browser.outcome || 'not-run' }}
+          BROWSER_RESULT: ${{ (github.event_name == 'workflow_dispatch' || inputs.run_journey) && (steps.operations_browser.outcome || 'not-run') || (inputs.prerequisites_valid && 'not-applicable') || 'not-run' }}
         run: |
           TESTED_CHECKOUT_SHA="$(git rev-parse HEAD)"
           {
