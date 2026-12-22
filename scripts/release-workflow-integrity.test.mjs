@@ -83,6 +83,27 @@ describe('automated promotion checks without manual evidence', () => {
   });
 });
 
+describe('required Operations Browser branch-protection context', () => {
+  it('emits the fully-qualified required check for both applicable and non-applicable changes', () => {
+    const ci = readRepoFile('.github/workflows/ci.yml');
+    const operations = readRepoFile('.github/workflows/operations-browser.yml');
+    const callerStart = ci.indexOf('  operations-browser:');
+    const callerEnd = ci.indexOf('  coverage:', callerStart);
+    const caller = ci.slice(callerStart, callerEnd);
+
+    expect(caller).toContain('name: Operations Browser Journey');
+    expect(caller).toContain('if: ${{ always() }}');
+    expect(caller).toContain('run_journey: ${{ needs.detect-changes.result == \'success\'');
+    expect(caller).toContain('prerequisites_valid: ${{ needs.detect-changes.result == \'success\'');
+    expect(operations).toContain('name: Account, Settings and guest browser journey');
+    expect(operations).toContain('name: Fail closed when caller validation prerequisites are missing');
+    expect(operations).toContain("if: ${{ github.event_name != 'workflow_dispatch' && !inputs.prerequisites_valid }}");
+    expect(operations).toContain('name: Confirm browser journey is not applicable to this change');
+    expect(operations).toContain("if: ${{ github.event_name != 'workflow_dispatch' && inputs.prerequisites_valid && !inputs.run_journey }}");
+    expect(operations).toContain('No browser-impacting source or dependency changes were detected');
+  });
+});
+
 describe('production deployment security gates', () => {
   it('accepts only a successful security workflow run for the exact main push commit', () => {
     const script = readRepoFile('.github/scripts/require-main-push-security-success.sh');
