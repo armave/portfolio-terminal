@@ -6,7 +6,7 @@ const stylesheet = readFileSync(new URL('../../style.css', import.meta.url), 'ut
 
 describe('authentication form presentation', () => {
   it('renders a vector password visibility icon with an accessible toggle name', () => {
-    const toggleStart = component.indexOf('class="auth-password-toggle');
+    const toggleStart = component.indexOf('<button type="button" disabled={submitting} onClick');
     const toggleEnd = component.indexOf('</button>', toggleStart);
     const toggle = component.slice(toggleStart, toggleEnd);
 
