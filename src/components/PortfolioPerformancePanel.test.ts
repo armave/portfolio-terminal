@@ -33,7 +33,11 @@ describe('Portfolio Performance panel integration', () => {
   it('keeps the performance panel restricted to the administrator combined desk', () => {
     const source = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
     expect(source).toContain("permissions.isAdmin && activeDeskView === 'COMBINED'");
-    expect(source).toContain('<PortfolioPerformancePanel />');
+    expect(source).toContain('<PortfolioPerformancePanel isAdmin={permissions.isAdmin} />');
+    const panelSource = readFileSync(new URL('./PortfolioPerformancePanel.tsx', import.meta.url), 'utf8');
+    expect(panelSource).toContain('export function PortfolioPerformancePanel({ isAdmin }: { isAdmin: boolean })');
+    expect(panelSource).toContain('{isAdmin && (');
+    expect(panelSource).toContain('<PortfolioNetAssetsChart');
   });
 
   it('discloses Modified Dietz approximation, XIRR methodology, and unavailable FX/benchmarks', () => {
@@ -48,6 +52,12 @@ describe('Portfolio Performance panel integration', () => {
     expect(source).toContain('data-testid="performance-cumulative-trend"');
     expect(source).toContain('report.monthlySeries?.value.points.slice(-12)');
     expect(source).toContain('buildMonthlyTrendGeometry(monthlyTrendPoints)');
+    const chartSource = readFileSync(new URL('./PortfolioNetAssetsChart.tsx', import.meta.url), 'utf8');
+    expect(chartSource).toContain('data-testid="portfolio-net-assets-trend"');
+    expect(chartSource).toContain("['week', 'Week']");
+    expect(chartSource).toContain("['all', 'All time']");
+    expect(chartSource).toContain('buildNetAssetsTrendGeometry(netAssetsSnapshots.map');
+    expect(chartSource).toContain('savePortfolioPerformancePeriodPreference(next)');
   });
 
   it('uses responsive numeric KPI cards and anchors the first monthly breakdown column', () => {
@@ -68,6 +78,10 @@ describe('Portfolio Performance panel integration', () => {
     expect(translatePortfolioPerformanceText('Annualized XIRR · ACT/365', 'ru')).toBe('Годовая XIRR · ACT/365');
     expect(translatePortfolioPerformanceText('Cumulative return trend', 'ru')).toBe('Динамика накопленной доходности');
     expect(translatePortfolioPerformanceText('Monthly cumulative return trend', 'ru')).toBe('Динамика накопленной доходности по месяцам');
+    expect(translatePortfolioPerformanceText('Net assets', 'ru')).toBe('Чистые активы');
+    expect(translatePortfolioPerformanceText('Week', 'ru')).toBe('Неделя');
+    expect(translatePortfolioPerformanceText('Year-to-date', 'ru')).toBe('С начала года');
+    expect(translatePortfolioPerformanceText('All time', 'ru')).toBe('За всё время');
     expect(translatePortfolioPerformanceText(
       'A broker income/cost row ambiguously matches multiple manual Cash Activity postings; the summary is withheld until the records are reviewed.',
       'ru'
