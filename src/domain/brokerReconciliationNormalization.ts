@@ -43,10 +43,10 @@ export interface NormalizedCashflow {
   at: number | null;
 }
 
-export const EXECUTION_EVENT_TYPES = new Set<PortfolioTransactionEvent['type']>([
+const EXECUTION_EVENT_TYPES = new Set<PortfolioTransactionEvent['type']>([
   'trade.buy', 'trade.sell', 'cash-holding.buy', 'cash-holding.sell'
 ]);
-export const CASHFLOW_EVENT_TYPES = new Set<PortfolioTransactionEvent['type']>([
+const CASHFLOW_EVENT_TYPES = new Set<PortfolioTransactionEvent['type']>([
   'dividend', 'interest.income', 'fee', 'margin.interest', 'cash.deposit', 'cash.withdrawal',
   'cash.transfer', 'cash.adjustment'
 ]);
@@ -211,7 +211,7 @@ export function sameCashflowObservation(left: NormalizedCashflow, right: Normali
     left.at === right.at;
 }
 
-export const SIGNED_CASHFLOW_EVENT_TYPES = new Set<PortfolioTransactionEvent['type']>([
+const SIGNED_CASHFLOW_EVENT_TYPES = new Set<PortfolioTransactionEvent['type']>([
   'cash.deposit', 'cash.withdrawal', 'cash.transfer', 'cash.adjustment', 'dividend', 'interest.income'
 ]);
 
