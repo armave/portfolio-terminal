@@ -112,13 +112,13 @@ describe('Margin browser smoke quote-context ownership', () => {
     expect(operationsSmoke).toContain("async function waitForWorkerRequestsToSettle(worker, label, timeoutMs = 20_000, quietWindowMs = 400)");
     expect(operationsSmoke).toContain('return Date.now() - quietSince >= quietWindowMs;');
     expect(operationsSmoke).toContain("'initial authenticated workspace requests and debounced cloud checkpoints to settle'");
-    expect(operationsSmoke).toContain('20_000,\\n    1_000');
+    expect(operationsSmoke).toContain('20_000,\n    1_000');
     expect(operationsSmoke).toContain("localStorage.setItem(recoveryKey, serialized)");
     expect(operationsSmoke).toContain("indexedDB.open('portfolio-terminal-history-cache::owner', 1)");
     expect(operationsSmoke).toContain("store.put(state, 'portfolio-state-v1')");
     expect(operationsSmoke).toContain("store.put(state, 'portfolio-state-v1:last-known-good')");
     expect(operationsSmoke).toContain("'seeded synthetic portfolio startup requests to settle'");
-    expect(operationsSmoke).toContain('20_000,\\n      1_000');
+    expect(operationsSmoke).toContain('20_000,\n      1_000');
     expect(operationsSmoke).toContain('let cloudStatePlainPayload = null');
     expect(operationsSmoke).toContain('worker.setCloudStateSnapshot(seededCloudSnapshot)');
     expect(operationsSmoke).toContain('cloudStatePlainPayload = cloudSnapshot');
