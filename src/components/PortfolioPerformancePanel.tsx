@@ -27,6 +27,7 @@ const PERFORMANCE_RU_COPY: Record<string, string> = {
   "Broker-reported": "По данным брокера",
   "App-derived fallback": "Резервная оценка приложения",
   "Mixed valuation sources": "Смешанные источники оценки",
+  "Valuation source legend": "Легенда источников оценки",
   "Some observations are app-derived fallback estimates because complete broker valuation data was unavailable. They are not broker-reported.": "Некоторые наблюдения являются резервными оценками приложения, поскольку полные данные оценки брокера были недоступны. Это не данные брокера.",
   "Data coverage": "Покрытие данных",
   "History readiness": "Готовность истории",
