@@ -12,7 +12,7 @@ import {
   type PerformanceSeries,
   type PerformanceIncomeCostSummary
 } from './portfolioPerformance';
-import { isPortfolioPerformanceValuationSnapshot } from './portfolioPerformanceCapture';
+import { getPortfolioPerformanceValuationSource, isPortfolioPerformanceValuationSnapshot } from './portfolioPerformanceCapture';
 import type { PortfolioState } from '../types/portfolio';
 import {
   mapAttributionItemFlows,
@@ -22,6 +22,7 @@ import {
 
 export interface PortfolioPerformanceReport {
   status: 'available' | 'provisional' | 'unavailable';
+  source?: 'broker' | 'app-derived' | 'mixed';
   reason?: string;
   quality?: 'current' | 'provisional';
   currency?: string;
@@ -52,6 +53,14 @@ export interface PortfolioPerformanceReport {
   warnings: string[];
 }
 
+function resolveValuationSource(
+  snapshots: readonly PortfolioPerformanceValuationSnapshot[]
+): 'broker' | 'app-derived' | 'mixed' | undefined {
+  const sources = new Set(snapshots.map(getPortfolioPerformanceValuationSource));
+  if (sources.size > 1) return 'mixed';
+  return sources.values().next().value;
+}
+
 export function buildPortfolioPerformanceReport(
   state: Pick<PortfolioState, 'performanceValuations' | 'transactionEvents' | 'cashflows'>
 ): PortfolioPerformanceReport {
@@ -64,10 +73,12 @@ export function buildPortfolioPerformanceReport(
     completeCashflowBaselinePresent: snapshots.some(snapshot => snapshot.cashflowHistoryComplete),
     provisionalObservations: snapshots.filter(snapshot => snapshot.quality === 'provisional').length
   };
+  const historySource = resolveValuationSource(snapshots);
 
   if (snapshots.length < 2) {
     return {
       status: 'unavailable',
+      source: historySource,
       reason: 'Portfolio valuation history is being collected. At least two daily observations are required.',
       observationCount: snapshots.length,
       historyReadiness,
@@ -79,6 +90,7 @@ export function buildPortfolioPerformanceReport(
   if (firstComplete < 0) {
     return {
       status: 'unavailable',
+      source: historySource,
       reason: 'A complete broker cashflow-history baseline is required before cash-flow-adjusted performance can be calculated.',
       observationCount: snapshots.length,
       historyReadiness,
@@ -87,11 +99,24 @@ export function buildPortfolioPerformanceReport(
   }
 
   const usableSnapshots = snapshots.slice(firstComplete);
+  const usableSource = resolveValuationSource(usableSnapshots);
   if (usableSnapshots.length < 2 || usableSnapshots.some(snapshot => !snapshot.cashflowHistoryComplete)) {
     return {
       status: 'unavailable',
+      source: usableSource,
       reason: 'The valuation history does not contain two observations with continuous, verified cashflow coverage.',
       observationCount: snapshots.length,
+      historyReadiness,
+      warnings: []
+    };
+  }
+
+  if (usableSource === 'mixed') {
+    return {
+      status: 'unavailable',
+      source: 'mixed',
+      reason: 'Performance returns cannot mix broker-reported valuations with app-derived fallback estimates. Select a period containing one valuation source only.',
+      observationCount: usableSnapshots.length,
       historyReadiness,
       warnings: []
     };
@@ -101,6 +126,7 @@ export function buildPortfolioPerformanceReport(
   if (usableSnapshots.some(snapshot => snapshot.currency !== currency)) {
     return {
       status: 'unavailable',
+      source: usableSource,
       reason: 'Portfolio valuation history contains mixed currencies. Historical FX conversion is not enabled.',
       observationCount: usableSnapshots.length,
       historyReadiness,
@@ -109,6 +135,7 @@ export function buildPortfolioPerformanceReport(
   }
 
   const sourceCoverage = {
+    valuationSource: usableSource === 'mixed' ? 'app-derived' : usableSource,
     pricedHoldings: usableSnapshots[usableSnapshots.length - 1].pricedHoldings,
     unpricedHoldings: usableSnapshots[usableSnapshots.length - 1].unpricedHoldings,
     provider: usableSnapshots[usableSnapshots.length - 1].provider,
@@ -136,6 +163,7 @@ export function buildPortfolioPerformanceReport(
   if ('reason' in externalFlowResult) {
     return {
       status: 'unavailable',
+      source: usableSource,
       reason: externalFlowResult.reason,
       observationCount: usableSnapshots.length,
       historyReadiness,
@@ -150,6 +178,7 @@ export function buildPortfolioPerformanceReport(
   if (timeWeighted.status === 'unavailable') {
     return {
       status: 'unavailable',
+      source: usableSource,
       reason: timeWeighted.reason,
       observationCount: usableSnapshots.length,
       historyReadiness,
@@ -234,6 +263,7 @@ export function buildPortfolioPerformanceReport(
 
   return {
     status,
+    source: usableSource,
     quality: status === 'available' ? 'current' : 'provisional',
     currency,
     startAt,
