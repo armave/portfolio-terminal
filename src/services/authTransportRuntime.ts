@@ -307,6 +307,11 @@ export function createAuthTransportRuntime(dependencies: AuthTransportRuntimeDep
   const fetchStartupBundle = async (secret: string): Promise<AuthStartupBundle | null> => {
     const cleanSecret = typeof secret === "string" ? secret.trim() : "";
     if (!cleanSecret) return null;
+    if (startupBundleCache?.token === cleanSecret &&
+        currentUserCache?.token === cleanSecret &&
+        currentUserCache.expiresAt > now()) {
+      return startupBundleCache.bundle;
+    }
     try {
       const result = await requestStartupResource("/api/auth/startup-bundle", cleanSecret);
       if (result.response.status === 401 || result.response.status === 403) {
@@ -392,6 +397,11 @@ export function createAuthTransportRuntime(dependencies: AuthTransportRuntimeDep
       method: "POST", body: { name, password, bootstrapSecret }
     }));
     clearCloudSyncDiagnostics();
+    // Bootstrap is the one sign-in path where the account is created in this
+    // browser. Fetch its role-scoped startup bundle immediately so account
+    // activation cannot fall back to a separate identity/key/snapshot sequence.
+    const bundle = await fetchStartupBundle(session.token);
+    if (!bundle) throw new Error("The newly created administrator session could not be validated.");
     return session;
   };
 

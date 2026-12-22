@@ -150,6 +150,39 @@ describe('auth transport runtime', () => {
     expect(fetchImpl).toHaveBeenCalledTimes(2);
   });
 
+  it('fetches the role-scoped startup bundle immediately after first-admin bootstrap and reuses it during validation', async () => {
+    const bundle = {
+      user: admin,
+      cloudKey: 'shared-cloud-key',
+      state: { encryptedPayload: 'aesgcm:v2:cloud-ciphertext' },
+      stateRevision: 3
+    };
+    const fetchImpl = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        token: 'bootstrap-token',
+        user: admin,
+        expiresAt: 99
+      }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify(bundle), {
+        status: 200,
+        headers: { 'Cache-Control': 'no-store' }
+      })) as unknown as typeof fetch;
+    const { runtime } = createRuntime(fetchImpl);
+
+    await expect(runtime.bootstrapAdmin('Admin', 'password', 'bootstrap'))
+      .resolves.toMatchObject({ token: 'bootstrap-token' });
+    await expect(runtime.validateGatewaySecret('bootstrap-token')).resolves.toBe(true);
+    expect(runtime.consumeStartupBundle('bootstrap-token')).toMatchObject({
+      user: { id: 'admin-1' },
+      cloudKey: 'shared-cloud-key',
+      stateRevision: 3
+    });
+    expect((fetchImpl as unknown as ReturnType<typeof vi.fn>).mock.calls.map(([url]) => String(url))).toEqual([
+      'https://worker.example/api/auth/bootstrap',
+      'https://worker.example/api/auth/startup-bundle'
+    ]);
+  });
+
   it('normalizes legacy account language and rejects malformed user records', async () => {
     const fetchImpl = vi.fn()
       .mockResolvedValueOnce(new Response(JSON.stringify({ token: 'login-token', user: guest, expiresAt: 99 }), { status: 200 }))
