@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef } from 'preact/hooks';
 import { usePortfolioSelector } from '../store/portfolioStore';
 import type { PortfolioState } from '../types/portfolio';
 import type { CashflowCategory } from '../types/portfolioTransaction';
+import { hasKnownCashflowDirection } from '../domain/cashflowClassification';
 import { getAppLanguage, translateText } from '../services/i18n';
 import { buildCashActivityRows, categoryLabel, type CashActivityRow } from '../features/trades/cashActivityRows';
 import { getWorkspaceDisclosurePreference, saveWorkspaceDisclosurePreference } from '../services/storage';
