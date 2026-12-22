@@ -166,7 +166,6 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
   const hasMarginPositions = marginPositionTickers.length > 0;
   const showPortfolioPerformanceHistory = shouldShowPortfolioPerformanceHistory(
     activeDeskView,
-    marginPositionTickers,
     permissions.isAdmin
   );
   const emptyStateContext = usePortfolioSelector(
