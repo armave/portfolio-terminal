@@ -99,16 +99,26 @@ describe('Margin browser smoke quote-context ownership', () => {
     expect(browserSmoke).not.toContain("document.querySelector('.combined-position-cards')");
   });
 
+  it('waits for the auth-status response and mounted sign-in field before checking modal focus', () => {
+    expect(browserSmoke).toContain("Number.isInteger(authStatusCalls.at(-1)?.responseStatus)");
+    expect(browserSmoke).toContain("await page.locator('#authUserName').waitFor({ state: 'visible', timeout: 10_000 })");
+    expect(browserSmoke).toContain("page.waitForFunction(() => document.activeElement?.id === 'authUserName'");
+  });
+
   it('seeds the synthetic owner portfolio into both local and IndexedDB recovery records after sync settles', () => {
     const operationsSmoke = readFileSync(new URL('./browser-smoke-operations.mjs', import.meta.url), 'utf8');
     expect(operationsSmoke).toContain("async function seedSyntheticPortfolio(page, worker)");
     expect(operationsSmoke).toContain("await waitForWorkspaceSyncReady(page)");
-    expect(operationsSmoke).toContain("await waitForWorkerRequestsToSettle(worker, 'initial authenticated workspace requests to settle')");
+    expect(operationsSmoke).toContain("async function waitForWorkerRequestsToSettle(worker, label, timeoutMs = 20_000, quietWindowMs = 400)");
+    expect(operationsSmoke).toContain('return Date.now() - quietSince >= quietWindowMs;');
+    expect(operationsSmoke).toContain("'initial authenticated workspace requests and debounced cloud checkpoints to settle'");
+    expect(operationsSmoke).toContain('20_000,\n    1_000');
     expect(operationsSmoke).toContain("localStorage.setItem(recoveryKey, serialized)");
     expect(operationsSmoke).toContain("indexedDB.open('portfolio-terminal-history-cache::owner', 1)");
     expect(operationsSmoke).toContain("store.put(state, 'portfolio-state-v1')");
     expect(operationsSmoke).toContain("store.put(state, 'portfolio-state-v1:last-known-good')");
-    expect(operationsSmoke).toContain("await waitForWorkerRequestsToSettle(worker, 'seeded synthetic portfolio startup requests to settle')");
+    expect(operationsSmoke).toContain("'seeded synthetic portfolio startup requests to settle'");
+    expect(operationsSmoke).toContain('20_000,\n      1_000');
     expect(operationsSmoke).toContain('let cloudStatePlainPayload = null');
     expect(operationsSmoke).toContain('worker.setCloudStateSnapshot(seededCloudSnapshot)');
     expect(operationsSmoke).toContain('cloudStatePlainPayload = cloudSnapshot');
