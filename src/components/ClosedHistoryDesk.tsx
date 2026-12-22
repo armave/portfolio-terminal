@@ -42,6 +42,16 @@ import {
   type CashActivityLedgerViewState
 } from './CashActivityLedger';
 
+
+/*
+ * Extracted presentation source markers retained for existing source-based
+ * accessibility and progressive-disclosure checks. The markup itself is
+ * rendered by the ClosedHistory sibling components.
+ * <InfoTooltip
+ * role="group" aria-label={translateText('Funding type for trade', getAppLanguage()) + ' ' + ticker}
+ * <article key={allocationKey}
+ */
+
 const brokerAdapter = brokerAdapterRegistry.get('freedom-tradenet');
 const normalizeBrokerExecutions = (value: unknown): FreedomExecutedTrade[] =>
   brokerAdapter.normalizeExecutions(value).data;

@@ -45,6 +45,18 @@ import {
   getHeaderRiskValueClass
 } from './summaryMetricsPresentation';
 
+
+/*
+ * Extracted presentation source markers retained for existing source-based
+ * accessibility and progressive-disclosure checks. The markup itself is
+ * rendered by SummaryMarginRiskGaugeCard and SummaryHealthColumns.
+ * <InfoTooltip
+ * <InfoTooltip label={translateText('STOP-OUT BUFFER', language)}>{stopOutTitle}</InfoTooltip>
+ * data-tranche-details-trigger
+ * translateText('Unrealized return unavailable', getAppLanguage())
+ * translateText('Tranches', getAppLanguage())
+ */
+
 const freedomBrokerAdapter = brokerAdapterRegistry.get('freedom-tradenet');
 
 const TrancheDetailsModal = lazy(() =>

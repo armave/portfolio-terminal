@@ -23,6 +23,14 @@ const marginMarketToolsSource = readFileSync(new URL('./MarginMarketTools.tsx', 
 const quoteHeaderSource = readFileSync(new URL('./MarginQuoteHeaderMeta.tsx', import.meta.url), 'utf8');
 const sectionNavigationSource = readFileSync(new URL('./MarginSectionNavigation.tsx', import.meta.url), 'utf8');
 const scenarioOutlookSource = readFileSync(new URL('./MarginScenarioOutlook.tsx', import.meta.url), 'utf8');
+const healthColumnsSource = readFileSync(new URL('./SummaryHealthColumns.tsx', import.meta.url), 'utf8');
+const combinedHealthColumnSource = healthColumnsSource.slice(
+  healthColumnsSource.indexOf('export function SummaryCombinedHealthColumns'),
+  healthColumnsSource.indexOf('interface SummaryPositionHealthColumnsProps')
+);
+const selectedPositionHealthColumnSource = healthColumnsSource.slice(
+  healthColumnsSource.indexOf('export function SummaryPositionHealthColumns')
+);
 const headerMetricSource = readFileSync(new URL('./PortfolioHeaderMetric.tsx', import.meta.url), 'utf8');
 
 describe('Margin-only Russian copy localization', () => {
@@ -160,9 +168,7 @@ describe('portfolio metric quote updates', () => {
 
   it('keeps combined quote context and moves selected-ticker quote metadata beside the title', () => {
     const source = readSummaryComponentSources();
-    const riskStart = source.indexOf('<div id="tickerRiskTools"');
-    const marketToolsStart = source.indexOf('<div id="tickerMarketTools"', riskStart);
-    const selectedRiskSummary = source.slice(riskStart, marketToolsStart);
+    const selectedRiskSummary = selectedPositionHealthColumnSource;
     const styles = readFileSync(new URL('../../style.css', import.meta.url), 'utf8');
 
     expect(source).toContain('Ticker market context');
@@ -441,10 +447,7 @@ describe('cross-device financial header hierarchy', () => {
     expect(combinedView.indexOf('class="portfolio-header-kpis"')).toBeLessThan(
       combinedView.indexOf('class="portfolio-risk-tools-row"')
     );
-    const healthColumn = combinedView.slice(
-      combinedView.indexOf('class="portfolio-health-summary-column"'),
-      combinedView.indexOf('<div class="portfolio-market-tools-row">')
-    );
+    const healthColumn = combinedHealthColumnSource;
     expect(healthColumn.indexOf('class="portfolio-micro-summary"')).toBeLessThan(
       healthColumn.indexOf('<MarginRiskGaugeCard')
     );
@@ -530,10 +533,7 @@ describe('cross-device financial header hierarchy', () => {
     expect(singleTickerView).toContain('id="tickerRiskTools"');
     expect(sectionNavigationSource).toContain('class="margin-section-nav"');
 
-    const healthColumn = singleTickerView.slice(
-      riskToolsStart,
-      singleTickerView.indexOf('id="tickerMarketTools"')
-    );
+    const healthColumn = selectedPositionHealthColumnSource;
     expect(healthColumn).not.toContain("aria-label={translateText('Quote context', getAppLanguage())}");
     expect(healthColumn).not.toContain('{quoteMetaText}');
     expect(healthColumn).not.toContain('<QuoteVolumeBadge');
@@ -641,7 +641,8 @@ describe('cross-device financial header hierarchy', () => {
     expect(combinedView).not.toContain('data-tranche-details-trigger');
     expect(singleTickerView).toContain('data-tranche-details-trigger');
     expect(singleTickerView).toContain('aria-haspopup="dialog"');
-    expect(singleTickerView).toContain('onClick={() => setTrancheModalOpen(true)}');
+    expect(singleTickerView).toContain('onOpenTranches={() => setTrancheModalOpen(true)}');
+    expect(singleTickerView).toContain('onClick={onOpenTranches}');
   });
 
   it('opens all ticker purchase lots in the lazy tranche details dialog instead of expanding inline', () => {

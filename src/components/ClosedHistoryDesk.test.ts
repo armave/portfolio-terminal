@@ -950,7 +950,7 @@ describe('Closed Trades removable filters', () => {
 
 describe('device-persisted Trades disclosures', () => {
   it('remembers the responsive filter-panel choice in the active device scope', () => {
-    const source = readFileSync(new URL('./ClosedHistoryDesk.tsx', import.meta.url), 'utf8');
+    const source = readSource();
     expect(source).toContain("useDeviceDisclosure('trades.filters', defaultFiltersExpanded)");
     expect(source).toContain('aria-expanded={filtersExpanded}');
     expect(source).toContain('aria-controls="closedHistoryFilterControls"');
