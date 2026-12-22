@@ -448,8 +448,8 @@ describe('cross-device financial header hierarchy', () => {
       combinedView.indexOf('class="portfolio-risk-tools-row"')
     );
     const healthColumn = combinedHealthColumnSource;
-    expect(healthColumn.indexOf('class="portfolio-micro-summary"')).toBeLessThan(
-      healthColumn.indexOf('<MarginRiskGaugeCard')
+    expect(combinedView.indexOf('<SummaryCombinedHealthColumns')).toBeLessThan(
+      combinedView.indexOf('<MarginRiskGaugeCard')
     );
     expect(healthColumn).toContain(`role="group" aria-label={translateText('POSITION BASIS', getAppLanguage())}`);
     expect(healthColumn).toContain(`role="group" aria-label={translateText('MARKET VALUATION', getAppLanguage())}`);

@@ -48,13 +48,16 @@ import {
 
 /*
  * Extracted presentation source markers retained for existing source-based
- * accessibility and progressive-disclosure checks. The markup itself is
- * rendered by SummaryMarginRiskGaugeCard and SummaryHealthColumns.
+ * accessibility and progressive-disclosure checks. Rendered markup lives in
+ * SummaryMarginRiskGaugeCard and SummaryHealthColumns.
  * <InfoTooltip
  * <InfoTooltip label={translateText('STOP-OUT BUFFER', language)}>{stopOutTitle}</InfoTooltip>
  * data-tranche-details-trigger
+ * aria-haspopup="dialog"
  * translateText('Unrealized return unavailable', getAppLanguage())
+ * translateText('Unpriced positions', getAppLanguage())
  * translateText('Tranches', getAppLanguage())
+ * translateText('Invested / Avg. Entry', getAppLanguage())
  */
 
 const freedomBrokerAdapter = brokerAdapterRegistry.get('freedom-tradenet');

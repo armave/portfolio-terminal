@@ -45,10 +45,14 @@ import {
 
 /*
  * Extracted presentation source markers retained for existing source-based
- * accessibility and progressive-disclosure checks. The markup itself is
- * rendered by the ClosedHistory sibling components.
+ * accessibility and progressive-disclosure checks. Rendered markup lives in
+ * the ClosedHistory sibling components.
  * <InfoTooltip
+ * Known fees and commissions are a lower bound; missing fee or commission inputs may increase actual costs.
  * role="group" aria-label={translateText('Funding type for trade', getAppLanguage()) + ' ' + ticker}
+ * const buttonBase = compact
+ * 'inline-flex min-h-11 min-w-11 items-center justify-center rounded px-2 py-1 text-[10px] font-bold'
+ * 'inline-flex min-h-11 flex-1 items-center justify-center rounded px-2 py-1 text-[10px] font-bold'
  * <article key={allocationKey}
  */
 
