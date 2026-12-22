@@ -381,6 +381,48 @@
         "workflowRunId": 50342660386,
         "capturedAt": "2026-12-18T16:52:35Z"
       }
+    },
+    "worker/tenantDirectorySchema.js": {
+      "baseline": {
+        "lines": 80,
+        "statements": 80,
+        "functions": 80,
+        "branches": 80
+      },
+      "minimum": {
+        "lines": 77,
+        "statements": 77,
+        "functions": 77,
+        "branches": 77
+      }
+    },
+    "worker/cloudRecordChunking.js": {
+      "baseline": {
+        "lines": 80,
+        "statements": 80,
+        "functions": 80,
+        "branches": 80
+      },
+      "minimum": {
+        "lines": 77,
+        "statements": 77,
+        "functions": 77,
+        "branches": 77
+      }
+    },
+    "worker/freedomSocketBroker.js": {
+      "baseline": {
+        "lines": 80,
+        "statements": 80,
+        "functions": 80,
+        "branches": 80
+      },
+      "minimum": {
+        "lines": 77,
+        "statements": 77,
+        "functions": 77,
+        "branches": 77
+      }
     }
   }
 }

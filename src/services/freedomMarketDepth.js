@@ -1,29 +1,74 @@
+// @ts-check
+
 export const MAX_FREEDOM_MARKET_DEPTH_LEVELS_PER_SIDE = 1000;
 const MAX_BOOK_POSITIONS = MAX_FREEDOM_MARKET_DEPTH_LEVELS_PER_SIDE * 2;
 const MAX_UPDATE_ROWS = MAX_BOOK_POSITIONS;
 
+/** @typedef {"B" | "S"} MarketDepthSide */
+/** @typedef {{side: MarketDepthSide, position: number, price?: number, quantity?: number}} NormalizedMarketDepthRow */
+/** @typedef {{position: number, side?: MarketDepthSide, price?: number, quantity?: number}} NormalizedMarketDepthDeletion */
+/** @typedef {{side: MarketDepthSide, position: number, price: number, quantity: number}} MarketDepthBookLevel */
+/** @typedef {{position: number, price: number, quantity: number}} MarketDepthSnapshotLevel */
+/** @typedef {{sequence: number | "?", del: string, ins: string, upd: string}} RecentMarketDepthUpdate */
+/**
+ * @typedef {{
+ *   symbol: string,
+ *   sequence?: number,
+ *   reportedDepth?: number,
+ *   providerFeedLevel: number,
+ *   minStep?: number,
+ *   stepPrice?: number,
+ *   providerLevelCount: number,
+ *   providerBidRowCount: number,
+ *   providerAskRowCount: number,
+ *   initialSequence?: number,
+ *   initialReportedDepth?: number,
+ *   initialRawInsertionCount?: number,
+ *   initialAcceptedInsertionCount?: number,
+ *   initialRejectedInsertionCount?: number,
+ *   initialBidInsertionCount?: number,
+ *   initialAskInsertionCount?: number,
+ *   updateCount: number,
+ *   insertionsApplied: number,
+ *   rowUpdatesApplied: number,
+ *   deletionsApplied: number,
+ *   captureDurationMs?: number,
+ *   bids: MarketDepthSnapshotLevel[],
+ *   asks: MarketDepthSnapshotLevel[]
+ * }} FreedomMarketDepthSnapshot
+ */
+
 export class FreedomMarketDepthOutOfSyncError extends Error {
+  /** @param {string} message */
   constructor(message) {
     super(message);
     this.name = "FreedomMarketDepthOutOfSyncError";
+    /** @type {"BOOK_OUT_OF_SYNC"} */
     this.code = "BOOK_OUT_OF_SYNC";
   }
 }
 
+/** @param {unknown} value @returns {value is Record<string, unknown>} */
 function isRecord(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
+/** @param {unknown} value @returns {unknown[]} */
 function rows(value) {
   return Array.isArray(value) ? value : isRecord(value) ? [value] : [];
 }
 
-/** Stateful accumulator for TradeNet's single, shared bid/ask position space. */
+/**
+ * Stateful accumulator for TradeNet's single, shared bid/ask position space.
+ * @param {unknown} requestedSymbol
+ * @returns {{apply: (payload: unknown) => number, snapshot: (captureDurationMs?: number) => FreedomMarketDepthSnapshot, readonly updateCount: number}}
+ */
 export function createFreedomMarketDepthBook(requestedSymbol) {
   const symbol = String(requestedSymbol || "").trim().toUpperCase();
   if (!symbol) throw new Error("TradeNet market-depth update did not match the requested symbol.");
 
   // TradeNet k is a global order-book index, not an index local to each side.
+  /** @type {Map<number, MarketDepthBookLevel>} */
   const levels = new Map();
   let maxPosition = -1;
   let updateCount = 0;
@@ -37,6 +82,7 @@ export function createFreedomMarketDepthBook(requestedSymbol) {
   let insertionsApplied = 0;
   let rowUpdatesApplied = 0;
   // Retain a compact, bounded update trail so position drift can be traced to the first bad delta.
+  /** @type {RecentMarketDepthUpdate[]} */
   const recentUpdates = [];
   let initialSequence;
   let initialReportedDepth;
@@ -70,20 +116,24 @@ export function createFreedomMarketDepthBook(requestedSymbol) {
   };
 
   // Tradernet payloads can encode numeric fields as JSON numbers or numeric strings.
+  /** @param {unknown} value @returns {number | null} */
   const finiteNumber = value => {
     if (typeof value === "number") return Number.isFinite(value) ? value : null;
     if (typeof value !== "string" || value.trim() === "") return null;
     const parsed = Number(value.trim());
     return Number.isFinite(parsed) ? parsed : null;
   };
+  /** @param {unknown} value @returns {number | null} */
   const normalizePosition = value => {
     const position = finiteNumber(value);
-    return Number.isSafeInteger(position) && position >= 0 ? position : null;
+    return typeof position === "number" && Number.isSafeInteger(position) && position >= 0 ? position : null;
   };
+  /** @param {unknown} value @returns {number | null} */
   const normalizeProviderFeedLevel = value => {
     const level = finiteNumber(value);
-    return Number.isSafeInteger(level) && level >= 1 ? level : null;
+    return typeof level === "number" && Number.isSafeInteger(level) && level >= 1 ? level : null;
   };
+  /** @param {unknown} value @returns {MarketDepthSide | null} */
   const normalizeSide = value => {
     if (typeof value === "boolean") return value ? "B" : "S";
     if (typeof value === "number" && Number.isFinite(value)) {
@@ -95,6 +145,7 @@ export function createFreedomMarketDepthBook(requestedSymbol) {
       : sideValue === "S" || sideValue === "SELL" ? "S" : null;
   };
 
+  /** @param {unknown} value @param {boolean} [requireValues=true] @returns {NormalizedMarketDepthRow | null} */
   const normalizeRow = (value, requireValues = true) => {
     if (!isRecord(value)) return null;
     const side = normalizeSide(value.s);
@@ -114,6 +165,7 @@ export function createFreedomMarketDepthBook(requestedSymbol) {
 
   // Some live TradeNet del rows contain only a position (or a numeric k).
   // A delete needs the global position; side/price/quantity are optional hints.
+  /** @param {unknown} value @returns {NormalizedMarketDepthDeletion | null} */
   const normalizeDeletion = value => {
     const numericPosition = typeof value === "number" || typeof value === "string"
       ? normalizePosition(value)
@@ -137,7 +189,15 @@ export function createFreedomMarketDepthBook(requestedSymbol) {
     };
   };
 
+  /**
+   * @param {string} operation
+   * @param {Record<string, unknown>} update
+   * @param {{position: number, side?: MarketDepthSide, price?: number}} row
+   * @param {MarketDepthBookLevel} existing
+   * @returns {string}
+   */
   const describePositionConflict = (operation, update, row, existing) => {
+    /** @param {unknown} value @param {boolean} [deletion=false] */
     const compactRows = (value, deletion = false) => rows(value).slice(0, 24).map(item => {
       const normalized = deletion ? normalizeDeletion(item) : normalizeRow(item, false);
       return normalized
@@ -159,6 +219,7 @@ export function createFreedomMarketDepthBook(requestedSymbol) {
   };
 
   // Delete one global position and shift every later row, including the other side.
+  /** @param {number} position @returns {MarketDepthBookLevel | null} */
   const deleteAt = position => {
     const removed = levels.get(position);
     if (!removed) return null;
@@ -174,8 +235,11 @@ export function createFreedomMarketDepthBook(requestedSymbol) {
     return removed;
   };
 
+  /** @param {unknown} payload @returns {number} */
   const apply = payload => {
+    /** @type {Array<Record<string, unknown>>} */
     const updates = [];
+    /** @param {unknown} value */
     const collectUpdates = value => {
       if (Array.isArray(value)) {
         for (const item of value) collectUpdates(item);
@@ -208,14 +272,15 @@ export function createFreedomMarketDepthBook(requestedSymbol) {
         throw new Error("TradeNet Market Depth feed level was invalid.");
       }
       const rawDeletions = rows(update.del);
-      const deletions = rawDeletions.map(normalizeDeletion);
-      if (deletions.some(row => row === null)) {
+      const normalizedDeletions = rawDeletions.map(normalizeDeletion);
+      if (normalizedDeletions.some(row => row === null)) {
         throw new Error("TradeNet Market Depth deletion row did not contain a valid global position.");
       }
+      const deletions = normalizedDeletions.filter((row) => row !== null);
       const rawInsertions = rows(update.ins);
-      const insertions = rawInsertions.map(row => normalizeRow(row)).filter(Boolean);
+      const insertions = rawInsertions.map((row) => normalizeRow(row)).filter(isBookLevel);
       const rawRowUpdates = rows(update.upd);
-      const rowUpdates = rawRowUpdates.map(row => normalizeRow(row)).filter(Boolean);
+      const rowUpdates = rawRowUpdates.map((row) => normalizeRow(row)).filter(isBookLevel);
 
       // Capture the first provider snapshot before any normalization/aggregation so a shallow
       // account feed can be distinguished from rows rejected by the parser or grouped by price.
@@ -233,6 +298,7 @@ export function createFreedomMarketDepthBook(requestedSymbol) {
         throw new Error("TradeNet sent more Market Depth rows than this stream can safely process.");
       }
 
+      /** @param {unknown} value @param {boolean} [deletion=false] */
       const historyRows = (value, deletion = false) => rows(value).slice(0, 24).map(item => {
         const normalized = deletion ? normalizeDeletion(item) : normalizeRow(item, false);
         return normalized
@@ -331,7 +397,9 @@ export function createFreedomMarketDepthBook(requestedSymbol) {
     return applied;
   };
 
+  /** @param {number | undefined} [captureDurationMs] @returns {FreedomMarketDepthSnapshot} */
   const snapshot = (captureDurationMs = undefined) => {
+    /** @param {MarketDepthSide} side @returns {MarketDepthSnapshotLevel[]} */
     const collectSide = side => {
       const result = [];
       for (let position = 0; position <= maxPosition && result.length < MAX_FREEDOM_MARKET_DEPTH_LEVELS_PER_SIDE; position += 1) {
@@ -353,8 +421,8 @@ export function createFreedomMarketDepthBook(requestedSymbol) {
       ...(Number.isSafeInteger(sequence) ? { sequence } : {}),
       ...(Number.isSafeInteger(reportedDepth) && reportedDepth >= 0 ? { reportedDepth } : {}),
       providerFeedLevel,
-      ...(Number.isFinite(minStep) && minStep > 0 ? { minStep } : {}),
-      ...(Number.isFinite(stepPrice) && stepPrice > 0 ? { stepPrice } : {}),
+      ...(typeof minStep === "number" && Number.isFinite(minStep) && minStep > 0 ? { minStep } : {}),
+      ...(typeof stepPrice === "number" && Number.isFinite(stepPrice) && stepPrice > 0 ? { stepPrice } : {}),
       providerLevelCount: bids.length + asks.length,
       providerBidRowCount: bids.length,
       providerAskRowCount: asks.length,
@@ -369,7 +437,7 @@ export function createFreedomMarketDepthBook(requestedSymbol) {
       insertionsApplied,
       rowUpdatesApplied,
       deletionsApplied,
-      ...(Number.isFinite(captureDurationMs) && captureDurationMs >= 0 ? { captureDurationMs } : {}),
+      ...(typeof captureDurationMs === "number" && Number.isFinite(captureDurationMs) && captureDurationMs >= 0 ? { captureDurationMs } : {}),
       bids,
       asks
     };
@@ -378,8 +446,13 @@ export function createFreedomMarketDepthBook(requestedSymbol) {
   return { apply, snapshot, get updateCount() { return updateCount; } };
 }
 
-/** Aggregate multiple broker rows at the same price into market-by-price levels. */
+/**
+ * Aggregate multiple broker rows at the same price into market-by-price levels.
+ * @param {FreedomMarketDepthSnapshot} snapshot
+ * @returns {FreedomMarketDepthSnapshot}
+ */
 export function groupFreedomMarketDepthByPrice(snapshot) {
+  /** @param {MarketDepthSnapshotLevel[]} levels @returns {MarketDepthSnapshotLevel[]} */
   const group = levels => {
     const quantities = new Map();
     for (const level of levels) {
@@ -396,6 +469,12 @@ export function groupFreedomMarketDepthByPrice(snapshot) {
   };
 }
 
+/**
+ * @param {unknown} payload
+ * @param {unknown} requestedSymbol
+ * @param {number | undefined} [captureDurationMs]
+ * @returns {FreedomMarketDepthSnapshot}
+ */
 export function sanitizeFreedomMarketDepth(payload, requestedSymbol, captureDurationMs = undefined) {
   const book = createFreedomMarketDepthBook(requestedSymbol);
   book.apply(payload);
