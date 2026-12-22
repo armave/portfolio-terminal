@@ -441,7 +441,7 @@ export function createFreedomMarketDepthBook(requestedSymbol) {
     return {
       symbol,
       ...(Number.isSafeInteger(sequence) ? { sequence } : {}),
-      ...(Number.isSafeInteger(reportedDepth) && reportedDepth >= 0 ? { reportedDepth } : {}),
+      ...(typeof reportedDepth === "number" && Number.isSafeInteger(reportedDepth) && reportedDepth >= 0 ? { reportedDepth } : {}),
       providerFeedLevel,
       ...(typeof minStep === "number" && Number.isFinite(minStep) && minStep > 0 ? { minStep } : {}),
       ...(typeof stepPrice === "number" && Number.isFinite(stepPrice) && stepPrice > 0 ? { stepPrice } : {}),

@@ -15,7 +15,8 @@ import {
 const CREATED_AT = "2026-12-22T00:00:00.000Z";
 
 /**
- * @typedef {{
+ * @param {"owner" | "manager" | "investor" | "guest"} [role="owner"]
+ * @returns {{
  *   version: number,
  *   revision: number,
  *   tenants: Record<string, unknown>[],
@@ -23,9 +24,8 @@ const CREATED_AT = "2026-12-22T00:00:00.000Z";
  *   portfolios: Record<string, unknown>[],
  *   memberships: Record<string, unknown>[],
  *   grants: Record<string, unknown>[]
- * }} DirectoryFixture
+ * }}
  */
-/** @param {keyof typeof TENANT_ROLE_CAPABILITIES} [role="owner"] @returns {DirectoryFixture} */
 function createDirectory(role = "owner") {
   const capabilities = TENANT_ROLE_CAPABILITIES[role];
   const tenantId = "tenant-123456";

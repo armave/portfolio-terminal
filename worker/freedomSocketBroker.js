@@ -92,7 +92,7 @@ export function flushFreedomSocketData(state, client) {
   }
 
   const lastSentAt = state.freedomSocketLastDataSentAt.get(client);
-  const delay = Number.isFinite(lastSentAt)
+  const delay = typeof lastSentAt === "number" && Number.isFinite(lastSentAt)
     ? Math.max(0, lastSentAt + FREEDOM_SOCKET_DATA_MIN_INTERVAL_MS - Date.now())
     : 0;
   if (delay > 0) {
