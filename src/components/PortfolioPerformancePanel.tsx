@@ -22,7 +22,7 @@ const PERFORMANCE_RU_COPY: Record<string, string> = {
   "No broker-reported net assets observations for this period.": "За выбранный период нет наблюдений по чистым активам, предоставленных брокером.",
   "Broker observations": "Наблюдения брокера",
   "Broker-reported (plotted)": "По данным брокера (на графике)",
-  "App-derived fallback (excluded)": "Резервные оценки приложения (исключены)",
+  "App-derived fallback (excluded)": "Резервные оценки приложения (не входят в график)",
   "One broker observation is available; a trend requires at least two.": "Доступно одно наблюдение брокера; для отображения динамики требуется не менее двух.",
   "Select a valid date range.": "Выберите корректный диапазон дат.",
   "Currency changes within this period; a single net-assets chart is unavailable.": "В выбранном периоде меняется валюта; единый график чистых активов недоступен.",
