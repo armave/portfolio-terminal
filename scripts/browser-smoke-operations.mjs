@@ -863,7 +863,9 @@ async function waitForCondition(predicate, label, timeoutMs = 20_000) {
  * The data coordinator is page-aware: a fresh Combined workspace can be ready
  * without any broker/history requests or quote symbols. Wait for only the
  * authenticated startup requests that actually ran before replacing the
- * canonical local/IndexedDB fixture, and require a short quiet window.
+ * canonical local/IndexedDB fixture. Startup can schedule a follow-up auth
+ * revalidation/snapshot write after the first response batch, so require a
+ * 1.2-second quiet window before treating the durable snapshot as settled.
  */
 async function waitForWorkerRequestsToSettle(worker, label, timeoutMs = 20_000) {
   let quietSince = 0;
@@ -877,7 +879,7 @@ async function waitForWorkerRequestsToSettle(worker, label, timeoutMs = 20_000) 
       return false;
     }
     if (quietSince === 0) quietSince = Date.now();
-    return Date.now() - quietSince >= 400;
+    return Date.now() - quietSince >= 1_200;
   }, label, timeoutMs);
 }
 
