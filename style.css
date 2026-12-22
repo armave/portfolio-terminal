@@ -246,7 +246,7 @@ summary:hover {
   }
 }
 
-@media (max-width: 640px) {
+@media (max-width: 639px) {
   .portfolio-metrics-grid {
     grid-template-columns: 1fr;
   }
@@ -478,19 +478,16 @@ summary:hover {
   max-width: 100%;
   overflow-x: auto;
   overscroll-behavior-x: contain;
+  padding-top: 0.25rem;
 }
 
 #projectionTableContainer table {
   width: max-content;
+  min-width: 34rem;
   max-width: none;
   margin: 0;
   table-layout: auto;
   font-size: 11px;
-}
-
-#projectionTableContainer table th,
-#projectionTableContainer table td {
-  overflow-wrap: anywhere;
 }
 
 #projectionTableContainer .projection-table th:nth-child(n + 2) {
@@ -660,10 +657,6 @@ summary:hover {
   line-height: 1.35;
 }
 
-#projectionTableContainer {
-  padding-top: 0.25rem;
-}
-
 #projectionTableContainer table th:not(:first-child),
 #projectionTableContainer table td:not(:first-child) {
   white-space: nowrap;
@@ -731,7 +724,7 @@ summary:hover {
   width: 100%;
 }
 
-@media (max-width: 639px){
+@media (max-width: 639px) {
   #settings .settings-toolbar {
     gap: 0.75rem;
   }
@@ -1014,7 +1007,7 @@ summary:hover {
   overflow-wrap: anywhere
 }
 
-@media(max-width:767px) {
+@media (max-width: 767px) {
   .margin-risk-gauge-card {
     padding: 12px
   }
@@ -1064,18 +1057,7 @@ summary:hover {
   align-items: stretch;
 }
 
-.portfolio-health-summary-column>.portfolio-micro-summary {
-  min-width: 0;
-  width: 100%;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 10px;
-  background: var(--palette-ink-950);
-  color: var(--palette-slate-200);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.16);
-}
+
 
 .portfolio-micro-column {
   display: flex;
@@ -1214,11 +1196,7 @@ summary:hover {
   padding: clamp(0.75rem, 1.5vw, 1.5rem) clamp(0.5rem, 1.25vw, 1.25rem) 1.5rem;
 }
 
-#mainTerminalView {
-  margin-inline: auto;
-  border-color: var(--palette-slate-border-18);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
-}
+
 
 #boardHeaderBanner {
   row-gap: 0.75rem;
@@ -1250,16 +1228,6 @@ table td {
   font-variant-numeric: tabular-nums;
 }
 
-.table-scroll-wrapper,
-#projectionTableContainer {
-  text-align: left;
-}
-
-#projectionTableContainer table th,
-#projectionTableContainer table td {
-  white-space: nowrap;
-}
-
 #projectionTableContainer table th {
   font-size: 0.6875rem;
 }
@@ -1275,7 +1243,7 @@ textarea {
   touch-action: manipulation;
 }
 
-@media (max-width: 640px) {
+@media (max-width: 639px) {
 
   #boardHeaderBanner {
     align-items: flex-start;
@@ -1332,9 +1300,7 @@ textarea {
   outline-offset: -1px;
 }
 
-#mainTerminalView {
-  box-sizing: border-box;
-}
+
 
 #mainTerminalView,
 #mainDeskContainer,
@@ -1344,12 +1310,10 @@ textarea {
   min-width: 0;
 }
 
-#projectionTableContainer table {
-  min-width: 34rem;
-}
-
 #projectionTableContainer table th,
 #projectionTableContainer table td {
+  overflow-wrap: anywhere;
+  white-space: nowrap;
   padding: 0.5rem 0.625rem;
   line-height: 1.4;
 }
@@ -1600,7 +1564,7 @@ table td {
   font-variant-numeric: tabular-nums;
 }
 
-@media (max-width: 640px) {
+@media (max-width: 639px) {
 
   .portfolio-micro-column {
     overflow-wrap: anywhere;
@@ -1692,7 +1656,7 @@ table td {
   min-height: 2.75rem;
 }
 
-@media (max-width: 767px){
+@media (max-width: 767px) {
 
   #cashCushionContainer {
     gap: 1rem;
@@ -1990,7 +1954,7 @@ table td {
   display: none;
 }
 
-@media (max-width: 480px){
+@media (max-width: 480px) {
   .workspace-nav-label--desktop {
     display: none;
   }
@@ -2017,6 +1981,10 @@ table td {
 }
 
 #mainTerminalView {
+  box-sizing: border-box;
+  margin-inline: auto;
+  border-color: var(--palette-slate-border-18);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
   --workspace-sticky-header-offset: 0rem;
   width: min(100%, 96rem);
   max-width: 96rem;
@@ -2216,6 +2184,7 @@ table td {
 
 .table-scroll-wrapper,
 #projectionTableContainer {
+  text-align: left;
   width: 100%;
   max-width: 100%;
   min-width: 0;
@@ -2255,7 +2224,7 @@ table tbody tr:hover {
     box-shadow 200ms var(--motion-fluid);
 }
 
-@media (max-width: 640px) {
+@media (max-width: 639px) {
   #mainTerminalView {
     padding: clamp(0.75rem, 3vw, 1rem);
     padding-top: 0.5rem;
@@ -2337,7 +2306,7 @@ table tbody tr:hover {
   justify-content: flex-end;
 }
 
-@media (max-width: 640px) {
+@media (max-width: 639px) {
   .closed-history-pagination {
     align-items: stretch;
   }
@@ -2566,7 +2535,7 @@ table tbody tr:hover {
   }
 }
 
-@media (max-width: 640px) {
+@media (max-width: 639px) {
   #settingsDesk .settings-toolbar>div {
     justify-content: center;
     gap: .75rem;
@@ -2721,7 +2690,7 @@ table tbody tr:hover {
   }
 }
 
-@media (max-width: 640px) {
+@media (max-width: 639px) {
   .closed-history-page-transition {
     transform-origin: top left;
   }
@@ -2754,7 +2723,7 @@ table tbody tr:hover {
   justify-content: flex-end;
 }
 
-@media (max-width: 640px) {
+@media (max-width: 639px) {
   #projectionTableContainer .projection-pagination {
     align-items: stretch;
   }
@@ -2943,7 +2912,7 @@ table tbody tr:hover {
   display: block;
 }
 
-@media (max-width: 640px) {
+@media (max-width: 639px) {
   .cloud-sync-indicator__trigger {
     gap: 0.32rem;
     min-height: 1.8rem;
@@ -3195,7 +3164,7 @@ table tbody tr:hover {
   min-height: 44px;
 }
 
-@media (max-width: 640px) {
+@media (max-width: 639px) {
   .exit-comparison-backdrop {
     align-items: center;
   }
@@ -3330,18 +3299,6 @@ table tbody tr:hover {
   outline-offset: 2px;
 }
 
-@media(max-width:640px) {
-  .margin-risk-overview-backdrop {
-    align-items: stretch;
-  }
-
-  .margin-risk-overview-dialog {
-    border: 0;
-    border-radius: 0;
-  }
-
-}
-
 /* The Margin Risk dialog is portaled to body so viewport positioning is not
    captured by transformed dashboard/card ancestors. */
 .margin-risk-overview-backdrop {
@@ -3363,13 +3320,16 @@ table tbody tr:hover {
   max-height: min(calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 44px), 720px);
 }
 
-@media (max-width: 640px){
+@media (max-width: 640px) {
   .margin-risk-overview-backdrop {
+    align-items: stretch;
     overflow: hidden;
     padding: 0;
   }
 
   .margin-risk-overview-dialog {
+    border: 0;
+    border-radius: 0;
     width: 100%;
     height: 100vh;
     height: 100dvh;
@@ -3561,6 +3521,7 @@ table tbody tr:hover {
 }
 
 #settingsDesk .settings-section-nav {
+  display: block;
   position: sticky;
   top: 0.5rem;
   z-index: 30;
@@ -3573,6 +3534,7 @@ table tbody tr:hover {
   background: color-mix(in srgb, var(--surface-primary, var(--palette-navy-950)) 94%, transparent);
   backdrop-filter: blur(14px);
   box-shadow: 0 0.6rem 1.4rem rgb(0 0 0 / 0.18);
+  padding: 0.55rem;
 }
 
 #settingsDesk .settings-section-nav a {
@@ -3941,7 +3903,7 @@ table tbody tr:hover {
   min-height: 2.5rem;
 }
 
-@media (max-width: 640px) {
+@media (max-width: 639px) {
 
   #settingsDesk .settings-section-nav {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -5280,10 +5242,19 @@ table tbody tr:hover {
 }
 
 .portfolio-health-summary-column>.portfolio-micro-summary {
+  min-width: 0;
+  width: 100%;
+  display: grid;
   flex: 1 1 auto;
   min-height: clamp(15rem, 26vh, 22rem);
   align-content: stretch;
+  gap: 0;
   padding: 0.85rem;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 10px;
+  background: var(--palette-ink-950);
+  color: var(--palette-slate-200);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.16);
   grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr);
 }
 
@@ -5906,7 +5877,7 @@ table tbody tr:hover {
   text-align: center;
 }
 
-@media (max-width: 640px) {
+@media (max-width: 639px) {
   .tranche-details-backdrop {
     align-items: center;
     padding: 0.5rem;
@@ -6188,7 +6159,7 @@ table tbody tr:hover {
 /* Settings uses the shared centered mobile page heading; no desk-specific hiding override. */
 
 /* Improve touch readability without changing desktop typography or hiding Settings content. */
-@media (max-width: 640px){
+@media (max-width: 639px) {
   #settingsDesk {
     gap: 0.7rem;
   }
@@ -6319,11 +6290,6 @@ table tbody tr:hover {
   border-radius: var(--surface-radius, 0.875rem);
   background: rgb(15 23 42 / 0.2);
   scroll-margin-top: 14rem;
-}
-
-#settingsDesk .settings-section-nav {
-  display: block;
-  padding: 0.55rem;
 }
 
 #settingsDesk .settings-section-nav-groups {
@@ -6474,7 +6440,7 @@ table tbody tr:hover {
 .combined-position-pnl.is-negative { color:var(--palette-rose-400); }
 .combined-position-pnl.is-muted { color:var(--palette-slate-400); }
 .combined-position-cards { display:none; margin:0; padding:0; list-style:none; }
-@media (max-width:767px) {
+@media (max-width: 767px) {
  .portfolio-scenario-outlook__grid { grid-template-columns:minmax(0,1fr); }
  .combined-positions-table-region { display:none; }
  .combined-position-cards { display:grid; gap:.65rem; min-width:0; }
@@ -6501,7 +6467,7 @@ table tbody tr:hover {
 .market-insights-ticker-control select { min-height:2.55rem; max-width:14rem; padding:.35rem .65rem; border:1px solid rgba(148,163,184,.28); border-radius:.55rem; color:var(--palette-slate-200); background:var(--palette-navy-950); font-size:.82rem; }
 .market-insights-ticker-control select:focus-visible { outline:2px solid var(--palette-cyan-400); outline-offset:2px; }
 .market-insights-research-note { margin:.2rem 0 0; color:var(--palette-slate-400); font-size:.64rem; }
-@media (max-width:767px) {
+@media (max-width: 767px) {
   .workspace-disclosure>summary { align-items:flex-start; }
   .workspace-disclosure>summary span:last-child { max-width:48%; line-height:1.4; }
   .market-insights-ticker-control { width:100%; }
