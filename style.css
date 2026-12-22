@@ -381,8 +381,9 @@ summary:hover {
   display: flex;
   align-items: center;
   justify-content: center;
-  background-color: rgba(0, 0, 0, 0.85);
-  backdrop-filter: blur(6px);
+  background-color: #020305;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 .auth-card {
@@ -779,7 +780,6 @@ summary:hover {
 
 .auth-card button {
   min-height: 2.75rem;
-  margin-top: 0.75rem;
 }
 
 @keyframes modal-overlay-enter {
@@ -2601,6 +2601,11 @@ table tbody tr:hover {
   border-color: var(--color-accent);
   box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.12);
   outline: none;
+}
+
+#auth-container .auth-password-toggle {
+  margin-top: 0;
+  padding-inline: 0.625rem;
 }
 
 #auth-container .auth-submit-button {
