@@ -1,19 +1,22 @@
 // @ts-check
 import { jsonError } from "./httpSecurity.js";
 
+/** @typedef {{fetch: (request: Request) => Promise<Response>}} AuthStub */
+/** @typedef {{id: string, role?: string} | null} AuthPrincipal */
+
 /**
  * @typedef {{
  *   authEdgeRateLimitedPaths: Set<string>,
- *   enforceAuthEdgeRateLimit: (request: Request, env: any, pathname: string, corsHeaders: Record<string, string>) => Promise<Response | null>,
- *   getPortfolioStateStub: (env: any) => any,
- *   resolveAuthPrincipal: (authStub: any, request: Request) => Promise<any>,
- *   enforceAccountRateLimit: (request: Request, env: any, action: string, role: string, accountId: string, corsHeaders: Record<string, string>) => Promise<Response | null>,
- *   constantTimeSecretEquals: (candidate: any, expected: any) => Promise<boolean>,
+ *   enforceAuthEdgeRateLimit: (request: Request, env: Env, pathname: string, corsHeaders: Record<string, string>) => Promise<Response | null>,
+ *   getPortfolioStateStub: (env: Env) => AuthStub,
+ *   resolveAuthPrincipal: (authStub: AuthStub, request: Request) => Promise<AuthPrincipal>,
+ *   enforceAccountRateLimit: (request: Request, env: Env, action: string, role: string, accountId: string, corsHeaders: Record<string, string>) => Promise<Response | null>,
+ *   constantTimeSecretEquals: (candidate: unknown, expected: string) => Promise<boolean>,
  *   logServerDiagnostic: (level: string, event: string, error: unknown) => void
  * }} AuthRouteDependencies
  */
 
-/** @param {Request} request @param {any} env @param {Record<string, string>} corsHeaders @returns {Response | null} */
+/** @param {Request} request @param {Env} env @param {Record<string, string>} corsHeaders @returns {Response | null} */
 export function handleHealthRoute(request, env, corsHeaders) {
     if (new URL(request.url).pathname !== "/health") return null;
     if (request.method !== "GET") return jsonError("Health endpoint only supports GET.", 405, corsHeaders);
@@ -32,7 +35,7 @@ export function handleHealthRoute(request, env, corsHeaders) {
 
 /**
  * @param {Request} request
- * @param {any} env
+ * @param {Env} env
  * @param {Record<string, string>} corsHeaders
  * @param {AuthRouteDependencies} dependencies
  * @returns {Promise<Response | null>}

@@ -2,11 +2,45 @@
 import { ALLOWED_GEMINI_MODELS, isValidDateOnly, jsonError, normalizeGeminiModel } from "./httpSecurity.js";
 const MAX_PROMPT_LENGTH = 12_000;
 
+/** @typedef {Record<string, unknown> & {exchange: string, timezone: string, data: unknown[]}} FinnhubHolidayPayload */
+/** @typedef {Record<string, unknown> & {exchange: string, timezone: string, t: number | string}} FinnhubMarketStatusPayload */
+
+/**
+ * @param {unknown} value
+ * @returns {value is Record<string, unknown>}
+ */
+function isRecord(value) {
+    return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+/**
+ * @param {unknown} error
+ * @returns {number}
+ */
+function providerErrorStatus(error) {
+    if (!isRecord(error)) return 502;
+    const status = error.status;
+    return typeof status === "number" && Number.isInteger(status) &&
+        status >= 400 && status <= 599 ? status : 502;
+}
+
+/**
+ * @param {unknown} error
+ * @returns {number | null}
+ */
+function providerRetryAfterSeconds(error) {
+    if (!isRecord(error)) return null;
+    const retryAfterSeconds = Number(error.retryAfterSeconds);
+    return Number.isFinite(retryAfterSeconds) && retryAfterSeconds > 0
+        ? Math.min(60, Math.ceil(retryAfterSeconds))
+        : null;
+}
+
 /**
  * @typedef {{
  *   fetchWithTimeout: (input: string | URL | Request, init?: RequestInit, timeoutMs?: number) => Promise<Response>,
  *   fetch: typeof fetch,
- *   withProviderCache: (provider: string, key: string, fetcher: () => Promise<any>) => Promise<any>,
+ *   withProviderCache: (provider: string, key: string, fetcher: () => Promise<Record<string, unknown>>) => Promise<Record<string, unknown>>,
  *   logServerDiagnostic: (level: string, event: string, error: unknown) => void,
  *   userAgent: string
  * }} MarketProxyDependencies
@@ -16,7 +50,7 @@ const MAX_PROMPT_LENGTH = 12_000;
  * Authentication, authorization, action/method and symbol validation plus per-role
  * rate limiting intentionally remain in worker.js.
  * @param {Request} request
- * @param {any} env
+ * @param {Env} env
  * @param {URL} url
  * @param {string | null} action
  * @param {string} symbol
@@ -204,13 +238,10 @@ export async function handleMarketProxyRoute(request, env, url, action, symbol, 
             });
             return new Response(JSON.stringify(data), { headers: corsHeaders });
         } catch (error) {
-            const failure = /** @type {any} */ (error);
-            const status = Number.isInteger(failure?.status) && failure.status >= 400 && failure.status <= 599
-                ? failure.status : 502;
+            const status = providerErrorStatus(error);
             const responseHeaders = { ...corsHeaders };
-            if (Number.isFinite(Number(failure?.retryAfterSeconds)) && Number(failure.retryAfterSeconds) > 0) {
-                responseHeaders["Retry-After"] = String(Math.min(60, Math.ceil(Number(failure.retryAfterSeconds))));
-            }
+            const retryAfterSeconds = providerRetryAfterSeconds(error);
+            if (retryAfterSeconds !== null) responseHeaders["Retry-After"] = String(retryAfterSeconds);
             dependencies.logServerDiagnostic("warn", "provider_quote_failed", error);
             return jsonError(status === 429
                 ? providerName + " quote is rate limited; retry later."
@@ -278,9 +309,7 @@ export async function handleMarketProxyRoute(request, env, url, action, symbol, 
                 });
             return new Response(JSON.stringify({ ...data, receivedAt: Date.now() }), { headers: corsHeaders });
         } catch (error) {
-            const failure = /** @type {any} */ (error);
-            const status = Number.isInteger(failure?.status) && failure.status >= 400 && failure.status <= 599
-                ? failure.status : 502;
+            const status = providerErrorStatus(error);
             return jsonError(status === 429
                 ? "Finnhub historical data is rate limited; retry later."
                 : "Finnhub historical data is temporarily unavailable.", status, corsHeaders);
@@ -306,13 +335,13 @@ export async function handleMarketProxyRoute(request, env, url, action, symbol, 
                             "Accept": "application/json", "User-Agent": dependencies.userAgent, "X-Finnhub-Token": key
                         }
                     });
-                    const raw = await upstream.json().catch(() => null);
-                    if (!upstream.ok || !raw || raw.exchange !== providerExchange ||
+                    const raw = /** @type {unknown} */ (await upstream.json().catch(() => null));
+                    if (!upstream.ok || !isRecord(raw) || raw.exchange !== providerExchange ||
                         typeof raw.timezone !== "string" || !Array.isArray(raw.data)) {
                         throw Object.assign(new Error("Finnhub exchange holiday calendar is temporarily unavailable."),
                             { status: upstream.status === 429 ? 429 : 502 });
                     }
-                    return raw;
+                    return /** @type {FinnhubHolidayPayload} */ (raw);
                 }),
                 dependencies.withProviderCache("finnhub_market_status", providerExchange, async () => {
                     const endpoint = new URL("https://finnhub.io/api/v1/stock/market-status");
@@ -322,21 +351,21 @@ export async function handleMarketProxyRoute(request, env, url, action, symbol, 
                             "Accept": "application/json", "User-Agent": dependencies.userAgent, "X-Finnhub-Token": key
                         }
                     });
-                    const raw = await upstream.json().catch(() => null);
-                    if (!upstream.ok || !raw || raw.exchange !== providerExchange ||
+                    const raw = /** @type {unknown} */ (await upstream.json().catch(() => null));
+                    if (!upstream.ok || !isRecord(raw) || raw.exchange !== providerExchange ||
                         typeof raw.timezone !== "string" || !Number.isFinite(Number(raw.t))) {
                         throw Object.assign(new Error("Finnhub current market status is temporarily unavailable."),
                             { status: upstream.status === 429 ? 429 : 502 });
                     }
-                    return raw;
+                    return /** @type {FinnhubMarketStatusPayload} */ (raw);
                 })
             ]);
             if (holidayPayload.timezone !== statusPayload.timezone) {
                 throw Object.assign(new Error("Finnhub exchange calendar timezone sources disagree."), { status: 502 });
             }
-            const events = holidayPayload.data.slice(0, 300).flatMap((row) => {
-                if (!row || typeof row !== "object" || Array.isArray(row) ||
-                    typeof row.atDate !== "string" || !isValidDateOnly(row.atDate)) return [];
+            const holidayRows = /** @type {FinnhubHolidayPayload} */ (holidayPayload).data;
+            const events = holidayRows.slice(0, 300).flatMap((row) => {
+                if (!isRecord(row) || typeof row.atDate !== "string" || !isValidDateOnly(row.atDate)) return [];
                 const eventName = typeof row.eventName === "string" && row.eventName.length <= 100 ? row.eventName : null;
                 const tradingHour = typeof row.tradingHour === "string" && row.tradingHour.length <= 32 ? row.tradingHour : "";
                 let earlyCloseMinute = /** @type {number | null} */ (null);
@@ -371,9 +400,7 @@ export async function handleMarketProxyRoute(request, env, url, action, symbol, 
                 }
             }), { headers: corsHeaders });
         } catch (error) {
-            const failure = /** @type {any} */ (error);
-            const status = Number.isInteger(failure?.status) && failure.status >= 400 && failure.status <= 599
-                ? failure.status : 502;
+            const status = providerErrorStatus(error);
             return jsonError(status === 429
                 ? "Finnhub exchange calendar is rate limited; retry later."
                 : "Finnhub exchange calendar is temporarily unavailable.", status, corsHeaders);

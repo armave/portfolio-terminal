@@ -381,6 +381,63 @@
         "workflowRunId": 50342660386,
         "capturedAt": "2026-12-18T16:52:35Z"
       }
+    },
+    "worker/tenantDirectorySchema.js": {
+      "baseline": {
+        "lines": 99.02,
+        "statements": 91.59,
+        "functions": 100,
+        "branches": 93.95
+      },
+      "minimum": {
+        "lines": 97,
+        "statements": 89,
+        "functions": 98,
+        "branches": 91
+      },
+      "baselineSource": {
+        "commit": "8212a74c182a037c100049a33f7905a8c6fe113e",
+        "workflowRunId": 50958415618,
+        "capturedAt": "2026-12-22T02:57:02Z"
+      }
+    },
+    "worker/cloudRecordChunking.js": {
+      "baseline": {
+        "lines": 100,
+        "statements": 98.55,
+        "functions": 100,
+        "branches": 97.72
+      },
+      "minimum": {
+        "lines": 98,
+        "statements": 96,
+        "functions": 98,
+        "branches": 95
+      },
+      "baselineSource": {
+        "commit": "8212a74c182a037c100049a33f7905a8c6fe113e",
+        "workflowRunId": 50958415618,
+        "capturedAt": "2026-12-22T02:57:02Z"
+      }
+    },
+    "worker/freedomSocketBroker.js": {
+      "baseline": {
+        "lines": 96.62,
+        "statements": 94.94,
+        "functions": 100,
+        "branches": 96.42
+      },
+      "minimum": {
+        "lines": 94,
+        "statements": 92,
+        "functions": 98,
+        "branches": 94
+      },
+      "baselineSource": {
+        "commit": "8212a74c182a037c100049a33f7905a8c6fe113e",
+        "workflowRunId": 50958415618,
+        "capturedAt": "2026-12-22T02:57:02Z"
+      }
     }
   }
 }
