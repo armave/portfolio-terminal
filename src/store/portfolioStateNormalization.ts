@@ -10,12 +10,13 @@ import { createBlankPortfolioState } from './portfolioDefaults';
 import { normalizeBrokerAssumptions } from '../domain/brokerAssumptions';
 import { normalizePortfolioSettings } from '../domain/portfolioSettings';
 import { isPerformanceValuationSnapshot } from './portfolioSnapshotIntegrity';
-export interface PortfolioStateNormalizationOptions { allowLegacyMigration?:boolean;deviceActiveView?:string|null;today?:string;now?:()=>number;createTransactionEvent?:typeof createPortfolioTransactionEvent; }
+export interface PortfolioStateNormalizationOptions { allowLegacyMigration?:boolean;deviceActiveView:string|null;today:string;now:()=>number;createTransactionEvent:typeof createPortfolioTransactionEvent; }
 export interface PortfolioStateInitializationInput { saved:Partial<PortfolioState>|null;savedRules:unknown;refreshInterval:number;deviceActiveView:string|null;now:number;today:string; }
 export interface InitializedPortfolioState { state:PortfolioState;activeViewToPersist:string|null; }
 /** Construct initial state from values already read at the imperative boundary. */
 export function initializePortfolioState(input:PortfolioStateInitializationInput):InitializedPortfolioState {
- const {saved,savedRules,refreshInterval,deviceActiveView,now,today}=input;
+ const now=input.now;
+ const today=input.today;
 
     const defaults = createBlankPortfolioState(now);
     // Keep the persisted snapshot's own property set intact so a truly legacy
@@ -110,7 +111,7 @@ export function initializePortfolioState(input:PortfolioStateInitializationInput
     // Only migrate legacy holdings when the persisted snapshot truly predates the
     // canonical positions field. An explicitly empty positions map is authoritative.
     const allowLegacyMigration = !Object.prototype.hasOwnProperty.call(saved || {}, 'positions');
-    const normalized = normalizePortfolioState(raw, { allowLegacyMigration, deviceActiveView, now: () => now, today });
+    const normalized = normalizePortfolioState(raw, { allowLegacyMigration, deviceActiveView, now: () => now, today, createTransactionEvent: createPortfolioTransactionEvent });
 
     if (isRetiredRiskView || normalized.activeView !== activeView) activeViewToPersist = normalized.activeView;
     return { state: normalized, activeViewToPersist };
@@ -118,10 +119,9 @@ export function initializePortfolioState(input:PortfolioStateInitializationInput
 
 }
 /** Normalize canonical positions and immutable evidence without storage or store access. */
-export function normalizePortfolioState(raw:PortfolioState,options:PortfolioStateNormalizationOptions={}):PortfolioState {
- const allowLegacyMigration=options.allowLegacyMigration??false,deviceView=options.deviceActiveView??null;
- const today=options.today??new Date().toISOString().slice(0,10),now=options.now??(()=>Date.now());
- const createEvent=options.createTransactionEvent??createPortfolioTransactionEvent;
+export function normalizePortfolioState(raw:PortfolioState,options:PortfolioStateNormalizationOptions):PortfolioState {
+ const allowLegacyMigration=options.allowLegacyMigration??false,deviceView=options.deviceActiveView;
+ const today=options.today,now=options.now,createEvent=options.createTransactionEvent;
     const legacyHoldings: Holding[] = Array.isArray(raw.holdings) ? raw.holdings : [];
     const candidatePositions = raw.positions && typeof raw.positions === 'object' && !Array.isArray(raw.positions)
       ? raw.positions

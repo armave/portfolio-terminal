@@ -56,7 +56,7 @@ import {
   getQuoteRefreshInterval
 } from '../services/storage';
 import type { PortfolioSnapshotOptions } from '../services/storage';
-import { calculateCommission, normalizePortfolioTranche, resolveCommissionConfig } from '../domain/portfolio';
+import { calculateCommission, resolveCommissionConfig } from '../domain/portfolio';
 import { isValidFreeCashInput, isValidSignedAccountBalance } from '../domain/portfolioValuation';
 import { validateSaleCostBasisTranches } from '../domain/saleCostBasis';
 import { allocateFifoSaleTranches, buildSaleLotJournalAllocations, calculateSaleAccounting, calculateSaleCommission, createClosedTradeRecord, resolveClosedTradeTimestamp, settleSaleProceeds } from '../domain/portfolioTransactions';
@@ -64,7 +64,6 @@ import { initializePortfolioState, normalizePortfolioState } from './portfolioSt
 import { buildHoldingsProjection } from './portfolioMigrations';
 export { migrateLegacyCloudHoldingsToPositions, migrateLegacyHoldingsToPositions, buildHoldingsProjection } from './portfolioMigrations';
 import { DEFAULT_BROKER_ASSUMPTIONS, normalizeBrokerAssumptions } from '../domain/brokerAssumptions';
-import { normalizePortfolioSettings } from '../domain/portfolioSettings';
 import { logSafeDiagnostic } from '../services/safeDiagnostics';
 import {
   appendCanonicalSnapshotAccountingDetailEvents,
@@ -321,7 +320,7 @@ export class PortfolioStore {
       : normalizePortfolioState({
         ...next,
         lastUpdated: Date.now()
-      }, { deviceActiveView: this.readDeviceActiveView(), today: todayIso(), now: () => Date.now() });
+      }, { deviceActiveView: this.readDeviceActiveView(), today: todayIso(), now: () => Date.now(), createTransactionEvent: createPortfolioTransactionEvent });
 
     if (persist && !saveState(candidate, undefined, persistenceOptions)) {
       this.notifyPersistenceFailure();

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createBlankPortfolioState } from './portfolioDefaults';
+import { createPortfolioTransactionEvent } from '../domain/portfolioTransactionJournal';
 import { initializePortfolioState, normalizePortfolioState } from './portfolioStateNormalization';
 import type { PortfolioState } from '../types/portfolio';
 
@@ -56,7 +57,7 @@ describe('portfolio state hydration and normalization', () => {
         tranches: [{ qty: 3, price: 90, date: '2026-01-01' }]
       }
     };
-    const result = normalizePortfolioState(raw, { today: '2026-12-22', now: () => 1_800_000_000_000 });
+    const result = normalizePortfolioState(raw, { today: '2026-12-22', now: () => 1_800_000_000_000, createTransactionEvent: createPortfolioTransactionEvent });
 
     expect(result.positions.AAPL?.shares).toBe(3);
     expect(result.positions.aapl).toBeUndefined();
@@ -68,7 +69,7 @@ describe('portfolio state hydration and normalization', () => {
     const raw = createBlankPortfolioState(1_800_000_000_000);
     raw.cashBalance = 250;
     raw.cashCushion = null as unknown as PortfolioState['cashCushion'];
-    const result = normalizePortfolioState(raw, { today: '2026-12-22', now: () => 1_800_000_000_000 });
+    const result = normalizePortfolioState(raw, { today: '2026-12-22', now: () => 1_800_000_000_000, createTransactionEvent: createPortfolioTransactionEvent });
 
     expect(result.cashCushion.freeCash).toBeNull();
     expect(result.cashBalance).toBeNull();
