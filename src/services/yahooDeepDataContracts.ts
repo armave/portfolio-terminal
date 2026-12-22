@@ -55,7 +55,7 @@ export interface YahooEarningsHistoryItem {
   surprisePercent: YahooDisplayValue;
 }
 
-export interface YahooDeepDataCacheMetadata {
+interface YahooDeepDataCacheMetadata {
   provider: string;
   fetchedAt: number;
   freshUntil: number;
