@@ -338,12 +338,6 @@ export function createCloudStateSyncRuntime({
   // revision. Block writes until a later pull is accepted locally.
   let cloudStateConflictSecret: string | null = null;
 
-  function hasAesGcmV2Envelope(value: unknown): value is string {
-    if (typeof value !== 'string' || !value.startsWith('aesgcm:v2:')) return false;
-    const parts = value.slice('aesgcm:v2:'.length).split(':');
-    return parts.length === 2 && Boolean(parts[0]) && Boolean(parts[1]);
-  }
-
   async function verifyEncryptedCloudRecord(
     path: '/api/state' | '/api/history',
     secret: string,

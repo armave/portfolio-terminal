@@ -114,11 +114,12 @@ describe('cloud workspace revision and conflict helpers', () => {
       lastUpdated: 160
     });
 
-    expect(resolveCloudWorkspaceConflict(base, local, {
+    const overlappingRemote = {
       ...base,
       positions: { AAPL: { ticker: 'AAPL', shares: 8 } },
       balance: 600
-    })).toBeNull();
+    };
+    expect(resolveCloudWorkspaceConflict(base, local, overlappingRemote)).toBeNull();
   });
 
   it('builds coarse diagnostics and status values without leaking exception text', () => {
