@@ -49,6 +49,9 @@ describe('Margin browser smoke quote-context ownership', () => {
     expect(browserSmoke).toContain("nav.querySelector('.workspace-nav-primary-list')");
     expect(browserSmoke).toContain("primaryNavigationVisible: Boolean(primaryNavigation?.getClientRects().length)");
     expect(browserSmoke).toContain('The phone dock must be the only visible primary destination navigation surface');
+    expect(browserSmoke).toContain('navigation.mobileNavBottomGap < 6');
+    expect(browserSmoke).toContain('navigation.mobileNavBottomGap > 48');
+    expect(browserSmoke).toContain('The floating mobile destination dock must clear the viewport edge and safe area');
     expect(browserSmoke).not.toContain('The base mobile footer navigation must retain visible primary destinations');
     expect(browserSmoke).toContain('await assertManyTickerNavigation(page);');
   });
@@ -112,13 +115,13 @@ describe('Margin browser smoke quote-context ownership', () => {
     expect(operationsSmoke).toContain("async function waitForWorkerRequestsToSettle(worker, label, timeoutMs = 20_000, quietWindowMs = 400)");
     expect(operationsSmoke).toContain('return Date.now() - quietSince >= quietWindowMs;');
     expect(operationsSmoke).toContain("'initial authenticated workspace requests and debounced cloud checkpoints to settle'");
-    expect(operationsSmoke).toContain('20_000,\n    1_200');
+    expect(operationsSmoke).toContain('20_000,\n    1_000');
     expect(operationsSmoke).toContain("localStorage.setItem(recoveryKey, serialized)");
     expect(operationsSmoke).toContain("indexedDB.open('portfolio-terminal-history-cache::owner', 1)");
     expect(operationsSmoke).toContain("store.put(state, 'portfolio-state-v1')");
     expect(operationsSmoke).toContain("store.put(state, 'portfolio-state-v1:last-known-good')");
     expect(operationsSmoke).toContain("'seeded synthetic portfolio startup requests to settle'");
-    expect(operationsSmoke).toContain('20_000,\n      1_200');
+    expect(operationsSmoke).toContain('20_000,\n      1_000');
     expect(operationsSmoke).toContain('let cloudStatePlainPayload = null');
     expect(operationsSmoke).toContain('worker.setCloudStateSnapshot(seededCloudSnapshot)');
     expect(operationsSmoke).toContain('cloudStatePlainPayload = cloudSnapshot');

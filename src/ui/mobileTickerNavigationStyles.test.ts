@@ -80,12 +80,17 @@ describe('shared workspace navigation visual system', () => {
 describe('mobile workspace primary navigation', () => {
   it('renders a phone-only fixed dock and clears its safe area from workspace content', () => {
     expect(appSource).toContain('<MobileWorkspaceNavigation');
-    expect(mobileNavigationSource).toContain('mobile-workspace-nav sm:hidden fixed inset-x-0 bottom-0 z-30');
-    expect(mobileNavigationSource).toContain('pb-[env(safe-area-inset-bottom)]');
+    expect(mobileNavigationSource).toContain('mobile-workspace-nav sm:hidden fixed z-30');
+    expect(mobileRules).toContain('position: fixed;');
+    expect(mobileRules).toContain('left: max(0.75rem, env(safe-area-inset-left));');
+    expect(mobileRules).toContain('right: max(0.75rem, env(safe-area-inset-right));');
+    expect(mobileRules).toContain('bottom: calc(0.5rem + env(safe-area-inset-bottom));');
+    expect(mobileRules).toContain('max-width: 32rem;');
+    expect(mobileRules).toContain('backdrop-filter: blur(20px);');
     expect(mobileRules).toMatch(/\.mobile-workspace-nav\s*\{[^}]*display:\s*flex;/s);
     expect(mobileRules).toContain('env(safe-area-inset-left)');
     expect(mobileRules).toContain('env(safe-area-inset-right)');
-    expect(mobileRules).toContain('padding-bottom: calc(5rem + env(safe-area-inset-bottom));');
+    expect(mobileRules).toContain('padding-bottom: calc(6rem + env(safe-area-inset-bottom));');
   });
 
   it('shows only role-authorized localized primary destinations and announces the current page', () => {
@@ -99,10 +104,14 @@ describe('mobile workspace primary navigation', () => {
     expect(mobileNavigationSource).toContain(": 'Settings'");
     expect(mobileNavigationSource).toContain('aria-current={isActive ?');
     expect(mobileNavigationSource).toContain('aria-pressed={isActive}');
-    expect(mobileNavigationSource).toContain('min-h-12');
-    expect(mobileRules).toMatch(/\.mobile-workspace-nav__tab\s*\{[^}]*min-height:\s*3rem;/s);
-    expect(mobileRules).toContain('.mobile-workspace-nav__tab[aria-current="page"]::before');
+    expect(mobileNavigationSource).toContain('<WorkspaceNavigationIcon name={iconName} />');
+    expect(mobileNavigationSource).toContain('<span class="mobile-workspace-nav__label">');
+    expect(mobileRules).toMatch(/\.mobile-workspace-nav__tab\s*\{[^}]*min-height:\s*3\.5rem;/s);
+    expect(mobileRules).toContain('.mobile-workspace-nav__tab[aria-current="page"] {');
+    expect(mobileRules).not.toContain('.mobile-workspace-nav__tab[aria-current="page"]::before');
     expect(mobileRules).toContain('.mobile-workspace-nav__tab:focus-visible');
+    expect(mobileRules).toContain('transform: scale(0.97);');
+    expect(stylesheet).toContain('@media (prefers-reduced-motion: reduce)');
   });
 
   it('keeps the phone header ticker-only and scrolls the active ticker into view', () => {

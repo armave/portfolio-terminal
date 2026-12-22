@@ -30,7 +30,7 @@ The active ticker is scrolled into the visible portion of its own rail when navi
 
 ## Responsive shell and safe areas
 
-The phone dock accounts for left/right and bottom device safe-area insets. Main workspace content reserves clearance for the fixed dock and its bottom inset. Tablet and desktop keep the header in normal/sticky document flow and do not reserve phone-dock space. The ticker rail has independent horizontal scrolling and contained overscroll; it must not increase document width.
+The phone dock is a centered, floating, icon-led surface with a restrained translucent background, rounded corners, and a distinct selected-destination treatment. It accounts for left/right and bottom device safe-area insets; main workspace content reserves clearance for the dock and its bottom inset. Destination icons and localized labels remain visible and touch-sized on narrow screens. Tablet and desktop keep the header in normal/sticky document flow and do not reserve phone-dock space. The ticker rail has independent horizontal scrolling and contained overscroll; it must not increase document width.
 
 ## PWA and compatibility
 

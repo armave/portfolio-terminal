@@ -918,8 +918,8 @@ async function assertStandardizedWorkspaceNavigation(page, role, { expectRespons
 
     if (expectResponsiveShell && width < 640) {
       if (navigation.mobileNavDisplay === 'none' || navigation.mobileNavPosition !== 'fixed' ||
-          navigation.mobileNavBottomGap > 1) {
-        throw new Error('The compact mobile destination bar must be fixed to the viewport footer below 640px: ' + JSON.stringify(navigation));
+          navigation.mobileNavBottomGap < 6 || navigation.mobileNavBottomGap > 48) {
+        throw new Error('The floating mobile destination dock must clear the viewport edge and safe area below 640px: ' + JSON.stringify(navigation));
       }
       if (navigation.primaryNavigationVisible || navigation.visiblePrimaryNavigationButtons !== 0) {
         throw new Error('The phone dock must be the only visible primary destination navigation surface: ' + JSON.stringify(navigation));

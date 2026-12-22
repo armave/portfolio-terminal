@@ -366,7 +366,7 @@ export const MobileWorkspaceNavigation = memo(function MobileWorkspaceNavigation
   return (
     <nav
       aria-label={translateText('Workspace navigation', getAppLanguage())}
-      class="mobile-workspace-nav sm:hidden fixed inset-x-0 bottom-0 z-30 border-t border-slate-800/90 bg-slate-950/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)]"
+      class="mobile-workspace-nav sm:hidden fixed z-30"
     >
       {navigationViews.map((view, index) => {
         const destinationView = resolveMobileWorkspaceNavigationView(view, tickers, isAdmin);
@@ -395,6 +395,15 @@ export const MobileWorkspaceNavigation = memo(function MobileWorkspaceNavigation
           : isBalance
             ? isBalanceDeskView(activeView)
             : activeView === view;
+        const iconName: WorkspaceNavigationIconName = isPortfolio
+          ? 'portfolio'
+          : isBalance
+            ? 'balance'
+            : view === 'CLOSED_HISTORY'
+              ? 'trades'
+              : view === 'GUEST_HISTORY'
+                ? 'lots'
+                : 'settings';
         return (
           <button
             key={view}
@@ -411,9 +420,10 @@ export const MobileWorkspaceNavigation = memo(function MobileWorkspaceNavigation
             onKeyDown={handleTabKeyDown}
             ref={(element) => { tabButtonRefs.current[index] = element; }}
             title={translateText(label, getAppLanguage())}
-            class="mobile-workspace-nav__tab min-h-12 min-w-0 flex-1 flex flex-col items-center justify-center gap-1 px-2 text-[0.68rem] font-semibold text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-400"
+            class="mobile-workspace-nav__tab"
           >
-            {translateText(label, getAppLanguage())}
+            <WorkspaceNavigationIcon name={iconName} />
+            <span class="mobile-workspace-nav__label">{translateText(label, getAppLanguage())}</span>
           </button>
         );
       })}
