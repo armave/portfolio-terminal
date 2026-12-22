@@ -42,6 +42,7 @@ describe('Portfolio Performance panel integration', () => {
     expect(panelSource).toContain('export function PortfolioPerformancePanel({ isAdmin }: { isAdmin: boolean })');
     expect(panelSource).toContain('{isAdmin && (');
     expect(panelSource).toContain('<PortfolioNetAssetsChart');
+    expect(panelSource).toContain('data-testid="performance-valuation-source"');
   });
 
   it('discloses Modified Dietz approximation, XIRR methodology, and unavailable FX/benchmarks', () => {
@@ -62,6 +63,9 @@ describe('Portfolio Performance panel integration', () => {
     expect(chartSource).toContain("['all', 'All time']");
     expect(chartSource).toContain('buildNetAssetsTrendGeometry(netAssetsSnapshots.map');
     expect(chartSource).toContain('savePortfolioPerformancePeriodPreference(next)');
+    expect(chartSource).toContain('getPortfolioPerformanceValuationSource(latest)');
+    expect(chartSource).toContain('data-testid="net-assets-source"');
+    expect(chartSource).toContain('data-testid="net-assets-fallback-warning"');
   });
 
   it('uses responsive numeric KPI cards and anchors the first monthly breakdown column', () => {
