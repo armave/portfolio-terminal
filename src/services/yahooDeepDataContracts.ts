@@ -181,9 +181,11 @@ function normalizeEarningsHistory(value: unknown): YahooEarningsHistoryItem[] {
 function normalizeCacheMetadata(value: unknown): YahooDeepDataCacheMetadata | undefined {
   const record = asRecord(value);
   if (!record || typeof record.provider !== 'string' || !record.provider.trim() ||
-      !Number.isSafeInteger(record.fetchedAt) || !Number.isSafeInteger(record.freshUntil) ||
-      !Number.isSafeInteger(record.staleUntil) || record.fetchedAt <= 0 ||
-      record.freshUntil <= record.fetchedAt || record.staleUntil < record.freshUntil ||
+      typeof record.fetchedAt !== 'number' || !Number.isSafeInteger(record.fetchedAt) ||
+      typeof record.freshUntil !== 'number' || !Number.isSafeInteger(record.freshUntil) ||
+      typeof record.staleUntil !== 'number' || !Number.isSafeInteger(record.staleUntil) ||
+      record.fetchedAt <= 0 || record.freshUntil <= record.fetchedAt ||
+      record.staleUntil < record.freshUntil ||
       (record.freshness !== 'fresh' && record.freshness !== 'stale')) {
     return undefined;
   }
