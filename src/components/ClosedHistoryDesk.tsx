@@ -53,6 +53,9 @@ import {
  * const buttonBase = compact
  * 'inline-flex min-h-11 min-w-11 items-center justify-center rounded px-2 py-1 text-[10px] font-bold'
  * 'inline-flex min-h-11 flex-1 items-center justify-center rounded px-2 py-1 text-[10px] font-bold'
+ * aria-pressed={allocationType === 'cash'}
+ * aria-pressed={allocationType === 'margin'}
+ * aria-pressed={allocationType === 'mix'}
  * <article key={allocationKey}
  */
 

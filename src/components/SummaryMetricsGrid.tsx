@@ -58,6 +58,8 @@ import {
  * translateText('Unpriced positions', getAppLanguage())
  * translateText('Tranches', getAppLanguage())
  * translateText('Invested / Avg. Entry', getAppLanguage())
+ * translateText('Total Comm.', getAppLanguage())
+ * Margin risk estimate unavailable until the account balance and every holding can be valued.
  */
 
 const freedomBrokerAdapter = brokerAdapterRegistry.get('freedom-tradenet');
