@@ -1,4 +1,5 @@
 import { normalizeCloudHistoryPayload } from './cloudPayloadValidation';
+import { logSafeDiagnostic } from './safeDiagnostics';
 
 type CloudHistory = { brokerExecutedTrades: unknown[]; cashflows: unknown[] };
 type CloudHistorySnapshot = {
@@ -259,7 +260,7 @@ export function createCloudHistorySyncRuntime({
             ? migrationError
             : new Error('Unknown Closed History encryption migration error.');
           if (options.onEncryptionMigrationFailure) options.onEncryptionMigrationFailure(error);
-          else logSafeHistoryMigrationFailure(error);
+          else logSafeDiagnostic('warn', 'closed-history', error);
           // Retain successfully decrypted rows, but do not mark migration complete.
           rememberCloudHistorySnapshot(secret, snapshot);
           return snapshot;
@@ -337,8 +338,3 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-function logSafeHistoryMigrationFailure(error: Error): void {
-  // The caller owns application diagnostics and can inject a redacted handler.
-  // No raw exception text is emitted from this isolated service.
-  void error;
-}
