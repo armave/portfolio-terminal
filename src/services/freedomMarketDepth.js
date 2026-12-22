@@ -194,6 +194,7 @@ export function createFreedomMarketDepthBook(requestedSymbol) {
     if (!isRecord(value)) return null;
     const position = normalizePosition(value.k);
     if (position === null) return null;
+    /** @type {MarketDepthSide | null} */
     let side = null;
     if (value.s !== undefined && value.s !== null && String(value.s).trim() !== "") {
       side = normalizeSide(value.s);
