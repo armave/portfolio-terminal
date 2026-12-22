@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { loadRussianTranslations, setAppLanguage } from '../services/i18n';
 import { CashCushionHoldingsSummary } from './CashCushionHoldingsSummary';
 import { CashCushionGuestStocks } from './CashCushionGuestStocks';
 import { CashCushionHoldingsTable } from './CashCushionHoldingsTable';
@@ -8,6 +9,8 @@ import { getCashHoldingDisplayMetrics } from '../features/cash/cashCushionModel'
 import type { GuestCashHolding } from '../domain/guestPortfolio';
 import type { CashStockHolding } from '../types/portfolio';
 import type { GuestStockCardViewModel, CashHoldingTableRenderRow } from './cashCushionPresentation';
+beforeAll(() => loadRussianTranslations());
+afterEach(() => setAppLanguage('en'));
 interface TestVNode { type: unknown; props: { children?: unknown; [key:string]: unknown }; }
 function nodesOf(value:unknown,nodes:TestVNode[]=[]):TestVNode[] {
  if(Array.isArray(value))value.forEach(v=>nodesOf(v,nodes));
@@ -49,6 +52,23 @@ describe('Cash Cushion extracted presentation components',()=>{
   const card:GuestStockCardViewModel={holding,valuation:getGuestHoldingValuation(holding),relatedTranches:[],analystTarget:{status:'unavailable'}};
   const tree=CashCushionGuestStocks({guestCards:[card],hasGuestPortfolioSnapshot:true,guestSyncStatus:{status:'ready'},refreshIntervalMs:60_000,isAdmin:false});
   expect(textOf(tree)).toContain('GOOGL');expect(textOf(tree)).toContain('Market quote unavailable.');expect(textOf(tree)).toContain('—');expect(textOf(tree)).not.toContain('$0.00');
+ });
+ it('renders count-aware Russian lot badges and a natural per-share label',()=>{
+  setAppLanguage('ru');
+  const holding:GuestCashHolding={ticker:'GOOGL',shares:2,averagePrice:100,currentPrice:null,price:null,marketValue:null};
+  const card:GuestStockCardViewModel={
+   holding,
+   valuation:getGuestHoldingValuation(holding),
+   relatedTranches:[
+    {id:'lot-1',purchasedAt:1_700_000_000_000,assignedShares:1,averagePrice:100},
+    {id:'lot-2',purchasedAt:1_700_000_100_000,assignedShares:1,averagePrice:100}
+   ],
+   analystTarget:{status:'unavailable'}
+  };
+  const tree=CashCushionGuestStocks({guestCards:[card],hasGuestPortfolioSnapshot:true,guestSyncStatus:{status:'ready'},refreshIntervalMs:60_000,isAdmin:false});
+  expect(textOf(tree)).toContain('2 лота');
+  expect(textOf(tree)).toContain('Цена за акцию');
+  expect(textOf(tree)).not.toContain('2 лотов');
  });
  it('forwards controlled search/sort input while preserving unavailable values',()=>{
   const searchChanged=vi.fn(),sortChanged=vi.fn(),pageChanged=vi.fn();
