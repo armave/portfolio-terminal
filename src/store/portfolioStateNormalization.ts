@@ -117,7 +117,6 @@ export function initializePortfolioState(input:PortfolioStateInitializationInput
     return { state: normalized, activeViewToPersist };
   }
 
-}
 /** Normalize canonical positions and immutable evidence without storage or store access. */
 export function normalizePortfolioState(raw:PortfolioState,options:PortfolioStateNormalizationOptions):PortfolioState {
  const allowLegacyMigration=options.allowLegacyMigration??false,deviceView=options.deviceActiveView;
