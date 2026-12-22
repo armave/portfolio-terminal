@@ -321,6 +321,7 @@ export function isPortfolioPerformanceValuationSnapshot(value: unknown): value i
   if (typeof row.equity !== 'number' || !Number.isFinite(row.equity)) return false;
   if (currencyCode(row.currency) === null) return false;
   if (row.quality !== 'current' && row.quality !== 'provisional') return false;
+  if (row.source !== undefined && row.source !== 'broker' && row.source !== 'app-derived') return false;
   if (typeof row.cashflowHistoryComplete !== 'boolean') return false;
   if (!Array.isArray(row.items) || row.items.length === 0) return false;
   if (!row.items.every(item => item && typeof item === 'object' &&
