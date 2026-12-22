@@ -209,7 +209,9 @@ function captureAppDerivedPerformanceValuation(
     freeCashAvailable: valuation.freeCashAvailable,
     accountBalanceStale: account?.status !== 'current' ||
       account.quality !== 'complete' ||
-      !Number.isFinite(account.observedAt),
+      !Number.isFinite(account.observedAt) ||
+      !account ||
+      hasPositionIntegrityIssues(account),
     unpricedHoldings: valuation.unpricedHoldings,
     staleQuotes,
     delayedQuotes,
