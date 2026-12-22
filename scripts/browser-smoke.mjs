@@ -2586,10 +2586,15 @@ try {
   const authStatusChecksBeforeSignOut = worker.count('GET', '/api/auth/status');
   await page.getByRole('button', { name: 'Sign out' }).click();
   await waitForAuthOverlay(page, true);
-  await waitForCondition(
-    () => worker.count('GET', '/api/auth/status') > authStatusChecksBeforeSignOut,
-    'authentication status refresh after sign-out'
-  );
+  await waitForCondition(() => {
+    const authStatusCalls = worker.calls.filter((call) =>
+      call.method === 'GET' && call.pathname === '/api/auth/status'
+    );
+    return authStatusCalls.length > authStatusChecksBeforeSignOut &&
+      Number.isInteger(authStatusCalls.at(-1)?.responseStatus);
+  }, 'authentication status response after sign-out');
+  // AuthModal keeps its input unmounted until the status request completes.
+  await page.locator('#authUserName').waitFor({ state: 'visible', timeout: 10_000 });
   const authModalTitle = (await page.locator('#authModalTitle').textContent())?.trim() || '';
   const expectsNavigatorBrand = process.env.UX_EXPECT_NEW_HEADER !== 'false';
   const hasExpectedSignInTitle = expectsNavigatorBrand

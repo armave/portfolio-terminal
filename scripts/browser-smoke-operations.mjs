@@ -863,11 +863,9 @@ async function waitForCondition(predicate, label, timeoutMs = 20_000) {
  * The data coordinator is page-aware: a fresh Combined workspace can be ready
  * without any broker/history requests or quote symbols. Wait for only the
  * authenticated startup requests that actually ran before replacing the
- * canonical local/IndexedDB fixture. Startup can schedule a follow-up auth
- * revalidation/snapshot write after the first response batch, so require a
- * 1.2-second quiet window before treating the durable snapshot as settled.
+ * canonical local/IndexedDB fixture. Durable seed boundaries use a 1.2-second quiet window.
  */
-async function waitForWorkerRequestsToSettle(worker, label, timeoutMs = 20_000) {
+async function waitForWorkerRequestsToSettle(worker, label, timeoutMs = 20_000, quietWindowMs = 400) {
   let quietSince = 0;
   let observedCallCount = worker.calls.length;
   await waitForCondition(() => {
@@ -879,7 +877,7 @@ async function waitForWorkerRequestsToSettle(worker, label, timeoutMs = 20_000) 
       return false;
     }
     if (quietSince === 0) quietSince = Date.now();
-    return Date.now() - quietSince >= 1_200;
+    return Date.now() - quietSince >= quietWindowMs;
   }, label, timeoutMs);
 }
 
@@ -887,7 +885,12 @@ async function seedSyntheticPortfolio(page, worker) {
   // Wait for the authenticated owner scope and initial recovery/cloud reconciliation
   // to settle before replacing the canonical test portfolio.
   await waitForWorkspaceSyncReady(page);
-  await waitForWorkerRequestsToSettle(worker, 'initial authenticated workspace requests to settle');
+  await waitForWorkerRequestsToSettle(
+    worker,
+    'initial authenticated workspace requests and debounced cloud checkpoints to settle',
+    20_000,
+    1_200
+  );
 
   const seededCloudSnapshot = await page.evaluate(async () => {
     const key = 'margin_portfolio_state_dynamic_v2::owner';
@@ -974,7 +977,12 @@ async function seedSyntheticPortfolio(page, worker) {
     await page.reload({ waitUntil: 'domcontentloaded' });
     await waitForAuthOverlay(page, false);
     await waitForWorkspaceSyncReady(page);
-    await waitForWorkerRequestsToSettle(worker, 'seeded synthetic portfolio startup requests to settle');
+    await waitForWorkerRequestsToSettle(
+      worker,
+      'seeded synthetic portfolio startup requests to settle',
+      20_000,
+      1_200
+    );
     await page.waitForFunction(() => {
       try {
         const raw = localStorage.getItem('margin_portfolio_state_dynamic_v2::owner');
@@ -1071,7 +1079,12 @@ async function seedAuthenticatedPerformancePortfolio(page, fixture, worker) {
   // account-scoped local storage while initial cloud reconciliation can still
   // settle and publish a later canonical portfolio snapshot.
   await waitForWorkspaceSyncReady(page);
-  await waitForWorkerRequestsToSettle(worker, 'initial authenticated workspace requests to settle');
+  await waitForWorkerRequestsToSettle(
+    worker,
+    'initial authenticated workspace requests and debounced cloud checkpoints to settle',
+    20_000,
+    1_200
+  );
   const expectedFixtureEventIds = fixture.transactionEvents.map((event) => event.id);
   const fixtureHydrationStartedAt = Date.now();
   await page.evaluate(async (seed) => {
