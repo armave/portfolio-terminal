@@ -418,3 +418,19 @@ The Trades workspace includes an admin-only, read-only Cash Activity view. It pr
 Cash Activity does not create a broker order, transfer or account-write API and does not mutate open positions, closed-trade cost basis, lots or previously allocated commissions. Existing reversal controls for eligible legacy balance-adjustment events remain audit corrections; they do not create new cash activity.
 
 The manual posting path has been retired. Validate this read-only contract through the Cash Activity component tests, financial integration regressions, translation-parity tests and the exact-head GitHub Actions result for the delivery PR.
+
+## 16. Net Assets history source and fallback contract
+
+The administrator Net Assets history uses the accepted USD TradeNet portfolio snapshot as its primary valuation authority. The provider defines `acc[].s` as free cash and `pos[].market_value` (also documented as `pos[].s`) as the market value of an open position. For the app's USD-only scope:
+
+\[
+\text{Broker Net Assets} = \text{signed USD free cash} + \sum \text{broker-reported USD position market values}
+\]
+
+The cash amount remains signed: a negative value is margin borrowing and reduces own funds. Position values are consumed as reported; the chart does not multiply local share quantities by app quotes, and it does not add `cashCushion.freeCash` to the broker cash amount. Each broker position is counted once, independent of its local Cash/Margin funding classification.
+
+A broker observation is accepted only when there is exactly one finite USD cash balance, the account snapshot is complete, all included positions are USD long positions with finite broker market values, and no unresolved position-integrity issue exists. Missing market value, unsupported direction/quantity, ambiguous cash currency, or incomplete broker data prevents broker capture. The implementation does not silently calculate a missing broker market value from `quantity × marketPrice`.
+
+When broker-authoritative valuation is unavailable, the legacy local valuation is retained as a fallback using app-owned positions, separately tracked app free cash, and accepted quote prices. Every fallback is tagged `source: 'app-derived'` and explicitly labelled in the chart; legacy observations without source metadata are also treated as app-derived. Broker evidence takes precedence over an app estimate for the same UTC day, and a later fallback cannot overwrite a broker observation. Existing persisted history is not retroactively rewritten or presented as broker-reported.
+
+Cash-flow-adjusted return calculations use a homogeneous valuation source for their entire measured window. A window that contains both broker and app-derived observations is reported unavailable rather than calculating returns across incompatible valuation bases. The chart can retain and display the historical fallback points, with an explicit disclosure that they are estimates. Historical FX conversion remains disabled; the broker-authoritative series is USD-only and does not combine unlike currencies.

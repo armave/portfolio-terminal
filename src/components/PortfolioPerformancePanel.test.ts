@@ -42,6 +42,7 @@ describe('Portfolio Performance panel integration', () => {
     expect(panelSource).toContain('export function PortfolioPerformancePanel({ isAdmin }: { isAdmin: boolean })');
     expect(panelSource).toContain('{isAdmin && (');
     expect(panelSource).toContain('<PortfolioNetAssetsChart');
+    expect(panelSource).toContain('data-testid="performance-valuation-source"');
   });
 
   it('discloses Modified Dietz approximation, XIRR methodology, and unavailable FX/benchmarks', () => {
@@ -62,6 +63,12 @@ describe('Portfolio Performance panel integration', () => {
     expect(chartSource).toContain("['all', 'All time']");
     expect(chartSource).toContain('buildNetAssetsTrendGeometry(netAssetsSnapshots.map');
     expect(chartSource).toContain('savePortfolioPerformancePeriodPreference(next)');
+    expect(chartSource).toContain('getPortfolioPerformanceValuationSource(latest)');
+    expect(chartSource).toContain('data-testid="net-assets-source"');
+    expect(chartSource).toContain('data-testid="net-assets-fallback-warning"');
+    expect(chartSource).toContain('data-testid="net-assets-source-legend"');
+    expect(chartSource).toContain('data-testid="net-assets-observation"');
+    expect(chartSource).toContain("data-valuation-source={brokerReported ? 'broker' : 'app-derived'}");
   });
 
   it('uses responsive numeric KPI cards and anchors the first monthly breakdown column', () => {
@@ -81,6 +88,9 @@ describe('Portfolio Performance panel integration', () => {
     expect(translatePortfolioPerformanceText('History collecting', 'ru')).toBe('Сбор истории');
     expect(translatePortfolioPerformanceText('Annualized XIRR · ACT/365', 'ru')).toBe('Годовая XIRR · ACT/365');
     expect(translatePortfolioPerformanceText('Cumulative return trend', 'ru')).toBe('Динамика накопленной доходности');
+    expect(translatePortfolioPerformanceText('Broker-reported', 'ru')).toBe('По данным брокера');
+    expect(translatePortfolioPerformanceText('App-derived fallback', 'ru')).toBe('Резервная оценка приложения');
+    expect(translatePortfolioPerformanceText('Mixed valuation sources', 'ru')).toBe('Смешанные источники оценки');
     expect(translatePortfolioPerformanceText('Monthly cumulative return trend', 'ru')).toBe('Динамика накопленной доходности по месяцам');
     expect(translatePortfolioPerformanceText('Net assets', 'ru')).toBe('Чистые активы');
     expect(translatePortfolioPerformanceText('Week', 'ru')).toBe('Неделя');

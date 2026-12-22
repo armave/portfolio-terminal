@@ -83,6 +83,23 @@ describe('normalizeFreedomPortfolio', () => {
     });
   });
 
+  it('uses the documented position s alias when market_value is absent', () => {
+    const snapshot = normalizeFreedomPortfolio({
+      data: { result: { ps: {
+        loaded: true,
+        acc: [{ curr: 'USD', s: 50 }],
+        pos: [{ curr: 'USD', i: 'AAPL.US', q: 2, mkt_price: 190, s: '475' }]
+      } } }
+    });
+
+    expect(snapshot.positions[0]).toMatchObject({
+      ticker: 'AAPL.US',
+      quantity: 2,
+      marketPrice: 190,
+      marketValue: 475
+    });
+  });
+
   it('keeps currval separate from available funds and preserves a real zero balance', () => {
     const snapshot = normalizeFreedomPortfolio({
       data: { result: { ps: {
