@@ -17,7 +17,7 @@ import { ProjectionsTable } from './components/ProjectionsTable';
 import { TableScrollRegion } from './components/TableScrollRegion';
 import { EmptyStatePanel } from './components/EmptyStatePanel';
 import type { MarginIntelligenceState } from './features/ai/marginIntelligenceState';
-import type { AuthUser } from './services/api';
+import { prepareSessionStartupBundle, type AuthUser } from './services/api';
 import { portfolioStore, useActiveView, usePortfolioSelector } from './store/portfolioStore';
 import { getAccountPermissions } from './domain/accountPermissions';
 import { addToast, useToasts } from './ui/notificationStore';
@@ -895,7 +895,15 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
 
       {/* Authentication is part of the application tree, not a second Preact root. */}
       <div id="auth-container" class={"auth-overlay " + (authOpen ? "auth-overlay-open" : "")}>
-        <AuthModal isOpen={authOpen} onSaveSecret={onSaveGatewaySecret} />
+        <AuthModal
+          isOpen={authOpen}
+          onSaveSecret={async (secret) => {
+            // Prepare the verified role-scoped snapshot at the sign-in component
+            // boundary before the app runtime publishes identity or activates storage.
+            if (!(await prepareSessionStartupBundle(secret))) return false;
+            return onSaveGatewaySecret(secret);
+          }}
+        />
       </div>
       {exitComparisonRequest && <Suspense fallback={<ModalLoadingFallback />}>
         <ExitComparisonModal

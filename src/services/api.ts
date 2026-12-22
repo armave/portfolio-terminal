@@ -429,6 +429,9 @@ export const clearYahooDeepStockDataCache = marketDataTransportRuntime.clearYaho
 export async function prepareSessionStartupBundle(secret: string): Promise<boolean> {
   const cleanSecret = typeof secret === 'string' ? secret.trim() : '';
   if (!cleanSecret) return false;
+  // The same session can cross both the App and entry-point handoff layers;
+  // reuse the exact prepared response rather than issuing another network read.
+  if (startupBundleForSession?.secret === cleanSecret) return true;
   // Force a fresh role-scoped read for newly issued credentials. This becomes
   // the single prepared bundle consumed after the account storage scope activates.
   const bundle = await authTransportRuntime.fetchStartupBundle(cleanSecret);

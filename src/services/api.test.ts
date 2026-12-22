@@ -1198,6 +1198,7 @@ describe('Gateway Secret validation', () => {
     storage.setGatewaySecret('entry-session-token');
 
     await expect(prepareSessionStartupBundle('entry-session-token')).resolves.toBe(true);
+    await expect(prepareSessionStartupBundle('entry-session-token')).resolves.toBe(true);
     await expect(validateGatewaySecret('entry-session-token')).resolves.toBe(true);
     await expect(getCurrentUser()).resolves.toMatchObject({ id: 'admin-1', role: 'admin' });
 
