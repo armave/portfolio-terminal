@@ -66,7 +66,6 @@ jobs:
         run: echo "No browser-impacting source or dependency changes were detected; caller classification succeeded and the production build was correctly skipped."
 
       - name: Check out repository
-        if: ${{ github.event_name == 'workflow_dispatch' || inputs.run_journey }}
         id: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -153,7 +152,7 @@ jobs:
           CHROMIUM_RESULT: ${{ steps.install_chromium.outcome || 'not-run' }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || 'not-applicable' }}
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha || 'not-applicable' }}
-          BROWSER_RESULT: ${{ (github.event_name == 'workflow_dispatch' || inputs.run_journey) && (steps.operations_browser.outcome || 'not-run') || 'not-applicable' }}
+          BROWSER_RESULT: ${{ (github.event_name == 'workflow_dispatch' || inputs.run_journey) && (steps.operations_browser.outcome || 'not-run') || (inputs.prerequisites_valid && 'not-applicable') || 'not-run' }}
         run: |
           TESTED_CHECKOUT_SHA="$(git rev-parse HEAD)"
           {
