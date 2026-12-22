@@ -1963,6 +1963,21 @@ try {
   // it enabled here can let a prior cached shell survive the sign-out reload.
   const context = await browser.newContext({ serviceWorkers: 'block' });
   page = await context.newPage();
+  const browserAuthRequests = [];
+  page.on('request', (request) => {
+    try {
+      const url = new URL(request.url());
+      if (url.pathname.startsWith('/api/auth/')) {
+        browserAuthRequests.push({
+          method: request.method(),
+          origin: url.origin,
+          pathname: url.pathname
+        });
+      }
+    } catch {
+      // Browser-internal requests are not relevant to the auth route trace.
+    }
+  });
   tracing = context.tracing;
   await tracing.start({ screenshots: true, snapshots: true, sources: true });
   traceStarted = true;
@@ -2060,7 +2075,7 @@ try {
         hasToken: Boolean(call.token)
       }));
     throw new Error('Administrator startup did not receive the authenticated startup bundle: ' +
-      JSON.stringify({ startupCalls, authCalls }));
+      JSON.stringify({ startupCalls, authCalls, browserAuthRequests }));
   }
   if (worker.count('GET', '/api/guest-portfolio') !== 0) {
     throw new Error('Administrator startup unexpectedly requested the guest-scoped projection.');
