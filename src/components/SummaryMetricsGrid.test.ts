@@ -3,6 +3,21 @@ import { describe, expect, it } from 'vitest';
 import { getHeaderBreakevenValue, getMarginTrancheQuantity, getMarginTrancheQuantities, getUsableMarketPrice } from './SummaryMetricsGrid';
 
 import { translateMarginText } from './marginCopy';
+import {
+  getHeaderRiskDetail,
+  getHeaderRiskValueClass,
+  type MarginRiskDisplay
+} from './summaryMetricsPresentation';
+
+function readSummaryComponentSources(): string {
+  return [
+    'SummaryMetricsGrid.tsx',
+    'SummaryMarginRiskGaugeCard.tsx',
+    'SummaryHealthColumns.tsx',
+    'summaryMetricsPresentation.ts'
+  ].map((file) => readFileSync(new URL('./' + file, import.meta.url), 'utf8')).join('\\n');
+}
+
 
 const marginMarketToolsSource = readFileSync(new URL('./MarginMarketTools.tsx', import.meta.url), 'utf8');
 const quoteHeaderSource = readFileSync(new URL('./MarginQuoteHeaderMeta.tsx', import.meta.url), 'utf8');
@@ -28,7 +43,7 @@ describe('Margin risk confidence and scope disclosures', () => {
     expect(riskInputs).not.toContain('Math.max(0, -(Number(state.balance) || 0))');
   });
   it('shares strict financial-input and broker-freshness policy across ticker risk consumers', () => {
-    const source = readFileSync(new URL('./SummaryMetricsGrid.tsx', import.meta.url), 'utf8');
+    const source = readSummaryComponentSources();
     const riskInputs = readFileSync(new URL('../domain/allocatedPositionMarginRisk.ts', import.meta.url), 'utf8');
     expect(source.split('isBrokerAccountBalanceProvisional(')).toHaveLength(2);
     expect(source).toContain('buildAllocatedPositionMarginRiskInput(');
@@ -41,7 +56,7 @@ describe('Margin risk confidence and scope disclosures', () => {
     expect(source).toContain("translateText('Account balance or free cash unavailable'");
   });
   it('keeps provisional risk styling while avoiding redundant status and period labels', () => {
-    const source = readFileSync(new URL('./SummaryMetricsGrid.tsx', import.meta.url), 'utf8');
+    const source = readSummaryComponentSources();
     expect(source).toContain("const isProvisionalEstimate = risk.status === 'provisional' || valuationStatus === 'provisional';");
     expect(source).not.toContain("translateText('Provisional estimate', language)");
     expect(source).not.toContain("translateText('Position to date', getAppLanguage())");
@@ -66,7 +81,7 @@ describe('Margin risk confidence and scope disclosures', () => {
 
 describe('Margin hardcode centralization', () => {
   it('uses shared margin-risk and broker-timezone constants instead of duplicate literals', () => {
-    const source = readFileSync(new URL('./SummaryMetricsGrid.tsx', import.meta.url), 'utf8');
+    const source = readSummaryComponentSources();
 
     expect(source).toContain('referenceRatio * 100');
     expect(source).not.toMatch(/40\s*-\s*Math\.min/);
@@ -77,7 +92,7 @@ describe('Margin hardcode centralization', () => {
   });
 
   it('localizes visible Margin risk labels and accessible text', () => {
-    const source = readFileSync(new URL('./SummaryMetricsGrid.tsx', import.meta.url), 'utf8');
+    const source = readSummaryComponentSources();
 
     expect(source).toContain("translateText('STOP-OUT BUFFER', language)");
     expect(source).toContain("translateText(isAllocatedTicker ? 'Allocated equity ratio' : 'Account equity percentage', language)");
@@ -88,7 +103,7 @@ describe('Margin hardcode centralization', () => {
 
 describe('broker margin fee metric visibility', () => {
   it('removes the incorrect Open Broker Margin Fees row from combined and single-ticker views while retaining accrued interest', () => {
-    const source = readFileSync(new URL('./SummaryMetricsGrid.tsx', import.meta.url), 'utf8');
+    const source = readSummaryComponentSources();
 
     expect(source).not.toContain("translateText('Open Broker Margin Fees'");
     expect(source).not.toContain('boardBrokerMarginFee');
@@ -100,7 +115,7 @@ describe('broker margin fee metric visibility', () => {
 
 describe('broker history adapter boundary', () => {
   it('normalizes saved executions through the provider adapter', () => {
-    const source = readFileSync(new URL('./SummaryMetricsGrid.tsx', import.meta.url), 'utf8');
+    const source = readSummaryComponentSources();
     expect(source).toContain("import { brokerAdapterRegistry } from '../services/brokerAdapters/registry';");
     expect(source).toContain("freedomBrokerAdapter.normalizeExecutions(loadSavedHistory().brokerExecutedTrades, { source: 'cache' }).data");
     expect(source).not.toContain('normalizeFreedomTrades');
@@ -123,7 +138,7 @@ describe('usable margin market prices', () => {
 
 describe('portfolio metric quote updates', () => {
   it('updates the displayed quote without remounting or animating its metric element', () => {
-    const source = readFileSync(new URL('./SummaryMetricsGrid.tsx', import.meta.url), 'utf8');
+    const source = readSummaryComponentSources();
     const priceMetricStart = source.indexOf('id="boardPrice"');
     const priceMetricEnd = source.indexOf('>', priceMetricStart);
     const priceMetric = source.slice(priceMetricStart, priceMetricEnd);
@@ -135,7 +150,7 @@ describe('portfolio metric quote updates', () => {
   });
 
   it('keeps quote freshness compact without the expandable source and timestamp disclosure', () => {
-    const source = readFileSync(new URL('./SummaryMetricsGrid.tsx', import.meta.url), 'utf8');
+    const source = readSummaryComponentSources();
 
     expect(source).not.toContain('QuoteProvenanceList');
     expect(source).not.toContain('Quote sources and observation times');
@@ -144,7 +159,7 @@ describe('portfolio metric quote updates', () => {
   });
 
   it('keeps combined quote context and moves selected-ticker quote metadata beside the title', () => {
-    const source = readFileSync(new URL('./SummaryMetricsGrid.tsx', import.meta.url), 'utf8');
+    const source = readSummaryComponentSources();
     const riskStart = source.indexOf('<div id="tickerRiskTools"');
     const marketToolsStart = source.indexOf('<div id="tickerMarketTools"', riskStart);
     const selectedRiskSummary = source.slice(riskStart, marketToolsStart);
@@ -178,7 +193,7 @@ describe('portfolio metric quote updates', () => {
 
 describe('shared data-quality notice integration', () => {
   it('routes aggregate valuation quality through the reusable notice without changing the quality decision', () => {
-    const source = readFileSync(new URL('./SummaryMetricsGrid.tsx', import.meta.url), 'utf8');
+    const source = readSummaryComponentSources();
     expect(source).toContain('<DataQualityNotice');
     expect(source).toContain('status={dataQualityStatus}');
     expect(source).toContain("const dataQualityStatus = valuationStatus === 'incomplete'");
@@ -290,7 +305,7 @@ describe('margin tranche quantity display', () => {
 
 describe('daily quote context localization', () => {
   it('localizes the day, high and low labels in margin quote context', () => {
-    const source = readFileSync(new URL('./SummaryMetricsGrid.tsx', import.meta.url), 'utf8');
+    const source = readSummaryComponentSources();
     expect(source).toContain("translateText('Day:', getAppLanguage())");
     expect(source).toContain("translateText('High', getAppLanguage())");
     expect(source).toContain("translateText('Low', getAppLanguage())");
@@ -300,7 +315,7 @@ describe('daily quote context localization', () => {
 
 describe('canonical margin risk integration', () => {
   it('routes combined and single-ticker dashboard risk through the same risk snapshot', () => {
-    const source = readFileSync(new URL('./SummaryMetricsGrid.tsx', import.meta.url), 'utf8');
+    const source = readSummaryComponentSources();
     const allocatedRiskInputs = readFileSync(new URL('../domain/allocatedPositionMarginRisk.ts', import.meta.url), 'utf8');
     expect(source).toContain('calculateMarginRiskSnapshot');
     expect(source).toContain('hasUnresolvedBrokerPositionIntegrity(state.brokerAccountInfo)');
@@ -312,7 +327,7 @@ describe('canonical margin risk integration', () => {
   });
 
   it('passes the complete risk snapshot into the overview instead of dropping source details', () => {
-    const source = readFileSync(new URL('./SummaryMetricsGrid.tsx', import.meta.url), 'utf8');
+    const source = readSummaryComponentSources();
     const modal = readFileSync(new URL('./MarginRiskOverviewModal.tsx', import.meta.url), 'utf8');
     expect(source).toContain('snapshot: metrics');
     expect(source).toContain('riskSnapshot={risk.snapshot}');
@@ -326,7 +341,7 @@ describe('canonical margin risk integration', () => {
   });
 
   it('keeps cash-cushion securities out of assumed cash collateral', () => {
-    const source = readFileSync(new URL('./SummaryMetricsGrid.tsx', import.meta.url), 'utf8');
+    const source = readSummaryComponentSources();
     const allocatedRiskInputs = readFileSync(new URL('../domain/allocatedPositionMarginRisk.ts', import.meta.url), 'utf8');
     expect(allocatedRiskInputs).toContain("eligibleCollateralSource: 'configured-assumption'");
     expect(allocatedRiskInputs).toContain('eligibleCollateral: allocatedCashBalance');
@@ -335,7 +350,7 @@ describe('canonical margin risk integration', () => {
   });
 
   it('preserves unknown margin inputs and their explicit percentage mappings without implying a complete broker buffer', () => {
-    const source = readFileSync(new URL('./SummaryMetricsGrid.tsx', import.meta.url), 'utf8');
+    const source = readSummaryComponentSources();
     expect(source).toContain("risk.status === 'unavailable'");
     expect(source).toContain('maintenanceState: metrics.maintenanceState');
     expect(source).toContain('stopOutState: metrics.stopOutState');
@@ -362,7 +377,7 @@ describe('Margin Intelligence risk context integration', () => {
 
 describe('margin-call buffer presentation', () => {
   it('always labels the buffer as margin-call buffer and displays a percentage without bottom captions', () => {
-    const source = readFileSync(new URL('./SummaryMetricsGrid.tsx', import.meta.url), 'utf8');
+    const source = readSummaryComponentSources();
     expect(source).toContain("translateText('MARGIN-CALL BUFFER', language)");
     expect(source).not.toContain("'BASE MAINTENANCE BUFFER'");
     expect(source).toContain("Number.isFinite(risk.marginCallBufferPct)");
@@ -378,7 +393,7 @@ describe('margin-call buffer presentation', () => {
 
 describe('accessible Margin Health overview action', () => {
   it('opens the risk overview from native, translated buttons rather than clickable sections', () => {
-    const source = readFileSync(new URL('./SummaryMetricsGrid.tsx', import.meta.url), 'utf8');
+    const source = readSummaryComponentSources();
     const modal = readFileSync(new URL('./MarginRiskOverviewModal.tsx', import.meta.url), 'utf8');
     expect(source).toContain('margin-risk-overview-trigger');
     expect(source.match(/class="margin-risk-overview-trigger"/g)).toHaveLength(2);
@@ -406,7 +421,7 @@ describe('header carry-break-even formatting', () => {
 });
 
 describe('cross-device financial header hierarchy', () => {
-  const source = readFileSync(new URL('./SummaryMetricsGrid.tsx', import.meta.url), 'utf8');
+  const source = readSummaryComponentSources();
   const styles = readFileSync(new URL('../../style.css', import.meta.url), 'utf8');
 
   it('keeps decision KPIs and stacks the compact financial summary above Account Equity Health', () => {
@@ -644,7 +659,7 @@ describe('cross-device financial header hierarchy', () => {
 
 describe('Combined Margin data quality and position comparison', () => {
   it('shows input quality and adds a separate position comparison surface', () => {
-    const source = readFileSync(new URL('./SummaryMetricsGrid.tsx', import.meta.url), 'utf8');
+    const source = readSummaryComponentSources();
     expect(source).toContain('className="portfolio-data-quality-summary"');
     expect(source).toContain('status={dataQualityStatus}');
     expect(source).toContain('statusLabel={translateText(dataQualityLabel, getAppLanguage())}');
@@ -663,7 +678,7 @@ describe('Combined Margin data quality and position comparison', () => {
 
 
 describe('Combined admin dashboard calculation efficiency', () => {
-  const source = readFileSync(new URL('./SummaryMetricsGrid.tsx', import.meta.url), 'utf8');
+  const source = readSummaryComponentSources();
 
   it('keeps live rendering subscribed to a scoped slice and memoizes quote-independent calculations', () => {
     expect(source).toContain('usePortfolioSelector');
@@ -677,7 +692,7 @@ describe('Combined admin dashboard calculation efficiency', () => {
 
 
 describe('selected Margin navigation and progressive disclosure', () => {
-  const marginSource = readFileSync(new URL('./SummaryMetricsGrid.tsx', import.meta.url), 'utf8');
+  const marginSource = readSummaryComponentSources();
   const appSource = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
 
   it('keeps all five internal destinations active and synchronized with scrolling', () => {
@@ -827,7 +842,7 @@ describe('selected ticker quote header disclosure', () => {
 
 describe('Combined overview responsive hierarchy', () => {
   it('keeps account equity prominent above a balanced two-by-two grid of existing secondary metrics', () => {
-    const componentSource = readFileSync(new URL('./SummaryMetricsGrid.tsx', import.meta.url), 'utf8');
+    const componentSource = readSummaryComponentSources();
     const start = componentSource.indexOf('<section class="portfolio-header-kpis');
     const end = componentSource.indexOf('<section class="portfolio-scenario-outlook"', start);
     const overview = componentSource.slice(start, end);
@@ -845,7 +860,7 @@ describe('Combined overview responsive hierarchy', () => {
 
   it('preserves all existing metric IDs, tabular numerals, and non-animated quote updates', () => {
     const componentSource = [
-      readFileSync(new URL('./SummaryMetricsGrid.tsx', import.meta.url), 'utf8'),
+      readSummaryComponentSources(),
       scenarioOutlookSource,
       quoteHeaderSource
     ].join('\n');
@@ -897,7 +912,7 @@ describe('Combined overview responsive hierarchy', () => {
 
 describe('portfolio and Margin responsive financial hierarchy', () => {
   it('keeps account equity visually first and spreads supporting risk indicators across wide layouts', () => {
-    const source = readFileSync(new URL('./SummaryMetricsGrid.tsx', import.meta.url), 'utf8');
+    const source = readSummaryComponentSources();
     const combinedKpis = source.slice(source.indexOf("aria-label={translateText('Portfolio key indicators'"), source.indexOf('<section class="portfolio-scenario-outlook"'));
     expect(combinedKpis).toContain('metric="account-equity"');
     expect(combinedKpis).toContain('xl:grid-cols-4');
@@ -912,7 +927,7 @@ describe('portfolio and Margin responsive financial hierarchy', () => {
 
 describe('compact mobile Margin metric presentation', () => {
   it('reduces secondary metric spacing without changing metric values or risk ownership', () => {
-    const source = readFileSync(new URL('./SummaryMetricsGrid.tsx', import.meta.url), 'utf8');
+    const source = readSummaryComponentSources();
     expect(source).toContain('gap-x-2 gap-y-1.5 sm:gap-x-3 sm:gap-y-2 xl:grid-cols-4');
     expect(headerMetricSource).toContain('portfolio-header-metric min-w-0 gap-0.5');
     expect(source).toContain('metric="account-equity"');
@@ -920,5 +935,34 @@ describe('compact mobile Margin metric presentation', () => {
     expect(source).toContain('Gross unrealized P&L is before commissions and financing.');
     expect(source).toContain('Single-ticker figures allocate account-level cash and debt by invested-cost weight.');
     expect(source).toContain("risk.status !== 'available'");
+  });
+});
+
+describe('extracted summary presentation helpers', () => {
+  const provisionalRisk: MarginRiskDisplay = {
+    status: 'provisional',
+    snapshot: null,
+    warnings: [],
+    riskLevel: 'Elevated',
+    summaryText: 'Elevated · 32.0% equity',
+    summaryClass: '',
+    showMarginCall: false,
+    marginCallText: '',
+    showStopOut: false,
+    stopOutText: '',
+    marginCallBufferPct: Number.NaN,
+    stopOutBufferPct: Number.NaN,
+    baseMaintenanceBuffer: Number.NaN,
+    baseMaintenanceBufferPct: Number.NaN,
+    maintenanceState: 'unknown',
+    stopOutState: 'unknown',
+    hasShortExposure: false
+  };
+
+  it('keeps provisional and unavailable labels distinct from available risk styling', () => {
+    expect(getHeaderRiskDetail(provisionalRisk)).toBe('Provisional estimate');
+    expect(getHeaderRiskValueClass(provisionalRisk)).toBe('is-warning');
+    expect(getHeaderRiskDetail({ ...provisionalRisk, status: 'unavailable' })).toBe('');
+    expect(getHeaderRiskValueClass({ ...provisionalRisk, status: 'available', riskLevel: 'Healthy' })).toBe('is-positive');
   });
 });

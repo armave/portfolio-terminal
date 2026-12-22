@@ -1,9 +1,47 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { getTablePaginationRange } from '../ui/useTablePagination';
+import { ClosedHistoryFilterBar } from './ClosedHistoryFilterBar';
+import { ClosedHistorySummaryCards } from './ClosedHistorySummaryCards';
+
+interface TestVNode {
+  type: unknown;
+  props: Record<string, unknown>;
+}
+function findTestVNode(value: unknown, predicate: (node: TestVNode) => boolean): TestVNode | null {
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const found = findTestVNode(item, predicate);
+      if (found) return found;
+    }
+    return null;
+  }
+  if (value && typeof value === 'object' && 'type' in value && 'props' in value) {
+    const node = value as TestVNode;
+    if (predicate(node)) return node;
+    return findTestVNode(node.props.children, predicate);
+  }
+  return null;
+}
+function testVNodeText(value: unknown): string {
+  if (value === null || value === undefined || typeof value === 'boolean') return '';
+  if (typeof value === 'string' || typeof value === 'number') return String(value);
+  if (Array.isArray(value)) return value.map(testVNodeText).join('');
+  if (value && typeof value === 'object' && 'props' in value) return testVNodeText((value as TestVNode).props.children);
+  return '';
+}
+
 
 function readSource(): string {
-  return readFileSync(new URL('./ClosedHistoryDesk.tsx', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  return [
+    'ClosedHistoryDesk.tsx',
+    'ClosedHistoryFilterBar.tsx',
+    'ClosedHistorySummaryCards.tsx',
+    'ClosedHistoryTradeCard.tsx',
+    'ClosedHistoryTableRow.tsx',
+    'ClosedHistoryComparisonDetails.tsx',
+    'ClosedHistoryAllocationControls.tsx'
+  ].map((file) => readFileSync(new URL('./' + file, import.meta.url), 'utf8')).join('\n').replace(/\r\n/g, '\n');
 }
 
 function readAppSource(): string {
@@ -436,18 +474,18 @@ describe('Cash Activity view context', () => {
 describe('Closed history allocation quantity safety', () => {
   it('does not expose funding edits when a legacy trade quantity is unknown', () => {
     const source = readSource();
-    const start = source.indexOf('function ClosedTradeAllocationControls(');
-    const end = source.indexOf('export function ClosedHistoryDesk', start);
-    const controls = source.slice(start, end);
+    const start = source.indexOf('export function ClosedHistoryAllocationControls(');
+    const controls = source.slice(start);
     const quantityGuard = controls.indexOf('if (!hasKnownQuantity)');
-    const persistEvent = controls.indexOf("emitBrokerEvent('broker:set-closed-trade-allocation'");
+    const persistAction = controls.indexOf('onSaveAllocation(');
 
     expect(start).toBeGreaterThanOrEqual(0);
-    expect(end).toBeGreaterThan(start);
     expect(quantityGuard).toBeGreaterThanOrEqual(0);
-    expect(persistEvent).toBeGreaterThan(quantityGuard);
+    expect(persistAction).toBeGreaterThan(quantityGuard);
     expect(controls).toContain('Funding allocation cannot be changed because the trade quantity is unknown.');
     expect(controls).not.toContain('Math.max(0, Number(trade.shares) || 0)');
+    expect(source).toContain("if (!isSessionCurrent()) return;");
+    expect(source).toContain("emitBrokerEvent('broker:set-closed-trade-allocation'");
   });
 });
 
@@ -483,14 +521,14 @@ describe('Trades history UX', () => {
     expect(source).toContain("translateText('Exit date'");
     expect(source).toContain("translateText('Fees & commissions'");
     expect(source).toContain("h('table'");
-    expect(source).toContain('h(ClosedTradeComparisonDetails, { saleExecutions })');
+    expect(source).toContain('h(ClosedHistoryComparisonDetails, { saleExecutions })');
     expect(source).not.toContain('<table');
     expect(source).toContain("aria-pressed={historyDisplayMode === 'cards'}");
     expect(source).toContain("aria-pressed={historyDisplayMode === 'table'}");
     expect(source).toContain('border-l-emerald-500/80');
     expect(source).toContain('border-l-rose-500/80');
     expect(source).toContain('border-l-slate-700');
-    expect(source.match(/<ClosedTradeAllocationControls/g)?.length).toBe(1);
+    expect(source.match(/<ClosedHistoryAllocationControls/g)?.length).toBe(1);
     expect(source).toContain('Funding and guest allocation');
     expect(source).toContain("translateText('Avg. entry'");
     expect(source).toContain("translateText('Avg. exit'");
@@ -944,5 +982,59 @@ describe('compact mobile closed-trade filters', () => {
     expect(source).toContain('onClick={clearTradeFilters}');
     expect(source).toContain('pagination.setPage(1)');
     expect(source).toContain('min-h-11 w-full rounded border');
+  });
+});
+
+describe('extracted Closed History presentation components', () => {
+  it('renders the filter bar as controlled UI and forwards search input', () => {
+    const searchChanged = vi.fn();
+    const tree = ClosedHistoryFilterBar({
+      tradeSearchInputRef: { current: null },
+      tradeSearchQuery: '',
+      setTradeSearchQuery: searchChanged,
+      pagination: { setPage: vi.fn() },
+      dateRange: 'all',
+      setDateRange: vi.fn(),
+      performanceFilter: 'all',
+      setPerformanceFilter: vi.fn(),
+      fundingFilter: 'all',
+      setFundingFilter: vi.fn(),
+      sortOrder: 'newest',
+      setSortOrder: vi.fn(),
+      filtersExpanded: true,
+      setFiltersExpanded: vi.fn(),
+      activeNonDefaultTradeFilterCount: 0,
+      filteredTradeCount: 0,
+      totalTradeCount: 0,
+      hasActiveTradeFilters: false,
+      clearTradeFilters: vi.fn(),
+      activeTradeFilters: []
+    });
+    const searchInput = findTestVNode(tree, node => node.type === 'input' && node.props.id === 'closedHistorySearch');
+    expect(searchInput).not.toBeNull();
+    const onInput = searchInput?.props.onInput;
+    expect(typeof onInput).toBe('function');
+    if (typeof onInput !== 'function') throw new Error('Missing controlled search input handler');
+    (onInput as (event: { currentTarget: { value: string } }) => void)({ currentTarget: { value: 'AAPL' } });
+    expect(searchChanged).toHaveBeenCalledWith('AAPL');
+    expect(testVNodeText(tree)).toContain('Search ticker');
+  });
+
+  it('keeps unknown profits excluded from the displayed win-rate denominator', () => {
+    const tree = ClosedHistorySummaryCards({
+      hasUnknownProfit: true,
+      realizedNet: 125,
+      knownProfitCount: 2,
+      winningTrades: 1,
+      winRate: 50,
+      hasIncompleteCommissions: true,
+      totalFees: 8,
+      averageHoldingDays: null
+    });
+    const text = testVNodeText(tree);
+    expect(text).toContain('Known net P&L');
+    expect(text).toContain('50.0%');
+    expect(text).toContain('Fees & commissions');
+    expect(text).toContain('≥$8.00');
   });
 });

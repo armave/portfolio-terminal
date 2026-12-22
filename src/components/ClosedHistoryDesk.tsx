@@ -1,21 +1,9 @@
 import { h } from 'preact';
-import { nonAuthFieldProps, nonAuthTextFieldProps } from '../ui/nonAuthFieldProps';
 import { logSafeDiagnostic } from '../services/safeDiagnostics';
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'preact/hooks';
 import { useDeviceDisclosure } from '../ui/useDeviceDisclosure';
 import { usePortfolioSelector, portfolioStore } from '../store/portfolioStore';
-import { formatUSD } from '../utils/formatters';
-import {
-  formatClosedTradeDate,
-  formatClosedTradeDuration,
-  formatClosedTradeMoney,
-  formatClosedTradePrice,
-  formatClosedTradeQuantity,
-  formatClosedTradeTimestamp,
-  getClosedTradeDate,
-  getClosedTradeDurationDays
-} from '../features/trades/closedHistoryFormatting';
-import { formatRelativeTime } from '../utils/relativeTime';
+import { formatClosedTradeTimestamp } from '../features/trades/closedHistoryFormatting';
 import { getAppLanguage, translateText } from '../services/i18n';
 import { emitUiEvent } from '../ui/uiEventBus';
 import { listUsers, type AuthUser } from '../services/api';
@@ -24,19 +12,16 @@ import { loadSavedHistory } from '../services/storage';
 import { mergeBrokerExecutionHistory, preservePersistedBrokerFeeAllocations, resolveClosedTradeFeeBreakdown, resolveClosedTradeNetProfit } from '../domain/closedHistoryFees';
 import type { FreedomExecutedTrade } from '../types/freedomTrade';
 import { attributeClosedTradeExecutions } from '../domain/closedTradeAttribution';
-import { resolveActiveTrancheMixInput } from '../domain/freedomPortfolio';
 import { createFreedomMarginFeeAllocationInputKey } from '../domain/freedomMarginFees';
 import { calculateBrokerExecutionMetrics } from '../domain/brokerExecutionMetrics';
 import { DeskLoading } from './DeskLoading';
 import { addBrokerEventListener, emitBrokerEvent, getLastExecutedTradesRefreshAt } from '../services/brokerEventBus';
 import { TablePagination } from './TablePagination';
-import { SearchClearButton } from './SearchClearButton';
 import { DeskPageHeader } from './DeskPageHeader';
 import { sliceTablePage, useTablePagination } from '../ui/useTablePagination';
 import { brokerExecutionHistoryReducer, createBrokerExecutionHistoryState } from '../domain/brokerExecutionHistoryState';
 import { getExecutionReconciliationFeedStatus } from '../domain/brokerTransactionReconciliation';
 import { buildClosedHistoryRows, filterClosedHistoryRows, sortClosedHistoryRows, summarizeClosedHistoryRows } from '../features/trades/closedHistoryRows';
-import { InfoTooltip } from './InfoTooltip';
 import { areTradesDeskPortfolioSelectionsEqual, selectTradesDeskPortfolioState } from '../features/trades/tradesDeskStateSelectors';
 import type {
   ClosedHistoryDateRange,
@@ -45,9 +30,13 @@ import type {
   ClosedHistorySortOrder,
   ClosedTradeRecord
 } from '../features/trades/closedHistoryRows';
-import type { ClosedTradeAllocation } from '../types/portfolio';
 import { useDelayedActivityVisibility, WORKSPACE_ACTIVITY_INDICATOR_SHOW_DELAY_MS } from '../ui/delayedActivityVisibility';
 import { OperationActivityIndicator } from './OperationActivityIndicator';
+import { ClosedHistoryFilterBar } from './ClosedHistoryFilterBar';
+import { ClosedHistorySummaryCards } from './ClosedHistorySummaryCards';
+import { ClosedHistoryTradeCard } from './ClosedHistoryTradeCard';
+import type { ClosedHistoryAllocationSaveHandler } from './ClosedHistoryAllocationControls';
+import { ClosedHistoryTableRow } from './ClosedHistoryTableRow';
 import {
   CashActivityLedger,
   createInitialCashActivityLedgerViewState,
@@ -69,182 +58,9 @@ function loadInitialBrokerExecutions(): FreedomExecutedTrade[] {
 }
 
 
-function ClosedTradeComparisonDetails({
-  saleExecutions
-}: {
-  saleExecutions: ClosedTradeRecord['saleExecutions'];
-}) {
-  if (saleExecutions.length === 0) return null;
 
-  return (
-    <details class="rounded-md border border-slate-800 bg-slate-950/50 p-2">
-      <summary class="flex min-h-9 cursor-pointer items-center justify-between gap-2 text-[11px] font-semibold text-slate-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-400">
-        <span>{translateText('Execution and FIFO details', getAppLanguage())}</span>
-        <span class="shrink-0 font-normal text-slate-500">
-          {translateText('Sell executions ({count})', getAppLanguage()).replace('{count}', String(saleExecutions.length))}
-        </span>
-      </summary>
-      <div class="mt-2 grid grid-cols-1 gap-3 xl:grid-cols-2">
-        {saleExecutions.map((execution) => (
-          <section key={execution.executionId} class="min-w-0 rounded border border-slate-800 bg-slate-900/60 p-2.5">
-            <div class="flex min-w-0 flex-wrap items-start justify-between gap-2">
-              <div class="min-w-0">
-                <p class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">{translateText('Execution ID', getAppLanguage())}</p>
-                <code class="mt-1 block break-all text-[10px] text-slate-300">{execution.executionId || '—'}</code>
-              </div>
-              <div class="shrink-0 text-right">
-                <p class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">{translateText('Executed at', getAppLanguage())}</p>
-                <p class="mt-1 text-[10px] text-slate-300">{formatClosedTradeTimestamp(execution.executedAt)}</p>
-              </div>
-            </div>
-            <div class="mt-2 grid grid-cols-2 gap-2 text-[10px] sm:grid-cols-3">
-              <div><p class="text-slate-500">{translateText('Sold shares', getAppLanguage())}</p><p class="mt-0.5 font-mono tabular-nums text-slate-200">{formatClosedTradeQuantity(execution.quantity)}</p></div>
-              <div><p class="text-slate-500">{translateText('Sell price', getAppLanguage())}</p><p class="mt-0.5 font-mono text-slate-200">{formatClosedTradeMoney(execution.price, execution.currency)}</p></div>
-              <div><p class="text-slate-500">{translateText('Broker-reported gross P&L', getAppLanguage())}</p><p class="mt-0.5 font-mono text-slate-200">{formatClosedTradeMoney(execution.brokerReportedGrossProfit, execution.currency)}</p></div>
-              <div><p class="text-slate-500">{translateText('Sell commission', getAppLanguage())}</p><p class="mt-0.5 font-mono text-slate-200">{formatClosedTradeMoney(execution.sellCommission, execution.sellCommissionCurrency)}</p></div>
-              <div><p class="text-slate-500">{translateText('Allocated buy commission', getAppLanguage())}</p><p class="mt-0.5 font-mono text-slate-200">{execution.allocatedBuyCommission === null ? '—' : formatUSD(execution.allocatedBuyCommission)}</p></div>
-              <div><p class="text-slate-500">{translateText('Allocated financing', getAppLanguage())}</p><p class="mt-0.5 font-mono text-slate-200">{execution.allocatedFinancingFee === null ? '—' : formatUSD(execution.allocatedFinancingFee)}</p></div>
-            </div>
-            <div class="mt-3 border-t border-slate-800 pt-2">
-              <h4 class="text-[10px] font-semibold uppercase tracking-wide text-slate-400">{translateText('FIFO-matched purchase lots', getAppLanguage())}</h4>
-              {execution.matchedLots.length > 0 ? (
-                <div class="mt-2 space-y-2">
-                  {execution.matchedLots.map((lot) => (
-                    <div key={lot.sourceExecutionId} class="grid min-w-0 grid-cols-2 gap-x-3 gap-y-1 rounded bg-slate-950/60 p-2 text-[10px] sm:grid-cols-3">
-                      <div class="col-span-2 min-w-0 sm:col-span-3">
-                        <p class="text-slate-500">{translateText('Purchase execution', getAppLanguage())}</p>
-                        <code class="mt-0.5 block break-all text-slate-300">{lot.sourceExecutionId || '—'}</code>
-                      </div>
-                      <div><p class="text-slate-500">{translateText('Purchased at', getAppLanguage())}</p><p class="mt-0.5 text-slate-200">{formatClosedTradeTimestamp(lot.purchasedAt)}</p></div>
-                      <div><p class="text-slate-500">{translateText('Shares matched', getAppLanguage())}</p><p class="mt-0.5 font-mono text-slate-200">{formatClosedTradeQuantity(lot.quantity)}</p></div>
-                      <div><p class="text-slate-500">{translateText('Purchase price', getAppLanguage())}</p><p class="mt-0.5 font-mono text-slate-200">{formatClosedTradeMoney(lot.purchasePrice, lot.currency)}</p></div>
-                      <div><p class="text-slate-500">{translateText('Funding', getAppLanguage())}</p><p class="mt-0.5 text-slate-200">{translateText(lot.fundingType, getAppLanguage())}</p></div>
-                      <div class="col-span-2 sm:col-span-2"><p class="text-slate-500">{translateText('Cash / margin shares', getAppLanguage())}</p><p class="mt-0.5 font-mono text-slate-200">{formatClosedTradeQuantity(lot.cashQuantity)} / {formatClosedTradeQuantity(lot.marginQuantity)}</p></div>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <p class="mt-2 text-[10px] text-slate-500">{translateText('No FIFO purchase lots are available in the loaded history.', getAppLanguage())}</p>
-              )}
-              {typeof execution.unmatchedQuantity === 'number' && Number.isFinite(execution.unmatchedQuantity) && execution.unmatchedQuantity > 0 && (
-                <p class="mt-2 text-[10px] text-amber-300" role="status">
-                  {translateText('Unmatched shares', getAppLanguage())}: {formatClosedTradeQuantity(execution.unmatchedQuantity)}
-                </p>
-              )}
-            </div>
-          </section>
-        ))}
-      </div>
-    </details>
-  );
-}
 
-function ClosedTradeAllocationControls({
-  row,
-  rowIndex,
-  guestUsers,
-  guestNameById,
-  savedAllocation,
-  compact = false
-}: {
-  row: ClosedTradeRecord;
-  rowIndex: number;
-  guestUsers: AuthUser[];
-  guestNameById: Map<string, string>;
-  savedAllocation?: Partial<ClosedTradeAllocation>;
-  compact?: boolean;
-}) {
-  const trade = row.trade;
-  const allocationType = row.allocationType || 'margin';
-  const assignedGuests: Array<{ guestId: string; quantity: number }> = row.guestAllocations || [];
-  const allocationKey = String(row.allocationKey || ((row.source || 'trade') + ':' + String(trade.id || rowIndex)));
-  const rawRowQuantity = trade.shares;
-  const parsedRowQuantity = rawRowQuantity === null || rawRowQuantity === undefined
-    ? Number.NaN
-    : Number(rawRowQuantity);
-  const hasKnownQuantity = Number.isFinite(parsedRowQuantity) && parsedRowQuantity >= 0;
-  const rowQuantity = hasKnownQuantity ? parsedRowQuantity : 0;
-  const ticker = String(trade.ticker || 'Trade');
-  if (!hasKnownQuantity) {
-    return (
-      <div class={`flex flex-col gap-1.5 text-[10px] ${compact ? 'items-stretch' : 'items-center'}`} role="status">
-        <span class="text-amber-300">
-          {translateText('Funding allocation cannot be changed because the trade quantity is unknown.', getAppLanguage())}
-        </span>
-        {assignedGuests.length > 0 && assignedGuests.map((assignment) => (
-          <span key={assignment.guestId} class="text-[10px] text-cyan-300">
-            {guestNameById.get(assignment.guestId) || assignment.guestId.slice(0, 8)} · {formatClosedTradeQuantity(assignment.quantity)}
-          </span>
-        ))}
-      </div>
-    );
-  }
-  const selectedGuestId = savedAllocation
-    ? String(savedAllocation.guestId || '')
-    : assignedGuests.length === 1 ? assignedGuests[0].guestId : '';
-  const persistAllocation = (fundingType: 'cash' | 'margin' | 'mix', cashValue: number, guestId = selectedGuestId) => {
-    const cashQuantity = fundingType === 'cash' ? rowQuantity
-      : fundingType === 'margin' ? 0
-        : Math.min(rowQuantity, Math.max(0, Number(cashValue) || 0));
-    emitBrokerEvent('broker:set-closed-trade-allocation', {
-      rowId: allocationKey,
-      allocation: {
-        fundingType,
-        cashQuantity,
-        marginQuantity: Math.max(0, rowQuantity - cashQuantity),
-        guestId: fundingType === 'margin' ? '' : guestId
-      }
-    });
-  };
-  const updateMixCash = (value: string) => persistAllocation(
-    'mix',
-    resolveActiveTrancheMixInput(value, rowQuantity, row.cashQuantity)
-  );
-  const updateMixMargin = (value: string) => persistAllocation(
-    'mix',
-    rowQuantity - resolveActiveTrancheMixInput(value, rowQuantity, row.marginQuantity)
-  );
-  const buttonBase = compact
-    ? 'inline-flex min-h-11 flex-1 items-center justify-center rounded px-2 py-1 text-[10px] font-bold'
-    : 'inline-flex min-h-11 min-w-11 items-center justify-center rounded px-2 py-1 text-[10px] font-bold';
-  const groupClass = compact
-    ? 'flex w-full rounded-md border border-slate-700 p-0.5'
-    : 'inline-flex rounded-md border border-slate-700 p-0.5';
 
-  return (
-    <div class={`flex flex-col gap-1.5 ${compact ? 'items-stretch' : 'items-center'}`}>
-      <div class={groupClass} role="group" aria-label={translateText('Funding type for trade', getAppLanguage()) + ' ' + ticker}>
-        <button type="button" aria-pressed={allocationType === 'cash'} onClick={() => persistAllocation('cash', rowQuantity)} class={buttonBase + (allocationType === 'cash' ? ' bg-cyan-950 text-cyan-300' : ' text-slate-500 hover:text-slate-300')}>{translateText('Cash', getAppLanguage())}</button>
-        <button type="button" aria-pressed={allocationType === 'margin'} onClick={() => persistAllocation('margin', 0, '')} class={buttonBase + (allocationType === 'margin' ? ' bg-amber-950 text-amber-300' : ' text-slate-500 hover:text-slate-300')}>{translateText('Margin', getAppLanguage())}</button>
-        <button type="button" aria-pressed={allocationType === 'mix'} onClick={() => persistAllocation('mix', allocationType === 'cash' ? rowQuantity : row.cashQuantity)} class={buttonBase + (allocationType === 'mix' ? ' bg-violet-950 text-violet-300' : ' text-slate-500 hover:text-slate-300')}>{translateText('Mix', getAppLanguage())}</button>
-      </div>
-      {allocationType === 'mix' && (
-        <div class={`flex items-center justify-center gap-2 rounded border border-slate-800 bg-slate-950/70 p-1.5 font-sans ${compact ? 'w-full flex-wrap' : ''}`}>
-          <label class="inline-flex items-center gap-1 text-[10px] font-semibold text-cyan-300">
-            {translateText('Cash shares', getAppLanguage())}
-            <input aria-label={ticker + ' ' + translateText('cash shares', getAppLanguage())} type="number" min="0" max={rowQuantity} step="any" value={row.cashQuantity} onBlur={(event) => updateMixCash((event.currentTarget as HTMLInputElement).value)} class="w-16 rounded border border-slate-700 bg-slate-950 px-1 py-1 text-right text-[10px] text-slate-100"  {...nonAuthFieldProps}/>
-          </label>
-          <label class="inline-flex items-center gap-1 text-[10px] font-semibold text-amber-300">
-            {translateText('Margin shares', getAppLanguage())}
-            <input aria-label={ticker + ' ' + translateText('margin shares', getAppLanguage())} type="number" min="0" max={rowQuantity} step="any" value={row.marginQuantity} onBlur={(event) => updateMixMargin((event.currentTarget as HTMLInputElement).value)} class="w-16 rounded border border-slate-700 bg-slate-950 px-1 py-1 text-right text-[10px] text-slate-100"  {...nonAuthFieldProps}/>
-          </label>
-        </div>
-      )}
-      {row.cashQuantity > 0 ? (
-        <select aria-label={translateText('Guest for cash shares', getAppLanguage()) + ' ' + ticker} value={selectedGuestId} onChange={(event) => persistAllocation(allocationType, row.cashQuantity, (event.currentTarget as HTMLSelectElement).value)} class={`max-w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 text-center text-[10px] text-slate-200 ${compact ? 'w-full' : 'max-w-[11rem]'}`} {...nonAuthFieldProps}>
-          <option value="">{translateText('Unassigned', getAppLanguage())}</option>
-          {selectedGuestId && !guestUsers.some((user) => user.id === selectedGuestId) && <option value={selectedGuestId}>{translateText('Guest unavailable', getAppLanguage())}</option>}
-          {guestUsers.map((user) => <option key={user.id} value={user.id}>{user.name}</option>)}
-        </select>
-      ) : <span class="text-[10px] text-slate-400">{translateText('No cash allocation', getAppLanguage())}</span>}
-      {assignedGuests.length > 0 && !savedAllocation && assignedGuests.map((assignment) => (
-        <span key={assignment.guestId} class="text-[10px] text-cyan-300">
-          {guestNameById.get(assignment.guestId) || assignment.guestId.slice(0, 8)} · {Number(assignment.quantity).toLocaleString(getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US', { maximumFractionDigits: 4 })}
-        </span>
-      ))}
-    </div>
-  );
-}
 
 export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSessionCurrent = () => true, isWorkspaceSyncReady, isActive = true, reconciliationRequestId = 0 }: { accountId: string; canViewCashActivity?: boolean; isSessionCurrent?: () => boolean; isWorkspaceSyncReady: boolean; isActive?: boolean; reconciliationRequestId?: number }) {
   const [brokerExecutionHistory, dispatchBrokerExecutionHistory] = useReducer(
@@ -254,6 +70,13 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
   );
   const brokerTrades = brokerExecutionHistory.trades;
   const state = usePortfolioSelector(selectTradesDeskPortfolioState, areTradesDeskPortfolioSelectionsEqual);
+  const saveClosedTradeAllocation = useCallback<ClosedHistoryAllocationSaveHandler>(
+    (rowId, allocation) => {
+      if (!isSessionCurrent()) return;
+      emitBrokerEvent('broker:set-closed-trade-allocation', { rowId, allocation });
+    },
+    [isSessionCurrent]
+  );
   const brokerTradesLoading = brokerExecutionHistory.status === 'loading';
   const brokerTradesRefreshing = brokerExecutionHistory.status === 'refreshing';
   const brokerTradesError = brokerExecutionHistory.status === 'stale' ||
@@ -880,103 +703,39 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
         </div>
       )}
 
-      <section class="rounded-lg border border-slate-800 bg-slate-950/30 px-2.5 py-2 sm:px-3 sm:py-3" aria-label={translateText('Trade history filters', getAppLanguage())}>
-        <div class="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2 sm:grid-cols-5">
-          <div class="flex min-w-0 flex-col gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-            <label htmlFor="closedHistorySearch">{translateText('Search ticker', getAppLanguage())}</label>
-            <div class="relative">
-              <input id="closedHistorySearch" ref={tradeSearchInputRef} type="search" value={tradeSearchQuery} onInput={(event) => { setTradeSearchQuery((event.currentTarget as HTMLInputElement).value); pagination.setPage(1); }} placeholder={translateText('Search ticker or symbol', getAppLanguage())} class="min-h-11 w-full rounded border border-slate-700 bg-slate-950 px-2.5 pr-9 text-xs font-normal normal-case tracking-normal text-slate-100 placeholder:text-slate-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-400" {...nonAuthTextFieldProps}/>
-              <SearchClearButton value={tradeSearchQuery} inputRef={tradeSearchInputRef} onClear={() => { setTradeSearchQuery(''); pagination.setPage(1); }} />
-            </div>
-          </div>
-          <button type="button" class="inline-flex min-h-11 items-center justify-center gap-2 rounded border border-slate-700 px-3 text-xs font-semibold text-slate-200 transition hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-400 sm:hidden"
-            aria-expanded={filtersExpanded} aria-controls="closedHistoryFilterControls"
-            aria-label={translateText('{count} active filters', getAppLanguage()).replace('{count}', String(activeNonDefaultTradeFilterCount))}
-            onClick={() => setFiltersExpanded(!filtersExpanded)}>
-            <span>{translateText('Filters', getAppLanguage())}</span>
-            <span class="min-w-5 rounded bg-slate-800 px-1.5 py-0.5 font-mono tabular-nums text-slate-200">{activeNonDefaultTradeFilterCount}</span>
-          </button>
-          <div id="closedHistoryFilterControls"
-            class={filtersExpanded ? 'col-span-2 grid grid-cols-2 gap-2 sm:col-span-4 sm:grid-cols-4' : 'col-span-2 hidden grid-cols-2 gap-2 sm:col-span-4 sm:grid sm:grid-cols-4'}>
-            <label class="flex min-w-0 flex-col gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-              {translateText('Date range', getAppLanguage())}
-              <select id="closedHistoryDateRange" value={dateRange} onChange={(event) => { setDateRange((event.currentTarget as HTMLSelectElement).value as ClosedHistoryDateRange); pagination.setPage(1); }} class="min-h-11 w-full rounded border border-slate-700 bg-slate-950 px-2.5 text-xs font-normal normal-case tracking-normal text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-400" {...nonAuthFieldProps}>
-                <option value="all">{translateText('All time', getAppLanguage())}</option><option value="7d">{translateText('Last 7 days', getAppLanguage())}</option><option value="30d">{translateText('Last 30 days', getAppLanguage())}</option><option value="90d">{translateText('Last 90 days', getAppLanguage())}</option><option value="year">{translateText('This year', getAppLanguage())}</option>
-              </select>
-            </label>
-            <label class="flex min-w-0 flex-col gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-              {translateText('Performance', getAppLanguage())}
-              <select id="closedHistoryPerformance" value={performanceFilter} onChange={(event) => { setPerformanceFilter((event.currentTarget as HTMLSelectElement).value as ClosedHistoryPerformanceFilter); pagination.setPage(1); }} class="min-h-11 w-full rounded border border-slate-700 bg-slate-950 px-2.5 text-xs font-normal normal-case tracking-normal text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-400" {...nonAuthFieldProps}>
-                <option value="all">{translateText('All performance', getAppLanguage())}</option><option value="profitable">{translateText('Profitable', getAppLanguage())}</option><option value="losing">{translateText('Losing', getAppLanguage())}</option><option value="breakeven">{translateText('Breakeven', getAppLanguage())}</option><option value="unknown">{translateText('Unknown P&L', getAppLanguage())}</option>
-              </select>
-            </label>
-            <label class="flex min-w-0 flex-col gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-              {translateText('Funding', getAppLanguage())}
-              <select id="closedHistoryFunding" value={fundingFilter} onChange={(event) => { setFundingFilter((event.currentTarget as HTMLSelectElement).value as ClosedHistoryFundingFilter); pagination.setPage(1); }} class="min-h-11 w-full rounded border border-slate-700 bg-slate-950 px-2.5 text-xs font-normal normal-case tracking-normal text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-400" {...nonAuthFieldProps}>
-                <option value="all">{translateText('All funding', getAppLanguage())}</option><option value="cash">{translateText('Cash', getAppLanguage())}</option><option value="margin">{translateText('Margin', getAppLanguage())}</option><option value="mix">{translateText('Mix', getAppLanguage())}</option>
-              </select>
-            </label>
-            <label class="flex min-w-0 flex-col gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-              {translateText('Sort by', getAppLanguage())}
-              <select id="closedHistorySort" value={sortOrder} onChange={(event) => { setSortOrder((event.currentTarget as HTMLSelectElement).value as ClosedHistorySortOrder); pagination.setPage(1); }} class="min-h-11 w-full rounded border border-slate-700 bg-slate-950 px-2.5 py-2 text-xs font-normal normal-case tracking-normal text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-400" {...nonAuthFieldProps}>
-                <option value="newest">{translateText('Newest first', getAppLanguage())}</option><option value="oldest">{translateText('Oldest first', getAppLanguage())}</option><option value="profit-high">{translateText('Highest net P&L', getAppLanguage())}</option><option value="profit-low">{translateText('Lowest net P&L', getAppLanguage())}</option><option value="largest">{translateText('Largest position', getAppLanguage())}</option>
-              </select>
-            </label>
-          </div>
-        </div>
-        <div class="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <p class="text-slate-400">{translateText('Summary reflects current filters', getAppLanguage())}</p>
-          <div class="flex items-center gap-3">
-            <span class="font-mono tabular-nums text-slate-300">{filteredTrades.length} / {trades.length} {translateText('records', getAppLanguage())}</span>
-            {hasActiveTradeFilters && <button type="button" onClick={clearTradeFilters} class="min-h-11 rounded border border-slate-700 px-3 font-semibold text-slate-300 transition hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-400">{translateText('Clear all', getAppLanguage())}</button>}
-          </div>
-        </div>
-        {activeTradeFilters.length > 0 && (
-          <div class="history-filter-chip-list" role="group" aria-label={translateText('Active filters', getAppLanguage())}>
-            {activeTradeFilters.map((filter) => (
-              <button
-                key={filter.key}
-                type="button"
-                class="history-filter-chip cursor-pointer transition hover:border-purple-500/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-300"
-                aria-label={translateText('Remove filter', getAppLanguage()) + ': ' + filter.label}
-                onClick={filter.remove}
-              >
-                <span>{filter.label}</span>
-                <span class="ml-1 shrink-0" aria-hidden="true">×</span>
-              </button>
-            ))}
-          </div>
-        )}
-      </section>
+      <ClosedHistoryFilterBar
+        tradeSearchInputRef={tradeSearchInputRef}
+        tradeSearchQuery={tradeSearchQuery}
+        setTradeSearchQuery={setTradeSearchQuery}
+        pagination={pagination}
+        dateRange={dateRange}
+        setDateRange={setDateRange}
+        performanceFilter={performanceFilter}
+        setPerformanceFilter={setPerformanceFilter}
+        fundingFilter={fundingFilter}
+        setFundingFilter={setFundingFilter}
+        sortOrder={sortOrder}
+        setSortOrder={setSortOrder}
+        filtersExpanded={filtersExpanded}
+        setFiltersExpanded={setFiltersExpanded}
+        activeNonDefaultTradeFilterCount={activeNonDefaultTradeFilterCount}
+        filteredTradeCount={filteredTrades.length}
+        totalTradeCount={trades.length}
+        hasActiveTradeFilters={hasActiveTradeFilters}
+        clearTradeFilters={clearTradeFilters}
+        activeTradeFilters={activeTradeFilters}
+      />
 
-      <div class="grid grid-cols-2 gap-2 lg:grid-cols-4 text-center" role="group" aria-label={translateText('Closed trade performance summary', getAppLanguage())}>
-        <div class="rounded-lg border border-slate-800 bg-slate-950/50 p-3 flex flex-col justify-center">
-          <div class="flex items-center gap-1">
-            <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500">{translateText(hasUnknownProfit ? 'Known net P&L' : 'Realized net P&L', getAppLanguage())}</div>
-            {hasUnknownProfit && <InfoTooltip label={translateText('Known net P&L', getAppLanguage())}>{translateText('Unknown or incomplete trade results are excluded from the net P&L total and win rate.', getAppLanguage())}</InfoTooltip>}
-          </div>
-          <div class={`mt-1 font-mono text-lg font-bold ${realizedNet >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-            {knownProfitCount === 0 ? '—' : (realizedNet >= 0 ? '+' : '−') + formatUSD(Math.abs(realizedNet))}
-          </div>
-        </div>
-        <div class="rounded-lg border border-slate-800 bg-slate-950/50 p-3 flex flex-col justify-center">
-          <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500">{translateText('Win rate', getAppLanguage())}</div>
-          <div class="mt-1 font-mono text-lg font-bold text-white">{knownProfitCount === 0 ? '—' : winRate.toFixed(1) + '%'}</div>
-          <div class="text-[10px] text-slate-500">{translateText(`${winningTrades} of ${knownProfitCount} records with known profit profitable`, getAppLanguage())}</div>
-        </div>
-        <div class="rounded-lg border border-slate-800 bg-slate-950/50 p-3 flex flex-col justify-center">
-          <div class="flex items-center gap-1">
-            <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500">{translateText('Fees & commissions', getAppLanguage())}</div>
-            {hasIncompleteCommissions && <InfoTooltip label={translateText('Fees & commissions', getAppLanguage())}>{translateText('Known fees and commissions are a lower bound; missing fee or commission inputs may increase actual costs.', getAppLanguage())}</InfoTooltip>}
-          </div>
-          <div class="mt-1 font-mono text-lg font-bold text-slate-200">{hasIncompleteCommissions ? '≥' : ''}{formatUSD(totalFees)}</div>
-        </div>
-        <div class="rounded-lg border border-slate-800 bg-slate-950/50 p-3 flex flex-col justify-center">
-          <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500">{translateText('Avg. holding time', getAppLanguage())}</div>
-          <div class="mt-1 font-mono text-lg font-bold text-slate-200">{averageHoldingDays === null ? '—' : averageHoldingDays.toFixed(1) + ' ' + translateText('days', getAppLanguage())}</div>
-        </div>
-      </div>
-      
+      <ClosedHistorySummaryCards
+        hasUnknownProfit={hasUnknownProfit}
+        realizedNet={realizedNet}
+        knownProfitCount={knownProfitCount}
+        winningTrades={winningTrades}
+        winRate={winRate}
+        hasIncompleteCommissions={hasIncompleteCommissions}
+        totalFees={totalFees}
+        averageHoldingDays={averageHoldingDays}
+      />
 
       <div class="hidden items-center justify-end lg:flex">
         <div class="inline-flex rounded-md border border-slate-700 p-0.5" role="group" aria-label={translateText('Closed trade history', getAppLanguage())}>
@@ -994,132 +753,18 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
             {trades.length > 0 ? translateText('No trades match the current filters', getAppLanguage()) : translateText('No closed trades recorded yet.', getAppLanguage())}
           </p>
         ) : visibleTrades.map((row, rowIndex) => {
-          const trade = row.trade;
-          const closedDate = getClosedTradeDate(trade);
-          const durationDays = getClosedTradeDurationDays(trade);
-          const profit = typeof row.profit === 'number' && Number.isFinite(row.profit) ? row.profit : null;
-          const profitText = profit === null
-            ? '—'
-            : (row.profitIsUpperBound === true ? '≤ ' : '') + (profit >= 0 ? '+' : '−') + formatUSD(Math.abs(profit));
-          const profitTone = profit === null || row.profitIsUpperBound === true
-            ? 'text-amber-300'
-            : profit >= 0 ? 'text-emerald-400' : 'text-rose-400';
-          const profitAccent = profit === null || row.profitIsUpperBound === true || profit === 0
-            ? 'border-l-2 border-l-slate-700'
-            : profit > 0 ? 'border-l-2 border-l-emerald-500/80' : 'border-l-2 border-l-rose-500/80';
-          const grossProfit = typeof row.grossProfit === 'number' && Number.isFinite(row.grossProfit)
-            ? row.grossProfit
-            : null;
-          const allocationKey = String(row.allocationKey || ((row.source || 'trade') + ':' + String(trade.id || rowIndex)));
-          const sourceLabel = row.source === 'tradenet' ? 'TradeNet' : translateText('App records', getAppLanguage());
-          const saleExecutions = row.saleExecutions ?? [];
+          const allocationKey = String(row.allocationKey || ((row.source || 'trade') + ':' + String(row.trade.id || rowIndex)));
           return (
-            <article key={allocationKey} class={`min-w-0 rounded-lg border border-slate-800 bg-slate-950/60 p-3 ${profitAccent}`}>
-              <div class="flex items-start justify-between gap-3">
-                <div class="min-w-0">
-                  <h2 class="font-semibold text-white">{String(trade.ticker || '—').replace('.US', '')}</h2>
-                  <p class="mt-0.5 text-[10px] text-slate-500">{formatClosedTradeDate(closedDate)} · {sourceLabel}</p>
-                  {closedDate && <p class="mt-0.5 text-[10px] text-slate-500">{formatRelativeTime(closedDate)}</p>}
-                </div>
-                <div class="shrink-0 text-right">
-                  <p class="text-[11px] font-semibold uppercase tracking-wide text-slate-400">{translateText('Net P&L', getAppLanguage())}</p>
-                  <p class={`mt-0.5 font-mono text-base font-bold tabular-nums ${profitTone}`}>{profitText}</p>
-                   {row.profitIsUpperBound === true
-                     ? <p class="mt-1 max-w-56 text-[10px] leading-relaxed text-amber-300">{translateText('Upper bound: some fee or commission inputs are missing; actual net P&L may be lower.', getAppLanguage())}</p>
-                     : profit === null
-                       ? <p class="mt-1 max-w-56 text-[10px] leading-relaxed text-slate-500">{translateText('Net P&L unavailable because required trade or cost-basis data is incomplete.', getAppLanguage())}</p>
-                       : null}
-                </div>
-              </div>
-              <div class="mt-3 grid grid-cols-2 gap-2 border-t border-slate-800 pt-3 text-xs">
-                <div><p class="text-[11px] uppercase tracking-wide text-slate-400">{translateText('Shares', getAppLanguage())}</p><p class="mt-0.5 font-mono text-slate-200">{trade.shares ?? '—'}</p></div>
-                <div><p class="text-[11px] uppercase tracking-wide text-slate-400">{translateText('Duration', getAppLanguage())}</p><p class="mt-0.5 font-mono text-slate-200">{formatClosedTradeDuration(durationDays)}</p></div>
-                <div><p class="text-[11px] uppercase tracking-wide text-slate-400">{translateText('Avg. entry', getAppLanguage())}</p><p class="mt-0.5 font-mono text-slate-200">{formatClosedTradePrice(row.entryPrice, row.priceCurrency)}</p></div>
-                <div><p class="text-[11px] uppercase tracking-wide text-slate-400">{translateText('Avg. exit', getAppLanguage())}</p><p class="mt-0.5 font-mono text-slate-200">{formatClosedTradePrice(row.exitPrice, row.priceCurrency)}</p></div>
-                <div><p class="text-[11px] uppercase tracking-wide text-slate-400">{translateText('Gross P&L', getAppLanguage())}</p><p class={grossProfit === null ? 'mt-0.5 font-mono text-slate-500' : grossProfit >= 0 ? 'mt-0.5 font-mono text-emerald-400' : 'mt-0.5 font-mono text-rose-400'}>{grossProfit === null ? '—' : (grossProfit >= 0 ? '+' : '−') + formatUSD(Math.abs(grossProfit))}</p></div>
-                <div><p class="text-[11px] uppercase tracking-wide text-slate-400">{translateText('Fees', getAppLanguage())}</p><p class="mt-0.5 font-mono text-slate-200">{row.fees == null ? '—' : formatUSD(Number(row.fees))}</p></div>
-                <div><p class="text-[11px] uppercase tracking-wide text-slate-400">{translateText('Commissions', getAppLanguage())}</p><p class="mt-0.5 font-mono text-slate-200">{row.commissionsKnown === false ? '—' : row.commissionsComplete === false ? '≥' : ''}{row.commissionsKnown === false ? '' : formatUSD(Number(row.commissions ?? 0))}</p></div>
-              </div>
-              {saleExecutions.length > 0 && (
-                <details class="mt-3 border-t border-slate-800 pt-2" data-testid="closed-trade-execution-details">
-                  <summary class="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-xs font-semibold text-slate-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-400">
-                    <span>{translateText('Execution and FIFO details', getAppLanguage())}</span>
-                    <span class="shrink-0 text-[10px] font-normal text-slate-500">
-                      {translateText('Sell executions ({count})', getAppLanguage()).replace('{count}', String(saleExecutions.length))}
-                    </span>
-                  </summary>
-                  <div class="mt-2 space-y-3">
-                    <p class="text-[10px] leading-relaxed text-slate-500">
-                      {translateText('These details show source executions and the existing FIFO matches; they do not change accounting.', getAppLanguage())}
-                    </p>
-                    {saleExecutions.map((execution) => (
-                      <section key={execution.executionId} class="min-w-0 rounded-md border border-slate-800 bg-slate-900/50 p-2.5">
-                        <div class="flex min-w-0 flex-wrap items-start justify-between gap-2">
-                          <div class="min-w-0">
-                            <p class="text-[11px] font-semibold uppercase tracking-wide text-slate-400">{translateText('Execution ID', getAppLanguage())}</p>
-                            <code class="mt-1 block break-all text-[10px] text-slate-300">{execution.executionId || '—'}</code>
-                          </div>
-                          <div class="shrink-0 text-right">
-                            <p class="text-[11px] font-semibold uppercase tracking-wide text-slate-400">{translateText('Executed at', getAppLanguage())}</p>
-                            <p class="mt-1 text-[10px] text-slate-300">{formatClosedTradeTimestamp(execution.executedAt)}</p>
-                          </div>
-                        </div>
-                        <div class="mt-2 grid grid-cols-2 gap-2 text-[10px] sm:grid-cols-3">
-                          <div><p class="text-slate-500">{translateText('Sold shares', getAppLanguage())}</p><p class="mt-0.5 font-mono text-slate-200">{formatClosedTradeQuantity(execution.quantity)}</p></div>
-                          <div><p class="text-slate-500">{translateText('Sell price', getAppLanguage())}</p><p class="mt-0.5 font-mono text-slate-200">{formatClosedTradeMoney(execution.price, execution.currency)}</p></div>
-                          <div><p class="text-slate-500">{translateText('Broker-reported gross P&L', getAppLanguage())}</p><p class="mt-0.5 font-mono text-slate-200">{formatClosedTradeMoney(execution.brokerReportedGrossProfit, execution.currency)}</p></div>
-                          <div><p class="text-slate-500">{translateText('Sell commission', getAppLanguage())}</p><p class="mt-0.5 font-mono text-slate-200">{formatClosedTradeMoney(execution.sellCommission, execution.sellCommissionCurrency)}</p></div>
-                          <div><p class="text-slate-500">{translateText('Allocated buy commission', getAppLanguage())}</p><p class="mt-0.5 font-mono text-slate-200">{execution.allocatedBuyCommission === null ? '—' : formatUSD(execution.allocatedBuyCommission)}</p></div>
-                          <div><p class="text-slate-500">{translateText('Allocated financing', getAppLanguage())}</p><p class="mt-0.5 font-mono text-slate-200">{execution.allocatedFinancingFee === null ? '—' : formatUSD(execution.allocatedFinancingFee)}</p></div>
-                        </div>
-                        <div class="mt-3 border-t border-slate-800 pt-2">
-                          <h4 class="text-[10px] font-semibold uppercase tracking-wide text-slate-400">{translateText('FIFO-matched purchase lots', getAppLanguage())}</h4>
-                          {Array.isArray(execution.matchedLots) && execution.matchedLots.length > 0 ? (
-                            <div class="mt-2 space-y-2">
-                              {execution.matchedLots.map((lot) => (
-                                <div key={lot.sourceExecutionId} class="grid min-w-0 grid-cols-2 gap-x-3 gap-y-1 rounded bg-slate-950/60 p-2 text-[10px] sm:grid-cols-3">
-                                  <div class="col-span-2 min-w-0 sm:col-span-3">
-                                    <p class="text-slate-500">{translateText('Purchase execution', getAppLanguage())}</p>
-                                    <code class="mt-0.5 block break-all text-slate-300">{lot.sourceExecutionId || '—'}</code>
-                                  </div>
-                                  <div><p class="text-slate-500">{translateText('Purchased at', getAppLanguage())}</p><p class="mt-0.5 text-slate-200">{formatClosedTradeTimestamp(lot.purchasedAt)}</p></div>
-                                  <div><p class="text-slate-500">{translateText('Shares matched', getAppLanguage())}</p><p class="mt-0.5 font-mono text-slate-200">{formatClosedTradeQuantity(lot.quantity)}</p></div>
-                                  <div><p class="text-slate-500">{translateText('Purchase price', getAppLanguage())}</p><p class="mt-0.5 font-mono text-slate-200">{formatClosedTradeMoney(lot.purchasePrice, lot.currency)}</p></div>
-                                  <div><p class="text-slate-500">{translateText('Funding', getAppLanguage())}</p><p class="mt-0.5 text-slate-200">{translateText(lot.fundingType, getAppLanguage())}</p></div>
-                                  <div class="col-span-2 sm:col-span-2"><p class="text-slate-500">{translateText('Cash / margin shares', getAppLanguage())}</p><p class="mt-0.5 font-mono text-slate-200">{formatClosedTradeQuantity(lot.cashQuantity)} / {formatClosedTradeQuantity(lot.marginQuantity)}</p></div>
-                                </div>
-                              ))}
-                            </div>
-                          ) : (
-                            <p class="mt-2 text-[10px] text-slate-500">{translateText('No FIFO purchase lots are available in the loaded history.', getAppLanguage())}</p>
-                          )}
-                          {typeof execution.unmatchedQuantity === 'number' && Number.isFinite(execution.unmatchedQuantity) && execution.unmatchedQuantity > 0 && (
-                            <p class="mt-2 text-[10px] text-amber-300" role="status">
-                              {translateText('Unmatched shares', getAppLanguage())}: {formatClosedTradeQuantity(execution.unmatchedQuantity)}
-                            </p>
-                          )}
-                        </div>
-                      </section>
-                    ))}
-                  </div>
-                </details>
-              )}
-              <details class="mt-3 border-t border-slate-800 pt-2">
-                <summary class="cursor-pointer list-none text-xs font-semibold text-slate-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-400">
-                  {translateText('Funding and guest allocation', getAppLanguage())}
-                </summary>
-                <div class="mt-2">
-                  <ClosedTradeAllocationControls
-                    row={row}
-                    rowIndex={rowIndex}
-                    guestUsers={guestUsers}
-                    guestNameById={guestNameById}
-                    savedAllocation={state.closedTradeAllocations?.[allocationKey]}
-                    compact
-                  />
-                </div>
-              </details>
-            </article>
+            <ClosedHistoryTradeCard
+              key={allocationKey}
+              row={row}
+              rowIndex={rowIndex}
+              allocationKey={allocationKey}
+              guestUsers={guestUsers}
+              guestNameById={guestNameById}
+              savedAllocation={state.closedTradeAllocations?.[allocationKey]}
+              onSaveAllocation={saveClosedTradeAllocation}
+            />
           );
         })}
         </div>
@@ -1142,38 +787,11 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
                     h('th', { scope: 'col', className: 'whitespace-nowrap px-3 py-2.5 text-right font-semibold' }, translateText('Net P&L', getAppLanguage()))
                   ])
                 ),
-                ...visibleTrades.map((row, rowIndex) => {
-                  const trade = row.trade;
-                  const closedDate = getClosedTradeDate(trade);
-                  const durationDays = getClosedTradeDurationDays(trade);
-                  const profit = typeof row.profit === 'number' && Number.isFinite(row.profit) ? row.profit : null;
-                  const profitText = profit === null ? '—' : (row.profitIsUpperBound === true ? '≤ ' : '') + (profit >= 0 ? '+' : '−') + formatUSD(Math.abs(profit));
-                  const profitTone = profit === null || row.profitIsUpperBound === true ? 'text-amber-300' : profit >= 0 ? 'text-emerald-400' : 'text-rose-400';
-                  const grossProfit = typeof row.grossProfit === 'number' && Number.isFinite(row.grossProfit) ? row.grossProfit : null;
-                  const allocationKey = String(row.allocationKey || ((row.source || 'trade') + ':' + String(trade.id || rowIndex)));
-                  const saleExecutions = row.saleExecutions ?? [];
-                  const netTone = profit === null || row.profitIsUpperBound === true ? profitTone : profit >= 0 ? 'text-emerald-400' : 'text-rose-400';
-                  const detailRow = saleExecutions.length > 0
-                    ? h('tr', null, h('td', { colSpan: 9, className: 'bg-slate-950/70 px-3 py-2' }, h(ClosedTradeComparisonDetails, { saleExecutions })))
-                    : null;
-                  return h('tbody', { key: allocationKey, className: 'divide-y divide-slate-800/80' }, [
-                    h('tr', { className: 'align-top transition-colors hover:bg-slate-900/50' }, [
-                      h('td', { className: 'min-w-[9rem] px-3 py-2.5 font-semibold text-slate-100' }, String(trade.ticker || '—').replace('.US', '')),
-                      h('td', { className: 'whitespace-nowrap px-3 py-2.5 text-slate-400' }, formatClosedTradeDate(closedDate)),
-                      h('td', { className: 'whitespace-nowrap px-3 py-2.5 text-right font-mono tabular-nums text-slate-200' }, trade.shares ?? '—'),
-                      h('td', { className: 'whitespace-nowrap px-3 py-2.5 text-right text-slate-300' }, formatClosedTradeDuration(durationDays)),
-                      h('td', { className: 'whitespace-nowrap px-3 py-2.5 text-right font-mono tabular-nums text-slate-200' }, formatClosedTradePrice(row.entryPrice, row.priceCurrency)),
-                      h('td', { className: 'whitespace-nowrap px-3 py-2.5 text-right font-mono tabular-nums text-slate-200' }, formatClosedTradePrice(row.exitPrice, row.priceCurrency)),
-                      h('td', { className: 'whitespace-nowrap px-3 py-2.5 text-right font-mono tabular-nums ' + (grossProfit === null ? 'text-slate-500' : grossProfit >= 0 ? 'text-emerald-300' : 'text-rose-300') }, grossProfit === null ? '—' : (grossProfit >= 0 ? '+' : '−') + formatUSD(Math.abs(grossProfit))),
-                      h('td', { className: 'whitespace-nowrap px-3 py-2.5 text-right font-mono tabular-nums text-slate-300' }, [
-                        h('div', null, translateText('Fees', getAppLanguage()) + ': ' + (row.fees == null ? '—' : formatUSD(Number(row.fees)))),
-                        h('div', null, translateText('Commissions', getAppLanguage()) + ': ' + (row.commissionsKnown === false ? '—' : row.commissionsComplete === false ? '≥' : '') + (row.commissionsKnown === false ? '' : formatUSD(Number(row.commissions ?? 0))))
-                      ]),
-                      h('td', { className: 'whitespace-nowrap px-3 py-2.5 text-right font-mono font-semibold tabular-nums ' + netTone }, profitText)
-                    ]),
-                    detailRow
-                  ]);
-                })
+                ...visibleTrades.map((row, rowIndex) => h(ClosedHistoryTableRow, {
+                  key: String(row.allocationKey || ((row.source || 'trade') + ':' + String(row.trade.id || rowIndex))),
+                  row,
+                  rowIndex
+                }))
               ])
             )}
           </div>
