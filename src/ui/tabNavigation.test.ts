@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getMobileWorkspaceNavigationViews, getWorkspaceNavigationViews, isBalanceDeskView, isMarginDeskView, isMarginWorkspaceView, isNonMarginDeskView, isTickerMarginDeskView, resolveMobileWorkspaceNavigationView, resolveTabNavigationIndex, shouldRefreshQuotesOnNavigation, shouldRefreshQuotesWhenEnteringBalance } from './tabNavigation';
+import { getMobileWorkspaceNavigationViews, getWorkspaceNavigationViews, isBalanceDeskView, isMarginDeskView, isMarginWorkspaceView, isNonMarginDeskView, isTickerMarginDeskView, resolveMobileWorkspaceNavigationView, resolveTabNavigationIndex, shouldRefreshQuotesOnNavigation, shouldRefreshQuotesWhenEnteringBalance, shouldShowPortfolioPerformanceHistory } from './tabNavigation';
 
 describe('workspace destination ordering', () => {
   it('keeps administrator destinations after zero, one, or many ticker choices', () => {
@@ -16,6 +16,21 @@ describe('workspace destination ordering', () => {
       .toEqual(['BALANCE', 'GUEST_HISTORY', 'SETTINGS']);
     expect(getWorkspaceNavigationViews(['AAPL'], false, false))
       .toEqual(['BALANCE', 'SETTINGS']);
+  });
+});
+
+describe('administrator performance history visibility', () => {
+  it('shows Net Assets on Combined and the sole ticker desk', () => {
+    expect(shouldShowPortfolioPerformanceHistory('COMBINED', [], true)).toBe(true);
+    expect(shouldShowPortfolioPerformanceHistory('COMBINED', ['AAPL'], true)).toBe(true);
+    expect(shouldShowPortfolioPerformanceHistory('AAPL', ['AAPL'], true)).toBe(true);
+  });
+
+  it('does not expose individual ticker desks in multi-ticker workspaces or guests', () => {
+    expect(shouldShowPortfolioPerformanceHistory('AAPL', ['AAPL', 'MSFT'], true)).toBe(false);
+    expect(shouldShowPortfolioPerformanceHistory('MSFT', ['AAPL'], true)).toBe(false);
+    expect(shouldShowPortfolioPerformanceHistory('AAPL', ['AAPL'], false)).toBe(false);
+    expect(shouldShowPortfolioPerformanceHistory('COMBINED', ['AAPL'], false)).toBe(false);
   });
 });
 

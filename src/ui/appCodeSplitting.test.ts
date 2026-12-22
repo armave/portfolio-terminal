@@ -18,7 +18,12 @@ describe('on-demand application code splitting', () => {
     expect(main).toContain('void startApplication(runtimePromise);');
     expect(main).toContain('preparePwaStartupUpdate<ServiceWorker>');
     expect(main).not.toContain('initialServiceWorkerUpdateCheckSettled');
-    expect(main).toContain('!startupOverlayDismissed ||\n    !initialWorkspaceSyncSettled');
+    expect(main).toContain('isPwaInitializationInProgress({');
+    expect(main).toContain('initialServiceWorkerUpdateCheckPending');
+    const startupUpdateRuntime = readSource('../services/pwaStartupUpdateRuntime.ts');
+    expect(startupUpdateRuntime).toContain('!input.startupOverlayDismissed ||');
+    expect(startupUpdateRuntime).toContain('!input.initialWorkspaceSyncSettled ||');
+    expect(startupUpdateRuntime).toContain('input.initialServiceWorkerUpdateCheckPending');
     const bootstrapStart = main.indexOf('async function bootstrapApplication()');
     const bootstrap = main.slice(bootstrapStart);
     const shellMount = bootstrap.indexOf('mountPreactApplication();');

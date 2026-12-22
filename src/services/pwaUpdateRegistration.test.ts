@@ -22,9 +22,11 @@ describe('PWA update registration policy', () => {
 
     expect(handler).toContain('markPwaUpdateAvailable()');
     expect(availabilityHelper).not.toContain('initialServiceWorkerUpdateCheckSettled');
-    expect(availabilityHelper).toContain('!startupOverlayDismissed');
-    expect(availabilityHelper).toContain('!initialWorkspaceSyncSettled');
+    expect(availabilityHelper).toContain('isPwaInitializationInProgress({');
+    expect(availabilityHelper).toContain('initialServiceWorkerUpdateCheckPending');
     expect(availabilityHelper).toContain('immediate: detectedDuringInitialization');
+    expect(entry).toContain('initialServiceWorkerUpdateCheckPending = true;');
+    expect(entry).toContain('initialServiceWorkerUpdateCheckPending = false;');
     expect(entry).not.toContain('initialServiceWorkerUpdateCheckSettled');
     expect(entry).not.toContain('waitForPwaStartupUpdateCheck');
     expect(entry).toContain('window.requestAnimationFrame(() => {');
