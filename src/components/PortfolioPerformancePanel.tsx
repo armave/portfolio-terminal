@@ -205,6 +205,13 @@ export function PortfolioPerformancePanel({ isAdmin }: { isAdmin: boolean }) {
     : report.status === 'provisional'
       ? 'Provisional'
       : 'History collecting';
+  const valuationSourceLabel = report.source === 'broker'
+    ? 'Broker-reported'
+    : report.source === 'app-derived'
+      ? 'App-derived fallback'
+      : report.source === 'mixed'
+        ? 'Mixed valuation sources'
+        : null;
   const currency = report.currency || 'USD';
   const monthlyTrendPoints = report.monthlySeries?.status === 'unavailable'
     ? []
@@ -235,9 +242,16 @@ export function PortfolioPerformancePanel({ isAdmin }: { isAdmin: boolean }) {
             {label('Cash-flow-adjusted returns from verified daily valuation history.')}
           </InfoTooltip>
         </div>
-        <span class={'rounded-full border px-2.5 py-1 text-[10px] font-semibold ' + statusTone(report.status)}>
-          {label(statusLabel)}
-        </span>
+        <div class="flex flex-wrap items-center justify-end gap-1.5">
+          {valuationSourceLabel && (
+            <span class="rounded-full border border-slate-700 px-2.5 py-1 text-[10px] font-medium text-slate-400" data-testid="performance-valuation-source">
+              {label(valuationSourceLabel)}
+            </span>
+          )}
+          <span class={'rounded-full border px-2.5 py-1 text-[10px] font-semibold ' + statusTone(report.status)}>
+            {label(statusLabel)}
+          </span>
+        </div>
       </div>
 
       {report.status === 'unavailable' && (
