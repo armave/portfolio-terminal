@@ -1,5 +1,5 @@
 import { memo } from 'preact/compat';
-import { useEffect, useRef } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { getMobileWorkspaceNavigationViews, getWorkspaceNavigationViews, isBalanceDeskView, isMarginDeskView, resolveMobileWorkspaceNavigationView, resolveTabNavigationIndex, shouldRefreshQuotesOnNavigation } from '../ui/tabNavigation';
 import { useActiveView, usePortfolioSelector } from '../store/portfolioStore';
 import {
@@ -10,7 +10,7 @@ import {
 import { emitBrokerEvent } from '../services/brokerEventBus';
 import { emitUiEvent } from '../ui/uiEventBus';
 import { calculateGuestPersonalEquity, getGuestAssignedCashHoldings, getGuestHoldingValuation } from '../domain/guestPortfolio';
-import { getAppLanguage, translateText } from '../services/i18n';
+import { getAppLanguage, subscribeAppLanguage, translateText } from '../services/i18n';
 import { formatPortfolioEquityBadge } from '../ui/portfolioEquityBadge';
 import { prefetchWorkspaceDesk } from '../ui/workspaceDeskPrefetch';
 import type { PortfolioState } from '../types/portfolio';
@@ -326,6 +326,8 @@ export const MobileWorkspaceNavigation = memo(function MobileWorkspaceNavigation
   isAdmin?: boolean;
   canViewGuestHistory?: boolean;
 }) {
+  const [language, setLanguage] = useState(getAppLanguage());
+  useEffect(() => subscribeAppLanguage(setLanguage), []);
   const activeView = useActiveView();
   const tickers = usePortfolioSelector(selectPositionTickers, areTickerListsEqual);
   const navigationViews = getMobileWorkspaceNavigationViews(isAdmin, canViewGuestHistory);
@@ -398,7 +400,7 @@ export const MobileWorkspaceNavigation = memo(function MobileWorkspaceNavigation
             data-mobile-nav-kind={kind}
             data-nav-view={destinationView}
             data-nav-index={index}
-            aria-label={translateText(label, getAppLanguage())}
+            aria-label={translateText(label, language)}
             aria-current={isActive ? 'page' : undefined}
             aria-pressed={isActive}
             onPointerEnter={() => prefetchView(destinationView)}
