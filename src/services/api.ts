@@ -30,7 +30,13 @@ export { normalizeFreedomTrades } from './freedomTradeContracts';
 export type { FreedomExecutedTrade } from '../types/freedomTrade';
 export { normalizeFreedomActiveOrders, normalizeFreedomPortfolio } from './freedomAccountContracts';
 export type { FreedomActiveOrder, FreedomCashBalance, FreedomOpenPosition, FreedomPortfolioSnapshot } from './freedomAccountContracts';
-export type { MarketNewsItem, StocktwitsMessage, StocktwitsStream } from './marketInsightsProviders';
+export type {
+  MarketInsightsCacheMetadata,
+  MarketNewsFeed,
+  MarketNewsItem,
+  StocktwitsMessage,
+  StocktwitsStream
+} from './marketInsightsProviders';
 export {
   normalizeCurrencyCode,
   normalizeInstrumentIdentity,
@@ -402,6 +408,21 @@ async function performProxyFetch(
         status: res.status,
         headers: res.headers
       });
+    }
+    if (Array.isArray(data)) {
+      const cacheMetadataHeader = res.headers.get('X-Provider-Cache-Metadata');
+      if (cacheMetadataHeader && cacheMetadataHeader.length <= 2_048) {
+        try {
+          const cacheMetadata: unknown = JSON.parse(cacheMetadataHeader);
+          Object.defineProperty(data, 'cacheMetadata', {
+            value: cacheMetadata,
+            enumerable: false,
+            configurable: false
+          });
+        } catch {
+          // Ignore malformed optional cache provenance; the provider payload remains usable.
+        }
+      }
     }
     return data;
   }, timeoutMs);

@@ -359,6 +359,7 @@ export const RU_TRANSLATIONS: Record<string, string> = {
   'Fresh': 'Свежие',
   'Fresh input': 'Актуально',
   'Stale': 'Устарело',
+  'Showing last-known-good market research.': 'Показаны последние успешно полученные данные исследования рынка.',
   'Delayed': 'С задержкой',
   'Indicative': 'Индикативно',
   'Unknown': 'Неизвестно',

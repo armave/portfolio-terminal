@@ -3,7 +3,7 @@ import { nonAuthFieldProps } from '../ui/nonAuthFieldProps';
 
 import { memo } from 'preact/compat';
 import { useState, useEffect, useRef } from 'preact/hooks';
-import { fetchMarketNews, fetchStocktwitsStream, fetchYahooDeepStockData, type MarketNewsItem, type StocktwitsStream, type YahooDeepStockData } from '../services/api';
+import { fetchMarketNews, fetchStocktwitsStream, fetchYahooDeepStockData, type MarketNewsFeed, type MarketNewsItem, type StocktwitsStream, type YahooDeepStockData } from '../services/api';
 import { normalizeYahooDeepStockData } from '../services/yahooDeepDataContracts';
 import { portfolioStore, usePortfolioSelector } from '../store/portfolioStore';
 import { getMarketInsightsTicker } from '../domain/portfolioSelectors';
@@ -87,7 +87,7 @@ function MarketInsightsPanelView() {
   const [deepDataRefreshRequest, setDeepDataRefreshRequest] = useState(0);
   const [stockData, setStockData] = useState<YahooDeepStockData | null>(null);
   const [stockDataTicker, setStockDataTicker] = useState<string | null>(null);
-  const [newsData, setNewsData] = useState<MarketNewsItem[]>([]);
+  const [newsData, setNewsData] = useState<MarketNewsFeed>([]);
   const [newsDisplayLimit, setNewsDisplayLimit] = useState(3);
   const [selectedNews, setSelectedNews] = useState<{ ticker: string; article: MarketNewsItem } | null>(null);
   const currentSelectedNews = selectedNews?.ticker === ticker ? selectedNews.article : null;
@@ -203,7 +203,7 @@ function MarketInsightsPanelView() {
         const news = await fetchMarketNews(ticker, force, controller.signal);
         if (disposed || currentRequestId !== newsRequestIdRef.current) return;
         setNewsData(Array.isArray(news) ? news : []);
-        setNewsUpdatedAt(Date.now());
+        setNewsUpdatedAt(news.cacheMetadata?.fetchedAt ?? Date.now());
         setNewsError(null);
       } catch (err: unknown) {
         if (disposed || currentRequestId !== newsRequestIdRef.current || isAbortError(err)) return;
@@ -243,7 +243,7 @@ function MarketInsightsPanelView() {
         const data = await fetchStocktwitsStream(ticker, force, controller.signal);
         if (disposed || currentRequestId !== stocktwitsRequestIdRef.current) return;
         setStocktwitsData(data);
-        setStocktwitsUpdatedAt(Date.now());
+        setStocktwitsUpdatedAt(data.cacheMetadata?.fetchedAt ?? Date.now());
         setStocktwitsError(null);
       } catch (err: unknown) {
         if (disposed || currentRequestId !== stocktwitsRequestIdRef.current || isAbortError(err)) return;
@@ -714,6 +714,11 @@ function MarketInsightsPanelView() {
         aria-live="polite"
         aria-busy={loading}
       >
+        {currentStockData?.cacheMetadata?.freshness === 'stale' && (
+          <div role="status" class="mb-3 flex items-center justify-between gap-2 rounded border border-amber-900/60 bg-amber-950/20 px-2.5 py-2 text-[10px] text-amber-300">
+            <span>{translateText('Stale', getAppLanguage())} · {translateText('Showing last-known-good market research.', getAppLanguage())}</span>
+          </div>
+        )}
         {error && currentStockData && (
           <div role="alert" class="mb-3 flex flex-wrap items-center justify-between gap-2 rounded border border-amber-900/60 bg-amber-950/20 px-2.5 py-2 text-[10px] text-amber-300">
             <span>{translateText('Refresh failed; showing previously loaded market data.', getAppLanguage())} {error}</span>

@@ -77,7 +77,7 @@ export function buildGuestStockCardViewModels(input: {
         averagePrice: tranche.averagePrice
       }));
     const analystTarget = input.analystTargets[holding.ticker] || { status: 'loading' as const };
-    const upside = analystTarget.status === 'available' && analystTarget.targetPrice
+    const upside = (analystTarget.status === 'available' || analystTarget.status === 'stale') && analystTarget.targetPrice
       ? calculateTargetUpsidePercent(analystTarget.targetPrice, valuation.currentPrice ?? Number.NaN)
       : undefined;
     return { holding, valuation, relatedTranches, analystTarget, upside };

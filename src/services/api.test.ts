@@ -399,6 +399,30 @@ describe('administrator Market Depth stream transport', () => {
 });
 
 describe('proxy request coalescing', () => {
+  it('preserves safe provider cache metadata from the legacy news response header', async () => {
+    const metadata = {
+      provider: 'finnhub_news',
+      fetchedAt: 12_000,
+      freshUntil: 912_000,
+      staleUntil: 912_000,
+      freshness: 'fresh'
+    };
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify([
+      { headline: 'Cached headline' }
+    ]), {
+      status: 200,
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Provider-Cache-Metadata': JSON.stringify(metadata)
+      }
+    })));
+
+    const result = await proxyFetch('news', { symbol: 'AAPL' });
+    expect(result).toEqual([{ headline: 'Cached headline' }]);
+    expect(Array.isArray(result)).toBe(true);
+    expect((result as typeof result & { cacheMetadata?: unknown }).cacheMetadata).toEqual(metadata);
+  });
+
   it('shares identical concurrent market-data requests', async () => {
     let resolveFetch!: (value: any) => void;
     const fetchMock = vi.fn(() => new Promise((resolve) => { resolveFetch = resolve; }));

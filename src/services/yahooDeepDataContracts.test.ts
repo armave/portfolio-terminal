@@ -51,6 +51,36 @@ describe('normalizeYahooDeepStockData', () => {
     });
   });
 
+  it('preserves valid Worker cache provenance and rejects malformed cache metadata', () => {
+    const valid = normalizeYahooDeepStockData({
+      cacheMetadata: {
+        provider: 'yahoo_deep',
+        fetchedAt: 1_000,
+        freshUntil: 21_601_000,
+        staleUntil: 86_401_000,
+        freshness: 'fresh'
+      }
+    });
+    expect(valid.cacheMetadata).toEqual({
+      provider: 'yahoo_deep',
+      fetchedAt: 1_000,
+      freshUntil: 21_601_000,
+      staleUntil: 86_401_000,
+      freshness: 'fresh'
+    });
+
+    const invalid = normalizeYahooDeepStockData({
+      cacheMetadata: {
+        provider: 'yahoo_deep',
+        fetchedAt: '1000',
+        freshUntil: 20_000,
+        staleUntil: 30_000,
+        freshness: 'fresh'
+      }
+    });
+    expect(invalid.cacheMetadata).toBeUndefined();
+  });
+
   it('fails closed for malformed payloads and numeric strings where Yahoo emits raw numbers', () => {
     const result = normalizeYahooDeepStockData({
       symbol: 123,
