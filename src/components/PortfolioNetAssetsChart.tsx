@@ -86,7 +86,7 @@ export function PortfolioNetAssetsChart({
   const valuationSourceByTimestamp = new Map(netAssetsSnapshots.map(snapshot => [
     snapshot.timestamp,
     getPortfolioPerformanceValuationSource(snapshot)
-  ]));
+  ] as const));
   const latest = netAssetsSnapshots[netAssetsSnapshots.length - 1] || null;
 
   return (
