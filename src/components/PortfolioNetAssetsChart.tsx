@@ -79,6 +79,14 @@ export function PortfolioNetAssetsChart({
   const hasAppDerivedObservations = netAssetsSnapshots.some(snapshot =>
     getPortfolioPerformanceValuationSource(snapshot) === 'app-derived'
   );
+  const brokerObservationCount = netAssetsSnapshots.filter(snapshot =>
+    getPortfolioPerformanceValuationSource(snapshot) === 'broker'
+  ).length;
+  const appDerivedObservationCount = netAssetsSnapshots.length - brokerObservationCount;
+  const valuationSourceByTimestamp = new Map(netAssetsSnapshots.map(snapshot => [
+    snapshot.timestamp,
+    getPortfolioPerformanceValuationSource(snapshot)
+  ]));
   const latest = netAssetsSnapshots[netAssetsSnapshots.length - 1] || null;
 
   return (
@@ -109,6 +117,16 @@ export function PortfolioNetAssetsChart({
         <p class="mt-2 rounded-lg border border-amber-900/50 bg-amber-950/20 px-3 py-2 text-[10px] leading-4 text-amber-200" role="status" data-testid="net-assets-fallback-warning">
           {label('Some observations are app-derived fallback estimates because complete broker valuation data was unavailable. They are not broker-reported.')}
         </p>
+      )}
+      {netAssetsSnapshots.length > 0 && (
+        <div class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[10px]" aria-label={label('Valuation source legend')} data-testid="net-assets-source-legend">
+          {brokerObservationCount > 0 && (
+            <span class="text-emerald-300">{label('Broker-reported')}: {brokerObservationCount}</span>
+          )}
+          {appDerivedObservationCount > 0 && (
+            <span class="text-amber-300">{label('App-derived fallback')}: {appDerivedObservationCount}</span>
+          )}
+        </div>
       )}
 
       <div class="mt-3 flex flex-wrap gap-1.5" role="group" aria-label={label('Net assets period')} data-testid="net-assets-period-controls">
@@ -221,11 +239,24 @@ export function PortfolioNetAssetsChart({
                 strokeLinecap="round"
                 strokeLinejoin="round"
               />
-              {geometry.points.map(point => (
-                <circle key={point.timestamp} cx={point.x} cy={point.y} r="3.5" fill="currentColor">
-                  <title>{formatUtcDate(point.timestamp)} · {formatMoney(point.equity, currency)}</title>
-                </circle>
-              ))}
+              {geometry.points.map(point => {
+                const source = valuationSourceByTimestamp.get(point.timestamp);
+                const brokerReported = source === 'broker';
+                return (
+                  <circle
+                    key={point.timestamp}
+                    cx={point.x}
+                    cy={point.y}
+                    r="3.5"
+                    fill="currentColor"
+                    class={brokerReported ? 'text-emerald-300' : 'text-amber-300'}
+                    data-testid="net-assets-observation"
+                    data-valuation-source={brokerReported ? 'broker' : 'app-derived'}
+                  >
+                    <title>{formatUtcDate(point.timestamp)} · {formatMoney(point.equity, currency)} · {label(brokerReported ? 'Broker-reported' : 'App-derived fallback')}</title>
+                  </circle>
+                );
+              })}
             </svg>
           </div>
           <div class="mt-1 flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-500">
