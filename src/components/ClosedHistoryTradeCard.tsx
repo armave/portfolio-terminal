@@ -153,5 +153,6 @@ export function ClosedHistoryTradeCard({
                   />
                 </div>
               </details>
-            </article>;
+            </article>
+  );
 }
