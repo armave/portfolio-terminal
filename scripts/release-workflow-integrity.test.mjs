@@ -211,6 +211,34 @@ describe('production deployment security gates', () => {
     expect(security).toContain("github.event_name == 'pull_request' || github.event_name == 'push'");
   });
 
+  it('keeps checked-in branch ruleset references aligned with required CI and security contexts', () => {
+    const expectedContexts = [
+      'Static validation and unit tests',
+      'Production build and artifact',
+      'Production browser smoke and performance',
+      'Operations Browser Journey / Account, Settings and guest browser journey',
+      'Workflow lint and security analysis',
+      'New-commit secret scan',
+      'CodeQL JavaScript and TypeScript',
+      'Coverage baseline and thresholds'
+    ];
+
+    for (const [path, target] of [
+      ['docs/ci/github-rulesets/main-protection.json', '~DEFAULT_BRANCH'],
+      ['docs/ci/github-rulesets/dev-protection.json', 'refs/heads/dev']
+    ]) {
+      const ruleset = JSON.parse(readRepoFile(path));
+      const requiredChecks = ruleset.rules.find(rule => rule.type === 'required_status_checks');
+
+      expect(ruleset.enforcement).toBe('active');
+      expect(ruleset.conditions.ref_name.include).toContain(target);
+      expect(ruleset.rules.some(rule => rule.type === 'pull_request')).toBe(true);
+      expect(ruleset.rules.some(rule => rule.type === 'non_fast_forward')).toBe(true);
+      expect(requiredChecks.parameters.strict_required_status_checks_policy).toBe(true);
+      expect(requiredChecks.parameters.required_status_checks.map(check => check.context)).toEqual(expectedContexts);
+    }
+  });
+
   it('keeps Worker deployment behind the same-commit security gate', () => {
     const worker = readRepoFile('.github/workflows/deploy-worker.yml');
     const workerGate = worker.indexOf('Require successful security validation for this exact main commit');
