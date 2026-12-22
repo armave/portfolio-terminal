@@ -1,5 +1,5 @@
 
-import { bootstrapAdmin, getAuthStatus, loginAccount } from "../services/api";
+import { bootstrapAdmin, getAuthStatus, loginAccount, validateGatewaySecret } from "../services/api";
 import { useState, useEffect, useRef } from "preact/hooks";
 import { getGatewaySecret } from "../services/storage";
 import { useDialogFocus } from "../ui/dialogFocus";
@@ -61,6 +61,12 @@ export function AuthModal({ isOpen, onSaveSecret }: AuthModalProps) {
       const session = setupRequired
         ? await bootstrapAdmin(name.trim(), password, bootstrapSecret)
         : await loginAccount(name.trim(), password);
+      // First-admin bootstrap creates the account and session in one endpoint.
+      // Validate/cache its role-scoped snapshot before transferring that token to
+      // the app runtime; later save handling reuses this exact in-memory bundle.
+      if (setupRequired && !(await validateGatewaySecret(session.token))) {
+        throw new Error(translateText('The newly created administrator session could not be validated.', getAppLanguage()));
+      }
       const accepted = await onSaveSecret(session.token);
       if (accepted === false) throw new Error(translateText('The account was created, but this device could not establish its session.', getAppLanguage()));
       if (setupRequired) setSetupRequired(false);

@@ -420,6 +420,7 @@ export const fetchStocktwitsStream = marketDataTransportRuntime.fetchStocktwitsS
 export const clearYahooDeepStockDataCache = marketDataTransportRuntime.clearYahooDeepStockDataCache;
 export async function validateGatewaySecret(secret: string): Promise<boolean> {
   const cleanSecret = typeof secret === 'string' ? secret.trim() : '';
+  if (startupBundleForSession?.secret === cleanSecret) return true;
   const valid = await authTransportRuntime.validateGatewaySecret(cleanSecret);
   if (!valid) {
     if (startupBundleForSession?.secret === cleanSecret) startupBundleForSession = null;
