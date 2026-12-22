@@ -83,6 +83,16 @@ const providerResponseCache = createProviderResponseCache({
     onCacheError: (_operation, provider) => providerMetric("cache_failure", { provider })
 });
 
+/**
+ * Reset isolate-local market-provider state between independent Worker tests.
+ * This is not exposed through an HTTP route and does not affect production request handling.
+ */
+export function clearProviderResponseStateForTests() {
+    providerResponseCache.clear();
+    providerCooldowns.clear();
+    providerSymbolCooldowns.clear();
+}
+
 function providerRetryAfterMs(error, fallbackMs) {
     const raw = error?.headers?.get?.("Retry-After");
     if (typeof raw === "string" && raw.trim()) {

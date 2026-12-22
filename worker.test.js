@@ -31,11 +31,15 @@ function tamperAesGcmV2Tag(payload) {
   return parts[0] + ":" + parts[1] + ":" + parts[2] + ":" + btoa(output);
 }
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import worker, { fetchWithTimeout, normalizeMarketState, normalizeFreedomUsMarketPhase, selectFreedomUsMarketStatus, sanitizeFreedomPositions, sanitizeFreedomActiveOrders, sanitizeFreedomMarketDepth } from './worker.js';
+import worker, { clearProviderResponseStateForTests, fetchWithTimeout, normalizeMarketState, normalizeFreedomUsMarketPhase, selectFreedomUsMarketStatus, sanitizeFreedomPositions, sanitizeFreedomActiveOrders, sanitizeFreedomMarketDepth } from './worker.js';
 import { PortfolioStateDO } from './state-store.js';
 import { logServerDiagnostic } from './safeServerDiagnostics.js';
 import { createFreedomMarketDepthBook } from './src/services/freedomMarketDepth.js';
 import { createTradeNetSafeError } from './worker/tradenetErrors.js';
+
+afterEach(() => {
+  clearProviderResponseStateForTests();
+});
 
 describe('Worker deployment health endpoint', () => {
   it('returns only public service identity and the validated deployment SHA without account authentication', async () => {
