@@ -556,6 +556,8 @@ export function normalizeBrokerCashflows(
   }
   if (!appCashflowAbsenceEvidenceComplete && appStatus === 'complete') {
     warnings.push('App cashflow evidence is incomplete; absence-based findings are suppressed.');
+  }
+
   return {
     findings,
     warnings,

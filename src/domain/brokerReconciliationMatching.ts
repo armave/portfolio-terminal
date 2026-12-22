@@ -12,7 +12,7 @@ import {
   type BrokerExecutionNormalizationResult,
   type NormalizedCashflow
 } from './brokerReconciliationNormalization';
-import { makeFinding, type BrokerActivityFinding, type BrokerReconciliationFindingState } from './brokerReconciliationFindings';
+import { makeFinding, type BrokerReconciliationFindingState } from './brokerReconciliationFindings';
 import type { NormalizedExecution } from './brokerReconciliationNormalization';
 
 export interface BrokerExecutionMatchingOptions {
