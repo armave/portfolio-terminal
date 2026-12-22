@@ -30,7 +30,13 @@ export { normalizeFreedomTrades } from './freedomTradeContracts';
 export type { FreedomExecutedTrade } from '../types/freedomTrade';
 export { normalizeFreedomActiveOrders, normalizeFreedomPortfolio } from './freedomAccountContracts';
 export type { FreedomActiveOrder, FreedomCashBalance, FreedomOpenPosition, FreedomPortfolioSnapshot } from './freedomAccountContracts';
-export type { MarketNewsItem, StocktwitsMessage, StocktwitsStream } from './marketInsightsProviders';
+export type {
+  MarketInsightsCacheMetadata,
+  MarketNewsFeed,
+  MarketNewsItem,
+  StocktwitsMessage,
+  StocktwitsStream
+} from './marketInsightsProviders';
 export {
   normalizeCurrencyCode,
   normalizeInstrumentIdentity,

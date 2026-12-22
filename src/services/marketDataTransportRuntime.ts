@@ -3,7 +3,7 @@ import { createMarketInsightsProviderClient } from './marketInsightsProviders';
 import { normalizeYahooBatchResults, type YahooBatchQuoteResult } from './yahooQuoteContracts';
 import { normalizeYahooDeepStockData } from './yahooDeepDataContracts';
 import type { YahooDeepStockData } from './yahooDeepDataContracts';
-import type { MarketNewsItem, StocktwitsStream } from './marketInsightsProviders';
+import type { MarketNewsFeed, StocktwitsStream } from './marketInsightsProviders';
 import { retryMarketDataRequest } from './marketDataRetry';
 import { logSafeDiagnostic } from './safeDiagnostics';
 
@@ -30,7 +30,7 @@ export interface MarketDataTransportRuntime {
   fetchFallbackQuote: (ticker: string, provider: FallbackQuoteProvider, force?: boolean) => Promise<NormalizedFallbackQuote>;
   rememberYahooDeepStockData: (value: unknown) => void;
   fetchYahooDeepStockData: (ticker: string, force?: boolean, signal?: AbortSignal) => Promise<YahooDeepStockData>;
-  fetchMarketNews: (ticker: string, force?: boolean, signal?: AbortSignal) => Promise<MarketNewsItem[]>;
+  fetchMarketNews: (ticker: string, force?: boolean, signal?: AbortSignal) => Promise<MarketNewsFeed>;
   fetchStocktwitsStream: (ticker: string, force?: boolean, signal?: AbortSignal) => Promise<StocktwitsStream>;
   clearYahooDeepStockDataCache: () => void;
 }
@@ -317,7 +317,7 @@ export function createMarketDataTransportRuntime(dependencies: MarketDataTranspo
       logSafeDiagnostic('warn', 'market-data', error);
     }
   });
-  const fetchMarketNews = (ticker: string, force = false, signal?: AbortSignal): Promise<MarketNewsItem[]> =>
+  const fetchMarketNews = (ticker: string, force = false, signal?: AbortSignal): Promise<MarketNewsFeed> =>
     marketInsightsProviders.fetchMarketNews(ticker, force, signal);
   const fetchStocktwitsStream = (ticker: string, force = false, signal?: AbortSignal): Promise<StocktwitsStream> =>
     marketInsightsProviders.fetchStocktwitsStream(ticker, force, signal);

@@ -55,7 +55,16 @@ export interface YahooEarningsHistoryItem {
   surprisePercent: YahooDisplayValue;
 }
 
+export interface YahooDeepDataCacheMetadata {
+  provider: string;
+  fetchedAt: number;
+  freshUntil: number;
+  staleUntil: number;
+  freshness: 'fresh' | 'stale';
+}
+
 export interface YahooDeepStockData {
+  cacheMetadata?: YahooDeepDataCacheMetadata;
   symbol?: string;
   error?: string;
   price: YahooDeepPrice;
@@ -169,6 +178,24 @@ function normalizeEarningsHistory(value: unknown): YahooEarningsHistoryItem[] {
   });
 }
 
+function normalizeCacheMetadata(value: unknown): YahooDeepDataCacheMetadata | undefined {
+  const record = asRecord(value);
+  if (!record || typeof record.provider !== 'string' || !record.provider.trim() ||
+      !Number.isSafeInteger(record.fetchedAt) || !Number.isSafeInteger(record.freshUntil) ||
+      !Number.isSafeInteger(record.staleUntil) || record.fetchedAt <= 0 ||
+      record.freshUntil <= record.fetchedAt || record.staleUntil < record.freshUntil ||
+      (record.freshness !== 'fresh' && record.freshness !== 'stale')) {
+    return undefined;
+  }
+  return {
+    provider: record.provider,
+    fetchedAt: record.fetchedAt,
+    freshUntil: record.freshUntil,
+    staleUntil: record.staleUntil,
+    freshness: record.freshness
+  };
+}
+
 function normalizeProfile(value: unknown): Record<string, YahooDisplayValue> {
   const record = asRecord(value);
   if (!record) return {};
@@ -187,7 +214,9 @@ function normalizeProfile(value: unknown): Record<string, YahooDisplayValue> {
 export function normalizeYahooDeepStockData(value: unknown): YahooDeepStockData {
   const record = asRecord(value) ?? {};
   const calendar = asRecord(record.calendar) ?? {};
+  const cacheMetadata = normalizeCacheMetadata(record.cacheMetadata);
   return {
+    ...(cacheMetadata ? { cacheMetadata } : {}),
     ...(typeof record.symbol === 'string' ? { symbol: record.symbol } : {}),
     ...(typeof record.error === 'string' ? { error: record.error } : {}),
     price: normalizePrice(record.price),

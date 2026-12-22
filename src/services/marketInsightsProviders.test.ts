@@ -31,9 +31,59 @@ describe('market insights provider client', () => {
     await expect(client.fetchMarketNews('AAPL')).resolves.toEqual([{ headline: 'First' }]);
     expect(fetchNews).toHaveBeenCalledTimes(1);
 
-    now += 5 * 60 * 1000;
+    now += 15 * 60 * 1000;
     await expect(client.fetchMarketNews('AAPL')).resolves.toEqual([{ headline: 'First' }]);
     expect(fetchNews).toHaveBeenCalledTimes(2);
+  });
+
+  it('caches Stocktwits for five minutes and accepts Worker cache metadata', async () => {
+    let now = 10_000;
+    const fetchStocktwits = vi.fn().mockResolvedValue({
+      symbol: 'AAPL',
+      messages: [{ id: 1, body: 'Market update' }],
+      streamUrl: 'https://stocktwits.com/symbol/AAPL',
+      cacheMetadata: {
+        provider: 'stocktwits',
+        fetchedAt: now,
+        freshUntil: now + 5 * 60 * 1000,
+        staleUntil: now + 5 * 60 * 1000,
+        freshness: 'fresh'
+      }
+    });
+    const client = createMarketInsightsProviderClient({
+      fetchNews: vi.fn().mockResolvedValue([]),
+      fetchStocktwits,
+      now: () => now
+    });
+
+    const first = await client.fetchStocktwitsStream(' aapl ');
+    expect(first.cacheMetadata?.fetchedAt).toBe(now);
+    await client.fetchStocktwitsStream('AAPL');
+    expect(fetchStocktwits).toHaveBeenCalledTimes(1);
+    now += 5 * 60 * 1000;
+    await client.fetchStocktwitsStream('AAPL');
+    expect(fetchStocktwits).toHaveBeenCalledTimes(2);
+  });
+
+  it('accepts the Worker news envelope while preserving the array consumer contract', async () => {
+    const client = createMarketInsightsProviderClient({
+      fetchNews: vi.fn().mockResolvedValue({
+        items: [{ headline: 'Cached headline' }],
+        cacheMetadata: {
+          provider: 'finnhub_news',
+          fetchedAt: 12_000,
+          freshUntil: 912_000,
+          staleUntil: 912_000,
+          freshness: 'fresh'
+        }
+      }),
+      fetchStocktwits: vi.fn().mockResolvedValue({ messages: [] })
+    });
+
+    const news = await client.fetchMarketNews('AAPL');
+    expect(news).toEqual([{ headline: 'Cached headline' }]);
+    expect(news.cacheMetadata?.fetchedAt).toBe(12_000);
+    expect(Array.isArray(news)).toBe(true);
   });
 
   it('keeps symbol caches independent and reuses a prior symbol result on revisit', async () => {

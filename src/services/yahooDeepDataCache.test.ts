@@ -6,7 +6,7 @@ function createMetricRecorder() {
 }
 
 describe('Yahoo deep-data cache', () => {
-  it('normalizes symbols, caches successful results, and expires them after five minutes', async () => {
+  it('normalizes symbols, caches successful results, and expires them after six hours', async () => {
     let now = 1_000;
     const fetchData = vi.fn(async (symbol: string) => ({
       symbol,
@@ -25,10 +25,62 @@ describe('Yahoo deep-data cache', () => {
     expect(fetchData).toHaveBeenCalledTimes(1);
     expect(fetchData.mock.calls[0].slice(0, 2)).toEqual(['AAPL', false]);
 
-    now += 5 * 60 * 1000;
+    now += 6 * 60 * 60 * 1000;
     const refreshed = await client.fetch('AAPL');
     expect(refreshed).toMatchObject({ symbol: 'AAPL' });
     expect(fetchData).toHaveBeenCalledTimes(2);
+  });
+
+  it('honors the Worker fresh-until time and retries stale fallback values after five minutes', async () => {
+    let now = 1_000;
+    const fetchData = vi.fn()
+      .mockResolvedValueOnce({
+        symbol: 'AAPL',
+        cacheMetadata: {
+          provider: 'yahoo_deep',
+          fetchedAt: now,
+          freshUntil: now + 6 * 60 * 60 * 1000,
+          staleUntil: now + 24 * 60 * 60 * 1000,
+          freshness: 'fresh'
+        }
+      })
+      .mockResolvedValueOnce({
+        symbol: 'AAPL',
+        cacheMetadata: {
+          provider: 'yahoo_deep',
+          fetchedAt: now,
+          freshUntil: now - 1,
+          staleUntil: now + 18 * 60 * 60 * 1000,
+          freshness: 'stale'
+        }
+      })
+      .mockResolvedValueOnce({
+        symbol: 'AAPL',
+        cacheMetadata: {
+          provider: 'yahoo_deep',
+          fetchedAt: now + 6 * 60 * 60 * 1000 + 5 * 60 * 1000,
+          freshUntil: now + 12 * 60 * 60 * 1000,
+          staleUntil: now + 30 * 60 * 60 * 1000,
+          freshness: 'fresh'
+        }
+      });
+    const client = createYahooDeepDataCache({
+      fetchData,
+      recordMetric: createMetricRecorder(),
+      now: () => now
+    });
+
+    await client.fetch('AAPL');
+    now += 6 * 60 * 60 * 1000;
+    const stale = await client.fetch('AAPL', true);
+    expect(stale).toMatchObject({ cacheMetadata: { freshness: 'stale' } });
+    await client.fetch('AAPL');
+    expect(fetchData).toHaveBeenCalledTimes(2);
+
+    now += 5 * 60 * 1000;
+    const refreshed = await client.fetch('AAPL');
+    expect(refreshed).toMatchObject({ cacheMetadata: { freshness: 'fresh' } });
+    expect(fetchData).toHaveBeenCalledTimes(3);
   });
 
   it('seeds the cache from successful batch items and ignores invalid or provider-error items', async () => {

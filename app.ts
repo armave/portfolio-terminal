@@ -193,7 +193,10 @@ let gistSyncTimeout: ReturnType<typeof setTimeout> | null = null;
 let guestCloudRefreshInFlight: Promise<unknown> | null = null;
 let lastRenderedDeskView: string | null = null;
 let initialQuoteRefreshPending = false;
-type BoardAnalystCacheEntry = NonNullable<Awaited<ReturnType<typeof fetchBoardAnalystTarget>>> & { fetchedAt: number };
+type BoardAnalystCacheEntry = NonNullable<Awaited<ReturnType<typeof fetchBoardAnalystTarget>>> & {
+  fetchedAt: number;
+  refreshAt: number;
+};
 interface BoardAnalystError { failedAt: number; message: string; }
 const boardAnalystSnapshots = new Map<string, BoardAnalystCacheEntry>();
 const boardAnalystErrors = new Map<string, BoardAnalystError>();
@@ -206,8 +209,9 @@ function showToastWithStringVariant(message: string, variant?: string): void {
   showToast(message, typedVariant);
 }
 
-const BOARD_ANALYST_CACHE_TTL_MS = 5 * 60 * 1000;
-const BOARD_ANALYST_RETRY_MS = 60 * 1000;
+const BOARD_ANALYST_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+const BOARD_ANALYST_RETRY_MS = 5 * 60 * 1000;
+const BOARD_ANALYST_STALE_RETRY_MS = 5 * 60 * 1000;
 
 // Broker requests are coordinated through a typed adapter shared by manual sync
 // and scheduled account refreshes. Broker response handlers remain app-owned.
@@ -1186,7 +1190,8 @@ async function fetchBoardAnalystTarget(ticker: string, force = false) {
         consensus: t.consensusRecommendation || null,
         valuation: data.valuation,
         calendar: data.calendar,
-        profile: data.profile
+        profile: data.profile,
+        cacheMetadata: data.cacheMetadata
       };
     }
   } catch (err: unknown) {
@@ -1223,13 +1228,13 @@ function renderBoardAnalystConsensus(ticker: string, force = false) {
   const error = boardAnalystErrors.get(ticker);
   const currentPrice = Number(currentState.positions[ticker].currentPrice);
 
-  if (!force && snapshot && now - snapshot.fetchedAt < BOARD_ANALYST_CACHE_TTL_MS) {
+  if (!force && snapshot && now < snapshot.refreshAt) {
     const upside = calculateTargetUpsidePercent(snapshot.targetPrice, currentPrice);
     const analystCount = typeof snapshot.numberOfAnalysts === 'number' &&
       Number.isFinite(snapshot.numberOfAnalysts) && snapshot.numberOfAnalysts > 0
       ? snapshot.numberOfAnalysts
       : undefined;
-    const targetLabel = `${analystTargetLabel} · ${snapshot.source}`;
+    const targetLabel = `${analystTargetLabel} · ${snapshot.source}${snapshot.cacheMetadata?.freshness === 'stale' ? ' · ' + translateText('Stale', getAppLanguage()) : ''}`;
     if (upside !== undefined) {
       const upsideText = upside > 0
         ? `+${upside.toFixed(1)}% ${translateText('upside to target', getAppLanguage())}`
@@ -1243,7 +1248,7 @@ function renderBoardAnalystConsensus(ticker: string, force = false) {
           : 'border-slate-700 bg-slate-900 text-slate-300';
       publish(
         `${targetLabel} · ${formatUSD(snapshot.targetPrice)} · ${upsideText}`,
-        `${snapshot.source} analyst target ${formatUSD(snapshot.targetPrice)}; ${upsideText} from current price ${formatUSD(currentPrice)}.`,
+        `${snapshot.source} analyst target ${formatUSD(snapshot.targetPrice)}; ${upsideText} from current price ${formatUSD(currentPrice)}.${snapshot.cacheMetadata?.freshness === 'stale' ? ' ' + translateText('Stale', getAppLanguage()) : ''}`,
         `rounded border px-2.5 py-1 text-[10px] font-semibold ${color}`,
         {
           label: targetLabel,
@@ -1257,7 +1262,7 @@ function renderBoardAnalystConsensus(ticker: string, force = false) {
     } else {
       publish(
         `${targetLabel} · ${formatUSD(snapshot.targetPrice)} · ${translateText('Current price unavailable', getAppLanguage())}`,
-        `${snapshot.source} analyst target ${formatUSD(snapshot.targetPrice)}. Current price is unavailable for comparison.`,
+        `${snapshot.source} analyst target ${formatUSD(snapshot.targetPrice)}. Current price is unavailable for comparison.${snapshot.cacheMetadata?.freshness === 'stale' ? ' ' + translateText('Stale', getAppLanguage()) : ''}`,
         'rounded border border-slate-700 bg-slate-900 px-2.5 py-1 text-[10px] font-semibold text-slate-300',
         {
           label: targetLabel,
@@ -1289,7 +1294,12 @@ function renderBoardAnalystConsensus(ticker: string, force = false) {
 
   const request = fetchBoardAnalystTarget(ticker, force).then(result => {
     if (!result) return;
-    boardAnalystSnapshots.set(ticker, { ...result, fetchedAt: Date.now() });
+    const receivedAt = Date.now();
+    const fetchedAt = result.cacheMetadata?.fetchedAt ?? receivedAt;
+    const refreshAt = result.cacheMetadata?.freshness === 'stale'
+      ? Math.min(receivedAt + BOARD_ANALYST_STALE_RETRY_MS, result.cacheMetadata.staleUntil)
+      : result.cacheMetadata?.freshUntil ?? fetchedAt + BOARD_ANALYST_CACHE_TTL_MS;
+    boardAnalystSnapshots.set(ticker, { ...result, fetchedAt, refreshAt });
     boardAnalystErrors.delete(ticker);
   }).catch(requestError => {
     const message = requestError instanceof Error ? requestError.message : String(requestError);
