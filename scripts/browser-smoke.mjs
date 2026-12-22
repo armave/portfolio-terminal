@@ -1964,6 +1964,11 @@ try {
   const context = await browser.newContext({ serviceWorkers: 'block' });
   page = await context.newPage();
   const browserAuthRequests = [];
+  const startupPreflightMessages = [];
+  page.on('console', (message) => {
+    const content = message.text();
+    if (content.startsWith('[startup-preflight]')) startupPreflightMessages.push(content);
+  });
   page.on('request', (request) => {
     try {
       const url = new URL(request.url());
@@ -2075,7 +2080,7 @@ try {
         hasToken: Boolean(call.token)
       }));
     throw new Error('Administrator startup did not receive the authenticated startup bundle: ' +
-      JSON.stringify({ startupCalls, authCalls, browserAuthRequests }));
+      JSON.stringify({ startupCalls, authCalls, browserAuthRequests, startupPreflightMessages }));
   }
   if (worker.count('GET', '/api/guest-portfolio') !== 0) {
     throw new Error('Administrator startup unexpectedly requested the guest-scoped projection.');

@@ -428,13 +428,21 @@ export const fetchStocktwitsStream = marketDataTransportRuntime.fetchStocktwitsS
 export const clearYahooDeepStockDataCache = marketDataTransportRuntime.clearYahooDeepStockDataCache;
 export async function prepareSessionStartupBundle(secret: string): Promise<boolean> {
   const cleanSecret = typeof secret === 'string' ? secret.trim() : '';
-  if (!cleanSecret) return false;
+  if (!cleanSecret) {
+    console.debug('[startup-preflight] empty session token');
+    return false;
+  }
   // The same session can cross both the App and entry-point handoff layers;
   // reuse the exact prepared response rather than issuing another network read.
-  if (startupBundleForSession?.secret === cleanSecret) return true;
+  if (startupBundleForSession?.secret === cleanSecret) {
+    console.debug('[startup-preflight] reused prepared bundle');
+    return true;
+  }
+  console.debug('[startup-preflight] fetching role-scoped bundle');
   // Force a fresh role-scoped read for newly issued credentials. This becomes
   // the single prepared bundle consumed after the account storage scope activates.
   const bundle = await authTransportRuntime.fetchStartupBundle(cleanSecret);
+  console.debug('[startup-preflight] ' + (bundle ? 'accepted' : 'rejected') + ' bundle');
   startupBundleForSession = bundle ? { secret: cleanSecret, bundle } : null;
   if (bundle?.user.role === 'admin' && bundle.cloudKey) {
     cloudStateSecurity.primeCloudEncryptionSecret(bundle.cloudKey);
