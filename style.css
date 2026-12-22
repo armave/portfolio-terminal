@@ -2224,7 +2224,7 @@ table tbody tr:hover {
     box-shadow 200ms var(--motion-fluid);
 }
 
-@media (max-width: 639px) {
+@media (max-width: 640px) {
   #mainTerminalView {
     padding: clamp(0.75rem, 3vw, 1rem);
     padding-top: 0.5rem;
@@ -5245,6 +5245,7 @@ table tbody tr:hover {
   min-width: 0;
   width: 100%;
   display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   flex: 1 1 auto;
   min-height: clamp(15rem, 26vh, 22rem);
   align-content: stretch;
