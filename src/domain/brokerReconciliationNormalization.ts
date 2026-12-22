@@ -2,7 +2,7 @@ import type { BrokerCashflow, BrokerExecution } from '../types/broker';
 import type { ClosedTrade } from '../types/portfolio';
 import type { CashflowCategory, PortfolioTransactionEvent } from '../types/portfolioTransaction';
 import { classifyCashflow, normalizeClassifiedCashflowAmount } from './cashflowClassification';
-import type { BrokerActivityFinding, BrokerReconciliationFindingState, ReconciliationFeedStatus } from './brokerReconciliationFindings';
+import type { BrokerActivityFinding, BrokerActivityFindingConfidence, BrokerReconciliationFindingState, ReconciliationFeedStatus } from './brokerReconciliationFindings';
 import { makeFinding } from './brokerReconciliationFindings';
 
 /**

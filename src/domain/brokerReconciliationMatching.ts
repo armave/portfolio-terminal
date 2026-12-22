@@ -13,7 +13,7 @@ import {
   type NormalizedCashflow
 } from './brokerReconciliationNormalization';
 import { makeFinding, type BrokerReconciliationFindingState } from './brokerReconciliationFindings';
-import type { NormalizedExecution } from './brokerReconciliationNormalization';
+import type { NormalizedExecution, NormalizedLegacyClosedSale } from './brokerReconciliationNormalization';
 
 export interface BrokerExecutionMatchingOptions {
   timeTolerance: number;
