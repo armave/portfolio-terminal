@@ -326,8 +326,10 @@ export const MobileWorkspaceNavigation = memo(function MobileWorkspaceNavigation
   isAdmin?: boolean;
   canViewGuestHistory?: boolean;
 }) {
-  const [language, setLanguage] = useState(getAppLanguage());
-  useEffect(() => subscribeAppLanguage(setLanguage), []);
+  const [, setLanguageRevision] = useState(0);
+  useEffect(() => subscribeAppLanguage(() => {
+    setLanguageRevision((revision) => revision + 1);
+  }), []);
   const activeView = useActiveView();
   const tickers = usePortfolioSelector(selectPositionTickers, areTickerListsEqual);
   const navigationViews = getMobileWorkspaceNavigationViews(isAdmin, canViewGuestHistory);
@@ -400,7 +402,7 @@ export const MobileWorkspaceNavigation = memo(function MobileWorkspaceNavigation
             data-mobile-nav-kind={kind}
             data-nav-view={destinationView}
             data-nav-index={index}
-            aria-label={translateText(label, language)}
+            aria-label={translateText(label, getAppLanguage())}
             aria-current={isActive ? 'page' : undefined}
             aria-pressed={isActive}
             onPointerEnter={() => prefetchView(destinationView)}
