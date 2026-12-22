@@ -66,11 +66,11 @@ describe('Portfolio Performance panel integration', () => {
     expect(chartSource).toContain('savePortfolioPerformancePeriodPreference(next)');
     expect(chartSource).toContain("data-valuation-source=\"broker\"");
     expect(chartSource).toContain('data-testid="net-assets-single-observation"');
+    expect(chartSource).toContain('buildNetAssetsTrendGeometry(brokerNetAssetsSnapshots.map');
     expect(chartSource).toContain('data-testid="net-assets-source"');
     expect(chartSource).toContain('data-testid="net-assets-fallback-warning"');
     expect(chartSource).toContain('data-testid="net-assets-source-legend"');
     expect(chartSource).toContain('data-testid="net-assets-observation"');
-    expect(chartSource).toContain("data-valuation-source={brokerReported ? 'broker' : 'app-derived'}");
   });
 
   it('uses responsive numeric KPI cards and anchors the first monthly breakdown column', () => {
@@ -99,6 +99,12 @@ describe('Portfolio Performance panel integration', () => {
     expect(translatePortfolioPerformanceText('Year-to-date', 'ru')).toBe('С начала года');
     expect(translatePortfolioPerformanceText('All time', 'ru')).toBe('За всё время');
     expect(translatePortfolioPerformanceText('Broker observations', 'ru')).toBe('Наблюдения брокера');
+    expect(translatePortfolioPerformanceText('Broker-reported (plotted)', 'ru')).toBe('По данным брокера (на графике)');
+    expect(translatePortfolioPerformanceText('App-derived fallback (excluded)', 'ru')).toBe('Резервные оценки приложения (исключены)');
+    expect(translatePortfolioPerformanceText(
+      'One broker observation is available; a trend requires at least two.',
+      'ru'
+    )).toBe('Доступно одно наблюдение брокера; для отображения динамики требуется не менее двух.');
     expect(translatePortfolioPerformanceText(
       'No broker-reported net assets observations for this period.',
       'ru'

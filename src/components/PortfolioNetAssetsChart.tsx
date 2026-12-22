@@ -96,7 +96,7 @@ export function PortfolioNetAssetsChart({
           )}
           {latest && (
             <div class="mt-1 text-[10px] text-slate-400" data-testid="net-assets-source">
-              {label(getPortfolioPerformanceValuationSource(latest) === 'broker' ? 'Broker-reported' : 'App-derived fallback')}
+              {label('Broker-reported')}
             </div>
           )}
         </div>
