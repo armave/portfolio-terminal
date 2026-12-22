@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks';
-import { isPortfolioPerformanceValuationSnapshot } from '../domain/portfolioPerformanceCapture';
+import { getPortfolioPerformanceValuationSource, isPortfolioPerformanceValuationSnapshot } from '../domain/portfolioPerformanceCapture';
 import {
   buildNetAssetsPeriodBounds,
   buildNetAssetsTrendGeometry
@@ -76,6 +76,9 @@ export function PortfolioNetAssetsChart({
       })))
     : null;
   const hasProvisional = netAssetsSnapshots.some(snapshot => snapshot.quality === 'provisional');
+  const hasAppDerivedObservations = netAssetsSnapshots.some(snapshot =>
+    getPortfolioPerformanceValuationSource(snapshot) === 'app-derived'
+  );
   const latest = netAssetsSnapshots[netAssetsSnapshots.length - 1] || null;
 
   return (
@@ -89,6 +92,11 @@ export function PortfolioNetAssetsChart({
               <span class="ml-2 text-[10px] font-medium text-slate-500">{label('As of')} {formatUtcDate(latest.timestamp)}</span>
             </div>
           )}
+          {latest && (
+            <div class="mt-1 text-[10px] text-slate-400" data-testid="net-assets-source">
+              {label(getPortfolioPerformanceValuationSource(latest) === 'broker' ? 'Broker-reported' : 'App-derived fallback')}
+            </div>
+          )}
         </div>
         {netAssetsSnapshots.length > 0 && (
           <span class="text-[10px] tabular-nums text-slate-500">
@@ -96,6 +104,12 @@ export function PortfolioNetAssetsChart({
           </span>
         )}
       </div>
+
+      {hasAppDerivedObservations && (
+        <p class="mt-2 rounded-lg border border-amber-900/50 bg-amber-950/20 px-3 py-2 text-[10px] leading-4 text-amber-200" role="status" data-testid="net-assets-fallback-warning">
+          {label('Some observations are app-derived fallback estimates because complete broker valuation data was unavailable. They are not broker-reported.')}
+        </p>
+      )}
 
       <div class="mt-3 flex flex-wrap gap-1.5" role="group" aria-label={label('Net assets period')} data-testid="net-assets-period-controls">
         {([
