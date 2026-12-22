@@ -95,6 +95,7 @@ describe('required Operations Browser branch-protection context', () => {
     expect(caller).toContain('if: ${{ always() }}');
     expect(caller).toContain('run_journey: ${{ needs.detect-changes.result == \'success\'');
     expect(caller).toContain('prerequisites_valid: ${{ needs.detect-changes.result == \'success\'');
+    expect(caller).toContain("needs.production-build.result == 'skipped'");
     expect(operations).toContain('name: Account, Settings and guest browser journey');
     expect(operations).toContain('name: Fail closed when caller validation prerequisites are missing');
     expect(operations).toContain("if: ${{ github.event_name != 'workflow_dispatch' && !inputs.prerequisites_valid }}");
