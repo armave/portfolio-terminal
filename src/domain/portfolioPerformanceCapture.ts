@@ -294,10 +294,16 @@ export function appendDailyPerformanceValuation(
   const last = safeExisting[safeExisting.length - 1];
 
   if (last && utcDay(last.timestamp) === utcDay(incoming.timestamp)) {
+    const lastSource = getPortfolioPerformanceValuationSource(last);
+    const incomingSource = getPortfolioPerformanceValuationSource(incoming);
+    // Broker evidence wins over an app estimate for the same UTC day, even when
+    // the estimate was captured later. Never replace broker evidence with fallback.
+    if (lastSource === 'broker' && incomingSource !== 'broker') return safeExisting;
+    const isSourceUpgrade = lastSource !== 'broker' && incomingSource === 'broker';
     const isNewerObservation = incoming.timestamp > last.timestamp;
     const qualityDowngrade = last.quality === 'current' && incoming.quality !== 'current';
     const coverageDowngrade = last.cashflowHistoryComplete && !incoming.cashflowHistoryComplete;
-    if (!isNewerObservation || qualityDowngrade || coverageDowngrade) return safeExisting;
+    if (!isSourceUpgrade && (!isNewerObservation || qualityDowngrade || coverageDowngrade)) return safeExisting;
     safeExisting[safeExisting.length - 1] = incoming;
   } else {
     if (last && incoming.timestamp <= last.timestamp) return safeExisting;
