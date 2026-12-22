@@ -1,0 +1,77 @@
+import { describe, expect, it } from 'vitest';
+import { createBlankPortfolioState } from './portfolioDefaults';
+import { createPortfolioTransactionEvent } from '../domain/portfolioTransactionJournal';
+import { initializePortfolioState, normalizePortfolioState } from './portfolioStateNormalization';
+import type { PortfolioState } from '../types/portfolio';
+
+describe('portfolio state hydration and normalization', () => {
+  it('migrates holdings-only legacy snapshots but keeps device navigation local', () => {
+    const saved = {
+      activeView: 'RISK',
+      holdings: [{
+        ticker: 'AAPL',
+        isMargin: true,
+        currentPrice: 110,
+        analystTarget: 120,
+        tranches: [{ id: 'legacy-lot', shares: 2, entryPrice: 100, purchaseDate: '2025-01-02' }]
+      }]
+    } as unknown as Partial<PortfolioState>;
+    const result = initializePortfolioState({
+      saved, savedRules: null, refreshInterval: 30_000, deviceActiveView: null,
+      now: Date.parse('2026-12-22T00:00:00.000Z'), today: '2026-12-22'
+    });
+
+    expect(result.state.positions.AAPL?.shares).toBe(2);
+    expect(result.state.activeView).toBe('AAPL');
+    expect(result.activeViewToPersist).toBe('AAPL');
+  });
+
+  it('treats an explicitly empty canonical positions map as authoritative', () => {
+    const saved = {
+      positions: {},
+      holdings: [{
+        ticker: 'MSFT',
+        isMargin: true,
+        currentPrice: 400,
+        analystTarget: 440,
+        tranches: [{ id: 'legacy-lot', shares: 3, entryPrice: 350, purchaseDate: '2025-01-02' }]
+      }]
+    } as unknown as Partial<PortfolioState>;
+    const result = initializePortfolioState({
+      saved, savedRules: null, refreshInterval: 60_000, deviceActiveView: 'BALANCE',
+      now: 1_800_000_000_000, today: '2026-12-22'
+    });
+
+    expect(result.state.positions).toEqual({});
+    expect(result.state.holdings).toEqual([]);
+    expect(result.state.activeView).toBe('BALANCE');
+    expect(result.activeViewToPersist).toBeNull();
+  });
+
+  it('normalizes canonical position keys and rebuilds the compatibility holdings projection', () => {
+    const raw = createBlankPortfolioState(1_800_000_000_000);
+    raw.positions = {
+      'aapl': {
+        ticker: ' aapl ', shares: 3, currentPrice: 100, pt: 120, commBuy: 1,
+        startDate: '2026-01-01',
+        tranches: [{ qty: 3, price: 90, date: '2026-01-01' }]
+      }
+    };
+    const result = normalizePortfolioState(raw, { deviceActiveView: null, today: '2026-12-22', now: () => 1_800_000_000_000, createTransactionEvent: createPortfolioTransactionEvent });
+
+    expect(result.positions.AAPL?.shares).toBe(3);
+    expect(result.positions.aapl).toBeUndefined();
+    expect(result.holdings).toHaveLength(1);
+    expect(result.holdings[0]?.ticker).toBe('AAPL');
+  });
+
+  it('preserves an explicitly malformed cash container as unavailable instead of coercing it to zero', () => {
+    const raw = createBlankPortfolioState(1_800_000_000_000);
+    raw.cashBalance = 250;
+    raw.cashCushion = null as unknown as PortfolioState['cashCushion'];
+    const result = normalizePortfolioState(raw, { deviceActiveView: null, today: '2026-12-22', now: () => 1_800_000_000_000, createTransactionEvent: createPortfolioTransactionEvent });
+
+    expect(result.cashCushion.freeCash).toBeNull();
+    expect(result.cashBalance).toBeNull();
+  });
+});

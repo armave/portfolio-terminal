@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   decodePortfolioStateSnapshotJson,
   encodePortfolioStateSnapshotJson
-} from './portfolioStateStorageCodec.js';
+} from './portfolioStateStorageCodec.ts';
 
 describe('portfolio state storage codec', () => {
   it('keeps small and legacy-compatible snapshots as ordinary JSON', () => {

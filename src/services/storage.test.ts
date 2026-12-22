@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import * as portfolioStateStorageCodec from './portfolioStateStorageCodec.js';
-import { encodePortfolioStateSnapshotJson } from './portfolioStateStorageCodec.js';
+import * as portfolioStateStorageCodec from './portfolioStateStorageCodec.ts';
+import { encodePortfolioStateSnapshotJson } from './portfolioStateStorageCodec.ts';
 import {
   activatePortfolioStorageScope,
   getActivePortfolioStorageScope,
