@@ -1,32 +1,32 @@
-export type NetAssetsChartPeriod = 'month' | 'ytd' | 'year' | 'custom';
+type NetAssetsChartPeriod = 'month' | 'ytd' | 'year' | 'custom';
 
-export interface NetAssetsChartPeriodPreference {
+interface NetAssetsChartPeriodPreference {
   period: NetAssetsChartPeriod;
   startDate?: string;
   endDate?: string;
 }
 
-export interface NetAssetsTrendInput {
+interface NetAssetsTrendInput {
   timestamp: number;
   equity: number;
 }
 
-export interface NetAssetsTrendCoordinate extends NetAssetsTrendInput {
+interface NetAssetsTrendCoordinate extends NetAssetsTrendInput {
   x: number;
   y: number;
 }
 
-export interface NetAssetsTrendGridline {
+interface NetAssetsTrendGridline {
   value: number;
   y: number;
 }
 
-export interface NetAssetsTrendGeometry {
+interface NetAssetsTrendGeometry {
   points: NetAssetsTrendCoordinate[];
   gridlines: NetAssetsTrendGridline[];
 }
 
-export interface NetAssetsPeriodBounds {
+interface NetAssetsPeriodBounds {
   startAt: number;
   endAt: number;
 }
