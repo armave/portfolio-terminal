@@ -44,7 +44,7 @@ export function normalizeHistorySnapshot(value:unknown):ClosedHistorySnapshot|nu
 }
 export const portfolioStateSnapshotCacheByScope=new Map<string,Record<string,unknown>>();
 export const portfolioStateComparableCacheByScope=new Map<string,PortfolioStateComparableCacheEntry>();
-function openPortfolioStorageDatabase(
+export function openPortfolioStorageDatabase(
   scope = activePortfolioStorageScope,
   timeoutMs = INDEXED_DB_OPERATION_TIMEOUT_MS
 ): Promise<IDBDatabase> {

@@ -587,7 +587,7 @@ export class PortfolioStore {
     const candidate = normalizePortfolioState({
       ...preserveDeviceLocalCredentials(newState, previousState),
       lastUpdated: Date.now()
-    }, { deviceActiveView: this.readDeviceActiveView(), today: todayIso(), now: () => Date.now() });
+    }, { deviceActiveView: this.readDeviceActiveView(), today: todayIso(), now: () => Date.now(), createTransactionEvent: createPortfolioTransactionEvent });
     if ((!Object.is(candidate.balance, previousState.balance) &&
         !isValidSignedAccountBalance(candidate.balance)) ||
         (!Object.is(candidate.cashCushion, previousState.cashCushion) &&

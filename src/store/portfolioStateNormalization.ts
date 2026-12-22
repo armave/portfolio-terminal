@@ -92,7 +92,7 @@ export function initializePortfolioState(input:PortfolioStateInitializationInput
         normalizeBrokerAssumptions(saved?.brokerAssumptions)
       ),
       lastRolloverTimestamp: saved?.lastRolloverTimestamp,
-      lastUpdated: saved?.lastUpdated || Date.now(),
+      lastUpdated: saved?.lastUpdated || now,
       gatewaySecret: saved?.gatewaySecret,
       cashBalance: saved?.cashBalance !== undefined
         ? saved.cashBalance as number
