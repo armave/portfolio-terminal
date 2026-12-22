@@ -43,8 +43,16 @@ function loadApiRuntime(): Promise<ApiRuntime> {
   return apiRuntimePromise;
 }
 
-const handleSaveGatewaySecret = (secret: string): Promise<boolean> =>
-  loadAppRuntime().then((runtime) => runtime.handleSaveGatewaySecret(secret));
+const handleSaveGatewaySecret = async (secret: string): Promise<boolean> => {
+  // Prepare the session-scoped snapshot at the actual entry-point handoff,
+  // before the lazily loaded app publishes identity or activates IndexedDB.
+  // This main-module API instance is also used by AuthModal, avoiding reliance
+  // on a second app-runtime module instance sharing component-local state.
+  const api = await loadApiRuntime();
+  if (!(await api.prepareSessionStartupBundle(secret))) return false;
+  const runtime = await loadAppRuntime();
+  return runtime.handleSaveGatewaySecret(secret);
+};
 
 const startFreedomAccountStreamForSession = (sessionKey: string): Promise<boolean> =>
   loadAppRuntime().then((runtime) => runtime.startFreedomAccountStreamForSession(sessionKey));

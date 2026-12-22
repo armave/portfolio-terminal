@@ -26,6 +26,7 @@ import {
   fetchFreedomTradeNetTrades,
   fetchFallbackQuote,
   validateGatewaySecret,
+  prepareSessionStartupBundle,
   fetchYahooDeepStockData,
   fetchYahooQuoteData,
   createFreedomQuoteStreamTicket,
@@ -1178,6 +1179,29 @@ describe('Gateway Secret validation', () => {
     await expect((await import('./api')).validateGatewaySecret('valid-secret')).resolves.toBe(true);
     expect(String(fetchMock.mock.calls[0][0])).toContain('/api/auth/startup-bundle');
     expect(String(fetchMock.mock.calls[0][0])).not.toContain('/api/state');
+  });
+
+  it('prepares the startup bundle at the entry handoff and reuses it during app validation', async () => {
+    const user = {
+      id: 'admin-1',
+      name: 'Admin',
+      role: 'admin',
+      createdAt: '2026-01-01T00:00:00.000Z'
+    };
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      user,
+      cloudKey: 'shared-cloud-key',
+      state: null,
+      stateRevision: 4
+    }), { status: 200, headers: { 'Cache-Control': 'no-store' } }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(prepareSessionStartupBundle('entry-session-token')).resolves.toBe(true);
+    await expect(validateGatewaySecret('entry-session-token')).resolves.toBe(true);
+    await expect(getCurrentUser()).resolves.toMatchObject({ id: 'admin-1', role: 'admin' });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0][0])).toContain('/api/auth/startup-bundle');
   });
 
   it('rejects invalid credentials', async () => {

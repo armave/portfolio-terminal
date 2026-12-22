@@ -442,6 +442,16 @@ export async function prepareSessionStartupBundle(secret: string): Promise<boole
 export async function validateGatewaySecret(secret: string): Promise<boolean> {
   const cleanSecret = typeof secret === 'string' ? secret.trim() : '';
   if (startupBundleForSession?.secret === cleanSecret) return true;
+  // A module-level preflight may already have populated the shared transport
+  // cache before this app runtime performs its own identity validation.
+  const preparedBundle = authTransportRuntime.consumeStartupBundle(cleanSecret);
+  if (preparedBundle) {
+    startupBundleForSession = { secret: cleanSecret, bundle: preparedBundle };
+    if (preparedBundle.user.role === 'admin' && preparedBundle.cloudKey) {
+      cloudStateSecurity.primeCloudEncryptionSecret(preparedBundle.cloudKey);
+    }
+    return true;
+  }
   const valid = await authTransportRuntime.validateGatewaySecret(cleanSecret);
   if (!valid) {
     if (startupBundleForSession?.secret === cleanSecret) startupBundleForSession = null;
