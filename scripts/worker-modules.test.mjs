@@ -28,6 +28,7 @@ import {
   getTradeNetWebSocketHandshakeStatus,
   openTradeNetWebSocket
 } from '../worker/tradenetWs.js';
+import { createProviderResponseCache, withProviderCacheMetadata } from '../worker/providerResponseCache.js';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -531,7 +532,7 @@ describe('Worker HTTP security boundary helpers', () => {
         Vary: 'Origin',
         'Access-Control-Allow-Methods': 'GET, HEAD, POST, PUT, OPTIONS',
         'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-App-Auth, If-Match, Idempotency-Key',
-        'Access-Control-Expose-Headers': 'ETag, Idempotency-Replayed, Retry-After'
+        'Access-Control-Expose-Headers': 'ETag, Idempotency-Replayed, Retry-After, X-Provider-Cache-Metadata'
       });
       expect(headers).not.toHaveProperty('Access-Control-Allow-Origin');
     });
@@ -622,5 +623,127 @@ describe('Worker HTTP security boundary helpers', () => {
       expect(response.headers.get('X-Error-Class')).toBe('request-rejected');
       await expect(response.json()).resolves.toEqual({ error: 'Not allowed.' });
     });
+  });
+});
+
+
+describe('shared public provider response cache', () => {
+  function createKV() {
+    const values = new Map();
+    return {
+      values,
+      get: vi.fn(async (key, type) => {
+        expect(type).toBe('json');
+        const value = values.get(key);
+        return value === undefined ? null : JSON.parse(value);
+      }),
+      put: vi.fn(async (key, value, options) => {
+        expect(options.expirationTtl).toBeGreaterThanOrEqual(60);
+        values.set(key, value);
+      }),
+      delete: vi.fn(async () => { throw new Error('private KV delete failure'); })
+    };
+  }
+
+  it('reuses a six-hour research entry across independent Worker cache instances', async () => {
+    const now = 1_000;
+    const kv = createKV();
+    const firstIsolate = createProviderResponseCache({ now: () => now });
+    const secondIsolate = createProviderResponseCache({ now: () => now });
+    const payload = { symbol: 'AAPL', analystTargets: { median: 215 } };
+
+    const stored = await firstIsolate.set('yahoo_deep', 'AAPL', payload, {
+      ttlMs: 6 * 60 * 60 * 1000,
+      staleIfErrorMs: 18 * 60 * 60 * 1000,
+      persist: true,
+      kv
+    });
+    expect(stored).toMatchObject({
+      provider: 'yahoo_deep',
+      fetchedAt: now,
+      freshUntil: now + 6 * 60 * 60 * 1000,
+      staleUntil: now + 24 * 60 * 60 * 1000
+    });
+
+    const reused = await secondIsolate.get('yahoo_deep', 'AAPL', { persist: true, kv });
+    expect(reused?.value).toEqual(payload);
+    expect(reused?.fetchedAt).toBe(now);
+    expect(kv.put).toHaveBeenCalledTimes(1);
+    expect([...kv.values.keys()][0]).toMatch(/^market-data:v1:yahoo_deep:[a-f0-9]{64}$/);
+    expect([...kv.values.keys()][0]).not.toContain('AAPL');
+  });
+
+  it('retains the original provider fetch timestamp when stale data is reused', async () => {
+    let now = 10_000;
+    const kv = createKV();
+    const cache = createProviderResponseCache({ now: () => now });
+    await cache.set('yahoo_deep', 'MSFT', {
+      symbol: 'MSFT',
+      analystTargets: { median: 450 }
+    }, {
+      ttlMs: 6 * 60 * 60 * 1000,
+      staleIfErrorMs: 18 * 60 * 60 * 1000,
+      persist: true,
+      kv
+    });
+
+    now += 6 * 60 * 60 * 1000 + 1;
+    const stale = await createProviderResponseCache({ now: () => now }).get(
+      'yahoo_deep', 'MSFT', { persist: true, kv }
+    );
+    expect(stale?.fetchedAt).toBe(10_000);
+    expect(stale?.freshUntil).toBe(10_000 + 6 * 60 * 60 * 1000);
+    expect(withProviderCacheMetadata(stale, now, true)).toMatchObject({
+      cacheMetadata: {
+        provider: 'yahoo_deep',
+        fetchedAt: 10_000,
+        freshness: 'stale'
+      }
+    });
+  });
+
+  it('rejects malformed envelopes and fails soft when KV reads or writes fail', async () => {
+    let now = 2_000;
+    const badKv = {
+      get: vi.fn(async () => ({ schemaVersion: 999, provider: 'yahoo_deep', value: {} })),
+      put: vi.fn(async () => { throw new Error('private KV write failure'); }),
+      delete: vi.fn(async () => { throw new Error('private KV delete failure'); })
+    };
+    const cacheErrors = [];
+    const observed = createProviderResponseCache({
+      now: () => now,
+      onCacheError: (operation, provider) => cacheErrors.push([operation, provider])
+    });
+    const recovered = await observed.get('yahoo_deep', 'NVDA', { persist: true, kv: badKv });
+    expect(recovered).toBeNull();
+    expect(badKv.delete).toHaveBeenCalledTimes(1);
+    await observed.set('yahoo_deep', 'NVDA', { symbol: 'NVDA', analystTargets: { median: 150 } }, {
+      ttlMs: 6 * 60 * 60 * 1000,
+      staleIfErrorMs: 18 * 60 * 60 * 1000,
+      persist: true,
+      kv: badKv
+    });
+    expect(cacheErrors).toEqual([
+      ['delete', 'yahoo_deep'],
+      ['write', 'yahoo_deep']
+    ]);
+
+    // A failed persistence write does not remove the accepted in-isolate value.
+    const localOnly = await observed.get('yahoo_deep', 'NVDA');
+    expect(localOnly?.value).toMatchObject({ symbol: 'NVDA' });
+  });
+
+  it('does not cache provider errors, primitives or empty object snapshots', async () => {
+    const cache = createProviderResponseCache();
+    for (const value of [
+      { error: 'provider unavailable' },
+      { ok: false, error: 'provider unavailable' },
+      {},
+      null,
+      'not-a-provider-payload'
+    ]) {
+      await expect(cache.set('yahoo_deep', 'AAPL', value, { ttlMs: 60_000 })).resolves.toBeNull();
+    }
+    await expect(cache.get('yahoo_deep', 'AAPL')).resolves.toBeNull();
   });
 });

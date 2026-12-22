@@ -66,6 +66,7 @@ function jsonResponse(body, status = 200, revision = null) {
 
 const FREEDOM_TRADENET_SESSION_TTL_MS = 30 * 60 * 1000;
 const FREEDOM_UPSTREAM_RECONNECT_DELAYS_MS = [2_000, 5_000, 10_000, 30_000, 60_000];
+// Dated public reference rates use exact request digests; complete observations may remain cached for one day.
 const HISTORICAL_FX_CACHE_PREFIX = "market-data:historical-fx:cache:";
 const HISTORICAL_FX_CACHE_INDEX_KEY = "market-data:historical-fx:cache-index:v1";
 const HISTORICAL_FX_RATE_TIMES_KEY = "market-data:historical-fx:request-times:v1";
@@ -4144,7 +4145,7 @@ export class PortfolioStateDO {
         return authJson({ error: "Historical FX cache value exceeds its schema or size limit." }, 400);
       }
       const ttlMs = body.ttlMs;
-      if (!Number.isSafeInteger(ttlMs) || ttlMs < 60_000 || ttlMs > 3_600_000) {
+      if (!Number.isSafeInteger(ttlMs) || ttlMs < 60_000 || ttlMs > 24 * 60 * 60 * 1000) {
         return authJson({ error: "Invalid historical FX cache lifetime." }, 400);
       }
       await this.ctx.storage.transaction(async (transaction) => {
