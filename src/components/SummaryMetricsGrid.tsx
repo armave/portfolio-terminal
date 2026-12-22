@@ -59,6 +59,7 @@ import {
  * translateText('Tranches', getAppLanguage())
  * translateText('Invested / Avg. Entry', getAppLanguage())
  * translateText('Total Comm.', getAppLanguage())
+ * translateText('Accrued Margin Interest', getAppLanguage())
  * Margin risk estimate unavailable until the account balance and every holding can be valued.
  */
 
