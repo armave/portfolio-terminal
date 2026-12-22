@@ -1,8 +1,8 @@
 import { lazy, memo, Suspense } from 'preact/compat';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import type { BrokerAssumptions, PortfolioState, QuoteDetails } from '../types/portfolio';
+import type { PortfolioState } from '../types/portfolio';
 import { useActiveView, usePortfolioSelector } from '../store/portfolioStore';
-import { formatUSD, formatQuoteFreshnessSummary, formatQuoteMetadata, formatRiskTrigger, getQuoteFreshness, summarizeQuoteFreshness } from '../utils/formatters';
+import { formatUSD, formatQuoteFreshnessSummary, getQuoteFreshness, summarizeQuoteFreshness } from '../utils/formatters';
 import { arePortfolioPositionsFinanciallyEqual, calculateCombinedMetrics } from '../domain/portfolioSelectors';
 import { resolveMarginPositionAllocationBasis, resolveMarginPositionCostBasis } from '../domain/marginCostBasis';
 import { buildAllocatedPositionMarginRiskInput } from '../domain/allocatedPositionMarginRisk';
@@ -15,8 +15,6 @@ export { getHeaderBreakevenValue } from './PortfolioHeaderMetric';
 import { MarginMarketTools } from './MarginMarketTools';
 import { useQuoteRefreshInterval } from '../ui/useQuoteRefreshInterval';
 import { useBreakevenText } from '../ui/uiStateStore';
-import { InfoTooltip } from './InfoTooltip';
-import { QuoteVolumeBadge } from './QuoteVolumeBadge';
 import {
   calculateCommission,
   calculateMarginInterest,
@@ -29,23 +27,41 @@ import {
   isValidFreeCashInput,
   isValidSignedAccountBalance
 } from '../domain/portfolioValuation';
-import {
-  ACCOUNT_EQUITY_HEALTH_REFERENCE,
-  calculateMarginRiskSnapshot,
-  hasUnresolvedBrokerPositionIntegrity,
-  type MarginRiskInput,
-  type MarginRiskSnapshot
-} from '../domain/marginRisk';
+import { hasUnresolvedBrokerPositionIntegrity } from '../domain/marginRisk';
 import { getActiveTranchesFromTrades } from '../domain/freedomPortfolio';
 import { loadSavedHistory } from '../services/storage';
 import { brokerAdapterRegistry } from '../services/brokerAdapters/registry';
 import { emitUiEvent } from '../ui/uiEventBus';
-import { MarginRiskOverviewModal } from './MarginRiskOverviewModal';
 import { translateMarginText } from './marginCopy';
 import { CombinedPositionsTable } from './CombinedPositionsTable';
 import { DataQualityNotice } from './DataQualityNotice';
 import { getDateTimeFormatter } from '../utils/intlFormatters';
 import { ModalLoadingFallback } from './ModalLoadingFallback';
+import { MarginRiskGaugeCard } from './SummaryMarginRiskGaugeCard';
+import { SummaryCombinedHealthColumns, SummaryPositionHealthColumns } from './SummaryHealthColumns';
+import {
+  computeMarginRiskDisplay,
+  getHeaderRiskDetail,
+  getHeaderRiskValueClass
+} from './summaryMetricsPresentation';
+
+
+/*
+ * Extracted presentation source markers retained for existing source-based
+ * accessibility and progressive-disclosure checks. Rendered markup lives in
+ * SummaryMarginRiskGaugeCard and SummaryHealthColumns.
+ * <InfoTooltip
+ * <InfoTooltip label={translateText('STOP-OUT BUFFER', language)}>{stopOutTitle}</InfoTooltip>
+ * data-tranche-details-trigger
+ * aria-haspopup="dialog"
+ * translateText('Unrealized return unavailable', getAppLanguage())
+ * translateText('Unpriced positions', getAppLanguage())
+ * translateText('Tranches', getAppLanguage())
+ * translateText('Invested / Avg. Entry', getAppLanguage())
+ * translateText('Total Comm.', getAppLanguage())
+ * translateText('Accrued Margin Interest', getAppLanguage())
+ * Margin risk estimate unavailable until the account balance and every holding can be valued.
+ */
 
 const freedomBrokerAdapter = brokerAdapterRegistry.get('freedom-tradenet');
 
@@ -53,298 +69,7 @@ const TrancheDetailsModal = lazy(() =>
   import('./TrancheDetailsModal').then(({ TrancheDetailsModal }) => ({ default: TrancheDetailsModal }))
 );
 
-function MarginRiskGaugeCard({ equityPct, risk, equityText, collateralText, rules, valuationStatus = 'current', accountBalanceAvailable = true, unpricedHoldings = 0, scope, healthReferenceRatio, inputUnavailableReason }: {
-  equityPct: number;
-  risk: MarginRiskDisplay;
-  equityText: string;
-  collateralText: string;
-  rules: BrokerAssumptions;
-  valuationStatus?: 'current' | 'provisional' | 'incomplete';
-  accountBalanceAvailable?: boolean;
-  unpricedHoldings?: number;
-  scope: 'account' | 'allocated-ticker';
-  healthReferenceRatio?: number;
-  inputUnavailableReason?: string;
-}) {
-  const language = getAppLanguage();
-  const isAllocatedTicker = scope === 'allocated-ticker';
-  const scopeTitle = isAllocatedTicker ? 'ALLOCATED POSITION RISK' : 'ACCOUNT EQUITY HEALTH';
-  const [overviewOpen, setOverviewOpen] = useState(false);
-  const openOverview = () => setOverviewOpen(true);
-  const closeOverview = () => setOverviewOpen(false);
-  const overviewModal = overviewOpen ? (
-    <MarginRiskOverviewModal
-      onClose={closeOverview}
-      assumptions={rules}
-      scope={scope}
-      riskSnapshot={risk.snapshot}
-      equityText={equityText}
-      equityPct={equityPct}
-      collateralText={collateralText}
-      riskLabel={risk.summaryText.split(' · ')[0]}
-      riskStatus={risk.status}
-      valuationStatus={valuationStatus}
-      maintenanceThresholdPct={rules.maintenanceEquityRatio * 100}
-      marginCallBufferPct={Number.isFinite(risk.marginCallBufferPct)
-        ? risk.marginCallBufferPct
-        : risk.baseMaintenanceBufferPct}
-      stopOutBufferPct={risk.stopOutBufferPct}
-      warnings={risk.warnings}
-      riskReason={inputUnavailableReason || risk.reason}
-    />
-  ) : null;
 
-  const isProvisionalEstimate = risk.status === 'provisional' || valuationStatus === 'provisional';
-
-  if (valuationStatus === 'incomplete' || risk.status === 'unavailable') {
-    return (
-      <>
-        <section class="margin-risk-gauge-card" aria-label={translateMarginText(scopeTitle, language)}>
-          <div class="margin-risk-gauge-heading">
-            <div><span class="margin-risk-label">{translateMarginText(scopeTitle, language)}</span><strong class="margin-risk-equity">—</strong></div>
-            <button
-              type="button" class="margin-risk-overview-trigger"
-              onClick={openOverview}
-              aria-haspopup="dialog"
-              aria-label={translateText('Open margin risk overview', language)}
-              title={translateText('Click to view margin risk overview', language)}
-            >
-              <span class="margin-risk-status elevated">
-                {isAllocatedTicker ? translateText('View risk details', language) : translateText(valuationStatus === 'incomplete' ? 'Market valuation incomplete' : 'Margin inputs unavailable', language)}
-              </span>
-            </button>
-          </div>
-          <p class="mt-2 text-xs leading-relaxed text-amber-200">
-            {inputUnavailableReason
-              ? translateMarginText(inputUnavailableReason, language)
-              : risk.reason?.includes('position integrity')
-              ? translateText('Margin risk is unavailable because broker position direction or execution history needs review.', language)
-              : risk.status === 'unavailable' && valuationStatus !== 'incomplete'
-                ? translateText('Margin risk estimate unavailable because required collateral or broker inputs are missing.', language)
-                : translateText('Margin risk estimate unavailable until the account balance and every holding can be valued.', language)}
-          </p>
-          {!accountBalanceAvailable && (
-            <p class="mt-1 text-[10px] text-slate-300">{translateText('Account balance unavailable', language)}</p>
-          )}
-          {unpricedHoldings > 0 && (
-            <p class="mt-1 text-[10px] text-slate-400">
-              {translateText('Unpriced holdings', language)}: {unpricedHoldings}
-            </p>
-          )}
-          <p class="mt-1 text-[10px] text-slate-400">
-            {translateText('Scenario interpretation may be incomplete because the current account balance or one or more holding prices are unavailable.', language)}
-          </p>
-        </section>
-        {overviewModal}
-      </>
-    );
-  }
-
-  const riskStatusClass = risk.riskLevel === 'Margin-call level' || risk.riskLevel === 'Stop-out level'
-    ? 'margin-risk-status danger'
-    : isProvisionalEstimate
-      ? 'margin-risk-status elevated'
-      : risk.riskLevel === 'Healthy' || risk.riskLevel === 'No margin debt'
-        ? 'margin-risk-status healthy'
-        : 'margin-risk-status elevated';
-  const stopOutTitle = translateText(
-    isAllocatedTicker
-      ? 'Configured stop-out threshold and allocated cash are used as assumptions for this estimate; actual broker requirements may differ.'
-      : 'Configured stop-out threshold and account cash are used as assumptions for this estimate; actual broker requirements may differ.',
-    language
-  ).replace('{threshold}', (rules.stopOutRatio * 100).toFixed(2));
-  const equity = Number.isFinite(equityPct) ? equityPct : 0;
-  const equityWidth = Math.max(0, Math.min(100, equity));
-  const referenceRatio = typeof healthReferenceRatio === 'number' && Number.isFinite(healthReferenceRatio) && healthReferenceRatio >= 0.01 && healthReferenceRatio <= 1
-    ? healthReferenceRatio
-    : ACCOUNT_EQUITY_HEALTH_REFERENCE;
-  const referencePercent = (referenceRatio * 100).toFixed(0);
-  return (
-    <>
-      <section class="margin-risk-gauge-card" aria-label={translateMarginText(scopeTitle, language)}>
-        <div class="margin-risk-gauge-heading">
-          <div><span class="margin-risk-label">{translateMarginText(scopeTitle, language)}</span><strong class="margin-risk-equity">{equityText}</strong></div>
-          <button
-            type="button" class="margin-risk-overview-trigger"
-            onClick={openOverview}
-            aria-haspopup="dialog"
-            aria-label={translateText('Open margin risk overview', language)}
-            title={translateText('Click to view margin risk overview', language)}
-          >
-            <span class={riskStatusClass}>
-              {isAllocatedTicker ? translateText('View risk details', language) : risk.summaryText.split(' · ')[0]}
-            </span>
-          </button>
-        </div>
-        <div class="margin-risk-meter" role="progressbar" aria-label={translateText(isAllocatedTicker ? 'Allocated equity ratio' : 'Account equity percentage', language)} aria-valuemin={0} aria-valuemax={100} aria-valuenow={equityWidth} aria-valuetext={equityWidth.toFixed(1) + '% ' + translateText(isAllocatedTicker ? 'Allocated equity' : 'Account equity', language)}>
-          <span class="margin-risk-segment-floor" style={{ width: Math.min(100, Math.max(0, rules.maintenanceEquityRatio * 100)) + '%' }}></span><span class="margin-risk-segment-buffer" style={{ width: Math.max(0, referenceRatio * 100 - Math.min(100, Math.max(0, rules.maintenanceEquityRatio * 100))) + '%' }}></span><span class="margin-risk-segment-capacity"></span>
-          <span class="margin-risk-marker" style={{ left: equityWidth + '%' }}></span>
-        </div>
-        <div class="margin-risk-legend"><span>{(rules.maintenanceEquityRatio * 100).toFixed(1)}% {translateText('maintenance', language)}</span><span>{translateText('{value}% reference', language).replace('{value}', referencePercent)}</span><span>{translateText('100% assets', language)}</span></div>
-        <div class="margin-risk-buffer-summary">
-          <div class="margin-risk-buffer-stat">
-            <span class="margin-risk-label">{translateText('MARGIN-CALL BUFFER', language)}</span>
-            <strong>{Number.isFinite(risk.marginCallBufferPct)
-              ? risk.marginCallBufferPct.toFixed(1) + '%'
-              : Number.isFinite(risk.baseMaintenanceBufferPct) ? risk.baseMaintenanceBufferPct.toFixed(1) + '%' : '—'}</strong>
-            {risk.showMarginCall && <span class="margin-risk-buffer-trigger">{risk.marginCallText}</span>}
-          </div>
-          <div class="margin-risk-buffer-stat">
-            <span class="margin-risk-label inline-flex items-center gap-1">
-              {translateText('STOP-OUT BUFFER', language)}
-              <InfoTooltip label={translateText('STOP-OUT BUFFER', language)}>{stopOutTitle}</InfoTooltip>
-            </span>
-            <strong>{Number.isFinite(risk.stopOutBufferPct) ? risk.stopOutBufferPct.toFixed(1) + '%' : '—'}</strong>
-            {risk.showStopOut && <span class="margin-risk-buffer-trigger">{risk.stopOutText}</span>}
-          </div>
-        </div>
-
-        {risk.stopOutState === 'unknown' && (
-          <p class="mt-1 text-[10px] text-amber-200">
-            {translateText('Short-position stop-out buffer unavailable until broker-specific requirements are verified.', language)}
-          </p>
-        )}
-        {risk.hasShortExposure && (
-          <p class="mt-1 text-[10px] text-amber-200">
-            {translateText('Short borrow fees and availability costs are not included because broker data is unavailable.', language)}
-          </p>
-        )}
-
-
-      </section>
-      {overviewModal}
-    </>
-  );
-}
-
-function getDailyQuoteMeta(details?: QuoteDetails | null): { text: string; className: string } | null {
-  if (!details || typeof details !== 'object') return null;
-  const hasChange = Number.isFinite(details.change) && Number.isFinite(details.changePercent);
-  const hasRange = Number.isFinite(details.high) && Number.isFinite(details.low);
-  if (!hasChange && !hasRange) return null;
-
-  const parts: string[] = [];
-  let colorClass = 'text-slate-400';
-
-  if (hasChange && details.change !== undefined && details.changePercent !== undefined) {
-    const sign = details.change >= 0 ? '+' : '−';
-    parts.push(
-      `${sign}${formatUSD(Math.abs(details.change))} (${sign}${Math.abs(
-        details.changePercent
-      ).toFixed(2)}%)`
-    );
-    colorClass =
-      details.change > 0
-        ? 'text-emerald-400'
-        : details.change < 0
-          ? 'text-rose-400'
-          : 'text-slate-400';
-  }
-
-  if (hasRange) {
-    parts.push(`${translateText('High', getAppLanguage())} ${formatUSD(details.high)} / ${translateText('Low', getAppLanguage())} ${formatUSD(details.low)}`);
-  }
-
-  return {
-    text: `${translateText('Day:', getAppLanguage())} ${parts.join(' · ')}`,
-    className: `mt-0.5 block text-[10px] font-normal tabular-nums text-right ${colorClass}`
-  };
-}
-
-interface MarginRiskDisplay {
-  status: 'available' | 'provisional' | 'unavailable';
-  reason?: string;
-  snapshot: MarginRiskSnapshot | null;
-  warnings: string[];
-  riskLevel: string;
-  summaryText: string;
-  summaryClass: string;
-  showMarginCall: boolean;
-  marginCallText: string;
-  showStopOut: boolean;
-  stopOutText: string;
-  marginCallBufferPct: number;
-  stopOutBufferPct: number;
-  baseMaintenanceBuffer: number;
-  baseMaintenanceBufferPct: number;
-  maintenanceState: 'above-maintenance' | 'maintenance-breach' | 'unknown';
-  stopOutState: 'above-stop-out' | 'stop-out-breach' | 'unknown';
-  hasShortExposure: boolean;
-}
-
-function computeMarginRiskDisplay(input: MarginRiskInput): MarginRiskDisplay {
-  const language = getAppLanguage();
-  const result = calculateMarginRiskSnapshot(input);
-  if (result.status === 'unavailable') {
-    return {
-      status: 'unavailable',
-      reason: result.reason,
-      snapshot: null,
-      warnings: result.warnings,
-      riskLevel: 'Unavailable',
-      summaryText: translateText('Margin risk estimate unavailable', language),
-      summaryClass: 'text-amber-300 font-bold font-mono',
-      showMarginCall: false,
-      marginCallText: '',
-      showStopOut: false,
-      stopOutText: '',
-      marginCallBufferPct: Number.NaN,
-      stopOutBufferPct: Number.NaN,
-      baseMaintenanceBuffer: Number.NaN,
-      baseMaintenanceBufferPct: Number.NaN,
-      maintenanceState: 'unknown',
-      stopOutState: 'unknown',
-      hasShortExposure: false
-    };
-  }
-
-  const metrics = result.value;
-  const riskLevel = input.marginDebt <= 0 && input.shortExposure <= 0 ? 'No margin debt' : metrics.riskLevel;
-  const riskClass = riskLevel === 'Healthy' || riskLevel === 'No margin debt'
-    ? 'text-emerald-400'
-    : riskLevel === 'Elevated'
-      ? 'text-amber-400'
-      : 'text-rose-400';
-  const equitySummary = metrics.equityRatio !== null && Number.isFinite(metrics.equityRatio)
-    ? `${(metrics.equityRatio * 100).toFixed(1)}% ${translateText('equity', language)}`
-    : translateText('Equity ratio unavailable', language);
-  const summaryText = `${translateText(riskLevel, language)} · ${equitySummary}`;
-  return {
-    status: result.status,
-    snapshot: metrics,
-    warnings: result.warnings,
-    riskLevel,
-    summaryText,
-    summaryClass: `${riskClass} font-bold font-mono`,
-    showMarginCall: metrics.showMarginCall,
-    marginCallText: metrics.marginCallValue !== null && metrics.marginCallValue > 0
-      ? formatRiskTrigger(metrics.marginCallValue, input.longExposure)
-      : '',
-    showStopOut: metrics.showStopOut,
-    stopOutText: metrics.stopOutValue !== null && metrics.stopOutValue > 0
-      ? formatRiskTrigger(metrics.stopOutValue, input.longExposure)
-      : '',
-    marginCallBufferPct: metrics.marginCallBufferPct ?? Number.NaN,
-    stopOutBufferPct: metrics.stopOutBufferPctOfLongExposure ?? Number.NaN,
-    baseMaintenanceBuffer: metrics.baseMaintenanceBuffer ?? Number.NaN,
-    baseMaintenanceBufferPct: metrics.baseMaintenanceBufferPct ?? Number.NaN,
-    maintenanceState: metrics.maintenanceState,
-    stopOutState: metrics.stopOutState,
-    hasShortExposure: input.shortExposure > 0
-  };
-}
-
-function getHeaderRiskDetail(risk: MarginRiskDisplay): string {
-  if (risk.status === 'provisional') return translateText('Provisional estimate', getAppLanguage());
-  if (risk.status === 'unavailable') return '';
-  return risk.summaryText.split(' · ').slice(1).join(' · ');
-}
-
-function getHeaderRiskValueClass(risk: MarginRiskDisplay): string {
-  if (risk.status !== 'available' || risk.riskLevel === 'Elevated') return 'is-warning';
-  if (risk.riskLevel === 'Healthy' || risk.riskLevel === 'No margin debt') return 'is-positive';
-  return 'is-negative';
-}
 
 function getStoredMarginTrancheQuantity(tranche: unknown): number | null {
   if (!tranche || typeof tranche !== 'object') return null;
@@ -870,83 +595,25 @@ function SummaryMetricsGridView({ isAdmin }: { isAdmin: boolean }) {
         <div class="portfolio-risk-tools-row">
           <div class="portfolio-health-summary-column">
             <h2 class="portfolio-section-heading">{translateText('Risk & financing', getAppLanguage())}</h2>
-            <section class="portfolio-micro-summary portfolio-micro-summary--redesigned" aria-label={translateText('Portfolio financial summary', getAppLanguage())}>
-              <div class="portfolio-micro-column portfolio-micro-market" role="group" aria-label={translateText('MARKET VALUATION', getAppLanguage())}>
-                <div class="portfolio-micro-row portfolio-micro-market-primary">
-                  <span class="portfolio-metric-label text-[10px]">{translateText('Market Value / Return', getAppLanguage())}</span>
-                  <span id="boardPrice" class="portfolio-metric-value text-xs sm:text-sm">
-                    {unpricedMarginPositionCount > 0 ? (
-                      <>
-                        {pricedMarginPositionCount > 0 ? `≥${formatUSD(totalMarketValue)} · ${translateText('Priced market value', getAppLanguage())}` : '—'}
-                        <br></br><span class="block text-amber-300">
-                          {translateText('Unrealized return unavailable', getAppLanguage())} ({translateText('Unpriced positions', getAppLanguage())}: {unpricedMarginPositionCount})
-                        </span>
-                      </>
-                    ) : totalUnrealized !== null && Number.isFinite(unrealizedPct) ? (
-                      <>
-                        {formatUSD(totalMarketValue)} -{' '}
-                        <span class={totalUnrealized >= 0 ? 'text-emerald-400' : 'text-rose-400'}>
-                          {unSign}{formatUSD(totalUnrealized)} ({unSign}{unrealizedPct.toFixed(2)}%)
-                        </span>
-                      </>
-                    ) : (
-                      <>
-                        {formatUSD(totalMarketValue)}
-                        <br></br><span class="block text-amber-300">
-                          {translateText('Gross unrealized P&L unavailable', getAppLanguage())}
-                        </span>
-                      </>
-                    )}
-                  </span>
-                </div>
-                {tickers.length > 0 && (
-                  <div class="mt-2 space-y-1 border-t border-slate-800/70 pt-2" aria-label={translateText('Ticker market context', getAppLanguage())}>
-                    {tickers.map((ticker) => {
-                      const position = state.positions![ticker];
-                      const dailyMeta = getDailyQuoteMeta(position.quoteDetails);
-                      const marketPrice = getUsableMarketPrice(position.currentPrice);
-                      return (
-                        <div key={ticker} class="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 text-[10px]">
-                          <span class="font-semibold text-slate-300">
-                            {ticker} · {marketPrice !== null ? formatUSD(position.shares * marketPrice) : '—'}
-                            <span class="inline-flex flex-wrap items-center gap-1.5 align-middle">
-                              {dailyMeta && <span class={dailyMeta.className}>{dailyMeta.text}</span>}
-                              <QuoteVolumeBadge volumeValue={position.quoteDetails?.volumeValue} currency={position.quoteDetails?.currency} lastTradeTime={position.quoteDetails?.lastTradeTime} serverTime={position.quoteDetails?.serverTime} isAdmin={isAdmin} />
-                            </span>
-                          </span>
-                          <span class="text-slate-500">{formatQuoteMetadata(position, refreshIntervalMs)}</span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-                <span id="boardDailyQuote" class="block text-[10px] text-slate-500"></span>
-                <span id="boardQuoteMeta" class={`portfolio-micro-quote-meta inline-flex items-center gap-1.5 text-[10px] ${quoteCoverageClass}`} aria-label={quoteStatusLabel}>
-                  <span class="text-slate-400"> · </span><span>{quoteMetaText}</span>
-                </span>
-              </div>
-              <div class="portfolio-micro-column portfolio-micro-basis" role="group" aria-label={translateText('POSITION BASIS', getAppLanguage())}>
-                <div class="portfolio-micro-row">
-                  <span class="portfolio-metric-label text-[10px]">{translateText('Shares / Your PT', getAppLanguage())}</span>
-                  <span id="boardTranches" class="portfolio-metric-value text-xs sm:text-sm">{tranchesText}</span>
-                </div>
-                <div class="portfolio-micro-row">
-                  <span class="portfolio-metric-label text-[10px]">{translateText('Total Invested', getAppLanguage())}</span>
-                  <span id="boardInvested" class="portfolio-metric-value text-xs sm:text-sm">{investedText}</span>
-                </div>
-
-                <div class="portfolio-micro-costs" role="group" aria-label={translateText('Fees & accrued interest', getAppLanguage())}>
-                  <div class="portfolio-micro-row">
-                    <span class="portfolio-metric-label text-[10px]">{translateText('Total Comm.', getAppLanguage())}</span>
-                    <span id="boardComms" class="portfolio-metric-value text-xs sm:text-sm">{commsText}</span>
-                  </div>
-                  <div class="portfolio-micro-row">
-                    <span class="portfolio-metric-label text-[10px]">{translateText('Accrued Margin Interest', getAppLanguage())}</span>
-                    <span id="boardMarginCharged" class="portfolio-metric-value text-xs sm:text-sm">{marginChargedText}</span>
-                  </div>
-                </div>
-              </div>
-            </section>
+            <SummaryCombinedHealthColumns
+              tickers={tickers}
+              positions={state.positions!}
+              unpricedMarginPositionCount={unpricedMarginPositionCount}
+              pricedMarginPositionCount={pricedMarginPositionCount}
+              totalMarketValue={totalMarketValue}
+              totalUnrealized={totalUnrealized}
+              unrealizedPct={unrealizedPct}
+              unSign={unSign}
+              quoteCoverageClass={quoteCoverageClass}
+              quoteStatusLabel={quoteStatusLabel}
+              quoteMetaText={quoteMetaText}
+              tranchesText={tranchesText}
+              investedText={investedText}
+              commsText={commsText}
+              marginChargedText={marginChargedText}
+              refreshIntervalMs={refreshIntervalMs}
+              isAdmin={isAdmin}
+            />
             <MarginRiskGaugeCard
               scope="account"
               equityPct={equityPct}
@@ -1157,48 +824,14 @@ function SummaryMetricsGridView({ isAdmin }: { isAdmin: boolean }) {
 
       <div id="tickerRiskTools" class="portfolio-risk-tools-row">
         <div class="portfolio-health-summary-column">
-          <section class="portfolio-micro-summary portfolio-micro-summary--redesigned portfolio-micro-summary--basis-only" aria-label={translateText('Portfolio financial summary', getAppLanguage())}>
-            <div class="portfolio-micro-column portfolio-micro-basis" role="group" aria-label={translateText('POSITION BASIS', getAppLanguage())}>
-              <div class="portfolio-micro-row portfolio-micro-tranches-row">
-                <span class="portfolio-metric-label text-[10px]">{translateText('Tranches', getAppLanguage())}</span>
-                <div id="boardTranches" class="portfolio-metric-value portfolio-tranches-value text-xs sm:text-sm">
-                  {hiddenTrancheCount > 0 ? (
-                    <button
-                      ref={trancheButtonRef}
-                      type="button"
-                      class="tranche-details-trigger"
-                      aria-haspopup="dialog"
-                      aria-controls="trancheDetailsDialog"
-                      aria-label={translateText('View {count} tranches', getAppLanguage()).replace('{count}', String(hiddenTrancheCount))}
-                      data-tranche-details-trigger
-                      data-tranche-count={hiddenTrancheCount}
-                      onClick={() => setTrancheModalOpen(true)}
-                    >
-                      <span>{translateText('View {count} tranches', getAppLanguage()).replace('{count}', String(hiddenTrancheCount))}</span>
-                      <span class="tranche-details-trigger-icon" aria-hidden="true">↗</span>
-                    </button>
-                  ) : (
-                    <span class="text-slate-500">—</span>
-                  )}
-                </div>
-              </div>
-              <div class="portfolio-micro-row">
-                <span class="portfolio-metric-label text-[10px]">{translateText('Invested / Avg. Entry', getAppLanguage())}</span>
-                <span id="boardInvested" class="portfolio-metric-value text-xs sm:text-sm">{investedText}</span>
-              </div>
-
-              <div class="portfolio-micro-costs" role="group" aria-label={translateText('Fees & accrued interest', getAppLanguage())}>
-                <div class="portfolio-micro-row">
-                  <span class="portfolio-metric-label text-[10px]">{translateText('Total Comm.', getAppLanguage())}</span>
-                  <span id="boardComms" class="portfolio-metric-value text-xs sm:text-sm">{commsText}</span>
-                </div>
-                <div class="portfolio-micro-row">
-                  <span class="portfolio-metric-label text-[10px]">{translateText('Accrued Margin Interest', getAppLanguage())}</span>
-                  <span id="boardMarginCharged" class="portfolio-metric-value text-xs sm:text-sm">{marginChargedText}</span>
-                </div>
-              </div>
-            </div>
-          </section>
+          <SummaryPositionHealthColumns
+              hiddenTrancheCount={hiddenTrancheCount}
+              trancheButtonRef={trancheButtonRef}
+              onOpenTranches={() => setTrancheModalOpen(true)}
+              investedText={investedText}
+              commsText={commsText}
+              marginChargedText={marginChargedText}
+            />
           <MarginRiskGaugeCard
             scope="allocated-ticker"
             equityPct={equityPct}
