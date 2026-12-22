@@ -3,6 +3,7 @@ import type { AuthUser } from './api';
 type AuthRole = AuthUser['role'];
 
 export interface PortfolioAuthenticationRuntimeDependencies {
+  prepareStartupBundle: (secret: string) => Promise<boolean>;
   validateGatewaySecret: (secret: string) => Promise<boolean>;
   saveGatewaySecret: (secret: string) => void;
   publishCurrentUser: () => Promise<AuthUser | null>;
@@ -39,16 +40,15 @@ export function createPortfolioAuthenticationRuntime(
   dependencies: PortfolioAuthenticationRuntimeDependencies
 ): PortfolioAuthenticationRuntime {
   const handleSaveGatewaySecret = async (secret: string): Promise<boolean> => {
-    console.warn('[startup-preflight] app runtime callback reached');
-    if (typeof window !== 'undefined') {
-      try { window.sessionStorage.setItem('pn-startup-runtime', 'callback'); } catch { /* diagnostics only */ }
-    }
     const submittedSecret = secret.trim();
     if (!submittedSecret) {
       dependencies.showToast('Please sign in with your account.', 'error');
       return false;
     }
 
+    // Prepare the single role-scoped startup snapshot before identity activation.
+    // The API helper caches it by token; validation below consumes that same result.
+    if (!(await dependencies.prepareStartupBundle(submittedSecret))) return false;
     // Validate first so a wrong or unverified secret is never written to device storage.
     const authenticated = await dependencies.validateGatewaySecret(submittedSecret);
     if (!authenticated) return false;

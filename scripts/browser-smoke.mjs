@@ -1955,6 +1955,8 @@ async function assertVisibleControlsHaveNames(page, surface) {
   }
 }
 
+const expectStartupBundle = process.env.UX_EXPECT_STARTUP_BUNDLE !== 'false';
+
 try {
   await waitForPreview();
   browser = await chromium.launch({ headless: true });
@@ -1963,48 +1965,6 @@ try {
   // it enabled here can let a prior cached shell survive the sign-out reload.
   const context = await browser.newContext({ serviceWorkers: 'block' });
   page = await context.newPage();
-  const authRequestInitiators = [];
-  const cdp = await context.newCDPSession(page);
-  await cdp.send('Network.enable');
-  cdp.on('Network.requestWillBeSent', (event) => {
-    if (!event.request.url.includes('/api/auth/')) return;
-    const frames = event.initiator?.stack?.callFrames || [];
-    authRequestInitiators.push({
-      method: event.request.method,
-      pathname: new URL(event.request.url).pathname,
-      initiatorType: event.initiator?.type || '',
-      frames: frames.slice(0, 8).map((frame) => ({
-        functionName: frame.functionName,
-        url: frame.url,
-        lineNumber: frame.lineNumber,
-        columnNumber: frame.columnNumber
-      }))
-    });
-  });
-  const browserAuthRequests = [];
-  const startupNavigations = [];
-  const startupPreflightMessages = [];
-  page.on('framenavigated', (frame) => {
-    if (frame === page.mainFrame()) startupNavigations.push(frame.url());
-  });
-  page.on('console', (message) => {
-    const content = message.text();
-    if (content.startsWith('[startup-preflight]')) startupPreflightMessages.push(content);
-  });
-  page.on('request', (request) => {
-    try {
-      const url = new URL(request.url());
-      if (url.pathname.startsWith('/api/auth/')) {
-        browserAuthRequests.push({
-          method: request.method(),
-          origin: url.origin,
-          pathname: url.pathname
-        });
-      }
-    } catch {
-      // Browser-internal requests are not relevant to the auth route trace.
-    }
-  });
   tracing = context.tracing;
   await tracing.start({ screenshots: true, snapshots: true, sources: true });
   traceStarted = true;
@@ -2037,32 +1997,6 @@ try {
   );
   await assertVisibleControlsHaveNames(page, 'administrator bootstrap dialog');
 
-  await page.evaluate(() => {
-    const form = document.querySelector('#auth-container form');
-    const button = document.querySelector('#auth-container .auth-submit-button');
-    sessionStorage.setItem('pn-startup-form-metadata', JSON.stringify({
-      formCount: document.querySelectorAll('#auth-container form').length,
-      formClass: form?.className || '',
-      formAction: form?.getAttribute('action') || '',
-      formMethod: form?.getAttribute('method') || '',
-      buttonCount: document.querySelectorAll('#auth-container .auth-submit-button').length,
-      buttonType: button?.getAttribute('type') || '',
-      heading: document.querySelector('#authModalTitle')?.textContent || ''
-    }));
-    document.addEventListener('submit', (event) => {
-      const target = event.target;
-      sessionStorage.setItem('pn-startup-dom-submit', JSON.stringify({
-        tag: target instanceof Element ? target.tagName : '',
-        id: target instanceof Element ? target.id : '',
-        className: target instanceof Element ? target.className : '',
-        action: target instanceof HTMLFormElement ? target.getAttribute('action') || '' : '',
-        method: target instanceof HTMLFormElement ? target.getAttribute('method') || '' : ''
-      }));
-      queueMicrotask(() => {
-        sessionStorage.setItem('pn-startup-dom-submit-prevented', String(event.defaultPrevented));
-      });
-    }, true);
-  });
   await submitAuth(page, {
     name: 'Smoke Admin',
     password: 'valid-smoke-password',
@@ -2114,34 +2048,9 @@ try {
   if (worker.count('POST', '/api/auth/bootstrap') !== 1) {
     throw new Error('Administrator bootstrap did not reach the mocked Worker exactly once.');
   }
-  if (!worker.calls.some((call) => call.method === 'GET' &&
+  if (expectStartupBundle && !worker.calls.some((call) => call.method === 'GET' &&
       call.pathname === '/api/auth/startup-bundle' && call.responseStatus === 200)) {
-    const startupCalls = worker.calls
-      .filter((call) => call.pathname === '/api/auth/startup-bundle')
-      .map((call) => ({ method: call.method, status: call.responseStatus, hasToken: Boolean(call.token) }));
-    const authCalls = worker.calls
-      .filter((call) => call.pathname.startsWith('/api/auth/'))
-      .map((call) => ({
-        method: call.method,
-        pathname: call.pathname,
-        status: call.responseStatus,
-        hasToken: Boolean(call.token)
-      }));
-    const startupPreflightState = await page.evaluate(() => ({
-      session: Object.fromEntries([
-        'pn-startup-auth-modal', 'pn-startup-app', 'pn-startup-main', 'pn-startup-api', 'pn-startup-runtime',
-        'pn-startup-form-metadata', 'pn-startup-dom-submit', 'pn-startup-dom-submit-prevented'
-      ].map((key) => [key, sessionStorage.getItem(key) || ''])),
-      navigationType: performance.getEntriesByType('navigation')[0]?.type || ''
-    }));
-    const startupPreflightDom = await page.evaluate(() => ({
-      authModal: document.documentElement.dataset.startupPreflightAuthModal || '',
-      app: document.documentElement.dataset.startupPreflightApp || '',
-      main: document.documentElement.dataset.startupPreflightMain || '',
-      api: document.documentElement.dataset.startupPreflightApi || ''
-    }));
-    throw new Error('Administrator startup did not receive the authenticated startup bundle: ' +
-      JSON.stringify({ startupCalls, authCalls, browserAuthRequests, authRequestInitiators, startupPreflightMessages, startupPreflightDom, startupPreflightState, startupNavigations }));
+    throw new Error('Administrator startup did not receive the authenticated startup bundle.');
   }
   if (worker.count('GET', '/api/guest-portfolio') !== 0) {
     throw new Error('Administrator startup unexpectedly requested the guest-scoped projection.');
@@ -2791,7 +2700,7 @@ try {
   if (!workspaceRestored) {
     throw new Error('Closing the authentication dialog did not restore background workspace interaction.');
   }
-  if (!worker.calls.some((call) => call.method === 'GET' && call.pathname === '/api/auth/startup-bundle' &&
+  if (expectStartupBundle && !worker.calls.some((call) => call.method === 'GET' && call.pathname === '/api/auth/startup-bundle' &&
       call.token === 'smoke-guest-session' && call.responseStatus === 200 &&
       call.responsePayload?.guestPortfolio && !('cloudKey' in call.responsePayload) && !('state' in call.responsePayload))) {
     throw new Error('Guest login did not receive an isolated authenticated startup bundle.');

@@ -80,6 +80,7 @@ import {
   pushCloudHistory,
   setSecretGetter,
   syncCloudState as syncCloudStateService,
+  prepareSessionStartupBundle,
   validateGatewaySecret,
   getUserForGatewaySecret,
   getAuthStatus,
@@ -1912,6 +1913,7 @@ const portfolioSessionRuntime = createPortfolioSessionRuntime({
 const { publishCurrentUser, requireAdmin } = portfolioSessionRuntime;
 
 const portfolioAuthenticationRuntime = createPortfolioAuthenticationRuntime({
+  prepareStartupBundle: prepareSessionStartupBundle,
   validateGatewaySecret,
   saveGatewaySecret,
   publishCurrentUser,

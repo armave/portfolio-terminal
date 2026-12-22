@@ -392,7 +392,8 @@ jobs:
             (
               cd "$BEFORE_WORKTREE"
               npm run build
-              UX_EXPECT_NEW_HEADER=true \
+              UX_EXPECT_STARTUP_BUNDLE=false \
+                UX_EXPECT_NEW_HEADER=true \
                 UX_EXPECT_REDACT_CLOUD_ERRORS=false \
                 UX_EXPECT_STICKY_STACKING=false \
                 UX_SCREENSHOT_DIR="$GITHUB_WORKSPACE/artifacts/ux-visual-review/before" \
@@ -400,7 +401,8 @@ jobs:
                 node "$GITHUB_WORKSPACE/scripts/browser-smoke.mjs"
             )
 
-            UX_EXPECT_NEW_HEADER=true \
+            UX_EXPECT_STARTUP_BUNDLE=true \
+              UX_EXPECT_NEW_HEADER=true \
               UX_EXPECT_REDACT_CLOUD_ERRORS=true \
               UX_EXPECT_STICKY_STACKING=true \
               BROWSER_DIAGNOSTICS_DIR="$GITHUB_WORKSPACE/artifacts/browser-diagnostics/after" \

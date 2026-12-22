@@ -428,29 +428,11 @@ export const fetchStocktwitsStream = marketDataTransportRuntime.fetchStocktwitsS
 export const clearYahooDeepStockDataCache = marketDataTransportRuntime.clearYahooDeepStockDataCache;
 export async function prepareSessionStartupBundle(secret: string): Promise<boolean> {
   const cleanSecret = typeof secret === 'string' ? secret.trim() : '';
-  if (!cleanSecret) {
-    console.warn('[startup-preflight] empty session token');
-    return false;
-  }
-  // The same session can cross both the App and entry-point handoff layers;
-  // reuse the exact prepared response rather than issuing another network read.
-  if (startupBundleForSession?.secret === cleanSecret) {
-    console.warn('[startup-preflight] reused prepared bundle');
-    return true;
-  }
-  if (typeof document !== 'undefined') {
-    document.documentElement.dataset.startupPreflightApi = 'fetching';
-    try { window.sessionStorage.setItem('pn-startup-api', 'fetching'); } catch { /* diagnostics only */ }
-  }
-  console.warn('[startup-preflight] fetching role-scoped bundle');
-  // Force a fresh role-scoped read for newly issued credentials. This becomes
-  // the single prepared bundle consumed after the account storage scope activates.
+  if (!cleanSecret) return false;
+  // Reuse the accepted, token-scoped response if another startup owner already
+  // prepared this session. The transport handles 404/405 legacy fallback.
+  if (startupBundleForSession?.secret === cleanSecret) return true;
   const bundle = await authTransportRuntime.fetchStartupBundle(cleanSecret);
-  if (typeof document !== 'undefined') {
-    document.documentElement.dataset.startupPreflightApi = bundle ? 'accepted' : 'rejected';
-    try { window.sessionStorage.setItem('pn-startup-api', bundle ? 'accepted' : 'rejected'); } catch { /* diagnostics only */ }
-  }
-  console.warn('[startup-preflight] ' + (bundle ? 'accepted' : 'rejected') + ' bundle');
   startupBundleForSession = bundle ? { secret: cleanSecret, bundle } : null;
   if (bundle?.user.role === 'admin' && bundle.cloudKey) {
     cloudStateSecurity.primeCloudEncryptionSecret(bundle.cloudKey);
