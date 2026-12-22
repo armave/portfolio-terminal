@@ -62,10 +62,13 @@ export function CashCushionGuestStocks({guestCards,hasGuestPortfolioSnapshot,gue
                               <p class="instrument-target-label">{translateText('Analyst target', getAppLanguage())}</p>
                               <span class="text-[10px] font-semibold text-slate-400">Yahoo</span>
                             </div>
-                            {analystTarget.status === 'available' && analystTarget.targetPrice ? (
+                            {(analystTarget.status === 'available' || analystTarget.status === 'stale') && analystTarget.targetPrice ? (
                               <>
                                 <div class="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                                   <strong class="instrument-target-value">{formatUSD(analystTarget.targetPrice)}</strong>
+                                  {analystTarget.status === 'stale' && (
+                                    <span class="ml-2 text-[10px] text-amber-400">{translateText('Stale', getAppLanguage())}</span>
+                                  )}
                                   <span class={"instrument-target-return " + (upside === undefined ? 'text-slate-400' : upside > 0 ? 'text-emerald-400' : upside < 0 ? 'text-rose-400' : 'text-slate-400')}>
                                     {upside === undefined
                                       ? translateText('Current price unavailable', getAppLanguage())

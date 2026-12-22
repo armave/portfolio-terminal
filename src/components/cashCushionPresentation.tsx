@@ -6,7 +6,7 @@ import type { CashHoldingDisplayMetrics } from '../features/cash/cashCushionMode
 import type { SentimentDirection } from '../features/quotes/sentiment';
 
 export interface GuestAnalystTarget {
-  status: 'loading' | 'available' | 'unavailable';
+  status: 'loading' | 'available' | 'stale' | 'unavailable';
   targetPrice?: number;
   analystCount?: number;
 }

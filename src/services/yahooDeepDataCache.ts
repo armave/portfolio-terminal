@@ -30,8 +30,24 @@ interface InFlightYahooDeepData {
   settled: boolean;
 }
 
-const DEFAULT_CACHE_TTL_MS = 5 * 60 * 1000;
+const DEFAULT_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+const STALE_CACHE_RETRY_TTL_MS = 5 * 60 * 1000;
 const DEFAULT_MAX_ENTRIES = 500;
+
+function resolveCacheExpiry(value: Record<string, unknown>, timestamp: number, cacheTtlMs: number): number {
+  const metadata = isRecord(value.cacheMetadata) ? value.cacheMetadata : null;
+  if (!metadata || !Number.isSafeInteger(metadata.freshUntil)) return timestamp + cacheTtlMs;
+
+  const freshUntil = Number(metadata.freshUntil);
+  const staleUntil = Number(metadata.staleUntil);
+  if (metadata.freshness === 'stale' || freshUntil <= timestamp) {
+    const retryUntil = timestamp + STALE_CACHE_RETRY_TTL_MS;
+    return Number.isSafeInteger(staleUntil) && staleUntil > timestamp
+      ? Math.min(retryUntil, staleUntil)
+      : retryUntil;
+  }
+  return Math.min(timestamp + cacheTtlMs, freshUntil);
+}
 
 function normalizeSymbol(symbol: unknown): string {
   return typeof symbol === 'string' ? symbol.trim().toUpperCase() : '';
@@ -121,8 +137,11 @@ export function createYahooDeepDataCache(options: YahooDeepDataCacheOptions): Ya
     const symbol = normalizeSymbol(value.symbol);
     if (!symbol || value.error) return;
 
+    const timestamp = now();
+    const expiresAt = resolveCacheExpiry(value, timestamp, cacheTtlMs);
+    if (expiresAt <= timestamp) return;
     setBoundedCache(cache, symbol, {
-      expiresAt: now() + cacheTtlMs,
+      expiresAt,
       data: value
     }, maxEntries);
   }
