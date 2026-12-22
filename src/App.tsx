@@ -758,7 +758,7 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
                   {(performanceHasOpened || workspaceDisclosurePreferences.performanceOpen === true) && (
                     <div class="workspace-disclosure__content">
                       <Suspense fallback={<DeskLoading title={translateText('Preparing performance', getAppLanguage())} message={translateText('Loading portfolio performance…', getAppLanguage())} accent="cyan" />}>
-                        <PortfolioPerformancePanel />
+                        <PortfolioPerformancePanel isAdmin={permissions.isAdmin} />
                       </Suspense>
                     </div>
                   )}

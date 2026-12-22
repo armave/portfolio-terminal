@@ -3,7 +3,7 @@ import { STORAGE_KEY_STATE,STORAGE_KEY_STATE_RECOVERY,STORAGE_KEY_LEGACY_STATE,H
 import { decodePortfolioStateSnapshotJson } from './portfolioStateStorageCodec.ts';
 export { STORAGE_KEY_STATE,STORAGE_KEY_STATE_RECOVERY,STORAGE_KEY_LEGACY_STATE,HISTORY_OBJECT_STORE,PORTFOLIO_STATE_RECORD_KEY,PORTFOLIO_STATE_RECOVERY_RECORD_KEY,LEGACY_PORTFOLIO_STORAGE_SCOPE };
 export const STORAGE_KEY_RULES='tradernet_rules_v1',STORAGE_KEY_RULES_RECOVERY='tradernet_rules_v1_recovery_v1';
-export const STORAGE_KEY_REFRESH_INTERVAL='quote_refresh_interval',STORAGE_KEY_GUEST_REFRESH_INTERVAL='quote_refresh_interval_guest_v1',STORAGE_KEY_WORKSPACE_DISCLOSURES='portfolio_workspace_disclosures_v1';
+export const STORAGE_KEY_REFRESH_INTERVAL='quote_refresh_interval',STORAGE_KEY_GUEST_REFRESH_INTERVAL='quote_refresh_interval_guest_v1',STORAGE_KEY_WORKSPACE_DISCLOSURES='portfolio_workspace_disclosures_v1',STORAGE_KEY_PORTFOLIO_PERFORMANCE_PERIOD='portfolio_performance_period_v1';
 export const PORTFOLIO_STORAGE_SCOPE_MARKER='portfolio_session_storage_v1',INDEXED_DB_OPERATION_TIMEOUT_MS=2_000;
 export interface ClosedHistorySnapshot { brokerExecutedTrades:unknown[]; cashflows:unknown[]; }
 export interface PortfolioStateComparableCacheEntry { encodedValue:string; comparable:string; snapshot:Record<string,unknown>; }
