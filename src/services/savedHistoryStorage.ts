@@ -2,7 +2,8 @@ import { logSafeDiagnostic } from './safeDiagnostics';
 import { STORAGE_KEY_STATE,STORAGE_KEY_LEGACY_STATE,STORAGE_KEY_CLOSED_HISTORY,STORAGE_KEY_CLOSED_HISTORY_RECOVERY,HISTORY_OBJECT_STORE,HISTORY_RECORD_KEY,HISTORY_RECORD_RECOVERY_KEY } from './portfolioStorageNamespace';
 import { ClosedHistorySnapshot,activePortfolioStorageScope,getBrowserStorage,scopedStorageKey,historyStorageTimeout,normalizeHistorySnapshot,parsePortfolioStateSnapshot,openPortfolioStorageDatabase,INDEXED_DB_OPERATION_TIMEOUT_MS } from './portfolioStorageContext';
 export type { ClosedHistorySnapshot } from './portfolioStorageContext';
-const MAX_LOCAL_HISTORY_FALLBACK_CHARS=512*1024,INDEXED_DB_HISTORY_WRITE_TIMEOUT_MS=20_000;
+const MAX_LOCAL_HISTORY_FALLBACK_CHARS=512*1024;
+export const INDEXED_DB_HISTORY_WRITE_TIMEOUT_MS=20_000;
 const STORAGE_KEY_TRADE_HISTORY_BASELINE='portfolio_tradenet_trade_history_baseline_v1',STORAGE_KEY_CASHFLOW_HISTORY_BASELINE='portfolio_tradenet_cashflow_history_baseline_v1',STORAGE_KEY_CASHFLOW_TRADE_CHECKPOINT='portfolio_tradenet_cashflow_trade_checkpoint_v1';
 let lastPersistedHistory:ClosedHistorySnapshot|null=null,cachedHistory:ClosedHistorySnapshot|null=null,queuedHistorySnapshot:ClosedHistorySnapshot|null=null;
 let historyWriteQueue:Promise<boolean>=Promise.resolve(true),historyStorageInitialized=false,historyStorageInitialization:Promise<void>|null=null;
@@ -219,7 +220,7 @@ export async function writeHistoryRecordToIndexedDB(
   }
 }
 
-async function writeLegacyHistoryFallback(
+export async function writeLegacyHistoryFallback(
   history: ClosedHistorySnapshot,
   scope = activePortfolioStorageScope,
   resetRecovery = false
@@ -537,5 +538,5 @@ export async function clearSavedHistoryPersistence(): Promise<void> {
   } catch (error) {
     logSafeDiagnostic('warn', 'closed-history', error);
   }
-  if (scope === activePortfolioStorageScope) resetHistoryStorageCache();
+  if (scope === activePortfolioStorageScope) resetSavedHistoryStorageCache();
 }

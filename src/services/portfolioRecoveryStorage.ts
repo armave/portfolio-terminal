@@ -1,6 +1,6 @@
 import { logSafeDiagnostic } from './safeDiagnostics';
-import { STORAGE_KEY_STATE,STORAGE_KEY_STATE_RECOVERY,STORAGE_KEY_LEGACY_STATE,PORTFOLIO_STATE_RECORD_KEY,PORTFOLIO_STATE_RECOVERY_RECORD_KEY,LEGACY_PORTFOLIO_STORAGE_SCOPE,STORAGE_KEY_RULES,STORAGE_KEY_RULES_RECOVERY,PORTFOLIO_STORAGE_SCOPE_MARKER,activePortfolioStorageScope,setActivePortfolioStorageScope,getBrowserStorage,scopedStorageKey,historyStorageTimeout,isExplicitPortfolioReset,parseJsonRecord,parsePortfolioStateSnapshot,selectNewestPortfolioStateSnapshots,portfolioStateSnapshotCacheByScope,portfolioStateComparableCacheByScope,openPortfolioStorageDatabase,INDEXED_DB_OPERATION_TIMEOUT_MS } from './portfolioStorageContext';
-import { readLegacySavedHistorySnapshot,readHistoryRecordFromIndexedDB,writeHistoryRecordToIndexedDB,initializeSavedHistoryStorage,flushSavedHistoryPersistenceForScope,resetSavedHistoryStorageCache } from './savedHistoryStorage';
+import { STORAGE_KEY_STATE,STORAGE_KEY_STATE_RECOVERY,STORAGE_KEY_LEGACY_STATE,PORTFOLIO_STATE_RECORD_KEY,PORTFOLIO_STATE_RECOVERY_RECORD_KEY,LEGACY_PORTFOLIO_STORAGE_SCOPE,STORAGE_KEY_RULES,STORAGE_KEY_RULES_RECOVERY,PORTFOLIO_STORAGE_SCOPE_MARKER,HISTORY_OBJECT_STORE,activePortfolioStorageScope,setActivePortfolioStorageScope,getBrowserStorage,scopedStorageKey,historyStorageTimeout,isExplicitPortfolioReset,parseJsonRecord,parsePortfolioStateSnapshot,selectNewestPortfolioStateSnapshots,portfolioStateSnapshotCacheByScope,portfolioStateComparableCacheByScope,openPortfolioStorageDatabase,INDEXED_DB_OPERATION_TIMEOUT_MS } from './portfolioStorageContext';
+import { readLegacySavedHistorySnapshot,readHistoryRecordFromIndexedDB,writeHistoryRecordToIndexedDB,writeLegacyHistoryFallback,initializeSavedHistoryStorage,flushSavedHistoryPersistenceForScope,resetSavedHistoryStorageCache,INDEXED_DB_HISTORY_WRITE_TIMEOUT_MS } from './savedHistoryStorage';
 import { encodePortfolioStateSnapshotJson } from './portfolioStateStorageCodec.ts';
 interface PendingPortfolioStateRecoveryWrite {
   current: Record<string, unknown>;
@@ -432,7 +432,7 @@ async function activatePortfolioStorageScopeNow(
       // A same-tab reload marker is best-effort; the active in-memory scope remains isolated.
     }
     setActivePortfolioStorageScope(nextScope);
-    resetHistoryStorageCache();
+    resetSavedHistoryStorageCache();
     await initializePortfolioStateRecoveryStorage(nextScope, options);
     await initializeSavedHistoryStorage(nextScope);
     return;
@@ -516,7 +516,7 @@ async function activatePortfolioStorageScopeNow(
   }
 
   setActivePortfolioStorageScope(nextScope);
-  resetHistoryStorageCache();
+  resetSavedHistoryStorageCache();
   await initializePortfolioStateRecoveryStorage(nextScope, options);
   await initializeSavedHistoryStorage(nextScope);
 }

@@ -10,7 +10,6 @@ import {
   PortfolioState,
   ClosedTrade,
   PositionRecord,
-  Holding,
   TrancheItem,
   CashStockLot,
   CashStockHolding,
@@ -29,8 +28,7 @@ import {
   isPortfolioTransactionEvent,
   isPortfolioTransactionEventList,
   normalizePortfolioTransactionIdempotencyKey,
-  mergePortfolioTransactionEvents,
-  verifyPortfolioTransactionParity
+  mergePortfolioTransactionEvents
 } from '../domain/portfolioTransactionJournal';
 
 import { replayPortfolioTransactionLots } from '../domain/portfolioLotJournal';
@@ -61,6 +59,7 @@ import { isValidFreeCashInput, isValidSignedAccountBalance } from '../domain/por
 import { validateSaleCostBasisTranches } from '../domain/saleCostBasis';
 import { allocateFifoSaleTranches, buildSaleLotJournalAllocations, calculateSaleAccounting, calculateSaleCommission, createClosedTradeRecord, resolveClosedTradeTimestamp, settleSaleProceeds } from '../domain/portfolioTransactions';
 import { initializePortfolioState, normalizePortfolioState } from './portfolioStateNormalization';
+import { createBlankPortfolioState } from './portfolioDefaults';
 import { buildHoldingsProjection } from './portfolioMigrations';
 export { migrateLegacyCloudHoldingsToPositions, migrateLegacyHoldingsToPositions, buildHoldingsProjection } from './portfolioMigrations';
 import { DEFAULT_BROKER_ASSUMPTIONS, normalizeBrokerAssumptions } from '../domain/brokerAssumptions';

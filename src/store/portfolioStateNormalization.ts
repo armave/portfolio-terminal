@@ -10,6 +10,14 @@ import { createBlankPortfolioState } from './portfolioDefaults';
 import { normalizeBrokerAssumptions } from '../domain/brokerAssumptions';
 import { normalizePortfolioSettings } from '../domain/portfolioSettings';
 import { isPerformanceValuationSnapshot } from './portfolioSnapshotIntegrity';
+function normalizeSingleTickerActiveView(
+  view: string,
+  positions: PortfolioState['positions']
+): string {
+  const tickers = Object.keys(positions || {});
+  return view === 'COMBINED' && tickers.length === 1 ? tickers[0] : view;
+}
+
 export interface PortfolioStateNormalizationOptions { allowLegacyMigration?:boolean;deviceActiveView:string|null;today:string;now:()=>number;createTransactionEvent:typeof createPortfolioTransactionEvent; }
 export interface PortfolioStateInitializationInput { saved:Partial<PortfolioState>|null;savedRules:unknown;refreshInterval:number;deviceActiveView:string|null;now:number;today:string; }
 export interface InitializedPortfolioState { state:PortfolioState;activeViewToPersist:string|null; }

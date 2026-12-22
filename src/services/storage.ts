@@ -1,5 +1,5 @@
 import { logSafeDiagnostic } from './safeDiagnostics';
-import { STORAGE_KEY_STATE,STORAGE_KEY_STATE_RECOVERY,STORAGE_KEY_LEGACY_STATE,activePortfolioStorageScope,getBrowserStorage,scopedStorageKey,isExplicitPortfolioReset,parseJsonRecord,parsePortfolioStateSnapshot,selectNewestPortfolioStateSnapshots,portfolioStateSnapshotCacheByScope,portfolioStateComparableCacheByScope } from './portfolioStorageContext';
+import { STORAGE_KEY_STATE,STORAGE_KEY_STATE_RECOVERY,STORAGE_KEY_LEGACY_STATE,STORAGE_KEY_RULES,STORAGE_KEY_RULES_RECOVERY,activePortfolioStorageScope,getBrowserStorage,scopedStorageKey,isExplicitPortfolioReset,parseJsonRecord,parsePortfolioStateSnapshot,selectNewestPortfolioStateSnapshots,portfolioStateSnapshotCacheByScope,portfolioStateComparableCacheByScope } from './portfolioStorageContext';
 import type { ClosedHistorySnapshot } from './portfolioStorageContext';
 import type { BrokerAssumptions } from '../types/portfolio';
 import { encodePortfolioStateSnapshotJson } from './portfolioStateStorageCodec.ts';
