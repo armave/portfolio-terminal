@@ -92,7 +92,7 @@ describe('Cash Activity read-only ledger', () => {
 
   it('filters by search, category, period, source and data quality, and can clear filters', () => {
     const source = readSource();
-    expect(source).toContain('row.id, row.description');
+    expect(readRowsSource()).toContain('row.id, row.description');
     expect(source).toContain('sourceFilter');
     expect(source).toContain('qualityFilter');
     expect(source).toContain("translateText('All sources'");
