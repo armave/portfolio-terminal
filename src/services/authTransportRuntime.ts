@@ -385,6 +385,9 @@ export function createAuthTransportRuntime(dependencies: AuthTransportRuntimeDep
     authRequest("/api/auth/status");
 
   const loginAccount = async (name: string, password: string): Promise<AuthSession> => {
+    // A newly issued session must never inherit a token-scoped bundle/identity
+    // from a previous sign-in, even if a provider reuses an opaque token.
+    clearRequestCaches();
     const session = normalizeAuthSession(await authRequest<AuthSession>("/api/auth/login", {
       method: "POST", body: { name, password }
     }));
@@ -393,6 +396,8 @@ export function createAuthTransportRuntime(dependencies: AuthTransportRuntimeDep
   };
 
   const bootstrapAdmin = async (name: string, password: string, bootstrapSecret: string): Promise<AuthSession> => {
+    // First-account creation is also a new session boundary.
+    clearRequestCaches();
     const session = normalizeAuthSession(await authRequest<AuthSession>("/api/auth/bootstrap", {
       method: "POST", body: { name, password, bootstrapSecret }
     }));

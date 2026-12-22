@@ -179,8 +179,16 @@ const authTransportRuntime = createAuthTransportRuntime({
   clearAllRequestCaches: () => clearApiRequestCaches()
 });
 export const getAuthStatus = authTransportRuntime.getAuthStatus;
-export const loginAccount = authTransportRuntime.loginAccount;
-export const bootstrapAdmin = authTransportRuntime.bootstrapAdmin;
+export async function loginAccount(name: string, password: string) {
+  // The UI wrapper cache is separate from the transport's token cache; clear
+  // both when a new session token is issued by login.
+  startupBundleForSession = null;
+  return authTransportRuntime.loginAccount(name, password);
+}
+export async function bootstrapAdmin(name: string, password: string, bootstrapSecret: string) {
+  startupBundleForSession = null;
+  return authTransportRuntime.bootstrapAdmin(name, password, bootstrapSecret);
+}
 export const startAdminGuestPreviewSession = authTransportRuntime.startAdminGuestPreview;
 export const endAdminGuestPreviewSession = authTransportRuntime.endAdminGuestPreview;
 export const getCurrentUser = authTransportRuntime.getCurrentUser;

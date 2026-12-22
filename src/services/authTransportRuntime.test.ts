@@ -183,6 +183,44 @@ describe('auth transport runtime', () => {
     ]);
   });
 
+  it('does not reuse a previous token-scoped bundle when bootstrap issues the same opaque token again', async () => {
+    const fetchImpl = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        user: admin,
+        cloudKey: 'old-cloud-key',
+        state: { encryptedPayload: 'old-ciphertext' },
+        stateRevision: 1
+      }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        token: 'session-token',
+        user: admin,
+        expiresAt: 99
+      }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        user: admin,
+        cloudKey: 'new-cloud-key',
+        state: { encryptedPayload: 'new-ciphertext' },
+        stateRevision: 2
+      }), { status: 200 })) as unknown as typeof fetch;
+    const { runtime } = createRuntime(fetchImpl);
+
+    await expect(runtime.validateGatewaySecret('session-token')).resolves.toBe(true);
+    runtime.consumeStartupBundle('session-token');
+    await expect(runtime.bootstrapAdmin('Admin', 'password', 'bootstrap'))
+      .resolves.toMatchObject({ token: 'session-token' });
+
+    expect(runtime.consumeStartupBundle('session-token')).toMatchObject({
+      cloudKey: 'new-cloud-key',
+      stateRevision: 2,
+      state: { encryptedPayload: 'new-ciphertext' }
+    });
+    expect((fetchImpl as unknown as ReturnType<typeof vi.fn>).mock.calls.map(([url]) => String(url))).toEqual([
+      'https://worker.example/api/auth/startup-bundle',
+      'https://worker.example/api/auth/bootstrap',
+      'https://worker.example/api/auth/startup-bundle'
+    ]);
+  });
+
   it('normalizes legacy account language and rejects malformed user records', async () => {
     const fetchImpl = vi.fn()
       .mockResolvedValueOnce(new Response(JSON.stringify({ token: 'login-token', user: guest, expiresAt: 99 }), { status: 200 }))
