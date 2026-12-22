@@ -3,7 +3,7 @@ import { getAppLanguage, translateText } from '../services/i18n';
 import { SearchClearButton } from './SearchClearButton';
 import type { ClosedHistoryDateRange, ClosedHistoryFundingFilter, ClosedHistoryPerformanceFilter, ClosedHistorySortOrder } from '../features/trades/closedHistoryRows';
 
-export interface ClosedHistoryActiveFilter {
+interface ClosedHistoryActiveFilter {
   key: string;
   label: string;
   remove: () => void;
