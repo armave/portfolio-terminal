@@ -234,6 +234,7 @@ describe('production deployment security gates', () => {
       expect(ruleset.conditions.ref_name.include).toContain(target);
       expect(ruleset.rules.some(rule => rule.type === 'pull_request')).toBe(true);
       expect(ruleset.rules.some(rule => rule.type === 'non_fast_forward')).toBe(true);
+      expect(ruleset.rules.some(rule => rule.type === 'update')).toBe(true);
       expect(requiredChecks.parameters.strict_required_status_checks_policy).toBe(true);
       expect(requiredChecks.parameters.required_status_checks.map(check => check.context)).toEqual(expectedContexts);
     }
