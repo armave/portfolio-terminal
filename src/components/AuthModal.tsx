@@ -61,11 +61,11 @@ export function AuthModal({ isOpen, onSaveSecret }: AuthModalProps) {
       const session = setupRequired
         ? await bootstrapAdmin(name.trim(), password, bootstrapSecret)
         : await loginAccount(name.trim(), password);
-      // First-admin bootstrap creates the account and session in one endpoint.
-      // Validate/cache its role-scoped snapshot before transferring that token to
-      // the app runtime; later save handling reuses this exact in-memory bundle.
-      if (setupRequired && !(await validateGatewaySecret(session.token))) {
-        throw new Error(translateText('The newly created administrator session could not be validated.', getAppLanguage()));
+      // Validate and cache every newly issued role-scoped startup snapshot
+      // before transferring the token to the app runtime. The later save handler
+      // reuses this exact in-memory bundle rather than issuing another read.
+      if (!(await validateGatewaySecret(session.token))) {
+        throw new Error(translateText('The new account session could not be validated.', getAppLanguage()));
       }
       const accepted = await onSaveSecret(session.token);
       if (accepted === false) throw new Error(translateText('The account was created, but this device could not establish its session.', getAppLanguage()));
