@@ -80,8 +80,8 @@ describe('Net Assets trend geometry', () => {
     const geometry = buildNetAssetsTrendGeometry(points);
 
     expect(geometry?.points.map(point => point.equity)).toEqual([1_000, 1_250, 1_400]);
-    expect(geometry?.points[0].x).toBe(86);
-    expect(geometry?.points[2].x).toBe(738);
+    expect(geometry?.points[0].x).toBe(160);
+    expect(geometry?.points[2].x).toBe(862);
     expect(points).toEqual(original);
     expect(geometry?.gridlines).toHaveLength(5);
   });
@@ -89,7 +89,7 @@ describe('Net Assets trend geometry', () => {
   it('keeps a single observation visible and rejects non-finite or duplicate samples', () => {
     const single = buildNetAssetsTrendGeometry([{ timestamp: 1, equity: 0 }]);
     expect(single?.points).toHaveLength(1);
-    expect(single?.points[0].x).toBe(412);
+    expect(single?.points[0].x).toBe(511);
     expect(buildNetAssetsTrendGeometry([
       { timestamp: 1, equity: 100 },
       { timestamp: 2, equity: Number.NaN }

@@ -190,8 +190,6 @@ export function buildMonthlyTrendGeometry(
   };
 }
 
-
-
 const NET_ASSETS_DAY_MS = 86_400_000;
 
 export interface NetAssetsTrendInput {
@@ -276,8 +274,8 @@ export function buildNetAssetsTrendGeometry(
     : Math.max(Math.abs(maximum) * 0.04, 1);
   const lowerBound = minimum - padding;
   const upperBound = maximum + padding;
-  const left = 86;
-  const right = 738;
+  const left = 160;
+  const right = 862;
   const top = 18;
   const bottom = 178;
   const yFor = (value: number) =>
@@ -378,7 +376,6 @@ export function PortfolioPerformancePanel() {
     : null;
   const netAssetsHasProvisional = netAssetsSnapshots.some(snapshot => snapshot.quality === 'provisional');
   const netAssetsLatest = netAssetsSnapshots[netAssetsSnapshots.length - 1] || null;
-  const customRangeDefaults = defaultCustomNetAssetsRange();
   const attributionItems = report.latestAttribution?.status === 'unavailable'
     ? []
     : [...(report.latestAttribution?.value.items || [])]
@@ -438,8 +435,6 @@ export function PortfolioPerformancePanel() {
         </div>
       )}
 
-
-
       <section class="mt-4 rounded-xl border border-slate-800 bg-slate-950/40 p-3 sm:p-4" data-testid="portfolio-net-assets-trend">
         <div class="flex flex-wrap items-start justify-between gap-2">
           <div>
@@ -489,7 +484,7 @@ export function PortfolioPerformancePanel() {
               {label('Start date')}
               <input
                 type="date"
-                value={periodPreference.startDate || customRangeDefaults.startDate}
+                value={periodPreference.startDate || ''}
                 class="min-h-9 rounded-md border border-slate-700 bg-slate-950 px-2 text-xs text-slate-100"
                 onChange={event => updatePeriodPreference({
                   ...periodPreference,
@@ -502,7 +497,7 @@ export function PortfolioPerformancePanel() {
               {label('End date')}
               <input
                 type="date"
-                value={periodPreference.endDate || customRangeDefaults.endDate}
+                value={periodPreference.endDate || ''}
                 class="min-h-9 rounded-md border border-slate-700 bg-slate-950 px-2 text-xs text-slate-100"
                 onChange={event => updatePeriodPreference({
                   ...periodPreference,
@@ -534,8 +529,8 @@ export function PortfolioPerformancePanel() {
           <>
             <div class="mt-3 overflow-x-auto" role="region" aria-label={label('Net assets')} tabIndex={0}>
               <svg
-                class="h-52 min-w-[560px] w-full text-fuchsia-300"
-                viewBox="0 0 760 210"
+                class="h-52 min-w-[620px] w-full text-fuchsia-300"
+                viewBox="0 0 880 210"
                 role="img"
                 aria-label={label('Net assets')}
                 data-testid="portfolio-net-assets-svg"
@@ -543,8 +538,8 @@ export function PortfolioPerformancePanel() {
                 <title>{label('Net assets')}</title>
                 {netAssetsGeometry.gridlines.map((line, index) => (
                   <g key={index}>
-                    <line x1="86" x2="738" y1={line.y} y2={line.y} stroke="currentColor" strokeDasharray="3 5" class="text-slate-800" />
-                    <text x="78" y={line.y + 3.5} textAnchor="end" class="fill-slate-500" fontSize="10">
+                    <line x1="160" x2="862" y1={line.y} y2={line.y} stroke="currentColor" strokeDasharray="3 5" class="text-slate-800" />
+                    <text x="152" y={line.y + 3.5} textAnchor="end" class="fill-slate-500" fontSize="10">
                       {formatMoney(line.value, netAssetsCurrency)}
                     </text>
                   </g>
