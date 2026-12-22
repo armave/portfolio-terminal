@@ -108,7 +108,8 @@ describe('page render readiness', () => {
     fixture.flushFrame();
 
     expect(onReady).toHaveBeenCalledTimes(1);
-    expect((root.querySelector as ReturnType<typeof vi.fn>)).not.toHaveBeenCalled();
+    expect((root.querySelector as ReturnType<typeof vi.fn>)).toHaveBeenCalledWith('[data-desk-loading="true"]');
+    expect((root.querySelector as ReturnType<typeof vi.fn>)).toHaveBeenCalledTimes(1);
     expect((root.querySelectorAll as ReturnType<typeof vi.fn>)).not.toHaveBeenCalled();
     expect((root.getAnimations as ReturnType<typeof vi.fn>)).not.toHaveBeenCalled();
     expect(fixture.observers[0]?.disconnect).toHaveBeenCalledTimes(1);

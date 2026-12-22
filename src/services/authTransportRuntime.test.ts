@@ -256,7 +256,12 @@ describe('auth transport runtime', () => {
 
   it('clears cached identity and invokes application-wide cache clearing after logout', async () => {
     const fetchImpl = vi.fn()
-      .mockResolvedValueOnce(new Response(JSON.stringify({ user: admin }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        user: admin,
+        cloudKey: 'shared-cloud-key',
+        state: null,
+        stateRevision: 0
+      }), { status: 200 }))
       .mockResolvedValueOnce(new Response(JSON.stringify({ success: true }), { status: 200 }))
       .mockResolvedValueOnce(new Response(JSON.stringify({ error: 'session expired' }), { status: 401 })) as unknown as typeof fetch;
     const { runtime, clearAllRequestCaches } = createRuntime(fetchImpl);

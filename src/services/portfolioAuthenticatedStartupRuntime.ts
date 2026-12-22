@@ -164,6 +164,7 @@ export function createPortfolioAuthenticatedStartupRuntime(
     // Live quotes and cloud-write recovery continue without blocking navigation.
     dependencies.hideStartupLoading();
     const initialTrackedSymbols = new Set(dependencies.getTrackedQuoteSymbols?.() || []);
+    const quoteRequestedSymbols = new Set(initialTrackedSymbols);
     let initialQuotesStarted = false;
     const startInitialQuotesOnce = (): void => {
       if (initialQuotesStarted) return;
@@ -176,8 +177,9 @@ export function createPortfolioAuthenticatedStartupRuntime(
         return;
       }
       const addedSymbols = (dependencies.getTrackedQuoteSymbols?.() || [])
-        .filter((ticker) => !initialTrackedSymbols.has(ticker));
+        .filter((ticker) => !quoteRequestedSymbols.has(ticker));
       if (addedSymbols.length === 0 || !dependencies.refreshNewTrackedQuotes) return;
+      addedSymbols.forEach((ticker) => quoteRequestedSymbols.add(ticker));
       void dependencies.refreshNewTrackedQuotes(addedSymbols).catch((error) => {
         reportBackgroundError(dependencies, 'initial-quotes', error);
       });

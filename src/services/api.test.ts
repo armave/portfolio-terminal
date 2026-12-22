@@ -130,7 +130,12 @@ describe('proxy HTTP error metadata', () => {
 describe('authenticated read request deduplication', () => {
   it('reuses the user returned by initial session validation', async () => {
     const user = { id: 'admin-1', name: 'Admin', role: 'admin', createdAt: '2026-01-01T00:00:00.000Z' };
-    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ user }), {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      user,
+      cloudKey: 'shared-cloud-key',
+      state: null,
+      stateRevision: 0
+    }), {
       status: 200, headers: { 'Content-Type': 'application/json' }
     }));
     vi.stubGlobal('fetch', fetchMock);
@@ -1145,7 +1150,12 @@ describe('Gateway Secret validation', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
       ok: true,
       status: 200,
-      json: async () => ({ user: { id: 'admin-1', name: 'Admin', role: 'admin', createdAt: '2026-01-01T00:00:00.000Z' } })
+      json: async () => ({
+        user: { id: 'admin-1', name: 'Admin', role: 'admin', createdAt: '2026-01-01T00:00:00.000Z' },
+        cloudKey: 'shared-cloud-key',
+        state: null,
+        stateRevision: 0
+      })
     }));
     await expect((await import('./api')).validateGatewaySecret('valid-secret')).resolves.toBe(true);
   });
@@ -1154,11 +1164,19 @@ describe('Gateway Secret validation', () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
       status: 200,
-      json: async () => ({ user: { id: 'guest-1', name: 'Guest', role: 'guest', createdAt: '2026-01-01T00:00:00.000Z' } })
+      json: async () => ({
+        user: { id: 'guest-1', name: 'Guest', role: 'guest', createdAt: '2026-01-01T00:00:00.000Z' },
+        guestPortfolio: {
+          snapshot: { updatedAt: 0, tranches: [] },
+          ledger: [],
+          ledgerUpdatedAt: 0,
+          revision: 0
+        }
+      })
     });
     vi.stubGlobal('fetch', fetchMock);
     await expect((await import('./api')).validateGatewaySecret('valid-secret')).resolves.toBe(true);
-    expect(String(fetchMock.mock.calls[0][0])).toContain('/api/auth/me');
+    expect(String(fetchMock.mock.calls[0][0])).toContain('/api/auth/startup-bundle');
     expect(String(fetchMock.mock.calls[0][0])).not.toContain('/api/state');
   });
 
@@ -1667,7 +1685,7 @@ describe('Gateway validation response reuse', () => {
     vi.restoreAllMocks();
   });
 
-  it('validates the session separately before an administrator pulls the shared workspace', async () => {
+  it('validates and fetches the encrypted administrator snapshot in one startup-bundle request', async () => {
     const secret = 'validated-once-secret';
     const encryptedPayload = await encryptV2Fixture({
       activeView: 'AAPL',
@@ -1676,19 +1694,19 @@ describe('Gateway validation response reuse', () => {
     }, secret);
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const pathname = new URL(String(input)).pathname;
-      if (pathname === '/api/auth/me') {
-        return new Response(JSON.stringify({ user: {
-          id: 'admin-1',
-          name: 'Administrator',
-          role: 'admin',
-          createdAt: '2026-01-01T00:00:00.000Z'
-        } }), {
-          status: 200, headers: { 'Content-Type': 'application/json' }
-        });
-      }
-      if (pathname === '/api/state') {
-        return new Response(JSON.stringify({ encryptedPayload }), {
-          status: 200, headers: { 'Content-Type': 'application/json', ETag: '"5"' }
+      if (pathname === '/api/auth/startup-bundle') {
+        return new Response(JSON.stringify({
+          user: {
+            id: 'admin-1',
+            name: 'Administrator',
+            role: 'admin',
+            createdAt: '2026-01-01T00:00:00.000Z'
+          },
+          cloudKey: 'shared-cloud-key',
+          state: { encryptedPayload },
+          stateRevision: 5
+        }), {
+          status: 200, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }
         });
       }
       throw new Error('Unexpected request: ' + pathname);
@@ -1710,7 +1728,7 @@ describe('Gateway validation response reuse', () => {
     expect(showToast).not.toHaveBeenCalled();
     expect(reportResult).toHaveBeenCalledWith(true);
     expect(fetchMock.mock.calls.map(([input]) => new URL(String(input)).pathname)).toEqual([
-      '/api/auth/me', '/api/state'
+      '/api/auth/startup-bundle'
     ]);
   });
 });

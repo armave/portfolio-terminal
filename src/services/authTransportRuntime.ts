@@ -194,7 +194,10 @@ export function createAuthTransportRuntime(dependencies: AuthTransportRuntimeDep
     },
     async (response) => ({
       response,
-      payload: await response.json().catch(() => null)
+      payload: response.status === 401 || response.status === 403 ||
+        typeof response.json !== "function"
+        ? null
+        : await response.json().catch(() => null)
     }),
     DEFAULT_REQUEST_TIMEOUT_MS
   );
@@ -318,6 +321,9 @@ export function createAuthTransportRuntime(dependencies: AuthTransportRuntimeDep
         throw new Error(isRecord(result.payload) && typeof result.payload.error === "string"
           ? result.payload.error
           : `Account startup validation failed (HTTP ${result.response.status}).`);
+      }
+      if (!isRecord(result.payload) || !normalizeAuthUser(result.payload.user)) {
+        throw new Error("The authenticated user response was invalid.");
       }
       const bundle = normalizeStartupBundle(result.payload);
       if (!bundle) throw new Error("The authenticated startup bundle was invalid.");

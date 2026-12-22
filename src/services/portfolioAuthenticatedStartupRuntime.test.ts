@@ -135,6 +135,7 @@ describe('portfolio authenticated startup runtime', () => {
     let finishCloudPull!: () => void;
     (fixture.dependencies.pullSharedCloudState as ReturnType<typeof vi.fn>).mockImplementation(
       (onSnapshotApplied?: () => void) => {
+        fixture.calls.push('pull-shared-cloud');
         acceptSnapshot = () => onSnapshotApplied?.();
         return new Promise<void>((resolve) => { finishCloudPull = resolve; });
       }
@@ -150,6 +151,8 @@ describe('portfolio authenticated startup runtime', () => {
     fixture.trackedSymbols.push('MSFT');
     acceptSnapshot();
     await vi.waitFor(() => expect(fixture.dependencies.refreshNewTrackedQuotes).toHaveBeenCalledWith(['MSFT']));
+    acceptSnapshot();
+    expect(fixture.dependencies.refreshNewTrackedQuotes).toHaveBeenCalledTimes(1);
     finishCloudPull();
     await vi.waitFor(() => expect(fixture.dependencies.recoverPendingCloudWrites).toHaveBeenCalledTimes(1));
   });
