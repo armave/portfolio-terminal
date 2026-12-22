@@ -27,6 +27,7 @@ function createFixture(options: {
   initialized?: boolean;
   user?: AuthUser | null;
   valid?: boolean;
+  prepared?: boolean;
   persisted?: boolean;
   startApp?: () => Promise<void>;
 } = {}) {
@@ -35,6 +36,10 @@ function createFixture(options: {
   const calls: string[] = [];
   const user = options.user === undefined ? guestUser : options.user;
   const dependencies = {
+    prepareStartupBundle: vi.fn(async (secret: string) => {
+      calls.push(`prepare-bundle:${secret}`);
+      return options.prepared ?? true;
+    }),
     validateGatewaySecret: vi.fn(async (secret: string) => {
       calls.push(`validate:${secret}`);
       return options.valid ?? true;
@@ -94,6 +99,7 @@ describe('portfolio authentication runtime', () => {
 
     await expect(runtime.handleSaveGatewaySecret('   ')).resolves.toBe(false);
 
+    expect(fixture.dependencies.prepareStartupBundle).not.toHaveBeenCalled();
     expect(fixture.dependencies.validateGatewaySecret).not.toHaveBeenCalled();
     expect(fixture.dependencies.saveGatewaySecret).not.toHaveBeenCalled();
     expect(fixture.dependencies.persistGatewaySecret).not.toHaveBeenCalled();
@@ -109,11 +115,24 @@ describe('portfolio authentication runtime', () => {
 
     await expect(runtime.handleSaveGatewaySecret(' bad-token ')).resolves.toBe(false);
 
+    expect(fixture.dependencies.prepareStartupBundle).toHaveBeenCalledWith('bad-token');
     expect(fixture.dependencies.validateGatewaySecret).toHaveBeenCalledWith('bad-token');
     expect(fixture.dependencies.saveGatewaySecret).not.toHaveBeenCalled();
     expect(fixture.dependencies.publishCurrentUser).not.toHaveBeenCalled();
     expect(fixture.dependencies.persistGatewaySecret).not.toHaveBeenCalled();
     expect(fixture.dependencies.hideAuthContainer).not.toHaveBeenCalled();
+  });
+
+  it('does not validate or persist a session when its startup bundle cannot be prepared', async () => {
+    const fixture = createFixture({ prepared: false });
+    const runtime = createPortfolioAuthenticationRuntime(fixture.dependencies);
+
+    await expect(runtime.handleSaveGatewaySecret('session-token')).resolves.toBe(false);
+
+    expect(fixture.calls).toEqual(['prepare-bundle:session-token']);
+    expect(fixture.dependencies.validateGatewaySecret).not.toHaveBeenCalled();
+    expect(fixture.dependencies.saveGatewaySecret).not.toHaveBeenCalled();
+    expect(fixture.dependencies.publishCurrentUser).not.toHaveBeenCalled();
   });
 
   it('keeps authentication visible when a validated account workspace cannot be activated', async () => {
@@ -136,6 +155,7 @@ describe('portfolio authentication runtime', () => {
     await expect(runtime.handleSaveGatewaySecret(' session-token ')).resolves.toBe(true);
 
     expect(fixture.calls).toEqual([
+      'prepare-bundle:session-token',
       'validate:session-token',
       'workspace-sync-start',
       'save:session-token',

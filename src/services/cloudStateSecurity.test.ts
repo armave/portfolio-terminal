@@ -162,4 +162,18 @@ describe('cloud state security runtime', () => {
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
+  it('primes the administrator shared key from the startup bundle without a second request', async () => {
+    const fetchImpl = vi.fn() as unknown as typeof fetch;
+    const { security } = createSecurity(fetchImpl);
+    security.setSecretGetter(() => 'stored-session-secret');
+
+    security.primeCloudEncryptionSecret('bundled-shared-workspace-key');
+    await expect(security.encryptCloudPayload('first', 'session-token')).resolves.toMatch(/^aesgcm:v2:/);
+    await expect(security.decryptCloudPayload(
+      await security.encryptCloudPayload('second', 'session-token'),
+      'session-token'
+    )).resolves.toMatchObject({ plaintext: 'second', legacy: false });
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
 });

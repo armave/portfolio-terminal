@@ -29,12 +29,18 @@ export function resolveActivePageRootId(activeView: string): string {
 }
 
 /**
- * A desk is initially usable when it has mounted user-facing content. Its own
- * loading and retry states are valid first renders; images, fonts, animations,
- * and aria-busy work inside optional sections continue independently.
+ * A desk is usable when it has mounted real page content. A Suspense fallback
+ * used only while a lazy desk chunk downloads is not page readiness; the
+ * existing bounded timeout remains the final recovery path.
  */
-export function isPageRenderReady(root: Pick<Element, 'textContent'>): boolean {
-  return Boolean(root.textContent?.trim());
+export function isPageRenderReady(
+  root: Pick<Element, 'textContent'> & { querySelector?: (selectors: string) => Element | null }
+): boolean {
+  const renderedText = root.textContent?.trim();
+  if (!renderedText) return false;
+  const loadingFallback = root.querySelector?.('[data-desk-loading="true"]');
+  if (loadingFallback && renderedText === loadingFallback.textContent?.trim()) return false;
+  return true;
 }
 
 /**

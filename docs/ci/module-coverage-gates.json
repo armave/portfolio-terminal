@@ -352,10 +352,10 @@
         "branches": 91.07
       },
       "minimum": {
-        "lines": 95.63,
-        "statements": 94.59,
+        "lines": 97,
+        "statements": 97,
         "functions": 97,
-        "branches": 88.07
+        "branches": 89
       },
       "baselineSource": {
         "commit": "ca8f3c68134e6e7006f76585fac753c6cde3d42a",
