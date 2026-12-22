@@ -145,7 +145,8 @@ describe("Worker market proxy routes", () => {
     const url = new URL("https://worker.test/?action=news&symbol=MSFT");
     const response = await handleMarketProxyRoute(new Request(url), { FINNHUB_KEY: "news-key" },
       url, "news", "MSFT", cors, deps);
-    await expect(response.json()).resolves.toMatchObject({ items: items.slice(0, 10) });
+    await expect(response.json()).resolves.toEqual(items.slice(0, 10));
+    expect(response.headers.get("X-Provider-Cache-Metadata")).toMatch(/"provider":"finnhub_news"/);
     expect(deps.withProviderCache).toHaveBeenCalledWith(
       "finnhub_news",
       expect.stringMatching(/^MSFT:/),

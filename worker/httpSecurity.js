@@ -45,7 +45,7 @@ export function resolveCorsHeaders(request, env = {}) {
         "Vary": "Origin",
         "Access-Control-Allow-Methods": "GET, HEAD, POST, PUT, OPTIONS",
         "Access-Control-Allow-Headers": "Content-Type, Authorization, X-App-Auth, If-Match, Idempotency-Key",
-        "Access-Control-Expose-Headers": "ETag, Idempotency-Replayed, Retry-After"
+        "Access-Control-Expose-Headers": "ETag, Idempotency-Replayed, Retry-After, X-Provider-Cache-Metadata"
     };
     if (allowed && origin) headers["Access-Control-Allow-Origin"] = origin;
     return headers;

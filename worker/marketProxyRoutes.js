@@ -42,7 +42,10 @@ function providerRetryAfterSeconds(error) {
  *   fetch: typeof fetch,
  *   withProviderCache: <T>(provider: string, key: string, fetcher: () => Promise<T>, options?: {
  *     persist?: boolean, ttlMs?: number, staleIfErrorMs?: number, includeCacheMetadata?: boolean
- *   }) => Promise<T>,
+ *   }) => Promise<T & { cacheMetadata?: {
+ *     provider: string, fetchedAt: number, freshUntil: number, staleUntil: number,
+ *     freshness: "fresh" | "stale"
+ *   }}>,
  *   logServerDiagnostic: (level: string, event: string, error: unknown) => void,
  *   userAgent: string
  * }} MarketProxyDependencies
@@ -90,19 +93,28 @@ export async function handleMarketProxyRoute(request, env, url, action, symbol, 
                         });
                     }
                     if (!Array.isArray(payload)) {
-                        throw Object.assign(new Error("Finnhub returned an invalid news response."), { status: 502 });
+                        throw Object.assign(new Error("Finnhub returned an invalid news response."), {
+                            status: 502,
+                            code: "INVALID_PROVIDER_RESPONSE"
+                        });
                     }
                     return { items: payload.slice(0, 10) };
                 },
                 { persist: true, ttlMs: 15 * 60 * 1000, includeCacheMetadata: true }
             );
-            return new Response(JSON.stringify(data), { headers: corsHeaders });
+            const responseHeaders = { ...corsHeaders };
+            if (data.cacheMetadata) {
+                responseHeaders["X-Provider-Cache-Metadata"] = JSON.stringify(data.cacheMetadata);
+            }
+            return new Response(JSON.stringify(data.items), { headers: responseHeaders });
         } catch (error) {
             const status = providerErrorStatus(error);
             const responseHeaders = { ...corsHeaders };
             const retryAfterSeconds = providerRetryAfterSeconds(error);
             if (retryAfterSeconds !== null) responseHeaders["Retry-After"] = String(retryAfterSeconds);
-            const message = status === 429
+            const message = isRecord(error) && error.code === "INVALID_PROVIDER_RESPONSE"
+                ? "Finnhub returned an invalid news response."
+                : status === 429
                 ? "Finnhub company news is rate limited; retry later."
                 : status === 401 || status === 403
                     ? "Finnhub company news is unavailable for the configured key or plan."

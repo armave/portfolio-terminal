@@ -101,7 +101,7 @@ function attachCacheMetadata(envelope, now, stale) {
  * }} [options]
  */
 export function createProviderResponseCache(options = {}) {
-  const now = options.now ?? Date.now;
+  const now = options.now ?? (() => Date.now());
   const requestedMaxEntries = options.maxEntries;
   const maxEntries = typeof requestedMaxEntries === "number" &&
     Number.isSafeInteger(requestedMaxEntries) && requestedMaxEntries > 0

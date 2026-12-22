@@ -3528,7 +3528,8 @@ describe('news proxy validation', () => {
     })));
     const response = await worker.fetch(request(), { GATEWAY_SECRET: 'test-secret', FINNHUB_KEY: 'provider-key' });
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual(news.slice(0, 10));
+    await expect(response.json()).resolves.toEqual(news.slice(0, 10));
+    expect(response.headers.get("X-Provider-Cache-Metadata")).toMatch(/"provider":"finnhub_news"/);
   });
 
   it('rejects a successful but malformed Finnhub response', async () => {
@@ -8647,7 +8648,8 @@ describe('Phase 2 Worker security and proxy hardening', () => {
     }), { GATEWAY_SECRET: 'test-secret', FINNHUB_KEY: 'private-finnhub-key' });
 
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual([]);
+    await expect(response.json()).resolves.toEqual([]);
+    expect(response.headers.get("X-Provider-Cache-Metadata")).toMatch(/"provider":"finnhub_news"/);
     const [url, init] = fetchMock.mock.calls[0];
     expect(String(url)).not.toContain('private-finnhub-key');
     expect(new URL(String(url)).searchParams.has('token')).toBe(false);
