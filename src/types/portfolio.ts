@@ -322,6 +322,8 @@ export interface PortfolioPerformanceValuationSnapshot {
   equity: number;
   currency: string;
   quality: 'current' | 'provisional';
+  /** Missing on legacy snapshots, which are treated as app-derived estimates. */
+  source?: 'broker' | 'app-derived';
   cashflowHistoryComplete: boolean;
   items: PortfolioPerformanceValuationItem[];
   pricedHoldings: number;

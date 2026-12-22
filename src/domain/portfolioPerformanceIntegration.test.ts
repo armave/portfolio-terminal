@@ -70,10 +70,42 @@ describe('capturePortfolioPerformanceValuation', () => {
     const result = capturePortfolioPerformanceValuation(makeState(), BASE, true);
     expect(result).not.toBeNull();
     expect(result).toMatchObject({
-      timestamp: BASE, equity: 300, currency: 'USD', quality: 'current',
-      cashflowHistoryComplete: true
+      timestamp: BASE, equity: 200, currency: 'USD', quality: 'current',
+      source: 'broker', cashflowHistoryComplete: true
     });
-    expect(result?.items.reduce((sum, item) => sum + item.value, 0)).toBeCloseTo(300, 10);
+    // The locally saved free cash and local quote are deliberately not added:
+    // TradeNet reports zero free cash and a $200 position market value.
+    expect(result?.items.reduce((sum, item) => sum + item.value, 0)).toBeCloseTo(200, 10);
+  });
+
+  it('uses signed broker free cash plus broker market values without adding local cash', () => {
+    const initial = makeState();
+    const brokerInfo = initial.brokerAccountInfo!;
+    const result = capturePortfolioPerformanceValuation(makeState({
+      balance: -125,
+      cashCushion: { freeCash: 9_999, holdings: [] },
+      brokerAccountInfo: {
+        ...brokerInfo,
+        balances: [{ ...brokerInfo.balances[0], amount: -125 }],
+        positions: [
+          { ...brokerInfo.positions[0], marketValue: 750 },
+          { ...brokerInfo.positions[0], ticker: 'MSFT', quantity: 1, marketValue: 300 }
+        ]
+      }
+    }), BASE, true);
+
+    expect(result).toMatchObject({
+      source: 'broker',
+      equity: 925,
+      currency: 'USD'
+    });
+    expect(result?.items).toEqual(expect.arrayContaining([
+      { key: 'position:GOOGL', value: 750 },
+      { key: 'position:MSFT', value: 300 },
+      { key: 'cash', value: 0 },
+      { key: 'margin-debt', value: -125 }
+    ]));
+    expect(result?.items.reduce((sum, item) => sum + item.value, 0)).toBe(925);
   });
 
   it('marks unverifiable quotes and stale account snapshots provisional', () => {
@@ -83,37 +115,51 @@ describe('capturePortfolioPerformanceValuation', () => {
         status: 'stale'
       }
     }), BASE, true);
-    expect(result?.quality).toBe('provisional');
+    expect(result).toMatchObject({ source: 'broker', quality: 'provisional', equity: 200 });
   });
 
-  it('refuses malformed or negative free cash instead of capturing a zero-cash valuation', () => {
+  it('refuses malformed local free cash when broker market values are unavailable for fallback', () => {
+    const brokerInfo = makeState().brokerAccountInfo!;
+    const withoutBrokerMarketValue = {
+      ...brokerInfo,
+      positions: brokerInfo.positions.map(position => ({ ...position, marketValue: null }))
+    };
     expect(capturePortfolioPerformanceValuation(makeState({
+      brokerAccountInfo: withoutBrokerMarketValue,
       cashCushion: { freeCash: 'N/A', holdings: [] } as unknown as PortfolioState['cashCushion']
     }), BASE, true)).toBeNull();
     expect(capturePortfolioPerformanceValuation(makeState({
+      brokerAccountInfo: withoutBrokerMarketValue,
       cashCushion: { freeCash: -1, holdings: [] }
     }), BASE, true)).toBeNull();
   });
 
-  it('refuses mixed currencies, missing broker balances and unpriced holdings', () => {
-    expect(capturePortfolioPerformanceValuation(makeState({
+  it('uses broker market values without local quote dependencies and labels the estimate fallback', () => {
+    const appFallbackForMixedCurrencies = capturePortfolioPerformanceValuation(makeState({
       brokerAccountInfo: { ...makeState().brokerAccountInfo!, balances: [
         { currency: 'USD', amount: 0, forecastIn: 0, forecastOut: 0, t2In: 0, t2Out: 0 },
         { currency: 'AMD', amount: 0, forecastIn: 0, forecastOut: 0, t2In: 0, t2Out: 0 }
       ] }
-    }), BASE, true)).toBeNull();
-    expect(capturePortfolioPerformanceValuation(makeState({
+    }), BASE, true);
+    expect(appFallbackForMixedCurrencies).toMatchObject({ source: 'app-derived', equity: 300 });
+
+    const brokerIgnoresLocalCurrencyQuote = capturePortfolioPerformanceValuation(makeState({
       positions: { GOOGL: { ...makeState().positions.GOOGL, quoteDetails: { currency: 'AMD' } } }
-    }), BASE, true)).toBeNull();
-    expect(capturePortfolioPerformanceValuation(makeState({
+    }), BASE, true);
+    expect(brokerIgnoresLocalCurrencyQuote).toMatchObject({ source: 'broker', equity: 200 });
+
+    const appFallbackForAmbiguousCash = capturePortfolioPerformanceValuation(makeState({
       brokerAccountInfo: { ...makeState().brokerAccountInfo!, balances: [
         { currency: 'USD', amount: 0, forecastIn: 0, forecastOut: 0, t2In: 0, t2Out: 0 },
         { currency: '', amount: 0, forecastIn: 0, forecastOut: 0, t2In: 0, t2Out: 0 }
       ] }
-    }), BASE, true)).toBeNull();
-    expect(capturePortfolioPerformanceValuation(makeState({
+    }), BASE, true);
+    expect(appFallbackForAmbiguousCash).toMatchObject({ source: 'app-derived', equity: 300 });
+
+    const brokerIgnoresUnpricedLocalQuote = capturePortfolioPerformanceValuation(makeState({
       positions: { GOOGL: { ...makeState().positions.GOOGL, currentPrice: 0 } }
-    }), BASE, true)).toBeNull();
+    }), BASE, true);
+    expect(brokerIgnoresUnpricedLocalQuote).toMatchObject({ source: 'broker', equity: 200 });
   });
 });
 
@@ -156,6 +202,21 @@ describe('appendDailyPerformanceValuation', () => {
     expect(appendDailyPerformanceValuation(withUpgrade, older)).toEqual(withUpgrade);
   });
 
+  it('upgrades same-day app estimates to broker data and never downgrades broker evidence', () => {
+    const appEstimate = { ...snapshot(BASE, 300), source: 'app-derived' as const };
+    const brokerValue = { ...snapshot(BASE + 2 * 60 * 60 * 1000, 200), source: 'broker' as const };
+    const appFirst = appendDailyPerformanceValuation([], appEstimate);
+    const brokerUpgrade = appendDailyPerformanceValuation(appFirst, brokerValue);
+    expect(brokerUpgrade).toHaveLength(1);
+    expect(brokerUpgrade[0]).toMatchObject({ source: 'broker', equity: 200 });
+
+    const laterFallback = {
+      ...snapshot(BASE + 4 * 60 * 60 * 1000, 350),
+      source: 'app-derived' as const
+    };
+    expect(appendDailyPerformanceValuation(brokerUpgrade, laterFallback)).toEqual(brokerUpgrade);
+  });
+
   it('bounds retained daily history', () => {
     let values: PortfolioPerformanceValuationSnapshot[] = [];
     for (let day = 0; day < 5; day += 1) {
@@ -172,6 +233,21 @@ describe('appendDailyPerformanceValuation', () => {
 });
 
 describe('buildPortfolioPerformanceReport', () => {
+  it('withholds returns when the measurement window mixes broker and app-derived valuations', () => {
+    const report = buildPortfolioPerformanceReport({
+      performanceValuations: [
+        { ...snapshot(BASE, 1_000), source: 'app-derived' },
+        { ...snapshot(BASE + DAY, 1_000), source: 'broker' }
+      ],
+      transactionEvents: [],
+      cashflows: []
+    });
+
+    expect(report).toMatchObject({ status: 'unavailable', source: 'mixed' });
+    expect(report.reason).toContain('cannot mix broker-reported valuations with app-derived fallback estimates');
+    expect(report.timeWeighted).toBeUndefined();
+  });
+
   it('adapts verified deposit events and daily valuation snapshots into TWR, XIRR and account attribution', () => {
     const start = BASE;
     const end = BASE + DAY;

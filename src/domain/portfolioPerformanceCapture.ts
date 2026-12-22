@@ -1,4 +1,4 @@
-import { calculatePortfolioValuation, getPortfolioValuationReliability } from './portfolioValuation';
+import { calculatePortfolioValuation, getPortfolioValuationReliability, getPositiveMarketPrice } from './portfolioValuation';
 import type { PortfolioPerformanceValuationSnapshot, PortfolioState } from '../types/portfolio';
 
 const MAX_PORTFOLIO_PERFORMANCE_SNAPSHOTS = 1095;
@@ -40,42 +40,124 @@ function quoteQuality(
   return 'fresh';
 }
 
-/**
- * Capture one account-currency valuation using canonical app positions and
- * cash-backed holdings. Broker aggregates are used only to resolve currency;
- * they never replace app-owned quantities or lots.
- *
- * Returns null when a comparable, single-currency equity snapshot cannot be
- * built. Stale or unverifiable inputs can be captured, but remain provisional.
- */
+/** Legacy records without provenance remain explicitly app-derived. */
+export function getPortfolioPerformanceValuationSource(
+  snapshot: Pick<PortfolioPerformanceValuationSnapshot, 'source'>
+): 'broker' | 'app-derived' {
+  return snapshot.source === 'broker' ? 'broker' : 'app-derived';
+}
 
-export function capturePortfolioPerformanceValuation(
+function hasPositionIntegrityIssues(account: NonNullable<PortfolioState['brokerAccountInfo']>): boolean {
+  return (account.positionIntegrityIssues?.length ?? 0) > 0 ||
+    (account.lastRefreshIssue?.positionIntegrityIssues?.length ?? 0) > 0;
+}
+
+/**
+ * Capture broker own-funds using TradeNet's authoritative components:
+ * USD free cash plus the provider-reported market value of every open USD position.
+ * Local quantities, quote prices and the separately maintained app cash field are
+ * intentionally not mixed into this calculation.
+ */
+function captureBrokerPortfolioPerformanceValuation(
   state: PortfolioState,
   timestamp: number,
   cashflowHistoryComplete: boolean
 ): PortfolioPerformanceValuationSnapshot | null {
-  if (!Number.isSafeInteger(timestamp) || timestamp <= 0) return null;
-
   const account = state.brokerAccountInfo;
-  if (!account?.loaded || account.status === 'unavailable' || !Array.isArray(account.balances)) return null;
-  if (account.quality === 'partial' ||
-      (account.positionIntegrityIssues?.length ?? 0) > 0 ||
-      (account.lastRefreshIssue?.positionIntegrityIssues?.length ?? 0) > 0) return null;
+  if (!account?.loaded ||
+      account.status === 'unavailable' ||
+      account.quality !== 'complete' ||
+      !Array.isArray(account.balances) ||
+      !Array.isArray(account.positions) ||
+      hasPositionIntegrityIssues(account)) return null;
 
-  const balanceCurrencyValues = account.balances.map(row => currencyCode(row.currency));
-  if (balanceCurrencyValues.length === 0 || balanceCurrencyValues.some(value => value === null)) return null;
-  const balanceCurrencies = new Set(balanceCurrencyValues as string[]);
-  if (balanceCurrencies.size !== 1) return null;
-  const currency = balanceCurrencyValues[0] as string;
+  const usdBalances = account.balances.filter(row =>
+    typeof row.currency === 'string' && row.currency.trim().toUpperCase() === 'USD'
+  );
+  if (account.balances.length !== 1 || usdBalances.length !== 1) return null;
+  const brokerCash = finiteNumber(usdBalances[0].amount);
+  if (brokerCash === null) return null;
 
+  const marketItems = new Map<string, number>();
+  let pricedHoldings = 0;
+  for (const position of account.positions) {
+    if (typeof position.ticker !== 'string' || !position.ticker.trim() ||
+        typeof position.currency !== 'string' || position.currency.trim().toUpperCase() !== 'USD') {
+      return null;
+    }
+    const quantity = finiteNumber(position.quantity);
+    const marketValue = finiteNumber(position.marketValue);
+    if (quantity === null || quantity < 0) return null;
+    if (position.direction !== undefined && position.direction !== 'long') return null;
+    if (quantity === 0) {
+      if (marketValue !== null && Math.abs(marketValue) > 0.01) return null;
+      continue;
+    }
+    if (marketValue === null) return null;
+    const key = 'position:' + position.ticker.trim().toUpperCase();
+    marketItems.set(key, (marketItems.get(key) || 0) + marketValue);
+    pricedHoldings += 1;
+  }
+
+  const cashBalance = Math.max(0, brokerCash);
+  const marginDebt = Math.max(0, -brokerCash);
+  const equity = cashBalance +
+    [...marketItems.values()].reduce((sum, value) => sum + value, 0) -
+    marginDebt;
+  if (!Number.isFinite(equity)) return null;
+
+  const sortedMarketItems = [...marketItems.entries()].sort((a, b) => b[1] - a[1]);
+  const keptItems = sortedMarketItems.slice(0, MAX_ATTRIBUTION_POSITION_ITEMS);
+  const remainingValue = sortedMarketItems.slice(MAX_ATTRIBUTION_POSITION_ITEMS)
+    .reduce((sum, [, value]) => sum + value, 0);
+  const items = keptItems.map(([key, value]) => ({ key, value }));
+  if (remainingValue !== 0) items.push({ key: OTHER_HOLDINGS_ITEM_KEY, value: remainingValue });
+  items.push({ key: CASH_ITEM_KEY, value: cashBalance });
+  items.push({ key: MARGIN_DEBT_ITEM_KEY, value: -marginDebt });
+
+  const itemTotal = items.reduce((sum, item) => sum + item.value, 0);
+  if (Math.abs(itemTotal - equity) > Math.max(0.02, Math.abs(equity) * 1e-10)) return null;
+
+  const observedAt = finiteNumber(account.observedAt);
+  const receivedAt = finiteNumber(account.receivedAt);
+  const quality = account.status === 'current' && observedAt !== null
+    ? 'current'
+    : 'provisional';
+
+  return {
+    timestamp,
+    equity,
+    currency: 'USD',
+    quality,
+    source: 'broker',
+    cashflowHistoryComplete,
+    items,
+    pricedHoldings,
+    unpricedHoldings: 0,
+    provider: account.provider || 'freedom-tradenet',
+    brokerObservedAt: observedAt,
+    brokerReceivedAt: receivedAt
+  };
+}
+
+/**
+ * Clearly labelled fallback using the app's canonical positions, local free cash,
+ * and accepted quotes. This path is never represented as broker-reported equity.
+ */
+function captureAppDerivedPerformanceValuation(
+  state: PortfolioState,
+  timestamp: number,
+  cashflowHistoryComplete: boolean
+): PortfolioPerformanceValuationSnapshot | null {
+  const account = state.brokerAccountInfo;
   const brokerCurrencyByTicker = new Map<string, string>();
-  for (const row of account.positions || []) {
+  for (const row of account?.positions || []) {
     const ticker = typeof row.ticker === 'string' ? row.ticker.trim().toUpperCase() : '';
-    const rowCurrency = currencyCode(row.currency);
-    if (!ticker || !rowCurrency) continue;
+    const currency = currencyCode(row.currency);
+    if (!ticker || !currency) continue;
     const previous = brokerCurrencyByTicker.get(ticker);
-    if (previous && previous !== rowCurrency) return null;
-    brokerCurrencyByTicker.set(ticker, rowCurrency);
+    if (previous && previous !== currency) return null;
+    brokerCurrencyByTicker.set(ticker, currency);
   }
 
   const positions = Object.values(state.positions || {}).filter(position =>
@@ -90,7 +172,7 @@ export function capturePortfolioPerformanceValuation(
   let unknownQuotes = 0;
   for (const position of positions) {
     const resolvedCurrency = quoteCurrency(position.ticker, position.quoteDetails, brokerCurrencyByTicker);
-    if (resolvedCurrency !== currency) return null;
+    if (resolvedCurrency !== 'USD') return null;
     const quality = quoteQuality(position.quoteDetails);
     if (quality === 'stale') staleQuotes += 1;
     else if (quality === 'delayed') delayedQuotes += 1;
@@ -98,7 +180,7 @@ export function capturePortfolioPerformanceValuation(
   }
   for (const holding of cashHoldings) {
     const resolvedCurrency = quoteCurrency(holding.ticker, holding.quoteDetails, brokerCurrencyByTicker);
-    if (resolvedCurrency !== currency) return null;
+    if (resolvedCurrency !== 'USD') return null;
     const quality = quoteQuality(holding.quoteDetails);
     if (quality === 'stale') staleQuotes += 1;
     else if (quality === 'delayed') delayedQuotes += 1;
@@ -117,16 +199,17 @@ export function capturePortfolioPerformanceValuation(
   const reliability = getPortfolioValuationReliability({
     accountBalanceAvailable: valuation.accountBalanceAvailable,
     freeCashAvailable: valuation.freeCashAvailable,
-    accountBalanceStale: account.status !== 'current' ||
+    accountBalanceStale: !account ||
+      account.status !== 'current' ||
       account.quality !== 'complete' ||
-      !Number.isFinite(account.observedAt),
+      !Number.isFinite(account.observedAt) ||
+      hasPositionIntegrityIssues(account),
     unpricedHoldings: valuation.unpricedHoldings,
     staleQuotes,
     delayedQuotes,
     unknownQuotes,
     unavailableQuotes: 0
   });
-  if (reliability === 'incomplete') return null;
 
   const marketItems = new Map<string, number>();
   for (const position of positions) {
@@ -137,8 +220,9 @@ export function capturePortfolioPerformanceValuation(
   }
   for (const holding of cashHoldings) {
     const key = 'cash-holding:' + holding.ticker.trim().toUpperCase();
-    const price = finiteNumber(holding.currentPrice) ?? finiteNumber(holding.price);
-    const amount = Number(holding.shares) * Number(price);
+    const price = getPositiveMarketPrice(holding.currentPrice, holding.price);
+    if (price === null) return null;
+    const amount = Number(holding.shares) * price;
     if (!Number.isFinite(amount)) return null;
     marketItems.set(key, (marketItems.get(key) || 0) + amount);
   }
@@ -153,23 +237,39 @@ export function capturePortfolioPerformanceValuation(
   items.push({ key: MARGIN_DEBT_ITEM_KEY, value: -valuation.marginDebt });
 
   const itemTotal = items.reduce((sum, item) => sum + item.value, 0);
-  if (Math.abs(itemTotal - valuation.equity) > Math.max(0.02, Math.abs(valuation.equity) * 1e-10)) {
-    return null;
-  }
+  if (Math.abs(itemTotal - valuation.equity) > Math.max(0.02, Math.abs(valuation.equity) * 1e-10)) return null;
 
+  const observedAt = finiteNumber(account?.observedAt);
+  const receivedAt = finiteNumber(account?.receivedAt);
   return {
     timestamp,
     equity: valuation.equity,
-    currency,
+    currency: 'USD',
     quality: reliability === 'current' ? 'current' : 'provisional',
+    source: 'app-derived',
     cashflowHistoryComplete,
     items,
     pricedHoldings: valuation.pricedHoldings,
     unpricedHoldings: valuation.unpricedHoldings,
-    provider: account.provider || 'unknown',
-    brokerObservedAt: Number.isFinite(account.observedAt) ? account.observedAt as number : null,
-    brokerReceivedAt: Number.isFinite(account.receivedAt) ? account.receivedAt : null
+    provider: account?.provider || 'app-derived',
+    brokerObservedAt: observedAt,
+    brokerReceivedAt: receivedAt
   };
+}
+
+/**
+ * Prefer TradeNet's account free-cash and per-position market-value snapshot.
+ * When that snapshot is unavailable or incomplete, retain the existing local
+ * valuation as an explicitly tagged app-derived fallback.
+ */
+export function capturePortfolioPerformanceValuation(
+  state: PortfolioState,
+  timestamp: number,
+  cashflowHistoryComplete: boolean
+): PortfolioPerformanceValuationSnapshot | null {
+  if (!Number.isSafeInteger(timestamp) || timestamp <= 0) return null;
+  return captureBrokerPortfolioPerformanceValuation(state, timestamp, cashflowHistoryComplete) ||
+    captureAppDerivedPerformanceValuation(state, timestamp, cashflowHistoryComplete);
 }
 
 function utcDay(timestamp: number): string {
@@ -188,10 +288,16 @@ export function appendDailyPerformanceValuation(
   const last = safeExisting[safeExisting.length - 1];
 
   if (last && utcDay(last.timestamp) === utcDay(incoming.timestamp)) {
+    const lastSource = getPortfolioPerformanceValuationSource(last);
+    const incomingSource = getPortfolioPerformanceValuationSource(incoming);
+    // Broker evidence wins over an app estimate for the same UTC day, even when
+    // the estimate was captured later. Never replace broker evidence with fallback.
+    if (lastSource === 'broker' && incomingSource !== 'broker') return safeExisting;
+    const isSourceUpgrade = lastSource !== 'broker' && incomingSource === 'broker';
     const isNewerObservation = incoming.timestamp > last.timestamp;
     const qualityDowngrade = last.quality === 'current' && incoming.quality !== 'current';
     const coverageDowngrade = last.cashflowHistoryComplete && !incoming.cashflowHistoryComplete;
-    if (!isNewerObservation || qualityDowngrade || coverageDowngrade) return safeExisting;
+    if (!isSourceUpgrade && (!isNewerObservation || qualityDowngrade || coverageDowngrade)) return safeExisting;
     safeExisting[safeExisting.length - 1] = incoming;
   } else {
     if (last && incoming.timestamp <= last.timestamp) return safeExisting;
@@ -209,6 +315,7 @@ export function isPortfolioPerformanceValuationSnapshot(value: unknown): value i
   if (typeof row.equity !== 'number' || !Number.isFinite(row.equity)) return false;
   if (currencyCode(row.currency) === null) return false;
   if (row.quality !== 'current' && row.quality !== 'provisional') return false;
+  if (row.source !== undefined && row.source !== 'broker' && row.source !== 'app-derived') return false;
   if (typeof row.cashflowHistoryComplete !== 'boolean') return false;
   if (!Array.isArray(row.items) || row.items.length === 0) return false;
   if (!row.items.every(item => item && typeof item === 'object' &&
