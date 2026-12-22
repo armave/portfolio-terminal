@@ -2051,8 +2051,16 @@ try {
     const startupCalls = worker.calls
       .filter((call) => call.pathname === '/api/auth/startup-bundle')
       .map((call) => ({ method: call.method, status: call.responseStatus, hasToken: Boolean(call.token) }));
+    const authCalls = worker.calls
+      .filter((call) => call.pathname.startsWith('/api/auth/'))
+      .map((call) => ({
+        method: call.method,
+        pathname: call.pathname,
+        status: call.responseStatus,
+        hasToken: Boolean(call.token)
+      }));
     throw new Error('Administrator startup did not receive the authenticated startup bundle: ' +
-      JSON.stringify(startupCalls));
+      JSON.stringify({ startupCalls, authCalls }));
   }
   if (worker.count('GET', '/api/guest-portfolio') !== 0) {
     throw new Error('Administrator startup unexpectedly requested the guest-scoped projection.');
