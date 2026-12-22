@@ -14,19 +14,28 @@ describe('on-demand application code splitting', () => {
     expect(main).toContain("appRuntimePromise = import('../app')");
     expect(main).toContain("apiRuntimePromise = import('./services/api')");
     expect(main).toContain('startupPreparation = startupPreparation ?? runtime.prepareStartup();');
-    expect(main).toContain('window.requestAnimationFrame(() => {');
-    expect(main).toContain('void startApplication();');
+    expect(main).toContain('const runtimePromise = loadAppRuntime();');
+    expect(main).toContain('void startApplication(runtimePromise);');
+    expect(main).toContain('preparePwaStartupUpdate<ServiceWorker>');
     expect(main).not.toContain('initialServiceWorkerUpdateCheckSettled');
     expect(main).toContain('!startupOverlayDismissed ||\n    !initialWorkspaceSyncSettled');
     const bootstrapStart = main.indexOf('async function bootstrapApplication()');
     const bootstrap = main.slice(bootstrapStart);
     const shellMount = bootstrap.indexOf('mountPreactApplication();');
+    const watchdog = bootstrap.indexOf('armStartupWatchdog();');
+    const runtimeLoad = bootstrap.indexOf('const runtimePromise = loadAppRuntime();');
     const animationFrame = bootstrap.indexOf('window.requestAnimationFrame(() => {');
-    const applicationStart = bootstrap.indexOf('void startApplication();');
+    const applicationStart = bootstrap.indexOf('void startApplication(runtimePromise);');
     expect(bootstrapStart).toBeGreaterThanOrEqual(0);
     expect(shellMount).toBeGreaterThanOrEqual(0);
-    expect(animationFrame).toBeGreaterThan(shellMount);
+    expect(watchdog).toBeGreaterThan(shellMount);
+    expect(runtimeLoad).toBeGreaterThan(watchdog);
+    expect(animationFrame).toBeGreaterThan(runtimeLoad);
     expect(applicationStart).toBeGreaterThan(animationFrame);
+    const startApplication = main.slice(main.indexOf('async function startApplication('), bootstrapStart);
+    expect(startApplication.indexOf('preparePwaStartupUpdate<ServiceWorker>')).toBeLessThan(
+      startApplication.indexOf('await runtimePromise')
+    );
   });
 
   it('loads infrequently used desks and market insights through lazy component imports', () => {
@@ -49,6 +58,12 @@ describe('on-demand application code splitting', () => {
     expect(app).toContain('Preparing balance');
     expect(app).toContain('Preparing trades');
     expect(app).toContain('Preparing settings');
+    expect(readSource('../components/DeskLoading.tsx')).toContain('data-desk-loading="true"');
+    const preloader = readSource('../services/deskChunkPreloader.ts');
+    expect(preloader).toContain("import('../components/CashCushionDesk')");
+    expect(preloader).toContain("import('../components/ClosedHistoryDesk')");
+    expect(preloader).toContain("import('../components/SettingsDesk')");
+    expect(preloader).toContain("import('../components/SummaryMetricsGrid')");
   });
 
   it('loads Margin presentation panels from independent lazy modules', () => {

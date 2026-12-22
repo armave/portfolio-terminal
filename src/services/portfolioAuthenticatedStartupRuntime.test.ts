@@ -8,6 +8,7 @@ import {
 
 function createFixture(role: AuthenticatedStartupRole = 'admin', secret = 'valid-secret') {
   const calls: string[] = [];
+  const trackedSymbols: string[] = [];
   let currentRole = role;
   const dependencies: PortfolioAuthenticatedStartupDependencies = {
     beginWorkspaceActivation: vi.fn(() => calls.push('begin-workspace-activation')),
@@ -20,6 +21,10 @@ function createFixture(role: AuthenticatedStartupRole = 'admin', secret = 'valid
     initializeOfflineHistoryStorage: vi.fn(async () => { calls.push('initialize-offline-history'); }),
     setGatewaySecret: vi.fn((value) => calls.push(`secret:${value}`)),
     getAccountRole: () => currentRole,
+    getActiveView: () => 'COMBINED',
+    preloadDeskChunks: vi.fn((view) => calls.push(`preload:${view}`)),
+    getTrackedQuoteSymbols: () => [...trackedSymbols],
+    refreshNewTrackedQuotes: vi.fn(async (tickers) => calls.push(`delta-quotes:${tickers.join(',')}`)),
     pullGuestPortfolioSnapshot: vi.fn(async () => calls.push('pull-guest-snapshot')),
     importSavedAdminWorkspace: vi.fn(() => calls.push('import-admin-workspace')),
     applyOvernightRollover: vi.fn(() => calls.push('rollover')),
@@ -45,6 +50,7 @@ function createFixture(role: AuthenticatedStartupRole = 'admin', secret = 'valid
   const runtime = createPortfolioAuthenticatedStartupRuntime(dependencies);
   return {
     calls,
+    trackedSymbols,
     dependencies,
     runtime,
     start: () => runtime.startApp(secret)
@@ -61,9 +67,9 @@ describe('portfolio authenticated startup runtime', () => {
 
     await fixture.start();
 
-    expect(fixture.calls.slice(0, 13)).toEqual([
+    expect(fixture.calls.slice(0, 15)).toEqual([
       'begin-workspace-activation', 'publish-user', 'load-rules', 'secret:valid-secret',
-      'import-admin-workspace', 'rollover',
+      'pull-shared-cloud', 'preload:COMBINED', 'import-admin-workspace', 'rollover',
       'resolve-interval:admin', 'set-interval:admin-interval', 'rollover-timer:true',
       'quote-refresh-start', 'saved-admin-view', 'scroll', 'hide-loading'
     ]);
@@ -75,7 +81,7 @@ describe('portfolio authenticated startup runtime', () => {
       expect(fixture.dependencies.renderBoardAnalystConsensus).toHaveBeenCalledTimes(1);
       expect(fixture.dependencies.recoverPendingCloudWrites).toHaveBeenCalledTimes(1);
     });
-    expect(fixture.calls.indexOf('hide-loading')).toBeLessThan(fixture.calls.indexOf('pull-shared-cloud'));
+    expect(fixture.calls.indexOf('pull-shared-cloud')).toBeLessThan(fixture.calls.indexOf('hide-loading'));
     expect(fixture.calls.indexOf('hide-loading')).toBeLessThan(fixture.calls.indexOf('refresh-quotes'));
   });
 
@@ -107,6 +113,78 @@ describe('portfolio authenticated startup runtime', () => {
     ]);
     await vi.waitFor(() => expect(fixture.dependencies.recoverPendingCloudWrites).toHaveBeenCalledTimes(2));
     expect(fixture.dependencies.beginWorkspaceActivation).toHaveBeenCalledTimes(2);
+  });
+
+  it('preloads the authenticated target desk before account-scoped IndexedDB hydration', async () => {
+    const fixture = createFixture('admin');
+    const preparedContext = vi.fn(() => ({ role: 'admin' as const, view: 'BALANCE' }));
+    fixture.dependencies.getPreparedStartupContext = preparedContext;
+
+    await fixture.start();
+
+    expect(preparedContext).toHaveBeenCalledWith('valid-secret');
+    expect(fixture.calls.indexOf('preload:BALANCE'))
+      .toBeLessThan(fixture.calls.indexOf('publish-user'));
+    expect(fixture.dependencies.preloadDeskChunks).toHaveBeenCalledWith('COMBINED', 'admin');
+  });
+
+  it('starts quotes from the restored local watchlist and fetches only symbols added by the cloud snapshot', async () => {
+    const fixture = createFixture('admin');
+    fixture.trackedSymbols.push('AAPL');
+    let acceptSnapshot!: () => void;
+    let finishCloudPull!: () => void;
+    (fixture.dependencies.pullSharedCloudState as ReturnType<typeof vi.fn>).mockImplementation(
+      (onSnapshotApplied?: () => void) => {
+        fixture.calls.push('pull-shared-cloud');
+        acceptSnapshot = () => onSnapshotApplied?.();
+        return new Promise<void>((resolve) => { finishCloudPull = resolve; });
+      }
+    );
+
+    await fixture.start();
+    await vi.waitFor(() => expect(fixture.dependencies.refreshLivePrices).toHaveBeenCalledTimes(1));
+    expect(fixture.calls.indexOf('pull-shared-cloud'))
+      .toBeLessThan(fixture.calls.indexOf('refresh-quotes'));
+    expect(fixture.dependencies.preloadDeskChunks).toHaveBeenCalledWith('COMBINED', 'admin');
+    expect(fixture.dependencies.refreshNewTrackedQuotes).not.toHaveBeenCalled();
+
+    fixture.trackedSymbols.push('MSFT');
+    acceptSnapshot();
+    await vi.waitFor(() => expect(fixture.dependencies.refreshNewTrackedQuotes).toHaveBeenCalledWith(['MSFT']));
+    acceptSnapshot();
+    expect(fixture.dependencies.refreshNewTrackedQuotes).toHaveBeenCalledTimes(1);
+    finishCloudPull();
+    await vi.waitFor(() => expect(fixture.dependencies.recoverPendingCloudWrites).toHaveBeenCalledTimes(1));
+  });
+
+  it('starts the remote snapshot immediately after storage activation and defers an immediate commit callback safely', async () => {
+    const fixture = createFixture('admin');
+    let finishCloudPull!: () => void;
+    (fixture.dependencies.pullSharedCloudState as ReturnType<typeof vi.fn>).mockImplementation(
+      (onSnapshotApplied?: () => void) => {
+        fixture.calls.push('pull-shared-cloud');
+        onSnapshotApplied?.();
+        return new Promise<void>((resolve) => { finishCloudPull = resolve; });
+      }
+    );
+
+    await fixture.start();
+
+    expect(fixture.calls.indexOf('publish-user'))
+      .toBeLessThan(fixture.calls.indexOf('pull-shared-cloud'));
+    expect(fixture.calls.indexOf('pull-shared-cloud'))
+      .toBeLessThan(fixture.calls.indexOf('import-admin-workspace'));
+    expect(fixture.calls.indexOf('begin-workspace-activation'))
+      .toBeLessThan(fixture.calls.indexOf('pull-shared-cloud'));
+    await vi.waitFor(() => expect(fixture.dependencies.refreshLivePrices).toHaveBeenCalledTimes(1));
+    expect(fixture.dependencies.recoverPendingCloudWrites).not.toHaveBeenCalled();
+    expect(fixture.dependencies.onWorkspaceSyncSettled).not.toHaveBeenCalled();
+
+    finishCloudPull();
+    await vi.waitFor(() => {
+      expect(fixture.dependencies.recoverPendingCloudWrites).toHaveBeenCalledTimes(1);
+      expect(fixture.dependencies.onWorkspaceSyncSettled).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('starts initial quotes after snapshot acceptance but keeps writes and PWA readiness gated until the full pull settles', async () => {
@@ -191,7 +269,7 @@ describe('portfolio authenticated startup runtime', () => {
       expect(fixture.dependencies.pullGuestPortfolioSnapshot).toHaveBeenCalledTimes(1);
       expect(fixture.dependencies.finishInitialQuoteRefresh).toHaveBeenCalledTimes(1);
     });
-    expect(fixture.calls.indexOf('hide-loading')).toBeLessThan(fixture.calls.indexOf('pull-guest-snapshot'));
+    expect(fixture.calls.indexOf('pull-guest-snapshot')).toBeLessThan(fixture.calls.indexOf('hide-loading'));
   });
 
   it('initializes the offline history cache only for unauthenticated startup', async () => {

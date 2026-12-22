@@ -247,7 +247,7 @@ function mountPreactApplication() {
 let startupPreparation: ReturnType<AppRuntime['prepareStartup']> | null = null;
 let startupRuntimeImportFailed = false;
 
-async function startApplication(): Promise<void> {
+async function startApplication(runtimePromise: Promise<AppRuntime> = loadAppRuntime()): Promise<void> {
   const updateActivationRequested = await preparePwaStartupUpdate<ServiceWorker>({
     isVisible: () => document.visibilityState === 'visible',
     hasController: () => Boolean(navigator.serviceWorker?.controller),
@@ -273,7 +273,7 @@ async function startApplication(): Promise<void> {
   if (updateActivationRequested) return;
 
   try {
-    const runtime = await loadAppRuntime();
+    const runtime = await runtimePromise;
     startupRuntimeImportFailed = false;
     startupPreparation = startupPreparation ?? runtime.prepareStartup();
     await runtime.initApp(startupPreparation);
@@ -299,11 +299,13 @@ async function bootstrapApplication() {
   mountPreactApplication();
   armStartupWatchdog();
 
-  // The root orchestration module is fetched only after the shell has had its
-  // first paint. Credential restoration then overlaps the rest of bootstrap.
+  // Begin downloading the orchestration graph immediately. Its execution still
+  // waits behind the first paint and PWA-safe update decision in startApplication.
+  const runtimePromise = loadAppRuntime();
+  void runtimePromise.catch(() => undefined);
   window.requestAnimationFrame(() => {
     window.requestAnimationFrame(() => {
-      void startApplication();
+      void startApplication(runtimePromise);
     });
   });
 }

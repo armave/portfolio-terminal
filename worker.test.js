@@ -4115,6 +4115,17 @@ describe('Cloudflare authentication edge rate limiting', () => {
     });
   }
 
+  function authGetRequest(pathname, headers = {}) {
+    return new Request(`https://worker.test${pathname}`, {
+      method: 'GET',
+      headers: {
+        Origin: origin,
+        'CF-Connecting-IP': clientIp,
+        ...headers
+      }
+    });
+  }
+
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
@@ -4182,6 +4193,9 @@ describe('Cloudflare authentication edge rate limiting', () => {
     await worker.fetch(authRequest('/api/auth/verify'), env);
     await worker.fetch(authRequest('/api/auth/me'), env);
     await worker.fetch(authRequest('/api/auth/cloud-key'), env);
+    await worker.fetch(authGetRequest('/api/auth/startup-bundle', {
+      Authorization: 'Bearer session-token'
+    }), env);
     await worker.fetch(authRequest('/api/auth/users'), env);
     await worker.fetch(authRequest('/api/auth/preview'), env);
 
@@ -4190,10 +4204,71 @@ describe('Cloudflare authentication edge rate limiting', () => {
       `auth:/api/auth/verify:${clientIp}`,
       `auth:/api/auth/me:${clientIp}`,
       `auth:/api/auth/cloud-key:${clientIp}`,
+      `auth:/api/auth/startup-bundle:${clientIp}`,
       `auth:/api/auth/users:${clientIp}`,
       `auth:/api/auth/preview:${clientIp}`
     ]);
-    expect(env.doFetch).toHaveBeenCalledTimes(6);
+    expect(env.doFetch).toHaveBeenCalledTimes(7);
+  });
+
+  it('applies guest account limiting to the single startup-bundle DO response', async () => {
+    const env = buildEnv();
+    const guestLimiter = { limit: vi.fn(async () => ({ success: false })) };
+    env.GUEST_ACCOUNT_RATE_LIMITER = guestLimiter;
+    env.doFetch.mockResolvedValue(new Response(JSON.stringify({
+      user: { id: 'guest-42', role: 'guest' },
+      guestPortfolio: { snapshot: { updatedAt: 0, tranches: [] }, ledger: [], ledgerUpdatedAt: 0, revision: 0 }
+    }), { status: 200, headers: {
+      'Content-Type': 'application/json',
+      'Cache-Control': 'no-store',
+      'X-Portfolio-Auth-Role': 'guest',
+      'X-Portfolio-Auth-Account': 'guest-42'
+    } }));
+
+    const response = await worker.fetch(authGetRequest('/api/auth/startup-bundle', {
+      Authorization: 'Bearer valid-guest-token'
+    }), env);
+
+    expect(response.status).toBe(429);
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+    expect(guestLimiter.limit).toHaveBeenCalledWith({
+      key: `proxy:me:guest-42:${clientIp}`
+    });
+    // The response already contains a validated principal; do not spend another
+    // Durable Object request on /api/auth/verify for the guest limiter key.
+    expect(env.doFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('strips Durable Object principal metadata before returning the bundle to the browser', async () => {
+    const env = buildEnv();
+    env.GUEST_ACCOUNT_RATE_LIMITER = { limit: vi.fn(async () => ({ success: true })) };
+    env.doFetch.mockResolvedValue(new Response(JSON.stringify({
+      user: { id: 'guest-42', role: 'guest' },
+      guestPortfolio: { snapshot: { updatedAt: 0, tranches: [] }, ledger: [], ledgerUpdatedAt: 0, revision: 0 }
+    }), { status: 200, headers: {
+      'Cache-Control': 'no-store',
+      'X-Portfolio-Auth-Role': 'guest',
+      'X-Portfolio-Auth-Account': 'guest-42'
+    } }));
+
+    const response = await worker.fetch(authGetRequest('/api/auth/startup-bundle', {
+      Authorization: 'Bearer valid-guest-token'
+    }), env);
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+    expect(response.headers.get('X-Portfolio-Auth-Role')).toBeNull();
+    expect(response.headers.get('X-Portfolio-Auth-Account')).toBeNull();
+    expect(env.doFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects non-GET startup-bundle requests without forwarding a mutation', async () => {
+    const env = buildEnv();
+    const response = await worker.fetch(authRequest('/api/auth/startup-bundle'), env);
+
+    expect(response.status).toBe(405);
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+    expect(env.doFetch).not.toHaveBeenCalled();
   });
 
   it('fails closed in production when the required binding is missing', async () => {
