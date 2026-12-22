@@ -1,0 +1,214 @@
+import { describe, expect, it, vi } from 'vitest';
+import { createCloudHistorySyncRuntime } from './cloudHistorySyncRuntime';
+
+function createHistoryRuntime(
+  fetchImpl: typeof fetch,
+  decryptCloudPayload: (payload: string) => Promise<{ plaintext: string; legacy: boolean }>,
+  encryptCloudPayload: (plaintext: string) => Promise<string> = async plaintext => plaintext
+) {
+  const markMigrationComplete = vi.fn();
+  const writeCalls: Array<{ input: RequestInfo | URL; init: RequestInit; current: () => boolean }> = [];
+  const pushCloudWrite = async (
+    input: RequestInfo | URL,
+    init: RequestInit,
+    isCurrentSession: () => boolean
+  ): Promise<Response> => {
+    writeCalls.push({ input, init, current: isCurrentSession });
+    return fetchImpl(input, init);
+  };
+  const runtime = createCloudHistorySyncRuntime({
+    apiUrl: path => new URL(path, 'https://portfolio.example.test').toString(),
+    authHeaders: (secret, ifMatch) => ({
+      'Content-Type': 'application/json',
+      'X-App-Auth': secret,
+      Authorization: 'Bearer ' + secret,
+      ...(ifMatch ? { 'If-Match': ifMatch } : {})
+    }),
+    getActiveGatewaySecret: () => 'test-secret',
+    encryptCloudPayload,
+    decryptCloudPayload,
+    readCloudRevision: headers => {
+      const etag = headers?.get('ETag');
+      return etag ? Number(etag.replaceAll('"', '')) : null;
+    },
+    fetchWithTimeout: fetchImpl,
+    pushCloudWrite,
+    markClosedHistoryMigrationComplete: markMigrationComplete
+  });
+  return { runtime, markMigrationComplete, writeCalls };
+}
+
+function response(status: number, payload: unknown, revision?: number): Response {
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(revision === undefined ? {} : { ETag: '"' + revision + '"' })
+    }
+  });
+}
+
+describe('cloud history runtime', () => {
+  it('reuses the same-session decrypted snapshot when the metadata revision is unchanged', async () => {
+    const methods: string[] = [];
+    const fetchImpl = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const method = String(init?.method || 'GET').toUpperCase();
+      methods.push(method);
+      if (method === 'HEAD') return new Response(null, { status: 200, headers: { ETag: '"7"' } });
+      if (method === 'GET') {
+        return response(200, { encryptedPayload: 'encrypted-7' }, 7);
+      }
+      throw new Error('Unexpected request method: ' + method);
+    }) as unknown as typeof fetch;
+    const decrypt = vi.fn(async payload => ({
+      plaintext: JSON.stringify({ brokerExecutedTrades: [{ id: payload }], cashflows: [] }),
+      legacy: false
+    }));
+    const { runtime } = createHistoryRuntime(fetchImpl, decrypt);
+
+    const first = await runtime.pullCloudHistory('test-secret');
+    const second = await runtime.pullCloudHistory('test-secret');
+
+    expect(second).toEqual(first);
+    expect(methods).toEqual(['GET', 'HEAD']);
+    expect(decrypt).toHaveBeenCalledTimes(1);
+  });
+
+  it('downloads only a changed revision and writes against that accepted revision', async () => {
+    let revision = 7;
+    const methods: string[] = [];
+    const fetchImpl = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const method = String(init?.method || 'GET').toUpperCase();
+      methods.push(method);
+      if (method === 'HEAD') return new Response(null, { status: 200, headers: { ETag: '"' + revision + '"' } });
+      if (method === 'GET') return response(200, { encryptedPayload: 'encrypted-' + revision }, revision);
+      if (method === 'POST') {
+        revision += 1;
+        return response(200, { success: true, revision }, revision);
+      }
+      throw new Error('Unexpected request method: ' + method);
+    }) as unknown as typeof fetch;
+    const { runtime, writeCalls } = createHistoryRuntime(fetchImpl, async payload => ({
+      plaintext: JSON.stringify({ brokerExecutedTrades: [{ id: payload }], cashflows: [] }),
+      legacy: false
+    }));
+
+    await runtime.pullCloudHistory('test-secret');
+    revision = 8;
+    const latest = await runtime.pullCloudHistory('test-secret');
+    expect(latest?.brokerExecutedTrades).toEqual([{ id: 'encrypted-8' }]);
+
+    await expect(runtime.pushCloudHistory(latest!, 'test-secret')).resolves.toBe(false);
+    await expect(runtime.pushCloudHistory({
+      brokerExecutedTrades: [...(latest?.brokerExecutedTrades || []), { id: 'new-fill' }],
+      cashflows: []
+    }, 'test-secret')).resolves.toBe(true);
+
+    expect(methods).toEqual(['GET', 'HEAD', 'GET', 'POST']);
+    expect(new Headers(writeCalls[0].init.headers).get('If-Match')).toBe('"8"');
+    expect(writeCalls[0].current()).toBe(true);
+  });
+
+  it('serializes incoming history once and reuses its accepted plaintext for no-op comparison', async () => {
+    const methods: string[] = [];
+    const fetchImpl = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      methods.push(String(init?.method || 'GET').toUpperCase());
+      return response(200, { success: true, revision: 4 }, 4);
+    }) as unknown as typeof fetch;
+    const trade = { toJSON: vi.fn(() => ({ id: 'execution-1' })) };
+    const history = { brokerExecutedTrades: [trade], cashflows: [] };
+    const { runtime } = createHistoryRuntime(fetchImpl, async payload => ({
+      plaintext: payload,
+      legacy: false
+    }));
+
+    await expect(runtime.pushCloudHistory(history, 'test-secret', 3)).resolves.toBe(true);
+    expect(trade.toJSON).toHaveBeenCalledTimes(1);
+    trade.toJSON.mockClear();
+
+    await expect(runtime.pushCloudHistory(history, 'test-secret')).resolves.toBe(false);
+    expect(trade.toJSON).toHaveBeenCalledTimes(1);
+    expect(methods).toEqual(['POST']);
+  });
+
+  it('verifies a legacy encryption replacement by reading back the same serialized plaintext', async () => {
+    const canonicalHistory = {
+      brokerExecutedTrades: [{ id: 'legacy-trade' }],
+      cashflows: [{ id: 'legacy-cashflow' }]
+    };
+    const legacyPlaintext = JSON.stringify({
+      cashflows: canonicalHistory.cashflows,
+      brokerExecutedTrades: canonicalHistory.brokerExecutedTrades
+    });
+    let savedPlaintext = '';
+    let getCount = 0;
+    const methods: string[] = [];
+    const fetchImpl = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const method = String(init?.method || 'GET').toUpperCase();
+      methods.push(method);
+      if (method === 'GET') {
+        getCount += 1;
+        return response(200, {
+          encryptedPayload: getCount === 1 ? 'legacy-ciphertext' : 'modern-ciphertext'
+        }, getCount === 1 ? 7 : 8);
+      }
+      if (method === 'POST') return response(200, { success: true, revision: 8 }, 8);
+      throw new Error('Unexpected request method: ' + method);
+    }) as unknown as typeof fetch;
+    const { runtime, markMigrationComplete } = createHistoryRuntime(
+      fetchImpl,
+      async payload => ({
+        plaintext: payload === 'legacy-ciphertext' ? legacyPlaintext : savedPlaintext,
+        legacy: payload === 'legacy-ciphertext'
+      }),
+      async plaintext => {
+        savedPlaintext = plaintext;
+        return 'modern-ciphertext';
+      }
+    );
+
+    await expect(runtime.pullCloudHistory('test-secret')).resolves.toEqual(canonicalHistory);
+    expect(savedPlaintext).toBe(legacyPlaintext);
+    expect(methods).toEqual(['GET', 'POST', 'GET']);
+    expect(markMigrationComplete).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not serialize or write history after the session becomes stale', async () => {
+    const methods: string[] = [];
+    const fetchImpl = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      methods.push(String(init?.method || 'GET').toUpperCase());
+      return response(200, { success: true, revision: 4 }, 4);
+    }) as unknown as typeof fetch;
+    const { runtime } = createHistoryRuntime(fetchImpl, async payload => ({
+      plaintext: payload,
+      legacy: false
+    }));
+    const staleRow = { toJSON: vi.fn(() => ({ id: 'stale-execution' })) };
+
+    await expect(runtime.pushCloudHistory({
+      brokerExecutedTrades: [staleRow],
+      cashflows: []
+    }, 'test-secret', undefined, { isCurrentSession: () => false })).resolves.toBe(false);
+
+    expect(staleRow.toJSON).not.toHaveBeenCalled();
+    expect(methods).toEqual([]);
+  });
+
+  it('clears accepted history and in-flight request caches on runtime reset', async () => {
+    const methods: string[] = [];
+    const fetchImpl = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      methods.push(String(init?.method || 'GET').toUpperCase());
+      return response(200, { encryptedPayload: 'encrypted-history' }, 3);
+    }) as unknown as typeof fetch;
+    const { runtime } = createHistoryRuntime(fetchImpl, async payload => ({
+      plaintext: JSON.stringify({ brokerExecutedTrades: [{ id: payload }], cashflows: [] }),
+      legacy: false
+    }));
+
+    await runtime.pullCloudHistory('test-secret');
+    runtime.clearRequestCache();
+    await runtime.pullCloudHistory('test-secret');
+
+    expect(methods).toEqual(['GET', 'GET']);
+  });
+});

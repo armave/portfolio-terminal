@@ -2,24 +2,34 @@ import { logSafeDiagnostic } from './safeDiagnostics';
 import type { CloudRevisionCoordinator } from './cloudRevisionCoordinator';
 import { DEFAULT_REQUEST_TIMEOUT_MS, fetchAndConsumeWithTimeout } from './requestTimeout';
 import { getAppLanguage, translateText } from './i18n';
-import { assertValidCloudPortfolioPayload, normalizeCloudHistoryPayload } from './cloudPayloadValidation';
-import type { PortfolioState } from '../types/portfolio';
+import { assertValidCloudPortfolioPayload } from './cloudPayloadValidation';
+import { createCloudHistorySyncRuntime } from './cloudHistorySyncRuntime';
+import type { CloudHistoryPushOptions } from './cloudHistorySyncRuntime';
+export type { CloudHistoryPushOptions } from './cloudHistorySyncRuntime';
+import {
+  areCloudStatePayloadsEqual,
+  buildCloudSyncFailureDiagnostic,
+  buildCloudSyncStatus,
+  classifyCloudSyncFailure,
+  cloudStateFingerprint,
+  describeLargestCloudStateFields,
+  getCloudErrorMessage as errorMessage,
+  hasAesGcmV2Envelope,
+  isCloudRevisionNewer,
+  isCloudRevisionUnchanged,
+  isRecord,
+  isValidCloudRevision,
+  prepareCloudStateSnapshot,
+  resolveCloudWorkspaceConflict,
+  toCloudStateRecord
+} from './cloudWorkspaceSyncHelpers';
+import type { CloudStateInput, CloudStateRecord } from './cloudWorkspaceSyncHelpers';
 import type { FreedomExecutedTrade } from '../types/freedomTrade';
-import { reconcileCloudStateSnapshots } from './cloudSnapshotReconciliation';
 import { recordCloudSyncDiagnostic, type CloudSyncDiagnosticReason } from './cloudSyncDiagnostics';
 
 // The Worker accepts 20 MiB request bodies. AES-GCM's base64 envelope expands
 // plaintext by roughly 4/3, so keep enough headroom for the envelope and JSON wrapper.
 const MAX_CLOUD_STATE_PLAINTEXT_BYTES = 14 * 1024 * 1024;
-
-interface CloudStateRecord {
-  transactionEvents?: PortfolioState['transactionEvents'];
-  positions?: Record<string, { shares?: number | string }>;
-  cashCushion?: { freeCash?: number | string; holdings?: Array<{ ticker: string; shares: number | string }> };
-  balance?: number | string;
-  [key: string]: unknown;
-}
-type CloudStateInput = PortfolioState | CloudStateRecord;
 
 interface AcceptedCloudSnapshotCacheRecord {
   version: 1;
@@ -27,124 +37,6 @@ interface AcceptedCloudSnapshotCacheRecord {
   fingerprint: string;
   credentialFingerprint: string;
 }
-
-function isRecord(value: unknown): value is CloudStateRecord {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
-}
-
-function describeLargestCloudStateFields(state: CloudStateRecord): string {
-  const encoder = new TextEncoder();
-  return Object.entries(state)
-    .map(([name, value]) => {
-      const serialized = JSON.stringify(value);
-      return { name, bytes: encoder.encode(serialized ?? 'null').byteLength };
-    })
-    .sort((a, b) => b.bytes - a.bytes)
-    .slice(0, 5)
-    .map(({ name, bytes }) => `${name} (${(bytes / 1024 / 1024).toFixed(2)} MB)`)
-    .join(', ') || 'unavailable';
-}
-
-function errorMessage(value: unknown, fallback = 'Unknown error.'): string {
-  if (value instanceof Error) return value.message;
-  if (typeof value === 'string') return value;
-  if (isRecord(value) && typeof value.message === 'string') return value.message;
-  return fallback;
-}
-
-function toCloudStateRecord(value?: CloudStateInput): CloudStateRecord {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
-  return { ...value };
-}
-
-function prepareCloudStateSnapshot(value?: CloudStateInput): CloudStateRecord {
-  const snapshot = toCloudStateRecord(value);
-  delete snapshot.gatewaySecret;
-  delete snapshot.apiKeys;
-  delete snapshot.marginBalance;
-  delete snapshot.brokerExecutedTrades;
-  delete snapshot.cashflows;
-  if (Array.isArray(snapshot.closedTrades)) {
-    snapshot.closedTrades = snapshot.closedTrades.map((value: unknown) => {
-      const trade = isRecord(value) ? value : {};
-      return {
-        id: trade.id,
-        transactionEventId: trade.transactionEventId,
-        ticker: trade.ticker,
-        shares: trade.shares,
-        avgBuyPrice: trade.avgBuyPrice,
-        entryPrice: trade.entryPrice,
-        sellPrice: trade.sellPrice,
-        exitPrice: trade.exitPrice,
-        buyDate: trade.buyDate,
-        purchaseDate: trade.purchaseDate,
-        sellDate: trade.sellDate,
-        exitDate: trade.exitDate,
-        date: trade.date,
-        closedAt: trade.closedAt,
-        grossProfit: trade.grossProfit,
-        commissions: trade.commissions,
-        feesAndCommissions: trade.feesAndCommissions,
-        totalCommissions: trade.totalCommissions,
-        marginInterest: trade.marginInterest,
-        marginFee: trade.marginFee,
-        marginFeeAllocations: trade.marginFeeAllocations,
-        netProfit: trade.netProfit,
-        netRealizedGain: trade.netRealizedGain,
-        holdingDays: trade.holdingDays
-      };
-    });
-  }
-  delete snapshot.closedHistory;
-  return JSON.parse(JSON.stringify(snapshot)) as CloudStateRecord;
-}
-
-function canonicalCloudStateValue(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(canonicalCloudStateValue).join(',')}]`;
-  if (isRecord(value)) {
-    return `{${Object.keys(value).sort().map((key) =>
-      `${JSON.stringify(key)}:${canonicalCloudStateValue(value[key])}`
-    ).join(',')}}`;
-  }
-  return JSON.stringify(value) ?? 'null';
-}
-
-function cloudStateFingerprint(snapshot: CloudStateRecord): string {
-  const fingerprintState = { ...snapshot };
-  delete fingerprintState.lastUpdated;
-  return canonicalCloudStateValue(fingerprintState);
-}
-
-function classifyCloudSyncFailure(error: unknown, httpStatus?: number): CloudSyncDiagnosticReason {
-  if (httpStatus === 401) return 'http-unauthorized';
-  if (httpStatus === 403) return 'http-forbidden';
-  if (typeof httpStatus === 'number' && httpStatus >= 500) return 'http-server-error';
-  if (typeof httpStatus === 'number' && httpStatus >= 400) return 'http-error';
-  const name = error && typeof error === 'object' && 'name' in error
-    ? String((error as { name?: unknown }).name || '')
-    : '';
-  const message = errorMessage(error).toLowerCase();
-  if (
-    name === 'AbortError' || name === 'TimeoutError' ||
-    message.includes('timed out') || message.includes('timeout')
-  ) return 'timeout';
-  if (
-    name === 'OperationError' || name === 'DataError' ||
-    message.includes('decrypt') || message.includes('cipher') || message.includes('encryption')
-  ) return 'decryption-failed';
-  if (message.includes('transaction journal') || message.includes('transaction event') || message.includes('history conflicts')) {
-    return 'transaction-history-conflict';
-  }
-  if (message.includes('could not be saved') || message.includes('storage availability') || message.includes('local storage')) {
-    return 'local-storage-failed';
-  }
-  if (message.includes('invalid') || message.includes('malformed') || message.includes('could not be parsed')) {
-    return 'invalid-payload';
-  }
-  if (error instanceof TypeError) return 'network';
-  return 'unknown';
-}
-
 
 export interface SyncOptions {
   state?: CloudStateInput;
@@ -211,11 +103,6 @@ export interface CloudStateSyncRuntimeDependencies {
   requestTimeoutMs?: number;
   /** Longer deadline for encrypted cloud writes; defaults to 60 seconds. */
   cloudWriteTimeoutMs?: number;
-}
-export interface CloudHistoryPushOptions {
-  isCurrentSession?: () => boolean;
-  /** Re-check the latest encrypted-history revision and write even if this tab has pushed the same payload before. */
-  force?: boolean;
 }
 export interface CloudStateSyncRuntime {
   pullCloudState: (
@@ -356,8 +243,7 @@ export function createCloudStateSyncRuntime({
       const parsed: unknown = JSON.parse(raw);
       if (!isRecord(parsed) ||
           parsed.version !== 1 ||
-          !Number.isSafeInteger(parsed.revision) ||
-          Number(parsed.revision) < 0 ||
+          !isValidCloudRevision(parsed.revision) ||
           typeof parsed.fingerprint !== 'string' ||
           !/^[a-f0-9]{64}$/.test(parsed.fingerprint) ||
           parsed.credentialFingerprint !== credentialFingerprint) {
@@ -380,7 +266,7 @@ export function createCloudStateSyncRuntime({
     isCurrentSession: () => boolean
   ): Promise<void> => {
     const key = getCloudSnapshotCacheStorageKey();
-    if (!key || !Number.isSafeInteger(revision) || revision < 0) return;
+    if (!key || !isValidCloudRevision(revision)) return;
     const [fingerprint, credentialFingerprint] = await Promise.all([
       digestCloudSnapshot(snapshot),
       digestCanonicalValue(secret)
@@ -395,8 +281,7 @@ export function createCloudStateSyncRuntime({
           if (isRecord(existing) &&
               existing.version === 1 &&
               existing.credentialFingerprint === credentialFingerprint &&
-              Number.isSafeInteger(existing.revision) &&
-              Number(existing.revision) > revision) {
+              isCloudRevisionNewer(existing.revision, revision)) {
             // A slower digest from an older accepted write must not replace
             // a newer startup marker for this same credential.
             return;
@@ -436,8 +321,14 @@ export function createCloudStateSyncRuntime({
     const message = record?.error || record?.message || `HTTP ${response.status}`;
     return typeof message === 'string' ? message : String(message);
   };
-  const pushCloudWrite = (...args: [RequestInfo | URL, RequestInit, () => boolean]) =>
-    import('./cloudWriteRetry').then(m => m.fetchIdempotentCloudWrite(fetchWithCloudWriteTimeout, ...args));
+  const pushCloudWrite = (
+    input: RequestInfo | URL,
+    init: RequestInit,
+    isCurrentSession: () => boolean
+  ): Promise<Response> =>
+    import('./cloudWriteRetry').then(m =>
+      m.fetchIdempotentCloudWrite(fetchWithCloudWriteTimeout, input, init, isCurrentSession)
+    );
 
   const cloudStatePushFingerprints = new Map<string, string>();
   // The encrypted snapshot itself is never persisted as a merge base; keep only the
@@ -569,8 +460,7 @@ async function pullCloudState(
           cloudStateBaseSnapshots.set(currentSecret, localSnapshotAtProbeStart);
         }
         const unchangedRevision = metadataResponse !== null &&
-          probedRevision !== null &&
-          probedRevision === cachedSnapshot.revision &&
+          isCloudRevisionUnchanged(probedRevision, cachedSnapshot.revision) &&
           ((metadataResponse.status === 200 && metadataResponse.ok) ||
             (metadataResponse.status === 404 && probedRevision === 0));
 
@@ -822,7 +712,7 @@ async function pullCloudState(
       } else {
         // Missing/invalid metadata is not a trustworthy existence check. Retain
         // the original full read/decrypt/validate migration for compatibility.
-        const historySnapshot = await pullCloudHistorySnapshot(currentSecret);
+        const historySnapshot = await cloudHistoryRuntime.pullCloudHistorySnapshotForMigration(currentSecret);
         if (!isCurrentSession()) return stalePullFallback();
         if (!historySnapshot.history &&
             (legacyHistory.brokerExecutedTrades.length || legacyHistory.cashflows.length)) {
@@ -855,7 +745,7 @@ async function pullCloudState(
     let preservedLocalChanges = false;
     if (pullBaseline) {
       const latestLocalSnapshot = prepareCloudStateSnapshot(handlers.getState?.() || state);
-      const reconciledSnapshot = reconcileCloudStateSnapshots(
+      const reconciledSnapshot = resolveCloudWorkspaceConflict(
         pullBaseline,
         latestLocalSnapshot,
         remoteSnapshot
@@ -875,7 +765,7 @@ async function pullCloudState(
         reportResult?.(false);
         return loadSavedState(toCloudStateRecord(state));
       }
-      preservedLocalChanges = cloudStateFingerprint(reconciledSnapshot) !== cloudStateFingerprint(remoteSnapshot);
+      preservedLocalChanges = !areCloudStatePayloadsEqual(reconciledSnapshot, remoteSnapshot);
       stateToPersist = reconciledSnapshot;
     }
     // A supplied application callback owns the local commit (and journal
@@ -980,18 +870,18 @@ async function pullCloudState(
 
     if (preservedLocalChanges) handlers.onLocalChangesPreserved?.();
 
-    handlers.onStatusChange?.(cloudStateConflictSecret === currentSecret ? 'conflict' : 'synced');
+    handlers.onStatusChange?.(buildCloudSyncStatus(cloudStateConflictSecret === currentSecret, false));
     reportResult?.(cloudStateConflictSecret !== currentSecret);
     return stateToPersist;
   } catch (err: unknown) {
     if (!isCurrentSession()) return stalePullFallback();
-    const failureReason = classifyCloudSyncFailure(err, diagnosticHttpStatus);
-    recordCloudSyncDiagnostic({
-      operation: 'pull', outcome: failureReason === 'transaction-history-conflict' ? 'conflict' : 'error',
-      reason: failureReason, httpStatus: diagnosticHttpStatus,
+    recordCloudSyncDiagnostic(buildCloudSyncFailureDiagnostic({
+      operation: 'pull',
+      error: err,
+      httpStatus: diagnosticHttpStatus,
       observedRevision: diagnosticObservedRevision
-    });
-    handlers.onStatusChange?.(cloudStateConflictSecret === currentSecret ? 'conflict' : 'error');
+    }));
+    handlers.onStatusChange?.(buildCloudSyncStatus(cloudStateConflictSecret === currentSecret, true));
     reportResult?.(false);
     logSafeDiagnostic('error', 'cloud-sync', err);
     showToast(translateText('Cloud sync failed', getAppLanguage()), 'error');
@@ -1047,7 +937,7 @@ async function tryAutoReconcileCloudConflict(
     if (response.status === 404 && Object.keys(base).length > 0) {
       return fail('remote-record-missing', 404, latestRevision ?? undefined);
     }
-    if (!Number.isSafeInteger(latestRevision) || latestRevision === null || latestRevision <= expectedRevision) {
+    if (latestRevision === null || !isCloudRevisionNewer(latestRevision, expectedRevision)) {
       return fail('latest-revision-unavailable', response.status, latestRevision ?? undefined);
     }
 
@@ -1107,13 +997,13 @@ async function tryAutoReconcileCloudConflict(
 
     const latestLocal = handlers.getState?.() || conflictedState;
     const localState = prepareCloudStateSnapshot(latestLocal);
-    const merged = reconcileCloudStateSnapshots(base, localState, remoteState);
+    const merged = resolveCloudWorkspaceConflict(base, localState, remoteState);
     if (!merged) return fail('overlapping-edits', response.status, latestRevision);
 
     const mergedFingerprint = cloudStateFingerprint(merged);
     let encryptedMerged: string | null = null;
     let acceptedCacheRevision: number | null = latestRevision;
-    if (mergedFingerprint !== remoteFingerprint) {
+    if (!areCloudStatePayloadsEqual(merged, remoteState)) {
       const serialized = JSON.stringify(merged);
       const serializedBytes = new TextEncoder().encode(serialized).byteLength;
       if (serializedBytes > MAX_CLOUD_STATE_PLAINTEXT_BYTES) {
@@ -1125,7 +1015,7 @@ async function tryAutoReconcileCloudConflict(
       // Encryption is asynchronous. Refuse to apply the earlier candidate if
       // the user edited this device while the background merge was preparing.
       const localAfterEncryption = prepareCloudStateSnapshot(handlers.getState?.() || conflictedState);
-      if (cloudStateFingerprint(localAfterEncryption) !== cloudStateFingerprint(localState)) {
+      if (!areCloudStatePayloadsEqual(localAfterEncryption, localState)) {
         return fail('local-edits-changed-during-merge', response.status, latestRevision);
       }
     }
@@ -1169,10 +1059,9 @@ async function tryAutoReconcileCloudConflict(
     );
     return true;
   } catch (error) {
-    recordCloudSyncDiagnostic({
-      operation: 'reconcile', outcome: 'conflict',
-      reason: classifyCloudSyncFailure(error), expectedRevision
-    });
+    recordCloudSyncDiagnostic(buildCloudSyncFailureDiagnostic({
+      operation: 'reconcile', error, expectedRevision, outcome: 'conflict'
+    }));
     // The original local snapshot remains available. Keep the conflict latch
     // set and let the existing recovery panel handle ambiguous or failed cases.
     return false;
@@ -1199,259 +1088,19 @@ const CLOSED_HISTORY_MIGRATION_KEY = 'closed_history_cloud_migrated_v1';
     }
   };
 
-// History has an independent Durable Object revision from portfolio state. Share
-// concurrent reads and serialize writes, coalescing structurally identical snapshots.
-type CloudHistory = { brokerExecutedTrades: unknown[]; cashflows: unknown[] };
-type CloudHistorySnapshot = { history: CloudHistory | null; serializedHistory?: string; revision: number; requiresEncryptionUpgrade?: boolean };
-let lastSyncedHistoryFingerprint: string | undefined;
-let cloudHistoryPushQueue: Promise<void> = Promise.resolve();
-let cloudHistoryPulls = new Map<string, Promise<CloudHistorySnapshot>>();
-const cloudHistorySnapshotCache = new Map<string, CloudHistorySnapshot>();
 
-function rememberCloudHistorySnapshot(secret: string, snapshot: CloudHistorySnapshot): void {
-  const current = cloudHistorySnapshotCache.get(secret);
-  if (!current || snapshot.revision >= current.revision) cloudHistorySnapshotCache.set(secret, snapshot);
-}
-
-function enqueueCloudHistoryWrite(
-  history: { brokerExecutedTrades?: unknown[]; cashflows?: unknown[] },
-  secret: string,
-  knownRevision: number | undefined,
-  force: boolean,
-  isCurrentSession: () => boolean = () => true,
-  serializedHistory?: string
-): Promise<boolean> {
-  const operation = cloudHistoryPushQueue.then(() =>
-    performPushCloudHistory(history, secret, knownRevision, force, isCurrentSession, serializedHistory)
-  );
-  cloudHistoryPushQueue = operation.then(() => undefined, () => undefined);
-  return operation;
-}
-
-function pushCloudHistory(
-  history: { brokerExecutedTrades?: unknown[]; cashflows?: unknown[] },
-  secret = getActiveGatewaySecret(),
-  knownRevision?: number,
-  options: CloudHistoryPushOptions = {}
-): Promise<boolean> {
-  const normalizedHistory = {
-    brokerExecutedTrades: Array.isArray(history.brokerExecutedTrades) ? history.brokerExecutedTrades : [],
-    cashflows: Array.isArray(history.cashflows) ? history.cashflows : []
-  };
-  if (options.isCurrentSession && !options.isCurrentSession()) return Promise.resolve(false);
-  const serializedHistory = secret ? JSON.stringify(normalizedHistory) : undefined;
-  const cached = secret ? cloudHistorySnapshotCache.get(secret) : undefined;
-  if (
-    !options.force &&
-    cached?.history &&
-    !cached.requiresEncryptionUpgrade &&
-    cached.serializedHistory === serializedHistory
-  ) {
-    return Promise.resolve(false);
-  }
-  const revision = Number.isSafeInteger(knownRevision) && (knownRevision as number) >= 0
-    ? knownRevision
-    : cached?.revision;
-  return enqueueCloudHistoryWrite(
-    normalizedHistory,
-    secret,
-    revision,
-    options.force === true,
-    options.isCurrentSession,
-    serializedHistory
-  );
-}
-
-/**
- * Persist an authoritative empty history record for a full portfolio reset.
- * The forced write bypasses the ordinary no-change fingerprint so a previous
- * empty snapshot cannot hide cloud history added by another device later.
- */
-function clearCloudHistory(
-  secret = getActiveGatewaySecret(),
-  options: Pick<SyncOptions, 'isCurrentSession'> = {}
-): Promise<boolean> {
-  return enqueueCloudHistoryWrite({
-    brokerExecutedTrades: [],
-    cashflows: []
-  }, secret, undefined, true, options.isCurrentSession);
-}
-
-async function performPushCloudHistory(
-  history: { brokerExecutedTrades?: unknown[]; cashflows?: unknown[] },
-  secret: string,
-  knownRevision: number | undefined,
-  force: boolean,
-  isCurrentSession: () => boolean = () => true,
-  serializedHistory?: string
-): Promise<boolean> {
-  const brokerExecutedTrades = Array.isArray(history.brokerExecutedTrades) ? history.brokerExecutedTrades : [];
-  const cashflows = Array.isArray(history.cashflows) ? history.cashflows : [];
-  if (!isCurrentSession() || !secret || (!force && !brokerExecutedTrades.length && !cashflows.length)) return false;
-  const plaintext = serializedHistory ?? JSON.stringify({ brokerExecutedTrades, cashflows });
-  const fingerprint = JSON.stringify([secret, plaintext]);
-  // Compare serialized content, not object identity: stores often rebuild arrays
-  // during render/recalculation even when no history record has actually changed.
-  if (!force && fingerprint === lastSyncedHistoryFingerprint) return false;
-
-  let revision = knownRevision;
-  if (!Number.isSafeInteger(revision) || (revision as number) < 0) {
-    const url = apiUrl('/api/history');
-    const current = await fetchWithTimeout(url, { method: 'GET', headers: authHeaders(secret) });
-    if (!isCurrentSession()) return false;
-    revision = readCloudRevision(current.headers) ?? 0;
-    if (!current.ok && current.status !== 404) throw new Error(`Closed history revision check failed (HTTP ${current.status}).`);
-  }
-  const encryptedPayload = await encryptCloudPayload(plaintext, secret);
-  if (!isCurrentSession()) return false;
-  const res = await pushCloudWrite(apiUrl('/api/history'), {
-    method: 'POST',
-    headers: authHeaders(secret, `"${revision}"`),
-    body: JSON.stringify({ encryptedPayload })
-  }, isCurrentSession);
-  if (!isCurrentSession()) return false;
-  if (!res.ok) throw new Error(`Closed history sync failed (HTTP ${res.status}).`);
-  const savedRevision = readCloudRevision(res.headers) ?? (revision as number) + 1;
-  rememberCloudHistorySnapshot(secret, {
-    history: { brokerExecutedTrades, cashflows },
-    serializedHistory: plaintext,
-    revision: savedRevision
+  const cloudHistoryRuntime = createCloudHistorySyncRuntime({
+    apiUrl,
+    authHeaders,
+    getActiveGatewaySecret,
+    encryptCloudPayload,
+    decryptCloudPayload,
+    readCloudRevision,
+    fetchWithTimeout,
+    pushCloudWrite,
+    markClosedHistoryMigrationComplete
   });
-  lastSyncedHistoryFingerprint = fingerprint;
-  markClosedHistoryMigrationComplete(secret);
-  return true;
-}
-
-async function pullCloudHistory(
-  secret = getActiveGatewaySecret(),
-  options: Pick<SyncOptions, 'isCurrentSession' | 'onEncryptionMigrationFailure'> = {}
-): Promise<CloudHistory | null> {
-  if (!secret) return null;
-  const snapshot = await pullCloudHistorySnapshot(secret, options);
-  if (snapshot.history) return snapshot.history;
-
-  // If this 404 raced a legacy-history migration, wait for its queued write.
-  // Return the saved snapshot from memory instead of re-reading or posting the
-  // same local rows back to the record that was just created.
-  await cloudHistoryPushQueue;
-  const latest = cloudHistorySnapshotCache.get(secret);
-  return latest && latest.revision > snapshot.revision ? latest.history : snapshot.history;
-}
-
-function pullCloudHistorySnapshot(
-  secret: string,
-  options: Pick<SyncOptions, 'isCurrentSession' | 'onEncryptionMigrationFailure'> = {}
-): Promise<CloudHistorySnapshot> {
-  const existing = cloudHistoryPulls.get(secret);
-  if (existing) return existing;
-  const isCurrentSession = options.isCurrentSession || (() => true);
-  const request = (async () => {
-    const cached = cloudHistorySnapshotCache.get(secret);
-    if (cached && !cached.requiresEncryptionUpgrade) {
-      // Revalidate only the encrypted record manifest. Unchanged history can be
-      // reused from this authenticated session without downloading/decrypting
-      // multi-megabyte ciphertext on every 60-second reconciliation.
-      const metadata = await fetchWithTimeout(apiUrl('/api/history'), {
-        method: 'HEAD',
-        headers: authHeaders(secret),
-        cache: 'no-store'
-      });
-      if (!isCurrentSession()) return cached;
-      const metadataRevision = readCloudRevision(metadata.headers);
-      if (!Number.isSafeInteger(metadataRevision) || (metadataRevision as number) < 0) {
-        throw new Error('Closed history revision metadata is missing or invalid.');
-      }
-      if (metadata.status === 404) {
-        if (cached.revision === metadataRevision && cached.history === null) return cached;
-        throw new Error('Previously accepted Closed History is missing from the cloud record.');
-      }
-      if (!metadata.ok) {
-        throw new Error(`Closed history revision check failed (HTTP ${metadata.status}).`);
-      }
-      if (cached.revision === metadataRevision) {
-        if (cached.history) markClosedHistoryMigrationComplete(secret);
-        return cached;
-      }
-    }
-
-    const snapshot = await performPullCloudHistory(secret, isCurrentSession);
-    if (!isCurrentSession()) return snapshot;
-    if (snapshot.history && !snapshot.requiresEncryptionUpgrade) {
-      markClosedHistoryMigrationComplete(secret);
-    }
-
-    if (snapshot.history && snapshot.requiresEncryptionUpgrade) {
-      try {
-        const saved = await enqueueCloudHistoryWrite(
-          snapshot.history, secret, snapshot.revision, true, isCurrentSession, snapshot.serializedHistory
-        );
-        if (!isCurrentSession()) return snapshot;
-        if (!saved) throw new Error('The encrypted Closed History replacement was not confirmed.');
-
-        const verified = await performPullCloudHistory(secret, isCurrentSession, snapshot.serializedHistory);
-        if (!isCurrentSession()) return snapshot;
-        if (verified.requiresEncryptionUpgrade || !verified.history ||
-            !snapshot.serializedHistory || verified.serializedHistory !== snapshot.serializedHistory) {
-          throw new Error('The encrypted Closed History replacement could not be verified.');
-        }
-        rememberCloudHistorySnapshot(secret, verified);
-        return verified;
-      } catch (migrationError) {
-        if (!isCurrentSession()) return snapshot;
-        const error = migrationError instanceof Error ? migrationError : new Error('Unknown Closed History encryption migration error.');
-        if (options.onEncryptionMigrationFailure) options.onEncryptionMigrationFailure(error);
-        else logSafeDiagnostic('warn', 'closed-history', error);
-        // Keep the successfully decrypted rows available. No migration marker is
-        // written on failure, so a later open retries the migration.
-        rememberCloudHistorySnapshot(secret, snapshot);
-        return snapshot;
-      }
-    }
-
-    rememberCloudHistorySnapshot(secret, snapshot);
-    return snapshot;
-  })();
-  cloudHistoryPulls.set(secret, request);
-  void request.finally(() => {
-    if (cloudHistoryPulls.get(secret) === request) cloudHistoryPulls.delete(secret);
-  }).catch(() => {
-    // The caller handles the original rejection; don't create an unhandled cleanup rejection.
-  });
-  return request;
-}
-
-async function performPullCloudHistory(
-  secret: string,
-  isCurrentSession: () => boolean = () => true,
-  expectedSerializedHistory?: string
-): Promise<CloudHistorySnapshot> {
-  const res = await fetchWithTimeout(apiUrl('/api/history'), {
-    method: 'GET',
-    headers: authHeaders(secret),
-    cache: 'no-store'
-  });
-  if (!isCurrentSession()) return { history: null, revision: 0 };
-  const revision = readCloudRevision(res.headers) ?? 0;
-  if (res.status === 404) return { history: null, revision };
-  if (!res.ok) throw new Error(`Closed history load failed (HTTP ${res.status}).`);
-  const envelope = await res.json();
-  if (!isCurrentSession()) return { history: null, revision };
-  if (typeof envelope?.encryptedPayload !== 'string') throw new Error('Invalid closed history payload.');
-  const decrypted = await decryptCloudPayload(envelope.encryptedPayload, secret);
-  if (!isCurrentSession()) return { history: null, revision };
-  const parsed = JSON.parse(decrypted.plaintext);
-  const history = normalizeCloudHistoryPayload(parsed);
-  const serializedHistory = expectedSerializedHistory !== undefined &&
-      decrypted.plaintext === expectedSerializedHistory
-    ? expectedSerializedHistory
-    : JSON.stringify(history);
-  return {
-    history,
-    serializedHistory,
-    revision,
-    requiresEncryptionUpgrade: decrypted.legacy
-  };
-}
+  const { pushCloudHistory, clearCloudHistory, pullCloudHistory } = cloudHistoryRuntime;
 
 function pushCloudState(state?: CloudStateInput, options: SyncOptions = {}): Promise<boolean> {
   return revisionCoordinator.enqueueWrite((expectedRevision) =>
@@ -1573,11 +1222,13 @@ async function performPushCloudState(
     return true;
   } catch (err: unknown) {
     if (!isCurrentSession()) return false;
-    recordCloudSyncDiagnostic({
-      operation: 'push', outcome: 'error',
-      reason: classifyCloudSyncFailure(err, diagnosticHttpStatus),
-      httpStatus: diagnosticHttpStatus, expectedRevision
-    });
+    recordCloudSyncDiagnostic(buildCloudSyncFailureDiagnostic({
+      operation: 'push',
+      error: err,
+      httpStatus: diagnosticHttpStatus,
+      expectedRevision,
+      outcome: 'error'
+    }));
     logSafeDiagnostic('error', 'cloud-sync', err);
     handlers.onStatusChange?.(cloudStateConflictSecret === currentSecret ? 'conflict' : 'error');
     showToast(translateText('Cloud sync failed', getAppLanguage()), 'error');
@@ -1604,10 +1255,8 @@ async function syncCloudState(mode = 'push', options: SyncOptions = {}): Promise
     cloudStateConflictSecret = null;
     cloudStatePushFingerprints.clear();
     cloudStateBaseSnapshots.clear();
-    cloudHistoryPulls.clear();
-    cloudHistorySnapshotCache.clear();
+    cloudHistoryRuntime.clearRequestCache();
     legacyHistoryPreservationPending = null;
-    lastSyncedHistoryFingerprint = undefined;
   };
   return {
     pullCloudState, pushCloudState, syncCloudState,
