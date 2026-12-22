@@ -4,6 +4,29 @@ import { logServerDiagnostic } from "./safeServerDiagnostics.js";
 import { createTradeNetSafeError, getTradeNetErrorResponse } from "./worker/tradenetErrors.js";
 import { classifyTradeNetLoginPayloadFailure, getTradeNetLoginProviderRetryAfterMilliseconds } from "./worker/tradenetLogin.js";
 import { createTenantKeyRecord, isTenantKeyRecordValid, isTenantKmsConfigured } from "./tenant-key-service.js";
+import {
+  isTenantDirectoryRecord, normalizeTenantDisplayName, tenantAuditKey,
+  TENANT_ROLE_CAPABILITIES, TENANT_DIRECTORY_MAX_TENANTS,
+  TENANT_DIRECTORY_MAX_WORKSPACES, TENANT_DIRECTORY_MAX_PORTFOLIOS,
+  TENANT_DIRECTORY_MAX_MEMBERSHIPS, TENANT_DIRECTORY_MAX_GRANTS
+} from "./worker/tenantDirectorySchema.js";
+import {
+  cloudRecordChunkKey, isChunkedCloudRecord, encodeCloudRecordChunk,
+  readChunkedCloudRecordPayload, derivePasswordHash, secureEqual, toHex,
+  digestHex, validAccountInput, publicUser, isSupportedLanguage,
+  CLOUD_RECORD_MAX_BYTES, CLOUD_RECORD_CHUNK_BYTES, CLOUD_RECORD_CHUNK_FORMAT,
+  PASSWORD_HASH_VERSION, authEncoder
+} from "./worker/cloudRecordChunking.js";
+import {
+  clearFreedomSocketData as clearFreedomSocketDataImpl,
+  scheduleFreedomSocketFlush as scheduleFreedomSocketFlushImpl,
+  flushFreedomSocketData as flushFreedomSocketDataImpl,
+  queueFreedomSocketData as queueFreedomSocketDataImpl,
+  sendFreedomSocketPong as sendFreedomSocketPongImpl,
+  readFreedomTradeNetLoginCooldown as readFreedomTradeNetLoginCooldownImpl,
+  writeFreedomTradeNetLoginCooldown as writeFreedomTradeNetLoginCooldownImpl,
+  clearFreedomTradeNetLoginCooldown as clearFreedomTradeNetLoginCooldownImpl
+} from "./worker/freedomSocketBroker.js";
 
 const CORS_HEADERS = {
   "Content-Type": "application/json",
@@ -33,7 +56,6 @@ const HISTORICAL_FX_RATE_TIMES_KEY = "market-data:historical-fx:request-times:v1
 const HISTORICAL_FX_RATE_LIMIT_WINDOW_MS = 60_000;
 const HISTORICAL_FX_RATE_LIMIT_MAX_REQUESTS = 4;
 const HISTORICAL_FX_CACHE_MAX_ENTRIES = 100;
-const FREEDOM_TRADENET_LOGIN_COOLDOWN_KEY = "freedom:tradenet-login-cooldown:v1";
 const FREEDOM_TRADENET_SOCKET_CONNECT_TIMEOUT_MS = 12_000;
 const FREEDOM_DEPTH_STREAM_TICKET_TTL_MS = 60_000;
 const FREEDOM_DEPTH_STREAM_MAX_LIFETIME_MS = 30 * 60 * 1000;
@@ -43,7 +65,6 @@ const FREEDOM_DEPTH_STREAM_MAX_SESSIONS = 4;
 const FREEDOM_DEPTH_STREAM_MAX_MESSAGE_BYTES = 256 * 1024;
 const FREEDOM_DEPTH_STREAM_MAX_PENDING_UPDATES = 20;
 const FREEDOM_DEPTH_STREAM_MAX_RESYNC_ATTEMPTS = 3;
-const FREEDOM_SOCKET_DATA_MIN_INTERVAL_MS = 1_000;
 const PORTFOLIO_STATE_INTERNAL_ASSERTION_TTL_MS = 60_000;
 const PORTFOLIO_STATE_INTERNAL_ASSERTION_NONCES_KEY = "portfolio-state:internal-assertion-nonces:v1";
 const PORTFOLIO_STATE_INTERNAL_ASSERTION_MAX_NONCES = 4_096;
@@ -95,9 +116,6 @@ function hasFreedomMarketDepthSnapshot(payload, requestedSymbol) {
 }
 // SQLite-backed Durable Object rows are smaller than the Worker request limit.
 // Keep each encrypted state/history chunk comfortably below the row ceiling.
-const CLOUD_RECORD_MAX_BYTES = 20 * 1024 * 1024;
-const CLOUD_RECORD_CHUNK_BYTES = 256 * 1024;
-const CLOUD_RECORD_CHUNK_FORMAT = "cloud-record-chunks-v1";
 
 async function fetchFreedomTradeNetWebSocket(url) {
   const controller = new AbortController();
@@ -136,7 +154,6 @@ const AUTH_SESSION_CLEANUP_LAST_RUN_KEY = "maintenance:auth-session-cleanup-last
 const AUTH_USER_SESSION_INDEX_PREFIX = "auth:user-sessions:";
 
 const TENANT_DIRECTORY_KEY = "tenant:directory:v1";
-const TENANT_AUDIT_PREFIX = "tenant:audit:v1:";
 const TENANT_KEY_RECORD_PREFIX = "tenant:key:v1:";
 const TENANT_KEY_ACTIVE_PREFIX = "tenant:key-active:v1:";
 const TENANT_KEY_PROVISIONING_PREFIX = "tenant:key-provisioning:v1:";
@@ -144,231 +161,11 @@ const TENANT_KEY_PROVISIONING_STALE_MS = 2 * 60 * 1000;
 const LEGACY_TENANT_ID = "legacy-tenant-v1";
 const LEGACY_WORKSPACE_ID = "legacy-workspace-v1";
 const LEGACY_PORTFOLIO_ID = "legacy-portfolio-v1";
-const TENANT_DIRECTORY_MAX_TENANTS = 100;
-const TENANT_DIRECTORY_MAX_WORKSPACES = 250;
-const TENANT_DIRECTORY_MAX_PORTFOLIOS = 1000;
-const TENANT_DIRECTORY_MAX_MEMBERSHIPS = 5000;
-const TENANT_DIRECTORY_MAX_GRANTS = 10000;
 const TENANT_DIRECTORY_MAX_BODY_BYTES = 16 * 1024;
-
-const TENANT_ROLE_CAPABILITIES = Object.freeze({
-  owner: [
-    "tenant.read", "tenant.update", "tenant.members.manage",
-    "workspace.read", "workspace.create", "workspace.update",
-    "portfolio.read", "portfolio.create", "portfolio.update",
-    "portfolio.archive", "portfolio.delete", "portfolio.share.manage"
-  ],
-  manager: [
-    "tenant.read", "workspace.read", "portfolio.read",
-    "portfolio.positions.read", "portfolio.transactions.read",
-    "portfolio.performance.read", "portfolio.risk.read", "portfolio.reports.read"
-  ],
-  investor: [
-    "tenant.read", "workspace.read", "portfolio.read",
-    "portfolio.positions.read", "portfolio.performance.read",
-    "portfolio.risk.read", "portfolio.reports.read"
-  ],
-  guest: ["portfolio.projection.read"]
-});
-
-function isTenantDirectoryObject(value) {
-  return Boolean(value && typeof value === "object" && !Array.isArray(value));
-}
-
-function isTenantDirectoryId(value) {
-  return typeof value === "string" && /^[A-Za-z0-9_-]{8,80}$/.test(value);
-}
-
-function isTenantDirectoryActorId(value) {
-  return value === null || (typeof value === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(value));
-}
-
-function isTenantDirectoryTimestamp(value) {
-  return typeof value === "string" && value.length <= 80 && Number.isFinite(Date.parse(value));
-}
-
-function hasTenantDirectoryCapabilities(value, expected) {
-  return Array.isArray(value) &&
-    value.length === expected.length &&
-    value.every((capability) => typeof capability === "string") &&
-    new Set(value).size === value.length &&
-    expected.every((capability) => value.includes(capability));
-}
-
-function hasTenantDirectoryOptionalMetadata(value) {
-  return isTenantDirectoryTimestamp(value.createdAt) &&
-    isTenantDirectoryActorId(value.createdBy) &&
-    (value.updatedAt === undefined || isTenantDirectoryTimestamp(value.updatedAt)) &&
-    (value.legacy === undefined || typeof value.legacy === "boolean");
-}
-
-function isTenantDirectoryRecord(value) {
-  if (!isTenantDirectoryObject(value) ||
-      value.version !== 1 || !Number.isSafeInteger(value.revision) || value.revision < 1 ||
-      !Array.isArray(value.tenants) || !Array.isArray(value.workspaces) ||
-      !Array.isArray(value.portfolios) || !Array.isArray(value.memberships) ||
-      !Array.isArray(value.grants) ||
-      value.tenants.length < 1 || value.tenants.length > TENANT_DIRECTORY_MAX_TENANTS ||
-      value.workspaces.length > TENANT_DIRECTORY_MAX_WORKSPACES ||
-      value.portfolios.length > TENANT_DIRECTORY_MAX_PORTFOLIOS ||
-      value.memberships.length > TENANT_DIRECTORY_MAX_MEMBERSHIPS ||
-      value.grants.length > TENANT_DIRECTORY_MAX_GRANTS ||
-      (value.createdAt !== undefined && !isTenantDirectoryTimestamp(value.createdAt)) ||
-      (value.updatedAt !== undefined && !isTenantDirectoryTimestamp(value.updatedAt))) {
-    return false;
-  }
-
-  const tenants = new Map();
-  for (const tenant of value.tenants) {
-    if (!isTenantDirectoryObject(tenant) ||
-        !isTenantDirectoryId(tenant.id) || tenants.has(tenant.id) ||
-        normalizeTenantDisplayName(tenant.name) !== tenant.name ||
-        !["active", "archived"].includes(tenant.status) ||
-        !hasTenantDirectoryOptionalMetadata(tenant)) {
-      return false;
-    }
-    tenants.set(tenant.id, tenant);
-  }
-
-  const workspaces = new Map();
-  for (const workspace of value.workspaces) {
-    if (!isTenantDirectoryObject(workspace) ||
-        !isTenantDirectoryId(workspace.id) || workspaces.has(workspace.id) ||
-        !tenants.has(workspace.tenantId) ||
-        normalizeTenantDisplayName(workspace.name) !== workspace.name ||
-        !["active", "archived"].includes(workspace.status) ||
-        !hasTenantDirectoryOptionalMetadata(workspace)) {
-      return false;
-    }
-    workspaces.set(workspace.id, workspace);
-  }
-
-  const portfolios = new Map();
-  for (const portfolio of value.portfolios) {
-    const workspace = isTenantDirectoryObject(portfolio)
-      ? workspaces.get(portfolio.workspaceId)
-      : null;
-    if (!isTenantDirectoryObject(portfolio) ||
-        !isTenantDirectoryId(portfolio.id) || portfolios.has(portfolio.id) ||
-        !tenants.has(portfolio.tenantId) || !workspace ||
-        workspace.tenantId !== portfolio.tenantId ||
-        normalizeTenantDisplayName(portfolio.name) !== portfolio.name ||
-        !["active", "archived"].includes(portfolio.status) ||
-        !hasTenantDirectoryOptionalMetadata(portfolio)) {
-      return false;
-    }
-    portfolios.set(portfolio.id, portfolio);
-  }
-
-  const memberships = new Map();
-  for (const membership of value.memberships) {
-    if (!isTenantDirectoryObject(membership) ||
-        !tenants.has(membership.tenantId) ||
-        typeof membership.userId !== "string" ||
-        !/^[A-Za-z0-9_-]{1,128}$/.test(membership.userId) ||
-        !Object.prototype.hasOwnProperty.call(TENANT_ROLE_CAPABILITIES, membership.role) ||
-        !["active", "revoked"].includes(membership.status) ||
-        !Number.isSafeInteger(membership.membershipVersion) || membership.membershipVersion < 1 ||
-        !hasTenantDirectoryCapabilities(membership.capabilities, TENANT_ROLE_CAPABILITIES[membership.role]) ||
-        !hasTenantDirectoryOptionalMetadata(membership)) {
-      return false;
-    }
-    const key = membership.tenantId + "\u0000" + membership.userId;
-    if (memberships.has(key)) return false;
-    memberships.set(key, membership);
-  }
-
-  const activeGrantKeys = new Set();
-  const activeGrantsByMembership = new Map();
-  const managerGrantCapabilities = TENANT_ROLE_CAPABILITIES.manager.filter((capability) =>
-    capability.startsWith("portfolio.")
-  );
-  const investorGrantCapabilities = TENANT_ROLE_CAPABILITIES.investor.filter((capability) =>
-    capability.startsWith("portfolio.")
-  );
-  const guestGrantCapabilities = ["portfolio.projection.read"];
-
-  for (const grant of value.grants) {
-    if (!isTenantDirectoryObject(grant) ||
-        !tenants.has(grant.tenantId) ||
-        typeof grant.userId !== "string" ||
-        !/^[A-Za-z0-9_-]{1,128}$/.test(grant.userId) ||
-        !["active", "revoked"].includes(grant.status) ||
-        !Number.isSafeInteger(grant.membershipVersion) || grant.membershipVersion < 1 ||
-        !hasTenantDirectoryOptionalMetadata(grant) ||
-        !portfolios.has(grant.portfolioId) ||
-        portfolios.get(grant.portfolioId).tenantId !== grant.tenantId) {
-      return false;
-    }
-
-    const membershipKey = grant.tenantId + "\u0000" + grant.userId;
-    const membership = memberships.get(membershipKey);
-    if (!membership) return false;
-
-    const isProjectionGrant = grant.scope === "projection" &&
-      hasTenantDirectoryCapabilities(grant.capabilities, guestGrantCapabilities);
-    const isPortfolioGrant = grant.scope === "portfolio" &&
-      (hasTenantDirectoryCapabilities(grant.capabilities, managerGrantCapabilities) ||
-        hasTenantDirectoryCapabilities(grant.capabilities, investorGrantCapabilities));
-    if (!isProjectionGrant && !isPortfolioGrant) return false;
-
-    if (grant.status === "active") {
-      if (membership.status !== "active" ||
-          grant.membershipVersion !== membership.membershipVersion ||
-          (membership.role === "guest" && !isProjectionGrant) ||
-          (membership.role !== "guest" && membership.role !== "owner" && !isPortfolioGrant) ||
-          membership.role === "owner" ||
-          (membership.role === "manager" &&
-            !hasTenantDirectoryCapabilities(grant.capabilities, managerGrantCapabilities)) ||
-          (membership.role === "investor" &&
-            !hasTenantDirectoryCapabilities(grant.capabilities, investorGrantCapabilities))) {
-        return false;
-      }
-      const grantKey = membershipKey + "\u0000" + grant.portfolioId;
-      if (activeGrantKeys.has(grantKey)) return false;
-      activeGrantKeys.add(grantKey);
-      activeGrantsByMembership.set(membershipKey, (activeGrantsByMembership.get(membershipKey) || 0) + 1);
-    }
-  }
-
-  for (const [membershipKey, membership] of memberships) {
-    const activeGrantCount = activeGrantsByMembership.get(membershipKey) || 0;
-    if (membership.status !== "active" && activeGrantCount !== 0) return false;
-    if (membership.status === "active" && membership.role === "owner" && activeGrantCount !== 0) return false;
-    if (membership.status === "active" && membership.role === "guest" && activeGrantCount !== 1) return false;
-    if (membership.status === "active" &&
-        (membership.role === "manager" || membership.role === "investor") &&
-        activeGrantCount < 1) {
-      return false;
-    }
-  }
-
-  return true;
-}
-
-function normalizeTenantDisplayName(value, fallback = "") {
-  if (value === undefined && fallback) return fallback;
-  if (typeof value !== "string") return null;
-  const normalized = value.normalize("NFC").split("").map((character) => {
-    const code = character.charCodeAt(0);
-    return code < 0x20 || code === 0x7f ? " " : character;
-  }).join("").trim();
-  if (normalized.length < 2 || normalized.length > 80) return null;
-  return normalized;
-}
-
-function tenantAuditKey() {
-  return TENANT_AUDIT_PREFIX + String(Date.now()).padStart(13, "0") + ":" + crypto.randomUUID();
-}
-
 
 function userSessionIndexKey(userId) {
   return AUTH_USER_SESSION_INDEX_PREFIX + userId;
 }
-const PASSWORD_HASH_VERSION = 2;
-const PASSWORD_ITERATIONS_PER_STAGE = 100_000;
-const PASSWORD_HASH_STAGES = 6;
-const authEncoder = new TextEncoder();
 
 function authJson(body, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -379,13 +176,6 @@ function authJson(body, status = 200) {
 function normalizeAccountName(value) {
   return typeof value === "string" ? value.trim().replace(/\s+/g, " ") : "";
 }
-function toHex(bytes) {
-  return Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, "0")).join("");
-}
-async function digestHex(value) {
-  return toHex(await crypto.subtle.digest("SHA-256", authEncoder.encode(value)));
-}
-
 function decodePortfolioStateAssertion(value) {
   if (typeof value !== "string" || !/^[a-f0-9]{64}$/i.test(value)) return null;
   const bytes = new Uint8Array(32);
@@ -393,110 +183,6 @@ function decodePortfolioStateAssertion(value) {
     bytes[index] = Number.parseInt(value.slice(index * 2, index * 2 + 2), 16);
   }
   return bytes;
-}
-
-function cloudRecordChunkKey(recordKey, revision, index) {
-  return `${recordKey}:chunk:${revision}:${index}`;
-}
-
-function isChunkedCloudRecord(record) {
-  return Boolean(
-    record && typeof record === "object" &&
-    record.format === CLOUD_RECORD_CHUNK_FORMAT &&
-    Number.isSafeInteger(record.revision) && record.revision > 0 &&
-    Number.isSafeInteger(record.byteLength) && record.byteLength > CLOUD_RECORD_CHUNK_BYTES &&
-    record.byteLength <= CLOUD_RECORD_MAX_BYTES &&
-    Number.isSafeInteger(record.chunkCount) &&
-    record.chunkCount === Math.ceil(record.byteLength / CLOUD_RECORD_CHUNK_BYTES) &&
-    record.chunkCount <= Math.ceil(CLOUD_RECORD_MAX_BYTES / CLOUD_RECORD_CHUNK_BYTES) &&
-    typeof record.sha256 === "string" && /^[a-f0-9]{64}$/.test(record.sha256)
-  );
-}
-
-function encodeCloudRecordChunk(bytes) {
-  let binary = "";
-  for (let offset = 0; offset < bytes.byteLength; offset += 32 * 1024) {
-    binary += String.fromCharCode(...bytes.subarray(offset, Math.min(offset + 32 * 1024, bytes.byteLength)));
-  }
-  return btoa(binary);
-}
-
-function decodeCloudRecordChunk(value, expectedByteLength) {
-  if (typeof value !== "string") return null;
-  let binary;
-  try {
-    binary = atob(value);
-  } catch {
-    return null;
-  }
-  if (binary.length !== expectedByteLength) return null;
-  const bytes = new Uint8Array(binary.length);
-  for (let index = 0; index < binary.length; index += 1) {
-    bytes[index] = binary.charCodeAt(index);
-  }
-  return bytes;
-}
-
-async function readChunkedCloudRecordPayload(storage, recordKey, record) {
-  if (!isChunkedCloudRecord(record)) throw new Error("Stored cloud record manifest is invalid.");
-  const chunks = await Promise.all(Array.from({ length: record.chunkCount }, (_, index) =>
-    storage.get(cloudRecordChunkKey(recordKey, record.revision, index))
-  ));
-  const bytes = new Uint8Array(record.byteLength);
-  let offset = 0;
-  for (let index = 0; index < chunks.length; index += 1) {
-    const expectedLength = Math.min(CLOUD_RECORD_CHUNK_BYTES, record.byteLength - offset);
-    const decoded = decodeCloudRecordChunk(chunks[index], expectedLength);
-    if (!decoded) throw new Error("Stored cloud record chunk is missing or malformed.");
-    bytes.set(decoded, offset);
-    offset += decoded.byteLength;
-  }
-  if (offset !== record.byteLength) throw new Error("Stored cloud record length does not match its manifest.");
-  const payload = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-  if (await digestHex(payload) !== record.sha256) {
-    throw new Error("Stored cloud record checksum does not match its manifest.");
-  }
-  return payload;
-}
-async function derivePasswordHash(password, salt) {
-  // Cloudflare Workers rejects a single PBKDF2 deriveBits call above 100,000
-  // iterations. Chain six independently salted PBKDF2 stages so each native
-  // operation stays within that limit while preserving 600,000 total rounds
-  // of PBKDF2-HMAC-SHA256 work for every password.
-  let input = authEncoder.encode(password);
-  for (let stage = 0; stage < PASSWORD_HASH_STAGES; stage += 1) {
-    const material = await crypto.subtle.importKey("raw", input, "PBKDF2", false, ["deriveBits"]);
-    const stageSalt = authEncoder.encode(
-      `${salt}:portfolio-terminal:password:v${PASSWORD_HASH_VERSION}:stage:${stage}`
-    );
-    input = new Uint8Array(await crypto.subtle.deriveBits(
-      { name: "PBKDF2", salt: stageSalt, iterations: PASSWORD_ITERATIONS_PER_STAGE, hash: "SHA-256" },
-      material, 256
-    ));
-  }
-  return toHex(input);
-}
-function secureEqual(left, right) {
-  if (typeof left !== "string" || typeof right !== "string" || left.length !== right.length) return false;
-  let mismatch = 0;
-  for (let i = 0; i < left.length; i += 1) mismatch |= left.charCodeAt(i) ^ right.charCodeAt(i);
-  return mismatch === 0;
-}
-function isSupportedLanguage(value) {
-  return value === "en" || value === "ru";
-}
-function publicUser(user) {
-  return {
-    id: user.id,
-    name: user.name,
-    role: user.role,
-    language: isSupportedLanguage(user.language) ? user.language : "en",
-    createdAt: user.createdAt
-  };
-}
-function validAccountInput(name, password) {
-  return name.length >= 2 && name.length <= 60 &&
-    typeof password === "string" && password.length >= 6 && password.length <= 128;
 }
 
 export class PortfolioStateDO {
@@ -546,161 +232,16 @@ export class PortfolioStateDO {
     this.freedomSocketLastPongSentAt = new Map();
   }
 
-  clearFreedomSocketData(client) {
-    const timer = this.freedomSocketFlushTimers.get(client);
-    if (timer !== undefined) clearTimeout(timer);
-    this.freedomSocketFlushTimers.delete(client);
-    this.freedomSocketPendingData.delete(client);
-    this.freedomSocketLastDataSentAt.delete(client);
-    this.freedomSocketLastPongSentAt.delete(client);
-  }
-
-  scheduleFreedomSocketFlush(client) {
-    if (this.freedomSocketFlushTimers.has(client)) return;
-    const now = Date.now();
-    const lastSentAt = this.freedomSocketLastDataSentAt.get(client);
-    const delay = Number.isFinite(lastSentAt)
-      ? Math.max(0, lastSentAt + FREEDOM_SOCKET_DATA_MIN_INTERVAL_MS - now)
-      : 0;
-    const timer = setTimeout(() => {
-      this.freedomSocketFlushTimers.delete(client);
-      this.flushFreedomSocketData(client);
-    }, delay);
-    this.freedomSocketFlushTimers.set(client, timer);
-  }
-
-  flushFreedomSocketData(client) {
-    const queued = this.freedomSocketPendingData.get(client);
-    if (!queued || queued.size === 0) {
-      this.freedomSocketPendingData.delete(client);
-      return;
-    }
-    if (!client || client.readyState !== 1) {
-      this.clearFreedomSocketData(client);
-      return;
-    }
-
-    const lastSentAt = this.freedomSocketLastDataSentAt.get(client);
-    const delay = Number.isFinite(lastSentAt)
-      ? Math.max(0, lastSentAt + FREEDOM_SOCKET_DATA_MIN_INTERVAL_MS - Date.now())
-      : 0;
-    if (delay > 0) {
-      this.scheduleFreedomSocketFlush(client);
-      return;
-    }
-
-    const timer = this.freedomSocketFlushTimers.get(client);
-    if (timer !== undefined) clearTimeout(timer);
-    this.freedomSocketFlushTimers.delete(client);
-
-    const messages = [...queued.values()];
-    queued.clear();
-    const frame = messages.length === 1
-      ? messages[0]
-      : { type: "batch", messages };
-    try {
-      client.send(JSON.stringify(frame));
-      this.freedomSocketLastDataSentAt.set(client, Date.now());
-      this.freedomSocketPendingData.delete(client);
-    } catch {
-      this.clearFreedomSocketData(client);
-      const attachment = client.deserializeAttachment?.();
-      if (attachment?.stream === "market-depth" && typeof attachment.streamId === "string") {
-        this.closeFreedomMarketDepthSession(attachment.streamId, "Market Depth client disconnected");
-      } else {
-        try { client.close(1011, "WebSocket data delivery failed"); } catch { /* already closed */ }
-      }
-    }
-  }
-
-  queueFreedomSocketData(client, key, message) {
-    if (!client || client.readyState !== 1) return;
-    const attachment = client.deserializeAttachment?.();
-    if (attachment?.batchProtocolVersion !== 1) {
-      try {
-        client.send(JSON.stringify(message));
-      } catch {
-        this.clearFreedomSocketData(client);
-        if (attachment?.stream === "market-depth" && typeof attachment.streamId === "string") {
-          this.closeFreedomMarketDepthSession(attachment.streamId, "Market Depth client disconnected");
-        } else {
-          try { client.close(1011, "WebSocket data delivery failed"); } catch { /* already closed */ }
-        }
-      }
-      return;
-    }
-
-    let pending = this.freedomSocketPendingData.get(client);
-    if (!pending) {
-      pending = new Map();
-      this.freedomSocketPendingData.set(client, pending);
-    }
-    const previous = pending.get(key);
-    if (typeof key === "string" && key.startsWith("quote:") &&
-        previous?.type === "quote" && message?.type === "quote" &&
-        previous.data && typeof previous.data === "object" &&
-        message.data && typeof message.data === "object") {
-      // q rows may be partial. Retain fields observed earlier in this
-      // one-second window while allowing the newest tick to win per field.
-      pending.set(key, {
-        ...previous,
-        ...message,
-        data: { ...previous.data, ...message.data }
-      });
-    } else {
-      pending.set(key, message);
-    }
-    this.scheduleFreedomSocketFlush(client);
-  }
-
-  sendFreedomSocketPong(client) {
-    const now = Date.now();
-    const lastSentAt = this.freedomSocketLastPongSentAt.get(client);
-    if (Number.isFinite(lastSentAt) && now - lastSentAt < FREEDOM_SOCKET_DATA_MIN_INTERVAL_MS) return;
-    this.freedomSocketLastPongSentAt.set(client, now);
-    try { client.send(JSON.stringify({ type: "pong", at: now })); } catch { /* disconnected client */ }
-  }
-
-  async readFreedomTradeNetLoginCooldown() {
-    if (!this.freedomTradeNetLoginCooldownLoaded) {
-      const stored = await this.ctx.storage.get(FREEDOM_TRADENET_LOGIN_COOLDOWN_KEY);
-      this.freedomTradeNetLoginCooldown = stored &&
-        (stored.until === null || Number.isFinite(stored.until)) &&
-        ["login_blocked", "rate_limited"].includes(stored.kind)
-        ? { kind: stored.kind, until: stored.until }
-        : null;
-      this.freedomTradeNetLoginCooldownLoaded = true;
-    }
-
-    const cooldown = this.freedomTradeNetLoginCooldown;
-    if (!cooldown) return null;
-    // Null means TradeNet supplied no usable retry window: stay blocked and
-    // do not create more login attempts until support confirms recovery.
-    if (cooldown.until === null || cooldown.until > Date.now()) return cooldown;
-
-    this.freedomTradeNetLoginCooldown = null;
-    await this.ctx.storage.delete(FREEDOM_TRADENET_LOGIN_COOLDOWN_KEY);
-    return null;
-  }
-
+  clearFreedomSocketData(client) { clearFreedomSocketDataImpl(this, client); }
+  scheduleFreedomSocketFlush(client) { scheduleFreedomSocketFlushImpl(this, client); }
+  flushFreedomSocketData(client) { flushFreedomSocketDataImpl(this, client); }
+  queueFreedomSocketData(client, key, message) { queueFreedomSocketDataImpl(this, client, key, message); }
+  sendFreedomSocketPong(client) { sendFreedomSocketPongImpl(this, client); }
+  async readFreedomTradeNetLoginCooldown() { return readFreedomTradeNetLoginCooldownImpl(this); }
   async writeFreedomTradeNetLoginCooldown(kind, retryAfterMs) {
-    const cooldown = {
-      kind,
-      until: Number.isFinite(retryAfterMs)
-        ? Date.now() + Math.max(0, Math.ceil(retryAfterMs))
-        : null
-    };
-    this.freedomTradeNetLoginCooldown = cooldown;
-    this.freedomTradeNetLoginCooldownLoaded = true;
-    await this.ctx.storage.put(FREEDOM_TRADENET_LOGIN_COOLDOWN_KEY, cooldown);
-    return cooldown;
+    return writeFreedomTradeNetLoginCooldownImpl(this, kind, retryAfterMs);
   }
-
-  async clearFreedomTradeNetLoginCooldown() {
-    this.freedomTradeNetLoginCooldown = null;
-    this.freedomTradeNetLoginCooldownLoaded = true;
-    await this.ctx.storage.delete(FREEDOM_TRADENET_LOGIN_COOLDOWN_KEY);
-  }
+  async clearFreedomTradeNetLoginCooldown() { return clearFreedomTradeNetLoginCooldownImpl(this); }
 
   async requestFreedomTradeNetSession() {
     if (!this.env.FREEDOM_LOGIN || !this.env.FREEDOM_PASSWORD) {
