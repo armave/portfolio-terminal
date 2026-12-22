@@ -1963,6 +1963,24 @@ try {
   // it enabled here can let a prior cached shell survive the sign-out reload.
   const context = await browser.newContext({ serviceWorkers: 'block' });
   page = await context.newPage();
+  const authRequestInitiators = [];
+  const cdp = await context.newCDPSession(page);
+  await cdp.send('Network.enable');
+  cdp.on('Network.requestWillBeSent', (event) => {
+    if (!event.request.url.includes('/api/auth/')) return;
+    const frames = event.initiator?.stack?.callFrames || [];
+    authRequestInitiators.push({
+      method: event.request.method,
+      pathname: new URL(event.request.url).pathname,
+      initiatorType: event.initiator?.type || '',
+      frames: frames.slice(0, 8).map((frame) => ({
+        functionName: frame.functionName,
+        url: frame.url,
+        lineNumber: frame.lineNumber,
+        columnNumber: frame.columnNumber
+      }))
+    });
+  });
   const browserAuthRequests = [];
   const startupNavigations = [];
   const startupPreflightMessages = [];
@@ -2123,7 +2141,7 @@ try {
       api: document.documentElement.dataset.startupPreflightApi || ''
     }));
     throw new Error('Administrator startup did not receive the authenticated startup bundle: ' +
-      JSON.stringify({ startupCalls, authCalls, browserAuthRequests, startupPreflightMessages, startupPreflightDom, startupPreflightState, startupNavigations }));
+      JSON.stringify({ startupCalls, authCalls, browserAuthRequests, authRequestInitiators, startupPreflightMessages, startupPreflightDom, startupPreflightState, startupNavigations }));
   }
   if (worker.count('GET', '/api/guest-portfolio') !== 0) {
     throw new Error('Administrator startup unexpectedly requested the guest-scoped projection.');
