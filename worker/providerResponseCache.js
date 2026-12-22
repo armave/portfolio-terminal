@@ -102,8 +102,10 @@ function attachCacheMetadata(envelope, now, stale) {
  */
 export function createProviderResponseCache(options = {}) {
   const now = options.now ?? Date.now;
-  const maxEntries = Number.isSafeInteger(options.maxEntries) && options.maxEntries > 0
-    ? options.maxEntries
+  const requestedMaxEntries = options.maxEntries;
+  const maxEntries = typeof requestedMaxEntries === "number" &&
+    Number.isSafeInteger(requestedMaxEntries) && requestedMaxEntries > 0
+    ? requestedMaxEntries
     : 500;
   const onCacheError = options.onCacheError;
   /** @type {Map<string, ProviderCacheEnvelope>} */
@@ -199,9 +201,10 @@ export function createProviderResponseCache(options = {}) {
       return null;
     }
     const fetchedAt = now();
-    const staleIfErrorMs = Number.isSafeInteger(cacheOptions.staleIfErrorMs) &&
-      cacheOptions.staleIfErrorMs > 0
-      ? cacheOptions.staleIfErrorMs
+    const requestedStaleIfErrorMs = cacheOptions.staleIfErrorMs;
+    const staleIfErrorMs = typeof requestedStaleIfErrorMs === "number" &&
+      Number.isSafeInteger(requestedStaleIfErrorMs) && requestedStaleIfErrorMs > 0
+      ? requestedStaleIfErrorMs
       : 0;
     const envelope = {
       schemaVersion: CACHE_SCHEMA_VERSION,
