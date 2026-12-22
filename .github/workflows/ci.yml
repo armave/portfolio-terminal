@@ -536,13 +536,15 @@ jobs:
   operations-browser:
     name: Operations Browser Journey
     needs: [detect-changes, production-build]
-    if: ${{ needs.detect-changes.outputs.run_browser == 'true' }}
+    if: ${{ always() }}
     permissions:
       contents: read
     uses: ./.github/workflows/operations-browser.yml
     with:
       artifact_name: portfolio-terminal-dist
       reuse_build_artifact: true
+      run_journey: ${{ needs.detect-changes.result == 'success' && needs.detect-changes.outputs.run_browser == 'true' && needs.production-build.result == 'success' }}
+      prerequisites_valid: ${{ needs.detect-changes.result == 'success' && ((needs.detect-changes.outputs.run_browser == 'true' && needs.production-build.result == 'success') || (needs.detect-changes.outputs.run_browser != 'true' && needs.production-build.result == 'skipped')) }}
       performance_baseline_runs: ${{ github.event_name == 'workflow_dispatch' && inputs.performance_baseline_runs || 3 }}
 
   coverage:
