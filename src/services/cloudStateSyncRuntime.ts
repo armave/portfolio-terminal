@@ -1230,7 +1230,7 @@ async function performPushCloudState(
       outcome: 'error'
     }));
     logSafeDiagnostic('error', 'cloud-sync', err);
-    handlers.onStatusChange?.(cloudStateConflictSecret === currentSecret ? 'conflict' : 'error');
+    handlers.onStatusChange?.(buildCloudSyncStatus(cloudStateConflictSecret === currentSecret, true));
     showToast(translateText('Cloud sync failed', getAppLanguage()), 'error');
     return false;
   }
