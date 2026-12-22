@@ -12,7 +12,12 @@ describe('PWA update registration policy', () => {
     const updateStatus = readFileSync(new URL('../components/PwaUpdateStatus.tsx', import.meta.url), 'utf8');
     const startupUpdateRuntime = readFileSync(new URL('./pwaStartupUpdateRuntime.ts', import.meta.url), 'utf8');
     const startupUpdateTest = readFileSync(new URL('./pwaStartupUpdateRuntime.test.ts', import.meta.url), 'utf8');
-    const startupGate = entry.match(/async function startApplication\([^)]*\): Promise<void> \{([\s\S]*?)\n\}/)?.[1];
+    const startupGateStart = entry.indexOf('async function startApplication(');
+    const startupGateSignatureEnd = entry.indexOf('): Promise<void> {', startupGateStart);
+    const startupGateBodyEnd = entry.indexOf('\n}', startupGateSignatureEnd);
+    const startupGate = startupGateStart >= 0 && startupGateSignatureEnd >= 0 && startupGateBodyEnd > startupGateSignatureEnd
+      ? entry.slice(startupGateSignatureEnd + '): Promise<void> {'.length, startupGateBodyEnd)
+      : undefined;
     const bootstrap = entry.match(/async function bootstrapApplication\(\) \{([\s\S]*?)\n\}/)?.[1];
 
     expect(handler).toContain('markPwaUpdateAvailable()');

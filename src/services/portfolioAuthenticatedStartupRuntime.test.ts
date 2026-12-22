@@ -67,9 +67,9 @@ describe('portfolio authenticated startup runtime', () => {
 
     await fixture.start();
 
-    expect(fixture.calls.slice(0, 14)).toEqual([
+    expect(fixture.calls.slice(0, 15)).toEqual([
       'begin-workspace-activation', 'publish-user', 'load-rules', 'secret:valid-secret',
-      'preload:COMBINED', 'import-admin-workspace', 'rollover',
+      'pull-shared-cloud', 'preload:COMBINED', 'import-admin-workspace', 'rollover',
       'resolve-interval:admin', 'set-interval:admin-interval', 'rollover-timer:true',
       'quote-refresh-start', 'saved-admin-view', 'scroll', 'hide-loading'
     ]);
@@ -81,7 +81,7 @@ describe('portfolio authenticated startup runtime', () => {
       expect(fixture.dependencies.renderBoardAnalystConsensus).toHaveBeenCalledTimes(1);
       expect(fixture.dependencies.recoverPendingCloudWrites).toHaveBeenCalledTimes(1);
     });
-    expect(fixture.calls.indexOf('hide-loading')).toBeLessThan(fixture.calls.indexOf('pull-shared-cloud'));
+    expect(fixture.calls.indexOf('pull-shared-cloud')).toBeLessThan(fixture.calls.indexOf('hide-loading'));
     expect(fixture.calls.indexOf('hide-loading')).toBeLessThan(fixture.calls.indexOf('refresh-quotes'));
   });
 
@@ -143,8 +143,8 @@ describe('portfolio authenticated startup runtime', () => {
 
     await fixture.start();
     await vi.waitFor(() => expect(fixture.dependencies.refreshLivePrices).toHaveBeenCalledTimes(1));
-    expect(fixture.calls.indexOf('refresh-quotes'))
-      .toBeLessThan(fixture.calls.indexOf('pull-shared-cloud'));
+    expect(fixture.calls.indexOf('pull-shared-cloud'))
+      .toBeLessThan(fixture.calls.indexOf('refresh-quotes'));
     expect(fixture.dependencies.preloadDeskChunks).toHaveBeenCalledWith('COMBINED', 'admin');
     expect(fixture.dependencies.refreshNewTrackedQuotes).not.toHaveBeenCalled();
 
@@ -155,6 +155,36 @@ describe('portfolio authenticated startup runtime', () => {
     expect(fixture.dependencies.refreshNewTrackedQuotes).toHaveBeenCalledTimes(1);
     finishCloudPull();
     await vi.waitFor(() => expect(fixture.dependencies.recoverPendingCloudWrites).toHaveBeenCalledTimes(1));
+  });
+
+  it('starts the remote snapshot immediately after storage activation and defers an immediate commit callback safely', async () => {
+    const fixture = createFixture('admin');
+    let finishCloudPull!: () => void;
+    (fixture.dependencies.pullSharedCloudState as ReturnType<typeof vi.fn>).mockImplementation(
+      (onSnapshotApplied?: () => void) => {
+        fixture.calls.push('pull-shared-cloud');
+        onSnapshotApplied?.();
+        return new Promise<void>((resolve) => { finishCloudPull = resolve; });
+      }
+    );
+
+    await fixture.start();
+
+    expect(fixture.calls.indexOf('publish-user'))
+      .toBeLessThan(fixture.calls.indexOf('pull-shared-cloud'));
+    expect(fixture.calls.indexOf('pull-shared-cloud'))
+      .toBeLessThan(fixture.calls.indexOf('import-admin-workspace'));
+    expect(fixture.calls.indexOf('begin-workspace-activation'))
+      .toBeLessThan(fixture.calls.indexOf('pull-shared-cloud'));
+    await vi.waitFor(() => expect(fixture.dependencies.refreshLivePrices).toHaveBeenCalledTimes(1));
+    expect(fixture.dependencies.recoverPendingCloudWrites).not.toHaveBeenCalled();
+    expect(fixture.dependencies.onWorkspaceSyncSettled).not.toHaveBeenCalled();
+
+    finishCloudPull();
+    await vi.waitFor(() => {
+      expect(fixture.dependencies.recoverPendingCloudWrites).toHaveBeenCalledTimes(1);
+      expect(fixture.dependencies.onWorkspaceSyncSettled).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('starts initial quotes after snapshot acceptance but keeps writes and PWA readiness gated until the full pull settles', async () => {
@@ -239,7 +269,7 @@ describe('portfolio authenticated startup runtime', () => {
       expect(fixture.dependencies.pullGuestPortfolioSnapshot).toHaveBeenCalledTimes(1);
       expect(fixture.dependencies.finishInitialQuoteRefresh).toHaveBeenCalledTimes(1);
     });
-    expect(fixture.calls.indexOf('hide-loading')).toBeLessThan(fixture.calls.indexOf('pull-guest-snapshot'));
+    expect(fixture.calls.indexOf('pull-guest-snapshot')).toBeLessThan(fixture.calls.indexOf('hide-loading'));
   });
 
   it('initializes the offline history cache only for unauthenticated startup', async () => {

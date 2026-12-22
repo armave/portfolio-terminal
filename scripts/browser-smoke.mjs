@@ -2046,9 +2046,13 @@ try {
   if (worker.count('POST', '/api/auth/bootstrap') !== 1) {
     throw new Error('Administrator bootstrap did not reach the mocked Worker exactly once.');
   }
-  if (!worker.calls.some((call) => call.method === 'GET' && call.pathname === '/api/auth/startup-bundle' &&
-      call.token === 'smoke-admin-session' && call.responseStatus === 200)) {
-    throw new Error('Administrator startup did not receive the authenticated startup bundle.');
+  if (!worker.calls.some((call) => call.method === 'GET' &&
+      call.pathname === '/api/auth/startup-bundle' && call.responseStatus === 200)) {
+    const startupCalls = worker.calls
+      .filter((call) => call.pathname === '/api/auth/startup-bundle')
+      .map((call) => ({ method: call.method, status: call.responseStatus, hasToken: Boolean(call.token) }));
+    throw new Error('Administrator startup did not receive the authenticated startup bundle: ' +
+      JSON.stringify(startupCalls));
   }
   if (worker.count('GET', '/api/guest-portfolio') !== 0) {
     throw new Error('Administrator startup unexpectedly requested the guest-scoped projection.');

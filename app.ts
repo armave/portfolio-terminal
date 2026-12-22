@@ -1972,17 +1972,10 @@ const portfolioAuthenticatedStartupRuntime = createPortfolioAuthenticatedStartup
   setGatewaySecret: (secret) => { portfolioStore.setState({ gatewaySecret: secret }); },
   getAccountRole: () => currentAccountRole,
   getActiveView: () => String(portfolioStore.getState().activeView || ''),
-  getPreparedStartupContext: (secret) => {
-    const context = getStartupBundleContext(secret);
-    if (!context || context.role === 'guest') return context;
-    // This is a module-preload hint only. The authenticated account's actual
-    // persisted view is read after its IndexedDB scope activates and rechecked.
-    const viewHint = portfolioStore.getState().activeView;
-    return {
-      ...context,
-      view: typeof viewHint === 'string' && viewHint.trim() ? viewHint.trim() : context.view
-    };
-  },
+  // The encrypted owner snapshot cannot reveal a trustworthy target view
+  // before the account-scoped IndexedDB partition is active. Preload the safe
+  // role default, then preload the real restored view after activation.
+  getPreparedStartupContext: getStartupBundleContext,
   preloadDeskChunks: (view, role) => {
     void preloadDeskChunks(view, role).catch((error) => {
       logSafeDiagnostic('warn', 'startup', error);

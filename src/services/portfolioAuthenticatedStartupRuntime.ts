@@ -94,25 +94,32 @@ export function createPortfolioAuthenticatedStartupRuntime(
     secret: string,
     onSnapshotApplied?: () => void
   ): Promise<boolean> => {
-    if (role === 'guest') {
-      return Promise.resolve()
-        .then(() => dependencies.pullGuestPortfolioSnapshot())
+    try {
+      // Invoke the existing snapshot owner immediately. Its first request/decrypt
+      // step starts in this turn, overlapping the synchronous desk setup below.
+      const pending = role === 'guest'
+        ? dependencies.pullGuestPortfolioSnapshot()
+        : secret
+          ? dependencies.pullSharedCloudState(onSnapshotApplied)
+          : Promise.resolve(true);
+      return Promise.resolve(pending)
         .then((result) => result !== false)
         .catch((error) => {
-          reportBackgroundError(dependencies, 'guest-snapshot', error);
+          reportBackgroundError(
+            dependencies,
+            role === 'guest' ? 'guest-snapshot' : 'shared-cloud-pull',
+            error
+          );
           return false;
         });
+    } catch (error) {
+      reportBackgroundError(
+        dependencies,
+        role === 'guest' ? 'guest-snapshot' : 'shared-cloud-pull',
+        error
+      );
+      return Promise.resolve(false);
     }
-    if (secret) {
-      return Promise.resolve()
-        .then(() => dependencies.pullSharedCloudState(onSnapshotApplied))
-        .then((result) => result !== false)
-        .catch((error) => {
-          reportBackgroundError(dependencies, 'shared-cloud-pull', error);
-          return false;
-        });
-    }
-    return Promise.resolve(true);
   };
 
   const startApp = async (secret: string): Promise<void> => {
@@ -126,8 +133,10 @@ export function createPortfolioAuthenticatedStartupRuntime(
         dependencies.preloadDeskChunks?.(preparedContext.view, preparedContext.role);
       }
     }
-    // Resolve identity and activate its account-scoped storage before reading rules.
-    // Offline history is initialized only after we know no account workspace applies.
+
+    // This resolves only after the authenticated identity has activated and
+    // hydrated its account-scoped IndexedDB workspace. Never pull or render an
+    // administrator snapshot before this identity boundary has been crossed.
     if (secret) {
       const authenticatedUser = await dependencies.publishCurrentUser();
       if (authenticatedUser == null) {
@@ -143,35 +152,24 @@ export function createPortfolioAuthenticatedStartupRuntime(
     dependencies.setGatewaySecret(secret);
     const role = dependencies.getAccountRole();
     const activeView = dependencies.getActiveView?.() || (role === 'guest' ? 'BALANCE' : 'COMBINED');
-    dependencies.preloadDeskChunks?.(activeView, role);
-    if (role !== 'guest') {
-      dependencies.importSavedAdminWorkspace();
-      dependencies.applyOvernightRollover();
-    }
-
-    dependencies.setQuoteRefreshInterval(dependencies.getInitialQuoteRefreshInterval(role));
-    dependencies.configureAdminRollover(role === 'admin');
-
-    // Avoid duplicate per-ticker analyst requests while the initial quote batch
-    // already includes deep data for the tracked symbols.
-    dependencies.beginInitialQuoteRefresh();
-    if (role === 'guest') dependencies.showGuestBalanceView();
-    else dependencies.showSavedAdminView();
-
-    dependencies.scrollWorkspace();
-
-    // Local/account workspace and its initial cloud/guest snapshot are ready.
-    // Live quotes and cloud-write recovery continue without blocking navigation.
-    dependencies.hideStartupLoading();
     const initialTrackedSymbols = new Set(dependencies.getTrackedQuoteSymbols?.() || []);
     const quoteRequestedSymbols = new Set(initialTrackedSymbols);
+
     let initialQuotesStarted = false;
+    let startupUiReady = false;
+    let snapshotAppliedBeforeUiReady = false;
     const startInitialQuotesOnce = (): void => {
       if (initialQuotesStarted) return;
       initialQuotesStarted = true;
       startInitialQuoteRefresh(role);
     };
     const handleSnapshotApplied = (): void => {
+      // A very fast bundled response may commit before the synchronous desk
+      // setup below finishes. Defer quote side-effects until that setup is ready.
+      if (!startupUiReady) {
+        snapshotAppliedBeforeUiReady = true;
+        return;
+      }
       if (!initialQuotesStarted) {
         startInitialQuotesOnce();
         return;
@@ -184,19 +182,38 @@ export function createPortfolioAuthenticatedStartupRuntime(
         reportBackgroundError(dependencies, 'initial-quotes', error);
       });
     };
-    // Local administrator state was loaded only after the authenticated identity
-    // activated its account-scoped IndexedDB partition. Fetch its tracked quotes
-    // immediately while the bundled cloud snapshot is applied in parallel.
-    if (role === 'admin' && initialTrackedSymbols.size > 0) startInitialQuotesOnce();
+
+    // Account storage is active and its local snapshot is already hydrated.
+    // Start the bundled admin/guest snapshot now, before remaining desk setup.
+    // beginWorkspaceActivation() keeps writes suppressed until this promise settles.
     const workspaceSync = synchronizeWorkspaceInBackground(role, secret, handleSnapshotApplied);
-    // Start the initial quote-only pass as soon as an authoritative cloud snapshot
-    // (or confirmed empty baseline) has been committed. Scheduler work and queued
-    // cloud writes remain gated until the complete pull/migration flow settles.
+
+    dependencies.preloadDeskChunks?.(activeView, role);
+    if (role !== 'guest') {
+      dependencies.importSavedAdminWorkspace();
+      dependencies.applyOvernightRollover();
+    }
+
+    dependencies.setQuoteRefreshInterval(dependencies.getInitialQuoteRefreshInterval(role));
+    dependencies.configureAdminRollover(role === 'admin');
+
+    // Local admin watchlist quotes do not wait for the remote snapshot. If the
+    // accepted snapshot adds symbols, handleSnapshotApplied requests only the delta.
+    dependencies.beginInitialQuoteRefresh();
+    if (role === 'admin' && initialTrackedSymbols.size > 0) startInitialQuotesOnce();
+    if (role === 'guest') dependencies.showGuestBalanceView();
+    else dependencies.showSavedAdminView();
+
+    dependencies.scrollWorkspace();
+    dependencies.hideStartupLoading();
+    startupUiReady = true;
+    if (snapshotAppliedBeforeUiReady) handleSnapshotApplied();
+
+    // Keep scheduler recovery and PWA readiness gated until the full decrypt,
+    // validation, commit, history/migration, and revision path has settled.
     void workspaceSync.then((workspaceSyncAccepted) => {
-      // A failed pull has no accepted-snapshot callback; keep the saved local view usable.
+      // A failed pull has no accepted-snapshot callback; local state stays usable.
       startInitialQuotesOnce();
-      // A timeout, HTTP failure, or protected conflict is not a valid revision
-      // baseline. Keep queued local writes suppressed until a later pull succeeds.
       if (workspaceSyncAccepted) recoverPendingCloudWritesInBackground();
       dependencies.onWorkspaceSyncSettled?.();
     });
