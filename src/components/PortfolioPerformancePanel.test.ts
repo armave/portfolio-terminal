@@ -66,6 +66,9 @@ describe('Portfolio Performance panel integration', () => {
     expect(chartSource).toContain('getPortfolioPerformanceValuationSource(latest)');
     expect(chartSource).toContain('data-testid="net-assets-source"');
     expect(chartSource).toContain('data-testid="net-assets-fallback-warning"');
+    expect(chartSource).toContain('data-testid="net-assets-source-legend"');
+    expect(chartSource).toContain('data-testid="net-assets-observation"');
+    expect(chartSource).toContain("data-valuation-source={brokerReported ? 'broker' : 'app-derived'}");
   });
 
   it('uses responsive numeric KPI cards and anchors the first monthly breakdown column', () => {
