@@ -5,6 +5,7 @@ const appSource = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
 const runtimeSource = readFileSync(new URL('../../app.ts', import.meta.url), 'utf8');
 const summarySource = readFileSync(new URL('../components/SummaryMetricsGrid.tsx', import.meta.url), 'utf8');
 const storageSource = readFileSync(new URL('../services/storage.ts', import.meta.url), 'utf8');
+const workspacePreferencesSource = readFileSync(new URL('../services/workspacePreferencesStorage.ts', import.meta.url), 'utf8');
 
 const renderBoardSource = readFileSync(new URL('./renderBoard.ts', import.meta.url), 'utf8');
 
@@ -112,7 +113,7 @@ describe('Combined workspace progressive disclosure', () => {
     expect(appSource).toContain('data-workspace-panel="research"');
     expect(appSource).toContain('<MarketInsightsPanel />');
     expect(storageSource).toContain('getWorkspaceDisclosurePreferences');
-    expect(storageSource).toContain('scopedStorageKey(STORAGE_KEY_WORKSPACE_DISCLOSURES)');
+    expect(workspacePreferencesSource).toContain('scopedStorageKey(STORAGE_KEY_WORKSPACE_DISCLOSURES)');
     expect(appSource).toContain('performanceHasOpened');
     expect(appSource).not.toContain('marketResearchHasOpened');
   });

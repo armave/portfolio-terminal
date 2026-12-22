@@ -22,8 +22,8 @@ describe('portfolio state hydration and normalization', () => {
     });
 
     expect(result.state.positions.AAPL?.shares).toBe(2);
-    expect(result.state.activeView).toBe('COMBINED');
-    expect(result.activeViewToPersist).toBe('COMBINED');
+    expect(result.state.activeView).toBe('AAPL');
+    expect(result.activeViewToPersist).toBe('AAPL');
   });
 
   it('treats an explicitly empty canonical positions map as authoritative', () => {
