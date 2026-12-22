@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  isPwaInitializationInProgress,
   preparePwaStartupUpdate,
   type PwaStartupUpdateEnvironment
 } from './pwaStartupUpdateRuntime';
@@ -40,6 +41,35 @@ function createEnvironment() {
     setOnlyClient: (value: boolean) => { onlyClient = value; }
   };
 }
+
+describe('PWA startup update classification', () => {
+  it('keeps a slow first service-worker update check inside initialization', () => {
+    expect(isPwaInitializationInProgress({
+      startupOverlayDismissed: true,
+      initialWorkspaceSyncSettled: true,
+      initialServiceWorkerUpdateCheckPending: true
+    })).toBe(true);
+
+    expect(isPwaInitializationInProgress({
+      startupOverlayDismissed: true,
+      initialWorkspaceSyncSettled: true,
+      initialServiceWorkerUpdateCheckPending: false
+    })).toBe(false);
+  });
+
+  it('keeps initialization active until the shell and workspace sync settle', () => {
+    expect(isPwaInitializationInProgress({
+      startupOverlayDismissed: false,
+      initialWorkspaceSyncSettled: true,
+      initialServiceWorkerUpdateCheckPending: false
+    })).toBe(true);
+    expect(isPwaInitializationInProgress({
+      startupOverlayDismissed: true,
+      initialWorkspaceSyncSettled: false,
+      initialServiceWorkerUpdateCheckPending: false
+    })).toBe(true);
+  });
+});
 
 describe('PWA startup update gate', () => {
   it('activates an already-staged worker without waiting for network update discovery', async () => {

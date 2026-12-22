@@ -7,7 +7,7 @@ import { createStartupRecoveryWatchdog } from './services/startupRecoveryWatchdo
 import { pwaUpdateRuntime } from './services/pwaUpdateRuntime';
 import { createPwaSafeUpdateRuntime } from './services/pwaSafeUpdateRuntime';
 import { isOnlyOpenAppClient } from './services/pwaRefreshUpdate';
-import { preparePwaStartupUpdate } from './services/pwaStartupUpdateRuntime';
+import { isPwaInitializationInProgress, preparePwaStartupUpdate } from './services/pwaStartupUpdateRuntime';
 import { logSafeDiagnostic } from './services/safeDiagnostics';
 import {
   consumeAutomaticRepairAttemptMarker,
@@ -19,6 +19,7 @@ type ApiRuntime = typeof import('./services/api');
 
 let startupOverlayDismissed = false;
 let initialWorkspaceSyncSettled = false;
+let initialServiceWorkerUpdateCheckPending = false;
 let appRuntimePromise: Promise<AppRuntime> | null = null;
 let apiRuntimePromise: Promise<ApiRuntime> | null = null;
 let registeredServiceWorker: ServiceWorkerRegistration | null = null;
@@ -110,9 +111,11 @@ function markPwaUpdateStartupReadyIfSettled(): void {
 }
 
 function markPwaUpdateAvailable(): void {
-  const detectedDuringInitialization =
-    !startupOverlayDismissed ||
-    !initialWorkspaceSyncSettled;
+  const detectedDuringInitialization = isPwaInitializationInProgress({
+    startupOverlayDismissed,
+    initialWorkspaceSyncSettled,
+    initialServiceWorkerUpdateCheckPending
+  });
 
   pwaUpdateRuntime.markUpdateAvailable();
   pwaSafeUpdateRuntime.markUpdateAvailable({ immediate: detectedDuringInitialization });
@@ -136,6 +139,7 @@ if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
 }
 
 if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
+  initialServiceWorkerUpdateCheckPending = false;
   pwaUpdateRuntime.markUnsupported();
 }
 
@@ -149,10 +153,12 @@ applyStagedServiceWorkerUpdate = registerSW({
   },
   onRegisteredSW: (_serviceWorkerUrl, registration) => {
     if (!registration) {
+      initialServiceWorkerUpdateCheckPending = false;
       pwaUpdateRuntime.markUnsupported();
       return;
     }
     registeredServiceWorker = registration;
+    initialServiceWorkerUpdateCheckPending = true;
     if (registration.waiting) {
       markPwaUpdateAvailable();
     }
@@ -166,10 +172,14 @@ applyStagedServiceWorkerUpdate = registerSW({
         throw error;
       } finally {
         if (registration.waiting) markPwaUpdateAvailable();
+        // The first network discovery belongs to initialization even when slow.
+        // Subsequent scheduled checks use the normal idle-before-activation policy.
+        initialServiceWorkerUpdateCheckPending = false;
       }
     });
   },
   onRegisterError: (error) => {
+    initialServiceWorkerUpdateCheckPending = false;
     pwaUpdateRuntime.markError();
     logSafeDiagnostic('warn', 'startup', error);
   }
