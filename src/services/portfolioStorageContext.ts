@@ -19,7 +19,7 @@ export let activePortfolioStorageScope=initialPortfolioStorageScope();
 export function setActivePortfolioStorageScope(scope:string):void { activePortfolioStorageScope=scope; }
 export function getActivePortfolioStorageScope():string { return activePortfolioStorageScope; }
 export function scopedStorageKey(key:string,scope=activePortfolioStorageScope):string { return buildScopedStorageKey(key,scope); }
-export function scopedHistoryDatabaseName(scope=activePortfolioStorageScope):string { return buildScopedHistoryDatabaseName(scope); }
+function scopedHistoryDatabaseName(scope=activePortfolioStorageScope):string { return buildScopedHistoryDatabaseName(scope); }
 export function historyStorageTimeout(message:string):Error { const e=new Error(message);e.name='TimeoutError';return e; }
 export function isExplicitPortfolioReset(state:Record<string,unknown>):boolean {
  const events=state.transactionEvents;if(!Array.isArray(events)||events.length===0)return false;const last=events[events.length-1];
