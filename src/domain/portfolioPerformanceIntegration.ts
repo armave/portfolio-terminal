@@ -35,6 +35,7 @@ export interface PortfolioPerformanceReport {
     provisionalObservations: number;
   };
   sourceCoverage?: {
+    valuationSource: 'broker' | 'app-derived';
     pricedHoldings: number;
     unpricedHoldings: number;
     provider: string;
