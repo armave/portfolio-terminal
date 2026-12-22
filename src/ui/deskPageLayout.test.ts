@@ -128,7 +128,7 @@ describe('mobile workspace primary navigation', () => {
     expect(appSource).toContain('<MobileWorkspaceNavigation');
     expect(appSource).toContain('isAdmin={permissions.isAdmin}');
     expect(appSource).toContain('canViewGuestHistory={permissions.canViewGuestTrancheHistory}');
-    expect(mobileNavigationSource).toContain('class="mobile-workspace-nav sm:hidden fixed inset-x-0 bottom-0 z-30');
+    expect(mobileNavigationSource).toContain('class="mobile-workspace-nav sm:hidden fixed z-30');
     expect(mobileNavigationSource).toContain('data-mobile-nav-kind={kind}');
     expect(mobileNavigationSource).toContain('getMobileWorkspaceNavigationViews(isAdmin, canViewGuestHistory)');
     for (const label of ['Portfolio', 'Balance', 'Trades', 'History', 'Settings']) {
@@ -139,8 +139,8 @@ describe('mobile workspace primary navigation', () => {
   it('marks only the active destination and keeps bottom-bar controls touch-sized', () => {
     expect(mobileNavigationSource).toContain('aria-current={isActive ? \'page\' : undefined}');
     expect(mobileNavigationSource).toContain('aria-pressed={isActive}');
-    expect(mobileNavigationSource).toContain('min-h-12');
+    expect(styles).toMatch(/\.mobile-workspace-nav__tab\s*\{[^}]*min-height:\s*3\.5rem;/s);
     expect(styles).toContain('.mobile-workspace-nav__tab[aria-current="page"]');
-    expect(styles).toContain('.mobile-workspace-nav__tab[aria-current="page"]::before');
+    expect(styles).not.toContain('.mobile-workspace-nav__tab[aria-current="page"]::before');
   });
 });
