@@ -52,7 +52,7 @@ Event receipt time remains separate from provider observation/publication time. 
 
 ## Progressive disclosure
 
-Risk & financing remains visible. Performance history is collapsible in Combined and its preference is stored as an allowlisted device preference in the active account storage scope, outside financial portfolio state and cloud accounting. Projections and Market research remain visible in the workspace; Market Insights mounts for the active workspace so its News tab and ticker-scoped research are available without a disclosure action.
+Risk & financing remains visible. Account-wide Performance history is collapsible on Combined and every administrator ticker-specific Margin desk; its preference is stored as an allowlisted device preference in the active account storage scope, outside financial portfolio state and cloud accounting. It remains hidden on Balance, Trades and Settings, and for guests. Projections and Market research remain visible in the workspace; Market Insights mounts for the active workspace so its News tab and ticker-scoped research are available without a disclosure action.
 
 All new user-facing text is localized in English and Russian. The implementation does not change existing margin formulas, accounting semantics, permissions, broker API behavior or canonical PortfolioState.positions.
 
