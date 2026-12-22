@@ -239,6 +239,15 @@ describe('production deployment security gates', () => {
     }
   });
 
+  it('keeps both Worker action Wrangler CLI pins aligned with the repository dependency', () => {
+    const worker = readRepoFile('.github/workflows/deploy-worker.yml');
+    const manifest = JSON.parse(readRepoFile('package.json'));
+    const wranglerCliPins = [...worker.matchAll(/^\\s*wranglerVersion:\\s*'([^']+)'$/gm)].map((match) => match[1]);
+
+    expect(wranglerCliPins).toHaveLength(2);
+    expect(wranglerCliPins).toEqual([manifest.devDependencies.wrangler, manifest.devDependencies.wrangler]);
+  });
+
   it('keeps Worker deployment behind the same-commit security gate', () => {
     const worker = readRepoFile('.github/workflows/deploy-worker.yml');
     const workerGate = worker.indexOf('Require successful security validation for this exact main commit');
