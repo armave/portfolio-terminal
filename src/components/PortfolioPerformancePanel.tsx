@@ -1,13 +1,33 @@
-import { useMemo } from 'preact/hooks';
+import { useMemo, useState } from 'preact/hooks';
 import { usePortfolioSelector } from '../store/portfolioStore';
 import { getAppLanguage, translateText } from '../services/i18n';
 import { buildPortfolioPerformanceReport } from '../domain/portfolioPerformanceIntegration';
+import { isPortfolioPerformanceValuationSnapshot } from '../domain/portfolioPerformanceCapture';
+import {
+  getPortfolioPerformancePeriodPreference,
+  savePortfolioPerformancePeriodPreference,
+  type PortfolioPerformancePeriod,
+  type PortfolioPerformancePeriodPreference
+} from '../services/storage';
 import { getDateTimeFormatter, getNumberFormatter } from '../utils/intlFormatters';
 import { InfoTooltip } from './InfoTooltip';
 import { InfoDisclosure } from './InfoDisclosure';
 
 const PERFORMANCE_RU_COPY: Record<string, string> = {
   "Portfolio performance": "Доходность портфеля",
+  "Net assets": "Чистые активы",
+  "Net assets period": "Период чистых активов",
+  "Year-to-date": "С начала года",
+  "Past year": "За последний год",
+  "Period selection": "Выбрать период",
+  "Start date": "Начальная дата",
+  "End date": "Конечная дата",
+  "As of": "На дату",
+  "No net assets observations for this period.": "За выбранный период нет наблюдений по чистым активам.",
+  "Select a valid date range.": "Выберите корректный диапазон дат.",
+  "Currency changes within this period; a single net-assets chart is unavailable.": "В выбранном периоде меняется валюта; единый график чистых активов недоступен.",
+  "Net assets history contains invalid or duplicate observations.": "История чистых активов содержит некорректные или повторяющиеся наблюдения.",
+  "Some net assets observations are provisional.": "Некоторые наблюдения чистых активов являются предварительными.",
   "Data coverage": "Покрытие данных",
   "History readiness": "Готовность истории",
   "Stored observations": "Сохранённые наблюдения",
@@ -170,6 +190,135 @@ export function buildMonthlyTrendGeometry(
   };
 }
 
+
+
+const NET_ASSETS_DAY_MS = 86_400_000;
+
+export interface NetAssetsTrendInput {
+  timestamp: number;
+  equity: number;
+}
+
+export interface NetAssetsTrendCoordinate extends NetAssetsTrendInput {
+  x: number;
+  y: number;
+}
+
+export interface NetAssetsTrendGridline {
+  value: number;
+  y: number;
+}
+
+export interface NetAssetsTrendGeometry {
+  points: NetAssetsTrendCoordinate[];
+  gridlines: NetAssetsTrendGridline[];
+}
+
+/** Validate strict UTC date-only inputs without relying on the host timezone. */
+function parseUtcDateInput(value: string | undefined): number | null {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const timestamp = Date.parse(value + 'T00:00:00.000Z');
+  if (!Number.isFinite(timestamp) || new Date(timestamp).toISOString().slice(0, 10) !== value) return null;
+  return timestamp;
+}
+
+export interface NetAssetsPeriodBounds {
+  startAt: number;
+  endAt: number;
+}
+
+/** Resolve chart period boundaries using UTC calendar dates, never host-local dates. */
+export function buildNetAssetsPeriodBounds(
+  preference: PortfolioPerformancePeriodPreference,
+  now = Date.now()
+): NetAssetsPeriodBounds | null {
+  if (!Number.isFinite(now) || now < 0) return null;
+  const endAt = Math.floor(now);
+  const current = new Date(endAt);
+  let startAt: number;
+
+  if (preference.period === 'month') {
+    startAt = Date.UTC(current.getUTCFullYear(), current.getUTCMonth(), 1);
+  } else if (preference.period === 'ytd') {
+    startAt = Date.UTC(current.getUTCFullYear(), 0, 1);
+  } else if (preference.period === 'year') {
+    startAt = Math.max(0, endAt - 365 * NET_ASSETS_DAY_MS);
+  } else {
+    const start = parseUtcDateInput(preference.startDate);
+    const end = parseUtcDateInput(preference.endDate);
+    if (start === null || end === null || start > end) return null;
+    return { startAt: start, endAt: end + NET_ASSETS_DAY_MS - 1 };
+  }
+
+  return { startAt, endAt };
+}
+
+/** Project validated account-currency equity observations into an SVG chart. */
+export function buildNetAssetsTrendGeometry(
+  input: readonly NetAssetsTrendInput[]
+): NetAssetsTrendGeometry | null {
+  if (input.length === 0 || input.some(point =>
+    !Number.isSafeInteger(point.timestamp) ||
+    point.timestamp <= 0 ||
+    typeof point.equity !== 'number' ||
+    !Number.isFinite(point.equity)
+  )) return null;
+
+  const points = input.slice().sort((a, b) => a.timestamp - b.timestamp);
+  if (points.some((point, index) => index > 0 && point.timestamp === points[index - 1].timestamp)) return null;
+
+  const values = points.map(point => point.equity);
+  const minimum = Math.min(...values);
+  const maximum = Math.max(...values);
+  const spread = maximum - minimum;
+  const padding = spread > 0
+    ? spread * 0.1
+    : Math.max(Math.abs(maximum) * 0.04, 1);
+  const lowerBound = minimum - padding;
+  const upperBound = maximum + padding;
+  const left = 86;
+  const right = 738;
+  const top = 18;
+  const bottom = 178;
+  const yFor = (value: number) =>
+    bottom - ((value - lowerBound) / (upperBound - lowerBound)) * (bottom - top);
+
+  return {
+    points: points.map((point, index) => ({
+      ...point,
+      x: points.length === 1
+        ? (left + right) / 2
+        : left + ((right - left) * index) / (points.length - 1),
+      y: yFor(point.equity)
+    })),
+    gridlines: Array.from({ length: 5 }, (_, index) => {
+      const value = upperBound - ((upperBound - lowerBound) * index) / 4;
+      return { value, y: yFor(value) };
+    })
+  };
+}
+
+function utcDateInputValue(timestamp: number): string {
+  return new Date(timestamp).toISOString().slice(0, 10);
+}
+
+function defaultCustomNetAssetsRange(now = Date.now()): Pick<PortfolioPerformancePeriodPreference, 'startDate' | 'endDate'> {
+  const endAt = Math.max(0, Math.floor(now));
+  return {
+    startDate: utcDateInputValue(Math.max(0, endAt - 29 * NET_ASSETS_DAY_MS)),
+    endDate: utcDateInputValue(endAt)
+  };
+}
+
+function formatUtcDate(timestamp: number): string {
+  return getDateTimeFormatter(getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US', {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    timeZone: 'UTC'
+  }).format(new Date(timestamp));
+}
+
 export function PortfolioPerformancePanel() {
   const history = usePortfolioSelector(
     (state) => ({
@@ -183,6 +332,15 @@ export function PortfolioPerformancePanel() {
       previous.cashflows === next.cashflows
   );
 
+  const [periodPreference, setPeriodPreference] = useState<PortfolioPerformancePeriodPreference>(() => {
+    const saved = getPortfolioPerformancePeriodPreference();
+    if (saved.period !== 'custom') return saved;
+    return { ...defaultCustomNetAssetsRange(), ...saved };
+  });
+  const updatePeriodPreference = (next: PortfolioPerformancePeriodPreference) => {
+    setPeriodPreference(next);
+    savePortfolioPerformancePeriodPreference(next);
+  };
   const report = useMemo(() => buildPortfolioPerformanceReport(history), [history]);
   const statusLabel = report.status === 'available'
     ? 'Current'
@@ -199,6 +357,28 @@ export function PortfolioPerformancePanel() {
     : report.monthlySeries?.value.points.slice(-6) || [];
   const sourceCoverage = report.sourceCoverage;
   const dateLabel = (value: number | null | undefined) => value == null ? label('Not supplied') : formatDate(value);
+  const netAssetsBounds = buildNetAssetsPeriodBounds(periodPreference);
+  const netAssetsSnapshots = netAssetsBounds
+    ? history.performanceValuations
+      .filter(isPortfolioPerformanceValuationSnapshot)
+      .filter(snapshot =>
+        snapshot.timestamp >= netAssetsBounds.startAt &&
+        snapshot.timestamp <= netAssetsBounds.endAt
+      )
+      .slice()
+      .sort((a, b) => a.timestamp - b.timestamp)
+    : [];
+  const netAssetsCurrencies = [...new Set(netAssetsSnapshots.map(snapshot => snapshot.currency))];
+  const netAssetsCurrency = netAssetsCurrencies.length === 1 ? netAssetsCurrencies[0] : null;
+  const netAssetsGeometry = netAssetsCurrency
+    ? buildNetAssetsTrendGeometry(netAssetsSnapshots.map(snapshot => ({
+        timestamp: snapshot.timestamp,
+        equity: snapshot.equity
+      })))
+    : null;
+  const netAssetsHasProvisional = netAssetsSnapshots.some(snapshot => snapshot.quality === 'provisional');
+  const netAssetsLatest = netAssetsSnapshots[netAssetsSnapshots.length - 1] || null;
+  const customRangeDefaults = defaultCustomNetAssetsRange();
   const attributionItems = report.latestAttribution?.status === 'unavailable'
     ? []
     : [...(report.latestAttribution?.value.items || [])]
@@ -257,6 +437,155 @@ export function PortfolioPerformancePanel() {
           </div>
         </div>
       )}
+
+
+
+      <section class="mt-4 rounded-xl border border-slate-800 bg-slate-950/40 p-3 sm:p-4" data-testid="portfolio-net-assets-trend">
+        <div class="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <h4 class="text-sm font-bold text-slate-100">{label('Net assets')}</h4>
+            {netAssetsLatest && netAssetsCurrency && (
+              <div class="mt-1 text-lg font-bold tabular-nums text-slate-100 sm:text-xl">
+                {formatMoney(netAssetsLatest.equity, netAssetsCurrency)}
+                <span class="ml-2 text-[10px] font-medium text-slate-500">{label('As of')} {formatUtcDate(netAssetsLatest.timestamp)}</span>
+              </div>
+            )}
+          </div>
+          {netAssetsSnapshots.length > 0 && (
+            <span class="text-[10px] tabular-nums text-slate-500">
+              {label('Observations')}: {netAssetsSnapshots.length}
+            </span>
+          )}
+        </div>
+
+        <div class="mt-3 flex flex-wrap gap-1.5" role="group" aria-label={label('Net assets period')} data-testid="net-assets-period-controls">
+          {([
+            ['month', 'Month'],
+            ['ytd', 'Year-to-date'],
+            ['year', 'Past year'],
+            ['custom', 'Period selection']
+          ] as Array<[PortfolioPerformancePeriod, string]>).map(([period, title]) => (
+            <button
+              type="button"
+              key={period}
+              aria-pressed={periodPreference.period === period}
+              class={periodPreference.period === period
+                ? 'rounded-md border border-emerald-400 bg-emerald-500 px-3 py-2 text-xs font-semibold text-white shadow-sm'
+                : 'rounded-md border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-300 hover:border-slate-500'}
+              onClick={() => updatePeriodPreference(
+                period === 'custom'
+                  ? { ...defaultCustomNetAssetsRange(), ...periodPreference, period }
+                  : { ...periodPreference, period }
+              )}
+            >
+              {label(title)}
+            </button>
+          ))}
+        </div>
+
+        {periodPreference.period === 'custom' && (
+          <div class="mt-3 grid grid-cols-1 gap-3 rounded-lg border border-slate-800 bg-slate-900/60 p-3 sm:grid-cols-2">
+            <label class="flex flex-col gap-1 text-[10px] font-medium text-slate-400">
+              {label('Start date')}
+              <input
+                type="date"
+                value={periodPreference.startDate || customRangeDefaults.startDate}
+                class="min-h-9 rounded-md border border-slate-700 bg-slate-950 px-2 text-xs text-slate-100"
+                onChange={event => updatePeriodPreference({
+                  ...periodPreference,
+                  period: 'custom',
+                  startDate: event.currentTarget.value
+                })}
+              />
+            </label>
+            <label class="flex flex-col gap-1 text-[10px] font-medium text-slate-400">
+              {label('End date')}
+              <input
+                type="date"
+                value={periodPreference.endDate || customRangeDefaults.endDate}
+                class="min-h-9 rounded-md border border-slate-700 bg-slate-950 px-2 text-xs text-slate-100"
+                onChange={event => updatePeriodPreference({
+                  ...periodPreference,
+                  period: 'custom',
+                  endDate: event.currentTarget.value
+                })}
+              />
+            </label>
+          </div>
+        )}
+
+        {!netAssetsBounds ? (
+          <p class="mt-3 rounded-lg border border-amber-900/50 bg-amber-950/20 p-3 text-xs text-amber-200" role="status">
+            {label('Select a valid date range.')}
+          </p>
+        ) : netAssetsSnapshots.length === 0 ? (
+          <p class="mt-3 rounded-lg border border-slate-800 bg-slate-900/60 p-3 text-xs text-slate-400" role="status">
+            {label('No net assets observations for this period.')}
+          </p>
+        ) : netAssetsCurrencies.length !== 1 ? (
+          <p class="mt-3 rounded-lg border border-amber-900/50 bg-amber-950/20 p-3 text-xs text-amber-200" role="status">
+            {label('Currency changes within this period; a single net-assets chart is unavailable.')}
+          </p>
+        ) : !netAssetsGeometry || !netAssetsCurrency ? (
+          <p class="mt-3 rounded-lg border border-amber-900/50 bg-amber-950/20 p-3 text-xs text-amber-200" role="status">
+            {label('Net assets history contains invalid or duplicate observations.')}
+          </p>
+        ) : (
+          <>
+            <div class="mt-3 overflow-x-auto" role="region" aria-label={label('Net assets')} tabIndex={0}>
+              <svg
+                class="h-52 min-w-[560px] w-full text-fuchsia-300"
+                viewBox="0 0 760 210"
+                role="img"
+                aria-label={label('Net assets')}
+                data-testid="portfolio-net-assets-svg"
+              >
+                <title>{label('Net assets')}</title>
+                {netAssetsGeometry.gridlines.map((line, index) => (
+                  <g key={index}>
+                    <line x1="86" x2="738" y1={line.y} y2={line.y} stroke="currentColor" strokeDasharray="3 5" class="text-slate-800" />
+                    <text x="78" y={line.y + 3.5} textAnchor="end" class="fill-slate-500" fontSize="10">
+                      {formatMoney(line.value, netAssetsCurrency)}
+                    </text>
+                  </g>
+                ))}
+                <polygon
+                  points={netAssetsGeometry.points.map(point => point.x + ',' + point.y).join(' ') + ' ' +
+                    netAssetsGeometry.points[netAssetsGeometry.points.length - 1].x + ',178 ' +
+                    netAssetsGeometry.points[0].x + ',178'}
+                  fill="currentColor"
+                  opacity="0.09"
+                />
+                <polyline
+                  points={netAssetsGeometry.points.map(point => point.x + ',' + point.y).join(' ')}
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.75"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                {netAssetsGeometry.points.map(point => (
+                  <circle key={point.timestamp} cx={point.x} cy={point.y} r="3.5" fill="currentColor">
+                    <title>{formatUtcDate(point.timestamp)} · {formatMoney(point.equity, netAssetsCurrency)}</title>
+                  </circle>
+                ))}
+              </svg>
+            </div>
+            <div class="mt-1 flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-500">
+              <span>{formatUtcDate(netAssetsSnapshots[0].timestamp)}</span>
+              <span class="font-mono tabular-nums text-slate-300">
+                {formatMoney(netAssetsSnapshots[0].equity, netAssetsCurrency)} → {formatMoney(netAssetsLatest?.equity ?? netAssetsSnapshots[0].equity, netAssetsCurrency)}
+              </span>
+              <span>{formatUtcDate(netAssetsLatest?.timestamp ?? netAssetsSnapshots[0].timestamp)}</span>
+            </div>
+            {netAssetsHasProvisional && (
+              <p class="mt-2 rounded-lg border border-amber-900/50 bg-amber-950/20 px-3 py-2 text-[10px] text-amber-200" role="status">
+                {label('Some net assets observations are provisional.')}
+              </p>
+            )}
+          </>
+        )}
+      </section>
 
       {report.status === 'unavailable' ? (
         <div class="mt-3 rounded-lg border border-slate-800 bg-slate-900/70 p-3">

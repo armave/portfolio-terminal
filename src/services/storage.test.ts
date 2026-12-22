@@ -36,6 +36,8 @@ import {
   getWorkspaceDisclosurePreference,
   saveWorkspaceDisclosurePreference,
   saveWorkspaceDisclosurePreferences,
+  getPortfolioPerformancePeriodPreference,
+  savePortfolioPerformancePeriodPreference,
   saveApiKeys,
   hasFreedomCashflowHistoryBaseline,
   hasFreedomTradeHistoryBaseline,
@@ -70,6 +72,8 @@ describe('storage service', () => {
     'guest:local-recovery-a',
     'guest:combined-disclosures-a',
     'guest:combined-disclosures-b',
+    'guest:performance-period-a',
+    'guest:performance-period-b',
     'guest:history-recovery-test',
     'guest:history-database-loss',
     'guest:reset-recovery-check',
@@ -250,6 +254,50 @@ describe('storage service', () => {
     expect(console.warn).not.toHaveBeenCalledWith(
       'Recovered closed history from a scoped local recovery copy.'
     );
+  });
+
+  describe('device-local portfolio performance period preference', () => {
+    it('persists the selected period and custom dates only within the active scope', async () => {
+      await activatePortfolioStorageScope('guest:performance-period-a');
+      expect(getPortfolioPerformancePeriodPreference()).toEqual({ period: 'ytd' });
+
+      const selected = {
+        period: 'custom' as const,
+        startDate: '2026-02-01',
+        endDate: '2026-03-15'
+      };
+      savePortfolioPerformancePeriodPreference(selected);
+      expect(getPortfolioPerformancePeriodPreference()).toEqual(selected);
+
+      await activatePortfolioStorageScope('guest:performance-period-b');
+      expect(getPortfolioPerformancePeriodPreference()).toEqual({ period: 'ytd' });
+
+      await activatePortfolioStorageScope('guest:performance-period-a');
+      expect(getPortfolioPerformancePeriodPreference()).toEqual(selected);
+      expect(storageMap.get('portfolio_performance_period_v1::guest%3Aperformance-period-a')).toBe(JSON.stringify(selected));
+    });
+
+    it('falls back safely for malformed values and saves only valid ISO calendar dates', async () => {
+      await activatePortfolioStorageScope('guest:performance-period-a');
+      storageMap.set(
+        'portfolio_performance_period_v1::guest%3Aperformance-period-a',
+        JSON.stringify({ period: 'unknown', startDate: '2026-02-31', endDate: 7 })
+      );
+      expect(getPortfolioPerformancePeriodPreference()).toEqual({ period: 'ytd' });
+
+      savePortfolioPerformancePeriodPreference({
+        period: 'custom',
+        startDate: '2026-02-31',
+        endDate: '2026-03-15'
+      });
+      expect(getPortfolioPerformancePeriodPreference()).toEqual({
+        period: 'custom',
+        endDate: '2026-03-15'
+      });
+
+      savePortfolioPerformancePeriodPreference({ period: 'month' });
+      expect(getPortfolioPerformancePeriodPreference()).toEqual({ period: 'month' });
+    });
   });
 
   describe('device-local disclosure preferences', () => {
