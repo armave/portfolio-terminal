@@ -11,7 +11,7 @@ import { jsonError } from "./httpSecurity.js";
  *   getPortfolioStateStub: (env: Env) => AuthStub,
  *   resolveAuthPrincipal: (authStub: AuthStub, request: Request) => Promise<AuthPrincipal>,
  *   enforceAccountRateLimit: (request: Request, env: Env, action: string, role: string, accountId: string, corsHeaders: Record<string, string>) => Promise<Response | null>,
- *   constantTimeSecretEquals: (candidate: unknown, expected: unknown) => Promise<boolean>,
+ *   constantTimeSecretEquals: (candidate: unknown, expected: string) => Promise<boolean>,
  *   logServerDiagnostic: (level: string, event: string, error: unknown) => void
  * }} AuthRouteDependencies
  */

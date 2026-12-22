@@ -4,19 +4,36 @@ const MAX_PROMPT_LENGTH = 12_000;
 
 /** @typedef {Record<string, unknown> & {exchange: string, timezone: string, data: unknown[]}} FinnhubHolidayPayload */
 /** @typedef {Record<string, unknown> & {exchange: string, timezone: string, t: number | string}} FinnhubMarketStatusPayload */
-/** @param {unknown} value @returns {value is Record<string, unknown>} */
-function isRecord(value) { return value !== null && typeof value === "object" && !Array.isArray(value); }
-/** @param {unknown} error @returns {number} */
+
+/**
+ * @param {unknown} value
+ * @returns {value is Record<string, unknown>}
+ */
+function isRecord(value) {
+    return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+/**
+ * @param {unknown} error
+ * @returns {number}
+ */
 function providerErrorStatus(error) {
     if (!isRecord(error)) return 502;
     const status = error.status;
-    return typeof status === "number" && Number.isInteger(status) && status >= 400 && status <= 599 ? status : 502;
+    return typeof status === "number" && Number.isInteger(status) &&
+        status >= 400 && status <= 599 ? status : 502;
 }
-/** @param {unknown} error @returns {number | null} */
+
+/**
+ * @param {unknown} error
+ * @returns {number | null}
+ */
 function providerRetryAfterSeconds(error) {
     if (!isRecord(error)) return null;
     const retryAfterSeconds = Number(error.retryAfterSeconds);
-    return Number.isFinite(retryAfterSeconds) && retryAfterSeconds > 0 ? Math.min(60, Math.ceil(retryAfterSeconds)) : null;
+    return Number.isFinite(retryAfterSeconds) && retryAfterSeconds > 0
+        ? Math.min(60, Math.ceil(retryAfterSeconds))
+        : null;
 }
 
 /**

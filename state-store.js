@@ -5,17 +5,33 @@ import { createTradeNetSafeError, getTradeNetErrorResponse } from "./worker/trad
 import { classifyTradeNetLoginPayloadFailure, getTradeNetLoginProviderRetryAfterMilliseconds } from "./worker/tradenetLogin.js";
 import { createTenantKeyRecord, isTenantKeyRecordValid, isTenantKmsConfigured } from "./tenant-key-service.js";
 import {
-  isTenantDirectoryRecord, normalizeTenantDisplayName, tenantAuditKey,
-  TENANT_ROLE_CAPABILITIES, TENANT_DIRECTORY_MAX_TENANTS,
-  TENANT_DIRECTORY_MAX_WORKSPACES, TENANT_DIRECTORY_MAX_PORTFOLIOS,
-  TENANT_DIRECTORY_MAX_MEMBERSHIPS, TENANT_DIRECTORY_MAX_GRANTS
+  isTenantDirectoryRecord,
+  normalizeTenantDisplayName,
+  tenantAuditKey,
+  TENANT_ROLE_CAPABILITIES,
+  TENANT_DIRECTORY_MAX_TENANTS,
+  TENANT_DIRECTORY_MAX_WORKSPACES,
+  TENANT_DIRECTORY_MAX_PORTFOLIOS,
+  TENANT_DIRECTORY_MAX_MEMBERSHIPS,
+  TENANT_DIRECTORY_MAX_GRANTS
 } from "./worker/tenantDirectorySchema.js";
 import {
-  cloudRecordChunkKey, isChunkedCloudRecord, encodeCloudRecordChunk,
-  readChunkedCloudRecordPayload, derivePasswordHash, secureEqual, toHex,
-  digestHex, validAccountInput, publicUser, isSupportedLanguage,
-  CLOUD_RECORD_MAX_BYTES, CLOUD_RECORD_CHUNK_BYTES, CLOUD_RECORD_CHUNK_FORMAT,
-  PASSWORD_HASH_VERSION, authEncoder
+  cloudRecordChunkKey,
+  isChunkedCloudRecord,
+  encodeCloudRecordChunk,
+  readChunkedCloudRecordPayload,
+  derivePasswordHash,
+  secureEqual,
+  toHex,
+  digestHex,
+  validAccountInput,
+  publicUser,
+  isSupportedLanguage,
+  CLOUD_RECORD_MAX_BYTES,
+  CLOUD_RECORD_CHUNK_BYTES,
+  CLOUD_RECORD_CHUNK_FORMAT,
+  PASSWORD_HASH_VERSION,
+  authEncoder
 } from "./worker/cloudRecordChunking.js";
 import {
   clearFreedomSocketData as clearFreedomSocketDataImpl,
@@ -232,16 +248,37 @@ export class PortfolioStateDO {
     this.freedomSocketLastPongSentAt = new Map();
   }
 
-  clearFreedomSocketData(client) { clearFreedomSocketDataImpl(this, client); }
-  scheduleFreedomSocketFlush(client) { scheduleFreedomSocketFlushImpl(this, client); }
-  flushFreedomSocketData(client) { flushFreedomSocketDataImpl(this, client); }
-  queueFreedomSocketData(client, key, message) { queueFreedomSocketDataImpl(this, client, key, message); }
-  sendFreedomSocketPong(client) { sendFreedomSocketPongImpl(this, client); }
-  async readFreedomTradeNetLoginCooldown() { return readFreedomTradeNetLoginCooldownImpl(this); }
+  clearFreedomSocketData(client) {
+    clearFreedomSocketDataImpl(this, client);
+  }
+
+  scheduleFreedomSocketFlush(client) {
+    scheduleFreedomSocketFlushImpl(this, client);
+  }
+
+  flushFreedomSocketData(client) {
+    flushFreedomSocketDataImpl(this, client);
+  }
+
+  queueFreedomSocketData(client, key, message) {
+    queueFreedomSocketDataImpl(this, client, key, message);
+  }
+
+  sendFreedomSocketPong(client) {
+    sendFreedomSocketPongImpl(this, client);
+  }
+
+  async readFreedomTradeNetLoginCooldown() {
+    return readFreedomTradeNetLoginCooldownImpl(this);
+  }
+
   async writeFreedomTradeNetLoginCooldown(kind, retryAfterMs) {
     return writeFreedomTradeNetLoginCooldownImpl(this, kind, retryAfterMs);
   }
-  async clearFreedomTradeNetLoginCooldown() { return clearFreedomTradeNetLoginCooldownImpl(this); }
+
+  async clearFreedomTradeNetLoginCooldown() {
+    return clearFreedomTradeNetLoginCooldownImpl(this);
+  }
 
   async requestFreedomTradeNetSession() {
     if (!this.env.FREEDOM_LOGIN || !this.env.FREEDOM_PASSWORD) {
