@@ -12,8 +12,8 @@ export interface CloudStateRecord {
 
 export type CloudStateInput = PortfolioState | CloudStateRecord;
 
-export type CloudSyncOperation = 'pull' | 'push' | 'reconcile';
-export type CloudSyncOutcome = 'success' | 'conflict' | 'error';
+type CloudSyncOperation = 'pull' | 'push' | 'reconcile';
+type CloudSyncOutcome = 'success' | 'conflict' | 'error';
 
 export interface CloudSyncFailureDiagnosticInput {
   operation: CloudSyncOperation;
@@ -62,8 +62,8 @@ export function prepareCloudStateSnapshot(value?: CloudStateInput): CloudStateRe
   delete snapshot.brokerExecutedTrades;
   delete snapshot.cashflows;
   if (Array.isArray(snapshot.closedTrades)) {
-    snapshot.closedTrades = snapshot.closedTrades.map((value: unknown) => {
-      const trade = isRecord(value) ? value : {};
+    snapshot.closedTrades = snapshot.closedTrades.map((closedTradeValue: unknown) => {
+      const trade = isRecord(closedTradeValue) ? closedTradeValue : {};
       return {
         id: trade.id,
         transactionEventId: trade.transactionEventId,

@@ -13,7 +13,7 @@ import {
   classifyCloudSyncFailure,
   cloudStateFingerprint,
   describeLargestCloudStateFields,
-  getCloudErrorMessage as errorMessage,
+  getCloudErrorMessage as cloudErrorMessage,
   hasAesGcmV2Envelope,
   isCloudRevisionNewer,
   isCloudRevisionUnchanged,
@@ -568,9 +568,9 @@ async function pullCloudState(
     }
 
     if (!res.ok) {
-      const errorMessage = await responseError(res);
+      const responseErrorMessage = await responseError(res);
       if (!isCurrentSession()) return stalePullFallback();
-      throw new Error(errorMessage);
+      throw new Error(responseErrorMessage);
     }
 
     const responseBody: unknown = await res.json();
@@ -594,11 +594,11 @@ async function pullCloudState(
         try {
           parsedState = JSON.parse(decrypted.plaintext);
         } catch (parseErr: unknown) {
-          throw new Error(`Invalid JSON in decrypted state: ${errorMessage(parseErr)}`);
+          throw new Error(`Invalid JSON in decrypted state: ${cloudErrorMessage(parseErr)}`);
         }
       } catch (decryptErr: unknown) {
         console.error('[Sync]: Cloud payload authentication/decryption failed.');
-        throw new Error(`Failed to decrypt cloud state: ${errorMessage(decryptErr, 'invalid ciphertext')}`);
+        throw new Error(`Failed to decrypt cloud state: ${cloudErrorMessage(decryptErr, 'invalid ciphertext')}`);
       }
     } else {
       parsedState = data;
