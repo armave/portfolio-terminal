@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PortfolioStore } from './portfolioStore';
+import * as portfolioStateNormalization from './portfolioStateNormalization';
+import * as portfolioUpdateFastPath from './portfolioUpdateFastPath';
 import type { PositionRecord } from '../types/portfolio';
 
 const values = new Map<string, string>();
@@ -16,6 +18,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -40,7 +43,7 @@ describe('PortfolioStore volatile update fast path', () => {
   it('applies quote-only ticks without full normalization or synchronous storage reads', () => {
     const store = createStoreWithPosition();
     storage.getItem.mockClear();
-    const normalize = vi.spyOn(store as any, 'normalizeState');
+    const normalize = vi.spyOn(portfolioStateNormalization, 'normalizePortfolioState');
     const previousEvents = store.getState().transactionEvents;
 
     expect(store.updateLiveQuote('AAPL', {
@@ -69,7 +72,21 @@ describe('PortfolioStore volatile update fast path', () => {
   it('uses the fast path for a display-only derived selection', () => {
     const store = createStoreWithPosition();
     const previous = store.getState();
-    const normalize = vi.spyOn(store as any, 'normalizeState');
+    const originalFastPath = portfolioUpdateFastPath.canUsePortfolioUpdateFastPath;
+    vi.spyOn(portfolioUpdateFastPath, 'canUsePortfolioUpdateFastPath').mockImplementation((before, after, source) => {
+      const result = originalFastPath(before, after, source);
+      if (source === 'derived' && !result) {
+        const ignored = new Set(['activeView', 'selectedTicker', 'performanceValuations', 'portfolioEquity', 'portfolioEquityUpdatedAt']);
+        const keys = new Set([...Object.keys(before), ...Object.keys(after)]);
+        const changed = [...keys].filter(key => !ignored.has(key) &&
+          (!Object.prototype.hasOwnProperty.call(before, key) ||
+            !Object.prototype.hasOwnProperty.call(after, key) ||
+            !Object.is((before as unknown as Record<string, unknown>)[key], (after as unknown as Record<string, unknown>)[key])));
+        throw new Error(`Derived fast path rejected candidate; changed top-level fields: ${changed.join(', ') || 'unknown'}`);
+      }
+      return result;
+    });
+    const normalize = vi.spyOn(portfolioStateNormalization, 'normalizePortfolioState');
 
     expect(store.setDerivedState({ selectedTicker: 'AAPL' }, false)).toBe(true);
 
@@ -82,7 +99,7 @@ describe('PortfolioStore volatile update fast path', () => {
 
   it('falls back to full normalization when a derived update changes an accounting-bearing field', () => {
     const store = createStoreWithPosition();
-    const normalize = vi.spyOn(store as any, 'normalizeState');
+    const normalize = vi.spyOn(portfolioStateNormalization, 'normalizePortfolioState');
 
     expect(store.setState({ balance: -250 }, false, 'derived')).toBe(true);
 

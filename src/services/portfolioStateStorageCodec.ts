@@ -15,7 +15,7 @@ const BASE64_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz012
  * The prefix is versioned so a future codec can coexist with this reader.
  */
 /** @param {string} json @returns {string} */
-export function encodePortfolioStateSnapshotJson(json) {
+export function encodePortfolioStateSnapshotJson(json:string):string {
   if (typeof json !== 'string' || json.length < PORTFOLIO_STATE_COMPRESSION_THRESHOLD_BYTES ||
       typeof TextEncoder === 'undefined') return json;
 
@@ -42,7 +42,7 @@ export function encodePortfolioStateSnapshotJson(json) {
  * @param {string} raw
  * @returns {string}
  */
-export function decodePortfolioStateSnapshotJson(raw) {
+export function decodePortfolioStateSnapshotJson(raw:string):string {
   const prefix = 'pt-state-lzss-v1:';
   const maxDecompressedBytes = 32 * 1024 * 1024;
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
@@ -50,7 +50,7 @@ export function decodePortfolioStateSnapshotJson(raw) {
   if (typeof TextDecoder === 'undefined') throw new Error('Portfolio snapshot decoding is unavailable.');
 
   const value = raw.slice(prefix.length);
-  const decodeBase64 = (encoded) => {
+  const decodeBase64 = (encoded:string):Uint8Array => {
     if (!encoded || encoded.length % 4 !== 0) throw new Error('Compressed portfolio snapshot has invalid base64.');
     const lookup = new Int16Array(128);
     lookup.fill(-1);
@@ -83,7 +83,7 @@ export function decodePortfolioStateSnapshotJson(raw) {
     return output;
   };
 
-  const decompressLzss = (input) => {
+  const decompressLzss = (input:Uint8Array):Uint8Array => {
     if (input.length < 5) throw new Error('Compressed portfolio snapshot is truncated.');
     const expectedLength = (input[0] * 0x1000000) +
       (input[1] << 16) + (input[2] << 8) + input[3];
@@ -127,7 +127,7 @@ export function decodePortfolioStateSnapshotJson(raw) {
   return new TextDecoder('utf-8', { fatal: true }).decode(decompressLzss(decodeBase64(value)));
 }
 
-function compressLzss(input) {
+function compressLzss(input:Uint8Array):Uint8Array {
   // A literal-only stream is the worst case: one flag byte per eight input
   // bytes, plus the four-byte decompressed-length header.
   const output = new Uint8Array(input.length + Math.ceil(input.length / 8) + 4);
@@ -146,7 +146,7 @@ function compressLzss(input) {
   let source = 0;
   let target = 4;
 
-  const addPosition = (position) => {
+  const addPosition = (position:number):void => {
     if (position + 2 >= input.length) return;
     const hash = ((input[position] << 8) ^ (input[position + 1] << 4) ^ input[position + 2]) & 0xffff;
     const slot = position % previous.length;
@@ -210,7 +210,7 @@ function compressLzss(input) {
   return output.subarray(0, target);
 }
 
-function encodeBase64(bytes) {
+function encodeBase64(bytes:Uint8Array):string {
   const chunks = [];
   let chunk = '';
 
