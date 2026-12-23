@@ -171,9 +171,9 @@ describe('Net Assets rendering helpers', () => {
     });
     expect(inspectNearestNetAssetsObservation(history, 40)).toEqual({
       observation: history[3],
-      previousObservation: history[1],
-      absoluteChange: 15,
-      percentageChange: 100
+      previousObservation: history[2],
+      absoluteChange: null,
+      percentageChange: null
     });
     expect(inspectNearestNetAssetsObservation([{ timestamp: 1, equity: Number.POSITIVE_INFINITY }], 1)).toBeNull();
     expect(inspectNearestNetAssetsObservation([], 1)).toBeNull();

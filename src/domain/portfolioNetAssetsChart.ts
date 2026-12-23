@@ -179,22 +179,28 @@ export function inspectNearestNetAssetsObservation(
   timestamp: number
 ): NetAssetsObservationInspection | null {
   if (!Number.isFinite(timestamp) || input.length === 0) return null;
-  const valid = input.filter(point =>
+  const dated = input.filter(point =>
     Number.isSafeInteger(point.timestamp) &&
-    point.timestamp > 0 &&
-    typeof point.equity === 'number' &&
-    Number.isFinite(point.equity)
+    point.timestamp > 0
   ).slice().sort((left, right) => left.timestamp - right.timestamp);
-  if (valid.length === 0 || valid.some((point, index) =>
-    index > 0 && point.timestamp === valid[index - 1].timestamp
+  if (dated.length === 0 || dated.some((point, index) =>
+    index > 0 && point.timestamp === dated[index - 1].timestamp
   )) return null;
 
+  const valid = dated.filter(point =>
+    typeof point.equity === 'number' && Number.isFinite(point.equity)
+  );
+  if (valid.length === 0) return null;
   const index = findNearestNetAssetsTrendInputIndex(valid, timestamp);
   if (index < 0) return null;
   const observation = valid[index];
-  const previousObservation = index > 0 ? valid[index - 1] : null;
+  const datedIndex = dated.findIndex(point => point.timestamp === observation.timestamp);
+  const previousObservation = datedIndex > 0 ? dated[datedIndex - 1] : null;
   if (!previousObservation) {
     return { observation, previousObservation: null, absoluteChange: null, percentageChange: null };
+  }
+  if (typeof previousObservation.equity !== 'number' || !Number.isFinite(previousObservation.equity)) {
+    return { observation, previousObservation, absoluteChange: null, percentageChange: null };
   }
 
   const absoluteChange = observation.equity - previousObservation.equity;

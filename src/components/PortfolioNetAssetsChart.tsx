@@ -239,11 +239,15 @@ export function PortfolioNetAssetsChart({
   };
 
   const bounds = buildNetAssetsPeriodBounds(periodPreference);
-  const allBrokerNetAssetsSnapshots = useMemo(() => observations
+  const allBrokerNetAssetsSourceSnapshots = useMemo(() => observations
     .filter(snapshot => snapshot.currency === 'USD' &&
-      Number.isFinite(snapshot.netAssets) && Number.isSafeInteger(snapshot.timestamp) && snapshot.timestamp > 0)
+      Number.isSafeInteger(snapshot.timestamp) && snapshot.timestamp > 0)
     .slice()
     .sort((a, b) => a.timestamp - b.timestamp), [observations]);
+  const allBrokerNetAssetsSnapshots = useMemo(() =>
+    allBrokerNetAssetsSourceSnapshots.filter(snapshot =>
+      typeof snapshot.netAssets === 'number' && Number.isFinite(snapshot.netAssets)
+    ), [allBrokerNetAssetsSourceSnapshots]);
   const overallBounds = allBrokerNetAssetsSnapshots.length > 0
     ? {
       startAt: allBrokerNetAssetsSnapshots[0].timestamp,
@@ -265,10 +269,10 @@ export function PortfolioNetAssetsChart({
     timestamp: snapshot.timestamp,
     equity: snapshot.netAssets
   })), [brokerNetAssetsSnapshots]);
-  const allBrokerTrendInput = useMemo(() => allBrokerNetAssetsSnapshots.map(snapshot => ({
+  const allBrokerTrendInput = useMemo(() => allBrokerNetAssetsSourceSnapshots.map(snapshot => ({
     timestamp: snapshot.timestamp,
     equity: snapshot.netAssets
-  })), [allBrokerNetAssetsSnapshots]);
+  })), [allBrokerNetAssetsSourceSnapshots]);
   const activeIndex = activeTimestamp === null
     ? -1
     : findNearestNetAssetsTrendInputIndex(chartInput, activeTimestamp);
@@ -685,7 +689,7 @@ export function PortfolioNetAssetsChart({
       ) : (
         <>
           <div class="mt-3 min-w-0" role="region" aria-label={label('Net assets')}>
-            <div class="net-assets-chart-surface mt-3 min-w-0" ref={chartContainerRef} data-testid="net-assets-chart-surface">
+            <div class="net-assets-chart-surface min-w-0" ref={chartContainerRef} data-testid="net-assets-chart-surface">
             <svg
               ref={chartSvgRef}
               class="block h-52 min-w-0 w-full touch-pan-y text-fuchsia-300"
@@ -886,8 +890,8 @@ export function PortfolioNetAssetsChart({
                 : pointAnchor?.y ?? 0;
               if (!pointAnchor && activeGeometryPoint) pointAnchor = { x: pointX, y: pointY };
               if (!containerRect || !pointAnchor) return null;
-              const tooltipWidth = tooltipRef.current?.offsetWidth || Math.min(236, Math.max(184, containerRect.width - 16));
-              const tooltipHeight = tooltipRef.current?.offsetHeight || 112;
+              const tooltipWidth = tooltipRef.current?.offsetWidth || Math.min(236, Math.max(1, containerRect.width - 16));
+              const tooltipHeight = tooltipRef.current?.offsetHeight || 120;
               const position = positionNetAssetsChartTooltip({
                 containerWidth: containerRect.width,
                 containerHeight: containerRect.height,
