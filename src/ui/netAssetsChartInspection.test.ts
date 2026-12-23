@@ -56,6 +56,14 @@ describe('Net Assets chart inspection interaction state', () => {
     expect(state).toMatchObject({ timestamp: 30, pinned: true, pointer: null });
   });
 
+  it('keeps a pinned report visible when the mouse leaves the chart', () => {
+    let state = reduceNetAssetsChartInspection(createNetAssetsChartInspectionState(), {
+      type: 'keyboard-select', timestamp: 10
+    });
+    state = reduceNetAssetsChartInspection(state, { type: 'pointer-leave' });
+    expect(state).toMatchObject({ timestamp: 10, pinned: true });
+  });
+
   it('retains touch inspection on release and restores a previous pin if a pointer is cancelled', () => {
     let state = createNetAssetsChartInspectionState();
     state = reduceNetAssetsChartInspection(state, {
@@ -76,6 +84,9 @@ describe('Net Assets chart inspection interaction state', () => {
   it('clears stale pinned and drag state after a range change or keyboard Escape', () => {
     let state = reduceNetAssetsChartInspection(createNetAssetsChartInspectionState(), { type: 'keyboard-select', timestamp: 10 });
     expect(state.pinned).toBe(true);
+    state = reduceNetAssetsChartInspection(state, { type: 'range-change' });
+    expect(state).toEqual(createNetAssetsChartInspectionState());
+    state = reduceNetAssetsChartInspection(state, { type: 'keyboard-select', timestamp: 10 });
     state = reduceNetAssetsChartInspection(state, { type: 'clear' });
     expect(state).toEqual(createNetAssetsChartInspectionState());
   });

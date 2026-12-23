@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import {
   buildNetAssetsObservedPlotBounds,
   buildNetAssetsPeriodBounds,
@@ -172,6 +172,7 @@ export function PortfolioNetAssetsChart({
   const chartContainerRef = useRef<HTMLDivElement | null>(null);
   const chartSvgRef = useRef<SVGSVGElement | null>(null);
   const tooltipRef = useRef<HTMLDivElement | null>(null);
+  const inspectionFrameRef = useRef<number | null>(null);
   const navigatorDragRef = useRef<NavigatorDragState | null>(null);
   const navigatorDraftBoundsRef = useRef<NetAssetsRangeBounds | null>(null);
 
@@ -179,6 +180,19 @@ export function PortfolioNetAssetsChart({
     const next = reduceNetAssetsChartInspection(inspectionStateRef.current, action);
     if (next === inspectionStateRef.current) return;
     inspectionStateRef.current = next;
+    if (action.type === 'hover' || action.type === 'pointer-move') {
+      if (inspectionFrameRef.current === null) {
+        inspectionFrameRef.current = window.requestAnimationFrame(() => {
+          inspectionFrameRef.current = null;
+          setInspectionState(inspectionStateRef.current);
+        });
+      }
+      return;
+    }
+    if (inspectionFrameRef.current !== null) {
+      window.cancelAnimationFrame(inspectionFrameRef.current);
+      inspectionFrameRef.current = null;
+    }
     setInspectionState(next);
   };
 
@@ -200,6 +214,10 @@ export function PortfolioNetAssetsChart({
 
 
   useEffect(() => () => {
+    if (inspectionFrameRef.current !== null) {
+      window.cancelAnimationFrame(inspectionFrameRef.current);
+      inspectionFrameRef.current = null;
+    }
     const pointerId = inspectionStateRef.current.pointer?.pointerId;
     const svg = chartSvgRef.current;
     if (pointerId !== undefined && pointerId !== null && svg?.hasPointerCapture(pointerId)) {
@@ -221,11 +239,11 @@ export function PortfolioNetAssetsChart({
   };
 
   const bounds = buildNetAssetsPeriodBounds(periodPreference);
-  const allBrokerNetAssetsSnapshots = observations
+  const allBrokerNetAssetsSnapshots = useMemo(() => observations
     .filter(snapshot => snapshot.currency === 'USD' &&
       Number.isFinite(snapshot.netAssets) && Number.isSafeInteger(snapshot.timestamp) && snapshot.timestamp > 0)
     .slice()
-    .sort((a, b) => a.timestamp - b.timestamp);
+    .sort((a, b) => a.timestamp - b.timestamp), [observations]);
   const overallBounds = allBrokerNetAssetsSnapshots.length > 0
     ? {
       startAt: allBrokerNetAssetsSnapshots[0].timestamp,
@@ -234,23 +252,23 @@ export function PortfolioNetAssetsChart({
     : null;
   const basePlotBounds = rangeForPreference(periodPreference, allBrokerNetAssetsSnapshots);
   const plotBounds = navigatorDraftBounds || basePlotBounds;
-  const brokerNetAssetsSnapshots = plotBounds
+  const brokerNetAssetsSnapshots = useMemo(() => plotBounds
     ? allBrokerNetAssetsSnapshots.filter(snapshot =>
       snapshot.timestamp >= plotBounds.startAt && snapshot.timestamp <= plotBounds.endAt)
-    : [];
+    : [], [allBrokerNetAssetsSnapshots, plotBounds?.startAt, plotBounds?.endAt]);
   const currency = 'USD';
   const brokerObservationCount = brokerNetAssetsSnapshots.length;
   const latest = brokerNetAssetsSnapshots[brokerObservationCount - 1] || null;
   const first = brokerNetAssetsSnapshots[0] || null;
   const activeTimestamp = inspectionState.timestamp;
-  const chartInput = brokerNetAssetsSnapshots.map(snapshot => ({
+  const chartInput = useMemo(() => brokerNetAssetsSnapshots.map(snapshot => ({
     timestamp: snapshot.timestamp,
     equity: snapshot.netAssets
-  }));
-  const allBrokerTrendInput = allBrokerNetAssetsSnapshots.map(snapshot => ({
+  })), [brokerNetAssetsSnapshots]);
+  const allBrokerTrendInput = useMemo(() => allBrokerNetAssetsSnapshots.map(snapshot => ({
     timestamp: snapshot.timestamp,
     equity: snapshot.netAssets
-  }));
+  })), [allBrokerNetAssetsSnapshots]);
   const activeIndex = activeTimestamp === null
     ? -1
     : findNearestNetAssetsTrendInputIndex(chartInput, activeTimestamp);
@@ -258,40 +276,42 @@ export function PortfolioNetAssetsChart({
     chartInput[activeIndex]?.timestamp === activeTimestamp
     ? brokerNetAssetsSnapshots[activeIndex]
     : null;
-  const observationInspection = activeObservation && activeTimestamp !== null
+  const observationInspection = useMemo(() => activeObservation && activeTimestamp !== null
     ? inspectNearestNetAssetsObservation(allBrokerTrendInput, activeTimestamp)
-    : null;
+    : null, [activeObservation, activeTimestamp, allBrokerTrendInput]);
   const previousObservation = observationInspection?.previousObservation || null;
   const activeInput = activeObservation
     ? { timestamp: activeObservation.timestamp, equity: activeObservation.netAssets }
     : null;
-  const sampledChartInput = downsampleNetAssetsTrendInput(
-    chartInput,
-    isNarrowViewport ? 280 : 560
+  const sampledChartInput = useMemo(
+    () => downsampleNetAssetsTrendInput(chartInput, isNarrowViewport ? 280 : 560),
+    [chartInput, isNarrowViewport]
   );
-  const renderedChartInput = activeInput &&
+  const renderedChartInput = useMemo(() => activeInput &&
     !sampledChartInput.some(point => point.timestamp === activeInput.timestamp)
     ? [...sampledChartInput, activeInput].sort((a, b) => a.timestamp - b.timestamp)
-    : sampledChartInput;
-  const geometry = plotBounds
-    ? buildNetAssetsTrendGeometry(renderedChartInput, plotBounds, isNarrowViewport ? 4 : 6, chartInput)
-    : null;
+    : sampledChartInput, [activeInput?.timestamp, activeInput?.equity, sampledChartInput]);
+  const geometry = useMemo(() => plotBounds
+    ? buildNetAssetsTrendGeometry(
+      renderedChartInput,
+      { startAt: plotBounds.startAt, endAt: plotBounds.endAt },
+      isNarrowViewport ? 4 : 6,
+      chartInput
+    )
+    : null, [renderedChartInput, plotBounds?.startAt, plotBounds?.endAt, isNarrowViewport, chartInput]);
   const activeGeometryPoint = activeTimestamp === null
     ? null
     : geometry?.points.find(point => point.timestamp === activeObservation?.timestamp) || null;
 
-  const navigatorInput = allBrokerNetAssetsSnapshots.map(snapshot => ({
-    timestamp: snapshot.timestamp,
-    equity: snapshot.netAssets
-  }));
-  const navigatorGeometry = overallBounds && navigatorInput.length > 0
+  const navigatorInput = allBrokerTrendInput;
+  const navigatorGeometry = useMemo(() => overallBounds && navigatorInput.length > 0
     ? buildNetAssetsTrendGeometry(
       downsampleNetAssetsTrendInput(navigatorInput, 220),
-      overallBounds,
+      { startAt: overallBounds.startAt, endAt: overallBounds.endAt },
       2,
       navigatorInput
     )
-    : null;
+    : null, [overallBounds?.startAt, overallBounds?.endAt, navigatorInput]);
   const navigatorSelection = plotBounds || overallBounds;
   const navigatorStartX = navigatorSelection && overallBounds
     ? mapTimestampToNavigatorX(navigatorSelection.startAt, overallBounds)
@@ -370,7 +390,7 @@ export function PortfolioNetAssetsChart({
     setNavigatorDraftBounds(next);
     if (activeTimestamp !== null &&
         (activeTimestamp < next.startAt || activeTimestamp > next.endAt)) {
-      setActiveTimestamp(null);
+      dispatchInspection({ type: 'range-change' });
     }
   };
 
@@ -457,7 +477,6 @@ export function PortfolioNetAssetsChart({
     if (event.pointerType === 'mouse' && event.button !== undefined && event.button !== 0) return;
     const selected = mapChartPointer(event);
     if (!selected) return;
-    event.preventDefault();
     dispatchInspection({
       type: 'pointer-down',
       pointerId: event.pointerId,
@@ -503,6 +522,8 @@ export function PortfolioNetAssetsChart({
         clientY: event.clientY,
         retainOnRelease: event.pointerType === 'touch'
       });
+    } else {
+      dispatchInspection({ type: 'pointer-cancel', pointerId: event.pointerId });
     }
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId);

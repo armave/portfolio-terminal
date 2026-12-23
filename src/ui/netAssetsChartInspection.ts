@@ -28,6 +28,7 @@ export type NetAssetsChartInspectionAction =
   | { type: 'pointer-cancel'; pointerId: number }
   | { type: 'pointer-leave' }
   | { type: 'keyboard-select'; timestamp: number }
+  | { type: 'range-change' }
   | { type: 'clear' };
 
 export function createNetAssetsChartInspectionState(): NetAssetsChartInspectionState {
@@ -38,7 +39,7 @@ export function reduceNetAssetsChartInspection(
   state: NetAssetsChartInspectionState,
   action: NetAssetsChartInspectionAction
 ): NetAssetsChartInspectionState {
-  if (action.type === 'clear') return createNetAssetsChartInspectionState();
+  if (action.type === 'clear' || action.type === 'range-change') return createNetAssetsChartInspectionState();
 
   if (action.type === 'hover') {
     if (state.pinned || state.pointer) return state;

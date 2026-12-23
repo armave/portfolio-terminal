@@ -7175,7 +7175,7 @@ table tbody tr:hover {
   z-index: 4;
   box-sizing: border-box;
   width: max-content;
-  min-width: 11.5rem;
+  min-width: min(11.5rem, calc(100% - 1rem));
   max-width: min(14.75rem, calc(100% - 1rem));
   padding: 0.6rem 0.7rem;
   border: 1px solid rgba(148, 163, 184, 0.38);
