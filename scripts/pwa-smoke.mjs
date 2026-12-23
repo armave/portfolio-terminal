@@ -252,6 +252,8 @@ try {
   await offlinePage.locator('#root').waitFor({ state: 'attached', timeout: 10_000 });
   await offlinePage.locator('[data-pwa-connectivity="offline"]').waitFor({ state: 'visible', timeout: 10_000 });
 
+  await browser.close();
+  browser = null;
   await runPwaUpdateSmoke();
   console.log('[PWA smoke] Manifest, icons, app-scoped service worker, static precache, offline shell and version-A-to-B automatic update passed.');
 } catch (error) {

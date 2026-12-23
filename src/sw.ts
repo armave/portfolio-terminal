@@ -7,6 +7,8 @@ import {
 } from 'workbox-precaching';
 import { NavigationRoute, registerRoute } from 'workbox-routing';
 import {
+  PWA_REFRESH_CLIENT_QUERY,
+  PWA_REFRESH_CLIENT_QUERY_RESULT,
   PWA_UPDATE_CLIENT_READINESS_QUERY,
   PWA_UPDATE_CLIENT_READINESS_REQUEST,
   PWA_UPDATE_CLIENT_READINESS_RESPONSE,
@@ -74,7 +76,7 @@ self.addEventListener('message', (event: ExtendableMessageEvent) => {
   const replyPort = event.ports[0];
   if (!replyPort) return;
 
-  if (message?.type === 'PORTFOLIO_TERMINAL_QUERY_APP_CLIENTS') {
+  if (message?.type === PWA_REFRESH_CLIENT_QUERY) {
     event.waitUntil((async () => {
       const windows = await self.clients.matchAll({
         type: 'window',
@@ -83,7 +85,7 @@ self.addEventListener('message', (event: ExtendableMessageEvent) => {
       const appScope = self.registration.scope;
       const appClients = windows.filter((client) => client.url.startsWith(appScope));
       replyPort.postMessage({
-        type: 'PORTFOLIO_TERMINAL_APP_CLIENT_COUNT',
+        type: PWA_REFRESH_CLIENT_QUERY_RESULT,
         clientCount: appClients.length
       });
       replyPort.close();

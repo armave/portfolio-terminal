@@ -50,6 +50,16 @@ const harnessHtml = `<!doctype html>
       if (!waiting) throw new Error('No waiting version-B service worker.');
       waiting.postMessage({ type: 'SKIP_WAITING' });
     };
+    window.probeWaitingWorker = () => {
+      const waiting = window.waitingWorker();
+      if (!waiting) throw new Error('No waiting version-B service worker.');
+      return window.probeWorker(waiting);
+    };
+    window.probeActiveWorker = () => {
+      const active = navigator.serviceWorker.controller;
+      if (!active) throw new Error('No active service-worker controller.');
+      return window.probeWorker(active);
+    };
     window.probeWorker = (worker) => new Promise((resolve) => {
       const channel = new MessageChannel();
       const timeout = setTimeout(() => {
@@ -185,12 +195,11 @@ export async function runPwaUpdateSmoke() {
 
     // The other tab must be allowed to finish an edit before both tabs reload.
     await second.evaluate(() => window.setPwaCanReload(false));
-    const waiting = await first.evaluate(() => window.waitingWorker());
-    const blocked = await first.evaluate((worker) => window.probeWorker(worker), waiting);
+    const blocked = await first.evaluate(() => window.probeWaitingWorker());
     assert.equal(blocked?.safeToReload, false, 'a busy peer tab must hold the waiting update');
 
     await second.evaluate(() => window.setPwaCanReload(true));
-    const safe = await first.evaluate((worker) => window.probeWorker(worker), waiting);
+    const safe = await first.evaluate(() => window.probeWaitingWorker());
     assert.equal(safe?.type, READINESS_RESULT);
     assert.equal(safe?.safeToReload, true, 'all idle peer tabs must authorize the coordinated update');
     assert.equal(safe?.clientCount, 2);
@@ -202,11 +211,7 @@ export async function runPwaUpdateSmoke() {
 
     // Version A does not implement this readiness protocol. A successful
     // response from the active controller therefore proves version B took over.
-    const activeResult = await first.evaluate(async () => {
-      const controller = navigator.serviceWorker.controller;
-      if (!controller) throw new Error('No active service-worker controller after update.');
-      return window.probeWorker(controller);
-    });
+    const activeResult = await first.evaluate(() => window.probeActiveWorker());
     assert.equal(activeResult?.type, READINESS_RESULT);
     assert.equal(activeResult?.safeToReload, true);
     assert.equal(activeResult?.clientCount, 2);

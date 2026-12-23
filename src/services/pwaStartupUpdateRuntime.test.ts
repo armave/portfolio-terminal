@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   isPwaInitializationInProgress,
   preparePwaStartupUpdate,
@@ -6,6 +6,10 @@ import {
   waitForInitialPwaUpdateCheck,
   type PwaStartupUpdateEnvironment
 } from './pwaStartupUpdateRuntime';
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 interface TestWorker {
   id: string;
