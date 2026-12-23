@@ -1156,6 +1156,27 @@ describe('sanitizeFreedomPositions', () => {
     expect(JSON.stringify(result)).not.toContain('secret:');
   });
 
+  it('maps the documented position s alias to market_value without overriding an explicit value or zero', () => {
+    const result = sanitizeFreedomPositions({
+      data: { result: { ps: {
+        loaded: true,
+        acc: [{ curr: 'USD', s: 1_000 }],
+        pos: [
+          { i: 'AAPL.US', q: 2, curr: 'USD', mkt_price: 180.25, s: '360.50000000' },
+          { i: 'MSFT.US', q: 1, curr: 'USD', mkt_price: 250, market_value: 250, s: 999 },
+          { i: 'NVDA.US', q: 1, curr: 'USD', mkt_price: 0, market_value: 0, s: 500 }
+        ]
+      } } }
+    });
+
+    expect(result.data.result.ps.pos.map(position => position.market_value)).toEqual([
+      360.5,
+      250,
+      0
+    ]);
+    expect(result.data.result.ps.pos.every(position => !Object.prototype.hasOwnProperty.call(position, 's'))).toBe(true);
+  });
+
   it('does not substitute the account exchange rate for a missing available-funds amount', () => {
     const payload = {
       data: { result: { ps: {
