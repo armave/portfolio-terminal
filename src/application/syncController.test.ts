@@ -71,7 +71,7 @@ describe('portfolio sync controller', () => {
 
     const first = controller.requestManualSync();
     const second = controller.requestManualSync();
-    await Promise.resolve();
+    await vi.waitFor(() => expect(fixture.dependencies.refreshQuotes).toHaveBeenCalledTimes(1));
 
     expect(fixture.dependencies.refreshBrokerAccount).toHaveBeenCalledTimes(1);
     expect(fixture.dependencies.refreshExecutedTrades).toHaveBeenCalledTimes(1);

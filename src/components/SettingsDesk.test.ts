@@ -215,7 +215,7 @@ describe('Settings financial form controller', () => {
 
   it('leaves save/reset authority in the existing Settings sections and admin runtime handlers', () => {
     const source = readSettingsSource();
-    const appSource = readFileSync(new URL('../../app.ts', import.meta.url), 'utf8');
+    const appSource = readFileSync(new URL('../bootstrap/portfolioApplicationRuntime.ts', import.meta.url), 'utf8');
     expect(source).toContain('applicationRuntime.sync.savePortfolioSettings(');
     expect(source).toContain('applicationRuntime.sync.saveBrokerRules(');
     expect(appSource).toContain("requireAdmin('change broker rules')");

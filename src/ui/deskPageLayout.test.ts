@@ -95,7 +95,7 @@ describe('standard non-Margin page layout', () => {
   it('keeps manual refresh in Settings instead of the shared workspace header for every role', () => {
     expect(appSource).not.toContain('workspace-manual-sync');
     expect(appSource).not.toContain('portfolio:sync-request');
-    expect(settingsSource).toContain('portfolio:sync-request');
+    expect(settingsSource).toContain('applicationRuntime.sync.requestManualSync()');
     expect(settingsSource).toContain('handleManualPortfolioSync');
   });
 

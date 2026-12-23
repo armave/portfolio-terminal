@@ -28,7 +28,7 @@ describe('isCurrentGuestPortfolioSession', () => {
 
 
   it('checks the captured account session before importing a guest snapshot', () => {
-    const app = readSource('../../app.ts');
+    const app = readSource('../bootstrap/portfolioApplicationRuntime.ts');
     const runtime = readSource('./guestPortfolioHydrationRuntime.ts');
     expect(app).toContain('createGuestPortfolioHydrationRuntime({');
     expect(app).toContain('currentAccountSessionGuard.capture()');

@@ -333,7 +333,7 @@ describe('Stage 10 accessibility wiring', () => {
   });
 
   it('uses the same positive-price fallback across broker cash refresh and tranche valuation', () => {
-    const app = readSource('../../app.ts');
+    const app = readSource('../bootstrap/portfolioApplicationRuntime.ts');
     const cashModel = readSource('../features/cash/cashCushionModel.ts');
     expect(app).toContain('getPositiveMarketPrice(holding.currentPrice, holding.price)');
     expect(app.split('const brokerCashHoldings = classified.cashStocks.map((holding) => {').length - 1).toBe(3);
@@ -346,7 +346,7 @@ describe('Stage 10 accessibility wiring', () => {
       readSource('../components/SettingsDesk.tsx'),
       readSource('../components/SettingsSyncBackupSection.tsx')
     ].join('\n');
-    const app = readSource('../../app.ts');
+    const app = readSource('../bootstrap/portfolioApplicationRuntime.ts');
 
     expect(settings).toContain("aria-label={translateText('Replace local portfolio from cloud')}");
     expect(settings).toContain("aria-label={translateText('Reset local and cloud portfolio data')}");
@@ -359,7 +359,7 @@ describe('Stage 10 accessibility wiring', () => {
   });
 
   it('prevents deferred local writes from undoing an explicit cloud replacement', () => {
-    const app = readSource('../../app.ts');
+    const app = readSource('../bootstrap/portfolioApplicationRuntime.ts');
     const gate = readSource('../services/startupCloudWriteGate.ts');
 
     expect(app).toContain('startupCloudWriteGate.beginConfirmedReplacement()');

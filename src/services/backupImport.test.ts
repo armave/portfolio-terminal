@@ -156,7 +156,7 @@ describe('commitPortfolioBackupImport', () => {
   });
 
   it('wires the application file-import flow to one local store commit before cloud sync', () => {
-    const appSource = readFileSync(new URL('../../app.ts', import.meta.url), 'utf8');
+    const appSource = readFileSync(new URL('../bootstrap/portfolioApplicationRuntime.ts', import.meta.url), 'utf8');
     const importStart = appSource.indexOf('async function importBackupFile(file: File) {');
     const importEnd = appSource.indexOf('\nlet appInitialized', importStart);
     expect(importStart).toBeGreaterThanOrEqual(0);

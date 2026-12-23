@@ -52,14 +52,22 @@ describe('application architecture boundaries', () => {
     expect(violations).toEqual([]);
   });
 
-  it('keeps root app.ts as the composition root for application workflows', () => {
+  it('keeps root app.ts as a compatibility façade and the bootstrap module as the composition root', () => {
     const appSource = readFileSync(join(REPOSITORY_ROOT, 'app.ts'), 'utf8');
-    expect(appSource).toContain("from './src/application/portfolioDataLoadingRuntime'");
-    expect(appSource).toContain("from './src/application/history/adminClosedHistorySyncOperation'");
-    expect(appSource).toContain("from './src/application/history/tradesHistorySyncRuntime'");
-    expect(appSource).toContain("from './src/application/backup/backupImport'");
-    const syncRuntime = readFileSync(join(SOURCE_ROOT, 'services/portfolioSyncRuntime.ts'), 'utf8');
-    expect(syncRuntime).toContain("from '../application/portfolio/manualPortfolioSync'");
+    const bootstrapSource = readFileSync(join(SOURCE_ROOT, 'bootstrap/portfolioApplicationRuntime.ts'), 'utf8');
+    const syncController = readFileSync(join(APPLICATION_ROOT, 'syncController.ts'), 'utf8');
+    const navigationController = readFileSync(join(APPLICATION_ROOT, 'navigationController.ts'), 'utf8');
+
+    expect(appSource.trim()).toBe("export * from './src/bootstrap/portfolioApplicationRuntime';");
+    expect(bootstrapSource).toContain("import { createAuthSessionController, createAuthSessionStateStore } from '../application/authSessionController';");
+    expect(bootstrapSource).toContain('createPortfolioSyncController({');
+    expect(bootstrapSource).toContain('createSyncController({');
+    expect(bootstrapSource).toContain('createNavigationController({');
+    expect(bootstrapSource).toContain("from '../application/history/adminClosedHistorySyncOperation'");
+    expect(bootstrapSource).toContain("from '../application/history/tradesHistorySyncRuntime'");
+    expect(bootstrapSource).toContain("from '../application/backup/backupImport'");
+    expect(syncController).toContain("from './portfolio/manualPortfolioSync'");
+    expect(navigationController).toContain('canAccessPortfolioView');
   });
 
   it('keeps legacy service import paths as compatibility-only re-exports', () => {

@@ -76,13 +76,14 @@ describe('US-equities market status presentation', () => {
   });
 
 
-  it('deduplicates repeated startup auth events and does not fetch before identity is known', () => {
+  it('deduplicates repeated auth-state notifications and waits for identity before fetching', () => {
     const source = readFileSync(new URL('./MarketStatusBadge.tsx', import.meta.url), 'utf8');
 
     expect(source).toContain('let activeIdentity: string | null = null;');
     expect(source).toContain('if (nextIdentity === activeIdentity) return;');
     expect(source).toContain('if (!active || !authenticated || document.visibilityState === \'hidden\') return;');
-    expect(source).toContain('}, []);');
+    expect(source).toContain('applicationRuntime.auth.subscribe(handleUserChanged)');
+    expect(source).toContain('}, [applicationRuntime]);');
     expect(source).not.toContain('}, [snapshot?.marketStatus.status, status]);');
     expect(source).not.toContain('    void refresh();\n    const intervalId');
   });
