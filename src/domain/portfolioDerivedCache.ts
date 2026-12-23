@@ -108,7 +108,7 @@ function mergeQuoteValues(
   const next = isRecord(current) ? { ...current } : {};
   if (!preferCache) return next;
   for (const [key, value] of Object.entries(cached)) next[key] = value;
-  return next as T;
+  return next;
 }
 
 function mergeCollectionQuotes<T>(
@@ -214,7 +214,7 @@ export function applyPortfolioDerivedCache<T extends object>(
   cache: PortfolioDerivedCacheSnapshot,
   persistedSource?: Partial<PortfolioState>
 ): T {
-  const next: UnknownRecord = { ...state };
+  const next = { ...state } as UnknownRecord;
   const source = (persistedSource || {}) as UnknownRecord;
   const sourceUpdatedAt = Number(source.lastUpdated) || 0;
   const preferCache = cache.updatedAt >= sourceUpdatedAt;
