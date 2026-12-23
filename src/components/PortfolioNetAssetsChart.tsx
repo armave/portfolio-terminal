@@ -366,7 +366,13 @@ export function PortfolioNetAssetsChart({
     if (!plotBounds || brokerNetAssetsSnapshots.length === 0) return;
     const rect = event.currentTarget.getBoundingClientRect();
     const viewBoxWidth = isNarrowViewport ? 440 : 880;
-    const svgX = clamp((event.clientX - rect.left) / Math.max(1, rect.width), 0, 1) * viewBoxWidth;
+    const scale = Math.min(rect.width / viewBoxWidth, rect.height / 212);
+    const horizontalOffset = (rect.width - (viewBoxWidth * scale)) / 2;
+    const svgX = clamp(
+      (event.clientX - rect.left - horizontalOffset) / Math.max(0.001, scale),
+      0,
+      viewBoxWidth
+    );
     const plotX = isNarrowViewport ? svgX * 2 : svgX;
     const fraction = clamp(
       (plotX - NET_ASSETS_PLOT_LEFT) / (NET_ASSETS_PLOT_RIGHT - NET_ASSETS_PLOT_LEFT),
@@ -530,7 +536,6 @@ export function PortfolioNetAssetsChart({
               viewBox={isNarrowViewport ? '0 0 440 212' : '0 0 880 212'}
               role="group"
               tabIndex={0}
-              preserveAspectRatio="none"
               aria-label={label('Net assets chart. Use left and right arrow keys to inspect broker observations.')}
               data-testid="portfolio-net-assets-svg"
               onPointerDown={handleChartPointerMove}
@@ -740,6 +745,7 @@ export function PortfolioNetAssetsChart({
                   aria-valuemin={overallBounds.startAt}
                   aria-valuemax={overallBounds.endAt}
                   aria-valuenow={plotBounds.startAt}
+                  aria-valuetext={formatUtcDate(plotBounds.startAt)}
                   class="cursor-ew-resize"
                 />
                 <rect
@@ -755,6 +761,7 @@ export function PortfolioNetAssetsChart({
                   aria-valuemin={overallBounds.startAt}
                   aria-valuemax={overallBounds.endAt}
                   aria-valuenow={plotBounds.endAt}
+                  aria-valuetext={formatUtcDate(plotBounds.endAt)}
                   class="cursor-ew-resize"
                 />
               </svg>
