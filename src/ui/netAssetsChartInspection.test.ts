@@ -122,6 +122,26 @@ describe('Net Assets chart inspection interaction state', () => {
     }
   });
 
+  it('keeps the tooltip above the chart date-axis label band', () => {
+    const padding = 8;
+    const bottomInset = 28;
+    const bottomBoundary = 212 - padding - bottomInset;
+    const position = positionNetAssetsChartTooltip({
+      containerWidth: 320,
+      containerHeight: 212,
+      anchorX: 160,
+      anchorY: 190,
+      pointX: 160,
+      pointY: 170,
+      tooltipWidth: 180,
+      tooltipHeight: 112,
+      padding,
+      bottomInset
+    });
+    expect(position.top).toBeGreaterThanOrEqual(padding);
+    expect(position.top + 112).toBeLessThanOrEqual(bottomBoundary);
+  });
+
   it('shrinks its layout bounds for a narrow surface when tooltip size exceeds the chart', () => {
     const position = positionNetAssetsChartTooltip({
       containerWidth: 150,
