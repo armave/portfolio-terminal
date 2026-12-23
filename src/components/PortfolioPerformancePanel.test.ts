@@ -92,6 +92,8 @@ describe('Portfolio Performance panel integration', () => {
     expect(translatePortfolioPerformanceText('Annualized XIRR · ACT/365', 'ru')).toBe('Годовая XIRR · ACT/365');
     expect(translatePortfolioPerformanceText('Cumulative return trend', 'ru')).toBe('Динамика накопленной доходности');
     expect(translatePortfolioPerformanceText('Broker-reported', 'ru')).toBe('По данным брокера');
+    expect(translatePortfolioPerformanceText('Broker report', 'ru')).toBe('Отчёт брокера');
+    expect(translatePortfolioPerformanceText('Broker report (plotted)', 'ru')).toBe('Отчёт брокера (на графике)');
     expect(translatePortfolioPerformanceText('App-derived fallback', 'ru')).toBe('Резервная оценка приложения');
     expect(translatePortfolioPerformanceText('Mixed valuation sources', 'ru')).toBe('Смешанные источники оценки');
     expect(translatePortfolioPerformanceText('Monthly cumulative return trend', 'ru')).toBe('Динамика накопленной доходности по месяцам');
