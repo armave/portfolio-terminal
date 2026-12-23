@@ -103,7 +103,7 @@ describe('portfolio derived cache', () => {
       portfolioEquity: 12400,
       lastUpdated: 2_100
     };
-    const legacyNewer = applyPortfolioDerivedCache(newerInline, cache as NonNullable<typeof cache>, newerInline);
+    const legacyNewer = applyPortfolioDerivedCache(newerInline, cache as NonNullable<typeof cache>, newerInline as Partial<PortfolioState>);
     expect((legacyNewer.positions as PortfolioState['positions']).AAPL.currentPrice).toBe(195);
     expect(legacyNewer.portfolioEquity).toBe(12400);
   });

@@ -108,7 +108,7 @@ function mergeQuoteValues(
   const next = isRecord(current) ? { ...current } : {};
   if (!preferCache) return next;
   for (const [key, value] of Object.entries(cached)) next[key] = value;
-  return next;
+  return next as T;
 }
 
 function mergeCollectionQuotes<T>(
@@ -214,7 +214,7 @@ export function applyPortfolioDerivedCache<T extends object>(
   cache: PortfolioDerivedCacheSnapshot,
   persistedSource?: Partial<PortfolioState>
 ): T {
-  const next = { ...state } as T & UnknownRecord;
+  const next: UnknownRecord = { ...state };
   const source = (persistedSource || {}) as UnknownRecord;
   const sourceUpdatedAt = Number(source.lastUpdated) || 0;
   const preferCache = cache.updatedAt >= sourceUpdatedAt;
@@ -272,12 +272,12 @@ export function applyPortfolioDerivedCache<T extends object>(
   );
   if (legacyHoldings) next.holdings = legacyHoldings;
 
-  return next;
+  return next as T;
 }
 
 /** Remove cache-only data from durable workspace and encrypted cloud projections. */
 export function stripPortfolioDerivedCacheFields<T extends object>(state: T): T {
-  const next = { ...state } as T & UnknownRecord;
+  const next: UnknownRecord = { ...state };
   delete next.brokerNetAssetsHistory;
   delete next.performanceValuations;
   delete next.portfolioEquity;
@@ -326,5 +326,5 @@ export function stripPortfolioDerivedCacheFields<T extends object>(state: T): T 
     });
   }
 
-  return next;
+  return next as T;
 }
