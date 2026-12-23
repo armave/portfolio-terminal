@@ -44,18 +44,17 @@ import { repairCurrentBrowserAppCache } from './src/services/browserProfileRepai
 import { createPortfolioEquitySyncRuntime } from './src/services/portfolioEquitySyncRuntime';
 import { createBrokerNetAssetsHistoryRuntime } from './src/services/brokerNetAssetsHistoryRuntime';
 import { getLatestCompletedBrokerReportDate } from './src/domain/brokerNetAssetsHistory';
-import { createTradesHistorySyncRuntime, type TradesHistorySyncMode, type TradesHistorySyncSource } from './src/services/tradesHistorySyncRuntime';
-import { createAdminClosedHistorySyncOperation } from './src/services/adminClosedHistorySyncOperation';
+import { createTradesHistorySyncRuntime, type TradesHistorySyncMode, type TradesHistorySyncSource } from './src/application/history/tradesHistorySyncRuntime';
+import { createAdminClosedHistorySyncOperation } from './src/application/history/adminClosedHistorySyncOperation';
 import { createPortfolioStartupRuntime, type PortfolioStartupPreparation } from './src/services/portfolioStartupRuntime';
 import { createPortfolioAuthenticatedStartupRuntime } from './src/services/portfolioAuthenticatedStartupRuntime';
 import { preloadDeskChunks } from './src/services/deskChunkPreloader';
-import { createPageDataLoadingCoordinator } from './src/services/pageDataLoadingCoordinator';
+import { createPortfolioDataLoadingRuntime } from './src/application/portfolioDataLoadingRuntime';
 import { createStartupCloudWriteGate } from './src/services/startupCloudWriteGate';
 import { createPortfolioSessionRuntime } from './src/services/portfolioSessionRuntime';
 import { createPortfolioAuthenticationRuntime } from './src/services/portfolioAuthenticationRuntime';
 import { createAdminGuestPreviewRuntime } from './src/services/adminGuestPreviewRuntime';
 import {
-  createPortfolioAutoRefreshScheduler,
   DEFAULT_ADMIN_REFRESH_INTERVAL_MS,
   DEFAULT_GUEST_REFRESH_INTERVAL_MS,
   normalizeQuoteRefreshInterval
@@ -1760,7 +1759,7 @@ addBrokerEventListener('broker:request-closed-history-sync-and-wait', (request) 
   );
 });
 
-const pageDataLoadingCoordinator = createPageDataLoadingCoordinator({
+const { pageDataLoadingCoordinator, portfolioAutoRefresh } = createPortfolioDataLoadingRuntime({
   getRole: () => currentAccountRole,
   getSessionKey: () => {
     const session = currentAccountSessionGuard.capture();
@@ -1780,20 +1779,12 @@ const pageDataLoadingCoordinator = createPageDataLoadingCoordinator({
     'guest-projection': () => currentAccountRole === 'guest' ? pullGuestPortfolioSnapshot() : false,
     'portfolio-checkpoint': () => currentAccountRole === 'admin' ? pushStateToCloud(true, false) : false
   },
-  onError: (_domain, error) => logSafeDiagnostic('warn', 'startup', error)
-});
-
-const portfolioAutoRefresh = createPortfolioAutoRefreshScheduler({
-  getRole: () => currentAccountRole,
-  isVisible: () => !document.hidden,
-  isWorkspaceReady: () => initialWorkspaceSyncSettled,
-  refreshActivePage: (trigger) => pageDataLoadingCoordinator.refreshActivePage(trigger),
-  // Preserve the existing comprehensive role-specific Manual Sync callbacks.
   refreshQuotes: () => refreshAllLivePrices(),
   refreshSupplemental: () => refreshSupplementalPortfolioData(),
   syncState: () => currentAccountRole === 'admin' ? pushStateToCloud(true, false) : undefined,
   syncHistory: () => currentAccountRole === 'admin' ? syncAdminClosedHistory('scheduler') : undefined,
-  onError: (_source, error) => {
+  onPageDataError: (_domain, error) => logSafeDiagnostic('warn', 'startup', error),
+  onRefreshError: (_source, error) => {
     logSafeDiagnostic('warn', 'broker-data', error);
   }
 });
