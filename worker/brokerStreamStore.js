@@ -13,8 +13,6 @@ import { FREEDOM_TRADENET_LOGIN_COOLDOWN_KEY } from "./freedomSocketBroker.js";
  *   transaction: <T>(callback: (transaction: BrokerStreamMigrationTransaction) => Promise<T>) => Promise<T>
  * }} BrokerStreamStorage
  */
-/** @typedef {{ storage: BrokerStreamStorage }} BrokerStreamState */
-/** @typedef {{ TENANT_INTERNAL_AUTH_SECRET?: string }} BrokerStreamEnvironment */
 
 const CORS_HEADERS = Object.freeze({
   "Content-Type": "application/json",
@@ -29,8 +27,8 @@ const COOLDOWN_MIGRATION_KEY = "migration:broker-stream-cooldown-from-portfolio-
  */
 export class BrokerStreamDO extends PortfolioStateDO {
   /**
-   * @param {BrokerStreamState} ctx
-   * @param {BrokerStreamEnvironment} env
+   * @param {DurableObjectState} ctx
+   * @param {Env} env
    */
   constructor(ctx, env) {
     super(ctx, env);

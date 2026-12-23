@@ -39,6 +39,7 @@ export default defineConfig({
         'worker/freedomSocketBroker.js',
         'worker/brokerStreamStore.js',
         'worker/freedomRoutes.js',
+        'worker/freedomRoutesLegacy.js',
         'worker/stateRoutes.js',
         'worker/tenantRoutes.js',
         'worker/authRoutes.js',

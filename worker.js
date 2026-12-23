@@ -771,7 +771,7 @@ async function handleWorkerRequest(request, env) {
             // caches completed responses and reserves the global upstream quota
             // before each call, so Worker isolates cannot exceed four calls/minute.
             const freedomResponse = await freedomRouteHandlers.handleFreedomRoute(
-                request, env, incomingUrl, action, symbol, corsHeaders
+                request, env, incomingUrl, action, symbol, accountRole, corsHeaders
             );
             if (freedomResponse) return freedomResponse;
 

@@ -45,6 +45,33 @@ export interface InternalDurableObjectStub {
   fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response & { webSocket?: WebSocket | null }>;
 }
 
+export interface FreedomRouteHandlers {
+  handleFreedomRoute: (
+    request: Request,
+    env: unknown,
+    incomingUrl: URL,
+    action: string | null,
+    symbol: string,
+    accountRole: WorkerAccountRole,
+    corsHeaders: Record<string, string>
+  ) => Promise<Response | null>;
+  handleFreedomStreamTicketRoute: (
+    request: Request,
+    env: unknown,
+    url: URL,
+    action: string | null,
+    accountRole: WorkerAccountRole,
+    accountId: string,
+    corsHeaders: Record<string, string>
+  ) => Promise<Response | null>;
+  handleFreedomWebSocketUpgradeRoute: (
+    request: Request,
+    incomingUrl: URL,
+    env: unknown,
+    corsHeaders: Record<string, string>
+  ) => Promise<Response | null>;
+}
+
 export interface FreedomRouteDependencies {
   getPortfolioStateStub: (env: unknown) => InternalDurableObjectStub | null;
   getBrokerStreamStub: (env: unknown) => InternalDurableObjectStub | null;

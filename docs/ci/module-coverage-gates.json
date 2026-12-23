@@ -523,6 +523,20 @@
         "functions": 65,
         "branches": 60
       }
+    },
+    "worker/freedomRoutesLegacy.js": {
+      "baseline": {
+        "lines": 78.24,
+        "statements": 75.08,
+        "functions": 76.96,
+        "branches": 67.18
+      },
+      "minimum": {
+        "lines": 55,
+        "statements": 52,
+        "functions": 52,
+        "branches": 45
+      }
     }
   }
 }
