@@ -1069,7 +1069,7 @@ describe('sanitizeFreedomBrokerReportNetAssets', () => {
           positions_from_ts: { ps: { acc: [{ curr: 'USD' }], pos: [] } }
         }
       }
-    } } } }, reportDate, receivedAt).netAssets).toBe(0);
+    } } }, reportDate, receivedAt).netAssets).toBe(0);
   });
 
   it.each([
