@@ -71,7 +71,6 @@ describe('PWA startup update classification', () => {
   });
 });
 
-  it('waits for both shell and initial workspace sync to settle', () => {
 describe('PWA startup update gate', () => {
   it('activates an already-staged worker without waiting for network update discovery', async () => {
     const test = createEnvironment();
