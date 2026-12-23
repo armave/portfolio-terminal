@@ -402,6 +402,7 @@ export function hasValidPortfolioImportShape(value: unknown): boolean {
     'transactionEvents',
     'corporateActionEvents',
     'marketHistoryCorrections',
+    'brokerNetAssetsHistory',
     'performanceValuations'
   ] as const;
   for (const field of arrayFields) {
