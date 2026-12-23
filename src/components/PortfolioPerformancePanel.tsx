@@ -11,6 +11,8 @@ const PERFORMANCE_RU_COPY: Record<string, string> = {
   "Portfolio performance": "Доходность портфеля",
   "Net assets": "Чистые активы",
   "Net assets period": "Период чистых активов",
+  "Net assets date axis": "Ось дат чистых активов",
+  "Available data": "Доступные данные",
   "Week": "Неделя",
   "Year-to-date": "С начала года",
   "All time": "За всё время",
