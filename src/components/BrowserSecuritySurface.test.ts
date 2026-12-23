@@ -105,9 +105,9 @@ describe('browser security source boundaries', () => {
 
     const marginNavigationAnchors = readFileSync(join(componentRoot, 'MarginSectionNavigation.tsx'), 'utf8')
       .match(/<a\b[^>]*href="[^"]+"/g) || [];
-    expect(marginNavigationAnchors).toHaveLength(5);
+    expect(marginNavigationAnchors).toHaveLength(6);
     expect(marginNavigationAnchors.every(link =>
-      /href="#(?:tickerPositionOverview|tickerAccountContext|tickerMarketTools|tickerProjectionsSection|marketInsightsPanel)"/.test(link)
+      /href="#(?:tickerPositionOverview|tickerAccountContext|tickerMarketTools|portfolioPerformanceHistory|tickerProjectionsSection|marketInsightsPanel)"/.test(link)
     )).toBe(true);
   });
 

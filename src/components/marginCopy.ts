@@ -6,8 +6,13 @@ import type { AppLanguage } from '../services/i18n';
 // reconciliation entry chunk.
 const MARGIN_RU_COPY: Record<string, string> = {
   "Margin section navigation": "Навигация по разделам маржи",
-  "Overview": "Обзор",
+  "Summary": "Сводка",
+  "Chart": "График",
   "Risk": "Риск",
+  "Tools": "Инструменты",
+  "Plan": "План",
+  "Ideas": "Идеи",
+  "Overview": "Обзор",
   "Actions": "Действия",
   "Projections": "Прогнозы",
   "Research": "Исследования",

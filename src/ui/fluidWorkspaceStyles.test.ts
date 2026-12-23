@@ -353,6 +353,7 @@ describe('selected Margin ticker navigation styles', () => {
     expect(stylesheet).toContain('#mainTerminalView:has(#tickerTabs > .workspace-nav-ticker-list)');
     expect(stylesheet).toMatch(/\.margin-section-nav\s*\{[^}]*top:\s*calc\(env\(safe-area-inset-top, 0px\) \+ var\(--workspace-sticky-header-offset, 0rem\) \+ 0\.5rem\);[^}]*z-index:\s*20;/s);
     expect(stylesheet).toMatch(/#tickerPositionOverview,\s*#tickerAccountContext,\s*#tickerScenarioOutlook,\s*#tickerRiskTools,/);
+    expect(stylesheet).toContain('#portfolioPerformanceHistory,');
     expect(stylesheet).not.toContain('.ticker-data-quality');
     expect(stylesheet).toContain('.ticker-scenario-outlook');
   });
