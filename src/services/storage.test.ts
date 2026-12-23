@@ -550,8 +550,9 @@ describe('storage service', () => {
     it('returns false when persistence fails and does not trigger a sync callback', () => {
       const onPushToGist = vi.fn();
       const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-      localStorageMock.setItem.mockImplementationOnce(() => {
-        throw new Error('quota exceeded');
+      localStorageMock.setItem.mockImplementation((key: string, value: string) => {
+        if (key === STORAGE_KEY_STATE) throw new Error('quota exceeded');
+        storageMap.set(key, String(value));
       });
 
       expect(saveState({ activeView: 'AAPL' }, onPushToGist)).toBe(false);

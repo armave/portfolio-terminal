@@ -170,6 +170,7 @@ describe('portfolio derived-cache store updates', () => {
     const before = store.getState();
     const listener = vi.fn();
     store.subscribe(listener);
+    listener.mockClear();
 
     expect(store.setDerivedCacheState({
       brokerNetAssetsHistory: [],

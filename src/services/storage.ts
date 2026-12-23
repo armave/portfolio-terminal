@@ -120,7 +120,7 @@ function readPortfolioDerivedCache(
   storage: Pick<Storage, 'getItem'> | null,
   scope: string
 ): PortfolioDerivedCacheSnapshot | null {
-  if (!storage) return portfolioDerivedCacheMemoryByScope.get(scope) ?? null;
+  if (!storage) return null;
   try {
     const raw = storage.getItem(scopedStorageKey(STORAGE_KEY_DERIVED_CACHE, scope));
     if (!raw) return null;
