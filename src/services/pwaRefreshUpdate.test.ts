@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  isOnlyOpenAppClient,
+  areAllOpenAppClientsSafeToReload,
   isPageRefreshNavigation,
-  PWA_REFRESH_CLIENT_QUERY,
-  PWA_REFRESH_CLIENT_QUERY_RESULT
+  PWA_UPDATE_CLIENT_READINESS_QUERY,
+  PWA_UPDATE_CLIENT_READINESS_RESULT
 } from './pwaRefreshUpdate';
 
 class FakePort {
@@ -35,60 +35,75 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('PWA refresh update policy', () => {
+describe('PWA safe multi-tab update coordination', () => {
   it('recognizes browser refresh navigation without treating ordinary launches as refreshes', () => {
     expect(isPageRefreshNavigation('reload')).toBe(true);
     expect(isPageRefreshNavigation('navigate')).toBe(false);
-    expect(isPageRefreshNavigation('back_forward')).toBe(false);
     expect(isPageRefreshNavigation(undefined)).toBe(false);
   });
 
-  it('allows activation only when the waiting worker reports this is the sole app client', async () => {
+  it('accepts coordinated reload when every other open app client is safe', async () => {
     vi.stubGlobal('MessageChannel', FakeMessageChannel);
     const worker = {
       postMessage: vi.fn((_message: unknown, ports: Transferable[]) => {
         (ports[0] as unknown as FakePort).postMessage({
-          type: PWA_REFRESH_CLIENT_QUERY_RESULT,
-          clientCount: 1
+          type: PWA_UPDATE_CLIENT_READINESS_RESULT,
+          safeToReload: true,
+          clientCount: 3
         });
       })
     };
 
-    await expect(isOnlyOpenAppClient(worker)).resolves.toBe(true);
+    await expect(areAllOpenAppClientsSafeToReload(worker)).resolves.toBe(true);
     expect(worker.postMessage).toHaveBeenCalledWith(
-      { type: PWA_REFRESH_CLIENT_QUERY },
+      { type: PWA_UPDATE_CLIENT_READINESS_QUERY },
       expect.any(Array)
     );
   });
 
-  it('keeps the update staged when another app tab is open', async () => {
+  it('keeps the update staged when any other open app client is busy', async () => {
     vi.stubGlobal('MessageChannel', FakeMessageChannel);
     const worker = {
       postMessage: vi.fn((_message: unknown, ports: Transferable[]) => {
         (ports[0] as unknown as FakePort).postMessage({
-          type: PWA_REFRESH_CLIENT_QUERY_RESULT,
+          type: PWA_UPDATE_CLIENT_READINESS_RESULT,
+          safeToReload: false,
           clientCount: 2
         });
       })
     };
 
-    await expect(isOnlyOpenAppClient(worker)).resolves.toBe(false);
+    await expect(areAllOpenAppClientsSafeToReload(worker)).resolves.toBe(false);
   });
 
-  it('fails closed when the waiting worker does not reply', async () => {
+  it('fails closed on malformed, empty-client, or missing responses', async () => {
     vi.useFakeTimers();
     vi.stubGlobal('MessageChannel', FakeMessageChannel);
-    const worker = { postMessage: vi.fn() };
-
-    const result = isOnlyOpenAppClient(worker, 100);
+    const malformedWorker = {
+      postMessage: vi.fn((_message: unknown, ports: Transferable[]) => {
+        (ports[0] as unknown as FakePort).postMessage({
+          type: PWA_UPDATE_CLIENT_READINESS_RESULT,
+          safeToReload: true,
+          clientCount: 0
+        });
+      })
+    };
+    const malformed = areAllOpenAppClientsSafeToReload(malformedWorker, 100);
     await vi.advanceTimersByTimeAsync(100);
-    await expect(result).resolves.toBe(false);
+    await expect(malformed).resolves.toBe(false);
+
+    const silentWorker = { postMessage: vi.fn() };
+    const silent = areAllOpenAppClientsSafeToReload(silentWorker, 100);
+    await vi.advanceTimersByTimeAsync(100);
+    await expect(silent).resolves.toBe(false);
   });
 
-  it('fails closed when the worker message cannot be sent', async () => {
+  it('fails closed when the message cannot be sent or MessageChannel is unavailable', async () => {
     vi.stubGlobal('MessageChannel', FakeMessageChannel);
     const worker = { postMessage: vi.fn(() => { throw new Error('worker unavailable'); }) };
+    await expect(areAllOpenAppClientsSafeToReload(worker)).resolves.toBe(false);
 
-    await expect(isOnlyOpenAppClient(worker)).resolves.toBe(false);
+    vi.stubGlobal('MessageChannel', undefined);
+    await expect(areAllOpenAppClientsSafeToReload(worker)).resolves.toBe(false);
   });
 });

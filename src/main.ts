@@ -6,8 +6,16 @@ import { addUiEventListener, emitUiEvent } from './ui/uiEventBus';
 import { createStartupRecoveryWatchdog } from './services/startupRecoveryWatchdog';
 import { pwaUpdateRuntime } from './services/pwaUpdateRuntime';
 import { createPwaSafeUpdateRuntime } from './services/pwaSafeUpdateRuntime';
-import { isOnlyOpenAppClient } from './services/pwaRefreshUpdate';
-import { isPwaInitializationInProgress, preparePwaStartupUpdate } from './services/pwaStartupUpdateRuntime';
+import {
+  areAllOpenAppClientsSafeToReload,
+  PWA_UPDATE_CLIENT_READINESS_REQUEST,
+  PWA_UPDATE_CLIENT_READINESS_RESPONSE
+} from './services/pwaRefreshUpdate';
+import {
+  isPwaInitializationInProgress,
+  preparePwaStartupUpdate,
+  waitForInitialPwaUpdateCheck
+} from './services/pwaStartupUpdateRuntime';
 import { logSafeDiagnostic } from './services/safeDiagnostics';
 import {
   consumeAutomaticRepairAttemptMarker,
@@ -19,7 +27,22 @@ type ApiRuntime = typeof import('./services/api');
 
 let startupOverlayDismissed = false;
 let initialWorkspaceSyncSettled = false;
-let initialServiceWorkerUpdateCheckPending = false;
+let initialServiceWorkerUpdateCheckPending =
+  typeof navigator !== 'undefined' && 'serviceWorker' in navigator;
+let initialServiceWorkerUpdateCheckSettled = false;
+let resolveInitialServiceWorkerUpdateCheck: (() => void) | null = null;
+const initialServiceWorkerUpdateCheck = new Promise<void>((resolve) => {
+  resolveInitialServiceWorkerUpdateCheck = resolve;
+});
+
+function settleInitialServiceWorkerUpdateCheck(): void {
+  if (initialServiceWorkerUpdateCheckSettled) return;
+  initialServiceWorkerUpdateCheckSettled = true;
+  initialServiceWorkerUpdateCheckPending = false;
+  resolveInitialServiceWorkerUpdateCheck?.();
+  resolveInitialServiceWorkerUpdateCheck = null;
+}
+
 let appRuntimePromise: Promise<AppRuntime> | null = null;
 let apiRuntimePromise: Promise<ApiRuntime> | null = null;
 let registeredServiceWorker: ServiceWorkerRegistration | null = null;
@@ -52,30 +75,33 @@ const startFreedomAccountStreamForSession = (sessionKey: string): Promise<boolea
 let applyStagedServiceWorkerUpdate: ((reloadPage?: boolean) => Promise<void>) | null = null;
 
 const pwaActivityEvents = ['pointerdown', 'pointermove', 'keydown', 'touchstart', 'wheel', 'input', 'change'] as const;
+
+function isPwaInteractionBlocked(): boolean {
+  const activeElement = document.activeElement;
+  if (activeElement instanceof HTMLElement && activeElement.matches(
+    'input:not([readonly]):not([disabled]), textarea:not([readonly]):not([disabled]), select:not([disabled]), [contenteditable]:not([contenteditable="false"]), [role="textbox"]'
+  )) return true;
+
+  const hasOpenDialog = Array.from(document.querySelectorAll<HTMLElement>('[role="dialog"], dialog[open]'))
+    .some((dialog) => dialog.getClientRects().length > 0 && window.getComputedStyle(dialog).visibility !== 'hidden');
+  if (hasOpenDialog) return true;
+
+  // Read the raw sync state, not the delayed visual spinner class.
+  return document.querySelector('[data-cloud-sync-pending="true"]') !== null;
+}
+
 const pwaSafeUpdateRuntime = createPwaSafeUpdateRuntime({
   setInterval: (callback, delayMs) => globalThis.setInterval(callback, delayMs),
   clearInterval: (handle) => globalThis.clearInterval(handle),
   now: () => Date.now(),
   isVisible: () => document.visibilityState === 'visible',
-  isInteractionBlocked: () => {
-    const activeElement = document.activeElement;
-    if (activeElement instanceof HTMLElement && activeElement.matches(
-      'input:not([readonly]):not([disabled]), textarea:not([readonly]):not([disabled]), select:not([disabled]), [contenteditable]:not([contenteditable="false"]), [role="textbox"]'
-    )) return true;
-
-    const hasOpenDialog = Array.from(document.querySelectorAll<HTMLElement>('[role="dialog"], dialog[open]'))
-      .some((dialog) => dialog.getClientRects().length > 0 && window.getComputedStyle(dialog).visibility !== 'hidden');
-    if (hasOpenDialog) return true;
-
-    // Read the raw sync state, not the delayed visual spinner class.
-    return document.querySelector('[data-cloud-sync-pending="true"]') !== null;
-  },
-  isOnlyAppClient: async () => {
+  isInteractionBlocked: isPwaInteractionBlocked,
+  areAllAppClientsSafeToReload: async () => {
     const registration = registeredServiceWorker;
     const waitingWorker = registration?.waiting;
     if (!registration || !waitingWorker || !navigator.serviceWorker.controller) return false;
-    const isOnlyClient = await isOnlyOpenAppClient(waitingWorker);
-    return isOnlyClient &&
+    const allClientsSafe = await areAllOpenAppClientsSafeToReload(waitingWorker);
+    return allClientsSafe &&
       registration.waiting === waitingWorker &&
       registeredServiceWorker === registration;
   },
@@ -127,6 +153,19 @@ if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
   // while the user is creating an account. Never reload that in-flight session.
   // Only reload when an already-controlled page receives a replacement worker.
   let hasExistingController = Boolean(navigator.serviceWorker.controller);
+  navigator.serviceWorker.addEventListener('message', (event: MessageEvent<unknown>) => {
+    if (!event.data || typeof event.data !== 'object') return;
+    const message = event.data as { type?: unknown };
+    if (message.type !== PWA_UPDATE_CLIENT_READINESS_REQUEST) return;
+    const replyPort = event.ports[0];
+    if (!replyPort) return;
+    replyPort.postMessage({
+      type: PWA_UPDATE_CLIENT_READINESS_RESPONSE,
+      safeToReload: pwaSafeUpdateRuntime.canSafelyReloadClient()
+    });
+    replyPort.close();
+  });
+
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (!hasExistingController) {
       hasExistingController = true;
@@ -139,8 +178,8 @@ if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
 }
 
 if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
-  initialServiceWorkerUpdateCheckPending = false;
   pwaUpdateRuntime.markUnsupported();
+  settleInitialServiceWorkerUpdateCheck();
 }
 
 applyStagedServiceWorkerUpdate = registerSW({
@@ -153,17 +192,19 @@ applyStagedServiceWorkerUpdate = registerSW({
   },
   onRegisteredSW: (_serviceWorkerUrl, registration) => {
     if (!registration) {
-      initialServiceWorkerUpdateCheckPending = false;
       pwaUpdateRuntime.markUnsupported();
+      settleInitialServiceWorkerUpdateCheck();
       return;
     }
     registeredServiceWorker = registration;
     initialServiceWorkerUpdateCheckPending = true;
     if (registration.waiting) {
       markPwaUpdateAvailable();
+      settleInitialServiceWorkerUpdateCheck();
+      return;
     }
-    // Update discovery runs in the background. A worker staged after app startup
-    // is still applied by pwaSafeUpdateRuntime once the workspace is safe.
+    // First discovery is bounded by startApplication. Later checks run in the
+    // background and retry network failures through pwaUpdateRuntime.
     pwaUpdateRuntime.start(async () => {
       try {
         await registration.update();
@@ -172,14 +213,13 @@ applyStagedServiceWorkerUpdate = registerSW({
         throw error;
       } finally {
         if (registration.waiting) markPwaUpdateAvailable();
-        // First discovery belongs to initialization even when its network check is slow.
-        initialServiceWorkerUpdateCheckPending = false;
+        settleInitialServiceWorkerUpdateCheck();
       }
     });
   },
   onRegisterError: (error) => {
-    initialServiceWorkerUpdateCheckPending = false;
     pwaUpdateRuntime.markError();
+    settleInitialServiceWorkerUpdateCheck();
     logSafeDiagnostic('warn', 'startup', error);
   }
 });
@@ -257,13 +297,16 @@ let startupPreparation: ReturnType<AppRuntime['prepareStartup']> | null = null;
 let startupRuntimeImportFailed = false;
 
 async function startApplication(runtimePromise: Promise<AppRuntime> = loadAppRuntime()): Promise<void> {
+  await waitForInitialPwaUpdateCheck(initialServiceWorkerUpdateCheck);
   const updateActivationRequested = await preparePwaStartupUpdate<ServiceWorker>({
     isVisible: () => document.visibilityState === 'visible',
     hasController: () => Boolean(navigator.serviceWorker?.controller),
+    canCurrentPageReload: () => !isPwaInteractionBlocked(),
     getWaitingWorker: () => registeredServiceWorker?.waiting ?? null,
     isWaitingWorkerCurrent: (waitingWorker) =>
       registeredServiceWorker?.waiting === waitingWorker,
-    isOnlyAppClient: (waitingWorker) => isOnlyOpenAppClient(waitingWorker),
+    areAllAppClientsSafeToReload: (waitingWorker) =>
+      areAllOpenAppClientsSafeToReload(waitingWorker),
     activateWaitingUpdate: async () => {
       if (
         !registeredServiceWorker?.waiting ||

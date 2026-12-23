@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from 'playwright';
+import { runPwaUpdateSmoke } from './pwa-update-smoke.mjs';
 
 const host = '127.0.0.1';
 const port = Number(process.env.PWA_SMOKE_PORT || 4175);
@@ -251,7 +252,8 @@ try {
   await offlinePage.locator('#root').waitFor({ state: 'attached', timeout: 10_000 });
   await offlinePage.locator('[data-pwa-connectivity="offline"]').waitFor({ state: 'visible', timeout: 10_000 });
 
-  console.log('[PWA smoke] Manifest, icons, app-scoped service worker, static precache and offline shell passed.');
+  await runPwaUpdateSmoke();
+  console.log('[PWA smoke] Manifest, icons, app-scoped service worker, static precache, offline shell and version-A-to-B automatic update passed.');
 } catch (error) {
   console.error(error);
   console.error(serverOutput);

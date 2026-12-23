@@ -6,6 +6,45 @@ import {
   precacheAndRoute
 } from 'workbox-precaching';
 import { NavigationRoute, registerRoute } from 'workbox-routing';
+import {
+  PWA_UPDATE_CLIENT_READINESS_QUERY,
+  PWA_UPDATE_CLIENT_READINESS_REQUEST,
+  PWA_UPDATE_CLIENT_READINESS_RESPONSE,
+  PWA_UPDATE_CLIENT_READINESS_RESULT
+} from './services/pwaRefreshUpdate';
+
+const UPDATE_CLIENT_READINESS_TIMEOUT_MS = 1_500;
+
+function requestClientReloadReadiness(client: WindowClient): Promise<boolean> {
+  const channel = new MessageChannel();
+  return new Promise((resolve) => {
+    let settled = false;
+    const timeout = setTimeout(() => finish(false), UPDATE_CLIENT_READINESS_TIMEOUT_MS);
+    const finish = (safeToReload: boolean): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeout);
+      channel.port1.close();
+      channel.port2.close();
+      resolve(safeToReload);
+    };
+
+    channel.port1.onmessage = (messageEvent: MessageEvent<unknown>): void => {
+      const response = messageEvent.data as { type?: unknown; safeToReload?: unknown } | null;
+      finish(Boolean(
+        response &&
+        response.type === PWA_UPDATE_CLIENT_READINESS_RESPONSE &&
+        response.safeToReload === true
+      ));
+    };
+
+    try {
+      client.postMessage({ type: PWA_UPDATE_CLIENT_READINESS_REQUEST }, [channel.port2]);
+    } catch {
+      finish(false);
+    }
+  });
+}
 
 declare const self: ServiceWorkerGlobalScope & {
   __WB_MANIFEST: Array<{ url: string; revision?: string | null }>;
@@ -32,20 +71,61 @@ self.addEventListener('message', (event: ExtendableMessageEvent) => {
     return;
   }
 
-  if (message?.type !== 'PORTFOLIO_TERMINAL_QUERY_APP_CLIENTS') return;
   const replyPort = event.ports[0];
   if (!replyPort) return;
 
+  if (message?.type === 'PORTFOLIO_TERMINAL_QUERY_APP_CLIENTS') {
+    event.waitUntil((async () => {
+      const windows = await self.clients.matchAll({
+        type: 'window',
+        includeUncontrolled: true
+      });
+      const appScope = self.registration.scope;
+      const appClients = windows.filter((client) => client.url.startsWith(appScope));
+      replyPort.postMessage({
+        type: 'PORTFOLIO_TERMINAL_APP_CLIENT_COUNT',
+        clientCount: appClients.length
+      });
+      replyPort.close();
+    })());
+    return;
+  }
+
+  if (message?.type !== PWA_UPDATE_CLIENT_READINESS_QUERY) return;
   event.waitUntil((async () => {
-    const windows = await self.clients.matchAll({
-      type: 'window',
-      includeUncontrolled: true
-    });
-    const appScope = self.registration.scope;
-    const appClients = windows.filter((client) => client.url.startsWith(appScope));
-    replyPort.postMessage({
-      type: 'PORTFOLIO_TERMINAL_APP_CLIENT_COUNT',
-      clientCount: appClients.length
-    });
+    let appClientCount = 0;
+    let safeToReload = false;
+    try {
+      const windows = await self.clients.matchAll({
+        type: 'window',
+        includeUncontrolled: true
+      });
+      const appScope = self.registration.scope;
+      const appClients = windows.filter((client) => client.url.startsWith(appScope));
+      appClientCount = appClients.length;
+      const requestingClientId = event.source && 'id' in event.source
+        ? event.source.id
+        : null;
+      const peers = requestingClientId
+        ? appClients.filter((client) => client.id !== requestingClientId)
+        : appClients;
+      // The initiating tab passed its own startup/interaction gate before it
+      // contacted the waiting worker. Ask every other app tab to confirm safety.
+      const readiness = await Promise.all(peers.map(requestClientReloadReadiness));
+      safeToReload = appClientCount > 0 && readiness.every(Boolean);
+    } catch {
+      safeToReload = false;
+    }
+
+    try {
+      replyPort.postMessage({
+        type: PWA_UPDATE_CLIENT_READINESS_RESULT,
+        safeToReload,
+        clientCount: appClientCount
+      });
+      replyPort.close();
+    } catch {
+      // A vanished requester must not prevent other clients from completing.
+    }
   })());
 });
