@@ -546,12 +546,9 @@ export function loadSavedState<T extends object>(fallback: T): T {
     const storage = getBrowserStorage();
     if (!storage) {
       const cached = portfolioStateSnapshotCacheByScope.get(activePortfolioStorageScope);
-      return mergeSavedPortfolioState(
-        fallback,
-        cached ?? {},
-        null,
-        activePortfolioStorageScope
-      );
+      return cached
+        ? mergeSavedPortfolioState(fallback, cached, null, activePortfolioStorageScope)
+        : fallback;
     }
 
     const canonicalKey = scopedStorageKey(STORAGE_KEY_STATE);

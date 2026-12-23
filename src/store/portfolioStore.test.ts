@@ -172,12 +172,13 @@ describe('portfolio derived-cache store updates', () => {
     store.subscribe(listener);
     listener.mockClear();
 
-    expect(store.setDerivedCacheState({
+    const cacheUpdate = {
       brokerNetAssetsHistory: [],
       performanceValuations: [],
       portfolioEquity: 500,
       portfolioEquityUpdatedAt: 1_800_000_000_000
-    })).toBe(true);
+    };
+    expect(store.setDerivedCacheState(cacheUpdate)).toBe(true);
 
     expect(store.getState()).not.toBe(before);
     expect(store.getState().portfolioEquity).toBe(500);
@@ -186,12 +187,7 @@ describe('portfolio derived-cache store updates', () => {
     expect(sharedTestStorage.has('margin_portfolio_state_dynamic_v2')).toBe(false);
     expect(listener).toHaveBeenCalledTimes(1);
 
-    expect(store.setDerivedCacheState({
-      brokerNetAssetsHistory: [],
-      performanceValuations: [],
-      portfolioEquity: 500,
-      portfolioEquityUpdatedAt: 1_800_000_000_000
-    })).toBe(true);
+    expect(store.setDerivedCacheState(cacheUpdate)).toBe(true);
     expect(listener).toHaveBeenCalledTimes(1);
   });
 
