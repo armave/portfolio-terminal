@@ -113,6 +113,7 @@ export async function handleTenantPortfolioStateRoute(request, env, corsHeaders,
                     return new Response(JSON.stringify({ error: "Tenant portfolio write access is denied." }), { status: 403, headers: corsHeaders });
                 }
 
+                /** @type {string | null} */
                 let serializedSnapshot = null;
                 if (request.method === "PUT") {
                     if (request.headers.get("Content-Type")?.toLowerCase().split(";")[0] !== "application/json") return new Response(JSON.stringify({ error: "Tenant state writes must use application/json." }), { status: 415, headers: corsHeaders });
@@ -168,8 +169,15 @@ export async function handleTenantPortfolioStateRoute(request, env, corsHeaders,
                 const recordContext = { tenantId, workspaceId, portfolioId, recordType: "snapshot" };
                 let internalBody;
                 if (request.method === "PUT") {
+                    const snapshotToEncrypt = serializedSnapshot;
+                    if (snapshotToEncrypt === null) {
+                        return new Response(JSON.stringify({ error: "A tenant snapshot is required." }), {
+                            status: 400,
+                            headers: { ...corsHeaders, "Cache-Control": "no-store" }
+                        });
+                    }
                     let envelope;
-                    try { envelope = await encryptTenantRecord({ env, keyRecord, context: recordContext, plaintext: serializedSnapshot }); }
+                    try { envelope = await encryptTenantRecord({ env, keyRecord, context: recordContext, plaintext: snapshotToEncrypt }); }
                     catch (error) {
                         const status = isTenantKeyServiceError(error) ? error.status : 503;
                         return new Response(JSON.stringify({ error: "Tenant snapshot encryption is unavailable." }), { status, headers: { ...corsHeaders, "Cache-Control": "no-store" } });
