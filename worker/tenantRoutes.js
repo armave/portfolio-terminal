@@ -1,8 +1,5 @@
 // @ts-check
 
-import { createTenantAuthorizationAssertion } from "./auth.js";
-import { decryptTenantRecord, encryptTenantRecord, TenantKeyServiceError } from "../tenant-key-service.js";
-
 /**
  * @typedef {{
  *   isTenantPath: boolean,
@@ -71,7 +68,14 @@ export function validateTenantRoutePolicy(policy, method, corsHeaders) {
  * @returns {Promise<Response | null>}
  */
 export async function handleTenantPortfolioStateRoute(request, env, corsHeaders, dependencies) {
-  const { getPortfolioStateStub, maxRequestBytes } = dependencies;
+  const {
+    getPortfolioStateStub,
+    maxRequestBytes,
+    createTenantAuthorizationAssertion,
+    decryptTenantRecord,
+    encryptTenantRecord,
+    isTenantKeyServiceError
+  } = dependencies;
   const MAX_REQUEST_BYTES = maxRequestBytes;
   const pathname = new URL(request.url).pathname;
             // --- ACTION 0: Durable Object cloud portfolio state ---
@@ -167,7 +171,7 @@ export async function handleTenantPortfolioStateRoute(request, env, corsHeaders,
                     let envelope;
                     try { envelope = await encryptTenantRecord({ env, keyRecord, context: recordContext, plaintext: serializedSnapshot }); }
                     catch (error) {
-                        const status = error instanceof TenantKeyServiceError ? error.status : 503;
+                        const status = isTenantKeyServiceError(error) ? error.status : 503;
                         return new Response(JSON.stringify({ error: "Tenant snapshot encryption is unavailable." }), { status, headers: { ...corsHeaders, "Cache-Control": "no-store" } });
                     }
                     internalBody = JSON.stringify({ envelope });
@@ -188,7 +192,7 @@ export async function handleTenantPortfolioStateRoute(request, env, corsHeaders,
                         try { snapshot = JSON.parse(new TextDecoder().decode(plaintext)); } finally { plaintext.fill(0); }
                         return new Response(JSON.stringify({ snapshot }), { status: 200, headers: tenantHeaders });
                     } catch (error) {
-                        const status = error instanceof TenantKeyServiceError ? error.status : 503;
+                        const status = isTenantKeyServiceError(error) ? error.status : 503;
                         return new Response(JSON.stringify({ error: "Stored tenant snapshot failed authentication or decryption." }), { status, headers: tenantHeaders });
                     }
                 }

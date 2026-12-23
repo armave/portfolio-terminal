@@ -63,11 +63,41 @@ export interface FreedomRouteDependencies {
     init?: RequestInit,
     timeoutMs?: number
   ) => Promise<Response>;
+  logServerDiagnostic: (level: "warn" | "error", category: string, details?: unknown) => void;
 }
 
 export interface TenantStateRouteDependencies {
   getPortfolioStateStub: (env: unknown) => InternalDurableObjectStub | null;
   maxRequestBytes: number;
+  createTenantAuthorizationAssertion: (
+    secret: string | undefined,
+    context: {
+      tenantId: string;
+      workspaceId: string;
+      portfolioId: string;
+      action: string;
+      method: string;
+      userId: string;
+      membershipVersion: number;
+      directoryRevision: number;
+      role: "owner" | "manager" | "investor" | "guest";
+      canRead: boolean;
+      canWrite: boolean;
+    }
+  ) => Promise<{ assertion: string; timestamp: number; nonce: string } | null>;
+  encryptTenantRecord: (input: {
+    env: unknown;
+    keyRecord: unknown;
+    context: Record<string, string>;
+    plaintext: string;
+  }) => Promise<unknown>;
+  decryptTenantRecord: (input: {
+    env: unknown;
+    keyRecord: unknown;
+    context: Record<string, string>;
+    envelope: unknown;
+  }) => Promise<Uint8Array>;
+  isTenantKeyServiceError: (error: unknown) => error is Error & { status: number };
 }
 
 export interface StateRouteDependencies {

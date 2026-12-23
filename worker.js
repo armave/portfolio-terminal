@@ -3,6 +3,8 @@ import { logServerDiagnostic } from "./safeServerDiagnostics.js";
 import { MAX_TICKERS, applyWorkerSecurityHeaders, isValidDateOnly, jsonError, resolveCorsHeaders, validSymbolList } from "./worker/httpSecurity.js";
 import { handleAuthRoute, handleHealthRoute } from "./worker/authRoutes.js";
 import { handleMarketProxyRoute } from "./worker/marketProxyRoutes.js";
+import { createTenantAuthorizationAssertion } from "./worker/auth.js";
+import { decryptTenantRecord, encryptTenantRecord, TenantKeyServiceError } from "./tenant-key-service.js";
 import { createFreedomRouteHandlers } from "./worker/freedomRoutes.js";
 import { handleStateAndDirectoryRoute } from "./worker/stateRoutes.js";
 import {
@@ -342,7 +344,8 @@ const freedomRouteHandlers = createFreedomRouteHandlers({
     getBrokerStreamStub,
     ensureBrokerStreamCooldownMigrated,
     withProviderCache,
-    fetchWithTimeout
+    fetchWithTimeout,
+    logServerDiagnostic
 });
 
 async function enforceAccountRateLimit(request, env, action, role, accountId, corsHeaders) {
@@ -775,7 +778,11 @@ async function handleWorkerRequest(request, env) {
             const tenantPortfolioResponse = await handleTenantPortfolioStateRoute(
                 request, env, corsHeaders, {
                     getPortfolioStateStub,
-                    maxRequestBytes: MAX_REQUEST_BYTES
+                    maxRequestBytes: MAX_REQUEST_BYTES,
+                    createTenantAuthorizationAssertion,
+                    decryptTenantRecord,
+                    encryptTenantRecord,
+                    isTenantKeyServiceError: (error) => error instanceof TenantKeyServiceError
                 }
             );
             if (tenantPortfolioResponse) return tenantPortfolioResponse;

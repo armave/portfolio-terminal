@@ -4,6 +4,17 @@ import { PortfolioStateDO } from "../state-store.js";
 import { FREEDOM_TRADENET_LOGIN_COOLDOWN_KEY } from "./freedomSocketBroker.js";
 
 /** @typedef {import("../src/types/workerContracts").BrokerStreamCooldown} BrokerStreamCooldown */
+/**
+ * @typedef {{ get: (key: string) => Promise<unknown>, put: (key: string, value: unknown) => Promise<void> }} BrokerStreamMigrationTransaction
+ */
+/**
+ * @typedef {{
+ *   get: (key: string) => Promise<unknown>,
+ *   transaction: <T>(callback: (transaction: BrokerStreamMigrationTransaction) => Promise<T>) => Promise<T>
+ * }} BrokerStreamStorage
+ */
+/** @typedef {{ storage: BrokerStreamStorage }} BrokerStreamState */
+/** @typedef {{ TENANT_INTERNAL_AUTH_SECRET?: string }} BrokerStreamEnvironment */
 
 const CORS_HEADERS = Object.freeze({
   "Content-Type": "application/json",
@@ -18,8 +29,8 @@ const COOLDOWN_MIGRATION_KEY = "migration:broker-stream-cooldown-from-portfolio-
  */
 export class BrokerStreamDO extends PortfolioStateDO {
   /**
-   * @param {DurableObjectState} ctx
-   * @param {Env} env
+   * @param {BrokerStreamState} ctx
+   * @param {BrokerStreamEnvironment} env
    */
   constructor(ctx, env) {
     super(ctx, env);
@@ -46,7 +57,8 @@ export class BrokerStreamDO extends PortfolioStateDO {
    */
   async handleLegacyCooldownMigrationRequest(request) {
     if (request.method === "GET") {
-      const marker = await this.ctx.storage.get(COOLDOWN_MIGRATION_KEY);
+      const storage = /** @type {BrokerStreamStorage} */ (this.ctx.storage);
+      const marker = await storage.get(COOLDOWN_MIGRATION_KEY);
       return this.brokerJson({ ok: true, migrated: isRecord(marker) && marker.status === "completed" });
     }
     if (request.method !== "POST") {
@@ -76,7 +88,8 @@ export class BrokerStreamDO extends PortfolioStateDO {
       };
     }
 
-    const result = await this.ctx.storage.transaction(async (transaction) => {
+    const storage = /** @type {BrokerStreamStorage} */ (this.ctx.storage);
+    const result = await storage.transaction(async (transaction) => {
       const marker = await transaction.get(COOLDOWN_MIGRATION_KEY);
       if (isRecord(marker) && marker.status === "completed") {
         return { alreadyMigrated: true };
@@ -142,6 +155,9 @@ export class BrokerStreamDO extends PortfolioStateDO {
 }
 
 /** @param {unknown} value */
+/** @param {unknown} value
+ * @returns {value is Record<string, unknown>}
+ */
 function isRecord(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }

@@ -3,7 +3,6 @@
 import { requestTradeNet } from "../src/services/freedomTradeNet.js";
 import { normalizeTradeNetHistoricalFxResponse } from "../src/services/tradeNetHistoricalFx.js";
 import { sanitizeFreedomMarketDepth } from "../src/services/freedomMarketDepth.js";
-import { logServerDiagnostic } from "../safeServerDiagnostics.js";
 import { createTradeNetSafeError, getTradeNetErrorResponse } from "./tradenetErrors.js";
 import { isValidDateOnly, jsonError, validSymbolList } from "./httpSecurity.js";
 import { classifyTradeNetLoginHttpFailure, classifyTradeNetLoginPayloadFailure } from "./tradenetLogin.js";
@@ -38,7 +37,8 @@ export function createFreedomRouteHandlers(dependencies) {
     getBrokerStreamStub,
     ensureBrokerStreamCooldownMigrated,
     withProviderCache,
-    fetchWithTimeout
+    fetchWithTimeout,
+    logServerDiagnostic
   } = dependencies;
 function sanitizeFreedomActiveOrders(response) {
     const candidates = [
