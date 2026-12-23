@@ -1366,6 +1366,8 @@ export function sanitizeFreedomBrokerReportNetAssets(response, reportDate, recei
    * @param {URL} incomingUrl
    * @param {string | null} action
    * @param {string} symbol
+   * @param {WorkerAccountRole} accountRole
+   * @param {string} accountId
    * @param {Record<string, string>} corsHeaders
    * @returns {Promise<Response | null>}
    */
