@@ -154,6 +154,53 @@ describe("Durable Object account authentication", () => {
     });
   });
 
+  it("returns a metadata-only startup bundle when the authenticated cloud revision matches the client hint", async () => {
+    vi.stubGlobal("crypto", webcrypto);
+    const { store, storage } = createStore();
+    const admin = await bootstrap(store);
+    await store.ensureInitialized();
+    // No payload is present: a matching revision must be answered from the
+    // record manifest and must not attempt chunk/payload reconstruction.
+    await storage.put("record", { revision: 12 });
+
+    const response = await store.fetch(new Request(
+      "https://durable.test/api/auth/startup-bundle?stateRevision=12",
+      { headers: { Authorization: "Bearer " + admin.token } }
+    ));
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({
+      user: expect.objectContaining({ id: admin.user.id, role: "admin" }),
+      cloudKey: "legacy-shared-cloud-key",
+      state: null,
+      stateRevision: 12,
+      stateUnchanged: true,
+      statePresent: true
+    });
+  });
+
+  it("returns the complete encrypted state when the client revision hint is stale", async () => {
+    vi.stubGlobal("crypto", webcrypto);
+    const { store, storage } = createStore();
+    const admin = await bootstrap(store);
+    await store.ensureInitialized();
+    const encryptedState = { encryptedPayload: "aesgcm:v2:latest-state" };
+    await storage.put("record", { payload: JSON.stringify(encryptedState), revision: 13 });
+
+    const response = await store.fetch(new Request(
+      "https://durable.test/api/auth/startup-bundle?stateRevision=12",
+      { headers: { Authorization: "Bearer " + admin.token } }
+    ));
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({
+      user: expect.objectContaining({ id: admin.user.id, role: "admin" }),
+      cloudKey: "legacy-shared-cloud-key",
+      state: encryptedState,
+      stateRevision: 13
+    });
+  });
+
   it("returns only the authenticated guest projection and ledger in a guest startup bundle", async () => {
     vi.stubGlobal("crypto", webcrypto);
     const { store, storage } = createStore();
