@@ -12,36 +12,7 @@ export interface BrokerStreamCooldown {
   until: number | null;
 }
 
-export interface BrokerStreamCooldownMigrationRequest {
-  cooldown: BrokerStreamCooldown | null;
-}
-
-export interface BrokerStreamCooldownMigrationResponse {
-  ok: true;
-  migrated: boolean;
-  alreadyMigrated?: boolean;
-}
-
-export interface BrokerStreamTicketResponse {
-  ok: true;
-  provider: "Freedom TradeNet";
-  ticket: string;
-  expiresAt: number;
-}
-
-export interface FreedomQuoteStreamTicketResponse extends BrokerStreamTicketResponse {
-  symbols: string[];
-}
-
-export interface FreedomAccountStreamTicketResponse extends BrokerStreamTicketResponse {
-  events: Array<"portfolio" | "orders">;
-}
-
-export interface FreedomMarketDepthStreamTicketResponse extends BrokerStreamTicketResponse {
-  symbol: string;
-}
-
-export interface InternalDurableObjectStub {
+interface InternalDurableObjectStub {
   fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response & { webSocket?: WebSocket | null }>;
 }
 
