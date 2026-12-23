@@ -139,7 +139,7 @@ import { formatUSD } from './src/utils/formatters';
 import { migrateLegacyCloudHoldingsToPositions, portfolioStore } from './src/store/portfolioStore';
 import { createBlankPortfolioState } from './src/store/portfolioDefaults';
 import { preservePersistedBrokerFeeAllocations } from './src/domain/closedHistoryFees';
-import { normalizeSavedFreedomCashflows } from './src/domain/freedomCashflows';
+import { normalizeSavedFreedomCashflows, parseFreedomCashflowDate } from './src/domain/freedomCashflows';
 import { createFreedomMarginFeeAllocationInputKey } from './src/domain/freedomMarginFees';
 import { applyActiveLimitSellTargets, canApplyFreedomBrokerBalance, classifyFreedomPortfolio, getActiveTrancheType, getActiveLimitSellTargets, getActiveTranchesFromTrades, normalizeActiveTrancheMix } from './src/domain/freedomPortfolio';
 import { getAssignableActiveTrancheCashQuantity } from './src/domain/activeTrancheGuestAssignment';
@@ -708,8 +708,12 @@ function getRequiredBrokerNetAssetsHistoryStartDate(
     state.startDate,
     (state.performanceValuations || []).map(snapshot => snapshot.timestamp),
     [
-      ...(state.brokerExecutedTrades || []).map(trade => trade.executedAt),
-      ...(state.cashflows || []).map(cashflow => cashflow.date),
+      ...(state.brokerExecutedTrades || []).map(trade =>
+        parseFreedomCashflowDate(trade.executedAt)?.timestamp
+      ),
+      ...(state.cashflows || []).map(cashflow =>
+        parseFreedomCashflowDate(cashflow.date)?.timestamp
+      ),
       ...(periodBounds ? [periodBounds.startAt] : [])
     ]
   );

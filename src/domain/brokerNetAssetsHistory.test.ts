@@ -7,6 +7,7 @@ import {
   mergeBrokerNetAssetsHistory
 } from './brokerNetAssetsHistory';
 import type { BrokerNetAssetsObservation } from '../types/portfolio';
+import { parseFreedomCashflowDate } from './freedomCashflows';
 
 function observation(reportDate: string, netAssets: number, receivedAt = 1): BrokerNetAssetsObservation {
   return {
@@ -42,6 +43,15 @@ describe('broker Net Assets history range', () => {
   it('accepts the all-time epoch boundary and rejects normalized invalid date strings', () => {
     expect(resolveBrokerNetAssetsHistoryStartDate(undefined, [], [0])).toBe('1970-01-01');
     expect(resolveBrokerNetAssetsHistoryStartDate(undefined, [], ['2026-02-30'])).toBeNull();
+  });
+
+  it('uses the normalized broker trade and cashflow date parser for non-ISO dates', () => {
+    const tradeDate = parseFreedomCashflowDate('26.09.2024')?.timestamp;
+    const cashflowDate = parseFreedomCashflowDate('45555')?.timestamp;
+    expect(resolveBrokerNetAssetsHistoryStartDate('2026-01-01', [], [
+      tradeDate,
+      cashflowDate
+    ])).toBe('2024-09-26');
   });
 
   it('preserves an earlier valuation date and ignores invalid date/timestamp candidates', () => {
