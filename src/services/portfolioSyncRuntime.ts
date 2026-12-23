@@ -3,7 +3,7 @@ import {
   runManualPortfolioSync,
   type ManualPortfolioSyncOperations,
   type ManualPortfolioSyncResult
-} from './manualPortfolioSync';
+} from '../application/portfolio/manualPortfolioSync';
 
 export interface PortfolioSyncRuntimeDependencies {
   getAccountRole: () => ManualPortfolioSyncOperations['role'];

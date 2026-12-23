@@ -53,7 +53,7 @@ function readRuntimeSource(): string {
 }
 
 function readHistorySyncOperationSource(): string {
-  return readFileSync(new URL('../services/adminClosedHistorySyncOperation.ts', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  return readFileSync(new URL('../application/history/adminClosedHistorySyncOperation.ts', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 }
 
 function readBrokerRuntimeSource(): string {
@@ -205,7 +205,7 @@ describe('Trades cache-first rendering', () => {
 
   it('rejects stale account-session work at the shared orchestration boundary', () => {
     const source = readSource();
-    const coordinator = readFileSync(new URL('../services/tradesHistorySyncRuntime.ts', import.meta.url), 'utf8');
+    const coordinator = readFileSync(new URL('../application/history/tradesHistorySyncRuntime.ts', import.meta.url), 'utf8');
     expect(readHistorySyncOperationSource()).toContain('dependencies.sessionGuard.isCurrent(session)');
     expect(readHistorySyncOperationSource()).toContain('if (!isCurrentSession()) return false;');
     expect(coordinator).toContain('dependencies.getSessionKey() === sessionKey');
@@ -216,7 +216,7 @@ describe('Trades cache-first rendering', () => {
   it('routes scheduled, manual, desk and new-fill history work through one owner', () => {
     const app = readRuntimeSource();
     const source = readSource();
-    const coordinator = readFileSync(new URL('../services/tradesHistorySyncRuntime.ts', import.meta.url), 'utf8');
+    const coordinator = readFileSync(new URL('../application/history/tradesHistorySyncRuntime.ts', import.meta.url), 'utf8');
 
     expect(app).toContain('createTradesHistorySyncRuntime({');
     expect(app).toContain("syncHistory: () => currentAccountRole === 'admin' ? syncAdminClosedHistory('scheduler') : undefined");

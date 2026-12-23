@@ -158,7 +158,7 @@ describe('on-demand application code splitting', () => {
 
   it('keeps logout on the statically injected API dependency behind the session runtime', () => {
     const appRuntime = readSource('../../app.ts');
-    const historyOperation = readSource('../services/adminClosedHistorySyncOperation.ts');
+    const historyOperation = readSource('../application/history/adminClosedHistorySyncOperation.ts');
     const sessionRuntime = readSource('../services/portfolioSessionRuntime.ts');
     expect(appRuntime).toContain("import { brokerAdapterRegistry } from './src/services/brokerAdapters/registry';");
     expect(appRuntime).toContain('brokerAdapter: freedomBrokerAdapter,');
