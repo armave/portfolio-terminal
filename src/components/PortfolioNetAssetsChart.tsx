@@ -1,9 +1,7 @@
 import { useState } from 'preact/hooks';
-import { isPortfolioPerformanceValuationSnapshot } from '../domain/portfolioPerformanceCapture';
 import {
   buildNetAssetsPeriodBounds,
-  buildNetAssetsTrendGeometry,
-  selectBrokerNetAssetsSnapshots
+  buildNetAssetsTrendGeometry
 } from '../domain/portfolioNetAssetsChart';
 import {
   getPortfolioPerformancePeriodPreference,
@@ -11,13 +9,13 @@ import {
   type PortfolioPerformancePeriod,
   type PortfolioPerformancePeriodPreference
 } from '../services/storage';
-import type { PortfolioPerformanceValuationSnapshot } from '../types/portfolio';
+import type { BrokerNetAssetsObservation } from '../types/portfolio';
 import { getAppLanguage } from '../services/i18n';
 import { getDateTimeFormatter } from '../utils/intlFormatters';
 import { nonAuthFieldProps } from '../ui/nonAuthFieldProps';
 
 interface PortfolioNetAssetsChartProps {
-  snapshots: readonly PortfolioPerformanceValuationSnapshot[];
+  observations: readonly BrokerNetAssetsObservation[];
   label: (value: string) => string;
   formatMoney: (value: number, currency: string) => string;
 }
@@ -46,7 +44,7 @@ function formatUtcDate(timestamp: number): string {
 }
 
 export function PortfolioNetAssetsChart({
-  snapshots,
+  observations,
   label,
   formatMoney
 }: PortfolioNetAssetsChartProps) {
@@ -61,26 +59,19 @@ export function PortfolioNetAssetsChart({
   };
 
   const bounds = buildNetAssetsPeriodBounds(periodPreference);
-  const netAssetsSnapshots = bounds
-    ? snapshots
-      .filter(isPortfolioPerformanceValuationSnapshot)
+  const brokerNetAssetsSnapshots = bounds
+    ? observations
+      .filter(snapshot => snapshot.currency === 'USD' && Number.isFinite(snapshot.netAssets))
       .filter(snapshot => snapshot.timestamp >= bounds.startAt && snapshot.timestamp <= bounds.endAt)
       .slice()
       .sort((a, b) => a.timestamp - b.timestamp)
     : [];
-  const brokerNetAssetsSnapshots = selectBrokerNetAssetsSnapshots(netAssetsSnapshots);
-  const currencies = [...new Set(brokerNetAssetsSnapshots.map(snapshot => snapshot.currency))];
-  const currency = currencies.length === 1 ? currencies[0] : null;
-  const geometry = currency
-    ? buildNetAssetsTrendGeometry(brokerNetAssetsSnapshots.map(snapshot => ({
-        timestamp: snapshot.timestamp,
-        equity: snapshot.equity
-      })))
-    : null;
-  const hasProvisional = brokerNetAssetsSnapshots.some(snapshot => snapshot.quality === 'provisional');
+  const currency = 'USD';
+  const geometry = buildNetAssetsTrendGeometry(brokerNetAssetsSnapshots.map(snapshot => ({
+    timestamp: snapshot.timestamp,
+    equity: snapshot.netAssets
+  })));
   const brokerObservationCount = brokerNetAssetsSnapshots.length;
-  const appDerivedObservationCount = netAssetsSnapshots.length - brokerObservationCount;
-  const hasAppDerivedObservations = appDerivedObservationCount > 0;
   const latest = brokerNetAssetsSnapshots[brokerObservationCount - 1] || null;
 
   return (
@@ -90,36 +81,26 @@ export function PortfolioNetAssetsChart({
           <h4 class="text-sm font-bold text-slate-100">{label('Net assets')}</h4>
           {latest && currency && (
             <div class="mt-1 text-lg font-bold tabular-nums text-slate-100 sm:text-xl">
-              {formatMoney(latest.equity, currency)}
+              {formatMoney(latest.netAssets, currency)}
               <span class="ml-2 text-[10px] font-medium text-slate-500">{label('As of')} {formatUtcDate(latest.timestamp)}</span>
             </div>
           )}
           {latest && (
             <div class="mt-1 text-[10px] text-slate-400" data-testid="net-assets-source">
-              {label('Broker-reported')}
+              {label('Broker report')}
             </div>
           )}
         </div>
-        {netAssetsSnapshots.length > 0 && (
+        {brokerObservationCount > 0 && (
           <span class="text-[10px] tabular-nums text-slate-500">
             {label('Broker observations')}: {brokerObservationCount}
           </span>
         )}
       </div>
 
-      {hasAppDerivedObservations && (
-        <p class="mt-2 rounded-lg border border-amber-900/50 bg-amber-950/20 px-3 py-2 text-[10px] leading-4 text-amber-200" role="status" data-testid="net-assets-fallback-warning">
-          {label('Some observations are app-derived fallback estimates because complete broker valuation data was unavailable. They are not broker-reported and are excluded from this chart.')}
-        </p>
-      )}
-      {netAssetsSnapshots.length > 0 && (
+      {brokerObservationCount > 0 && (
         <div class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[10px]" aria-label={label('Valuation source legend')} data-testid="net-assets-source-legend">
-          {brokerObservationCount > 0 && (
-            <span class="text-emerald-300">{label('Broker-reported (plotted)')}: {brokerObservationCount}</span>
-          )}
-          {appDerivedObservationCount > 0 && (
-            <span class="text-amber-300">{label('App-derived fallback (excluded)')}: {appDerivedObservationCount}</span>
-          )}
+          <span class="text-emerald-300">{label('Broker report (plotted)')}: {brokerObservationCount}</span>
         </div>
       )}
 
@@ -191,11 +172,7 @@ export function PortfolioNetAssetsChart({
         <p class="mt-3 rounded-lg border border-slate-800 bg-slate-900/60 p-3 text-xs text-slate-400" role="status">
           {label('No broker-reported net assets observations for this period.')}
         </p>
-      ) : currencies.length !== 1 ? (
-        <p class="mt-3 rounded-lg border border-amber-900/50 bg-amber-950/20 p-3 text-xs text-amber-200" role="status">
-          {label('Currency changes within this period; a single net-assets chart is unavailable.')}
-        </p>
-      ) : !geometry || !currency ? (
+      ) : !geometry ? (
         <p class="mt-3 rounded-lg border border-amber-900/50 bg-amber-950/20 p-3 text-xs text-amber-200" role="status">
           {label('Net assets history contains invalid or duplicate observations.')}
         </p>
@@ -248,7 +225,7 @@ export function PortfolioNetAssetsChart({
                   data-testid="net-assets-observation"
                   data-valuation-source="broker"
                 >
-                  <title>{formatUtcDate(point.timestamp)} · {formatMoney(point.equity, currency)} · {label('Broker-reported')}</title>
+                  <title>{formatUtcDate(point.timestamp)} · {formatMoney(point.equity, currency)} · {label('Broker report')}</title>
                 </circle>
               ))}
             </svg>
@@ -257,18 +234,13 @@ export function PortfolioNetAssetsChart({
             <div class="mt-1 flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-500">
               <span>{formatUtcDate(brokerNetAssetsSnapshots[0].timestamp)}</span>
               <span class="font-mono tabular-nums text-slate-300">
-                {formatMoney(brokerNetAssetsSnapshots[0].equity, currency)} → {formatMoney(latest?.equity ?? brokerNetAssetsSnapshots[0].equity, currency)}
+                {formatMoney(brokerNetAssetsSnapshots[0].netAssets, currency)} → {formatMoney(latest?.netAssets ?? brokerNetAssetsSnapshots[0].netAssets, currency)}
               </span>
               <span>{formatUtcDate(latest?.timestamp ?? brokerNetAssetsSnapshots[0].timestamp)}</span>
             </div>
           ) : (
             <p class="mt-2 text-[10px] text-slate-500" role="status" data-testid="net-assets-single-observation">
               {label('One broker observation is available; a trend requires at least two.')}
-            </p>
-          )}
-          {hasProvisional && (
-            <p class="mt-2 rounded-lg border border-amber-900/50 bg-amber-950/20 px-3 py-2 text-[10px] text-amber-200" role="status">
-              {label('Some net assets observations are provisional.')}
             </p>
           )}
         </>

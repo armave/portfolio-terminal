@@ -61,13 +61,15 @@ describe('Portfolio Performance panel integration', () => {
     expect(chartSource).toContain('data-testid="portfolio-net-assets-trend"');
     expect(chartSource).toContain("['week', 'Week']");
     expect(chartSource).toContain("['all', 'All time']");
-    expect(chartSource).toContain('selectBrokerNetAssetsSnapshots(netAssetsSnapshots)');
+    expect(chartSource).not.toContain('performanceValuations');
+    expect(chartSource).not.toContain('fallback');
+    expect(source).toContain('observations={history.brokerNetAssetsHistory}');
     expect(chartSource).toContain('savePortfolioPerformancePeriodPreference(next)');
     expect(chartSource).toContain("data-valuation-source=\"broker\"");
     expect(chartSource).toContain('data-testid="net-assets-single-observation"');
     expect(chartSource).toContain('buildNetAssetsTrendGeometry(brokerNetAssetsSnapshots.map');
     expect(chartSource).toContain('data-testid="net-assets-source"');
-    expect(chartSource).toContain('data-testid="net-assets-fallback-warning"');
+    expect(chartSource).not.toContain('data-testid="net-assets-fallback-warning"');
     expect(chartSource).toContain('data-testid="net-assets-source-legend"');
     expect(chartSource).toContain('data-testid="net-assets-observation"');
   });
@@ -90,6 +92,8 @@ describe('Portfolio Performance panel integration', () => {
     expect(translatePortfolioPerformanceText('Annualized XIRR · ACT/365', 'ru')).toBe('Годовая XIRR · ACT/365');
     expect(translatePortfolioPerformanceText('Cumulative return trend', 'ru')).toBe('Динамика накопленной доходности');
     expect(translatePortfolioPerformanceText('Broker-reported', 'ru')).toBe('По данным брокера');
+    expect(translatePortfolioPerformanceText('Broker report', 'ru')).toBe('Отчёт брокера');
+    expect(translatePortfolioPerformanceText('Broker report (plotted)', 'ru')).toBe('Отчёт брокера (на графике)');
     expect(translatePortfolioPerformanceText('App-derived fallback', 'ru')).toBe('Резервная оценка приложения');
     expect(translatePortfolioPerformanceText('Mixed valuation sources', 'ru')).toBe('Смешанные источники оценки');
     expect(translatePortfolioPerformanceText('Monthly cumulative return trend', 'ru')).toBe('Динамика накопленной доходности по месяцам');
@@ -98,12 +102,6 @@ describe('Portfolio Performance panel integration', () => {
     expect(translatePortfolioPerformanceText('Year-to-date', 'ru')).toBe('С начала года');
     expect(translatePortfolioPerformanceText('All time', 'ru')).toBe('За всё время');
     expect(translatePortfolioPerformanceText('Broker observations', 'ru')).toBe('Наблюдения брокера');
-    expect(translatePortfolioPerformanceText('Broker-reported (plotted)', 'ru')).toBe('По данным брокера (на графике)');
-    expect(translatePortfolioPerformanceText('App-derived fallback (excluded)', 'ru')).toBe('Резервные оценки приложения (не входят в график)');
-    expect(translatePortfolioPerformanceText(
-      'Some observations are app-derived fallback estimates because complete broker valuation data was unavailable. They are not broker-reported and are excluded from this chart.',
-      'ru'
-    )).toContain('не отображаются на графике');
     expect(translatePortfolioPerformanceText(
       'One broker observation is available; a trend requires at least two.',
       'ru'
