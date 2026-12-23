@@ -2523,16 +2523,16 @@ describe('storage service', () => {
     it('stores large closed history in IndexedDB and keeps the localStorage sidecar absent', async () => {
       if (typeof indexedDB === 'undefined') return;
       const history = {
-        brokerExecutedTrades: Array.from({ length: 250 }, (_, index) => ({
-          id: `trade-${index}`,
-          ticker: 'AAPL',
-          raw: 'execution-metadata-'.repeat(120)
-        })),
-        cashflows: Array.from({ length: 80 }, (_, index) => ({
-          id: `cashflow-${index}`,
-          raw: 'cashflow-metadata-'.repeat(60)
-        }))
-      };
+      brokerExecutedTrades: Array.from({ length: 250 }, (_, index) => ({
+        id: `trade-${index}`,
+        ticker: 'AAPL',
+        raw: 'execution-metadata-'.repeat(120)
+      })),
+      cashflows: Array.from({ length: 80 }, (_, index) => ({
+        id: `cashflow-${index}`,
+        raw: 'cashflow-metadata-'.repeat(60)
+      }))
+    };
       expect(saveState({
         activeView: 'COMBINED',
         brokerExecutedTrades: history.brokerExecutedTrades,

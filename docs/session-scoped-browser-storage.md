@@ -2,8 +2,7 @@
 
 ## Purpose
 
-The canonical portfolio snapshot stores user-authored ledger/workspace state. Cache-only broker Net Assets history, performance valuations, derived equity and market quote metadata are stored in the versioned `portfolio_derived_cache_v1` sidecar under the active authenticated account scope. The compatibility `PortfolioState` facade hydrates these fields back into its existing shape; older snapshots with embedded cache values remain readable and are migrated on the next successful save. If the sidecar write fails, the full cache fields remain embedded in the canonical snapshot, so a cache-storage error cannot silently discard them. The encrypted `/api/state` projection omits these cache fields, and cache-only refreshes do not enqueue full workspace or cloud writes.
-
+The canonical portfolio snapshot stores user-authored ledger/workspace state. Cache-only broker Net Assets history, performance valuations, derived equity and market quote metadata are stored in the versioned `portfolio_derived_cache_v1` sidecar under the active authenticated account scope. The compatibility `PortfolioState` facade hydrates these fields back into its existing shape; older snapshots with embedded cache values remain readable and are migrated on the next successful save. If the sidecar write fails, the full cache fields remain embedded in the canonical snapshot if the sidecar write fails, so a cache-storage error cannot silently discard them. The encrypted `/api/state` projection omits these cache fields, and cache-only refreshes do not enqueue full workspace or cloud writes.
 
 The browser may be used by an administrator, multiple guests, or before authentication. Portfolio snapshots and broker-history caches must not be reused across those authenticated identities.
 

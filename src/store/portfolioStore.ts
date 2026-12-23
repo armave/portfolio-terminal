@@ -528,9 +528,10 @@ export class PortfolioStore {
     );
     if (!changed) return true;
 
+    if (persist && !savePortfolioDerivedCache(next) && !saveState(next)) return false;
+
     this.state = next;
     this.committedSnapshots.add(next);
-    if (persist) savePortfolioDerivedCache(next);
     this.notify('derived');
     return true;
   }

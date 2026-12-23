@@ -150,10 +150,7 @@ export function savePortfolioDerivedCache(
   const storage = getBrowserStorage();
   try {
     const cache = extractPortfolioDerivedCache(state, updatedAt);
-    if (!storage) {
-      portfolioDerivedCacheMemoryByScope.set(scope, cache);
-      return false;
-    }
+    if (!storage) return false;
     const serialized = JSON.stringify(cache);
     const key = scopedStorageKey(STORAGE_KEY_DERIVED_CACHE, scope);
     if (storage.getItem(key) !== serialized) storage.setItem(key, serialized);

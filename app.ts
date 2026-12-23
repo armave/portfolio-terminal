@@ -684,7 +684,7 @@ const portfolioEquitySyncRuntime = createPortfolioEquitySyncRuntime({
           if (!unchanged) {
             const saved = portfolioStore.setDerivedCacheState({ performanceValuations: next }, true);
             if (saved) {
-                            changed = true;
+              changed = true;
             }
           }
         }
@@ -696,7 +696,7 @@ const portfolioEquitySyncRuntime = createPortfolioEquitySyncRuntime({
       performanceSnapshotPending = false;
     }
   },
-    isPerformanceSnapshotReady: () => initialWorkspaceSyncSettled
+  isPerformanceSnapshotReady: () => initialWorkspaceSyncSettled
 });
 
 function getRequiredBrokerNetAssetsHistoryStartDate(
