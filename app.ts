@@ -44,6 +44,7 @@ import { repairCurrentBrowserAppCache } from './src/services/browserProfileRepai
 import { createPortfolioEquitySyncRuntime } from './src/services/portfolioEquitySyncRuntime';
 import { createBrokerNetAssetsHistoryRuntime } from './src/services/brokerNetAssetsHistoryRuntime';
 import { getLatestCompletedBrokerReportDate, resolveBrokerNetAssetsHistoryStartDate } from './src/domain/brokerNetAssetsHistory';
+import { applyPortfolioDerivedCache, extractPortfolioDerivedCache } from './src/domain/portfolioDerivedCache';
 import { buildNetAssetsPeriodBounds } from './src/domain/portfolioNetAssetsChart';
 import { createTradesHistorySyncRuntime, type TradesHistorySyncMode, type TradesHistorySyncSource } from './src/application/history/tradesHistorySyncRuntime';
 import { createAdminClosedHistorySyncOperation } from './src/application/history/adminClosedHistorySyncOperation';
@@ -624,7 +625,7 @@ const portfolioEquitySyncRuntime = createPortfolioEquitySyncRuntime({
       valuation.unpricedHoldings === 0 ? valuation.equity : Number.NaN;
   },
   setDerivedEquity: (equity, updatedAt, persist) => {
-    portfolioStore.setDerivedState({
+    portfolioStore.setDerivedCacheState({
       portfolioEquity: equity,
       portfolioEquityUpdatedAt: updatedAt
     }, persist);
@@ -681,7 +682,7 @@ const portfolioEquitySyncRuntime = createPortfolioEquitySyncRuntime({
           const unchanged = next.length === existing.length &&
             next.every((item, index) => item === existing[index]);
           if (!unchanged) {
-            const saved = portfolioStore.setDerivedState({ performanceValuations: next }, true);
+            const saved = portfolioStore.setDerivedCacheState({ performanceValuations: next }, true);
             if (saved) {
                             changed = true;
             }
@@ -695,8 +696,7 @@ const portfolioEquitySyncRuntime = createPortfolioEquitySyncRuntime({
       performanceSnapshotPending = false;
     }
   },
-  onPerformanceSnapshotChanged: () => { void pushStateToCloud(); },
-  isPerformanceSnapshotReady: () => initialWorkspaceSyncSettled
+    isPerformanceSnapshotReady: () => initialWorkspaceSyncSettled
 });
 
 function getRequiredBrokerNetAssetsHistoryStartDate(
@@ -742,9 +742,8 @@ const brokerNetAssetsHistoryRuntime = createBrokerNetAssetsHistoryRuntime({
     if (currentAccountRole !== 'admin' || !currentAccountId || !session ||
         !currentAccountSessionGuard.isCurrent(session) ||
         `${currentAccountId}:${session.identity}:${session.generation}` !== scope) return false;
-    return portfolioStore.setDerivedState({ brokerNetAssetsHistory: history }, true);
+    return portfolioStore.setDerivedCacheState({ brokerNetAssetsHistory: history }, true);
   },
-  onChanged: () => { void pushStateToCloud(); },
   onStatus: (_scope, status) => emitUiEvent('portfolio:net-assets-backfill-status', status),
   minimumRequestIntervalMs: 1_050,
   maxReportsPerBatch: 50,
@@ -843,12 +842,11 @@ async function pullCloudAndRewriteLocal(
     parsedState as unknown as Partial<PortfolioState>,
     migrationFallback
   );
-  const mergedState = cloudAuthoritative
+  const mergedStateBase = cloudAuthoritative
     ? {
       ...createBlankPortfolioState(),
       ...compatibleCloudState,
-      // These values are intentionally excluded from /api/state. Keep them on
-      // their separate device/Closed History storage paths during snapshot adoption.
+      // Device-owned credentials and independently persisted history stay local.
       gatewaySecret: currentState.gatewaySecret,
       marginBalance: (currentState as unknown as Record<string, unknown>).marginBalance,
       brokerExecutedTrades: currentState.brokerExecutedTrades,
@@ -856,6 +854,10 @@ async function pullCloudAndRewriteLocal(
       closedHistory: currentState.closedHistory
     }
     : { ...currentState, ...compatibleCloudState };
+  const mergedState = applyPortfolioDerivedCache(
+    mergedStateBase,
+    extractPortfolioDerivedCache(currentState)
+  );
   // Older encrypted cloud records may contain provider keys. Keep this device's
   // values instead; credentials are not shared portfolio state.
   const currentDeviceCredentials = portfolioStore.getState();
@@ -958,12 +960,11 @@ async function syncCloudState(mode = 'push', pullOptions: { protectLocalEditsDur
         parsedState as unknown as Partial<PortfolioState>,
         migrationFallback
       );
-      const mergedState = cloudAuthoritative
+      const mergedStateBase = cloudAuthoritative
         ? {
           ...createBlankPortfolioState(),
           ...compatibleCloudState,
-          // These values are intentionally excluded from /api/state. Keep them on
-          // their separate device/Closed History storage paths during snapshot adoption.
+          // Device-owned credentials and independently persisted history stay local.
           gatewaySecret: currentState.gatewaySecret,
           marginBalance: (currentState as unknown as Record<string, unknown>).marginBalance,
           brokerExecutedTrades: currentState.brokerExecutedTrades,
@@ -971,6 +972,10 @@ async function syncCloudState(mode = 'push', pullOptions: { protectLocalEditsDur
           closedHistory: currentState.closedHistory
         }
         : { ...currentState, ...compatibleCloudState };
+      const mergedState = applyPortfolioDerivedCache(
+        mergedStateBase,
+        extractPortfolioDerivedCache(currentState)
+      );
       const applied = cloudAuthoritative
         ? await portfolioStore.replaceFromAuthoritativeCloudSnapshotWithRecovery(
           mergedState,

@@ -42,8 +42,10 @@ import {
   hasFreedomCashflowHistoryBaseline,
   hasFreedomTradeHistoryBaseline,
   markFreedomCashflowHistoryBaseline,
-  markFreedomTradeHistoryBaseline
+  markFreedomTradeHistoryBaseline,
+  savePortfolioDerivedCache
 } from './storage.ts';
+import { STORAGE_KEY_DERIVED_CACHE, STORAGE_KEY_STATE } from './portfolioStorageNamespace';
 
 describe('storage service', () => {
   const storageMap = new Map<string, string>();
@@ -2379,6 +2381,144 @@ describe('storage service', () => {
         vi.stubGlobal('indexedDB', undefined);
       }
     });
+
+  it('stores broker/performance and live-quote caches in a scoped sidecar while the canonical snapshot stays compact', () => {
+    const state = {
+      balance: 500,
+      positions: {
+        AAPL: {
+          ticker: 'AAPL',
+          shares: 2,
+          currentPrice: 190,
+          pt: 210,
+          commBuy: 0,
+          quoteSource: 'Freedom TradeNet',
+          quoteUpdatedAt: 1_800_000_000_000,
+          quoteDetails: { currency: 'USD', sourceTimestamp: 1_800_000_000_000 }
+        }
+      },
+      cashCushion: {
+        freeCash: 100,
+        holdings: [{
+          ticker: 'MSFT',
+          shares: 1,
+          averagePrice: 90,
+          price: 120,
+          currentPrice: 120,
+          quoteSource: 'Yahoo'
+        }]
+      },
+      brokerNetAssetsHistory: [{
+        reportDate: '2026-12-22',
+        timestamp: Date.UTC(2026, 11, 22),
+        netAssets: 12345,
+        currency: 'USD',
+        source: 'tradenet-broker-report',
+        reportType: 'account_at_end',
+        timePeriod: '23:59:59',
+        receivedAt: Date.UTC(2026, 11, 23)
+      }],
+      performanceValuations: [{
+        timestamp: Date.UTC(2026, 11, 22),
+        equity: 12345,
+        currency: 'USD',
+        quality: 'current',
+        source: 'broker',
+        cashflowHistoryComplete: true,
+        items: [],
+        pricedHoldings: 0,
+        unpricedHoldings: 0,
+        provider: 'freedom-tradenet',
+        brokerObservedAt: Date.UTC(2026, 11, 22),
+        brokerReceivedAt: Date.UTC(2026, 11, 23)
+      }],
+      portfolioEquity: 12345,
+      portfolioEquityUpdatedAt: Date.UTC(2026, 11, 23)
+    };
+
+    expect(saveState(state)).toBe(true);
+    const storedRaw = storageMap.get(STORAGE_KEY_STATE);
+    expect(storedRaw).toBeDefined();
+    const stored = JSON.parse(portfolioStateStorageCodec.decodePortfolioStateSnapshotJson(storedRaw as string)) as Record<string, unknown>;
+    expect(stored).not.toHaveProperty('brokerNetAssetsHistory');
+    expect(stored).not.toHaveProperty('performanceValuations');
+    expect(stored).not.toHaveProperty('portfolioEquity');
+    expect((stored.positions as Record<string, Record<string, unknown>>).AAPL).not.toHaveProperty('currentPrice');
+    expect((stored.positions as Record<string, Record<string, unknown>>).AAPL).not.toHaveProperty('quoteDetails');
+    expect(storageMap.has(STORAGE_KEY_DERIVED_CACHE)).toBe(true);
+
+    const restored = loadSavedState<Record<string, unknown>>({});
+    expect(restored.brokerNetAssetsHistory).toHaveLength(1);
+    expect(restored.performanceValuations).toHaveLength(1);
+    expect(restored.portfolioEquity).toBe(12345);
+    expect((restored.positions as Record<string, Record<string, unknown>>).AAPL.currentPrice).toBe(190);
+    expect((restored.cashCushion as Record<string, unknown>).holdings).toEqual([
+      expect.objectContaining({ ticker: 'MSFT', currentPrice: 120, averagePrice: 90 })
+    ]);
+  });
+
+  it('keeps legacy inline caches when the derived sidecar cannot be written', () => {
+    const state = {
+      balance: 500,
+      positions: {
+        AAPL: {
+          ticker: 'AAPL',
+          shares: 2,
+          currentPrice: 190,
+          pt: 210,
+          commBuy: 0,
+          quoteSource: 'Manual'
+        }
+      },
+      brokerNetAssetsHistory: [{
+        reportDate: '2026-12-22',
+        timestamp: Date.UTC(2026, 11, 22),
+        netAssets: 12345,
+        currency: 'USD',
+        source: 'tradenet-broker-report',
+        reportType: 'account_at_end',
+        timePeriod: '23:59:59',
+        receivedAt: Date.UTC(2026, 11, 23)
+      }],
+      performanceValuations: [],
+      portfolioEquity: 12345
+    };
+    localStorageMock.setItem.mockImplementation((key: string, value: string) => {
+      if (key === STORAGE_KEY_DERIVED_CACHE) throw new Error('quota');
+      storageMap.set(key, String(value));
+    });
+
+    expect(saveState(state)).toBe(true);
+    const storedRaw = storageMap.get(STORAGE_KEY_STATE);
+    expect(storedRaw).toBeDefined();
+    const stored = JSON.parse(portfolioStateStorageCodec.decodePortfolioStateSnapshotJson(storedRaw as string)) as Record<string, unknown>;
+    expect(stored.brokerNetAssetsHistory).toHaveLength(1);
+    expect((stored.positions as Record<string, Record<string, unknown>>).AAPL.currentPrice).toBe(190);
+    const restored = loadSavedState<Record<string, unknown>>({});
+    expect(restored.brokerNetAssetsHistory).toHaveLength(1);
+    expect((restored.positions as Record<string, Record<string, unknown>>).AAPL.currentPrice).toBe(190);
+  });
+
+  it('writes cache-only changes to the active account scope', async () => {
+    await activatePortfolioStorageScope('guest:derived-cache-test');
+    const saved = savePortfolioDerivedCache({
+      positions: {
+        AAPL: {
+          ticker: 'AAPL',
+          shares: 1,
+          currentPrice: 100,
+          pt: 110,
+          commBuy: 0
+        }
+      },
+      brokerNetAssetsHistory: [],
+      performanceValuations: []
+    }, 1_800_000_000_000);
+    expect(saved).toBe(true);
+    expect(storageMap.has(STORAGE_KEY_DERIVED_CACHE + '::guest%3Aderived-cache-test')).toBe(true);
+    expect(storageMap.has(STORAGE_KEY_DERIVED_CACHE)).toBe(false);
+    await activatePortfolioStorageScope('legacy');
+  });
 
     it('stores large closed history in IndexedDB and keeps the localStorage sidecar absent', async () => {
       if (typeof indexedDB === 'undefined') return;

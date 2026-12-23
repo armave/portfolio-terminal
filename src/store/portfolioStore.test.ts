@@ -163,6 +163,48 @@ describe('portfolio financial input integrity', () => {
   });
 });
 
+describe('portfolio derived-cache store updates', () => {
+  it('updates cache-only fields through the scoped sidecar without writing the workspace snapshot', () => {
+    const store = new PortfolioStore();
+    const before = store.getState();
+    const listener = vi.fn();
+    store.subscribe(listener);
+
+    expect(store.setDerivedCacheState({
+      brokerNetAssetsHistory: [],
+      performanceValuations: [],
+      portfolioEquity: 500,
+      portfolioEquityUpdatedAt: 1_800_000_000_000
+    })).toBe(true);
+
+    expect(store.getState()).not.toBe(before);
+    expect(store.getState().portfolioEquity).toBe(500);
+    expect(store.getState().lastUpdated).toBe(before.lastUpdated);
+    expect(sharedTestStorage.has('portfolio_derived_cache_v1')).toBe(true);
+    expect(sharedTestStorage.has('margin_portfolio_state_dynamic_v2')).toBe(false);
+    expect(listener).toHaveBeenCalledTimes(1);
+
+    expect(store.setDerivedCacheState({
+      brokerNetAssetsHistory: [],
+      performanceValuations: [],
+      portfolioEquity: 500,
+      portfolioEquityUpdatedAt: 1_800_000_000_000
+    })).toBe(true);
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+
+  it('publishes in-memory cache changes without persisting the sidecar when requested', () => {
+    const store = new PortfolioStore();
+    expect(store.setDerivedCacheState({
+      brokerNetAssetsHistory: [],
+      performanceValuations: [],
+      portfolioEquity: 600
+    }, false)).toBe(true);
+    expect(store.getState().portfolioEquity).toBe(600);
+    expect(sharedTestStorage.has('portfolio_derived_cache_v1')).toBe(false);
+  });
+});
+
 describe('portfolio selector subscriptions', () => {
   it('replays selected values and ignores unrelated portfolio and quote updates', () => {
     const store = new PortfolioStore();
