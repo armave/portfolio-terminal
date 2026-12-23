@@ -42,6 +42,8 @@ import { createPortfolioStartupLifecycleRuntime } from './src/services/portfolio
 import { resetPortfolioRuntime } from './src/services/portfolioResetRuntime';
 import { repairCurrentBrowserAppCache } from './src/services/browserProfileRepairRuntime';
 import { createPortfolioEquitySyncRuntime } from './src/services/portfolioEquitySyncRuntime';
+import { createBrokerNetAssetsHistoryRuntime } from './src/services/brokerNetAssetsHistoryRuntime';
+import { getLatestCompletedBrokerReportDate } from './src/domain/brokerNetAssetsHistory';
 import { createTradesHistorySyncRuntime, type TradesHistorySyncMode, type TradesHistorySyncSource } from './src/services/tradesHistorySyncRuntime';
 import { createAdminClosedHistorySyncOperation } from './src/services/adminClosedHistorySyncOperation';
 import { createPortfolioStartupRuntime, type PortfolioStartupPreparation } from './src/services/portfolioStartupRuntime';
@@ -90,6 +92,7 @@ import {
   startAdminGuestPreviewSession,
   endAdminGuestPreviewSession,
   clearFreedomTradeNetStreamSnapshotCache,
+  fetchFreedomTradeNetBrokerReport,
   getGuestPortfolioSnapshot,
   publishGuestPortfolioSnapshots as publishGuestPortfolioSnapshotsBatch,
   cancelPendingApiReads,
@@ -695,9 +698,54 @@ const portfolioEquitySyncRuntime = createPortfolioEquitySyncRuntime({
   isPerformanceSnapshotReady: () => initialWorkspaceSyncSettled
 });
 
+const brokerNetAssetsHistoryRuntime = createBrokerNetAssetsHistoryRuntime({
+  getScope: () => {
+    const session = currentAccountSessionGuard.capture();
+    if (currentAccountRole !== 'admin' || !currentAccountId || !session) return null;
+    return `${currentAccountId}:${session.identity}:${session.generation}`;
+  },
+  isScopeCurrent: (scope) => {
+    const session = currentAccountSessionGuard.capture();
+    return currentAccountRole === 'admin' && Boolean(currentAccountId) && Boolean(session) &&
+      `${currentAccountId}:${session?.identity}:${session?.generation}` === scope &&
+      Boolean(session && currentAccountSessionGuard.isCurrent(session));
+  },
+  getRange: () => {
+    const state = portfolioStore.getState();
+    const existingDates = (state.performanceValuations || [])
+      .map(snapshot => snapshot.timestamp)
+      .filter(timestamp => Number.isSafeInteger(timestamp) && timestamp > 0)
+      .sort((left, right) => left - right);
+    const startDate = existingDates.length > 0
+      ? new Date(existingDates[0]).toISOString().slice(0, 10)
+      : state.startDate || new Date().toISOString().slice(0, 10);
+    return {
+      startDate,
+      endDate: getLatestCompletedBrokerReportDate(Date.now())
+    };
+  },
+  getHistory: () => portfolioStore.getState().brokerNetAssetsHistory || [],
+  fetchReport: fetchFreedomTradeNetBrokerReport,
+  saveHistory: (history, scope) => {
+    const session = currentAccountSessionGuard.capture();
+    if (currentAccountRole !== 'admin' || !currentAccountId || !session ||
+        !currentAccountSessionGuard.isCurrent(session) ||
+        `${currentAccountId}:${session.identity}:${session.generation}` !== scope) return false;
+    return portfolioStore.setDerivedState({ brokerNetAssetsHistory: history }, true);
+  },
+  onChanged: () => { void pushStateToCloud(); },
+  minimumRequestIntervalMs: 1_050,
+  maxReportsPerBatch: 50,
+  scheduleNextBatch: (callback, delayMs) => {
+    const timer = window.setTimeout(callback, delayMs);
+    return () => window.clearTimeout(timer);
+  }
+});
+
 function settleInitialWorkspaceSync(): void {
   initialWorkspaceSyncSettled = true;
   portfolioEquitySyncRuntime.flushDeferredPerformanceSnapshot();
+  void brokerNetAssetsHistoryRuntime.sync();
 }
 
 async function pushStateToCloud(forceImmediate = false, announceProgress = false): Promise<boolean> {

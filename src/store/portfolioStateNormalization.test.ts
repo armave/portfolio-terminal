@@ -5,6 +5,32 @@ import { initializePortfolioState, normalizePortfolioState } from './portfolioSt
 import type { PortfolioState } from '../types/portfolio';
 
 describe('portfolio state hydration and normalization', () => {
+  it('keeps only validated broker-report Net Assets observations during hydration', () => {
+    const valid = {
+      reportDate: '2026-12-22',
+      timestamp: Date.parse('2026-12-22T00:00:00.000Z'),
+      netAssets: 0,
+      currency: 'USD',
+      source: 'tradenet-broker-report',
+      reportType: 'account_at_end',
+      timePeriod: '23:59:59',
+      receivedAt: 1_800_000_000_000
+    };
+    const raw = createBlankPortfolioState(1_800_000_000_000);
+    raw.brokerNetAssetsHistory = [
+      valid,
+      { ...valid, source: 'app-derived' },
+      { ...valid, reportDate: '2026-02-30', timestamp: 1 }
+    ] as unknown as PortfolioState['brokerNetAssetsHistory'];
+    const normalized = normalizePortfolioState(raw, {
+      deviceActiveView: null,
+      today: '2026-12-22',
+      now: () => 1_800_000_000_000,
+      createTransactionEvent: createPortfolioTransactionEvent
+    });
+    expect(normalized.brokerNetAssetsHistory).toEqual([valid]);
+  });
+
   it('migrates holdings-only legacy snapshots but keeps device navigation local', () => {
     const saved = {
       activeView: 'RISK',

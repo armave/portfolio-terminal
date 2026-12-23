@@ -1,43 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import type { PortfolioPerformanceValuationSnapshot } from '../types/portfolio';
 import {
   buildNetAssetsPeriodBounds,
-  buildNetAssetsTrendGeometry,
-  selectBrokerNetAssetsSnapshots
+  buildNetAssetsTrendGeometry
 } from './portfolioNetAssetsChart';
-
-describe('broker-only Net Assets chart selection', () => {
-  function makeSnapshot(
-    timestamp: number,
-    source?: 'broker' | 'app-derived'
-  ): PortfolioPerformanceValuationSnapshot {
-    return {
-      timestamp,
-      equity: 100 + timestamp,
-      currency: 'USD',
-      quality: timestamp === 3 ? 'provisional' : 'current',
-      ...(source ? { source } : {}),
-      cashflowHistoryComplete: true,
-      items: [{ key: 'cash', value: 100 + timestamp }],
-      pricedHoldings: 0,
-      unpricedHoldings: 0,
-      provider: 'freedom-tradenet',
-      brokerObservedAt: timestamp,
-      brokerReceivedAt: timestamp
-    };
-  }
-
-  it('excludes app estimates and legacy snapshots while retaining provisional broker observations', () => {
-    const legacy = makeSnapshot(1);
-    const fallback = makeSnapshot(2, 'app-derived');
-    const provisionalBroker = makeSnapshot(3, 'broker');
-    const currentBroker = makeSnapshot(4, 'broker');
-    const input = [legacy, fallback, provisionalBroker, currentBroker];
-
-    expect(selectBrokerNetAssetsSnapshots(input)).toEqual([provisionalBroker, currentBroker]);
-    expect(input).toEqual([legacy, fallback, provisionalBroker, currentBroker]);
-  });
-});
 
 describe('Net Assets period bounds', () => {
   const now = Date.UTC(2026, 11, 22, 12);
