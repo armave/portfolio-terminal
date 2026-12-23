@@ -18,6 +18,13 @@ import { AUTH_EDGE_RATE_LIMITED_PATHS, enforceAuthEdgeRateLimit, isTrustedCloudf
 // Production rollback keeps the December 3 Worker routes and Durable Object contract.
 // Keep the live stream and one-shot diagnostic on the same global-position book model.
 export { sanitizeFreedomMarketDepth };
+export {
+    sanitizeFreedomActiveOrders,
+    normalizeFreedomUsMarketPhase,
+    selectFreedomUsMarketStatus,
+    sanitizeFreedomPositions,
+    sanitizeFreedomBrokerReportNetAssets
+} from "./worker/freedomRoutesLegacy.js";
 
 async function constantTimeSecretEquals(candidate, expected) {
     if (typeof candidate !== "string" || typeof expected !== "string") return false;
