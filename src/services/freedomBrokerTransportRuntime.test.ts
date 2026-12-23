@@ -37,6 +37,37 @@ describe('Freedom broker transport runtime', () => {
     expect(proxyFetch.mock.calls[2][2]).toEqual({ cache: 'no-store' });
   });
 
+  it('fetches a date-validated, no-store broker report observation', async () => {
+    const observation = {
+      reportDate: '2026-12-22',
+      timestamp: Date.parse('2026-12-22T00:00:00.000Z'),
+      netAssets: 8237.33,
+      currency: 'USD',
+      source: 'tradenet-broker-report',
+      reportType: 'account_at_end',
+      timePeriod: '23:59:59',
+      receivedAt: Date.parse('2026-12-23T00:10:00.000Z')
+    };
+    const { runtime, proxyFetch } = createRuntime({
+      resolve: () => ({ ok: true, observation })
+    });
+
+    await expect(runtime.fetchFreedomTradeNetBrokerReport('2026-12-22')).resolves.toEqual(observation);
+    expect(proxyFetch).toHaveBeenCalledWith(
+      'freedom-net-assets-report',
+      { date: '2026-12-22' },
+      { cache: 'no-store' }
+    );
+    await expect(runtime.fetchFreedomTradeNetBrokerReport('2026-02-30')).rejects.toThrow('valid broker report date');
+  });
+
+  it('rejects incomplete or mismatched broker report responses without fabricating a value', async () => {
+    const { runtime } = createRuntime({
+      resolve: () => ({ ok: true, observation: { reportDate: '2026-12-22', netAssets: 0 } })
+    });
+    await expect(runtime.fetchFreedomTradeNetBrokerReport('2026-12-22')).rejects.toThrow('valid broker-reported Net Assets');
+  });
+
   it('forwards an explicit foreground history priority to the shared scheduler', async () => {
     const { runtime, proxyFetch } = createRuntime();
     await runtime.fetchFreedomTradeNetTrades('2026-11-20', 'interactive');

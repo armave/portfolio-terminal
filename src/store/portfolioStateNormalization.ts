@@ -10,6 +10,7 @@ import { createBlankPortfolioState } from './portfolioDefaults';
 import { normalizeBrokerAssumptions } from '../domain/brokerAssumptions';
 import { normalizePortfolioSettings } from '../domain/portfolioSettings';
 import { isPerformanceValuationSnapshot } from './portfolioSnapshotIntegrity';
+import { isBrokerNetAssetsObservation } from '../domain/brokerNetAssetsHistory';
 function normalizeSingleTickerActiveView(
   view: string,
   positions: PortfolioState['positions']
@@ -217,6 +218,9 @@ export function normalizePortfolioState(raw:PortfolioState,options:PortfolioStat
       marketHistoryCorrections: Array.isArray(raw.marketHistoryCorrections) &&
         isMarketHistoryCorrectionEventList(raw.marketHistoryCorrections)
         ? raw.marketHistoryCorrections
+        : [],
+      brokerNetAssetsHistory: Array.isArray(raw.brokerNetAssetsHistory)
+        ? raw.brokerNetAssetsHistory.filter(isBrokerNetAssetsObservation).slice(-1095)
         : [],
       performanceValuations: Array.isArray(raw.performanceValuations)
         ? raw.performanceValuations.filter(isPerformanceValuationSnapshot).slice(-1095)

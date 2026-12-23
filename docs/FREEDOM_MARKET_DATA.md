@@ -91,11 +91,13 @@ Guests use the same public q stream, but their requested ticker set is derived o
 
 ## Broker-reported Net Assets history
 
-The historical Net Assets chart uses TradeNet `getBrokerReport`, selecting the `account_at_end` block with `time_period: "23:59:59"`. Each observation is requested as the previous calendar date through the requested report date because same-day start/end cuts can return an empty report. The Worker fixes the command, report block, time cut, and report date server-side, and returns only `report.account.net_assets`, its verified currency, report date, and client-safe provenance. It does not calculate the total from trades, cashflows, current quotes, `market_value`, or `close_price`. The report's historical position snapshot is required for completeness validation; historical per-position market values use `posval`, not quote fields.
+The historical Net Assets endpoint `?action=freedom-net-assets-report&date=YYYY-MM-DD` is an administrator-only, GET-only, no-store proxy for TradeNet `getBrokerReport`. The Worker fixes the command to `getBrokerReport`, the report block to `account_at_end`, the time cut to `23:59:59`, and the date window to the prior calendar day through the requested report date. Clients cannot supply arbitrary upstream commands or report blocks.
 
-The endpoint is administrator-only, read-only, rate-limited, date-validated, and returns `Cache-Control: no-store`. Account/report payloads and credentials are never placed in the public provider cache or exposed to the browser. The client persists only validated broker observations in the authenticated portfolio state. A missing, invalid, unsupported-currency, or unavailable report creates no observation and never becomes zero or an app-derived estimate. Existing app-derived valuation history remains separate and is not relabelled as broker data.
+The Worker validates the report account snapshot and finite `report.account.net_assets`, verifies a single explicit/observable USD currency, and returns only the normalized total and safe date/source metadata. It does not forward the raw report, account ID, cash rows, securities rows or credentials. In historical per-position detail, `posval` is the historical value field; `market_value` and `close_price` may reflect current quote data and are not used to reconstruct the chart total.
 
-Current account positions and balances continue to use the authenticated live `portfolio` WebSocket snapshot. The historical chart uses end-of-day broker-report totals; it does not attempt to infer historical market values from today's quotes.
+The browser stores validated observations in the account's `brokerNetAssetsHistory`, separate from app-derived performance valuation snapshots. Missing or invalid broker reports are not replaced with app estimates or current quotes. The backfill is sequential, newest-first, capped at 50 requests per batch, and resumes in the background with account-session guards.
+
+The connected TradeNet MCP report command requires HMAC credentials; authenticated private-account payload inspection must be performed through the configured production Worker, not by exposing credentials to the browser or an agent session.
 
 ## Portfolio WebSocket versus REST reconciliation
 

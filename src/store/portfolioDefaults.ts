@@ -22,6 +22,7 @@ export function createBlankPortfolioState(now = Date.now()): PortfolioState {
     cashCushion: { freeCash: 0, holdings: [] },
     balance: 0,
     portfolioEquity: undefined,
+    brokerNetAssetsHistory: [],
     performanceValuations: [],
     portfolioEquityUpdatedAt: undefined,
     realizedMarginCharged: 0,
