@@ -1891,7 +1891,8 @@ try {
       const viewportWidth = document.documentElement.clientWidth;
       const overflowingElements = Array.from(document.querySelectorAll('body *'))
         .flatMap((node) => {
-          const candidate = node as HTMLElement;
+          if (!(node instanceof HTMLElement)) return [];
+          const candidate = node;
           const rect = candidate.getBoundingClientRect();
           const style = getComputedStyle(candidate);
           if (!rect.width || !rect.height || style.display === 'none' || style.visibility === 'hidden') return [];
