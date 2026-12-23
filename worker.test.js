@@ -8121,7 +8121,14 @@ describe("server diagnostic log redaction", () => {
     expect(workerSource).not.toContain('console.error("Account Durable Object request failed", error)');
     expect(workerSource).not.toContain("...fields");
     expect(stateStoreSource).not.toContain('error instanceof Error ? error.message : "unknown error"');
-    expect(freedomRoutesSource).toContain('logServerDiagnostic("error", "tradenet_quote_stream_failed", error)');
+    expect(freedomRoutesSource).toContain('logServerDiagnostic("error", route.event, error)');
+    for (const event of [
+      "tradenet_quote_stream_failed",
+      "tradenet_account_stream_failed",
+      "tradenet_market_depth_stream_failed"
+    ]) {
+      expect(freedomRoutesSource).toContain(`event: "${event}"`);
+    }
     expect(stateStoreSource).toContain('logServerDiagnostic("warn", "session_cleanup_deferred", error)');
   });
 });
