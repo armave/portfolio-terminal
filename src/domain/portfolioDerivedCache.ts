@@ -29,7 +29,7 @@ const LEGACY_HOLDING_QUOTE_FIELDS = [
   'premarketPrice'
 ] as const;
 
-export interface PortfolioDerivedQuoteRecord {
+interface PortfolioDerivedQuoteRecord {
   currentPrice?: number | string;
   price?: number | string;
   premarketPrice?: number;
@@ -40,7 +40,7 @@ export interface PortfolioDerivedQuoteRecord {
   quoteDetails?: QuoteDetails | null;
 }
 
-export interface CollectionQuoteEntry {
+interface CollectionQuoteEntry {
   ticker: string;
   occurrence: number;
   values: PortfolioDerivedQuoteRecord;
