@@ -155,7 +155,10 @@ function withStartupSnapshot(options: SyncOptions): SyncOptions {
     ...options,
     startupSnapshot: {
       state: pending.bundle.state ?? null,
-      stateRevision: pending.bundle.stateRevision ?? 0
+      stateRevision: pending.bundle.stateRevision ?? 0,
+      ...(pending.bundle.stateUnchanged === true
+        ? { stateUnchanged: true, statePresent: pending.bundle.statePresent === true }
+        : {})
     }
   };
 }
@@ -182,6 +185,29 @@ export const pullCloudHistory = cloudStateSyncRuntime.pullCloudHistory;
 const authTransportRuntime = createAuthTransportRuntime({
   apiUrl: WORKER_PROXY_URL,
   getActiveGatewaySecret,
+  getStartupSnapshotReuseMarker: (credentialFingerprint) => {
+    const prefix = 'portfolio_cloud_snapshot_cache_v1::';
+    try {
+      if (typeof localStorage === 'undefined') return null;
+      let match: string | null = null;
+      for (let index = 0; index < localStorage.length; index += 1) {
+        const key = localStorage.key(index);
+        if (!key?.startsWith(prefix)) continue;
+        const value = localStorage.getItem(key);
+        if (!value) continue;
+        const marker: unknown = JSON.parse(value);
+        if (!marker || typeof marker !== 'object' || Array.isArray(marker)) continue;
+        const candidate = marker as Record<string, unknown>;
+        if (candidate.credentialFingerprint !== credentialFingerprint) continue;
+        if (match !== null) return null;
+        match = value;
+      }
+      return match;
+    } catch {
+      // Storage is only an optimization hint; use the full authenticated bundle.
+      return null;
+    }
+  },
   clearAllRequestCaches: () => clearApiRequestCaches()
 });
 export const getAuthStatus = authTransportRuntime.getAuthStatus;

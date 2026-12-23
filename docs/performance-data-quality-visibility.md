@@ -15,6 +15,10 @@ When the performance report is unavailable, the panel shows:
 
 These are readiness diagnostics, not performance results. A baseline-presence indicator alone does not establish continuous history. The existing minimum-observation, verified cashflow-coverage, continuity, currency, and calculation gates still determine whether return and profit values can be shown. Unavailable return figures remain suppressed.
 
+## Broker Net Assets chart coverage
+
+The Net Assets chart plots only actual broker report observations. Its plotted x-domain is clamped to the first and latest broker observation within the selected period, while the selected calendar/range bounds are shown separately. A selected period that begins before the first available broker observation therefore does not stretch a short sample across an empty year or imply that an observation exists at the selected endpoint. The available-data dates remain the authoritative observation window. No provisional app-derived valuation, interpolation, or missing-date zero is added to the broker chart.
+
 ## Source coverage
 
 When a report is available, the represented start/end dates and observation count are shown together as a distinct period summary above the source details. A provisional report receives an explicit caution beside the return metrics; the underlying readiness and calculation gates remain unchanged. Source coverage describes the latest usable valuation snapshot and the quality mix across the usable history. It includes priced/unpriced holding counts, provider identity, cashflow-baseline completeness, and observation-quality counts.

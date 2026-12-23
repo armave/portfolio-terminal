@@ -601,6 +601,91 @@ describe('startup cloud snapshot revision cache', () => {
     expect(applied).toHaveBeenCalledTimes(1);
   });
 
+  it('skips the startup payload only after the bundled revision and local snapshot fingerprint match', async () => {
+    const cache = createCacheStorage();
+    const initialFetch = vi.fn(async () => new Response(
+      JSON.stringify({ encryptedPayload: JSON.stringify(remoteState) }),
+      { status: 200, headers: { ETag: '"12"' } }
+    )) as unknown as typeof fetch;
+    await createRuntime(initialFetch, cache.storage, () => 'owner').pullCloudState({
+      secret: 'test-secret',
+      state: remoteState,
+      showToast: () => {},
+      logAppMessage: () => {}
+    });
+    await waitForAcceptedSnapshotCache(cache, 'owner');
+
+    const skippedFetch = vi.fn() as unknown as typeof fetch;
+    const applied = vi.fn();
+    const statuses: string[] = [];
+    await createRuntime(skippedFetch, cache.storage, () => 'owner').pullCloudState({
+      secret: 'test-secret',
+      state: remoteState,
+      getState: () => remoteState,
+      cloudAuthoritative: true,
+      skipUnchangedSnapshotOnStartup: true,
+      startupSnapshot: {
+        state: null,
+        stateRevision: 12,
+        stateUnchanged: true,
+        statePresent: true
+      },
+      onSnapshotApplied: applied,
+      onStatusChange: status => statuses.push(status),
+      showToast: () => {},
+      logAppMessage: () => {}
+    });
+
+    expect(skippedFetch).not.toHaveBeenCalled();
+    expect(applied).toHaveBeenCalledTimes(1);
+    expect(statuses).toEqual(['synced']);
+  });
+
+  it('downloads and applies the full encrypted state when a bundled revision hint has no matching local fingerprint', async () => {
+    const cache = createCacheStorage();
+    const initialFetch = vi.fn(async () => new Response(
+      JSON.stringify({ encryptedPayload: JSON.stringify(remoteState) }),
+      { status: 200, headers: { ETag: '"12"' } }
+    )) as unknown as typeof fetch;
+    await createRuntime(initialFetch, cache.storage, () => 'owner').pullCloudState({
+      secret: 'test-secret',
+      state: remoteState,
+      showToast: () => {},
+      logAppMessage: () => {}
+    });
+    await waitForAcceptedSnapshotCache(cache, 'owner');
+
+    const latestState = { ...remoteState, balance: Number(remoteState.balance ?? 0) + 100 };
+    const requests: string[] = [];
+    const fetchImpl = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      requests.push(String(init?.method || 'GET').toUpperCase());
+      return new Response(JSON.stringify({ encryptedPayload: JSON.stringify(latestState) }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json', ETag: '"13"' }
+      });
+    }) as unknown as typeof fetch;
+    const saved: Array<Record<string, unknown>> = [];
+    await createRuntime(fetchImpl, cache.storage, () => 'owner').pullCloudState({
+      secret: 'test-secret',
+      state: { ...remoteState, balance: -1 },
+      getState: () => ({ ...remoteState, balance: -1 }),
+      cloudAuthoritative: true,
+      skipUnchangedSnapshotOnStartup: true,
+      startupSnapshot: {
+        state: null,
+        stateRevision: 12,
+        stateUnchanged: true,
+        statePresent: true
+      },
+      pullCloudAndRewriteLocal: state => { saved.push(state); },
+      showToast: () => {},
+      logAppMessage: () => {}
+    });
+
+    expect(requests).toEqual(['GET']);
+    expect(saved[0]).toMatchObject(latestState);
+  });
+
   it('refreshes the startup marker after a successful revisioned portfolio write', async () => {
     const cache = createCacheStorage();
     const initialState = { balance: 400, activeView: 'AAPL' };

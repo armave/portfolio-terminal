@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks';
 import {
+  buildNetAssetsObservedPlotBounds,
   buildNetAssetsPeriodBounds,
   buildNetAssetsTrendGeometry
 } from '../domain/portfolioNetAssetsChart';
@@ -80,13 +81,14 @@ export function PortfolioNetAssetsChart({
     : [];
   const currency = 'USD';
   const firstAvailableTimestamp = brokerNetAssetsSnapshots[0]?.timestamp;
-  const chartBounds = bounds && periodPreference.period === 'all' && firstAvailableTimestamp !== undefined
-    ? { ...bounds, startAt: firstAvailableTimestamp }
-    : bounds;
+  const latestAvailableTimestamp = brokerNetAssetsSnapshots[brokerNetAssetsSnapshots.length - 1]?.timestamp;
+  const observedPlotBounds = bounds && firstAvailableTimestamp !== undefined && latestAvailableTimestamp !== undefined
+    ? buildNetAssetsObservedPlotBounds(bounds, firstAvailableTimestamp, latestAvailableTimestamp)
+    : null;
   const geometry = buildNetAssetsTrendGeometry(brokerNetAssetsSnapshots.map(snapshot => ({
     timestamp: snapshot.timestamp,
     equity: snapshot.netAssets
-  })), chartBounds || undefined);
+  })), observedPlotBounds || undefined);
   const brokerObservationCount = brokerNetAssetsSnapshots.length;
   const latest = brokerNetAssetsSnapshots[brokerObservationCount - 1] || null;
 
@@ -265,7 +267,7 @@ export function PortfolioNetAssetsChart({
                       class="fill-slate-500"
                       fontSize="10"
                     >
-                      {formatUtcDateAxisTick(tick.timestamp, (chartBounds?.endAt ?? tick.timestamp) - (chartBounds?.startAt ?? tick.timestamp))}
+                      {formatUtcDateAxisTick(tick.timestamp, (observedPlotBounds?.endAt ?? tick.timestamp) - (observedPlotBounds?.startAt ?? tick.timestamp))}
                     </text>
                     <title>{formatUtcDate(tick.timestamp)}</title>
                   </g>
@@ -275,8 +277,16 @@ export function PortfolioNetAssetsChart({
           </div>
           {brokerObservationCount > 0 && (
             <div class="mt-2 flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-500" data-testid="net-assets-observed-range">
-              <span>
-                {label('Available data')}: {formatUtcDate(brokerNetAssetsSnapshots[0].timestamp)} – {formatUtcDate(latest?.timestamp ?? brokerNetAssetsSnapshots[0].timestamp)}
+              <span class="space-y-0.5">
+                <span class="block">
+                  {label('Available data')}: {formatUtcDate(brokerNetAssetsSnapshots[0].timestamp)} – {formatUtcDate(latest?.timestamp ?? brokerNetAssetsSnapshots[0].timestamp)}
+                </span>
+                {periodPreference.period !== 'all' && bounds && (
+                  <span class="block text-slate-500" data-testid="net-assets-selected-range">
+                    {label('Selected period')}: {formatUtcDate(bounds.startAt)} – {formatUtcDate(bounds.endAt)}
+                  </span>
+                )}
+                <span class="block text-slate-500">{label('Chart spans available broker observations only.')}</span>
               </span>
               {brokerObservationCount > 1 && (
                 <span class="font-mono tabular-nums text-slate-300">

@@ -53,6 +53,11 @@ const PERFORMANCE_RU_COPY: Record<string, string> = {
   "Current": "Актуальные данные",
   "Provisional": "Предварительно",
   "History collecting": "Сбор истории",
+  "Performance unavailable": "Доходность недоступна",
+  "Selected period": "Выбранный период",
+  "Chart spans available broker observations only.": "График охватывает только даты доступных наблюдений брокера.",
+  "The performance returns cannot mix broker-reported valuations with app-derived fallback estimates. Select a period containing one valuation source only.": "При расчёте доходности нельзя объединять оценки брокера и резервные оценки приложения. Выберите период с одним источником оценки.",
+  "See the history readiness explanation above for the blocking data-quality requirement.": "Причина недоступности расчёта и требования к качеству данных указаны выше в разделе готовности истории.",
   "Time-weighted return": "Доходность, взвешенная по времени",
   "Money-weighted return": "Доходность, взвешенная по капиталу",
   "Investment profit": "Инвестиционная прибыль",
@@ -213,7 +218,7 @@ export function PortfolioPerformancePanel({ isAdmin }: { isAdmin: boolean }) {
     ? 'Current'
     : report.status === 'provisional'
       ? 'Provisional'
-      : 'History collecting';
+      : 'Performance unavailable';
   const valuationSourceLabel = report.source === 'broker'
     ? 'Broker-reported'
     : report.source === 'app-derived'
@@ -272,6 +277,9 @@ export function PortfolioPerformancePanel({ isAdmin }: { isAdmin: boolean }) {
             <div class={report.historyReadiness.completeCashflowBaselinePresent ? 'text-emerald-300' : 'text-amber-200'}>
               {label(report.historyReadiness.completeCashflowBaselinePresent ? 'Complete cashflow baseline available' : 'Complete cashflow baseline not confirmed')}
             </div>
+            <p class="mt-2 text-[11px] leading-relaxed text-amber-200" data-testid="performance-readiness-blocker">
+              {label(report.reason || 'More complete source data is required.')}
+            </p>
           </div>
         </div>
       )}
@@ -308,7 +316,7 @@ export function PortfolioPerformancePanel({ isAdmin }: { isAdmin: boolean }) {
       {report.status === 'unavailable' ? (
         <div class="mt-3 rounded-lg border border-slate-800 bg-slate-900/70 p-3">
           <p class="text-xs font-semibold text-slate-200">{label('Performance is not available yet')}</p>
-          <p class="mt-1 text-xs leading-5 text-slate-400">{label(report.reason || 'More complete source data is required.')}</p>
+          <p class="mt-1 text-xs leading-5 text-slate-400">{label('See the history readiness explanation above for the blocking data-quality requirement.')}</p>
           <p class="mt-2 text-[10px] text-slate-500">
             {label('Valuation observations')}: {report.observationCount}
           </p>
