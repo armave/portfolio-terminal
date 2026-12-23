@@ -321,6 +321,13 @@ export function PortfolioNetAssetsChart({
     : NET_ASSETS_PLOT_RIGHT;
   const navigatorSelectionWidth = Math.max(8, navigatorEndX - navigatorStartX);
 
+  useEffect(() => {
+    if (activeTimestamp !== null &&
+        !brokerNetAssetsSnapshots.some(snapshot => snapshot.timestamp === activeTimestamp)) {
+      dispatchInspection({ type: 'range-change' });
+    }
+  }, [activeTimestamp, brokerNetAssetsSnapshots]);
+
   const commitNavigatorRange = (range: NetAssetsRangeBounds) => {
     updatePeriodPreference({
       period: 'custom',
@@ -388,8 +395,7 @@ export function PortfolioNetAssetsChart({
 
     navigatorDraftBoundsRef.current = next;
     setNavigatorDraftBounds(next);
-    if (activeTimestamp !== null &&
-        (activeTimestamp < next.startAt || activeTimestamp > next.endAt)) {
+    if (inspectionStateRef.current.timestamp !== null) {
       dispatchInspection({ type: 'range-change' });
     }
   };

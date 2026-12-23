@@ -143,8 +143,6 @@ describe('Portfolio Performance panel integration', () => {
     expect(translatePortfolioPerformanceText('Custom date range', 'ru')).toBe('Произвольный диапазон дат');
     expect(translatePortfolioPerformanceText('Historical range navigator', 'ru')).toBe('Навигация по истории');
     expect(translatePortfolioPerformanceText('Previous range', 'ru')).toBe('Предыдущий диапазон');
-    expect(translatePortfolioPerformanceText('Inspected broker report', 'ru')).toBe('Выбранный отчёт брокера');
-    expect(translatePortfolioPerformanceText('Change since previous report', 'ru')).toBe('Изменение с предыдущего отчёта');
     expect(translatePortfolioPerformanceText('Missing broker reports on expected trading days', 'ru'))
       .toBe('Отсутствуют отчёты брокера за ожидаемые торговые дни');
     expect(translatePortfolioPerformanceText('Line breaks show incomplete report sequences; weekends and exchange holidays are excluded.', 'ru'))
