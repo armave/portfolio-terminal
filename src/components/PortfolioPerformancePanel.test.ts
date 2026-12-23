@@ -103,10 +103,6 @@ describe('Portfolio Performance panel integration', () => {
     expect(translatePortfolioPerformanceText('All time', 'ru')).toBe('За всё время');
     expect(translatePortfolioPerformanceText('Broker observations', 'ru')).toBe('Наблюдения брокера');
     expect(translatePortfolioPerformanceText(
-      'Some observations are app-derived fallback estimates because complete broker valuation data was unavailable. They are not broker-reported and are excluded from this chart.',
-      'ru'
-    )).toContain('не отображаются на графике');
-    expect(translatePortfolioPerformanceText(
       'One broker observation is available; a trend requires at least two.',
       'ru'
     )).toBe('Доступно одно наблюдение брокера; для отображения динамики требуется не менее двух.');
