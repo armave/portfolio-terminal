@@ -60,6 +60,8 @@ export function createBrokerNetAssetsHistoryRuntime(
       return Promise.resolve(0);
     }
     if (inFlight && inFlightScope === scope) return inFlight;
+    cancelScheduledBatch?.();
+    cancelScheduledBatch = null;
     if (inFlightScope && inFlightScope !== scope) {
       generation += 1;
       cancelScheduledBatch?.();

@@ -397,7 +397,7 @@ export function createFreedomBrokerTransportRuntime(
   };
 
   const fetchFreedomTradeNetBrokerReport = async (reportDate: string): Promise<BrokerNetAssetsObservation> => {
-    if (typeof reportDate !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}$/.test(reportDate)) {
+    if (typeof reportDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(reportDate)) {
       throw new Error('A valid broker report date is required.');
     }
     const reportTimestamp = Date.parse(reportDate + 'T00:00:00.000Z');
