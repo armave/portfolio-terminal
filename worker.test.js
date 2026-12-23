@@ -1820,7 +1820,7 @@ describe('Freedom authenticated quote WebSocket stream', () => {
       .map(([input, init]) => input instanceof Request ? input : new Request(input, init))
       .find((request) => new URL(request.url).pathname === '/internal/freedom-tradenet-session');
     expect(internalSessionRequest).toBeInstanceOf(Request);
-    expect(internalSessionRequest.url).toBe('https://portfolio-state.internal/internal/freedom-tradenet-session');
+    expect(internalSessionRequest.url).toBe('https://broker-stream.internal/internal/freedom-tradenet-session');
     expect(internalSessionRequest.method).toBe('GET');
     expect(internalSessionRequest.headers.get('X-Portfolio-State-Timestamp')).toMatch(/^\d+$/);
     expect(internalSessionRequest.headers.get('X-Portfolio-State-Nonce')).toMatch(/^[a-f0-9]{32}$/i);
