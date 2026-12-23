@@ -1,9 +1,10 @@
+import { readStylesheet } from '../ui/stylesheetTestUtils';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { getWorkspaceNavigationViews, resolveMobileWorkspaceNavigationView } from '../ui/tabNavigation';
 
 const tickerTabSource = readFileSync(new URL('./TickerTab.tsx', import.meta.url), 'utf8');
-const stylesheet = readFileSync(new URL('../../style.css', import.meta.url), 'utf8');
+const stylesheet = readStylesheet();
 
 describe('standardized workspace navigation controls', () => {
   it('uses one shared icon, label, touch target and active-state contract for every destination', () => {

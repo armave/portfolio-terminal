@@ -1887,12 +1887,40 @@ try {
   }
   for (const width of [320, 360, 390, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 900 });
-    const layout = await visibleSettingsDesk().evaluate((element) => ({
-      viewportWidth: document.documentElement.clientWidth,
-      documentWidth: document.documentElement.scrollWidth,
-      left: element.getBoundingClientRect().left,
-      right: element.getBoundingClientRect().right
-    }));
+    const layout = await visibleSettingsDesk().evaluate((element) => {
+      const viewportWidth = document.documentElement.clientWidth;
+      const overflowingElements = Array.from(document.querySelectorAll('body *'))
+        .flatMap((node) => {
+          if (!(node instanceof HTMLElement)) return [];
+          const candidate = node;
+          const rect = candidate.getBoundingClientRect();
+          const style = getComputedStyle(candidate);
+          if (!rect.width || !rect.height || style.display === 'none' || style.visibility === 'hidden') return [];
+          if (rect.right <= viewportWidth + 1 && rect.left >= -1) return [];
+          return [{
+            tag: candidate.tagName,
+            id: candidate.id || undefined,
+            className: typeof candidate.className === 'string' ? candidate.className.slice(0, 120) : undefined,
+            left: Math.round(rect.left),
+            right: Math.round(rect.right),
+            width: Math.round(rect.width),
+            scrollWidth: candidate.scrollWidth,
+            clientWidth: candidate.clientWidth,
+            overflowX: style.overflowX,
+            minWidth: style.minWidth,
+            position: style.position
+          }];
+        })
+        .sort((left, right) => right.right - left.right)
+        .slice(0, 12);
+      return {
+        viewportWidth,
+        documentWidth: document.documentElement.scrollWidth,
+        left: element.getBoundingClientRect().left,
+        right: element.getBoundingClientRect().right,
+        overflowingElements
+      };
+    });
     if (layout.documentWidth > layout.viewportWidth + 1 || layout.left < -1 || layout.right > layout.viewportWidth + 1) {
       throw new Error(`Settings desk is clipped or causes page overflow at ${width}px: ${JSON.stringify(layout)}`);
     }

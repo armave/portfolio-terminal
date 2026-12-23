@@ -1,3 +1,4 @@
+import { readStylesheet } from './stylesheetTestUtils';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
@@ -74,7 +75,7 @@ describe('Stage 10 accessibility wiring', () => {
 
   it('mounts Margin Risk Overview at the document root for stable cross-device positioning', () => {
     const modal = readSource('../components/MarginRiskOverviewModal.tsx');
-    const styles = readSource('../../style.css');
+    const styles = readStylesheet();
 
     expect(modal).toContain("import { createPortal } from 'preact/compat';");
     expect(modal).toContain('document.body');
@@ -137,7 +138,7 @@ describe('Stage 10 accessibility wiring', () => {
 
   it('portals Compare Exits above app layers and constrains it to the safe viewport', () => {
     const exit = readSource('../components/ExitComparisonModal.tsx');
-    const styles = readSource('../../style.css');
+    const styles = readStylesheet();
 
     expect(exit).toContain("import { createPortal } from 'preact/compat';");
     expect(exit).toContain('document.body');
@@ -216,7 +217,7 @@ describe('Stage 10 accessibility wiring', () => {
     expect(source).toContain('focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400');
     expect(dialog).toContain('focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400');
 
-    const styles = readSource('../../style.css');
+    const styles = readStylesheet();
     expect(styles).toContain('.workspace-disclosure>summary:focus-visible');
     expect(styles).toContain('.market-insights-ticker-control select:focus-visible');
   });
@@ -231,7 +232,7 @@ describe('Stage 10 accessibility wiring', () => {
     const articleDialog = readSource('../components/MarketNewsArticleDialog.tsx');
     const summary = readSource('../components/SummaryMetricsGrid.tsx');
     const marketTools = readSource('../components/MarginMarketTools.tsx');
-    const summaryStyles = readSource('../../style.css');
+    const summaryStyles = readStylesheet();
 
     expect(marketInsights.match(/class="min-h-11 rounded border border-slate-700 px-2 py-1 text-\[10px\] font-semibold text-cyan-300 disabled:opacity-50"/g)).toHaveLength(2);
     expect(marketInsights).toContain('class="min-h-11 rounded border border-slate-700 px-2 py-1 text-[10px] font-semibold text-cyan-300 disabled:cursor-not-allowed disabled:opacity-40"');

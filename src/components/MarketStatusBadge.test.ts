@@ -1,3 +1,4 @@
+import { readStylesheet } from '../ui/stylesheetTestUtils';
 import { readFileSync } from 'node:fs';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { loadRussianTranslations, setAppLanguage } from '../services/i18n';
@@ -20,12 +21,12 @@ import {
 beforeAll(() => loadRussianTranslations());
 beforeEach(() => setAppLanguage('en'));
 
-const workspaceStyles = readFileSync(new URL('../../style.css', import.meta.url), 'utf8');
+const workspaceStyles = readStylesheet();
 
 describe('US-equities market status presentation', () => {
   it('centers the market status row across the full mobile workspace width', () => {
     const tabletStart = workspaceStyles.indexOf('@media (max-width: 1100px)');
-    const mobileStart = workspaceStyles.indexOf('@media (max-width: 768px)', tabletStart);
+    const mobileStart = workspaceStyles.indexOf('@media (max-width: 767px)', tabletStart);
     const tabletRules = tabletStart >= 0 && mobileStart > tabletStart
       ? workspaceStyles.slice(tabletStart, mobileStart)
       : '';
@@ -301,7 +302,7 @@ describe('US-equities market status presentation', () => {
   });
 
   it('centers the market-status container on phone layouts', () => {
-    const styles = readFileSync(new URL('../../style.css', import.meta.url), 'utf8');
+    const styles = readStylesheet();
     const phoneStyles = styles.slice(styles.lastIndexOf('@media (max-width: 639px)'));
     expect(phoneStyles).toMatch(/\.workspace-header-status\s*\{[^}]*justify-content:\s*center;/);
   });

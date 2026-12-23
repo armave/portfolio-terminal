@@ -4,7 +4,7 @@ const DEPENDENCY_FILES = new Set([
   'package.json', 'package-lock.json', '.nvmrc', '.npmrc', '.github/dependabot.yml'
 ]);
 const ROOT_APPLICATION_FILES = new Set([
-  'app.ts', 'worker.js', 'state-store.js', 'style.css', 'startup-critical.css',
+  'app.ts', 'worker.js', 'state-store.js', 'startup-critical.css',
   'index.html', 'vite.config.ts', 'vitest.config.ts', 'tsconfig.json',
   'wrangler.jsonc', 'postcss.config.js', 'knip.json', 'tsconfig.worker.json',
   '.oxlintrc.json'

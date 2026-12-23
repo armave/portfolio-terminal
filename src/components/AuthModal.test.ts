@@ -1,8 +1,9 @@
+import { readStylesheet } from '../ui/stylesheetTestUtils';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 const component = readFileSync(new URL('./AuthModal.tsx', import.meta.url), 'utf8');
-const stylesheet = readFileSync(new URL('../../style.css', import.meta.url), 'utf8');
+const stylesheet = readStylesheet();
 
 describe('authentication form presentation', () => {
   it('renders a vector password visibility icon with an accessible toggle name', () => {

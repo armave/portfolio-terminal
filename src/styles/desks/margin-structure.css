@@ -1,0 +1,351 @@
+/* Fluid workspace layout: adapt to the space each desk actually receives. */
+
+#root {
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: clamp(0.375rem, 0.75vw, 0.75rem) clamp(0.5rem, 1.4vw, 1.5rem) calc(1.25rem + env(safe-area-inset-bottom));
+}
+
+.main-terminal-view {
+  box-sizing: border-box;
+  margin-inline: auto;
+  border-color: var(--palette-slate-border-18);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+  --workspace-sticky-header-offset: 0rem;
+  width: min(100%, 96rem);
+  max-width: 96rem;
+  min-width: 0;
+  padding: clamp(0.875rem, 1.65vw, 1.75rem);
+  padding-top: clamp(0.625rem, 1.1vw, 1.125rem);
+  border-radius: clamp(0.875rem, 1.1vw, 1.25rem);
+  container-name: portfolio-workspace;
+  container-type: inline-size;
+}
+
+.main-terminal-view>*,
+#mainDeskContainer,
+#tradingWorkspaceGrid,
+#tradingWorkspaceGrid>*,
+#cashCushionContainer {
+  min-width: 0;
+}
+
+.border-card {
+  border-radius: calc(var(--surface-radius) + 0.125rem);
+  border-color: var(--border-card);
+  background:
+    linear-gradient(145deg, rgba(30, 41, 59, 0.28), transparent 58%),
+    var(--bg-card);
+  box-shadow: var(--surface-shadow);
+  transition:
+    border-color 180ms var(--motion-fluid),
+    box-shadow 220ms var(--motion-fluid),
+    background-color 180ms var(--motion-fluid);
+}
+
+.border-card:hover {
+  border-color: rgba(148, 163, 184, 0.24);
+  box-shadow: var(--surface-shadow-hover);
+}
+
+#boardHeaderBanner,
+#boardTitleActions {
+  min-width: 0;
+  gap: var(--layout-stack-gap);
+}
+
+#boardTitle {
+  font-size: clamp(1rem, 1.2vw, 1.35rem);
+  text-wrap: balance;
+}
+
+/* Keep the ticker title and analyst target together until the row runs out of room. */
+.board-title-row {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 0.75rem;
+  row-gap: 0.5rem;
+}
+
+#boardTitle {
+  flex: 1 1 0;
+  min-width: min(100%, 16rem);
+  width: auto;
+  overflow-wrap: anywhere;
+}
+
+#boardAnalystConsensus {
+  flex: 0 0 auto;
+  max-width: 100%;
+  white-space: nowrap;
+}
+
+#daysToBreakeven {
+  max-width: 100%;
+  font-size: clamp(0.7rem, 0.85vw, 0.875rem);
+  overflow-wrap: anywhere;
+}
+
+#tradingWorkspaceGrid.trading-workspace-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: var(--layout-stack-gap);
+}
+
+#tradingWorkspaceGrid.trading-workspace-grid>* {
+  min-width: 0;
+  width: 100%;
+}
+
+@container portfolio-workspace (min-width: 72rem) {}
+
+#portfolioMetricsGrid {
+  min-width: 0;
+  container-name: portfolio-metrics;
+  container-type: inline-size;
+}
+
+#portfolioMetricsGrid>* {
+  min-width: 0;
+}
+
+.portfolio-micro-summary,
+.margin-risk-gauge-card,
+.portfolio-metric {
+  border-radius: var(--surface-radius);
+  border-color: var(--border-subtle);
+  box-shadow: 0 0.45rem 1.35rem rgba(0, 0, 0, 0.16);
+  transition:
+    border-color 180ms var(--motion-fluid),
+    background-color 180ms var(--motion-fluid),
+    box-shadow 200ms var(--motion-fluid);
+}
+
+.portfolio-micro-summary,
+.margin-risk-gauge-card {
+  background:
+    linear-gradient(145deg, rgba(30, 41, 59, 0.24), transparent 62%),
+    var(--palette-ink-950);
+}
+
+.portfolio-micro-summary {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: clamp(0.25rem, 0.6vw, 0.625rem);
+  padding: clamp(0.375rem, 0.8vw, 0.75rem);
+}
+
+.portfolio-micro-column {
+  min-width: 0;
+  padding: clamp(0.5rem, 0.85vw, 0.875rem);
+}
+
+.portfolio-micro-heading,
+.portfolio-metric-label {
+  font-size: clamp(0.625rem, 0.72vw, 0.75rem);
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+.portfolio-micro-row {
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  gap: clamp(0.375rem, 0.7vw, 0.75rem);
+}
+
+.portfolio-micro-row .portfolio-metric-value,
+.portfolio-metric-value {
+  min-width: 0;
+  font-size: clamp(0.7rem, 0.82vw, 0.875rem);
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums lining-nums;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+/* Compact key/value rows inside the summary nested above Account Equity Health. */
+.portfolio-health-summary-column .portfolio-micro-column {
+  gap: 0.3rem;
+  padding: 0.35rem 0.4rem;
+}
+
+.portfolio-health-summary-column .portfolio-micro-row .portfolio-metric-label {
+  max-width: none;
+  letter-spacing: 0;
+}
+
+@container portfolio-health-summary (max-width: 52rem) {
+
+  .portfolio-micro-column.portfolio-micro-market,
+  .portfolio-micro-column.portfolio-micro-actions {
+    border-left: 1px solid var(--palette-slate-border-12);
+  }
+
+  .portfolio-micro-costs,
+  .portfolio-micro-actions {
+    grid-column: auto;
+    border-top: 1px solid var(--palette-slate-border-12);
+    padding-top: 0.75rem;
+  }
+}
+
+@container portfolio-health-summary (max-width: 30rem) {
+
+  .portfolio-micro-column+.portfolio-micro-column,
+  .portfolio-micro-market {
+    border-left: 0;
+    border-top: 1px solid var(--palette-slate-border-12);
+  }
+
+  .portfolio-micro-costs,
+  .portfolio-micro-actions {
+    grid-column: auto;
+  }
+
+  .portfolio-micro-row {
+    grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+  }
+}
+
+.table-scroll-wrapper,
+.projection-table-container {
+  text-align: left;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(100, 116, 139, 0.7) transparent;
+  scroll-padding-inline: var(--layout-gutter);
+}
+
+.table-scroll-wrapper table,
+.projection-table-container table {
+  max-width: none;
+}
+
+.projection-table-container .projection-table {
+  width: 100%;
+  min-width: max(100%, 30rem);
+  table-layout: fixed;
+}
+
+.projection-table-container th,
+.projection-table-container td {
+  line-height: 1.45;
+}
+
+table tbody tr:hover {
+  transform: none;
+}
+
+#marketInsightsPanel {
+  min-width: 0;
+  border-radius: var(--surface-radius);
+  transition:
+    border-color 180ms var(--motion-fluid),
+    box-shadow 200ms var(--motion-fluid);
+}
+
+@media (max-width: 639px) {
+  .main-terminal-view {
+    padding: clamp(0.75rem, 3vw, 1rem);
+    padding-top: 0.5rem;
+  }
+
+  #boardHeaderBanner {
+    row-gap: 0.75rem;
+  }
+
+  #portfolioMetricsGrid {
+    gap: 0.75rem;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+
+  .portfolio-metric:hover,
+  .portfolio-micro-summary:hover,
+  .margin-risk-gauge-card:hover {
+    border-color: rgba(148, 163, 184, 0.22);
+    box-shadow: var(--surface-shadow-hover);
+  }
+}
+
+#mainDeskContainer {
+  min-width: 0;
+  container-name: margin-desk;
+  container-type: inline-size;
+}
+
+.margin-data-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: var(--layout-stack-gap, 1rem);
+  min-width: 0;
+  width: 100%;
+}
+
+.projection-table-container,
+#marketInsightsPanel {
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+}
+
+#marketInsightsPanel {
+  align-self: stretch;
+}
+
+@container margin-desk (min-width: 56rem) {
+  .margin-data-workspace {
+    grid-template-columns: minmax(0, 1.2fr) minmax(18rem, 1fr);
+    gap: clamp(1rem, 1.5cqw, 1.5rem);
+  }
+}
+
+@media (max-width: 767px) {
+  .margin-data-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Give the selected ticker's projections and research a balanced split on wide desktops. */
+@media (min-width: 1280px) {
+  #mainDeskContainer .margin-data-workspace--single-ticker {
+    grid-template-columns: minmax(0, 1.08fr) minmax(24rem, 0.92fr);
+    gap: clamp(1.25rem, 1.75vw, 1.75rem);
+  }
+}
+
+.closed-history-pagination {
+  min-width: 0;
+  row-gap: 0.75rem;
+}
+
+.closed-history-pagination-controls {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+@media (max-width: 639px) {
+  .closed-history-pagination {
+    align-items: stretch;
+  }
+
+  .closed-history-pagination>span {
+    width: 100%;
+  }
+
+  .closed-history-pagination-controls {
+    width: 100%;
+    justify-content: space-between;
+  }
+}
+

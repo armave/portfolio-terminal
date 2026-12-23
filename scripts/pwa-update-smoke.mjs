@@ -204,9 +204,16 @@ export async function runPwaUpdateSmoke() {
     assert.equal(safe?.safeToReload, true, 'all idle peer tabs must authorize the coordinated update');
     assert.equal(safe?.clientCount, 2);
 
+    const controllerChangesBeforeActivation = await Promise.all([first, second].map((page) =>
+      page.evaluate(() => window.__controllerChanges)
+    ));
     await first.evaluate(() => window.requestWaitingActivation());
-    await Promise.all([first, second].map((page) =>
-      page.waitForFunction(() => window.__controllerChanges > 0, undefined, { timeout: 10_000 })
+    await Promise.all([first, second].map((page, index) =>
+      page.waitForFunction(
+        (previousChanges) => window.__controllerChanges > previousChanges,
+        controllerChangesBeforeActivation[index],
+        { timeout: 10_000 }
+      )
     ));
 
     // Version A does not implement this readiness protocol. A successful

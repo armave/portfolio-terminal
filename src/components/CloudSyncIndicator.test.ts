@@ -1,3 +1,4 @@
+import { readStylesheet } from '../ui/stylesheetTestUtils';
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -13,7 +14,7 @@ import { loadRussianTranslations } from '../services/i18n';
 beforeAll(() => loadRussianTranslations());
 
 const status = (value: string, text = '') => ({ status: value, text });
-const stylesheet = readFileSync(new URL('../../style.css', import.meta.url), 'utf8');
+const stylesheet = readStylesheet();
 const indicatorSource = readFileSync(new URL('./CloudSyncIndicator.tsx', import.meta.url), 'utf8');
 
 describe('shared operation activity indicator integration', () => {

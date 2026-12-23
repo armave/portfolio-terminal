@@ -1,3 +1,4 @@
+import { readStylesheet } from '../ui/stylesheetTestUtils';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { getHeaderBreakevenValue, getMarginTrancheQuantity, getMarginTrancheQuantities, getUsableMarketPrice } from './SummaryMetricsGrid';
@@ -169,7 +170,7 @@ describe('portfolio metric quote updates', () => {
   it('keeps combined quote context and moves selected-ticker quote metadata beside the title', () => {
     const source = readSummaryComponentSources();
     const selectedRiskSummary = selectedPositionHealthColumnSource;
-    const styles = readFileSync(new URL('../../style.css', import.meta.url), 'utf8');
+    const styles = readStylesheet();
 
     expect(source).toContain('Ticker market context');
     expect(quoteHeaderSource).toContain('<QuoteVolumeBadge');
@@ -428,7 +429,7 @@ describe('header carry-break-even formatting', () => {
 
 describe('cross-device financial header hierarchy', () => {
   const source = readSummaryComponentSources();
-  const styles = readFileSync(new URL('../../style.css', import.meta.url), 'utf8');
+  const styles = readStylesheet();
 
   it('keeps decision KPIs and stacks the compact financial summary above Account Equity Health', () => {
     expect(headerMetricSource).toContain('data-header-metric={metric}');
@@ -786,7 +787,7 @@ describe('selected Margin navigation and progressive disclosure', () => {
 describe('Margin navigation interaction latency', () => {
   it('uses immediate tab feedback and immediate active-item reveal while preserving visible focus', () => {
     const source = sectionNavigationSource;
-    const styles = readFileSync(new URL('../../style.css', import.meta.url), 'utf8');
+    const styles = readStylesheet();
     const navStart = styles.indexOf('.margin-section-nav {');
     const navEnd = styles.indexOf('.ticker-scenario-outlook__header>p', navStart);
     const navStyles = styles.slice(navStart, navEnd);
@@ -804,7 +805,7 @@ describe('selected ticker quote header disclosure', () => {
   it('keeps turnover visible while quote source and freshness are disclosed on demand', () => {
     const componentSource = quoteHeaderSource;
     const appSource = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
-    const styles = readFileSync(new URL('../../style.css', import.meta.url), 'utf8');
+    const styles = readStylesheet();
 
     expect(appSource).toContain('aria-expanded={quoteProviderDetailsOpen}');
     expect(appSource).toContain('open={quoteProviderDetailsOpen}');
@@ -873,7 +874,7 @@ describe('Combined overview responsive hierarchy', () => {
       scenarioOutlookSource,
       quoteHeaderSource
     ].join('\n');
-    const styles = readFileSync(new URL('../../style.css', import.meta.url), 'utf8');
+    const styles = readStylesheet();
     const ids = [
       'boardPrice',
       'boardDailyQuote',
@@ -911,7 +912,7 @@ describe('Combined overview responsive hierarchy', () => {
     expect(tools).toContain('class="market-tool-card market-tool-card--ai"');
     expect(tools).not.toContain('col-span-2 sm:col-span-2');
 
-    const styles = readFileSync(new URL('../../style.css', import.meta.url), 'utf8');
+    const styles = readStylesheet();
     expect(styles).toContain('min-height: 5.15rem;');
     expect(styles).toContain('.market-tools-grid--two-up {');
     expect(styles).toContain('.market-tools-grid--two-up .market-tool-card');

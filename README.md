@@ -205,7 +205,7 @@ portfolio-terminal/
 ├── state-store.js         # Durable Object cloud-state storage
 ├── worker.test.js         # Worker and Durable Object tests
 ├── docs/                  # Architecture, audit, and provider notes
-├── style.css              # Application styles
+├── src/styles/            # Layered application styles
 ├── startup-critical.css   # Inlined first-paint styles
 ├── vite.config.ts         # Build, PWA, and CSS injection
 └── package.json            # Validation and build scripts
