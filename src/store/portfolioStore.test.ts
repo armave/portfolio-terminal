@@ -3088,7 +3088,7 @@ describe('portfolio store subscriber failure isolation', () => {
       expect(JSON.parse(String(consoleError.mock.calls[0][0]))).toEqual({
         type: 'client_diagnostic',
         category: 'portfolio-store',
-        errorClass: 'unknown'
+        errorClass: 'generic-error'
       });
     } finally {
       consoleError.mockRestore();
@@ -3115,7 +3115,7 @@ describe('portfolio store subscriber failure isolation', () => {
       expect(JSON.parse(String(consoleError.mock.calls[0][0]))).toEqual({
         type: 'client_diagnostic',
         category: 'portfolio-store',
-        errorClass: 'unknown'
+        errorClass: 'generic-error'
       });
     } finally {
       consoleError.mockRestore();

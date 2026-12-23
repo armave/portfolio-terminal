@@ -13,7 +13,7 @@ describe('safe client diagnostics', () => {
     [new SyntaxError('https://private.example/path?token=secret'), 'malformed-data'],
     [new DOMException('contains-secret-token', 'OperationError'), 'crypto-operation'],
     [new TypeError('account AAPL portfolio payload'), 'type-error'],
-    [new Error('untrusted provider payload'), 'unknown'],
+    [new Error('untrusted provider payload'), 'generic-error'],
     ['session-token-secret', 'unknown'],
     [null, 'unknown']
   ] as const)('maps errors to an allowlisted class only', (error, expected) => {
