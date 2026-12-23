@@ -6,8 +6,8 @@ import { describe, expect, it } from 'vitest';
 const APPLICATION_ROOT = dirname(fileURLToPath(import.meta.url));
 const SOURCE_ROOT = resolve(APPLICATION_ROOT, '..');
 const REPOSITORY_ROOT = resolve(SOURCE_ROOT, '..');
-const SOURCE_EXTENSION = /\\.(?:[cm]?[jt]sx?)$/;
-const IMPORT_SPECIFIER = /\\bfrom\\s*['"]([^'"]+)['"]|\\bimport\\s*['"]([^'"]+)['"]|\\bimport\\s*\\(\\s*['"]([^'"]+)['"]\\s*\\)/g;
+const SOURCE_EXTENSION = /\.(?:[cm]?[jt]sx?)$/;
+const IMPORT_SPECIFIER = /\bfrom\s*['"]([^'"]+)['"]|\bimport\s*['"]([^'"]+)['"]|\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)/g;
 
 function collectApplicationSources(directory: string): string[] {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
@@ -30,8 +30,8 @@ describe('application architecture boundaries', () => {
       for (const match of source.matchAll(IMPORT_SPECIFIER)) {
         const specifier = match[1] || match[2] || match[3];
         if (!specifier) continue;
-        if (/^preact(?:\\/|$)/.test(specifier)) {
-          violations.push(`${relativeSourcePath(file)} imports ${specifier}`);
+        if (/^preact(?:\/|$)/.test(specifier)) {
+          violations.push([relativeSourcePath(file), 'imports', specifier].join(' '));
           continue;
         }
         if (!specifier.startsWith('.')) continue;
@@ -44,7 +44,7 @@ describe('application architecture boundaries', () => {
           target.startsWith('components/') ||
           target.startsWith('ui/')
         ) {
-          violations.push(`${relativeSourcePath(file)} imports ${specifier}`);
+          violations.push([relativeSourcePath(file), 'imports', specifier].join(' '));
         }
       }
     }
@@ -71,7 +71,7 @@ describe('application architecture boundaries', () => {
 
     expect(operationFacade).toContain('../application/history/adminClosedHistorySyncOperation');
     expect(coordinatorFacade).toContain('../application/history/tradesHistorySyncRuntime');
-    expect(operationFacade.split('\\n').length).toBeLessThan(10);
-    expect(coordinatorFacade.split('\\n').length).toBeLessThan(15);
+    expect(operationFacade.split('\n').length).toBeLessThan(10);
+    expect(coordinatorFacade.split('\n').length).toBeLessThan(15);
   });
 });
