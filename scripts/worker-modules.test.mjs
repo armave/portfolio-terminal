@@ -846,8 +846,14 @@ describe('Durable Object Market Depth transport boundary', () => {
         }, { once: true });
       }));
       const pending = fetchFreedomTradeNetWebSocket('https://wss.tradernet.com/', fetchImpl);
+      // Attach the rejection handler before advancing the fake clock so Vitest
+      // does not observe the expected AbortError as an unhandled rejection.
+      const outcome = pending.then(
+        () => ({ resolved: true }),
+        error => ({ error })
+      );
       await vi.advanceTimersByTimeAsync(12_000);
-      await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+      await expect(outcome).resolves.toMatchObject({ error: { name: 'AbortError' } });
       expect(observedSignal.aborted).toBe(true);
     } finally {
       vi.useRealTimers();
