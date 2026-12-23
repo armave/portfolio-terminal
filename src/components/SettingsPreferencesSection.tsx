@@ -1,5 +1,4 @@
 import { nonAuthFieldProps } from '../ui/nonAuthFieldProps';
-import { emitUiEvent } from '../ui/uiEventBus';
 import { translateText } from '../services/i18n';
 import type { AuthUser } from '../services/api';
 
@@ -8,9 +7,10 @@ interface SettingsPreferencesSectionProps {
   savingLanguage: boolean;
   handleLanguageChange: (event: Event) => void | Promise<void>;
   languageError: string;
+  onLogout: () => void;
 }
 
-export function SettingsPreferencesSection({ account, savingLanguage, handleLanguageChange, languageError }: SettingsPreferencesSectionProps) {
+export function SettingsPreferencesSection({ account, savingLanguage, handleLanguageChange, languageError, onLogout }: SettingsPreferencesSectionProps) {
   return (
     <>
       <section id="settings-account-section" class="settings-section" aria-labelledby="settingsAccountTitle">
@@ -35,7 +35,7 @@ export function SettingsPreferencesSection({ account, savingLanguage, handleLang
             </div>
             {languageError && <span role="alert" class="text-[10px] text-rose-300">{languageError}</span>}
             {!account?.isImpersonating && <div class={'settings-account-actions grid grid-cols-1 gap-2 ' + (account?.role === 'guest' ? 'settings-account-actions--guest' : '')}>
-              <button type="button" onClick={() => emitUiEvent("auth:logout")} class="h-9 rounded border border-slate-600 bg-slate-800 px-2.5 text-xs font-bold text-slate-300 hover:bg-slate-700">{translateText('Sign out')}</button>
+              <button type="button" onClick={onLogout} class="h-9 rounded border border-slate-600 bg-slate-800 px-2.5 text-xs font-bold text-slate-300 hover:bg-slate-700">{translateText('Sign out')}</button>
             </div>}
           </div>
         </div>

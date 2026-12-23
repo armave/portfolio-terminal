@@ -41,7 +41,7 @@ describe('browser security source boundaries', () => {
     const index = readFileSync(join(SOURCE_ROOT, '..', 'index.html'), 'utf8');
     const applicationFiles = [
       ...productionSourceFiles(SOURCE_ROOT),
-      join(SOURCE_ROOT, '..', 'app.ts')
+      join(SOURCE_ROOT, 'bootstrap', 'portfolioApplicationRuntime.ts')
     ];
     const frameCreation = /<iframe\b|(?:document\.)?createElement\s*\(\s*['"]iframe['"]\s*\)/i;
     const iframeEmbeds = applicationFiles.filter(path =>
@@ -112,7 +112,7 @@ describe('browser security source boundaries', () => {
   });
 
   it('keeps portfolio-linked values and untrusted error details out of browser console diagnostics', () => {
-    const app = readFileSync(join(SOURCE_ROOT, '..', 'app.ts'), 'utf8');
+    const app = readFileSync(join(SOURCE_ROOT, 'bootstrap', 'portfolioApplicationRuntime.ts'), 'utf8');
     const api = readFileSync(join(SOURCE_ROOT, 'services', 'api.ts'), 'utf8');
     const insightsPanel = readFileSync(join(SOURCE_ROOT, 'components', 'MarketInsightsPanel.tsx'), 'utf8');
     const activeOrdersStart = app.indexOf("addBrokerEventListener('broker:active-orders'");

@@ -22,7 +22,7 @@ describe('cloud sync status ownership', () => {
   });
 
   it('wires the ownership guard into the application status callback', () => {
-    const source = readFileSync(new URL('../../app.ts', import.meta.url), 'utf8');
+    const source = readFileSync(new URL('../bootstrap/portfolioApplicationRuntime.ts', import.meta.url), 'utf8');
     const start = source.indexOf('onStatusChange: (status) => {');
     const end = source.indexOf('\n    }\n    });', start);
     const callback = source.slice(start, end);

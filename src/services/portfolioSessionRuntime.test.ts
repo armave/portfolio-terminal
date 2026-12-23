@@ -1,5 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { emitUiEvent } from '../ui/uiEventBus';
+import { describe, expect, it, vi } from 'vitest';
 import type { AuthUser } from './api';
 import {
   createPortfolioSessionRuntime,
@@ -77,13 +76,6 @@ function createFixture(initialRole: AuthUser['role'] | null = 'admin', initialId
 }
 
 describe('portfolio session runtime', () => {
-  let unbindLogout: (() => void) | undefined;
-
-  afterEach(() => {
-    unbindLogout?.();
-    unbindLogout = undefined;
-  });
-
   it('switches to the guest storage scope after revoking cloud writes', async () => {
     const fixture = createFixture();
     const runtime = createPortfolioSessionRuntime(fixture.dependencies);
@@ -282,9 +274,8 @@ describe('portfolio session runtime', () => {
       fixture.calls.push('logout-api');
     }));
     const runtime = createPortfolioSessionRuntime(fixture.dependencies);
-    unbindLogout = runtime.bindLogout();
 
-    emitUiEvent('auth:logout');
+    runtime.logout();
     await vi.waitFor(() => expect(finishLogout).toBeTypeOf('function'));
 
     expect(fixture.getState()).toEqual({ role: null, accountId: null, canWriteCloudState: false });
@@ -317,9 +308,8 @@ describe('portfolio session runtime', () => {
     }));
     fixture.dependencies.getCurrentUser = vi.fn(async () => adminUser);
     const runtime = createPortfolioSessionRuntime(fixture.dependencies);
-    unbindLogout = runtime.bindLogout();
 
-    emitUiEvent('auth:logout');
+    runtime.logout();
     await vi.waitFor(() => expect(finishLogout).toBeTypeOf('function'));
     expect(fixture.getState().role).toBeNull();
     await expect(runtime.publishCurrentUser()).resolves.toEqual(adminUser);
@@ -345,9 +335,8 @@ describe('portfolio session runtime', () => {
       throw remoteError;
     });
     const runtime = createPortfolioSessionRuntime(fixture.dependencies);
-    unbindLogout = runtime.bindLogout();
 
-    emitUiEvent('auth:logout');
+    runtime.logout();
 
     await vi.waitFor(() => expect(fixture.dependencies.reloadPage).toHaveBeenCalledTimes(1));
 
@@ -363,16 +352,4 @@ describe('portfolio session runtime', () => {
     ]);
   });
 
-  it('removes the logout listener when disposed', () => {
-    const fixture = createFixture();
-    const runtime = createPortfolioSessionRuntime(fixture.dependencies);
-    unbindLogout = runtime.bindLogout();
-    unbindLogout();
-    unbindLogout = undefined;
-
-    emitUiEvent('auth:logout');
-
-    expect(fixture.dependencies.logoutAccount).not.toHaveBeenCalled();
-    expect(fixture.dependencies.reloadPage).not.toHaveBeenCalled();
-  });
 });

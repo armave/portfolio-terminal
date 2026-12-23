@@ -8,12 +8,12 @@ function readSource(path: string): string {
 describe('navigation performance wiring', () => {
   it('uses an active-view channel in the app shell rather than a full portfolio selector', () => {
     const app = readSource('../App.tsx');
-    const runtime = readSource('../services/portfolioNavigationRuntime.ts');
-    const rootRuntime = readSource('../../app.ts');
+    const navigation = readSource('../application/navigationController.ts');
+    const rootRuntime = readSource('../bootstrap/portfolioApplicationRuntime.ts');
     const store = readSource('../store/portfolioStore.ts');
     expect(app).toContain('const activeDeskView = useActiveView();');
-    expect(runtime).toContain('shouldRefreshQuotesWhenEnteringBalance');
-    expect(runtime).toContain('dependencies.refreshLivePrices().catch(() => undefined)');
+    expect(navigation).toContain('canAccessPortfolioView');
+    expect(navigation).toContain('void dependencies.refreshLivePrices().catch(() => undefined)');
     expect(rootRuntime).toContain('getActiveView: () => portfolioStore.getState().activeView');
     expect(app).toContain('const marginPositionTickers = usePortfolioSelector(');
     expect(app).toContain('const hasMarginPositions = marginPositionTickers.length > 0;');
@@ -33,7 +33,7 @@ describe('navigation performance wiring', () => {
     const tabs = readSource('../components/TickerTab.tsx');
     const app = readSource('../App.tsx');
     expect(tabs).toContain('function selectWorkspaceNavigationView(');
-    expect(tabs).toContain('if (refreshQuotes) onRefreshQuotes();');
+    expect(tabs).toContain('void navigate(nextView);');
     expect(tabs).toContain('const selectView = (view: string) => selectWorkspaceNavigationView(');
     expect(tabs).toContain('usePortfolioSelector(selectPositionTickers, areTickerListsEqual)');
     expect(tabs).toContain('BalanceEquityBadge');
@@ -44,7 +44,7 @@ describe('navigation performance wiring', () => {
   });
 
   it('routes desk changes through the lightweight device-local store path', () => {
-    const runtime = readSource('../../app.ts');
+    const runtime = readSource('../bootstrap/portfolioApplicationRuntime.ts');
     expect(runtime).toContain('portfolioStore.setActiveView(normalizedView);');
     expect(runtime).toContain('switchView(portfolioStore.getState().activeView);');
     expect(runtime).not.toContain('let state: PortfolioState = portfolioStore.getState();');

@@ -66,7 +66,7 @@ describe('Portfolio Performance panel integration', () => {
     expect(chartSource).not.toContain('fallback');
     expect(source).toContain('observations={history.brokerNetAssetsHistory}');
     expect(chartSource).toContain('savePortfolioPerformancePeriodPreference(next)');
-    expect(chartSource).toContain("emitUiEvent('portfolio:net-assets-period-changed'");
+    expect(chartSource).toContain('applicationRuntime.marketData.onNetAssetsPeriodChanged({');
     expect(chartSource).toContain("viewBox={isNarrowViewport ? '0 0 440 212' : '0 0 880 212'}");
     expect(chartSource).toContain('data-testid="net-assets-backfill-status"');
     expect(chartSource).not.toContain('min-w-[620px]');

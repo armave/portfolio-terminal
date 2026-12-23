@@ -157,18 +157,20 @@ describe('on-demand application code splitting', () => {
     expect(security).not.toMatch(/import\s+(?:CryptoJS|[^'\n]*from\s+'crypto-js')/);
   });
 
-  it('keeps logout on the statically injected API dependency behind the session runtime', () => {
-    const appRuntime = readSource('../../app.ts');
+  it('keeps logout behind the typed session controller and preserves the lazy bootstrap entry point', () => {
+    const appRuntime = readSource('../bootstrap/portfolioApplicationRuntime.ts');
+    const compatibilityEntry = readSource('../../app.ts');
     const historyOperation = readSource('../application/history/adminClosedHistorySyncOperation.ts');
     const sessionRuntime = readSource('../services/portfolioSessionRuntime.ts');
-    expect(appRuntime).toContain("import { brokerAdapterRegistry } from './src/services/brokerAdapters/registry';");
+    expect(appRuntime).toContain("import { brokerAdapterRegistry } from '../services/brokerAdapters/registry';");
     expect(appRuntime).toContain('brokerAdapter: freedomBrokerAdapter,');
     expect(appRuntime).toContain("freedomBrokerAdapter.normalizeExecutions(");
     expect(historyOperation).toContain('dependencies.brokerAdapter.normalizeCashflows(');
     expect(appRuntime).not.toContain('normalizeFreedomTrades');
     expect(sessionRuntime).toContain('await dependencies.logoutAccount();');
     expect(sessionRuntime).toContain('dependencies.clearSavedGatewaySecret();');
-    expect(appRuntime).not.toContain("await import('./src/services/api')");
+    expect(appRuntime).not.toContain("await import('../services/api')");
+    expect(compatibilityEntry).toContain("from './src/bootstrap/portfolioApplicationRuntime'");
   });
 });
 

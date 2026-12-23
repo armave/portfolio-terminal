@@ -2128,7 +2128,7 @@ describe('closed-history cloud write serialization', () => {
   });
 
   it('binds a full portfolio reset to the confirming admin session and credential', () => {
-    const source = readFileSync(new URL('../../app.ts', import.meta.url), 'utf8');
+    const source = readFileSync(new URL('../bootstrap/portfolioApplicationRuntime.ts', import.meta.url), 'utf8');
     const start = source.indexOf('async function resetToBlankState');
     const end = source.indexOf('\nfunction calcCommission', start);
     const reset = source.slice(start, end);

@@ -49,7 +49,7 @@ function readAppSource(): string {
 }
 
 function readRuntimeSource(): string {
-  return readFileSync(new URL('../../app.ts', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  return readFileSync(new URL('../bootstrap/portfolioApplicationRuntime.ts', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 }
 
 function readHistorySyncOperationSource(): string {
@@ -495,8 +495,8 @@ describe('page-aware Trades loading', () => {
     expect(source).toContain('isActive = true');
     expect(source).toContain('if (!isActive) return;');
     expect(source).toContain('if (!isActive || !isWorkspaceSyncReady');
-    expect(source).toContain("section: 'cash-activity'");
-    expect(source).toContain("section: 'broker-reconciliation'");
+    expect(source).toContain("requestPageData('CLOSED_HISTORY', 'section', 'cash-activity')");
+    expect(source).toContain("requestPageData('CLOSED_HISTORY', 'section', 'broker-reconciliation')");
   });
 });
 

@@ -45,7 +45,7 @@ describe('expandable user management and guest preview actions', () => {
     expect(source).toContain('open={userManagementOpen}');
     expect(source).toContain("onToggle={(event) => setUserManagementOpen");
     expect(source).toContain('if (currentUser?.role !== "admin" || !userManagementOpenRef.current)');
-    expect(source).toContain("emitUiEvent('auth:admin-preview-start'");
+    expect(source).toContain('applicationRuntime.auth.startGuestPreview(user.id)');
     expect(source).toContain("user.role === 'guest'");
     expect(source).toContain("translateText('View as')");
     expect(source).toContain("translateText('Shared workspace')");
@@ -77,7 +77,7 @@ describe('automatic update settings', () => {
 
     expect(source).toContain('DEFAULT_GUEST_REFRESH_INTERVAL_MS');
     expect(source).toContain('DEFAULT_ADMIN_REFRESH_INTERVAL_MS');
-    expect(source).toContain('refreshNow: true');
+    expect(source).toContain('changeRefreshInterval(val, true)');
     expect(source).toContain('Assigned-stock quotes follow the selected interval. Your assigned holdings and LOTS history refresh independently every 60 seconds. Returning to the app triggers a fresh role-scoped refresh.');
     expect(source).toContain('Market quotes and administrator workspace checkpoints follow the selected interval.');
     expect(source).toContain('Automatic refresh interval');
@@ -95,7 +95,7 @@ describe('manual sync in Settings', () => {
   it('exposes the same full role-specific manual sync action to admins and guests', () => {
     const source = readSettingsSource();
     expect(source).toContain("account?.role === \"admin\" || account?.role === \"guest\"");
-    expect(source).toContain("emitUiEvent('portfolio:sync-request'");
+    expect(source).toContain('applicationRuntime.sync.requestManualSync()');
     expect(source).toContain("translateText('Sync portfolio')");
     expect(source).toContain("translateText('Syncing…')");
   });
@@ -185,14 +185,14 @@ describe('multi-portfolio ownership Settings surface', () => {
 describe('portfolio planning settings', () => {
   it('exposes app-side planning guardrails only through the admin capability and saves through a guarded runtime event', () => {
     const source = readSettingsSource();
-    const appSource = readFileSync(new URL('../../app.ts', import.meta.url), 'utf8');
+    const appSource = readFileSync(new URL('../bootstrap/portfolioApplicationRuntime.ts', import.meta.url), 'utf8');
     expect(source).toContain('permissions.canEditPortfolioSettings');
     expect(source).toContain('settings-portfolio-section');
     expect(source).toContain('Minimum post-sale account balance (USD)');
     expect(source).toContain('Buy More minimum equity (%)');
     expect(source).toContain('Buy More maintenance reserve (percentage points)');
     expect(source).toContain('Default funding for new broker positions');
-    expect(source).toContain("emitUiEvent('settings:save-portfolio-settings'");
+    expect(source).toContain('applicationRuntime.sync.savePortfolioSettings(');
     expect(appSource).toContain("requireAdmin('change portfolio planning settings')");
     expect(appSource).toContain("requireAdmin('reset portfolio planning settings')");
   });
@@ -215,9 +215,9 @@ describe('Settings financial form controller', () => {
 
   it('leaves save/reset authority in the existing Settings sections and admin runtime handlers', () => {
     const source = readSettingsSource();
-    const appSource = readFileSync(new URL('../../app.ts', import.meta.url), 'utf8');
-    expect(source).toContain("emitUiEvent('settings:save-portfolio-settings'");
-    expect(source).toContain("emitUiEvent('settings:save-broker-rules'");
+    const appSource = readFileSync(new URL('../bootstrap/portfolioApplicationRuntime.ts', import.meta.url), 'utf8');
+    expect(source).toContain('applicationRuntime.sync.savePortfolioSettings(');
+    expect(source).toContain('applicationRuntime.sync.saveBrokerRules(');
     expect(appSource).toContain("requireAdmin('change broker rules')");
     expect(appSource).toContain("requireAdmin('reset broker rules')");
     expect(appSource).toContain("requireAdmin('change portfolio planning settings')");
@@ -407,8 +407,8 @@ describe('Settings save and cancel presentation', () => {
     expect(source).toContain('onCancelChanges={cancelBrokerRuleChanges}');
     expect(source).toContain('setPortfolioSettingValues(persistedPortfolioSettingForm)');
     expect(source).toContain('setRuleValues(toBrokerRulesFormValues(rules))');
-    expect(source).toContain("emitUiEvent('settings:save-portfolio-settings'");
-    expect(source).toContain("emitUiEvent('settings:save-broker-rules'");
+    expect(source).toContain('applicationRuntime.sync.savePortfolioSettings(');
+    expect(source).toContain('applicationRuntime.sync.saveBrokerRules(');
     expect(source).toContain("translateText('Cancel changes')");
   });
 });
@@ -494,8 +494,8 @@ describe('cloud conflict recovery in Settings', () => {
     const source = readSettingsSource();
     expect(source).toContain("const hasCloudConflict = account?.role === 'admin' && cloudSyncStatus.status === 'conflict';");
     expect(source).toContain('settingsCloudConflictRecovery');
-    expect(source).toContain("emitUiEvent('settings:export-backup')");
-    expect(source).toContain("emitUiEvent('settings:pull-cloud-state')");
+    expect(source).toContain('applicationRuntime.sync.exportBackup()');
+    expect(source).toContain("applicationRuntime.sync.syncCloudState('pull', { replaceLocalState: true })");
     expect(source).toContain("disabled={syncingPortfolio || hasCloudConflict}");
     expect(source).toContain("translateText('Export portfolio backup as JSON')");
     expect(source).toContain("translateText('Replace local portfolio from cloud')");
@@ -526,8 +526,8 @@ describe('Settings synchronization and recovery experience', () => {
     expect(source).toContain('settings-recovery-section');
     expect(source).toContain('settings-danger-zone');
     expect(source).toContain('settings-cloud-recovery-panel');
-    expect(source).toContain("emitUiEvent('settings:pull-cloud-state')");
-    expect(source).toContain("emitUiEvent('settings:reset-to-blank-state')");
+    expect(source).toContain("applicationRuntime.sync.syncCloudState('pull', { replaceLocalState: true })");
+    expect(source).toContain('applicationRuntime.sync.resetWorkspace()');
     expect(source).not.toContain("translateText('Pull cloud')");
     expect(source).toContain("translateText('Replace local portfolio from cloud')");
     expect(source).toContain('disabled={syncingPortfolio || hasCloudConflict}');
@@ -627,9 +627,9 @@ describe('Settings responsive workspace and destructive-action framing', () => {
     expect(source).toContain('settings-cloud-recovery-panel border-rose-900/60! bg-rose-950/15!');
     expect(source).toContain('rounded-lg border border-rose-900/60 bg-rose-950/15 p-1');
     expect(source).toContain('settings-danger-zone border-rose-900/60! bg-rose-950/15!');
-    expect(source).toContain("emitUiEvent('settings:pull-cloud-state')");
+    expect(source).toContain("applicationRuntime.sync.syncCloudState('pull', { replaceLocalState: true })");
     expect(source).toContain("emitUiEvent('settings:backup-import-request')");
-    expect(source).toContain("emitUiEvent('settings:reset-to-blank-state')");
+    expect(source).toContain('applicationRuntime.sync.resetWorkspace()');
     expect(source).toContain("translateText('Replace local portfolio from cloud')");
     expect(source).toContain("translateText('Reset local and cloud portfolio data')");
   });

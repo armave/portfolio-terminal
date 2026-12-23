@@ -13,7 +13,6 @@ export interface PortfolioAuthenticationRuntimeDependencies {
   persistGatewaySecret: () => Promise<boolean>;
   setPortfolioGatewaySecret: (secret: string) => void;
   showToast: (message: string, tone: 'error') => void;
-  emitGatewaySecretAuthenticated: (secret: string) => void;
   setActiveView: (view: string) => void;
   /** Hold automatic refresh while an authenticated workspace is being switched and hydrated. */
   beginWorkspaceSync: () => void;
@@ -79,7 +78,6 @@ export function createPortfolioAuthenticationRuntime(
       dependencies.showToast('Secure session storage failed. Sign in again after refresh.', 'error');
     }
 
-    dependencies.emitGatewaySecretAuthenticated(submittedSecret);
     if (!dependencies.isAppInitialized()) {
       // startApp owns the asynchronous initial pull; its app-level pull callback
       // releases the gate only after that remote snapshot has settled.

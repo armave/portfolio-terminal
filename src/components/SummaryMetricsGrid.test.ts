@@ -667,7 +667,7 @@ describe('Combined Margin data quality and position comparison', () => {
     const noticeSource = readFileSync(new URL('./DataQualityNotice.tsx', import.meta.url), 'utf8');
     expect(noticeSource).toContain('data-valuation-quality={statusLabel}');
     expect(source).toContain('marginQuoteIssueTickers.map');
-    expect(source).toContain("view: 'BALANCE'");
+    expect(source).toContain("applicationRuntime.navigation.navigate('BALANCE')");
     expect(source).toContain("translateText('Missing or stale inputs are not treated as zero.'");
     expect(source).toContain('<CombinedPositionsTable');
     const positionsSource = readFileSync(new URL('./CombinedPositionsTable.tsx', import.meta.url), 'utf8');

@@ -31,7 +31,7 @@ import { hasUnresolvedBrokerPositionIntegrity } from '../domain/marginRisk';
 import { getActiveTranchesFromTrades } from '../domain/freedomPortfolio';
 import { loadSavedHistory } from '../services/storage';
 import { brokerAdapterRegistry } from '../services/brokerAdapters/registry';
-import { emitUiEvent } from '../ui/uiEventBus';
+import { useApplicationRuntime } from '../ui/ApplicationRuntimeContext';
 import { translateMarginText } from './marginCopy';
 import { CombinedPositionsTable } from './CombinedPositionsTable';
 import { DataQualityNotice } from './DataQualityNotice';
@@ -239,6 +239,7 @@ function areCombinedCalculationStoreSlicesEqual(
 }
 
 function SummaryMetricsGridView({ isAdmin }: { isAdmin: boolean }) {
+  const applicationRuntime = useApplicationRuntime();
   // The render slice still receives live quote updates, while accounting inputs
   // retain their previous references when only quote metadata changes.
   const state = usePortfolioSelector(
@@ -566,7 +567,7 @@ function SummaryMetricsGridView({ isAdmin }: { isAdmin: boolean }) {
                 <button
                   key={ticker}
                   type="button"
-                  onClick={() => emitUiEvent('portfolio:set-active-view', { view: ticker })}
+                  onClick={() => { void applicationRuntime.navigation.navigate(ticker); }}
                   aria-label={translateText('Open Margin position {ticker}', getAppLanguage()).replace('{ticker}', ticker)}
                 >
                   {ticker} · {translateText(quoteStatus, getAppLanguage())}
@@ -574,7 +575,7 @@ function SummaryMetricsGridView({ isAdmin }: { isAdmin: boolean }) {
               );
             })}
             {unpricedCashHoldingCount > 0 && (
-              <button type="button" onClick={() => emitUiEvent('portfolio:set-active-view', { view: 'BALANCE' })}>
+              <button type="button" onClick={() => { void applicationRuntime.navigation.navigate('BALANCE'); }}>
                 {translateText('Review Balance holdings ({count})', getAppLanguage()).replace('{count}', String(unpricedCashHoldingCount))}
               </button>
             )}

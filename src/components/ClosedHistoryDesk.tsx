@@ -5,7 +5,7 @@ import { useDeviceDisclosure } from '../ui/useDeviceDisclosure';
 import { usePortfolioSelector, portfolioStore } from '../store/portfolioStore';
 import { formatClosedTradeTimestamp } from '../features/trades/closedHistoryFormatting';
 import { getAppLanguage, translateText } from '../services/i18n';
-import { emitUiEvent } from '../ui/uiEventBus';
+import { useApplicationRuntime } from '../ui/ApplicationRuntimeContext';
 import { listUsers, type AuthUser } from '../services/api';
 import { brokerAdapterRegistry } from '../services/brokerAdapters/registry';
 import { loadSavedHistory } from '../services/storage';
@@ -79,6 +79,7 @@ function loadInitialBrokerExecutions(): FreedomExecutedTrade[] {
 
 
 export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSessionCurrent = () => true, isWorkspaceSyncReady, isActive = true, reconciliationRequestId = 0 }: { accountId: string; canViewCashActivity?: boolean; isSessionCurrent?: () => boolean; isWorkspaceSyncReady: boolean; isActive?: boolean; reconciliationRequestId?: number }) {
+  const applicationRuntime = useApplicationRuntime();
   const [brokerExecutionHistory, dispatchBrokerExecutionHistory] = useReducer(
     brokerExecutionHistoryReducer<FreedomExecutedTrade>,
     undefined,
@@ -105,8 +106,8 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
   const showCashActivity = canViewCashActivity && tradesWorkspaceTab === 'cash';
   useEffect(() => {
     if (!isActive || !showCashActivity || !isWorkspaceSyncReady || !isSessionCurrent()) return;
-    emitUiEvent('portfolio:page-data-demand', { view: 'CLOSED_HISTORY', trigger: 'section', section: 'cash-activity' });
-  }, [isActive, showCashActivity, isWorkspaceSyncReady]);
+    void applicationRuntime.sync.requestPageData('CLOSED_HISTORY', 'section', 'cash-activity');
+  }, [applicationRuntime, isActive, showCashActivity, isWorkspaceSyncReady]);
   const [cashActivityViewState, setCashActivityViewState] = useState<CashActivityLedgerViewState>(
     () => createInitialCashActivityLedgerViewState()
   );
@@ -118,7 +119,7 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
   >(null);
   const openBrokerReconciliation = async () => {
     setBrokerReconciliationOpen(true);
-    emitUiEvent('portfolio:page-data-demand', { view: 'CLOSED_HISTORY', trigger: 'section', section: 'broker-reconciliation' });
+    void applicationRuntime.sync.requestPageData('CLOSED_HISTORY', 'section', 'broker-reconciliation');
     if (BrokerReconciliationView) return;
     void import('./BrokerTransactionReconciliation')
       .then(module => setBrokerReconciliationView(() => module.BrokerTransactionReconciliationPanel))
@@ -126,13 +127,13 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
   };
   useEffect(() => {
     if (!isActive || reconciliationRequestId <= 0) return;
-    emitUiEvent('portfolio:page-data-demand', { view: 'CLOSED_HISTORY', trigger: 'section', section: 'broker-reconciliation' });
+    void applicationRuntime.sync.requestPageData('CLOSED_HISTORY', 'section', 'broker-reconciliation');
     setBrokerReconciliationOpen(true);
     if (BrokerReconciliationView) return;
     void import('./BrokerTransactionReconciliation')
       .then(module => setBrokerReconciliationView(() => module.BrokerTransactionReconciliationPanel))
       .catch(() => setBrokerReconciliationOpen(false));
-  }, [reconciliationRequestId, isActive]);
+  }, [applicationRuntime, reconciliationRequestId, isActive]);
   const [cashflowSyncMessage, setCashflowSyncMessage] = useState('');
   const [cloudHistoryWarning, setCloudHistoryWarning] = useState('');
   const [cloudHistoryRetrying, setCloudHistoryRetrying] = useState(false);
@@ -293,15 +294,14 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
     cashflowSyncStarted.current = true;
     let active = true;
     setCashflowSyncReady(false);
-    emitUiEvent('portfolio:page-data-demand', {
-      view: 'CLOSED_HISTORY',
-      trigger: 'navigation',
-      resolve: (success) => {
+    void applicationRuntime.sync.requestPageData('CLOSED_HISTORY', 'navigation')
+      .then((success) => {
         if (active && isSessionCurrent()) reportClosedHistorySync(success);
-      }
-    });
+      }, () => {
+        if (active && isSessionCurrent()) reportClosedHistorySync(false);
+      });
     return () => { active = false; };
-  }, [isActive, isWorkspaceSyncReady, cashflowHistoryReady, brokerTradesLoading, brokerTradesRefreshing]);
+  }, [applicationRuntime, isActive, isWorkspaceSyncReady, cashflowHistoryReady, brokerTradesLoading, brokerTradesRefreshing]);
 
   useEffect(() => {
     if (!isActive) cashflowSyncStarted.current = false;

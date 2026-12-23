@@ -23,7 +23,7 @@ import type { BrokerNetAssetsObservation } from '../types/portfolio';
 import { getAppLanguage } from '../services/i18n';
 import { getDateTimeFormatter } from '../utils/intlFormatters';
 import { nonAuthFieldProps } from '../ui/nonAuthFieldProps';
-import { addUiEventListener, emitUiEvent, removeUiEventListener } from '../ui/uiEventBus';
+import { useApplicationRuntime } from '../ui/ApplicationRuntimeContext';
 
 interface PortfolioNetAssetsChartProps {
   observations: readonly BrokerNetAssetsObservation[];
@@ -157,6 +157,7 @@ export function PortfolioNetAssetsChart({
   label,
   formatMoney
 }: PortfolioNetAssetsChartProps) {
+  const applicationRuntime = useApplicationRuntime();
   const [periodPreference, setPeriodPreference] = useState<PortfolioPerformancePeriodPreference>(() => {
     const saved = getPortfolioPerformancePeriodPreference();
     if (saved.period !== 'custom') return saved;
@@ -203,20 +204,16 @@ export function PortfolioNetAssetsChart({
   };
 
   useEffect(() => {
-    const statusListener = (event: { detail: { syncing: boolean; remainingCount: number } }) => {
-      setBackfillStatus(event.detail);
-    };
+    const unsubscribeStatus = applicationRuntime.marketData.subscribeNetAssetsBackfillStatus(setBackfillStatus);
     const media = window.matchMedia('(max-width: 639px)');
     const updateViewport = () => setIsNarrowViewport(media.matches);
-    addUiEventListener('portfolio:net-assets-backfill-status', statusListener);
     media.addEventListener('change', updateViewport);
     updateViewport();
-    emitUiEvent('portfolio:net-assets-backfill-status-request');
     return () => {
-      removeUiEventListener('portfolio:net-assets-backfill-status', statusListener);
+      unsubscribeStatus();
       media.removeEventListener('change', updateViewport);
     };
-  }, []);
+  }, [applicationRuntime]);
 
 
   useEffect(() => () => {
@@ -237,7 +234,7 @@ export function PortfolioNetAssetsChart({
     setNavigatorDraftBounds(null);
     navigatorDraftBoundsRef.current = null;
     dispatchInspection({ type: 'clear' });
-    emitUiEvent('portfolio:net-assets-period-changed', {
+    applicationRuntime.marketData.onNetAssetsPeriodChanged({
       period: next.period,
       ...(next.startDate ? { startDate: next.startDate } : {}),
       ...(next.endDate ? { endDate: next.endDate } : {})
