@@ -136,7 +136,7 @@ async function withProviderCache(provider, key, fetcher) {
 
 const PORTFOLIO_STATE_INTERNAL_BODY_MAX_BYTES = 1024 * 1024;
 const GUEST_ACCOUNT_RATE_LIMIT_PERIOD_SECONDS = 60;
-const EXPENSIVE_PROXY_ACTIONS = new Set(["gemini", "news", "stocktwits"]);
+const EXPENSIVE_PROXY_ACTIONS = new Set(["gemini", "news", "stocktwits", "freedom-net-assets-report"]);
 
 function bytesToHex(bytes) {
     return Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, "0")).join("");
@@ -1495,6 +1495,74 @@ export function sanitizeFreedomPositions(response) {
     };
 }
 
+/**
+ * Normalize only the authoritative total from a TradeNet account_at_end broker
+ * report. Historical position quote fields are deliberately not used to
+ * reconstruct the reported total.
+ */
+export function sanitizeFreedomBrokerReportNetAssets(response, reportDate, receivedAt = Date.now()) {
+    const isDateOnly = value => {
+        if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+        const timestamp = Date.parse(value + "T00:00:00.000Z");
+        return Number.isFinite(timestamp) && new Date(timestamp).toISOString().slice(0, 10) === value;
+    };
+    if (!isDateOnly(reportDate)) throw new Error("TradeNet broker report date is invalid.");
+    if (!Number.isSafeInteger(receivedAt) || receivedAt <= 0) throw new Error("TradeNet broker report receipt time is invalid.");
+
+    const report = response?.result?.data?.report ??
+        response?.data?.report ??
+        response?.result?.report ??
+        response?.report;
+    const account = report?.account;
+    const netAssetsValue = account?.net_assets;
+    if (netAssetsValue === null || netAssetsValue === undefined ||
+        (typeof netAssetsValue === "string" && netAssetsValue.trim() === "")) {
+        throw new Error("TradeNet broker report is missing net_assets.");
+    }
+
+    let netAssets;
+    if (typeof netAssetsValue === "number") {
+        if (!Number.isFinite(netAssetsValue)) throw new Error("TradeNet broker report net_assets is invalid.");
+        netAssets = netAssetsValue;
+    } else if (typeof netAssetsValue === "string") {
+        const normalizedNetAssets = netAssetsValue.trim();
+        if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(normalizedNetAssets)) {
+            throw new Error("TradeNet broker report net_assets is invalid.");
+        }
+        netAssets = Number(normalizedNetAssets);
+        if (!Number.isFinite(netAssets)) throw new Error("TradeNet broker report net_assets is invalid.");
+    } else {
+        // JavaScript coerces [] and false to zero; only numeric values or numeric strings are valid.
+        throw new Error("TradeNet broker report net_assets is invalid.");
+    }
+
+    const snapshot = account?.positions_from_ts?.ps;
+    if (!snapshot || typeof snapshot !== "object" || !Array.isArray(snapshot.acc) || !Array.isArray(snapshot.pos)) {
+        throw new Error("TradeNet broker report account snapshot is incomplete.");
+    }
+    const currencyValue = account.net_assets_currency ?? account.currency ?? account.curr;
+    const explicitCurrency = typeof currencyValue === "string" ? currencyValue.trim().toUpperCase() : "";
+    const balanceCurrencies = [...new Set(snapshot.acc
+        .filter(row => row && typeof row === "object" && !Array.isArray(row) && typeof row.curr === "string")
+        .map(row => row.curr.trim().toUpperCase())
+        .filter(value => /^[A-Z]{3}$/.test(value)))];
+    const currency = explicitCurrency || (balanceCurrencies.length === 1 ? balanceCurrencies[0] : "");
+    if (!/^[A-Z]{3}$/.test(currency) || currency !== "USD") {
+        throw new Error("TradeNet broker report net_assets currency is unavailable or not USD.");
+    }
+
+    return {
+        reportDate,
+        timestamp: Date.parse(reportDate + "T00:00:00.000Z"),
+        netAssets,
+        currency: "USD",
+        source: "tradenet-broker-report",
+        reportType: "account_at_end",
+        timePeriod: "23:59:59",
+        receivedAt
+    };
+}
+
 async function handleWorkerRequest(request, env) {
 
         const corsHeaders = resolveCorsHeaders(request, env);
@@ -1716,7 +1784,7 @@ async function handleWorkerRequest(request, env) {
         if (accountRole === "guest") {
             const sharedDataPath = ["/api/state", "/api/history", "/api/margin-digest", "/api/margin-digest-migration"].includes(pathname);
             const sharedDataAction = [
-                "state", "history", "freedom-test", "freedom-positions", "freedom-trades",
+                "state", "history", "freedom-test", "freedom-positions", "freedom-net-assets-report", "freedom-trades",
                 "freedom-orders", "freedom-cashflows", "freedom-orders-stream", "freedom-market-depth", "freedom-portfolio-snapshot",
                 "freedom-account-stream-ticket", "freedom-market-depth-stream-ticket"
             ].includes(action);
@@ -1741,10 +1809,10 @@ async function handleWorkerRequest(request, env) {
             if (rateLimitResponse) return rateLimitResponse;
         }
 
-        if (action && !["state", "history", "news", "gemini", "provider-quote", "provider-history", "market-events", "market-calendar", "stocktwits", "freedom-test", "freedom-positions", "freedom-trades", "freedom-quote", "freedom-news", "freedom-history", "freedom-cashflows", "freedom-orders", "freedom-orders-stream", "freedom-market-depth", "freedom-event-stream", "freedom-portfolio-snapshot", "freedom-quote-stream", "freedom-quote-stream-ticket", "freedom-account-stream-ticket", "freedom-market-depth-stream-ticket", "freedom-market-status", "freedom-fx-rates", "quote"].includes(action)) {
+        if (action && !["state", "history", "news", "gemini", "provider-quote", "provider-history", "market-events", "market-calendar", "stocktwits", "freedom-test", "freedom-positions", "freedom-net-assets-report", "freedom-trades", "freedom-quote", "freedom-news", "freedom-history", "freedom-cashflows", "freedom-orders", "freedom-orders-stream", "freedom-market-depth", "freedom-event-stream", "freedom-portfolio-snapshot", "freedom-quote-stream", "freedom-quote-stream-ticket", "freedom-account-stream-ticket", "freedom-market-depth-stream-ticket", "freedom-market-status", "freedom-fx-rates", "quote"].includes(action)) {
             return jsonError("Unsupported action.", 400, corsHeaders);
         }
-        const getOnlyActions = new Set(["news", "provider-quote", "provider-history", "market-events", "market-calendar", "stocktwits", "freedom-test", "freedom-positions", "freedom-trades", "freedom-quote", "freedom-news", "freedom-history", "freedom-cashflows", "freedom-orders", "freedom-orders-stream", "freedom-market-depth", "freedom-event-stream", "freedom-portfolio-snapshot", "freedom-quote-stream", "freedom-quote-stream-ticket", "freedom-account-stream-ticket", "freedom-market-depth-stream-ticket", "freedom-market-status", "freedom-fx-rates", "quote"]);
+        const getOnlyActions = new Set(["news", "provider-quote", "provider-history", "market-events", "market-calendar", "stocktwits", "freedom-test", "freedom-positions", "freedom-net-assets-report", "freedom-trades", "freedom-quote", "freedom-news", "freedom-history", "freedom-cashflows", "freedom-orders", "freedom-orders-stream", "freedom-market-depth", "freedom-event-stream", "freedom-portfolio-snapshot", "freedom-quote-stream", "freedom-quote-stream-ticket", "freedom-account-stream-ticket", "freedom-market-depth-stream-ticket", "freedom-market-status", "freedom-fx-rates", "quote"]);
         if (getOnlyActions.has(action) && request.method !== "GET") {
             return jsonError("This action only supports GET.", 405, corsHeaders);
         }
@@ -2420,6 +2488,46 @@ async function handleWorkerRequest(request, env) {
                     provider: "Freedom TradeNet",
                     data: data.data
                 }), { headers: corsHeaders });
+            }
+
+            // Historical Net Assets comes directly from the broker's end-of-day report.
+            // The command, report block, and time cut are fixed server-side.
+            if (action === "freedom-net-assets-report") {
+                if (request.method !== "GET") {
+                    return jsonError("Historical Net Assets reports only support GET.", 405, corsHeaders);
+                }
+                if (accountRole !== "admin" || !accountId) {
+                    return jsonError("An administrator portfolio account is required for broker reports.", 403, corsHeaders);
+                }
+                const reportDate = incomingUrl.searchParams.get("date") || "";
+                if (!isValidDateOnly(reportDate)) {
+                    return jsonError("Provide one valid report date in YYYY-MM-DD format.", 400, corsHeaders);
+                }
+                if (!env.FREEDOM_PUBLIC_KEY || !env.FREEDOM_PRIVATE_KEY) {
+                    return jsonError("Freedom broker-report credentials are not configured in the Worker.", 503, corsHeaders);
+                }
+                const endAt = Date.parse(reportDate + "T00:00:00.000Z");
+                const dateStart = new Date(endAt - 86_400_000).toISOString().slice(0, 10);
+                try {
+                    const rawReport = await requestTradeNet(env, "getBrokerReport", {
+                        date_start: dateStart,
+                        date_end: reportDate,
+                        time_period: "23:59:59",
+                        type: "account_at_end"
+                    });
+                    const observation = sanitizeFreedomBrokerReportNetAssets(rawReport, reportDate, Date.now());
+                    return new Response(JSON.stringify({
+                        ok: true,
+                        provider: "Freedom TradeNet",
+                        observation
+                    }), { headers: { ...corsHeaders, "Cache-Control": "no-store" } });
+                } catch (error) {
+                    const safeError = getTradeNetErrorResponse(error, 502);
+                    return jsonError(safeError.message, safeError.status, {
+                        ...corsHeaders,
+                        "Cache-Control": "no-store"
+                    });
+                }
             }
 
             // Standalone raw getOPQ and experimental getTradingLimits diagnostics are intentionally
