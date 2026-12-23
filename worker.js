@@ -1572,7 +1572,11 @@ export function sanitizeFreedomBrokerReportNetAssets(response, reportDate, recei
     if (!isDateOnly(reportDate)) throw new Error("TradeNet broker report date is invalid.");
     if (!Number.isSafeInteger(receivedAt) || receivedAt <= 0) throw new Error("TradeNet broker report receipt time is invalid.");
 
-    const account = response?.report?.account;
+    const report = response?.result?.data?.report ??
+        response?.data?.report ??
+        response?.result?.report ??
+        response?.report;
+    const account = report?.account;
     const netAssetsValue = account?.net_assets;
     if (netAssetsValue === null || netAssetsValue === undefined || netAssetsValue === "" || typeof netAssetsValue === "boolean") {
         throw new Error("TradeNet broker report is missing net_assets.");
@@ -2557,7 +2561,6 @@ async function handleWorkerRequest(request, env) {
                         date_start: dateStart,
                         date_end: reportDate,
                         time_period: "23:59:59",
-                        format: "json",
                         type: "account_at_end"
                     });
                     const observation = sanitizeFreedomBrokerReportNetAssets(rawReport, reportDate, Date.now());

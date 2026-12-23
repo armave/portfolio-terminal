@@ -1035,7 +1035,7 @@ describe('sanitizeFreedomBrokerReportNetAssets', () => {
 
   it('returns broker net_assets directly without rebuilding it from position values', () => {
     const result = sanitizeFreedomBrokerReportNetAssets({
-      report: {
+      result: { data: { report: {
         account: {
           net_assets: '8237.33000000',
           net_assets_currency: 'USD',
@@ -1046,7 +1046,7 @@ describe('sanitizeFreedomBrokerReportNetAssets', () => {
             }
           }
         }
-      }
+      } } }
     }, reportDate, receivedAt);
 
     expect(result).toEqual({
@@ -1063,13 +1063,13 @@ describe('sanitizeFreedomBrokerReportNetAssets', () => {
 
   it('preserves a broker-reported zero net assets value', () => {
     expect(sanitizeFreedomBrokerReportNetAssets({
-      report: {
+      result: { data: { report: {
         account: {
           net_assets: 0,
           positions_from_ts: { ps: { acc: [{ curr: 'USD' }], pos: [] } }
         }
       }
-    }, reportDate, receivedAt).netAssets).toBe(0);
+    } } } }, reportDate, receivedAt).netAssets).toBe(0);
   });
 
   it.each([
@@ -1099,7 +1099,7 @@ describe('sanitizeFreedomBrokerReportNetAssets', () => {
 
   it('does not expose raw account, cash or position payloads', () => {
     const result = sanitizeFreedomBrokerReportNetAssets({
-      report: {
+      result: { data: { report: {
         account: {
           net_assets: 100,
           currency: 'USD',
@@ -1111,7 +1111,7 @@ describe('sanitizeFreedomBrokerReportNetAssets', () => {
             }
           }
         }
-      }
+      } } }
     }, reportDate, receivedAt);
     expect(JSON.stringify(result)).not.toContain('private-account');
     expect(JSON.stringify(result)).not.toContain('private_cash');
