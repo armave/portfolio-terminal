@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   createPwaUpdateRuntime,
-  PWA_UPDATE_CHECK_INTERVAL_MS
+  PWA_UPDATE_CHECK_INTERVAL_MS,
+  PWA_UPDATE_RETRY_INTERVAL_MS
 } from './pwaUpdateRuntime';
 
 afterEach(() => {
@@ -105,6 +106,29 @@ describe('PWA update runtime', () => {
     await runtime.checkNow();
     expect(runtime.getState().status).toBe('up_to_date');
     expect(runtime.canCheckNow()).toBe(true);
+    expect(checkForUpdate).toHaveBeenCalledTimes(2);
+    runtime.dispose();
+  });
+
+  it('retries failed discovery after five minutes but retains a 30-minute success cadence', async () => {
+    vi.useFakeTimers();
+    const checkForUpdate = vi.fn()
+      .mockRejectedValueOnce(new Error('temporary network failure'))
+      .mockResolvedValueOnce(undefined);
+    const runtime = createPwaUpdateRuntime();
+
+    runtime.start(checkForUpdate);
+    await Promise.resolve();
+    expect(runtime.getState().status).toBe('error');
+
+    await vi.advanceTimersByTimeAsync(PWA_UPDATE_RETRY_INTERVAL_MS - 1);
+    expect(checkForUpdate).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    await Promise.resolve();
+    expect(checkForUpdate).toHaveBeenCalledTimes(2);
+    expect(runtime.getState().status).toBe('up_to_date');
+
+    await vi.advanceTimersByTimeAsync(PWA_UPDATE_CHECK_INTERVAL_MS - PWA_UPDATE_RETRY_INTERVAL_MS);
     expect(checkForUpdate).toHaveBeenCalledTimes(2);
     runtime.dispose();
   });
