@@ -59,6 +59,8 @@ interface SvgPointerEvent {
 const NET_ASSETS_DAY_MS = 86_400_000;
 const NET_ASSETS_PLOT_LEFT = 160;
 const NET_ASSETS_PLOT_RIGHT = 862;
+const NET_ASSETS_TOOLTIP_MAX_WIDTH = 188;
+const NET_ASSETS_TOOLTIP_AXIS_INSET = 26;
 
 const NET_ASSETS_PERIODS: ReadonlyArray<{
   period: PortfolioPerformancePeriod;
@@ -898,7 +900,7 @@ export function PortfolioNetAssetsChart({
                 : pointAnchor?.y ?? 0;
               if (!pointAnchor && activeGeometryPoint) pointAnchor = { x: pointX, y: pointY };
               if (!containerRect || !pointAnchor) return null;
-              const tooltipWidth = tooltipRef.current?.offsetWidth || Math.min(236, Math.max(1, containerRect.width - 16));
+              const tooltipWidth = tooltipRef.current?.offsetWidth || Math.min(NET_ASSETS_TOOLTIP_MAX_WIDTH, Math.max(1, containerRect.width - 16));
               const tooltipHeight = tooltipRef.current?.offsetHeight || 120;
               const position = positionNetAssetsChartTooltip({
                 containerWidth: containerRect.width,
@@ -908,7 +910,8 @@ export function PortfolioNetAssetsChart({
                 pointX,
                 pointY,
                 tooltipWidth,
-                tooltipHeight
+                tooltipHeight,
+                bottomInset: NET_ASSETS_TOOLTIP_AXIS_INSET
               });
               const absoluteChange = observationInspection.absoluteChange;
               const percentageChange = observationInspection.percentageChange;
@@ -924,10 +927,10 @@ export function PortfolioNetAssetsChart({
                   <div class="text-[10px] font-semibold tracking-wide text-fuchsia-200">
                     {formatUtcDate(activeObservation.timestamp)}
                   </div>
-                  <div class="mt-1 text-base font-bold tabular-nums text-white">
+                  <div class="mt-0.5 text-sm font-bold tabular-nums text-white">
                     {formatMoney(activeObservation.netAssets, currency)}
                   </div>
-                  <div class="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 border-t border-slate-700/80 pt-2">
+                  <div class="mt-1.5 grid grid-cols-2 gap-x-2 gap-y-1 border-t border-slate-700/80 pt-1.5">
                     <div>
                       <div class="text-[9px] text-slate-400">{label('Change')}</div>
                       <div class="text-[11px] font-semibold tabular-nums text-slate-100">
@@ -941,7 +944,7 @@ export function PortfolioNetAssetsChart({
                       </div>
                     </div>
                   </div>
-                  <div class="mt-1 text-[9px] text-slate-500">
+                  <div class="mt-0.5 text-[9px] text-slate-500">
                     {previousObservation
                       ? label('Previous report') + ': ' + formatUtcDate(previousObservation.timestamp)
                       : label('No previous broker report')}

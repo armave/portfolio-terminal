@@ -128,6 +128,7 @@ export interface NetAssetsChartTooltipPositionInput {
   tooltipHeight: number;
   padding?: number;
   gap?: number;
+  bottomInset?: number;
 }
 
 export interface NetAssetsChartTooltipPosition {
@@ -136,7 +137,7 @@ export interface NetAssetsChartTooltipPosition {
   side: NetAssetsChartTooltipSide;
 }
 
-/** Choose the best cursor-adjacent side, then clamp the tooltip inside its chart surface. */
+/** Choose the best cursor-adjacent side, keeping the tooltip clear of reserved chart-axis space. */
 export function positionNetAssetsChartTooltip(
   input: NetAssetsChartTooltipPositionInput
 ): NetAssetsChartTooltipPosition {
@@ -144,8 +145,13 @@ export function positionNetAssetsChartTooltip(
   const height = Math.max(1, input.containerHeight);
   const padding = Math.max(0, input.padding ?? 8);
   const gap = Math.max(0, input.gap ?? 12);
+  const bottomInset = Math.min(
+    Math.max(0, input.bottomInset ?? 0),
+    Math.max(0, height - padding * 2 - 1)
+  );
+  const bottomBoundary = height - padding - bottomInset;
   const tooltipWidth = Math.min(Math.max(1, input.tooltipWidth), Math.max(1, width - padding * 2));
-  const tooltipHeight = Math.min(Math.max(1, input.tooltipHeight), Math.max(1, height - padding * 2));
+  const tooltipHeight = Math.min(Math.max(1, input.tooltipHeight), Math.max(1, bottomBoundary - padding));
   const anchorX = Math.min(width - padding, Math.max(padding, input.anchorX));
   const anchorY = Math.min(height - padding, Math.max(padding, input.anchorY));
   const candidates: Array<{ side: NetAssetsChartTooltipSide; left: number; top: number; rank: number }> = [
@@ -159,7 +165,7 @@ export function positionNetAssetsChartTooltip(
       Math.max(0, padding - candidate.left) +
       Math.max(0, padding - candidate.top) +
       Math.max(0, candidate.left + tooltipWidth - (width - padding)) +
-      Math.max(0, candidate.top + tooltipHeight - (height - padding));
+      Math.max(0, candidate.top + tooltipHeight - bottomBoundary);
     const radius = 14;
     const overlapWidth = Math.max(0,
       Math.min(candidate.left + tooltipWidth, input.pointX + radius) -
@@ -175,7 +181,7 @@ export function positionNetAssetsChartTooltip(
   const selected = candidates[0];
   return {
     left: Math.max(padding, Math.min(width - padding - tooltipWidth, selected.left)),
-    top: Math.max(padding, Math.min(height - padding - tooltipHeight, selected.top)),
+    top: Math.max(padding, Math.min(bottomBoundary - tooltipHeight, selected.top)),
     side: selected.side
   };
 }
