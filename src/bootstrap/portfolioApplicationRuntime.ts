@@ -1992,9 +1992,6 @@ const portfolioAuthenticationRuntime = createPortfolioAuthenticationRuntime({
   persistGatewaySecret,
   setPortfolioGatewaySecret: (secret) => portfolioStore.setState({ gatewaySecret: secret }),
   showToast,
-  emitGatewaySecretAuthenticated: (secret) => {
-    emitUiEvent('settings:gateway-secret-authenticated', { secret });
-  },
   setActiveView,
   beginWorkspaceSync: () => { initialWorkspaceSyncSettled = false; },
   completeWorkspaceSync: settleInitialWorkspaceSync,

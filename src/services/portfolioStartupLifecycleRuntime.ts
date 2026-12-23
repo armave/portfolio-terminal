@@ -1,4 +1,3 @@
-import { addUiEventListener, removeUiEventListener } from '../ui/uiEventBus';
 import { logSafeDiagnostic } from './safeDiagnostics';
 
 export type StartupAccountRole = 'admin' | 'guest' | null;
@@ -81,18 +80,10 @@ export function createPortfolioStartupLifecycleRuntime(
     }
   };
 
-  // Backward-compatible event adapters; the shell calls the typed methods directly.
-  const handleStartupRetry = (): void => retryStartup();
-  const handleStartupOffline = (): void => continueOffline();
-  const handleStartupRepair = (): void => { void repairBrowserCache().catch(() => undefined); };
-
   const bind = (): (() => void) => {
     if (isBound) return () => undefined;
     isBound = true;
     const removeVisibilityListener = dependencies.addVisibilityChangeListener(handleVisibilityChange);
-    addUiEventListener('app:startup-retry', handleStartupRetry);
-    addUiEventListener('app:startup-offline', handleStartupOffline);
-    addUiEventListener('app:startup-repair', handleStartupRepair);
 
     let disposed = false;
     return () => {
@@ -100,9 +91,6 @@ export function createPortfolioStartupLifecycleRuntime(
       disposed = true;
       isBound = false;
       removeVisibilityListener();
-      removeUiEventListener('app:startup-retry', handleStartupRetry);
-      removeUiEventListener('app:startup-offline', handleStartupOffline);
-      removeUiEventListener('app:startup-repair', handleStartupRepair);
       configureAdminRollover(false);
     };
   };

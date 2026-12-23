@@ -1,4 +1,3 @@
-import { addUiEventListener, removeUiEventListener, type UiEvent } from '../ui/uiEventBus';
 import type { AuthUser } from './api';
 
 export interface PortfolioSessionRuntimeDependencies {
@@ -31,7 +30,6 @@ export interface PortfolioSessionRuntime {
   publishCurrentUser: () => Promise<AuthUser | null>;
   requireAdmin: (action: string) => Promise<boolean>;
   logout: () => void;
-  bindLogout: () => () => void;
 }
 
 /**
@@ -197,12 +195,5 @@ export function createPortfolioSessionRuntime(
     })();
   };
 
-  const handleLogout = (_event: UiEvent<undefined>): void => logout();
-
-  const bindLogout = (): (() => void) => {
-    addUiEventListener('auth:logout', handleLogout);
-    return () => removeUiEventListener('auth:logout', handleLogout);
-  };
-
-  return { publishCurrentUser, requireAdmin, logout, bindLogout };
+  return { publishCurrentUser, requireAdmin, logout };
 }
