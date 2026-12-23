@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   buildNetAssetsObservedPlotBounds,
   buildNetAssetsPeriodBounds,
-  buildNetAssetsTrendGeometry
+  buildNetAssetsTrendGeometry,
+  downsampleNetAssetsTrendInput,
+  findNearestNetAssetsTrendInputIndex
 } from './portfolioNetAssetsChart';
 
 describe('Net Assets period bounds', () => {
@@ -30,11 +32,26 @@ describe('Net Assets period bounds', () => {
     });
   });
 
-  it('uses a rolling 365-day window for Past year and validates inclusive custom dates', () => {
+  it('resolves rolling quarter, half-year, one-year and three-year ranges', () => {
+    expect(buildNetAssetsPeriodBounds({ period: 'quarter' }, now)).toEqual({
+      startAt: now - 90 * 86_400_000,
+      endAt: now
+    });
+    expect(buildNetAssetsPeriodBounds({ period: 'half-year' }, now)).toEqual({
+      startAt: now - 180 * 86_400_000,
+      endAt: now
+    });
     expect(buildNetAssetsPeriodBounds({ period: 'year' }, now)).toEqual({
       startAt: now - 365 * 86_400_000,
       endAt: now
     });
+    expect(buildNetAssetsPeriodBounds({ period: 'three-years' }, now)).toEqual({
+      startAt: now - 1_095 * 86_400_000,
+      endAt: now
+    });
+  });
+
+  it('validates inclusive custom dates', () => {
     expect(buildNetAssetsPeriodBounds({
       period: 'custom',
       startDate: '2026-02-01',
@@ -56,6 +73,69 @@ describe('Net Assets period bounds', () => {
   });
 });
 
+describe('Net Assets rendering helpers', () => {
+  it('downsamples dense histories while preserving endpoints and each bucket extreme', () => {
+    const input = Array.from({ length: 1_000 }, (_, index) => ({
+      timestamp: Date.UTC(2024, 0, 1) + index * 86_400_000,
+      equity: index === 427 ? 15_000 : index === 428 ? -2_000 : 8_000 + (index % 17)
+    }));
+    const original = input.slice();
+    const sampled = downsampleNetAssetsTrendInput(input, 100);
+
+    expect(sampled.length).toBeLessThanOrEqual(100);
+    expect(sampled[0]).toEqual(input[0]);
+    expect(sampled[sampled.length - 1]).toEqual(input[input.length - 1]);
+    expect(sampled.some(point => point.equity === 15_000)).toBe(true);
+    expect(sampled.some(point => point.equity === -2_000)).toBe(true);
+    expect(input).toEqual(original);
+  });
+
+  it('returns a copy for short series and a safe minimum for invalid render budgets', () => {
+    const input = [
+      { timestamp: 1, equity: 100 },
+      { timestamp: 2, equity: 120 }
+    ];
+    const sampled = downsampleNetAssetsTrendInput(input, 1);
+    expect(sampled).toEqual(input);
+    expect(sampled).not.toBe(input);
+  });
+
+  it('preserves actual observations on both sides of missing trading-day gaps when downsampling', () => {
+    const dates = [
+      '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-07',
+      '2026-12-08', '2026-12-10', '2026-12-11', '2026-12-14',
+      '2026-12-15', '2026-12-16', '2026-12-17', '2026-12-18',
+      '2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24', '2026-12-28'
+    ];
+    const input = dates.map((date, index) => ({
+      timestamp: Date.parse(date + 'T00:00:00.000Z'),
+      equity: 1_000 + index
+    }));
+    const sampled = downsampleNetAssetsTrendInput(input, 4);
+    const sampledDates = new Set(sampled.map(point => new Date(point.timestamp).toISOString().slice(0, 10)));
+
+    expect(sampledDates.has('2026-12-03')).toBe(true);
+    expect(sampledDates.has('2026-12-07')).toBe(true);
+    expect(sampledDates.has('2026-12-08')).toBe(true);
+    expect(sampledDates.has('2026-12-10')).toBe(true);
+    expect(sampledDates.has('2026-12-01')).toBe(true);
+    expect(sampledDates.has('2026-12-28')).toBe(true);
+  });
+
+  it('finds the nearest actual observation without interpolation', () => {
+    const input = [
+      { timestamp: 10, equity: 100 },
+      { timestamp: 20, equity: 200 },
+      { timestamp: 40, equity: 400 }
+    ];
+    expect(findNearestNetAssetsTrendInputIndex(input, 14)).toBe(0);
+    expect(findNearestNetAssetsTrendInputIndex(input, 16)).toBe(1);
+    expect(findNearestNetAssetsTrendInputIndex(input, 30)).toBe(1);
+    expect(findNearestNetAssetsTrendInputIndex(input, 100)).toBe(2);
+    expect(findNearestNetAssetsTrendInputIndex([], 10)).toBe(-1);
+  });
+});
+
 describe('Net Assets trend geometry', () => {
   it('plots the supplied equity amounts in timestamp order without mutating the source', () => {
     const points = [
@@ -71,6 +151,63 @@ describe('Net Assets trend geometry', () => {
     expect(geometry?.points[2].x).toBe(862);
     expect(points).toEqual(original);
     expect(geometry?.gridlines).toHaveLength(5);
+    expect(buildNetAssetsTrendGeometry(points, undefined, 6)?.dateAxisTicks).toHaveLength(6);
+    expect(buildNetAssetsTrendGeometry(points, undefined, 3)?.dateAxisTicks).toHaveLength(3);
+  });
+
+  it('breaks the plotted line only for missing US-equity trading reports', () => {
+    const monday = Date.UTC(2026, 11, 21);
+    const tuesday = Date.UTC(2026, 11, 22);
+    const wednesday = Date.UTC(2026, 11, 23);
+    const missingTuesday = buildNetAssetsTrendGeometry([
+      { timestamp: monday, equity: 1_000 },
+      { timestamp: wednesday, equity: 1_200 }
+    ]);
+    expect(missingTuesday?.gaps).toEqual([{
+      previousObservationAt: monday,
+      nextObservationAt: wednesday,
+      startAt: tuesday,
+      endAt: tuesday,
+      startX: expect.any(Number),
+      endX: expect.any(Number),
+      missingTradingDays: 1
+    }]);
+    expect(missingTuesday?.segments.map(segment => segment.length)).toEqual([1, 1]);
+
+    const friday = Date.UTC(2026, 11, 18);
+    const followingMonday = Date.UTC(2026, 11, 21);
+    const weekendOnly = buildNetAssetsTrendGeometry([
+      { timestamp: friday, equity: 1_000 },
+      { timestamp: followingMonday, equity: 1_100 }
+    ]);
+    expect(weekendOnly?.gaps).toEqual([]);
+    expect(weekendOnly?.segments.map(segment => segment.length)).toEqual([2]);
+
+    const christmasEve = Date.UTC(2026, 11, 24);
+    const followingMondayAfterHoliday = Date.UTC(2026, 11, 28);
+    const holidayOnly = buildNetAssetsTrendGeometry([
+      { timestamp: christmasEve, equity: 1_000 },
+      { timestamp: followingMondayAfterHoliday, equity: 1_100 }
+    ]);
+    expect(holidayOnly?.gaps).toEqual([]);
+    expect(holidayOnly?.segments.map(segment => segment.length)).toEqual([2]);
+  });
+
+  it('detects gaps from original observations even when the displayed line is downsampled', () => {
+    const input = [
+      { timestamp: Date.UTC(2026, 11, 21), equity: 1_000 },
+      { timestamp: Date.UTC(2026, 11, 23), equity: 1_200 },
+      { timestamp: Date.UTC(2026, 11, 24), equity: 1_250 }
+    ];
+    const geometry = buildNetAssetsTrendGeometry(
+      downsampleNetAssetsTrendInput(input, 10),
+      undefined,
+      5,
+      input
+    );
+    expect(geometry?.gaps).toHaveLength(1);
+    expect(geometry?.gaps[0].missingTradingDays).toBe(1);
+    expect(geometry?.segments.map(segment => segment.length)).toEqual([1, 2]);
   });
 
   it('spaces observations by elapsed time rather than assuming a complete daily series', () => {
