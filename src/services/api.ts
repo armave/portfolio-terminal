@@ -230,6 +230,7 @@ const MARKET_DATA_ACTIONS = new Set([
 const SCHEDULED_READ_ACTIONS = new Set([
   ...MARKET_DATA_ACTIONS,
   'freedom-positions',
+  'freedom-net-assets-report',
   'freedom-trades',
   'freedom-orders',
   'freedom-cashflows',
@@ -507,6 +508,7 @@ const freedomBrokerTransportRuntime = createFreedomBrokerTransportRuntime({
 });
 
 export const fetchFreedomTradeNetPositions = freedomBrokerTransportRuntime.fetchFreedomTradeNetPositions;
+export const fetchFreedomTradeNetBrokerReport = freedomBrokerTransportRuntime.fetchFreedomTradeNetBrokerReport;
 export const fetchFreedomTradeNetTrades = freedomBrokerTransportRuntime.fetchFreedomTradeNetTrades;
 export const fetchFreedomTradeNetActiveOrders = freedomBrokerTransportRuntime.fetchFreedomTradeNetActiveOrders;
 export const fetchFreedomTradeNetQuoteStreamOnce = freedomBrokerTransportRuntime.fetchFreedomTradeNetQuoteStreamOnce;

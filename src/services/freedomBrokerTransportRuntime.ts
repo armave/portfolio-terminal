@@ -1,4 +1,6 @@
 import type { BrokerExecutionRequestPriority } from '../types/broker';
+import { isBrokerNetAssetsObservation } from '../domain/brokerNetAssetsHistory';
+import type { BrokerNetAssetsObservation } from '../types/portfolio';
 
 function toUnknownRecord(value: unknown): Record<string, unknown> | null {
   return value && typeof value === 'object' && !Array.isArray(value)
@@ -19,6 +21,7 @@ export interface FreedomBrokerTransportRuntimeDependencies {
 
 export interface FreedomBrokerTransportRuntime {
   fetchFreedomTradeNetPositions: (forceRest?: boolean) => Promise<unknown>;
+  fetchFreedomTradeNetBrokerReport: (reportDate: string) => Promise<BrokerNetAssetsObservation>;
   fetchFreedomTradeNetTrades: (fromDate?: string, priority?: BrokerExecutionRequestPriority) => Promise<unknown>;
   fetchFreedomTradeNetActiveOrders: () => Promise<unknown>;
   fetchFreedomTradeNetQuoteStreamOnce: (symbol: string, fetchOptions?: RequestInit) => Promise<unknown | null>;
@@ -393,6 +396,30 @@ export function createFreedomBrokerTransportRuntime(
     );
   };
 
+  const fetchFreedomTradeNetBrokerReport = async (reportDate: string): Promise<BrokerNetAssetsObservation> => {
+    if (typeof reportDate !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}$/.test(reportDate)) {
+      throw new Error('A valid broker report date is required.');
+    }
+    const reportTimestamp = Date.parse(reportDate + 'T00:00:00.000Z');
+    if (!Number.isFinite(reportTimestamp) || new Date(reportTimestamp).toISOString().slice(0, 10) !== reportDate) {
+      throw new Error('A valid broker report date is required.');
+    }
+
+    const response = toUnknownRecord(await dependencies.proxyFetch(
+      'freedom-net-assets-report',
+      { date: reportDate },
+      { cache: 'no-store' }
+    ));
+    const observation = response?.observation;
+    if (response?.ok !== true || !isBrokerNetAssetsObservation(observation) ||
+        observation.reportDate !== reportDate) {
+      throw new Error(typeof response?.error === 'string'
+        ? response.error
+        : 'TradeNet did not return a valid broker-reported Net Assets observation.');
+    }
+    return observation;
+  };
+
   const fetchFreedomTradeNetTrades = (
     fromDate?: string,
     priority?: BrokerExecutionRequestPriority
@@ -484,6 +511,7 @@ export function createFreedomBrokerTransportRuntime(
 
   return {
     fetchFreedomTradeNetPositions,
+    fetchFreedomTradeNetBrokerReport,
     fetchFreedomTradeNetTrades,
     fetchFreedomTradeNetActiveOrders,
     fetchFreedomTradeNetQuoteStreamOnce,
