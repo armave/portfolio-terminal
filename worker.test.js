@@ -31,7 +31,7 @@ function tamperAesGcmV2Tag(payload) {
   return parts[0] + ":" + parts[1] + ":" + parts[2] + ":" + btoa(output);
 }
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import worker, { clearProviderResponseStateForTests, fetchWithTimeout, normalizeMarketState, normalizeFreedomUsMarketPhase, selectFreedomUsMarketStatus, sanitizeFreedomPositions, sanitizeFreedomActiveOrders, sanitizeFreedomMarketDepth } from './worker.js';
+import worker, { clearProviderResponseStateForTests, fetchWithTimeout, normalizeMarketState, normalizeFreedomUsMarketPhase, selectFreedomUsMarketStatus, sanitizeFreedomPositions, sanitizeFreedomBrokerReportNetAssets, sanitizeFreedomActiveOrders, sanitizeFreedomMarketDepth } from './worker.js';
 import { PortfolioStateDO } from './state-store.js';
 import { logServerDiagnostic } from './safeServerDiagnostics.js';
 import { createFreedomMarketDepthBook } from './src/services/freedomMarketDepth.js';
@@ -1026,6 +1026,96 @@ describe('sanitizeFreedomActiveOrders', () => {
       orders: { order: [] },
       trades: { trade: [] }
     });
+  });
+});
+
+describe('sanitizeFreedomBrokerReportNetAssets', () => {
+  const reportDate = '2026-12-22';
+  const receivedAt = Date.UTC(2026, 11, 23, 0, 10);
+
+  it('returns broker net_assets directly without rebuilding it from position values', () => {
+    const result = sanitizeFreedomBrokerReportNetAssets({
+      report: {
+        account: {
+          net_assets: '8237.33000000',
+          net_assets_currency: 'USD',
+          positions_from_ts: {
+            ps: {
+              acc: [{ curr: 'USD', s: 1000 }],
+              pos: [{ i: 'AAPL.US', q: 1, posval: 7237.33, market_value: 999999, close_price: 999999 }]
+            }
+          }
+        }
+      }
+    }, reportDate, receivedAt);
+
+    expect(result).toEqual({
+      reportDate,
+      timestamp: Date.UTC(2026, 11, 22),
+      netAssets: 8237.33,
+      currency: 'USD',
+      source: 'tradenet-broker-report',
+      reportType: 'account_at_end',
+      timePeriod: '23:59:59',
+      receivedAt
+    });
+  });
+
+  it('preserves a broker-reported zero net assets value', () => {
+    expect(sanitizeFreedomBrokerReportNetAssets({
+      report: {
+        account: {
+          net_assets: 0,
+          positions_from_ts: { ps: { acc: [{ curr: 'USD' }], pos: [] } }
+        }
+      }
+    }, reportDate, receivedAt).netAssets).toBe(0);
+  });
+
+  it.each([
+    ['missing report', {}, 'missing net_assets'],
+    ['missing total', { report: { account: { positions_from_ts: { ps: { acc: [], pos: [] } } } } }, 'missing net_assets'],
+    ['invalid total', { report: { account: { net_assets: 'unknown', positions_from_ts: { ps: { acc: [{ curr: 'USD' }], pos: [] } } } }, 'net_assets is invalid'],
+    ['missing positions snapshot', { report: { account: { net_assets: 10 } } }, 'account snapshot is incomplete'],
+    ['ambiguous currency', { report: { account: { net_assets: 10, positions_from_ts: { ps: { acc: [{ curr: 'USD' }, { curr: 'EUR' }], pos: [] } } } }, 'currency is unavailable'],
+    ['non-USD currency', { report: { account: { net_assets: 10, currency: 'EUR', positions_from_ts: { ps: { acc: [], pos: [] } } } } }, 'currency is unavailable']
+  ])('rejects %s without creating an observation', (_label, payload, message) => {
+    expect(() => sanitizeFreedomBrokerReportNetAssets(payload, reportDate, receivedAt)).toThrow(message);
+  });
+
+  it('rejects invalid report dates and receipt timestamps', () => {
+    const valid = {
+      report: {
+        account: {
+          net_assets: 10,
+          currency: 'USD',
+          positions_from_ts: { ps: { acc: [], pos: [] } }
+        }
+      }
+    };
+    expect(() => sanitizeFreedomBrokerReportNetAssets(valid, '2026-02-30', receivedAt)).toThrow('date is invalid');
+    expect(() => sanitizeFreedomBrokerReportNetAssets(valid, reportDate, 0)).toThrow('receipt time is invalid');
+  });
+
+  it('does not expose raw account, cash or position payloads', () => {
+    const result = sanitizeFreedomBrokerReportNetAssets({
+      report: {
+        account: {
+          net_assets: 100,
+          currency: 'USD',
+          account_id: 'private-account',
+          positions_from_ts: {
+            ps: {
+              acc: [{ curr: 'USD', s: 50, private_cash: 'secret' }],
+              pos: [{ i: 'AAPL.US', q: 1, posval: 50, private_position: 'secret' }]
+            }
+          }
+        }
+      }
+    }, reportDate, receivedAt);
+    expect(JSON.stringify(result)).not.toContain('private-account');
+    expect(JSON.stringify(result)).not.toContain('private_cash');
+    expect(JSON.stringify(result)).not.toContain('private_position');
   });
 });
 
