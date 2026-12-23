@@ -55,8 +55,18 @@ export function createBrokerNetAssetsHistoryRuntime(
 
   const sync = (): Promise<number> => {
     const scope = dependencies.getScope();
-    if (!scope) return Promise.resolve(0);
+    if (!scope) {
+      reset();
+      return Promise.resolve(0);
+    }
     if (inFlight && inFlightScope === scope) return inFlight;
+    if (inFlightScope && inFlightScope !== scope) {
+      generation += 1;
+      cancelScheduledBatch?.();
+      cancelScheduledBatch = null;
+      inFlight = null;
+      inFlightScope = null;
+    }
 
     const runGeneration = ++generation;
     inFlightScope = scope;

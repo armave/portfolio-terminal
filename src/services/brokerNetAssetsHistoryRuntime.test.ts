@@ -45,6 +45,42 @@ describe('broker Net Assets history backfill', () => {
     expect(onChanged).toHaveBeenCalledWith('admin:session-1', 3);
   });
 
+  it('backfills newest dates first in bounded batches and resumes on the background scheduler', async () => {
+    let history: BrokerNetAssetsObservation[] = [];
+    let nextBatch: (() => void) | null = null;
+    const fetchReport = vi.fn(async (date: string) => observation(date, 9000, fetchReport.mock.calls.length));
+    const runtime = createBrokerNetAssetsHistoryRuntime({
+      getScope: () => 'admin:session-1',
+      isScopeCurrent: () => true,
+      getRange: () => ({ startDate: '2026-12-18', endDate: '2026-12-28' }),
+      getHistory: () => history,
+      fetchReport,
+      saveHistory: next => { history = next; return true; },
+      onChanged: () => undefined,
+      delay: async () => undefined,
+      maxReportsPerBatch: 2,
+      scheduleNextBatch: callback => {
+        nextBatch = callback;
+        return () => { nextBatch = null; };
+      }
+    });
+
+    await expect(runtime.sync()).resolves.toBe(2);
+    expect(fetchReport.mock.calls.map(([date]) => date)).toEqual(['2026-12-28', '2026-12-24']);
+    expect(nextBatch).toBeTypeOf('function');
+
+    const resume = nextBatch;
+    nextBatch = null;
+    resume?.();
+    // The scheduled next batch starts synchronously until its first awaited report.
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(fetchReport.mock.calls.map(([date]) => date)).toEqual([
+      '2026-12-28', '2026-12-24', '2026-12-23', '2026-12-22'
+    ]);
+    runtime.reset();
+  });
+
   it('deduplicates concurrent sync calls for the same account session', async () => {
     let release: ((value: BrokerNetAssetsObservation) => void) | undefined;
     const fetchReport = vi.fn(() => new Promise<BrokerNetAssetsObservation>(resolve => {

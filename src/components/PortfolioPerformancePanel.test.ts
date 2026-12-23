@@ -61,13 +61,15 @@ describe('Portfolio Performance panel integration', () => {
     expect(chartSource).toContain('data-testid="portfolio-net-assets-trend"');
     expect(chartSource).toContain("['week', 'Week']");
     expect(chartSource).toContain("['all', 'All time']");
-    expect(chartSource).toContain('selectBrokerNetAssetsSnapshots(netAssetsSnapshots)');
+    expect(chartSource).not.toContain('performanceValuations');
+    expect(chartSource).not.toContain('fallback');
+    expect(source).toContain('observations={history.brokerNetAssetsHistory}');
     expect(chartSource).toContain('savePortfolioPerformancePeriodPreference(next)');
     expect(chartSource).toContain("data-valuation-source=\"broker\"");
     expect(chartSource).toContain('data-testid="net-assets-single-observation"');
     expect(chartSource).toContain('buildNetAssetsTrendGeometry(brokerNetAssetsSnapshots.map');
     expect(chartSource).toContain('data-testid="net-assets-source"');
-    expect(chartSource).toContain('data-testid="net-assets-fallback-warning"');
+    expect(chartSource).not.toContain('data-testid="net-assets-fallback-warning"');
     expect(chartSource).toContain('data-testid="net-assets-source-legend"');
     expect(chartSource).toContain('data-testid="net-assets-observation"');
   });

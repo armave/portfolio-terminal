@@ -89,6 +89,16 @@ The browser DevTools Network panel should now show a persistent WebSocket reques
 
 Guests use the same public q stream, but their requested ticker set is derived only from their own server-filtered guest portfolio projection. The Worker continues to deny guest access to account-wide portfolio, orders, fills, cashflows and private portfolio events.
 
+## Broker-reported Net Assets history
+
+The historical Net Assets endpoint `?action=freedom-net-assets-report&date=YYYY-MM-DD` is an administrator-only, GET-only, no-store proxy for TradeNet `getBrokerReport`. The Worker fixes the command to `getBrokerReport`, the report block to `account_at_end`, the time cut to `23:59:59`, and the date window to the prior calendar day through the requested report date. Clients cannot supply arbitrary upstream commands or report blocks.
+
+The Worker validates the report account snapshot and finite `report.account.net_assets`, verifies a single explicit/observable USD currency, and returns only the normalized total and safe date/source metadata. It does not forward the raw report, account ID, cash rows, securities rows or credentials. In historical per-position detail, `posval` is the historical value field; `market_value` and `close_price` may reflect current quote data and are not used to reconstruct the chart total.
+
+The browser stores validated observations in the account's `brokerNetAssetsHistory`, separate from app-derived performance valuation snapshots. Missing or invalid broker reports are not replaced with app estimates or current quotes. The backfill is sequential, newest-first, capped at 50 requests per batch, and resumes in the background with account-session guards.
+
+The connected TradeNet MCP report command requires HMAC credentials; authenticated private-account payload inspection must be performed through the configured production Worker, not by exposing credentials to the browser or an agent session.
+
 ## Portfolio WebSocket versus REST reconciliation
 
 The administrator-only `?action=freedom-portfolio-snapshot` action obtains one authenticated production `portfolio` event, requires `loaded === true`, and returns only the same normalized USD account and position fields exposed by the existing `freedom-positions` REST action. Non-USD rows, broker IDs unrelated to the app's existing position contract, timestamps, session identifiers, credentials, and raw payload fields are omitted. The application now uses this authenticated WebSocket snapshot as the primary source for account balances and positions. The existing `freedom-positions` REST action (`getPositionJson`) is requested at most once as fallback when the initial socket is unavailable, times out, returns an incomplete/unloaded snapshot, or fails validation; the completed snapshot or fallback result is reused for later refreshes in the same authenticated page session. Both sources pass through the same `normalizeFreedomPortfolio` contract. The admin Settings reconciliation check can still request both sources independently and compare field-level values with a 0.01 numeric tolerance; that comparison is read-only and never writes to the portfolio store or changes saved holdings.
