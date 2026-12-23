@@ -506,7 +506,6 @@ async function getYahooCredentials() {
  * Preserve the response envelope expected by normalizeFreedomPortfolio().
  */
 /** Return only fields required to identify open sell-limit orders. */
-export 
 
 
 /**
@@ -540,7 +539,6 @@ export
  * Prefer FIX (the combined NYSE/Nasdaq market); older payload variants may
  * expose the exchanges separately, in which case report MIXED when they differ.
  */
-export 
 
 /**
  * Resolve one compact US-equities phase from the public markets event.
@@ -548,7 +546,6 @@ export
  * report MIXED when their normalized states disagree rather than choosing one.
  * Preserve only the documented schedule/time fields; provider payloads stay bounded.
  */
-export 
 
 
 
@@ -556,14 +553,12 @@ export
 
 
 
-export 
 
 /**
  * Normalize only the authoritative total from a TradeNet account_at_end broker
  * report. Historical position quote fields are deliberately not used to
  * reconstruct the reported total.
  */
-export 
 
 async function handleWorkerRequest(request, env) {
 
@@ -1089,6 +1084,13 @@ const worker = {
 
 export default worker;
 
+export {
+    sanitizeFreedomActiveOrders,
+    normalizeFreedomUsMarketPhase,
+    selectFreedomUsMarketStatus,
+    sanitizeFreedomPositions,
+    sanitizeFreedomBrokerReportNetAssets
+} from "./worker/freedomRoutesLegacy.js";
 export { PortfolioStateDO } from "./state-store.js";
 export { BrokerStreamDO } from "./worker/brokerStreamStore.js";
 export { PortfolioTenantDO } from "./tenant-state-store.js";

@@ -38,7 +38,7 @@ export function createFreedomRouteHandlers(dependencies) {
     fetchWithTimeout,
     logServerDiagnostic
   } = dependencies;
-function sanitizeFreedomActiveOrders(response) {
+export function sanitizeFreedomActiveOrders(response) {
     const candidates = [
         response,
         response?.data?.result?.orders,
@@ -449,7 +449,7 @@ async function diagnoseFreedomOrdersStream(env, corsHeaders) {
     });
 }
 
-function normalizeFreedomUsMarketPhase(value) {
+export function normalizeFreedomUsMarketPhase(value) {
     const code = String(value || "").trim().toUpperCase().replaceAll(" ", "").replaceAll("_", "").replaceAll("-", "");
     if (["PREV", "PRE", "PREPRE", "PREMARKET"].includes(code)) return "PREMARKET";
     if (["OPEN", "REGULAR", "MARKET", "TRADING"].includes(code)) return "MARKET";
@@ -458,7 +458,7 @@ function normalizeFreedomUsMarketPhase(value) {
     return null;
 }
 
-function selectFreedomUsMarketStatus(eventSummary) {
+export function selectFreedomUsMarketStatus(eventSummary) {
     const rows = Array.isArray(eventSummary?.marketPreview) ? eventSummary.marketPreview : [];
     const normalizedCode = value => String(value || "").trim().toUpperCase();
     const safeValue = value => typeof value === "string"
@@ -997,7 +997,7 @@ function sanitizeFreedomStreamQuote(payload, requestedSymbol) {
     return sanitized;
 }
 
-function sanitizeFreedomPositions(response) {
+export function sanitizeFreedomPositions(response) {
     // A portfolio snapshot is a single atomic account+positions envelope.
     // Missing one array is not an empty array: reject it so callers retain the
     // last known-good snapshot rather than accidentally clearing exposure.
@@ -1088,7 +1088,7 @@ function sanitizeFreedomPositions(response) {
     };
 }
 
-function sanitizeFreedomBrokerReportNetAssets(response, reportDate, receivedAt = Date.now()) {
+export function sanitizeFreedomBrokerReportNetAssets(response, reportDate, receivedAt = Date.now()) {
     const isDateOnly = value => {
         if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
         const timestamp = Date.parse(value + "T00:00:00.000Z");
@@ -1370,7 +1370,6 @@ function sanitizeFreedomBrokerReportNetAssets(response, reportDate, receivedAt =
    * @returns {Promise<Response | null>}
    */
   async function handleFreedomRoute(request, env, incomingUrl, action, symbol, accountRole, accountId, corsHeaders) {
-    const url = incomingUrl;
             if (action === "freedom-fx-rates") {
                 const baseCurrency = (incomingUrl.searchParams.get("baseCurrency") || "").trim().toUpperCase();
                 const currencies = (incomingUrl.searchParams.get("currencies") || "")

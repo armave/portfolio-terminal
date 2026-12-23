@@ -27,14 +27,6 @@ const COOLDOWN_MIGRATION_KEY = "migration:broker-stream-cooldown-from-portfolio-
  */
 export class BrokerStreamDO extends PortfolioStateDO {
   /**
-   * @param {DurableObjectState} ctx
-   * @param {Env} env
-   */
-  constructor(ctx, env) {
-    super(ctx, env);
-  }
-
-  /**
    * @param {unknown} body
    * @param {number} [status]
    * @returns {Response}
