@@ -83,6 +83,11 @@ describe('Portfolio Performance panel integration', () => {
     expect(chartSource).not.toContain('data-testid="net-assets-inspection"');
     expect(chartSource).toContain('data-tooltip-side={position.side}');
     expect(chartSource).toContain('bottomInset: NET_ASSETS_TOOLTIP_AXIS_INSET');
+    expect(chartSource).toContain('data-testid="net-assets-tooltip-change-percent"');
+    expect(chartSource).toContain('formatPercentageChange(percentageChange)');
+    expect(chartSource).toContain('items-baseline justify-between gap-2 whitespace-nowrap');
+    expect(chartSource).not.toContain('observationInspection.absoluteChange');
+    expect(chartSource).not.toContain('formatSignedMoney');
     expect(chartSource).toContain('data-testid="net-assets-active-value-label"');
     expect(chartSource).toContain('type: \'pointer-down\'');
     expect(chartSource).toContain('type: \'pointer-up\'');
