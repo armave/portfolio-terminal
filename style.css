@@ -7151,6 +7151,10 @@ table tbody tr:hover {
 
 /* Workspace header: center navigation and status controls in one balanced row. */
 @media (min-width: 1101px) {
+  #mainTerminalView {
+    --workspace-sticky-header-offset: 4.75rem;
+  }
+
   #boardHeaderBanner.board-header-banner {
     box-sizing: border-box;
     align-items: center;
