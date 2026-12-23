@@ -112,8 +112,7 @@ export function downsampleNetAssetsTrendInput(
 
   const bucketCount = Math.max(1, Math.floor((target - 2) / 2));
   const interiorCount = sorted.length - 2;
-  const sampled: NetAssetsTrendInput[] = [sorted[0]];
-  let lastIndex = 0;
+  const sampledIndices = new Set<number>([0, sorted.length - 1]);
 
   for (let bucket = 0; bucket < bucketCount; bucket += 1) {
     const start = 1 + Math.floor((interiorCount * bucket) / bucketCount);
@@ -127,14 +126,21 @@ export function downsampleNetAssetsTrendInput(
       if (sorted[index].equity > sorted[maximumIndex].equity) maximumIndex = index;
     }
 
-    for (const index of [minimumIndex, maximumIndex].sort((a, b) => a - b)) {
-      if (index !== lastIndex) sampled.push(sorted[index]);
-      lastIndex = index;
+    sampledIndices.add(minimumIndex);
+    sampledIndices.add(maximumIndex);
+  }
+
+  // Preserve both actual reports around every missing trading-day gap. This can
+  // modestly exceed the render budget when the history itself is very sparse,
+  // but ensures downsampling never hides a short segment between two gaps.
+  for (let index = 1; index < sorted.length; index += 1) {
+    if (getMissingTradingDateRange(sorted[index - 1].timestamp, sorted[index].timestamp)) {
+      sampledIndices.add(index - 1);
+      sampledIndices.add(index);
     }
   }
 
-  if (lastIndex !== sorted.length - 1) sampled.push(sorted[sorted.length - 1]);
-  return sampled;
+  return [...sampledIndices].sort((a, b) => a - b).map(index => sorted[index]);
 }
 
 /** Return the nearest original observation index for pointer and keyboard inspection. */

@@ -100,6 +100,28 @@ describe('Net Assets rendering helpers', () => {
     expect(sampled).not.toBe(input);
   });
 
+  it('preserves actual observations on both sides of missing trading-day gaps when downsampling', () => {
+    const dates = [
+      '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-07',
+      '2026-12-08', '2026-12-10', '2026-12-11', '2026-12-14',
+      '2026-12-15', '2026-12-16', '2026-12-17', '2026-12-18',
+      '2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24', '2026-12-28'
+    ];
+    const input = dates.map((date, index) => ({
+      timestamp: Date.parse(date + 'T00:00:00.000Z'),
+      equity: 1_000 + index
+    }));
+    const sampled = downsampleNetAssetsTrendInput(input, 4);
+    const sampledDates = new Set(sampled.map(point => new Date(point.timestamp).toISOString().slice(0, 10)));
+
+    expect(sampledDates.has('2026-12-03')).toBe(true);
+    expect(sampledDates.has('2026-12-07')).toBe(true);
+    expect(sampledDates.has('2026-12-08')).toBe(true);
+    expect(sampledDates.has('2026-12-10')).toBe(true);
+    expect(sampledDates.has('2026-12-01')).toBe(true);
+    expect(sampledDates.has('2026-12-28')).toBe(true);
+  });
+
   it('finds the nearest actual observation without interpolation', () => {
     const input = [
       { timestamp: 10, equity: 100 },
