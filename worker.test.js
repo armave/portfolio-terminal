@@ -1814,10 +1814,15 @@ describe('Freedom authenticated quote WebSocket stream', () => {
     expect(response.status).toBe(200);
     expect((await response.json()).ok).toBe(true);
     expect(namespace.idFromName).toHaveBeenCalledWith('portfolio_state');
-    expect(stateStub.fetch).toHaveBeenCalledWith(
-      'https://portfolio-state.internal/internal/freedom-tradenet-session',
-      expect.objectContaining({ method: 'GET' })
-    );
+    const internalSessionRequest = stateStub.fetch.mock.calls
+      .map(([request]) => request)
+      .find((request) => new URL(request.url).pathname === '/internal/freedom-tradenet-session');
+    expect(internalSessionRequest).toBeInstanceOf(Request);
+    expect(internalSessionRequest.url).toBe('https://portfolio-state.internal/internal/freedom-tradenet-session');
+    expect(internalSessionRequest.method).toBe('GET');
+    expect(internalSessionRequest.headers.get('X-Portfolio-State-Timestamp')).toMatch(/^\\d+$/);
+    expect(internalSessionRequest.headers.get('X-Portfolio-State-Nonce')).toMatch(/^[a-f0-9]{32}$/i);
+    expect(internalSessionRequest.headers.get('X-Portfolio-State-Assertion')).toMatch(/^[a-f0-9]{64}$/i);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(new URL(String(fetchMock.mock.calls[0][0])).searchParams.get('SID')).toBe(sid);
   });
@@ -8108,6 +8113,7 @@ describe("server diagnostic log redaction", () => {
 
   it("keeps Worker and Durable Object failure call sites free of raw error serialization", () => {
     const workerSource = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
+    const freedomRoutesSource = readFileSync(new URL("./worker/freedomRoutesLegacy.js", import.meta.url), "utf8");
     const stateStoreSource = readFileSync(new URL("./state-store.js", import.meta.url), "utf8");
     expect(workerSource).not.toContain('console.error("Persistent TradeNet quote socket failed", error)');
     expect(workerSource).not.toContain('console.error("Persistent TradeNet account socket failed", error)');
@@ -8115,7 +8121,7 @@ describe("server diagnostic log redaction", () => {
     expect(workerSource).not.toContain('console.error("Account Durable Object request failed", error)');
     expect(workerSource).not.toContain("...fields");
     expect(stateStoreSource).not.toContain('error instanceof Error ? error.message : "unknown error"');
-    expect(workerSource).toContain('logServerDiagnostic("error", "tradenet_quote_stream_failed", error)');
+    expect(freedomRoutesSource).toContain('logServerDiagnostic("error", "tradenet_quote_stream_failed", error)');
     expect(stateStoreSource).toContain('logServerDiagnostic("warn", "session_cleanup_deferred", error)');
   });
 });
