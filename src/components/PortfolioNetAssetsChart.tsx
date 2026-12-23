@@ -98,6 +98,16 @@ function formatUtcDateAxisTick(timestamp: number, selectedSpanMs: number): strin
   }).format(new Date(timestamp));
 }
 
+function formatCompactAxisMoney(value: number, currency: string): string {
+  const compact = Math.abs(value) >= 1_000;
+  return new Intl.NumberFormat(getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US', {
+    style: 'currency',
+    currency,
+    notation: compact ? 'compact' : 'standard',
+    maximumFractionDigits: compact ? 1 : 2
+  }).format(value);
+}
+
 function clamp(value: number, minimum: number, maximum: number): number {
   return Math.min(maximum, Math.max(minimum, value));
 }
@@ -547,12 +557,16 @@ export function PortfolioNetAssetsChart({
               <title>{label('Net assets')}</title>
               <g transform={isNarrowViewport ? 'scale(0.5 1)' : undefined}>
                 {geometry.gridlines.map((line, index) => (
-                  <g key={index}>
-                    <line x1="160" x2="862" y1={line.y} y2={line.y} stroke="currentColor" strokeDasharray="3 5" class="text-slate-800" />
-                    <text x="152" y={line.y + 3.5} textAnchor="end" class="fill-slate-500" fontSize="10">
-                      {formatMoney(line.value, currency)}
-                    </text>
-                  </g>
+                  <line
+                    key={index}
+                    x1="160"
+                    x2="862"
+                    y1={line.y}
+                    y2={line.y}
+                    stroke="currentColor"
+                    strokeDasharray="3 5"
+                    class="text-slate-700"
+                  />
                 ))}
                 {geometry.gaps.map(gap => (
                   <rect
@@ -613,31 +627,53 @@ export function PortfolioNetAssetsChart({
                     />
                   </g>
                 )}
-                <g aria-label={label('Net assets date axis')} data-testid="net-assets-date-axis">
-                  {geometry.dateAxisTicks.map((tick, index) => (
-                    <g key={tick.timestamp} data-testid="net-assets-date-tick">
-                      <line
-                        x1={tick.x}
-                        x2={tick.x}
-                        y1="178"
-                        y2="183"
-                        stroke="currentColor"
-                        class="text-slate-500"
-                      />
-                      <text
-                        x={tick.x}
-                        y="199"
-                        textAnchor={index === 0 ? 'start' : index === geometry.dateAxisTicks.length - 1 ? 'end' : 'middle'}
-                        class="fill-slate-500"
-                        fontSize="10"
-                      >
-                        {formatUtcDateAxisTick(tick.timestamp, (plotBounds?.endAt ?? tick.timestamp) - (plotBounds?.startAt ?? tick.timestamp))}
-                      </text>
-                      <title>{formatUtcDate(tick.timestamp)}</title>
-                    </g>
-                  ))}
-                </g>
+                {geometry.dateAxisTicks.map(tick => (
+                  <line
+                    key={tick.timestamp}
+                    x1={tick.x}
+                    x2={tick.x}
+                    y1="178"
+                    y2="184"
+                    stroke="currentColor"
+                    strokeWidth="1.2"
+                    class="text-slate-400"
+                  />
+                ))}
               </g>
+              <g aria-label={label('Net assets value axis')} data-testid="net-assets-value-axis">
+                {geometry.gridlines.map((line, index) => (
+                  <text
+                    key={index}
+                    x={isNarrowViewport ? 76 : 152}
+                    y={line.y + 4}
+                    textAnchor="end"
+                    class="fill-slate-300"
+                    fontSize={isNarrowViewport ? 12 : 11}
+                    fontWeight="600"
+                  >
+                    {formatCompactAxisMoney(line.value, currency)}
+                    <title>{formatMoney(line.value, currency)}</title>
+                  </text>
+                ))}
+              </g>
+              <g aria-label={label('Net assets date axis')} data-testid="net-assets-date-axis">
+                {geometry.dateAxisTicks.map((tick, index) => (
+                  <g key={tick.timestamp} data-testid="net-assets-date-tick">
+                    <text
+                      x={isNarrowViewport ? tick.x * 0.5 : tick.x}
+                      y="200"
+                      textAnchor={index === 0 ? 'start' : index === geometry.dateAxisTicks.length - 1 ? 'end' : 'middle'}
+                      class="fill-slate-300"
+                      fontSize={isNarrowViewport ? 12 : 11}
+                      fontWeight="600"
+                    >
+                      {formatUtcDateAxisTick(tick.timestamp, (plotBounds?.endAt ?? tick.timestamp) - (plotBounds?.startAt ?? tick.timestamp))}
+                      <title>{formatUtcDate(tick.timestamp)}</title>
+                    </text>
+                  </g>
+                ))}
+              </g>
+
             </svg>
           </div>
 

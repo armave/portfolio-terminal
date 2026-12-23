@@ -93,6 +93,13 @@ describe('Portfolio Performance panel integration', () => {
     expect(chartSource).toContain('onPointerDown={handleNavigatorPointerDown}');
     expect(chartSource).toContain('aria-label={label(accessibleLabel)}');
     expect(chartSource).toContain('data-testid="net-assets-date-axis"');
+    expect(chartSource).toContain('data-testid="net-assets-value-axis"');
+    expect(chartSource).toContain('function formatCompactAxisMoney(value: number, currency: string): string');
+    expect(chartSource).toContain('formatCompactAxisMoney(line.value, currency)');
+    expect(chartSource).toContain('x={isNarrowViewport ? 76 : 152}');
+    expect(chartSource).toContain('x={isNarrowViewport ? tick.x * 0.5 : tick.x}');
+    expect(chartSource).toContain('fontSize={isNarrowViewport ? 12 : 11}');
+    expect(chartSource).toContain('fill-slate-300');
     expect(chartSource).toContain('data-testid="net-assets-date-tick"');
     expect(chartSource).toContain('buildNetAssetsObservedPlotBounds');
     expect(chartSource).toContain('data-testid="net-assets-selected-range"');

@@ -6745,8 +6745,27 @@ table tbody tr:hover {
   display: grid;
   gap: 0.25rem;
 }
+/* Center selected Margin sections across the phone-width rail. */
 @media (max-width: 767px) {
-  .margin-section-nav { margin-inline: -0.1rem; }
+  .margin-section-nav {
+    justify-content: center;
+    gap: 0.125rem;
+    margin-inline: -0.1rem;
+    padding-inline: 0.3rem;
+    overflow-x: hidden;
+  }
+
+  .margin-section-nav a {
+    min-width: 0;
+    flex: 1 1 0;
+    padding-inline: 0.15rem;
+    font-size: clamp(0.58rem, 2.5vw, 0.68rem);
+    line-height: 1.15;
+    text-align: center;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
   .ticker-scenario-outlook { padding: 0.65rem; }
 }
 
@@ -7099,22 +7118,30 @@ table tbody tr:hover {
   #boardHeaderBanner.board-header-banner {
     box-sizing: border-box;
     align-items: center;
-    padding-block: 0.25rem;
+    padding: 0.4rem clamp(0.55rem, 1vw, 0.9rem);
   }
 
   #boardHeaderBanner .workspace-header-controls {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 0.75rem;
-    min-height: 3.5rem;
-    padding: 0;
+    gap: 1rem;
+    min-height: 3.75rem;
+    padding: 0.15rem 0.3rem;
   }
 
   #boardHeaderBanner #tickerTabs {
-    min-height: 3.5rem;
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 0;
+    min-height: 3.75rem;
     align-items: center;
-    padding-block: 0;
+    gap: 0.75rem;
+    padding: 0.125rem 0.35rem;
+  }
+
+  #boardHeaderBanner .workspace-nav-button {
+    padding-inline: clamp(0.65rem, 0.85vw, 0.95rem);
   }
 
   #boardHeaderBanner #tickerTabs > .workspace-nav-primary-list,
@@ -7126,6 +7153,7 @@ table tbody tr:hover {
     align-self: center;
     align-items: center;
     flex-shrink: 0;
+    gap: 0.5rem;
   }
 
   #boardHeaderBanner .workspace-header-status-pill,
