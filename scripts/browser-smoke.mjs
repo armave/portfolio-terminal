@@ -10,7 +10,8 @@ const port = Number(process.env.BROWSER_SMOKE_PORT || 4173);
 const appUrl = `http://${host}:${port}/portfolio-terminal/`;
 const isBeforeVisualSnapshot = (process.env.UX_SCREENSHOT_DIR ?? '').endsWith('/before');
 const expectResponsiveShell = !isBeforeVisualSnapshot;
-const expectsPortfolioChartNavigation = !isBeforeVisualSnapshot;
+// Chart navigation was merged into both dev and main before this baseline; expect it in both captures.
+const expectsPortfolioChartNavigation = true;
 const workerOrigin = 'https://trading-proxy.armenavetisyan-sa.workers.dev';
 
 const server = spawn(
