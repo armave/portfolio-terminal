@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { readStylesheet } from './stylesheetTestUtils';
 
-const stylesheet = readFileSync(new URL('../../style.css', import.meta.url), 'utf8');
+const stylesheet = readStylesheet();
 const smokeSource = readFileSync(new URL('../../scripts/browser-smoke.mjs', import.meta.url), 'utf8');
 const marker = '/* Fluid workspace layout: adapt to the space each desk actually receives. */';
 const compactStyles = (source: string) => source.replace(/\s+/g, '');
@@ -22,6 +23,8 @@ describe('fluid workspace styles', () => {
   });
 
   it('keeps the main portfolio workspace single-column without a command console', () => {
+    expect(appSource).toContain('class="main-terminal-view');
+    expect(appSource).toContain('projection-table-container table-scroll-wrapper');
     expect(fluidStyles).toMatch(/container-name:\s*portfolio-workspace;/);
     expect(fluidStyles).toMatch(/#tradingWorkspaceGrid\.trading-workspace-grid\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/s);
     expect(fluidStyles).not.toMatch(/grid-template-columns:\s*minmax\(0,\s*1\.72fr\)\s+minmax\(20rem,\s*0\.88fr\)/s);

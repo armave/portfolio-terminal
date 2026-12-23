@@ -1,7 +1,8 @@
+import { readStylesheet } from './stylesheetTestUtils';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-const stylesheet = readFileSync(new URL('../../style.css', import.meta.url), 'utf8');
+const stylesheet = readStylesheet();
 const readabilityStyles = stylesheet.slice(stylesheet.lastIndexOf(
   '/* Financial readability: prioritize decision-critical figures over metadata. */'
 ));

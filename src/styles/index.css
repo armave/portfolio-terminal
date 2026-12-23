@@ -1,0 +1,26 @@
+@import "tailwindcss";
+
+/* Application rules share one layer ordered after Tailwind v4 utilities. */
+@layer app;
+
+@import "./tokens.css" layer(app);
+@import "./base.css";
+@import "./layout.css" layer(app);
+@import "./tables.css" layer(app);
+@import "./layout-refinements.css" layer(app);
+@import "./portfolio-summary.css" layer(app);
+@import "./interaction-refinements.css" layer(app);
+@import "./tables-responsive.css" layer(app);
+@import "./desks/shared-workspace.css" layer(app);
+@import "./desks/margin-structure.css" layer(app);
+@import "./desks/settings-core.css" layer(app);
+@import "./modals-refinements.css" layer(app);
+@import "./desks/margin-controls.css" layer(app);
+@import "./desks/settings-navigation.css" layer(app);
+@import "./desks/margin-risk.css" layer(app);
+@import "./desks/shared-pages.css" layer(app);
+@import "./desks/margin-summary.css" layer(app);
+@import "./desks/history.css" layer(app);
+@import "./desks/settings-mobile.css" layer(app);
+@import "./desks/margin-workspace.css" layer(app);
+@import "./desks/mobile-shell.css" layer(app);

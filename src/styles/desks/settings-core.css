@@ -1,0 +1,238 @@
+/* Settings: fluid toolbar, calmer panels, and tables that retain their detail. */
+.settings-desk {
+  display: grid;
+  gap: var(--layout-stack-gap, 1rem);
+  min-width: 0;
+  width: 100%;
+  container-name: settings-workspace;
+  container-type: inline-size;
+}
+
+.settings-desk>*,
+.settings-desk .settings-toolbar>*,
+.settings-desk .settings-panel {
+  min-width: 0;
+}
+
+.settings-desk .settings-toolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: stretch;
+  gap: clamp(0.65rem, 1.2cqw, 1rem);
+}
+
+.settings-desk .settings-toolbar>div {
+  min-width: 0;
+  justify-content: center;
+  align-content: center;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--surface-radius, 0.875rem);
+  background: rgba(15, 23, 42, 0.34);
+  padding: clamp(0.65rem, 1.1cqw, 1rem);
+}
+
+.settings-desk .settings-panel {
+  padding: clamp(0.75rem, 1vw, 0.95rem);
+  border-color: var(--border-card);
+  border-radius: calc(var(--surface-radius, 0.875rem) + 0.125rem);
+  background:
+    linear-gradient(145deg, rgba(30, 41, 59, 0.2), transparent 60%),
+    rgba(15, 23, 42, 0.38);
+  box-shadow: 0 0.5rem 1.5rem rgba(0, 0, 0, 0.14);
+  transition:
+    border-color 180ms var(--motion-fluid, ease),
+    background-color 180ms var(--motion-fluid, ease),
+    box-shadow 200ms var(--motion-fluid, ease);
+}
+
+.settings-desk .settings-panel:hover {
+  border-color: rgba(148, 163, 184, 0.24);
+}
+
+.settings-desk .settings-panel > summary {
+  display: flex;
+  min-height: 2.75rem;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid rgba(100, 116, 139, 0.34);
+  border-radius: 0.7rem;
+  background: rgba(30, 41, 59, 0.38);
+  line-height: 1.35;
+}
+
+.settings-desk .settings-panel > summary:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}
+
+.settings-desk .settings-user-form {
+  align-items: end;
+}
+
+.settings-desk .settings-user-form>* {
+  min-width: 0;
+  width: 100%;
+}
+
+.settings-desk .settings-table-scroll {
+  margin: 0;
+  max-width: 100%;
+  border-radius: 0.75rem;
+}
+
+.settings-desk .settings-table-scroll table {
+  min-width: 49rem;
+}
+
+.settings-desk .settings-user-cards,
+.settings-desk .settings-user-card {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.settings-desk .settings-user-card-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-width: 0;
+  margin-bottom: 0.85rem;
+  padding-bottom: 0.65rem;
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: 0.8rem;
+}
+
+.settings-desk .settings-user-card-fields>label {
+  display: grid;
+  gap: 0.3rem;
+  min-width: 0;
+  color: var(--text-muted);
+  font-size: 0.68rem;
+  font-weight: 600;
+}
+
+.settings-desk .settings-user-card-fields input,
+.settings-desk .settings-user-card-fields select {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid rgb(51 65 85);
+  border-radius: 0.5rem;
+  background: rgb(15 23 42);
+  color: var(--text-primary);
+  font-size: 0.82rem;
+}
+
+.settings-desk .settings-user-card-fields input:focus-visible,
+.settings-desk .settings-user-card-fields select:focus-visible {
+  border-color: var(--border-focus);
+  outline: 2px solid rgba(34, 211, 238, 0.35);
+  outline-offset: 1px;
+}
+
+.settings-desk .settings-user-card-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.85rem;
+}
+
+.settings-desk .settings-user-card-actions>button {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 2.75rem;
+}
+
+.settings-desk .settings-user-pagination {
+  min-width: 0;
+}
+
+.settings-desk .settings-user-pagination>div {
+  min-width: 0;
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+
+.settings-desk .settings-rules-form {
+  min-width: 0;
+}
+
+.settings-desk .settings-rules-form > .grid {
+  column-gap: 1rem;
+  row-gap: 0.85rem;
+}
+
+.settings-desk #portfolioSettingsForm > div:last-child {
+  align-items: center;
+  gap: 0.75rem 1rem;
+}
+
+.settings-desk #portfolioSettingsForm > div:last-child > div {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+.settings-desk #portfolioSettingsForm > div:last-child button {
+  min-height: 2.75rem;
+  padding-inline: 0.85rem;
+}
+
+.settings-desk .settings-broker-rules>summary {
+  border-radius: 0.625rem;
+  padding: 0.75rem;
+  background: rgba(15, 23, 42, 0.38);
+  transition: color 160ms var(--motion-fluid, ease), background-color 160ms var(--motion-fluid, ease);
+}
+
+.settings-desk .settings-broker-rules[open]>div {
+  animation: settings-content-enter 180ms var(--motion-fluid, ease) both;
+}
+
+@keyframes settings-content-enter {
+  from {
+    opacity: 0;
+    transform: translateY(0.25rem);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@container settings-workspace (min-width: 54rem) {
+  .settings-desk .settings-toolbar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 639px) {
+  .settings-desk .settings-toolbar>div {
+    justify-content: center;
+    gap: .75rem;
+  }
+
+  .settings-desk .settings-user-panel {
+    padding: 0.75rem;
+  }
+
+  #boardTitleActions {
+    display: flex;
+    flex-direction: row;
+    justify-content: center;
+    align-items: center;
+    gap: 0.75rem;
+  }
+
+  #boardTitleRow>div,
+  #daysToBreakeven {
+    text-align: center;
+  }
+}
+

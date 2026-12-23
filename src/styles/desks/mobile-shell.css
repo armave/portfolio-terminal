@@ -1,0 +1,253 @@
+/* Mobile workspace navigation: floating, icon-led primary destinations. */
+@media (max-width: 639px) {
+  .main-terminal-view {
+    padding-bottom: calc(6rem + env(safe-area-inset-bottom));
+  }
+
+  .mobile-workspace-nav {
+    position: fixed;
+    left: max(0.75rem, env(safe-area-inset-left));
+    right: max(0.75rem, env(safe-area-inset-right));
+    bottom: calc(0.5rem + env(safe-area-inset-bottom));
+    display: flex;
+    width: auto;
+    max-width: 32rem;
+    align-items: stretch;
+    justify-content: space-between;
+    gap: 0.25rem;
+    margin-inline: auto;
+    padding: 0.375rem;
+    border: 1px solid rgba(71, 85, 105, 0.72);
+    border-radius: 1.125rem;
+    background: rgba(8, 15, 29, 0.92);
+    box-shadow: 0 -0.5rem 2rem rgba(2, 6, 23, 0.28), 0 0.75rem 2rem rgba(2, 6, 23, 0.28);
+    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(20px);
+  }
+
+  .mobile-workspace-nav__tab {
+    position: relative;
+    display: flex;
+    min-height: 3.5rem;
+    min-width: 0;
+    flex: 1 1 0;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.25rem;
+    padding: 0.375rem 0.125rem;
+    border: 1px solid transparent;
+    border-radius: 0.8rem;
+    background: transparent;
+    color: var(--palette-slate-400);
+    font-family: var(--font-sans, ui-sans-serif, system-ui, sans-serif);
+    font-size: 0.64rem;
+    font-weight: 700;
+    line-height: 1.1;
+    text-align: center;
+    white-space: nowrap;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+    transition: background-color 120ms ease-out, border-color 120ms ease-out, color 120ms ease-out, transform 120ms ease-out;
+  }
+
+  .mobile-workspace-nav__tab .workspace-nav-button__icon {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+
+  .mobile-workspace-nav__label {
+    display: block;
+    max-width: 100%;
+    line-height: 1.1;
+  }
+
+  .mobile-workspace-nav__tab:active {
+    background: rgba(13, 148, 136, 0.2);
+    transform: scale(0.97);
+  }
+
+  .mobile-workspace-nav__tab:focus-visible {
+    outline: 2px solid var(--border-focus);
+    outline-offset: -2px;
+  }
+
+  .mobile-workspace-nav__tab[aria-current="page"] {
+    border-color: rgba(45, 212, 191, 0.24);
+    background: rgba(13, 148, 136, 0.17);
+    color: var(--palette-teal-300);
+  }
+
+  /* The phone dock owns destinations; the header retains only Margin tickers. */
+  #tickerTabs[data-margin-active="false"] {
+    display: none;
+  }
+
+  #tickerTabs[data-margin-active="true"] {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 0.375rem;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    padding: 0.25rem 0.125rem 0.5rem;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+    scroll-snap-type: x proximity;
+  }
+
+  #tickerTabs[data-margin-active="true"] > .workspace-nav-primary-list {
+    display: none;
+  }
+
+  #tickerTabs[data-margin-active="true"] > .workspace-nav-ticker-list {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    gap: 0.375rem;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+    scroll-snap-type: x proximity;
+  }
+
+  #tickerTabs[data-margin-active="true"] > .workspace-nav-ticker-list > button[data-nav-kind="margin-ticker"] {
+    min-height: 2.75rem;
+    flex: 0 0 auto;
+    scroll-snap-align: start;
+  }
+
+  .workspace-header-status {
+    justify-content: center;
+    flex-wrap: wrap;
+    width: 100%;
+  }
+
+  .workspace-header-status-pill {
+    max-width: 100%;
+    flex-wrap: wrap;
+    overflow: visible;
+    white-space: normal;
+  }
+
+  .net-assets-inspection-tooltip {
+    min-width: 0;
+    max-width: min(11.75rem, calc(100% - 1rem));
+    padding: 0.45rem 0.55rem;
+  }
+}
+
+@media (min-width: 640px) and (max-width: 767px) {
+  #tickerTabs {
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+
+  #tickerTabs > .workspace-nav-primary-list,
+  #tickerTabs > .workspace-nav-ticker-list {
+    flex: 1 1 100%;
+    width: 100%;
+    max-width: 100%;
+  }
+
+  #tickerTabs > .workspace-nav-primary-list {
+    flex-wrap: wrap;
+    justify-content: center;
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
+
+  #tickerTabs > .workspace-nav-ticker-list {
+    justify-content: flex-start;
+  }
+}
+
+@media (min-width: 640px) {
+  .main-terminal-view {
+    padding-bottom: 1.5rem;
+    --workspace-sticky-header-offset: 4rem;
+  }
+
+  #boardHeaderBanner {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    background: rgb(2 6 23 / 92%);
+    backdrop-filter: blur(12px);
+  }
+}
+
+/* The header grows when navigation and status groups wrap into separate rows. */
+@media (min-width: 640px) and (max-width: 1100px) {
+  .main-terminal-view {
+    --workspace-sticky-header-offset: 6rem;
+  }
+
+  .main-terminal-view:has(#tickerTabs > .workspace-nav-ticker-list) {
+    --workspace-sticky-header-offset: 10rem;
+  }
+}
+
+/* Workspace header: center navigation and status controls in one balanced row. */
+@media (min-width: 1101px) {
+  .main-terminal-view {
+    --workspace-sticky-header-offset: 4.75rem;
+  }
+
+  #boardHeaderBanner.board-header-banner {
+    box-sizing: border-box;
+    align-items: center;
+    padding: 0.4rem clamp(0.55rem, 1vw, 0.9rem);
+  }
+
+  #boardHeaderBanner .workspace-header-controls {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    min-height: 3.75rem;
+    padding: 0.15rem 0.3rem;
+  }
+
+  #boardHeaderBanner #tickerTabs {
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 0;
+    min-height: 3.75rem;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.125rem 0.35rem;
+  }
+
+  #boardHeaderBanner .workspace-nav-button {
+    padding-inline: clamp(0.65rem, 0.85vw, 0.95rem);
+  }
+
+  #boardHeaderBanner #tickerTabs > .workspace-nav-primary-list,
+  #boardHeaderBanner #tickerTabs > .workspace-nav-ticker-list {
+    align-items: center;
+  }
+
+  #boardHeaderBanner .workspace-header-status {
+    align-self: center;
+    align-items: center;
+    flex-shrink: 0;
+    gap: 0.5rem;
+  }
+
+  #boardHeaderBanner .workspace-header-status-pill,
+  #boardHeaderBanner .workspace-header-sync {
+    align-self: center;
+  }
+}
+
+

@@ -1,7 +1,8 @@
+import { readStylesheet } from './stylesheetTestUtils';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-const stylesheet = readFileSync(new URL('../../style.css', import.meta.url), 'utf8');
+const stylesheet = readStylesheet();
 
 describe('shared UI palette tokens', () => {
   it('defines neutral, accent and status palette tokens at the root design-system boundary', () => {

@@ -1,7 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { readStylesheet } from './stylesheetTestUtils';
+import { readFileSync } from 'node:fs';
 
-const stylesheet = readFileSync(new URL('../../style.css', import.meta.url), 'utf8');
+const stylesheet = readStylesheet();
 const rootTokens = stylesheet.match(/^:root\s*\{([\s\S]*?)^\}/m)?.[1] ?? '';
 const reducedMotionRules = stylesheet.match(/@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{/g) ?? [];
 const contrastRules = stylesheet.match(/@media\s*\(prefers-contrast:\s*more\)\s*\{/g) ?? [];

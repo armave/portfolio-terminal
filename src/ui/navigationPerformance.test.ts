@@ -1,3 +1,4 @@
+import { readStylesheet } from './stylesheetTestUtils';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
@@ -80,7 +81,7 @@ describe('Settings layout organization', () => {
       '../components/SettingsSyncBackupSection.tsx',
       '../components/SettingsWorkspaceAdminSection.tsx'
     ].map(path => readSource(path)).join('\n');
-    const styles = readSource('../../style.css');
+    const styles = readStylesheet();
     const translations = readSource('../services/i18n-ru.ts');
 
     expect(settings).toContain('settings-account-summary');
@@ -89,9 +90,9 @@ describe('Settings layout organization', () => {
     expect(settings).toContain('settings-backup-actions');
     expect(settings).toContain('settings-data-safety-note');
     expect(settings).toContain('settings-user-heading');
-    expect(styles).toContain('#settingsDesk .settings-toolbar--organized');
+    expect(styles).toContain('.settings-desk .settings-toolbar--organized');
     expect(styles).toContain('@container settings-workspace (min-width: 54rem)');
-    expect(styles).toContain('#settingsDesk .settings-data-safety-note p');
+    expect(styles).toContain('.settings-desk .settings-data-safety-note p');
     expect(translations).toContain('"Account actions": "Действия с учётной записью"');
     expect(translations).toContain("'Portfolio data refresh and backup controls': 'Обновление данных портфеля и управление резервными копиями'");
   });

@@ -1,4 +1,4 @@
-import '../style.css';
+import './styles/index.css';
 import { h, render } from 'preact';
 import { PwaShell } from './PwaShell';
 import { registerSW } from 'virtual:pwa-register';

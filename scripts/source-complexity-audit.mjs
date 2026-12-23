@@ -118,8 +118,22 @@ async function main() {
     console.log('\nNo files exceed the line-count advisory.');
   }
 
-  const cssPath = path.join(root, 'style.css');
-  const css = await readFile(cssPath, 'utf8');
+  const stylesheetEntryPath = path.join(root, 'src/styles/index.css');
+  const stylesheetEntry = await readFile(stylesheetEntryPath, 'utf8');
+  const stylesheetImports = [...stylesheetEntry.matchAll(
+    /^@import\s+["']\.\/([^"']+\.css)["'](?:\s+layer\(app\))?;\s*$/gm
+  )].map(match => match[1]);
+  if (stylesheetImports.length === 0) {
+    throw new Error('No local CSS modules are imported by src/styles/index.css.');
+  }
+  const stylesheetModules = await Promise.all(stylesheetImports.map(async modulePath => {
+    if (modulePath.split('/').includes('..')) throw new Error('CSS module import escapes src/styles/.');
+    return {
+      path: modulePath,
+      content: await readFile(path.join(root, 'src/styles', modulePath), 'utf8')
+    };
+  }));
+  const css = stylesheetModules.map(module => module.content).join('\n');
   const repeatedSelectors = new Map();
   const selectorPattern = /(?:^|})\s*([^@{}][^{}]*)\s*\{/gm;
   for (const match of css.matchAll(selectorPattern)) {
@@ -130,11 +144,11 @@ async function main() {
   const duplicates = [...repeatedSelectors.entries()]
     .filter(([, count]) => count > 1)
     .sort((a, b) => b[1] - a[1]);
-  console.log(`\nRepeated CSS selectors in style.css (${duplicates.length} selector groups):`);
+  console.log(\`\nRepeated CSS selectors across src/styles/index.css (\${duplicates.length} selector groups / \${stylesheetModules.length} modules):\`);
   for (const [selector, count] of duplicates.slice(0, 30)) {
-    console.log(`  ${String(count).padStart(3)}  ${selector}`);
+    console.log(\`  \${String(count).padStart(3)}  \${selector}\`);
   }
-  if (duplicates.length > 30) console.log(`  ... ${duplicates.length - 30} additional selector groups omitted`);
+  if (duplicates.length > 30) console.log(\`  ... \${duplicates.length - 30} additional selector groups omitted\`);
 
   if (complexFunctions.length) {
     console.log(`\nFunctions over ${FUNCTION_LINE_LIMIT} lines or control-flow marker count ${FUNCTION_MARKER_LIMIT}+ (${complexFunctions.length}):`);

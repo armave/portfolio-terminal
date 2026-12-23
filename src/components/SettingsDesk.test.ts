@@ -1,3 +1,4 @@
+import { readStylesheet } from '../ui/stylesheetTestUtils';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { findSettingsSectionMatches, readBrokerRulesFormValues, toBrokerRulesFormValues } from './SettingsDesk';
@@ -309,9 +310,9 @@ describe('Margin Intelligence encryption migration controls', () => {
 describe('guest Settings layout', () => {
   it('uses a single full-width action column for guests instead of leaving an empty second column', () => {
     const source = readSettingsSource();
-    const styles = readFileSync(new URL('../../style.css', import.meta.url), 'utf8');
+    const styles = readStylesheet();
     expect(source).toContain("account?.role === 'guest' ? 'settings-account-actions--guest' : ''");
-    expect(styles).toContain('#settingsDesk .settings-account-actions--guest');
+    expect(styles).toContain('.settings-desk .settings-account-actions--guest');
     expect(styles).toContain('grid-template-columns: minmax(0, 1fr);');
   });
 
@@ -433,14 +434,14 @@ describe('Settings section navigation layout', () => {
 
   it('uses grouped desktop navigation and a compact native section picker on mobile', () => {
     const source = readSettingsSource();
-    const styles = readFileSync(new URL('../../style.css', import.meta.url), 'utf8');
+    const styles = readStylesheet();
     expect(source).toContain('settings-section-nav-groups');
     expect(source).toContain('settings-section-nav-mobile');
     expect(source).toContain('<optgroup label={translateText(\'Workspace\')}>');
     expect(source).toContain('<optgroup label={translateText(\'Portfolio\')}>');
     expect(source).toContain('<optgroup label={translateText(\'Management & help\')}>');
-    expect(styles).toContain('#settingsDesk .settings-section-nav-group');
-    expect(styles).toContain('#settingsDesk .settings-section-nav-mobile select');
+    expect(styles).toContain('.settings-desk .settings-section-nav-group');
+    expect(styles).toContain('.settings-desk .settings-section-nav-mobile select');
     expect(styles).toContain('grid-template-columns: repeat(3, minmax(0, 1fr));');
     expect(styles).toContain('grid-template-columns: repeat(2, minmax(0, 1fr));');
   });
@@ -455,7 +456,7 @@ describe('Settings section navigation layout', () => {
   });
 
   it('adds consistent inner padding and sticky-nav-aware anchor spacing to Settings sections', () => {
-    const styles = readFileSync(new URL('../../style.css', import.meta.url), 'utf8');
+    const styles = readStylesheet();
     const settingsStyles = styles.slice(styles.lastIndexOf('/* Settings navigation, section spacing, and compact mobile section picker. */'));
     expect(settingsStyles).toContain('padding: clamp(0.9rem, 1.35vw, 1.25rem);');
     expect(settingsStyles).toContain('scroll-margin-top: 14rem;');
@@ -637,32 +638,32 @@ describe('Settings responsive workspace and destructive-action framing', () => {
 
 
 describe('Settings layout consistency', () => {
-  const styles = readFileSync(new URL('../../style.css', import.meta.url), 'utf8');
+  const styles = readStylesheet();
 
   it('keeps explicitly flex-based section headings and their info triggers on one aligned row', () => {
-    const headingRule = styles.match(/#settingsDesk\s+\.settings-section-heading\.flex\s*\{([^}]*)\}/)?.[1] ?? '';
+    const headingRule = styles.match(/.settings-desk\s+\.settings-section-heading\.flex\s*\{([^}]*)\}/)?.[1] ?? '';
     expect(headingRule).toContain('display: flex;');
     expect(headingRule).toContain('align-items: center;');
     expect(headingRule).toContain('flex-wrap: wrap;');
-    expect(styles).toContain('#settingsDesk .settings-section-heading.flex > [data-info-tooltip]');
+    expect(styles).toContain('.settings-desk .settings-section-heading.flex > [data-info-tooltip]');
   });
 
   it('uses padded settings panels and consistent keyboard-accessible disclosure triggers', () => {
-    const panelRule = styles.match(/#settingsDesk\s+\.settings-panel\s*\{(?=[^}]*padding: clamp)([^}]*)\}/)?.[1] ?? '';
-    const summaryRule = styles.match(/#settingsDesk\s+\.settings-panel\s*>\s*summary\s*\{([^}]*)\}/)?.[1] ?? '';
+    const panelRule = styles.match(/.settings-desk\s+\.settings-panel\s*\{(?=[^}]*padding: clamp)([^}]*)\}/)?.[1] ?? '';
+    const summaryRule = styles.match(/.settings-desk\s+\.settings-panel\s*>\s*summary\s*\{([^}]*)\}/)?.[1] ?? '';
     expect(panelRule).toContain('padding: clamp(0.75rem, 1vw, 0.95rem);');
     expect(summaryRule).toContain('min-height: 2.75rem;');
     expect(summaryRule).toContain('padding: 0.65rem 0.8rem;');
-    expect(styles).toContain('#settingsDesk .settings-panel > summary:focus-visible');
+    expect(styles).toContain('.settings-desk .settings-panel > summary:focus-visible');
   });
 
   it('keeps settings inputs full-width and portfolio action controls usable on narrow screens', () => {
-    const fieldRule = styles.match(/#settingsDesk \.settings-rules-form input,\s*#settingsDesk \.settings-rules-form select\s*\{([^}]*)\}/)?.[1] ?? '';
+    const fieldRule = styles.match(/.settings-desk \.settings-rules-form input,\s*.settings-desk \.settings-rules-form select\s*\{([^}]*)\}/)?.[1] ?? '';
     expect(fieldRule).toContain('width: 100%;');
     expect(fieldRule).toContain('min-height: 2.75rem;');
-    expect(styles).toContain('#settingsDesk #portfolioSettingsForm > div:last-child > div');
+    expect(styles).toContain('.settings-desk #portfolioSettingsForm > div:last-child > div');
     expect(styles).toContain('@media (max-width: 639px)');
-    expect(styles).toContain('#settingsDesk #portfolioSettingsForm > div:last-child button');
+    expect(styles).toContain('.settings-desk #portfolioSettingsForm > div:last-child button');
   });
 });
 

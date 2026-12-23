@@ -1,0 +1,218 @@
+@media (max-width: 1024px) {
+  .portfolio-metrics-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 639px) {
+  .portfolio-metrics-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.portfolio-metric {
+  min-width: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: 0.625rem;
+  background: var(--bg-surface-subtle);
+  padding: 0.375rem 0.75rem;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+}
+
+.portfolio-metric-label {
+  display: block;
+  margin-bottom: 0.15rem;
+  color: var(--text-muted);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.045em;
+  text-transform: uppercase;
+}
+
+.portfolio-metric-value {
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+#boardQuoteMeta {
+  color: var(--text-muted);
+}
+
+.board-header-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+}
+
+.board-title-row {
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.stock-external-link,
+#boardExternalLinks a {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  padding: 0.25rem 0.5rem;
+  border-radius: 0.25rem;
+  line-height: 1;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease;
+}
+
+#finvizLink,
+.stock-link-finviz {
+  background: rgba(59, 130, 246, 0.18);
+  border: 1px solid var(--palette-blue-500);
+  color: #60a5fa;
+}
+
+#finvizLink:hover,
+.stock-link-finviz:hover {
+  background: rgba(59, 130, 246, 0.35);
+}
+
+#stocktwitsLink,
+.stock-link-stocktwits {
+  background: rgba(6, 182, 212, 0.18);
+  border: 1px solid var(--palette-cyan-500);
+  color: var(--palette-cyan-400);
+}
+
+#stocktwitsLink:hover,
+.stock-link-stocktwits:hover {
+  background: rgba(6, 182, 212, 0.32);
+  color: var(--palette-cyan-200);
+}
+
+#tvChartLink,
+.stock-link-tv-chart {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid #e4e4e7;
+  color: var(--palette-white);
+}
+
+#tvChartLink:hover,
+.stock-link-tv-chart:hover {
+  background: rgba(255, 255, 255, 0.2);
+  border: 1px solid var(--palette-white);
+  color: var(--palette-white);
+}
+
+#tvIdeasLink,
+.stock-link-tv-ideas {
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid #71717a;
+  color: #a1a1aa;
+}
+
+#tvIdeasLink:hover,
+.stock-link-tv-ideas:hover {
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid #d4d4d8;
+  color: #f4f4f5;
+}
+
+#boardTitle {
+  word-break: normal;
+  letter-spacing: -0.025em;
+}
+
+#marketInsightsContent {
+  font-family: var(--font-mono);
+}
+
+#auth-container {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: #020305;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.auth-card {
+  max-width: 26rem;
+  background: var(--bg-card);
+  border: 1px solid var(--border-card);
+  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.6), 0 10px 10px -5px rgba(0, 0, 0, 0.5);
+}
+
+#auth-container input[type="password"] {
+  background: #090c13;
+  color: var(--text-primary);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  letter-spacing: 0.08em;
+}
+
+#mainDeskContainer,
+#cashCushionContainer,
+#closedHistoryContainer,
+#settings {
+  position: relative;
+  z-index: 1;
+}
+
+/*
+ * Keep the active desk and trading terminal side by side only when both columns
+ * have enough room. auto-fit naturally moves the terminal below the desk on
+ * narrower viewports, including intermediate widths and zoomed layouts.
+ */
+.trading-workspace-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+  min-width: 0;
+}
+
+@media (min-width: 48rem) {
+  .trading-workspace-grid {
+    gap: 1rem;
+  }
+}
+
+.desktop-workspace-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.desktop-workspace-grid>* {
+  min-width: 0;
+}
+
+@media (min-width: 1024px) {
+  .desktop-workspace-grid {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 1.5rem;
+    align-items: start;
+  }
+
+  .desktop-workspace-grid .projection-table-container {
+    max-width: 100%;
+    margin: 0;
+  }
+
+  .desktop-workspace-grid .projection-table-container table {
+    width: 100%;
+    max-width: 100%;
+    margin: 0;
+  }
+}
+
+.table-scroll-wrapper,
