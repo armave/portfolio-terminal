@@ -1,5 +1,6 @@
 // Shared with the Cloudflare Worker live Market Depth stream; keep this path in deploy-worker.yml.
 import { createFreedomMarketDepthBook } from "./src/services/freedomMarketDepth.js";
+import { fetchFreedomTradeNetWebSocket, hasFreedomMarketDepthSnapshot } from "./worker/freedomMarketDepthTransport.js";
 import { logServerDiagnostic } from "./safeServerDiagnostics.js";
 import { createTradeNetSafeError, getTradeNetErrorResponse } from "./worker/tradenetErrors.js";
 import { classifyTradeNetLoginPayloadFailure, getTradeNetLoginProviderRetryAfterMilliseconds } from "./worker/tradenetLogin.js";
@@ -73,7 +74,6 @@ const HISTORICAL_FX_RATE_TIMES_KEY = "market-data:historical-fx:request-times:v1
 const HISTORICAL_FX_RATE_LIMIT_WINDOW_MS = 60_000;
 const HISTORICAL_FX_RATE_LIMIT_MAX_REQUESTS = 4;
 const HISTORICAL_FX_CACHE_MAX_ENTRIES = 100;
-const FREEDOM_TRADENET_SOCKET_CONNECT_TIMEOUT_MS = 12_000;
 const FREEDOM_DEPTH_STREAM_TICKET_TTL_MS = 60_000;
 const FREEDOM_DEPTH_STREAM_MAX_LIFETIME_MS = 30 * 60 * 1000;
 const FREEDOM_DEPTH_STREAM_IDLE_TIMEOUT_MS = 60_000;
@@ -94,58 +94,8 @@ const FREEDOM_STREAM_TICKET_PREFIXES = [
 const FREEDOM_STREAM_TICKET_CLEANUP_BATCH_SIZE = 256;
 const FREEDOM_STREAM_TICKET_CLEANUP_CURSOR_KEY = "maintenance:freedom-stream-ticket-cleanup:v1";
 
-function hasFreedomMarketDepthSnapshot(payload, requestedSymbol) {
-  const symbol = String(requestedSymbol || "").trim().toUpperCase();
-  let found = false;
-  const visit = value => {
-    if (found || value === null || typeof value !== "object") return;
-    if (Array.isArray(value)) {
-      for (const item of value) visit(item);
-      return;
-    }
-    if (Array.isArray(value.dom)) {
-      visit(value.dom);
-      return;
-    }
-    const responseSymbol = typeof value.i === "string"
-      ? value.i.trim().toUpperCase()
-      : symbol;
-    const rawSequence = value.m ?? value.n;
-    if (rawSequence === undefined || rawSequence === null ||
-        (typeof rawSequence !== "number" && typeof rawSequence !== "string") ||
-        (typeof rawSequence === "string" && rawSequence.trim() === "")) return;
-    const sequence = Number(rawSequence);
-    const hasFullSnapshotRows = Array.isArray(value.ins) &&
-      Array.isArray(value.del) && Array.isArray(value.upd);
-    const rawDepth = value.cnt;
-    const depth = typeof rawDepth === "number" || typeof rawDepth === "string"
-      ? Number(rawDepth)
-      : null;
-    const hasReportedDepth = depth !== null && Number.isSafeInteger(depth) && depth >= 0 &&
-      !(typeof rawDepth === "string" && rawDepth.trim() === "");
-    if (responseSymbol === symbol && Number.isSafeInteger(sequence) &&
-        sequence === 0 && hasFullSnapshotRows && hasReportedDepth) {
-      found = true;
-    }
-  };
-  visit(payload);
-  return found;
-}
 // SQLite-backed Durable Object rows are smaller than the Worker request limit.
 // Keep each encrypted state/history chunk comfortably below the row ceiling.
-
-async function fetchFreedomTradeNetWebSocket(url) {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), FREEDOM_TRADENET_SOCKET_CONNECT_TIMEOUT_MS);
-  try {
-    return await fetch(url, {
-      headers: { Upgrade: "websocket" },
-      signal: controller.signal
-    });
-  } finally {
-    clearTimeout(timeout);
-  }
-}
 
 const AUTH_USERS_KEY = "auth:users";
 const AUTH_CLOUD_KEY_KEY = "auth:cloud-encryption-key";

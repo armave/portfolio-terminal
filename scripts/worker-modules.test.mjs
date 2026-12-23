@@ -29,6 +29,8 @@ import {
   openTradeNetWebSocket
 } from '../worker/tradenetWs.js';
 import { createProviderResponseCache, withProviderCacheMetadata } from '../worker/providerResponseCache.js';
+import { fetchAllTradeNetCashflows, formatTradeNetHistoryDate } from '../worker/tradeNetHistory.js';
+import { fetchFreedomTradeNetWebSocket, hasFreedomMarketDepthSnapshot } from '../worker/freedomMarketDepthTransport.js';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -745,5 +747,116 @@ describe('shared public provider response cache', () => {
       await expect(cache.set('yahoo_deep', 'AAPL', value, { ttlMs: 60_000 })).resolves.toBeNull();
     }
     await expect(cache.get('yahoo_deep', 'AAPL')).resolves.toBeNull();
+  });
+});
+
+
+describe('Worker TradeNet cashflow history boundary', () => {
+  it('reads every ascending page and preserves the first-page collection shape', async () => {
+    const firstRows = Array.from({ length: 1_000 }, (_, index) => ({ id: String(index + 1) }));
+    const requestTradeNet = vi.fn()
+      .mockResolvedValueOnce({ total: 1_001, cashflow: firstRows, marker: 'first-page' })
+      .mockResolvedValueOnce({ total: 1_001, cashflows: [{ id: '1001' }] });
+    const env = { FREEDOM_PUBLIC_KEY: 'test-public', FREEDOM_PRIVATE_KEY: 'test-private' };
+
+    const result = await fetchAllTradeNetCashflows(env, '2026-10-29', requestTradeNet);
+
+    expect(result.total).toBe(1_001);
+    expect(result.marker).toBe('first-page');
+    expect(result.cashflow).toHaveLength(1_001);
+    expect(result.cashflow[0].id).toBe('1');
+    expect(result.cashflow.at(-1).id).toBe('1001');
+    expect(result).not.toHaveProperty('cashflows');
+    expect(requestTradeNet).toHaveBeenCalledTimes(2);
+    expect(requestTradeNet.mock.calls).toEqual([
+      [env, 'getUserCashFlows', {
+        page: { take: 1_000, skip: 0 },
+        sort: { field: 'datetime', dir: 'ASC' },
+        filters: [{ field: 'date', operator: 'eqormore', value: '2026-10-29' }]
+      }],
+      [env, 'getUserCashFlows', {
+        page: { take: 1_000, skip: 1_000 },
+        sort: { field: 'datetime', dir: 'ASC' },
+        filters: [{ field: 'date', operator: 'eqormore', value: '2026-10-29' }]
+      }]
+    ]);
+  });
+
+  it('rejects changed totals and over-limit histories with the existing safe error codes', async () => {
+    const firstRows = Array.from({ length: 1_000 }, (_, index) => ({ id: String(index + 1) }));
+    const changedTotal = vi.fn()
+      .mockResolvedValueOnce({ total: 1_001, cashflow: firstRows })
+      .mockResolvedValueOnce({ total: 1_002, cashflow: [{ id: '1001' }] });
+    await expect(fetchAllTradeNetCashflows({}, undefined, changedTotal))
+      .rejects.toMatchObject({ code: 'cashflow_pagination_changed' });
+
+    const overLimit = vi.fn().mockResolvedValueOnce({ total: 50_001, cashflow: [] });
+    await expect(fetchAllTradeNetCashflows({}, undefined, overLimit))
+      .rejects.toMatchObject({ code: 'cashflow_retrieval_limit' });
+    expect(overLimit).toHaveBeenCalledOnce();
+  });
+
+  it('formats provider history timestamps in UTC and rejects invalid values', () => {
+    expect(formatTradeNetHistoryDate(Date.parse('2026-10-01T12:34:00.000Z')))
+      .toBe('01.10.2026 12:34');
+    expect(() => formatTradeNetHistoryDate(Number.NaN)).toThrow('Historical date range is invalid.');
+  });
+});
+
+describe('Durable Object Market Depth transport boundary', () => {
+  it('recognizes only a complete sequence-zero snapshot for the requested symbol', () => {
+    const snapshot = {
+      i: 'aapl.us',
+      m: 0,
+      cnt: '0',
+      ins: [],
+      del: [],
+      upd: []
+    };
+    expect(hasFreedomMarketDepthSnapshot([{ dom: [snapshot] }], 'AAPL.US')).toBe(true);
+    expect(hasFreedomMarketDepthSnapshot({ ...snapshot, i: 'MSFT.US' }, 'AAPL.US')).toBe(false);
+    expect(hasFreedomMarketDepthSnapshot({ ...snapshot, m: 1 }, 'AAPL.US')).toBe(false);
+    expect(hasFreedomMarketDepthSnapshot({ ...snapshot, upd: undefined }, 'AAPL.US')).toBe(false);
+    expect(hasFreedomMarketDepthSnapshot({ ...snapshot, cnt: '' }, 'AAPL.US')).toBe(false);
+    expect(hasFreedomMarketDepthSnapshot(null, 'AAPL.US')).toBe(false);
+  });
+
+  it('uses a WebSocket upgrade header and clears the connection timeout on success', async () => {
+    const response = { status: 101, webSocket: {} };
+    const fetchImpl = vi.fn(async () => response);
+
+    await expect(fetchFreedomTradeNetWebSocket('https://wss.tradernet.com/', fetchImpl))
+      .resolves.toBe(response);
+    expect(fetchImpl).toHaveBeenCalledOnce();
+    const [url, init] = fetchImpl.mock.calls[0];
+    expect(url).toBe('https://wss.tradernet.com/');
+    expect(init.headers).toEqual({ Upgrade: 'websocket' });
+    expect(init.signal).toBeInstanceOf(AbortSignal);
+    expect(init.signal.aborted).toBe(false);
+  });
+
+  it('aborts a TradeNet WebSocket handshake when its bounded timeout expires', async () => {
+    vi.useFakeTimers();
+    try {
+      let observedSignal;
+      const fetchImpl = vi.fn((_url, init) => new Promise((_resolve, reject) => {
+        observedSignal = init.signal;
+        init.signal.addEventListener('abort', () => {
+          reject(new DOMException('The operation was aborted.', 'AbortError'));
+        }, { once: true });
+      }));
+      const pending = fetchFreedomTradeNetWebSocket('https://wss.tradernet.com/', fetchImpl);
+      // Attach the rejection handler before advancing the fake clock so Vitest
+      // does not observe the expected AbortError as an unhandled rejection.
+      const outcome = pending.then(
+        () => ({ resolved: true }),
+        error => ({ error })
+      );
+      await vi.advanceTimersByTimeAsync(12_000);
+      await expect(outcome).resolves.toMatchObject({ error: { name: 'AbortError' } });
+      expect(observedSignal.aborted).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
