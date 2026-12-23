@@ -53,6 +53,7 @@ export interface FreedomRouteHandlers {
     action: string | null,
     symbol: string,
     accountRole: WorkerAccountRole,
+    accountId: string,
     corsHeaders: Record<string, string>
   ) => Promise<Response | null>;
   handleFreedomStreamTicketRoute: (

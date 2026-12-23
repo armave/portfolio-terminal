@@ -1369,7 +1369,7 @@ function sanitizeFreedomBrokerReportNetAssets(response, reportDate, receivedAt =
    * @param {Record<string, string>} corsHeaders
    * @returns {Promise<Response | null>}
    */
-  async function handleFreedomRoute(request, env, incomingUrl, action, symbol, accountRole, corsHeaders) {
+  async function handleFreedomRoute(request, env, incomingUrl, action, symbol, accountRole, accountId, corsHeaders) {
     const url = incomingUrl;
             if (action === "freedom-fx-rates") {
                 const baseCurrency = (incomingUrl.searchParams.get("baseCurrency") || "").trim().toUpperCase();

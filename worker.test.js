@@ -4200,7 +4200,7 @@ describe('Freedom cashflows Worker action', () => {
 describe('Freedom broker Net Assets report Worker action', () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  function createWorkerHarness(role = 'admin') {
+  function createWorkerHarness(role = 'admin', accountId = 'broker-report-user') {
     const values = new Map();
     const storage = {
       get: async (key) => values.get(key),
@@ -4217,7 +4217,7 @@ describe('Freedom broker Net Assets report Worker action', () => {
     const stateStub = {
       fetch: async (request) => {
         if (new URL(request.url).pathname === '/api/auth/verify') {
-          return new Response(JSON.stringify({ user: { id: 'broker-report-user', role } }), {
+          return new Response(JSON.stringify({ user: { id: accountId, role } }), {
             status: 200, headers: { 'Content-Type': 'application/json' }
           });
         }
@@ -4317,6 +4317,20 @@ describe('Freedom broker Net Assets report Worker action', () => {
     expect(response.status).toBe(403);
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+  it('requires the authenticated account id and ignores caller-supplied identity parameters', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const harness = createWorkerHarness('admin', '');
+    const response = await worker.fetch(new Request(
+      'https://worker.test/?action=freedom-net-assets-report&date=2026-12-22&accountId=forged-account',
+      { headers: { 'X-App-Auth': 'admin-session' } }
+    ), harness.env);
+
+    expect(response.status).toBe(403);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
 });
 
 describe('Cloudflare authentication edge rate limiting', () => {
