@@ -2,15 +2,15 @@ import type { PortfolioSettings } from '../domain/portfolioSettings';
 import type { ManualPortfolioSyncOperations, ManualPortfolioSyncResult } from './portfolio/manualPortfolioSync';
 import { runManualPortfolioSync } from './portfolio/manualPortfolioSync';
 
-export type PageDataTrigger = 'navigation' | 'section' | 'refresh';
-export type PageDataSection =
+type PageDataTrigger = 'navigation' | 'section' | 'refresh';
+type PageDataSection =
   | 'performance-history'
   | 'market-insights'
   | 'cash-activity'
   | 'broker-reconciliation'
   | 'settings-user-management';
 
-export interface BrokerRuleValues {
+interface BrokerRuleValues {
   annualRate: string;
   dayCountBasis: string;
   maintenanceMargin: string;
@@ -21,7 +21,7 @@ export interface BrokerRuleValues {
   minCommOrder: string;
 }
 
-export interface CloudPullOptions {
+interface CloudPullOptions {
   replaceLocalState?: boolean;
 }
 

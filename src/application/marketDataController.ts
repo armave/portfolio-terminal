@@ -29,7 +29,7 @@ export function createMarketDataStatusStore(
   };
 }
 
-export interface NetAssetsPeriodChange {
+interface NetAssetsPeriodChange {
   period: 'week' | 'month' | 'quarter' | 'half-year' | 'ytd' | 'year' | 'three-years' | 'all' | 'custom';
   startDate?: string;
   endDate?: string;
