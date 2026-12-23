@@ -20,6 +20,9 @@ export interface PortfolioStartupLifecycleDependencies {
 
 export interface PortfolioStartupLifecycleRuntime {
   configureAdminRollover: (enabled: boolean) => void;
+  retryStartup: () => void;
+  continueOffline: () => void;
+  repairBrowserCache: () => Promise<void>;
   bind: () => () => void;
 }
 
@@ -53,22 +56,35 @@ export function createPortfolioStartupLifecycleRuntime(
     dependencies.refreshOnVisibilityChange();
   };
 
-  const handleStartupRetry = (): void => {
+  const retryStartup = (): void => {
     dependencies.setStartupState(true, false);
-    void dependencies.retryStartup();
-  };
-
-  const handleStartupOffline = (): void => {
-    dependencies.setStartupState(true, false);
-    void dependencies.continueStartupOffline();
-  };
-
-  const handleStartupRepair = (): void => {
-    void Promise.resolve(dependencies.repairBrowserAppCache()).catch((error) => {
+    void Promise.resolve(dependencies.retryStartup()).catch((error) => {
       logSafeDiagnostic('error', 'startup', error);
       dependencies.setStartupState(true, true);
     });
   };
+
+  const continueOffline = (): void => {
+    dependencies.setStartupState(true, false);
+    void Promise.resolve(dependencies.continueStartupOffline()).catch((error) => {
+      logSafeDiagnostic('error', 'startup', error);
+      dependencies.setStartupState(true, true);
+    });
+  };
+
+  const repairBrowserCache = async (): Promise<void> => {
+    try {
+      await dependencies.repairBrowserAppCache();
+    } catch (error) {
+      logSafeDiagnostic('error', 'startup', error);
+      dependencies.setStartupState(true, true);
+    }
+  };
+
+  // Backward-compatible event adapters; the shell calls the typed methods directly.
+  const handleStartupRetry = (): void => retryStartup();
+  const handleStartupOffline = (): void => continueOffline();
+  const handleStartupRepair = (): void => { void repairBrowserCache().catch(() => undefined); };
 
   const bind = (): (() => void) => {
     if (isBound) return () => undefined;
@@ -91,5 +107,5 @@ export function createPortfolioStartupLifecycleRuntime(
     };
   };
 
-  return { configureAdminRollover, bind };
+  return { configureAdminRollover, retryStartup, continueOffline, repairBrowserCache, bind };
 }

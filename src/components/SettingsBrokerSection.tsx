@@ -1,5 +1,5 @@
 import { nonAuthFieldProps } from '../ui/nonAuthFieldProps';
-import { emitUiEvent } from '../ui/uiEventBus';
+import { useApplicationRuntime } from '../ui/ApplicationRuntimeContext';
 import { getAppLanguage, translateText } from '../services/i18n';
 import { InfoTooltip } from './InfoTooltip';
 import { readBrokerRulesFormValues, type BrokerRulesFormValues } from './settingsPresentation';
@@ -17,6 +17,7 @@ interface SettingsBrokerSectionProps {
 }
 
 export function SettingsBrokerSection({ canEditBrokerRules, ruleValues, brokerRulesDirty, onCancelChanges, brokerRulesOpen, setBrokerRulesOpen, updateRuleValue, stopOutInputRef, updateStopOutValidity }: SettingsBrokerSectionProps) {
+  const applicationRuntime = useApplicationRuntime();
   return (
     <>
       {canEditBrokerRules && <section id="settings-broker-section" class="settings-section" aria-labelledby="settingsBrokerSectionTitle">
@@ -39,7 +40,7 @@ export function SettingsBrokerSection({ canEditBrokerRules, ruleValues, brokerRu
             updateStopOutValidity();
             if (!form.reportValidity()) return;
             const values = readBrokerRulesFormValues(form, ruleValues);
-            emitUiEvent('settings:save-broker-rules', { values });
+            void applicationRuntime.sync.saveBrokerRules(values);
           }} class="settings-rules-form space-y-2">
             <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-900/50 px-3 py-2" role="status" aria-live="polite">
               <span class={brokerRulesDirty ? 'text-[11px] font-semibold text-amber-200' : 'text-[11px] font-semibold text-emerald-300'}>
@@ -196,7 +197,7 @@ export function SettingsBrokerSection({ canEditBrokerRules, ruleValues, brokerRu
               <button
                 id="resetBrokerRulesButton"
                 type="button"
-                onClick={() => emitUiEvent('settings:reset-broker-rules')}
+                onClick={() => { void applicationRuntime.sync.resetBrokerRules(); }}
                 class="min-h-11 min-w-11 rounded border border-slate-700 px-3 py-1.5 text-xs text-slate-300 hover:bg-slate-800"
               >
                 Restore defaults

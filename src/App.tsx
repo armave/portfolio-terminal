@@ -1,4 +1,5 @@
 import { emitUiEvent, addUiEventListener, removeUiEventListener, type UiEvent } from './ui/uiEventBus';
+import { useApplicationRuntime } from './ui/ApplicationRuntimeContext';
 import { registerKeyboardShortcuts } from './ui/keyboardShortcuts';
 import { isMarginDeskView, isMarginWorkspaceView, isTickerMarginDeskView, shouldShowPortfolioPerformanceHistory } from './ui/tabNavigation';
 import { useCloudStatus, useCloudSyncStatus, useAnalystConsensus, useBoardTitle } from './ui/uiStateStore';
@@ -102,12 +103,11 @@ const MarketDepthModal = lazy(() =>
   import('./components/MarketDepthModal').then(({ MarketDepthModal }) => ({ default: MarketDepthModal }))
 );
 
-interface AppProps {
-  onSaveGatewaySecret: (secret: string) => Promise<boolean>;
-  onStartFreedomAccountStream: (sessionKey: string) => Promise<boolean>;
-}
-
-export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppProps) {
+export function App() {
+  const applicationRuntime = useApplicationRuntime();
+  const navigateToView = useCallback((view: string) => {
+    void applicationRuntime.navigation.navigate(view);
+  }, [applicationRuntime]);
   const [authOpen, setAuthOpen] = useState(false);
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
   const pendingPwaShortcutRef = useRef(
@@ -156,7 +156,7 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
 
   useEffect(() => registerKeyboardShortcuts({
     permissions,
-    onNavigate: (view) => emitUiEvent('portfolio:set-active-view', { view })
+    onNavigate: navigateToView
   }), [
     permissions.canViewMarginDesk,
     permissions.canViewClosedHistory,
@@ -270,13 +270,7 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
       };
     });
 
-    const portfolioDataRefreshed = await new Promise<boolean>((resolve) => {
-      emitUiEvent('portfolio:page-data-demand', {
-        view: 'BALANCE',
-        trigger: 'refresh',
-        resolve
-      });
-    });
+    const portfolioDataRefreshed = await applicationRuntime.sync.requestPageData('BALANCE', 'refresh');
     if (generation !== marginIntelligenceRefreshGenerationRef.current) return;
 
     if (!portfolioDataRefreshed) {
@@ -299,7 +293,7 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
       ticker: requestedReview.ticker,
       refresh: true
     });
-  }, [marginIntelligence]);
+  }, [applicationRuntime, marginIntelligence]);
   const closeExitComparison = useCallback(() => setExitComparisonRequest(null), []);
   const closeBuyMore = useCallback(() => setBuyMoreRequest(null), []);
 
@@ -311,9 +305,7 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
     if (previewReturnBusy) return;
     setPreviewReturnBusy(true);
     try {
-      const error = await new Promise<string | undefined>((resolve) => {
-        emitUiEvent('auth:admin-preview-return', { resolve });
-      });
+      const error = await applicationRuntime.auth.returnToAdminPreview();
       if (error) addToast(translateText(error, getAppLanguage()), 'error');
     } catch (error) {
       addToast(
@@ -323,7 +315,7 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
     } finally {
       setPreviewReturnBusy(false);
     }
-  }, [previewReturnBusy]);
+  }, [applicationRuntime, previewReturnBusy]);
 
 
   useEffect(() => {
@@ -368,8 +360,7 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
     const handleBackupImportRequest = () => {
       if (permissions.canManageBackups) backupImportInputRef.current?.click();
     };
-    const handleAuthUserChanged = (event: UiEvent<{ user: AuthUser | null }>) => {
-      const user = event.detail.user;
+    const handleAuthUserChanged = (user: AuthUser | null) => {
       // Invalidate broker work synchronously, before Preact schedules the state update.
       brokerSessionIdentityRef.current.setIdentity(user ? `${user.role}:${user.id}` : null);
       marginIntelligenceRefreshGenerationRef.current += 1;
@@ -383,18 +374,12 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
     const unsubscribeLanguage = subscribeAppLanguage(() => {
       setLanguageRevision((revision) => revision + 1);
     });
-    const handleScrollWorkspace = () => {
-      requestAnimationFrame(() => {
-        mainWorkspaceRef.current?.scrollIntoView({ behavior: 'auto', block: 'start' });
-      });
-    };
     addUiEventListener('settings:backup-import-request', handleBackupImportRequest);
-    addUiEventListener('app:scroll-workspace', handleScrollWorkspace);
     addUiEventListener('scenario:exit-comparison-request', handleExitComparisonRequest);
     addUiEventListener('scenario:buy-more-request', handleBuyMoreRequest);
     addUiEventListener('market:depth-request', handleMarketDepthRequest);
     addUiEventListener('auth:visibility', handleAuthVisibility);
-    addUiEventListener('auth:user-changed', handleAuthUserChanged);
+    const unsubscribeAuthUser = applicationRuntime.auth.subscribe(handleAuthUserChanged);
     const handleWorkspaceSyncSettled = () => setWorkspaceSyncReady(true);
     addUiEventListener('app:initial-workspace-sync-settled', handleWorkspaceSyncSettled);
     const handleStartupState = (event: UiEvent<{ visible: boolean; failed: boolean }>) => {
@@ -409,17 +394,16 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
     addUiEventListener('app:startup-state', handleStartupState);
     return () => {
       removeUiEventListener('settings:backup-import-request', handleBackupImportRequest);
-      removeUiEventListener('app:scroll-workspace', handleScrollWorkspace);
       removeUiEventListener('scenario:exit-comparison-request', handleExitComparisonRequest);
       removeUiEventListener('scenario:buy-more-request', handleBuyMoreRequest);
       removeUiEventListener('market:depth-request', handleMarketDepthRequest);
       removeUiEventListener('auth:visibility', handleAuthVisibility);
-      removeUiEventListener('auth:user-changed', handleAuthUserChanged);
+      unsubscribeAuthUser();
       removeUiEventListener('app:initial-workspace-sync-settled', handleWorkspaceSyncSettled);
       removeUiEventListener('app:startup-state', handleStartupState);
       unsubscribeLanguage();
     };
-  }, [permissions.canManageBackups, permissions.isAdmin]);
+  }, [applicationRuntime, permissions.canManageBackups, permissions.isAdmin]);
 
   useEffect(() => {
     if (!startupState.readyRequested || startupState.failed) return;
@@ -460,7 +444,7 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
       const shortcutView = resolvePwaShortcutView(shortcutIntent, currentUser.role);
       pendingPwaShortcutRef.current = null;
       if (shortcutView) {
-        emitUiEvent('portfolio:set-active-view', { view: shortcutView });
+        navigateToView(shortcutView);
         if (typeof window !== 'undefined') {
           window.history.replaceState(
             window.history.state,
@@ -478,16 +462,16 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
     // defaults to Balance unless a valid launcher destination was requested.
     if (currentUser?.role === 'guest' &&
       (previousUser?.id !== currentUser.id || previousUser?.role !== 'guest')) {
-      emitUiEvent('portfolio:set-active-view', { view: 'BALANCE' });
+      navigateToView('BALANCE');
     }
 
     if (currentUser && activeDeskView === 'GUEST_HISTORY' && !permissions.canViewGuestTrancheHistory) {
-      emitUiEvent('portfolio:set-active-view', { view: currentUser.role === 'admin' ? 'COMBINED' : 'BALANCE' });
+      navigateToView(currentUser.role === 'admin' ? 'COMBINED' : 'BALANCE');
       return;
     }
     if (currentUser?.role === 'guest' &&
       !['CASH_CUSHION', 'BALANCE', 'GUEST_HISTORY', 'SETTINGS'].includes(activeDeskView)) {
-      emitUiEvent('portfolio:set-active-view', { view: 'BALANCE' });
+      navigateToView('BALANCE');
     }
     if (activeDeskView === 'CLOSED_HISTORY' && permissions.canViewClosedHistory) setHasOpenedClosedHistory(true);
     if (activeDeskView === 'GUEST_HISTORY' && permissions.canViewGuestTrancheHistory) setHasOpenedGuestHistory(true);
@@ -505,8 +489,8 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
 
   useEffect(() => {
     if (!currentUser || !workspaceSyncReady || startupState.visible || authOpen) return;
-    emitUiEvent('portfolio:page-data-demand', { view: activeDeskView, trigger: 'navigation' });
-  }, [activeDeskView, authOpen, currentUser?.id, currentUser?.role, startupState.visible, workspaceSyncReady]);
+    void applicationRuntime.sync.requestPageData(activeDeskView, 'navigation');
+  }, [activeDeskView, applicationRuntime, authOpen, currentUser?.id, currentUser?.role, startupState.visible, workspaceSyncReady]);
 
   useEffect(() => {
     const previousView = previousDeskViewRef.current;
@@ -525,7 +509,7 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
     if (!session) return;
 
     const brokerDataRuntime = createPortfolioBrokerDataRuntime({
-      startAccountStream: onStartFreedomAccountStream,
+      startAccountStream: (sessionKey) => applicationRuntime.marketData.startFreedomAccountStream(sessionKey),
       getAccountId: () => currentUser?.id || '',
       isSessionCurrent: (requestedSession) => brokerSessionIdentityRef.current.isCurrent(requestedSession),
       getCurrentBrokerExecutions: () => portfolioStore.getState().brokerExecutedTrades || [],
@@ -716,12 +700,12 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
                     accountId={currentUser?.id || ''}
                     cloudStatus={cloudStatus}
                     cloudSyncStatus={cloudSyncStatus}
-                    onOpenBalance={() => emitUiEvent('portfolio:set-active-view', { view: 'BALANCE' })}
-                    onOpenTrades={() => emitUiEvent('portfolio:set-active-view', { view: 'CLOSED_HISTORY' })}
-                    onOpenSettings={() => emitUiEvent('portfolio:set-active-view', { view: 'SETTINGS' })}
+                    onOpenBalance={() => navigateToView('BALANCE')}
+                    onOpenTrades={() => navigateToView('CLOSED_HISTORY')}
+                    onOpenSettings={() => navigateToView('SETTINGS')}
                     onOpenReconciliation={() => {
                       setReconciliationRequest((current) => ({ sessionIdentity: accountSession?.identity || '', sessionGeneration: accountSession?.generation ?? -1, requestId: current.requestId + 1 }));
-                      emitUiEvent('portfolio:set-active-view', { view: 'CLOSED_HISTORY' });
+                      navigateToView('CLOSED_HISTORY');
                     }}
                   />
                 </Suspense>
@@ -759,9 +743,7 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
                     updateWorkspaceDisclosurePreference('performanceOpen', open);
                     if (open) {
                       setPerformanceHasOpened(true);
-                      emitUiEvent('portfolio:page-data-demand', {
-                        view: activeDeskView, trigger: 'section', section: 'performance-history'
-                      });
+                      void applicationRuntime.sync.requestPageData(activeDeskView, 'section', 'performance-history');
                     }
                   }}
                 >
@@ -909,7 +891,7 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
 
       {/* Authentication is part of the application tree, not a second Preact root. */}
       <div id="auth-container" class={"auth-overlay " + (authOpen ? "auth-overlay-open" : "")}>
-        <AuthModal isOpen={authOpen} onSaveSecret={onSaveGatewaySecret} />
+        <AuthModal isOpen={authOpen} onSaveSecret={(secret) => applicationRuntime.auth.saveGatewaySecret(secret)} />
       </div>
       {exitComparisonRequest && <Suspense fallback={<ModalLoadingFallback />}>
         <ExitComparisonModal
@@ -940,14 +922,14 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
           const input = event.currentTarget as HTMLInputElement;
           const file = input.files?.[0];
           input.value = '';
-          if (file && permissions.canManageBackups) emitUiEvent('settings:backup-import-file', { file });
+          if (file && permissions.canManageBackups) void applicationRuntime.sync.importBackup(file);
         }}
       />}
       {startupState.visible && <StartupOverlay
         failed={startupState.failed}
-        onRetry={() => emitUiEvent('app:startup-retry', undefined)}
-        onContinueOffline={() => emitUiEvent('app:startup-offline', undefined)}
-        onRepair={() => emitUiEvent('app:startup-repair', undefined)}
+        onRetry={() => { void applicationRuntime.auth.retryStartup(); }}
+        onContinueOffline={() => { void applicationRuntime.auth.continueOffline(); }}
+        onRepair={() => { void applicationRuntime.auth.repairBrowserCache(); }}
       />}
     </>
   );

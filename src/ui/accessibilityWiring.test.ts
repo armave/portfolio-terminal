@@ -22,7 +22,7 @@ describe('Stage 10 accessibility wiring', () => {
     expect(ticker).not.toContain("emitUiEvent('portfolio:sync-request'");
     expect(desk).not.toContain('PortfolioSyncButton');
     expect(desk).not.toContain('Refresh assigned data');
-    expect(settings).toContain("emitUiEvent('portfolio:sync-request'");
+    expect(settings).toContain('applicationRuntime.sync.requestManualSync()');
     expect(app).toContain("aria-label={translateText('Workspace navigation', getAppLanguage())}");
     expect(app).toContain('class="workspace-header-controls"');
     expect(app).not.toContain("emitUiEvent('portfolio:sync-request'");

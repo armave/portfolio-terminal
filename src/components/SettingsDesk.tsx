@@ -1,7 +1,7 @@
 
 import { useState, useEffect, useRef } from 'preact/hooks';
 import { useDeviceDisclosure } from '../ui/useDeviceDisclosure';
-import { emitUiEvent } from '../ui/uiEventBus';
+import { useApplicationRuntime } from '../ui/ApplicationRuntimeContext';
 import { getQuoteRefreshInterval } from '../services/storage';
 import {
   DEFAULT_ADMIN_REFRESH_INTERVAL_MS,
@@ -89,6 +89,7 @@ interface SettingsDeskProps {
 }
 
 export function SettingsDesk({ currentUser }: SettingsDeskProps) {
+  const applicationRuntime = useApplicationRuntime();
   const portfolio = usePortfolio();
   const rules = portfolio.brokerAssumptions;
   const [account, setAccount] = useState<AuthUser | null>(currentUser);
@@ -208,7 +209,7 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
     try {
       const updated = await updateMyLanguage(language);
       setAccount(updated);
-      emitUiEvent('auth:user-changed', { user: updated });
+      applicationRuntime.auth.setCurrentUser(updated);
     } catch (error) {
       logSafeDiagnostic('warn', 'auth', error);
       setLanguageError(translateText('Could not update language.'));
@@ -233,7 +234,7 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
     const fallback = scope === 'guest' ? DEFAULT_GUEST_REFRESH_INTERVAL_MS : DEFAULT_ADMIN_REFRESH_INTERVAL_MS;
     const interval = String(getQuoteRefreshInterval(fallback, scope));
     setRefreshInterval(interval);
-    emitUiEvent('settings:change-refresh-interval', { intervalMs: interval });
+    void applicationRuntime.sync.changeRefreshInterval(interval, false);
   }, [account?.role]);
 
   const {
@@ -256,7 +257,7 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
   const handleIntervalChange = (e: Event) => {
     const val = (e.target as HTMLSelectElement).value;
     setRefreshInterval(val);
-    emitUiEvent('settings:change-refresh-interval', { intervalMs: val, refreshNow: true });
+    void applicationRuntime.sync.changeRefreshInterval(val, true).then((normalized) => setRefreshInterval(String(normalized)));
   };
 
   const handleManualPortfolioSync = async (): Promise<void> => {
@@ -266,9 +267,7 @@ export function SettingsDesk({ currentUser }: SettingsDeskProps) {
     }
 
     setSyncingPortfolio(true);
-    const request = new Promise<ManualPortfolioSyncResult>((resolve) => {
-      emitUiEvent('portfolio:sync-request', { resolve });
-    });
+    const request = applicationRuntime.sync.requestManualSync();
     portfolioSyncPromise.current = request;
     try {
       const result = await request;

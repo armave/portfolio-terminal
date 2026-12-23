@@ -17,6 +17,7 @@ import {
   waitForInitialPwaUpdateCheck
 } from './services/pwaStartupUpdateRuntime';
 import { logSafeDiagnostic } from './services/safeDiagnostics';
+import { createLazyApplicationRuntime } from './application/applicationRuntimeProxy';
 import {
   consumeAutomaticRepairAttemptMarker,
   repairCurrentBrowserAppCache
@@ -67,11 +68,9 @@ function loadApiRuntime(): Promise<ApiRuntime> {
   return apiRuntimePromise;
 }
 
-const handleSaveGatewaySecret = (secret: string): Promise<boolean> =>
-  loadAppRuntime().then((runtime) => runtime.handleSaveGatewaySecret(secret));
-
-const startFreedomAccountStreamForSession = (sessionKey: string): Promise<boolean> =>
-  loadAppRuntime().then((runtime) => runtime.startFreedomAccountStreamForSession(sessionKey));
+const applicationRuntime = createLazyApplicationRuntime(() =>
+  loadAppRuntime().then((runtime) => runtime.applicationRuntime)
+);
 let applyStagedServiceWorkerUpdate: ((reloadPage?: boolean) => Promise<void>) | null = null;
 
 const pwaActivityEvents = ['pointerdown', 'pointermove', 'keydown', 'touchstart', 'wheel', 'input', 'change'] as const;
@@ -288,8 +287,7 @@ function mountPreactApplication() {
   const root = document.getElementById('root');
   if (!root) throw new Error('Missing #root mount element');
   render(h(PwaShell, {
-    onSaveGatewaySecret: handleSaveGatewaySecret,
-    onStartFreedomAccountStream: startFreedomAccountStreamForSession
+    applicationRuntime
   }), root);
 }
 

@@ -1,5 +1,6 @@
 import { getAppLanguage, translateText } from '../services/i18n';
 import { emitUiEvent } from '../ui/uiEventBus';
+import { useApplicationRuntime } from '../ui/ApplicationRuntimeContext';
 
 export interface EmptyStatePanelProps {
   hasCashHoldings: boolean;
@@ -12,6 +13,7 @@ export function EmptyStatePanel({
   brokerSnapshotLoaded,
   brokerSnapshotStatus
 }: EmptyStatePanelProps) {
+  const applicationRuntime = useApplicationRuntime();
   const language = getAppLanguage();
   const snapshotNeedsAttention = brokerSnapshotStatus === 'stale' || brokerSnapshotStatus === 'error';
   const title = hasCashHoldings
@@ -49,7 +51,7 @@ export function EmptyStatePanel({
       <div class="flex flex-wrap gap-2">
         <button
           type="button"
-          onClick={() => emitUiEvent('portfolio:set-active-view', { view: 'BALANCE' })}
+          onClick={() => { void applicationRuntime.navigation.navigate('BALANCE'); }}
           class="min-h-11 rounded border border-cyan-800 bg-cyan-950/40 px-3 py-2 text-xs font-bold text-cyan-200 transition hover:bg-cyan-900/50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300"
         >
           {translateText('Review account holdings', language)}
