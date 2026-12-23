@@ -721,7 +721,7 @@ describe('selected Margin navigation and progressive disclosure', () => {
     expect(sectionNavigationSource).toContain('window.cancelAnimationFrame(pendingFrame)');
     expect(sectionNavigationSource).toContain("'portfolioPerformanceHistory' | 'tickerProjectionsSection' | 'marketInsightsPanel' | null");
     expect(sectionNavigationSource).toContain('onOpenPortfolioChart();');
-    expect(browserSmokeSource).toContain("const expectsPortfolioChartNavigation = !isBeforeVisualSnapshot;");
+    expect(browserSmokeSource).toContain("const expectsPortfolioChartNavigation = true;");
     expect(browserSmokeSource).toContain("...(expectsPortfolioChartNavigation ? ['#portfolioPerformanceHistory'] : [])");
     expect(browserSmokeSource).toContain('if (expectsPortfolioChartNavigation) {');
     expect(appSource).toContain('id="portfolioPerformanceHistory"');

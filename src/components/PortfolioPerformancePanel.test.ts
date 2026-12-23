@@ -73,13 +73,25 @@ describe('Portfolio Performance panel integration', () => {
     expect(chartSource).not.toContain('overflow-x-auto');
     expect(chartSource).toContain("data-valuation-source=\"broker\"");
     expect(chartSource).toContain('data-testid="net-assets-single-observation"');
-    expect(chartSource).toContain('buildNetAssetsTrendGeometry(renderedChartInput, plotBounds, isNarrowViewport ? 4 : 6, chartInput)');
+    expect(chartSource).toMatch(/buildNetAssetsTrendGeometry\(\s*renderedChartInput,[\s\S]*?chartInput\s*\)/);
     expect(chartSource).toContain('data-testid="net-assets-source"');
     expect(chartSource).not.toContain('data-testid="net-assets-fallback-warning"');
     expect(chartSource).toContain('data-testid="net-assets-source-legend"');
     expect(chartSource).toContain('data-testid="net-assets-observation"');
     expect(chartSource).toContain('data-testid="net-assets-crosshair"');
-    expect(chartSource).toContain('data-testid="net-assets-inspection"');
+    expect(chartSource).toContain('data-testid="net-assets-inspection-tooltip"');
+    expect(chartSource).not.toContain('data-testid="net-assets-inspection"');
+    expect(chartSource).toContain('data-tooltip-side={position.side}');
+    expect(chartSource).toContain('data-testid="net-assets-active-value-label"');
+    expect(chartSource).toContain('type: \'pointer-down\'');
+    expect(chartSource).toContain('type: \'pointer-up\'');
+    expect(chartSource).toContain('retainOnRelease: event.pointerType === \'touch\'');
+    expect(chartSource).toContain('onPointerCancel={handleChartPointerCancel}');
+    expect(chartSource).toContain('window.cancelAnimationFrame(inspectionFrameRef.current)');
+    expect(chartSource).toContain('svg.releasePointerCapture(pointerId)');
+    expect(chartSource).toContain('!brokerNetAssetsSnapshots.some(snapshot => snapshot.timestamp === activeTimestamp)');
+    expect(chartSource).toContain('inspectNearestNetAssetsObservation(allBrokerTrendInput, activeTimestamp)');
+    expect(chartSource).not.toContain('setActiveTimestamp');
     expect(chartSource).toContain('data-testid="net-assets-range-navigator"');
     expect(chartSource).toContain('data-testid="net-assets-missing-observations"');
     expect(chartSource).toContain('data-testid="net-assets-missing-gap"');
@@ -93,12 +105,19 @@ describe('Portfolio Performance panel integration', () => {
     expect(chartSource).toContain('onPointerDown={handleNavigatorPointerDown}');
     expect(chartSource).toContain('aria-label={label(accessibleLabel)}');
     expect(chartSource).toContain('data-testid="net-assets-date-axis"');
+    expect(chartSource).toContain('data-testid="net-assets-value-axis"');
+    expect(chartSource).toContain('function formatCompactAxisMoney(value: number, currency: string): string');
+    expect(chartSource).toContain('formatCompactAxisMoney(line.value, currency)');
+    expect(chartSource).toContain('x={isNarrowViewport ? 76 : 152}');
+    expect(chartSource).toContain('x={isNarrowViewport ? tick.x * 0.5 : tick.x}');
+    expect(chartSource).toContain('fontSize={isNarrowViewport ? 12 : 11}');
+    expect(chartSource).toContain('fill-slate-300');
     expect(chartSource).toContain('data-testid="net-assets-date-tick"');
     expect(chartSource).toContain('buildNetAssetsObservedPlotBounds');
     expect(chartSource).toContain('data-testid="net-assets-selected-range"');
     expect(chartSource).toContain("label('Chart spans available broker observations only.')");
     expect(chartSource).toContain('data-testid="net-assets-observed-range"');
-    expect(chartSource).toContain('buildNetAssetsTrendGeometry(renderedChartInput, plotBounds, isNarrowViewport ? 4 : 6, chartInput)');
+    expect(chartSource).toMatch(/buildNetAssetsTrendGeometry\(\s*renderedChartInput,[\s\S]*?chartInput\s*\)/);
   });
 
   it('uses responsive numeric KPI cards and anchors the first monthly breakdown column', () => {
@@ -127,8 +146,6 @@ describe('Portfolio Performance panel integration', () => {
     expect(translatePortfolioPerformanceText('Custom date range', 'ru')).toBe('Произвольный диапазон дат');
     expect(translatePortfolioPerformanceText('Historical range navigator', 'ru')).toBe('Навигация по истории');
     expect(translatePortfolioPerformanceText('Previous range', 'ru')).toBe('Предыдущий диапазон');
-    expect(translatePortfolioPerformanceText('Inspected broker report', 'ru')).toBe('Выбранный отчёт брокера');
-    expect(translatePortfolioPerformanceText('Change since previous report', 'ru')).toBe('Изменение с предыдущего отчёта');
     expect(translatePortfolioPerformanceText('Missing broker reports on expected trading days', 'ru'))
       .toBe('Отсутствуют отчёты брокера за ожидаемые торговые дни');
     expect(translatePortfolioPerformanceText('Line breaks show incomplete report sequences; weekends and exchange holidays are excluded.', 'ru'))

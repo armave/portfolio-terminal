@@ -8,9 +8,16 @@ interface NetAssetsChartPeriodPreference {
   endDate?: string;
 }
 
-interface NetAssetsTrendInput {
+export interface NetAssetsTrendInput {
   timestamp: number;
   equity: number;
+}
+
+export interface NetAssetsObservationInspection {
+  observation: NetAssetsTrendInput;
+  previousObservation: NetAssetsTrendInput | null;
+  absoluteChange: number | null;
+  percentageChange: number | null;
 }
 
 interface NetAssetsTrendCoordinate extends NetAssetsTrendInput {
@@ -161,6 +168,57 @@ export function findNearestNetAssetsTrendInputIndex(
   if (low === 0) return 0;
   const previous = low - 1;
   return timestamp - input[previous].timestamp <= input[low].timestamp - timestamp ? previous : low;
+}
+
+/**
+ * Inspect one actual broker observation and compare it with the immediately
+ * preceding report record. An invalid predecessor keeps the change unavailable.
+ */
+export function inspectNearestNetAssetsObservation(
+  input: readonly NetAssetsTrendInput[],
+  timestamp: number
+): NetAssetsObservationInspection | null {
+  if (!Number.isFinite(timestamp) || input.length === 0) return null;
+  const dated = input.filter(point =>
+    Number.isSafeInteger(point.timestamp) &&
+    point.timestamp > 0
+  ).slice().sort((left, right) => left.timestamp - right.timestamp);
+  if (dated.length === 0 || dated.some((point, index) =>
+    index > 0 && point.timestamp === dated[index - 1].timestamp
+  )) return null;
+
+  const valid = dated.filter(point =>
+    typeof point.equity === 'number' && Number.isFinite(point.equity)
+  );
+  if (valid.length === 0) return null;
+  const index = findNearestNetAssetsTrendInputIndex(valid, timestamp);
+  if (index < 0) return null;
+  const observation = valid[index];
+  const datedIndex = dated.findIndex(point => point.timestamp === observation.timestamp);
+  const previousObservation = datedIndex > 0 ? dated[datedIndex - 1] : null;
+  if (!previousObservation) {
+    return { observation, previousObservation: null, absoluteChange: null, percentageChange: null };
+  }
+  if (typeof previousObservation.equity !== 'number' || !Number.isFinite(previousObservation.equity)) {
+    return { observation, previousObservation, absoluteChange: null, percentageChange: null };
+  }
+
+  const absoluteChange = observation.equity - previousObservation.equity;
+  if (!Number.isFinite(absoluteChange)) {
+    return { observation, previousObservation, absoluteChange: null, percentageChange: null };
+  }
+  const percentageChange = previousObservation.equity === 0
+    ? null
+    : (absoluteChange / previousObservation.equity) * 100;
+
+  return {
+    observation,
+    previousObservation,
+    absoluteChange,
+    percentageChange: percentageChange !== null && Number.isFinite(percentageChange)
+      ? percentageChange
+      : null
+  };
 }
 
 /**
