@@ -1578,11 +1578,26 @@ export function sanitizeFreedomBrokerReportNetAssets(response, reportDate, recei
         response?.report;
     const account = report?.account;
     const netAssetsValue = account?.net_assets;
-    if (netAssetsValue === null || netAssetsValue === undefined || netAssetsValue === "" || typeof netAssetsValue === "boolean") {
+    if (netAssetsValue === null || netAssetsValue === undefined ||
+        (typeof netAssetsValue === "string" && netAssetsValue.trim() === "")) {
         throw new Error("TradeNet broker report is missing net_assets.");
     }
-    const netAssets = Number(netAssetsValue);
-    if (!Number.isFinite(netAssets)) throw new Error("TradeNet broker report net_assets is invalid.");
+
+    let netAssets;
+    if (typeof netAssetsValue === "number") {
+        if (!Number.isFinite(netAssetsValue)) throw new Error("TradeNet broker report net_assets is invalid.");
+        netAssets = netAssetsValue;
+    } else if (typeof netAssetsValue === "string") {
+        const normalizedNetAssets = netAssetsValue.trim();
+        if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(normalizedNetAssets)) {
+            throw new Error("TradeNet broker report net_assets is invalid.");
+        }
+        netAssets = Number(normalizedNetAssets);
+        if (!Number.isFinite(netAssets)) throw new Error("TradeNet broker report net_assets is invalid.");
+    } else {
+        // JavaScript coerces [] and false to zero; only numeric values or numeric strings are valid.
+        throw new Error("TradeNet broker report net_assets is invalid.");
+    }
 
     const snapshot = account?.positions_from_ts?.ps;
     if (!snapshot || typeof snapshot !== "object" || !Array.isArray(snapshot.acc) || !Array.isArray(snapshot.pos)) {
