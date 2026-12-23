@@ -81,11 +81,19 @@ describe('Net Assets chart inspection interaction state', () => {
     expect(state).toMatchObject({ timestamp: 10, pinned: true, pointer: null });
   });
 
-  it('clears stale pinned and drag state after a range change or keyboard Escape', () => {
+  it('clears stale pins and active pointer sessions after a range change or Escape', () => {
     let state = reduceNetAssetsChartInspection(createNetAssetsChartInspectionState(), { type: 'keyboard-select', timestamp: 10 });
     expect(state.pinned).toBe(true);
     state = reduceNetAssetsChartInspection(state, { type: 'range-change' });
     expect(state).toEqual(createNetAssetsChartInspectionState());
+
+    state = reduceNetAssetsChartInspection(createNetAssetsChartInspectionState(), {
+      type: 'pointer-down', pointerId: 12, timestamp: 20, anchor: anchor(90, 50), clientX: 90, clientY: 50
+    });
+    expect(state.pointer?.pointerId).toBe(12);
+    state = reduceNetAssetsChartInspection(state, { type: 'range-change' });
+    expect(state).toEqual(createNetAssetsChartInspectionState());
+
     state = reduceNetAssetsChartInspection(state, { type: 'keyboard-select', timestamp: 10 });
     state = reduceNetAssetsChartInspection(state, { type: 'clear' });
     expect(state).toEqual(createNetAssetsChartInspectionState());
@@ -93,10 +101,10 @@ describe('Net Assets chart inspection interaction state', () => {
 
   it('keeps the tooltip inside the chart at all four edges', () => {
     const edges = [
-      { anchorX: 4, anchorY: 4, pointX: 4, pointY: 4 },
-      { anchorX: 296, anchorY: 4, pointX: 296, pointY: 4 },
-      { anchorX: 4, anchorY: 196, pointX: 4, pointY: 196 },
-      { anchorX: 296, anchorY: 196, pointX: 296, pointY: 196 }
+      { anchorX: 4, anchorY: 4, pointX: 4, pointY: 4, expectedSide: 'right' as const },
+      { anchorX: 296, anchorY: 4, pointX: 296, pointY: 4, expectedSide: 'left' as const },
+      { anchorX: 4, anchorY: 196, pointX: 4, pointY: 196, expectedSide: 'right' as const },
+      { anchorX: 296, anchorY: 196, pointX: 296, pointY: 196, expectedSide: 'left' as const }
     ];
     for (const edge of edges) {
       const position = positionNetAssetsChartTooltip({
@@ -106,6 +114,7 @@ describe('Net Assets chart inspection interaction state', () => {
         tooltipHeight: 82,
         ...edge
       });
+      expect(position.side).toBe(edge.expectedSide);
       expect(position.left).toBeGreaterThanOrEqual(8);
       expect(position.top).toBeGreaterThanOrEqual(8);
       expect(position.left + 180).toBeLessThanOrEqual(292);

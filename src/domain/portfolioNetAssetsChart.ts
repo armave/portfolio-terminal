@@ -172,7 +172,7 @@ export function findNearestNetAssetsTrendInputIndex(
 
 /**
  * Inspect one actual broker observation and compare it with the immediately
- * preceding valid observation. Values are never interpolated or defaulted.
+ * preceding report record. An invalid predecessor keeps the change unavailable.
  */
 export function inspectNearestNetAssetsObservation(
   input: readonly NetAssetsTrendInput[],

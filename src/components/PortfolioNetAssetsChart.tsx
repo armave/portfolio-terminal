@@ -177,8 +177,16 @@ export function PortfolioNetAssetsChart({
   const navigatorDraftBoundsRef = useRef<NetAssetsRangeBounds | null>(null);
 
   const dispatchInspection = (action: NetAssetsChartInspectionAction) => {
-    const next = reduceNetAssetsChartInspection(inspectionStateRef.current, action);
-    if (next === inspectionStateRef.current) return;
+    const current = inspectionStateRef.current;
+    const next = reduceNetAssetsChartInspection(current, action);
+    if (next === current) return;
+    if (action.type === 'clear' || action.type === 'range-change') {
+      const pointerId = current.pointer?.pointerId;
+      const svg = chartSvgRef.current;
+      if (pointerId !== undefined && svg?.hasPointerCapture(pointerId)) {
+        svg.releasePointerCapture(pointerId);
+      }
+    }
     inspectionStateRef.current = next;
     if (action.type === 'hover' || action.type === 'pointer-move') {
       if (inspectionFrameRef.current === null) {

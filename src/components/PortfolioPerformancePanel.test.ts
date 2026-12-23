@@ -87,6 +87,9 @@ describe('Portfolio Performance panel integration', () => {
     expect(chartSource).toContain('type: \'pointer-up\'');
     expect(chartSource).toContain('retainOnRelease: event.pointerType === \'touch\'');
     expect(chartSource).toContain('onPointerCancel={handleChartPointerCancel}');
+    expect(chartSource).toContain('window.cancelAnimationFrame(inspectionFrameRef.current)');
+    expect(chartSource).toContain('svg.releasePointerCapture(pointerId)');
+    expect(chartSource).toContain('!brokerNetAssetsSnapshots.some(snapshot => snapshot.timestamp === activeTimestamp)');
     expect(chartSource).toContain('inspectNearestNetAssetsObservation(allBrokerTrendInput, activeTimestamp)');
     expect(chartSource).not.toContain('setActiveTimestamp');
     expect(chartSource).toContain('data-testid="net-assets-range-navigator"');
