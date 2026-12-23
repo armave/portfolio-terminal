@@ -19,7 +19,7 @@ function createRuntime(): ApplicationRuntime {
       repairBrowserCache: vi.fn(async () => undefined)
     },
     sync: {
-      requestManualSync: vi.fn(async () => ({ role: 'admin', quotes: true, success: true })),
+      requestManualSync: vi.fn(async () => ({ role: 'admin' as const, quotes: true, success: true })),
       requestPageData: vi.fn(async () => true),
       pushCloudState: vi.fn(async () => true),
       syncCloudState: vi.fn(async () => true),

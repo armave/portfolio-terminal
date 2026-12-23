@@ -4,7 +4,7 @@ import { createSyncController, createPortfolioSyncController } from '../applicat
 import { createMarketDataController, createMarketDataStatusStore } from '../application/marketDataController';
 import { createNavigationController } from '../application/navigationController';
 import type { ApplicationRuntime } from '../application/applicationRuntime';
-import { emitUiEvent, addUiEventListener } from '../ui/uiEventBus';
+import { emitUiEvent } from '../ui/uiEventBus';
 import { getAppLanguage, translateText } from '../services/i18n';
 import { addBrokerEventListener, emitBrokerEvent } from '../services/brokerEventBus';
 import { brokerAdapterRegistry } from '../services/brokerAdapters/registry';
