@@ -199,11 +199,13 @@ export function PortfolioPerformancePanel({ isAdmin }: { isAdmin: boolean }) {
   const history = usePortfolioSelector(
     (state) => ({
       performanceValuations: state.performanceValuations || [],
+      brokerNetAssetsHistory: state.brokerNetAssetsHistory || [],
       transactionEvents: state.transactionEvents || [],
       cashflows: state.cashflows || []
     }),
     (previous, next) =>
       previous.performanceValuations === next.performanceValuations &&
+      previous.brokerNetAssetsHistory === next.brokerNetAssetsHistory &&
       previous.transactionEvents === next.transactionEvents &&
       previous.cashflows === next.cashflows
   );
@@ -299,7 +301,7 @@ export function PortfolioPerformancePanel({ isAdmin }: { isAdmin: boolean }) {
 
       {isAdmin && (
         <PortfolioNetAssetsChart
-          snapshots={history.performanceValuations}
+          observations={history.brokerNetAssetsHistory}
           label={label}
           formatMoney={formatMoney}
         />
