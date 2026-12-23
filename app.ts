@@ -66,7 +66,7 @@ import {
   isValidFreeCashInput,
   isValidSignedAccountBalance
 } from './src/domain/portfolioValuation';
-import { commitPortfolioBackupImport } from './src/services/backupImport';
+import { commitPortfolioBackupImport } from './src/application/backup/backupImport';
 import { buildPortfolioBackupFilename, createPortfolioBackupBlob, createPortfolioBackupEnvelope, validatePortfolioBackupFileSize } from './src/services/portfolioBackupFile';
 import { getLatestRolloverTimestamp, getRolloverTimestampForLocalDate, getZonedDateParts, shiftCalendarDate } from './src/domain/rolloverCalendar';
 import {

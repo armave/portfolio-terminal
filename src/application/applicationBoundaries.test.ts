@@ -57,6 +57,9 @@ describe('application architecture boundaries', () => {
     expect(appSource).toContain("from './src/application/portfolioDataLoadingRuntime'");
     expect(appSource).toContain("from './src/application/history/adminClosedHistorySyncOperation'");
     expect(appSource).toContain("from './src/application/history/tradesHistorySyncRuntime'");
+    expect(appSource).toContain("from './src/application/backup/backupImport'");
+    const syncRuntime = readFileSync(join(SOURCE_ROOT, 'services/portfolioSyncRuntime.ts'), 'utf8');
+    expect(syncRuntime).toContain("from '../application/portfolio/manualPortfolioSync'");
   });
 
   it('keeps legacy service import paths as compatibility-only re-exports', () => {
@@ -71,6 +74,10 @@ describe('application architecture boundaries', () => {
 
     expect(operationFacade).toContain('../application/history/adminClosedHistorySyncOperation');
     expect(coordinatorFacade).toContain('../application/history/tradesHistorySyncRuntime');
+    const manualSyncFacade = readFileSync(join(SOURCE_ROOT, 'services/manualPortfolioSync.ts'), 'utf8');
+    const backupImportFacade = readFileSync(join(SOURCE_ROOT, 'services/backupImport.ts'), 'utf8');
+    expect(manualSyncFacade).toContain('../application/portfolio/manualPortfolioSync');
+    expect(backupImportFacade).toContain('../application/backup/backupImport');
     expect(operationFacade.split('\n').length).toBeLessThan(10);
     expect(coordinatorFacade.split('\n').length).toBeLessThan(15);
   });
