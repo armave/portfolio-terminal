@@ -7,6 +7,7 @@ import {
   mergeBrokerNetAssetsHistory
 } from './brokerNetAssetsHistory';
 import type { BrokerNetAssetsObservation } from '../types/portfolio';
+import { parseFreedomCashflowDate } from './freedomCashflows';
 
 function observation(reportDate: string, netAssets: number, receivedAt = 1): BrokerNetAssetsObservation {
   return {
@@ -29,13 +30,37 @@ describe('broker Net Assets history range', () => {
     ])).toBe('2024-11-21');
   });
 
-  it('preserves an earlier existing valuation date and ignores invalid candidates', () => {
+  it('includes earlier broker trade, cashflow and selected-period dates', () => {
+    expect(resolveBrokerNetAssetsHistoryStartDate('2026-01-01', [
+      Date.parse('2026-01-05T00:00:00.000Z')
+    ], [
+      '2024-09-26T17:41:30.000',
+      '2025-03-11',
+      Date.parse('2025-01-03T00:00:00.000Z')
+    ])).toBe('2024-09-26');
+  });
+
+  it('accepts the all-time epoch boundary and rejects normalized invalid date strings', () => {
+    expect(resolveBrokerNetAssetsHistoryStartDate(undefined, [], [0])).toBe('1970-01-01');
+    expect(resolveBrokerNetAssetsHistoryStartDate(undefined, [], ['2026-02-30'])).toBeNull();
+  });
+
+  it('uses the normalized broker trade and cashflow date parser for non-ISO dates', () => {
+    const tradeDate = parseFreedomCashflowDate('26.09.2024')?.timestamp;
+    const cashflowDate = parseFreedomCashflowDate('45555')?.timestamp;
+    expect(resolveBrokerNetAssetsHistoryStartDate('2026-01-01', [], [
+      tradeDate,
+      cashflowDate
+    ])).toBe('2024-09-20');
+  });
+
+  it('preserves an earlier valuation date and ignores invalid date/timestamp candidates', () => {
     expect(resolveBrokerNetAssetsHistoryStartDate('2026-01-01', [
       Date.parse('2025-11-20T23:59:59.000Z'),
       Number.NaN,
       -1,
       Number.MAX_SAFE_INTEGER
-    ])).toBe('2025-11-20');
+    ], ['2025-02-30', 'not-a-date', null, undefined])).toBe('2025-11-20');
     expect(resolveBrokerNetAssetsHistoryStartDate('2026-02-30', [
       Number.NaN,
       -1,
@@ -59,6 +84,13 @@ describe('broker-reported Net Assets observations', () => {
     expect(mergeBrokerNetAssetsHistory([older], newer)).toEqual([newer]);
     expect(mergeBrokerNetAssetsHistory([next, older], newer)).toEqual([newer, next]);
     expect(mergeBrokerNetAssetsHistory([newer], observation('2026-12-22', 9000, 1))).toEqual([newer]);
+  });
+
+  it('caps an all-time request to the newest 1,095 trading days', () => {
+    const dates = listBrokerReportBusinessDates('2000-01-01', '2026-12-22');
+    expect(dates).toHaveLength(1_095);
+    expect(Date.parse(dates[0])).toBeGreaterThan(Date.parse('2000-01-01'));
+    expect(dates[dates.length - 1]).toBe('2026-12-22');
   });
 
   it('uses the last completed New York day cut and skips weekends in backfill dates', () => {
