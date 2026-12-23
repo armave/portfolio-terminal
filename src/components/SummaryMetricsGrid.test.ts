@@ -695,6 +695,7 @@ describe('Combined admin dashboard calculation efficiency', () => {
 describe('selected Margin navigation and progressive disclosure', () => {
   const marginSource = readSummaryComponentSources();
   const appSource = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
+  const browserSmokeSource = readFileSync(new URL('../../scripts/browser-smoke.mjs', import.meta.url), 'utf8');
 
   it('keeps all six internal destinations active and synchronized with scrolling', () => {
     const navStart = sectionNavigationSource.indexOf('<nav');
@@ -720,6 +721,9 @@ describe('selected Margin navigation and progressive disclosure', () => {
     expect(sectionNavigationSource).toContain('window.cancelAnimationFrame(pendingFrame)');
     expect(sectionNavigationSource).toContain("'portfolioPerformanceHistory' | 'tickerProjectionsSection' | 'marketInsightsPanel' | null");
     expect(sectionNavigationSource).toContain('onOpenPortfolioChart();');
+    expect(browserSmokeSource).toContain("const expectsPortfolioChartNavigation = !isBeforeVisualSnapshot;");
+    expect(browserSmokeSource).toContain("...(expectsPortfolioChartNavigation ? ['#portfolioPerformanceHistory'] : [])");
+    expect(browserSmokeSource).toContain('if (expectsPortfolioChartNavigation) {');
     expect(appSource).toContain('id="portfolioPerformanceHistory"');
     expect(appSource).toContain("updateWorkspaceDisclosurePreference('performanceOpen', true)");
     expect(sectionNavigationSource).toContain("section.bottom > 0 && section.top < window.innerHeight");
