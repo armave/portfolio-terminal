@@ -285,7 +285,7 @@ export function PortfolioNetAssetsChart({
               )}
             </div>
           )}
-          {brokerObservationCount === 1 ? (
+          {brokerObservationCount === 1 && (
             <p class="mt-2 text-[10px] text-slate-500" role="status" data-testid="net-assets-single-observation">
               {label('One broker observation is available; a trend requires at least two.')}
             </p>
