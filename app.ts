@@ -42,6 +42,7 @@ import { createPortfolioStartupLifecycleRuntime } from './src/services/portfolio
 import { resetPortfolioRuntime } from './src/services/portfolioResetRuntime';
 import { repairCurrentBrowserAppCache } from './src/services/browserProfileRepairRuntime';
 import { createPortfolioEquitySyncRuntime } from './src/services/portfolioEquitySyncRuntime';
+import { createBrokerNetAssetsHistoryRuntime, getLatestCompletedBrokerReportDate } from './src/services/brokerNetAssetsHistoryRuntime';
 import { createTradesHistorySyncRuntime, type TradesHistorySyncMode, type TradesHistorySyncSource } from './src/services/tradesHistorySyncRuntime';
 import { createAdminClosedHistorySyncOperation } from './src/services/adminClosedHistorySyncOperation';
 import { createPortfolioStartupRuntime, type PortfolioStartupPreparation } from './src/services/portfolioStartupRuntime';
@@ -90,6 +91,7 @@ import {
   startAdminGuestPreviewSession,
   endAdminGuestPreviewSession,
   clearFreedomTradeNetStreamSnapshotCache,
+  fetchFreedomTradeNetBrokerReport,
   getGuestPortfolioSnapshot,
   publishGuestPortfolioSnapshots as publishGuestPortfolioSnapshotsBatch,
   cancelPendingApiReads,
@@ -603,8 +605,6 @@ const cloudStatePushCoordinator = createCloudStatePushCoordinator();
 // The refresh timer is configured before workspace hydration. Keep every scheduled
 // quote/broker/history refresh idle until the authenticated startup pull has settled.
 let initialWorkspaceSyncSettled = false;
-let performanceSnapshotInFlight = false;
-let performanceSnapshotPending = false;
 
 const portfolioEquitySyncRuntime = createPortfolioEquitySyncRuntime({
   subscribe: (listener) => portfolioStore.subscribe((nextStoreState, source) => listener(nextStoreState, source)),
@@ -626,78 +626,54 @@ const portfolioEquitySyncRuntime = createPortfolioEquitySyncRuntime({
     }, persist);
   },
   onDurableEquityChanged: () => { void pushStateToCloud(); },
-  recordPerformanceSnapshot: async (_nextStoreState, timestamp) => {
-    // Performance history is administrator-owned until PT-05 tenant isolation is implemented.
-    if (performanceSnapshotInFlight) {
-      performanceSnapshotPending = true;
-      return false;
-    }
-    const accountId = currentAccountId;
-    const session = currentAccountSessionGuard.capture();
-    if (currentAccountRole !== 'admin' || !accountId || !session) return false;
-
-    performanceSnapshotInFlight = true;
-    try {
-      const {
-        appendDailyPerformanceValuation,
-        capturePortfolioPerformanceValuation
-      } = await import('./src/domain/portfolioPerformanceCapture');
-
-      // The cloud pull may have started while the lazy performance module was
-      // resolving. Do not mutate protected valuation history until it settles.
-      if (!initialWorkspaceSyncSettled) return false;
-
-      let changed = false;
-      do {
-        performanceSnapshotPending = false;
-        // A login switch may have happened while the lazy module was resolving.
-        // Rebind to the active administrator only after that await; never save a
-        // previous account's state into the newly authenticated account.
-        const activeAccountId = currentAccountId;
-        const activeSession = currentAccountSessionGuard.capture();
-        const isCurrentSession = currentAccountRole === 'admin' &&
-          Boolean(activeAccountId) &&
-          activeSession !== null &&
-          currentAccountSessionGuard.isCurrent(activeSession);
-        if (!isCurrentSession || !activeAccountId) return changed;
-
-        // Read after the lazy import resolves, not from the potentially stale
-        // notification that initiated this asynchronous capture.
-        const latestState = portfolioStore.getState();
-        const cashflowHistoryComplete = hasFreedomCashflowHistoryBaseline(activeAccountId);
-        const observedAt = Math.max(timestamp, Date.now());
-        const snapshot = capturePortfolioPerformanceValuation(
-          latestState,
-          observedAt,
-          cashflowHistoryComplete
-        );
-        if (snapshot) {
-          const existing = latestState.performanceValuations || [];
-          const next = appendDailyPerformanceValuation(existing, snapshot);
-          const unchanged = next.length === existing.length &&
-            next.every((item, index) => item === existing[index]);
-          if (!unchanged) {
-            const saved = portfolioStore.setDerivedState({ performanceValuations: next }, true);
-            if (saved) {
-                            changed = true;
-            }
-          }
-        }
-      } while (performanceSnapshotPending);
-
-      return changed;
-    } finally {
-      performanceSnapshotInFlight = false;
-      performanceSnapshotPending = false;
-    }
-  },
+  // Daily Net Assets history is populated only by TradeNet Broker Report snapshots.
+  recordPerformanceSnapshot: async () => false,
   onPerformanceSnapshotChanged: () => { void pushStateToCloud(); },
   isPerformanceSnapshotReady: () => initialWorkspaceSyncSettled
+});
+
+const brokerNetAssetsHistoryRuntime = createBrokerNetAssetsHistoryRuntime({
+  getScope: () => {
+    const session = currentAccountSessionGuard.capture();
+    if (currentAccountRole !== 'admin' || !currentAccountId || !session) return null;
+    return `${currentAccountId}:${session.identity}:${session.generation}`;
+  },
+  isScopeCurrent: (scope) => {
+    const session = currentAccountSessionGuard.capture();
+    return currentAccountRole === 'admin' && Boolean(currentAccountId) && Boolean(session) &&
+      `${currentAccountId}:${session?.identity}:${session?.generation}` === scope &&
+      Boolean(session && currentAccountSessionGuard.isCurrent(session));
+  },
+  getRange: () => {
+    const state = portfolioStore.getState();
+    const existingDates = (state.performanceValuations || [])
+      .map(snapshot => snapshot.timestamp)
+      .filter(timestamp => Number.isSafeInteger(timestamp) && timestamp > 0)
+      .sort((left, right) => left - right);
+    const startDate = existingDates.length > 0
+      ? new Date(existingDates[0]).toISOString().slice(0, 10)
+      : state.startDate || new Date().toISOString().slice(0, 10);
+    return {
+      startDate,
+      endDate: getLatestCompletedBrokerReportDate(Date.now())
+    };
+  },
+  getHistory: () => portfolioStore.getState().brokerNetAssetsHistory || [],
+  fetchReport: fetchFreedomTradeNetBrokerReport,
+  saveHistory: (history, scope) => {
+    const session = currentAccountSessionGuard.capture();
+    if (currentAccountRole !== 'admin' || !currentAccountId || !session ||
+        !currentAccountSessionGuard.isCurrent(session) ||
+        `${currentAccountId}:${session.identity}:${session.generation}` !== scope) return false;
+    return portfolioStore.setDerivedState({ brokerNetAssetsHistory: history }, true);
+  },
+  onChanged: () => { void pushStateToCloud(); }
 });
 
 function settleInitialWorkspaceSync(): void {
   initialWorkspaceSyncSettled = true;
   portfolioEquitySyncRuntime.flushDeferredPerformanceSnapshot();
+  void brokerNetAssetsHistoryRuntime.sync();
 }
 
 async function pushStateToCloud(forceImmediate = false, announceProgress = false): Promise<boolean> {
