@@ -19,5 +19,9 @@ describe('workspace header vertical alignment', () => {
     expect(rules).toMatch(/\.workspace-header-controls\s*\{[^}]*display:\s*flex;[^}]*align-items:\s*center;[^}]*justify-content:\s*space-between;/s);
     expect(rules).toMatch(/#boardHeaderBanner\s+#tickerTabs\s*\{[^}]*align-items:\s*center;/s);
     expect(rules).toMatch(/\.workspace-header-status\s*\{[^}]*align-self:\s*center;[^}]*align-items:\s*center;/s);
+    expect(rules).toMatch(/#mainTerminalView\s*\{[^}]*--workspace-sticky-header-offset:\s*4\.75rem;/s);
+    expect(rules).toMatch(/#boardHeaderBanner\.board-header-banner\s*\{[^}]*padding:\s*0\.4rem clamp\(0\.55rem, 1vw, 0\.9rem\);/s);
+    expect(rules).toMatch(/\.workspace-header-controls\s*\{[^}]*min-height:\s*3\.75rem;[^}]*padding:\s*0\.15rem 0\.3rem;/s);
+    expect(rules).toMatch(/#boardHeaderBanner #tickerTabs\s*\{[^}]*flex:\s*1 1 auto;[^}]*width:\s*auto;[^}]*gap:\s*0\.75rem;/s);
   });
 });
