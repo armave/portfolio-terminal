@@ -28,6 +28,7 @@ import { getWorkspaceDisclosurePreferences, saveWorkspaceDisclosurePreferences, 
 import { useQuoteRefreshInterval } from './ui/useQuoteRefreshInterval';
 import { DEFAULT_ADMIN_REFRESH_INTERVAL_MS } from './services/portfolioAutoRefresh';
 import { emitBrokerEvent } from './services/brokerEventBus';
+import { logSafeDiagnostic } from './services/safeDiagnostics';
 import { bindPortfolioBrokerRequestRuntime } from './services/portfolioBrokerRequestRuntime';
 import { createPortfolioBrokerDataRuntime } from './services/portfolioBrokerDataRuntime';
 import { logSafeDiagnostic } from './services/safeDiagnostics';
@@ -305,13 +306,10 @@ export function App() {
     if (previewReturnBusy) return;
     setPreviewReturnBusy(true);
     try {
-      const error = await applicationRuntime.auth.returnToAdminPreview();
-      if (error) addToast(translateText(error, getAppLanguage()), 'error');
+      await applicationRuntime.auth.returnToAdminPreview();
     } catch (error) {
-      addToast(
-        translateText(error instanceof Error ? error.message : 'Could not return to the administrator workspace.', getAppLanguage()),
-        'error'
-      );
+      logSafeDiagnostic('warn', 'auth', error);
+      addToast(translateText('Could not return to the administrator workspace.', getAppLanguage()), 'error');
     } finally {
       setPreviewReturnBusy(false);
     }

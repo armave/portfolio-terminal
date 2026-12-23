@@ -181,11 +181,7 @@ export function useSettingsUserManagement({
     setUsersError("");
     setUsersSuccess("");
     try {
-      const error = await applicationRuntime.auth.startGuestPreview(user.id);
-      if (error && operationGeneration === operationGenerationRef.current) {
-        logSafeDiagnostic('warn', 'auth');
-        setUsersError(translateText('Could not open guest preview.'));
-      }
+      await applicationRuntime.auth.startGuestPreview(user.id);
     } catch (error) {
       logSafeDiagnostic('warn', 'auth', error);
       if (operationGeneration === operationGenerationRef.current) {

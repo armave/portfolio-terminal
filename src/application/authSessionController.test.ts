@@ -30,7 +30,7 @@ describe('auth session controller', () => {
     expect(listener).toHaveBeenCalledTimes(3);
   });
 
-  it('delegates session operations and converts preview failures into safe UI results', async () => {
+  it('delegates session operations and lets callers handle preview failures safely', async () => {
     const state = createAuthSessionStateStore(admin);
     const dependencies = {
       state,
@@ -49,7 +49,7 @@ describe('auth session controller', () => {
     await expect(controller.publishCurrentUser()).resolves.toBe(admin);
     await expect(controller.requireAdmin('export backups')).resolves.toBe(true);
     await expect(controller.saveGatewaySecret('test-secret')).resolves.toBe(true);
-    await expect(controller.startGuestPreview('guest-1')).resolves.toBe('Preview unavailable');
+    await expect(controller.startGuestPreview('guest-1')).rejects.toThrow('Preview unavailable');
     await expect(controller.returnToAdminPreview()).resolves.toBeUndefined();
     await controller.logout();
     await controller.continueOffline();
