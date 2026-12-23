@@ -236,20 +236,6 @@
         "branches": 98
       }
     },
-    "src/services/tradesHistorySyncRuntime.ts": {
-      "baseline": {
-        "lines": 98.55,
-        "statements": 97.33,
-        "functions": 100,
-        "branches": 80
-      },
-      "minimum": {
-        "lines": 96,
-        "statements": 94,
-        "functions": 98,
-        "branches": 77
-      }
-    },
     "worker/auth.js": {
       "baseline": {
         "lines": 100,
@@ -437,6 +423,20 @@
         "commit": "8212a74c182a037c100049a33f7905a8c6fe113e",
         "workflowRunId": 50958415618,
         "capturedAt": "2026-12-22T02:57:02Z"
+      }
+    },
+    "src/application/history/tradesHistorySyncRuntime.ts": {
+      "baseline": {
+        "lines": 98.55,
+        "statements": 97.33,
+        "functions": 100,
+        "branches": 80
+      },
+      "minimum": {
+        "lines": 96,
+        "statements": 94,
+        "functions": 98,
+        "branches": 77
       }
     }
   }

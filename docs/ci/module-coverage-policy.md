@@ -50,7 +50,7 @@ Each cell shows **measured baseline / enforced minimum**. Values are percentages
 | `src/store/portfolioMigrations.ts` | 100.00 / 98 | 98.41 / 96 | 100.00 / 98 | 68.18 / 65 |
 | `src/store/portfolioStore.ts` | 91.30 / 89 | 87.79 / 85 | 90.90 / 88 | 78.42 / 76 |
 | `src/store/portfolioSubscriptions.ts` | 67.34 / 64 | 60.71 / 58 | 25.00 / 22 | 100.00 / 98 |
-| `src/services/tradesHistorySyncRuntime.ts` | 98.55 / 96 | 97.33 / 94 | 100.00 / 98 | 80.00 / 77 |
+| `src/application/history/tradesHistorySyncRuntime.ts` | 98.55 / 96 | 97.33 / 94 | 100.00 / 98 | 80.00 / 77 |
 
 ## Enforcement behavior
 

@@ -25,7 +25,7 @@ export default defineConfig({
         'src/store/portfolioStore.ts',
         'src/store/portfolioUpdateFastPath.ts',
         'src/store/portfolioSubscriptions.ts',
-        'src/services/tradesHistorySyncRuntime.ts',
+        'src/application/history/tradesHistorySyncRuntime.ts',
         'worker.js',
         'worker/auth.js',
         'worker/rateLimit.js',
