@@ -62,7 +62,7 @@ describe('Freedom broker transport runtime', () => {
   });
 
   it('marks successful but invalid historical report payloads as date-specific unavailable', async () => {
-    const runtime = createRuntime({
+    const { runtime } = createRuntime({
       resolve: () => ({ ok: true, observation: null })
     });
     await expect(runtime.fetchFreedomTradeNetBrokerReport('2026-12-22'))
