@@ -1,7 +1,5 @@
-@import "tailwindcss";
-
-/* Application rules share one layer ordered after Tailwind v4 utilities. */
-@layer app;
+/* Establish cascade order before any imports: app rules must win over Tailwind utilities. */
+@layer theme, base, components, utilities, app;
 
 @import "./tokens.css" layer(app);
 /* These document-level rules remain unlayered to override the inlined startup-critical baseline. */
@@ -26,3 +24,6 @@
 @import "./desks/settings-mobile.css" layer(app);
 @import "./desks/margin-workspace.css" layer(app);
 @import "./desks/mobile-shell.css" layer(app);
+
+/* Tailwind's generated layers are declared above; importing it last keeps every @import valid. */
+@import "tailwindcss";
