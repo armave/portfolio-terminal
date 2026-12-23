@@ -40,7 +40,12 @@ function providerRetryAfterSeconds(error) {
  * @typedef {{
  *   fetchWithTimeout: (input: string | URL | Request, init?: RequestInit, timeoutMs?: number) => Promise<Response>,
  *   fetch: typeof fetch,
- *   withProviderCache: (provider: string, key: string, fetcher: () => Promise<Record<string, unknown>>) => Promise<Record<string, unknown>>,
+ *   withProviderCache: <T>(provider: string, key: string, fetcher: () => Promise<T>, options?: {
+ *     persist?: boolean, ttlMs?: number, staleIfErrorMs?: number, includeCacheMetadata?: boolean
+ *   }) => Promise<T & { cacheMetadata?: {
+ *     provider: string, fetchedAt: number, freshUntil: number, staleUntil: number,
+ *     freshness: "fresh" | "stale"
+ *   }}>,
  *   logServerDiagnostic: (level: string, event: string, error: unknown) => void,
  *   userAgent: string
  * }} MarketProxyDependencies
@@ -61,73 +66,112 @@ function providerRetryAfterSeconds(error) {
 export async function handleMarketProxyRoute(request, env, url, action, symbol, corsHeaders, dependencies) {
     if (action === "news") {
         if (!symbol) throw new Error("Missing symbol for news.");
+        const normalizedSymbol = symbol.trim().toUpperCase();
         const toDate = new Date().toISOString().split("T")[0];
         const fromDate = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString().split("T")[0];
         const key = env.FINNHUB_KEY || env.FINNHUB_API_KEY;
         if (!key) return new Response(JSON.stringify({ error: "Finnhub provider key is not configured." }), {
             status: 500, headers: corsHeaders
         });
-        let response;
         try {
-            const endpoint = new URL("https://finnhub.io/api/v1/company-news");
-            endpoint.searchParams.set("symbol", symbol);
-            endpoint.searchParams.set("from", fromDate);
-            endpoint.searchParams.set("to", toDate);
-            response = await dependencies.fetchWithTimeout(endpoint.toString(), {
-                headers: { "X-Finnhub-Token": key, "Accept": "application/json" }
-            });
-        } catch {
-            return jsonError("Finnhub company news is temporarily unavailable.", 502, corsHeaders);
-        }
-        const data = await response.json().catch(() => null);
-        if (!response.ok) {
-            const message = response.status === 429
+            const data = await dependencies.withProviderCache(
+                "finnhub_news",
+                [normalizedSymbol, fromDate, toDate].join(":"),
+                async () => {
+                    const endpoint = new URL("https://finnhub.io/api/v1/company-news");
+                    endpoint.searchParams.set("symbol", normalizedSymbol);
+                    endpoint.searchParams.set("from", fromDate);
+                    endpoint.searchParams.set("to", toDate);
+                    const response = await dependencies.fetchWithTimeout(endpoint.toString(), {
+                        headers: { "X-Finnhub-Token": key, "Accept": "application/json" }
+                    });
+                    const payload = await response.json().catch(() => null);
+                    if (!response.ok) {
+                        throw Object.assign(new Error("Finnhub company news is temporarily unavailable."), {
+                            status: response.status,
+                            headers: response.headers
+                        });
+                    }
+                    if (!Array.isArray(payload)) {
+                        throw Object.assign(new Error("Finnhub returned an invalid news response."), {
+                            status: 502,
+                            code: "INVALID_PROVIDER_RESPONSE"
+                        });
+                    }
+                    return { items: payload.slice(0, 10) };
+                },
+                { persist: true, ttlMs: 15 * 60 * 1000, includeCacheMetadata: true }
+            );
+            const responseHeaders = { ...corsHeaders };
+            if (data.cacheMetadata) {
+                responseHeaders["X-Provider-Cache-Metadata"] = JSON.stringify(data.cacheMetadata);
+            }
+            return new Response(JSON.stringify(data.items), { headers: responseHeaders });
+        } catch (error) {
+            const status = providerErrorStatus(error);
+            const responseHeaders = { ...corsHeaders };
+            const retryAfterSeconds = providerRetryAfterSeconds(error);
+            if (retryAfterSeconds !== null) responseHeaders["Retry-After"] = String(retryAfterSeconds);
+            const message = isRecord(error) && error.code === "INVALID_PROVIDER_RESPONSE"
+                ? "Finnhub returned an invalid news response."
+                : status === 429
                 ? "Finnhub company news is rate limited; retry later."
-                : response.status === 401 || response.status === 403
+                : status === 401 || status === 403
                     ? "Finnhub company news is unavailable for the configured key or plan."
                     : "Finnhub company news is temporarily unavailable.";
-            return jsonError(message, response.status, corsHeaders);
+            return jsonError(message, status, responseHeaders);
         }
-        if (!Array.isArray(data)) return new Response(
-            JSON.stringify({ error: "Finnhub returned an invalid news response." }),
-            { status: 502, headers: corsHeaders }
-        );
-        return new Response(JSON.stringify(data.slice(0, 10)), { headers: corsHeaders });
     }
 
     if (action === "stocktwits") {
         if (!symbol || symbol.includes(",")) {
             return jsonError("A single valid symbol is required for Stocktwits.", 400, corsHeaders);
         }
-        let response;
+        const normalizedSymbol = symbol.trim().toUpperCase();
         try {
-            response = await dependencies.fetchWithTimeout(
-                "https://api.stocktwits.com/api/2/streams/symbol/" + encodeURIComponent(symbol) + ".json",
-                { headers: { "Accept": "application/json", "User-Agent": dependencies.userAgent } }
+            const data = await dependencies.withProviderCache(
+                "stocktwits",
+                normalizedSymbol,
+                async () => {
+                    const response = await dependencies.fetchWithTimeout(
+                        "https://api.stocktwits.com/api/2/streams/symbol/" + encodeURIComponent(normalizedSymbol) + ".json",
+                        { headers: { "Accept": "application/json", "User-Agent": dependencies.userAgent } }
+                    );
+                    const payload = await response.json().catch(() => null);
+                    if (!response.ok) {
+                        throw Object.assign(new Error("Stocktwits stream is temporarily unavailable."), {
+                            status: response.status,
+                            headers: response.headers
+                        });
+                    }
+                    if (!payload || !Array.isArray(payload.messages)) {
+                        throw Object.assign(new Error("Stocktwits returned an invalid stream response."), { status: 502 });
+                    }
+                    const standaloneMessages = payload.messages.filter((message) =>
+                        message && message.conversation?.parent_message_id == null &&
+                        message.in_reply_to == null && message.reply_to == null
+                    );
+                    return {
+                        symbol: normalizedSymbol,
+                        messages: standaloneMessages.slice(0, 40),
+                        streamUrl: "https://stocktwits.com/symbol/" + encodeURIComponent(normalizedSymbol)
+                    };
+                },
+                { persist: true, ttlMs: 5 * 60 * 1000, includeCacheMetadata: true }
             );
-        } catch {
-            return jsonError("Stocktwits stream is temporarily unavailable.", 502, corsHeaders);
-        }
-        const data = await response.json().catch(() => null);
-        if (!response.ok) {
-            const message = response.status === 429
+            return new Response(JSON.stringify(data), { headers: corsHeaders });
+        } catch (error) {
+            const status = providerErrorStatus(error);
+            const responseHeaders = { ...corsHeaders };
+            const retryAfterSeconds = providerRetryAfterSeconds(error);
+            if (retryAfterSeconds !== null) responseHeaders["Retry-After"] = String(retryAfterSeconds);
+            const message = status === 429
                 ? "Stocktwits is rate limited; retry later."
-                : response.status === 401 || response.status === 403
+                : status === 401 || status === 403
                     ? "Stocktwits stream is unavailable for this request."
                     : "Stocktwits stream is temporarily unavailable.";
-            return jsonError(message, response.status, corsHeaders);
+            return jsonError(message, status, responseHeaders);
         }
-        if (!data || !Array.isArray(data.messages)) {
-            return jsonError("Stocktwits returned an invalid stream response.", 502, corsHeaders);
-        }
-        const standaloneMessages = data.messages.filter((message) =>
-            message && message.conversation?.parent_message_id == null &&
-            message.in_reply_to == null && message.reply_to == null
-        );
-        return new Response(JSON.stringify({
-            symbol, messages: standaloneMessages.slice(0, 40),
-            streamUrl: "https://stocktwits.com/symbol/" + encodeURIComponent(symbol)
-        }), { headers: corsHeaders });
     }
 
     if (action === "gemini") {
@@ -266,8 +310,16 @@ export async function handleMarketProxyRoute(request, env, url, action, symbol, 
         }
         if (!key) return jsonError("Finnhub provider key is not configured.", 503, corsHeaders);
         try {
+            const nowSeconds = Math.floor(Date.now() / 1000);
+            const completedResolution = resolution === "D"
+                ? to <= nowSeconds - 24 * 60 * 60
+                : resolution === "W"
+                    ? to <= nowSeconds - 8 * 24 * 60 * 60
+                    : resolution === "M"
+                        ? to <= nowSeconds - 32 * 24 * 60 * 60
+                        : false;
             const data = await dependencies.withProviderCache("finnhub_history",
-                [ticker, resolution, from, to].join(":"), async () => {
+                [ticker.toUpperCase(), resolution, from, to].join(":"), async () => {
                     const endpoint = new URL("https://finnhub.io/api/v1/stock/candle");
                     endpoint.searchParams.set("symbol", ticker);
                     endpoint.searchParams.set("resolution", resolution);
@@ -303,11 +355,21 @@ export async function handleMarketProxyRoute(request, env, url, action, symbol, 
                     );
                     points.sort((left, right) => left.timestamp - right.timestamp);
                     return {
-                        ok: true, provider: "Finnhub", symbol: ticker, interval: resolution,
-                        observedAt: points[points.length - 1].timestamp, points
+                        ok: true,
+                        provider: "Finnhub",
+                        symbol: ticker.toUpperCase(),
+                        interval: resolution,
+                        observedAt: points[points.length - 1].timestamp,
+                        receivedAt: Date.now(),
+                        points
                     };
+                }, {
+                    ttlMs: completedResolution ? 24 * 60 * 60 * 1000 : 5 * 60 * 1000,
+                    ...(completedResolution ? { persist: true } : {}),
+                    includeCacheMetadata: true
                 });
-            return new Response(JSON.stringify({ ...data, receivedAt: Date.now() }), { headers: corsHeaders });
+            // Preserve the original provider receipt timestamp on a cache hit.
+            return new Response(JSON.stringify(data), { headers: corsHeaders });
         } catch (error) {
             const status = providerErrorStatus(error);
             return jsonError(status === 429
@@ -342,7 +404,7 @@ export async function handleMarketProxyRoute(request, env, url, action, symbol, 
                             { status: upstream.status === 429 ? 429 : 502 });
                     }
                     return /** @type {FinnhubHolidayPayload} */ (raw);
-                }),
+                }, { persist: true, ttlMs: 24 * 60 * 60 * 1000, includeCacheMetadata: true }),
                 dependencies.withProviderCache("finnhub_market_status", providerExchange, async () => {
                     const endpoint = new URL("https://finnhub.io/api/v1/stock/market-status");
                     endpoint.searchParams.set("exchange", providerExchange);

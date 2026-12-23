@@ -145,7 +145,13 @@ describe("Worker market proxy routes", () => {
     const url = new URL("https://worker.test/?action=news&symbol=MSFT");
     const response = await handleMarketProxyRoute(new Request(url), { FINNHUB_KEY: "news-key" },
       url, "news", "MSFT", cors, deps);
-    expect(await response.json()).toHaveLength(10);
+    await expect(response.json()).resolves.toEqual(items.slice(0, 10));
+    expect(deps.withProviderCache).toHaveBeenCalledWith(
+      "finnhub_news",
+      expect.stringMatching(/^MSFT:/),
+      expect.any(Function),
+      { persist: true, ttlMs: 15 * 60 * 1000, includeCacheMetadata: true }
+    );
   });
   it("returns fixed news and Stocktwits upstream error messages while preserving status", async () => {
     const newsUrl = new URL("https://worker.test/?action=news&symbol=MSFT");
@@ -167,12 +173,18 @@ describe("Worker market proxy routes", () => {
       "stocktwits", "MSFT,AAPL", cors, marketSetup());
     expect(bad.status).toBe(400);
     const url = new URL("https://worker.test/?action=stocktwits&symbol=MSFT");
-    const response = await handleMarketProxyRoute(new Request(url), {}, url, "stocktwits", "MSFT", cors,
-      marketSetup({ fetchWithTimeout: vi.fn(async () => new Response(JSON.stringify({ messages: [
-        { id: 1, conversation: { parent_message_id: null }, in_reply_to: null, reply_to: null },
-        { id: 2, conversation: { parent_message_id: 1 }, in_reply_to: 1, reply_to: null }
-      ] }))) }));
+    const deps = marketSetup({ fetchWithTimeout: vi.fn(async () => new Response(JSON.stringify({ messages: [
+      { id: 1, conversation: { parent_message_id: null }, in_reply_to: null, reply_to: null },
+      { id: 2, conversation: { parent_message_id: 1 }, in_reply_to: 1, reply_to: null }
+    ] }))) });
+    const response = await handleMarketProxyRoute(new Request(url), {}, url, "stocktwits", "MSFT", cors, deps);
     await expect(response.json()).resolves.toMatchObject({ messages: [{ id: 1 }] });
+    expect(deps.withProviderCache).toHaveBeenCalledWith(
+      "stocktwits",
+      "MSFT",
+      expect.any(Function),
+      { persist: true, ttlMs: 5 * 60 * 1000, includeCacheMetadata: true }
+    );
   });
   it("maps Stocktwits network failure to a fixed 502 response", async () => {
     const url = new URL("https://worker.test/?action=stocktwits&symbol=MSFT");
@@ -242,7 +254,32 @@ describe("Worker market proxy routes", () => {
     }))) });
     const response = await handleMarketProxyRoute(new Request(url), { FINNHUB_KEY: "key" }, url,
       "provider-history", "MSFT", cors, deps);
-    expect((await response.json()).points.map((point) => point.timestamp)).toEqual([10_000, 20_000]);
+    const payload = await response.json();
+    expect(payload.points.map((point) => point.timestamp)).toEqual([10_000, 20_000]);
+    expect(Number.isSafeInteger(payload.receivedAt)).toBe(true);
+    expect(deps.withProviderCache).toHaveBeenCalledWith(
+      "finnhub_history",
+      "MSFT:D:1:30",
+      expect.any(Function),
+      {
+        ttlMs: 24 * 60 * 60 * 1000,
+        persist: true,
+        includeCacheMetadata: true
+      }
+    );
+
+    const intradayUrl = new URL("https://worker.test/?action=provider-history&resolution=60&from=1&to=30");
+    const intradayDeps = marketSetup({ fetchWithTimeout: vi.fn(async () => new Response(JSON.stringify({
+      s: "ok", t: [20, 10], c: [12, 11], o: [11, 10], h: [13, 12], l: [10, 9], v: [100, 80]
+    }))) });
+    await handleMarketProxyRoute(new Request(intradayUrl), { FINNHUB_KEY: "key" }, intradayUrl,
+      "provider-history", "MSFT", cors, intradayDeps);
+    expect(intradayDeps.withProviderCache).toHaveBeenCalledWith(
+      "finnhub_history",
+      "MSFT:60:1:30",
+      expect.any(Function),
+      { ttlMs: 5 * 60 * 1000, includeCacheMetadata: true }
+    );
   });
   it("validates market calendars and maps upstream throttling", async () => {
     const badUrl = new URL("https://worker.test/?action=market-calendar&exchange=unknown");
@@ -262,6 +299,12 @@ describe("Worker market proxy routes", () => {
     await expect(calendar.json()).resolves.toMatchObject({
       holidays: ["2027-01-01"], earlyCloses: { "2027-01-02": 780 }, providerExchange: "US"
     });
+    expect(deps.withProviderCache).toHaveBeenCalledWith(
+      "finnhub_calendar",
+      "US",
+      expect.any(Function),
+      { persist: true, ttlMs: 24 * 60 * 60 * 1000, includeCacheMetadata: true }
+    );
     const limited = await handleMarketProxyRoute(new Request(url), { FINNHUB_KEY: "key" }, url,
       "market-calendar", "", cors, marketSetup({
         withProviderCache: vi.fn(async () => { throw Object.assign(new Error("private"), { status: 429 }); })

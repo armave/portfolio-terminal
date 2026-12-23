@@ -172,8 +172,7 @@ applyStagedServiceWorkerUpdate = registerSW({
         throw error;
       } finally {
         if (registration.waiting) markPwaUpdateAvailable();
-        // The first network discovery belongs to initialization even when slow.
-        // Subsequent scheduled checks use the normal idle-before-activation policy.
+        // First discovery belongs to initialization even when its network check is slow.
         initialServiceWorkerUpdateCheckPending = false;
       }
     });

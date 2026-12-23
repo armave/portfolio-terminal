@@ -23,7 +23,7 @@ It is **not** a broker connection, order-entry system, source of official accoun
 
 * **Dynamic Projections:** Calculates projected End of Week (EOW) or Next Trading Day (NTD) timelines, carrying fees, and debt accruals.
 
-* **Valuation Data Quality:** Flags incomplete or provisional account-equity and margin-risk estimates; expandable per-holding details show quote source and freshness. Administrator Net Assets history uses only TradeNet `getBrokerReport(account_at_end)` daily `report.account.net_assets` values; the chart has no app-derived or quote-based fallback. Scenario reports include matching quality warnings and provenance.
+* **Valuation Data Quality:** Flags incomplete or provisional account-equity and margin-risk estimates; expandable per-holding details show quote source and freshness. Administrator Net Assets history uses only TradeNet `getBrokerReport(account_at_end)` daily `report.account.net_assets` values; no app-derived or quote-reconstructed values are plotted, and the chart has no fallback. Scenario reports include matching quality warnings and provenance.
 
 
 * **Closed Trade Audit:** Retains closed margin trade history with net realized gains, holding durations, and commission costs.

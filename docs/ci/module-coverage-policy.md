@@ -35,6 +35,9 @@ Each cell shows **measured baseline / enforced minimum**. Values are percentages
 | `worker/tradenetErrors.js` | 100.00 / 97 | 98.24 / 96 | 100.00 / 97 | 88.88 / 86 |
 | `worker/tradenetLogin.js` | 96.49 / 94 | 93.24 / 91 | 100.00 / 98 | 87.07 / 85 |
 | `worker/tradenetWs.js` | 100.00 / 97 | 100.00 / 97 | 100.00 / 97 | 87.50 / 85 |
+| `worker/httpSecurity.js` | 100.00 / 98 | 100.00 / 98 | 100.00 / 98 | 100.00 / 98 |
+| `worker/authRoutes.js` | 98.63 / 95.63 | 97.59 / 94.59 | 100.00 / 97 | 91.07 / 88.07 |
+| `worker/marketProxyRoutes.js` | 94.73 / 91.73 | 89.33 / 86.33 | 70.83 / 67.83 | 80.73 / 77.73 |
 | `worker/tenantDirectorySchema.js` | 99.02 / 97 | 91.59 / 89 | 100.00 / 98 | 93.95 / 91 |
 | `worker/cloudRecordChunking.js` | 100.00 / 98 | 98.55 / 96 | 100.00 / 98 | 97.72 / 95 |
 | `worker/freedomSocketBroker.js` | 96.62 / 94 | 94.94 / 92 | 100.00 / 98 | 96.42 / 94 |

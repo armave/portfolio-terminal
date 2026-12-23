@@ -904,7 +904,7 @@ async function waitForCondition(predicate, label, timeoutMs = 20_000) {
  * The data coordinator is page-aware: a fresh Combined workspace can be ready
  * without any broker/history requests or quote symbols. Wait for only the
  * authenticated startup requests that actually ran before replacing the
- * canonical local/IndexedDB fixture, and require a short quiet window.
+ * canonical local/IndexedDB fixture. Durable seed boundaries use a 1.2-second quiet window.
  */
 async function waitForWorkerRequestsToSettle(worker, label, timeoutMs = 20_000, quietWindowMs = 400) {
   let quietSince = 0;
@@ -930,7 +930,7 @@ async function seedSyntheticPortfolio(page, worker) {
     worker,
     'initial authenticated workspace requests and debounced cloud checkpoints to settle',
     20_000,
-    1_000
+    1_200
   );
 
   const seededCloudSnapshot = await page.evaluate(async () => {
@@ -1022,7 +1022,7 @@ async function seedSyntheticPortfolio(page, worker) {
       worker,
       'seeded synthetic portfolio startup requests to settle',
       20_000,
-      1_000
+      1_200
     );
     await page.waitForFunction(() => {
       try {
@@ -1124,7 +1124,7 @@ async function seedAuthenticatedPerformancePortfolio(page, fixture, worker) {
     worker,
     'initial authenticated workspace requests and debounced cloud checkpoints to settle',
     20_000,
-    1_000
+    1_200
   );
   const expectedFixtureEventIds = fixture.transactionEvents.map((event) => event.id);
   const fixtureHydrationStartedAt = Date.now();

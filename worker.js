@@ -8,8 +8,10 @@ import { classifyTradeNetLoginHttpFailure, classifyTradeNetLoginPayloadFailure }
 import { createTenantAuthorizationAssertion } from "./worker/auth.js";
 import { handleAuthRoute, handleHealthRoute } from "./worker/authRoutes.js";
 import { handleMarketProxyRoute } from "./worker/marketProxyRoutes.js";
+import { createProviderResponseCache, withProviderCacheMetadata } from "./worker/providerResponseCache.js";
 import { AUTH_EDGE_RATE_LIMITED_PATHS, enforceAuthEdgeRateLimit, isTrustedCloudflareClientIp } from "./worker/rateLimit.js";
 import { createTradeNetWebSocketHandshakeError, getTradeNetWebSocketHandshakeStatus, openTradeNetWebSocket } from "./worker/tradenetWs.js";
+import { fetchAllTradeNetCashflows, formatTradeNetHistoryDate } from "./worker/tradeNetHistory.js";
 import { decryptTenantRecord, encryptTenantRecord, TenantKeyServiceError } from "./tenant-key-service.js";
 
 // Production rollback keeps the December 3 Worker routes and Durable Object contract.
@@ -33,14 +35,37 @@ async function constantTimeSecretEquals(candidate, expected) {
 }
 
 const MAX_REQUEST_BYTES = 20 * 1024 * 1024;
-const PROVIDER_CACHE_TTL_MS = { yahoo_quote: 8_000, freedom_quote: 5_000, finnhub: 5_000, twelvedata: 5_000, finnhub_history: 5 * 60 * 1000, finnhub_events: 5 * 60 * 1000, finnhub_calendar: 6 * 60 * 60 * 1000, finnhub_market_status: 15_000 };
-const PROVIDER_COOLDOWN_MS = { yahoo_quote: 3_000, freedom_quote: 10_000, finnhub: 5_000, twelvedata: 5_000, finnhub_history: 15_000, finnhub_events: 15_000, finnhub_calendar: 30_000, finnhub_market_status: 5_000 };
-const providerResponseCache = new Map();
+const PROVIDER_CACHE_TTL_MS = {
+    yahoo_quote: 8_000,
+    yahoo_deep: 6 * 60 * 60 * 1000,
+    freedom_quote: 5_000,
+    finnhub: 5_000,
+    finnhub_news: 15 * 60 * 1000,
+    stocktwits: 5 * 60 * 1000,
+    twelvedata: 5_000,
+    finnhub_history: 5 * 60 * 1000,
+    finnhub_events: 3 * 60 * 60 * 1000,
+    finnhub_calendar: 24 * 60 * 60 * 1000,
+    finnhub_market_status: 15_000
+};
+const PROVIDER_COOLDOWN_MS = {
+    yahoo_quote: 3_000,
+    yahoo_deep: 15_000,
+    freedom_quote: 10_000,
+    finnhub: 5_000,
+    finnhub_news: 15_000,
+    stocktwits: 15_000,
+    twelvedata: 5_000,
+    finnhub_history: 15_000,
+    finnhub_events: 15_000,
+    finnhub_calendar: 30_000,
+    finnhub_market_status: 5_000
+};
 const providerCooldowns = new Map();
 const providerSymbolCooldowns = new Map();
 
-const SAFE_PROVIDER_METRIC_NAMES = new Set(["cache_hit", "provider_cooldown", "provider_request", "provider_failure"]);
-const SAFE_PROVIDER_METRIC_PROVIDERS = new Set(["freedom_quote", "finnhub", "twelvedata", "finnhub_history", "finnhub_calendar", "finnhub_market_status", "finnhub_events", "yahoo_quote"]);
+const SAFE_PROVIDER_METRIC_NAMES = new Set(["cache_hit", "cache_failure", "provider_cooldown", "provider_request", "provider_failure"]);
+const SAFE_PROVIDER_METRIC_PROVIDERS = new Set(["freedom_quote", "finnhub", "finnhub_news", "stocktwits", "twelvedata", "finnhub_history", "finnhub_calendar", "finnhub_market_status", "finnhub_events", "yahoo_quote", "yahoo_deep"]);
 
 function providerMetric(metric, fields = {}) {
     // Metrics are intentionally non-identifying: never spread caller fields.
@@ -53,6 +78,20 @@ function providerMetric(metric, fields = {}) {
     if (Number.isFinite(values.durationMs) && values.durationMs >= 0) entry.durationMs = values.durationMs;
     if (typeof values.success === "boolean") entry.success = values.success;
     console.info(JSON.stringify(entry));
+}
+
+const providerResponseCache = createProviderResponseCache({
+    onCacheError: (_operation, provider) => providerMetric("cache_failure", { provider })
+});
+
+/**
+ * Reset isolate-local market-provider state between independent Worker tests.
+ * This is not exposed through an HTTP route and does not affect production request handling.
+ */
+export function clearProviderResponseStateForTests() {
+    providerResponseCache.clear();
+    providerCooldowns.clear();
+    providerSymbolCooldowns.clear();
 }
 
 function providerRetryAfterMs(error, fallbackMs) {
@@ -80,40 +119,58 @@ function providerCooldownError(provider, retryAfterMs) {
     );
 }
 
-async function withProviderCache(provider, key, fetcher) {
+async function withProviderCache(provider, key, fetcher, options = {}) {
     const cacheKey = `${provider}:${key}`;
     const now = Date.now();
-    const cached = providerResponseCache.get(cacheKey);
-    if (cached && cached.expiresAt > now) {
+    const ttlMs = Number.isSafeInteger(options.ttlMs) && options.ttlMs > 0
+        ? options.ttlMs
+        : (PROVIDER_CACHE_TTL_MS[provider] || 5_000);
+    const staleIfErrorMs = Number.isSafeInteger(options.staleIfErrorMs) && options.staleIfErrorMs > 0
+        ? options.staleIfErrorMs
+        : 0;
+    const cacheOptions = {
+        ttlMs,
+        staleIfErrorMs,
+        persist: options.persist === true,
+        ...(options.persist === true && options.kv ? { kv: options.kv } : {})
+    };
+    const cached = await providerResponseCache.get(provider, key, cacheOptions);
+    const includeCacheMetadata = options.includeCacheMetadata === true;
+    if (cached && cached.freshUntil > now) {
         providerMetric("cache_hit", { provider });
-        return cached.value;
+        return includeCacheMetadata
+            ? withProviderCacheMetadata(cached, now, false)
+            : cached.value;
     }
 
+    const cacheKeyEntry = cached && cached.staleUntil > now ? cached : null;
     const providerCooldownUntil = providerCooldowns.get(provider) || 0;
     const symbolCooldownUntil = providerSymbolCooldowns.get(cacheKey) || 0;
     const cooldownUntil = Math.max(providerCooldownUntil, symbolCooldownUntil);
     if (cooldownUntil > now) {
         providerMetric("provider_cooldown", { provider });
+        if (cacheKeyEntry && staleIfErrorMs > 0) {
+            providerMetric("cache_hit", { provider });
+            return includeCacheMetadata
+                ? withProviderCacheMetadata(cacheKeyEntry, now, true)
+                : cacheKeyEntry.value;
+        }
         throw providerCooldownError(provider, cooldownUntil - now);
     }
 
-    // Cloudflare ties asynchronous work to the incoming request. Keep provider
-    // promises request-local; only completed results and cooldown timestamps
-    // are shared. A symbol-specific failure must not block unrelated tickers.
+    // Cloudflare ties asynchronous work to the incoming request. Never store
+    // provider Promises in a module-global cache; only completed values and
+    // cooldown timestamps are shared. KV is public-data storage, not a lock.
     const startedAt = now;
     try {
         const value = await fetcher();
-        providerResponseCache.set(cacheKey, {
-            value,
-            expiresAt: Date.now() + (PROVIDER_CACHE_TTL_MS[provider] || 5_000)
-        });
-        if (providerResponseCache.size > 500) {
-            providerResponseCache.delete(providerResponseCache.keys().next().value);
-        }
+        const stored = await providerResponseCache.set(provider, key, value, cacheOptions);
         providerCooldowns.delete(provider);
         providerSymbolCooldowns.delete(cacheKey);
         providerMetric("provider_request", { provider, durationMs: Date.now() - startedAt, success: true });
-        return value;
+        return includeCacheMetadata && stored
+            ? withProviderCacheMetadata(stored, Date.now(), false)
+            : value;
     } catch (error) {
         const cooldownMs = providerRetryAfterMs(error, PROVIDER_COOLDOWN_MS[provider] || 5_000);
         const expiresAt = Date.now() + cooldownMs;
@@ -129,6 +186,12 @@ async function withProviderCache(provider, key, fetcher) {
             error.retryAfterSeconds = Math.max(1, Math.ceil(cooldownMs / 1000));
         }
         providerMetric("provider_failure", { provider, durationMs: Date.now() - startedAt });
+        if (cacheKeyEntry && staleIfErrorMs > 0 && cacheKeyEntry.staleUntil > Date.now()) {
+            providerMetric("cache_hit", { provider });
+            return includeCacheMetadata
+                ? withProviderCacheMetadata(cacheKeyEntry, Date.now(), true)
+                : cacheKeyEntry.value;
+        }
         throw error;
     }
 }
@@ -239,85 +302,6 @@ async function resolveAuthPrincipal(authStub, request) {
 }
 
 
-
-const TRADE_NET_CASHFLOW_PAGE_SIZE = 1_000;
-const MAX_TRADE_NET_CASHFLOW_ROWS = 50_000;
-
-/**
- * Read every TradeNet cashflow page before returning history to the client.
- * The API defaults to 1,000 rows; treating its first page as a full snapshot
- * silently truncates long account histories.
- */
-async function fetchAllTradeNetCashflows(env, fromDate) {
-    const cashflowRows = [];
-    let firstPage;
-    let expectedTotal = null;
-    let skip = 0;
-
-    while (expectedTotal === null || skip < expectedTotal) {
-        const params = {
-            page: { take: TRADE_NET_CASHFLOW_PAGE_SIZE, skip },
-            // Ascending order keeps newly posted latest-dated rows at the end
-            // while pagination is in progress, reducing offset movement.
-            sort: { field: "datetime", dir: "ASC" },
-            ...(fromDate ? {
-                filters: [{ field: "date", operator: "eqormore", value: fromDate }]
-            } : {})
-        };
-        const page = await requestTradeNet(env, "getUserCashFlows", params);
-        if (!page || typeof page !== "object" || Array.isArray(page)) {
-            throw new Error("TradeNet returned an invalid cashflow page. Existing history was left unchanged.");
-        }
-
-        const pageRows = Array.isArray(page.cashflow)
-            ? page.cashflow
-            : Array.isArray(page.cashflows) ? page.cashflows : null;
-        if (!Number.isSafeInteger(page.total) || page.total < 0 || !pageRows) {
-            throw new Error("TradeNet cashflow pagination metadata is missing or invalid. Existing history was left unchanged.");
-        }
-
-        if (expectedTotal === null) {
-            expectedTotal = page.total;
-            firstPage = page;
-            if (expectedTotal > MAX_TRADE_NET_CASHFLOW_ROWS) {
-                throw createTradeNetSafeError("cashflow_retrieval_limit");
-            }
-        } else if (page.total !== expectedTotal) {
-            throw createTradeNetSafeError("cashflow_pagination_changed");
-        }
-
-        if (pageRows.length > TRADE_NET_CASHFLOW_PAGE_SIZE ||
-            pageRows.length > expectedTotal - cashflowRows.length) {
-            throw new Error("TradeNet returned an inconsistent cashflow page size. Existing history was left unchanged.");
-        }
-        if (pageRows.length === 0 && cashflowRows.length < expectedTotal) {
-            throw new Error("TradeNet returned an empty cashflow page before history was complete. Existing history was left unchanged.");
-        }
-
-        cashflowRows.push(...pageRows);
-        if (cashflowRows.length === expectedTotal) break;
-        if (pageRows.length !== TRADE_NET_CASHFLOW_PAGE_SIZE) {
-            throw new Error("TradeNet returned fewer cashflows than its total count. Existing history was left unchanged.");
-        }
-        skip += pageRows.length;
-    }
-
-    const collectionKey = firstPage && Array.isArray(firstPage.cashflow) ? "cashflow" : "cashflows";
-    return { ...firstPage, [collectionKey]: cashflowRows, total: cashflowRows.length };
-}
-
-function formatTradeNetHistoryDate(timestamp) {
-    const date = new Date(timestamp);
-    if (!Number.isFinite(date.getTime())) {
-        throw new Error("Historical date range is invalid.");
-    }
-    const pad = value => String(value).padStart(2, "0");
-    return pad(date.getUTCDate()) + "." +
-        pad(date.getUTCMonth() + 1) + "." +
-        date.getUTCFullYear() + " " +
-        pad(date.getUTCHours()) + ":" +
-        pad(date.getUTCMinutes());
-}
 
 export async function fetchWithTimeout(input, init = {}, timeoutMs = 8000) {
     const controller = new AbortController();
@@ -1473,7 +1457,8 @@ export function sanitizeFreedomPositions(response) {
             q: quantity,
             curr: "USD",
             mkt_price: numberOrNull(row.mkt_price),
-            market_value: numberOrNull(row.market_value),
+            // TradeNet documents pos[].market_value and pos[].s as position market values.
+            market_value: numberOrNull(row.market_value) ?? numberOrNull(row.s),
             bal_price_a: numberOrNull(row.bal_price_a),
             profit_close: numberOrNull(row.profit_close),
             acc_pos_id: numberOrNull(row.acc_pos_id),
@@ -2062,7 +2047,7 @@ async function handleWorkerRequest(request, env) {
                     if (!data) {
                         return jsonError("TradeNet returned an unsupported historical FX response.", 502, corsHeaders);
                     }
-                    const ttlMs = data.quality === "complete" ? 3_600_000 : data.quality === "unavailable" ? 180_000 : 60_000;
+                    const ttlMs = data.quality === "complete" ? 24 * 60 * 60 * 1000 : data.quality === "unavailable" ? 180_000 : 60_000;
                     try {
                         const cacheResponse = await fxStub.fetch(new Request(
                             "https://portfolio-state.internal/internal/historical-fx-cache",
@@ -2839,7 +2824,20 @@ async function handleWorkerRequest(request, env) {
 
             const marketProxyResponse = await handleMarketProxyRoute(
                 request, env, url, action, symbol, corsHeaders,
-                { fetchWithTimeout, fetch, withProviderCache, logServerDiagnostic, userAgent: USER_AGENT }
+                {
+                    fetchWithTimeout,
+                    fetch,
+                    withProviderCache: (provider, key, fetcher, cacheOptions = {}) => withProviderCache(
+                        provider, key, fetcher, {
+                            ...cacheOptions,
+                            ...(cacheOptions.persist === true && env.PORTFOLIO_KV
+                                ? { kv: env.PORTFOLIO_KV }
+                                : {})
+                        }
+                    ),
+                    logServerDiagnostic,
+                    userAgent: USER_AGENT
+                }
             );
             if (marketProxyResponse) return marketProxyResponse;
 
@@ -2855,11 +2853,11 @@ async function handleWorkerRequest(request, env) {
                     const endpoint=new URL(feed==="earnings"?"https://finnhub.io/api/v1/calendar/earnings":feed==="dividends"?"https://finnhub.io/api/v1/stock/dividend":"https://finnhub.io/api/v1/stock/split");
                     endpoint.searchParams.set("symbol",ticker);endpoint.searchParams.set("from",fromDate);endpoint.searchParams.set("to",toDate);
                     const response=await fetchWithTimeout(endpoint.toString(),{headers:{"Accept":"application/json","User-Agent":USER_AGENT,"X-Finnhub-Token":key}});
-                    if(!response.ok)throw new Error("Finnhub event feed unavailable");
+                    if(!response.ok)throw Object.assign(new Error("Finnhub event feed unavailable"),{status:response.status,headers:response.headers});
                     const raw=await response.json().catch(()=>null);
-                    if(feed==="earnings"){if(!Array.isArray(raw?.earningsCalendar))throw new Error("Invalid earnings response");return raw.earningsCalendar;}
-                    if(!Array.isArray(raw))throw new Error("Invalid "+feed+" response");return raw;
-                });
+                    if(feed==="earnings"){if(!Array.isArray(raw?.earningsCalendar))throw Object.assign(new Error("Invalid earnings response"),{status:502});return raw.earningsCalendar;}
+                    if(!Array.isArray(raw))throw Object.assign(new Error("Invalid "+feed+" response"),{status:502});return raw;
+                },{persist:true,ttlMs:3*60*60*1000});
                 const [earningsResult,dividendsResult,splitsResult]=await Promise.allSettled([
                     fetchFeed("earnings"),fetchFeed("dividends"),fetchFeed("splits")
                 ]);
@@ -2982,28 +2980,39 @@ async function handleWorkerRequest(request, env) {
                 });
             }
 
-            // Obtain session credentials once for the entire batch
-            const { cookie, crumb } = await getYahooCredentials();
+            // Resolve Yahoo session credentials only on a cold research-cache miss. A
+            // warm KV hit must not spend a cookie/crumb request before the cache is read.
+            let yahooCredentialsPromise = null;
 
-            // Create an array of fetch promises
+            // Cache quoteSummary per normalized ticker. This payload is supplemental
+            // research; live quotes continue through the separate fast quote action.
             const fetchPromises = tickers.map(async (ticker) => {
-                const yahooUrl = `https://query1.finance.yahoo.com/v10/finance/quoteSummary/${encodeURIComponent(ticker)}?modules=price,summaryDetail,defaultKeyStatistics,financialData,recommendationTrend,upgradeDowngradeHistory,calendarEvents&crumb=${encodeURIComponent(crumb)}`;
-
+                const normalizedTicker = ticker.trim().toUpperCase();
                 try {
-                    const response = await fetchWithTimeout(yahooUrl, {
-                        headers: {
-                            "User-Agent": USER_AGENT,
-                            "Cookie": cookie
+                    return await withProviderCache("yahoo_deep", normalizedTicker, async () => {
+                        yahooCredentialsPromise ??= getYahooCredentials();
+                        const { cookie, crumb } = await yahooCredentialsPromise;
+                        const yahooUrl = `https://query1.finance.yahoo.com/v10/finance/quoteSummary/${encodeURIComponent(normalizedTicker)}?modules=price,summaryDetail,defaultKeyStatistics,financialData,recommendationTrend,upgradeDowngradeHistory,calendarEvents&crumb=${encodeURIComponent(crumb)}`;
+                        const response = await fetchWithTimeout(yahooUrl, {
+                            headers: {
+                                "User-Agent": USER_AGENT,
+                                "Cookie": cookie
+                            }
+                        });
+
+                        if (!response.ok) {
+                            throw Object.assign(
+                                new Error("Yahoo quoteSummary upstream response was unsuccessful."),
+                                { status: response.status, headers: response.headers }
+                            );
                         }
-                    });
 
-                    if (!response.ok) {
-                        logServerDiagnostic("warn", "yahoo_quote_summary_failed", new Error("Yahoo quoteSummary upstream response was unsuccessful."));
-                        return { symbol: ticker, error: "Yahoo quote details are temporarily unavailable." };
-                    }
-
-                    const raw = await response.json();
-                    const result = raw.quoteSummary?.result?.[0] || {};
+                        const raw = await response.json();
+                        const result = raw?.quoteSummary?.result?.[0];
+                        if (!result || typeof result !== "object" || Array.isArray(result) ||
+                            Object.keys(result).length === 0) {
+                            throw Object.assign(new Error("Yahoo returned an invalid quoteSummary response."), { status: 502 });
+                        }
 
                     // Normalize Yahoo's alternate session labels without assignment-based conditionals.
                     const marketState = normalizeMarketState(result.price?.marketState);
@@ -3049,6 +3058,7 @@ async function handleWorkerRequest(request, env) {
                             high: result.financialData?.targetHighPrice?.raw ?? null,
                             low: result.financialData?.targetLowPrice?.raw ?? null,
                             median: result.financialData?.targetMedianPrice?.raw ?? null,
+                            numberOfAnalysts: result.financialData?.numberOfAnalystOpinions?.raw ?? null,
                             consensusRecommendation: result.financialData?.recommendationKey ?? null
                         },
                         calendar: {
@@ -3061,9 +3071,16 @@ async function handleWorkerRequest(request, env) {
                             action: item.action
                         }))
                     };
+                    }, {
+                        persist: true,
+                        ttlMs: 6 * 60 * 60 * 1000,
+                        staleIfErrorMs: 18 * 60 * 60 * 1000,
+                        includeCacheMetadata: true,
+                        ...(env.PORTFOLIO_KV ? { kv: env.PORTFOLIO_KV } : {})
+                    });
                 } catch (err) {
                     logServerDiagnostic("warn", "yahoo_quote_summary_failed", err);
-                    return { symbol: ticker, error: "Yahoo quote details are temporarily unavailable." };
+                    return { symbol: normalizedTicker, error: "Yahoo quote details are temporarily unavailable." };
                 }
             });
 

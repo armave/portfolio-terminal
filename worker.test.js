@@ -31,11 +31,15 @@ function tamperAesGcmV2Tag(payload) {
   return parts[0] + ":" + parts[1] + ":" + parts[2] + ":" + btoa(output);
 }
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import worker, { fetchWithTimeout, normalizeMarketState, normalizeFreedomUsMarketPhase, selectFreedomUsMarketStatus, sanitizeFreedomPositions, sanitizeFreedomBrokerReportNetAssets, sanitizeFreedomActiveOrders, sanitizeFreedomMarketDepth } from './worker.js';
+import worker, { clearProviderResponseStateForTests, fetchWithTimeout, normalizeMarketState, normalizeFreedomUsMarketPhase, selectFreedomUsMarketStatus, sanitizeFreedomPositions, sanitizeFreedomBrokerReportNetAssets, sanitizeFreedomActiveOrders, sanitizeFreedomMarketDepth } from './worker.js';
 import { PortfolioStateDO } from './state-store.js';
 import { logServerDiagnostic } from './safeServerDiagnostics.js';
 import { createFreedomMarketDepthBook } from './src/services/freedomMarketDepth.js';
 import { createTradeNetSafeError } from './worker/tradenetErrors.js';
+
+afterEach(() => {
+  clearProviderResponseStateForTests();
+});
 
 describe('Worker deployment health endpoint', () => {
   it('returns only public service identity and the validated deployment SHA without account authentication', async () => {
@@ -1150,6 +1154,27 @@ describe('sanitizeFreedomPositions', () => {
     expect(JSON.stringify(result)).not.toContain('private-account-key');
     expect(JSON.stringify(result)).not.toContain('sql_exec_tm');
     expect(JSON.stringify(result)).not.toContain('secret:');
+  });
+
+  it('maps the documented position s alias to market_value without overriding an explicit value or zero', () => {
+    const result = sanitizeFreedomPositions({
+      data: { result: { ps: {
+        loaded: true,
+        acc: [{ curr: 'USD', s: 1_000 }],
+        pos: [
+          { i: 'AAPL.US', q: 2, curr: 'USD', mkt_price: 180.25, s: '360.50000000' },
+          { i: 'MSFT.US', q: 1, curr: 'USD', mkt_price: 250, market_value: 250, s: 999 },
+          { i: 'NVDA.US', q: 1, curr: 'USD', mkt_price: 0, market_value: 0, s: 500 }
+        ]
+      } } }
+    });
+
+    expect(result.data.result.ps.pos.map(position => position.market_value)).toEqual([
+      360.5,
+      250,
+      0
+    ]);
+    expect(result.data.result.ps.pos.every(position => !Object.prototype.hasOwnProperty.call(position, 's'))).toBe(true);
   });
 
   it('does not substitute the account exchange rate for a missing available-funds amount', () => {
@@ -3619,7 +3644,8 @@ describe('news proxy validation', () => {
     })));
     const response = await worker.fetch(request(), { GATEWAY_SECRET: 'test-secret', FINNHUB_KEY: 'provider-key' });
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual(news.slice(0, 10));
+    await expect(response.json()).resolves.toEqual(news.slice(0, 10));
+    expect(response.headers.get("X-Provider-Cache-Metadata")).toMatch(/"provider":"finnhub_news"/);
   });
 
   it('rejects a successful but malformed Finnhub response', async () => {
@@ -4866,7 +4892,10 @@ describe('Gateway compatibility during account migration', () => {
 
 
 describe('guest read-only Yahoo deep-data access', () => {
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
 
   it('allows an authenticated guest to POST the legacy default Yahoo read-only route', async () => {
     const stateStub = {
@@ -4916,6 +4945,158 @@ describe('guest read-only Yahoo deep-data access', () => {
     expect(stateStub.fetch).toHaveBeenCalledTimes(1);
     expect(fetchMock).toHaveBeenCalledTimes(3);
     expect(String(fetchMock.mock.calls[2][0])).toContain('/v10/finance/quoteSummary/GOOGL?');
+  });
+
+  it('reuses completed Yahoo research through public KV without refreshing Yahoo credentials', async () => {
+    const stateStub = {
+      fetch: vi.fn(async request => {
+        if (new URL(request.url).pathname === '/api/auth/verify') {
+          return new Response(JSON.stringify({ user: { id: 'guest-public-research', role: 'guest' } }), {
+            status: 200, headers: { 'Content-Type': 'application/json' }
+          });
+        }
+        throw new Error('Unexpected state-service request.');
+      })
+    };
+    const namespace = {
+      idFromName: vi.fn().mockReturnValue('portfolio-state'),
+      get: vi.fn().mockReturnValue(stateStub)
+    };
+    const values = new Map();
+    const kv = {
+      get: vi.fn(async (key, type) => {
+        expect(type).toBe('json');
+        return values.has(key) ? JSON.parse(values.get(key)) : null;
+      }),
+      put: vi.fn(async (key, value, options) => {
+        expect(options.expirationTtl).toBeGreaterThanOrEqual(60);
+        values.set(key, value);
+      }),
+      delete: vi.fn(async key => values.delete(key))
+    };
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response('', { status: 200, headers: { 'Set-Cookie': 'A1=cache-cookie; Path=/' } }))
+      .mockResolvedValueOnce(new Response('cache-crumb', { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        quoteSummary: {
+          result: [{
+            price: { regularMarketPrice: { raw: 171.25 }, marketState: 'CLOSED' },
+            financialData: {
+              targetMeanPrice: { raw: 215 },
+              targetMedianPrice: { raw: 220 },
+              numberOfAnalystOpinions: { raw: 31 }
+            }
+          }]
+        }
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    vi.stubGlobal('fetch', fetchMock);
+    const env = { PORTFOLIO_STATE_DO: namespace, PORTFOLIO_KV: kv };
+    const request = () => worker.fetch(new Request('https://worker.test/?symbol=RESEARCHCACHE', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-App-Auth': 'guest-session-token',
+        Authorization: 'Bearer guest-session-token'
+      }
+    }), env);
+
+    const first = await request();
+    expect(first.status).toBe(200);
+    await expect(first.json()).resolves.toMatchObject({
+      analystTargets: { mean: 215, median: 220, numberOfAnalysts: 31 },
+      cacheMetadata: { provider: 'yahoo_deep', freshness: 'fresh' }
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(kv.put).toHaveBeenCalledTimes(1);
+    const [cacheKey] = kv.put.mock.calls[0];
+    expect(cacheKey).toMatch(/^market-data:v1:yahoo_deep:[a-f0-9]{64}$/);
+    expect(cacheKey).not.toContain('RESEARCHCACHE');
+
+    const second = await request();
+    expect(second.status).toBe(200);
+    await expect(second.json()).resolves.toMatchObject({
+      analystTargets: { mean: 215, median: 220 },
+      cacheMetadata: { provider: 'yahoo_deep', freshness: 'fresh' }
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it('serves last-known-good Yahoo research as explicitly stale during a failed refresh', async () => {
+    let now = Date.now();
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+    const stateStub = {
+      fetch: vi.fn(async request => new URL(request.url).pathname === '/api/auth/verify'
+        ? new Response(JSON.stringify({ user: { id: 'guest-stale-research', role: 'guest' } }), {
+          status: 200, headers: { 'Content-Type': 'application/json' }
+        })
+        : new Response('{}', { status: 200 }))
+    };
+    const namespace = {
+      idFromName: vi.fn().mockReturnValue('portfolio-state'),
+      get: vi.fn().mockReturnValue(stateStub)
+    };
+    const values = new Map();
+    const kv = {
+      get: vi.fn(async (key, type) => {
+        expect(type).toBe('json');
+        return values.has(key) ? JSON.parse(values.get(key)) : null;
+      }),
+      put: vi.fn(async (key, value) => values.set(key, value)),
+      delete: vi.fn(async key => values.delete(key))
+    };
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response('', { status: 200, headers: { 'Set-Cookie': 'A1=stale-cookie; Path=/' } }))
+      .mockResolvedValueOnce(new Response('stale-crumb', { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        quoteSummary: { result: [{ financialData: { targetMedianPrice: { raw: 250 } } }] }
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    vi.stubGlobal('fetch', fetchMock);
+    const env = { PORTFOLIO_STATE_DO: namespace, PORTFOLIO_KV: kv };
+    const request = () => worker.fetch(new Request('https://worker.test/?symbol=STALECACHE', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-App-Auth': 'guest-session-token',
+        Authorization: 'Bearer guest-session-token'
+      }
+    }), env);
+
+    const first = await request();
+    const original = await first.json();
+    expect(original.cacheMetadata.freshness).toBe('fresh');
+
+    now += 6 * 60 * 60 * 1000 + 1;
+    fetchMock
+      .mockResolvedValueOnce(new Response('', { status: 200, headers: { 'Set-Cookie': 'A1=retry-cookie; Path=/' } }))
+      .mockResolvedValueOnce(new Response('retry-crumb', { status: 200 }))
+      .mockResolvedValueOnce(new Response('upstream unavailable', { status: 503 }));
+
+    const staleResponse = await request();
+    expect(staleResponse.status).toBe(200);
+    const stale = await staleResponse.json();
+    expect(stale.analystTargets.median).toBe(250);
+    expect(stale.cacheMetadata).toMatchObject({
+      provider: 'yahoo_deep',
+      fetchedAt: original.cacheMetadata.fetchedAt,
+      freshness: 'stale'
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(6);
+
+    // Let the provider-wide cooldown expire and prove a successful retry clears it.
+    now += 20_000;
+    fetchMock
+      .mockResolvedValueOnce(new Response('', { status: 200, headers: { 'Set-Cookie': 'A1=recovered-cookie; Path=/' } }))
+      .mockResolvedValueOnce(new Response('recovered-crumb', { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        quoteSummary: { result: [{ financialData: { targetMedianPrice: { raw: 260 } } }] }
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    const recoveredResponse = await request();
+    expect(recoveredResponse.status).toBe(200);
+    await expect(recoveredResponse.json()).resolves.toMatchObject({
+      analystTargets: { median: 260 },
+      cacheMetadata: { freshness: 'fresh' }
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(9);
   });
 
   it('continues to reject guest POST requests outside the read-only Yahoo route', async () => {
@@ -8708,7 +8889,8 @@ describe('Phase 2 Worker security and proxy hardening', () => {
     }), { GATEWAY_SECRET: 'test-secret', FINNHUB_KEY: 'private-finnhub-key' });
 
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual([]);
+    await expect(response.json()).resolves.toEqual([]);
+    expect(response.headers.get("X-Provider-Cache-Metadata")).toMatch(/"provider":"finnhub_news"/);
     const [url, init] = fetchMock.mock.calls[0];
     expect(String(url)).not.toContain('private-finnhub-key');
     expect(new URL(String(url)).searchParams.has('token')).toBe(false);

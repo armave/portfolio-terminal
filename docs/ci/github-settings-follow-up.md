@@ -128,3 +128,40 @@ The active `main-protection` contexts are Static validation and unit tests, Prod
 The current GitHub connection cannot read or modify repository environment settings. The `cloudflare-production` environment's required reviewers, branch restrictions, and secret scope therefore remain **unverified and unchanged** by this repository-code change. The requested target is an empty required-reviewer list, a `main`-only deployment branch restriction, and the existing Cloudflare credentials kept as environment-scoped secrets. Do not infer that the manual deployment approval has been removed until the live environment's reviewer list is checked.
 
 The repository connection also exposes no ruleset-write operation. The observed `dev-protection` ruleset still has no required CI contexts; this was not changed by removal of manual production evidence. The active `main-protection` ruleset's always-bypass actor remains an administrator-controlled exception.
+
+
+## Live recheck — 2026-12-22
+
+The live repository Rulesets API was re-read after the toolchain promotion. The current branch heads at this review are `main` `74d2714b80b4a17b1eb4062c619d8b67320c1dd7` and `dev` `c5b87ce68a908cd85c446ef94236d37d64102564`.
+
+| Setting | `main-protection` (ID `25641648`) | `dev-protection` (ID `29004837`) |
+|---|---|---|
+| Target | `refs/heads/main` | `refs/heads/dev` |
+| Enforcement | Active | Active |
+| Required status checks | Eight contexts; strict policy enabled | Rule exists, but required context list is empty |
+| Pull-request rule | Present; 0 approvals required | Absent |
+| Non-fast-forward protection | Present | Absent |
+| Deletion protection | Present | Present |
+| Additional update rule | Absent | Absent |
+| Bypass actors | `RepositoryRole` actor ID `5`, mode `always` | None |
+
+The live `dev-protection` ruleset currently contains only deletion protection and a strict required-status rule whose `required_status_checks` array is empty. It therefore does not enforce CI before updating `dev`, require PRs, or prohibit non-fast-forward updates. This is a live configuration gap, not merely stale documentation.
+
+The versioned reference at `docs/ci/github-rulesets/dev-protection.json` already specifies the intended active `refs/heads/dev` ruleset: deletion, non-fast-forward, pull-request and update rules, plus the eight strict CI/security contexts listed above. A release-integrity regression test now checks both the main and dev reference payloads against the exact context names. This test guards the repository reference; it does not apply or verify the live ruleset by itself.
+
+**Administrator action required:** in **Settings → Rules → Rulesets**, edit the existing `dev-protection` ruleset (ID `29004837`) and apply the reviewed `docs/ci/github-rulesets/dev-protection.json` settings. Preserve the `refs/heads/dev` target and activate the PR, non-fast-forward, update and eight required-check rules. Re-read the Rulesets API after saving and confirm the contexts, strict policy, and rule types are present. Do not report live dev protection as complete until that read-back succeeds.
+
+The GitHub connection used for this work exposes ruleset reads but no ruleset-write operation, so no live repository ruleset was changed. Classic branch-protection details and the `cloudflare-production` environment settings remain outside the verified surface of this connection. The existing main ruleset's zero-approval rule and always-bypass `RepositoryRole` actor remain unchanged and require explicit administrator review.
+
+## Wrangler CLI pin alignment — 2026-12-22
+
+The production Worker workflow now sets `wranglerVersion: '4.176.0'` for both the dry-run and deploy steps, matching `package.json` and the lockfile. The release-integrity suite checks both workflow inputs against `devDependencies.wrangler`, so the action's downloaded CLI cannot silently lag behind the validated repository toolchain.
+
+
+## Change-aware Operations Browser required-check continuity — 2026-12-22
+
+A workflow-only PR exposed a required-check naming gap. When the caller job in `.github/workflows/ci.yml` skipped the reusable Operations Browser workflow for a confirmed non-browser change, GitHub reported only the short `Operations Browser Journey` caller check. The live `main-protection` ruleset requires the fully-qualified reusable-workflow check `Operations Browser Journey / Account, Settings and guest browser journey`, so the required context was absent and the PR remained blocked despite all applicable CI/security jobs passing.
+
+The caller now always invokes the reusable workflow and passes two explicit booleans: whether the browser journey applies, and whether change classification/build prerequisites were completed consistently. The reusable workflow always emits the fully-qualified child check. It runs the actual account/Settings/guest browser journey when applicable; it emits a successful no-op only when classification succeeded, the browser journey was correctly classified as unnecessary, and the production-build job was skipped as expected. If classification fails or the build result conflicts with the classification, the child check fails closed instead of reporting success.
+
+This preserves the exact required context without running Chromium or installing application dependencies for documentation/workflow-only changes. It also prevents skipped change-detection/build prerequisites from being mistaken for a passed browser check. The release-integrity suite covers this caller/callee contract.
