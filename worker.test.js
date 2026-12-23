@@ -1809,6 +1809,7 @@ describe('Freedom authenticated quote WebSocket stream', () => {
       { headers: { 'X-App-Auth': 'test-secret' } }
     ), {
       GATEWAY_SECRET: 'test-secret',
+      TENANT_INTERNAL_AUTH_SECRET: 'worker-internal-auth-test-secret-with-32-plus-bytes',
       PORTFOLIO_STATE_DO: namespace
     });
 
@@ -1816,12 +1817,12 @@ describe('Freedom authenticated quote WebSocket stream', () => {
     expect((await response.json()).ok).toBe(true);
     expect(namespace.idFromName).toHaveBeenCalledWith('portfolio_state');
     const internalSessionRequest = stateStub.fetch.mock.calls
-      .map(([request]) => request)
+      .map(([input, init]) => input instanceof Request ? input : new Request(input, init))
       .find((request) => new URL(request.url).pathname === '/internal/freedom-tradenet-session');
     expect(internalSessionRequest).toBeInstanceOf(Request);
     expect(internalSessionRequest.url).toBe('https://portfolio-state.internal/internal/freedom-tradenet-session');
     expect(internalSessionRequest.method).toBe('GET');
-    expect(internalSessionRequest.headers.get('X-Portfolio-State-Timestamp')).toMatch(/^\\d+$/);
+    expect(internalSessionRequest.headers.get('X-Portfolio-State-Timestamp')).toMatch(/^\d+$/);
     expect(internalSessionRequest.headers.get('X-Portfolio-State-Nonce')).toMatch(/^[a-f0-9]{32}$/i);
     expect(internalSessionRequest.headers.get('X-Portfolio-State-Assertion')).toMatch(/^[a-f0-9]{64}$/i);
     expect(fetchMock).toHaveBeenCalledTimes(1);
