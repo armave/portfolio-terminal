@@ -275,6 +275,12 @@ describe('storage service', () => {
       savePortfolioPerformancePeriodPreference({ period: 'all' });
       expect(getPortfolioPerformancePeriodPreference()).toEqual({ period: 'all' });
 
+      for (const period of ['quarter', 'half-year', 'ytd', 'year', 'three-years'] as const) {
+        savePortfolioPerformancePeriodPreference({ period });
+        expect(getPortfolioPerformancePeriodPreference()).toEqual({ period });
+      }
+      savePortfolioPerformancePeriodPreference({ period: 'all' });
+
       await activatePortfolioStorageScope('guest:performance-period-b');
       expect(getPortfolioPerformancePeriodPreference()).toEqual({ period: 'ytd' });
 

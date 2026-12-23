@@ -1,8 +1,10 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import {
   buildNetAssetsObservedPlotBounds,
   buildNetAssetsPeriodBounds,
-  buildNetAssetsTrendGeometry
+  buildNetAssetsTrendGeometry,
+  downsampleNetAssetsTrendInput,
+  findNearestNetAssetsTrendInputIndex
 } from '../domain/portfolioNetAssetsChart';
 import {
   getPortfolioPerformancePeriodPreference,
@@ -22,7 +24,46 @@ interface PortfolioNetAssetsChartProps {
   formatMoney: (value: number, currency: string) => string;
 }
 
+interface NetAssetsRangeBounds {
+  startAt: number;
+  endAt: number;
+}
+
+interface NavigatorDragState {
+  kind: 'start' | 'end' | 'pan';
+  pointerId: number;
+  startClientX: number;
+  initialBounds: NetAssetsRangeBounds;
+  overallBounds: NetAssetsRangeBounds;
+  width: number;
+}
+
+interface SvgPointerEvent {
+  pointerId: number;
+  clientX: number;
+  currentTarget: SVGSVGElement;
+  target: EventTarget | null;
+  preventDefault: () => void;
+}
+
 const NET_ASSETS_DAY_MS = 86_400_000;
+const NET_ASSETS_PLOT_LEFT = 160;
+const NET_ASSETS_PLOT_RIGHT = 862;
+
+const NET_ASSETS_PERIODS: ReadonlyArray<{
+  period: PortfolioPerformancePeriod;
+  title: string;
+  accessibleLabel: string;
+}> = [
+  { period: 'week', title: '1W', accessibleLabel: 'One week' },
+  { period: 'month', title: '1M', accessibleLabel: 'One month' },
+  { period: 'quarter', title: '3M', accessibleLabel: 'Three months' },
+  { period: 'half-year', title: '6M', accessibleLabel: 'Six months' },
+  { period: 'ytd', title: 'YTD', accessibleLabel: 'Year to date' },
+  { period: 'year', title: '1Y', accessibleLabel: 'One year' },
+  { period: 'three-years', title: '3Y', accessibleLabel: 'Three years' },
+  { period: 'all', title: 'ALL', accessibleLabel: 'All available history' }
+];
 
 function utcDateInputValue(timestamp: number): string {
   return new Date(timestamp).toISOString().slice(0, 10);
@@ -57,6 +98,30 @@ function formatUtcDateAxisTick(timestamp: number, selectedSpanMs: number): strin
   }).format(new Date(timestamp));
 }
 
+function clamp(value: number, minimum: number, maximum: number): number {
+  return Math.min(maximum, Math.max(minimum, value));
+}
+
+function rangeForPreference(
+  preference: PortfolioPerformancePeriodPreference,
+  observations: readonly BrokerNetAssetsObservation[]
+): NetAssetsRangeBounds | null {
+  const periodBounds = buildNetAssetsPeriodBounds(preference);
+  if (!periodBounds || observations.length === 0) return null;
+  return buildNetAssetsObservedPlotBounds(
+    periodBounds,
+    observations[0].timestamp,
+    observations[observations.length - 1].timestamp
+  );
+}
+
+function mapTimestampToNavigatorX(timestamp: number, bounds: NetAssetsRangeBounds): number {
+  const span = bounds.endAt - bounds.startAt;
+  if (span <= 0) return (NET_ASSETS_PLOT_LEFT + NET_ASSETS_PLOT_RIGHT) / 2;
+  return NET_ASSETS_PLOT_LEFT +
+    ((timestamp - bounds.startAt) / span) * (NET_ASSETS_PLOT_RIGHT - NET_ASSETS_PLOT_LEFT);
+}
+
 export function PortfolioNetAssetsChart({
   observations,
   label,
@@ -69,6 +134,10 @@ export function PortfolioNetAssetsChart({
   });
   const [backfillStatus, setBackfillStatus] = useState({ syncing: false, remainingCount: 0 });
   const [isNarrowViewport, setIsNarrowViewport] = useState(false);
+  const [navigatorDraftBounds, setNavigatorDraftBounds] = useState<NetAssetsRangeBounds | null>(null);
+  const [activeTimestamp, setActiveTimestamp] = useState<number | null>(null);
+  const navigatorDragRef = useRef<NavigatorDragState | null>(null);
+  const navigatorDraftBoundsRef = useRef<NetAssetsRangeBounds | null>(null);
 
   useEffect(() => {
     const statusListener = (event: { detail: { syncing: boolean; remainingCount: number } }) => {
@@ -89,6 +158,9 @@ export function PortfolioNetAssetsChart({
   const updatePeriodPreference = (next: PortfolioPerformancePeriodPreference) => {
     setPeriodPreference(next);
     savePortfolioPerformancePeriodPreference(next);
+    setNavigatorDraftBounds(null);
+    navigatorDraftBoundsRef.current = null;
+    setActiveTimestamp(null);
     emitUiEvent('portfolio:net-assets-period-changed', {
       period: next.period,
       ...(next.startDate ? { startDate: next.startDate } : {}),
@@ -97,32 +169,255 @@ export function PortfolioNetAssetsChart({
   };
 
   const bounds = buildNetAssetsPeriodBounds(periodPreference);
-  const brokerNetAssetsSnapshots = bounds
-    ? observations
-      .filter(snapshot => snapshot.currency === 'USD' && Number.isFinite(snapshot.netAssets))
-      .filter(snapshot => snapshot.timestamp >= bounds.startAt && snapshot.timestamp <= bounds.endAt)
-      .slice()
-      .sort((a, b) => a.timestamp - b.timestamp)
+  const allBrokerNetAssetsSnapshots = observations
+    .filter(snapshot => snapshot.currency === 'USD' &&
+      Number.isFinite(snapshot.netAssets) && Number.isSafeInteger(snapshot.timestamp) && snapshot.timestamp > 0)
+    .slice()
+    .sort((a, b) => a.timestamp - b.timestamp);
+  const overallBounds = allBrokerNetAssetsSnapshots.length > 0
+    ? {
+      startAt: allBrokerNetAssetsSnapshots[0].timestamp,
+      endAt: allBrokerNetAssetsSnapshots[allBrokerNetAssetsSnapshots.length - 1].timestamp
+    }
+    : null;
+  const basePlotBounds = rangeForPreference(periodPreference, allBrokerNetAssetsSnapshots);
+  const plotBounds = navigatorDraftBounds || basePlotBounds;
+  const brokerNetAssetsSnapshots = plotBounds
+    ? allBrokerNetAssetsSnapshots.filter(snapshot =>
+      snapshot.timestamp >= plotBounds.startAt && snapshot.timestamp <= plotBounds.endAt)
     : [];
   const currency = 'USD';
-  const firstAvailableTimestamp = brokerNetAssetsSnapshots[0]?.timestamp;
-  const latestAvailableTimestamp = brokerNetAssetsSnapshots[brokerNetAssetsSnapshots.length - 1]?.timestamp;
-  const observedPlotBounds = bounds && firstAvailableTimestamp !== undefined && latestAvailableTimestamp !== undefined
-    ? buildNetAssetsObservedPlotBounds(bounds, firstAvailableTimestamp, latestAvailableTimestamp)
-    : null;
-  const geometry = buildNetAssetsTrendGeometry(brokerNetAssetsSnapshots.map(snapshot => ({
-    timestamp: snapshot.timestamp,
-    equity: snapshot.netAssets
-  })), observedPlotBounds || undefined);
   const brokerObservationCount = brokerNetAssetsSnapshots.length;
   const latest = brokerNetAssetsSnapshots[brokerObservationCount - 1] || null;
+  const first = brokerNetAssetsSnapshots[0] || null;
+  const activeIndex = activeTimestamp === null
+    ? -1
+    : findNearestNetAssetsTrendInputIndex(
+      brokerNetAssetsSnapshots.map(snapshot => ({ timestamp: snapshot.timestamp, equity: snapshot.netAssets })),
+      activeTimestamp
+    );
+  const activeObservation = activeIndex >= 0 ? brokerNetAssetsSnapshots[activeIndex] : null;
+  const previousObservation = activeIndex > 0 ? brokerNetAssetsSnapshots[activeIndex - 1] : null;
+  const activeInput = activeObservation
+    ? { timestamp: activeObservation.timestamp, equity: activeObservation.netAssets }
+    : null;
+
+  const chartInput = brokerNetAssetsSnapshots.map(snapshot => ({
+    timestamp: snapshot.timestamp,
+    equity: snapshot.netAssets
+  }));
+  const sampledChartInput = downsampleNetAssetsTrendInput(
+    chartInput,
+    isNarrowViewport ? 280 : 560
+  );
+  const renderedChartInput = activeInput &&
+    !sampledChartInput.some(point => point.timestamp === activeInput.timestamp)
+    ? [...sampledChartInput, activeInput].sort((a, b) => a.timestamp - b.timestamp)
+    : sampledChartInput;
+  const geometry = plotBounds
+    ? buildNetAssetsTrendGeometry(renderedChartInput, plotBounds, isNarrowViewport ? 4 : 6, chartInput)
+    : null;
+  const activeGeometryPoint = activeTimestamp === null
+    ? null
+    : geometry?.points.find(point => point.timestamp === activeObservation?.timestamp) || null;
+
+  const navigatorInput = allBrokerNetAssetsSnapshots.map(snapshot => ({
+    timestamp: snapshot.timestamp,
+    equity: snapshot.netAssets
+  }));
+  const navigatorGeometry = overallBounds && navigatorInput.length > 0
+    ? buildNetAssetsTrendGeometry(
+      downsampleNetAssetsTrendInput(navigatorInput, 220),
+      overallBounds,
+      2,
+      navigatorInput
+    )
+    : null;
+  const navigatorSelection = plotBounds || overallBounds;
+  const navigatorStartX = navigatorSelection && overallBounds
+    ? mapTimestampToNavigatorX(navigatorSelection.startAt, overallBounds)
+    : NET_ASSETS_PLOT_LEFT;
+  const navigatorEndX = navigatorSelection && overallBounds
+    ? mapTimestampToNavigatorX(navigatorSelection.endAt, overallBounds)
+    : NET_ASSETS_PLOT_RIGHT;
+  const navigatorSelectionWidth = Math.max(8, navigatorEndX - navigatorStartX);
+
+  const commitNavigatorRange = (range: NetAssetsRangeBounds) => {
+    updatePeriodPreference({
+      period: 'custom',
+      startDate: utcDateInputValue(Math.min(range.startAt, range.endAt)),
+      endDate: utcDateInputValue(Math.max(range.startAt, range.endAt))
+    });
+  };
+
+  const handleNavigatorPointerDown = (event: SvgPointerEvent) => {
+    if (!overallBounds || !plotBounds || overallBounds.endAt <= overallBounds.startAt) return;
+    const target = event.target as Element | null;
+    const kind = target?.getAttribute('data-nav-drag');
+    if (kind !== 'start' && kind !== 'end' && kind !== 'pan') return;
+    event.preventDefault();
+    const rect = event.currentTarget.getBoundingClientRect();
+    const initialBounds = navigatorDraftBounds || plotBounds;
+    navigatorDragRef.current = {
+      kind,
+      pointerId: event.pointerId,
+      startClientX: event.clientX,
+      initialBounds,
+      overallBounds,
+      width: Math.max(1, rect.width)
+    };
+    navigatorDraftBoundsRef.current = initialBounds;
+    setNavigatorDraftBounds(initialBounds);
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+
+  const handleNavigatorPointerMove = (event: SvgPointerEvent) => {
+    const drag = navigatorDragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    const totalSpan = drag.overallBounds.endAt - drag.overallBounds.startAt;
+    const delta = ((event.clientX - drag.startClientX) / drag.width) * totalSpan;
+    const initialSpan = drag.initialBounds.endAt - drag.initialBounds.startAt;
+    const minimumSpan = Math.min(NET_ASSETS_DAY_MS, totalSpan);
+    let next: NetAssetsRangeBounds;
+
+    if (drag.kind === 'start') {
+      next = {
+        startAt: clamp(
+          drag.initialBounds.startAt + delta,
+          drag.overallBounds.startAt,
+          drag.initialBounds.endAt - minimumSpan
+        ),
+        endAt: drag.initialBounds.endAt
+      };
+    } else if (drag.kind === 'end') {
+      next = {
+        startAt: drag.initialBounds.startAt,
+        endAt: clamp(
+          drag.initialBounds.endAt + delta,
+          drag.initialBounds.startAt + minimumSpan,
+          drag.overallBounds.endAt
+        )
+      };
+    } else {
+      const startAt = clamp(
+        drag.initialBounds.startAt + delta,
+        drag.overallBounds.startAt,
+        drag.overallBounds.endAt - initialSpan
+      );
+      next = { startAt, endAt: startAt + initialSpan };
+    }
+
+    navigatorDraftBoundsRef.current = next;
+    setNavigatorDraftBounds(next);
+    if (activeTimestamp !== null &&
+        (activeTimestamp < next.startAt || activeTimestamp > next.endAt)) {
+      setActiveTimestamp(null);
+    }
+  };
+
+  const handleNavigatorPointerUp = (event: SvgPointerEvent) => {
+    const drag = navigatorDragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    navigatorDragRef.current = null;
+    const selected = navigatorDraftBoundsRef.current || drag.initialBounds;
+    navigatorDraftBoundsRef.current = null;
+    commitNavigatorRange(selected);
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+  };
+
+  const handleNavigatorPointerCancel = (event: SvgPointerEvent) => {
+    const drag = navigatorDragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    navigatorDragRef.current = null;
+    navigatorDraftBoundsRef.current = null;
+    setNavigatorDraftBounds(null);
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+  };
+
+  const navigateRange = (direction: -1 | 1 | 'latest') => {
+    if (!overallBounds) return;
+    const current = plotBounds || overallBounds;
+    const overallSpan = overallBounds.endAt - overallBounds.startAt;
+    const currentSpan = Math.min(current.endAt - current.startAt, overallSpan);
+    let startAt: number;
+    if (direction === 'latest') {
+      startAt = overallBounds.endAt - currentSpan;
+    } else {
+      startAt = clamp(
+        current.startAt + (direction * Math.max(currentSpan, NET_ASSETS_DAY_MS)),
+        overallBounds.startAt,
+        overallBounds.endAt - currentSpan
+      );
+    }
+    commitNavigatorRange({ startAt, endAt: startAt + currentSpan });
+  };
+
+  const handleNavigatorKeyDown = (event: { key: string; preventDefault: () => void }) => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight' && event.key !== 'Home') return;
+    if (!overallBounds || !plotBounds) return;
+    event.preventDefault();
+    navigateRange(event.key === 'Home' ? 'latest' : event.key === 'ArrowLeft' ? -1 : 1);
+  };
+
+  const handleChartPointerMove = (event: SvgPointerEvent) => {
+    if (!plotBounds || brokerNetAssetsSnapshots.length === 0) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    const viewBoxWidth = isNarrowViewport ? 440 : 880;
+    const scale = Math.min(rect.width / viewBoxWidth, rect.height / 212);
+    const horizontalOffset = (rect.width - (viewBoxWidth * scale)) / 2;
+    const svgX = clamp(
+      (event.clientX - rect.left - horizontalOffset) / Math.max(0.001, scale),
+      0,
+      viewBoxWidth
+    );
+    const plotX = isNarrowViewport ? svgX * 2 : svgX;
+    const fraction = clamp(
+      (plotX - NET_ASSETS_PLOT_LEFT) / (NET_ASSETS_PLOT_RIGHT - NET_ASSETS_PLOT_LEFT),
+      0,
+      1
+    );
+    const timestamp = plotBounds.startAt + (fraction * (plotBounds.endAt - plotBounds.startAt));
+    const input = brokerNetAssetsSnapshots.map(snapshot => ({
+      timestamp: snapshot.timestamp,
+      equity: snapshot.netAssets
+    }));
+    const index = findNearestNetAssetsTrendInputIndex(input, timestamp);
+    setActiveTimestamp(index >= 0 ? brokerNetAssetsSnapshots[index].timestamp : null);
+  };
+
+  const handleChartKeyDown = (event: { key: string; preventDefault: () => void }) => {
+    if (brokerNetAssetsSnapshots.length === 0) return;
+    if (event.key === 'Escape') {
+      setActiveTimestamp(null);
+      return;
+    }
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    event.preventDefault();
+    const input = brokerNetAssetsSnapshots.map(snapshot => ({
+      timestamp: snapshot.timestamp,
+      equity: snapshot.netAssets
+    }));
+    const currentIndex = activeTimestamp === null
+      ? brokerNetAssetsSnapshots.length - 1
+      : findNearestNetAssetsTrendInputIndex(input, activeTimestamp);
+    const nextIndex = clamp(
+      currentIndex + (event.key === 'ArrowLeft' ? -1 : 1),
+      0,
+      brokerNetAssetsSnapshots.length - 1
+    );
+    setActiveTimestamp(brokerNetAssetsSnapshots[nextIndex].timestamp);
+  };
 
   return (
     <section class="mt-4 rounded-xl border border-slate-800 bg-slate-950/40 p-3 sm:p-4" data-testid="portfolio-net-assets-trend">
       <div class="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h4 class="text-sm font-bold text-slate-100">{label('Net assets')}</h4>
-          {latest && currency && (
+          {latest && (
             <div class="mt-1 text-lg font-bold tabular-nums text-slate-100 sm:text-xl">
               {formatMoney(latest.netAssets, currency)}
               <span class="ml-2 text-[10px] font-medium text-slate-500">{label('As of')} {formatUtcDate(latest.timestamp)}</span>
@@ -157,30 +452,36 @@ export function PortfolioNetAssetsChart({
       )}
 
       <div class="mt-3 flex flex-wrap gap-1.5" role="group" aria-label={label('Net assets period')} data-testid="net-assets-period-controls">
-        {([
-          ['week', 'Week'],
-          ['month', 'Month'],
-          ['ytd', 'Year-to-date'],
-          ['year', 'Past year'],
-          ['all', 'All time'],
-          ['custom', 'Period selection']
-        ] as Array<[PortfolioPerformancePeriod, string]>).map(([period, title]) => (
+        {NET_ASSETS_PERIODS.map(({ period, title, accessibleLabel }) => (
           <button
             type="button"
             key={period}
+            aria-label={label(accessibleLabel)}
             aria-pressed={periodPreference.period === period}
             class={periodPreference.period === period
-              ? 'rounded-md border border-emerald-400 bg-emerald-500 px-3 py-2 text-xs font-semibold text-white shadow-sm'
-              : 'rounded-md border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-300 hover:border-slate-500'}
-            onClick={() => updatePeriodPreference(
-              period === 'custom'
-                ? { ...defaultCustomNetAssetsRange(), ...periodPreference, period }
-                : { ...periodPreference, period }
-            )}
+              ? 'min-w-10 rounded-md border border-emerald-400 bg-emerald-500 px-2.5 py-2 text-xs font-semibold text-white shadow-sm'
+              : 'min-w-10 rounded-md border border-slate-700 bg-slate-900 px-2.5 py-2 text-xs font-medium text-slate-300 hover:border-slate-500'}
+            onClick={() => updatePeriodPreference({ ...periodPreference, period })}
           >
             {label(title)}
           </button>
         ))}
+        <button
+          type="button"
+          key="custom"
+          aria-pressed={periodPreference.period === 'custom'}
+          aria-label={label('Custom date range')}
+          class={periodPreference.period === 'custom'
+            ? 'rounded-md border border-emerald-400 bg-emerald-500 px-3 py-2 text-xs font-semibold text-white shadow-sm'
+            : 'rounded-md border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-300 hover:border-slate-500'}
+          onClick={() => updatePeriodPreference({
+            ...defaultCustomNetAssetsRange(),
+            ...periodPreference,
+            period: 'custom'
+          })}
+        >
+          {label('Custom')}
+        </button>
       </div>
 
       {periodPreference.period === 'custom' && (
@@ -232,103 +533,279 @@ export function PortfolioNetAssetsChart({
         <>
           <div class="mt-3 min-w-0" role="region" aria-label={label('Net assets')}>
             <svg
-              class="block h-52 min-w-0 w-full text-fuchsia-300"
+              class="block h-52 min-w-0 w-full touch-pan-y text-fuchsia-300"
               viewBox={isNarrowViewport ? '0 0 440 212' : '0 0 880 212'}
-              role="img"
-              aria-label={label('Net assets')}
+              role="group"
+              tabIndex={0}
+              aria-label={label('Net assets chart. Use left and right arrow keys to inspect broker observations.')}
               data-testid="portfolio-net-assets-svg"
+              onPointerDown={handleChartPointerMove}
+              onPointerMove={handleChartPointerMove}
+              onPointerLeave={() => setActiveTimestamp(null)}
+              onKeyDown={handleChartKeyDown}
             >
               <title>{label('Net assets')}</title>
               <g transform={isNarrowViewport ? 'scale(0.5 1)' : undefined}>
-              {geometry.gridlines.map((line, index) => (
-                <g key={index}>
-                  <line x1="160" x2="862" y1={line.y} y2={line.y} stroke="currentColor" strokeDasharray="3 5" class="text-slate-800" />
-                  <text x="152" y={line.y + 3.5} textAnchor="end" class="fill-slate-500" fontSize="10">
-                    {formatMoney(line.value, currency)}
-                  </text>
-                </g>
-              ))}
-              {geometry.points.length > 1 && (
-                <>
-                  <polygon
-                    points={geometry.points.map(point => point.x + ',' + point.y).join(' ') + ' ' +
-                      geometry.points[geometry.points.length - 1].x + ',178 ' +
-                      geometry.points[0].x + ',178'}
-                    fill="currentColor"
-                    opacity="0.09"
-                  />
+                {geometry.gridlines.map((line, index) => (
+                  <g key={index}>
+                    <line x1="160" x2="862" y1={line.y} y2={line.y} stroke="currentColor" strokeDasharray="3 5" class="text-slate-800" />
+                    <text x="152" y={line.y + 3.5} textAnchor="end" class="fill-slate-500" fontSize="10">
+                      {formatMoney(line.value, currency)}
+                    </text>
+                  </g>
+                ))}
+                {geometry.gaps.map(gap => (
+                  <rect
+                    key={gap.startAt + ':' + gap.endAt}
+                    x={gap.startX}
+                    y="18"
+                    width={Math.max(2, gap.endX - gap.startX)}
+                    height="160"
+                    fill="#f59e0b"
+                    opacity="0.08"
+                    data-testid="net-assets-missing-gap"
+                  >
+                    <title>
+                      {gap.missingTradingDays} {label('Missing broker reports on expected trading days')}
+                    </title>
+                  </rect>
+                ))}
+                {geometry.segments.map((segment, index) => segment.length > 1 ? (
                   <polyline
-                    points={geometry.points.map(point => point.x + ',' + point.y).join(' ')}
+                    key={'segment-' + index}
+                    points={segment.map(point => point.x + ',' + point.y).join(' ')}
                     fill="none"
                     stroke="currentColor"
                     strokeWidth="2.75"
                     strokeLinecap="round"
                     strokeLinejoin="round"
+                    data-testid="net-assets-observation"
+                    data-valuation-source="broker"
                   />
-                </>
-              )}
-              {geometry.points.map(point => (
-                <circle
-                  key={point.timestamp}
-                  cx={point.x}
-                  cy={point.y}
-                  r="3.5"
-                  fill="currentColor"
-                  class="text-emerald-300"
-                  data-testid="net-assets-observation"
-                  data-valuation-source="broker"
-                >
-                  <title>{formatUtcDate(point.timestamp)} · {formatMoney(point.equity, currency)} · {label('Broker report')}</title>
-                </circle>
-              ))}
-              <g
-                aria-label={label('Net assets date axis')}
-                data-testid="net-assets-date-axis"
-              >
-                {geometry.dateAxisTicks.map((tick, index) => (
-                  <g key={tick.timestamp} data-testid="net-assets-date-tick">
-                    <line
-                      x1={tick.x}
-                      x2={tick.x}
-                      y1="178"
-                      y2="183"
-                      stroke="currentColor"
-                      class="text-slate-500"
-                    />
-                    <text
-                      x={tick.x}
-                      y="199"
-                      textAnchor={index === 0 ? 'start' : index === geometry.dateAxisTicks.length - 1 ? 'end' : 'middle'}
-                      class="fill-slate-500"
-                      fontSize="10"
-                    >
-                      {formatUtcDateAxisTick(tick.timestamp, (observedPlotBounds?.endAt ?? tick.timestamp) - (observedPlotBounds?.startAt ?? tick.timestamp))}
-                    </text>
-                    <title>{formatUtcDate(tick.timestamp)}</title>
-                  </g>
+                ) : (
+                  <circle
+                    key={'single-' + index}
+                    cx={segment[0].x}
+                    cy={segment[0].y}
+                    r="2.5"
+                    fill="currentColor"
+                    data-valuation-source="broker"
+                  />
                 ))}
-              </g>
+                {activeGeometryPoint && (
+                  <g data-testid="net-assets-crosshair" pointerEvents="none">
+                    <line
+                      x1={activeGeometryPoint.x}
+                      x2={activeGeometryPoint.x}
+                      y1="18"
+                      y2="178"
+                      stroke="#6ee7b7"
+                      strokeDasharray="3 4"
+                      strokeWidth="1.2"
+                    />
+                    <circle
+                      cx={activeGeometryPoint.x}
+                      cy={activeGeometryPoint.y}
+                      r="6"
+                      fill="#6ee7b7"
+                      stroke="#052e2b"
+                      strokeWidth="2"
+                    />
+                  </g>
+                )}
+                <g aria-label={label('Net assets date axis')} data-testid="net-assets-date-axis">
+                  {geometry.dateAxisTicks.map((tick, index) => (
+                    <g key={tick.timestamp} data-testid="net-assets-date-tick">
+                      <line
+                        x1={tick.x}
+                        x2={tick.x}
+                        y1="178"
+                        y2="183"
+                        stroke="currentColor"
+                        class="text-slate-500"
+                      />
+                      <text
+                        x={tick.x}
+                        y="199"
+                        textAnchor={index === 0 ? 'start' : index === geometry.dateAxisTicks.length - 1 ? 'end' : 'middle'}
+                        class="fill-slate-500"
+                        fontSize="10"
+                      >
+                        {formatUtcDateAxisTick(tick.timestamp, (plotBounds?.endAt ?? tick.timestamp) - (plotBounds?.startAt ?? tick.timestamp))}
+                      </text>
+                      <title>{formatUtcDate(tick.timestamp)}</title>
+                    </g>
+                  ))}
+                </g>
               </g>
             </svg>
           </div>
+
           {brokerObservationCount > 0 && (
             <div class="mt-2 flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-500" data-testid="net-assets-observed-range">
               <span class="space-y-0.5">
                 <span class="block">
-                  {label('Available data')}: {formatUtcDate(brokerNetAssetsSnapshots[0].timestamp)} – {formatUtcDate(latest?.timestamp ?? brokerNetAssetsSnapshots[0].timestamp)}
+                  {label('Available data')}: {formatUtcDate(first?.timestamp ?? latest?.timestamp ?? 0)} – {formatUtcDate(latest?.timestamp ?? 0)}
                 </span>
                 {periodPreference.period !== 'all' && bounds && (
                   <span class="block text-slate-500" data-testid="net-assets-selected-range">
-                    {label('Selected period')}: {formatUtcDate(bounds.startAt)} – {formatUtcDate(bounds.endAt)}
+                    {label('Selected period')}: {formatUtcDate(plotBounds?.startAt ?? bounds.startAt)} – {formatUtcDate(plotBounds?.endAt ?? bounds.endAt)}
                   </span>
                 )}
                 <span class="block text-slate-500">{label('Chart spans available broker observations only.')}</span>
               </span>
               {brokerObservationCount > 1 && (
                 <span class="font-mono tabular-nums text-slate-300">
-                  {formatMoney(brokerNetAssetsSnapshots[0].netAssets, currency)} → {formatMoney(latest?.netAssets ?? brokerNetAssetsSnapshots[0].netAssets, currency)}
+                  {formatMoney(first?.netAssets ?? 0, currency)} → {formatMoney(latest?.netAssets ?? 0, currency)}
                 </span>
               )}
+            </div>
+          )}
+
+          {geometry.gaps.length > 0 && (
+            <p class="mt-2 text-[10px] text-amber-300/90" role="status" data-testid="net-assets-missing-observations">
+              {label('Missing broker reports on expected trading days')}: {geometry.gaps.reduce((total, gap) => total + gap.missingTradingDays, 0)}.
+              {' '}{label('Line breaks show incomplete report sequences; weekends and exchange holidays are excluded.')}
+            </p>
+          )}
+
+          {activeObservation && (
+            <div class="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-900/50 bg-emerald-950/20 px-3 py-2 text-xs" data-testid="net-assets-inspection">
+              <div>
+                <div class="text-[10px] text-slate-400">{label('Inspected broker report')}</div>
+                <div class="font-semibold text-slate-100">{formatUtcDate(activeObservation.timestamp)}</div>
+              </div>
+              <div class="text-right">
+                <div class="font-semibold tabular-nums text-slate-100">{formatMoney(activeObservation.netAssets, currency)}</div>
+                {previousObservation && (
+                  <div class="text-[10px] tabular-nums text-slate-400">
+                    {label('Change since previous report')}: {activeObservation.netAssets - previousObservation.netAssets > 0 ? '+' : ''}
+                    {formatMoney(activeObservation.netAssets - previousObservation.netAssets, currency)}
+                  </div>
+                )}
+                {!previousObservation && (
+                  <div class="text-[10px] text-slate-500">{label('No earlier broker observation in this period.')}</div>
+                )}
+              </div>
+            </div>
+          )}
+          {!activeObservation && (
+            <p class="mt-2 text-[10px] text-slate-500">{label('Move across the chart or use arrow keys to inspect an actual broker report.')}</p>
+          )}
+
+          {navigatorGeometry && overallBounds && plotBounds && (
+            <div class="mt-4 rounded-lg border border-slate-800 bg-slate-900/50 p-3" data-testid="net-assets-range-navigator">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div class="text-[10px] font-semibold text-slate-300">{label('Historical range navigator')}</div>
+                  <div class="text-[10px] text-slate-500">{label('Drag the selection to move through history. Drag either edge to resize it.')}</div>
+                </div>
+                <div class="flex gap-1">
+                  <button
+                    type="button"
+                    class="rounded border border-slate-700 px-2 py-1 text-[10px] text-slate-300 disabled:opacity-40"
+                    disabled={plotBounds.startAt <= overallBounds.startAt}
+                    onClick={() => navigateRange(-1)}
+                  >
+                    {label('Previous range')}
+                  </button>
+                  <button
+                    type="button"
+                    class="rounded border border-slate-700 px-2 py-1 text-[10px] text-slate-300 disabled:opacity-40"
+                    disabled={plotBounds.endAt >= overallBounds.endAt}
+                    onClick={() => navigateRange(1)}
+                  >
+                    {label('Next range')}
+                  </button>
+                  <button
+                    type="button"
+                    class="rounded border border-emerald-800 px-2 py-1 text-[10px] text-emerald-300 disabled:opacity-40"
+                    disabled={plotBounds.endAt >= overallBounds.endAt}
+                    onClick={() => navigateRange('latest')}
+                  >
+                    {label('Latest range')}
+                  </button>
+                </div>
+              </div>
+              <svg
+                class="mt-2 block h-16 w-full touch-none select-none"
+                viewBox="0 0 880 72"
+                preserveAspectRatio="none"
+                role="group"
+                tabIndex={0}
+                aria-label={label('Overview of all available broker observations. Use arrow keys to move the selected range.')}
+                data-testid="net-assets-navigator-svg"
+                onPointerDown={handleNavigatorPointerDown}
+                onPointerMove={handleNavigatorPointerMove}
+                onPointerUp={handleNavigatorPointerUp}
+                onPointerCancel={handleNavigatorPointerCancel}
+                onKeyDown={handleNavigatorKeyDown}
+              >
+                <rect x="160" y="3" width="702" height="66" rx="5" fill="#0f172a" stroke="#334155" />
+                <g transform="translate(0 -2) scale(1 0.36)" pointerEvents="none">
+                  {navigatorGeometry.segments.map((segment, index) => segment.length > 1 ? (
+                    <polyline
+                      key={'navigator-segment-' + index}
+                      points={segment.map(point => point.x + ',' + point.y).join(' ')}
+                      fill="none"
+                      stroke="#64748b"
+                      strokeWidth="4"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  ) : null)}
+                </g>
+                <rect
+                  x={navigatorStartX}
+                  y="4"
+                  width={navigatorSelectionWidth}
+                  height={64}
+                  rx="4"
+                  fill="#10b981"
+                  fillOpacity="0.14"
+                  stroke="#34d399"
+                  strokeWidth="1.5"
+                  data-nav-drag="pan"
+                  data-testid="net-assets-navigator-selection"
+                  class="cursor-grab active:cursor-grabbing"
+                />
+                <rect
+                  x={navigatorStartX - 4}
+                  y="3"
+                  width="10"
+                  height={66}
+                  rx="2"
+                  fill="#34d399"
+                  data-nav-drag="start"
+                  role="slider"
+                  aria-label={label('Start of selected range')}
+                  aria-valuemin={overallBounds.startAt}
+                  aria-valuemax={overallBounds.endAt}
+                  aria-valuenow={plotBounds.startAt}
+                  aria-valuetext={formatUtcDate(plotBounds.startAt)}
+                  class="cursor-ew-resize"
+                />
+                <rect
+                  x={navigatorEndX - 6}
+                  y="3"
+                  width="10"
+                  height={66}
+                  rx="2"
+                  fill="#34d399"
+                  data-nav-drag="end"
+                  role="slider"
+                  aria-label={label('End of selected range')}
+                  aria-valuemin={overallBounds.startAt}
+                  aria-valuemax={overallBounds.endAt}
+                  aria-valuenow={plotBounds.endAt}
+                  aria-valuetext={formatUtcDate(plotBounds.endAt)}
+                  class="cursor-ew-resize"
+                />
+              </svg>
+              <div class="mt-1 flex justify-between text-[10px] text-slate-500">
+                <span>{formatUtcDate(overallBounds.startAt)}</span>
+                <span>{formatUtcDate(overallBounds.endAt)}</span>
+              </div>
             </div>
           )}
           {brokerObservationCount === 1 && (
