@@ -4196,6 +4196,129 @@ describe('Freedom cashflows Worker action', () => {
 });
 
 
+
+describe('Freedom broker Net Assets report Worker action', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  function createWorkerHarness(role = 'admin') {
+    const values = new Map();
+    const storage = {
+      get: async (key) => values.get(key),
+      put: async (key, value) => values.set(key, value),
+      delete: async (key) => values.delete(key),
+      transaction: async (callback) => callback({
+        get: async (key) => values.get(key),
+        put: async (key, value) => values.set(key, value),
+        delete: async (key) => values.delete(key)
+      })
+    };
+    const internalSecret = 'broker-report-test-marker-' + 'x'.repeat(40);
+    const store = new PortfolioStateDO({ storage }, { TENANT_INTERNAL_AUTH_SECRET: internalSecret });
+    const stateStub = {
+      fetch: async (request) => {
+        if (new URL(request.url).pathname === '/api/auth/verify') {
+          return new Response(JSON.stringify({ user: { id: 'broker-report-user', role } }), {
+            status: 200, headers: { 'Content-Type': 'application/json' }
+          });
+        }
+        return store.fetch(request);
+      }
+    };
+    return {
+      env: {
+        PORTFOLIO_STATE_DO: {
+          idFromName: vi.fn(() => 'portfolio_state'),
+          get: vi.fn(() => stateStub)
+        },
+        TENANT_INTERNAL_AUTH_SECRET: internalSecret,
+        FREEDOM_PUBLIC_KEY: 'test-public-key',
+        FREEDOM_PRIVATE_KEY: 'test-private-key'
+      }
+    };
+  }
+
+  it('requests the fixed account_at_end broker report and returns only its USD total', async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({
+      result: { data: { report: {
+        account: {
+          net_assets: '8237.33000000',
+          net_assets_currency: 'USD',
+          positions_from_ts: {
+            ps: {
+              acc: [{ curr: 'USD', s: 1000 }],
+              pos: [{ i: 'AAPL.US', q: 1, posval: 7237.33, market_value: 999999, close_price: 999999 }]
+            }
+          }
+        }
+      } } }
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    vi.stubGlobal('fetch', fetchMock);
+    const harness = createWorkerHarness('admin');
+    const response = await worker.fetch(new Request(
+      'https://worker.test/?action=freedom-net-assets-report&date=2026-12-22',
+      { headers: { 'X-App-Auth': 'admin-session' } }
+    ), harness.env);
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+    const payload = await response.json();
+    expect(payload).toMatchObject({
+      ok: true,
+      provider: 'Freedom TradeNet',
+      observation: {
+        reportDate: '2026-12-22',
+        netAssets: 8237.33,
+        currency: 'USD',
+        source: 'tradenet-broker-report',
+        reportType: 'account_at_end',
+        timePeriod: '23:59:59'
+      }
+    });
+    expect(payload.observation.receivedAt).toEqual(expect.any(Number));
+    expect(JSON.stringify(payload)).not.toContain('999999');
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(fetchMock.mock.calls[0][0]).toBe('https://tradernet.com/api/getBrokerReport');
+    expect(fetchMock.mock.calls[0][1].method).toBe('POST');
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
+      date_start: '2026-12-21',
+      date_end: '2026-12-22',
+      time_period: '23:59:59',
+      type: 'account_at_end'
+    });
+  });
+
+  it('rejects non-GET requests and invalid report dates before contacting TradeNet', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const harness = createWorkerHarness('admin');
+    const post = await worker.fetch(new Request(
+      'https://worker.test/?action=freedom-net-assets-report&date=2026-12-22',
+      { method: 'POST', headers: { 'X-App-Auth': 'admin-session' } }
+    ), harness.env);
+    const invalidDate = await worker.fetch(new Request(
+      'https://worker.test/?action=freedom-net-assets-report&date=2026-02-30',
+      { headers: { 'X-App-Auth': 'admin-session' } }
+    ), harness.env);
+
+    expect(post.status).toBe(405);
+    expect(invalidDate.status).toBe(400);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('denies guest sessions and does not call the broker', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const harness = createWorkerHarness('guest');
+    const response = await worker.fetch(new Request(
+      'https://worker.test/?action=freedom-net-assets-report&date=2026-12-22',
+      { headers: { 'X-App-Auth': 'guest-session' } }
+    ), harness.env);
+
+    expect(response.status).toBe(403);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
 describe('Cloudflare authentication edge rate limiting', () => {
   const origin = 'https://portfolio.example.test';
   const clientIp = '203.0.113.42';
@@ -5033,6 +5156,7 @@ describe('guest data isolation at the Worker boundary', () => {
     const historyResponse = await worker.fetch(new Request('https://worker.test/api/history', { headers }), env);
     const tradesResponse = await worker.fetch(new Request('https://worker.test/?action=freedom-trades', { headers }), env);
     const positionsResponse = await worker.fetch(new Request('https://worker.test/?action=freedom-positions', { headers }), env);
+    const brokerReportResponse = await worker.fetch(new Request('https://worker.test/?action=freedom-net-assets-report&date=2026-12-22', { headers }), env);
     const ordersStreamResponse = await worker.fetch(new Request('https://worker.test/?action=freedom-orders-stream', { headers }), env);
     const portfolioSnapshotResponse = await worker.fetch(new Request('https://worker.test/?action=freedom-portfolio-snapshot', { headers }), env);
     const cashflowsResponse = await worker.fetch(new Request('https://worker.test/?action=freedom-cashflows', { headers }), env);
@@ -5045,6 +5169,7 @@ describe('guest data isolation at the Worker boundary', () => {
     expect(historyResponse.status).toBe(403);
     expect(tradesResponse.status).toBe(403);
     expect(positionsResponse.status).toBe(403);
+    expect(brokerReportResponse.status).toBe(403);
     expect(ordersStreamResponse.status).toBe(403);
     expect(portfolioSnapshotResponse.status).toBe(403);
     expect(cashflowsResponse.status).toBe(403);
@@ -5052,7 +5177,7 @@ describe('guest data isolation at the Worker boundary', () => {
     expect(marketDepthResponse.status).toBe(403);
     expect(opqResponse.status).toBe(400);
     expect(limitsProbeResponse.status).toBe(400);
-    expect(stateStub.fetch).toHaveBeenCalledTimes(11);
+    expect(stateStub.fetch).toHaveBeenCalledTimes(12);
     expect(stateStub.fetch.mock.calls.every(([request]) => new URL(request.url).pathname === '/api/auth/verify')).toBe(true);
   });
 

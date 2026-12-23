@@ -49,6 +49,7 @@ describe('PWA startup update classification', () => {
       initialWorkspaceSyncSettled: true,
       initialServiceWorkerUpdateCheckPending: true
     })).toBe(true);
+
     expect(isPwaInitializationInProgress({
       startupOverlayDismissed: true,
       initialWorkspaceSyncSettled: true,
@@ -56,7 +57,7 @@ describe('PWA startup update classification', () => {
     })).toBe(false);
   });
 
-  it('waits for both shell and initial workspace sync to settle', () => {
+  it('keeps initialization active until the shell and workspace sync settle', () => {
     expect(isPwaInitializationInProgress({
       startupOverlayDismissed: false,
       initialWorkspaceSyncSettled: true,
@@ -70,6 +71,7 @@ describe('PWA startup update classification', () => {
   });
 });
 
+  it('waits for both shell and initial workspace sync to settle', () => {
 describe('PWA startup update gate', () => {
   it('activates an already-staged worker without waiting for network update discovery', async () => {
     const test = createEnvironment();
