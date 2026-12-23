@@ -2,6 +2,8 @@
 
 ## Purpose
 
+If the sidecar write fails, the full cache fields remain embedded in the canonical snapshot if the sidecar write fails, so a cache-storage error cannot silently discard them.
+
 The browser may be used by an administrator, multiple guests, or before authentication. Portfolio snapshots and broker-history caches must not be reused across those authenticated identities.
 
 This contract scopes browser-local portfolio data. It does **not** create independent server-side financial tenants or change the existing administrator/guest authorization model.

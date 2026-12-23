@@ -114,7 +114,7 @@ export function canUsePortfolioUpdateFastPath(
     // Only display/navigation projections may bypass normalization. Durable or
     // unknown derived fields remain on the full validation path.
     return sameTopLevelExcept(previous, next, new Set([
-      'activeView', 'selectedTicker', 'performanceValuations', 'portfolioEquity', 'portfolioEquityUpdatedAt'
+      'activeView', 'selectedTicker', 'brokerNetAssetsHistory', 'performanceValuations', 'portfolioEquity', 'portfolioEquityUpdatedAt'
     ]));
   }
 

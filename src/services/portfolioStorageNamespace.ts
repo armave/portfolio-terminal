@@ -1,5 +1,6 @@
 export const STORAGE_KEY_STATE = 'margin_portfolio_state_dynamic_v2';
 export const STORAGE_KEY_STATE_RECOVERY = 'margin_portfolio_state_dynamic_v2_recovery_v1';
+export const STORAGE_KEY_DERIVED_CACHE = 'portfolio_derived_cache_v1';
 export const STORAGE_KEY_CLOSED_HISTORY = 'portfolio_closed_history_v1';
 export const STORAGE_KEY_CLOSED_HISTORY_RECOVERY = 'portfolio_closed_history_v1_recovery_v1';
 export const STORAGE_KEY_LEGACY_STATE = 'portfolio_state';

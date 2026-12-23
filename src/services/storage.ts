@@ -1,7 +1,14 @@
 import { logSafeDiagnostic } from './safeDiagnostics';
-import { STORAGE_KEY_STATE,STORAGE_KEY_STATE_RECOVERY,STORAGE_KEY_LEGACY_STATE,STORAGE_KEY_RULES,STORAGE_KEY_RULES_RECOVERY,activePortfolioStorageScope,getBrowserStorage,scopedStorageKey,isExplicitPortfolioReset,parseJsonRecord,parsePortfolioStateSnapshot,selectNewestPortfolioStateSnapshots,portfolioStateSnapshotCacheByScope,portfolioStateComparableCacheByScope } from './portfolioStorageContext';
+import {
+  applyPortfolioDerivedCache,
+  extractPortfolioDerivedCache,
+  parsePortfolioDerivedCache,
+  stripPortfolioDerivedCacheFields,
+  type PortfolioDerivedCacheSnapshot
+} from '../domain/portfolioDerivedCache';
+import { STORAGE_KEY_STATE,STORAGE_KEY_STATE_RECOVERY,STORAGE_KEY_DERIVED_CACHE,STORAGE_KEY_LEGACY_STATE,STORAGE_KEY_RULES,STORAGE_KEY_RULES_RECOVERY,activePortfolioStorageScope,getBrowserStorage,scopedStorageKey,isExplicitPortfolioReset,parseJsonRecord,parsePortfolioStateSnapshot,selectNewestPortfolioStateSnapshots,portfolioStateSnapshotCacheByScope,portfolioStateComparableCacheByScope } from './portfolioStorageContext';
 import type { ClosedHistorySnapshot } from './portfolioStorageContext';
-import type { BrokerAssumptions } from '../types/portfolio';
+import type { BrokerAssumptions, PortfolioState } from '../types/portfolio';
 import { encodePortfolioStateSnapshotJson } from './portfolioStateStorageCodec.ts';
 import { clearPortfolioStateRecoveryPersistence,flushPortfolioStateRecoveryScope,queuePortfolioStateRecoveryWrite,readPortfolioStateRecoveryRecordsFromIndexedDB,writePortfolioStateRecoveryRecordsToIndexedDB } from './portfolioRecoveryStorage';
 import { initializeSavedHistoryStorage,persistSavedHistorySnapshot,loadSavedHistory,shouldPersistSavedHistorySnapshot } from './savedHistoryStorage';
@@ -107,6 +114,66 @@ function omitTopLevelJsonProperty(serialized: string, propertyName: string): str
   return serialized;
 }
 
+const portfolioDerivedCacheMemoryByScope = new Map<string, PortfolioDerivedCacheSnapshot>();
+
+function readPortfolioDerivedCache(
+  storage: Pick<Storage, 'getItem'> | null,
+  scope: string
+): PortfolioDerivedCacheSnapshot | null {
+  if (!storage) return null;
+  try {
+    const raw = storage.getItem(scopedStorageKey(STORAGE_KEY_DERIVED_CACHE, scope));
+    if (!raw) return null;
+    const parsed: unknown = JSON.parse(raw);
+    const cache = parsePortfolioDerivedCache(parsed);
+    if (!cache) {
+      logSafeDiagnostic('warn', 'browser-storage', new Error('Stored portfolio derived cache is invalid.'));
+      return null;
+    }
+    portfolioDerivedCacheMemoryByScope.set(scope, cache);
+    return cache;
+  } catch (error) {
+    logSafeDiagnostic('warn', 'browser-storage', error);
+    return portfolioDerivedCacheMemoryByScope.get(scope) ?? null;
+  }
+}
+
+/**
+ * Persist cache-only market/performance observations without serializing the
+ * authoritative workspace or enqueuing cloud synchronization.
+ */
+export function savePortfolioDerivedCache(
+  state: Partial<PortfolioState>,
+  updatedAt = Date.now(),
+  scope = activePortfolioStorageScope
+): boolean {
+  const storage = getBrowserStorage();
+  try {
+    const cache = extractPortfolioDerivedCache(state, updatedAt);
+    if (!storage) return false;
+    const serialized = JSON.stringify(cache);
+    const key = scopedStorageKey(STORAGE_KEY_DERIVED_CACHE, scope);
+    if (storage.getItem(key) !== serialized) storage.setItem(key, serialized);
+    portfolioDerivedCacheMemoryByScope.set(scope, cache);
+    return true;
+  } catch (error) {
+    logSafeDiagnostic('warn', 'browser-storage', error);
+    return false;
+  }
+}
+
+function mergeSavedPortfolioState<T extends object>(
+  fallback: T,
+  persistedState: Record<string, unknown>,
+  storage: Pick<Storage, 'getItem'> | null,
+  scope: string
+): T {
+  const merged = { ...fallback, ...persistedState };
+  const cache = readPortfolioDerivedCache(storage, scope);
+  if (!cache) return merged;
+  return applyPortfolioDerivedCache(merged, cache, persistedState as Partial<PortfolioState>);
+}
+
 interface PortfolioSnapshotPersistResult {
   success: boolean;
   stateChanged: boolean;
@@ -138,7 +205,15 @@ function persistPortfolioSnapshot(
   const stateKey = scopedStorageKey(STORAGE_KEY_STATE, scope);
   const brokerRulesKey = scopedStorageKey(STORAGE_KEY_RULES, scope);
   try {
-    persistedState = { ...state, lastUpdated: savedAt };
+    const sidecarSaved = savePortfolioDerivedCache(
+      state as Partial<PortfolioState>,
+      savedAt,
+      scope
+    );
+    const persistenceSource = sidecarSaved
+      ? stripPortfolioDerivedCacheFields(state)
+      : state;
+    persistedState = { ...persistenceSource, lastUpdated: savedAt };
     delete persistedState.gatewaySecret;
     delete persistedState.brokerExecutedTrades;
     delete persistedState.cashflows;
@@ -471,7 +546,9 @@ export function loadSavedState<T extends object>(fallback: T): T {
     const storage = getBrowserStorage();
     if (!storage) {
       const cached = portfolioStateSnapshotCacheByScope.get(activePortfolioStorageScope);
-      return cached ? { ...fallback, ...cached } : fallback;
+      return cached
+        ? mergeSavedPortfolioState(fallback, cached, null, activePortfolioStorageScope)
+        : fallback;
     }
 
     const canonicalKey = scopedStorageKey(STORAGE_KEY_STATE);
@@ -488,7 +565,12 @@ export function loadSavedState<T extends object>(fallback: T): T {
       } catch (err) {
         logSafeDiagnostic('warn', 'browser-storage', err);
         const cached = portfolioStateSnapshotCacheByScope.get(activePortfolioStorageScope);
-        return cached ? { ...fallback, ...cached } : fallback;
+        return mergeSavedPortfolioState(
+          fallback,
+          cached ?? {},
+          storage,
+          activePortfolioStorageScope
+        );
       }
       if (!raw || !raw.trim()) continue;
 
@@ -524,27 +606,35 @@ export function loadSavedState<T extends object>(fallback: T): T {
       delete persistedState.gatewaySecret;
       delete persistedState.brokerExecutedTrades;
       delete persistedState.cashflows;
-      return { ...fallback, ...persistedState };
+      return mergeSavedPortfolioState(fallback, persistedState, storage, activePortfolioStorageScope);
     }
 
     const cached = portfolioStateSnapshotCacheByScope.get(activePortfolioStorageScope);
-    if (cached) return { ...fallback, ...cached };
+    if (cached) return mergeSavedPortfolioState(fallback, cached, storage, activePortfolioStorageScope);
     const legacy = parseJsonRecord(storage.getItem(scopedStorageKey(STORAGE_KEY_LEGACY_STATE)));
-    if (legacy) return { ...fallback, ...legacy };
+    if (legacy) return mergeSavedPortfolioState(fallback, legacy, storage, activePortfolioStorageScope);
     return fallback;
   } catch (err) {
     logSafeDiagnostic('warn', 'browser-storage', err);
     const cached = portfolioStateSnapshotCacheByScope.get(activePortfolioStorageScope);
-    return cached ? { ...fallback, ...cached } : fallback;
+    return mergeSavedPortfolioState(
+      fallback,
+      cached ?? {},
+      null,
+      activePortfolioStorageScope
+    );
   }
 }
 
 export async function clearLocalData(): Promise<void> {
   const storage = getBrowserStorage();
+  portfolioDerivedCacheMemoryByScope.delete(activePortfolioStorageScope);
   try {
     storage?.removeItem(scopedStorageKey(STORAGE_KEY_LEGACY_STATE));
     storage?.removeItem(scopedStorageKey(STORAGE_KEY_STATE));
     storage?.removeItem(scopedStorageKey(STORAGE_KEY_STATE_RECOVERY));
+    storage?.removeItem(scopedStorageKey(STORAGE_KEY_DERIVED_CACHE));
+    portfolioDerivedCacheMemoryByScope.delete(activePortfolioStorageScope);
   } catch (err) {
     logSafeDiagnostic('error', 'browser-storage', err);
   }

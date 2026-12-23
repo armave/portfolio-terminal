@@ -51,7 +51,8 @@ import {
   saveState,
   saveAuthoritativeCloudPortfolioSnapshot,
   loadBrokerRules,
-  getQuoteRefreshInterval
+  getQuoteRefreshInterval,
+  savePortfolioDerivedCache
 } from '../services/storage';
 import type { PortfolioSnapshotOptions } from '../services/storage';
 import { calculateCommission, resolveCommissionConfig } from '../domain/portfolio';
@@ -61,6 +62,7 @@ import { allocateFifoSaleTranches, buildSaleLotJournalAllocations, calculateSale
 import { initializePortfolioState, normalizePortfolioState } from './portfolioStateNormalization';
 import { createBlankPortfolioState } from './portfolioDefaults';
 import { buildHoldingsProjection } from './portfolioMigrations';
+import { reducePortfolioStoreCommand } from './commands/portfolioStoreCommandReducer';
 export { migrateLegacyCloudHoldingsToPositions, migrateLegacyHoldingsToPositions, buildHoldingsProjection } from './portfolioMigrations';
 import { DEFAULT_BROKER_ASSUMPTIONS, normalizeBrokerAssumptions } from '../domain/brokerAssumptions';
 import { logSafeDiagnostic } from '../services/safeDiagnostics';
@@ -502,6 +504,39 @@ export class PortfolioStore {
   }
 
   /**
+   * Commit cache-only valuation/history state without normalizing, serializing,
+   * or cloud-syncing the authoritative portfolio. The sidecar is account-scoped
+   * and best-effort; a later durable save retains inline caches if it cannot be
+   * written.
+   */
+  public setDerivedCacheState(
+    partial: Partial<Pick<
+      PortfolioState,
+      'brokerNetAssetsHistory' | 'performanceValuations' | 'portfolioEquity' | 'portfolioEquityUpdatedAt'
+    >>,
+    persist = true
+  ): boolean {
+    if (this.authoritativeCloudSnapshotCommitInFlight &&
+        this.authoritativeCloudSnapshotCommitGuard?.()) return false;
+
+    const next = { ...this.state, ...partial };
+    const changed = Object.keys(partial).some(key =>
+      !Object.is(
+        (this.state as unknown as Record<string, unknown>)[key],
+        (next as unknown as Record<string, unknown>)[key]
+      )
+    );
+    if (!changed) return true;
+
+    if (persist && !savePortfolioDerivedCache(next) && !saveState(next)) return false;
+
+    this.state = next;
+    this.committedSnapshots.add(next);
+    this.notify('derived');
+    return true;
+  }
+
+  /**
    * Replace the in-memory workspace after the authenticated browser scope changes.
    * Same-workspace cloud and backup imports must continue using importState(),
    * which deliberately merges append-only journals.
@@ -819,9 +854,9 @@ export class PortfolioStore {
   /** Persist a rollover boundary through the canonical store. */
   public setLastRolloverTimestamp(timestamp: number): boolean {
     if (!Number.isFinite(timestamp) || timestamp <= 0) return false;
-    return this.update((state) => ({
-      ...state,
-      lastRolloverTimestamp: timestamp
+    return this.update((state) => reducePortfolioStoreCommand(state, {
+      type: 'rollover-timestamp.set',
+      timestamp
     }));
   }
 
@@ -1618,18 +1653,11 @@ export class PortfolioStore {
     const clean = ticker.trim().toUpperCase();
     if (!clean || !Number.isFinite(pt) || pt <= 0 ) return false;
 
-    return this.update((state) => {
-      const positions = { ...(state.positions || {}) };
-      if (!positions[clean]) return state;
-      positions[clean] = {
-        ...positions[clean],
-        pt
-      };
-      return {
-        ...state,
-        positions
-      };
-    });
+    return this.update((state) => reducePortfolioStoreCommand(state, {
+      type: 'position-target-price.set',
+      ticker: clean,
+      targetPrice: pt
+    }));
   }
 
   /**
@@ -2447,7 +2475,10 @@ export class PortfolioStore {
 
   /** Pending confirmation UI state is transient and is never restored from a portfolio snapshot. */
   public setPendingMutation(mutation: PendingMutation | null): void {
-    this.setState({ pendingMutation: mutation }, false, 'derived');
+    this.update((state) => reducePortfolioStoreCommand(state, {
+      type: 'pending-mutation.set',
+      mutation
+    }), false, 'derived');
   }
 
   public setApiKey(provider: keyof PortfolioState['apiKeys'], key: string): void {
