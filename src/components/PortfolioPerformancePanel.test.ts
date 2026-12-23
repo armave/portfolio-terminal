@@ -74,6 +74,9 @@ describe('Portfolio Performance panel integration', () => {
     expect(chartSource).toContain('data-testid="net-assets-observation"');
     expect(chartSource).toContain('data-testid="net-assets-date-axis"');
     expect(chartSource).toContain('data-testid="net-assets-date-tick"');
+    expect(chartSource).toContain('buildNetAssetsObservedPlotBounds');
+    expect(chartSource).toContain('data-testid="net-assets-selected-range"');
+    expect(chartSource).toContain("label('Chart spans available broker observations only.')");
     expect(chartSource).toContain('data-testid="net-assets-observed-range"');
     expect(chartSource).toContain('buildNetAssetsTrendGeometry(brokerNetAssetsSnapshots.map');
   });
@@ -97,6 +100,10 @@ describe('Portfolio Performance panel integration', () => {
     expect(translatePortfolioPerformanceText('Cumulative return trend', 'ru')).toBe('Динамика накопленной доходности');
     expect(translatePortfolioPerformanceText('Broker-reported', 'ru')).toBe('По данным брокера');
     expect(translatePortfolioPerformanceText('Broker report', 'ru')).toBe('Отчёт брокера');
+    expect(translatePortfolioPerformanceText('Performance unavailable', 'ru')).toBe('Доходность недоступна');
+    expect(translatePortfolioPerformanceText('Selected period', 'ru')).toBe('Выбранный период');
+    expect(translatePortfolioPerformanceText('Chart spans available broker observations only.', 'ru')).toBe('График охватывает только даты доступных наблюдений брокера.');
+    expect(translatePortfolioPerformanceText('The performance returns cannot mix broker-reported valuations with app-derived fallback estimates. Select a period containing one valuation source only.', 'ru')).toBe('При расчёте доходности нельзя объединять оценки брокера и резервные оценки приложения. Выберите период с одним источником оценки.');
     expect(translatePortfolioPerformanceText('Broker report (plotted)', 'ru')).toBe('Отчёт брокера (на графике)');
     expect(translatePortfolioPerformanceText('App-derived fallback', 'ru')).toBe('Резервная оценка приложения');
     expect(translatePortfolioPerformanceText('Mixed valuation sources', 'ru')).toBe('Смешанные источники оценки');
@@ -155,6 +162,8 @@ describe('Portfolio Performance panel integration', () => {
     expect(source).toContain('report.historyReadiness.storedObservations');
     expect(source).toContain('report.historyReadiness.completeCashflowBaselinePresent');
     expect(source).toContain("report.status === 'unavailable'");
+    expect(source).toContain("'Performance unavailable'");
+    expect(source).toContain('data-testid="performance-readiness-blocker"');
   });
 
 });
