@@ -63,7 +63,9 @@ describe('shared workspace navigation visual system', () => {
     expect(sectionNav).toContain('padding: 0.45rem 0.5rem;');
     expect(sectionNav).toContain('scroll-snap-type: x proximity;');
     expect(sectionLinks).toContain('min-height: 2.75rem;');
-    expect(sectionLinks).toContain('padding: 0.5rem 0.9rem;');
+    expect(sectionLinks).toContain('padding: 0.5rem 0.55rem;');
+    expect(sectionLinks).toContain('font-size: 0.68rem;');
+    expect(sectionNav).toContain('gap: 0.25rem;');
     expect(stylesheet).toContain('.margin-section-nav a[aria-current="location"]');
   });
 

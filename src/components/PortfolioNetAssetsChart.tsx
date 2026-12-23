@@ -413,7 +413,7 @@ export function PortfolioNetAssetsChart({
   };
 
   return (
-    <section class="mt-4 rounded-xl border border-slate-800 bg-slate-950/40 p-3 sm:p-4" data-testid="portfolio-net-assets-trend">
+    <section id="portfolioNetAssetsChart" class="mt-4 rounded-xl border border-slate-800 bg-slate-950/40 p-3 sm:p-4" data-testid="portfolio-net-assets-trend">
       <div class="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h4 class="text-sm font-bold text-slate-100">{label('Net assets')}</h4>

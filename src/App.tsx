@@ -134,6 +134,10 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
     setWorkspaceDisclosurePreferences(next);
     saveWorkspaceDisclosurePreferences(next);
   };
+  const openPortfolioChart = () => {
+    setPerformanceHasOpened(true);
+    updateWorkspaceDisclosurePreference('performanceOpen', true);
+  };
   const backupImportInputRef = useRef<HTMLInputElement>(null);
   const mainWorkspaceRef = useRef<HTMLElement>(null);
   const previousCurrentUserRef = useRef<AuthUser | null>(null);
@@ -727,7 +731,7 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
                 activeDeskView !== 'COMBINED' &&
                 isMarginWorkspaceView(activeDeskView) && (
                   <Suspense fallback={null}>
-                    <MemoMarginSectionNavigation />
+                    <MemoMarginSectionNavigation onOpenPortfolioChart={openPortfolioChart} />
                   </Suspense>
                 )}
 
@@ -746,6 +750,7 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
 
               {showPortfolioPerformanceHistory && (
                 <details
+                  id="portfolioPerformanceHistory"
                   class="workspace-disclosure"
                   data-workspace-disclosure="performance"
                   open={workspaceDisclosurePreferences.performanceOpen ?? false}

@@ -1288,7 +1288,7 @@ async function assertFinancialHeaderLayout(page, view) {
         'position-gross-unrealized-pnl'
       ];
       const accountMetrics = ['allocated-equity', 'margin-debt', 'margin-risk'];
-      const scenarioTargets = ['#tickerPositionOverview', '#tickerAccountContext', '#tickerMarketTools', '#tickerProjectionsSection', '#marketInsightsPanel'];
+      const scenarioTargets = ['#tickerPositionOverview', '#tickerAccountContext', '#tickerMarketTools', '#portfolioPerformanceHistory', '#tickerProjectionsSection', '#marketInsightsPanel'];
       if (!layout.positionOverviewVisible || !layout.accountContextVisible ||
           !layout.tickerScenarioOutlookVisible || !layout.marginSectionNavigationVisible ||
           JSON.stringify(layout.marginSectionNavigationTargets) !== JSON.stringify(scenarioTargets) ||
@@ -1444,6 +1444,13 @@ async function assertFinancialHeaderLayout(page, view) {
   if (view === 'ticker') {
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'auto' }));
 
+    await page.locator('.margin-section-nav a[href="#portfolioPerformanceHistory"]').click();
+    await page.waitForFunction(() => {
+      const details = document.querySelector('#portfolioPerformanceHistory');
+      const chart = document.querySelector('#portfolioNetAssetsChart');
+      return details instanceof HTMLDetailsElement && details.open && chart &&
+        document.querySelector('.margin-section-nav a[aria-current="location"]')?.getAttribute('href') === '#portfolioPerformanceHistory';
+    }, null, { timeout: 10_000 });
     await page.locator('.margin-section-nav a[href="#tickerMarketTools"]').click();
     await page.waitForFunction(() =>
       document.querySelector('.margin-section-nav a[aria-current="location"]')?.getAttribute('href') === '#tickerMarketTools',

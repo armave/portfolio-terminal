@@ -35,7 +35,7 @@ const headerMetricSource = readFileSync(new URL('./PortfolioHeaderMetric.tsx', i
 
 describe('Margin-only Russian copy localization', () => {
   it('keeps selected ticker copy localized within the lazy Margin feature', () => {
-    const labels = ["Margin section navigation","Overview","Risk","Actions","Projections","Research","Quote provenance","Margin input quality","Position basis","Allocation basis","Selected quote","Complete","Available","Position risk estimate","Allocated equity","Allocated equity ratio","Allocated cash / collateral","Allocated cash balance","Allocated margin debt","Allocated long exposure","Allocated short exposure","Allocated eligible collateral","Allocated equity unavailable","ALLOCATED POSITION RISK","View risk details","Time to balance floor","Target-sale scenario","At configured target prices, after modeled sell commission and daily margin interest.","This is a target-sale scenario horizon, not current margin risk or net-P&L breakeven.","Selected position cost basis is unavailable because its open lots are missing or do not match the recorded shares.","Position allocations require complete, quantity-matched open lots across all Margin positions.","Allocated position risk is unavailable because complete, quantity-matched cost basis is required for every open Margin position.","Allocated initial margin requirement","Allocated maintenance requirement","Allocated concentration add-on","Allocated total maintenance requirement","Allocated base maintenance buffer (before concentration add-on)","Allocated total maintenance buffer","Allocated configured stop-out cushion","Estimated allocated annual financing","Estimated allocated daily financing","Configured stop-out threshold and allocated cash are used as assumptions for this estimate; actual broker requirements may differ.","Estimated time until target-sale balance breaches the configured floor","Quote source","Provider observation","Client receipt","Source unavailable","Observation time unavailable","Receipt time unavailable"];
+    const labels = ["Margin section navigation","Summary","Chart","Risk","Tools","Plan","Ideas","Overview","Actions","Projections","Research","Quote provenance","Margin input quality","Position basis","Allocation basis","Selected quote","Complete","Available","Position risk estimate","Allocated equity","Allocated equity ratio","Allocated cash / collateral","Allocated cash balance","Allocated margin debt","Allocated long exposure","Allocated short exposure","Allocated eligible collateral","Allocated equity unavailable","ALLOCATED POSITION RISK","View risk details","Time to balance floor","Target-sale scenario","At configured target prices, after modeled sell commission and daily margin interest.","This is a target-sale scenario horizon, not current margin risk or net-P&L breakeven.","Selected position cost basis is unavailable because its open lots are missing or do not match the recorded shares.","Position allocations require complete, quantity-matched open lots across all Margin positions.","Allocated position risk is unavailable because complete, quantity-matched cost basis is required for every open Margin position.","Allocated initial margin requirement","Allocated maintenance requirement","Allocated concentration add-on","Allocated total maintenance requirement","Allocated base maintenance buffer (before concentration add-on)","Allocated total maintenance buffer","Allocated configured stop-out cushion","Estimated allocated annual financing","Estimated allocated daily financing","Configured stop-out threshold and allocated cash are used as assumptions for this estimate; actual broker requirements may differ.","Estimated time until target-sale balance breaches the configured floor","Quote source","Provider observation","Client receipt","Source unavailable","Observation time unavailable","Receipt time unavailable"];
     for (const label of labels) {
       expect(translateMarginText(label, 'ru'), label).not.toBe(label);
     }
@@ -696,7 +696,7 @@ describe('selected Margin navigation and progressive disclosure', () => {
   const marginSource = readSummaryComponentSources();
   const appSource = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
 
-  it('keeps all five internal destinations active and synchronized with scrolling', () => {
+  it('keeps all six internal destinations active and synchronized with scrolling', () => {
     const navStart = sectionNavigationSource.indexOf('<nav');
     const navEnd = sectionNavigationSource.indexOf('</nav>', navStart) + '</nav>'.length;
     const navigation = sectionNavigationSource.slice(navStart, navEnd);
@@ -704,6 +704,7 @@ describe('selected Margin navigation and progressive disclosure', () => {
       '#tickerPositionOverview',
       '#tickerAccountContext',
       '#tickerMarketTools',
+      '#portfolioPerformanceHistory',
       '#tickerProjectionsSection',
       '#marketInsightsPanel'
     ];
@@ -717,7 +718,10 @@ describe('selected Margin navigation and progressive disclosure', () => {
     expect(sectionNavigationSource).toContain("window.removeEventListener('scroll', updateActiveSection)");
     expect(sectionNavigationSource).toContain("document.removeEventListener('scroll', updateActiveSection, true)");
     expect(sectionNavigationSource).toContain('window.cancelAnimationFrame(pendingFrame)');
-    expect(sectionNavigationSource).toContain("const activeSectionPreferenceRef = useRef<'tickerProjectionsSection' | 'marketInsightsPanel' | null>(null)");
+    expect(sectionNavigationSource).toContain("'portfolioPerformanceHistory' | 'tickerProjectionsSection' | 'marketInsightsPanel' | null");
+    expect(sectionNavigationSource).toContain('onOpenPortfolioChart();');
+    expect(appSource).toContain('id="portfolioPerformanceHistory"');
+    expect(appSource).toContain("updateWorkspaceDisclosurePreference('performanceOpen', true)");
     expect(sectionNavigationSource).toContain("section.bottom > 0 && section.top < window.innerHeight");
     expect(sectionNavigationSource).toContain("Math.abs(left.top - activationTop) - Math.abs(right.top - activationTop)");
     expect(sectionNavigationSource).toContain("Math.abs(projections.top - research.top) < 24");
@@ -739,7 +743,7 @@ describe('selected Margin navigation and progressive disclosure', () => {
     expect(sectionNavigationSource).toContain("activeSectionPreferenceRef.current = null;");
     expect(sectionNavigationSource).toContain("activeSectionPreferenceRef.current = null;");
     expect(sectionNavigationSource).toContain('nav.scrollTo({');
-    expect(appSource.indexOf('<MemoMarginSectionNavigation />')).toBeLessThan(
+    expect(appSource.indexOf('<MemoMarginSectionNavigation')).toBeLessThan(
       appSource.indexOf('id="portfolioMetricsGrid"')
     );
     expect(appSource).toContain("activeDeskView !== 'COMBINED'");

@@ -3,17 +3,24 @@ import { useActiveView } from '../store/portfolioStore';
 import { getAppLanguage } from '../services/i18n';
 import { translateMarginText } from './marginCopy';
 
-export function MarginSectionNavigation() {
+interface MarginSectionNavigationProps {
+  onOpenPortfolioChart: () => void;
+}
+
+export function MarginSectionNavigation({ onOpenPortfolioChart }: MarginSectionNavigationProps) {
   const activeView = useActiveView();
   const [activeMarginSection, setActiveMarginSection] = useState('tickerPositionOverview');
   const marginSectionNavRef = useRef<HTMLElement | null>(null);
-  const activeSectionPreferenceRef = useRef<'tickerProjectionsSection' | 'marketInsightsPanel' | null>(null);
+  const activeSectionPreferenceRef = useRef<
+    'portfolioPerformanceHistory' | 'tickerProjectionsSection' | 'marketInsightsPanel' | null
+  >(null);
 
   useEffect(() => {
     const sectionIds = [
       'tickerPositionOverview',
       'tickerAccountContext',
       'tickerMarketTools',
+      'portfolioPerformanceHistory',
       'tickerProjectionsSection',
       'marketInsightsPanel'
     ] as const;
@@ -59,9 +66,9 @@ export function MarginSectionNavigation() {
 
         if (!hasVisiblePreference) activeSectionPreferenceRef.current = null;
 
-        // Projections and Research share a two-column row on wider screens.
-        // Their vertical positions can therefore be identical; keep the
-        // explicitly chosen peer active instead of letting DOM order win.
+        // Plan and Ideas share a two-column row on wider screens. Their
+        // vertical positions can therefore be identical; keep the explicitly
+        // chosen peer active instead of letting DOM order win.
         const projections = sectionPositions.find(section => section.id === 'tickerProjectionsSection');
         const research = sectionPositions.find(section => section.id === 'marketInsightsPanel');
         const peersShareRow = projections && research &&
@@ -125,7 +132,7 @@ export function MarginSectionNavigation() {
           activeSectionPreferenceRef.current = null;
           setActiveMarginSection('tickerPositionOverview');
         }}
-      >{translateMarginText('Overview', getAppLanguage())}</a>
+      >{translateMarginText('Summary', getAppLanguage())}</a>
       <a
         href="#tickerAccountContext"
         aria-current={activeMarginSection === 'tickerAccountContext' ? 'location' : undefined}
@@ -141,7 +148,16 @@ export function MarginSectionNavigation() {
           activeSectionPreferenceRef.current = null;
           setActiveMarginSection('tickerMarketTools');
         }}
-      >{translateMarginText('Actions', getAppLanguage())}</a>
+      >{translateMarginText('Tools', getAppLanguage())}</a>
+      <a
+        href="#portfolioPerformanceHistory"
+        aria-current={activeMarginSection === 'portfolioPerformanceHistory' ? 'location' : undefined}
+        onClick={() => {
+          activeSectionPreferenceRef.current = 'portfolioPerformanceHistory';
+          setActiveMarginSection('portfolioPerformanceHistory');
+          onOpenPortfolioChart();
+        }}
+      >{translateMarginText('Chart', getAppLanguage())}</a>
       <a
         href="#tickerProjectionsSection"
         aria-current={activeMarginSection === 'tickerProjectionsSection' ? 'location' : undefined}
@@ -149,7 +165,7 @@ export function MarginSectionNavigation() {
           activeSectionPreferenceRef.current = 'tickerProjectionsSection';
           setActiveMarginSection('tickerProjectionsSection');
         }}
-      >{translateMarginText('Projections', getAppLanguage())}</a>
+      >{translateMarginText('Plan', getAppLanguage())}</a>
       <a
         href="#marketInsightsPanel"
         aria-current={activeMarginSection === 'marketInsightsPanel' ? 'location' : undefined}
@@ -157,7 +173,7 @@ export function MarginSectionNavigation() {
           activeSectionPreferenceRef.current = 'marketInsightsPanel';
           setActiveMarginSection('marketInsightsPanel');
         }}
-      >{translateMarginText('Research', getAppLanguage())}</a>
+      >{translateMarginText('Ideas', getAppLanguage())}</a>
     </nav>
   );
 }
