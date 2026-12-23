@@ -412,8 +412,13 @@ async function ensureFreedomTradeNetSession(env, corsHeaders) {
 async function createFreedomDiagnosticSession(env, corsHeaders) {
     const stub = getBrokerStreamStub(env);
     if (!stub) {
-        // Unit tests and local diagnostics may omit the isolated stream binding.
-        return createFreedomDiagnosticSessionDirect(env);
+        const localOrTest = env?.ENVIRONMENT === undefined ||
+            env.ENVIRONMENT === "test" || env.ENVIRONMENT === "development";
+        if (localOrTest) {
+            // Unit tests and local diagnostics may omit the isolated stream binding.
+            return createFreedomDiagnosticSessionDirect(env);
+        }
+        throw createTradeNetRouteError("TradeNet stream service is unavailable.");
     }
     const migrationFailure = await ensureBrokerStreamCooldownMigrated(env, corsHeaders);
     if (migrationFailure) {
@@ -1716,7 +1721,7 @@ function sanitizeFreedomStreamQuote(payload, requestedSymbol) {
             // Raw market rows, schedules, account data, and diagnostics stay server-side.
             if (action === "freedom-market-status") {
                 try {
-                    const result = await diagnoseFreedomEventStream(env, "markets");
+                    const result = await diagnoseFreedomEventStream(env, "markets", false, undefined, undefined, 0, corsHeaders);
                     const eventsConfirmed = result.connectionOpened &&
                         result.userDataReceived && result.eventReceived &&
                         result.isDemo !== true && result.sessionMode === "prod";
@@ -1757,7 +1762,7 @@ function sanitizeFreedomStreamQuote(payload, requestedSymbol) {
             // Admin-only sanitized, fully-loaded portfolio event snapshot for read-only REST reconciliation.
             if (action === "freedom-portfolio-snapshot") {
                 try {
-                    const result = await diagnoseFreedomEventStream(env, "portfolio", true);
+                    const result = await diagnoseFreedomEventStream(env, "portfolio", true, undefined, undefined, 0, corsHeaders);
                     const eventsConfirmed = result.connectionOpened &&
                         result.userDataReceived && result.eventReceived &&
                         result.isDemo !== true && result.sessionMode === "prod";

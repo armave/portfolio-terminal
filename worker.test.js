@@ -36,6 +36,7 @@ import { PortfolioStateDO } from './state-store.js';
 import { logServerDiagnostic } from './safeServerDiagnostics.js';
 import { createFreedomMarketDepthBook } from './src/services/freedomMarketDepth.js';
 import { createTradeNetSafeError } from './worker/tradenetErrors.js';
+import { createFreedomRouteHandlers } from './worker/freedomRoutes.js';
 
 afterEach(() => {
   clearProviderResponseStateForTests();
@@ -4201,6 +4202,50 @@ describe('Freedom cashflows Worker action', () => {
 });
 
 
+
+
+describe("Broker stream binding failure isolation", () => {
+  it("does not fall back to direct TradeNet login in production when v3 is unavailable", async () => {
+    const directFetch = vi.fn(async () => new Response(JSON.stringify({ sid: "unexpected" }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" }
+    }));
+    vi.stubGlobal("fetch", directFetch);
+    try {
+      const migrateCooldown = vi.fn(async () => null);
+      const routes = createFreedomRouteHandlers({
+        getPortfolioStateStub: () => null,
+        getBrokerStreamStub: () => null,
+        ensureBrokerStreamCooldownMigrated: migrateCooldown,
+        withProviderCache: async (_provider, _key, fetcher) => fetcher(),
+        fetchWithTimeout: async (input, init) => fetch(input, init),
+        logServerDiagnostic: vi.fn()
+      });
+      const url = new URL("https://worker.test/?action=freedom-market-status");
+      const response = await routes.handleFreedomRoute(
+        new Request(url),
+        {
+          ENVIRONMENT: "production",
+          FREEDOM_LOGIN: "configured-login",
+          FREEDOM_PASSWORD: "configured-password"
+        },
+        url,
+        "freedom-market-status",
+        "",
+        "admin",
+        "admin-account",
+        { "Content-Type": "application/json" }
+      );
+
+      expect(response).toBeInstanceOf(Response);
+      expect(response.status).toBeGreaterThanOrEqual(500);
+      expect(directFetch).not.toHaveBeenCalled();
+      expect(migrateCooldown).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
 
 describe('Freedom broker Net Assets report Worker action', () => {
   afterEach(() => vi.unstubAllGlobals());
