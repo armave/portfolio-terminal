@@ -57,9 +57,9 @@ describe('stylesheet architecture and shared policies', () => {
     const base = modules.find(module => module.path === 'base.css')?.content ?? '';
     const tables = modules.find(module => module.path === 'tables.css')?.content ?? '';
 
-    expect(base).toMatch(/@media\\s*\\(max-width:\\s*767px\\)[\\s\\S]*?body\\s*\\{[^}]*line-height:\\s*1\\.45;/);
-    expect(base).toMatch(/@media\\s*\\(max-width:\\s*767px\\)[\\s\\S]*?body\\s*\\{[^}]*padding-top:\\s*max\\(/);
-    expect(tables).not.toMatch(/@media\\s*\\(max-width:\\s*767px\\)[\\s\\S]*?body\\s*\\{/);
+    expect(base).toMatch(/@media\s*\(max-width:\s*767px\)[\s\S]*?body\s*\{[^}]*line-height:\s*1\.45;/);
+    expect(base).toMatch(/@media\s*\(max-width:\s*767px\)[\s\S]*?body\s*\{[^}]*padding-top:\s*max\(/);
+    expect(tables).not.toMatch(/@media\s*\(max-width:\s*767px\)[\s\S]*?body\s*\{/);
   });
 
   it('keeps base design tokens in one root block while high-contrast values remain conditional', () => {
