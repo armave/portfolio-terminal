@@ -2486,6 +2486,32 @@ export class PortfolioStateDO {
         return authJson({ error: "Shared cloud encryption key is not initialized." }, 500);
       }
       await this.ensureInitialized();
+      const hintedRevisionText = url.searchParams.get("stateRevision");
+      const hintedRevision = hintedRevisionText !== null &&
+        /^(0|[1-9][0-9]*)$/.test(hintedRevisionText) &&
+        Number.isSafeInteger(Number(hintedRevisionText))
+        ? Number(hintedRevisionText)
+        : null;
+      if (hintedRevision !== null) {
+        // Read only the record manifest. Do not join/download a multi-megabyte
+        // encrypted payload until the account-local fingerprint is revalidated.
+        const recordManifest = await this.ctx.storage.get("record");
+        const recordRevision = !recordManifest
+          ? 0
+          : Number.isSafeInteger(recordManifest.revision) && recordManifest.revision >= 0
+            ? recordManifest.revision
+            : null;
+        if (recordRevision !== null && recordRevision === hintedRevision) {
+          return startupBundleResponse({
+            user: authenticatedUser,
+            cloudKey,
+            state: null,
+            stateRevision: recordRevision,
+            stateUnchanged: true,
+            statePresent: Boolean(recordManifest)
+          });
+        }
+      }
       const cloudRecord = await this.readCloudRecordPayload("record");
       if (cloudRecord.status !== 200 && cloudRecord.status !== 404) {
         return authJson({ error: cloudRecord.error || "Stored cloud record is invalid." }, 503);
