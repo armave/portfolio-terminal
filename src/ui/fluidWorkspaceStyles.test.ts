@@ -10,21 +10,24 @@ const fluidStyles = stylesheet.slice(stylesheet.lastIndexOf(marker));
 
 describe('fluid workspace styles', () => {
   it('uses the full desktop canvas without removing the workspace readability cap', () => {
+    const appSource = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
+    const settingsSource = readFileSync(new URL('../components/SettingsDesk.tsx', import.meta.url), 'utf8');
     const fluidRootStart = stylesheet.indexOf(marker);
     const rootStart = stylesheet.indexOf('#root {', fluidRootStart);
     const rootRule = stylesheet.slice(rootStart, stylesheet.indexOf('}', rootStart));
-    const workspaceStart = stylesheet.indexOf('#mainTerminalView {', fluidRootStart);
+    const workspaceStart = stylesheet.indexOf('.main-terminal-view {', fluidRootStart);
     const workspaceRule = stylesheet.slice(workspaceStart, stylesheet.indexOf('}', workspaceStart));
 
     expect(rootRule).toContain('max-width: none;');
     expect(rootRule).toContain('box-sizing: border-box;');
     expect(workspaceRule).toContain('width: min(100%, 96rem);');
     expect(workspaceRule).toContain('max-width: 96rem;');
+    expect(appSource).toContain('class="main-terminal-view');
+    expect(appSource).toContain('projection-table-container table-scroll-wrapper');
+    expect(settingsSource).toContain('class="settings-desk min-w-0"');
   });
 
   it('keeps the main portfolio workspace single-column without a command console', () => {
-    expect(appSource).toContain('class="main-terminal-view');
-    expect(appSource).toContain('projection-table-container table-scroll-wrapper');
     expect(fluidStyles).toMatch(/container-name:\s*portfolio-workspace;/);
     expect(fluidStyles).toMatch(/#tradingWorkspaceGrid\.trading-workspace-grid\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/s);
     expect(fluidStyles).not.toMatch(/grid-template-columns:\s*minmax\(0,\s*1\.72fr\)\s+minmax\(20rem,\s*0\.88fr\)/s);
@@ -156,16 +159,16 @@ describe('fluid workspace styles', () => {
     expect(stylesheet).toContain('.tranche-details-table-scroll');
     expect(stylesheet).toContain('overflow: auto;');
     expect(stylesheet).toContain('.tranche-details-table thead th');
-    expect(stylesheet).toContain('@media (max-width: 640px)');
+    expect(stylesheet).toContain('@media (max-width: 639px)');
   });
 
   it('fills available desktop width while retaining intrinsic column sizing and narrow-screen scrolling', () => {
-    expect(fluidStyles).toMatch(/\.table-scroll-wrapper,\s*#projectionTableContainer\s*\{[^}]*overflow-x:\s*auto;/s);
-    expect(stylesheet).toMatch(/#mainTerminalView #projectionTableContainer \.projection-table,\s*\.desktop-workspace-grid #projectionTableContainer \.projection-table\s*\{[^}]*width:\s*100%;[^}]*min-width:\s*max-content;[^}]*table-layout:\s*auto;/s);
-    expect(stylesheet).toMatch(/#mainTerminalView #projectionTableContainer \.projection-entry-description\s*\{[^}]*max-width:\s*16rem;[^}]*white-space:\s*normal;/s);
-    expect(stylesheet).not.toMatch(/#projectionTableContainer \.projection-col-(date|net|fees|balance)\s*\{\s*width:\s*\d+%;/);
-    expect(stylesheet).toMatch(/#projectionTableContainer \.projection-number-cell\s*\{[^}]*white-space:\s*nowrap;[^}]*text-align:\s*right;[^}]*font-variant-numeric:\s*tabular-nums lining-nums;/s);
-    expect(stylesheet).toMatch(/#projectionTableContainer \.projection-date-cell\s*\{[^}]*min-width:\s*0;[^}]*white-space:\s*normal;/s);
+    expect(fluidStyles).toMatch(/\.table-scroll-wrapper,\s*.projection-table-container\s*\{[^}]*overflow-x:\s*auto;/s);
+    expect(stylesheet).toMatch(/.main-terminal-view .projection-table-container \.projection-table,\s*\.desktop-workspace-grid .projection-table-container \.projection-table\s*\{[^}]*width:\s*100%;[^}]*min-width:\s*max-content;[^}]*table-layout:\s*auto;/s);
+    expect(stylesheet).toMatch(/.main-terminal-view .projection-table-container \.projection-entry-description\s*\{[^}]*max-width:\s*16rem;[^}]*white-space:\s*normal;/s);
+    expect(stylesheet).not.toMatch(/.projection-table-container \.projection-col-(date|net|fees|balance)\s*\{\s*width:\s*\d+%;/);
+    expect(stylesheet).toMatch(/.projection-table-container \.projection-number-cell\s*\{[^}]*white-space:\s*nowrap;[^}]*text-align:\s*right;[^}]*font-variant-numeric:\s*tabular-nums lining-nums;/s);
+    expect(stylesheet).toMatch(/.projection-table-container \.projection-date-cell\s*\{[^}]*min-width:\s*0;[^}]*white-space:\s*normal;/s);
     expect(stylesheet).toMatch(/\.portfolio-health-summary-column\s*\{[^}]*container-name:\s*portfolio-health-summary;/s);
     expect(stylesheet).toMatch(/@container portfolio-health-summary \(max-width: 52rem\)/);
     expect(stylesheet).toMatch(/@container portfolio-health-summary \(max-width: 30rem\)/);
@@ -227,11 +230,11 @@ describe('Margin projection and insights layout', () => {
     expect(projectionSource).toContain('<TablePagination');
     expect(paginationSource).toContain('aria-live="polite"');
     expect(paginationSource).toContain('TABLE_PAGE_SIZE_OPTIONS');
-    expect(fluidStyles).toContain('#projectionTableContainer .projection-page-row');
+    expect(fluidStyles).toContain('.projection-table-container .projection-page-row');
     expect(fluidStyles).toContain('animation: none;');
     expect(fluidStyles).not.toContain('animation: projection-page-swap');
     expect(fluidStyles).not.toContain('@keyframes projection-page-swap');
-    expect(fluidStyles).toContain('#projectionTableContainer .projection-pagination-controls');
+    expect(fluidStyles).toContain('.projection-table-container .projection-pagination-controls');
     expect(fluidStyles).toContain('flex-wrap: wrap;');
   });
 
@@ -299,24 +302,24 @@ describe('desk transitions and supporting layouts', () => {
     expect(settingsSource).toContain('settings-user-card-fields');
     expect(settingsSource).toContain('settings-broker-rules');
     expect(fluidStyles).toMatch(/container-name:\s*settings-workspace;/);
-    expect(fluidStyles).toContain('#settingsDesk .settings-section-nav');
-    expect(fluidStyles).toMatch(/#settingsDesk \.settings-section-nav\s*\{[^}]*position:\s*sticky;/s);
-    expect(fluidStyles).toContain('#settingsDesk .settings-section-nav a.is-active');
-    expect(fluidStyles).toContain('#settingsDesk .settings-cadence-grid');
-    expect(fluidStyles).toContain('#settingsDesk .settings-manual-sync-results');
-    expect(fluidStyles).toContain('#settingsDesk .settings-danger-zone');
-    expect(fluidStyles).toContain('#settingsDesk .settings-field-group-heading');
-    expect(fluidStyles).toContain('#settingsDesk .settings-section-nav-groups');
-    expect(fluidStyles).toContain('#settingsDesk .settings-section-nav-mobile select');
+    expect(fluidStyles).toContain('.settings-desk .settings-section-nav');
+    expect(fluidStyles).toMatch(/.settings-desk \.settings-section-nav\s*\{[^}]*position:\s*sticky;/s);
+    expect(fluidStyles).toContain('.settings-desk .settings-section-nav a.is-active');
+    expect(fluidStyles).toContain('.settings-desk .settings-cadence-grid');
+    expect(fluidStyles).toContain('.settings-desk .settings-manual-sync-results');
+    expect(fluidStyles).toContain('.settings-desk .settings-danger-zone');
+    expect(fluidStyles).toContain('.settings-desk .settings-field-group-heading');
+    expect(fluidStyles).toContain('.settings-desk .settings-section-nav-groups');
+    expect(fluidStyles).toContain('.settings-desk .settings-section-nav-mobile select');
     expect(fluidStyles).toContain('padding: clamp(0.9rem, 1.35vw, 1.25rem);');
     expect(fluidStyles).toContain('scroll-margin-top: 6.5rem;');
-    expect(fluidStyles.replaceAll(' ', '').replaceAll(String.fromCharCode(10), '')).toContain('#settingsDesk.settings-subsection>summary');
-    expect(stylesheet).toMatch(/#settingsDesk \.settings-subsection>summary,\s*#settingsDesk \.settings-device-details>summary\s*\{[^}]*display:\s*flex;[^}]*align-items:\s*center;/s);
-    expect(stylesheet).toContain('#settingsDesk .settings-device-details>summary::before');
-    expect(stylesheet).toContain('#settingsDesk .settings-device-details[open]>summary::before');
-    expect(stylesheet).toMatch(/#settingsDesk \.settings-user-card-fields input,\s*#settingsDesk \.settings-user-card-fields select\s*\{[^}]*min-height:\s*2\.75rem;/s);
+    expect(fluidStyles.replaceAll(' ', '').replaceAll(String.fromCharCode(10), '')).toContain('.settings-desk.settings-subsection>summary');
+    expect(stylesheet).toMatch(/.settings-desk \.settings-subsection>summary,\s*.settings-desk \.settings-device-details>summary\s*\{[^}]*display:\s*flex;[^}]*align-items:\s*center;/s);
+    expect(stylesheet).toContain('.settings-desk .settings-device-details>summary::before');
+    expect(stylesheet).toContain('.settings-desk .settings-device-details[open]>summary::before');
+    expect(stylesheet).toMatch(/.settings-desk \.settings-user-card-fields input,\s*.settings-desk \.settings-user-card-fields select\s*\{[^}]*min-height:\s*2\.75rem;/s);
     expect(fluidStyles).toMatch(/@container\s+settings-workspace\s*\(min-width:\s*54rem\)/);
-    expect(fluidStyles).toMatch(/#settingsDesk \.settings-table-scroll table\s*\{[^}]*min-width:\s*49rem/s);
+    expect(fluidStyles).toMatch(/.settings-desk \.settings-table-scroll table\s*\{[^}]*min-width:\s*49rem/s);
   });
 
   it('keeps Auth transitions responsive and provides visible focus feedback', () => {
@@ -353,7 +356,7 @@ describe('selected Margin ticker navigation styles', () => {
     expect(stylesheet).toContain('--workspace-sticky-header-offset: 4rem;');
     expect(stylesheet).toContain('--workspace-sticky-header-offset: 6rem;');
     expect(stylesheet).toContain('--workspace-sticky-header-offset: 10rem;');
-    expect(stylesheet).toContain('#mainTerminalView:has(#tickerTabs > .workspace-nav-ticker-list)');
+    expect(stylesheet).toContain('.main-terminal-view:has(#tickerTabs > .workspace-nav-ticker-list)');
     expect(stylesheet).toMatch(/\.margin-section-nav\s*\{[^}]*top:\s*calc\(env\(safe-area-inset-top, 0px\) \+ var\(--workspace-sticky-header-offset, 0rem\) \+ 0\.5rem\);[^}]*z-index:\s*20;/s);
     expect(stylesheet).toMatch(/#tickerPositionOverview,\s*#tickerAccountContext,\s*#tickerScenarioOutlook,\s*#tickerRiskTools,/);
     expect(stylesheet).toContain('#portfolioPerformanceHistory,');
@@ -459,7 +462,7 @@ describe('responsive global workspace shell', () => {
   it('keeps the shared workspace header sticky above scrolling table headers on tablet and desktop', () => {
     expect(appSource).toContain('sm:sticky sm:top-0 sm:z-30 sm:bg-slate-950/92 sm:backdrop-blur-md');
     expect(stylesheet).toMatch(/@media \(min-width:\s*640px\)\s*\{[\s\S]*?#boardHeaderBanner\s*\{[^}]*position:\s*sticky;[^}]*top:\s*0;[^}]*z-index:\s*30;/s);
-    expect(stylesheet).toMatch(/#projectionTableContainer table thead th\s*\{[^}]*position:\s*sticky;[^}]*z-index:\s*10;/s);
+    expect(stylesheet).toMatch(/.projection-table-container table thead th\s*\{[^}]*position:\s*sticky;[^}]*z-index:\s*10;/s);
     expect(stylesheet).toMatch(/\.table-scroll-wrapper table thead th,[\s\S]*?\{[^}]*position:\s*sticky;[^}]*z-index:\s*10;/s);
     expect(stylesheet).toMatch(/\.tranche-details-table thead th\s*\{[^}]*position:\s*sticky;[^}]*z-index:\s*10;/s);
     expect(stylesheet).toMatch(/\.ticker-quote-header-meta__popover\s*\{[^}]*z-index:\s*40;/s);
@@ -469,8 +472,8 @@ describe('responsive global workspace shell', () => {
 
   it('reserves workspace footer space for the phone navigation without changing tablet padding', () => {
     expect(appSource).toContain('pb-20 sm:pb-6');
-    expect(stylesheet).toMatch(/@media \(max-width:\s*639px\)\s*\{[^}]*#mainTerminalView\s*\{[^}]*padding-bottom:\s*calc\(6rem \+ env\(safe-area-inset-bottom\)\);/s);
-    expect(stylesheet).toMatch(/@media \(min-width:\s*640px\)\s*\{[\s\S]*?#mainTerminalView\s*\{[^}]*padding-bottom:\s*1\.5rem;/s);
+    expect(stylesheet).toMatch(/@media \(max-width:\s*639px\)\s*\{[^}]*.main-terminal-view\s*\{[^}]*padding-bottom:\s*calc\(6rem \+ env\(safe-area-inset-bottom\)\);/s);
+    expect(stylesheet).toMatch(/@media \(min-width:\s*640px\)\s*\{[\s\S]*?.main-terminal-view\s*\{[^}]*padding-bottom:\s*1\.5rem;/s);
   });
 });
 
@@ -479,7 +482,7 @@ describe('workspace top inset density', () => {
   it('reduces empty space above the workspace without changing its horizontal gutters or dock clearance', () => {
     expect(stylesheet).toContain('padding: clamp(0.375rem, 0.75vw, 0.75rem) clamp(0.5rem, 1.4vw, 1.5rem) calc(1.25rem + env(safe-area-inset-bottom));');
     expect(stylesheet).toContain('padding-top: clamp(0.625rem, 1.1vw, 1.125rem);');
-    expect(stylesheet).toMatch(/@media \(max-width: 640px\)\s*\{\s*#mainTerminalView\s*\{[^}]*padding-top: 0\.5rem;/s);
+    expect(stylesheet).toMatch(/@media \(max-width: 639px\)\s*\{\s*.main-terminal-view\s*\{[^}]*padding-top: 0\.5rem;/s);
     expect(stylesheet).toContain('padding-bottom: calc(6rem + env(safe-area-inset-bottom));');
   });
 });

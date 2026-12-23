@@ -4,7 +4,9 @@
 @layer app;
 
 @import "./tokens.css" layer(app);
+/* These document-level rules remain unlayered to override the inlined startup-critical baseline. */
 @import "./base.css";
+@import "./foundation.css" layer(app);
 @import "./layout.css" layer(app);
 @import "./tables.css" layer(app);
 @import "./layout-refinements.css" layer(app);

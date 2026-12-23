@@ -144,11 +144,11 @@ async function main() {
   const duplicates = [...repeatedSelectors.entries()]
     .filter(([, count]) => count > 1)
     .sort((a, b) => b[1] - a[1]);
-  console.log(\`\nRepeated CSS selectors across src/styles/index.css (\${duplicates.length} selector groups / \${stylesheetModules.length} modules):\`);
+  console.log('\nRepeated CSS selectors across src/styles/index.css (' + duplicates.length + ' selector groups / ' + stylesheetModules.length + ' modules):');
   for (const [selector, count] of duplicates.slice(0, 30)) {
-    console.log(\`  \${String(count).padStart(3)}  \${selector}\`);
+    console.log('  ' + String(count).padStart(3) + '  ' + selector);
   }
-  if (duplicates.length > 30) console.log(\`  ... \${duplicates.length - 30} additional selector groups omitted\`);
+  if (duplicates.length > 30) console.log('  ... ' + (duplicates.length - 30) + ' additional selector groups omitted');
 
   if (complexFunctions.length) {
     console.log(`\nFunctions over ${FUNCTION_LINE_LIMIT} lines or control-flow marker count ${FUNCTION_MARKER_LIMIT}+ (${complexFunctions.length}):`);
