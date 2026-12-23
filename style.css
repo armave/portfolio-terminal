@@ -6752,7 +6752,7 @@ table tbody tr:hover {
     gap: 0.125rem;
     margin-inline: -0.1rem;
     padding-inline: 0.3rem;
-    overflow-x: hidden;
+    overflow-x: auto;
   }
 
   .margin-section-nav a {

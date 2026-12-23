@@ -77,6 +77,12 @@ describe('shared workspace navigation visual system', () => {
       /@media \(max-width: 767px\)[\s\S]*?\.margin-section-nav\s*\{[^}]*justify-content:\s*center;[^}]*padding-inline:\s*0\.3rem;/s
     );
     expect(phoneSectionStyles).toMatch(
+      /\.margin-section-nav\s*\{[^}]*overflow-x:\s*auto;/s
+    );
+    expect(phoneSectionStyles).not.toMatch(
+      /\.margin-section-nav\s*\{[^}]*overflow-x:\s*hidden;/
+    );
+    expect(phoneSectionStyles).toMatch(
       /\.margin-section-nav a\s*\{[^}]*min-width:\s*0;[^}]*flex:\s*1 1 0;[^}]*text-align:\s*center;[^}]*white-space:\s*normal;/s
     );
   });
