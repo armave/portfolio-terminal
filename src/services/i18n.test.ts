@@ -480,10 +480,10 @@ describe('app localization', () => {
       'Update ready',
       'Update check failed',
       'Updates are not supported in this browser.',
-      'Automatically checks every 30 minutes',
+      'Checks every 30 minutes; retries failures every 5 minutes',
       'Last checked',
       'Not checked yet',
-      'The app applies this update automatically when it is safe: startup has settled, no dialog, active edit, or cloud write is running, and this is the only open Portfolio Navigator tab. Updates detected after startup also wait for 30 seconds without activity.',
+      'The app applies this update automatically when it is safe: startup has settled, and all open app tabs confirm that they have no active edit, dialog, or cloud write and have been idle for 30 seconds.',
       'The app will retry automatically. You can also check again now.',
       'Check now',
       'Open the app again to retry update detection.'

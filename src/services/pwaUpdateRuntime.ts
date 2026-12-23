@@ -1,4 +1,5 @@
 export const PWA_UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1_000;
+export const PWA_UPDATE_RETRY_INTERVAL_MS = 5 * 60 * 1_000;
 
 type PwaUpdateState =
   | 'not_checked'
@@ -49,11 +50,7 @@ const browserEnvironment: PwaUpdateEnvironment = {
   }
 };
 
-/**
- * Checks the app-scoped service worker at startup and every 30 minutes while
- * the page is visible. Returning to a visible tab triggers a catch-up check
- * when the last attempt is at least one interval old.
- */
+/** Check immediately, then every 30 minutes; retry failed checks every five minutes. */
 export function createPwaUpdateRuntime(
   environment: PwaUpdateEnvironment = browserEnvironment
 ): PwaUpdateRuntime {
@@ -73,40 +70,34 @@ export function createPwaUpdateRuntime(
 
   const checkNow = async (): Promise<void> => {
     if (
-      disposed ||
-      !started ||
-      !checkForUpdate ||
-      checkInFlight ||
-      updateWaiting ||
-      !environment.isVisible()
+      disposed || !started || !checkForUpdate || checkInFlight ||
+      updateWaiting || !environment.isVisible()
     ) return;
 
     checkInFlight = true;
     publish({ ...snapshot, status: 'checking' });
     try {
       await checkForUpdate();
-      publish({
-        status: updateWaiting ? 'update_waiting' : 'up_to_date',
-        lastCheckedAt: environment.now()
-      });
+      publish({ status: updateWaiting ? 'update_waiting' : 'up_to_date', lastCheckedAt: environment.now() });
     } catch {
-      publish({
-        status: updateWaiting ? 'update_waiting' : 'error',
-        lastCheckedAt: environment.now()
-      });
+      publish({ status: updateWaiting ? 'update_waiting' : 'error', lastCheckedAt: environment.now() });
     } finally {
       checkInFlight = false;
     }
   };
 
-  const handleVisibilityChange = (): void => {
-    if (!environment.isVisible()) return;
+  const checkIfDue = (): void => {
+    if (!environment.isVisible() || snapshot.status === 'update_waiting' || snapshot.status === 'unsupported') return;
     const elapsed = snapshot.lastCheckedAt === null
       ? Number.POSITIVE_INFINITY
       : environment.now() - snapshot.lastCheckedAt;
-    if (elapsed >= PWA_UPDATE_CHECK_INTERVAL_MS) void checkNow();
+    const interval = snapshot.status === 'error'
+      ? PWA_UPDATE_RETRY_INTERVAL_MS
+      : PWA_UPDATE_CHECK_INTERVAL_MS;
+    if (elapsed >= interval) void checkNow();
   };
 
+  const handleVisibilityChange = (): void => { checkIfDue(); };
   const subscribe = (listener: (next: PwaUpdateSnapshot) => void): (() => void) => {
     listeners.add(listener);
     listener({ ...snapshot });
@@ -118,27 +109,20 @@ export function createPwaUpdateRuntime(
     started = true;
     checkForUpdate = updateCheck;
     void checkNow();
-    intervalHandle = environment.setInterval(() => {
-      if (environment.isVisible()) void checkNow();
-    }, PWA_UPDATE_CHECK_INTERVAL_MS);
+    intervalHandle = environment.setInterval(checkIfDue, PWA_UPDATE_RETRY_INTERVAL_MS);
     environment.addVisibilityChangeListener(handleVisibilityChange);
   };
 
   const canCheckNow = (): boolean =>
-    started && !disposed && Boolean(checkForUpdate) && !checkInFlight && !updateWaiting && environment.isVisible();
+    started && !disposed && Boolean(checkForUpdate) && !checkInFlight &&
+    !updateWaiting && environment.isVisible();
 
   const markUpdateAvailable = (): void => {
     updateWaiting = true;
     publish({ ...snapshot, status: 'update_waiting' });
   };
-
-  const markUnsupported = (): void => {
-    publish({ ...snapshot, status: 'unsupported' });
-  };
-
-  const markError = (): void => {
-    publish({ ...snapshot, status: 'error' });
-  };
+  const markUnsupported = (): void => { publish({ ...snapshot, status: 'unsupported' }); };
+  const markError = (): void => { publish({ ...snapshot, status: 'error' }); };
 
   const dispose = (): void => {
     disposed = true;
@@ -148,17 +132,7 @@ export function createPwaUpdateRuntime(
     listeners.clear();
   };
 
-  return {
-    getState: () => ({ ...snapshot }),
-    subscribe,
-    start,
-    checkNow,
-    canCheckNow,
-    markUpdateAvailable,
-    markUnsupported,
-    markError,
-    dispose
-  };
+  return { getState: () => ({ ...snapshot }), subscribe, start, checkNow, canCheckNow, markUpdateAvailable, markUnsupported, markError, dispose };
 }
 
 export const pwaUpdateRuntime = createPwaUpdateRuntime();

@@ -9,10 +9,10 @@ import {
 function createTestEnvironment() {
   let visible = true;
   let blocked = false;
-  let onlyClient = true;
+  let allClientsSafe = true;
   let activityListener: (() => void) | null = null;
   let visibilityListener: (() => void) | null = null;
-  const probe = vi.fn(async () => onlyClient);
+  const probe = vi.fn(async () => allClientsSafe);
   const activate = vi.fn(async () => true);
   const environment: PwaSafeUpdateEnvironment = {
     setInterval: (callback, delayMs) => globalThis.setInterval(callback, delayMs),
@@ -20,7 +20,7 @@ function createTestEnvironment() {
     now: () => Date.now(),
     isVisible: () => visible,
     isInteractionBlocked: () => blocked,
-    isOnlyAppClient: () => probe(),
+    areAllAppClientsSafeToReload: () => probe(),
     activate: () => activate(),
     addActivityListener: (listener) => { activityListener = listener; },
     removeActivityListener: (listener) => {
@@ -37,7 +37,7 @@ function createTestEnvironment() {
     visibilityChanged: () => visibilityListener?.(),
     setVisible: (next: boolean) => { visible = next; },
     setBlocked: (next: boolean) => { blocked = next; },
-    setOnlyClient: (next: boolean) => { onlyClient = next; },
+    setAllClientsSafe: (next: boolean) => { allClientsSafe = next; },
     probe,
     activate
   };
@@ -53,7 +53,7 @@ afterEach(() => {
 });
 
 describe('safe automatic PWA update activation', () => {
-  it('applies an initialization update as soon as startup settles without the idle delay', async () => {
+  it('applies an initialization update as soon as startup settles without the idle delay in this tab', async () => {
     vi.useFakeTimers();
     const test = createTestEnvironment();
     test.runtime.markUpdateAvailable({ immediate: true });
@@ -69,7 +69,7 @@ describe('safe automatic PWA update activation', () => {
     test.runtime.dispose();
   });
 
-  it('waits for 30 seconds without user activity after startup is ready', async () => {
+  it('waits for 30 seconds without activity for updates discovered after startup', async () => {
     vi.useFakeTimers();
     const test = createTestEnvironment();
     test.runtime.markStartupReady();
@@ -102,24 +102,24 @@ describe('safe automatic PWA update activation', () => {
     test.runtime.dispose();
   });
 
-  it('keeps the update staged while another app tab is open and applies after it closes', async () => {
+  it('waits for busy peer tabs and applies after every tab confirms it is safe', async () => {
     vi.useFakeTimers();
     const test = createTestEnvironment();
-    test.setOnlyClient(false);
+    test.setAllClientsSafe(false);
     test.runtime.markStartupReady();
     test.runtime.markUpdateAvailable({ immediate: true });
 
-    await vi.advanceTimersByTimeAsync(PWA_SAFE_UPDATE_IDLE_MS);
+    await vi.advanceTimersByTimeAsync(PWA_SAFE_UPDATE_RECHECK_MS);
     expect(test.probe).toHaveBeenCalled();
     expect(test.activate).not.toHaveBeenCalled();
 
-    test.setOnlyClient(true);
+    test.setAllClientsSafe(true);
     await vi.advanceTimersByTimeAsync(PWA_SAFE_UPDATE_RECHECK_MS);
     expect(test.activate).toHaveBeenCalledTimes(1);
     test.runtime.dispose();
   });
 
-  it('does not activate in a hidden tab but retries immediately when it becomes visible', async () => {
+  it('does not activate in a hidden initiating tab but retries when it becomes visible', async () => {
     vi.useFakeTimers();
     const test = createTestEnvironment();
     test.setVisible(false);
@@ -137,7 +137,7 @@ describe('safe automatic PWA update activation', () => {
     test.runtime.dispose();
   });
 
-  it('cancels an immediate startup activation when activity occurs during the asynchronous single-tab probe', async () => {
+  it('cancels activation when this tab receives activity during peer coordination', async () => {
     vi.useFakeTimers();
     const test = createTestEnvironment();
     let resolveProbe: ((value: boolean) => void) | undefined;
@@ -150,7 +150,6 @@ describe('safe automatic PWA update activation', () => {
     await flushPromises();
     expect(test.probe).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(PWA_SAFE_UPDATE_RECHECK_MS);
-    expect(test.probe).toHaveBeenCalledTimes(1);
     test.activity();
     resolveProbe?.(true);
     await flushPromises();
@@ -161,7 +160,7 @@ describe('safe automatic PWA update activation', () => {
     test.runtime.dispose();
   });
 
-  it('fails closed on probe errors and retries on the next safe check', async () => {
+  it('fails closed on peer-probe errors and retries on the next safe check', async () => {
     vi.useFakeTimers();
     const test = createTestEnvironment();
     test.probe
@@ -175,6 +174,25 @@ describe('safe automatic PWA update activation', () => {
 
     await vi.advanceTimersByTimeAsync(PWA_SAFE_UPDATE_RECHECK_MS);
     expect(test.activate).toHaveBeenCalledTimes(1);
+    test.runtime.dispose();
+  });
+
+  it('reports peer readiness only after startup, idle time, and interaction checks pass', async () => {
+    vi.useFakeTimers();
+    const test = createTestEnvironment();
+
+    expect(test.runtime.canSafelyReloadClient()).toBe(false);
+    test.runtime.markStartupReady();
+    expect(test.runtime.canSafelyReloadClient()).toBe(false);
+    await vi.advanceTimersByTimeAsync(PWA_SAFE_UPDATE_IDLE_MS);
+    expect(test.runtime.canSafelyReloadClient()).toBe(true);
+
+    test.setBlocked(true);
+    expect(test.runtime.canSafelyReloadClient()).toBe(false);
+    test.setBlocked(false);
+    test.activity();
+    expect(test.runtime.canSafelyReloadClient()).toBe(false);
+
     test.runtime.dispose();
   });
 

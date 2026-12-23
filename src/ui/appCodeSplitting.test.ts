@@ -17,7 +17,8 @@ describe('on-demand application code splitting', () => {
     expect(main).toContain('const runtimePromise = loadAppRuntime();');
     expect(main).toContain('void startApplication(runtimePromise);');
     expect(main).toContain('preparePwaStartupUpdate<ServiceWorker>');
-    expect(main).not.toContain('initialServiceWorkerUpdateCheckSettled');
+    expect(main).toContain('initialServiceWorkerUpdateCheckSettled');
+    expect(main).toContain('waitForInitialPwaUpdateCheck(initialServiceWorkerUpdateCheck)');
     expect(main).toContain('isPwaInitializationInProgress({');
     expect(main).toContain('initialServiceWorkerUpdateCheckPending');
     const startupUpdateRuntime = readSource('../services/pwaStartupUpdateRuntime.ts');
