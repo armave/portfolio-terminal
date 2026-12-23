@@ -24,6 +24,7 @@ export default defineConfig({
         'src/store/portfolioMigrations.ts',
         'src/store/portfolioStore.ts',
         'src/store/portfolioUpdateFastPath.ts',
+        'src/store/portfolioLiveQuoteMutation.ts',
         'src/store/portfolioSubscriptions.ts',
         'src/application/history/tradesHistorySyncRuntime.ts',
         'worker.js',
