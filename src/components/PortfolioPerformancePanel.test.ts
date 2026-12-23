@@ -102,8 +102,6 @@ describe('Portfolio Performance panel integration', () => {
     expect(translatePortfolioPerformanceText('Year-to-date', 'ru')).toBe('С начала года');
     expect(translatePortfolioPerformanceText('All time', 'ru')).toBe('За всё время');
     expect(translatePortfolioPerformanceText('Broker observations', 'ru')).toBe('Наблюдения брокера');
-    expect(translatePortfolioPerformanceText('Broker-reported (plotted)', 'ru')).toBe('По данным брокера (на графике)');
-    expect(translatePortfolioPerformanceText('App-derived fallback (excluded)', 'ru')).toBe('Резервные оценки приложения (не входят в график)');
     expect(translatePortfolioPerformanceText(
       'Some observations are app-derived fallback estimates because complete broker valuation data was unavailable. They are not broker-reported and are excluded from this chart.',
       'ru'

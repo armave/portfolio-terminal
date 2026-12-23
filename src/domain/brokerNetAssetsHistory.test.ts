@@ -40,7 +40,7 @@ describe('broker-reported Net Assets observations', () => {
   it('uses the last completed New York day cut and skips weekends in backfill dates', () => {
     expect(getLatestCompletedBrokerReportDate(Date.parse('2026-12-23T00:13:00Z'))).toBe('2026-12-21');
     expect(listBrokerReportBusinessDates('2026-12-18', '2026-12-28')).toEqual([
-      '2026-12-18', '2026-12-21', '2026-12-22', '2026-12-23'
+      '2026-12-18', '2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24', '2026-12-28'
     ]);
     expect(listBrokerReportBusinessDates('2026-12-24', '2026-12-28')).toEqual([
       '2026-12-24', '2026-12-28'
