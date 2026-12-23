@@ -1,3 +1,4 @@
+import { webcrypto } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import { createAuthTransportRuntime } from './authTransportRuntime';
 import { clearCloudSyncDiagnostics, getCloudSyncDiagnostics, recordCloudSyncDiagnostic } from './cloudSyncDiagnostics';
@@ -72,6 +73,82 @@ describe('auth transport runtime', () => {
     expect(options.headers['X-App-Auth']).toBe('session-token');
     expect(options.cache).toBe('no-store');
     expect(options.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it('sends a revision hint only when a session-matched accepted snapshot marker exists', async () => {
+    vi.stubGlobal('crypto', webcrypto);
+    try {
+      const token = 'session-token';
+      const digest = await webcrypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
+      const credentialFingerprint = Array.from(new Uint8Array(digest), byte =>
+        byte.toString(16).padStart(2, '0')
+      ).join('');
+      const marker = JSON.stringify({
+        version: 1,
+        revision: 12,
+        fingerprint: 'a'.repeat(64),
+        credentialFingerprint
+      });
+      const markerLookup = vi.fn((fingerprint: string) => fingerprint === credentialFingerprint ? marker : null);
+      const fetchImpl = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+        user: admin,
+        cloudKey: 'shared-cloud-key',
+        state: null,
+        stateRevision: 12,
+        stateUnchanged: true,
+        statePresent: true
+      }), { status: 200 })) as unknown as typeof fetch;
+      const runtime = createAuthTransportRuntime({
+        apiUrl: 'https://worker.example',
+        getActiveGatewaySecret: () => token,
+        fetchImpl,
+        now: () => 100,
+        getStartupSnapshotReuseMarker: markerLookup
+      });
+
+      await expect(runtime.fetchStartupBundle(token)).resolves.toMatchObject({
+        state: null,
+        stateRevision: 12,
+        stateUnchanged: true,
+        statePresent: true
+      });
+      const [url] = (fetchImpl as unknown as ReturnType<typeof vi.fn>).mock.calls[0];
+      expect(new URL(String(url)).searchParams.get('stateRevision')).toBe('12');
+      expect(markerLookup).toHaveBeenCalledWith(credentialFingerprint);
+      expect(runtime.consumeStartupBundle(token)).toMatchObject({ stateUnchanged: true, statePresent: true });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('omits the revision hint when no matching account credential fingerprint exists', async () => {
+    vi.stubGlobal('crypto', webcrypto);
+    try {
+      const fetchImpl = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+        user: admin,
+        cloudKey: 'shared-cloud-key',
+        state: { encryptedPayload: 'full-state' },
+        stateRevision: 13
+      }), { status: 200 })) as unknown as typeof fetch;
+      const runtime = createAuthTransportRuntime({
+        apiUrl: 'https://worker.example',
+        getActiveGatewaySecret: () => 'session-token',
+        fetchImpl,
+        now: () => 100,
+        getStartupSnapshotReuseMarker: () => JSON.stringify({
+          version: 1,
+          revision: 12,
+          fingerprint: 'a'.repeat(64),
+          credentialFingerprint: 'b'.repeat(64)
+        })
+      });
+
+      await expect(runtime.fetchStartupBundle('session-token')).resolves.toMatchObject({ stateRevision: 13 });
+      const [url] = (fetchImpl as unknown as ReturnType<typeof vi.fn>).mock.calls[0];
+      expect(new URL(String(url)).searchParams.has('stateRevision')).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('falls back to the existing endpoints when the startup bundle is not deployed yet', async () => {

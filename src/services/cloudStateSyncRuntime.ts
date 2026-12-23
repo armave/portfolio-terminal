@@ -77,7 +77,7 @@ export interface SyncOptions {
   /** Disable startup-cache writes for uploads that require a separate verification step. */
   persistAcceptedSnapshotCache?: boolean;
   /** Authenticated startup bundle payload; applied through the normal decrypt/validate/commit path. */
-  startupSnapshot?: { state: Record<string, unknown> | null; stateRevision: number };
+  startupSnapshot?: { state: Record<string, unknown> | null; stateRevision: number; stateUnchanged?: boolean; statePresent?: boolean };
 }
 export interface CloudStateSyncRuntimeDependencies {
   workerProxyUrl: string;
@@ -421,7 +421,7 @@ async function pullCloudState(
   // The fast path is startup-only. Manual pulls and recovery flows continue to
   // fetch, decrypt, validate and apply the complete current cloud payload.
   if (
-    !handlers.startupSnapshot &&
+    (!handlers.startupSnapshot || handlers.startupSnapshot.stateUnchanged === true) &&
     handlers.skipUnchangedSnapshotOnStartup === true &&
     handlers.cloudAuthoritative === true &&
     handlers.replaceLocalState !== true &&
@@ -436,16 +436,23 @@ async function pullCloudState(
       if (!isCurrentSession()) return stalePullFallback();
 
       if (localFingerprintAtProbeStart && localFingerprintAtProbeStart === cachedSnapshot.fingerprint) {
-        let metadataResponse: Response | null = null;
-        try {
-          metadataResponse = await fetchWithSnapshotProbeTimeout(apiUrl('/api/state'), {
-            method: 'HEAD',
-            headers: authHeaders(currentSecret),
-            cache: 'no-store'
-          });
-        } catch (probeError) {
-          // A failed/unsupported/slow probe falls back to the existing full GET.
-          logSafeDiagnostic('warn', 'cloud-sync', probeError);
+        let metadataResponse: Response | null = handlers.startupSnapshot?.stateUnchanged === true
+          ? new Response(null, {
+            status: handlers.startupSnapshot.statePresent === true ? 200 : 404,
+            headers: { ETag: `"${handlers.startupSnapshot.stateRevision}"` }
+          })
+          : null;
+        if (!metadataResponse) {
+          try {
+            metadataResponse = await fetchWithSnapshotProbeTimeout(apiUrl('/api/state'), {
+              method: 'HEAD',
+              headers: authHeaders(currentSecret),
+              cache: 'no-store'
+            });
+          } catch (probeError) {
+            // A failed/unsupported/slow probe falls back to the existing full GET.
+            logSafeDiagnostic('warn', 'cloud-sync', probeError);
+          }
         }
         if (!isCurrentSession()) return stalePullFallback();
 
@@ -509,21 +516,27 @@ async function pullCloudState(
 
   try {
     if (!isCurrentSession()) return stalePullFallback();
-    const res = handlers.startupSnapshot
-      ? new Response(
-        handlers.startupSnapshot.state === null
-          ? JSON.stringify({ error: 'Portfolio state not found.' })
-          : JSON.stringify(handlers.startupSnapshot.state),
-        {
-          status: handlers.startupSnapshot.state === null ? 404 : 200,
-          headers: { ETag: `"${handlers.startupSnapshot.stateRevision}"` }
-        }
-      )
-      : await fetchWithTimeout(apiUrl('/api/state'), {
+    const res = handlers.startupSnapshot?.stateUnchanged === true
+      ? await fetchWithTimeout(apiUrl('/api/state'), {
         method: 'GET',
         headers: authHeaders(currentSecret),
         cache: 'no-store'
-      });
+      })
+      : handlers.startupSnapshot
+        ? new Response(
+          handlers.startupSnapshot.state === null
+            ? JSON.stringify({ error: 'Portfolio state not found.' })
+            : JSON.stringify(handlers.startupSnapshot.state),
+          {
+            status: handlers.startupSnapshot.state === null ? 404 : 200,
+            headers: { ETag: `"${handlers.startupSnapshot.stateRevision}"` }
+          }
+        )
+        : await fetchWithTimeout(apiUrl('/api/state'), {
+          method: 'GET',
+          headers: authHeaders(currentSecret),
+          cache: 'no-store'
+        });
     if (!isCurrentSession()) return stalePullFallback();
 
     diagnosticHttpStatus = res.status;
