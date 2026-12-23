@@ -6932,9 +6932,13 @@ table tbody tr:hover {
   z-index: 4;
   box-sizing: border-box;
   width: max-content;
-  min-width: min(11.5rem, calc(100% - 1rem));
-  max-width: min(14.75rem, calc(100% - 1rem));
-  padding: 0.6rem 0.7rem;
+  min-width: min(9.5rem, calc(100% - 1rem));
+  max-width: min(11.75rem, calc(100% - 1rem));
+  max-height: calc(100% - 3rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  padding: 0.5rem 0.6rem;
   border: 1px solid rgba(148, 163, 184, 0.38);
   border-radius: 0.7rem;
   background: rgba(2, 6, 23, 0.97);
@@ -6942,7 +6946,7 @@ table tbody tr:hover {
   box-shadow: 0 0.5rem 1.35rem rgba(2, 6, 23, 0.48), 0 0 0 1px rgba(15, 23, 42, 0.55);
   pointer-events: none;
   font-variant-numeric: tabular-nums;
-  line-height: 1.25;
+  line-height: 1.2;
   backdrop-filter: blur(10px);
 }
 
@@ -7092,8 +7096,8 @@ table tbody tr:hover {
 
   .net-assets-inspection-tooltip {
     min-width: 0;
-    width: min(14.75rem, calc(100% - 1rem));
-    padding: 0.55rem 0.6rem;
+    max-width: min(11.75rem, calc(100% - 1rem));
+    padding: 0.45rem 0.55rem;
   }
 }
 
