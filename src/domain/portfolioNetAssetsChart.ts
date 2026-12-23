@@ -234,6 +234,11 @@ export function buildNetAssetsTrendGeometry(
       Math.round(domainStart + (domainSpan * index) / (tickCount - 1))
     );
 
+  const coordinates = points.map(point => ({
+    ...point,
+    x: xFor(point.timestamp),
+    y: yFor(point.equity)
+  }));
   const sourcePoints = gapDetectionInput.slice().sort((a, b) => a.timestamp - b.timestamp);
   const sourceGaps: NetAssetsTrendGap[] = [];
   for (let index = 1; index < sourcePoints.length; index += 1) {

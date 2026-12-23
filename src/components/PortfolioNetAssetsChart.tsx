@@ -554,7 +554,7 @@ export function PortfolioNetAssetsChart({
                     </text>
                   </g>
                 ))}
-                {geometry.gaps.map((gap, index) => (
+                {geometry.gaps.map(gap => (
                   <rect
                     key={gap.startAt + ':' + gap.endAt}
                     x={gap.startX}
