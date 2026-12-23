@@ -49,7 +49,6 @@ interface SvgPointerEvent {
 const NET_ASSETS_DAY_MS = 86_400_000;
 const NET_ASSETS_PLOT_LEFT = 160;
 const NET_ASSETS_PLOT_RIGHT = 862;
-const NET_ASSETS_NAVIGATOR_HEIGHT = 72;
 
 const NET_ASSETS_PERIODS: ReadonlyArray<{
   period: PortfolioPerformancePeriod;
