@@ -120,10 +120,6 @@ function formatCompactAxisMoney(value: number, currency: string): string {
   }).format(value);
 }
 
-function formatSignedMoney(value: number, currency: string, formatMoney: (value: number, currency: string) => string): string {
-  return (value > 0 ? '+' : '') + formatMoney(value, currency);
-}
-
 function formatPercentageChange(value: number | null): string {
   if (value === null || !Number.isFinite(value)) return '—';
   const formatted = new Intl.NumberFormat(getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US', {
@@ -910,7 +906,6 @@ export function PortfolioNetAssetsChart({
                 tooltipHeight,
                 bottomInset: NET_ASSETS_TOOLTIP_AXIS_INSET
               });
-              const absoluteChange = observationInspection.absoluteChange;
               const percentageChange = observationInspection.percentageChange;
               return (
                 <div
@@ -924,24 +919,19 @@ export function PortfolioNetAssetsChart({
                   <div class="text-[10px] font-semibold tracking-wide text-fuchsia-200">
                     {formatUtcDate(activeObservation.timestamp)}
                   </div>
-                  <div class="mt-0.5 text-sm font-bold tabular-nums text-white">
-                    {formatMoney(activeObservation.netAssets, currency)}
+                  <div class="mt-0.5 flex min-w-0 items-baseline justify-between gap-2 whitespace-nowrap">
+                    <span class="text-sm font-bold tabular-nums text-white">
+                      {formatMoney(activeObservation.netAssets, currency)}
+                    </span>
+                    <span
+                      class="shrink-0 text-[10px] font-semibold tabular-nums text-slate-100"
+                      aria-label={label('Change %')}
+                      data-testid="net-assets-tooltip-change-percent"
+                    >
+                      {formatPercentageChange(percentageChange)}
+                    </span>
                   </div>
-                  <div class="mt-1.5 grid grid-cols-2 gap-x-2 gap-y-1 border-t border-slate-700/80 pt-1.5">
-                    <div>
-                      <div class="text-[9px] text-slate-400">{label('Change')}</div>
-                      <div class="text-[11px] font-semibold tabular-nums text-slate-100">
-                        {absoluteChange === null ? '—' : formatSignedMoney(absoluteChange, currency, formatMoney)}
-                      </div>
-                    </div>
-                    <div>
-                      <div class="text-[9px] text-slate-400">{label('Change %')}</div>
-                      <div class="text-[11px] font-semibold tabular-nums text-slate-100">
-                        {formatPercentageChange(percentageChange)}
-                      </div>
-                    </div>
-                  </div>
-                  <div class="mt-0.5 text-[9px] text-slate-500">
+                  <div class="mt-1 text-[9px] text-slate-500">
                     {previousObservation
                       ? label('Previous report') + ': ' + formatUtcDate(previousObservation.timestamp)
                       : label('No previous broker report')}
