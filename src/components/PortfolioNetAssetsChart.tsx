@@ -43,6 +43,18 @@ function formatUtcDate(timestamp: number): string {
   }).format(new Date(timestamp));
 }
 
+function formatUtcDateAxisTick(timestamp: number, selectedSpanMs: number): string {
+  const options = selectedSpanMs < 2 * NET_ASSETS_DAY_MS
+    ? { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' } as const
+    : selectedSpanMs <= 120 * NET_ASSETS_DAY_MS
+      ? { month: 'short', day: 'numeric' } as const
+      : { month: 'short', year: '2-digit' } as const;
+  return getDateTimeFormatter(getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US', {
+    ...options,
+    timeZone: 'UTC'
+  }).format(new Date(timestamp));
+}
+
 export function PortfolioNetAssetsChart({
   observations,
   label,
@@ -67,10 +79,14 @@ export function PortfolioNetAssetsChart({
       .sort((a, b) => a.timestamp - b.timestamp)
     : [];
   const currency = 'USD';
+  const firstAvailableTimestamp = brokerNetAssetsSnapshots[0]?.timestamp;
+  const chartBounds = bounds && periodPreference.period === 'all' && firstAvailableTimestamp !== undefined
+    ? { ...bounds, startAt: firstAvailableTimestamp }
+    : bounds;
   const geometry = buildNetAssetsTrendGeometry(brokerNetAssetsSnapshots.map(snapshot => ({
     timestamp: snapshot.timestamp,
     equity: snapshot.netAssets
-  })));
+  })), chartBounds || undefined);
   const brokerObservationCount = brokerNetAssetsSnapshots.length;
   const latest = brokerNetAssetsSnapshots[brokerObservationCount - 1] || null;
 
@@ -181,7 +197,7 @@ export function PortfolioNetAssetsChart({
           <div class="mt-3 overflow-x-auto" role="region" aria-label={label('Net assets')} tabIndex={0}>
             <svg
               class="h-52 min-w-[620px] w-full text-fuchsia-300"
-              viewBox="0 0 880 210"
+              viewBox="0 0 880 212"
               role="img"
               aria-label={label('Net assets')}
               data-testid="portfolio-net-assets-svg"
@@ -228,17 +244,48 @@ export function PortfolioNetAssetsChart({
                   <title>{formatUtcDate(point.timestamp)} · {formatMoney(point.equity, currency)} · {label('Broker report')}</title>
                 </circle>
               ))}
+              <g
+                aria-label={label('Net assets date axis')}
+                data-testid="net-assets-date-axis"
+              >
+                {geometry.dateAxisTicks.map((tick, index) => (
+                  <g key={tick.timestamp} data-testid="net-assets-date-tick">
+                    <line
+                      x1={tick.x}
+                      x2={tick.x}
+                      y1="178"
+                      y2="183"
+                      stroke="currentColor"
+                      class="text-slate-500"
+                    />
+                    <text
+                      x={tick.x}
+                      y="199"
+                      textAnchor={index === 0 ? 'start' : index === geometry.dateAxisTicks.length - 1 ? 'end' : 'middle'}
+                      class="fill-slate-500"
+                      fontSize="10"
+                    >
+                      {formatUtcDateAxisTick(tick.timestamp, (chartBounds?.endAt ?? tick.timestamp) - (chartBounds?.startAt ?? tick.timestamp))}
+                    </text>
+                    <title>{formatUtcDate(tick.timestamp)}</title>
+                  </g>
+                ))}
+              </g>
             </svg>
           </div>
-          {brokerObservationCount > 1 ? (
-            <div class="mt-1 flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-500">
-              <span>{formatUtcDate(brokerNetAssetsSnapshots[0].timestamp)}</span>
-              <span class="font-mono tabular-nums text-slate-300">
-                {formatMoney(brokerNetAssetsSnapshots[0].netAssets, currency)} → {formatMoney(latest?.netAssets ?? brokerNetAssetsSnapshots[0].netAssets, currency)}
+          {brokerObservationCount > 0 && (
+            <div class="mt-2 flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-500" data-testid="net-assets-observed-range">
+              <span>
+                {label('Available data')}: {formatUtcDate(brokerNetAssetsSnapshots[0].timestamp)} – {formatUtcDate(latest?.timestamp ?? brokerNetAssetsSnapshots[0].timestamp)}
               </span>
-              <span>{formatUtcDate(latest?.timestamp ?? brokerNetAssetsSnapshots[0].timestamp)}</span>
+              {brokerObservationCount > 1 && (
+                <span class="font-mono tabular-nums text-slate-300">
+                  {formatMoney(brokerNetAssetsSnapshots[0].netAssets, currency)} → {formatMoney(latest?.netAssets ?? brokerNetAssetsSnapshots[0].netAssets, currency)}
+                </span>
+              )}
             </div>
-          ) : (
+          )}
+          {brokerObservationCount === 1 ? (
             <p class="mt-2 text-[10px] text-slate-500" role="status" data-testid="net-assets-single-observation">
               {label('One broker observation is available; a trend requires at least two.')}
             </p>
