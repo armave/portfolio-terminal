@@ -129,15 +129,15 @@ export function App({ onSaveGatewaySecret, onStartFreedomAccountStream }: AppPro
     setPerformanceHasOpened(preferences.performanceOpen === true);
   }, [currentUser?.id, currentUser?.role]);
 
-  const updateWorkspaceDisclosurePreference = (key: keyof WorkspaceDisclosurePreferences, open: boolean) => {
+  const updateWorkspaceDisclosurePreference = useCallback((key: keyof WorkspaceDisclosurePreferences, open: boolean) => {
     const next = { ...getWorkspaceDisclosurePreferences(), [key]: open };
     setWorkspaceDisclosurePreferences(next);
     saveWorkspaceDisclosurePreferences(next);
-  };
-  const openPortfolioChart = () => {
+  }, []);
+  const openPortfolioChart = useCallback(() => {
     setPerformanceHasOpened(true);
     updateWorkspaceDisclosurePreference('performanceOpen', true);
-  };
+  }, [updateWorkspaceDisclosurePreference]);
   const backupImportInputRef = useRef<HTMLInputElement>(null);
   const mainWorkspaceRef = useRef<HTMLElement>(null);
   const previousCurrentUserRef = useRef<AuthUser | null>(null);
