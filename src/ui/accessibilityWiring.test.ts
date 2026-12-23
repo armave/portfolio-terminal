@@ -346,8 +346,6 @@ describe('Stage 10 accessibility wiring', () => {
       readSource('../components/SettingsDesk.tsx'),
       readSource('../components/SettingsSyncBackupSection.tsx')
     ].join('\n');
-    const app = readSource('../bootstrap/portfolioApplicationRuntime.ts');
-
     expect(settings).toContain("aria-label={translateText('Replace local portfolio from cloud')}");
     expect(settings).toContain("aria-label={translateText('Reset local and cloud portfolio data')}");
     expect(settings).toContain("Replace this device's local portfolio with the latest shared cloud snapshot. Unsynced local changes can be lost; export a JSON backup first.");
