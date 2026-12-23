@@ -7,9 +7,9 @@ import {
 describe('Net Assets period bounds', () => {
   const now = Date.UTC(2026, 11, 22, 12);
 
-  it('resolves Month and Year-to-date to UTC calendar starts', () => {
+  it('resolves Month as a rolling 30-day window and Year-to-date to the UTC calendar start', () => {
     expect(buildNetAssetsPeriodBounds({ period: 'month' }, now)).toEqual({
-      startAt: Date.UTC(2026, 11, 1),
+      startAt: now - 30 * 86_400_000,
       endAt: now
     });
     expect(buildNetAssetsPeriodBounds({ period: 'ytd' }, now)).toEqual({
@@ -29,7 +29,7 @@ describe('Net Assets period bounds', () => {
     });
   });
 
-  it('uses a rolling 365-day window and validates inclusive custom dates', () => {
+  it('uses a rolling 365-day window for Past year and validates inclusive custom dates', () => {
     expect(buildNetAssetsPeriodBounds({ period: 'year' }, now)).toEqual({
       startAt: now - 365 * 86_400_000,
       endAt: now
