@@ -21,18 +21,14 @@ const PERFORMANCE_RU_COPY: Record<string, string> = {
   "As of": "На дату",
   "No broker-reported net assets observations for this period.": "За выбранный период нет наблюдений по чистым активам, предоставленных брокером.",
   "Broker observations": "Наблюдения брокера",
-  "Broker-reported (plotted)": "По данным брокера (на графике)",
-  "App-derived fallback (excluded)": "Резервные оценки приложения (не входят в график)",
+  "Broker report": "Отчёт брокера",
+  "Broker report (plotted)": "Отчёт брокера (на графике)",
   "One broker observation is available; a trend requires at least two.": "Доступно одно наблюдение брокера; для отображения динамики требуется не менее двух.",
   "Select a valid date range.": "Выберите корректный диапазон дат.",
-  "Currency changes within this period; a single net-assets chart is unavailable.": "В выбранном периоде меняется валюта; единый график чистых активов недоступен.",
-  "Net assets history contains invalid or duplicate observations.": "История чистых активов содержит некорректные или повторяющиеся наблюдения.",
-  "Some net assets observations are provisional.": "Некоторые наблюдения чистых активов являются предварительными.",
   "Broker-reported": "По данным брокера",
   "App-derived fallback": "Резервная оценка приложения",
   "Mixed valuation sources": "Смешанные источники оценки",
   "Valuation source legend": "Легенда источников оценки",
-  "Some observations are app-derived fallback estimates because complete broker valuation data was unavailable. They are not broker-reported and are excluded from this chart.": "Некоторые наблюдения являются резервными оценками приложения, поскольку полные данные оценки брокера были недоступны. Это не данные брокера, и они не отображаются на графике.",
   "Data coverage": "Покрытие данных",
   "History readiness": "Готовность истории",
   "Stored observations": "Сохранённые наблюдения",
@@ -199,11 +195,13 @@ export function PortfolioPerformancePanel({ isAdmin }: { isAdmin: boolean }) {
   const history = usePortfolioSelector(
     (state) => ({
       performanceValuations: state.performanceValuations || [],
+      brokerNetAssetsHistory: state.brokerNetAssetsHistory || [],
       transactionEvents: state.transactionEvents || [],
       cashflows: state.cashflows || []
     }),
     (previous, next) =>
       previous.performanceValuations === next.performanceValuations &&
+      previous.brokerNetAssetsHistory === next.brokerNetAssetsHistory &&
       previous.transactionEvents === next.transactionEvents &&
       previous.cashflows === next.cashflows
   );
@@ -299,7 +297,7 @@ export function PortfolioPerformancePanel({ isAdmin }: { isAdmin: boolean }) {
 
       {isAdmin && (
         <PortfolioNetAssetsChart
-          snapshots={history.performanceValuations}
+          observations={history.brokerNetAssetsHistory}
           label={label}
           formatMoney={formatMoney}
         />

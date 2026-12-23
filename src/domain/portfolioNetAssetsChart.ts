@@ -1,5 +1,3 @@
-import type { PortfolioPerformanceValuationSnapshot } from '../types/portfolio';
-
 type NetAssetsChartPeriod = 'week' | 'month' | 'ytd' | 'year' | 'all' | 'custom';
 
 interface NetAssetsChartPeriodPreference {
@@ -34,13 +32,6 @@ interface NetAssetsPeriodBounds {
 }
 
 const NET_ASSETS_DAY_MS = 86_400_000;
-
-/** Keep app-derived estimates in history, but never use them as chart input. */
-export function selectBrokerNetAssetsSnapshots(
-  snapshots: readonly PortfolioPerformanceValuationSnapshot[]
-): PortfolioPerformanceValuationSnapshot[] {
-  return snapshots.filter(snapshot => snapshot.source === 'broker');
-}
 
 /** Validate strict UTC date-only inputs without relying on the host timezone. */
 function parseUtcDateInput(value: string | undefined): number | null {
