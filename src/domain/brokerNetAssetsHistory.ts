@@ -4,15 +4,42 @@ import { isTradingDay } from './tradingCalendar';
 const DAY_MS = 86_400_000;
 const MAX_BROKER_NET_ASSETS_OBSERVATIONS = 1095;
 
+function isValidBrokerReportDate(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const timestamp = Date.parse(value + 'T00:00:00.000Z');
+  return Number.isFinite(timestamp) && new Date(timestamp).toISOString().slice(0, 10) === value;
+}
+
+/**
+ * Resolve the history backfill horizon without letting newer performance captures
+ * truncate older broker-report history. Existing valuations may extend the range
+ * when they predate the portfolio start date.
+ */
+export function resolveBrokerNetAssetsHistoryStartDate(
+  portfolioStartDate: string | undefined,
+  performanceValuationTimestamps: readonly number[]
+): string | null {
+  const candidates: string[] = [];
+  if (isValidBrokerReportDate(portfolioStartDate)) candidates.push(portfolioStartDate);
+
+  for (const timestamp of performanceValuationTimestamps) {
+    if (!Number.isSafeInteger(timestamp) || timestamp <= 0) continue;
+    const date = new Date(timestamp);
+    if (Number.isFinite(date.getTime())) candidates.push(date.toISOString().slice(0, 10));
+  }
+
+  candidates.sort();
+  return candidates[0] || null;
+}
+
 export function isBrokerNetAssetsObservation(value: unknown): value is BrokerNetAssetsObservation {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   const row = value as Record<string, unknown>;
   const reportDate = row.reportDate;
-  if (typeof reportDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(reportDate)) return false;
+  if (!isValidBrokerReportDate(reportDate)) return false;
   const timestamp = Date.parse(reportDate + 'T00:00:00.000Z');
   return Number.isSafeInteger(row.timestamp) &&
     row.timestamp === timestamp &&
-    new Date(timestamp).toISOString().slice(0, 10) === reportDate &&
     typeof row.netAssets === 'number' && Number.isFinite(row.netAssets) &&
     row.currency === 'USD' &&
     row.source === 'tradenet-broker-report' &&
