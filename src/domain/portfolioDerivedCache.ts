@@ -277,7 +277,7 @@ export function applyPortfolioDerivedCache<T extends object>(
 
 /** Remove cache-only data from durable workspace and encrypted cloud projections. */
 export function stripPortfolioDerivedCacheFields<T extends object>(state: T): T {
-  const next: UnknownRecord = { ...state };
+  const next = { ...state } as UnknownRecord;
   delete next.brokerNetAssetsHistory;
   delete next.performanceValuations;
   delete next.portfolioEquity;
