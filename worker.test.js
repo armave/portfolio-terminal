@@ -1075,6 +1075,11 @@ describe('sanitizeFreedomBrokerReportNetAssets', () => {
   it.each([
     ['missing report', {}, 'missing net_assets'],
     ['missing total', { report: { account: { positions_from_ts: { ps: { acc: [], pos: [] } } } } }, 'missing net_assets'],
+    ['whitespace-only total', { report: { account: { net_assets: '   ', positions_from_ts: { ps: { acc: [{ curr: 'USD' }], pos: [] } } } } }, 'missing net_assets'],
+    ['array total', { report: { account: { net_assets: [], positions_from_ts: { ps: { acc: [{ curr: 'USD' }], pos: [] } } } } }, 'net_assets is invalid'],
+    ['object total', { report: { account: { net_assets: {}, positions_from_ts: { ps: { acc: [{ curr: 'USD' }], pos: [] } } } } }, 'net_assets is invalid'],
+    ['boolean total', { report: { account: { net_assets: false, positions_from_ts: { ps: { acc: [{ curr: 'USD' }], pos: [] } } } } }, 'net_assets is invalid'],
+    ['non-finite number', { report: { account: { net_assets: Number.POSITIVE_INFINITY, positions_from_ts: { ps: { acc: [{ curr: 'USD' }], pos: [] } } } } }, 'net_assets is invalid'],
     ['invalid total', { report: { account: { net_assets: 'unknown', positions_from_ts: { ps: { acc: [{ curr: 'USD' }], pos: [] } } } } }, 'net_assets is invalid'],
     ['missing positions snapshot', { report: { account: { net_assets: 10 } } }, 'account snapshot is incomplete'],
     ['ambiguous currency', { report: { account: { net_assets: 10, positions_from_ts: { ps: { acc: [{ curr: 'USD' }, { curr: 'EUR' }], pos: [] } } } } }, 'currency is unavailable'],
