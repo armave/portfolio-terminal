@@ -467,6 +467,62 @@
         "workflowRunId": 51227915460,
         "capturedAt": "2026-12-23T02:27:15Z"
       }
+    },
+    "worker/brokerStreamStore.js": {
+      "baseline": {
+        "lines": 95,
+        "statements": 93,
+        "functions": 95,
+        "branches": 88
+      },
+      "minimum": {
+        "lines": 85,
+        "statements": 82,
+        "functions": 85,
+        "branches": 75
+      }
+    },
+    "worker/freedomRoutes.js": {
+      "baseline": {
+        "lines": 78.24,
+        "statements": 75.08,
+        "functions": 76.96,
+        "branches": 67.18
+      },
+      "minimum": {
+        "lines": 76,
+        "statements": 73,
+        "functions": 74,
+        "branches": 65
+      }
+    },
+    "worker/stateRoutes.js": {
+      "baseline": {
+        "lines": 78.24,
+        "statements": 75.08,
+        "functions": 76.96,
+        "branches": 67.18
+      },
+      "minimum": {
+        "lines": 70,
+        "statements": 68,
+        "functions": 65,
+        "branches": 60
+      }
+    },
+    "worker/tenantRoutes.js": {
+      "baseline": {
+        "lines": 78.24,
+        "statements": 75.08,
+        "functions": 76.96,
+        "branches": 67.18
+      },
+      "minimum": {
+        "lines": 70,
+        "statements": 68,
+        "functions": 65,
+        "branches": 60
+      }
     }
   }
 }

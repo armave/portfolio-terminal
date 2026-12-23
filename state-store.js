@@ -4176,6 +4176,19 @@ export class PortfolioStateDO {
     if (request.method !== "GET" && request.method !== "POST" && !cloudRecordMetadataRead) {
       return jsonResponse({ error: "Method not allowed." }, 405);
     }
+    if (requestUrl.pathname === "/internal/freedom-tradenet-cooldown/export") {
+      if (request.method !== "GET") return jsonResponse({ error: "Method not allowed." }, 405);
+      const storedCooldown = await this.ctx.storage.get("freedom:tradenet-login-cooldown:v1");
+      const validCooldown = storedCooldown && typeof storedCooldown === "object" &&
+        !Array.isArray(storedCooldown) &&
+        (storedCooldown.kind === "login_blocked" || storedCooldown.kind === "rate_limited") &&
+        (storedCooldown.until === null ||
+          (Number.isSafeInteger(storedCooldown.until) && storedCooldown.until >= Date.now()));
+      const cooldown = validCooldown
+        ? { kind: storedCooldown.kind, until: storedCooldown.until }
+        : null;
+      return jsonResponse({ ok: true, cooldown });
+    }
     if (requestUrl.pathname === "/internal/historical-fx-cache") {
       return this.handleHistoricalFxCacheRequest(request);
     }

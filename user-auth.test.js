@@ -1991,3 +1991,52 @@ describe("Worker tenant key route authorization boundary", () => {
   });
 });
 
+
+
+describe("Portfolio State TradeNet cooldown export", () => {
+  it("exports only a sanitized active cooldown and never mutates the v1 record", async () => {
+    vi.stubGlobal("crypto", webcrypto);
+    try {
+      const storage = new MemoryDurableStorage();
+      const store = new PortfolioStateDO(
+        { storage },
+        { TENANT_INTERNAL_AUTH_SECRET: INTERNAL_AUTH_SECRET }
+      );
+      const key = "freedom:tradenet-login-cooldown:v1";
+      const activeCooldown = { kind: "login_blocked", until: null };
+      await storage.put(key, activeCooldown);
+
+      const activeResponse = await store.fetch(await signInternalRequest(new Request(
+        "https://state.test/internal/freedom-tradenet-cooldown/export"
+      )));
+      expect(activeResponse.status).toBe(200);
+      await expect(activeResponse.json()).resolves.toEqual({
+        ok: true,
+        cooldown: activeCooldown
+      });
+      expect(await storage.get(key)).toEqual(activeCooldown);
+
+      const expiredCooldown = { kind: "rate_limited", until: Date.now() - 1 };
+      await storage.put(key, expiredCooldown);
+      const expiredResponse = await store.fetch(await signInternalRequest(new Request(
+        "https://state.test/internal/freedom-tradenet-cooldown/export"
+      )));
+      expect(expiredResponse.status).toBe(200);
+      await expect(expiredResponse.json()).resolves.toEqual({ ok: true, cooldown: null });
+      expect(await storage.get(key)).toEqual(expiredCooldown);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("rejects unsigned cooldown export requests", async () => {
+    const store = new PortfolioStateDO(
+      { storage: new MemoryDurableStorage() },
+      { TENANT_INTERNAL_AUTH_SECRET: INTERNAL_AUTH_SECRET }
+    );
+    const response = await store.fetch(new Request(
+      "https://state.test/internal/freedom-tradenet-cooldown/export"
+    ));
+    expect(response.status).toBe(401);
+  });
+});

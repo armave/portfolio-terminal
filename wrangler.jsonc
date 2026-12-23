@@ -21,6 +21,10 @@
       {
         "name": "PORTFOLIO_TENANT_DO",
         "class_name": "PortfolioTenantDO"
+      },
+      {
+        "name": "BROKER_STREAM_DO",
+        "class_name": "BrokerStreamDO"
       }
     ]
   },
@@ -35,6 +39,12 @@
       "tag": "v2",
       "new_sqlite_classes": [
         "PortfolioTenantDO"
+      ]
+    },
+    {
+      "tag": "v3",
+      "new_sqlite_classes": [
+        "BrokerStreamDO"
       ]
     }
   ],

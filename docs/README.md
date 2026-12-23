@@ -10,7 +10,7 @@ This directory contains maintained product and engineering references, current o
 
 - [Product vision and delivery roadmap](product-vision-roadmap.md) — product direction, capability map, and delivery dependencies.
 - [Portfolio Navigator audit plan](plan.md) — prioritized integrity, security, architecture, product and release work; independent tenant financial writes remain deferred.
-- [Architecture overview and invariants](architecture.md) — lazy bootstrap/runtime composition, typed application controllers, Tailwind-ordered CSS cascade layers and breakpoint policy, transient UI event-bus scope, state ownership, authenticated snapshot readiness, Worker helper boundaries (TradeNet history pagination, Market Depth transport, tenant-directory schema, cloud-record/account credential primitives and socket broker), and engineering contracts.
+- [Architecture overview and invariants](architecture.md) — lazy bootstrap/runtime composition, typed application controllers, Tailwind-ordered CSS cascade layers and breakpoint policy, transient UI event-bus scope, state ownership, authenticated snapshot readiness, Worker route boundaries (Freedom actions, shared state/history, and tenant state), versioned v1/v2/v3 Durable Object ownership, and the one-time TradeNet cooldown handoff.
 - [Financial calculation contracts](financial-calculation-contracts.md) — observed financial semantics and compatibility constraints. Update this before changing formulas.
 - [Multi-portfolio tenancy architecture](multi-portfolio-tenancy-architecture.md) — ownership and isolation design; the tenant snapshot route/storage boundary is KMS-integrated but remains hard-disabled, not an active independent-tenant financial service.
 

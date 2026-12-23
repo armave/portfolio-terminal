@@ -5228,6 +5228,102 @@ describe('guest data isolation at the Worker boundary', () => {
     expect(requestedPaths.some(path => path.includes('stream-ticket'))).toBe(false);
   });
 
+
+  it("migrates the legacy cooldown before broker session use and routes streams to v3", async () => {
+    const secret = "phase-four-internal-auth-secret-at-least-32-bytes";
+    const legacyCooldown = { kind: "login_blocked", until: null };
+    const legacyPaths = [];
+    const brokerCalls = [];
+    const stateStub = {
+      fetch: vi.fn(async (request) => {
+        const url = new URL(request.url);
+        legacyPaths.push(url.pathname);
+        if (url.pathname === "/api/auth/verify") {
+          return new Response(JSON.stringify({ user: { id: "admin-phase-four", role: "admin" } }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" }
+          });
+        }
+        if (url.pathname === "/internal/freedom-tradenet-cooldown/export") {
+          expect(request.headers.get("X-Portfolio-State-Assertion")).toMatch(/^[a-f0-9]{64}$/);
+          return new Response(JSON.stringify({ ok: true, cooldown: legacyCooldown }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" }
+          });
+        }
+        throw new Error("Unexpected v1 route during broker migration: " + url.pathname);
+      })
+    };
+    const brokerStub = {
+      fetch: vi.fn(async (request) => {
+        const url = new URL(request.url);
+        brokerCalls.push({ path: url.pathname, method: request.method });
+        expect(request.headers.get("X-Portfolio-State-Assertion")).toMatch(/^[a-f0-9]{64}$/);
+        if (url.pathname === "/internal/freedom-tradenet-cooldown/migration" && request.method === "GET") {
+          return new Response(JSON.stringify({ ok: true, migrated: false }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" }
+          });
+        }
+        if (url.pathname === "/internal/freedom-tradenet-cooldown/migration" && request.method === "POST") {
+          await expect(request.json()).resolves.toEqual({ cooldown: legacyCooldown });
+          return new Response(JSON.stringify({ ok: true, migrated: true, alreadyMigrated: false }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" }
+          });
+        }
+        if (url.pathname === "/internal/freedom-tradenet-session") {
+          return new Response(JSON.stringify({ ok: true, sid: "s".repeat(48), expiresInSeconds: 1800 }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" }
+          });
+        }
+        if (url.pathname === "/internal/freedom-account-stream-ticket") {
+          await expect(request.json()).resolves.toEqual({
+            accountId: "admin-phase-four",
+            role: "admin"
+          });
+          return new Response(JSON.stringify({ ok: true, ticket: "t".repeat(64), expiresAt: Date.now() + 60_000 }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" }
+          });
+        }
+        throw new Error("Unexpected v3 broker stream route: " + url.pathname);
+      })
+    };
+    const namespace = (stub) => ({
+      idFromName: vi.fn((name) => name),
+      get: vi.fn(() => stub)
+    });
+
+    const response = await worker.fetch(new Request(
+      "https://worker.test/?action=freedom-account-stream-ticket",
+      { headers: { "X-App-Auth": "admin-phase-four-session", Authorization: "Bearer admin-phase-four-session" } }
+    ), {
+      ENVIRONMENT: "production",
+      TENANT_INTERNAL_AUTH_SECRET: secret,
+      PORTFOLIO_STATE_DO: namespace(stateStub),
+      BROKER_STREAM_DO: namespace(brokerStub)
+    });
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({
+      ok: true,
+      provider: "Freedom TradeNet",
+      ticket: "t".repeat(64)
+    });
+    expect(legacyPaths).toEqual([
+      "/api/auth/verify",
+      "/internal/freedom-tradenet-cooldown/export"
+    ]);
+    expect(brokerCalls).toEqual([
+      { path: "/internal/freedom-tradenet-cooldown/migration", method: "GET" },
+      { path: "/internal/freedom-tradenet-cooldown/migration", method: "POST" },
+      { path: "/internal/freedom-tradenet-session", method: "GET" },
+      { path: "/internal/freedom-account-stream-ticket", method: "POST" }
+    ]);
+  });
+
   it('issues a one-use public quote socket ticket for the authenticated guest account', async () => {
     const stateStub = {
       fetch: vi.fn(async (request) => {
