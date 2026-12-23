@@ -77,15 +77,23 @@ export class BrokerStreamDO extends PortfolioStateDO {
         return this.brokerJson({ error: "The cooldown migration payload is invalid." }, 400);
       }
       const candidate = parsed.cooldown;
-      const validUntil = candidate.until === null ||
-        (typeof candidate.until === "number" && Number.isSafeInteger(candidate.until) && candidate.until >= 0);
-      if ((candidate.kind !== "login_blocked" && candidate.kind !== "rate_limited") || !validUntil) {
+      const untilValue = candidate.until;
+      let until;
+      if (untilValue === null) {
+        until = null;
+      } else if (
+        typeof untilValue === "number" &&
+        Number.isSafeInteger(untilValue) &&
+        untilValue >= 0
+      ) {
+        until = untilValue;
+      } else {
         return this.brokerJson({ error: "The cooldown migration payload is invalid." }, 400);
       }
-      cooldown = {
-        kind: candidate.kind,
-        until: candidate.until
-      };
+      if (candidate.kind !== "login_blocked" && candidate.kind !== "rate_limited") {
+        return this.brokerJson({ error: "The cooldown migration payload is invalid." }, 400);
+      }
+      cooldown = { kind: candidate.kind, until };
     }
 
     const storage = /** @type {BrokerStreamStorage} */ (this.ctx.storage);
