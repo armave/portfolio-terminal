@@ -31,7 +31,7 @@ import { emitBrokerEvent } from './services/brokerEventBus';
 import { logSafeDiagnostic } from './services/safeDiagnostics';
 import { bindPortfolioBrokerRequestRuntime } from './services/portfolioBrokerRequestRuntime';
 import { createPortfolioBrokerDataRuntime } from './services/portfolioBrokerDataRuntime';
-import { logSafeDiagnostic } from './services/safeDiagnostics';
+
 import { createSessionIdentityGuard } from './utils/sessionIdentityGuard';
 import { createMarginIntelligenceRuntime } from './features/ai/marginIntelligenceRuntime';
 import { resolveActivePageRootId, watchPageRenderReadiness } from './services/pageRenderReadiness';

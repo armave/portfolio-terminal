@@ -292,8 +292,6 @@ function mountPreactApplication() {
 }
 
 let startupPreparation: ReturnType<AppRuntime['prepareStartup']> | null = null;
-let startupRuntimeImportFailed = false;
-
 async function startApplication(runtimePromise: Promise<AppRuntime> = loadAppRuntime()): Promise<void> {
   await waitForInitialPwaUpdateCheck(initialServiceWorkerUpdateCheck);
   const updateActivationRequested = await preparePwaStartupUpdate<ServiceWorker>({
@@ -324,24 +322,17 @@ async function startApplication(runtimePromise: Promise<AppRuntime> = loadAppRun
 
   try {
     const runtime = await runtimePromise;
-    startupRuntimeImportFailed = false;
     startupPreparation = startupPreparation ?? runtime.prepareStartup();
     await runtime.initApp(startupPreparation);
   } catch (error) {
     // A transient chunk/network failure must leave the recovery shell usable.
     // The retry action below can request a fresh module load without a reload.
-    startupRuntimeImportFailed = true;
     startupPreparation = null;
     logSafeDiagnostic('error', 'startup', error);
     emitUiEvent('app:startup-state', { visible: true, failed: true });
   }
 }
 
-addUiEventListener('app:startup-retry', () => {
-  if (!startupRuntimeImportFailed) return;
-  startupRuntimeImportFailed = false;
-  void startApplication();
-});
 
 async function bootstrapApplication() {
   // Mount the recovery-capable shell first. A blocked profile database must not
