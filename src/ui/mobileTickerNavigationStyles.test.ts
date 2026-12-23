@@ -69,6 +69,24 @@ describe('shared workspace navigation visual system', () => {
     expect(stylesheet).toContain('.margin-section-nav a[aria-current="location"]');
   });
 
+  it('centers the six in-page destinations in equal-width mobile touch targets', () => {
+    const phoneSectionStyles = stylesheet.slice(
+      stylesheet.indexOf('/* Center selected Margin sections across the phone-width rail. */')
+    );
+    expect(phoneSectionStyles).toMatch(
+      /@media \(max-width: 767px\)[\s\S]*?\.margin-section-nav\s*\{[^}]*justify-content:\s*center;[^}]*padding-inline:\s*0\.3rem;/s
+    );
+    expect(phoneSectionStyles).toMatch(
+      /\.margin-section-nav\s*\{[^}]*overflow-x:\s*auto;/s
+    );
+    expect(phoneSectionStyles).not.toMatch(
+      /\.margin-section-nav\s*\{[^}]*overflow-x:\s*hidden;/
+    );
+    expect(phoneSectionStyles).toMatch(
+      /\.margin-section-nav a\s*\{[^}]*min-width:\s*0;[^}]*flex:\s*1 1 0;[^}]*text-align:\s*center;[^}]*white-space:\s*normal;/s
+    );
+  });
+
   it('gives tablet destinations their own row while preserving the independently scrollable ticker rail', () => {
     expect(stylesheet).toMatch(
       /@media \(min-width: 640px\) and \(max-width: 768px\) \{[\s\S]*?#tickerTabs > \.workspace-nav-primary-list,[\s\S]*?#tickerTabs > \.workspace-nav-ticker-list/

@@ -57,6 +57,12 @@ describe('Stage 3 before/after visual review evidence', () => {
     expect(smokeSource).toContain('process.env.UX_SCREENSHOT_DIR');
   });
 
+  it('expects the released Chart destination in both base and head visual snapshots', () => {
+    const smokeSource = readFileSync(new URL('../../scripts/browser-smoke.mjs', import.meta.url), 'utf8');
+    expect(smokeSource).toContain('const expectsPortfolioChartNavigation = true;');
+    expect(smokeSource).not.toContain('const expectsPortfolioChartNavigation = !isBeforeVisualSnapshot;');
+  });
+
   it('compares the PR base build with the PR head and uploads the matching captures', () => {
     expect(workflowSource).toContain('git worktree add --detach "$BEFORE_WORKTREE" "$PR_BASE_SHA"');
     expect(workflowSource).toContain('AFTER_CHECKOUT_SHA="$(git rev-parse HEAD)"');
