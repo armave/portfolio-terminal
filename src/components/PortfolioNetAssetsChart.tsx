@@ -215,7 +215,7 @@ export function PortfolioNetAssetsChart({
     ? [...sampledChartInput, activeInput].sort((a, b) => a.timestamp - b.timestamp)
     : sampledChartInput;
   const geometry = plotBounds
-    ? buildNetAssetsTrendGeometry(renderedChartInput, plotBounds, isNarrowViewport ? 4 : 6)
+    ? buildNetAssetsTrendGeometry(renderedChartInput, plotBounds, isNarrowViewport ? 4 : 6, chartInput)
     : null;
   const activeGeometryPoint = activeTimestamp === null
     ? null
@@ -229,7 +229,8 @@ export function PortfolioNetAssetsChart({
     ? buildNetAssetsTrendGeometry(
       downsampleNetAssetsTrendInput(navigatorInput, 220),
       overallBounds,
-      2
+      2,
+      navigatorInput
     )
     : null;
   const navigatorSelection = plotBounds || overallBounds;
@@ -553,9 +554,26 @@ export function PortfolioNetAssetsChart({
                     </text>
                   </g>
                 ))}
-                {geometry.points.length > 1 && (
+                {geometry.gaps.map((gap, index) => (
+                  <rect
+                    key={gap.startAt + ':' + gap.endAt}
+                    x={gap.startX}
+                    y="18"
+                    width={Math.max(2, gap.endX - gap.startX)}
+                    height="160"
+                    fill="#f59e0b"
+                    opacity="0.08"
+                    data-testid="net-assets-missing-gap"
+                  >
+                    <title>
+                      {gap.missingTradingDays} {label('Missing broker reports on expected trading days')}
+                    </title>
+                  </rect>
+                ))}
+                {geometry.segments.map((segment, index) => segment.length > 1 ? (
                   <polyline
-                    points={geometry.points.map(point => point.x + ',' + point.y).join(' ')}
+                    key={'segment-' + index}
+                    points={segment.map(point => point.x + ',' + point.y).join(' ')}
                     fill="none"
                     stroke="currentColor"
                     strokeWidth="2.75"
@@ -564,7 +582,16 @@ export function PortfolioNetAssetsChart({
                     data-testid="net-assets-observation"
                     data-valuation-source="broker"
                   />
-                )}
+                ) : (
+                  <circle
+                    key={'single-' + index}
+                    cx={segment[0].x}
+                    cy={segment[0].y}
+                    r="2.5"
+                    fill="currentColor"
+                    data-valuation-source="broker"
+                  />
+                ))}
                 {activeGeometryPoint && (
                   <g data-testid="net-assets-crosshair" pointerEvents="none">
                     <line
@@ -633,6 +660,13 @@ export function PortfolioNetAssetsChart({
                 </span>
               )}
             </div>
+          )}
+
+          {geometry.gaps.length > 0 && (
+            <p class="mt-2 text-[10px] text-amber-300/90" role="status" data-testid="net-assets-missing-observations">
+              {label('Missing broker reports on expected trading days')}: {geometry.gaps.reduce((total, gap) => total + gap.missingTradingDays, 0)}.
+              {' '}{label('Line breaks show incomplete report sequences; weekends and exchange holidays are excluded.')}
+            </p>
           )}
 
           {activeObservation && (
@@ -709,14 +743,17 @@ export function PortfolioNetAssetsChart({
               >
                 <rect x="160" y="3" width="702" height="66" rx="5" fill="#0f172a" stroke="#334155" />
                 <g transform="translate(0 -2) scale(1 0.36)" pointerEvents="none">
-                  <polyline
-                    points={navigatorGeometry.points.map(point => point.x + ',' + point.y).join(' ')}
-                    fill="none"
-                    stroke="#64748b"
-                    strokeWidth="4"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
+                  {navigatorGeometry.segments.map((segment, index) => segment.length > 1 ? (
+                    <polyline
+                      key={'navigator-segment-' + index}
+                      points={segment.map(point => point.x + ',' + point.y).join(' ')}
+                      fill="none"
+                      stroke="#64748b"
+                      strokeWidth="4"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  ) : null)}
                 </g>
                 <rect
                   x={navigatorStartX}

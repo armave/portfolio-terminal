@@ -133,6 +133,61 @@ describe('Net Assets trend geometry', () => {
     expect(buildNetAssetsTrendGeometry(points, undefined, 3)?.dateAxisTicks).toHaveLength(3);
   });
 
+  it('breaks the plotted line only for missing US-equity trading reports', () => {
+    const monday = Date.UTC(2026, 11, 21);
+    const tuesday = Date.UTC(2026, 11, 22);
+    const wednesday = Date.UTC(2026, 11, 23);
+    const missingTuesday = buildNetAssetsTrendGeometry([
+      { timestamp: monday, equity: 1_000 },
+      { timestamp: wednesday, equity: 1_200 }
+    ]);
+    expect(missingTuesday?.gaps).toEqual([{
+      previousObservationAt: monday,
+      nextObservationAt: wednesday,
+      startAt: tuesday,
+      endAt: tuesday,
+      startX: expect.any(Number),
+      endX: expect.any(Number),
+      missingTradingDays: 1
+    }]);
+    expect(missingTuesday?.segments.map(segment => segment.length)).toEqual([1, 1]);
+
+    const friday = Date.UTC(2026, 11, 18);
+    const followingMonday = Date.UTC(2026, 11, 21);
+    const weekendOnly = buildNetAssetsTrendGeometry([
+      { timestamp: friday, equity: 1_000 },
+      { timestamp: followingMonday, equity: 1_100 }
+    ]);
+    expect(weekendOnly?.gaps).toEqual([]);
+    expect(weekendOnly?.segments.map(segment => segment.length)).toEqual([2]);
+
+    const christmasEve = Date.UTC(2026, 11, 24);
+    const followingMondayAfterHoliday = Date.UTC(2026, 11, 28);
+    const holidayOnly = buildNetAssetsTrendGeometry([
+      { timestamp: christmasEve, equity: 1_000 },
+      { timestamp: followingMondayAfterHoliday, equity: 1_100 }
+    ]);
+    expect(holidayOnly?.gaps).toEqual([]);
+    expect(holidayOnly?.segments.map(segment => segment.length)).toEqual([2]);
+  });
+
+  it('detects gaps from original observations even when the displayed line is downsampled', () => {
+    const input = [
+      { timestamp: Date.UTC(2026, 11, 21), equity: 1_000 },
+      { timestamp: Date.UTC(2026, 11, 23), equity: 1_200 },
+      { timestamp: Date.UTC(2026, 11, 24), equity: 1_250 }
+    ];
+    const geometry = buildNetAssetsTrendGeometry(
+      downsampleNetAssetsTrendInput(input, 10),
+      undefined,
+      5,
+      input
+    );
+    expect(geometry?.gaps).toHaveLength(1);
+    expect(geometry?.gaps[0].missingTradingDays).toBe(1);
+    expect(geometry?.segments.map(segment => segment.length)).toEqual([1, 2]);
+  });
+
   it('spaces observations by elapsed time rather than assuming a complete daily series', () => {
     const geometry = buildNetAssetsTrendGeometry([
       { timestamp: Date.UTC(2026, 1, 1), equity: 1_000 },

@@ -1,3 +1,5 @@
+import { isTradingDay } from './tradingCalendar';
+
 type NetAssetsChartPeriod = 'week' | 'month' | 'quarter' | 'half-year' | 'ytd' | 'year' | 'three-years' | 'all' | 'custom';
 
 interface NetAssetsChartPeriodPreference {
@@ -26,8 +28,20 @@ interface NetAssetsDateAxisTick {
   x: number;
 }
 
+interface NetAssetsTrendGap {
+  previousObservationAt: number;
+  nextObservationAt: number;
+  startAt: number;
+  endAt: number;
+  startX: number;
+  endX: number;
+  missingTradingDays: number;
+}
+
 interface NetAssetsTrendGeometry {
   points: NetAssetsTrendCoordinate[];
+  segments: NetAssetsTrendCoordinate[][];
+  gaps: NetAssetsTrendGap[];
   gridlines: NetAssetsTrendGridline[];
   dateAxisTicks: NetAssetsDateAxisTick[];
 }
@@ -143,11 +157,35 @@ export function findNearestNetAssetsTrendInputIndex(
   return timestamp - input[previous].timestamp <= input[low].timestamp - timestamp ? previous : low;
 }
 
+/**
+ * Detect missing US-equity trading dates between two broker report dates.
+ * Timestamps in this series are canonical UTC-midnight date keys; checking
+ * the calendar at UTC noon keeps the New York market date stable across DST.
+ */
+function getMissingTradingDateRange(
+  previousTimestamp: number,
+  currentTimestamp: number
+): { startAt: number; endAt: number; count: number } | null {
+  let startAt: number | null = null;
+  let endAt = 0;
+  let count = 0;
+  for (let timestamp = previousTimestamp + NET_ASSETS_DAY_MS;
+    timestamp < currentTimestamp;
+    timestamp += NET_ASSETS_DAY_MS) {
+    if (!isTradingDay(new Date(timestamp + 12 * 60 * 60 * 1_000))) continue;
+    if (startAt === null) startAt = timestamp;
+    endAt = timestamp;
+    count += 1;
+  }
+  return startAt === null ? null : { startAt, endAt, count };
+}
+
 /** Project account-currency equity observations into chart coordinates without changing the values. */
 export function buildNetAssetsTrendGeometry(
   input: readonly NetAssetsTrendInput[],
   selectedBounds?: NetAssetsPeriodBounds,
-  dateAxisTickCount = 5
+  dateAxisTickCount = 5,
+  gapDetectionInput: readonly NetAssetsTrendInput[] = input
 ): NetAssetsTrendGeometry | null {
   if (input.length === 0 || input.some(point =>
     !Number.isSafeInteger(point.timestamp) ||
@@ -190,12 +228,51 @@ export function buildNetAssetsTrendGeometry(
       Math.round(domainStart + (domainSpan * index) / (tickCount - 1))
     );
 
+  const sourcePoints = gapDetectionInput.slice().sort((a, b) => a.timestamp - b.timestamp);
+  const sourceGaps: NetAssetsTrendGap[] = [];
+  for (let index = 1; index < sourcePoints.length; index += 1) {
+    const previousObservation = sourcePoints[index - 1];
+    const nextObservation = sourcePoints[index];
+    const missing = getMissingTradingDateRange(
+      previousObservation.timestamp,
+      nextObservation.timestamp
+    );
+    if (!missing) continue;
+    sourceGaps.push({
+      previousObservationAt: previousObservation.timestamp,
+      nextObservationAt: nextObservation.timestamp,
+      startAt: missing.startAt,
+      endAt: missing.endAt,
+      startX: xFor(missing.startAt),
+      endX: xFor(missing.endAt),
+      missingTradingDays: missing.count
+    });
+  }
+
+  const segments: NetAssetsTrendCoordinate[][] = [];
+  const gaps: NetAssetsTrendGap[] = [];
+  let currentSegment: NetAssetsTrendCoordinate[] = [];
+  coordinates.forEach((point, index) => {
+    if (index > 0) {
+      const previousPoint = coordinates[index - 1];
+      const crossedGaps = sourceGaps.filter(gap =>
+        gap.previousObservationAt >= previousPoint.timestamp &&
+        gap.nextObservationAt <= point.timestamp
+      );
+      if (crossedGaps.length > 0) {
+        if (currentSegment.length > 0) segments.push(currentSegment);
+        currentSegment = [];
+        gaps.push(...crossedGaps);
+      }
+    }
+    currentSegment.push(point);
+  });
+  if (currentSegment.length > 0) segments.push(currentSegment);
+
   return {
-    points: points.map(point => ({
-      ...point,
-      x: xFor(point.timestamp),
-      y: yFor(point.equity)
-    })),
+    points: coordinates,
+    segments,
+    gaps,
     gridlines: Array.from({ length: 5 }, (_, index) => {
       const value = upperBound - ((upperBound - lowerBound) * index) / 4;
       return { value, y: yFor(value) };

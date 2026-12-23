@@ -73,7 +73,7 @@ describe('Portfolio Performance panel integration', () => {
     expect(chartSource).not.toContain('overflow-x-auto');
     expect(chartSource).toContain("data-valuation-source=\"broker\"");
     expect(chartSource).toContain('data-testid="net-assets-single-observation"');
-    expect(chartSource).toContain('buildNetAssetsTrendGeometry(renderedChartInput, plotBounds, isNarrowViewport ? 4 : 6)');
+    expect(chartSource).toContain('buildNetAssetsTrendGeometry(renderedChartInput, plotBounds, isNarrowViewport ? 4 : 6, chartInput)');
     expect(chartSource).toContain('data-testid="net-assets-source"');
     expect(chartSource).not.toContain('data-testid="net-assets-fallback-warning"');
     expect(chartSource).toContain('data-testid="net-assets-source-legend"');
@@ -81,6 +81,10 @@ describe('Portfolio Performance panel integration', () => {
     expect(chartSource).toContain('data-testid="net-assets-crosshair"');
     expect(chartSource).toContain('data-testid="net-assets-inspection"');
     expect(chartSource).toContain('data-testid="net-assets-range-navigator"');
+    expect(chartSource).toContain('data-testid="net-assets-missing-observations"');
+    expect(chartSource).toContain('data-testid="net-assets-missing-gap"');
+    expect(chartSource).toContain('geometry.segments.map');
+    expect(chartSource).toContain('navigatorGeometry.segments.map');
     expect(chartSource).toContain('data-testid="net-assets-navigator-svg"');
     expect(chartSource).toContain('downsampleNetAssetsTrendInput');
     expect(chartSource).toContain('findNearestNetAssetsTrendInputIndex');
@@ -94,7 +98,7 @@ describe('Portfolio Performance panel integration', () => {
     expect(chartSource).toContain('data-testid="net-assets-selected-range"');
     expect(chartSource).toContain("label('Chart spans available broker observations only.')");
     expect(chartSource).toContain('data-testid="net-assets-observed-range"');
-    expect(chartSource).toContain('buildNetAssetsTrendGeometry(renderedChartInput, plotBounds, isNarrowViewport ? 4 : 6)');
+    expect(chartSource).toContain('buildNetAssetsTrendGeometry(renderedChartInput, plotBounds, isNarrowViewport ? 4 : 6, chartInput)');
   });
 
   it('uses responsive numeric KPI cards and anchors the first monthly breakdown column', () => {
@@ -125,6 +129,10 @@ describe('Portfolio Performance panel integration', () => {
     expect(translatePortfolioPerformanceText('Previous range', 'ru')).toBe('Предыдущий диапазон');
     expect(translatePortfolioPerformanceText('Inspected broker report', 'ru')).toBe('Выбранный отчёт брокера');
     expect(translatePortfolioPerformanceText('Change since previous report', 'ru')).toBe('Изменение с предыдущего отчёта');
+    expect(translatePortfolioPerformanceText('Missing broker reports on expected trading days', 'ru'))
+      .toBe('Отсутствуют отчёты брокера за ожидаемые торговые дни');
+    expect(translatePortfolioPerformanceText('Line breaks show incomplete report sequences; weekends and exchange holidays are excluded.', 'ru'))
+      .toBe('Разрывы линии показывают неполную историю отчётов; выходные и биржевые праздники не учитываются.');
     expect(translatePortfolioPerformanceText('Chart spans available broker observations only.', 'ru')).toBe('График охватывает только даты доступных наблюдений брокера.');
     expect(translatePortfolioPerformanceText('The performance returns cannot mix broker-reported valuations with app-derived fallback estimates. Select a period containing one valuation source only.', 'ru')).toBe('При расчёте доходности нельзя объединять оценки брокера и резервные оценки приложения. Выберите период с одним источником оценки.');
     expect(translatePortfolioPerformanceText('Broker report (plotted)', 'ru')).toBe('Отчёт брокера (на графике)');
