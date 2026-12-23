@@ -333,6 +333,19 @@ export interface PortfolioPerformanceValuationSnapshot {
   brokerReceivedAt: number | null;
 }
 
+/** One USD closing-equity value returned by TradeNet getBrokerReport(account_at_end). */
+export interface BrokerNetAssetsObservation {
+  reportDate: string;
+  /** UTC calendar-date key, not a fabricated intraday observation timestamp. */
+  timestamp: number;
+  netAssets: number;
+  currency: 'USD';
+  source: 'tradenet-broker-report';
+  reportType: 'account_at_end';
+  timePeriod: '23:59:59';
+  receivedAt: number;
+}
+
 export interface PortfolioState {
   // Active runtime properties (used by app.ts & renderBoard.ts)
   positions: Record<string, PositionRecord>;
@@ -378,6 +391,8 @@ export interface PortfolioState {
   };
   cashCushion: CashCushionState;
   balance: number;
+  /** Bounded, broker-reported USD end-of-day account values used by the Net Assets chart. */
+  brokerNetAssetsHistory?: BrokerNetAssetsObservation[];
   /** Bounded daily valuation observations consumed by the performance engine. */
   performanceValuations?: PortfolioPerformanceValuationSnapshot[];
   /** Derived total equity synced with the rest of the portfolio snapshot. */
