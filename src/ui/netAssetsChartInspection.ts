@@ -1,4 +1,4 @@
-export interface NetAssetsChartAnchor {
+interface NetAssetsChartAnchor {
   x: number;
   y: number;
 }
@@ -115,7 +115,7 @@ export function reduceNetAssetsChartInspection(
   };
 }
 
-export type NetAssetsChartTooltipSide = 'above' | 'below' | 'left' | 'right';
+type NetAssetsChartTooltipSide = 'above' | 'below' | 'left' | 'right';
 
 export interface NetAssetsChartTooltipPositionInput {
   containerWidth: number;
