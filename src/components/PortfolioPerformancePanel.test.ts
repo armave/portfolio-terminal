@@ -119,7 +119,6 @@ describe('Portfolio Performance panel integration', () => {
     expect(translatePortfolioPerformanceText('All time', 'ru')).toBe('За всё время');
     expect(translatePortfolioPerformanceText('Loading older TradeNet broker reports in the background…', 'ru'))
       .toBe('В фоновом режиме загружаются старые отчёты TradeNet по чистым активам…');
-    expect(translatePortfolioPerformanceText('Remaining dates', 'ru')).toBe('Оставшихся дат');
     expect(translatePortfolioPerformanceText('Broker observations', 'ru')).toBe('Наблюдения брокера');
     expect(translatePortfolioPerformanceText(
       'One broker observation is available; a trend requires at least two.',

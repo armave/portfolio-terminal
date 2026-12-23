@@ -145,7 +145,7 @@ export function PortfolioNetAssetsChart({
         <p class="mt-2 text-[10px] text-slate-400" role="status" aria-live="polite" data-testid="net-assets-backfill-status">
           {label('Loading older TradeNet broker reports in the background…')}
           {backfillStatus.remainingCount > 0 && (
-            <span class="ml-1 tabular-nums">({backfillStatus.remainingCount} {label('Remaining dates')})</span>
+            <span class="ml-1 tabular-nums">({backfillStatus.remainingCount})</span>
           )}
         </p>
       )}

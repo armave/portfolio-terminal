@@ -19,7 +19,6 @@ const PERFORMANCE_RU_COPY: Record<string, string> = {
   "Past year": "За последний год",
   "Period selection": "Выбрать период",
   "Loading older TradeNet broker reports in the background…": "В фоновом режиме загружаются старые отчёты TradeNet по чистым активам…",
-  "Remaining dates": "Оставшихся дат",
   "Start date": "Начальная дата",
   "End date": "Конечная дата",
   "As of": "На дату",

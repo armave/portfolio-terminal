@@ -39,6 +39,11 @@ describe('broker Net Assets history range', () => {
     ])).toBe('2024-09-26');
   });
 
+  it('accepts the all-time epoch boundary and rejects normalized invalid date strings', () => {
+    expect(resolveBrokerNetAssetsHistoryStartDate(undefined, [], [0])).toBe('1970-01-01');
+    expect(resolveBrokerNetAssetsHistoryStartDate(undefined, [], ['2026-02-30'])).toBeNull();
+  });
+
   it('preserves an earlier valuation date and ignores invalid date/timestamp candidates', () => {
     expect(resolveBrokerNetAssetsHistoryStartDate('2026-01-01', [
       Date.parse('2025-11-20T23:59:59.000Z'),

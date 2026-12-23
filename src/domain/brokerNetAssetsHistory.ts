@@ -19,15 +19,13 @@ export type BrokerNetAssetsHistoryStartDateCandidate = string | number | null | 
 
 function candidateDate(value: BrokerNetAssetsHistoryStartDateCandidate): string | null {
   if (typeof value === 'number') {
-    if (!Number.isSafeInteger(value) || value <= 0) return null;
+    if (!Number.isSafeInteger(value) || value < 0) return null;
     const date = new Date(value);
     return Number.isFinite(date.getTime()) ? date.toISOString().slice(0, 10) : null;
   }
   if (typeof value !== 'string') return null;
-  if (isValidBrokerReportDate(value)) return value;
-  const timestamp = Date.parse(value);
-  if (!Number.isFinite(timestamp)) return null;
-  return new Date(timestamp).toISOString().slice(0, 10);
+  const datePrefix = value.match(/^(\d{4}-\d{2}-\d{2})(?:$|T)/)?.[1];
+  return datePrefix && isValidBrokerReportDate(datePrefix) ? datePrefix : null;
 }
 
 /**
