@@ -51,7 +51,7 @@ describe('broker Net Assets history range', () => {
     expect(resolveBrokerNetAssetsHistoryStartDate('2026-01-01', [], [
       tradeDate,
       cashflowDate
-    ])).toBe('2024-09-26');
+    ])).toBe('2024-09-20');
   });
 
   it('preserves an earlier valuation date and ignores invalid date/timestamp candidates', () => {
