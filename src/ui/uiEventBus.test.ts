@@ -53,7 +53,7 @@ describe('typed UI event bus', () => {
 
   it('delivers Net Assets period changes and backfill status messages', () => {
     const received: Array<{ kind: string; detail: unknown }> = [];
-    const period = (event: { detail: { period: 'week' | 'month' | 'ytd' | 'year' | 'all' | 'custom'; startDate?: string; endDate?: string } }) =>
+    const period = (event: { detail: { period: 'week' | 'month' | 'quarter' | 'half-year' | 'ytd' | 'year' | 'three-years' | 'all' | 'custom'; startDate?: string; endDate?: string } }) =>
       received.push({ kind: 'period', detail: event.detail });
     const status = (event: { detail: { syncing: boolean; remainingCount: number } }) =>
       received.push({ kind: 'status', detail: event.detail });

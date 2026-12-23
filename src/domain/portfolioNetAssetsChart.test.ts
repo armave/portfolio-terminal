@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   buildNetAssetsObservedPlotBounds,
   buildNetAssetsPeriodBounds,
-  buildNetAssetsTrendGeometry
+  buildNetAssetsTrendGeometry,
+  downsampleNetAssetsTrendInput,
+  findNearestNetAssetsTrendInputIndex
 } from './portfolioNetAssetsChart';
 
 describe('Net Assets period bounds', () => {
@@ -30,11 +32,26 @@ describe('Net Assets period bounds', () => {
     });
   });
 
-  it('uses a rolling 365-day window for Past year and validates inclusive custom dates', () => {
+  it('resolves rolling quarter, half-year, one-year and three-year ranges', () => {
+    expect(buildNetAssetsPeriodBounds({ period: 'quarter' }, now)).toEqual({
+      startAt: now - 90 * 86_400_000,
+      endAt: now
+    });
+    expect(buildNetAssetsPeriodBounds({ period: 'half-year' }, now)).toEqual({
+      startAt: now - 180 * 86_400_000,
+      endAt: now
+    });
     expect(buildNetAssetsPeriodBounds({ period: 'year' }, now)).toEqual({
       startAt: now - 365 * 86_400_000,
       endAt: now
     });
+    expect(buildNetAssetsPeriodBounds({ period: 'three-years' }, now)).toEqual({
+      startAt: now - 1_095 * 86_400_000,
+      endAt: now
+    });
+  });
+
+  it('validates inclusive custom dates', () => {
     expect(buildNetAssetsPeriodBounds({
       period: 'custom',
       startDate: '2026-02-01',
@@ -56,6 +73,47 @@ describe('Net Assets period bounds', () => {
   });
 });
 
+describe('Net Assets rendering helpers', () => {
+  it('downsamples dense histories while preserving endpoints and each bucket extreme', () => {
+    const input = Array.from({ length: 1_000 }, (_, index) => ({
+      timestamp: Date.UTC(2024, 0, 1) + index * 86_400_000,
+      equity: index === 427 ? 15_000 : index === 428 ? -2_000 : 8_000 + (index % 17)
+    }));
+    const original = input.slice();
+    const sampled = downsampleNetAssetsTrendInput(input, 100);
+
+    expect(sampled.length).toBeLessThanOrEqual(100);
+    expect(sampled[0]).toEqual(input[0]);
+    expect(sampled[sampled.length - 1]).toEqual(input[input.length - 1]);
+    expect(sampled.some(point => point.equity === 15_000)).toBe(true);
+    expect(sampled.some(point => point.equity === -2_000)).toBe(true);
+    expect(input).toEqual(original);
+  });
+
+  it('returns a copy for short series and a safe minimum for invalid render budgets', () => {
+    const input = [
+      { timestamp: 1, equity: 100 },
+      { timestamp: 2, equity: 120 }
+    ];
+    const sampled = downsampleNetAssetsTrendInput(input, 1);
+    expect(sampled).toEqual(input);
+    expect(sampled).not.toBe(input);
+  });
+
+  it('finds the nearest actual observation without interpolation', () => {
+    const input = [
+      { timestamp: 10, equity: 100 },
+      { timestamp: 20, equity: 200 },
+      { timestamp: 40, equity: 400 }
+    ];
+    expect(findNearestNetAssetsTrendInputIndex(input, 14)).toBe(0);
+    expect(findNearestNetAssetsTrendInputIndex(input, 16)).toBe(1);
+    expect(findNearestNetAssetsTrendInputIndex(input, 30)).toBe(1);
+    expect(findNearestNetAssetsTrendInputIndex(input, 100)).toBe(2);
+    expect(findNearestNetAssetsTrendInputIndex([], 10)).toBe(-1);
+  });
+});
+
 describe('Net Assets trend geometry', () => {
   it('plots the supplied equity amounts in timestamp order without mutating the source', () => {
     const points = [
@@ -71,6 +129,8 @@ describe('Net Assets trend geometry', () => {
     expect(geometry?.points[2].x).toBe(862);
     expect(points).toEqual(original);
     expect(geometry?.gridlines).toHaveLength(5);
+    expect(buildNetAssetsTrendGeometry(points, undefined, 6)?.dateAxisTicks).toHaveLength(6);
+    expect(buildNetAssetsTrendGeometry(points, undefined, 3)?.dateAxisTicks).toHaveLength(3);
   });
 
   it('spaces observations by elapsed time rather than assuming a complete daily series', () => {

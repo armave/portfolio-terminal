@@ -31,7 +31,7 @@ export interface UiEventPayloads {
   'portfolio:refresh-live-prices': { resolve: () => void };
   'portfolio:sync-request': { resolve: (result: ManualPortfolioSyncResult) => void };
   'portfolio:net-assets-period-changed': {
-    period: 'week' | 'month' | 'ytd' | 'year' | 'all' | 'custom';
+    period: 'week' | 'month' | 'quarter' | 'half-year' | 'ytd' | 'year' | 'three-years' | 'all' | 'custom';
     startDate?: string;
     endDate?: string;
   };

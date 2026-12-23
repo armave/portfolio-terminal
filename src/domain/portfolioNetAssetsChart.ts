@@ -1,4 +1,4 @@
-type NetAssetsChartPeriod = 'week' | 'month' | 'ytd' | 'year' | 'all' | 'custom';
+type NetAssetsChartPeriod = 'week' | 'month' | 'quarter' | 'half-year' | 'ytd' | 'year' | 'three-years' | 'all' | 'custom';
 
 interface NetAssetsChartPeriodPreference {
   period: NetAssetsChartPeriod;
@@ -61,10 +61,16 @@ export function buildNetAssetsPeriodBounds(
     startAt = Math.max(0, endAt - 7 * NET_ASSETS_DAY_MS);
   } else if (preference.period === 'month') {
     startAt = Math.max(0, endAt - 30 * NET_ASSETS_DAY_MS);
+  } else if (preference.period === 'quarter') {
+    startAt = Math.max(0, endAt - 90 * NET_ASSETS_DAY_MS);
+  } else if (preference.period === 'half-year') {
+    startAt = Math.max(0, endAt - 180 * NET_ASSETS_DAY_MS);
   } else if (preference.period === 'ytd') {
     startAt = Date.UTC(current.getUTCFullYear(), 0, 1);
   } else if (preference.period === 'year') {
     startAt = Math.max(0, endAt - 365 * NET_ASSETS_DAY_MS);
+  } else if (preference.period === 'three-years') {
+    startAt = Math.max(0, endAt - 1_095 * NET_ASSETS_DAY_MS);
   } else if (preference.period === 'all') {
     startAt = 0;
   } else {
@@ -77,10 +83,71 @@ export function buildNetAssetsPeriodBounds(
   return { startAt, endAt };
 }
 
+/**
+ * Reduce dense daily histories for rendering only. Each bucket contributes its
+ * actual minimum and maximum observations, preserving extrema and endpoints.
+ * The original input remains untouched and is retained for selection/tooltips.
+ */
+export function downsampleNetAssetsTrendInput(
+  input: readonly NetAssetsTrendInput[],
+  maximumPoints: number
+): NetAssetsTrendInput[] {
+  const sorted = input.slice().sort((a, b) => a.timestamp - b.timestamp);
+  const target = Number.isSafeInteger(maximumPoints) ? Math.max(4, maximumPoints) : 4;
+  if (sorted.length <= target) return sorted;
+
+  const bucketCount = Math.max(1, Math.floor((target - 2) / 2));
+  const interiorCount = sorted.length - 2;
+  const sampled: NetAssetsTrendInput[] = [sorted[0]];
+  let lastIndex = 0;
+
+  for (let bucket = 0; bucket < bucketCount; bucket += 1) {
+    const start = 1 + Math.floor((interiorCount * bucket) / bucketCount);
+    const end = 1 + Math.floor((interiorCount * (bucket + 1)) / bucketCount);
+    if (end <= start) continue;
+
+    let minimumIndex = start;
+    let maximumIndex = start;
+    for (let index = start + 1; index < end; index += 1) {
+      if (sorted[index].equity < sorted[minimumIndex].equity) minimumIndex = index;
+      if (sorted[index].equity > sorted[maximumIndex].equity) maximumIndex = index;
+    }
+
+    for (const index of [minimumIndex, maximumIndex].sort((a, b) => a - b)) {
+      if (index !== lastIndex) sampled.push(sorted[index]);
+      lastIndex = index;
+    }
+  }
+
+  if (lastIndex !== sorted.length - 1) sampled.push(sorted[sorted.length - 1]);
+  return sampled;
+}
+
+/** Return the nearest original observation index for pointer and keyboard inspection. */
+export function findNearestNetAssetsTrendInputIndex(
+  input: readonly NetAssetsTrendInput[],
+  timestamp: number
+): number {
+  if (input.length === 0 || !Number.isFinite(timestamp)) return -1;
+  let low = 0;
+  let high = input.length - 1;
+
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    if (input[middle].timestamp < timestamp) low = middle + 1;
+    else high = middle;
+  }
+
+  if (low === 0) return 0;
+  const previous = low - 1;
+  return timestamp - input[previous].timestamp <= input[low].timestamp - timestamp ? previous : low;
+}
+
 /** Project account-currency equity observations into chart coordinates without changing the values. */
 export function buildNetAssetsTrendGeometry(
   input: readonly NetAssetsTrendInput[],
-  selectedBounds?: NetAssetsPeriodBounds
+  selectedBounds?: NetAssetsPeriodBounds,
+  dateAxisTickCount = 5
 ): NetAssetsTrendGeometry | null {
   if (input.length === 0 || input.some(point =>
     !Number.isSafeInteger(point.timestamp) ||
@@ -114,10 +181,13 @@ export function buildNetAssetsTrendGeometry(
     : left + ((right - left) * (timestamp - domainStart)) / domainSpan;
   const yFor = (value: number) =>
     bottom - ((value - lowerBound) / (upperBound - lowerBound)) * (bottom - top);
+  const tickCount = Number.isSafeInteger(dateAxisTickCount)
+    ? Math.min(8, Math.max(2, dateAxisTickCount))
+    : 5;
   const dateAxisTimestamps = domainSpan === 0
     ? [domainStart]
-    : Array.from({ length: 5 }, (_, index) =>
-      Math.round(domainStart + (domainSpan * index) / 4)
+    : Array.from({ length: tickCount }, (_, index) =>
+      Math.round(domainStart + (domainSpan * index) / (tickCount - 1))
     );
 
   return {
