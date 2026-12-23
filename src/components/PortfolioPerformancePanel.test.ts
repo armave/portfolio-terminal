@@ -65,6 +65,11 @@ describe('Portfolio Performance panel integration', () => {
     expect(chartSource).not.toContain('fallback');
     expect(source).toContain('observations={history.brokerNetAssetsHistory}');
     expect(chartSource).toContain('savePortfolioPerformancePeriodPreference(next)');
+    expect(chartSource).toContain("emitUiEvent('portfolio:net-assets-period-changed'");
+    expect(chartSource).toContain("viewBox={isNarrowViewport ? '0 0 440 212' : '0 0 880 212'}");
+    expect(chartSource).toContain('data-testid="net-assets-backfill-status"');
+    expect(chartSource).not.toContain('min-w-[620px]');
+    expect(chartSource).not.toContain('overflow-x-auto');
     expect(chartSource).toContain("data-valuation-source=\"broker\"");
     expect(chartSource).toContain('data-testid="net-assets-single-observation"');
     expect(chartSource).toContain('buildNetAssetsTrendGeometry(brokerNetAssetsSnapshots.map');
@@ -112,6 +117,8 @@ describe('Portfolio Performance panel integration', () => {
     expect(translatePortfolioPerformanceText('Week', 'ru')).toBe('Неделя');
     expect(translatePortfolioPerformanceText('Year-to-date', 'ru')).toBe('С начала года');
     expect(translatePortfolioPerformanceText('All time', 'ru')).toBe('За всё время');
+    expect(translatePortfolioPerformanceText('Loading older TradeNet broker reports in the background…', 'ru'))
+      .toBe('В фоновом режиме загружаются старые отчёты TradeNet по чистым активам…');
     expect(translatePortfolioPerformanceText('Broker observations', 'ru')).toBe('Наблюдения брокера');
     expect(translatePortfolioPerformanceText(
       'One broker observation is available; a trend requires at least two.',

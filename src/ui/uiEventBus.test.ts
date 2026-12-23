@@ -51,6 +51,26 @@ describe('typed UI event bus', () => {
     removeUiEventListener('app:startup-retry', retry);
   });
 
+  it('delivers Net Assets period changes and backfill status messages', () => {
+    const received: Array<{ kind: string; detail: unknown }> = [];
+    const period = (event: { detail: { period: 'week' | 'month' | 'ytd' | 'year' | 'all' | 'custom'; startDate?: string; endDate?: string } }) =>
+      received.push({ kind: 'period', detail: event.detail });
+    const status = (event: { detail: { syncing: boolean; remainingCount: number } }) =>
+      received.push({ kind: 'status', detail: event.detail });
+    addUiEventListener('portfolio:net-assets-period-changed', period);
+    addUiEventListener('portfolio:net-assets-backfill-status', status);
+    emitUiEvent('portfolio:net-assets-period-changed', {
+      period: 'custom', startDate: '2024-01-01', endDate: '2026-12-23'
+    });
+    emitUiEvent('portfolio:net-assets-backfill-status', { syncing: true, remainingCount: 42 });
+    expect(received).toEqual([
+      { kind: 'period', detail: { period: 'custom', startDate: '2024-01-01', endDate: '2026-12-23' } },
+      { kind: 'status', detail: { syncing: true, remainingCount: 42 } }
+    ]);
+    removeUiEventListener('portfolio:net-assets-period-changed', period);
+    removeUiEventListener('portfolio:net-assets-backfill-status', status);
+  });
+
   it('supports synchronous workspace-scroll notifications', () => {
     let calls = 0;
     const listener = () => { calls += 1; };

@@ -5,6 +5,11 @@ import {
   mergeBrokerNetAssetsHistory
 } from '../domain/brokerNetAssetsHistory';
 
+interface BrokerNetAssetsHistoryProgress {
+  syncing: boolean;
+  remainingCount: number;
+}
+
 export interface BrokerNetAssetsHistoryRuntimeDependencies {
   getScope: () => string | null;
   isScopeCurrent: (scope: string) => boolean;
@@ -13,6 +18,7 @@ export interface BrokerNetAssetsHistoryRuntimeDependencies {
   fetchReport: (reportDate: string) => Promise<BrokerNetAssetsObservation>;
   saveHistory: (history: BrokerNetAssetsObservation[], scope: string) => boolean;
   onChanged: (scope: string, count: number) => void;
+  onStatus?: (scope: string, status: BrokerNetAssetsHistoryProgress) => void;
   delay?: (milliseconds: number) => Promise<void>;
   minimumRequestIntervalMs?: number;
   maxReportsPerBatch?: number;
@@ -21,6 +27,7 @@ export interface BrokerNetAssetsHistoryRuntimeDependencies {
 
 export interface BrokerNetAssetsHistoryRuntime {
   sync: () => Promise<number>;
+  getStatus: () => BrokerNetAssetsHistoryProgress;
   reset: () => void;
 }
 
@@ -39,18 +46,38 @@ export function createBrokerNetAssetsHistoryRuntime(
     ? Math.min(60, Number(dependencies.maxReportsPerBatch))
     : 50;
   const batchPauseMs = 15_000;
+  const maxConsecutiveUnavailableDates = 5;
 
   let generation = 0;
   let inFlight: Promise<number> | null = null;
   let inFlightScope: string | null = null;
   let cancelScheduledBatch: (() => void) | null = null;
+  const unavailableDatesByScope = new Map<string, Set<string>>();
+  const unavailableBeforeByScope = new Map<string, string>();
+  const consecutiveUnavailableByScope = new Map<string, number>();
+  let status: BrokerNetAssetsHistoryProgress = { syncing: false, remainingCount: 0 };
+
+  const publishStatus = (scope: string, next: BrokerNetAssetsHistoryProgress): void => {
+    status = next;
+    dependencies.onStatus?.(scope, { ...next });
+  };
+
+  const isDeterministicallyUnavailable = (error: unknown): boolean => {
+    if (!error || typeof error !== 'object') return false;
+    const record = error as Record<string, unknown>;
+    return record.code === 'broker_net_assets_report_unavailable' || record.status === 400;
+  };
 
   const reset = (): void => {
     generation += 1;
+    if (inFlightScope) publishStatus(inFlightScope, { syncing: false, remainingCount: 0 });
     cancelScheduledBatch?.();
     cancelScheduledBatch = null;
     inFlight = null;
     inFlightScope = null;
+    unavailableDatesByScope.clear();
+    unavailableBeforeByScope.clear();
+    consecutiveUnavailableByScope.clear();
   };
 
   const sync = (): Promise<number> => {
@@ -63,6 +90,7 @@ export function createBrokerNetAssetsHistoryRuntime(
     cancelScheduledBatch?.();
     cancelScheduledBatch = null;
     if (inFlightScope && inFlightScope !== scope) {
+      publishStatus(inFlightScope, { syncing: false, remainingCount: 0 });
       generation += 1;
       inFlight = null;
       inFlightScope = null;
@@ -83,13 +111,20 @@ export function createBrokerNetAssetsHistoryRuntime(
             .filter(isBrokerNetAssetsObservation)
             .map(observation => observation.reportDate)
         );
+        const unavailableDates = unavailableDatesByScope.get(scope) || new Set<string>();
+        unavailableDatesByScope.set(scope, unavailableDates);
+        const unavailableBefore = unavailableBeforeByScope.get(scope);
+        const eligibleMissingDates = listBrokerReportBusinessDates(startDate, endDate)
+          .filter(reportDate => !existingDates.has(reportDate))
+          .filter(reportDate => !unavailableDates.has(reportDate))
+          .filter(reportDate => !unavailableBefore || reportDate >= unavailableBefore);
+        let remainingCount = eligibleMissingDates.length;
         // Fill the newest gaps first so the chart becomes useful immediately.
         // Older dates are fetched in bounded batches on a background schedule.
-        const missingDates = listBrokerReportBusinessDates(startDate, endDate)
-          .filter(reportDate => !existingDates.has(reportDate))
-          .slice(-maxReportsPerBatch)
-          .reverse();
+        const missingDates = eligibleMissingDates.slice(-maxReportsPerBatch).reverse();
+        publishStatus(scope, { syncing: missingDates.length > 0, remainingCount });
 
+        let consecutiveUnavailableDates = consecutiveUnavailableByScope.get(scope) || 0;
         for (let index = 0; index < missingDates.length; index += 1) {
           if (!current()) break;
           const reportDate = missingDates[index];
@@ -97,7 +132,9 @@ export function createBrokerNetAssetsHistoryRuntime(
             const observation = await dependencies.fetchReport(reportDate);
             if (!current()) break;
             if (!isBrokerNetAssetsObservation(observation) || observation.reportDate !== reportDate) {
-              throw new Error('TradeNet returned an invalid broker Net Assets report.');
+              const invalidReport = new Error('TradeNet returned an invalid broker Net Assets report.');
+              Object.assign(invalidReport, { code: 'broker_net_assets_report_unavailable' });
+              throw invalidReport;
             }
 
             const currentHistory = dependencies.getHistory();
@@ -109,10 +146,29 @@ export function createBrokerNetAssetsHistoryRuntime(
               item.receivedAt === observation.receivedAt
             );
             if (wasAddedOrUpdated) changed += 1;
-          } catch {
-            // Keep the last-known-good series. A later startup can retry this date;
-            // never substitute zero or an app-derived valuation after a failure.
-            break;
+            consecutiveUnavailableDates = 0;
+            consecutiveUnavailableByScope.set(scope, 0);
+            remainingCount = Math.max(0, remainingCount - 1);
+            publishStatus(scope, { syncing: index < missingDates.length - 1, remainingCount });
+          } catch (error) {
+            if (!current()) break;
+            if (!isDeterministicallyUnavailable(error)) {
+              // Authentication, rate limits, server failures, timeouts and unknown
+              // transport errors pause the batch and retry this exact date later.
+              break;
+            }
+
+            unavailableDates.add(reportDate);
+            consecutiveUnavailableDates += 1;
+            consecutiveUnavailableByScope.set(scope, consecutiveUnavailableDates);
+            remainingCount = Math.max(0, remainingCount - 1);
+            publishStatus(scope, { syncing: index < missingDates.length - 1, remainingCount });
+            if (consecutiveUnavailableDates >= maxConsecutiveUnavailableDates) {
+              // Older consecutive failures usually indicate pre-account history.
+              // Keep a per-scope lower bound so later batches do not scan past it.
+              unavailableBeforeByScope.set(scope, reportDate);
+              break;
+            }
           }
 
           if (index < missingDates.length - 1 && minimumRequestIntervalMs > 0) {
@@ -122,16 +178,21 @@ export function createBrokerNetAssetsHistoryRuntime(
         return changed;
       } finally {
         if (changed > 0 && current()) dependencies.onChanged(scope, changed);
-        if (current() && dependencies.scheduleNextBatch && !cancelScheduledBatch) {
+        if (current()) {
           const { startDate, endDate } = dependencies.getRange();
           const storedDates = new Set(
             dependencies.getHistory()
               .filter(isBrokerNetAssetsObservation)
               .map(observation => observation.reportDate)
           );
-          const hasRemainingDates = listBrokerReportBusinessDates(startDate, endDate)
-            .some(reportDate => !storedDates.has(reportDate));
-          if (hasRemainingDates) {
+          const unavailableDates = unavailableDatesByScope.get(scope) || new Set<string>();
+          const unavailableBefore = unavailableBeforeByScope.get(scope);
+          const remainingDates = listBrokerReportBusinessDates(startDate, endDate)
+            .filter(reportDate => !storedDates.has(reportDate))
+            .filter(reportDate => !unavailableDates.has(reportDate))
+            .filter(reportDate => !unavailableBefore || reportDate >= unavailableBefore);
+          publishStatus(scope, { syncing: false, remainingCount: remainingDates.length });
+          if (dependencies.scheduleNextBatch && !cancelScheduledBatch && remainingDates.length > 0) {
             cancelScheduledBatch = dependencies.scheduleNextBatch(() => {
               cancelScheduledBatch = null;
               if (current()) void sync();
@@ -151,5 +212,5 @@ export function createBrokerNetAssetsHistoryRuntime(
     return promise;
   };
 
-  return { sync, reset };
+  return { sync, getStatus: () => ({ ...status }), reset };
 }

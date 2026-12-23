@@ -30,6 +30,13 @@ export interface UiEventPayloads {
   };
   'portfolio:refresh-live-prices': { resolve: () => void };
   'portfolio:sync-request': { resolve: (result: ManualPortfolioSyncResult) => void };
+  'portfolio:net-assets-period-changed': {
+    period: 'week' | 'month' | 'ytd' | 'year' | 'all' | 'custom';
+    startDate?: string;
+    endDate?: string;
+  };
+  'portfolio:net-assets-backfill-status-request': undefined;
+  'portfolio:net-assets-backfill-status': { syncing: boolean; remainingCount: number };
   'settings:gateway-secret-authenticated': { secret: string };
   'settings:save-broker-rules': { values: { annualRate: string; dayCountBasis: string; maintenanceMargin: string; stopOutRatio: string; rolloverTime: string; commPerShare: string; commVolumePct: string; minCommOrder: string } };
   'settings:reset-broker-rules': undefined;
