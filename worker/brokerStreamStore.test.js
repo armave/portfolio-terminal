@@ -134,7 +134,10 @@ describe("BrokerStreamDO cooldown migration boundary", () => {
       cooldown: { kind: "unknown", until: null }
     });
     expect(response.status).toBe(400);
-    expect(storage.values.size).toBe(0);
+    expect(storage.values.has(FREEDOM_TRADENET_LOGIN_COOLDOWN_KEY)).toBe(false);
+    expect([...storage.values.keys()].some((key) => key.startsWith("migration:broker-stream-cooldown"))).toBe(false);
+    // The valid signed internal request still consumes its replay-protection nonce.
+    expect(storage.values.has("portfolio-state:internal-assertion-nonces:v1")).toBe(true);
   });
 
   it("routes only the broker stream internal surface to inherited socket handlers", async () => {
