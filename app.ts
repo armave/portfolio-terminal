@@ -44,6 +44,7 @@ import { repairCurrentBrowserAppCache } from './src/services/browserProfileRepai
 import { createPortfolioEquitySyncRuntime } from './src/services/portfolioEquitySyncRuntime';
 import { createBrokerNetAssetsHistoryRuntime } from './src/services/brokerNetAssetsHistoryRuntime';
 import { getLatestCompletedBrokerReportDate, resolveBrokerNetAssetsHistoryStartDate } from './src/domain/brokerNetAssetsHistory';
+import { buildNetAssetsPeriodBounds } from './src/domain/portfolioNetAssetsChart';
 import { createTradesHistorySyncRuntime, type TradesHistorySyncMode, type TradesHistorySyncSource } from './src/application/history/tradesHistorySyncRuntime';
 import { createAdminClosedHistorySyncOperation } from './src/application/history/adminClosedHistorySyncOperation';
 import { createPortfolioStartupRuntime, type PortfolioStartupPreparation } from './src/services/portfolioStartupRuntime';
@@ -121,6 +122,7 @@ import {
   saveGatewaySecret,
   setGatewaySecret,
   saveQuoteRefreshInterval,
+  getPortfolioPerformancePeriodPreference,
   saveState,
 } from './src/services/storage';
 import {
@@ -697,6 +699,22 @@ const portfolioEquitySyncRuntime = createPortfolioEquitySyncRuntime({
   isPerformanceSnapshotReady: () => initialWorkspaceSyncSettled
 });
 
+function getRequiredBrokerNetAssetsHistoryStartDate(
+  preference = getPortfolioPerformancePeriodPreference()
+): string | null {
+  const state = portfolioStore.getState();
+  const periodBounds = buildNetAssetsPeriodBounds(preference);
+  return resolveBrokerNetAssetsHistoryStartDate(
+    state.startDate,
+    (state.performanceValuations || []).map(snapshot => snapshot.timestamp),
+    [
+      ...(state.brokerExecutedTrades || []).map(trade => trade.executedAt),
+      ...(state.cashflows || []).map(cashflow => cashflow.date),
+      ...(periodBounds ? [periodBounds.startAt] : [])
+    ]
+  );
+}
+
 const brokerNetAssetsHistoryRuntime = createBrokerNetAssetsHistoryRuntime({
   getScope: () => {
     const session = currentAccountSessionGuard.capture();
@@ -709,17 +727,10 @@ const brokerNetAssetsHistoryRuntime = createBrokerNetAssetsHistoryRuntime({
       `${currentAccountId}:${session?.identity}:${session?.generation}` === scope &&
       Boolean(session && currentAccountSessionGuard.isCurrent(session));
   },
-  getRange: () => {
-    const state = portfolioStore.getState();
-    const startDate = resolveBrokerNetAssetsHistoryStartDate(
-      state.startDate,
-      (state.performanceValuations || []).map(snapshot => snapshot.timestamp)
-    ) || new Date().toISOString().slice(0, 10);
-    return {
-      startDate,
-      endDate: getLatestCompletedBrokerReportDate(Date.now())
-    };
-  },
+  getRange: () => ({
+    startDate: getRequiredBrokerNetAssetsHistoryStartDate() || new Date().toISOString().slice(0, 10),
+    endDate: getLatestCompletedBrokerReportDate(Date.now())
+  }),
   getHistory: () => portfolioStore.getState().brokerNetAssetsHistory || [],
   fetchReport: fetchFreedomTradeNetBrokerReport,
   saveHistory: (history, scope) => {
@@ -730,6 +741,7 @@ const brokerNetAssetsHistoryRuntime = createBrokerNetAssetsHistoryRuntime({
     return portfolioStore.setDerivedState({ brokerNetAssetsHistory: history }, true);
   },
   onChanged: () => { void pushStateToCloud(); },
+  onStatus: (_scope, status) => emitUiEvent('portfolio:net-assets-backfill-status', status),
   minimumRequestIntervalMs: 1_050,
   maxReportsPerBatch: 50,
   scheduleNextBatch: (callback, delayMs) => {
@@ -2237,6 +2249,22 @@ function bindStartupActions() {
       event.detail.section
     );
     if (event.detail.resolve) void request.then(event.detail.resolve, () => event.detail.resolve?.(false));
+  });
+  addUiEventListener('portfolio:net-assets-period-changed', (event) => {
+    if (currentAccountRole !== 'admin') return;
+    const requiredStartDate = getRequiredBrokerNetAssetsHistoryStartDate(event.detail);
+    if (!requiredStartDate) return;
+    const storedDates = (portfolioStore.getState().brokerNetAssetsHistory || [])
+      .map(observation => observation.reportDate)
+      .filter(date => /^\d{4}-\d{2}-\d{2}$/.test(date))
+      .sort();
+    const earliestStoredDate = storedDates[0];
+    if (!earliestStoredDate || requiredStartDate < earliestStoredDate) {
+      void brokerNetAssetsHistoryRuntime.sync();
+    }
+  });
+  addUiEventListener('portfolio:net-assets-backfill-status-request', () => {
+    emitUiEvent('portfolio:net-assets-backfill-status', brokerNetAssetsHistoryRuntime.getStatus());
   });
   addUiEventListener('settings:save-portfolio-settings', (event) => {
     void requireAdmin('change portfolio planning settings').then((allowed) => {

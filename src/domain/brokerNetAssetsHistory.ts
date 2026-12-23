@@ -15,17 +15,42 @@ function isValidBrokerReportDate(value: unknown): value is string {
  * truncate older broker-report history. Existing valuations may extend the range
  * when they predate the portfolio start date.
  */
+export type BrokerNetAssetsHistoryStartDateCandidate = string | number | null | undefined;
+
+function candidateDate(value: BrokerNetAssetsHistoryStartDateCandidate): string | null {
+  if (typeof value === 'number') {
+    if (!Number.isSafeInteger(value) || value <= 0) return null;
+    const date = new Date(value);
+    return Number.isFinite(date.getTime()) ? date.toISOString().slice(0, 10) : null;
+  }
+  if (typeof value !== 'string') return null;
+  if (isValidBrokerReportDate(value)) return value;
+  const timestamp = Date.parse(value);
+  if (!Number.isFinite(timestamp)) return null;
+  return new Date(timestamp).toISOString().slice(0, 10);
+}
+
+/**
+ * Resolve the backfill start from portfolio inception, valuation captures,
+ * broker execution/cashflow dates and the selected chart period. The actual
+ * report-date list is bounded to 1,095 trading days.
+ */
 export function resolveBrokerNetAssetsHistoryStartDate(
   portfolioStartDate: string | undefined,
-  performanceValuationTimestamps: readonly number[]
+  performanceValuationTimestamps: readonly number[],
+  additionalDateCandidates: readonly BrokerNetAssetsHistoryStartDateCandidate[] = []
 ): string | null {
   const candidates: string[] = [];
-  if (isValidBrokerReportDate(portfolioStartDate)) candidates.push(portfolioStartDate);
+  const portfolioDate = candidateDate(portfolioStartDate);
+  if (portfolioDate) candidates.push(portfolioDate);
 
   for (const timestamp of performanceValuationTimestamps) {
-    if (!Number.isSafeInteger(timestamp) || timestamp <= 0) continue;
-    const date = new Date(timestamp);
-    if (Number.isFinite(date.getTime())) candidates.push(date.toISOString().slice(0, 10));
+    const date = candidateDate(timestamp);
+    if (date) candidates.push(date);
+  }
+  for (const value of additionalDateCandidates) {
+    const date = candidateDate(value);
+    if (date) candidates.push(date);
   }
 
   candidates.sort();
@@ -97,10 +122,11 @@ export function listBrokerReportBusinessDates(startDate: string, endDate: string
       startAt > endAt) return [];
 
   const dates: string[] = [];
-  for (let timestamp = startAt; timestamp <= endAt; timestamp += DAY_MS) {
+  for (let timestamp = endAt; timestamp >= startAt; timestamp -= DAY_MS) {
     if (isTradingDay(new Date(timestamp + 12 * 60 * 60 * 1000))) {
       dates.push(new Date(timestamp).toISOString().slice(0, 10));
+      if (dates.length >= MAX_BROKER_NET_ASSETS_OBSERVATIONS) break;
     }
   }
-  return dates.slice(-MAX_BROKER_NET_ASSETS_OBSERVATIONS);
+  return dates.reverse();
 }

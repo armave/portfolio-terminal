@@ -411,11 +411,16 @@ export function createFreedomBrokerTransportRuntime(
       { cache: 'no-store' }
     ));
     const observation = response?.observation;
-    if (response?.ok !== true || !isBrokerNetAssetsObservation(observation) ||
-        observation.reportDate !== reportDate) {
+    if (response?.ok !== true) {
       throw new Error(typeof response?.error === 'string'
         ? response.error
-        : 'TradeNet did not return a valid broker-reported Net Assets observation.');
+        : 'TradeNet broker Net Assets report is temporarily unavailable.');
+    }
+    if (!isBrokerNetAssetsObservation(observation) || observation.reportDate !== reportDate) {
+      throw Object.assign(
+        new Error('TradeNet returned an unavailable or invalid historical Net Assets report.'),
+        { code: 'broker_net_assets_report_unavailable' as const }
+      );
     }
     return observation;
   };

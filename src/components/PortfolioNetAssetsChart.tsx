@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import {
   buildNetAssetsObservedPlotBounds,
   buildNetAssetsPeriodBounds,
@@ -14,6 +14,7 @@ import type { BrokerNetAssetsObservation } from '../types/portfolio';
 import { getAppLanguage } from '../services/i18n';
 import { getDateTimeFormatter } from '../utils/intlFormatters';
 import { nonAuthFieldProps } from '../ui/nonAuthFieldProps';
+import { addUiEventListener, emitUiEvent, removeUiEventListener } from '../ui/uiEventBus';
 
 interface PortfolioNetAssetsChartProps {
   observations: readonly BrokerNetAssetsObservation[];
@@ -66,9 +67,33 @@ export function PortfolioNetAssetsChart({
     if (saved.period !== 'custom') return saved;
     return { ...defaultCustomNetAssetsRange(), ...saved };
   });
+  const [backfillStatus, setBackfillStatus] = useState({ syncing: false, remainingCount: 0 });
+  const [isNarrowViewport, setIsNarrowViewport] = useState(false);
+
+  useEffect(() => {
+    const statusListener = (event: { detail: { syncing: boolean; remainingCount: number } }) => {
+      setBackfillStatus(event.detail);
+    };
+    const media = window.matchMedia('(max-width: 639px)');
+    const updateViewport = () => setIsNarrowViewport(media.matches);
+    addUiEventListener('portfolio:net-assets-backfill-status', statusListener);
+    media.addEventListener('change', updateViewport);
+    updateViewport();
+    emitUiEvent('portfolio:net-assets-backfill-status-request');
+    return () => {
+      removeUiEventListener('portfolio:net-assets-backfill-status', statusListener);
+      media.removeEventListener('change', updateViewport);
+    };
+  }, []);
+
   const updatePeriodPreference = (next: PortfolioPerformancePeriodPreference) => {
     setPeriodPreference(next);
     savePortfolioPerformancePeriodPreference(next);
+    emitUiEvent('portfolio:net-assets-period-changed', {
+      period: next.period,
+      ...(next.startDate ? { startDate: next.startDate } : {}),
+      ...(next.endDate ? { endDate: next.endDate } : {})
+    });
   };
 
   const bounds = buildNetAssetsPeriodBounds(periodPreference);
@@ -115,6 +140,15 @@ export function PortfolioNetAssetsChart({
           </span>
         )}
       </div>
+
+      {backfillStatus.syncing && (
+        <p class="mt-2 text-[10px] text-slate-400" role="status" aria-live="polite" data-testid="net-assets-backfill-status">
+          {label('Loading older TradeNet broker reports in the background…')}
+          {backfillStatus.remainingCount > 0 && (
+            <span class="ml-1 tabular-nums">({backfillStatus.remainingCount} {label('Remaining dates')})</span>
+          )}
+        </p>
+      )}
 
       {brokerObservationCount > 0 && (
         <div class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[10px]" aria-label={label('Valuation source legend')} data-testid="net-assets-source-legend">
@@ -196,15 +230,16 @@ export function PortfolioNetAssetsChart({
         </p>
       ) : (
         <>
-          <div class="mt-3 overflow-x-auto" role="region" aria-label={label('Net assets')} tabIndex={0}>
+          <div class="mt-3 min-w-0" role="region" aria-label={label('Net assets')}>
             <svg
-              class="h-52 min-w-[620px] w-full text-fuchsia-300"
-              viewBox="0 0 880 212"
+              class="block h-52 min-w-0 w-full text-fuchsia-300"
+              viewBox={isNarrowViewport ? '0 0 440 212' : '0 0 880 212'}
               role="img"
               aria-label={label('Net assets')}
               data-testid="portfolio-net-assets-svg"
             >
               <title>{label('Net assets')}</title>
+              <g transform={isNarrowViewport ? 'scale(0.5 1)' : undefined}>
               {geometry.gridlines.map((line, index) => (
                 <g key={index}>
                   <line x1="160" x2="862" y1={line.y} y2={line.y} stroke="currentColor" strokeDasharray="3 5" class="text-slate-800" />
@@ -272,6 +307,7 @@ export function PortfolioNetAssetsChart({
                     <title>{formatUtcDate(tick.timestamp)}</title>
                   </g>
                 ))}
+              </g>
               </g>
             </svg>
           </div>

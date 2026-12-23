@@ -61,6 +61,14 @@ describe('Freedom broker transport runtime', () => {
     await expect(runtime.fetchFreedomTradeNetBrokerReport('2026-02-30')).rejects.toThrow('valid broker report date');
   });
 
+  it('marks successful but invalid historical report payloads as date-specific unavailable', async () => {
+    const runtime = createRuntime({
+      resolve: () => ({ ok: true, observation: null })
+    });
+    await expect(runtime.fetchFreedomTradeNetBrokerReport('2026-12-22'))
+      .rejects.toMatchObject({ code: 'broker_net_assets_report_unavailable' });
+  });
+
   it('rejects incomplete or mismatched broker report responses without fabricating a value', async () => {
     const { runtime } = createRuntime({
       resolve: () => ({ ok: true, observation: { reportDate: '2026-12-22', netAssets: 0 } })
