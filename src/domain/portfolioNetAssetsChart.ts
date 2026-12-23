@@ -8,9 +8,16 @@ interface NetAssetsChartPeriodPreference {
   endDate?: string;
 }
 
-interface NetAssetsTrendInput {
+export interface NetAssetsTrendInput {
   timestamp: number;
   equity: number;
+}
+
+export interface NetAssetsObservationInspection {
+  observation: NetAssetsTrendInput;
+  previousObservation: NetAssetsTrendInput | null;
+  absoluteChange: number | null;
+  percentageChange: number | null;
 }
 
 interface NetAssetsTrendCoordinate extends NetAssetsTrendInput {
@@ -161,6 +168,51 @@ export function findNearestNetAssetsTrendInputIndex(
   if (low === 0) return 0;
   const previous = low - 1;
   return timestamp - input[previous].timestamp <= input[low].timestamp - timestamp ? previous : low;
+}
+
+/**
+ * Inspect one actual broker observation and compare it with the immediately
+ * preceding valid observation. Values are never interpolated or defaulted.
+ */
+export function inspectNearestNetAssetsObservation(
+  input: readonly NetAssetsTrendInput[],
+  timestamp: number
+): NetAssetsObservationInspection | null {
+  if (!Number.isFinite(timestamp) || input.length === 0) return null;
+  const valid = input.filter(point =>
+    Number.isSafeInteger(point.timestamp) &&
+    point.timestamp > 0 &&
+    typeof point.equity === 'number' &&
+    Number.isFinite(point.equity)
+  ).slice().sort((left, right) => left.timestamp - right.timestamp);
+  if (valid.length === 0 || valid.some((point, index) =>
+    index > 0 && point.timestamp === valid[index - 1].timestamp
+  )) return null;
+
+  const index = findNearestNetAssetsTrendInputIndex(valid, timestamp);
+  if (index < 0) return null;
+  const observation = valid[index];
+  const previousObservation = index > 0 ? valid[index - 1] : null;
+  if (!previousObservation) {
+    return { observation, previousObservation: null, absoluteChange: null, percentageChange: null };
+  }
+
+  const absoluteChange = observation.equity - previousObservation.equity;
+  if (!Number.isFinite(absoluteChange)) {
+    return { observation, previousObservation, absoluteChange: null, percentageChange: null };
+  }
+  const percentageChange = previousObservation.equity === 0
+    ? null
+    : (absoluteChange / previousObservation.equity) * 100;
+
+  return {
+    observation,
+    previousObservation,
+    absoluteChange,
+    percentageChange: percentageChange !== null && Number.isFinite(percentageChange)
+      ? percentageChange
+      : null
+  };
 }
 
 /**

@@ -79,7 +79,16 @@ describe('Portfolio Performance panel integration', () => {
     expect(chartSource).toContain('data-testid="net-assets-source-legend"');
     expect(chartSource).toContain('data-testid="net-assets-observation"');
     expect(chartSource).toContain('data-testid="net-assets-crosshair"');
-    expect(chartSource).toContain('data-testid="net-assets-inspection"');
+    expect(chartSource).toContain('data-testid="net-assets-inspection-tooltip"');
+    expect(chartSource).not.toContain('data-testid="net-assets-inspection"');
+    expect(chartSource).toContain('data-tooltip-side={position.side}');
+    expect(chartSource).toContain('data-testid="net-assets-active-value-label"');
+    expect(chartSource).toContain('type: \'pointer-down\'');
+    expect(chartSource).toContain('type: \'pointer-up\'');
+    expect(chartSource).toContain('retainOnRelease: event.pointerType === \'touch\'');
+    expect(chartSource).toContain('onPointerCancel={handleChartPointerCancel}');
+    expect(chartSource).toContain('inspectNearestNetAssetsObservation(allBrokerTrendInput, activeTimestamp)');
+    expect(chartSource).not.toContain('setActiveTimestamp');
     expect(chartSource).toContain('data-testid="net-assets-range-navigator"');
     expect(chartSource).toContain('data-testid="net-assets-missing-observations"');
     expect(chartSource).toContain('data-testid="net-assets-missing-gap"');

@@ -4,7 +4,8 @@ import {
   buildNetAssetsPeriodBounds,
   buildNetAssetsTrendGeometry,
   downsampleNetAssetsTrendInput,
-  findNearestNetAssetsTrendInputIndex
+  findNearestNetAssetsTrendInputIndex,
+  inspectNearestNetAssetsObservation
 } from './portfolioNetAssetsChart';
 
 describe('Net Assets period bounds', () => {
@@ -133,6 +134,56 @@ describe('Net Assets rendering helpers', () => {
     expect(findNearestNetAssetsTrendInputIndex(input, 30)).toBe(1);
     expect(findNearestNetAssetsTrendInputIndex(input, 100)).toBe(2);
     expect(findNearestNetAssetsTrendInputIndex([], 10)).toBe(-1);
+  });
+
+  it('uses the immediately preceding actual report, even when it is outside the selected range', () => {
+    const history = [
+      { timestamp: 10, equity: 100 },
+      { timestamp: 20, equity: 125 },
+      { timestamp: 30, equity: 150 }
+    ];
+    expect(inspectNearestNetAssetsObservation(history, 20)).toEqual({
+      observation: history[1],
+      previousObservation: history[0],
+      absoluteChange: 25,
+      percentageChange: 25
+    });
+  });
+
+  it('keeps first-report, missing, invalid and zero-denominator values unavailable rather than zero', () => {
+    const history = [
+      { timestamp: 10, equity: 0 },
+      { timestamp: 20, equity: 15 },
+      { timestamp: 30, equity: Number.NaN },
+      { timestamp: 40, equity: 30 }
+    ];
+    expect(inspectNearestNetAssetsObservation(history, 10)).toEqual({
+      observation: history[0],
+      previousObservation: null,
+      absoluteChange: null,
+      percentageChange: null
+    });
+    expect(inspectNearestNetAssetsObservation(history, 20)).toEqual({
+      observation: history[1],
+      previousObservation: history[0],
+      absoluteChange: 15,
+      percentageChange: null
+    });
+    expect(inspectNearestNetAssetsObservation(history, 40)).toEqual({
+      observation: history[3],
+      previousObservation: history[1],
+      absoluteChange: 15,
+      percentageChange: 100
+    });
+    expect(inspectNearestNetAssetsObservation([{ timestamp: 1, equity: Number.POSITIVE_INFINITY }], 1)).toBeNull();
+    expect(inspectNearestNetAssetsObservation([], 1)).toBeNull();
+  });
+
+  it('rejects duplicate observation timestamps instead of choosing ambiguous source data', () => {
+    expect(inspectNearestNetAssetsObservation([
+      { timestamp: 10, equity: 100 },
+      { timestamp: 10, equity: 105 }
+    ], 10)).toBeNull();
   });
 });
 

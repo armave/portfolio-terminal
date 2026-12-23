@@ -4,8 +4,15 @@ import {
   buildNetAssetsPeriodBounds,
   buildNetAssetsTrendGeometry,
   downsampleNetAssetsTrendInput,
-  findNearestNetAssetsTrendInputIndex
+  findNearestNetAssetsTrendInputIndex,
+  inspectNearestNetAssetsObservation
 } from '../domain/portfolioNetAssetsChart';
+import {
+  createNetAssetsChartInspectionState,
+  positionNetAssetsChartTooltip,
+  reduceNetAssetsChartInspection,
+  type NetAssetsChartInspectionAction
+} from '../ui/netAssetsChartInspection';
 import {
   getPortfolioPerformancePeriodPreference,
   savePortfolioPerformancePeriodPreference,
@@ -40,7 +47,10 @@ interface NavigatorDragState {
 
 interface SvgPointerEvent {
   pointerId: number;
+  pointerType: string;
+  button?: number;
   clientX: number;
+  clientY: number;
   currentTarget: SVGSVGElement;
   target: EventTarget | null;
   preventDefault: () => void;
@@ -108,6 +118,18 @@ function formatCompactAxisMoney(value: number, currency: string): string {
   }).format(value);
 }
 
+function formatSignedMoney(value: number, currency: string, formatMoney: (value: number, currency: string) => string): string {
+  return (value > 0 ? '+' : '') + formatMoney(value, currency);
+}
+
+function formatPercentageChange(value: number | null): string {
+  if (value === null || !Number.isFinite(value)) return '—';
+  const formatted = new Intl.NumberFormat(getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US', {
+    maximumFractionDigits: 2
+  }).format(value);
+  return (value > 0 ? '+' : '') + formatted + '%';
+}
+
 function clamp(value: number, minimum: number, maximum: number): number {
   return Math.min(maximum, Math.max(minimum, value));
 }
@@ -145,9 +167,20 @@ export function PortfolioNetAssetsChart({
   const [backfillStatus, setBackfillStatus] = useState({ syncing: false, remainingCount: 0 });
   const [isNarrowViewport, setIsNarrowViewport] = useState(false);
   const [navigatorDraftBounds, setNavigatorDraftBounds] = useState<NetAssetsRangeBounds | null>(null);
-  const [activeTimestamp, setActiveTimestamp] = useState<number | null>(null);
+  const [inspectionState, setInspectionState] = useState(createNetAssetsChartInspectionState);
+  const inspectionStateRef = useRef(inspectionState);
+  const chartContainerRef = useRef<HTMLDivElement | null>(null);
+  const chartSvgRef = useRef<SVGSVGElement | null>(null);
+  const tooltipRef = useRef<HTMLDivElement | null>(null);
   const navigatorDragRef = useRef<NavigatorDragState | null>(null);
   const navigatorDraftBoundsRef = useRef<NetAssetsRangeBounds | null>(null);
+
+  const dispatchInspection = (action: NetAssetsChartInspectionAction) => {
+    const next = reduceNetAssetsChartInspection(inspectionStateRef.current, action);
+    if (next === inspectionStateRef.current) return;
+    inspectionStateRef.current = next;
+    setInspectionState(next);
+  };
 
   useEffect(() => {
     const statusListener = (event: { detail: { syncing: boolean; remainingCount: number } }) => {
@@ -165,12 +198,21 @@ export function PortfolioNetAssetsChart({
     };
   }, []);
 
+
+  useEffect(() => () => {
+    const pointerId = inspectionStateRef.current.pointer?.pointerId;
+    const svg = chartSvgRef.current;
+    if (pointerId !== undefined && pointerId !== null && svg?.hasPointerCapture(pointerId)) {
+      svg.releasePointerCapture(pointerId);
+    }
+  }, []);
+
   const updatePeriodPreference = (next: PortfolioPerformancePeriodPreference) => {
     setPeriodPreference(next);
     savePortfolioPerformancePeriodPreference(next);
     setNavigatorDraftBounds(null);
     navigatorDraftBoundsRef.current = null;
-    setActiveTimestamp(null);
+    dispatchInspection({ type: 'clear' });
     emitUiEvent('portfolio:net-assets-period-changed', {
       period: next.period,
       ...(next.startDate ? { startDate: next.startDate } : {}),
@@ -200,22 +242,29 @@ export function PortfolioNetAssetsChart({
   const brokerObservationCount = brokerNetAssetsSnapshots.length;
   const latest = brokerNetAssetsSnapshots[brokerObservationCount - 1] || null;
   const first = brokerNetAssetsSnapshots[0] || null;
-  const activeIndex = activeTimestamp === null
-    ? -1
-    : findNearestNetAssetsTrendInputIndex(
-      brokerNetAssetsSnapshots.map(snapshot => ({ timestamp: snapshot.timestamp, equity: snapshot.netAssets })),
-      activeTimestamp
-    );
-  const activeObservation = activeIndex >= 0 ? brokerNetAssetsSnapshots[activeIndex] : null;
-  const previousObservation = activeIndex > 0 ? brokerNetAssetsSnapshots[activeIndex - 1] : null;
-  const activeInput = activeObservation
-    ? { timestamp: activeObservation.timestamp, equity: activeObservation.netAssets }
-    : null;
-
+  const activeTimestamp = inspectionState.timestamp;
   const chartInput = brokerNetAssetsSnapshots.map(snapshot => ({
     timestamp: snapshot.timestamp,
     equity: snapshot.netAssets
   }));
+  const allBrokerTrendInput = allBrokerNetAssetsSnapshots.map(snapshot => ({
+    timestamp: snapshot.timestamp,
+    equity: snapshot.netAssets
+  }));
+  const activeIndex = activeTimestamp === null
+    ? -1
+    : findNearestNetAssetsTrendInputIndex(chartInput, activeTimestamp);
+  const activeObservation = activeIndex >= 0 &&
+    chartInput[activeIndex]?.timestamp === activeTimestamp
+    ? brokerNetAssetsSnapshots[activeIndex]
+    : null;
+  const observationInspection = activeObservation && activeTimestamp !== null
+    ? inspectNearestNetAssetsObservation(allBrokerTrendInput, activeTimestamp)
+    : null;
+  const previousObservation = observationInspection?.previousObservation || null;
+  const activeInput = activeObservation
+    ? { timestamp: activeObservation.timestamp, equity: activeObservation.netAssets }
+    : null;
   const sampledChartInput = downsampleNetAssetsTrendInput(
     chartInput,
     isNarrowViewport ? 280 : 560
@@ -373,8 +422,8 @@ export function PortfolioNetAssetsChart({
     navigateRange(event.key === 'Home' ? 'latest' : event.key === 'ArrowLeft' ? -1 : 1);
   };
 
-  const handleChartPointerMove = (event: SvgPointerEvent) => {
-    if (!plotBounds || brokerNetAssetsSnapshots.length === 0) return;
+  const mapChartPointer = (event: SvgPointerEvent) => {
+    if (!plotBounds || brokerNetAssetsSnapshots.length === 0) return null;
     const rect = event.currentTarget.getBoundingClientRect();
     const viewBoxWidth = isNarrowViewport ? 440 : 880;
     const scale = Math.min(rect.width / viewBoxWidth, rect.height / 212);
@@ -391,35 +440,102 @@ export function PortfolioNetAssetsChart({
       1
     );
     const timestamp = plotBounds.startAt + (fraction * (plotBounds.endAt - plotBounds.startAt));
-    const input = brokerNetAssetsSnapshots.map(snapshot => ({
-      timestamp: snapshot.timestamp,
-      equity: snapshot.netAssets
-    }));
-    const index = findNearestNetAssetsTrendInputIndex(input, timestamp);
-    setActiveTimestamp(index >= 0 ? brokerNetAssetsSnapshots[index].timestamp : null);
+    const index = findNearestNetAssetsTrendInputIndex(chartInput, timestamp);
+    if (index < 0) return null;
+    const containerRect = chartContainerRef.current?.getBoundingClientRect();
+    if (!containerRect) return null;
+    return {
+      timestamp: brokerNetAssetsSnapshots[index].timestamp,
+      anchor: {
+        x: event.clientX - containerRect.left,
+        y: event.clientY - containerRect.top
+      }
+    };
+  };
+
+  const handleChartPointerDown = (event: SvgPointerEvent) => {
+    if (event.pointerType === 'mouse' && event.button !== undefined && event.button !== 0) return;
+    const selected = mapChartPointer(event);
+    if (!selected) return;
+    event.preventDefault();
+    dispatchInspection({
+      type: 'pointer-down',
+      pointerId: event.pointerId,
+      timestamp: selected.timestamp,
+      anchor: selected.anchor,
+      clientX: event.clientX,
+      clientY: event.clientY
+    });
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+
+  const handleChartPointerMove = (event: SvgPointerEvent) => {
+    const pointerActive = inspectionStateRef.current.pointer?.pointerId === event.pointerId;
+    if (!pointerActive && event.pointerType !== 'mouse' && event.pointerType !== 'pen') return;
+    if (!pointerActive && inspectionStateRef.current.pinned) return;
+    const selected = mapChartPointer(event);
+    if (!selected) return;
+    dispatchInspection(pointerActive ? {
+      type: 'pointer-move',
+      pointerId: event.pointerId,
+      timestamp: selected.timestamp,
+      anchor: selected.anchor,
+      clientX: event.clientX,
+      clientY: event.clientY
+    } : {
+      type: 'hover',
+      timestamp: selected.timestamp,
+      anchor: selected.anchor
+    });
+  };
+
+  const handleChartPointerUp = (event: SvgPointerEvent) => {
+    const pointer = inspectionStateRef.current.pointer;
+    if (!pointer || pointer.pointerId !== event.pointerId) return;
+    const selected = mapChartPointer(event);
+    if (selected) {
+      dispatchInspection({
+        type: 'pointer-up',
+        pointerId: event.pointerId,
+        timestamp: selected.timestamp,
+        anchor: selected.anchor,
+        clientX: event.clientX,
+        clientY: event.clientY,
+        retainOnRelease: event.pointerType === 'touch'
+      });
+    }
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+  };
+
+  const handleChartPointerCancel = (event: SvgPointerEvent) => {
+    dispatchInspection({ type: 'pointer-cancel', pointerId: event.pointerId });
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
   };
 
   const handleChartKeyDown = (event: { key: string; preventDefault: () => void }) => {
     if (brokerNetAssetsSnapshots.length === 0) return;
     if (event.key === 'Escape') {
-      setActiveTimestamp(null);
+      dispatchInspection({ type: 'clear' });
       return;
     }
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
     event.preventDefault();
-    const input = brokerNetAssetsSnapshots.map(snapshot => ({
-      timestamp: snapshot.timestamp,
-      equity: snapshot.netAssets
-    }));
     const currentIndex = activeTimestamp === null
       ? brokerNetAssetsSnapshots.length - 1
-      : findNearestNetAssetsTrendInputIndex(input, activeTimestamp);
+      : findNearestNetAssetsTrendInputIndex(chartInput, activeTimestamp);
     const nextIndex = clamp(
       currentIndex + (event.key === 'ArrowLeft' ? -1 : 1),
       0,
       brokerNetAssetsSnapshots.length - 1
     );
-    setActiveTimestamp(brokerNetAssetsSnapshots[nextIndex].timestamp);
+    dispatchInspection({
+      type: 'keyboard-select',
+      timestamp: brokerNetAssetsSnapshots[nextIndex].timestamp
+    });
   };
 
   return (
@@ -542,16 +658,20 @@ export function PortfolioNetAssetsChart({
       ) : (
         <>
           <div class="mt-3 min-w-0" role="region" aria-label={label('Net assets')}>
+            <div class="net-assets-chart-surface mt-3 min-w-0" ref={chartContainerRef} data-testid="net-assets-chart-surface">
             <svg
+              ref={chartSvgRef}
               class="block h-52 min-w-0 w-full touch-pan-y text-fuchsia-300"
               viewBox={isNarrowViewport ? '0 0 440 212' : '0 0 880 212'}
               role="group"
               tabIndex={0}
               aria-label={label('Net assets chart. Use left and right arrow keys to inspect broker observations.')}
               data-testid="portfolio-net-assets-svg"
-              onPointerDown={handleChartPointerMove}
+              onPointerDown={handleChartPointerDown}
               onPointerMove={handleChartPointerMove}
-              onPointerLeave={() => setActiveTimestamp(null)}
+              onPointerUp={handleChartPointerUp}
+              onPointerCancel={handleChartPointerCancel}
+              onPointerLeave={() => dispatchInspection({ type: 'pointer-leave' })}
               onKeyDown={handleChartKeyDown}
             >
               <title>{label('Net assets')}</title>
@@ -615,15 +735,34 @@ export function PortfolioNetAssetsChart({
                       y2="178"
                       stroke="#6ee7b7"
                       strokeDasharray="3 4"
-                      strokeWidth="1.2"
+                      strokeWidth="1.25"
+                      opacity="0.9"
+                    />
+                    <line
+                      x1="160"
+                      x2="862"
+                      y1={activeGeometryPoint.y}
+                      y2={activeGeometryPoint.y}
+                      stroke="#6ee7b7"
+                      strokeDasharray="3 4"
+                      strokeWidth="1.25"
+                      opacity="0.75"
                     />
                     <circle
                       cx={activeGeometryPoint.x}
                       cy={activeGeometryPoint.y}
-                      r="6"
-                      fill="#6ee7b7"
-                      stroke="#052e2b"
-                      strokeWidth="2"
+                      r="11"
+                      fill="#f0abfc"
+                      opacity="0.18"
+                      class="net-assets-chart-active-marker-glow"
+                    />
+                    <circle
+                      cx={activeGeometryPoint.x}
+                      cy={activeGeometryPoint.y}
+                      r="6.5"
+                      fill="#f0abfc"
+                      stroke="#fff"
+                      strokeWidth="1.75"
                     />
                   </g>
                 )}
@@ -656,6 +795,30 @@ export function PortfolioNetAssetsChart({
                   </text>
                 ))}
               </g>
+              {activeObservation && activeGeometryPoint && (
+                <g data-testid="net-assets-active-value-label" pointerEvents="none">
+                  <rect
+                    x={isNarrowViewport ? 2 : 82}
+                    y={clamp(activeGeometryPoint.y - 10, 18, 160)}
+                    width={isNarrowViewport ? 72 : 68}
+                    height="20"
+                    rx="4"
+                    fill="#0f766e"
+                    stroke="#5eead4"
+                    strokeWidth="0.8"
+                  />
+                  <text
+                    x={isNarrowViewport ? 38 : 116}
+                    y={clamp(activeGeometryPoint.y + 4, 32, 174)}
+                    textAnchor="middle"
+                    fill="#f0fdfa"
+                    fontSize={isNarrowViewport ? 10 : 9}
+                    fontWeight="700"
+                  >
+                    {formatCompactAxisMoney(activeObservation.netAssets, currency)}
+                  </text>
+                </g>
+              )}
               <g aria-label={label('Net assets date axis')} data-testid="net-assets-date-axis">
                 {geometry.dateAxisTicks.map((tick, index) => (
                   <g key={tick.timestamp} data-testid="net-assets-date-tick">
@@ -675,6 +838,79 @@ export function PortfolioNetAssetsChart({
               </g>
 
             </svg>
+            {activeObservation && observationInspection && (() => {
+              const containerRect = chartContainerRef.current?.getBoundingClientRect();
+              const svgRect = chartSvgRef.current?.getBoundingClientRect();
+              let pointAnchor = inspectionState.anchor;
+              const viewBoxWidth = isNarrowViewport ? 440 : 880;
+              const scale = svgRect
+                ? Math.min(svgRect.width / viewBoxWidth, svgRect.height / 212)
+                : 1;
+              const horizontalOffset = svgRect ? (svgRect.width - viewBoxWidth * scale) / 2 : 0;
+              const verticalOffset = svgRect ? (svgRect.height - 212 * scale) / 2 : 0;
+              const svgPointX = activeGeometryPoint
+                ? (isNarrowViewport ? activeGeometryPoint.x * 0.5 : activeGeometryPoint.x)
+                : 0;
+              const pointX = containerRect && svgRect && activeGeometryPoint
+                ? svgRect.left - containerRect.left + horizontalOffset + svgPointX * scale
+                : pointAnchor?.x ?? 0;
+              const pointY = containerRect && svgRect && activeGeometryPoint
+                ? svgRect.top - containerRect.top + verticalOffset + activeGeometryPoint.y * scale
+                : pointAnchor?.y ?? 0;
+              if (!pointAnchor && activeGeometryPoint) pointAnchor = { x: pointX, y: pointY };
+              if (!containerRect || !pointAnchor) return null;
+              const tooltipWidth = tooltipRef.current?.offsetWidth || Math.min(236, Math.max(184, containerRect.width - 16));
+              const tooltipHeight = tooltipRef.current?.offsetHeight || 112;
+              const position = positionNetAssetsChartTooltip({
+                containerWidth: containerRect.width,
+                containerHeight: containerRect.height,
+                anchorX: pointAnchor.x,
+                anchorY: pointAnchor.y,
+                pointX,
+                pointY,
+                tooltipWidth,
+                tooltipHeight
+              });
+              const absoluteChange = observationInspection.absoluteChange;
+              const percentageChange = observationInspection.percentageChange;
+              return (
+                <div
+                  ref={tooltipRef}
+                  class="net-assets-inspection-tooltip"
+                  style={{ left: position.left + 'px', top: position.top + 'px' }}
+                  role="tooltip"
+                  data-testid="net-assets-inspection-tooltip"
+                  data-tooltip-side={position.side}
+                >
+                  <div class="text-[10px] font-semibold tracking-wide text-fuchsia-200">
+                    {formatUtcDate(activeObservation.timestamp)}
+                  </div>
+                  <div class="mt-1 text-base font-bold tabular-nums text-white">
+                    {formatMoney(activeObservation.netAssets, currency)}
+                  </div>
+                  <div class="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 border-t border-slate-700/80 pt-2">
+                    <div>
+                      <div class="text-[9px] text-slate-400">{label('Change')}</div>
+                      <div class="text-[11px] font-semibold tabular-nums text-slate-100">
+                        {absoluteChange === null ? '—' : formatSignedMoney(absoluteChange, currency, formatMoney)}
+                      </div>
+                    </div>
+                    <div>
+                      <div class="text-[9px] text-slate-400">{label('Change %')}</div>
+                      <div class="text-[11px] font-semibold tabular-nums text-slate-100">
+                        {formatPercentageChange(percentageChange)}
+                      </div>
+                    </div>
+                  </div>
+                  <div class="mt-1 text-[9px] text-slate-500">
+                    {previousObservation
+                      ? label('Previous report') + ': ' + formatUtcDate(previousObservation.timestamp)
+                      : label('No previous broker report')}
+                  </div>
+                </div>
+              );
+            })()}
+            </div>
           </div>
 
           {brokerObservationCount > 0 && (
@@ -703,30 +939,6 @@ export function PortfolioNetAssetsChart({
               {label('Missing broker reports on expected trading days')}: {geometry.gaps.reduce((total, gap) => total + gap.missingTradingDays, 0)}.
               {' '}{label('Line breaks show incomplete report sequences; weekends and exchange holidays are excluded.')}
             </p>
-          )}
-
-          {activeObservation && (
-            <div class="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-900/50 bg-emerald-950/20 px-3 py-2 text-xs" data-testid="net-assets-inspection">
-              <div>
-                <div class="text-[10px] text-slate-400">{label('Inspected broker report')}</div>
-                <div class="font-semibold text-slate-100">{formatUtcDate(activeObservation.timestamp)}</div>
-              </div>
-              <div class="text-right">
-                <div class="font-semibold tabular-nums text-slate-100">{formatMoney(activeObservation.netAssets, currency)}</div>
-                {previousObservation && (
-                  <div class="text-[10px] tabular-nums text-slate-400">
-                    {label('Change since previous report')}: {activeObservation.netAssets - previousObservation.netAssets > 0 ? '+' : ''}
-                    {formatMoney(activeObservation.netAssets - previousObservation.netAssets, currency)}
-                  </div>
-                )}
-                {!previousObservation && (
-                  <div class="text-[10px] text-slate-500">{label('No earlier broker observation in this period.')}</div>
-                )}
-              </div>
-            </div>
-          )}
-          {!activeObservation && (
-            <p class="mt-2 text-[10px] text-slate-500">{label('Move across the chart or use arrow keys to inspect an actual broker report.')}</p>
           )}
 
           {navigatorGeometry && overallBounds && plotBounds && (
