@@ -6920,6 +6920,36 @@ table tbody tr:hover {
   }
 }
 
+/* Cursor-anchored broker observation inspection; the SVG remains the sole plot surface. */
+.net-assets-chart-surface {
+  position: relative;
+  isolation: isolate;
+  min-width: 0;
+}
+
+.net-assets-inspection-tooltip {
+  position: absolute;
+  z-index: 4;
+  box-sizing: border-box;
+  width: max-content;
+  min-width: min(11.5rem, calc(100% - 1rem));
+  max-width: min(14.75rem, calc(100% - 1rem));
+  padding: 0.6rem 0.7rem;
+  border: 1px solid rgba(148, 163, 184, 0.38);
+  border-radius: 0.7rem;
+  background: rgba(2, 6, 23, 0.97);
+  color: rgb(226, 232, 240);
+  box-shadow: 0 0.5rem 1.35rem rgba(2, 6, 23, 0.48), 0 0 0 1px rgba(15, 23, 42, 0.55);
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+  backdrop-filter: blur(10px);
+}
+
+.net-assets-chart-active-marker-glow {
+  filter: drop-shadow(0 0 5px rgba(240, 171, 252, 0.55));
+}
+
 /* Mobile workspace navigation: floating, icon-led primary destinations. */
 @media (max-width: 639px) {
   #mainTerminalView {
@@ -7059,6 +7089,12 @@ table tbody tr:hover {
     overflow: visible;
     white-space: normal;
   }
+
+  .net-assets-inspection-tooltip {
+    min-width: 0;
+    width: min(14.75rem, calc(100% - 1rem));
+    padding: 0.55rem 0.6rem;
+  }
 }
 
 @media (min-width: 640px) and (max-width: 768px) {
@@ -7162,47 +7198,3 @@ table tbody tr:hover {
   }
 }
 
-
-/* Cursor-anchored broker observation inspection; the SVG remains the sole plot surface. */
-.net-assets-chart-surface {
-  position: relative;
-  isolation: isolate;
-  min-width: 0;
-}
-
-.net-assets-inspection-tooltip {
-  position: absolute;
-  z-index: 4;
-  box-sizing: border-box;
-  width: max-content;
-  min-width: min(11.5rem, calc(100% - 1rem));
-  max-width: min(14.75rem, calc(100% - 1rem));
-  padding: 0.6rem 0.7rem;
-  border: 1px solid rgba(148, 163, 184, 0.38);
-  border-radius: 0.7rem;
-  background: rgba(2, 6, 23, 0.97);
-  color: rgb(226, 232, 240);
-  box-shadow: 0 0.5rem 1.35rem rgba(2, 6, 23, 0.48), 0 0 0 1px rgba(15, 23, 42, 0.55);
-  pointer-events: none;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.25;
-  backdrop-filter: blur(10px);
-}
-
-.net-assets-chart-active-marker-glow {
-  filter: drop-shadow(0 0 5px rgba(240, 171, 252, 0.55));
-}
-
-@media (max-width: 639px) {
-  .net-assets-inspection-tooltip {
-    min-width: 0;
-    width: min(14.75rem, calc(100% - 1rem));
-    padding: 0.55rem 0.6rem;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .net-assets-chart-active-marker-glow {
-    filter: none;
-  }
-}
