@@ -54,7 +54,7 @@ export function buildNetAssetsPeriodBounds(
   if (preference.period === 'week') {
     startAt = Math.max(0, endAt - 7 * NET_ASSETS_DAY_MS);
   } else if (preference.period === 'month') {
-    startAt = Date.UTC(current.getUTCFullYear(), current.getUTCMonth(), 1);
+    startAt = Math.max(0, endAt - 30 * NET_ASSETS_DAY_MS);
   } else if (preference.period === 'ytd') {
     startAt = Date.UTC(current.getUTCFullYear(), 0, 1);
   } else if (preference.period === 'year') {

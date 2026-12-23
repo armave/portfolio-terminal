@@ -43,7 +43,7 @@ import { resetPortfolioRuntime } from './src/services/portfolioResetRuntime';
 import { repairCurrentBrowserAppCache } from './src/services/browserProfileRepairRuntime';
 import { createPortfolioEquitySyncRuntime } from './src/services/portfolioEquitySyncRuntime';
 import { createBrokerNetAssetsHistoryRuntime } from './src/services/brokerNetAssetsHistoryRuntime';
-import { getLatestCompletedBrokerReportDate } from './src/domain/brokerNetAssetsHistory';
+import { getLatestCompletedBrokerReportDate, resolveBrokerNetAssetsHistoryStartDate } from './src/domain/brokerNetAssetsHistory';
 import { createTradesHistorySyncRuntime, type TradesHistorySyncMode, type TradesHistorySyncSource } from './src/application/history/tradesHistorySyncRuntime';
 import { createAdminClosedHistorySyncOperation } from './src/application/history/adminClosedHistorySyncOperation';
 import { createPortfolioStartupRuntime, type PortfolioStartupPreparation } from './src/services/portfolioStartupRuntime';
@@ -711,13 +711,10 @@ const brokerNetAssetsHistoryRuntime = createBrokerNetAssetsHistoryRuntime({
   },
   getRange: () => {
     const state = portfolioStore.getState();
-    const existingDates = (state.performanceValuations || [])
-      .map(snapshot => snapshot.timestamp)
-      .filter(timestamp => Number.isSafeInteger(timestamp) && timestamp > 0)
-      .sort((left, right) => left - right);
-    const startDate = existingDates.length > 0
-      ? new Date(existingDates[0]).toISOString().slice(0, 10)
-      : state.startDate || new Date().toISOString().slice(0, 10);
+    const startDate = resolveBrokerNetAssetsHistoryStartDate(
+      state.startDate,
+      (state.performanceValuations || []).map(snapshot => snapshot.timestamp)
+    ) || new Date().toISOString().slice(0, 10);
     return {
       startDate,
       endDate: getLatestCompletedBrokerReportDate(Date.now())

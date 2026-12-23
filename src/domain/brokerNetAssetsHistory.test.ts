@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   getLatestCompletedBrokerReportDate,
   isBrokerNetAssetsObservation,
+  resolveBrokerNetAssetsHistoryStartDate,
   listBrokerReportBusinessDates,
   mergeBrokerNetAssetsHistory
 } from './brokerNetAssetsHistory';
@@ -19,6 +20,29 @@ function observation(reportDate: string, netAssets: number, receivedAt = 1): Bro
     receivedAt
   };
 }
+
+describe('broker Net Assets history range', () => {
+  it('starts at portfolio inception when performance captures began later', () => {
+    expect(resolveBrokerNetAssetsHistoryStartDate('2024-11-21', [
+      Date.parse('2026-11-18T00:00:00.000Z'),
+      Date.parse('2026-12-22T00:00:00.000Z')
+    ])).toBe('2024-11-21');
+  });
+
+  it('preserves an earlier existing valuation date and ignores invalid candidates', () => {
+    expect(resolveBrokerNetAssetsHistoryStartDate('2026-01-01', [
+      Date.parse('2025-11-20T23:59:59.000Z'),
+      Number.NaN,
+      -1,
+      Number.MAX_SAFE_INTEGER
+    ])).toBe('2025-11-20');
+    expect(resolveBrokerNetAssetsHistoryStartDate('2026-02-30', [
+      Number.NaN,
+      -1,
+      Number.MAX_SAFE_INTEGER
+    ])).toBeNull();
+  });
+});
 
 describe('broker-reported Net Assets observations', () => {
   it('accepts finite broker values including zero and rejects estimates or malformed dates', () => {
