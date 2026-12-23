@@ -17,7 +17,7 @@ export interface BrokerNetAssetsHistoryRuntimeDependencies {
   getHistory: () => readonly BrokerNetAssetsObservation[];
   fetchReport: (reportDate: string) => Promise<BrokerNetAssetsObservation>;
   saveHistory: (history: BrokerNetAssetsObservation[], scope: string) => boolean;
-  onChanged: (scope: string, count: number) => void;
+  onChanged?: (scope: string, count: number) => void;
   onStatus?: (scope: string, status: BrokerNetAssetsHistoryProgress) => void;
   delay?: (milliseconds: number) => Promise<void>;
   minimumRequestIntervalMs?: number;
@@ -177,7 +177,7 @@ export function createBrokerNetAssetsHistoryRuntime(
         }
         return changed;
       } finally {
-        if (changed > 0 && current()) dependencies.onChanged(scope, changed);
+        if (changed > 0 && current()) dependencies.onChanged?.(scope, changed);
         if (current()) {
           const { startDate, endDate } = dependencies.getRange();
           const storedDates = new Set(
