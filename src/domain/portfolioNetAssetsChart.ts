@@ -21,9 +21,15 @@ interface NetAssetsTrendGridline {
   y: number;
 }
 
+interface NetAssetsDateAxisTick {
+  timestamp: number;
+  x: number;
+}
+
 interface NetAssetsTrendGeometry {
   points: NetAssetsTrendCoordinate[];
   gridlines: NetAssetsTrendGridline[];
+  dateAxisTicks: NetAssetsDateAxisTick[];
 }
 
 interface NetAssetsPeriodBounds {
@@ -73,7 +79,8 @@ export function buildNetAssetsPeriodBounds(
 
 /** Project account-currency equity observations into chart coordinates without changing the values. */
 export function buildNetAssetsTrendGeometry(
-  input: readonly NetAssetsTrendInput[]
+  input: readonly NetAssetsTrendInput[],
+  selectedBounds?: NetAssetsPeriodBounds
 ): NetAssetsTrendGeometry | null {
   if (input.length === 0 || input.some(point =>
     !Number.isSafeInteger(point.timestamp) ||
@@ -98,21 +105,34 @@ export function buildNetAssetsTrendGeometry(
   const right = 862;
   const top = 18;
   const bottom = 178;
+  const domainStart = selectedBounds?.startAt ?? points[0].timestamp;
+  const domainEnd = selectedBounds?.endAt ?? points[points.length - 1].timestamp;
+  if (!Number.isFinite(domainStart) || !Number.isFinite(domainEnd) || domainEnd < domainStart) return null;
+  const domainSpan = domainEnd - domainStart;
+  const xFor = (timestamp: number) => domainSpan === 0
+    ? (left + right) / 2
+    : left + ((right - left) * (timestamp - domainStart)) / domainSpan;
   const yFor = (value: number) =>
     bottom - ((value - lowerBound) / (upperBound - lowerBound)) * (bottom - top);
+  const dateAxisTimestamps = domainSpan === 0
+    ? [domainStart]
+    : Array.from({ length: 5 }, (_, index) =>
+      Math.round(domainStart + (domainSpan * index) / 4)
+    );
 
   return {
     points: points.map(point => ({
       ...point,
-      x: points.length === 1
-        ? (left + right) / 2
-        : left + ((right - left) * (point.timestamp - points[0].timestamp)) /
-          (points[points.length - 1].timestamp - points[0].timestamp),
+      x: xFor(point.timestamp),
       y: yFor(point.equity)
     })),
     gridlines: Array.from({ length: 5 }, (_, index) => {
       const value = upperBound - ((upperBound - lowerBound) * index) / 4;
       return { value, y: yFor(value) };
-    })
+    }),
+    dateAxisTicks: dateAxisTimestamps.map(timestamp => ({
+      timestamp,
+      x: xFor(timestamp)
+    }))
   };
 }
