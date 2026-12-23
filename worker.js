@@ -11,6 +11,7 @@ import { handleMarketProxyRoute } from "./worker/marketProxyRoutes.js";
 import { createProviderResponseCache, withProviderCacheMetadata } from "./worker/providerResponseCache.js";
 import { AUTH_EDGE_RATE_LIMITED_PATHS, enforceAuthEdgeRateLimit, isTrustedCloudflareClientIp } from "./worker/rateLimit.js";
 import { createTradeNetWebSocketHandshakeError, getTradeNetWebSocketHandshakeStatus, openTradeNetWebSocket } from "./worker/tradenetWs.js";
+import { fetchAllTradeNetCashflows, formatTradeNetHistoryDate } from "./worker/tradeNetHistory.js";
 import { decryptTenantRecord, encryptTenantRecord, TenantKeyServiceError } from "./tenant-key-service.js";
 
 // Production rollback keeps the December 3 Worker routes and Durable Object contract.
@@ -301,85 +302,6 @@ async function resolveAuthPrincipal(authStub, request) {
 }
 
 
-
-const TRADE_NET_CASHFLOW_PAGE_SIZE = 1_000;
-const MAX_TRADE_NET_CASHFLOW_ROWS = 50_000;
-
-/**
- * Read every TradeNet cashflow page before returning history to the client.
- * The API defaults to 1,000 rows; treating its first page as a full snapshot
- * silently truncates long account histories.
- */
-async function fetchAllTradeNetCashflows(env, fromDate) {
-    const cashflowRows = [];
-    let firstPage;
-    let expectedTotal = null;
-    let skip = 0;
-
-    while (expectedTotal === null || skip < expectedTotal) {
-        const params = {
-            page: { take: TRADE_NET_CASHFLOW_PAGE_SIZE, skip },
-            // Ascending order keeps newly posted latest-dated rows at the end
-            // while pagination is in progress, reducing offset movement.
-            sort: { field: "datetime", dir: "ASC" },
-            ...(fromDate ? {
-                filters: [{ field: "date", operator: "eqormore", value: fromDate }]
-            } : {})
-        };
-        const page = await requestTradeNet(env, "getUserCashFlows", params);
-        if (!page || typeof page !== "object" || Array.isArray(page)) {
-            throw new Error("TradeNet returned an invalid cashflow page. Existing history was left unchanged.");
-        }
-
-        const pageRows = Array.isArray(page.cashflow)
-            ? page.cashflow
-            : Array.isArray(page.cashflows) ? page.cashflows : null;
-        if (!Number.isSafeInteger(page.total) || page.total < 0 || !pageRows) {
-            throw new Error("TradeNet cashflow pagination metadata is missing or invalid. Existing history was left unchanged.");
-        }
-
-        if (expectedTotal === null) {
-            expectedTotal = page.total;
-            firstPage = page;
-            if (expectedTotal > MAX_TRADE_NET_CASHFLOW_ROWS) {
-                throw createTradeNetSafeError("cashflow_retrieval_limit");
-            }
-        } else if (page.total !== expectedTotal) {
-            throw createTradeNetSafeError("cashflow_pagination_changed");
-        }
-
-        if (pageRows.length > TRADE_NET_CASHFLOW_PAGE_SIZE ||
-            pageRows.length > expectedTotal - cashflowRows.length) {
-            throw new Error("TradeNet returned an inconsistent cashflow page size. Existing history was left unchanged.");
-        }
-        if (pageRows.length === 0 && cashflowRows.length < expectedTotal) {
-            throw new Error("TradeNet returned an empty cashflow page before history was complete. Existing history was left unchanged.");
-        }
-
-        cashflowRows.push(...pageRows);
-        if (cashflowRows.length === expectedTotal) break;
-        if (pageRows.length !== TRADE_NET_CASHFLOW_PAGE_SIZE) {
-            throw new Error("TradeNet returned fewer cashflows than its total count. Existing history was left unchanged.");
-        }
-        skip += pageRows.length;
-    }
-
-    const collectionKey = firstPage && Array.isArray(firstPage.cashflow) ? "cashflow" : "cashflows";
-    return { ...firstPage, [collectionKey]: cashflowRows, total: cashflowRows.length };
-}
-
-function formatTradeNetHistoryDate(timestamp) {
-    const date = new Date(timestamp);
-    if (!Number.isFinite(date.getTime())) {
-        throw new Error("Historical date range is invalid.");
-    }
-    const pad = value => String(value).padStart(2, "0");
-    return pad(date.getUTCDate()) + "." +
-        pad(date.getUTCMonth() + 1) + "." +
-        date.getUTCFullYear() + " " +
-        pad(date.getUTCHours()) + ":" +
-        pad(date.getUTCMinutes());
-}
 
 export async function fetchWithTimeout(input, init = {}, timeoutMs = 8000) {
     const controller = new AbortController();
