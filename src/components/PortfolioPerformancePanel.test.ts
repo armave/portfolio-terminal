@@ -72,6 +72,10 @@ describe('Portfolio Performance panel integration', () => {
     expect(chartSource).not.toContain('data-testid="net-assets-fallback-warning"');
     expect(chartSource).toContain('data-testid="net-assets-source-legend"');
     expect(chartSource).toContain('data-testid="net-assets-observation"');
+    expect(chartSource).toContain('data-testid="net-assets-date-axis"');
+    expect(chartSource).toContain('data-testid="net-assets-date-tick"');
+    expect(chartSource).toContain('data-testid="net-assets-observed-range"');
+    expect(chartSource).toContain('buildNetAssetsTrendGeometry(brokerNetAssetsSnapshots.map');
   });
 
   it('uses responsive numeric KPI cards and anchors the first monthly breakdown column', () => {
