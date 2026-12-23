@@ -16,7 +16,11 @@ describe('stylesheet architecture and shared policies', () => {
     const settingsSource = readFileSync(new URL('../components/SettingsDesk.tsx', import.meta.url), 'utf8');
 
     expect(entry).toContain('@import "tailwindcss";');
-    expect(entry).toContain('@layer app;');
+    expect(entry).toContain('@layer theme, base, components, utilities, app;');
+    expect(entry.indexOf('@layer theme, base, components, utilities, app;'))
+      .toBeLessThan(entry.indexOf('@import "./tokens.css" layer(app);'));
+    expect(entry.indexOf('@import "./tokens.css" layer(app);'))
+      .toBeLessThan(entry.indexOf('@import "tailwindcss";'));
     expect(entry).toContain('@import "./tokens.css" layer(app);');
     expect(entry).toContain('@import "./base.css";');
     expect(entry).toContain('@import "./foundation.css" layer(app);');
