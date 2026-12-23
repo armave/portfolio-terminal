@@ -171,7 +171,7 @@ describe('portfolio startup lifecycle runtime', () => {
       });
       const output = errorSpy.mock.calls.flat().join(' ');
       expect(output).toContain('"category":"startup"');
-      expect(output).toContain('"errorClass":"unknown"');
+      expect(output).toContain('"errorClass":"generic-error"');
       expect(output).not.toContain('worker.example');
       expect(output).not.toContain('diagnostic-secret');
     } finally {

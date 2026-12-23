@@ -28,9 +28,21 @@ describe('safe client diagnostics', () => {
     expect(output).toHaveBeenCalledOnce();
     const entry = String(output.mock.calls[0][0]);
     expect(entry).toContain('"category":"cloud-sync"');
-    expect(entry).toContain('"errorClass":"unknown"');
+    expect(entry).toContain('"errorClass":"generic-error"');
     for (const secret of ['broker.example', 'token=secret', 'AAPL', '$12,345', 'account-secret']) expect(entry).not.toContain(secret);
   });
+
+  it('keeps unknown for non-Error thrown values', () => {
+    const output = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      logSafeDiagnostic('warn', 'market-data', { name: 'ProviderError', detail: 'must-not-log' });
+      expect(String(output.mock.calls[0][0])).toContain('"errorClass":"unknown"');
+      expect(String(output.mock.calls[0][0])).not.toContain('must-not-log');
+    } finally {
+      output.mockRestore();
+    }
+  });
+
   it('keeps application lifecycle and persistence exception logging behind the safe boundary', () => {
     const sourcePaths = [
       '../main.ts',

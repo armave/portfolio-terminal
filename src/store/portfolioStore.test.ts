@@ -297,7 +297,7 @@ describe('portfolio store snapshot subscriptions', () => {
       expect(output).toHaveBeenCalledOnce();
       const entry = String(output.mock.calls[0][0]);
       expect(entry).toContain('"category":"portfolio-store"');
-      expect(entry).toContain('"errorClass":"unknown"');
+      expect(entry).toContain('"errorClass":"generic-error"');
       for (const secret of ['private.example', 'token=secret', 'AAPL', '$12,345', 'account-private']) {
         expect(entry).not.toContain(secret);
       }
