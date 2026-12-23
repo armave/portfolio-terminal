@@ -58,7 +58,7 @@ describe('application architecture boundaries', () => {
     const syncController = readFileSync(join(APPLICATION_ROOT, 'syncController.ts'), 'utf8');
     const navigationController = readFileSync(join(APPLICATION_ROOT, 'navigationController.ts'), 'utf8');
 
-    expect(appSource.trim()).toBe("export * from './src/bootstrap/portfolioApplicationRuntime';");
+    expect(appSource.trim()).toBe("/** Lazy compatibility entry point. Runtime composition is implemented in src/bootstrap. */\nexport * from './src/bootstrap/portfolioApplicationRuntime';");
     expect(bootstrapSource).toContain("import { createAuthSessionController, createAuthSessionStateStore } from '../application/authSessionController';");
     expect(bootstrapSource).toContain('createPortfolioSyncController({');
     expect(bootstrapSource).toContain('createSyncController({');

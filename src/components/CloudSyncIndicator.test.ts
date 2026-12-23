@@ -197,6 +197,6 @@ describe('cloud sync progress presentation', () => {
     expect(source).toContain('async function pushStateToCloud(forceImmediate = false, announceProgress = false)');
     expect(source).toContain("syncState: () => currentAccountRole === 'admin' ? pushStateToCloud(true, false) : undefined");
     expect(source).toContain('if (pullOptions.announceProgress !== true) return;');
-    expect(source).toContain('return pushStateToCloud(true, true);');
+    expect(source).toContain('pushCloud: () => pushStateToCloud(true, true)');
   });
 });
