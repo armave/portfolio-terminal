@@ -418,7 +418,7 @@ export function createFreedomBrokerTransportRuntime(
     }
     if (!isBrokerNetAssetsObservation(observation) || observation.reportDate !== reportDate) {
       throw Object.assign(
-        new Error('TradeNet returned an unavailable or invalid historical Net Assets report.'),
+        new Error('TradeNet did not return a valid broker-reported Net Assets observation.'),
         { code: 'broker_net_assets_report_unavailable' as const }
       );
     }
