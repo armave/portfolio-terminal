@@ -7,7 +7,7 @@ The administrator Closed History workflow now uses one app-owned synchronization
 ## Ownership
 
 - `app.ts` remains the runtime composition root and creates `createTradesHistorySyncRuntime`.
-- `src/services/tradesHistorySyncRuntime.ts` owns account/session-scoped in-flight work, operation identity, coalescing, refresh priority, and bounded in-memory diagnostics.
+- `src/application/history/tradesHistorySyncRuntime.ts` owns account/session-scoped in-flight work, operation identity, coalescing, refresh priority, and bounded in-memory diagnostics.
 - The app-owned reconciliation operation owns cloud-history pull/merge, cashflow retrieval, existing fee-allocation and audit calculations, canonical-store commit, local snapshot/sidecar persistence, and the conditional encrypted cloud-history push. For duplicate stable execution/cashflow IDs, authenticated cloud rows override local sidecar/cache copies; unique local-only rows are retained because the provider has no verified deletion/tombstone contract. A fresh broker cashflow response is applied after cloud rows and can correct a matching operation.
 - `ClosedHistoryDesk` owns presentation, user intent, and view-local foreground broker-refresh state. It requests shared reconciliation and renders canonical store data; it does not independently fetch or persist cashflows or fees.
 - `CashActivityLedger` is a read-only presentation projection inside the Trades desk. It does not fetch broker history, persist a separate cash ledger, or issue cash-posting commands. Existing app journal events—including legacy manual entries—remain visible as historical evidence; broker-imported records remain evidence-only.
