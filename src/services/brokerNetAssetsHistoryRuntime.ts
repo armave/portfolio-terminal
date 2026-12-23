@@ -5,7 +5,7 @@ import {
   mergeBrokerNetAssetsHistory
 } from '../domain/brokerNetAssetsHistory';
 
-export interface BrokerNetAssetsHistoryProgress {
+interface BrokerNetAssetsHistoryProgress {
   syncing: boolean;
   remainingCount: number;
 }
