@@ -1595,8 +1595,7 @@ export function sanitizeFreedomBrokerReportNetAssets(response, reportDate, recei
         netAssets = Number(normalizedNetAssets);
         if (!Number.isFinite(netAssets)) throw new Error("TradeNet broker report net_assets is invalid.");
     } else {
-        // Arrays, objects and booleans can coerce to numeric values in JavaScript
-        // (for example [] and false become zero); they are never broker amounts.
+        // JavaScript coerces [] and false to zero; only numeric values or numeric strings are valid.
         throw new Error("TradeNet broker report net_assets is invalid.");
     }
 
