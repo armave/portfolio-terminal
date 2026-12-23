@@ -22,6 +22,7 @@ import {
   clearPortfolioStateRecoveryPersistence,
   clearSavedHistoryPersistence,
   flushSavedHistoryPersistence,
+  loadSavedState,
   saveState
 } from '../services/storage';
 
@@ -160,6 +161,85 @@ describe('portfolio financial input integrity', () => {
     expect(store.applyRollover(100, 1, 1_800_000_000_000, false)).toBe(false);
     expect(store.getState().balance).toBe('N/A');
     expect(store.getState().cashCushion.freeCash).toBe('N/A');
+  });
+});
+
+describe('portfolio derived-cache store updates', () => {
+  it('updates cache-only fields through the scoped sidecar without writing the workspace snapshot', () => {
+    const store = new PortfolioStore();
+    const before = store.getState();
+    const listener = vi.fn();
+    store.subscribe(listener);
+    listener.mockClear();
+
+    const cacheUpdate = {
+      brokerNetAssetsHistory: [],
+      performanceValuations: [],
+      portfolioEquity: 500,
+      portfolioEquityUpdatedAt: 1_800_000_000_000
+    };
+    expect(store.setDerivedCacheState(cacheUpdate)).toBe(true);
+
+    expect(store.getState()).not.toBe(before);
+    expect(store.getState().portfolioEquity).toBe(500);
+    expect(store.getState().lastUpdated).toBe(before.lastUpdated);
+    expect(sharedTestStorage.has('portfolio_derived_cache_v1')).toBe(true);
+    expect(sharedTestStorage.has('margin_portfolio_state_dynamic_v2')).toBe(false);
+    expect(listener).toHaveBeenCalledTimes(1);
+
+    expect(store.setDerivedCacheState(cacheUpdate)).toBe(true);
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+
+  it('publishes in-memory cache changes without persisting the sidecar when requested', () => {
+    const store = new PortfolioStore();
+    expect(store.setDerivedCacheState({
+      brokerNetAssetsHistory: [],
+      performanceValuations: [],
+      portfolioEquity: 600
+    }, false)).toBe(true);
+    expect(store.getState().portfolioEquity).toBe(600);
+    expect(sharedTestStorage.has('portfolio_derived_cache_v1')).toBe(false);
+  });
+
+  it('falls back to the complete local snapshot when sidecar persistence fails', () => {
+    vi.stubGlobal('localStorage', {
+      getItem: sharedLocalStorage.getItem,
+      setItem: (key: string, value: string) => {
+        if (key === 'portfolio_derived_cache_v1') throw new Error('sidecar quota');
+        sharedTestStorage.set(key, String(value));
+      },
+      removeItem: sharedLocalStorage.removeItem
+    });
+    const store = new PortfolioStore();
+
+    expect(store.setDerivedCacheState({
+      brokerNetAssetsHistory: [],
+      performanceValuations: [],
+      portfolioEquity: 700
+    })).toBe(true);
+
+    expect(sharedTestStorage.has('portfolio_derived_cache_v1')).toBe(false);
+    expect(sharedTestStorage.has('margin_portfolio_state_dynamic_v2')).toBe(true);
+    const restored = loadSavedState<Partial<PortfolioState>>({});
+    expect(restored.portfolioEquity).toBe(700);
+    expect(restored.brokerNetAssetsHistory).toEqual([]);
+  });
+
+  it('keeps the previous cache snapshot when both sidecar and fallback writes fail', () => {
+    const store = new PortfolioStore();
+    const before = store.getState();
+    const listener = vi.fn();
+    store.subscribe(listener);
+    vi.stubGlobal('localStorage', {
+      getItem: sharedLocalStorage.getItem,
+      setItem: () => { throw new Error('quota'); },
+      removeItem: sharedLocalStorage.removeItem
+    });
+
+    expect(store.setDerivedCacheState({ portfolioEquity: 900 })).toBe(false);
+    expect(store.getState()).toBe(before);
+    expect(listener).not.toHaveBeenCalled();
   });
 });
 
