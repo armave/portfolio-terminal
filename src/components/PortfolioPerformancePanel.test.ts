@@ -73,7 +73,7 @@ describe('Portfolio Performance panel integration', () => {
     expect(chartSource).not.toContain('overflow-x-auto');
     expect(chartSource).toContain("data-valuation-source=\"broker\"");
     expect(chartSource).toContain('data-testid="net-assets-single-observation"');
-    expect(chartSource).toMatch(/buildNetAssetsTrendGeometry\\(\\s*renderedChartInput,[\\s\\S]*?chartInput\\s*\\)/);
+    expect(chartSource).toMatch(/buildNetAssetsTrendGeometry\(\s*renderedChartInput,[\s\S]*?chartInput\s*\)/);
     expect(chartSource).toContain('data-testid="net-assets-source"');
     expect(chartSource).not.toContain('data-testid="net-assets-fallback-warning"');
     expect(chartSource).toContain('data-testid="net-assets-source-legend"');
@@ -114,7 +114,7 @@ describe('Portfolio Performance panel integration', () => {
     expect(chartSource).toContain('data-testid="net-assets-selected-range"');
     expect(chartSource).toContain("label('Chart spans available broker observations only.')");
     expect(chartSource).toContain('data-testid="net-assets-observed-range"');
-    expect(chartSource).toMatch(/buildNetAssetsTrendGeometry\\(\\s*renderedChartInput,[\\s\\S]*?chartInput\\s*\\)/);
+    expect(chartSource).toMatch(/buildNetAssetsTrendGeometry\(\s*renderedChartInput,[\s\S]*?chartInput\s*\)/);
   });
 
   it('uses responsive numeric KPI cards and anchors the first monthly breakdown column', () => {
