@@ -97,7 +97,7 @@ describe('market data transport runtime', () => {
       for (const [logged] of output.mock.calls) {
         const entry = String(logged);
         expect(entry).toContain('"category":"market-data"');
-        expect(entry).toContain('"errorClass":"unknown"');
+        expect(entry).toContain('"errorClass":"generic-error"');
         for (const secret of ['provider.example', 'api_key=secret', 'AAPL', '$12,345']) {
           expect(entry).not.toContain(secret);
         }

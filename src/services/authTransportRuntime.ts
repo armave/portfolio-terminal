@@ -31,6 +31,8 @@ export interface AuthStartupBundle {
   cloudKey?: string;
   state?: Record<string, unknown> | null;
   stateRevision?: number;
+  stateUnchanged?: boolean;
+  statePresent?: boolean;
   guestPortfolio?: AuthGuestPortfolioBundle;
 }
 type AccountDeletedSurface = "account" | "guest-projection";
@@ -50,6 +52,8 @@ export interface AuthTransportRuntimeDependencies {
   fetchImpl?: typeof fetch;
   now?: () => number;
   clearAllRequestCaches?: () => void;
+  /** Returns the active account-scoped accepted snapshot marker, if present. */
+  getStartupSnapshotReuseMarker?: (credentialFingerprint: string) => string | null;
   warn?: (...args: unknown[]) => void;
 }
 export interface AuthTransportRuntime {
@@ -179,10 +183,16 @@ export function createAuthTransportRuntime(dependencies: AuthTransportRuntimeDep
 
   const requestStartupResource = (
     path: string,
-    token: string
-  ): Promise<{ response: Response; payload: unknown }> => fetchAndConsumeWithTimeout(
+    token: string,
+    stateRevisionHint?: number
+  ): Promise<{ response: Response; payload: unknown }> => {
+    const url = new URL(path, dependencies.apiUrl);
+    if (path === "/api/auth/startup-bundle" && Number.isSafeInteger(stateRevisionHint) && stateRevisionHint! >= 0) {
+      url.searchParams.set("stateRevision", String(stateRevisionHint));
+    }
+    return fetchAndConsumeWithTimeout(
     fetchImpl,
-    new URL(path, dependencies.apiUrl),
+    url,
     {
       method: "GET",
       headers: {
@@ -200,7 +210,32 @@ export function createAuthTransportRuntime(dependencies: AuthTransportRuntimeDep
         : await response.json().catch(() => null)
     }),
     DEFAULT_REQUEST_TIMEOUT_MS
-  );
+    );
+  };
+
+  const readStartupSnapshotReuseRevisionHint = async (token: string): Promise<number | undefined> => {
+    try {
+      const subtle = globalThis.crypto?.subtle;
+      if (!subtle || !dependencies.getStartupSnapshotReuseMarker) return undefined;
+      const digest = await subtle.digest("SHA-256", new TextEncoder().encode(token));
+      const credentialFingerprint = Array.from(new Uint8Array(digest), byte =>
+        byte.toString(16).padStart(2, "0")
+      ).join("");
+      const raw = dependencies.getStartupSnapshotReuseMarker(credentialFingerprint);
+      if (typeof raw !== "string" || !raw) return undefined;
+      const marker: unknown = JSON.parse(raw);
+      if (!marker || typeof marker !== "object" || Array.isArray(marker)) return undefined;
+      const value = marker as Record<string, unknown>;
+      if (value.version !== 1 ||
+          !Number.isSafeInteger(value.revision) || Number(value.revision) < 0 ||
+          typeof value.fingerprint !== "string" || !/^[a-f0-9]{64}$/.test(value.fingerprint) ||
+          value.credentialFingerprint !== credentialFingerprint) return undefined;
+      return Number(value.revision);
+    } catch {
+      // A cache hint is optional and never blocks or weakens the normal full startup pull.
+      return undefined;
+    }
+  };
 
   const normalizeStartupBundle = (value: unknown): AuthStartupBundle | null => {
     if (!isRecord(value)) return null;
@@ -209,18 +244,27 @@ export function createAuthTransportRuntime(dependencies: AuthTransportRuntimeDep
     if (user.role === "admin") {
       if (typeof value.cloudKey !== "string" || !value.cloudKey ||
           !Number.isSafeInteger(value.stateRevision) || Number(value.stateRevision) < 0 ||
-          !(value.state === null || isRecord(value.state))) return null;
+          !(value.state === null || isRecord(value.state)) ||
+          (value.stateUnchanged !== undefined && typeof value.stateUnchanged !== "boolean") ||
+          (value.statePresent !== undefined && typeof value.statePresent !== "boolean") ||
+          (value.stateUnchanged === true && (value.state !== null || typeof value.statePresent !== "boolean")) ||
+          (value.stateUnchanged !== true && value.statePresent !== undefined)) return null;
       if (Object.prototype.hasOwnProperty.call(value, "guestPortfolio")) return null;
       return {
         user,
         cloudKey: value.cloudKey,
         state: value.state as Record<string, unknown> | null,
-        stateRevision: Number(value.stateRevision)
+        stateRevision: Number(value.stateRevision),
+        ...(value.stateUnchanged === true ? {
+          stateUnchanged: true,
+          statePresent: value.statePresent as boolean
+        } : {})
       };
     }
     if (Object.prototype.hasOwnProperty.call(value, "cloudKey") ||
         Object.prototype.hasOwnProperty.call(value, "state") ||
         Object.prototype.hasOwnProperty.call(value, "stateRevision") ||
+        Object.prototype.hasOwnProperty.call(value, "stateUnchanged") ||
         !isRecord(value.guestPortfolio) ||
         !isRecord(value.guestPortfolio.snapshot) ||
         !Array.isArray(value.guestPortfolio.snapshot.tranches) ||
@@ -308,7 +352,8 @@ export function createAuthTransportRuntime(dependencies: AuthTransportRuntimeDep
     const cleanSecret = typeof secret === "string" ? secret.trim() : "";
     if (!cleanSecret) return null;
     try {
-      const result = await requestStartupResource("/api/auth/startup-bundle", cleanSecret);
+      const revisionHint = await readStartupSnapshotReuseRevisionHint(cleanSecret);
+      const result = await requestStartupResource("/api/auth/startup-bundle", cleanSecret, revisionHint);
       if (result.response.status === 401 || result.response.status === 403) {
         if (currentUserCache?.token === cleanSecret) currentUserCache = null;
         if (startupBundleCache?.token === cleanSecret) startupBundleCache = null;

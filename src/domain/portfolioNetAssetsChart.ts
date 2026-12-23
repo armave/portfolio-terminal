@@ -136,3 +136,19 @@ export function buildNetAssetsTrendGeometry(
     }))
   };
 }
+
+
+/** Clamp a selected period to the actual broker observations it contains. */
+export function buildNetAssetsObservedPlotBounds(
+  selectedBounds: NetAssetsPeriodBounds,
+  firstObservationAt: number,
+  latestObservationAt: number
+): NetAssetsPeriodBounds | null {
+  if (!Number.isSafeInteger(firstObservationAt) || !Number.isSafeInteger(latestObservationAt) ||
+      firstObservationAt <= 0 || latestObservationAt < firstObservationAt ||
+      !Number.isSafeInteger(selectedBounds.startAt) || !Number.isSafeInteger(selectedBounds.endAt) ||
+      selectedBounds.endAt < selectedBounds.startAt) return null;
+  const startAt = Math.max(selectedBounds.startAt, firstObservationAt);
+  const endAt = Math.min(selectedBounds.endAt, latestObservationAt);
+  return endAt < startAt ? null : { startAt, endAt };
+}

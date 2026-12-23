@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildNetAssetsObservedPlotBounds,
   buildNetAssetsPeriodBounds,
   buildNetAssetsTrendGeometry
 } from './portfolioNetAssetsChart';
@@ -97,6 +98,31 @@ describe('Net Assets trend geometry', () => {
     expect(geometry?.dateAxisTicks).toHaveLength(5);
     expect(geometry?.dateAxisTicks[0]).toEqual({ timestamp: startAt, x: 160 });
     expect(geometry?.dateAxisTicks[4]).toEqual({ timestamp: endAt, x: 862 });
+  });
+
+
+  it('clamps the plotted range to actual broker observation coverage', () => {
+    const selected = {
+      startAt: Date.UTC(2026, 0, 1),
+      endAt: Date.UTC(2026, 11, 31, 23, 59, 59, 999)
+    };
+    const first = Date.UTC(2026, 10, 16);
+    const latest = Date.UTC(2026, 11, 22);
+    const observed = buildNetAssetsObservedPlotBounds(selected, first, latest);
+    expect(observed).toEqual({ startAt: first, endAt: latest });
+    const geometry = buildNetAssetsTrendGeometry([
+      { timestamp: first, equity: 7_536.54 },
+      { timestamp: latest, equity: 8_139.89 }
+    ], observed || undefined);
+    expect(geometry?.points.map(point => point.x)).toEqual([160, 862]);
+    expect(geometry?.dateAxisTicks[0].timestamp).toBe(first);
+    expect(geometry?.dateAxisTicks[4].timestamp).toBe(latest);
+  });
+
+  it('rejects invalid or disjoint observation coverage bounds', () => {
+    expect(buildNetAssetsObservedPlotBounds({ startAt: 100, endAt: 200 }, 0, 200)).toBeNull();
+    expect(buildNetAssetsObservedPlotBounds({ startAt: 100, endAt: 200 }, 150, 149)).toBeNull();
+    expect(buildNetAssetsObservedPlotBounds({ startAt: 100, endAt: 200 }, 201, 300)).toBeNull();
   });
 
   it('keeps a single observation visible and rejects non-finite or duplicate samples', () => {

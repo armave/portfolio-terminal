@@ -3,7 +3,7 @@ export type SafeDiagnosticCategory =
   | 'browser-storage' | 'credential-storage' | 'cloud-sync' | 'closed-history'
   | 'market-data' | 'broker-stream' | 'broker-data' | 'portfolio-rollover' | 'startup' | 'portfolio-store' | 'auth';
 
-type SafeErrorClass = 'aborted' | 'timeout' | 'storage-limit' | 'browser-security' | 'malformed-data' | 'crypto-operation' | 'type-error' | 'unknown';
+type SafeErrorClass = 'aborted' | 'timeout' | 'storage-limit' | 'browser-security' | 'malformed-data' | 'crypto-operation' | 'type-error' | 'generic-error' | 'unknown';
 
 export function classifySafeDiagnosticError(error: unknown): SafeErrorClass {
   if (error === null || typeof error !== 'object') return 'unknown';
@@ -17,7 +17,7 @@ export function classifySafeDiagnosticError(error: unknown): SafeErrorClass {
     case 'SyntaxError': return 'malformed-data';
     case 'OperationError': return 'crypto-operation';
     case 'TypeError': return 'type-error';
-    default: return 'unknown';
+    default: return error instanceof Error ? 'generic-error' : 'unknown';
   }
 }
 
