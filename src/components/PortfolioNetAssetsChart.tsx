@@ -927,7 +927,7 @@ export function PortfolioNetAssetsChart({
                       {formatMoney(activeObservation.netAssets, currency)}
                     </span>
                     <span
-                      class="shrink-0 text-[10px] font-semibold tabular-nums text-emerald-300"
+                      class="shrink-0 text-[10px] font-semibold tabular-nums text-slate-100"
                       aria-label={label('Change %')}
                       data-testid="net-assets-tooltip-change-percent"
                     >
