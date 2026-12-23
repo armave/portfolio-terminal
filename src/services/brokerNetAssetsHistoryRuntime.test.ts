@@ -47,7 +47,7 @@ describe('broker Net Assets history backfill', () => {
 
   it('backfills newest dates first in bounded batches and resumes on the background scheduler', async () => {
     let history: BrokerNetAssetsObservation[] = [];
-    let nextBatch: (() => void) | null = null;
+    const scheduled = { callback: undefined as (() => void) | undefined };
     const fetchReport = vi.fn(async (date: string) => observation(date, 9000, fetchReport.mock.calls.length));
     const runtime = createBrokerNetAssetsHistoryRuntime({
       getScope: () => 'admin:session-1',
@@ -60,17 +60,17 @@ describe('broker Net Assets history backfill', () => {
       delay: async () => undefined,
       maxReportsPerBatch: 2,
       scheduleNextBatch: callback => {
-        nextBatch = callback;
-        return () => { nextBatch = null; };
+        scheduled.callback = callback;
+        return () => { scheduled.callback = undefined; };
       }
     });
 
     await expect(runtime.sync()).resolves.toBe(2);
     expect(fetchReport.mock.calls.map(([date]) => date)).toEqual(['2026-12-28', '2026-12-24']);
-    expect(nextBatch).toBeTypeOf('function');
+    expect(scheduled.callback).toBeTypeOf('function');
 
-    const resume = nextBatch;
-    nextBatch = null;
+    const resume = scheduled.callback;
+    scheduled.callback = undefined;
     resume?.();
     // The scheduled next batch starts synchronously until its first awaited report.
     await Promise.resolve();

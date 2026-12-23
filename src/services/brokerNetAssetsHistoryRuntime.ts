@@ -64,8 +64,6 @@ export function createBrokerNetAssetsHistoryRuntime(
     cancelScheduledBatch = null;
     if (inFlightScope && inFlightScope !== scope) {
       generation += 1;
-      cancelScheduledBatch?.();
-      cancelScheduledBatch = null;
       inFlight = null;
       inFlightScope = null;
     }

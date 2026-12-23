@@ -42,7 +42,8 @@ import { createPortfolioStartupLifecycleRuntime } from './src/services/portfolio
 import { resetPortfolioRuntime } from './src/services/portfolioResetRuntime';
 import { repairCurrentBrowserAppCache } from './src/services/browserProfileRepairRuntime';
 import { createPortfolioEquitySyncRuntime } from './src/services/portfolioEquitySyncRuntime';
-import { createBrokerNetAssetsHistoryRuntime, getLatestCompletedBrokerReportDate } from './src/services/brokerNetAssetsHistoryRuntime';
+import { createBrokerNetAssetsHistoryRuntime } from './src/services/brokerNetAssetsHistoryRuntime';
+import { getLatestCompletedBrokerReportDate } from './src/domain/brokerNetAssetsHistory';
 import { createTradesHistorySyncRuntime, type TradesHistorySyncMode, type TradesHistorySyncSource } from './src/services/tradesHistorySyncRuntime';
 import { createAdminClosedHistorySyncOperation } from './src/services/adminClosedHistorySyncOperation';
 import { createPortfolioStartupRuntime, type PortfolioStartupPreparation } from './src/services/portfolioStartupRuntime';
