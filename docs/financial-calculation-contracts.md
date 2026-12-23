@@ -429,7 +429,7 @@ Only finite USD observations with valid ISO report dates, `account_at_end` prove
 
 Broker-report observations are persisted separately as `brokerNetAssetsHistory`. They are merged by report date, bounded to 1,095 observations, and kept separate from `performanceValuations`. The latter may still contain app-derived estimates for the independent cash-flow-adjusted performance calculation; they are never passed to, counted by, or plotted in the Net Assets chart. A report failure preserves the last-known-good broker series and is retried later; it never writes zero or an estimated replacement.
 
-Backfill uses the New York U.S.-equity trading calendar, runs newest missing dates first, and is bounded to 50 reports per batch with at least 1,050 ms between requests. Remaining dates resume in the background after a 15-second pause. The Worker also enforces the account-scoped proxy rate limit. Session identity guards prevent a late response from being persisted after an account switch.
+Backfill uses the New York U.S.-equity trading calendar, runs newest missing dates first, and is bounded to 50 reports per batch with at least 1,050 ms between requests. Remaining dates resume in the background after a 15-second pause. The Worker also enforces its 60-per-minute proxy limit per administrator client IP and action; this limiter is shared across administrator accounts using the same client IP. Session identity guards prevent a late response from being persisted after an account switch.
 
 Historical FX conversion remains disabled. The current implementation accepts USD reports only and does not combine unlike currencies.
 
