@@ -815,7 +815,30 @@ describe('storage service', () => {
     const cloudSnapshot = {
       balance: -260,
       lastUpdated: 90,
-      positions: { MSFT: { ticker: 'MSFT', shares: 8 } },
+      positions: {
+        MSFT: {
+          ticker: 'MSFT',
+          shares: 8,
+          currentPrice: 250,
+          quoteUpdatedAt: 1_800_000_000_000,
+          quoteSource: 'Freedom TradeNet',
+          pt: 275,
+          commBuy: 0
+        }
+      },
+      brokerNetAssetsHistory: [{
+        reportDate: '2026-12-22',
+        timestamp: Date.UTC(2026, 11, 22),
+        netAssets: 12345,
+        currency: 'USD',
+        source: 'tradenet-broker-report',
+        reportType: 'account_at_end',
+        timePeriod: '23:59:59',
+        receivedAt: Date.UTC(2026, 11, 23)
+      }],
+      performanceValuations: [],
+      portfolioEquity: 12345,
+      portfolioEquityUpdatedAt: Date.UTC(2026, 11, 23),
       gatewaySecret: 'must-not-persist',
       brokerExecutedTrades: [{ id: 'history-stays-separate' }],
       cashflows: [{ id: 'cashflow-stays-separate' }]
@@ -895,7 +918,11 @@ describe('storage service', () => {
         return request;
       })
     } as unknown as IDBFactory);
-    localStorageMock.setItem.mockImplementation(() => {
+    localStorageMock.setItem.mockImplementation((key: string, value: string) => {
+      if (key === STORAGE_KEY_DERIVED_CACHE) {
+        storageMap.set(key, String(value));
+        return;
+      }
       throw new Error('Quota exceeded');
     });
 
@@ -912,15 +939,24 @@ describe('storage service', () => {
       expect(committed).not.toHaveProperty('gatewaySecret');
       expect(committed).not.toHaveProperty('brokerExecutedTrades');
       expect(committed).not.toHaveProperty('cashflows');
+      expect(committed).not.toHaveProperty('brokerNetAssetsHistory');
+      expect(committed).not.toHaveProperty('performanceValuations');
+      expect(committed).not.toHaveProperty('portfolioEquity');
+      expect((committed.positions as Record<string, Record<string, unknown>>).MSFT).not.toHaveProperty('currentPrice');
+      expect(storageMap.has(STORAGE_KEY_DERIVED_CACHE)).toBe(true);
       expect(recovery).toMatchObject({
         balance: -190,
         positions: { AAPL: { shares: 5 } },
         lastUpdated: 150
       });
       expect(storageMap.has('margin_portfolio_state_dynamic_v2_recovery_v1')).toBe(false);
-      expect(loadSavedState({})).toMatchObject({
+      const restoredCloudSnapshot = loadSavedState({}) as Record<string, unknown>;
+      expect(restoredCloudSnapshot).toMatchObject({
         balance: -260,
-        positions: { MSFT: { shares: 8 } }
+        brokerNetAssetsHistory: [{ netAssets: 12345 }],
+        performanceValuations: [],
+        portfolioEquity: 12345,
+        positions: { MSFT: { shares: 8, currentPrice: 250, quoteSource: 'Freedom TradeNet' } }
       });
 
       // The next account scope cannot read this administrator's IndexedDB row.

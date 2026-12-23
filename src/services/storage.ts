@@ -485,7 +485,7 @@ export async function saveAuthoritativeCloudPortfolioSnapshot<TState extends obj
       indexed.recovery,
       portfolioStateSnapshotCacheByScope.get(scope) ?? null
     ]).current;
-    const nextSnapshot = toStoredSnapshot(state);
+    let nextSnapshot = toStoredSnapshot(state);
     if (!previousSnapshot || !nextSnapshot) return false;
 
     // A monotonically newer local checkpoint makes the IndexedDB row win the
@@ -498,12 +498,33 @@ export async function saveAuthoritativeCloudPortfolioSnapshot<TState extends obj
     nextSnapshot.lastUpdated = savedAt;
 
     const resetRecovery = isExplicitPortfolioReset(nextSnapshot);
+    // First commit the complete cache-bearing snapshot. This is the durable
+    // fallback if sidecar persistence or the compact follow-up transaction fails.
     await writePortfolioStateRecoveryRecordsToIndexedDB(
       nextSnapshot,
       resetRecovery ? nextSnapshot : previousSnapshot,
       scope,
       resetRecovery
     );
+
+    if (savePortfolioDerivedCache(state as Partial<PortfolioState>, savedAt, scope)) {
+      const compactCurrent = stripPortfolioDerivedCacheFields(nextSnapshot);
+      const compactRecovery = stripPortfolioDerivedCacheFields(previousSnapshot);
+      try {
+        // The cache sidecar now owns volatile observations. Replace the complete
+        // IndexedDB records only after the sidecar is durable; the preceding
+        // transaction remains a complete recovery point if this rewrite fails.
+        await writePortfolioStateRecoveryRecordsToIndexedDB(
+          compactCurrent,
+          resetRecovery ? compactCurrent : compactRecovery,
+          scope,
+          resetRecovery
+        );
+        nextSnapshot = compactCurrent;
+      } catch (error) {
+        logSafeDiagnostic('warn', 'browser-storage', error);
+      }
+    }
 
     // The durable current and last-known-good records now exist together.
     // Update the runtime cache before best-effort localStorage mirroring.
