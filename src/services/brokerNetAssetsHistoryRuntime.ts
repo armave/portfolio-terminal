@@ -15,6 +15,8 @@ export interface BrokerNetAssetsHistoryRuntimeDependencies {
   onChanged: (scope: string, count: number) => void;
   delay?: (milliseconds: number) => Promise<void>;
   minimumRequestIntervalMs?: number;
+  maxReportsPerBatch?: number;
+  scheduleNextBatch?: (callback: () => void, delayMs: number) => () => void;
 }
 
 export interface BrokerNetAssetsHistoryRuntime {
@@ -31,14 +33,22 @@ export function createBrokerNetAssetsHistoryRuntime(
   const minimumRequestIntervalMs = Number.isSafeInteger(dependencies.minimumRequestIntervalMs) &&
     Number(dependencies.minimumRequestIntervalMs) >= 0
     ? Number(dependencies.minimumRequestIntervalMs)
-    : 1_000;
+    : 1_050;
+  const maxReportsPerBatch = Number.isSafeInteger(dependencies.maxReportsPerBatch) &&
+    Number(dependencies.maxReportsPerBatch) > 0
+    ? Math.min(60, Number(dependencies.maxReportsPerBatch))
+    : 50;
+  const batchPauseMs = 15_000;
 
   let generation = 0;
   let inFlight: Promise<number> | null = null;
   let inFlightScope: string | null = null;
+  let cancelScheduledBatch: (() => void) | null = null;
 
   const reset = (): void => {
     generation += 1;
+    cancelScheduledBatch?.();
+    cancelScheduledBatch = null;
     inFlight = null;
     inFlightScope = null;
   };
@@ -63,8 +73,12 @@ export function createBrokerNetAssetsHistoryRuntime(
             .filter(isBrokerNetAssetsObservation)
             .map(observation => observation.reportDate)
         );
+        // Fill the newest gaps first so the chart becomes useful immediately.
+        // Older dates are fetched in bounded batches on a background schedule.
         const missingDates = listBrokerReportBusinessDates(startDate, endDate)
-          .filter(reportDate => !existingDates.has(reportDate));
+          .filter(reportDate => !existingDates.has(reportDate))
+          .slice(-maxReportsPerBatch)
+          .reverse();
 
         for (let index = 0; index < missingDates.length; index += 1) {
           if (!current()) break;
@@ -98,6 +112,22 @@ export function createBrokerNetAssetsHistoryRuntime(
         return changed;
       } finally {
         if (changed > 0 && current()) dependencies.onChanged(scope, changed);
+        if (current() && dependencies.scheduleNextBatch && !cancelScheduledBatch) {
+          const { startDate, endDate } = dependencies.getRange();
+          const storedDates = new Set(
+            dependencies.getHistory()
+              .filter(isBrokerNetAssetsObservation)
+              .map(observation => observation.reportDate)
+          );
+          const hasRemainingDates = listBrokerReportBusinessDates(startDate, endDate)
+            .some(reportDate => !storedDates.has(reportDate));
+          if (hasRemainingDates) {
+            cancelScheduledBatch = dependencies.scheduleNextBatch(() => {
+              cancelScheduledBatch = null;
+              if (current()) void sync();
+            }, batchPauseMs);
+          }
+        }
       }
     };
 

@@ -1,4 +1,5 @@
 import type { BrokerNetAssetsObservation } from '../types/portfolio';
+import { isTradingDay } from './tradingCalendar';
 
 const DAY_MS = 86_400_000;
 const MAX_BROKER_NET_ASSETS_OBSERVATIONS = 1095;
@@ -7,7 +8,7 @@ export function isBrokerNetAssetsObservation(value: unknown): value is BrokerNet
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   const row = value as Record<string, unknown>;
   const reportDate = row.reportDate;
-  if (typeof reportDate !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}$/.test(reportDate)) return false;
+  if (typeof reportDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(reportDate)) return false;
   const timestamp = Date.parse(reportDate + 'T00:00:00.000Z');
   return Number.isSafeInteger(row.timestamp) &&
     row.timestamp === timestamp &&
@@ -55,8 +56,7 @@ function shiftDateOnly(date: string, days: number): string {
 export function getLatestCompletedBrokerReportDate(now = Date.now()): string {
   let date = shiftDateOnly(dateOnlyAt(now, 'America/New_York'), -1);
   while (true) {
-    const weekday = new Date(date + 'T00:00:00.000Z').getUTCDay();
-    if (weekday !== 0 && weekday !== 6) return date;
+    if (isTradingDay(new Date(date + 'T12:00:00.000Z'))) return date;
     date = shiftDateOnly(date, -1);
   }
 }
@@ -71,8 +71,9 @@ export function listBrokerReportBusinessDates(startDate: string, endDate: string
 
   const dates: string[] = [];
   for (let timestamp = startAt; timestamp <= endAt; timestamp += DAY_MS) {
-    const weekday = new Date(timestamp).getUTCDay();
-    if (weekday !== 0 && weekday !== 6) dates.push(new Date(timestamp).toISOString().slice(0, 10));
+    if (isTradingDay(new Date(timestamp + 12 * 60 * 60 * 1000))) {
+      dates.push(new Date(timestamp).toISOString().slice(0, 10));
+    }
   }
   return dates.slice(-MAX_BROKER_NET_ASSETS_OBSERVATIONS);
 }

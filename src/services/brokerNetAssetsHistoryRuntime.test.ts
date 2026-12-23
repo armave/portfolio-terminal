@@ -37,7 +37,7 @@ describe('broker Net Assets history backfill', () => {
 
     await expect(runtime.sync()).resolves.toBe(3);
     expect(fetchReport.mock.calls.map(([date]) => date)).toEqual([
-      '2026-12-18', '2026-12-22', '2026-12-23'
+      '2026-12-23', '2026-12-22', '2026-12-18'
     ]);
     expect(history.map(item => item.reportDate)).toEqual([
       '2026-12-18', '2026-12-21', '2026-12-22', '2026-12-23'
