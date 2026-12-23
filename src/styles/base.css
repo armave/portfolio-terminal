@@ -23,3 +23,14 @@ body::before {
   content: none;
 }
 
+/* Keep viewport-level body overrides unlayered with the base body rule. */
+@media (max-width: 767px) {
+  body {
+    padding-top: max(0.5rem, env(safe-area-inset-top)) !important;
+    padding-bottom: max(0.5rem, env(safe-area-inset-bottom)) !important;
+    padding-left: max(0.5rem, env(safe-area-inset-left)) !important;
+    padding-right: max(0.5rem, env(safe-area-inset-right)) !important;
+    line-height: 1.45;
+  }
+}
+

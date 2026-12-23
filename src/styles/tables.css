@@ -87,14 +87,6 @@
     font-size: 16px !important;
   }
 
-  body {
-    padding-top: max(0.5rem, env(safe-area-inset-top)) !important;
-    padding-bottom: max(0.5rem, env(safe-area-inset-bottom)) !important;
-    padding-left: max(0.5rem, env(safe-area-inset-left)) !important;
-    padding-right: max(0.5rem, env(safe-area-inset-right)) !important;
-    line-height: 1.45;
-  }
-
   td,
   th {
     padding: 6px 8px;
