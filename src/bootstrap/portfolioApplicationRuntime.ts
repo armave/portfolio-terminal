@@ -1,7 +1,7 @@
 import { logSafeDiagnostic } from '../services/safeDiagnostics';
 import { createAuthSessionController, createAuthSessionStateStore } from '../application/authSessionController';
 import { createSyncController, createPortfolioSyncController } from '../application/syncController';
-import { createMarketDataController, createMarketDataStatusStore } from '../application/marketDataController';
+import { createMarketDataController, createMarketDataStatusStore, createTradeNetStreamController } from '../application/marketDataController';
 import { createNavigationController } from '../application/navigationController';
 import type { ApplicationRuntime } from '../application/applicationRuntime';
 import { emitUiEvent } from '../ui/uiEventBus';
@@ -23,10 +23,6 @@ import {
 import {
   calculateTargetUpsidePercent,
 } from '../features/quotes/sentiment';
-import { nextLiveQuoteRequestSequence } from '../services/quoteProvider';
-import type { FreedomQuoteStreamRuntime } from '../services/freedomQuoteStreamRuntime';
-import { setFreedomQuoteStreamStatus } from '../services/freedomQuoteStreamStatus';
-import type { FreedomAccountStreamRuntime } from '../services/freedomAccountStreamRuntime';
 import {
   recordFreedomAccountRestProbeResult,
   resolveFreedomAccountRefreshMode
@@ -76,10 +72,6 @@ import { buildPortfolioBackupFilename, createPortfolioBackupBlob, createPortfoli
 import { getLatestRolloverTimestamp, getRolloverTimestampForLocalDate, getZonedDateParts, shiftCalendarDate } from '../domain/rolloverCalendar';
 import {
   fetchYahooDeepStockData,
-  createFreedomQuoteStreamTicket,
-  buildFreedomQuoteStreamSocketUrl,
-  createFreedomAccountStreamTicket,
-  buildFreedomAccountStreamSocketUrl,
   clearCloudHistory,
   clearFreedomCashflowCache,
   pullCloudHistory,
@@ -1410,124 +1402,49 @@ function recordTrackedPrice(
   });
 }
 
-let lastFreedomLoginBlockedToastAt = 0;
 
-function reportFreedomLoginBlocked(message?: string): void {
-  const now = Date.now();
-  logSafeDiagnostic('warn', 'broker-stream', message);
-  // Account and quote streams can fail together; show one actionable notice.
-  if (now - lastFreedomLoginBlockedToastAt < 30_000) return;
-  lastFreedomLoginBlockedToastAt = now;
-  const notice = message || 'TradeNet login is blocked. Use broker password recovery or contact broker support; automatic stream retries are paused until the provider retry window ends.';
-  showToast(translateText(notice, getAppLanguage()), 'error');
-}
-
-let freedomAccountStreamRuntimePromise: Promise<FreedomAccountStreamRuntime> | null = null;
-
-function getFreedomAccountStreamRuntime(): Promise<FreedomAccountStreamRuntime> {
-  if (!freedomAccountStreamRuntimePromise) {
-    freedomAccountStreamRuntimePromise = import('../services/freedomAccountStreamAppRuntime')
-      .then(({ createFreedomAccountStreamAppRuntime }) => createFreedomAccountStreamAppRuntime({
-        createTicket: async () => {
-          const result = await createFreedomAccountStreamTicket();
-          return { ticket: result.ticket };
-        },
-        buildSocketUrl: buildFreedomAccountStreamSocketUrl,
-        getCurrentSessionKey: () => currentAccountRole && currentAccountId
-          ? `${currentAccountRole}:${currentAccountId}`
-          : '',
-        isAdmin: () => currentAccountRole === 'admin',
-        loadSavedBrokerExecutions: () => freedomBrokerAdapter.normalizeExecutions(loadSavedHistory().brokerExecutedTrades, { source: 'cache' }).data,
-        getCurrentBrokerExecutions: () => portfolioStore.getState().brokerExecutedTrades || [],
-        onStatus: (status, message) => {
-          if (status === 'connected') {
-            logAppMessage('[System]: Live TradeNet portfolio and orders streams connected.');
-          } else if (status === 'reconnecting') {
-            logSafeDiagnostic('warn', 'broker-stream', message);
-          } else if (status === 'blocked') {
-            reportFreedomLoginBlocked(message);
-          }
-        }
-      })).catch((error) => {
-        freedomAccountStreamRuntimePromise = null;
-        throw error;
-      });
-  }
-  return freedomAccountStreamRuntimePromise;
-}
+const tradeNetStreamController = createTradeNetStreamController({
+  getCurrentSessionKey: () => currentAccountRole && currentAccountId
+    ? `${currentAccountRole}:${currentAccountId}`
+    : '',
+  isAdmin: () => currentAccountRole === 'admin',
+  createAccountTicket: async () => {
+    const result = await createFreedomAccountStreamTicket();
+    return { ticket: result.ticket };
+  },
+  buildAccountSocketUrl: buildFreedomAccountStreamSocketUrl,
+  loadSavedBrokerExecutions: () =>
+    freedomBrokerAdapter.normalizeExecutions(loadSavedHistory().brokerExecutedTrades, { source: 'cache' }).data,
+  getCurrentBrokerExecutions: () => portfolioStore.getState().brokerExecutedTrades || [],
+  createQuoteTicket: async (tickers) => {
+    const result = await createFreedomQuoteStreamTicket(tickers);
+    return { ticket: result.ticket };
+  },
+  buildQuoteSocketUrl: buildFreedomQuoteStreamSocketUrl,
+  nextRequestSequence: nextLiveQuoteRequestSequence,
+  recordQuote: (ticker, price, source, updatedAt, details, requestStartedAt) =>
+    recordTrackedPrice(ticker, price, source, updatedAt, details as QuoteDetails, requestStartedAt),
+  renderAfterUpdate: () => renderBoard(),
+  logAppMessage,
+  logStreamWarning: (message) => logSafeDiagnostic('warn', 'broker-stream', message),
+  showBlockedNotice: (message) => showToast(translateText(message, getAppLanguage()), 'error')
+});
 
 function stopFreedomAccountStreamRuntime(): void {
-  if (freedomAccountStreamRuntimePromise) {
-    void freedomAccountStreamRuntimePromise.then((runtime) => runtime.stop()).catch(() => undefined);
-  }
-}
-
-let freedomQuoteStreamRuntimePromise: Promise<FreedomQuoteStreamRuntime> | null = null;
-
-function getFreedomQuoteStreamRuntime(): Promise<FreedomQuoteStreamRuntime> {
-  if (!freedomQuoteStreamRuntimePromise) {
-    freedomQuoteStreamRuntimePromise = import('../services/freedomQuoteStreamAppRuntime')
-      .then(({ createFreedomQuoteStreamAppRuntime }) => {
-        const runtime = createFreedomQuoteStreamAppRuntime({
-          createTicket: async (tickers) => {
-            const result = await createFreedomQuoteStreamTicket(tickers);
-            return { ticket: result.ticket };
-          },
-          buildSocketUrl: buildFreedomQuoteStreamSocketUrl,
-          getCurrentSessionKey: () => currentAccountRole && currentAccountId
-            ? `${currentAccountRole}:${currentAccountId}`
-            : '',
-          nextRequestSequence: nextLiveQuoteRequestSequence,
-          recordQuote: (ticker, price, source, updatedAt, details, requestStartedAt) =>
-            recordTrackedPrice(ticker, price, source, updatedAt, details as QuoteDetails, requestStartedAt),
-          renderAfterUpdate: () => {
-                        renderBoard();
-          },
-          onStatus: (status, message) => {
-            setFreedomQuoteStreamStatus(status, message);
-            if (status === 'connected') {
-              logAppMessage('[System]: Live TradeNet quote stream connected.');
-            } else if (status === 'reconnecting') {
-              logSafeDiagnostic('warn', 'broker-stream', message);
-            } else if (status === 'blocked') {
-              reportFreedomLoginBlocked(message);
-            }
-          }
-        });
-        return runtime;
-      }).catch((error) => {
-        freedomQuoteStreamRuntimePromise = null;
-        throw error;
-      });
-  }
-  return freedomQuoteStreamRuntimePromise;
+  tradeNetStreamController.stopAccountStream();
 }
 
 function stopFreedomQuoteStreamRuntime(): void {
-  if (freedomQuoteStreamRuntimePromise) {
-    void freedomQuoteStreamRuntimePromise.then((runtime) => runtime.stop()).catch(() => undefined);
-  }
+  tradeNetStreamController.stopQuoteStream();
 }
-
-
 
 /**
  * Start the private account stream for the currently authenticated administrator.
  * Broker startup calls this before attempting the one-shot account/trade/order
  * reads, allowing the persistent stream to satisfy those initial snapshots.
  */
-export async function startFreedomAccountStreamForSession(sessionKey: string): Promise<boolean> {
-  const currentSessionKey = () => currentAccountRole && currentAccountId
-    ? `${currentAccountRole}:${currentAccountId}`
-    : '';
-  if (currentAccountRole !== 'admin' || !sessionKey.startsWith('admin:') ||
-      currentSessionKey() !== sessionKey) {
-    return false;
-  }
-
-  const runtime = await getFreedomAccountStreamRuntime();
-  if (currentAccountRole !== 'admin' || currentSessionKey() !== sessionKey) return false;
-  return runtime.start(sessionKey);
+export function startFreedomAccountStreamForSession(sessionKey: string): Promise<boolean> {
+  return tradeNetStreamController.startAccountStreamForSession(sessionKey);
 }
 
 const liveQuoteRefreshCoordinator = createQuoteRefreshCoordinator(performRefreshAllLivePrices);
@@ -1580,29 +1497,12 @@ async function performRefreshAllLivePrices(force = false): Promise<boolean> {
   }
 
   try {
-    const quoteStreamRuntime = await getFreedomQuoteStreamRuntime();
-    const currentSessionKey = currentAccountRole && currentAccountId
-      ? currentAccountRole + ':' + currentAccountId
-      : '';
-    if (currentSessionKey !== sessionKey) {
-      quoteStreamRuntime.stop();
-      return true;
-    }
-
-
-    // Re-enter the idempotent start path on every quote refresh so changed
+    // Re-enter the idempotent start path on each quote refresh so changed
     // ticker sets are reconciled even while the browser socket answers pings.
-    // A PONG proves transport liveness, not fresh q data for every symbol.
-    // The bounded REST snapshot below remains the per-symbol freshness backstop.
-    launchBackgroundTask(
-      () => quoteStreamRuntime.start(tickersArray, sessionKey),
-      (streamError) => logSafeDiagnostic('warn', 'broker-stream', streamError)
-    );
+    const quoteStreamConnected = await tradeNetStreamController.startQuoteStream(tickersArray, sessionKey);
 
-    // If q is not confirmed connected (including provider login lockout), REST
-    // is the active quote transport and must be eligible on every selected
-    // 15s/30s/60s quote cycle. Keep the longer catch-up guard only while q is healthy.
-    const successTtlMs = quoteStreamRuntime.isConnected()
+    // REST fallback cadence is shorter while q is not confirmed connected.
+    const successTtlMs = quoteStreamConnected
       ? QUOTE_SNAPSHOT_SUCCESS_TTL_MS
       : QUOTE_SNAPSHOT_FALLBACK_SUCCESS_TTL_MS;
     const refreshResult = await refreshTrackedQuotes(
@@ -1649,12 +1549,7 @@ async function refreshSupplementalPortfolioData(forceAccountRest = false): Promi
     }
 
     try {
-      const accountStreamRuntime = await getFreedomAccountStreamRuntime();
-      if (currentAccountRole + ':' + currentAccountId !== sessionKey) return false;
-      launchBackgroundTask(
-        () => accountStreamRuntime.start(sessionKey),
-        (streamError) => logSafeDiagnostic('warn', 'broker-stream', streamError)
-      );
+      if (!await tradeNetStreamController.ensureAccountStreamStarted(sessionKey)) return false;
     } catch (streamError) {
       logSafeDiagnostic('warn', 'broker-stream', streamError);
     }
