@@ -14,16 +14,17 @@ import { setBreakevenText, setCloudStatusState, setCloudSyncStatus, getCloudSync
 import { shouldApplyCloudSyncStatusOutcome } from '../ui/cloudSyncStatus';
 import {
   calculatePostSaleBalanceFloorHorizon,
-  resolveCommissionConfig,
   MAX_POST_SALE_BALANCE_FLOOR_SEARCH_DAYS,
 } from '../domain/portfolio';
 import { launchBackgroundTask } from '../services/launchBackgroundTask';
+import { refreshTrackedQuotes, QUOTE_SNAPSHOT_FALLBACK_SUCCESS_TTL_MS } from '../services/quotePolling';
 import { createPortfolioBrokerRefreshRuntime } from '../services/portfolioBrokerRefreshRuntime';
 import { createPortfolioStartupLifecycleRuntime } from '../services/portfolioStartupLifecycleRuntime';
 import { resetPortfolioRuntime } from '../services/portfolioResetRuntime';
 import { repairCurrentBrowserAppCache } from '../services/browserProfileRepairRuntime';
 import { createPortfolioEquitySyncRuntime } from '../services/portfolioEquitySyncRuntime';
 import { getLatestCompletedBrokerReportDate } from '../domain/brokerNetAssetsHistory';
+import { getLatestRolloverTimestamp } from '../domain/rolloverCalendar';
 import { createPortfolioStartupRuntime, type PortfolioStartupPreparation } from '../services/portfolioStartupRuntime';
 import { createPortfolioAuthenticatedStartupRuntime } from '../services/portfolioAuthenticatedStartupRuntime';
 import { preloadDeskChunks } from '../services/deskChunkPreloader';
@@ -39,7 +40,6 @@ import {
 import { getMarketInsightsTicker, getPortfolioNetSaleProceeds, getPortfolioProjectionTickers } from '../domain/portfolioSelectors';
 import { DEFAULT_PORTFOLIO_SETTINGS, normalizePortfolioSettings } from '../domain/portfolioSettings';
 import {
-  getPositiveMarketPrice,
   isValidFreeCashInput,
   isValidSignedAccountBalance
 } from '../domain/portfolioValuation';
@@ -93,7 +93,6 @@ import {
   saveGatewaySecret,
   setGatewaySecret,
   saveQuoteRefreshInterval,
-  getPortfolioPerformancePeriodPreference,
   saveState,
 } from '../services/storage';
 import {
@@ -109,7 +108,7 @@ import { calculatePortfolioValuation } from '../domain/portfolioValuation';
 import { formatUSD } from '../utils/formatters';
 import { migrateLegacyCloudHoldingsToPositions, portfolioStore } from '../store/portfolioStore';
 import { createBlankPortfolioState } from '../store/portfolioDefaults';
-import { normalizeSavedFreedomCashflows, parseFreedomCashflowDate } from '../domain/freedomCashflows';
+import { normalizeSavedFreedomCashflows } from '../domain/freedomCashflows';
 import { createGuestPortfolioAssignmentRuntime } from '../services/guestPortfolioAssignmentRuntime';
 import { createSessionIdentityGuard } from '../utils/sessionIdentityGuard';
 import type { BrokerAssumptions, PortfolioState, QuoteDetails } from '../types/portfolio';
@@ -178,7 +177,6 @@ const portfolioBrokerRefreshRuntime = createPortfolioBrokerRefreshRuntime();
 // role-aware portfolio auto-refresh scheduler.
 
 // Cached broker limit prices must win over default targets during asynchronous refreshes.
-let activeLimitSellTargets: Record<string, number> = {};
 
 // ==========================================
 // CLOUDFLARE WORKERS KV REPLICATION ENGINE
@@ -433,7 +431,7 @@ async function pushStateToCloud(forceImmediate = false, announceProgress = false
 // Keep the canonical store snapshot and its live getter at this boundary; the
 // controller supplies both to syncCloudStateService for every accepted operation.
 async function syncCloudState(
-  mode = 'push',
+  mode: 'push' | 'pull' = 'push',
   pullOptions: {
     protectLocalEditsDuringPull?: boolean;
     replaceLocalState?: boolean;
@@ -447,24 +445,6 @@ async function syncCloudState(
   // getState: () => portfolioStore.getState(),
   // if (pullOptions.announceProgress !== true) return;
   return cloudSyncController.syncCloudState(mode, pullOptions);
-}
-
-async function pullCloudAndRewriteLocal(
-  parsedState: Record<string, unknown>,
-  replaceLocalState = false,
-  cloudAuthoritative = false,
-  isCurrentSession: () => boolean = () => true
-): Promise<void> {
-  return cloudSyncController.pullCloudAndRewriteLocal(
-    parsedState,
-    replaceLocalState,
-    cloudAuthoritative,
-    isCurrentSession
-  );
-}
-
-function flushDeferredStartupCloudWrite(): void {
-  cloudSyncController.releaseStartupCloudWrites();
 }
 
 function releaseStartupCloudWrites(): void {
@@ -764,10 +744,6 @@ const livePortfolioMarketDataRuntime = createLivePortfolioMarketDataRuntime({
 
 function refreshAllLivePrices(force = false): Promise<boolean> {
   return livePortfolioMarketDataRuntime.refreshAllLivePrices(force);
-}
-
-function refreshAllLivePricesAfterCurrent(force = false): Promise<boolean> {
-  return livePortfolioMarketDataRuntime.refreshAllLivePricesAfterCurrent(force);
 }
 
 function refreshSupplementalPortfolioData(forceAccountRest = false): Promise<boolean> {
