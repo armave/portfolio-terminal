@@ -160,7 +160,8 @@ export function App() {
   }), [
     permissions.canViewMarginDesk,
     permissions.canViewClosedHistory,
-    permissions.canViewGuestTrancheHistory
+    permissions.canViewGuestTrancheHistory,
+    applicationRuntime
   ]);
   const marginPositionTickers = usePortfolioSelector(
     (state) => Object.keys(state.positions || {}),

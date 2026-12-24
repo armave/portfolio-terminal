@@ -1,4 +1,12 @@
 export interface NetAssetsBackfillStatus {
+
+import type { FreedomExecutedTrade } from '../types/freedomTrade';
+import type { FreedomAccountStreamRuntime } from '../services/freedomAccountStreamRuntime';
+import type { FreedomQuoteStreamRuntime } from '../services/freedomQuoteStreamRuntime';
+import type { FreedomAccountStreamAppDependencies } from '../services/freedomAccountStreamAppRuntime';
+import type { FreedomQuoteStreamAppRuntimeDependencies } from '../services/freedomQuoteStreamAppRuntime';
+import { setFreedomQuoteStreamStatus } from '../services/freedomQuoteStreamStatus';
+import { launchBackgroundTask } from '../services/launchBackgroundTask';
   syncing: boolean;
   remainingCount: number;
 }
@@ -71,14 +79,6 @@ export function createMarketDataController(
   };
 }
 
-
-import type { FreedomExecutedTrade } from '../types/freedomTrade';
-import type { FreedomAccountStreamRuntime } from '../services/freedomAccountStreamRuntime';
-import type { FreedomQuoteStreamRuntime } from '../services/freedomQuoteStreamRuntime';
-import type { FreedomAccountStreamAppDependencies } from '../services/freedomAccountStreamAppRuntime';
-import type { FreedomQuoteStreamAppRuntimeDependencies } from '../services/freedomQuoteStreamAppRuntime';
-import { setFreedomQuoteStreamStatus } from '../services/freedomQuoteStreamStatus';
-import { launchBackgroundTask } from '../services/launchBackgroundTask';
 
 export interface TradeNetStreamControllerDependencies {
   getCurrentSessionKey(): string;
