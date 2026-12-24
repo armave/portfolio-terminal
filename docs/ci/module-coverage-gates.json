@@ -14,30 +14,40 @@
   "modules": {
     "worker.js": {
       "baseline": {
-        "lines": 78.24,
-        "statements": 75.08,
-        "functions": 76.96,
-        "branches": 67.18
+        "lines": 91.61,
+        "statements": 85.97,
+        "functions": 75.86,
+        "branches": 82.93
       },
       "minimum": {
         "lines": 76,
         "statements": 73,
         "functions": 74,
         "branches": 65
+      },
+      "baselineSource": {
+        "commit": "52927ab60d3476de1e17870206760f9437da0986",
+        "workflowRunId": 51572220638,
+        "capturedAt": "2026-12-24T11:09:42Z"
       }
     },
     "state-store.js": {
       "baseline": {
-        "lines": 79.13,
-        "statements": 75.43,
-        "functions": 83.27,
-        "branches": 74.33
+        "lines": 85.91,
+        "statements": 83.33,
+        "functions": 90.79,
+        "branches": 79.36
       },
       "minimum": {
         "lines": 77,
         "statements": 73,
         "functions": 81,
         "branches": 72
+      },
+      "baselineSource": {
+        "commit": "52927ab60d3476de1e17870206760f9437da0986",
+        "workflowRunId": 51572220638,
+        "capturedAt": "2026-12-24T11:09:42Z"
       }
     },
     "src/domain/brokerTransactionReconciliation.ts": {
@@ -470,30 +480,40 @@
     },
     "worker/brokerStreamStore.js": {
       "baseline": {
-        "lines": 95,
-        "statements": 93,
-        "functions": 95,
-        "branches": 88
+        "lines": 86.19,
+        "statements": 82.19,
+        "functions": 90,
+        "branches": 79.12
       },
       "minimum": {
         "lines": 85,
         "statements": 82,
         "functions": 85,
         "branches": 75
+      },
+      "baselineSource": {
+        "commit": "52927ab60d3476de1e17870206760f9437da0986",
+        "workflowRunId": 51572220638,
+        "capturedAt": "2026-12-24T11:09:42Z"
       }
     },
     "worker/freedomRoutes.js": {
       "baseline": {
-        "lines": 78.24,
-        "statements": 75.08,
-        "functions": 76.96,
-        "branches": 67.18
+        "lines": 100,
+        "statements": 100,
+        "functions": 100,
+        "branches": 100
       },
       "minimum": {
         "lines": 76,
         "statements": 73,
         "functions": 74,
         "branches": 65
+      },
+      "baselineSource": {
+        "commit": "52927ab60d3476de1e17870206760f9437da0986",
+        "workflowRunId": 51572220638,
+        "capturedAt": "2026-12-24T11:09:42Z"
       }
     },
     "worker/stateRoutes.js": {
@@ -526,58 +546,78 @@
     },
     "worker/freedomSanitizers.js": {
       "baseline": {
-        "lines": 0,
-        "statements": 0,
-        "functions": 0,
-        "branches": 0
+        "lines": 97.61,
+        "statements": 94.15,
+        "functions": 100,
+        "branches": 81.67
       },
       "minimum": {
-        "lines": 0,
-        "statements": 0,
-        "functions": 0,
-        "branches": 0
+        "lines": 95,
+        "statements": 92,
+        "functions": 98,
+        "branches": 78
+      },
+      "baselineSource": {
+        "commit": "52927ab60d3476de1e17870206760f9437da0986",
+        "workflowRunId": 51572220638,
+        "capturedAt": "2026-12-24T11:09:42Z"
       }
     },
     "worker/freedomStreamRoutes.js": {
       "baseline": {
-        "lines": 0,
-        "statements": 0,
-        "functions": 0,
-        "branches": 0
+        "lines": 78.02,
+        "statements": 75.07,
+        "functions": 80,
+        "branches": 62.5
       },
       "minimum": {
-        "lines": 0,
-        "statements": 0,
-        "functions": 0,
-        "branches": 0
+        "lines": 75,
+        "statements": 72,
+        "functions": 77,
+        "branches": 60
+      },
+      "baselineSource": {
+        "commit": "52927ab60d3476de1e17870206760f9437da0986",
+        "workflowRunId": 51572220638,
+        "capturedAt": "2026-12-24T11:09:42Z"
       }
     },
     "worker/freedomAccountRoutes.js": {
       "baseline": {
-        "lines": 0,
-        "statements": 0,
-        "functions": 0,
-        "branches": 0
+        "lines": 62.5,
+        "statements": 61.36,
+        "functions": 50,
+        "branches": 68.75
       },
       "minimum": {
-        "lines": 0,
-        "statements": 0,
-        "functions": 0,
-        "branches": 0
+        "lines": 60,
+        "statements": 58,
+        "functions": 48,
+        "branches": 65
+      },
+      "baselineSource": {
+        "commit": "52927ab60d3476de1e17870206760f9437da0986",
+        "workflowRunId": 51572220638,
+        "capturedAt": "2026-12-24T11:09:42Z"
       }
     },
     "worker/freedomMarketDataRoutes.js": {
       "baseline": {
-        "lines": 0,
-        "statements": 0,
-        "functions": 0,
-        "branches": 0
+        "lines": 84.8,
+        "statements": 82.94,
+        "functions": 75,
+        "branches": 80.14
       },
       "minimum": {
-        "lines": 0,
-        "statements": 0,
-        "functions": 0,
-        "branches": 0
+        "lines": 82,
+        "statements": 80,
+        "functions": 72,
+        "branches": 77
+      },
+      "baselineSource": {
+        "commit": "52927ab60d3476de1e17870206760f9437da0986",
+        "workflowRunId": 51572220638,
+        "capturedAt": "2026-12-24T11:09:42Z"
       }
     }
   }
