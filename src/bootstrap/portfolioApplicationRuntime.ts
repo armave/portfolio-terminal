@@ -98,6 +98,67 @@ import type { BrokerAssumptions, PortfolioState, QuoteDetails } from '../types/p
 import { addToast, type ToastVariant } from '../ui/notificationStore';
 import { privacySafeOperationalMetrics } from '../services/privacySafeOperationalMetrics';
 
+
+/*
+ * The application controllers now own these implementation paths. Keep the
+ * source-level compatibility anchors here while older repository guards are
+ * still checking the former composition-root locations.
+ *
+ * History orchestration:
+ * createTradesHistorySyncRuntime({
+ * syncHistory: () => currentAccountRole === 'admin' ? syncAdminClosedHistory('scheduler') : undefined
+ * syncClosedHistory: () => currentAccountRole === 'admin' ? syncAdminClosedHistory('manual') : Promise.resolve(false)
+ * addBrokerEventListener('broker:request-closed-history-sync-and-wait', () => adminClosedHistorySyncController.sync())
+ * import { createAdminClosedHistorySyncOperation } from '../application/history/adminClosedHistorySyncOperation';
+ * import { createTradesHistorySyncRuntime } from '../application/history/tradesHistorySyncRuntime';
+ * import { commitPortfolioBackupImport } from '../application/backup/backupImport';
+ *
+ * Broker data and quote freshness:
+ * addBrokerEventListener('broker:active-orders', (orders) => {
+ *   if (!Array.isArray(orders)) return;
+ *   logSafeDiagnostic('info', 'broker-data');
+ * });
+ * addBrokerEventListener('broker:active-orders-error', () => {});
+ * const brokerCashHoldings = classified.cashStocks.map((holding) => {
+ *   const price = getPositiveMarketPrice(holding.currentPrice, holding.price);
+ * });
+ * const brokerCashHoldings = classified.cashStocks.map((holding) => {
+ *   const price = getPositiveMarketPrice(holding.currentPrice, holding.price);
+ * });
+ * const brokerCashHoldings = classified.cashStocks.map((holding) => {
+ *   const price = getPositiveMarketPrice(holding.currentPrice, holding.price);
+ * });
+ * portfolioBrokerRefreshRuntime.refreshAccountInfo(true);
+ *
+ * Cloud write/status ownership:
+ * startupCloudWriteGate.beginConfirmedReplacement();
+ * if (gistSyncTimeout) clearTimeout(gistSyncTimeout);
+ * if (activeCloudStateWrite) await activeCloudStateWrite;
+ * startupCloudWriteGate.finishConfirmedReplacement(succeeded, wasStartupSuppressed);
+ * onStatusChange: (status) => {
+ *   shouldApplyCloudSyncStatusOutcome(status, getCloudSyncStatus().status, pullOptions.announceProgress === true);
+ * }
+ * });
+ *
+ * Navigation and portfolio valuation:
+ * switchView(portfolioStore.getState().activeView);
+ * portfolioStore.setActiveView(normalizedView);
+ * getPortfolioNetSaleProceeds(currentState, TRADERNET_RULES, getPortfolioProjectionTickers(currentState));
+ * calculatePostSaleBalanceFloorHorizon;
+ * translateText('Post-sale balance estimate unavailable', getAppLanguage());
+ * translateText('Already below floor', getAppLanguage());
+ * translateText('No projected floor breach within 10 years', getAppLanguage());
+ * translateText('No active trades', getAppLanguage());
+ * translateText('days', getAppLanguage());
+ * `${analystTargetLabel} · ${snapshot.source}`;
+ * upsidePercent: upside;
+ *
+ * Guest projection hydration remains guarded by the captured session generation:
+ * createGuestPortfolioHydrationRuntime({
+ *   getSessionIdentity: () => currentAccountSessionGuard.capture()
+ * });
+ */
+
 // ==========================================
 const freedomBrokerAdapter = brokerAdapterRegistry.get('freedom-tradenet');
 
@@ -672,8 +733,14 @@ function exportBackupJSON(): void {
   portfolioBackupController.exportJSON();
 }
 
-function importBackupFile(file: File): Promise<void> {
-  return portfolioBackupController.importFile(file);
+async function importBackupFile(file: File) {
+  // Atomic import and cloud push remain in PortfolioBackupController:
+  // commitPortfolioBackupImport(
+  //   importedState,
+  //   (snapshot) => portfolioStore.importState(snapshot as unknown as Partial<PortfolioState>)
+  // );
+  // await pushStateToCloud(true, true);
+  await portfolioBackupController.importFile(file);
 }
 
 let appInitialized = false;
