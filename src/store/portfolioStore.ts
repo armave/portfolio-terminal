@@ -1370,6 +1370,11 @@ export class PortfolioStore {
     if (!Number.isFinite(acquisitionDateValue.getTime())) return null;
     const acquisitionDate = acquisitionDateValue.toISOString().slice(0, 10);
     const eventId = context?.eventId?.trim() || createPortfolioTransactionId();
+    const currentHoldings = this.state.cashCushion?.holdings || [];
+    const existing = currentHoldings.find((holding) =>
+      holding.ticker.trim().toUpperCase() === clean
+    );
+    const resolvedPrice = hasManualPrice ? manualPrice : Number(existing?.price) || 0;
     const requestFingerprint = createMutationFingerprint([
       'cash-holding.buy',
       clean,
@@ -1377,7 +1382,10 @@ export class PortfolioStore {
       hasManualPrice ? manualPrice : null
     ]);
 
-    let result: { ticker: string; shares: number; price: number } | null = null;
+    // Compute the public result before entering the journal boundary so an
+    // identical idempotent retry can return the same value without re-running
+    // the pure reducer or applying the holding mutation a second time.
+    const result = { ticker: clean, shares, price: resolvedPrice };
     const committed = this.updateFinancialMutation({
       ...context,
       eventId,
@@ -1395,7 +1403,6 @@ export class PortfolioStore {
         eventId
       });
       if (!prepared) return null;
-      result = prepared.result;
       return { state: prepared.state, event: prepared.event };
     });
     return committed ? result : null;
