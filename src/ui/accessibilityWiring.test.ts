@@ -315,7 +315,7 @@ describe('Stage 10 accessibility wiring', () => {
 
   it('gives Cash, LOTS, and Settings data tables column headers', () => {
     const paths = [
-      '../components/CashCushionHoldingsTable.tsx',
+      '../features/cashCushion/components/CashCushionHoldingsTable.tsx',
       '../components/GuestTrancheHistory.tsx',
       '../components/SettingsWorkspaceAdminSection.tsx'
     ];

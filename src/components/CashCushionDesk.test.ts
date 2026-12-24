@@ -22,7 +22,7 @@ const readCashCushionComponentSources = () => [
   '../components/CashCushionDesk.tsx',
   '../features/cashCushion/components/CashCushionHoldingsSummary.tsx',
   '../features/cashCushion/components/CashCushionGuestStocks.tsx',
-  '../components/CashCushionHoldingsTable.tsx',
+  '../features/cashCushion/components/CashCushionHoldingsTable.tsx',
   '../features/cashCushion/components/CashCushionPurchaseLots.tsx',
   '../features/cashCushion/components/CashCushionFundingAllocationEditor.tsx',
   '../features/cashCushion/presentation/cashCushionPresentation.tsx',
@@ -324,7 +324,7 @@ describe('cash holdings quote context', () => {
   it('shows administrator Market Depth controls only during an open US equity session', () => {
     const deskSource = readCashCushionComponentSources();
     const guestStocksSource = readFileSync(new URL('../features/cashCushion/components/CashCushionGuestStocks.tsx', import.meta.url), 'utf8');
-    const holdingsTableSource = readFileSync(new URL('./CashCushionHoldingsTable.tsx', import.meta.url), 'utf8');
+    const holdingsTableSource = readFileSync(new URL('../features/cashCushion/components/CashCushionHoldingsTable.tsx', import.meta.url), 'utf8');
 
     expect(holdingsTableSource).toContain('{isAdmin && marketDepthAvailable && <button');
     expect(holdingsTableSource).toContain('onClick={() => onMarketDepthRequest(h.ticker)}');

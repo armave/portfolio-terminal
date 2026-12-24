@@ -30,7 +30,7 @@ import { useCloudSyncStatus } from '../ui/uiStateStore';
 import { GuestPortfolioOverview } from './GuestPortfolioOverview';
 import { CashCushionHoldingsSummary } from '../features/cashCushion/components/CashCushionHoldingsSummary';
 import { CashCushionGuestStocks } from '../features/cashCushion/components/CashCushionGuestStocks';
-import { CashCushionHoldingsTable } from './CashCushionHoldingsTable';
+import { CashCushionHoldingsTable } from '../features/cashCushion/components/CashCushionHoldingsTable';
 import { CashCushionPurchaseLots, type CashCushionPurchaseLotRowViewModel } from '../features/cashCushion/components/CashCushionPurchaseLots';
 import type { ActiveTrancheAllocationDraft } from '../features/cashCushion/components/CashCushionFundingAllocationEditor';
 import type { GuestAnalystTarget, GuestStockCardViewModel, CashHoldingTableRenderRow } from '../features/cashCushion/presentation/cashCushionPresentation';

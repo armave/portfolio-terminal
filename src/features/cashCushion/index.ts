@@ -9,5 +9,6 @@ export * from './presentation/cashCushionPresentation';
 export * from './presentation/cashCushionViewModels';
 export * from './components/CashCushionHoldingsSummary';
 export * from './components/CashCushionGuestStocks';
+export * from './components/CashCushionHoldingsTable';
 export * from './components/CashCushionPurchaseLots';
 export * from './components/CashCushionFundingAllocationEditor';

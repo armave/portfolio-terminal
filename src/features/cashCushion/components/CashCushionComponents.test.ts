@@ -2,7 +2,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { loadRussianTranslations, setAppLanguage } from '../../../services/i18n';
 import { CashCushionHoldingsSummary } from './CashCushionHoldingsSummary';
 import { CashCushionGuestStocks } from './CashCushionGuestStocks';
-import { CashCushionHoldingsTable } from '../../../components/CashCushionHoldingsTable';
+import { CashCushionHoldingsTable } from './CashCushionHoldingsTable';
 import { CashCushionFundingAllocationEditor, type ActiveTrancheAllocationDraft } from './CashCushionFundingAllocationEditor';
 import { getGuestHoldingValuation } from '../../../domain/guestPortfolio';
 import { getCashHoldingDisplayMetrics } from '../domain/cashCushionModel';
