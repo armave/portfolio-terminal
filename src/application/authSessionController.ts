@@ -84,16 +84,69 @@ export function createAuthSessionController(
 }
 
 
-export interface GuestPortfolioHydrationController {
+
+export interface GuestPortfolioWorkspaceControllerDependencies extends Omit<
+  GuestPortfolioHydrationRuntimeDependencies,
+  'createCleanWorkspaceState' | 'importGuestWorkspace'
+> {
+  getState(): PortfolioState;
+  createBlankPortfolioState(now?: number): PortfolioState;
+  importState(state: PortfolioState): boolean;
+  saveState(state: PortfolioState): void;
+  renderBoard(): void;
+  getCloudSyncStatus(): string;
+  setCloudStatus(status: string, text: string): void;
+}
+
+export interface GuestPortfolioWorkspaceController {
   pullGuestPortfolioSnapshot(): Promise<boolean>;
 }
 
-/** Owns the role-scoped guest projection hydration runtime for the active session. */
-export function createGuestPortfolioHydrationController(
-  dependencies: GuestPortfolioHydrationRuntimeDependencies
-): GuestPortfolioHydrationController {
-  const hydration = createGuestPortfolioHydrationRuntime(dependencies);
-  return { pullGuestPortfolioSnapshot: () => hydration.pullGuestPortfolioSnapshot() };
+/** Owns guest-only workspace projection hydration and its read-only sync status. */
+export function createGuestPortfolioWorkspaceController(
+  dependencies: GuestPortfolioWorkspaceControllerDependencies
+): GuestPortfolioWorkspaceController {
+  const hydration = createGuestPortfolioHydrationRuntime({
+    getSessionIdentity: dependencies.getSessionIdentity,
+    getGuestPortfolioSnapshot: dependencies.getGuestPortfolioSnapshot,
+    getActiveView: dependencies.getActiveView,
+    getCurrentCashHoldings: dependencies.getCurrentCashHoldings,
+    createCleanWorkspaceState: () => {
+      const current = dependencies.getState();
+      return {
+        ...dependencies.createBlankPortfolioState(),
+        brokerAssumptions: current.brokerAssumptions,
+        apiKeys: current.apiKeys,
+        gatewaySecret: current.gatewaySecret,
+        autoRefreshInterval: current.autoRefreshInterval
+      };
+    },
+    importGuestWorkspace: (guestWorkspace) => {
+      if (!dependencies.importState(guestWorkspace)) return;
+      dependencies.saveState(dependencies.getState());
+      dependencies.renderBoard();
+    }
+  });
+
+  const pullGuestPortfolioSnapshot = async (): Promise<boolean> => {
+    try {
+      const refreshed = await hydration.pullGuestPortfolioSnapshot();
+      if (!refreshed) return false;
+      // Guest hydration is a read-only, server-scoped projection refresh, not a
+      // KV workspace write. Keep it out of the global write-progress animation.
+      if (dependencies.getCloudSyncStatus() !== 'syncing') {
+        dependencies.setCloudStatus('online', 'CONNECTED');
+      }
+      return true;
+    } catch (error) {
+      if (dependencies.getCloudSyncStatus() !== 'syncing') {
+        dependencies.setCloudStatus('error', 'UNAVAILABLE');
+      }
+      throw error;
+    }
+  };
+
+  return { pullGuestPortfolioSnapshot };
 }
 
 

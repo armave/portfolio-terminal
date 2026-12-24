@@ -1,6 +1,6 @@
 import { logSafeDiagnostic } from '../services/safeDiagnostics';
 import { nextLiveQuoteRequestSequence } from '../services/quoteProvider';
-import { createAuthSessionController, createAuthSessionStateStore, createGuestPortfolioHydrationController, createAuthenticatedStartupController, createPortfolioSessionController } from '../application/authSessionController';
+import { createAuthSessionController, createAuthSessionStateStore, createGuestPortfolioWorkspaceController, createAuthenticatedStartupController, createPortfolioSessionController } from '../application/authSessionController';
 import { createSyncController, createPortfolioSyncController, createPortfolioBackupController, createCloudSyncController, createAdminClosedHistorySyncController, createBrokerRulesController, createPortfolioSyncSettingsController } from '../application/syncController';
 import { createMarketDataController, createMarketDataStatusStore, createTradeNetStreamController, createLivePortfolioMarketDataRuntime, createBrokerNetAssetsHistoryController, getRequiredBrokerNetAssetsHistoryStartDate, createOvernightRolloverController, createAnalystConsensusController, createPortfolioEquitySyncController, createPostSaleFloorPresentationController } from '../application/marketDataController';
 import { createBrokerDataEventController } from '../application/brokerDataController';
@@ -107,18 +107,6 @@ const DEFAULT_TRADERNET_RULES: BrokerAssumptions = DEFAULT_BROKER_ASSUMPTIONS;
 const TRADERNET_RULES: BrokerAssumptions = { ...DEFAULT_TRADERNET_RULES };
 
 
-/** Create an empty guest workspace while retaining device/account settings. */
-function createCleanWorkspaceState(now = Date.now()): PortfolioState {
-  const current = portfolioStore.getState();
-  return {
-    ...createBlankPortfolioState(now),
-    brokerAssumptions: current.brokerAssumptions,
-    apiKeys: current.apiKeys,
-    gatewaySecret: current.gatewaySecret,
-    autoRefreshInterval: current.autoRefreshInterval
-  };
-}
-
 // Guest sessions may read the shared snapshot, but must never enqueue cloud writes.
 let canWriteCloudState = false;
 let currentAccountRole: 'admin' | 'guest' | null = null;
@@ -170,7 +158,8 @@ function setCloudStatus(status: string, text: string) {
 
 // Broker snapshot, execution, order and tranche events are owned by the broker controller.
 
-const guestPortfolioHydrationController = createGuestPortfolioHydrationController({
+
+const guestPortfolioWorkspaceController = createGuestPortfolioWorkspaceController({
   getSessionIdentity: (missingGeneration) => {
     const identity = currentAccountSessionGuard.capture();
     return {
@@ -183,15 +172,14 @@ const guestPortfolioHydrationController = createGuestPortfolioHydrationControlle
   getGuestPortfolioSnapshot,
   getActiveView: () => portfolioStore.getState().activeView,
   getCurrentCashHoldings: () => portfolioStore.getState().cashCushion?.holdings || [],
-  createCleanWorkspaceState,
-  importGuestWorkspace: (guestWorkspace) => {
-    portfolioStore.importState(guestWorkspace);
-        saveState(portfolioStore.getState());
-    renderBoard();
-  }
+  getState: () => portfolioStore.getState(),
+  createBlankPortfolioState,
+  importState: (state) => portfolioStore.importState(state),
+  saveState: (state) => { saveState(state); },
+  renderBoard,
+  getCloudSyncStatus: () => getCloudSyncStatus().status,
+  setCloudStatus
 });
-
-/** Hydrate a guest from their server-scoped projection, never from the shared portfolio. */
 
 const brokerDataEventController = createBrokerDataEventController({
   store: portfolioStore,
@@ -211,28 +199,11 @@ const brokerDataEventController = createBrokerDataEventController({
 });
 brokerDataEventController.bind();
 
-async function refreshGuestPortfolioSnapshot(): Promise<boolean> {
-  try {
-    const refreshed = await guestPortfolioHydrationController.pullGuestPortfolioSnapshot();
-    if (!refreshed) return false;
-    // Guest hydration is a read-only, server-scoped projection refresh, not a
-    // KV workspace write. Keep it out of the global write-progress animation;
-    // explicit Manual Sync owns the aggregate progress state.
-    if (getCloudSyncStatus().status !== 'syncing') {
-      setCloudStatus('online', 'CONNECTED');
-    }
-    return true;
-  } catch (error) {
-    if (getCloudSyncStatus().status !== 'syncing') {
-      setCloudStatus('error', 'UNAVAILABLE');
-    }
-    throw error;
-  }
-}
 
-async function pullGuestPortfolioSnapshot(): Promise<boolean> {
-  return refreshGuestPortfolioSnapshot();
-}
+const refreshGuestPortfolioSnapshot = (): Promise<boolean> =>
+  guestPortfolioWorkspaceController.pullGuestPortfolioSnapshot();
+
+const pullGuestPortfolioSnapshot = refreshGuestPortfolioSnapshot;
 
 let initialWorkspaceSyncSettled = false;
 
