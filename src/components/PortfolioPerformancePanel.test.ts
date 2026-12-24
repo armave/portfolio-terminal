@@ -58,6 +58,8 @@ describe('Portfolio Performance panel integration', () => {
     expect(source).toContain('report.monthlySeries?.value.points.slice(-12)');
     expect(source).toContain('buildMonthlyTrendGeometry(monthlyTrendPoints)');
     const chartSource = readFileSync(new URL('./PortfolioNetAssetsChart.tsx', import.meta.url), 'utf8');
+    const tooltipSource = readFileSync(new URL('./PortfolioNetAssetsTooltip.tsx', import.meta.url), 'utf8');
+    const formattingSource = readFileSync(new URL('./portfolioNetAssetsChartFormatting.ts', import.meta.url), 'utf8');
     expect(chartSource).toContain('data-testid="portfolio-net-assets-trend"');
     expect(chartSource).toContain("period: 'week', title: '1W'");
     expect(chartSource).toContain("period: 'three-years', title: '3Y'");
@@ -79,13 +81,13 @@ describe('Portfolio Performance panel integration', () => {
     expect(chartSource).toContain('data-testid="net-assets-source-legend"');
     expect(chartSource).toContain('data-testid="net-assets-observation"');
     expect(chartSource).toContain('data-testid="net-assets-crosshair"');
-    expect(chartSource).toContain('data-testid="net-assets-inspection-tooltip"');
+    expect(tooltipSource).toContain('data-testid="net-assets-inspection-tooltip"');
     expect(chartSource).not.toContain('data-testid="net-assets-inspection"');
-    expect(chartSource).toContain('data-tooltip-side={position.side}');
+    expect(tooltipSource).toContain('data-tooltip-side={position.side}');
     expect(chartSource).toContain('bottomInset: NET_ASSETS_TOOLTIP_AXIS_INSET');
-    expect(chartSource).toContain('data-testid="net-assets-tooltip-change-percent"');
-    expect(chartSource).toContain('formatPercentageChange(percentageChange)');
-    expect(chartSource).toContain('items-baseline justify-between gap-2 whitespace-nowrap');
+    expect(tooltipSource).toContain('data-testid="net-assets-tooltip-change-percent"');
+    expect(tooltipSource).toContain('formatPercentageChange(percentageChange)');
+    expect(tooltipSource).toContain('items-baseline justify-between gap-2 whitespace-nowrap');
     expect(chartSource).not.toContain('observationInspection.absoluteChange');
     expect(chartSource).not.toContain('formatSignedMoney');
     expect(chartSource).toContain('data-testid="net-assets-active-value-label"');
@@ -112,7 +114,7 @@ describe('Portfolio Performance panel integration', () => {
     expect(chartSource).toContain('aria-label={label(accessibleLabel)}');
     expect(chartSource).toContain('data-testid="net-assets-date-axis"');
     expect(chartSource).toContain('data-testid="net-assets-value-axis"');
-    expect(chartSource).toContain('function formatCompactAxisMoney(value: number, currency: string): string');
+    expect(formattingSource).toContain('function formatCompactAxisMoney(value: number, currency: string): string');
     expect(chartSource).toContain('formatCompactAxisMoney(line.value, currency)');
     expect(chartSource).toContain('x={isNarrowViewport ? 76 : 152}');
     expect(chartSource).toContain('x={isNarrowViewport ? tick.x * 0.5 : tick.x}');
