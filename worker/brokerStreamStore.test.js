@@ -220,10 +220,21 @@ describe("BrokerStreamDO cooldown migration boundary", () => {
     expect(duplicate.status).toBe(200);
     expect(await duplicate.json()).toMatchObject({ ok: true, saved: false, observation });
 
+    const earlierObservation = {
+      ...observation,
+      reportDate: "2026-12-22",
+      timestamp: Date.parse("2026-12-22T00:00:00.000Z"),
+      netAssets: 11_111.11,
+      receivedAt: 1_799_999_999_999
+    };
+    const earlier = await call(durableObject, path, { observation: earlierObservation });
+    expect(earlier.status).toBe(200);
+    expect(await earlier.json()).toMatchObject({ ok: true, saved: true, observation: earlierObservation });
+
     const history = await call(durableObject, path);
     expect(history.status).toBe(200);
-    expect(await history.json()).toEqual({ ok: true, observations: [observation] });
-    expect(storage.values.get("broker:net-assets-history:v1")).toEqual([observation]);
+    expect(await history.json()).toEqual({ ok: true, observations: [earlierObservation, observation] });
+    expect(storage.values.get("broker:net-assets-history:v1")).toEqual([earlierObservation, observation]);
   });
 
   it("rejects non-USD, malformed and non-finite broker observations without persisting them", async () => {
