@@ -1,3 +1,4 @@
+import { readStylesheet } from '../ui/stylesheetTestUtils';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { TrancheItem } from '../types/portfolio';
@@ -79,7 +80,7 @@ describe('tranche details rows', () => {
   });
 
   it('styles one compact responsive panel for market value and position basis', () => {
-    const stylesheet = readFileSync(new URL('../../style.css', import.meta.url), 'utf8');
+    const stylesheet = readStylesheet();
     const summaryStyles = stylesheet.slice(
       stylesheet.indexOf('/* One compact financial summary surface'),
       stylesheet.indexOf('/* Purchase tranche ledger modal')
@@ -100,9 +101,9 @@ describe('tranche details rows', () => {
   });
 
   it('keeps the tranche dialog centered in the mobile viewport', () => {
-    const stylesheet = readFileSync(new URL('../../style.css', import.meta.url), 'utf8');
+    const stylesheet = readStylesheet();
     const modalStyles = stylesheet.slice(stylesheet.indexOf('/* Purchase tranche ledger modal'));
-    const mobileStyles = modalStyles.slice(modalStyles.indexOf('@media (max-width: 640px)'));
+    const mobileStyles = modalStyles.slice(modalStyles.indexOf('@media (max-width: 639px)'));
     const backdropStyles = mobileStyles.slice(0, mobileStyles.indexOf('  .tranche-details-dialog'));
 
     expect(backdropStyles).toContain('align-items: center;');
@@ -110,15 +111,15 @@ describe('tranche details rows', () => {
   });
 
   it('centers the desktop ledger and switches to labelled lot cards on mobile', () => {
-    const stylesheet = readFileSync(new URL('../../style.css', import.meta.url), 'utf8');
+    const stylesheet = readStylesheet();
     expect(stylesheet).toContain('.tranche-details-backdrop');
     expect(stylesheet).toContain('.tranche-details-dialog');
     expect(stylesheet).toContain('.tranche-details-table-scroll');
     expect(stylesheet).toContain('min-width: 35rem;');
     expect(stylesheet).toContain('text-align: center;');
-    expect(stylesheet).toContain('@media (max-width: 640px)');
+    expect(stylesheet).toContain('@media (max-width: 639px)');
     const modalStyles = stylesheet.slice(stylesheet.indexOf('/* Purchase tranche ledger modal'));
-    const mobileStyles = modalStyles.slice(modalStyles.indexOf('@media (max-width: 640px)'));
+    const mobileStyles = modalStyles.slice(modalStyles.indexOf('@media (max-width: 639px)'));
     expect(mobileStyles).toContain('min-width: 0;');
     expect(mobileStyles).toContain('grid-template-columns: repeat(2, minmax(0, 1fr));');
     expect(mobileStyles).toContain('content: attr(data-label);');

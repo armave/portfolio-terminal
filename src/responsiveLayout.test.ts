@@ -1,9 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { readStylesheet } from './ui/stylesheetTestUtils';
 
 describe('responsive app shell width', () => {
-  const styles = readFileSync(new URL('../style.css', import.meta.url), 'utf8');
+  const styles = readStylesheet();
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const app = readFileSync(new URL('./App.tsx', import.meta.url), 'utf8');
+  const settings = readFileSync(new URL('./components/SettingsDesk.tsx', import.meta.url), 'utf8');
 
   it('keeps the desktop workspace fluid while retaining its readable maximum width', () => {
     expect(html).toContain('id="root" class="max-w-6xl mx-auto pt-10"');
@@ -12,7 +15,10 @@ describe('responsive app shell width', () => {
     const rootRule = styles.slice(rootStart, styles.indexOf('}', rootStart));
     expect(rootRule).toContain('max-width: none;');
     expect(rootRule).toContain('box-sizing: border-box;');
-    expect(styles).toMatch(/#mainTerminalView\s*\{[^}]*width:\s*min\(100%,\s*96rem\);[^}]*max-width:\s*96rem;/s);
+    expect(styles).toMatch(/\.main-terminal-view\s*\{[^}]*width:\s*min\(100%,\s*96rem\);[^}]*max-width:\s*96rem;/s);
+    expect(app).toMatch(/id="mainTerminalView"[\s\S]*?class="main-terminal-view/);
+    expect(app).toContain('projection-table-container table-scroll-wrapper');
+    expect(settings).toContain('id="settingsDesk" class="settings-desk min-w-0"');
   });
 
   it('stretches the body, root, and workspace to the mobile viewport without changing phone gutters', () => {
@@ -23,6 +29,6 @@ describe('responsive app shell width', () => {
     expect(mobileShell).toMatch(/@media \(max-width: 767px\)/);
     expect(mobileShell).toMatch(/body\s*\{[^}]*padding-left:\s*env\(safe-area-inset-left\)/);
     expect(mobileShell).toMatch(/#root\s*\{[^}]*width:\s*100%[^}]*max-width:\s*none[^}]*margin-inline:\s*0/);
-    expect(mobileShell).toMatch(/#mainTerminalView\s*\{[^}]*width:\s*100%[^}]*max-width:\s*none/);
+    expect(mobileShell).toMatch(/.main-terminal-view\s*\{[^}]*width:\s*100%[^}]*max-width:\s*none/);
   });
 });

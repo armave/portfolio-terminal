@@ -1,5 +1,6 @@
 import { nonAuthFieldProps } from '../ui/nonAuthFieldProps';
 import { emitUiEvent } from '../ui/uiEventBus';
+import { useApplicationRuntime } from '../ui/ApplicationRuntimeContext';
 import { getAppLanguage, translateText } from '../services/i18n';
 import { InfoDisclosure } from './InfoDisclosure';
 import { formatSettingsTimestamp, getManualSyncSourceResults } from './settingsPresentation';
@@ -23,6 +24,7 @@ interface SettingsSyncBackupSectionProps {
 }
 
 export function SettingsSyncBackupSection({ account, refreshInterval, handleIntervalChange, hasCloudConflict, cloudSyncStatus, syncingPortfolio, handleManualPortfolioSync, manualSyncResult, manualSyncCompletedAt, canManageBackups, dangerZoneOpen, setDangerZoneOpen }: SettingsSyncBackupSectionProps) {
+  const applicationRuntime = useApplicationRuntime();
   return (
     <>
       <section id="settings-data-section" class="settings-section" aria-labelledby="settingsDataTitle">
@@ -145,7 +147,10 @@ export function SettingsSyncBackupSection({ account, refreshInterval, handleInte
           </div>
           <button
             type="button"
-            onClick={() => emitUiEvent('settings:pull-cloud-state')}
+            onClick={() => {
+              const confirmed = window.confirm(translateText("Pulling cloud will replace this device's local portfolio with the shared KV cloud snapshot. Any changes that have not synced can be lost. Export a JSON backup first if you may need them. Continue?"));
+              if (confirmed) void applicationRuntime.sync.syncCloudState('pull', { replaceLocalState: true });
+            }}
             aria-label={translateText('Replace local portfolio from cloud')}
             class="min-h-11 rounded border border-rose-800 bg-rose-950/35 px-3 py-2 text-xs font-bold text-rose-100 hover:bg-rose-900/50"
           >{translateText('Replace local portfolio from cloud')}</button>
@@ -158,7 +163,7 @@ export function SettingsSyncBackupSection({ account, refreshInterval, handleInte
                       {canManageBackups && <div class="settings-backup-actions grid grid-cols-2 gap-2 border-t border-slate-800 pt-3">
               <button
                 type="button"
-                onClick={() => emitUiEvent('settings:export-backup')}
+                onClick={() => { void applicationRuntime.sync.exportBackup(); }}
                 aria-label={translateText('Export portfolio backup as JSON')}
                 title={translateText('Export portfolio state to JSON file')}
                 class="h-10 bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-300 text-xs font-bold px-2.5 py-1 rounded transition flex items-center justify-center text-center"
@@ -188,7 +193,7 @@ export function SettingsSyncBackupSection({ account, refreshInterval, handleInte
             </div>
                           <button
                 type="button"
-                onClick={() => emitUiEvent('settings:reset-to-blank-state')}
+                onClick={() => { void applicationRuntime.sync.resetWorkspace(); }}
                 title={translateText("Reset deletes saved portfolio and history data from this device and KV cloud. TradeNet records held by the broker are not deleted.")}
                 aria-label={translateText('Reset local and cloud portfolio data')}
                 class="h-10 bg-rose-950/60 hover:bg-rose-900 border border-rose-800 text-rose-300 text-xs font-bold px-2.5 py-1 rounded transition flex items-center justify-center text-center"

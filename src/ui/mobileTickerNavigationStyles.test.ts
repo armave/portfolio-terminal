@@ -1,7 +1,8 @@
+import { readStylesheet } from './stylesheetTestUtils';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-const stylesheet = readFileSync(new URL('../../style.css', import.meta.url), 'utf8');
+const stylesheet = readStylesheet();
 const tickerSource = readFileSync(new URL('../components/TickerTab.tsx', import.meta.url), 'utf8');
 const mobileNavigationSource = tickerSource.slice(tickerSource.indexOf('export const MobileWorkspaceNavigation'));
 const mobileRules = stylesheet.slice(stylesheet.lastIndexOf('/* Mobile workspace navigation:'));
@@ -89,10 +90,10 @@ describe('shared workspace navigation visual system', () => {
 
   it('gives tablet destinations their own row while preserving the independently scrollable ticker rail', () => {
     expect(stylesheet).toMatch(
-      /@media \(min-width: 640px\) and \(max-width: 768px\) \{[\s\S]*?#tickerTabs > \.workspace-nav-primary-list,[\s\S]*?#tickerTabs > \.workspace-nav-ticker-list/
+      /@media \(min-width: 640px\) and \(max-width: 767px\) \{[\s\S]*?#tickerTabs > \.workspace-nav-primary-list,[\s\S]*?#tickerTabs > \.workspace-nav-ticker-list/
     );
     expect(stylesheet).toMatch(
-      /@media \(min-width: 769px\) and \(max-width: 1100px\) \{[\s\S]*?#tickerTabs > \.workspace-nav-primary-list,[\s\S]*?#tickerTabs > \.workspace-nav-ticker-list/
+      /@media \(min-width: 768px\) and \(max-width: 1100px\) \{[\s\S]*?#tickerTabs > \.workspace-nav-primary-list,[\s\S]*?#tickerTabs > \.workspace-nav-ticker-list/
     );
   });
 });

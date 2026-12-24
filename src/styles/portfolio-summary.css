@@ -1,0 +1,141 @@
+/* Portfolio micro-summary: one compact surface above account equity health. */
+.portfolio-metrics-grid {
+  grid-template-columns: minmax(0, 1fr) !important;
+  gap: 0.625rem;
+  align-items: stretch;
+}
+
+
+
+.portfolio-micro-column {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.portfolio-micro-row {
+  min-width: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.portfolio-micro-row .portfolio-metric-label {
+  flex: 0 1 44%;
+  max-width: 44%;
+  margin: 0;
+  letter-spacing: 0;
+}
+
+.portfolio-micro-row .portfolio-metric-value {
+  text-align: right;
+  font-family: var(--font-mono, "JetBrains Mono", "Fira Code", "SFMono-Regular", monospace);
+}
+
+.portfolio-micro-market-primary {
+  align-items: flex-start;
+}
+
+.portfolio-micro-quote-meta {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.portfolio-micro-summary .text-rose-300,
+.portfolio-micro-summary .text-rose-400 {
+  color: #ef4444;
+}
+
+.portfolio-micro-summary .text-emerald-400 {
+  color: #22c55e;
+}
+
+.portfolio-health-summary-column {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+  width: 100%;
+  container-type: inline-size;
+  container-name: portfolio-health-summary;
+}
+
+.portfolio-health-summary-column>.margin-risk-gauge-card {
+  min-width: 0;
+  width: 100%;
+}
+
+@media (max-width: 767px) {
+
+  .portfolio-micro-column {
+    gap: 0.45rem;
+  }
+
+  .portfolio-micro-market,
+  .portfolio-micro-actions {
+    border-left: 1px solid var(--palette-white-alpha-10) !important;
+  }
+
+  .portfolio-micro-costs,
+  .portfolio-micro-actions {
+    grid-column: auto;
+    border-top: 1px solid var(--palette-white-alpha-10);
+    padding-top: 0.75rem;
+  }
+
+}
+
+@media (max-width: 420px) {
+
+  .portfolio-micro-market,
+  .portfolio-micro-actions {
+    border-left: 0 !important;
+  }
+
+  .portfolio-micro-market {
+    border-top: 1px solid var(--palette-white-alpha-10);
+  }
+
+  .portfolio-micro-costs,
+  .portfolio-micro-actions {
+    grid-column: auto;
+  }
+
+  .portfolio-micro-column {
+    padding-inline: 0.5rem;
+  }
+}
+
+/* Keep financial values readable in the desktop three-group micro-summary.
+   Long unbroken values may wrap at word boundaries, but never one character per line. */
+.portfolio-micro-row {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  align-items: start;
+  gap: 0.5rem;
+}
+
+.portfolio-micro-row .portfolio-metric-label {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: normal;
+}
+
+.portfolio-micro-row .portfolio-metric-value {
+  min-width: 0;
+  width: 100%;
+  flex: initial;
+  overflow-wrap: break-word;
+  word-break: normal;
+  white-space: normal;
+}
+
+.portfolio-micro-market-primary .portfolio-metric-value {
+  overflow-wrap: anywhere;
+}
+
+.portfolio-micro-quote-meta {
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+

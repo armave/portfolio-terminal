@@ -1,0 +1,447 @@
+/* Settings information architecture: persistent section links, compact status, and progressive disclosure. */
+.settings-desk .settings-section {
+  display: grid;
+  gap: clamp(0.65rem, 1.2cqw, 1rem);
+  min-width: 0;
+  scroll-margin-top: 7rem;
+}
+
+.settings-desk .settings-section-heading {
+  display: grid;
+  gap: 0.25rem;
+}
+
+/* Several section headings intentionally place the info trigger beside the title.
+   Keep those explicit flex rows from being converted into a two-row grid. */
+.settings-desk .settings-section-heading.flex {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.55rem;
+  min-width: 0;
+}
+
+.settings-desk .settings-section-heading.flex > h2 {
+  min-width: 0;
+  margin: 0;
+  line-height: 1.3;
+}
+
+.settings-desk .settings-section-heading.flex > [data-info-tooltip] {
+  flex: 0 0 auto;
+}
+
+.settings-desk .settings-section-heading h2 {
+  color: var(--text-primary, var(--palette-slate-200));
+  font-size: 0.875rem;
+  font-weight: 750;
+  letter-spacing: 0.015em;
+}
+
+.settings-desk .settings-section-heading p {
+  max-width: 68ch;
+  color: var(--text-muted, var(--palette-slate-400));
+  font-size: 0.6875rem;
+  line-height: 1.55;
+}
+
+.settings-desk .settings-section-nav {
+  display: block;
+  position: sticky;
+  top: 0.5rem;
+  z-index: 30;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.5rem), 1fr));
+  gap: 0.35rem;
+  min-width: 0;
+  max-width: 100%;
+  border: 1px solid var(--border-subtle, rgb(51 65 85 / 0.7));
+  border-radius: 0.8rem;
+  background: color-mix(in srgb, var(--surface-primary, var(--palette-navy-950)) 94%, transparent);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 0.6rem 1.4rem rgb(0 0 0 / 0.18);
+  padding: 0.55rem;
+}
+
+.settings-desk .settings-section-nav a {
+  display: grid;
+  align-content: center;
+  gap: 0.1rem;
+  min-width: 0;
+  border: 1px solid var(--border-subtle, rgb(51 65 85 / 0.7));
+  background: rgb(15 23 42 / 0.55);
+  color: var(--text-secondary, var(--palette-slate-300));
+  text-decoration: none;
+  transition: border-color 160ms ease, color 160ms ease, background-color 160ms ease;
+}
+
+.settings-desk .settings-section-nav a span {
+  overflow: hidden;
+  color: inherit;
+  font-weight: 700;
+  text-overflow: ellipsis;
+}
+
+.settings-desk .settings-section-nav a small {
+  overflow: hidden;
+  color: var(--text-muted, var(--palette-slate-400));
+  font-weight: 550;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+}
+
+.settings-desk .settings-section-nav a:hover {
+  border-color: rgb(34 211 238 / 0.55);
+  background: rgb(8 47 73 / 0.42);
+  color: rgb(165 243 252);
+}
+
+.settings-desk .settings-section-nav a.is-active,
+.settings-desk .settings-section-nav a[aria-current="location"] {
+  border-color: rgb(34 211 238 / 0.72);
+  background: rgb(8 47 73 / 0.58);
+  color: rgb(207 250 254);
+  box-shadow: inset 0 0 0 1px rgb(34 211 238 / 0.12);
+}
+
+.settings-desk .settings-section-nav a:focus-visible {
+  outline: 2px solid var(--border-focus, rgb(34 211 238));
+  outline-offset: 2px;
+}
+
+.settings-desk .settings-data-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+}
+
+.settings-desk .settings-data-grid>.settings-toolbar__card {
+  min-width: 0;
+  padding: clamp(0.75rem, 1.2cqw, 1rem);
+  border: 1px solid var(--border-card, rgb(51 65 85 / 0.8));
+  border-radius: var(--surface-radius, 0.875rem);
+  background: rgba(15, 23, 42, 0.34);
+}
+
+.settings-desk .settings-cadence-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.settings-desk .settings-cadence-grid>div {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+  padding: 0.7rem 0.75rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: 0.65rem;
+  background: rgb(15 23 42 / 0.42);
+}
+
+.settings-desk .settings-cadence-grid span {
+  color: var(--text-muted);
+  font-size: 0.68rem;
+  line-height: 1.4;
+}
+
+.settings-desk .settings-cadence-grid strong {
+  color: var(--text-primary);
+  font-size: 0.78rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.settings-desk .settings-manual-sync-results {
+  display: grid;
+  gap: 0.65rem;
+  min-width: 0;
+  padding: 0.8rem;
+  border: 1px solid var(--border-card);
+  border-radius: 0.75rem;
+  background: rgb(15 23 42 / 0.48);
+}
+
+.settings-desk .settings-manual-sync-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.settings-desk .settings-manual-sync-heading h3 {
+  color: var(--text-primary);
+  font-size: 0.8rem;
+  font-weight: 750;
+}
+
+.settings-desk .settings-manual-sync-heading p,
+.settings-desk .settings-manual-sync-footnote {
+  color: var(--text-muted);
+  font-size: 0.67rem;
+  line-height: 1.5;
+}
+
+.settings-desk .settings-manual-sync-results ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 0.35rem 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.settings-desk .settings-manual-sync-results li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  min-width: 0;
+  padding: 0.45rem 0;
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  font-size: 0.7rem;
+}
+
+.settings-desk .settings-manual-sync-results li strong,
+.settings-desk .settings-manual-sync-heading>span {
+  font-size: 0.68rem;
+  font-weight: 750;
+}
+
+.settings-desk .settings-manual-sync-results .is-success,
+.settings-desk .settings-manual-sync-heading .is-success {
+  color: rgb(110 231 183);
+}
+
+.settings-desk .settings-manual-sync-results .is-warning,
+.settings-desk .settings-manual-sync-heading .is-warning {
+  color: rgb(253 230 138);
+}
+
+.settings-desk .settings-subsection-heading {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.settings-desk .settings-subsection-heading h3 {
+  color: var(--text-primary);
+  font-size: 0.82rem;
+  font-weight: 750;
+}
+
+.settings-desk .settings-subsection-heading p {
+  max-width: 72ch;
+  color: var(--text-muted);
+  font-size: 0.69rem;
+  line-height: 1.5;
+}
+
+.settings-desk .settings-user-dirty {
+  color: rgb(253 230 138);
+  font-size: 0.65rem;
+  font-weight: 700;
+}
+
+.settings-desk .settings-danger-zone {
+  min-width: 0;
+  border: 1px solid rgb(127 29 29 / 0.75);
+  border-radius: 0.75rem;
+  background: rgb(69 10 10 / 0.16);
+}
+
+.settings-desk .settings-danger-zone>summary {
+  justify-content: center;
+  min-height: 2.75rem;
+  padding: 0.8rem 0.9rem;
+  color: rgb(252 165 165);
+  cursor: pointer;
+  font-size: 0.76rem;
+  font-weight: 750;
+}
+
+.settings-desk .settings-danger-zone-content {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.8rem;
+  padding: 0 0.9rem 0.9rem;
+}
+
+.settings-desk .settings-danger-zone-content>div:first-child {
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+
+.settings-desk .settings-danger-zone-content h3 {
+  color: rgb(254 202 202);
+  font-size: 0.76rem;
+  font-weight: 750;
+}
+
+.settings-desk .settings-danger-zone-content p {
+  margin-top: 0.25rem;
+  color: rgb(252 165 165 / 0.82);
+  font-size: 0.68rem;
+  line-height: 1.5;
+}
+
+.settings-desk .settings-danger-zone-content button {
+  min-height: 2.75rem;
+  width: auto;
+}
+
+.settings-desk .settings-cloud-recovery-panel {
+  border-color: rgb(120 53 15 / 0.7);
+  background: rgb(69 26 3 / 0.18);
+}
+
+.settings-desk .settings-field-group-heading {
+  grid-column: 1 / -1;
+  padding: 0.5rem 0 0.1rem;
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  font-size: 0.74rem;
+  font-weight: 750;
+}
+
+.settings-desk .settings-form-helper {
+  color: var(--text-muted);
+  font-size: 0.7rem;
+  line-height: 1.5;
+}
+
+.settings-desk .settings-rules-form label {
+  min-width: 0;
+  font-size: 0.74rem;
+  line-height: 1.4;
+}
+
+.settings-desk .settings-rules-form input,
+.settings-desk .settings-rules-form select {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.7rem;
+  border-radius: 0.6rem;
+  font-size: 0.84rem;
+  line-height: 1.25;
+}
+
+@media (max-width: 639px) {
+  .settings-desk #portfolioSettingsForm > div:last-child {
+    align-items: stretch;
+  }
+
+  .settings-desk #portfolioSettingsForm > div:last-child > span {
+    flex-basis: 100%;
+  }
+
+  .settings-desk #portfolioSettingsForm > div:last-child > div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    width: 100%;
+  }
+
+  .settings-desk #portfolioSettingsForm > div:last-child button {
+    width: 100%;
+    white-space: normal;
+  }
+}
+
+.settings-desk .settings-panel .settings-user-card-actions button:disabled {
+  cursor: not-allowed;
+}
+
+.settings-desk .settings-subsection {
+  min-width: 0;
+  padding: 0.75rem;
+  border: 1px solid var(--border-card, rgb(51 65 85 / 0.8));
+  border-radius: 0.75rem;
+  background: rgba(15, 23, 42, 0.28);
+}
+
+.settings-desk .settings-subsection>summary,
+.settings-desk .settings-device-details>summary {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.25rem;
+  cursor: pointer;
+  color: var(--text-secondary, var(--palette-slate-300));
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.35;
+  list-style: none;
+}
+
+.settings-desk .settings-subsection>summary::-webkit-details-marker,
+.settings-desk .settings-device-details>summary::-webkit-details-marker {
+  display: none;
+}
+
+.settings-desk .settings-subsection>summary::marker,
+.settings-desk .settings-device-details>summary::marker {
+  content: "";
+}
+
+.settings-desk .settings-subsection>summary::before,
+.settings-desk .settings-device-details>summary::before {
+  width: 0.45rem;
+  height: 0.45rem;
+  flex: 0 0 0.45rem;
+  align-self: center;
+  margin-inline: 0.125rem;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  content: "";
+  transform: rotate(-45deg);
+  transition: transform 140ms ease;
+}
+
+.settings-desk .settings-subsection[open]>summary::before,
+.settings-desk .settings-device-details[open]>summary::before {
+  transform: rotate(45deg);
+}
+
+.settings-desk .settings-subsection[open]>summary,
+.settings-desk .settings-device-details[open]>summary {
+  color: rgb(103 232 249);
+}
+
+.settings-desk .settings-device-details {
+  min-width: 0;
+  padding-top: 0.25rem;
+  border-top: 1px solid var(--border-subtle, rgb(51 65 85 / 0.7));
+}
+
+.settings-desk .settings-device-details>summary {
+  font-size: 0.6875rem;
+}
+
+.settings-desk .settings-account-actions>button {
+  width: 100%;
+  min-height: 2.5rem;
+}
+
+@media (max-width: 639px) {
+
+  .settings-desk .settings-section-nav {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .settings-desk .settings-data-actions>button {
+    flex: 1 1 auto;
+    min-height: 2.75rem;
+  }
+
+  .settings-desk .settings-backup-actions>button {
+    min-height: 2.75rem;
+    padding-inline: 0.35rem;
+  }
+}
+

@@ -1,6 +1,7 @@
 import { nonAuthTextFieldProps } from '../ui/nonAuthFieldProps';
 import { useState, useEffect, useReducer, useRef, useMemo, useCallback } from 'preact/hooks';
 import { useDeviceDisclosure } from '../ui/useDeviceDisclosure';
+import { useApplicationRuntime } from '../ui/ApplicationRuntimeContext';
 import { portfolioStore, usePortfolioSelector } from '../store/portfolioStore';
 import { formatUSD, formatQuoteMetadata } from '../utils/formatters';
 import { sentimentLabel, type SentimentDirection } from '../features/quotes/sentiment';
@@ -27,27 +28,35 @@ import { createGuestDirectoryState, guestDirectoryReducer } from '../domain/gues
 import { getGuestAssignedCashHoldings } from '../domain/guestPortfolio';
 import { useCloudSyncStatus } from '../ui/uiStateStore';
 import { GuestPortfolioOverview } from './GuestPortfolioOverview';
-import { CashCushionHoldingsSummary } from './CashCushionHoldingsSummary';
-import { CashCushionGuestStocks } from './CashCushionGuestStocks';
-import { CashCushionHoldingsTable } from './CashCushionHoldingsTable';
-import { CashCushionPurchaseLots, type CashCushionPurchaseLotRowViewModel } from './CashCushionPurchaseLots';
-import type { ActiveTrancheAllocationDraft } from './CashCushionFundingAllocationEditor';
-import type { GuestAnalystTarget, GuestStockCardViewModel, CashHoldingTableRenderRow } from './cashCushionPresentation';
-import { buildGuestStockCardViewModels, deriveCashCushionActiveTranches, deriveGuestAnalystTickerKey, summarizeCashCushionFundingMix } from './cashCushionViewModels';
-import { getAppLanguage, translateText } from '../services/i18n';
-import { emitUiEvent } from '../ui/uiEventBus';
 import {
   areCashCushionPortfolioStatesEqual,
   buildCashHoldingDisplayGroups,
+  buildGuestStockCardViewModels,
+  CashCushionGuestStocks,
+  CashCushionHoldingsSummary,
+  CashCushionHoldingsTable,
+  CashCushionPurchaseLots,
+  deriveCashCushionActiveTranches,
+  deriveGuestAnalystTickerKey,
   filterAndSortCashHoldingDisplayRows,
-  type CashHoldingSortKey,
   getCashHoldingDisplayMetrics,
   getReversibleBalanceAdjustmentEvents,
   selectCashCushionPortfolioState,
   shouldShowCashHoldingMarketDepth,
   summarizeCashHoldings,
-  validateActiveTrancheMixDraft,
-} from '../features/cash/cashCushionModel';
+  summarizeCashCushionFundingMix,
+  validateActiveTrancheMixDraft
+} from '../features/cashCushion';
+import { getAppLanguage, translateText } from '../services/i18n';
+import { emitUiEvent } from '../ui/uiEventBus';
+import type {
+  ActiveTrancheAllocationDraft,
+  CashCushionPurchaseLotRowViewModel,
+  CashHoldingSortKey,
+  CashHoldingTableRenderRow,
+  GuestAnalystTarget,
+  GuestStockCardViewModel
+} from '../features/cashCushion';
 import { DeskLoading } from './DeskLoading';
 import { DeskPageHeader } from './DeskPageHeader';
 import { OperationActivityIndicator } from './OperationActivityIndicator';
@@ -57,6 +66,7 @@ const freedomBrokerAdapter = brokerAdapterRegistry.get('freedom-tradenet');
 
 
 export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, guestUserId, isActive = true }: { showActiveTranches?: boolean; isAdmin?: boolean; guestUserId?: string; isActive?: boolean } = {}) {
+  const applicationRuntime = useApplicationRuntime();
   const state = usePortfolioSelector(selectCashCushionPortfolioState, areCashCushionPortfolioStatesEqual);
   const [holdingSearchQuery, setHoldingSearchQuery] = useState('');
   const holdingSearchInputRef = useRef<HTMLInputElement>(null);
@@ -215,21 +225,22 @@ export function CashCushionDesk({ showActiveTranches = false, isAdmin = false, g
       dispatchBalanceSync({ type: 'failure' });
     });
     dispatchBalanceSync({ type: 'refresh' });
-    emitUiEvent('portfolio:page-data-demand', {
-      view: 'BALANCE',
-      trigger: 'navigation',
-      resolve: (succeeded) => {
-        if (!isActive) return;
+    let requestActive = true;
+    void applicationRuntime.sync.requestPageData('BALANCE', 'navigation')
+      .then((succeeded) => {
+        if (!requestActive || !isActive) return;
         dispatchBalanceSync({ type: succeeded ? 'success' : 'failure' });
-      }
-    });
+      }, () => {
+        if (requestActive && isActive) dispatchBalanceSync({ type: 'failure' });
+      });
     return () => {
+      requestActive = false;
       removeRefreshingListener();
       removeAccountListener();
       removeRefreshCompleteListener();
       removeAccountErrorListener();
     };
-  }, [isAdmin, isActive]);
+  }, [applicationRuntime, isAdmin, isActive]);
 
   useEffect(() => {
     // Guests use their assigned portfolio snapshot and must not subscribe to

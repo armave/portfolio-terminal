@@ -1,6 +1,6 @@
 import { memo } from 'preact/compat';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { getMobileWorkspaceNavigationViews, getWorkspaceNavigationViews, isBalanceDeskView, isMarginDeskView, resolveMobileWorkspaceNavigationView, resolveTabNavigationIndex, shouldRefreshQuotesOnNavigation } from '../ui/tabNavigation';
+import { getMobileWorkspaceNavigationViews, getWorkspaceNavigationViews, isBalanceDeskView, isMarginDeskView, resolveMobileWorkspaceNavigationView, resolveTabNavigationIndex } from '../ui/tabNavigation';
 import { useActiveView, usePortfolioSelector } from '../store/portfolioStore';
 import {
   calculatePortfolioValuation,
@@ -8,7 +8,7 @@ import {
   isValidSignedAccountBalance
 } from '../domain/portfolioValuation';
 import { emitBrokerEvent } from '../services/brokerEventBus';
-import { emitUiEvent } from '../ui/uiEventBus';
+import { useApplicationRuntime } from '../ui/ApplicationRuntimeContext';
 import { calculateGuestPersonalEquity, getGuestAssignedCashHoldings, getGuestHoldingValuation } from '../domain/guestPortfolio';
 import { getAppLanguage, subscribeAppLanguage, translateText } from '../services/i18n';
 import { formatPortfolioEquityBadge } from '../ui/portfolioEquityBadge';
@@ -36,26 +36,18 @@ function workspaceNavigationButtonClass(active: boolean, ticker = false): string
 }
 
 
-function requestNavigationQuoteRefresh(): Promise<void> {
-  return new Promise<void>((resolve) => {
-    emitUiEvent('portfolio:refresh-live-prices', { resolve });
-  });
-}
-
-/** Keep header and phone destinations on the same role-aware navigation path. */
+/** Route both navigation surfaces through the canonical role-aware controller. */
 function selectWorkspaceNavigationView(
+  navigate: (view: string) => Promise<string>,
   currentView: string,
   nextView: string,
   isAdmin: boolean,
-  canViewGuestHistory: boolean,
-  onRefreshQuotes: () => void
+  canViewGuestHistory: boolean
 ): void {
+  if (currentView === nextView) return;
   if (!isAdmin && nextView !== 'BALANCE' && nextView !== 'SETTINGS' &&
       !(canViewGuestHistory && nextView === 'GUEST_HISTORY')) return;
-
-  const refreshQuotes = shouldRefreshQuotesOnNavigation(currentView, nextView, isAdmin);
-  emitUiEvent('portfolio:set-active-view', { view: nextView });
-  if (refreshQuotes) onRefreshQuotes();
+  void navigate(nextView);
 }
 
 export const TickerTabs = memo(function TickerTabs({
@@ -65,15 +57,16 @@ export const TickerTabs = memo(function TickerTabs({
   isAdmin?: boolean;
   userId?: string;
 } = {}) {
+  const applicationRuntime = useApplicationRuntime();
   const tickers = usePortfolioSelector(selectPositionTickers, areTickerListsEqual);
   const activeView = useActiveView();
   const canViewGuestHistory = !isAdmin && Boolean(userId);
   const selectView = (view: string) => selectWorkspaceNavigationView(
+    applicationRuntime.navigation.navigate,
     activeView,
     view,
     isAdmin,
-    canViewGuestHistory,
-    () => { void requestNavigationQuoteRefresh(); }
+    canViewGuestHistory
   );
   const prefetchView = (view: string) => prefetchWorkspaceDesk(view, isAdmin);
 
@@ -326,6 +319,7 @@ export const MobileWorkspaceNavigation = memo(function MobileWorkspaceNavigation
   isAdmin?: boolean;
   canViewGuestHistory?: boolean;
 }) {
+  const applicationRuntime = useApplicationRuntime();
   const [, setLanguageRevision] = useState(0);
   useEffect(() => subscribeAppLanguage(() => {
     setLanguageRevision((revision) => revision + 1);
@@ -336,11 +330,11 @@ export const MobileWorkspaceNavigation = memo(function MobileWorkspaceNavigation
   const tabButtonRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   const selectView = (view: string) => selectWorkspaceNavigationView(
+    applicationRuntime.navigation.navigate,
     activeView,
     view,
     isAdmin,
-    canViewGuestHistory,
-    () => { void requestNavigationQuoteRefresh(); }
+    canViewGuestHistory
   );
   const prefetchView = (view: string) => prefetchWorkspaceDesk(view, isAdmin);
 

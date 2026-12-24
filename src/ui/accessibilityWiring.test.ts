@@ -1,3 +1,4 @@
+import { readStylesheet } from './stylesheetTestUtils';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
@@ -22,7 +23,7 @@ describe('Stage 10 accessibility wiring', () => {
     expect(ticker).not.toContain("emitUiEvent('portfolio:sync-request'");
     expect(desk).not.toContain('PortfolioSyncButton');
     expect(desk).not.toContain('Refresh assigned data');
-    expect(settings).toContain("emitUiEvent('portfolio:sync-request'");
+    expect(settings).toContain('applicationRuntime.sync.requestManualSync()');
     expect(app).toContain("aria-label={translateText('Workspace navigation', getAppLanguage())}");
     expect(app).toContain('class="workspace-header-controls"');
     expect(app).not.toContain("emitUiEvent('portfolio:sync-request'");
@@ -74,7 +75,7 @@ describe('Stage 10 accessibility wiring', () => {
 
   it('mounts Margin Risk Overview at the document root for stable cross-device positioning', () => {
     const modal = readSource('../components/MarginRiskOverviewModal.tsx');
-    const styles = readSource('../../style.css');
+    const styles = readStylesheet();
 
     expect(modal).toContain("import { createPortal } from 'preact/compat';");
     expect(modal).toContain('document.body');
@@ -137,7 +138,7 @@ describe('Stage 10 accessibility wiring', () => {
 
   it('portals Compare Exits above app layers and constrains it to the safe viewport', () => {
     const exit = readSource('../components/ExitComparisonModal.tsx');
-    const styles = readSource('../../style.css');
+    const styles = readStylesheet();
 
     expect(exit).toContain("import { createPortal } from 'preact/compat';");
     expect(exit).toContain('document.body');
@@ -216,7 +217,7 @@ describe('Stage 10 accessibility wiring', () => {
     expect(source).toContain('focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400');
     expect(dialog).toContain('focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400');
 
-    const styles = readSource('../../style.css');
+    const styles = readStylesheet();
     expect(styles).toContain('.workspace-disclosure>summary:focus-visible');
     expect(styles).toContain('.market-insights-ticker-control select:focus-visible');
   });
@@ -231,7 +232,7 @@ describe('Stage 10 accessibility wiring', () => {
     const articleDialog = readSource('../components/MarketNewsArticleDialog.tsx');
     const summary = readSource('../components/SummaryMetricsGrid.tsx');
     const marketTools = readSource('../components/MarginMarketTools.tsx');
-    const summaryStyles = readSource('../../style.css');
+    const summaryStyles = readStylesheet();
 
     expect(marketInsights.match(/class="min-h-11 rounded border border-slate-700 px-2 py-1 text-\[10px\] font-semibold text-cyan-300 disabled:opacity-50"/g)).toHaveLength(2);
     expect(marketInsights).toContain('class="min-h-11 rounded border border-slate-700 px-2 py-1 text-[10px] font-semibold text-cyan-300 disabled:cursor-not-allowed disabled:opacity-40"');
@@ -314,7 +315,7 @@ describe('Stage 10 accessibility wiring', () => {
 
   it('gives Cash, LOTS, and Settings data tables column headers', () => {
     const paths = [
-      '../components/CashCushionHoldingsTable.tsx',
+      '../features/cashCushion/components/CashCushionHoldingsTable.tsx',
       '../components/GuestTrancheHistory.tsx',
       '../components/SettingsWorkspaceAdminSection.tsx'
     ];
@@ -333,8 +334,8 @@ describe('Stage 10 accessibility wiring', () => {
   });
 
   it('uses the same positive-price fallback across broker cash refresh and tranche valuation', () => {
-    const app = readSource('../../app.ts');
-    const cashModel = readSource('../features/cash/cashCushionModel.ts');
+    const app = readSource('../bootstrap/portfolioApplicationRuntime.ts');
+    const cashModel = readSource('../features/cashCushion/domain/cashCushionModel.ts');
     expect(app).toContain('getPositiveMarketPrice(holding.currentPrice, holding.price)');
     expect(app.split('const brokerCashHoldings = classified.cashStocks.map((holding) => {').length - 1).toBe(3);
     expect(cashModel).toContain('getCashHoldingMarketPrice(cashHolding || {}) ??');
@@ -346,20 +347,18 @@ describe('Stage 10 accessibility wiring', () => {
       readSource('../components/SettingsDesk.tsx'),
       readSource('../components/SettingsSyncBackupSection.tsx')
     ].join('\n');
-    const app = readSource('../../app.ts');
-
     expect(settings).toContain("aria-label={translateText('Replace local portfolio from cloud')}");
     expect(settings).toContain("aria-label={translateText('Reset local and cloud portfolio data')}");
     expect(settings).toContain("Replace this device's local portfolio with the latest shared cloud snapshot. Unsynced local changes can be lost; export a JSON backup first.");
     expect(settings).toContain("Pull cloud replaces this device's local portfolio with the shared KV cloud snapshot. Changes that have not synced can be lost.");
     expect(settings).toContain("Reset deletes saved portfolio and history data from this device and KV cloud. TradeNet records held by the broker are not deleted.");
     expect(settings).toContain("Export a JSON backup before pulling cloud state or resetting the portfolio.");
-    expect(app).toContain("if (!window.confirm(translateText(\"Pulling cloud will replace this device's local portfolio with the shared KV cloud snapshot. Any changes that have not synced can be lost. Export a JSON backup first if you may need them. Continue?\"))) return;");
-    expect(app).toContain("void syncCloudState('pull', { replaceLocalState: true });");
+    expect(settings).toContain("const confirmed = window.confirm(translateText(\"Pulling cloud will replace this device's local portfolio with the shared KV cloud snapshot. Any changes that have not synced can be lost. Export a JSON backup first if you may need them. Continue?\"));");
+    expect(settings).toContain("if (confirmed) void applicationRuntime.sync.syncCloudState('pull', { replaceLocalState: true });");
   });
 
   it('prevents deferred local writes from undoing an explicit cloud replacement', () => {
-    const app = readSource('../../app.ts');
+    const app = readSource('../bootstrap/portfolioApplicationRuntime.ts');
     const gate = readSource('../services/startupCloudWriteGate.ts');
 
     expect(app).toContain('startupCloudWriteGate.beginConfirmedReplacement()');

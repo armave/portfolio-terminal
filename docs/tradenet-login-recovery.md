@@ -8,12 +8,12 @@ TradeNet rejected `authByLogin` with an explicit message that the broker login w
 
 ## Worker implementation
 
-The existing `portfolio_state` Durable Object remains the single session authority for persistent account, quote and Market Depth sockets and one-shot market-status/portfolio diagnostics.
+The versioned `broker_stream` Durable Object (`BrokerStreamDO`, migration v3) is the session authority for new quote, private account/orders and Market Depth sockets plus one-shot market-status/portfolio diagnostics. Authentication, shared encrypted workspace state/history and tenant-directory metadata remain on `PortfolioStateDO` v1; `PortfolioTenantDO` v2 is unchanged.
 
 - TradeNet's documented `blocked: true` response and wait duration in its `error` field are recognized. The Worker also accepts a provider `Retry-After` header.
 - Provider durations expressed in seconds, minutes, hours or days are parsed without inventing a fallback or imposing an application maximum.
 - If TradeNet provides no usable retry window, the Durable Object stores a lockout with no expiry. It does not repeatedly attempt broker login or silently substitute a one-hour cooldown. Broker support/operator recovery is required to clear a non-expiring lockout after access is restored.
-- Only the lockout kind and an absolute expiry (or `null`) are stored under `freedom:tradenet-login-cooldown:v1`. Credentials, SID, provider payload and raw provider error text are not persisted in the cooldown.
+- Only the lockout kind and an absolute expiry (or `null`) are stored under `freedom:tradenet-login-cooldown:v1` in the v3 broker-stream Durable Object. On first use, the Worker copies an active sanitized v1 cooldown through a read-only v1 export and an idempotent v3 transaction; it never copies a SID or raw provider response, deletes the legacy record, or overwrites newer v3 cooldown state. Credentials, SID, provider payload and raw provider error text are not persisted in the cooldown.
 - Provider lockouts return HTTP 423; provider rate limits return HTTP 429. The session endpoint exposes provider-sourced `Retry-After` when available.
 - Account, quote and Market Depth ticket issuance performs a server-side session preflight. A blocked login therefore cannot mint a fresh browser socket ticket.
 - Socket upgrade handlers preserve auth, lockout and rate-limit statuses and safe retry metadata instead of obscuring provider failures as generic HTTP 502.
@@ -32,7 +32,7 @@ The Worker/authentication tests, typecheck, dependency audits, Wrangler validati
 
 ## User recovery
 
-When TradeNet supplies a valid retry window, the browser resumes ticket creation only after that provider window elapses and the Worker accepts a production login. When no usable provider timing is supplied, contact Freedom broker support. After support confirms that broker access is restored, an authorized operator must remove the non-expiring Durable Object cooldown record. There is currently no in-app or user-facing cooldown-clear control; restarting the app or signing in again does not bypass the durable lockout. Portfolio Terminal does not change stored broker credentials or attempt to unlock the broker account.
+When TradeNet supplies a valid retry window, the browser resumes ticket creation only after that provider window elapses and the Worker accepts a production login. When no usable provider timing is supplied, contact Freedom broker support. After support confirms that broker access is restored, an authorized operator must remove the non-expiring v3 broker-stream Durable Object cooldown record. There is currently no in-app or user-facing cooldown-clear control; restarting the app or signing in again does not bypass the durable lockout. Portfolio Terminal does not change stored broker credentials or attempt to unlock the broker account.
 
 ## Validation
 

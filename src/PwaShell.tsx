@@ -1,14 +1,15 @@
 import { App } from './App';
 import { OfflineStatusBanner } from './components/OfflineStatusBanner';
 import { PwaInstallPrompt } from './components/PwaInstallPrompt';
+import { ApplicationRuntimeProvider } from './ui/ApplicationRuntimeContext';
+import type { ApplicationRuntime } from './application/applicationRuntime';
 
 interface PwaShellProps {
-  onSaveGatewaySecret: (secret: string) => Promise<boolean>;
-  onStartFreedomAccountStream: (sessionKey: string) => Promise<boolean>;
+  applicationRuntime: ApplicationRuntime;
 }
 
 /** Keeps PWA controls outside account-scoped portfolio state. */
-export function PwaShell({ onSaveGatewaySecret, onStartFreedomAccountStream }: PwaShellProps) {
+export function PwaShell({ applicationRuntime }: PwaShellProps) {
   return (
     <>
       <header
@@ -32,7 +33,9 @@ export function PwaShell({ onSaveGatewaySecret, onStartFreedomAccountStream }: P
       </header>
       <OfflineStatusBanner />
       <PwaInstallPrompt />
-      <App onSaveGatewaySecret={onSaveGatewaySecret} onStartFreedomAccountStream={onStartFreedomAccountStream} />
+      <ApplicationRuntimeProvider runtime={applicationRuntime}>
+        <App />
+      </ApplicationRuntimeProvider>
     </>
   );
 }

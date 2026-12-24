@@ -1,3 +1,4 @@
+import { readStylesheet } from '../ui/stylesheetTestUtils';
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -13,7 +14,7 @@ import { loadRussianTranslations } from '../services/i18n';
 beforeAll(() => loadRussianTranslations());
 
 const status = (value: string, text = '') => ({ status: value, text });
-const stylesheet = readFileSync(new URL('../../style.css', import.meta.url), 'utf8');
+const stylesheet = readStylesheet();
 const indicatorSource = readFileSync(new URL('./CloudSyncIndicator.tsx', import.meta.url), 'utf8');
 
 describe('shared operation activity indicator integration', () => {
@@ -164,7 +165,7 @@ describe('cloud sync indicator motion', () => {
 
 describe('cloud sync progress presentation', () => {
   it('keeps scheduled guest snapshot polling out of the global cloud-write progress state', () => {
-    const source = readFileSync(new URL('../../app.ts', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+    const source = readFileSync(new URL('../bootstrap/portfolioApplicationRuntime.ts', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
     const start = source.indexOf('async function refreshGuestPortfolioSnapshot');
     const end = source.indexOf('async function pullGuestPortfolioSnapshot', start);
     const guestRefresh = source.slice(start, end);
@@ -176,7 +177,7 @@ describe('cloud sync progress presentation', () => {
   });
 
   it('does not create a timestamp-only portfolio mutation for cloud checkpoints', () => {
-    const source = readFileSync(new URL('../../app.ts', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+    const source = readFileSync(new URL('../bootstrap/portfolioApplicationRuntime.ts', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
     const start = source.indexOf('async function pushStateToCloud');
     const end = source.indexOf('\nasync function pullCloudAndRewriteLocal', start);
     const checkpoint = source.slice(start, end);
@@ -193,10 +194,10 @@ describe('cloud sync progress presentation', () => {
   });
 
   it('keeps scheduled checkpoints quiet while explicit sync operations announce progress', () => {
-    const source = readFileSync(new URL('../../app.ts', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+    const source = readFileSync(new URL('../bootstrap/portfolioApplicationRuntime.ts', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
     expect(source).toContain('async function pushStateToCloud(forceImmediate = false, announceProgress = false)');
     expect(source).toContain("syncState: () => currentAccountRole === 'admin' ? pushStateToCloud(true, false) : undefined");
     expect(source).toContain('if (pullOptions.announceProgress !== true) return;');
-    expect(source).toContain('return pushStateToCloud(true, true);');
+    expect(source).toContain('pushCloud: () => pushStateToCloud(true, true)');
   });
 });

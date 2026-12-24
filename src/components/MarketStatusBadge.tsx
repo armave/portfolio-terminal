@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { fetchFreedomMarketStatus, type FreedomMarketStatusResponse } from '../services/api';
 import { getAppLanguage, translateText } from '../services/i18n';
-import { addUiEventListener, removeUiEventListener, type UiEvent } from '../ui/uiEventBus';
+import { useApplicationRuntime } from '../ui/ApplicationRuntimeContext';
 import type { AuthUser } from '../services/api';
 import {
   getUsEquityMarketSession,
@@ -224,6 +224,7 @@ export function getMarketStatusCountdown(status: string | null | undefined, now 
 
 /** Role-visible market phase; it listens for auth changes so guests don't depend on App's initial user render. */
 export function MarketStatusBadge({ isAdmin }: { isAdmin: boolean }) {
+  const applicationRuntime = useApplicationRuntime();
   const [snapshot, setSnapshot] = useState<FreedomMarketStatusResponse | null>(null);
   const [hasAuthenticatedSession, setHasAuthenticatedSession] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -292,9 +293,9 @@ export function MarketStatusBadge({ isAdmin }: { isAdmin: boolean }) {
       }
     };
 
-    const handleUserChanged = (event: UiEvent<{ user: AuthUser | null }>) => {
-      const nextIdentity = event.detail.user
-        ? `${event.detail.user.role}:${event.detail.user.id}`
+    const handleUserChanged = (user: AuthUser | null) => {
+      const nextIdentity = user
+        ? `${user.role}:${user.id}`
         : null;
       // Startup can publish the same identity more than once (credential
       // validation followed by workspace hydration). Ignore those repeats.
@@ -302,7 +303,7 @@ export function MarketStatusBadge({ isAdmin }: { isAdmin: boolean }) {
       activeIdentity = nextIdentity;
       authGeneration += 1;
       clearMarketSessionStatusSnapshot();
-      authenticated = Boolean(event.detail.user);
+      authenticated = Boolean(user);
       if (authenticated) setMarketSessionStatusLoading();
       setHasAuthenticatedSession(authenticated);
       hasLoaded = false;
@@ -321,7 +322,7 @@ export function MarketStatusBadge({ isAdmin }: { isAdmin: boolean }) {
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible') void refresh();
     };
-    addUiEventListener('auth:user-changed', handleUserChanged);
+    const unsubscribeAuthUser = applicationRuntime.auth.subscribe(handleUserChanged);
     document.addEventListener('visibilitychange', handleVisibilityChange);
     // The first authenticated user event starts the initial request. Do not
     // fetch before identity resolution; that request would race the auth event.
@@ -333,9 +334,9 @@ export function MarketStatusBadge({ isAdmin }: { isAdmin: boolean }) {
       window.clearInterval(intervalId);
       if (transitionTimeoutId !== undefined) window.clearTimeout(transitionTimeoutId);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
-      removeUiEventListener('auth:user-changed', handleUserChanged);
+      unsubscribeAuthUser();
     };
-  }, []);
+  }, [applicationRuntime]);
 
   useEffect(() => {
     if (!hasAuthenticatedSession) return;

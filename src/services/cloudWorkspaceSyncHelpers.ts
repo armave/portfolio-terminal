@@ -1,4 +1,5 @@
 import type { PortfolioState } from '../types/portfolio';
+import { stripPortfolioDerivedCacheFields } from '../domain/portfolioDerivedCache';
 import { reconcileCloudStateSnapshots } from './cloudSnapshotReconciliation';
 import type { CloudSyncDiagnostic, CloudSyncDiagnosticReason } from './cloudSyncDiagnostics';
 
@@ -55,7 +56,7 @@ export function toCloudStateRecord(value?: CloudStateInput): CloudStateRecord {
 
 /** Remove device-only and independently revisioned data before a portfolio write. */
 export function prepareCloudStateSnapshot(value?: CloudStateInput): CloudStateRecord {
-  const snapshot = toCloudStateRecord(value);
+  const snapshot = stripPortfolioDerivedCacheFields(toCloudStateRecord(value));
   delete snapshot.gatewaySecret;
   delete snapshot.apiKeys;
   delete snapshot.marginBalance;

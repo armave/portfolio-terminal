@@ -61,8 +61,7 @@ describe('Margin Intelligence source article links', () => {
     const refreshHandler = app.slice(refreshStart, refreshEnd);
 
     expect(refreshStart).toBeGreaterThanOrEqual(0);
-    expect(refreshHandler).toContain("view: 'BALANCE'");
-    expect(refreshHandler).toContain("trigger: 'refresh'");
+    expect(refreshHandler).toContain("applicationRuntime.sync.requestPageData('BALANCE', 'refresh')");
     expect(refreshHandler).toContain('if (!portfolioDataRefreshed)');
     expect(refreshHandler).toContain("emitUiEvent('margin:intelligence-request'");
     expect(refreshHandler.indexOf('if (!portfolioDataRefreshed)'))
@@ -70,7 +69,7 @@ describe('Margin Intelligence source article links', () => {
     expect(refreshHandler).toContain('marginIntelligenceRefreshGenerationRef.current');
     expect(app).toContain('onRefresh={refreshMarginIntelligence}');
 
-    const appRuntime = readFileSync(new URL('../../app.ts', import.meta.url), 'utf8');
+    const appRuntime = readFileSync(new URL('../bootstrap/portfolioApplicationRuntime.ts', import.meta.url), 'utf8');
     expect(appRuntime).toContain("quotes: (trigger) => refreshAllLivePrices(trigger === 'startup' || trigger === 'refresh')");
     expect(appRuntime).toContain("'broker-account': (trigger) => refreshSupplementalPortfolioData(trigger === 'refresh')");
     expect(appRuntime).toContain('portfolioBrokerRefreshRuntime.refreshAccountInfo(true)');

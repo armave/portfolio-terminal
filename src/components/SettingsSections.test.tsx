@@ -32,7 +32,8 @@ describe('Settings extracted presentation sections', () => {
       account: null,
       savingLanguage: false,
       handleLanguageChange: () => undefined,
-      languageError: ''
+      languageError: '',
+      onLogout: () => undefined
     });
     const nodes = collectNodes(tree);
     expect(nodes.some(node => node.type === 'section' && node.props.id === 'settings-account-section')).toBe(true);

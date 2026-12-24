@@ -825,9 +825,11 @@ describe('portfolio broker data runtime', () => {
     const entrySource = readFileSync(new URL('../main.ts', import.meta.url), 'utf8');
 
     expect(appSource).not.toContain("from '../app'");
-    expect(appSource).toContain('startAccountStream: onStartFreedomAccountStream');
-    expect(shellSource).toContain('onStartFreedomAccountStream={onStartFreedomAccountStream}');
-    expect(entrySource).toContain('onStartFreedomAccountStream: startFreedomAccountStreamForSession');
+    expect(appSource).toContain('startAccountStream: (sessionKey) => applicationRuntime.marketData.startFreedomAccountStream(sessionKey)');
+    expect(shellSource).toContain('ApplicationRuntimeProvider runtime={applicationRuntime}');
+    expect(entrySource).toContain('const applicationRuntime = createLazyApplicationRuntime(');
+    expect(entrySource).toContain('render(h(PwaShell, {');
+    expect(entrySource).toContain('applicationRuntime');
   });
 
   it('keeps App broker runtime composition on the safe diagnostic boundary', () => {
