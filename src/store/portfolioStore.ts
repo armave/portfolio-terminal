@@ -9,10 +9,6 @@ import {
 import {
   PortfolioState,
   ClosedTrade,
-  PositionRecord,
-  TrancheItem,
-  CashStockLot,
-  CashStockHolding,
   PendingMutation
 } from '../types/portfolio';
 import type {
@@ -57,12 +53,38 @@ import {
 import type { PortfolioSnapshotOptions } from '../services/storage';
 import { calculateCommission, resolveCommissionConfig } from '../domain/portfolio';
 import { isValidFreeCashInput, isValidSignedAccountBalance } from '../domain/portfolioValuation';
-import { validateSaleCostBasisTranches } from '../domain/saleCostBasis';
-import { allocateFifoSaleTranches, buildSaleLotJournalAllocations, calculateSaleAccounting, calculateSaleCommission, createClosedTradeRecord, resolveClosedTradeTimestamp, settleSaleProceeds } from '../domain/portfolioTransactions';
 import { initializePortfolioState, normalizePortfolioState } from './portfolioStateNormalization';
 import { createBlankPortfolioState } from './portfolioDefaults';
 import { buildHoldingsProjection } from './portfolioMigrations';
 import { reducePortfolioStoreCommand } from './commands/portfolioStoreCommandReducer';
+import {
+  reducePositionBuy,
+  reducePositionTargetPrice,
+  reducePositionTrancheRemoval,
+  preparePositionSale,
+  type PositionSaleResult
+} from './commands/positionCommands';
+import {
+  reduceCashCushionStatePatch,
+  prepareCashHoldingAdd,
+  prepareCashHoldingRemoval,
+  prepareCashHoldingSale,
+  reduceFreeCashBalance,
+  reduceCashBalance,
+  reduceMarginDebt
+} from './commands/cashCushionCommands';
+import {
+  reduceClosedHistoryFeeSync,
+  prepareClosedTradeDeletion,
+  prepareBalanceAdjustmentReversal,
+  prepareReconciliationReview,
+  reduceMarketHistoryCorrection,
+  reduceCorporateActionEvidence
+} from './commands/historyAndFeeCommands';
+import {
+  reduceDerivedCacheUpdate,
+  prepareLiveQuoteCommand
+} from './commands/marketAndDerivedCommands';
 export { migrateLegacyCloudHoldingsToPositions, migrateLegacyHoldingsToPositions, buildHoldingsProjection } from './portfolioMigrations';
 import { DEFAULT_BROKER_ASSUMPTIONS, normalizeBrokerAssumptions } from '../domain/brokerAssumptions';
 import { logSafeDiagnostic } from '../services/safeDiagnostics';
@@ -72,7 +94,7 @@ import {
   hasValidPortfolioImportShape,
   isRecord
 } from './portfolioSnapshotIntegrity';
-import { applyPortfolioLiveQuote, type PortfolioLiveQuoteInput } from './portfolioLiveQuoteMutation';
+import type { PortfolioLiveQuoteInput } from './portfolioLiveQuoteMutation';
 import { canUsePortfolioUpdateFastPath } from './portfolioUpdateFastPath';
 
 export type PortfolioStoreChangeSource = 'durable' | 'live-quote' | 'derived';
@@ -364,33 +386,20 @@ export class PortfolioStore {
     if (!Array.isArray(closedTrades) || !isPortfolioTransactionEventList(transactionEvents)) return false;
     let mergeFailed = false;
     const committed = this.update((state) => {
-      let mergedEvents: PortfolioTransactionEvent[];
-      try {
-        mergedEvents = mergePortfolioTransactionEvents(state.transactionEvents || [], transactionEvents);
-      } catch {
+      const candidate = reduceClosedHistoryFeeSync(state, { changes, closedTrades, transactionEvents });
+      if (candidate === state) {
         mergeFailed = true;
         return state;
       }
-      const candidateCashflows = changes.cashflows ?? state.cashflows ?? [];
-      if (!hasValidClosedHistoryFeeAuditHistory(mergedEvents, closedTrades, candidateCashflows)) {
-        mergeFailed = true;
-        return state;
-      }
-      const candidate = {
-        ...state,
-        ...changes,
-        closedTrades,
-        transactionEvents: mergedEvents
-      };
-      const auditedEvents = appendCanonicalSnapshotAccountingDetailEvents(
+      const mergedEvents = appendCanonicalSnapshotAccountingDetailEvents(
         state,
         candidate,
-        mergedEvents,
+        candidate.transactionEvents || [],
         'closed-history-sync-detail-reconciliation'
       );
-      return auditedEvents === mergedEvents
+      return mergedEvents === candidate.transactionEvents
         ? candidate
-        : { ...candidate, transactionEvents: auditedEvents };
+        : { ...candidate, transactionEvents: mergedEvents };
     }, persist);
     return committed && !mergeFailed;
   }
@@ -479,10 +488,7 @@ export class PortfolioStore {
         Object.prototype.hasOwnProperty.call(partial, 'corporateActionEvents') ||
         Object.prototype.hasOwnProperty.call(partial, 'marketHistoryCorrections')) return false;
     return this.update((state) => {
-      const candidate = {
-        ...state,
-        ...partial
-      };
+      const candidate = reduceCashCushionStatePatch(state, partial);
       const transactionEvents = Array.isArray(state.transactionEvents)
         ? state.transactionEvents
         : [];
@@ -519,7 +525,7 @@ export class PortfolioStore {
     if (this.authoritativeCloudSnapshotCommitInFlight &&
         this.authoritativeCloudSnapshotCommitGuard?.()) return false;
 
-    const next = { ...this.state, ...partial };
+    const next = reduceDerivedCacheUpdate(this.state, partial);
     const changed = Object.keys(partial).some(key =>
       !Object.is(
         (this.state as unknown as Record<string, unknown>)[key],
@@ -914,7 +920,6 @@ export class PortfolioStore {
     if (!Number.isFinite(num) || num < 0) {
       throw new Error('Free cash must be a finite non-negative amount.');
     }
-
     return this.updateFinancialMutation({
       ...context,
       requestFingerprint: createMutationFingerprint(['cash.set-free', num]),
@@ -924,14 +929,7 @@ export class PortfolioStore {
       if (!isValidFreeCashInput(state.cashCushion?.freeCash)) return null;
       const previousCash = Math.max(0, Number(state.cashCushion?.freeCash) || 0);
       return {
-        state: {
-          ...state,
-          cashBalance: num,
-          cashCushion: {
-            ...(state.cashCushion || { freeCash: 0, holdings: [] }),
-            freeCash: num
-          }
-        },
+        state: reduceFreeCashBalance(state, { amount: num }),
         event: {
           type: 'cash.adjustment',
           effectiveAt: context?.effectiveAt ?? Date.now(),
@@ -957,19 +955,10 @@ export class PortfolioStore {
       const previousCash = Math.max(0, Number(state.cashCushion?.freeCash) || 0);
       const previousDebt = Math.abs(Number(state.balance) || 0);
       const freeCash = Math.max(0, num);
-      // A positive balance entry represents available cash and clears any old margin debt.
       const balance = num < 0 ? num : 0;
       const nextDebt = Math.abs(balance);
       return {
-        state: {
-          ...state,
-          balance,
-          cashBalance: freeCash,
-          cashCushion: {
-            ...(state.cashCushion || { freeCash: 0, holdings: [] }),
-            freeCash
-          }
-        },
+        state: reduceCashBalance(state, { amount: num }),
         event: {
           type: 'cash.adjustment',
           effectiveAt: context?.effectiveAt ?? Date.now(),
@@ -995,10 +984,7 @@ export class PortfolioStore {
       if (!isValidSignedAccountBalance(state.balance)) return null;
       const previousDebt = Math.abs(Number(state.balance) || 0);
       return {
-        state: {
-          ...state,
-          balance: -debt
-        },
+        state: reduceMarginDebt(state, { debt }),
         event: {
           type: 'margin.adjustment',
           effectiveAt: context?.effectiveAt ?? Date.now(),
@@ -1010,11 +996,6 @@ export class PortfolioStore {
     });
   }
 
-  /**
-   * Reverse a balance-only manual adjustment without deleting its original
-   * event. Trade, lot, closed-history and corporate-action reversals are
-   * intentionally rejected until their cost-basis/P&L semantics are modeled.
-   */
   /**
    * Record that a broker reconciliation finding was reviewed. This appends an
    * audit-only journal event and deliberately leaves every financial field
@@ -1048,17 +1029,16 @@ export class PortfolioStore {
       source: 'broker-reconciliation-review',
       effectiveAt: Date.now()
     };
-
-    return this.updateFinancialMutation(context, (state) => ({
-      // A fresh top-level object commits the audit event through the same
-      // persistence-before-publication boundary as other store mutations.
-      state: { ...state },
-      event: {
-        type: 'portfolio.reconciliation',
-        effectiveAt: context.effectiveAt ?? Date.now(),
-        note: `Reviewed ${section} finding ${cleanFindingId} (${cleanFindingType}) for ${cleanSubject}. Reason: ${cleanReason}`
-      }
-    }));
+    return this.updateFinancialMutation(context, (state) =>
+      prepareReconciliationReview(state, {
+        section,
+        findingId: cleanFindingId,
+        findingType: cleanFindingType,
+        subject: cleanSubject,
+        reason: cleanReason,
+        effectiveAt: context.effectiveAt ?? Date.now()
+      })
+    );
   }
 
   public reverseBalanceAdjustment(
@@ -1075,7 +1055,6 @@ export class PortfolioStore {
     );
     if (!original ||
       (original.type !== 'cash.adjustment' && original.type !== 'margin.adjustment')) return false;
-
     const originalCashDelta = Number(original.cashDelta ?? 0);
     const originalDebtDelta = Number(original.marginDebtDelta ?? 0);
     if (![originalCashDelta, originalDebtDelta].every(Number.isFinite) ||
@@ -1091,22 +1070,15 @@ export class PortfolioStore {
       event.type === 'correction' &&
       event.relatedEventId === original.id
     );
-    if (previousReversal) {
-      return previousReversal.requestFingerprint === requestFingerprint;
-    }
+    if (previousReversal) return previousReversal.requestFingerprint === requestFingerprint;
 
-    // Reject unsafe inverse deltas before entering updateFinancialMutation:
-    // its generic no-op result is intentionally successful for idempotent
-    // commands, while this API must report an unsafe reversal as false.
     const currentFreeCashValue = this.state.cashCushion?.freeCash;
     const currentBalanceValue = this.state.balance;
     if (typeof currentFreeCashValue !== 'number' || !Number.isFinite(currentFreeCashValue) ||
       currentFreeCashValue < 0 || typeof currentBalanceValue !== 'number' ||
       !Number.isFinite(currentBalanceValue)) return false;
-    const currentFreeCash = currentFreeCashValue;
-    const currentDebt = Math.abs(currentBalanceValue);
-    const nextFreeCash = currentFreeCash - originalCashDelta;
-    const nextDebt = currentDebt - originalDebtDelta;
+    const nextFreeCash = currentFreeCashValue - originalCashDelta;
+    const nextDebt = Math.abs(currentBalanceValue) - originalDebtDelta;
     const tolerance = 1e-8;
     if (!Number.isFinite(nextFreeCash) || !Number.isFinite(nextDebt) ||
       nextFreeCash < -tolerance || nextDebt < -tolerance) return false;
@@ -1119,65 +1091,13 @@ export class PortfolioStore {
       source: context?.source ?? 'transaction-reversal',
       effectiveAt: context?.effectiveAt ?? Date.now()
     };
-
-    return this.updateFinancialMutation(mutationContext, (state) => {
-      const journal = state.transactionEvents || [];
-      const currentOriginal = journal.find((event) =>
-        isPortfolioTransactionEvent(event) && event.id === original.id
-      );
-      if (!currentOriginal ||
-        (currentOriginal.type !== 'cash.adjustment' && currentOriginal.type !== 'margin.adjustment') ||
-        journal.some((event) =>
-          isPortfolioTransactionEvent(event) &&
-          event.type === 'correction' &&
-          event.relatedEventId === currentOriginal.id
-        )) return null;
-
-      const cashDelta = Number(currentOriginal.cashDelta ?? 0);
-      const debtDelta = Number(currentOriginal.marginDebtDelta ?? 0);
-      if (![cashDelta, debtDelta].every(Number.isFinite) ||
-        (Math.abs(cashDelta) < 1e-10 && Math.abs(debtDelta) < 1e-10)) return null;
-
-      const currentFreeCashValue = state.cashCushion?.freeCash;
-      const currentBalanceValue = state.balance;
-      if (typeof currentFreeCashValue !== 'number' || !Number.isFinite(currentFreeCashValue) ||
-        currentFreeCashValue < 0 || typeof currentBalanceValue !== 'number' ||
-        !Number.isFinite(currentBalanceValue)) return null;
-      const currentFreeCash = currentFreeCashValue;
-      const currentDebt = Math.abs(currentBalanceValue);
-      const nextFreeCash = currentFreeCash - cashDelta;
-      const nextDebt = currentDebt - debtDelta;
-      const tolerance = 1e-8;
-
-      // A later transaction may already have spent the adjusted cash or repaid
-      // the adjusted debt. Never create a negative balance to force a reversal.
-      if (!Number.isFinite(nextFreeCash) || !Number.isFinite(nextDebt) ||
-        nextFreeCash < -tolerance || nextDebt < -tolerance) return null;
-
-      const freeCash = Math.max(0, Number(nextFreeCash.toFixed(8)));
-      const debt = Math.max(0, Number(nextDebt.toFixed(8)));
-      return {
-        state: {
-          ...state,
-          balance: debt > 0 ? -debt : 0,
-          cashBalance: freeCash,
-          cashCushion: {
-            ...(state.cashCushion || { freeCash: 0, holdings: [] }),
-            freeCash
-          }
-        },
-        event: {
-          type: 'correction',
-          effectiveAt: mutationContext.effectiveAt ?? Date.now(),
-          ...(currentOriginal.ticker ? { ticker: currentOriginal.ticker } : {}),
-          ...(currentOriginal.currency ? { currency: currentOriginal.currency } : {}),
-          ...(currentOriginal.cashDelta !== undefined ? { cashDelta: -cashDelta } : {}),
-          ...(currentOriginal.marginDebtDelta !== undefined ? { marginDebtDelta: -debtDelta } : {}),
-          relatedEventId: currentOriginal.id,
-          note: `Reversal of balance adjustment ${currentOriginal.id}: ${cleanReason}`
-        }
-      };
-    });
+    return this.updateFinancialMutation(mutationContext, (state) =>
+      prepareBalanceAdjustmentReversal(state, {
+        originalEventId: original.id,
+        reason: cleanReason,
+        effectiveAt: mutationContext.effectiveAt ?? Date.now()
+      })
+    );
   }
 
   public buyStock(
@@ -1196,8 +1116,6 @@ export class PortfolioStore {
     const parsedEffectiveAt = Date.parse(purchaseDate);
     const effectiveAt = context?.effectiveAt ??
       (Number.isFinite(parsedEffectiveAt) && parsedEffectiveAt > 0 ? parsedEffectiveAt : Date.now());
-    // Generate the event and lot identity before the mutation callback so the
-    // committed snapshot and journal event always refer to the same acquisition.
     const eventId = context?.eventId?.trim() || createPortfolioTransactionId();
     const lotId = `lot-${eventId}`;
 
@@ -1211,91 +1129,31 @@ export class PortfolioStore {
     }, (state) => {
       if (!isValidSignedAccountBalance(state.balance) ||
           !isValidFreeCashInput(state.cashCushion?.freeCash)) return null;
-      const totalVal = shares * price;
-
-      // Extract broker commission rules with safe fallbacks.
+      const totalValue = shares * price;
       const rules = state.brokerAssumptions || DEFAULT_BROKER_ASSUMPTIONS;
-
-      // One buyStock call represents one broker execution, so enforce the
-      // minimum ticket commission here rather than recalculating across the position.
-      const buyComm = Number(calculateCommission(
-        shares, totalVal, resolveCommissionConfig(rules)
+      const buyCommission = Number(calculateCommission(
+        shares, totalValue, resolveCommissionConfig(rules)
       ).toFixed(2));
-      const totalOrderCost = totalVal + buyComm;
-      if (!Number.isFinite(buyComm) || buyComm < 0 || !Number.isFinite(totalOrderCost)) return null;
-
-      const positions = { ...(state.positions || {}) };
-      const existingPos = positions[clean];
-      const nextTranches: TrancheItem[] = [
-        ...(existingPos?.tranches || []),
-        { qty: shares, price, date: purchaseDate, buyCommission: buyComm, lotId }
-      ];
-      const nextShares = (Number(existingPos?.shares) || 0) + shares;
-      const nextCommBuy = (Number(existingPos?.commBuy) || 0) + buyComm;
-      const earliestPosDate =
-        nextTranches
-          .map((t) => t.date)
-          .filter((d): d is string => Boolean(d))
-          .sort()[0] || purchaseDate;
-
-      positions[clean] = {
-        ...existingPos,
-        ticker: clean,
-        shares: nextShares,
-        // A confirmed execution price is newer than any previously fetched
-        // quote. Invalidate quote metadata so an older in-flight response cannot
-        // visually overwrite the latest trade.
-        currentPrice: price,
-        pt:
-          pt !== undefined && Number.isFinite(pt) && pt > 0
-            ? pt
-            : existingPos?.pt || Number((price * 1.1).toFixed(2)),
-        commBuy: nextCommBuy,
-        startDate: earliestPosDate,
-        tranches: nextTranches,
-        quoteSource: 'Trade input',
-        quoteUpdatedAt: undefined,
-        quoteDetails: undefined,
-        quoteRequestStartedAt: undefined,
-        lastTradeAt: Date.now()
-      } as PositionRecord;
-
-      const allDates = Object.values(positions)
-        .flatMap((p) => (p.tranches || []).map((t) => t.date))
-        .filter((d): d is string => Boolean(d))
-        .sort();
-      const earliestPortfolioDate = allDates[0] || state.startDate || purchaseDate;
+      if (!Number.isFinite(buyCommission) || buyCommission < 0 ||
+        !Number.isFinite(totalValue + buyCommission)) return null;
 
       const previousFreeCash = Math.max(0, Number(state.cashCushion?.freeCash) || 0);
       const previousDebt = Math.abs(Number(state.balance) || 0);
-      let freeCash = previousFreeCash;
-      let currentDebt = previousDebt;
-
-      if (!Number.isFinite(nextShares) || !Number.isFinite(nextCommBuy) ||
-        !Number.isFinite(currentDebt) || !Number.isFinite(freeCash)) return null;
-
-      if (freeCash >= totalOrderCost) {
-        freeCash -= totalOrderCost;
-      } else {
-        const remainingCost = totalOrderCost - freeCash;
-        freeCash = 0;
-        currentDebt += remainingCost;
-      }
-      if (!Number.isFinite(currentDebt) || !Number.isFinite(freeCash)) return null;
-
+      const nextState = reducePositionBuy(state, {
+        ticker: clean,
+        shares,
+        price,
+        purchaseDate,
+        targetPrice: pt,
+        buyCommission,
+        lotId,
+        lastTradeAt: Date.now()
+      });
+      if (nextState === state) return null;
+      const freeCash = Math.max(0, Number(nextState.cashCushion?.freeCash) || 0);
+      const currentDebt = Math.abs(Number(nextState.balance) || 0);
       return {
-        state: {
-          ...state,
-          positions,
-          startDate: earliestPortfolioDate,
-          activeView: clean,
-          balance: currentDebt > 0 ? -currentDebt : 0,
-          cashBalance: freeCash,
-          cashCushion: {
-            ...(state.cashCushion || { freeCash: 0, holdings: [] }),
-            freeCash
-          }
-        },
+        state: nextState,
         event: {
           type: 'trade.buy',
           effectiveAt,
@@ -1305,8 +1163,8 @@ export class PortfolioStore {
           quantity: shares,
           positionQuantityDelta: shares,
           unitPrice: price,
-          grossAmount: totalVal,
-          fees: buyComm,
+          grossAmount: totalValue,
+          fees: buyCommission,
           cashDelta: freeCash - previousFreeCash,
           marginDebtDelta: currentDebt - previousDebt
         }
@@ -1337,12 +1195,11 @@ export class PortfolioStore {
     const clean = ticker.trim().toUpperCase();
     const prefix = clean ? `${clean}-` : '';
     if (!prefix || !trancheId.startsWith(prefix)) return false;
-
     const indexText = trancheId.slice(prefix.length);
     if (!/^\d+$/.test(indexText)) return false;
-    const idxToRemove = Number(indexText);
+    const trancheIndex = Number(indexText);
     const position = this.state.positions?.[clean];
-    const tranche = position?.tranches?.[idxToRemove];
+    const tranche = position?.tranches?.[trancheIndex];
     if (!position || !tranche) return false;
 
     const requestFingerprint = createMutationFingerprint([
@@ -1360,27 +1217,11 @@ export class PortfolioStore {
       actor: context?.actor ?? { type: 'user' },
       effectiveAt: context?.effectiveAt ?? Date.now()
     }, (state) => {
-      const positions = { ...(state.positions || {}) };
-      const pos = positions[clean];
-      if (!pos || !Array.isArray(pos.tranches) || idxToRemove >= pos.tranches.length) return null;
-
-      const removed = pos.tranches[idxToRemove];
-      const nextTranches = pos.tranches.filter((_, index) => index !== idxToRemove);
-      if (nextTranches.length === pos.tranches.length) return null;
-
-      if (nextTranches.length === 0) {
-        delete positions[clean];
-      } else {
-        const nextShares = nextTranches.reduce((sum, item) => sum + item.qty, 0);
-        positions[clean] = {
-          ...pos,
-          shares: nextShares,
-          tranches: nextTranches
-        };
-      }
-
+      const removed = state.positions?.[clean]?.tranches?.[trancheIndex];
+      const nextState = reducePositionTrancheRemoval(state, { ticker: clean, trancheIndex });
+      if (!removed || nextState === state) return null;
       return {
-        state: { ...state, positions },
+        state: nextState,
         event: {
           type: 'position.adjustment',
           effectiveAt: context?.effectiveAt ?? Date.now(),
@@ -1444,189 +1285,33 @@ export class PortfolioStore {
     sellPrice: number,
     date?: string,
     options: { closedAt?: number; transactionContext?: PortfolioTransactionContext } = {}
-  ): { ticker: string; sharesSold: number; remainingShares: number; netProceeds: number; debtRepaid: number; cashSurplus: number } | null {
+  ): PositionSaleResult | null {
     const clean = ticker.trim().toUpperCase();
     if (!clean || !Number.isFinite(sellPrice) || sellPrice <= 0) return null;
     if (sharesToSell !== 'ALL' && (!Number.isFinite(sharesToSell) || sharesToSell <= 0)) return null;
 
-    let result: { ticker: string; sharesSold: number; remainingShares: number; netProceeds: number; debtRepaid: number; cashSurplus: number } | null = null;
-
+    const saleDate = date || todayIso();
+    const closedTradeId = `${clean}-${Date.now()}`;
+    const fallbackTimestamp = Date.now();
+    let result: PositionSaleResult | null = null;
     const committed = this.updateFinancialMutation(options.transactionContext, (state) => {
-      if (!isValidSignedAccountBalance(state.balance) ||
-          !isValidFreeCashInput(state.cashCushion?.freeCash)) return null;
-      const positions = { ...(state.positions || {}) };
-      const pos = positions[clean];
-      if (!pos || !Number.isFinite(pos.shares) || pos.shares <= 0) return null;
-      if (sharesToSell !== 'ALL' && sharesToSell - pos.shares > 1e-8) return null;
-
-      // A tolerance accepts insignificant floating-point noise at the boundary;
-      // clamp that noise so the closed ledger can never exceed owned shares.
-      const actualSold = sharesToSell === 'ALL' ? pos.shares : Math.min(pos.shares, sharesToSell);
-      if (actualSold <= 0 || !Number.isFinite(actualSold * sellPrice)) return null;
-
-      const rules = state.brokerAssumptions || DEFAULT_BROKER_ASSUMPTIONS;
-      // Fail closed for legacy or corrupted records without a trustworthy
-      // acquisition ledger. A live quote is never a purchase-price source.
-      const validatedCostBasis = validateSaleCostBasisTranches(
-        pos.tranches,
-        pos.shares,
-        Number(pos.commBuy ?? 0),
-        clean
-      );
-      const origTranches = validatedCostBasis.tranches as TrancheItem[];
-      const earliestBuyDate =
-        origTranches[0]?.date || pos.startDate || state.startDate || todayIso();
-
-      const allocation = allocateFifoSaleTranches(
-        origTranches,
-        actualSold,
-        pos.shares,
-        validatedCostBasis.aggregateBuyCommission
-      );
-      const { soldCostBasis, buyCommissionAllocated: buyCommAllocated, remainingTranches: updatedTranches } = allocation;
-
-      const sellProceeds = actualSold * sellPrice;
-      const sellComm = calculateSaleCommission(actualSold, sellProceeds, rules);
-      if (!Number.isFinite(sellComm) || sellComm < 0) return null;
-
-      const accounting = calculateSaleAccounting({
-        tranches: origTranches,
-        positions,
-        positionShares: pos.shares,
-        sharesSold: actualSold,
-        balance: state.balance,
-        brokerAssumptions: rules,
-        positionMarginCharged: pos.marginCharged,
-        sellProceeds,
-        soldCostBasis,
-        buyCommissionAllocated: buyCommAllocated,
-        sellCommission: sellComm
-      });
-      const {
-        marginInterestAllocated,
-        totalCommissions,
-        grossProfit,
-        netProfit,
-        netCashProceeds
-      } = accounting;
-      if (![marginInterestAllocated, totalCommissions, grossProfit, netProfit, netCashProceeds]
-        .every(Number.isFinite)) return null;
-
-      const lotAllocations = buildSaleLotJournalAllocations({
-        soldLots: allocation.soldLots,
+      const prepared = preparePositionSale(state, {
+        ticker: clean,
+        sharesToSell,
         sellPrice,
-        sellCommission: sellComm,
-        financingCost: marginInterestAllocated,
-        totalRealizedPnl: netProfit
-      });
-
-      const totalDebt = Math.abs(Number(state.balance) || 0);
-      const previousFreeCash = Math.max(0, Number(state.cashCushion?.freeCash) || 0);
-      const settlement = settleSaleProceeds(
-        totalDebt,
-        previousFreeCash,
-        netCashProceeds
-      );
-      if (![settlement.remainingDebt, settlement.debtRepaid, settlement.cashSurplus, settlement.freeCash]
-        .every(Number.isFinite)) return null;
-      const currentDebt = settlement.remainingDebt;
-      const freeCash = settlement.freeCash;
-
-      const remainingShares = pos.shares - actualSold;
-      if (remainingShares <= 0 || updatedTranches.length === 0) {
-        delete positions[clean];
-      } else {
-        const remainingPosition = {
-          ...pos,
-          shares: remainingShares,
-          commBuy: Math.max(0, validatedCostBasis.aggregateBuyCommission - buyCommAllocated),
-          tranches: updatedTranches
-        };
-        // The sold slice has been realized below; do not carry a one-shot
-        // margin charge forward and count it again on the next partial exit.
-        delete remainingPosition.marginCharged;
-        positions[clean] = remainingPosition;
-      }
-
-      const exitDateStr = date || todayIso();
-      const exitTimestamp = new Date(exitDateStr).getTime();
-      const requestedClosedAt = Number(options.closedAt);
-      const fallbackTimestamp = Number.isFinite(requestedClosedAt) && requestedClosedAt > 0
-        ? 0
-        : Number.isFinite(exitTimestamp) ? 0 : Date.now();
-      const closedTimestamp = resolveClosedTradeTimestamp(
-        requestedClosedAt,
-        exitTimestamp,
+        date: saleDate,
+        closedAt: options.closedAt,
+        transactionContext: options.transactionContext,
+        closedTradeId,
         fallbackTimestamp
-      );
-
-      const closedRecord = createClosedTradeRecord({
-        id: `${clean}-${Date.now()}`,
-        transactionEventId: options.transactionContext?.eventId,
-        ticker: clean,
-        shares: actualSold,
-        soldCostBasis,
-        sellPrice,
-        buyDate: earliestBuyDate,
-        sellDate: exitDateStr,
-        closedTimestamp,
-        grossProfit,
-        commissions: totalCommissions,
-        marginInterest: marginInterestAllocated,
-        netProfit
       });
-
-      const nextActiveView = positions[clean] ? clean : 'COMBINED';
-      result = {
-        ticker: clean,
-        sharesSold: actualSold,
-        remainingShares: Math.max(0, Number(remainingShares) || 0),
-        netProceeds: netCashProceeds,
-        debtRepaid: settlement.debtRepaid,
-        cashSurplus: settlement.cashSurplus
-      };
-
-      return {
-        state: {
-          ...state,
-          positions,
-          activeView: nextActiveView,
-          selectedTicker: nextActiveView === 'COMBINED' ? null : state.selectedTicker,
-          balance: currentDebt > 0 ? -currentDebt : 0,
-          cashBalance: freeCash,
-          cashCushion: {
-            ...(state.cashCushion || { freeCash: 0, holdings: [] }),
-            freeCash
-          },
-          realizedMarginCharged: Math.max(0, Number(state.realizedMarginCharged) || 0) + marginInterestAllocated,
-          closedTrades: [closedRecord, ...(state.closedTrades || [])]
-        },
-        event: {
-          type: 'trade.sell',
-          effectiveAt: options.transactionContext?.effectiveAt ?? closedTimestamp,
-          ticker: clean,
-          quantity: actualSold,
-          positionQuantityDelta: -actualSold,
-          unitPrice: sellPrice,
-          grossAmount: sellProceeds,
-          fees: totalCommissions,
-          financingCost: marginInterestAllocated,
-          cashDelta: freeCash - previousFreeCash,
-          marginDebtDelta: currentDebt - totalDebt,
-          netAmount: netCashProceeds,
-          realizedPnl: netProfit,
-          lotAllocations
-        }
-      };
+      if (!prepared) return null;
+      result = prepared.result;
+      return { state: prepared.state, event: prepared.event };
     });
-
     return committed ? result : null;
   }
 
-  /**
-   * Applies volatile market data to the latest in-memory snapshot.
-   * Durable callers explicitly persist their surrounding portfolio action.
-   */
   public updateLiveQuote(
     ticker: string,
     quote: PortfolioLiveQuoteInput
@@ -1638,7 +1323,11 @@ export class PortfolioStore {
     const receivedAt = Date.now();
     let accepted = false;
     const committed = this.update((latestState) => {
-      const result = applyPortfolioLiveQuote(latestState, clean, quote, receivedAt);
+      const result = prepareLiveQuoteCommand(latestState, {
+        ticker: clean,
+        quote,
+        receivedAt
+      });
       accepted = result.accepted;
       return result.state;
     }, false, 'live-quote');
@@ -1651,10 +1340,8 @@ export class PortfolioStore {
 
   public updateTargetPrice(ticker: string, pt: number): boolean {
     const clean = ticker.trim().toUpperCase();
-    if (!clean || !Number.isFinite(pt) || pt <= 0 ) return false;
-
-    return this.update((state) => reducePortfolioStoreCommand(state, {
-      type: 'position-target-price.set',
+    if (!clean || !Number.isFinite(pt) || pt <= 0) return false;
+    return this.update((state) => reducePositionTargetPrice(state, {
       ticker: clean,
       targetPrice: pt
     }));
@@ -1683,9 +1370,10 @@ export class PortfolioStore {
     if (!Number.isFinite(acquisitionDateValue.getTime())) return null;
     const acquisitionDate = acquisitionDateValue.toISOString().slice(0, 10);
     const eventId = context?.eventId?.trim() || createPortfolioTransactionId();
-    const lotId = hasManualPrice ? `cash-lot-${eventId}` : undefined;
     const currentHoldings = this.state.cashCushion?.holdings || [];
-    const existing = currentHoldings.find((holding) => holding.ticker.trim().toUpperCase() === clean);
+    const existing = currentHoldings.find((holding) =>
+      holding.ticker.trim().toUpperCase() === clean
+    );
     const resolvedPrice = hasManualPrice ? manualPrice : Number(existing?.price) || 0;
     const requestFingerprint = createMutationFingerprint([
       'cash-holding.buy',
@@ -1694,6 +1382,10 @@ export class PortfolioStore {
       hasManualPrice ? manualPrice : null
     ]);
 
+    // Compute the public result before entering the journal boundary so an
+    // identical idempotent retry can return the same value without re-running
+    // the pure reducer or applying the holding mutation a second time.
+    const result = { ticker: clean, shares, price: resolvedPrice };
     const committed = this.updateFinancialMutation({
       ...context,
       eventId,
@@ -1702,86 +1394,18 @@ export class PortfolioStore {
       actor: context?.actor ?? { type: 'user' },
       effectiveAt
     }, (state) => {
-      const holdings = [...(state.cashCushion?.holdings || [])];
-      const existingIndex = holdings.findIndex(
-        (holding) => holding.ticker.trim().toUpperCase() === clean
-      );
-
-      const previous = existingIndex >= 0 ? holdings[existingIndex] : undefined;
-      const previousShares = Number(previous?.shares) || 0;
-      const nextShares = previousShares + shares;
-      if (!Number.isFinite(nextShares) || nextShares <= 0) return null;
-      const rawPreviousLots = Array.isArray(previous?.lots) ? previous.lots : [];
-      const previousLotsAreValid = rawPreviousLots.every((lot) =>
-        typeof lot?.lotId === 'string' && Boolean(lot.lotId.trim()) &&
-        Number.isFinite(lot.qty) && lot.qty > 0 &&
-        Number.isFinite(lot.price) && lot.price > 0 &&
-        typeof lot.date === 'string' && Boolean(lot.date.trim()) &&
-        Number.isFinite(lot.acquiredAt) && lot.acquiredAt > 0 &&
-        Number.isFinite(lot.buyCommission) && lot.buyCommission >= 0
-      );
-      const previousLots = previousLotsAreValid ? rawPreviousLots : [];
-      const nextLot: CashStockLot | undefined = hasManualPrice && lotId ? {
-        lotId,
-        qty: shares,
-        price: manualPrice,
-        date: acquisitionDate,
-        acquiredAt: effectiveAt,
-        // This manual command does not charge a buy-side commission.
-        buyCommission: 0
-      } : undefined;
-      const nextLots = nextLot ? [...previousLots, nextLot] : [...previousLots];
-      const knownLotQuantity = nextLots.reduce((sum, lot) => sum + lot.qty, 0);
-      const lotsCoverHolding = nextLots.length > 0 &&
-        Math.abs(knownLotQuantity - nextShares) <= 1e-8;
-      const averagePrice = lotsCoverHolding
-        ? Number((nextLots.reduce((sum, lot) => sum + lot.qty * lot.price, 0) / nextShares).toFixed(8))
-        : null;
-      const nextHolding: CashStockHolding = {
-        ...(previous || {}),
+      const prepared = prepareCashHoldingAdd(state, {
         ticker: clean,
-        shares: nextShares,
-        ...(nextLots.length ? { lots: nextLots } : { lots: undefined }),
-        averagePrice,
-        ...(hasManualPrice
-          ? { price: manualPrice, currentPrice: manualPrice }
-          : existingIndex >= 0
-            ? {}
-            : { price: resolvedPrice })
-      };
-      if (existingIndex >= 0) holdings[existingIndex] = nextHolding;
-      else holdings.push(nextHolding);
-
-      return {
-        state: {
-          ...state,
-          cashCushion: {
-            ...(state.cashCushion || { freeCash: 0, holdings: [] }),
-            holdings
-          }
-        },
-        event: {
-          type: 'cash-holding.buy',
-          effectiveAt,
-          ticker: clean,
-          quantity: shares,
-          cashHoldingQuantityDelta: shares,
-          ...(hasManualPrice ? {
-            lotId,
-            acquisitionDate,
-            unitPrice: manualPrice,
-            grossAmount: shares * manualPrice,
-            fees: 0
-          } : {}),
-          cashDelta: 0,
-          note: hasManualPrice
-            ? 'App-recorded cash-holding acquisition lot created from a manually supplied entry price. No buy-side commission or free-cash settlement is modeled.'
-            : 'Cash-cushion holding quantity added without an execution price; no acquisition lot or cost basis is inferred.'
-        }
-      };
+        shares,
+        manualPrice,
+        effectiveAt,
+        acquisitionDate,
+        eventId
+      });
+      if (!prepared) return null;
+      return { state: prepared.state, event: prepared.event };
     });
-
-    return committed ? { ticker: clean, shares, price: resolvedPrice } : null;
+    return committed ? result : null;
   }
 
     /** Legacy compatibility wrapper; the canonical mutation is addCashHolding. */
@@ -1801,9 +1425,6 @@ export class PortfolioStore {
       'cash-holding.adjustment.remove',
       commandReference
     ]);
-    // A successful retry may reach this method after the holding has already
-    // disappeared. Consult the event key before the existence check so the
-    // same confirmed command is reported as an idempotent success.
     const previous = context?.idempotencyKey
       ? this.findAppliedTransaction({ ...context, requestFingerprint })
       : undefined;
@@ -1823,36 +1444,18 @@ export class PortfolioStore {
       ? indexOrTicker
       : holdings.findIndex((holding) => holding.ticker.trim().toUpperCase() === clean);
     const quantity = Number(target.shares) || 0;
-
     return this.updateFinancialMutation({
       ...context,
       requestFingerprint,
       source: context?.source ?? 'manual-cash-holding-correction',
       actor: context?.actor ?? { type: 'user' },
       effectiveAt: context?.effectiveAt ?? Date.now()
-    }, (state) => {
-      const nextHoldings = [...(state.cashCushion?.holdings || [])];
-      if (targetIndex < 0 || targetIndex >= nextHoldings.length) return null;
-      const current = nextHoldings[targetIndex];
-      if (!current || current.ticker.trim().toUpperCase() !== clean) return null;
-      nextHoldings.splice(targetIndex, 1);
-      return {
-        state: {
-          ...state,
-          cashCushion: {
-            ...(state.cashCushion || { freeCash: 0, holdings: [] }),
-            holdings: nextHoldings
-          }
-        },
-        event: {
-          type: 'cash-holding.adjustment',
-          effectiveAt: context?.effectiveAt ?? Date.now(),
-          ticker: clean,
-          ...(quantity > 0 ? { quantity, cashHoldingQuantityDelta: -quantity } : {}),
-          note: 'Cash-cushion holding removed from tracking; no sale proceeds or cash settlement were recorded.'
-        }
-      };
-    });
+    }, (state) => prepareCashHoldingRemoval(state, {
+      ticker: clean,
+      targetIndex,
+      quantity,
+      effectiveAt: context?.effectiveAt ?? Date.now()
+    }));
   }
 
     /**
@@ -1900,157 +1503,18 @@ export class PortfolioStore {
       };
     }
 
-    let result: { ticker: string; sharesSold: number; remainingShares: number; netProceeds: number; debtRepaid: number; cashSurplus: number } | null = null;
-
+    let result: PositionSaleResult | null = null;
     const committed = this.updateFinancialMutation(transactionContext, (state) => {
-      if (!isValidSignedAccountBalance(state.balance) ||
-          !isValidFreeCashInput(state.cashCushion?.freeCash)) return null;
-      const holdings = [...(state.cashCushion?.holdings || [])];
-      const holdingIndex = holdings.findIndex(
-        (holding) => holding.ticker.trim().toUpperCase() === clean
-      );
-      if (holdingIndex < 0) return null;
-
-      const holding = holdings[holdingIndex];
-      const availableShares = Number(holding.shares) || 0;
-      const actualSold = Math.min(availableShares, sharesToSell);
-      if (actualSold <= 0) return null;
-
-      const grossProceeds = actualSold * sellPrice;
-      if (!Number.isFinite(grossProceeds)) return null;
-      const rules = state.brokerAssumptions || DEFAULT_BROKER_ASSUMPTIONS;
-      const sellCommission = calculateSaleCommission(actualSold, grossProceeds, rules);
-      const netProceeds = Number((grossProceeds - sellCommission).toFixed(2));
-      if (!Number.isFinite(netProceeds) || netProceeds < 0) return null;
-
-      let lotAllocations: ReturnType<typeof buildSaleLotJournalAllocations> | undefined;
-      let realizedPnl: number | undefined;
-      let remainingLots: CashStockLot[] | undefined;
-      const sourceLots: CashStockLot[] = Array.isArray(holding.lots) ? holding.lots : [];
-      const sourceLotQuantity = sourceLots.reduce((sum, lot) =>
-        sum + (Number.isFinite(Number(lot?.qty)) ? Number(lot.qty) : 0), 0);
-      const hasCompleteLots = sourceLots.length > 0 &&
-        Math.abs(sourceLotQuantity - availableShares) <= Math.max(1e-8, availableShares * 1e-8) &&
-        sourceLots.every((lot) => typeof lot?.lotId === 'string' && Boolean(lot.lotId.trim()) &&
-          Number.isFinite(lot.qty) && lot.qty > 0 &&
-          Number.isFinite(lot.price) && lot.price > 0 &&
-          typeof lot.date === 'string' && Boolean(lot.date.trim()) &&
-          Number.isFinite(lot.acquiredAt) && lot.acquiredAt > 0 &&
-          Number.isFinite(lot.buyCommission) && lot.buyCommission >= 0);
-      if (hasCompleteLots) {
-        try {
-          const fifo = allocateFifoSaleTranches(
-            sourceLots.map((lot) => ({
-              lotId: lot.lotId,
-              qty: lot.qty,
-              price: lot.price,
-              date: lot.date,
-              acquiredAt: lot.acquiredAt,
-              buyCommission: lot.buyCommission
-            })),
-            actualSold,
-            availableShares,
-            sourceLots.reduce((sum, lot) => sum + lot.buyCommission, 0)
-          );
-          realizedPnl = Number((
-            grossProceeds - fifo.soldCostBasis -
-            fifo.buyCommissionAllocated - sellCommission
-          ).toFixed(2));
-          lotAllocations = buildSaleLotJournalAllocations({
-            soldLots: fifo.soldLots,
-            sellPrice,
-            sellCommission,
-            financingCost: 0,
-            totalRealizedPnl: realizedPnl
-          });
-          remainingLots = fifo.remainingTranches.map((lot) => ({
-            lotId: String(lot.lotId),
-            qty: lot.qty,
-            price: lot.price,
-            date: String(lot.date),
-            acquiredAt: Number(lot.acquiredAt),
-            buyCommission: Number(lot.buyCommission) || 0
-          }));
-        } catch {
-          // A sale of a legacy/incomplete holding remains possible, but a
-          // cost basis is never inferred when the recorded lots fail validation.
-          lotAllocations = undefined;
-          realizedPnl = undefined;
-          remainingLots = undefined;
-        }
-      }
-
-      const previousDebt = Math.abs(Number(state.balance) || 0);
-      const previousFreeCash = Math.max(0, Number(state.cashCushion?.freeCash) || 0);
-      const settlement = settleSaleProceeds(previousDebt, previousFreeCash, netProceeds);
-      const nextDebt = settlement.remainingDebt;
-      const debtRepaid = settlement.debtRepaid;
-      const cashSurplus = settlement.cashSurplus;
-      const freeCash = settlement.freeCash;
-      const remainingShares = Math.max(0, availableShares - actualSold);
-
-      if (remainingShares <= 1e-8) {
-        holdings.splice(holdingIndex, 1);
-      } else if (remainingLots !== undefined) {
-        const remainingLotQuantity = remainingLots.reduce((sum, lot) => sum + lot.qty, 0);
-        const lotsCoverRemainder = Math.abs(remainingLotQuantity - remainingShares) <= 1e-8;
-        holdings[holdingIndex] = {
-          ...holding,
-          shares: remainingShares,
-          lots: remainingLots,
-          averagePrice: lotsCoverRemainder && remainingLots.length
-            ? Number((remainingLots.reduce((sum, lot) => sum + lot.qty * lot.price, 0) / remainingShares).toFixed(8))
-            : null
-        };
-      } else {
-        // If acquisition lots do not cover the entire holding, a partial sale
-        // cannot safely identify which known/unknown shares were disposed.
-        holdings[holdingIndex] = { ...holding, shares: remainingShares, lots: undefined, averagePrice: null };
-      }
-
-      result = {
+      const prepared = prepareCashHoldingSale(state, {
         ticker: clean,
-        sharesSold: actualSold,
-        remainingShares,
-        netProceeds,
-        debtRepaid,
-        cashSurplus
-      };
-
-      return {
-        state: {
-          ...state,
-          balance: nextDebt > 0 ? -nextDebt : 0,
-          cashBalance: freeCash,
-          cashCushion: {
-            ...(state.cashCushion || { freeCash: 0, holdings: [] }),
-            freeCash,
-            holdings
-          }
-        },
-        event: {
-          type: 'cash-holding.sell',
-          effectiveAt: transactionContext.effectiveAt ?? Date.now(),
-          ticker: clean,
-          quantity: actualSold,
-          cashHoldingQuantityDelta: -actualSold,
-          unitPrice: sellPrice,
-          grossAmount: grossProceeds,
-          fees: lotAllocations
-            ? Number((lotAllocations.reduce((sum, allocation) => sum + allocation.buyCommissionAllocated, 0) + sellCommission).toFixed(2))
-            : sellCommission,
-          financingCost: 0,
-          netAmount: netProceeds,
-          cashDelta: freeCash - previousFreeCash,
-          marginDebtDelta: nextDebt - previousDebt,
-          ...(lotAllocations && realizedPnl !== undefined ? { lotAllocations, realizedPnl } : {}),
-          note: lotAllocations
-            ? 'Cash-cushion holding sold with exact FIFO acquisition-lot cost basis and realized P&L.'
-            : 'Cash-cushion holding sold without complete app-recorded acquisition lots; proceeds are recorded but cost basis and realized P&L remain unavailable.'
-        }
-      };
+        sharesToSell,
+        sellPrice,
+        effectiveAt: transactionContext.effectiveAt ?? Date.now()
+      });
+      if (!prepared) return null;
+      result = prepared.result;
+      return { state: prepared.state, event: prepared.event };
     });
-
     return committed ? result : null;
   }
 
@@ -2139,28 +1603,15 @@ export class PortfolioStore {
       actor: context?.actor ?? { type: 'user' },
       effectiveAt: context?.effectiveAt ?? Date.now()
     };
-
-    return this.updateFinancialMutation(transactionContext, (state) => {
-      const closedTrades = state.closedTrades || [];
-      const currentIndex = tradeId
-        ? closedTrades.findIndex((item) => (item as typeof trade).id === tradeId)
-        : index;
-      if (!Number.isInteger(currentIndex) || currentIndex < 0 || currentIndex >= closedTrades.length) return null;
-      const nextClosed = closedTrades.filter((_, idx) => idx !== currentIndex);
-      return {
-        state: {
-          ...state,
-          closedTrades: nextClosed
-        },
-        event: {
-          type: 'history.correction',
-          effectiveAt: context?.effectiveAt ?? Date.now(),
-          ...(ticker ? { ticker } : {}),
-          ...(quantity !== undefined && quantity > 0 ? { quantity } : {}),
-          note: `Closed-trade history record ${tradeId ?? `at index ${currentIndex}`} removed from the display history; the append-only transaction journal and financial balances were not changed.`
-        }
-      };
-    });
+    return this.updateFinancialMutation(transactionContext, (state) =>
+      prepareClosedTradeDeletion(state, {
+        index,
+        tradeId,
+        ticker,
+        quantity,
+        effectiveAt: transactionContext.effectiveAt ?? Date.now()
+      })
+    );
   }
 
   /** Append a reproducible historical candle correction without rewriting provider history. */
@@ -2170,16 +1621,10 @@ export class PortfolioStore {
     if (!isMarketHistoryCorrectionEventList(this.state.marketHistoryCorrections || [])) return null;
     let committed: MarketHistoryCorrectionEvent | null = null;
     const saved = this.update(state => {
-      try {
-        const merged = mergeMarketHistoryCorrectionEvents(
-          state.marketHistoryCorrections || [],
-          [event]
-        );
-        committed = merged.find(item => item.sourceId === event.sourceId) ?? event;
-        return { ...state, marketHistoryCorrections: merged };
-      } catch {
-        return state;
-      }
+      const next = reduceMarketHistoryCorrection(state, event);
+      if (next === state) return state;
+      committed = next.marketHistoryCorrections?.find(item => item.sourceId === event.sourceId) ?? event;
+      return next;
     });
     return saved ? committed : null;
   }
@@ -2207,24 +1652,13 @@ export class PortfolioStore {
       }
       return previous;
     }
+
     let committed: PortfolioCorporateActionEvent | null = null;
     const saved = this.update(state => {
-      let merged: PortfolioCorporateActionEvent[];
-      try {
-        const portfolioEvent = toPortfolioCorporateActionEvent(
-          event,
-          'review_required',
-          recordedAt,
-          event.kind === 'cash_dividend'
-            ? 'Dividend announcement retained as evidence only. No cash or realized P&L was posted; broker settlement must be confirmed separately.'
-            : 'Corporate-action evidence retained for manual review; no portfolio position or cash was changed.'
-        );
-        merged = mergePortfolioCorporateActionEvents(state.corporateActionEvents || [], [portfolioEvent]);
-        committed = merged.find(item => item.sourceId === event.sourceId) ?? portfolioEvent;
-      } catch {
-        return state;
-      }
-      return { ...state, corporateActionEvents: merged };
+      const next = reduceCorporateActionEvidence(state, { event, recordedAt });
+      if (next === state) return state;
+      committed = next.corporateActionEvents?.find(item => item.sourceId === event.sourceId) ?? null;
+      return next;
     });
     return saved ? committed : null;
   }
