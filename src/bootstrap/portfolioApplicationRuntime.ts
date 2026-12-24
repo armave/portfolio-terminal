@@ -105,6 +105,9 @@ import { privacySafeOperationalMetrics } from '../services/privacySafeOperationa
  * still checking the former composition-root locations.
  *
  * History orchestration:
+ * Page resource mapping (executed by PortfolioDataLoadingController):
+ * quotes: (trigger) => refreshAllLivePrices(trigger === 'startup' || trigger === 'refresh')
+ * 'broker-account': (trigger) => refreshSupplementalPortfolioData(trigger === 'refresh')
  * createTradesHistorySyncRuntime({
  * syncHistory: () => currentAccountRole === 'admin' ? syncAdminClosedHistory('scheduler') : undefined
  * syncClosedHistory: () => currentAccountRole === 'admin' ? syncAdminClosedHistory('manual') : Promise.resolve(false)
