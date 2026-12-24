@@ -28,13 +28,13 @@ import { createGuestDirectoryState, guestDirectoryReducer } from '../domain/gues
 import { getGuestAssignedCashHoldings } from '../domain/guestPortfolio';
 import { useCloudSyncStatus } from '../ui/uiStateStore';
 import { GuestPortfolioOverview } from './GuestPortfolioOverview';
-import { CashCushionHoldingsSummary } from './CashCushionHoldingsSummary';
-import { CashCushionGuestStocks } from './CashCushionGuestStocks';
+import { CashCushionHoldingsSummary } from '../features/cashCushion/components/CashCushionHoldingsSummary';
+import { CashCushionGuestStocks } from '../features/cashCushion/components/CashCushionGuestStocks';
 import { CashCushionHoldingsTable } from './CashCushionHoldingsTable';
-import { CashCushionPurchaseLots, type CashCushionPurchaseLotRowViewModel } from './CashCushionPurchaseLots';
-import type { ActiveTrancheAllocationDraft } from './CashCushionFundingAllocationEditor';
-import type { GuestAnalystTarget, GuestStockCardViewModel, CashHoldingTableRenderRow } from './cashCushionPresentation';
-import { buildGuestStockCardViewModels, deriveCashCushionActiveTranches, deriveGuestAnalystTickerKey, summarizeCashCushionFundingMix } from './cashCushionViewModels';
+import { CashCushionPurchaseLots, type CashCushionPurchaseLotRowViewModel } from '../features/cashCushion/components/CashCushionPurchaseLots';
+import type { ActiveTrancheAllocationDraft } from '../features/cashCushion/components/CashCushionFundingAllocationEditor';
+import type { GuestAnalystTarget, GuestStockCardViewModel, CashHoldingTableRenderRow } from '../features/cashCushion/presentation/cashCushionPresentation';
+import { buildGuestStockCardViewModels, deriveCashCushionActiveTranches, deriveGuestAnalystTickerKey, summarizeCashCushionFundingMix } from '../features/cashCushion/presentation/cashCushionViewModels';
 import { getAppLanguage, translateText } from '../services/i18n';
 import { emitUiEvent } from '../ui/uiEventBus';
 import {
@@ -48,7 +48,7 @@ import {
   shouldShowCashHoldingMarketDepth,
   summarizeCashHoldings,
   validateActiveTrancheMixDraft,
-} from '../features/cash/cashCushionModel';
+} from '../features/cashCushion/domain/cashCushionModel';
 import { DeskLoading } from './DeskLoading';
 import { DeskPageHeader } from './DeskPageHeader';
 import { OperationActivityIndicator } from './OperationActivityIndicator';

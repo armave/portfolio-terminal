@@ -11,8 +11,8 @@ These components standardize presentation across desks without introducing a sec
 
 ## Cash Cushion derived view models
 
-- **Module:** `src/components/cashCushionViewModels.ts`
-- Contains deterministic transformations only: selection/enrichment of active tranche rows, normalized guest analyst ticker keys, guest stock card view models, and the displayed cash/margin funding ratio.
+- **Module:** `src/features/cashCushion/presentation/cashCushionViewModels.ts`
+- Contains deterministic transformations only: selection/enrichment of active tranche rows, normalized guest analyst ticker keys, guest stock card view models, and the displayed cash/margin funding ratio. Its related presentation contracts and Balance-specific components now live under `src/features/cashCushion/`; the desk coordinator and shared holdings table remain in `src/components/` during this staged migration.
 - It receives an already-selected portfolio snapshot and the latest accepted quote/analyst values. It does not subscribe to `PortfolioStore`, read local storage, fetch broker/API data, persist allocations, or own request lifecycles.
 - Broker execution history reducers/listeners, guest-directory request generations, analyst fetch abort controllers, balance adjustments and allocation editor drafts remain owned by `CashCushionDesk` and its existing domain/services.
 - Funding-ratio completeness rules remain unchanged: any unpriced non-zero tranche or a missing positive cash or margin side suppresses the summary instead of guessing a partial ratio.

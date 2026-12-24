@@ -1,6 +1,6 @@
-import { formatUSD } from '../utils/formatters';
-import { getAppLanguage, translateText } from '../services/i18n';
-import { InfoTooltip } from './InfoTooltip';
+import { formatUSD } from '../../../utils/formatters';
+import { getAppLanguage, translateText } from '../../../services/i18n';
+import { InfoTooltip } from '../../../components/InfoTooltip';
 
 interface CashCushionHoldingsSummaryProps {
   holdings: ReadonlyArray<{ ticker?: string }>;

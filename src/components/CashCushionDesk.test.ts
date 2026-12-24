@@ -164,7 +164,7 @@ describe('broker history adapter boundary', () => {
 describe('Balance guest grouping', () => {
   it('keeps guest group headings as stable keyed table sibling rows', () => {
     const deskSource = readCashCushionComponentSources();
-    const modelSource = readFileSync(new URL('../features/cash/cashCushionModel.ts', import.meta.url), 'utf8');
+    const modelSource = readFileSync(new URL('../features/cashCushion/domain/cashCushionModel.ts', import.meta.url), 'utf8');
 
     expect(modelSource).toContain("type: 'group'");
     expect(modelSource).toContain("type: 'holding'");
@@ -364,7 +364,7 @@ describe('cash holdings quote context', () => {
 
   it('does not nest the group heading inside a conditional holding fragment', () => {
     const deskSource = readCashCushionComponentSources();
-    const modelSource = readFileSync(new URL('../features/cash/cashCushionModel.ts', import.meta.url), 'utf8');
+    const modelSource = readFileSync(new URL('../features/cashCushion/domain/cashCushionModel.ts', import.meta.url), 'utf8');
     expect(modelSource).toContain('buildCashHoldingTableRows');
     expect(deskSource).toContain('buildCashHoldingDisplayGroups');
     expect(deskSource).toContain("if (row.type === 'group')");
@@ -479,7 +479,7 @@ describe('Balance cache-first rendering wiring', () => {
   });
 
   it('keeps guest group rows stable without exposing raw IDs while names resolve', () => {
-    const modelSource = readFileSync(new URL('../features/cash/cashCushionModel.ts', import.meta.url), 'utf8');
+    const modelSource = readFileSync(new URL('../features/cashCushion/domain/cashCushionModel.ts', import.meta.url), 'utf8');
     expect(deskSource).toContain('getCachedUsers()');
     expect(deskSource).toContain('guestDirectoryPending');
     expect(modelSource).toContain("label: input.guestNames.get(guestId) ||");

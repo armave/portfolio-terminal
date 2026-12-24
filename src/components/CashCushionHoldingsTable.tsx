@@ -1,13 +1,13 @@
 import { nonAuthFieldProps, nonAuthTextFieldProps } from '../ui/nonAuthFieldProps';
 import { formatUSD } from '../utils/formatters';
-import type { CashHoldingSortKey, CashHoldingDisplayRow } from '../features/cash/cashCushionModel';
+import type { CashHoldingSortKey, CashHoldingDisplayRow } from '../features/cashCushion/domain/cashCushionModel';
 import { getAppLanguage, translateText } from '../services/i18n';
 import { QuoteVolumeBadge } from './QuoteVolumeBadge';
 import { InfoTooltip } from './InfoTooltip';
 import { SearchClearButton } from './SearchClearButton';
 import { TableScrollRegion } from './TableScrollRegion';
 import { TablePagination } from './TablePagination';
-import { renderDailyQuoteSubtext, type CashHoldingLike, type CashHoldingTableRenderRow } from './cashCushionPresentation';
+import { renderDailyQuoteSubtext, type CashHoldingLike, type CashHoldingTableRenderRow } from '../features/cashCushion/presentation/cashCushionPresentation';
 const BADGE_STYLES: Record<string,string> = {
  bullish:'border-emerald-800 bg-emerald-950/50 text-emerald-300',
  bearish:'border-rose-800 bg-rose-950/50 text-rose-300',
