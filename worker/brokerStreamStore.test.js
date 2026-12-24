@@ -1049,3 +1049,55 @@ describe("BrokerStreamDO broker history and ticket edge cases", () => {
     await expect(response.json()).resolves.toMatchObject({ error: expect.any(String) });
   });
 });
+
+
+describe("BrokerStreamDO malformed stored ticket claims", () => {
+  it("rejects invalid session methods and invalid persisted quote symbols", async () => {
+    const { durableObject, storage } = createBrokerStreamDO();
+    const methodFailure = await durableObject.handleFreedomTradeNetSessionRequest(
+      new Request("https://broker-stream.internal/internal/freedom-tradenet-session", {
+        method: "POST"
+      })
+    );
+    expect(methodFailure.status).toBe(405);
+
+    const ticketResponse = await durableObject.handleFreedomQuoteStreamTicketRequest(
+      new Request("https://broker-stream.internal/internal/freedom-quote-stream-ticket", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ role: "admin", accountId: "admin-1", symbols: ["AAPL"] })
+      })
+    );
+    const { ticket } = await ticketResponse.json();
+    const key = [...storage.values.keys()].find(value => value.startsWith("freedom:quote-stream-ticket:"));
+    storage.values.set(key, { ...storage.values.get(key), symbols: [42] });
+    await expect(durableObject.consumeFreedomQuoteStreamTicket(ticket)).resolves.toBeNull();
+  });
+
+  it("rejects invalid persisted account and depth ticket records", async () => {
+    const { durableObject, storage } = createBrokerStreamDO();
+    const accountResponse = await durableObject.handleFreedomAccountStreamTicketRequest(
+      new Request("https://broker-stream.internal/internal/freedom-account-stream-ticket", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ role: "admin", accountId: "admin-1" })
+      })
+    );
+    const { ticket: accountTicket } = await accountResponse.json();
+    const accountKey = [...storage.values.keys()].find(value => value.startsWith("freedom:account-stream-ticket:"));
+    storage.values.set(accountKey, { ...storage.values.get(accountKey), expiresAt: Number.NaN });
+    await expect(durableObject.consumeFreedomAccountStreamTicket(accountTicket)).resolves.toBeNull();
+
+    const depthResponse = await durableObject.handleFreedomMarketDepthStreamTicketRequest(
+      new Request("https://broker-stream.internal/internal/freedom-market-depth-stream-ticket", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ role: "admin", accountId: "admin-1", symbol: "AAPL" })
+      })
+    );
+    const { ticket: depthTicket } = await depthResponse.json();
+    const depthKey = [...storage.values.keys()].find(value => value.startsWith("freedom:market-depth-stream-ticket:"));
+    storage.values.set(depthKey, { ...storage.values.get(depthKey), symbol: "BAD SYMBOL" });
+    await expect(durableObject.consumeFreedomMarketDepthStreamTicket(depthTicket)).resolves.toBeNull();
+  });
+});
