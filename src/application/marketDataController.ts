@@ -784,6 +784,7 @@ export function createAnalystConsensusController(
 }
 
 
+
 export interface PortfolioEquitySyncControllerDependencies {
   subscribe: Parameters<typeof createPortfolioEquitySyncRuntime>[0]['subscribe'];
   getState(): PortfolioState;
@@ -804,6 +805,9 @@ export interface PortfolioEquitySyncControllerDependencies {
 export function createPortfolioEquitySyncController(
   dependencies: PortfolioEquitySyncControllerDependencies
 ): ReturnType<typeof createPortfolioEquitySyncRuntime> {
+  let performanceSnapshotInFlight = false;
+  let performanceSnapshotPending = false;
+
   return createPortfolioEquitySyncRuntime({
     subscribe: dependencies.subscribe,
     getState: dependencies.getState,
@@ -825,55 +829,66 @@ export function createPortfolioEquitySyncController(
     },
     onDurableEquityChanged: () => { void dependencies.pushCloudState(); },
     recordPerformanceSnapshot: async (_nextStoreState, timestamp) => {
+      if (performanceSnapshotInFlight) {
+        performanceSnapshotPending = true;
+        return false;
+      }
       const accountId = dependencies.getAccountId();
       const session = dependencies.captureSession();
       if (dependencies.getAccountRole() !== 'admin' || !accountId || !session) return false;
 
-      const {
-        appendDailyPerformanceValuation,
-        capturePortfolioPerformanceValuation
-      } = await import('../domain/portfolioPerformanceCapture');
+      performanceSnapshotInFlight = true;
+      try {
+        const {
+          appendDailyPerformanceValuation,
+          capturePortfolioPerformanceValuation
+        } = await import('../domain/portfolioPerformanceCapture');
 
-      // The cloud pull may have started while the lazy performance module was
-      // resolving. Do not mutate protected valuation history until it settles.
-      if (!dependencies.isInitialWorkspaceSyncSettled()) return false;
+        // The cloud pull may have started while the lazy performance module was
+        // resolving. Do not mutate protected valuation history until it settles.
+        if (!dependencies.isInitialWorkspaceSyncSettled()) return false;
 
-      let changed = false;
-      do {
-        // A login switch may have happened while the lazy module was resolving.
-        // Rebind to the active administrator only after that await.
-        const activeAccountId = dependencies.getAccountId();
-        const activeSession = dependencies.captureSession();
-        const isCurrentSession = dependencies.getAccountRole() === 'admin' &&
-          Boolean(activeAccountId) &&
-          activeSession !== null &&
-          dependencies.isSessionCurrent(activeSession);
-        if (!isCurrentSession || !activeAccountId) return changed;
+        let changed = false;
+        do {
+          performanceSnapshotPending = false;
+          // A login switch may have happened while the lazy module was resolving.
+          // Rebind to the active administrator only after that await; never save a
+          // previous account's state into the newly authenticated account.
+          const activeAccountId = dependencies.getAccountId();
+          const activeSession = dependencies.captureSession();
+          const isCurrentSession = dependencies.getAccountRole() === 'admin' &&
+            Boolean(activeAccountId) &&
+            activeSession !== null &&
+            dependencies.isSessionCurrent(activeSession);
+          if (!isCurrentSession || !activeAccountId) return changed;
 
-        const latestState = dependencies.getState();
-        const cashflowHistoryComplete = dependencies.hasCashflowHistoryBaseline(activeAccountId);
-        const observedAt = Math.max(timestamp, Date.now());
-        const snapshot = capturePortfolioPerformanceValuation(
-          latestState,
-          observedAt,
-          cashflowHistoryComplete
-        );
-        if (snapshot) {
-          const existing = latestState.performanceValuations || [];
-          const next = appendDailyPerformanceValuation(existing, snapshot);
-          const unchanged = next.length === existing.length &&
-            next.every((item, index) => item === existing[index]);
-          if (!unchanged) {
-            const saved = dependencies.setDerivedCache({ performanceValuations: next }, true);
-            if (saved) changed = true;
+          // Read after the lazy import resolves, not from the potentially stale
+          // notification that initiated this asynchronous capture.
+          const latestState = dependencies.getState();
+          const cashflowHistoryComplete = dependencies.hasCashflowHistoryBaseline(activeAccountId);
+          const observedAt = Math.max(timestamp, Date.now());
+          const snapshot = capturePortfolioPerformanceValuation(
+            latestState,
+            observedAt,
+            cashflowHistoryComplete
+          );
+          if (snapshot) {
+            const existing = latestState.performanceValuations || [];
+            const next = appendDailyPerformanceValuation(existing, snapshot);
+            const unchanged = next.length === existing.length &&
+              next.every((item, index) => item === existing[index]);
+            if (!unchanged) {
+              const saved = dependencies.setDerivedCache({ performanceValuations: next }, true);
+              if (saved) changed = true;
+            }
           }
-        }
-        // Coalesce overlapping notifications against the latest canonical state.
-        // The surrounding runtime already serializes deferred publication.
-        break;
-      } while (true);
+        } while (performanceSnapshotPending);
 
-      return changed;
+        return changed;
+      } finally {
+        performanceSnapshotInFlight = false;
+        performanceSnapshotPending = false;
+      }
     },
     isPerformanceSnapshotReady: dependencies.isInitialWorkspaceSyncSettled
   });
