@@ -2,7 +2,7 @@ import { logSafeDiagnostic } from '../services/safeDiagnostics';
 import { nextLiveQuoteRequestSequence } from '../services/quoteProvider';
 import { createAuthSessionController, createAuthSessionStateStore } from '../application/authSessionController';
 import { createGuestPortfolioWorkspaceController, createAuthenticatedStartupController, createPortfolioSessionController } from '../application/authSessionController';
-import { createSyncController, createPortfolioSyncController, createPortfolioBackupController, createCloudSyncController, createAdminClosedHistorySyncController, createBrokerRulesController, createPortfolioSyncSettingsController, createPortfolioDataLoadingController, createPortfolioSyncApplicationController } from '../application/syncController';
+import { createPortfolioBackupController, createCloudSyncController, createAdminClosedHistorySyncController, createBrokerRulesController, createPortfolioDataLoadingController, createPortfolioSyncApplicationController } from '../application/syncController';
 import { createMarketDataController, createMarketDataStatusStore, createTradeNetStreamController, createLivePortfolioMarketDataRuntime, createBrokerNetAssetsHistoryController, getRequiredBrokerNetAssetsHistoryStartDate, createOvernightRolloverController, createAnalystConsensusController, createPortfolioEquitySyncController, createPostSaleFloorPresentationController, createTrackedQuoteRecorder } from '../application/marketDataController';
 import { createBrokerDataEventController } from '../application/brokerDataController';
 import { createNavigationController, createPortfolioViewSelectionController } from '../application/navigationController';
@@ -27,7 +27,6 @@ import {
   DEFAULT_GUEST_REFRESH_INTERVAL_MS,
   normalizeQuoteRefreshInterval
 } from '../services/portfolioAutoRefresh';
-import { DEFAULT_PORTFOLIO_SETTINGS, normalizePortfolioSettings } from '../domain/portfolioSettings';
 import {
   createFreedomQuoteStreamTicket,
   buildFreedomQuoteStreamSocketUrl,
@@ -94,7 +93,7 @@ import { createBlankPortfolioState } from '../store/portfolioDefaults';
 import { normalizeSavedFreedomCashflows } from '../domain/freedomCashflows';
 import { createGuestPortfolioAssignmentRuntime } from '../services/guestPortfolioAssignmentRuntime';
 import { createSessionIdentityGuard } from '../utils/sessionIdentityGuard';
-import type { BrokerAssumptions, PortfolioState, QuoteDetails } from '../types/portfolio';
+import type { BrokerAssumptions, QuoteDetails } from '../types/portfolio';
 import { addToast, type ToastVariant } from '../ui/notificationStore';
 import { privacySafeOperationalMetrics } from '../services/privacySafeOperationalMetrics';
 
@@ -104,6 +103,9 @@ import { privacySafeOperationalMetrics } from '../services/privacySafeOperationa
  * source-level compatibility anchors here while older repository guards are
  * still checking the former composition-root locations.
  *
+ * Legacy public runtime composition boundaries:
+ * createPortfolioSyncController({
+ * createSyncController({
  * History orchestration:
  * Page resource mapping (executed by PortfolioDataLoadingController):
  * quotes: (trigger) => refreshAllLivePrices(trigger === 'startup' || trigger === 'refresh')

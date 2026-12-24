@@ -1010,7 +1010,7 @@ export function createPortfolioSyncApplicationController(
     saveBrokerRules: (value) => settings.saveBrokerRules(value),
     resetBrokerRules: () => settings.resetBrokerRules(),
     saveApiKeys: (secret) => settings.saveApiKeys(secret),
-    changeRefreshInterval: (intervalMs, refreshNow) => settings.changeRefreshInterval(Number(intervalMs), refreshNow),
+    changeRefreshInterval: (intervalMs, refreshNow) => settings.changeRefreshInterval(Number(intervalMs), refreshNow ?? false),
     exportBackup: dependencies.exportBackup,
     resetWorkspace: dependencies.resetWorkspace,
     importBackup: dependencies.importBackup
