@@ -15,19 +15,14 @@ import {
 import {
   getPortfolioPerformancePeriodPreference,
   savePortfolioPerformancePeriodPreference,
-  type PortfolioPerformancePeriod,
   type PortfolioPerformancePeriodPreference
 } from '../services/storage';
 import type { BrokerNetAssetsObservation } from '../types/portfolio';
-import { getAppLanguage } from '../services/i18n';
-import { getDateTimeFormatter } from '../utils/intlFormatters';
-import { nonAuthFieldProps } from '../ui/nonAuthFieldProps';
 import { useApplicationRuntime } from '../ui/ApplicationRuntimeContext';
 import {
   NET_ASSETS_DAY_MS,
   NET_ASSETS_PLOT_LEFT,
   NET_ASSETS_PLOT_RIGHT,
-  NET_ASSETS_TOOLTIP_AXIS_INSET,
   clamp,
   defaultCustomNetAssetsRange,
   formatCompactAxisMoney,
@@ -36,7 +31,6 @@ import {
   mapTimestampToNavigatorX,
   rangeForPreference,
   utcDateInputValue,
-  positionNetAssetsChartTooltip,
   type NetAssetsRangeBounds
 } from './portfolioNetAssetsChartFormatting';
 import { PortfolioNetAssetsPeriodControls } from './PortfolioNetAssetsPeriodControls';
