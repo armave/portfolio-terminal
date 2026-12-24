@@ -1,21 +1,37 @@
 // @ts-check
 
+import { createFreedomStreamRouteHandlers } from "./freedomStreamRoutes.js";
+import { createFreedomAccountRouteHandlers } from "./freedomAccountRoutes.js";
+import { createFreedomMarketDataRouteHandlers } from "./freedomMarketDataRoutes.js";
+
 /** @typedef {import("../src/types/workerContracts").FreedomRouteDependencies} FreedomRouteDependencies */
 /** @typedef {import("../src/types/workerContracts").FreedomRouteHandlers} FreedomRouteHandlers */
 
-import { createFreedomRouteHandlers as createLegacyFreedomRouteHandlers } from "./freedomRoutesLegacy.js";
-
 /**
- * Build the typed Freedom route boundary.
- *
- * The legacy provider adapter keeps its current request/response behavior while
- * it is incrementally annotated; all Worker call sites use this strict contract.
- *
+ * Compose the focused Freedom route modules behind the stable Worker contract.
  * @param {FreedomRouteDependencies} dependencies
  * @returns {FreedomRouteHandlers}
  */
 export function createFreedomRouteHandlers(dependencies) {
-  return /** @type {FreedomRouteHandlers} */ (
-    /** @type {unknown} */ (createLegacyFreedomRouteHandlers(dependencies))
-  );
+  const streams = createFreedomStreamRouteHandlers(dependencies);
+  const accounts = createFreedomAccountRouteHandlers(dependencies, streams);
+  const markets = createFreedomMarketDataRouteHandlers(dependencies, streams);
+
+  return {
+    handleFreedomRoute: async (request, env, incomingUrl, action, symbol, accountRole, accountId, corsHeaders) =>
+      await streams.handleFreedomStreamRoute(request, env, incomingUrl, action, symbol, accountRole, accountId, corsHeaders) ??
+      await accounts.handleFreedomAccountRoute(request, env, incomingUrl, action, symbol, accountRole, accountId, corsHeaders) ??
+      await markets.handleFreedomMarketDataRoute(request, env, incomingUrl, action, symbol, accountRole, accountId, corsHeaders),
+    handleFreedomStreamTicketRoute: streams.handleFreedomStreamTicketRoute,
+    handleFreedomWebSocketUpgradeRoute: streams.handleFreedomWebSocketUpgradeRoute,
+    captureScheduledBrokerNetAssets: accounts.captureScheduledBrokerNetAssets
+  };
 }
+
+export {
+  sanitizeFreedomActiveOrders,
+  normalizeFreedomUsMarketPhase,
+  selectFreedomUsMarketStatus,
+  sanitizeFreedomPositions,
+  sanitizeFreedomBrokerReportNetAssets
+} from "./freedomSanitizers.js";

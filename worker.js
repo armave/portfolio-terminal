@@ -1147,7 +1147,7 @@ export {
     selectFreedomUsMarketStatus,
     sanitizeFreedomPositions,
     sanitizeFreedomBrokerReportNetAssets
-} from "./worker/freedomRoutesLegacy.js";
+} from "./worker/freedomRoutes.js";
 export { PortfolioStateDO } from "./state-store.js";
 export { BrokerStreamDO } from "./worker/brokerStreamStore.js";
 export { PortfolioTenantDO } from "./tenant-state-store.js";

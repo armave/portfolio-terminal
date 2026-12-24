@@ -14,7 +14,7 @@ This is a fresh report from the exact development base used for the implementati
 
 ## Scope
 
-The policy currently protects 29 production modules across financial calculations, transaction history, portfolio persistence, synchronization, and Worker/DO authorization and broker-integration boundaries:
+The policy currently protects 32 production modules across financial calculations, transaction history, portfolio persistence, synchronization, and Worker/DO authorization and broker-integration boundaries:
 
 - Financial transaction, lot, journal, cost-basis, fee, cashflow, and attribution modules.
 - Canonical portfolio store, migration, subscription, and Trades history synchronization modules.
