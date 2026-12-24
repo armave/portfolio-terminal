@@ -47,6 +47,8 @@ import {
   summarizeCashCushionFundingMix,
   validateActiveTrancheMixDraft
 } from '../features/cashCushion';
+import { getAppLanguage, translateText } from '../services/i18n';
+import { emitUiEvent } from '../ui/uiEventBus';
 import type {
   ActiveTrancheAllocationDraft,
   CashCushionPurchaseLotRowViewModel,
