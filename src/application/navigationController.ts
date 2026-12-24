@@ -34,3 +34,24 @@ export function createNavigationController(dependencies: NavigationControllerDep
     scrollWorkspace: () => dependencies.scrollWorkspace()
   };
 }
+
+
+export interface PortfolioViewSelectionDependencies {
+  setView(view: string): void;
+  renderBoard(): void;
+}
+
+/** Applies the workspace's persisted view normalization and refresh side effect. */
+export function createPortfolioViewSelectionController(
+  dependencies: PortfolioViewSelectionDependencies
+): { setActiveView(view: string): void } {
+  return {
+    setActiveView: (view) => {
+      const normalizedView = view === 'BALANCE' ? 'CASH_CUSHION' : (view || 'COMBINED');
+      // Desk selection is a per-browser preference. The store persists it locally;
+      // a tab switch should not POST the entire shared portfolio to KV.
+      dependencies.setView(normalizedView);
+      dependencies.renderBoard();
+    }
+  };
+}

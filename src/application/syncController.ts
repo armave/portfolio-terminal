@@ -20,7 +20,7 @@ import {
   createPortfolioBackupEnvelope,
   validatePortfolioBackupFileSize
 } from '../services/portfolioBackupFile';
-import type { PortfolioState } from '../types/portfolio';
+
 
 import type { PortfolioSettings } from '../domain/portfolioSettings';
 import type { ManualPortfolioSyncOperations, ManualPortfolioSyncResult } from './portfolio/manualPortfolioSync';

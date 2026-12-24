@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createNavigationController } from './navigationController';
+import { createNavigationController, createPortfolioViewSelectionController } from './navigationController';
 
 describe('navigation controller', () => {
   it('fails closed for guest Margin navigation and refreshes when redirected into Balance', async () => {
@@ -85,5 +85,14 @@ describe('navigation controller', () => {
 
     controller.scrollWorkspace();
     expect(scrollWorkspace).toHaveBeenCalledOnce();
+  });
+  it('normalizes Balance view selection into the local Cash Cushion preference', () => {
+    const setView = vi.fn();
+    const renderBoard = vi.fn();
+    const controller = createPortfolioViewSelectionController({ setView, renderBoard });
+
+    controller.setActiveView('BALANCE');
+    expect(setView).toHaveBeenCalledWith('CASH_CUSHION');
+    expect(renderBoard).toHaveBeenCalledOnce();
   });
 });

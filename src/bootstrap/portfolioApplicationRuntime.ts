@@ -3,7 +3,7 @@ import { nextLiveQuoteRequestSequence } from '../services/quoteProvider';
 import { createAuthSessionController, createAuthSessionStateStore } from '../application/authSessionController';
 import { createSyncController, createPortfolioSyncController, createPortfolioBackupController, createCloudSyncController } from '../application/syncController';
 import { createMarketDataController, createMarketDataStatusStore, createTradeNetStreamController, createLivePortfolioMarketDataRuntime, createBrokerNetAssetsHistoryController, getRequiredBrokerNetAssetsHistoryStartDate, createOvernightRolloverController, createAnalystConsensusController } from '../application/marketDataController';
-import { createNavigationController } from '../application/navigationController';
+import { createNavigationController, createPortfolioViewSelectionController } from '../application/navigationController';
 import type { ApplicationRuntime } from '../application/applicationRuntime';
 import { emitUiEvent } from '../ui/uiEventBus';
 import { getAppLanguage, translateText } from '../services/i18n';
@@ -884,12 +884,14 @@ function applyOvernightRollover(): boolean {
   return overnightRolloverController.apply();
 }
 
-function setActiveView(view: string) {
-  const normalizedView = view === 'BALANCE' ? 'CASH_CUSHION' : (view || 'COMBINED');
-  // Desk selection is a per-browser preference. The store persists it locally;
-  // a tab switch should not POST the entire shared portfolio to KV.
-  portfolioStore.setActiveView(normalizedView);
-    renderBoard();
+
+const portfolioViewSelectionController = createPortfolioViewSelectionController({
+  setView: (view) => portfolioStore.setActiveView(view),
+  renderBoard
+});
+
+function setActiveView(view: string): void {
+  portfolioViewSelectionController.setActiveView(view);
 }
 
 const switchView = setActiveView;
