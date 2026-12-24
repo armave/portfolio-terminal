@@ -944,7 +944,7 @@ export class BrokerStreamDO extends PortfolioStateDO {
       const tickets = await this.cleanupExpiredFreedomStreamTickets(now);
       if (tickets.more) maintenanceDeadline = now + 1_000;
       else if (tickets.nextDeadline !== null) maintenanceDeadline = tickets.nextDeadline;
-    } catch (error) {
+    } catch {
       logServerDiagnostic("warn", "durable_object_storage_cleanup_deferred");
       maintenanceDeadline = now + 60_000;
     }

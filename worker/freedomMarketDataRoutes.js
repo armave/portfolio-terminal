@@ -80,7 +80,7 @@ export function createFreedomMarketDataRouteHandlers(dependencies, streamRoutes)
                             body: JSON.stringify({ mode: "prepare", key: cacheKey })
                         }
                     ));
-                } catch (error) {
+                } catch {
                     logServerDiagnostic("error", "historical_fx_cache_reservation_failed");
                     return jsonError("Historical FX rate protection is temporarily unavailable.", 503, corsHeaders);
                 }
@@ -132,7 +132,7 @@ export function createFreedomMarketDataRouteHandlers(dependencies, streamRoutes)
                         if (!cacheResponse.ok) {
                             logServerDiagnostic("warn", "historical_fx_cache_store_failed");
                         }
-                    } catch (error) {
+                    } catch {
                         // Reservation already consumed the upstream quota; returning
                         // this validated response is safe even if caching failed.
                         logServerDiagnostic("warn", "historical_fx_cache_store_failed");
