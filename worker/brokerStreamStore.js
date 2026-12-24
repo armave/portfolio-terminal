@@ -693,7 +693,8 @@ export class BrokerStreamDO extends PortfolioStateDO {
     }
 
     session.upstream = socket;
-    const handshake = new Promise<void>((resolve, reject) => {
+    /** @type {Promise<void>} */
+    const handshake = new Promise((resolve, reject) => {
       const timeout = setTimeout(() => {
         if (session.waiter?.socket === socket) session.waiter = null;
         reject(new Error("TradeNet did not confirm the production Market Depth stream."));
@@ -1036,7 +1037,8 @@ export class BrokerStreamDO extends PortfolioStateDO {
     this.freedomAccountLastByEvent.clear();
     this.freedomAccountPendingEvents = [];
 
-    const handshake = new Promise<void>((resolve, reject) => {
+    /** @type {Promise<void>} */
+    const handshake = new Promise((resolve, reject) => {
       const timeout = setTimeout(() => {
         if (this.freedomAccountUpstreamWaiter?.socket === socket) {
           this.freedomAccountUpstreamWaiter = null;
@@ -1474,7 +1476,8 @@ export class BrokerStreamDO extends PortfolioStateDO {
     this.freedomQuoteUpstreamReady = false;
     this.freedomQuoteSubscribedSymbols = new Set(symbols);
 
-    const handshake = new Promise<void>((resolve, reject) => {
+    /** @type {Promise<void>} */
+    const handshake = new Promise((resolve, reject) => {
       const timeout = setTimeout(() => {
         if (this.freedomQuoteUpstreamWaiter?.socket === socket) {
           this.freedomQuoteUpstreamWaiter = null;
