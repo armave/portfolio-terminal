@@ -1,3 +1,6 @@
+import { getLatestRolloverTimestamp, getRolloverTimestampForLocalDate, getZonedDateParts, shiftCalendarDate } from '../domain/rolloverCalendar';
+import { calculateProjectedDebt, calculateMarginInterest } from '../domain/portfolio';
+import type { BrokerAssumptions } from '../types/portfolio';
 import { getPortfolioPerformancePeriodPreference } from '../services/storage';
 import { parseFreedomCashflowDate } from '../domain/freedomCashflows';
 import { buildNetAssetsPeriodBounds } from '../domain/portfolioNetAssetsChart';
@@ -509,6 +512,88 @@ export function createBrokerNetAssetsHistoryController(
       if (!earliestStoredDate || requiredStartDate < earliestStoredDate) {
         void runtime.sync();
       }
+    }
+  };
+}
+
+
+export interface OvernightRolloverControllerDependencies {
+  getState(): PortfolioState;
+  getRules(): BrokerAssumptions;
+  getDailyRate(): number;
+  getTotalPortfolioInvested(state: PortfolioState): number;
+  setLastRolloverTimestamp(timestamp: number): boolean;
+  applyRollover(debt: number, interest: number, timestamp: number, recordAsRealized: boolean): boolean;
+  saveState(queueCloudPush: () => Promise<boolean>): void;
+  queueCloudPush(): Promise<boolean>;
+  notifyInterestAccrued(message: string): void;
+  now?: () => number;
+}
+
+/** Applies the existing broker-calendar rollover rules without owning store persistence or cloud synchronization. */
+export function createOvernightRolloverController(
+  dependencies: OvernightRolloverControllerDependencies
+): { apply(): boolean } {
+  const now = dependencies.now ?? Date.now;
+  return {
+    apply: () => {
+      const timestamp = now();
+      const currentTime = new Date(timestamp);
+      const currentState = dependencies.getState();
+      const rules = dependencies.getRules();
+
+      if (!Number.isFinite(Number(currentState.lastRolloverTimestamp)) ||
+          Number(currentState.lastRolloverTimestamp) <= 0) {
+        const initialized = dependencies.setLastRolloverTimestamp(getLatestRolloverTimestamp(
+          currentTime,
+          rules.rolloverHour,
+          rules.rolloverMinute,
+          rules.rolloverTimeZone
+        ));
+        if (initialized) dependencies.saveState(dependencies.queueCloudPush);
+        return initialized;
+      }
+
+      let elapsedCycles = 0;
+      const lastRolloverTimestamp = Number(currentState.lastRolloverTimestamp);
+      const last = getZonedDateParts(new Date(lastRolloverTimestamp), rules.rolloverTimeZone);
+      let rolloverDate = { year: last.year, month: last.month, day: last.day };
+      let cursor = getRolloverTimestampForLocalDate(
+        rolloverDate.year, rolloverDate.month, rolloverDate.day,
+        rules.rolloverHour, rules.rolloverMinute, rules.rolloverTimeZone
+      );
+      if (cursor <= lastRolloverTimestamp) {
+        rolloverDate = shiftCalendarDate(rolloverDate.year, rolloverDate.month, rolloverDate.day, 1);
+        cursor = getRolloverTimestampForLocalDate(
+          rolloverDate.year, rolloverDate.month, rolloverDate.day,
+          rules.rolloverHour, rules.rolloverMinute, rules.rolloverTimeZone
+        );
+      }
+      while (cursor <= timestamp) {
+        elapsedCycles++;
+        rolloverDate = shiftCalendarDate(rolloverDate.year, rolloverDate.month, rolloverDate.day, 1);
+        cursor = getRolloverTimestampForLocalDate(
+          rolloverDate.year, rolloverDate.month, rolloverDate.day,
+          rules.rolloverHour, rules.rolloverMinute, rules.rolloverTimeZone
+        );
+      }
+
+      if (elapsedCycles > 0 && Math.abs(currentState.balance) > 0) {
+        const currentDebt = Math.abs(currentState.balance);
+        const compoundedDebt = calculateProjectedDebt(currentDebt, dependencies.getDailyRate(), elapsedCycles);
+        const interestAccrued = calculateMarginInterest(currentDebt, dependencies.getDailyRate(), elapsedCycles);
+        const tickers = Object.keys(currentState.positions);
+        const totalInvested = dependencies.getTotalPortfolioInvested(currentState);
+        const recordAsRealized = tickers.length === 0 || totalInvested === 0;
+
+        if (!dependencies.applyRollover(compoundedDebt, interestAccrued, timestamp, recordAsRealized)) return false;
+        const message = `Applied ${elapsedCycles} rollover cycle${elapsedCycles > 1 ? 's' : ''}: accrued interest $${interestAccrued.toFixed(2)}, new margin debt $${compoundedDebt.toFixed(2)}.`;
+        dependencies.notifyInterestAccrued(message);
+      } else if (elapsedCycles > 0) {
+        if (!dependencies.setLastRolloverTimestamp(timestamp)) return false;
+        dependencies.saveState(dependencies.queueCloudPush);
+      }
+      return true;
     }
   };
 }

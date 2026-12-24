@@ -2,7 +2,7 @@ import { logSafeDiagnostic } from '../services/safeDiagnostics';
 import { nextLiveQuoteRequestSequence } from '../services/quoteProvider';
 import { createAuthSessionController, createAuthSessionStateStore } from '../application/authSessionController';
 import { createSyncController, createPortfolioSyncController } from '../application/syncController';
-import { createMarketDataController, createMarketDataStatusStore, createTradeNetStreamController, createLivePortfolioMarketDataRuntime, createBrokerNetAssetsHistoryController, getRequiredBrokerNetAssetsHistoryStartDate } from '../application/marketDataController';
+import { createMarketDataController, createMarketDataStatusStore, createTradeNetStreamController, createLivePortfolioMarketDataRuntime, createBrokerNetAssetsHistoryController, getRequiredBrokerNetAssetsHistoryStartDate, createOvernightRolloverController } from '../application/marketDataController';
 import { createNavigationController } from '../application/navigationController';
 import type { ApplicationRuntime } from '../application/applicationRuntime';
 import { emitUiEvent } from '../ui/uiEventBus';
@@ -14,8 +14,6 @@ import { shouldApplyCloudSyncStatusOutcome } from '../ui/cloudSyncStatus';
 import {
   calculatePostSaleBalanceFloorHorizon,
   resolveCommissionConfig,
-  calculateProjectedDebt,
-  calculateMarginInterest,
   createPortfolioBackupSnapshot,
   normalizePortfolioBackup,
   MAX_POST_SALE_BALANCE_FLOOR_SEARCH_DAYS,
@@ -58,7 +56,6 @@ import {
 } from '../domain/portfolioValuation';
 import { commitPortfolioBackupImport } from '../application/backup/backupImport';
 import { buildPortfolioBackupFilename, createPortfolioBackupBlob, createPortfolioBackupEnvelope, validatePortfolioBackupFileSize } from '../services/portfolioBackupFile';
-import { getLatestRolloverTimestamp, getRolloverTimestampForLocalDate, getZonedDateParts, shiftCalendarDate } from '../domain/rolloverCalendar';
 import {
   fetchYahooDeepStockData,
   createFreedomQuoteStreamTicket,
@@ -1092,47 +1089,22 @@ function verifyTradernetRulesOnload() {
   logSafeDiagnostic('info', 'broker-data');
 }
 
+
+const overnightRolloverController = createOvernightRolloverController({
+  getState: () => portfolioStore.getState(),
+  getRules: () => TRADERNET_RULES,
+  getDailyRate,
+  getTotalPortfolioInvested,
+  setLastRolloverTimestamp: (timestamp) => portfolioStore.setLastRolloverTimestamp(timestamp),
+  applyRollover: (debt, interest, timestamp, recordAsRealized) =>
+    portfolioStore.applyRollover(debt, interest, timestamp, recordAsRealized),
+  saveState: (queueCloudPush) => { saveState(portfolioStore.getState(), queueCloudPush); },
+  queueCloudPush: () => pushStateToCloud(),
+  notifyInterestAccrued: (message) => addToast(message, 'info')
+});
+
 function applyOvernightRollover(): boolean {
-  const now = new Date();
-  const currentState = portfolioStore.getState();
-  if (!Number.isFinite(Number(currentState.lastRolloverTimestamp)) || Number(currentState.lastRolloverTimestamp) <= 0) {
-    const initialized = portfolioStore.setLastRolloverTimestamp(getLatestRolloverTimestamp(now, TRADERNET_RULES.rolloverHour, TRADERNET_RULES.rolloverMinute, TRADERNET_RULES.rolloverTimeZone));
-    if (initialized) saveState(portfolioStore.getState(), pushStateToCloud);
-    return initialized;
-  }
-
-  let elapsedCycles = 0;
-  const lastRolloverTimestamp = Number(currentState.lastRolloverTimestamp);
-  const last = getZonedDateParts(new Date(lastRolloverTimestamp), TRADERNET_RULES.rolloverTimeZone);
-  let rolloverDate = { year: last.year, month: last.month, day: last.day };
-  let cursor = getRolloverTimestampForLocalDate(rolloverDate.year, rolloverDate.month, rolloverDate.day, TRADERNET_RULES.rolloverHour, TRADERNET_RULES.rolloverMinute, TRADERNET_RULES.rolloverTimeZone);
-  if (cursor <= lastRolloverTimestamp) {
-    rolloverDate = shiftCalendarDate(rolloverDate.year, rolloverDate.month, rolloverDate.day, 1);
-    cursor = getRolloverTimestampForLocalDate(rolloverDate.year, rolloverDate.month, rolloverDate.day, TRADERNET_RULES.rolloverHour, TRADERNET_RULES.rolloverMinute, TRADERNET_RULES.rolloverTimeZone);
-  }
-  while (cursor <= now.getTime()) {
-    elapsedCycles++;
-    rolloverDate = shiftCalendarDate(rolloverDate.year, rolloverDate.month, rolloverDate.day, 1);
-    cursor = getRolloverTimestampForLocalDate(rolloverDate.year, rolloverDate.month, rolloverDate.day, TRADERNET_RULES.rolloverHour, TRADERNET_RULES.rolloverMinute, TRADERNET_RULES.rolloverTimeZone);
-  }
-
-  if (elapsedCycles > 0 && Math.abs(currentState.balance) > 0) {
-    const currentDebt = Math.abs(currentState.balance);
-    const compoundedDebt = calculateProjectedDebt(currentDebt, getDailyRate(), elapsedCycles);
-    const interestAccrued = calculateMarginInterest(currentDebt, getDailyRate(), elapsedCycles);
-
-    const tickers = Object.keys(currentState.positions);
-    const totalInvested = getTotalPortfolioInvested(currentState);
-    const recordAsRealized = tickers.length === 0 || totalInvested === 0;
-
-    if (!portfolioStore.applyRollover(compoundedDebt, interestAccrued, now.getTime(), recordAsRealized)) return false;
-    const msg = `Applied ${elapsedCycles} rollover cycle${elapsedCycles > 1 ? 's' : ''}: accrued interest $${interestAccrued.toFixed(2)}, new margin debt $${compoundedDebt.toFixed(2)}.`;
-    addToast(msg, 'info');
-  } else if (elapsedCycles > 0) {
-    if (!portfolioStore.setLastRolloverTimestamp(now.getTime())) return false;
-    saveState(portfolioStore.getState(), pushStateToCloud);
-  }
-  return true;
+  return overnightRolloverController.apply();
 }
 
 function setActiveView(view: string) {
