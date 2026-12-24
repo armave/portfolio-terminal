@@ -29,7 +29,7 @@ import type { FreedomAccountStreamAppDependencies } from '../services/freedomAcc
 import type { FreedomQuoteStreamAppRuntimeDependencies } from '../services/freedomQuoteStreamAppRuntime';
 import { setFreedomQuoteStreamStatus } from '../services/freedomQuoteStreamStatus';
 import { launchBackgroundTask } from '../services/launchBackgroundTask';
-import type { PortfolioState, BrokerNetAssetsObservation } from '../types/portfolio';
+import type { PortfolioState, BrokerNetAssetsObservation, QuoteDetails } from '../types/portfolio';
 import { refreshTrackedQuotes, QUOTE_SNAPSHOT_SUCCESS_TTL_MS, QUOTE_SNAPSHOT_FALLBACK_SUCCESS_TTL_MS, type RecordTrackedPrice } from '../services/quotePolling';
 import { createQuoteRefreshCoordinator } from '../services/quoteRefreshCoordinator';
 import { refreshBrokerSnapshotsInPriorityOrder } from '../services/portfolioBrokerRequestRuntime';
@@ -971,5 +971,49 @@ export function createPostSaleFloorPresentationController(
       );
       setText(result.days + ' ' + dependencies.translateText('days') + ' (' + floorDateStr + ')');
     }
+  };
+}
+
+
+export interface TrackedQuoteRecorderDependencies {
+  getState(): PortfolioState;
+  updateLiveQuote(ticker: string, update: {
+    price: number;
+    quoteSource: string;
+    quoteUpdatedAt?: number;
+    quoteDetails?: QuoteDetails;
+    requestStartedAt?: number;
+  }): boolean;
+}
+
+/** Accept only tracked symbols and preserve quote provenance on the canonical store path. */
+export function createTrackedQuoteRecorder(
+  dependencies: TrackedQuoteRecorderDependencies
+): (
+  ticker: string,
+  price: number,
+  sourceName: string,
+  updatedAt?: number | null,
+  quoteDetails?: QuoteDetails | null,
+  requestStartedAt?: number
+) => boolean {
+  return (ticker, price, sourceName, updatedAt = null, quoteDetails = null, requestStartedAt) => {
+    const symbol = ticker.trim().toUpperCase();
+    const current = dependencies.getState();
+    const matched = Boolean(
+      current.positions[symbol] ||
+      current.cashCushion?.holdings?.some((holding) => holding.ticker.trim().toUpperCase() === symbol) ||
+      current.cashStocks?.some((holding) => holding.ticker.trim().toUpperCase() === symbol) ||
+      current.guestPortfolioSnapshot?.tranches?.some((tranche) => tranche.ticker.trim().toUpperCase() === symbol)
+    );
+    if (!matched) return false;
+
+    return dependencies.updateLiveQuote(symbol, {
+      price,
+      quoteSource: sourceName,
+      ...(updatedAt === null || updatedAt === undefined ? {} : { quoteUpdatedAt: updatedAt }),
+      ...(quoteDetails ? { quoteDetails } : {}),
+      ...(requestStartedAt === undefined ? {} : { requestStartedAt })
+    });
   };
 }

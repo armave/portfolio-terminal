@@ -3,7 +3,7 @@ import { nextLiveQuoteRequestSequence } from '../services/quoteProvider';
 import { createAuthSessionController, createAuthSessionStateStore } from '../application/authSessionController';
 import { createGuestPortfolioWorkspaceController, createAuthenticatedStartupController, createPortfolioSessionController } from '../application/authSessionController';
 import { createSyncController, createPortfolioSyncController, createPortfolioBackupController, createCloudSyncController, createAdminClosedHistorySyncController, createBrokerRulesController, createPortfolioSyncSettingsController } from '../application/syncController';
-import { createMarketDataController, createMarketDataStatusStore, createTradeNetStreamController, createLivePortfolioMarketDataRuntime, createBrokerNetAssetsHistoryController, getRequiredBrokerNetAssetsHistoryStartDate, createOvernightRolloverController, createAnalystConsensusController, createPortfolioEquitySyncController, createPostSaleFloorPresentationController } from '../application/marketDataController';
+import { createMarketDataController, createMarketDataStatusStore, createTradeNetStreamController, createLivePortfolioMarketDataRuntime, createBrokerNetAssetsHistoryController, getRequiredBrokerNetAssetsHistoryStartDate, createOvernightRolloverController, createAnalystConsensusController, createPortfolioEquitySyncController, createPostSaleFloorPresentationController, createTrackedQuoteRecorder } from '../application/marketDataController';
 import { createBrokerDataEventController } from '../application/brokerDataController';
 import { createNavigationController, createPortfolioViewSelectionController } from '../application/navigationController';
 import type { ApplicationRuntime } from '../application/applicationRuntime';
@@ -520,32 +520,11 @@ function renderBoardAnalystConsensus(ticker: string, force = false): void {
   analystConsensusController.render(ticker, force);
 }
 
-function recordTrackedPrice(
-  ticker: string,
-  price: number,
-  sourceName: string,
-  updatedAt: number | null = null,
-  quoteDetails: QuoteDetails | null = null,
-  requestStartedAt?: number
-) {
-  const symbol = ticker.trim().toUpperCase();
-  const current = portfolioStore.getState();
-  const matched = Boolean(
-    current.positions[symbol] ||
-    current.cashCushion?.holdings?.some((holding) => holding.ticker.trim().toUpperCase() === symbol) ||
-    current.cashStocks?.some((holding) => holding.ticker.trim().toUpperCase() === symbol) ||
-    current.guestPortfolioSnapshot?.tranches?.some((tranche) => tranche.ticker.trim().toUpperCase() === symbol)
-  );
-  if (!matched) return false;
 
-  return portfolioStore.updateLiveQuote(symbol, {
-    price,
-    quoteSource: sourceName,
-    ...(updatedAt === null ? {} : { quoteUpdatedAt: updatedAt }),
-    ...(quoteDetails ? { quoteDetails } : {}),
-    ...(requestStartedAt === undefined ? {} : { requestStartedAt })
-  });
-}
+const recordTrackedPrice = createTrackedQuoteRecorder({
+  getState: () => portfolioStore.getState(),
+  updateLiveQuote: (ticker, quote) => portfolioStore.updateLiveQuote(ticker, quote)
+});
 
 
 const tradeNetStreamController = createTradeNetStreamController({
