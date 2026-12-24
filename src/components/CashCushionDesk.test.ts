@@ -473,7 +473,7 @@ describe('Balance cache-first rendering wiring', () => {
   });
 
   it('subscribes Balance to canonical portfolio slices and derives active tranches through the pure view-model boundary', () => {
-    const viewModelSource = readFileSync(new URL('./cashCushionViewModels.ts', import.meta.url), 'utf8');
+    const viewModelSource = readFileSync(new URL('../features/cashCushion/presentation/cashCushionViewModels.ts', import.meta.url), 'utf8');
     expect(deskSource).toContain('usePortfolioSelector(selectCashCushionPortfolioState, areCashCushionPortfolioStatesEqual)');
     expect(deskSource).not.toContain('const state = usePortfolio();');
     expect(deskSource).toContain('deriveCashCushionActiveTranches({');
@@ -803,7 +803,7 @@ describe('guest My Stocks presentation', () => {
   const deskSource = readCashCushionComponentSources();
 
   it('hides the overview for zero or one stock and keeps extracted guest stock view models rendered', () => {
-    const viewModelSource = readFileSync(new URL('./cashCushionViewModels.ts', import.meta.url), 'utf8');
+    const viewModelSource = readFileSync(new URL('../features/cashCushion/presentation/cashCushionViewModels.ts', import.meta.url), 'utf8');
     const guestCardSource = readFileSync(new URL('../features/cashCushion/components/CashCushionGuestStocks.tsx', import.meta.url), 'utf8');
     expect(deskSource).toContain('guestUserId && guestHoldings.length > 1 &&');
     expect(deskSource).toContain('<GuestPortfolioOverview holdings={guestHoldings} />');
