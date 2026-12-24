@@ -13,16 +13,22 @@ import {
   summarizeCashHoldings,
   validateActiveTrancheMixDraft,
   buildCashHoldingDisplayGroups
-} from '../features/cash/cashCushionModel';
+} from '../features/cashCushion/domain/cashCushionModel';
 import { mergeBrokerExecutionHistory } from '../domain/closedHistoryFees';
 import type { PortfolioTransactionEvent } from '../types/portfolioTransaction';
 import { loadRussianTranslations, translateText } from '../services/i18n';
 
 const readCashCushionComponentSources = () => [
- 'CashCushionDesk.tsx','CashCushionHoldingsSummary.tsx','CashCushionGuestStocks.tsx',
- 'CashCushionHoldingsTable.tsx','CashCushionPurchaseLots.tsx','CashCushionFundingAllocationEditor.tsx',
- 'cashCushionPresentation.tsx','cashCushionViewModels.ts'
-].map((file) => readFileSync(new URL('./' + file, import.meta.url), 'utf8')).join('\\n');
+  '../components/CashCushionDesk.tsx',
+  '../features/cashCushion/components/CashCushionHoldingsSummary.tsx',
+  '../features/cashCushion/components/CashCushionGuestStocks.tsx',
+  '../components/CashCushionHoldingsTable.tsx',
+  '../features/cashCushion/components/CashCushionPurchaseLots.tsx',
+  '../features/cashCushion/components/CashCushionFundingAllocationEditor.tsx',
+  '../features/cashCushion/presentation/cashCushionPresentation.tsx',
+  '../features/cashCushion/presentation/cashCushionViewModels.ts'
+].map((filePath) => readFileSync(new URL(filePath, import.meta.url), 'utf8')).join('\\n');
+
 beforeAll(() => loadRussianTranslations());
 
 describe('page-aware Balance data lifecycle', () => {
@@ -317,7 +323,7 @@ describe('cash holdings quote context', () => {
 
   it('shows administrator Market Depth controls only during an open US equity session', () => {
     const deskSource = readCashCushionComponentSources();
-    const guestStocksSource = readFileSync(new URL('./CashCushionGuestStocks.tsx', import.meta.url), 'utf8');
+    const guestStocksSource = readFileSync(new URL('../features/cashCushion/components/CashCushionGuestStocks.tsx', import.meta.url), 'utf8');
     const holdingsTableSource = readFileSync(new URL('./CashCushionHoldingsTable.tsx', import.meta.url), 'utf8');
 
     expect(holdingsTableSource).toContain('{isAdmin && marketDepthAvailable && <button');
@@ -798,7 +804,7 @@ describe('guest My Stocks presentation', () => {
 
   it('hides the overview for zero or one stock and keeps extracted guest stock view models rendered', () => {
     const viewModelSource = readFileSync(new URL('./cashCushionViewModels.ts', import.meta.url), 'utf8');
-    const guestCardSource = readFileSync(new URL('./CashCushionGuestStocks.tsx', import.meta.url), 'utf8');
+    const guestCardSource = readFileSync(new URL('../features/cashCushion/components/CashCushionGuestStocks.tsx', import.meta.url), 'utf8');
     expect(deskSource).toContain('guestUserId && guestHoldings.length > 1 &&');
     expect(deskSource).toContain('<GuestPortfolioOverview holdings={guestHoldings} />');
     expect(deskSource).toContain('guestCards.length === 0');
@@ -1003,7 +1009,7 @@ describe('Balance role and valuation clarity', () => {
   });
 
   it('shows explicit priced and unpriced row counts beside the existing partial-value presentation', () => {
-    const summary = readFileSync(new URL('./CashCushionHoldingsSummary.tsx', import.meta.url), 'utf8');
+    const summary = readFileSync(new URL('../features/cashCushion/components/CashCushionHoldingsSummary.tsx', import.meta.url), 'utf8');
     expect(summary).toContain('data-testid="cash-holdings-quality"');
     expect(summary).toContain("translateText('Priced', getAppLanguage())");
     expect(summary).toContain("translateText('Unpriced', getAppLanguage())");
@@ -1012,7 +1018,7 @@ describe('Balance role and valuation clarity', () => {
   });
 
   it('keeps guest financial values shrinkable and tabular on narrow cards', () => {
-    const guest = readFileSync(new URL('./CashCushionGuestStocks.tsx', import.meta.url), 'utf8');
+    const guest = readFileSync(new URL('../features/cashCushion/components/CashCushionGuestStocks.tsx', import.meta.url), 'utf8');
     expect(guest).toContain('grid min-w-0 grid-cols-1');
     expect(guest).toContain('guest-stock-card-enter min-w-0');
     expect(guest).toContain('break-words font-mono text-sm font-bold tabular-nums');
