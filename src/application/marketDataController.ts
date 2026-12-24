@@ -1,5 +1,3 @@
-export interface NetAssetsBackfillStatus {
-
 import type { FreedomExecutedTrade } from '../types/freedomTrade';
 import type { FreedomAccountStreamRuntime } from '../services/freedomAccountStreamRuntime';
 import type { FreedomQuoteStreamRuntime } from '../services/freedomQuoteStreamRuntime';
@@ -13,6 +11,8 @@ import { createQuoteRefreshCoordinator } from '../services/quoteRefreshCoordinat
 import { refreshBrokerSnapshotsInPriorityOrder } from '../services/portfolioBrokerRequestRuntime';
 import { recordFreedomAccountRestProbeResult, resolveFreedomAccountRefreshMode } from '../services/freedomAccountStreamHealth';
 import { clearFreedomTradeNetStreamSnapshotCache } from '../services/api';
+
+export interface NetAssetsBackfillStatus {
   syncing: boolean;
   remainingCount: number;
 }
