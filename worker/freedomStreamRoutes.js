@@ -1208,13 +1208,19 @@ function sanitizeFreedomStreamQuote(payload, requestedSymbol) {
                                 depthUpdates.push(payload);
                                 return depthUpdates.length <= 10000;
                             }
-                            const sourceRows = field => Array.isArray(payload[field])
-                                ? payload[field]
-                                : field === "del" && Number.isSafeInteger(payload[field])
-                                    ? [payload[field]]
-                                    : payload[field] !== null && typeof payload[field] === "object"
-                                        ? [payload[field]]
+                            const depthPayload = /** @type {Record<string, unknown>} */ (payload);
+                            const sourceRows = field => Array.isArray(depthPayload[field])
+                                ? depthPayload[field]
+                                : field === "del" && typeof depthPayload[field] === "number" && Number.isSafeInteger(depthPayload[field])
+                                    ? [depthPayload[field]]
+                                    : depthPayload[field] !== null && typeof depthPayload[field] === "object"
+                                        ? [depthPayload[field]]
                                         : [];
+                            const sanitizeDepthRow = row => {
+                                if (row === null || typeof row !== "object" || Array.isArray(row)) return null;
+                                const depthRow = /** @type {Record<string, unknown>} */ (row);
+                                return { k: depthRow.k, p: depthRow.p, q: depthRow.q, s: depthRow.s };
+                            };
                             const rowCount = ["ins", "upd", "del"].reduce(
                                 (total, field) => total + sourceRows(field).length,
                                 0
@@ -1225,11 +1231,11 @@ function sanitizeFreedomStreamQuote(payload, requestedSymbol) {
                             }
                             depthUpdateRowCount += rowCount;
                             const safeUpdate = {
-                                ...(typeof payload.i === "string" ? { i: payload.i } : {}),
-                                ...(Number.isSafeInteger(payload.n) ? { n: payload.n } : {}),
-                                ...(Number.isSafeInteger(payload.cnt) ? { cnt: payload.cnt } : {}),
-                                ...(Number.isFinite(payload.min_step) ? { min_step: payload.min_step } : {}),
-                                ...(Number.isFinite(payload.step_price) ? { step_price: payload.step_price } : {})
+                                ...(typeof depthPayload.i === "string" ? { i: depthPayload.i } : {}),
+                                ...(typeof depthPayload.n === "number" && Number.isSafeInteger(depthPayload.n) ? { n: depthPayload.n } : {}),
+                                ...(typeof depthPayload.cnt === "number" && Number.isSafeInteger(depthPayload.cnt) ? { cnt: depthPayload.cnt } : {}),
+                                ...(typeof depthPayload.min_step === "number" && Number.isFinite(depthPayload.min_step) ? { min_step: depthPayload.min_step } : {}),
+                                ...(typeof depthPayload.step_price === "number" && Number.isFinite(depthPayload.step_price) ? { step_price: depthPayload.step_price } : {})
                             };
                             for (const field of ["ins", "upd", "del"]) {
                                 const fieldRows = sourceRows(field);
@@ -1237,9 +1243,7 @@ function sanitizeFreedomStreamQuote(payload, requestedSymbol) {
                                     safeUpdate[field] = fieldRows.map(row =>
                                         field === "del" && Number.isSafeInteger(row) && row >= 0
                                             ? row
-                                            : row !== null && typeof row === "object"
-                                                ? { k: row.k, p: row.p, q: row.q, s: row.s }
-                                                : null
+                                            : sanitizeDepthRow(row)
                                     );
                                 }
                             }
@@ -1297,7 +1301,7 @@ function sanitizeFreedomStreamQuote(payload, requestedSymbol) {
                 if (!quoteSymbol || !/^[A-Z0-9.^=-]{1,32}$/.test(quoteSymbol)) {
                     return jsonError("Provide exactly one valid TradeNet ticker symbol.", 400, corsHeaders);
                 }
-                let quoteStreamDiagnostics = null;
+                /** @type {Record<string, unknown>|null} */ let quoteStreamDiagnostics = null;
                 try {
                     const result = await diagnoseFreedomEventStream(env, "quotes", true, [quoteSymbol], undefined, 0, corsHeaders);
                     quoteStreamDiagnostics = {

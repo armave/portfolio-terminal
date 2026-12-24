@@ -255,12 +255,22 @@ export function sanitizeFreedomBrokerReportNetAssets(response, reportDate, recei
     if (!isDateOnly(reportDate)) throw new Error("TradeNet broker report date is invalid.");
     if (!Number.isSafeInteger(receivedAt) || receivedAt <= 0) throw new Error("TradeNet broker report receipt time is invalid.");
 
-    const report = response?.result?.data?.report ??
-        response?.data?.report ??
-        response?.result?.report ??
-        response?.report;
-    const account = report?.account;
-    const netAssetsValue = account?.net_assets;
+    const asRecord = value => value !== null && typeof value === "object" && !Array.isArray(value)
+        ? /** @type {Record<string, unknown>} */ (value)
+        : {};
+    const responseRecord = asRecord(response);
+    const resultRecord = asRecord(responseRecord.result);
+    const resultDataRecord = asRecord(resultRecord.data);
+    const directDataRecord = asRecord(responseRecord.data);
+    const report = asRecord(resultDataRecord.report).account !== undefined
+        ? asRecord(resultDataRecord.report)
+        : asRecord(directDataRecord.report).account !== undefined
+            ? asRecord(directDataRecord.report)
+            : asRecord(resultRecord.report).account !== undefined
+                ? asRecord(resultRecord.report)
+                : asRecord(responseRecord.report);
+    const account = asRecord(report.account);
+    const netAssetsValue = account.net_assets;
     if (netAssetsValue === null || netAssetsValue === undefined ||
         (typeof netAssetsValue === "string" && netAssetsValue.trim() === "")) {
         throw new Error("TradeNet broker report is missing net_assets.");
@@ -282,15 +292,19 @@ export function sanitizeFreedomBrokerReportNetAssets(response, reportDate, recei
         throw new Error("TradeNet broker report net_assets is invalid.");
     }
 
-    const snapshot = account?.positions_from_ts?.ps;
-    if (!snapshot || typeof snapshot !== "object" || !Array.isArray(snapshot.acc) || !Array.isArray(snapshot.pos)) {
+    const positionsFrom = asRecord(account.positions_from_ts);
+    const snapshot = asRecord(positionsFrom.ps);
+    if (!Array.isArray(snapshot.acc) || !Array.isArray(snapshot.pos)) {
         throw new Error("TradeNet broker report account snapshot is incomplete.");
     }
     const currencyValue = account.net_assets_currency ?? account.currency ?? account.curr;
     const explicitCurrency = typeof currencyValue === "string" ? currencyValue.trim().toUpperCase() : "";
     const balanceCurrencies = [...new Set(snapshot.acc
-        .filter(row => row && typeof row === "object" && !Array.isArray(row) && typeof row.curr === "string")
-        .map(row => row.curr.trim().toUpperCase())
+        .map(row => {
+            if (row === null || typeof row !== "object" || Array.isArray(row)) return "";
+            const balance = /** @type {Record<string, unknown>} */ (row);
+            return typeof balance.curr === "string" ? balance.curr.trim().toUpperCase() : "";
+        })
         .filter(value => /^[A-Z]{3}$/.test(value)))];
     const currency = explicitCurrency || (balanceCurrencies.length === 1 ? balanceCurrencies[0] : "");
     if (!/^[A-Z]{3}$/.test(currency) || currency !== "USD") {
