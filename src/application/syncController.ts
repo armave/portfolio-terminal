@@ -4,6 +4,7 @@ import { createCloudStatePushCoordinator } from '../services/cloudStatePushCoord
 import { syncCloudState as syncCloudStateService } from '../services/api';
 import { applyPortfolioDerivedCache, extractPortfolioDerivedCache } from '../domain/portfolioDerivedCache';
 import type { PortfolioState } from '../types/portfolio';
+
 import { launchBackgroundTask } from '../services/launchBackgroundTask';
 
 
@@ -251,7 +252,7 @@ export function createPortfolioBackupController(
       importedState.lastUpdated = now();
       commitPortfolioBackupImport(
         importedState,
-        (snapshot) => dependencies.commitState(snapshot as Partial<PortfolioState>),
+        (snapshot) => dependencies.commitState(snapshot as unknown as Partial<PortfolioState>),
         dependencies.translateText('Backup transaction history conflicts with this device or is not supported.')
       );
       // importState is already the atomic local commit; enqueue cloud sync only
@@ -306,7 +307,7 @@ export interface CloudSyncControllerDependencies {
     status: 'syncing' | 'synced' | 'conflict' | 'error';
     lastSyncedAt?: number;
   }): void;
-  shouldApplyCloudSyncStatusOutcome(status: string, currentStatus: string, announceProgress: boolean): boolean;
+  shouldApplyCloudSyncStatusOutcome(status: 'synced' | 'error' | 'conflict', currentStatus: string, announceProgress: boolean): boolean;
   showToast(message: string, variant?: string): void;
   logAppMessage(message: string): void;
   logDiagnostic(level: 'warn', error: unknown): void;

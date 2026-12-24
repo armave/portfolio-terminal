@@ -1,3 +1,4 @@
+import { createBrokerNetAssetsHistoryRuntime } from '../services/brokerNetAssetsHistoryRuntime';
 import { getLatestRolloverTimestamp, getRolloverTimestampForLocalDate, getZonedDateParts, shiftCalendarDate } from '../domain/rolloverCalendar';
 import { calculateProjectedDebt, calculateMarginInterest } from '../domain/portfolio';
 import type { BrokerAssumptions } from '../types/portfolio';
@@ -12,7 +13,7 @@ import type { FreedomAccountStreamAppDependencies } from '../services/freedomAcc
 import type { FreedomQuoteStreamAppRuntimeDependencies } from '../services/freedomQuoteStreamAppRuntime';
 import { setFreedomQuoteStreamStatus } from '../services/freedomQuoteStreamStatus';
 import { launchBackgroundTask } from '../services/launchBackgroundTask';
-import type { PortfolioState } from '../types/portfolio';
+import type { PortfolioState, BrokerNetAssetsObservation } from '../types/portfolio';
 import { refreshTrackedQuotes, QUOTE_SNAPSHOT_SUCCESS_TTL_MS, QUOTE_SNAPSHOT_FALLBACK_SUCCESS_TTL_MS, type RecordTrackedPrice } from '../services/quotePolling';
 import { createQuoteRefreshCoordinator } from '../services/quoteRefreshCoordinator';
 import { refreshBrokerSnapshotsInPriorityOrder } from '../services/portfolioBrokerRequestRuntime';
