@@ -102,6 +102,7 @@ type AuthenticatedStartupRuntimeDependencies = Omit<
   | 'pullGuestPortfolioSnapshot'
   | 'pullSharedCloudState'
   | 'refreshLivePrices'
+  | 'renderBoardAnalystConsensus'
 > & {
   getPortfolioState(): PortfolioState;
   getAccountId(): string | null;

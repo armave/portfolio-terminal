@@ -893,7 +893,7 @@ const portfolioAuthenticatedStartupRuntime = createAuthenticatedStartupControlle
   syncCloudState: (mode, options) => syncCloudState(mode, options),
   requestStartupPageData: () => pageDataLoadingCoordinator.requestPage(portfolioStore.getState().activeView, 'startup'),
   logStartupBackgroundError: (error) => logSafeDiagnostic('warn', 'startup', error),
-  logDiagnostic: (_task, error) => logSafeDiagnostic('warn', 'startup', error)
+  reportBackgroundStartupError: (_task, error) => logSafeDiagnostic('warn', 'startup', error)
 });
 
 
