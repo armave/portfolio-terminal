@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import {
-  buildNetAssetsObservedPlotBounds,
   buildNetAssetsPeriodBounds,
   buildNetAssetsTrendGeometry,
   downsampleNetAssetsTrendInput,
