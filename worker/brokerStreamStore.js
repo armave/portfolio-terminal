@@ -4,6 +4,7 @@ import { PortfolioStateDO } from "../state-store.js";
 import { createFreedomMarketDepthBook } from "../src/services/freedomMarketDepth.js";
 import { fetchFreedomTradeNetWebSocket, hasFreedomMarketDepthSnapshot } from "./freedomMarketDepthTransport.js";
 import { logServerDiagnostic } from "../safeServerDiagnostics.js";
+import { digestHex, toHex } from "./cloudRecordChunking.js";
 import { createTradeNetSafeError, getTradeNetErrorResponse } from "./tradenetErrors.js";
 import { classifyTradeNetLoginPayloadFailure, getTradeNetLoginProviderRetryAfterMilliseconds } from "./tradenetLogin.js";
 import {
@@ -19,6 +20,9 @@ import {
 } from "./freedomSocketBroker.js";
 
 /** @typedef {import("../src/types/workerContracts").BrokerStreamCooldown} BrokerStreamCooldown */
+/** @typedef {Error & {status?:number, diagnostics?:unknown, code?:string}} TradeNetRouteError */
+/** @typedef {{streamId:string, accountId:string, role:"admin", symbol:string, createdAt:number, lastActivityAt:number, upstream:WebSocket|null, client:WebSocket|null, ready:boolean, waiter:{socket:WebSocket,resolve:()=>void,reject:(error:Error)=>void}|null, pendingUpdates:unknown[], book:ReturnType<typeof createFreedomMarketDepthBook>, resyncAttempts:number, resyncing:boolean, lastUpdatedAt:number, [key:string]:unknown}} FreedomMarketDepthSession */
+/** @typedef {{order_id:string, trade:Array<{id:string, [key:string]:unknown}>, [key:string]:unknown}} FreedomStreamOrder */
 /**
  * @typedef {{ get: (key: string) => Promise<unknown>, put: (key: string, value: unknown) => Promise<void> }} BrokerStreamMigrationTransaction
  */
@@ -109,29 +113,29 @@ export class BrokerStreamDO extends PortfolioStateDO {
    */
   constructor(ctx, env) {
     super(ctx, env);
-    this.freedomTradeNetSession = null;
-    this.freedomTradeNetLoginPromise = null;
-    this.freedomTradeNetLoginCooldown = null;
+    /** @type {{sid:string, expiresAt:number}|null} */ this.freedomTradeNetSession = null;
+    /** @type {Promise<string>|null} */ this.freedomTradeNetLoginPromise = null;
+    /** @type {BrokerStreamCooldown|null} */ this.freedomTradeNetLoginCooldown = null;
     this.freedomTradeNetLoginCooldownLoaded = false;
-    this.freedomQuoteUpstream = null;
-    this.freedomQuoteUpstreamConnectPromise = null;
+    /** @type {WebSocket|null} */ this.freedomQuoteUpstream = null;
+    /** @type {Promise<void>|null} */ this.freedomQuoteUpstreamConnectPromise = null;
     this.freedomQuoteUpstreamRetryAt = 0;
     this.freedomQuoteUpstreamRetryAttempt = 0;
     this.freedomQuoteUpstreamReady = false;
-    this.freedomQuoteUpstreamWaiter = null;
-    this.freedomQuoteSubscribedSymbols = new Set();
-    this.freedomQuoteLastBySymbol = new Map();
-    this.freedomAccountUpstream = null;
-    this.freedomAccountUpstreamConnectPromise = null;
+    /** @type {{socket:WebSocket,resolve:()=>void,reject:(error:Error)=>void}|null} */ this.freedomQuoteUpstreamWaiter = null;
+    /** @type {Set<string>} */ this.freedomQuoteSubscribedSymbols = new Set();
+    /** @type {Map<string, unknown>} */ this.freedomQuoteLastBySymbol = new Map();
+    /** @type {WebSocket|null} */ this.freedomAccountUpstream = null;
+    /** @type {Promise<void>|null} */ this.freedomAccountUpstreamConnectPromise = null;
     this.freedomAccountUpstreamRetryAt = 0;
     this.freedomAccountUpstreamRetryAttempt = 0;
     this.freedomAccountUpstreamReady = false;
-    this.freedomAccountUpstreamWaiter = null;
-    this.freedomAccountLastByEvent = new Map();
-    this.freedomAccountOrdersById = new Map();
+    /** @type {{socket:WebSocket,resolve:()=>void,reject:(error:Error)=>void}|null} */ this.freedomAccountUpstreamWaiter = null;
+    /** @type {Map<string, unknown>} */ this.freedomAccountLastByEvent = new Map();
+    /** @type {Map<string, FreedomStreamOrder>} */ this.freedomAccountOrdersById = new Map();
     this.freedomAccountOrdersSnapshotReceived = false;
-    this.freedomAccountPendingEvents = [];
-    this.freedomDepthStreams = new Map();
+    /** @type {unknown[]} */ this.freedomAccountPendingEvents = [];
+    /** @type {Map<string, FreedomMarketDepthSession>} */ this.freedomDepthStreams = new Map();
     this.freedomSocketPendingData = new Map();
     this.freedomSocketFlushTimers = new Map();
     this.freedomSocketLastDataSentAt = new Map();
@@ -268,13 +272,18 @@ export class BrokerStreamDO extends PortfolioStateDO {
   async cleanupExpiredFreedomStreamTickets(now = Date.now()) {
     const storage = this.ctx.storage;
     if (typeof storage?.list !== "function") return { nextDeadline: null, more: false };
-    const saved = await storage.get(FREEDOM_STREAM_TICKET_CLEANUP_CURSOR_KEY);
-    const cursors = saved && typeof saved === "object" && !Array.isArray(saved) &&
-      saved.cursors && typeof saved.cursors === "object" && !Array.isArray(saved.cursors)
-      ? { ...saved.cursors }
+    const savedValue = await storage.get(FREEDOM_STREAM_TICKET_CLEANUP_CURSOR_KEY);
+    const saved = savedValue !== null && typeof savedValue === "object" && !Array.isArray(savedValue)
+      ? /** @type {Record<string, unknown>} */ (savedValue)
       : {};
-    let nextDeadline = Number.isSafeInteger(saved?.nextDeadline) && saved.nextDeadline > now
-      ? saved.nextDeadline
+    const savedCursors = saved.cursors;
+    const cursors = savedCursors !== null && typeof savedCursors === "object" && !Array.isArray(savedCursors)
+      ? /** @type {Record<string, string>} */ (savedCursors)
+      : {};
+    const savedNextDeadline = saved.nextDeadline;
+    /** @type {number|null} */
+    let nextDeadline = typeof savedNextDeadline === "number" && Number.isSafeInteger(savedNextDeadline) && savedNextDeadline > now
+      ? savedNextDeadline
       : null;
     let more = false;
 
@@ -285,7 +294,7 @@ export class BrokerStreamDO extends PortfolioStateDO {
         limit: FREEDOM_STREAM_TICKET_CLEANUP_BATCH_SIZE,
         ...(startAfter ? { startAfter } : {})
       });
-      let lastKey = null;
+      /** @type {string|null} */ let lastKey = null;
       for (const [key, value] of entries) {
         lastKey = key;
         const expiresAt = Number(value?.expiresAt);
@@ -394,17 +403,19 @@ export class BrokerStreamDO extends PortfolioStateDO {
     if (typeof ticket !== "string" || !/^[a-f0-9]{64}$/i.test(ticket)) return null;
     const ticketKey = "freedom:quote-stream-ticket:" + await digestHex(ticket);
     return this.ctx.storage.transaction(async (transaction) => {
-      const stored = await transaction.get(ticketKey);
-      if (!stored) return null;
+      const storedValue = await transaction.get(ticketKey);
+      if (!storedValue || typeof storedValue !== "object" || Array.isArray(storedValue)) return null;
       await transaction.delete(ticketKey);
-      if (!Number.isFinite(stored.expiresAt) || stored.expiresAt <= Date.now()) return null;
-      if (!["admin", "guest"].includes(stored.role) ||
-          typeof stored.accountId !== "string" || !Array.isArray(stored.symbols)) return null;
+      const stored = /** @type {Record<string, unknown>} */ (storedValue);
+      if (typeof stored.expiresAt !== "number" || !Number.isFinite(stored.expiresAt) || stored.expiresAt <= Date.now()) return null;
+      if ((stored.role !== "admin" && stored.role !== "guest") ||
+          typeof stored.accountId !== "string" || !Array.isArray(stored.symbols) ||
+          !stored.symbols.every(symbol => typeof symbol === "string")) return null;
       try {
         return {
           accountId: stored.accountId,
           role: stored.role,
-          symbols: this.normalizeFreedomQuoteSymbols(stored.symbols),
+          symbols: this.normalizeFreedomQuoteSymbols(/** @type {string[]} */ (stored.symbols)),
           ...(stored.batchProtocolVersion === 1 ? { batchProtocolVersion: 1 } : {})
         };
       } catch {
@@ -483,10 +494,11 @@ export class BrokerStreamDO extends PortfolioStateDO {
     if (typeof ticket !== "string" || !/^[a-f0-9]{64}$/i.test(ticket)) return null;
     const ticketKey = "freedom:account-stream-ticket:" + await digestHex(ticket);
     return this.ctx.storage.transaction(async (transaction) => {
-      const stored = await transaction.get(ticketKey);
-      if (!stored) return null;
+      const storedValue = await transaction.get(ticketKey);
+      if (!storedValue || typeof storedValue !== "object" || Array.isArray(storedValue)) return null;
       await transaction.delete(ticketKey);
-      if (!Number.isFinite(stored.expiresAt) || stored.expiresAt <= Date.now() ||
+      const stored = /** @type {Record<string, unknown>} */ (storedValue);
+      if (typeof stored.expiresAt !== "number" || !Number.isFinite(stored.expiresAt) || stored.expiresAt <= Date.now() ||
           stored.role !== "admin" || typeof stored.accountId !== "string" || !stored.accountId.trim()) return null;
       return {
         accountId: stored.accountId,
@@ -573,10 +585,11 @@ export class BrokerStreamDO extends PortfolioStateDO {
     if (typeof ticket !== "string" || !/^[a-f0-9]{64}$/i.test(ticket)) return null;
     const ticketKey = `freedom:market-depth-stream-ticket:${await digestHex(ticket)}`;
     return this.ctx.storage.transaction(async (transaction) => {
-      const stored = await transaction.get(ticketKey);
-      if (!stored) return null;
+      const storedValue = await transaction.get(ticketKey);
+      if (!storedValue || typeof storedValue !== "object" || Array.isArray(storedValue)) return null;
       await transaction.delete(ticketKey);
-      if (!Number.isFinite(stored.expiresAt) || stored.expiresAt <= Date.now() ||
+      const stored = /** @type {Record<string, unknown>} */ (storedValue);
+      if (typeof stored.expiresAt !== "number" || !Number.isFinite(stored.expiresAt) || stored.expiresAt <= Date.now() ||
           stored.role !== "admin" || typeof stored.accountId !== "string" || !stored.accountId.trim() ||
           typeof stored.symbol !== "string" || !/^[A-Z0-9.^=-]{1,32}$/.test(stored.symbol)) return null;
       return {
@@ -600,6 +613,7 @@ export class BrokerStreamDO extends PortfolioStateDO {
     }
 
     const streamId = toHex(crypto.getRandomValues(new Uint8Array(16)));
+    /** @type {FreedomMarketDepthSession} */
     const session = {
       streamId,
       ...claims,
@@ -673,13 +687,13 @@ export class BrokerStreamDO extends PortfolioStateDO {
     }
     if (response.status !== 101 || !socket) {
       if (response.status === 401 || response.status === 403) this.invalidateFreedomTradeNetSession(sid);
-      const error = new Error("TradeNet rejected the Market Depth WebSocket connection.");
+      const error = /** @type {TradeNetRouteError} */ (new Error("TradeNet rejected the Market Depth WebSocket connection."));
       error.status = response.status === 401 || response.status === 403 ? response.status : 502;
       throw error;
     }
 
     session.upstream = socket;
-    const handshake = new Promise((resolve, reject) => {
+    const handshake = new Promise<void>((resolve, reject) => {
       const timeout = setTimeout(() => {
         if (session.waiter?.socket === socket) session.waiter = null;
         reject(new Error("TradeNet did not confirm the production Market Depth stream."));
@@ -801,9 +815,10 @@ export class BrokerStreamDO extends PortfolioStateDO {
       session.lastUpdatedAt = session.lastActivityAt;
       this.sendFreedomMarketDepthSnapshot(session);
     } catch (error) {
-      let errorCode = "market_depth_update_failed";
+      /** @type {Parameters<typeof createTradeNetSafeError>[0]} */ let errorCode = "market_depth_update_failed";
+      const upstreamCode = error !== null && typeof error === "object" && "code" in error ? error.code : null;
 
-      if (error?.code === "BOOK_OUT_OF_SYNC") {
+      if (upstreamCode === "BOOK_OUT_OF_SYNC") {
         if (session.upstream?.readyState === 1) {
           session.resyncAttempts = (session.resyncAttempts || 0) + 1;
           if (session.resyncAttempts <= FREEDOM_DEPTH_STREAM_MAX_RESYNC_ATTEMPTS) {
@@ -901,7 +916,7 @@ export class BrokerStreamDO extends PortfolioStateDO {
     const currentAlarm = typeof this.ctx.storage.getAlarm === "function"
       ? await this.ctx.storage.getAlarm()
       : null;
-    if (Number.isFinite(currentAlarm) && currentAlarm > now) deadlines.push(currentAlarm);
+    if (typeof currentAlarm === "number" && Number.isFinite(currentAlarm) && currentAlarm > now) deadlines.push(currentAlarm);
     if (deadlines.length === 0) {
       if (typeof this.ctx.storage.deleteAlarm === "function") await this.ctx.storage.deleteAlarm();
       return;
@@ -919,33 +934,35 @@ export class BrokerStreamDO extends PortfolioStateDO {
         this.closeFreedomMarketDepthSession(session.streamId, "Market Depth session idle timeout");
       }
     }
-    let maintenanceDeadline = null;
+    /** @type {number|null} */ let maintenanceDeadline = null;
     try {
       const tickets = await this.cleanupExpiredFreedomStreamTickets(now);
       if (tickets.more) maintenanceDeadline = now + 1_000;
       else if (tickets.nextDeadline !== null) maintenanceDeadline = tickets.nextDeadline;
     } catch (error) {
-      logServerDiagnostic("warn", "durable_object_storage_cleanup_deferred", error);
+      logServerDiagnostic("warn", "durable_object_storage_cleanup_deferred");
       maintenanceDeadline = now + 60_000;
     }
     if (maintenanceDeadline !== null) await this.scheduleStorageMaintenance(maintenanceDeadline);
     await this.scheduleFreedomMarketDepthAlarm();
   }
 
+  /** @param {"quotes"|"account"} stream @returns {TradeNetRouteError} */
   getFreedomUpstreamRetryError(stream) {
     const prefix = stream === "quotes" ? "freedomQuote" : "freedomAccount";
     const retryAt = Number(this[`${prefix}UpstreamRetryAt`]) || 0;
     const retryAfterSeconds = Math.max(1, Math.ceil(Math.max(0, retryAt - Date.now()) / 1000));
-    const error = new Error(`The TradeNet ${stream} stream is waiting for its bounded recovery window.`);
+    const error = /** @type {TradeNetRouteError} */ (new Error(`The TradeNet ${stream} stream is waiting for its bounded recovery window.`));
     error.status = 503;
     error.diagnostics = { retryAfterSeconds };
     return error;
   }
 
+  /** @param {"quotes"|"account"} stream @param {unknown} [error] */
   recordFreedomUpstreamFailure(stream, error = null) {
     // Provider lockouts/throttles own their Retry-After policy; do not replace it
     // with an application-generated recovery window.
-    if (error && [423, 429].includes(Number(error.status))) return;
+    if (error instanceof Error && [423, 429].includes(Number(/** @type {TradeNetRouteError} */ (error).status))) return;
     const prefix = stream === "quotes" ? "freedomQuote" : "freedomAccount";
     const retryAtKey = `${prefix}UpstreamRetryAt`;
     const attemptKey = `${prefix}UpstreamRetryAttempt`;
@@ -1005,7 +1022,7 @@ export class BrokerStreamDO extends PortfolioStateDO {
     const socket = response.webSocket;
     if (response.status !== 101 || !socket) {
       if (response.status === 401 || response.status === 403) this.invalidateFreedomTradeNetSession(sid);
-      const error = new Error("TradeNet rejected the persistent portfolio/orders WebSocket connection.");
+      const error = /** @type {TradeNetRouteError} */ (new Error("TradeNet rejected the persistent portfolio/orders WebSocket connection."));
       error.status = response.status === 401 || response.status === 403 ? response.status : 502;
       throw error;
     }
@@ -1019,7 +1036,7 @@ export class BrokerStreamDO extends PortfolioStateDO {
     this.freedomAccountLastByEvent.clear();
     this.freedomAccountPendingEvents = [];
 
-    const handshake = new Promise((resolve, reject) => {
+    const handshake = new Promise<void>((resolve, reject) => {
       const timeout = setTimeout(() => {
         if (this.freedomAccountUpstreamWaiter?.socket === socket) {
           this.freedomAccountUpstreamWaiter = null;
@@ -1448,7 +1465,7 @@ export class BrokerStreamDO extends PortfolioStateDO {
     const socket = response.webSocket;
     if (response.status !== 101 || !socket) {
       if (response.status === 401 || response.status === 403) this.invalidateFreedomTradeNetSession(sid);
-      const error = new Error("TradeNet rejected the persistent quote WebSocket connection.");
+      const error = /** @type {TradeNetRouteError} */ (new Error("TradeNet rejected the persistent quote WebSocket connection."));
       error.status = response.status === 401 || response.status === 403 ? response.status : 502;
       throw error;
     }
