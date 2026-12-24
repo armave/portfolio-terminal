@@ -1,3 +1,18 @@
+
+import {
+  createPortfolioBackupSnapshot,
+  normalizePortfolioBackup,
+  type LegacyPortfolioState
+} from '../domain/portfolio';
+import { commitPortfolioBackupImport } from './backup/backupImport';
+import {
+  buildPortfolioBackupFilename,
+  createPortfolioBackupBlob,
+  createPortfolioBackupEnvelope,
+  validatePortfolioBackupFileSize
+} from '../services/portfolioBackupFile';
+import type { PortfolioState } from '../types/portfolio';
+
 import type { PortfolioSettings } from '../domain/portfolioSettings';
 import type { ManualPortfolioSyncOperations, ManualPortfolioSyncResult } from './portfolio/manualPortfolioSync';
 import { runManualPortfolioSync } from './portfolio/manualPortfolioSync';
@@ -164,4 +179,84 @@ export function createSyncController(dependencies: SyncControllerDependencies): 
     resetWorkspace: () => dependencies.resetWorkspace(),
     importBackup: (file) => dependencies.importBackup(file)
   };
+}
+
+
+export interface PortfolioBackupControllerDependencies {
+  getState(): PortfolioState;
+  commitState(state: Partial<PortfolioState>): boolean;
+  pushCloudState(forceImmediate: boolean, announceProgress: boolean): Promise<boolean>;
+  renderBoard(): void;
+  logDiagnostic(level: 'info' | 'warn', error?: unknown): void;
+  logAppMessage(message: string): void;
+  translateText(message: string): string;
+  showToast(message: string, tone: 'error'): void;
+  confirm(message: string): boolean;
+  now?: () => number;
+}
+
+export interface PortfolioBackupController {
+  exportJSON(): void;
+  importFile(file: File): Promise<void>;
+}
+
+/** Coordinates backup serialization and the single atomic local-import commit. */
+export function createPortfolioBackupController(
+  dependencies: PortfolioBackupControllerDependencies
+): PortfolioBackupController {
+  const now = dependencies.now ?? Date.now;
+  const exportJSON = (): void => {
+    const exportState = createPortfolioBackupSnapshot(dependencies.getState());
+    const backupBlob = createPortfolioBackupBlob(createPortfolioBackupEnvelope(exportState, new Date(now())));
+    const downloadUrl = URL.createObjectURL(backupBlob);
+    const downloadAnchor = document.createElement('a');
+    downloadAnchor.href = downloadUrl;
+    downloadAnchor.download = buildPortfolioBackupFilename(new Date(now()));
+    document.body.appendChild(downloadAnchor);
+    downloadAnchor.click();
+    downloadAnchor.remove();
+    window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1_000);
+    dependencies.logDiagnostic('info');
+  };
+
+  const importFile = async (file: File): Promise<void> => {
+    try {
+      validatePortfolioBackupFileSize(file.size);
+      const parsed: unknown = JSON.parse(await file.text());
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed) && 'marginBalance' in parsed) {
+        delete (parsed as Record<string, unknown>).marginBalance;
+      }
+      const importedState: LegacyPortfolioState = normalizePortfolioBackup(parsed, now());
+      const importedPositionCount = Object.keys(importedState.positions || {}).length;
+      const importedCashHoldingCount = Array.isArray(importedState.cashCushion?.holdings)
+        ? importedState.cashCushion.holdings.length
+        : 0;
+      if (!dependencies.confirm(
+        `Restore "${file.name}" (${importedPositionCount} margin positions, ${importedCashHoldingCount} cash holdings)? ` +
+        `This replaces this browser's portfolio and, if cloud sync is available, the shared administrator workspace. ` +
+        `Export a current backup first if you may need the existing data.`
+      )) {
+        dependencies.logAppMessage('[Backup Import]: Import cancelled; the current portfolio was not changed.');
+        return;
+      }
+
+      importedState.lastUpdated = now();
+      commitPortfolioBackupImport(
+        importedState,
+        (snapshot) => dependencies.commitState(snapshot as Partial<PortfolioState>),
+        dependencies.translateText('Backup transaction history conflicts with this device or is not supported.')
+      );
+      // importState is already the atomic local commit; enqueue cloud sync only
+      // after it succeeds instead of persisting the same snapshot a second time.
+      await dependencies.pushCloudState(true, true);
+      dependencies.renderBoard();
+      dependencies.logDiagnostic('info');
+    } catch (error) {
+      dependencies.logDiagnostic('warn', error);
+      const message = error instanceof Error ? error.message : String(error);
+      dependencies.showToast(`Backup import failed: ${message}`, 'error');
+    }
+  };
+
+  return { exportJSON, importFile };
 }

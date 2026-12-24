@@ -1,7 +1,7 @@
 import { logSafeDiagnostic } from '../services/safeDiagnostics';
 import { nextLiveQuoteRequestSequence } from '../services/quoteProvider';
 import { createAuthSessionController, createAuthSessionStateStore } from '../application/authSessionController';
-import { createSyncController, createPortfolioSyncController } from '../application/syncController';
+import { createSyncController, createPortfolioSyncController, createPortfolioBackupController } from '../application/syncController';
 import { createMarketDataController, createMarketDataStatusStore, createTradeNetStreamController, createLivePortfolioMarketDataRuntime, createBrokerNetAssetsHistoryController, getRequiredBrokerNetAssetsHistoryStartDate, createOvernightRolloverController } from '../application/marketDataController';
 import { createNavigationController } from '../application/navigationController';
 import type { ApplicationRuntime } from '../application/applicationRuntime';
@@ -14,10 +14,7 @@ import { shouldApplyCloudSyncStatusOutcome } from '../ui/cloudSyncStatus';
 import {
   calculatePostSaleBalanceFloorHorizon,
   resolveCommissionConfig,
-  createPortfolioBackupSnapshot,
-  normalizePortfolioBackup,
   MAX_POST_SALE_BALANCE_FLOOR_SEARCH_DAYS,
-  type LegacyPortfolioState
 } from '../domain/portfolio';
 import {
   calculateTargetUpsidePercent,
@@ -54,8 +51,6 @@ import {
   isValidFreeCashInput,
   isValidSignedAccountBalance
 } from '../domain/portfolioValuation';
-import { commitPortfolioBackupImport } from '../application/backup/backupImport';
-import { buildPortfolioBackupFilename, createPortfolioBackupBlob, createPortfolioBackupEnvelope, validatePortfolioBackupFileSize } from '../services/portfolioBackupFile';
 import {
   fetchYahooDeepStockData,
   createFreedomQuoteStreamTicket,
@@ -1559,58 +1554,25 @@ function setQuoteRefreshInterval(interval: number | string): number {
   return intervalMs;
 }
 
-function exportBackupJSON() {
-  const exportState = createPortfolioBackupSnapshot(portfolioStore.getState());
-  const backupBlob = createPortfolioBackupBlob(createPortfolioBackupEnvelope(exportState));
-  const downloadUrl = URL.createObjectURL(backupBlob);
-  const downloadAnchor = document.createElement('a');
-  const filename = buildPortfolioBackupFilename();
-  downloadAnchor.href = downloadUrl;
-  downloadAnchor.download = filename;
-  document.body.appendChild(downloadAnchor);
-  downloadAnchor.click();
-  downloadAnchor.remove();
-  window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
-  logSafeDiagnostic('info', 'browser-storage');
+
+const portfolioBackupController = createPortfolioBackupController({
+  getState: () => portfolioStore.getState(),
+  commitState: (snapshot) => portfolioStore.importState(snapshot),
+  pushCloudState: (forceImmediate, announceProgress) => pushStateToCloud(forceImmediate, announceProgress),
+  renderBoard,
+  logDiagnostic: (level, error) => logSafeDiagnostic(level, 'browser-storage', error),
+  logAppMessage,
+  translateText: (message) => translateText(message, getAppLanguage()),
+  showToast: (message, tone) => showToast(message, tone),
+  confirm: (message) => confirm(message)
+});
+
+function exportBackupJSON(): void {
+  portfolioBackupController.exportJSON();
 }
 
-async function importBackupFile(file: File) {
-  try {
-    validatePortfolioBackupFileSize(file.size);
-    const parsed = JSON.parse(await file.text());
-    if (parsed && typeof parsed === 'object' && 'marginBalance' in parsed) {
-      delete parsed.marginBalance;
-    }
-    const importedState: LegacyPortfolioState = normalizePortfolioBackup(parsed);
-    const importedPositionCount = Object.keys(importedState.positions || {}).length;
-    const importedCashHoldingCount = Array.isArray(importedState.cashCushion?.holdings)
-      ? importedState.cashCushion.holdings.length
-      : 0;
-    if (!confirm(
-      `Restore "${file.name}" (${importedPositionCount} margin positions, ${importedCashHoldingCount} cash holdings)? ` +
-      `This replaces this browser's portfolio and, if cloud sync is available, the shared administrator workspace. ` +
-      `Export a current backup first if you may need the existing data.`
-    )) {
-      logAppMessage('[Backup Import]: Import cancelled; the current portfolio was not changed.');
-      return;
-    }
-
-    importedState.lastUpdated = Date.now();
-    commitPortfolioBackupImport(
-      importedState,
-      (snapshot) => portfolioStore.importState(snapshot as unknown as Partial<PortfolioState>),
-      translateText('Backup transaction history conflicts with this device or is not supported.', getAppLanguage())
-    );
-        // importState is already the atomic local commit; schedule cloud sync only
-    // after it succeeds instead of persisting the same snapshot a second time.
-    await pushStateToCloud(true, true);
-    renderBoard();
-    logSafeDiagnostic('info', 'browser-storage');
-  } catch (error) {
-    logSafeDiagnostic('warn', 'browser-storage', error);
-    const message = error instanceof Error ? error.message : String(error);
-    showToast(`Backup import failed: ${message}`, 'error');
-  }
+function importBackupFile(file: File): Promise<void> {
+  return portfolioBackupController.importFile(file);
 }
 
 let appInitialized = false;
