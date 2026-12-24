@@ -1834,11 +1834,9 @@ describe('Freedom authenticated quote WebSocket stream', () => {
     const response = await worker.fetch(new Request(
       'https://worker.test/?action=freedom-quote-stream&symbol=GOOGL.US',
       { headers: { 'X-App-Auth': 'test-secret' } }
-    ), {
-      GATEWAY_SECRET: 'test-secret',
-      TENANT_INTERNAL_AUTH_SECRET: 'worker-internal-auth-test-secret-with-32-plus-bytes',
-      PORTFOLIO_STATE_DO: namespace
-    });
+    ), createWorkerStreamBindings(namespace, stateStub, {
+      GATEWAY_SECRET: 'test-secret'
+    }));
 
     expect(response.status).toBe(200);
     expect((await response.json()).ok).toBe(true);
@@ -1898,10 +1896,9 @@ describe('Freedom authenticated quote WebSocket stream', () => {
     const response = await worker.fetch(new Request(
       'https://worker.test/?action=freedom-quote-stream&symbol=GOOGL.US',
       { headers: { 'X-App-Auth': 'test-secret' } }
-    ), {
-      GATEWAY_SECRET: 'test-secret',
-      PORTFOLIO_STATE_DO: namespace
-    });
+    ), createWorkerStreamBindings(namespace, stateStub, {
+      GATEWAY_SECRET: 'test-secret'
+    }));
 
     expect(response.status).toBe(403);
     const invalidationCall = stateStub.fetch.mock.calls.find(([request]) => {
@@ -1909,7 +1906,10 @@ describe('Freedom authenticated quote WebSocket stream', () => {
       return new URL(requestUrl).pathname === '/internal/freedom-tradenet-session/invalidate';
     });
     expect(invalidationCall).toBeDefined();
-    expect(JSON.parse(invalidationCall[1].body)).toEqual({ sid });
+    const invalidationRequest = invalidationCall[0] instanceof Request
+      ? invalidationCall[0]
+      : new Request(invalidationCall[0], invalidationCall[1]);
+    await expect(invalidationRequest.clone().json()).resolves.toEqual({ sid });
     expect(JSON.stringify(await response.json())).not.toContain(sid);
   });
 
@@ -8795,7 +8795,7 @@ describe('administrator account socket ticket batching protocol', () => {
     const response = await worker.fetch(new Request(
       'https://worker.test/?action=freedom-account-stream-ticket&batchProtocolVersion=1',
       { headers: { 'X-App-Auth': 'admin-session-token', Authorization: 'Bearer admin-session-token' } }
-    ), { PORTFOLIO_STATE_DO: namespace });
+    ), createWorkerStreamBindings(namespace, stateStub));
 
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toMatchObject({
