@@ -616,7 +616,7 @@ export function createOvernightRolloverController(
 }
 
 
-export interface AnalystConsensusPresentation {
+interface AnalystConsensusPresentation {
   text: string;
   title: string;
   className: string;
