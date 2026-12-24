@@ -19,9 +19,11 @@ const CORS_HEADERS = Object.freeze({
   "Cache-Control": "no-store"
 });
 const COOLDOWN_MIGRATION_KEY = "migration:broker-stream-cooldown-from-portfolio-v1:v1";
+/** @typedef {import("../src/types/portfolio").BrokerNetAssetsObservation} BrokerNetAssetsObservation */
 const BROKER_NET_ASSETS_HISTORY_KEY = "broker:net-assets-history:v1";
 const MAX_BROKER_NET_ASSETS_OBSERVATIONS = 1_095;
 
+/** @param {unknown} value @returns {value is BrokerNetAssetsObservation} */
 function isBrokerNetAssetsObservation(value) {
   if (!isRecord(value)) return false;
   const reportDate = value.reportDate;
@@ -35,7 +37,7 @@ function isBrokerNetAssetsObservation(value) {
     value.source === "tradenet-broker-report" &&
     value.reportType === "account_at_end" &&
     value.timePeriod === "23:59:59" &&
-    Number.isSafeInteger(value.receivedAt) && value.receivedAt > 0;
+    typeof value.receivedAt === "number" && Number.isSafeInteger(value.receivedAt) && value.receivedAt > 0;
 }
 
 function normalizeBrokerNetAssetsHistory(value) {

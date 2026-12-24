@@ -120,7 +120,9 @@ export function createBrokerNetAssetsHistoryRuntime(
                 const before = mergedHistory.find(item => item.reportDate === observation.reportDate);
                 const next = mergeBrokerNetAssetsHistory(mergedHistory, observation);
                 const after = next.find(item => item.reportDate === observation.reportDate);
-                if (after && (!before || after.receivedAt !== before.receivedAt)) serverChanges += 1;
+                if (after && (!before || after.receivedAt !== before.receivedAt || after.netAssets !== before.netAssets)) {
+                  serverChanges += 1;
+                }
                 mergedHistory = next;
               }
               if (serverChanges > 0) {
