@@ -1,4 +1,5 @@
 import { canAccessPortfolioView, type AccountRole } from '../domain/accountPermissions';
+import { resolvePwaShortcutView, type PwaShortcutIntent } from '../services/pwaShortcutNavigation';
 export interface NavigationControllerDependencies {
   getAccountRole(): AccountRole | null;
   getActiveView(): string;
@@ -8,6 +9,7 @@ export interface NavigationControllerDependencies {
 }
 export interface NavigationController {
   navigate(view: string): Promise<string>;
+  resolveShortcut(intent: PwaShortcutIntent): string | null;
   getActiveView(): string;
   scrollWorkspace(): void;
 }
@@ -27,6 +29,7 @@ export function createNavigationController(dependencies: NavigationControllerDep
       }
       return nextView;
     },
+    resolveShortcut: (intent) => resolvePwaShortcutView(intent, dependencies.getAccountRole()),
     getActiveView: () => dependencies.getActiveView(),
     scrollWorkspace: () => dependencies.scrollWorkspace()
   };

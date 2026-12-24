@@ -54,4 +54,36 @@ describe('navigation controller', () => {
     await controller.navigate('CASH_CUSHION');
     expect(refreshLivePrices).toHaveBeenCalledTimes(1);
   });
+
+  it('resolves PWA shortcuts through the active account role', () => {
+    let role: 'admin' | 'guest' | null = 'admin';
+    const controller = createNavigationController({
+      getAccountRole: () => role,
+      getActiveView: () => 'COMBINED',
+      setActiveView: vi.fn(),
+      refreshLivePrices: vi.fn(async () => undefined),
+      scrollWorkspace: vi.fn()
+    });
+
+    expect(controller.resolveShortcut('activity')).toBe('CLOSED_HISTORY');
+    role = 'guest';
+    expect(controller.resolveShortcut('activity')).toBe('GUEST_HISTORY');
+    expect(controller.resolveShortcut('overview')).toBe('BALANCE');
+    role = null;
+    expect(controller.resolveShortcut('settings')).toBeNull();
+  });
+
+  it('delegates workspace scrolling to the runtime adapter', () => {
+    const scrollWorkspace = vi.fn();
+    const controller = createNavigationController({
+      getAccountRole: () => 'admin',
+      getActiveView: () => 'COMBINED',
+      setActiveView: vi.fn(),
+      refreshLivePrices: vi.fn(async () => undefined),
+      scrollWorkspace
+    });
+
+    controller.scrollWorkspace();
+    expect(scrollWorkspace).toHaveBeenCalledOnce();
+  });
 });
