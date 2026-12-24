@@ -5,6 +5,87 @@ import {
   mergeBrokerNetAssetsHistory
 } from '../domain/brokerNetAssetsHistory';
 
+const BROKER_NET_ASSETS_REFRESH_DAY_MS = 86_400_000;
+const BROKER_NET_ASSETS_REFRESH_HOUR_UTC = 6;
+const BROKER_NET_ASSETS_REFRESH_MINUTE_UTC = 30;
+
+/** Next browser refresh, 15 minutes after the Worker capture cron (06:15 UTC Tue-Sat). */
+export function getNextBrokerNetAssetsHistoryRefreshAt(now = Date.now()): number {
+  const timestamp = Number.isFinite(now) ? now : Date.now();
+  const current = new Date(timestamp);
+  let nextAt = Date.UTC(
+    current.getUTCFullYear(),
+    current.getUTCMonth(),
+    current.getUTCDate(),
+    BROKER_NET_ASSETS_REFRESH_HOUR_UTC,
+    BROKER_NET_ASSETS_REFRESH_MINUTE_UTC
+  );
+  if (nextAt <= timestamp) nextAt += BROKER_NET_ASSETS_REFRESH_DAY_MS;
+
+  // The Worker cron runs Tuesday through Saturday in UTC.
+  while (new Date(nextAt).getUTCDay() < 2 || new Date(nextAt).getUTCDay() > 6) {
+    nextAt += BROKER_NET_ASSETS_REFRESH_DAY_MS;
+  }
+  return nextAt;
+}
+
+export interface BrokerNetAssetsHistoryRefreshSchedulerDependencies {
+  sync: () => Promise<unknown>;
+  now?: () => number;
+  scheduleTimeout?: (callback: () => void, delayMs: number) => ReturnType<typeof setTimeout>;
+  cancelTimeout?: (handle: ReturnType<typeof setTimeout>) => void;
+  onError?: (error: unknown) => void;
+}
+
+/** Refresh the account-scoped server history once after each scheduled Worker capture. */
+export function createBrokerNetAssetsHistoryRefreshScheduler(
+  dependencies: BrokerNetAssetsHistoryRefreshSchedulerDependencies
+): { start: () => void; stop: () => void } {
+  const now = dependencies.now ?? Date.now;
+  const scheduleTimeout = dependencies.scheduleTimeout ??
+    ((callback, delayMs) => setTimeout(callback, delayMs));
+  const cancelTimeout = dependencies.cancelTimeout ?? ((handle) => clearTimeout(handle));
+  let active = false;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+
+  const reportError = (error: unknown): void => {
+    try {
+      dependencies.onError?.(error);
+    } catch {
+      // A diagnostic failure must not disable the next scheduled refresh.
+    }
+  };
+
+  const scheduleNext = (): void => {
+    if (!active || timer !== null) return;
+    const scheduledAt = now();
+    const nextAt = getNextBrokerNetAssetsHistoryRefreshAt(scheduledAt);
+    timer = scheduleTimeout(() => {
+      timer = null;
+      if (!active) return;
+      scheduleNext();
+      try {
+        void dependencies.sync().catch(reportError);
+      } catch (error) {
+        reportError(error);
+      }
+    }, Math.max(0, nextAt - scheduledAt));
+  };
+
+  return {
+    start: () => {
+      if (active) return;
+      active = true;
+      scheduleNext();
+    },
+    stop: () => {
+      active = false;
+      if (timer !== null) cancelTimeout(timer);
+      timer = null;
+    }
+  };
+}
+
 interface BrokerNetAssetsHistoryProgress {
   syncing: boolean;
   remainingCount: number;
