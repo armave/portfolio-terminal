@@ -24,7 +24,8 @@ class MemoryStorage {
     const working = new Map(this.values);
     const result = await callback({
       get: async key => working.get(key),
-      put: async (key, value) => { working.set(key, value); }
+      put: async (key, value) => { working.set(key, value); },
+      delete: async key => working.delete(key)
     });
     this.values = working;
     return result;
@@ -583,6 +584,186 @@ describe("BrokerStreamDO stream lifecycle ownership", () => {
       expect(errorSocket.socket.close).toHaveBeenCalledWith(1011, "Market Depth socket error");
     } finally {
       vi.stubGlobal("fetch", originalFetch);
+    }
+  });
+});
+
+
+describe("BrokerStreamDO ticket and socket request handlers", () => {
+  function installWebSocketPair() {
+    const NativeResponse = globalThis.Response;
+    const NativeWebSocketPair = globalThis.WebSocketPair;
+    const client = { readyState: 1, send: vi.fn(), close: vi.fn() };
+    const server = {
+      readyState: 1,
+      send: vi.fn(),
+      close: vi.fn(),
+      serializeAttachment: vi.fn(),
+      deserializeAttachment: vi.fn(() => ({ batchProtocolVersion: 1 }))
+    };
+    class WebSocketResponse extends NativeResponse {
+      constructor(body, init) {
+        if (init?.status === 101) {
+          super(null, { status: 200, headers: init.headers });
+          Object.defineProperty(this, "status", { value: 101 });
+          this.webSocket = init.webSocket;
+        } else {
+          super(body, init);
+        }
+      }
+    }
+    vi.stubGlobal("Response", WebSocketResponse);
+    vi.stubGlobal("WebSocketPair", class {
+      constructor() {
+        return { client, server };
+      }
+    });
+    return {
+      client,
+      server,
+      restore() {
+        vi.stubGlobal("Response", NativeResponse);
+        vi.stubGlobal("WebSocketPair", NativeWebSocketPair);
+      }
+    };
+  }
+
+  it("mints, consumes and upgrades quote stream tickets on BrokerStreamDO", async () => {
+    const { durableObject, storage } = createBrokerStreamDO();
+    const sockets = installWebSocketPair();
+    try {
+      const ticketResponse = await durableObject.handleFreedomQuoteStreamTicketRequest(
+        new Request("https://broker-stream.internal/internal/freedom-quote-stream-ticket", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ accountId: "admin-1", role: "admin", symbols: ["AAPL", "MSFT"] })
+        })
+      );
+      expect(ticketResponse.status).toBe(200);
+      const ticket = await ticketResponse.json();
+      expect(ticket).toMatchObject({ ok: true });
+      expect(storage.values.size).toBeGreaterThan(0);
+
+      durableObject.ensureFreedomQuoteUpstream = vi.fn(async () => {});
+      durableObject.freedomQuoteLastBySymbol.set("AAPL.US", {
+        type: "quote", symbol: "AAPL.US", price: 101
+      });
+      const upgrade = await durableObject.handleFreedomQuoteStreamSocketRequest(
+        new Request("https://broker-stream.internal/internal/freedom-quote-stream-socket?ticket=" + ticket.ticket, {
+          headers: { Upgrade: "websocket" }
+        })
+      );
+      expect(upgrade.status).toBe(101);
+      expect(upgrade.webSocket).toBe(sockets.client);
+      expect(sockets.server.serializeAttachment).toHaveBeenCalledWith(expect.objectContaining({
+        accountId: "admin-1", role: "admin", stream: "quotes", symbols: ["AAPL.US", "MSFT.US"]
+      }));
+      expect(durableObject.ctx.acceptWebSocket).toHaveBeenCalledWith(
+        sockets.server, ["freedom-tradenet-quotes"]
+      );
+      expect(sockets.server.send).toHaveBeenCalled();
+      await expect(durableObject.consumeFreedomQuoteStreamTicket(ticket.ticket)).resolves.toBeNull();
+    } finally {
+      sockets.restore();
+    }
+  });
+
+  it("mints and upgrades private account stream tickets with cached account events", async () => {
+    const { durableObject, storage } = createBrokerStreamDO();
+    const sockets = installWebSocketPair();
+    try {
+      const forbidden = await durableObject.handleFreedomAccountStreamTicketRequest(
+        new Request("https://broker-stream.internal/internal/freedom-account-stream-ticket", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ accountId: "guest-1", role: "guest" })
+        })
+      );
+      expect(forbidden.status).toBe(403);
+
+      const ticketResponse = await durableObject.handleFreedomAccountStreamTicketRequest(
+        new Request("https://broker-stream.internal/internal/freedom-account-stream-ticket", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ accountId: "admin-1", role: "admin", batchProtocolVersion: 1 })
+        })
+      );
+      expect(ticketResponse.status).toBe(200);
+      const ticket = await ticketResponse.json();
+      expect(ticket).toMatchObject({ ok: true });
+      expect(storage.values.size).toBeGreaterThan(0);
+      durableObject.ensureFreedomAccountUpstream = vi.fn(async () => {});
+      durableObject.freedomAccountLastByEvent.set("portfolio", {
+        type: "portfolio", data: { loaded: true }
+      });
+      durableObject.freedomAccountLastByEvent.set("orders", {
+        type: "orders", data: { order: [] }
+      });
+
+      const upgrade = await durableObject.handleFreedomAccountStreamSocketRequest(
+        new Request("https://broker-stream.internal/internal/freedom-account-stream-socket?ticket=" + ticket.ticket, {
+          headers: { Upgrade: "websocket" }
+        })
+      );
+      expect(upgrade.status).toBe(101);
+      expect(upgrade.webSocket).toBe(sockets.client);
+      expect(sockets.server.serializeAttachment).toHaveBeenCalledWith(expect.objectContaining({
+        accountId: "admin-1", role: "admin", stream: "account", batchProtocolVersion: 1
+      }));
+      expect(durableObject.ctx.acceptWebSocket).toHaveBeenCalledWith(
+        sockets.server, ["freedom-tradenet-account"]
+      );
+      expect(sockets.server.send).toHaveBeenCalled();
+      await expect(durableObject.consumeFreedomAccountStreamTicket(ticket.ticket)).resolves.toBeNull();
+    } finally {
+      sockets.restore();
+    }
+  });
+
+  it("validates Market Depth tickets and completes the asynchronous browser upgrade", async () => {
+    const { durableObject } = createBrokerStreamDO();
+    const sockets = installWebSocketPair();
+    const pendingTasks = [];
+    durableObject.ctx.waitUntil = vi.fn(task => pendingTasks.push(task));
+    try {
+      const forbidden = await durableObject.handleFreedomMarketDepthStreamTicketRequest(
+        new Request("https://broker-stream.internal/internal/freedom-market-depth-stream-ticket", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ accountId: "guest-1", role: "guest", symbol: "AAPL.US" })
+        })
+      );
+      expect(forbidden.status).toBe(403);
+
+      const ticketResponse = await durableObject.handleFreedomMarketDepthStreamTicketRequest(
+        new Request("https://broker-stream.internal/internal/freedom-market-depth-stream-ticket", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ accountId: "admin-1", role: "admin", symbol: "AAPL" })
+        })
+      );
+      expect(ticketResponse.status).toBe(200);
+      const ticket = await ticketResponse.json();
+      expect(ticket).toMatchObject({ ok: true });
+      durableObject.connectFreedomMarketDepthUpstream = vi.fn(async session => {
+        session.ready = true;
+      });
+
+      const upgrade = await durableObject.handleFreedomMarketDepthStreamSocketRequest(
+        new Request("https://broker-stream.internal/internal/freedom-market-depth-stream-socket?ticket=" + ticket.ticket, {
+          headers: { Upgrade: "websocket" }
+        })
+      );
+      expect(upgrade.status).toBe(101);
+      expect(upgrade.webSocket).toBe(sockets.client);
+      expect(durableObject.ctx.acceptWebSocket).toHaveBeenCalledWith(
+        sockets.server, ["freedom-tradenet-depth"]
+      );
+      await Promise.all(pendingTasks);
+      expect(sockets.server.send).toHaveBeenCalledWith(expect.stringContaining('"type":"ready"'));
+      expect(durableObject.freedomDepthStreams.size).toBe(1);
+    } finally {
+      sockets.restore();
     }
   });
 });
