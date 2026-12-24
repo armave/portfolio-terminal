@@ -31,7 +31,7 @@ describe("Freedom provider payload sanitizers", () => {
   it("accepts only complete USD end-of-day broker report totals", () => {
     const observation = sanitizeFreedomBrokerReportNetAssets({ result: { data: { report: { account: {
       net_assets: "12345.67", net_assets_currency: "USD", positions_from_ts: { ps: { acc: [{ curr: "USD" }], pos: [] } }
-    } } } }, "2026-12-23", 1_800_000_000_000);
+    } } } } }, "2026-12-23", 1_800_000_000_000);
     expect(observation).toMatchObject({ reportDate: "2026-12-23", netAssets: 12345.67, currency: "USD", reportType: "account_at_end" });
   });
 });
