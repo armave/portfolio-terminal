@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createBrokerNetAssetsHistoryRuntime } from './brokerNetAssetsHistoryRuntime';
+import {
+  createBrokerNetAssetsHistoryRefreshScheduler,
+  createBrokerNetAssetsHistoryRuntime,
+  getNextBrokerNetAssetsHistoryRefreshAt
+} from './brokerNetAssetsHistoryRuntime';
 import type { BrokerNetAssetsObservation } from '../types/portfolio';
 
 function observation(reportDate: string, netAssets: number, receivedAt = 1): BrokerNetAssetsObservation {
@@ -14,6 +18,56 @@ function observation(reportDate: string, netAssets: number, receivedAt = 1): Bro
     receivedAt
   };
 }
+
+describe('broker Net Assets daily refresh scheduling', () => {
+  it('schedules after the Worker cron and skips Sunday and Monday UTC', () => {
+    expect(getNextBrokerNetAssetsHistoryRefreshAt(Date.parse('2026-12-24T20:03:00Z')))
+      .toBe(Date.parse('2026-12-25T06:30:00Z'));
+    expect(getNextBrokerNetAssetsHistoryRefreshAt(Date.parse('2026-12-26T07:00:00Z')))
+      .toBe(Date.parse('2026-12-29T06:30:00Z'));
+  });
+
+  it('starts once, refreshes after the cron, reschedules, and cancels cleanly', () => {
+    let now = Date.parse('2026-12-24T20:03:00Z');
+    let nextHandle = 0;
+    const scheduled: Array<{
+      callback: () => void;
+      delayMs: number;
+      handle: ReturnType<typeof setTimeout>;
+    }> = [];
+    const scheduleTimeout = vi.fn((callback: () => void, delayMs: number) => {
+      const handle = (++nextHandle) as unknown as ReturnType<typeof setTimeout>;
+      scheduled.push({ callback, delayMs, handle });
+      return handle;
+    });
+    const cancelTimeout = vi.fn();
+    const sync = vi.fn(async () => 1);
+    const scheduler = createBrokerNetAssetsHistoryRefreshScheduler({
+      sync,
+      now: () => now,
+      scheduleTimeout,
+      cancelTimeout
+    });
+
+    scheduler.start();
+    scheduler.start();
+    expect(scheduleTimeout).toHaveBeenCalledOnce();
+    expect(scheduled[0].delayMs).toBe(
+      Date.parse('2026-12-25T06:30:00Z') - now
+    );
+
+    now = Date.parse('2026-12-25T06:30:00Z');
+    scheduled[0].callback();
+    expect(sync).toHaveBeenCalledOnce();
+    expect(scheduleTimeout).toHaveBeenCalledTimes(2);
+    expect(scheduled[1].delayMs).toBe(
+      Date.parse('2026-12-26T06:30:00Z') - now
+    );
+
+    scheduler.stop();
+    expect(cancelTimeout).toHaveBeenCalledWith(scheduled[1].handle);
+  });
+});
 
 describe('broker Net Assets history backfill', () => {
   it('requests only missing business dates sequentially and persists broker values', async () => {

@@ -13,6 +13,7 @@ export const RU_TRANSLATIONS: Record<string, string> = {
   'AI data use and storage': 'Использование ИИ и хранение данных',
   'Feed diagnostics': 'Диагностика потока',
   'Performance methodology': 'Методология доходности',
+  'Broker reports use the 23:59 New York cutoff; weekends and U.S. market holidays are skipped.': 'Отчёты брокера используют срез в 23:59 по Нью-Йорку; выходные и биржевые праздники США пропускаются.',
   'Depth availability depends on TradeNet support for this instrument and session.': 'Доступность глубины рынка зависит от поддержки этого инструмента и сессии в TradeNet.',
   'Holdings': 'Позиции',
   'Holdings summary': 'Сводка позиций',
