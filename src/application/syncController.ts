@@ -289,6 +289,7 @@ export interface CloudSyncControllerDependencies {
   getAccountRole(): 'admin' | 'guest' | null;
   canWriteCloudState(): boolean;
   areHeaderCredentialsConfigured(): boolean;
+  pullGuestPortfolioSnapshot(): Promise<boolean>;
   captureSession(): CloudSyncSession | null;
   isSessionCurrent(session: CloudSyncSession): boolean;
   store: CloudSyncPortfolioStore;
@@ -298,7 +299,6 @@ export interface CloudSyncControllerDependencies {
     fallback: Partial<PortfolioState>
   ): Partial<PortfolioState>;
   loadSavedState(state: Partial<PortfolioState>): Partial<PortfolioState>;
-  deferLocalWrite?(): void;
   setCloudStatus(status: string, text: string): void;
   getCloudSyncStatus(): { status: string };
   setCloudSyncStatus(status: {
@@ -313,7 +313,7 @@ export interface CloudSyncControllerDependencies {
   translateText(message: string): string;
   setActiveView(view: string): void;
   scrollWorkspace(): void;
-  recordMetric(name: string, outcome: string, durationMs: number): void;
+  recordMetric(name: 'cloud-sync-snapshot' | 'cloud-sync', outcome: 'success' | 'conflict' | 'error', durationMs: number): void;
   now?: () => number;
 }
 
@@ -509,7 +509,7 @@ export function createCloudSyncController(
   ): Promise<boolean> => {
     const operationStartedAt = now();
     if (dependencies.getAccountRole() === 'guest') {
-      if (mode === 'pull') return false;
+      if (mode === 'pull') return dependencies.pullGuestPortfolioSnapshot();
       return false;
     }
     const confirmedReplacement = mode === 'pull' && pullOptions.replaceLocalState === true;

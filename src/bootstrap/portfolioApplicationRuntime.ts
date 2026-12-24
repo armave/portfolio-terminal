@@ -588,6 +588,7 @@ const cloudSyncController = createCloudSyncController({
   getAccountRole: () => currentAccountRole,
   canWriteCloudState: () => canWriteCloudState,
   areHeaderCredentialsConfigured,
+  pullGuestPortfolioSnapshot,
   captureSession: () => currentAccountSessionGuard.capture(),
   isSessionCurrent: (session) => currentAccountSessionGuard.isCurrent(session),
   store: {
@@ -652,7 +653,7 @@ async function pullCloudAndRewriteLocal(
 }
 
 function flushDeferredStartupCloudWrite(): void {
-  cloudSyncController.cloudSyncController.releaseStartupCloudWrites();
+  cloudSyncController.releaseStartupCloudWrites();
 }
 
 function releaseStartupCloudWrites(): void {
