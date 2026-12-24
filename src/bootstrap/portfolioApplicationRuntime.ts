@@ -18,6 +18,7 @@ import { createPortfolioStartupLifecycleRuntime } from '../services/portfolioSta
 import { resetPortfolioRuntime } from '../services/portfolioResetRuntime';
 import { repairCurrentBrowserAppCache } from '../services/browserProfileRepairRuntime';
 import { getLatestCompletedBrokerReportDate } from '../domain/brokerNetAssetsHistory';
+import { createBrokerNetAssetsHistoryRefreshScheduler } from '../services/brokerNetAssetsHistoryRuntime';
 import { createPortfolioStartupRuntime, type PortfolioStartupPreparation } from '../services/portfolioStartupRuntime';
 import { preloadDeskChunks } from '../services/deskChunkPreloader';
 import { createPortfolioAuthenticationRuntime } from '../services/portfolioAuthenticationRuntime';
@@ -331,10 +332,16 @@ const brokerNetAssetsHistoryController = createBrokerNetAssetsHistoryController(
   }
 });
 
+const brokerNetAssetsHistoryRefreshScheduler = createBrokerNetAssetsHistoryRefreshScheduler({
+  sync: () => brokerNetAssetsHistoryController.sync(),
+  onError: (error) => logSafeDiagnostic('warn', 'broker-data', error)
+});
+
 
 function settleInitialWorkspaceSync(): void {
   initialWorkspaceSyncSettled = true;
   portfolioEquitySyncRuntime?.flushDeferredPerformanceSnapshot();
+  if (currentAccountRole === 'admin') brokerNetAssetsHistoryRefreshScheduler.start();
   void brokerNetAssetsHistoryController.sync();
 }
 

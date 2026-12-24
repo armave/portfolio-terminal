@@ -18,6 +18,12 @@ import {
 import { NET_ASSETS_PERIOD_CONTROL_OPTIONS } from './PortfolioNetAssetsPeriodControls';
 
 describe('Portfolio Net Assets chart formatting', () => {
+  it('discloses the broker report cutoff beside the available observation range', () => {
+    const chartSource = readFileSync(new URL('./PortfolioNetAssetsChart.tsx', import.meta.url), 'utf8');
+    expect(chartSource).toContain("label('Broker reports use the 23:59 New York cutoff; weekends and U.S. market holidays are skipped.')");
+    expect(chartSource).toContain('data-testid="net-assets-report-cutoff-note"');
+  });
+
   it('uses UTC date-only input values and a stable 30-day custom range', () => {
     const now = Date.UTC(2026, 11, 24, 19, 30);
     expect(utcDateInputValue(now)).toBe('2026-12-24');
