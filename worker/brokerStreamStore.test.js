@@ -330,3 +330,259 @@ describe("BrokerStreamDO cooldown migration boundary", () => {
     expect(missing.status).toBe(404);
   });
 });
+
+
+describe("BrokerStreamDO stream lifecycle ownership", () => {
+  function createSocket() {
+    const listeners = new Map();
+    const socket = {
+      readyState: 1,
+      addEventListener: vi.fn((name, callback) => listeners.set(name, callback)),
+      accept: vi.fn(),
+      send: vi.fn(),
+      close: vi.fn(),
+      serializeAttachment: vi.fn(),
+      deserializeAttachment: vi.fn(() => ({ batchProtocolVersion: 1 }))
+    };
+    return {
+      socket,
+      emit(name, event = {}) {
+        const listener = listeners.get(name);
+        if (listener) listener(event);
+      }
+    };
+  }
+
+  async function settleMicrotasks() {
+    for (let index = 0; index < 6; index += 1) await Promise.resolve();
+  }
+
+  it("normalizes quote symbols and rejects invalid symbol sets", () => {
+    const { durableObject } = createBrokerStreamDO();
+    expect(durableObject.normalizeFreedomQuoteSymbols([" aapl ", "AAPL.US", "msft"])).toEqual([
+      "AAPL.US",
+      "MSFT.US"
+    ]);
+    expect(() => durableObject.normalizeFreedomQuoteSymbols([])).toThrow();
+    expect(() => durableObject.normalizeFreedomQuoteSymbols(["BAD SYMBOL"])).toThrow();
+    expect(() => durableObject.normalizeFreedomQuoteSymbols(Array(11).fill("AAPL"))).toThrow();
+  });
+
+  it("handles account socket upgrade method and one-use ticket validation", async () => {
+    const { durableObject } = createBrokerStreamDO();
+    const invalidMethod = await durableObject.handleFreedomAccountStreamSocketRequest(
+      new Request("https://broker-stream.internal/internal/freedom-account-stream-socket", {
+        method: "POST"
+      })
+    );
+    expect(invalidMethod.status).toBe(426);
+
+    const missingTicket = await durableObject.handleFreedomAccountStreamSocketRequest(
+      new Request("https://broker-stream.internal/internal/freedom-account-stream-socket?ticket=invalid", {
+        headers: { Upgrade: "websocket" }
+      })
+    );
+    expect(missingTicket.status).toBe(401);
+  });
+
+  it("schedules and flushes a batched browser socket frame through the v3 owner", async () => {
+    vi.useFakeTimers();
+    try {
+      const { durableObject } = createBrokerStreamDO();
+      const client = {
+        readyState: 1,
+        send: vi.fn(),
+        close: vi.fn(),
+        deserializeAttachment: () => ({ batchProtocolVersion: 1 })
+      };
+      durableObject.freedomSocketPendingData.set(client, new Map([
+        ["quote:AAPL.US", { type: "quote", symbol: "AAPL.US", price: 100 }]
+      ]));
+      durableObject.freedomSocketLastDataSentAt.set(client, Date.now() - 2_000);
+
+      durableObject.scheduleFreedomSocketFlush(client);
+      expect(durableObject.freedomSocketFlushTimers.has(client)).toBe(true);
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(client.send).toHaveBeenCalledWith(JSON.stringify({
+        type: "quote", symbol: "AAPL.US", price: 100
+      }));
+      expect(durableObject.freedomSocketPendingData.has(client)).toBe(false);
+      expect(durableObject.freedomSocketFlushTimers.has(client)).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("sends a Market Depth resync notice and returns only open depth clients", () => {
+    const { durableObject } = createBrokerStreamDO();
+    const client = { readyState: 1, send: vi.fn() };
+    durableObject.sendFreedomMarketDepthResyncing({
+      streamId: "depth-stream",
+      symbol: "AAPL.US",
+      resyncAttempts: 2,
+      client
+    });
+    expect(client.send).toHaveBeenCalledWith(JSON.stringify({
+      type: "resyncing",
+      symbol: "AAPL.US",
+      attempt: 2,
+      maxAttempts: 3
+    }));
+
+    const closedClient = { readyState: 3 };
+    durableObject.ctx.getWebSockets = vi.fn(() => [client, closedClient]);
+    expect(durableObject.getFreedomMarketDepthClients()).toEqual([client]);
+    expect(durableObject.ctx.getWebSockets).toHaveBeenCalledWith("freedom-tradenet-depth");
+  });
+
+  it("clears account upstream state and closes both upstreams when the final browser socket closes", () => {
+    const { durableObject } = createBrokerStreamDO();
+    const accountSocket = { close: vi.fn() };
+    const quoteSocket = { close: vi.fn() };
+    durableObject.freedomAccountUpstream = accountSocket;
+    durableObject.freedomAccountUpstreamReady = true;
+    durableObject.freedomAccountOrdersById.set("order-1", { order_id: "order-1", trade: [] });
+    durableObject.freedomAccountOrdersSnapshotReceived = true;
+    durableObject.freedomAccountLastByEvent.set("orders", { type: "orders" });
+    durableObject.freedomAccountPendingEvents = [{ eventName: "orders", payload: {} }];
+    durableObject.freedomAccountUpstreamRetryAt = Date.now() + 10_000;
+    durableObject.freedomAccountUpstreamRetryAttempt = 3;
+    durableObject.freedomQuoteUpstream = quoteSocket;
+    durableObject.freedomQuoteUpstreamReady = true;
+    durableObject.freedomQuoteSubscribedSymbols.add("AAPL.US");
+    durableObject.freedomQuoteLastBySymbol.set("AAPL.US", { type: "quote" });
+    durableObject.ctx.getWebSockets = vi.fn(() => []);
+
+    durableObject.closeFreedomAccountUpstream("test cleanup");
+    expect(accountSocket.close).toHaveBeenCalledWith(1000, "test cleanup");
+    expect(durableObject.freedomAccountOrdersById.size).toBe(0);
+    expect(durableObject.freedomAccountOrdersSnapshotReceived).toBe(false);
+    expect(durableObject.freedomAccountLastByEvent.size).toBe(0);
+    expect(durableObject.freedomAccountPendingEvents).toEqual([]);
+
+    durableObject.webSocketClose({
+      readyState: 3,
+      deserializeAttachment: () => ({ stream: "account" })
+    });
+    expect(quoteSocket.close).toHaveBeenCalledWith(1000, "No quote stream clients remain");
+    expect(durableObject.freedomQuoteUpstream).toBeNull();
+    expect(durableObject.freedomQuoteUpstreamReady).toBe(false);
+    expect(durableObject.freedomQuoteSubscribedSymbols.size).toBe(0);
+    expect(durableObject.freedomQuoteLastBySymbol.size).toBe(0);
+  });
+
+  it("routes WebSocket error cleanup through the same ownership boundary", () => {
+    const { durableObject } = createBrokerStreamDO();
+    const accountSocket = { close: vi.fn() };
+    durableObject.freedomAccountUpstream = accountSocket;
+    durableObject.freedomAccountUpstreamReady = true;
+    durableObject.ctx.getWebSockets = vi.fn(() => []);
+    durableObject.webSocketError({
+      readyState: 3,
+      deserializeAttachment: () => ({ stream: "account" })
+    });
+    expect(accountSocket.close).toHaveBeenCalledWith(1000, "No account stream clients remain");
+    expect(durableObject.freedomAccountUpstream).toBeNull();
+    expect(durableObject.freedomAccountUpstreamReady).toBe(false);
+  });
+
+  it("runs account and quote upstream close/error callbacks on the v3 instance", async () => {
+    const originalFetch = globalThis.fetch;
+    const accountHarness = createBrokerStreamDO();
+    const account = createSocket();
+    accountHarness.durableObject.getFreedomTradeNetSession = vi.fn(async () => "account-sid");
+    vi.stubGlobal("fetch", vi.fn(async () => ({ status: 101, webSocket: account.socket })));
+    try {
+      const connecting = accountHarness.durableObject.connectFreedomAccountUpstream();
+      await settleMicrotasks();
+      expect(accountHarness.durableObject.freedomAccountUpstreamWaiter).not.toBeNull();
+      accountHarness.durableObject.freedomAccountUpstreamWaiter.resolve();
+      await expect(connecting).resolves.toBeUndefined();
+      expect(account.socket.accept).toHaveBeenCalledOnce();
+      expect(account.socket.send).toHaveBeenNthCalledWith(1, JSON.stringify(["portfolio"]));
+      expect(account.socket.send).toHaveBeenNthCalledWith(2, JSON.stringify(["orders"]));
+      account.emit("close");
+      expect(accountHarness.durableObject.freedomAccountUpstream).toBeNull();
+    } finally {
+      vi.stubGlobal("fetch", originalFetch);
+    }
+
+    const quoteHarness = createBrokerStreamDO();
+    const quote = createSocket();
+    quoteHarness.durableObject.getFreedomTradeNetSession = vi.fn(async () => "quote-sid");
+    vi.stubGlobal("fetch", vi.fn(async () => ({ status: 101, webSocket: quote.socket })));
+    try {
+      const connecting = quoteHarness.durableObject.connectFreedomQuoteUpstream(["AAPL.US"]);
+      await settleMicrotasks();
+      expect(quoteHarness.durableObject.freedomQuoteUpstreamWaiter).not.toBeNull();
+      quoteHarness.durableObject.freedomQuoteUpstreamWaiter.resolve();
+      await expect(connecting).resolves.toBeUndefined();
+      expect(quote.socket.accept).toHaveBeenCalledOnce();
+      expect(quote.socket.send).toHaveBeenCalledWith(JSON.stringify(["quotes", ["AAPL.US"]]));
+      quote.emit("error");
+      expect(quoteHarness.durableObject.freedomQuoteUpstream).toBeNull();
+      expect(quote.socket.close).toHaveBeenCalledWith(1011, "TradeNet quote socket error");
+    } finally {
+      vi.stubGlobal("fetch", originalFetch);
+    }
+  });
+
+  it("runs Market Depth upstream close and error callbacks without leaking sessions", async () => {
+    const originalFetch = globalThis.fetch;
+    const closeHarness = createBrokerStreamDO();
+    const closeSocket = createSocket();
+    const createSession = (streamId) => ({
+      streamId,
+      accountId: "admin-1",
+      role: "admin",
+      symbol: "AAPL.US",
+      createdAt: Date.now(),
+      lastActivityAt: Date.now(),
+      upstream: null,
+      client: null,
+      ready: false,
+      waiter: null,
+      pendingUpdates: [],
+      book: { snapshot: () => ({ bids: [], asks: [] }), updateCount: 0 },
+      resyncAttempts: 0,
+      resyncing: false,
+      lastUpdatedAt: 0
+    });
+    const closeSession = createSession("depth-close");
+    closeHarness.durableObject.freedomDepthStreams.set(closeSession.streamId, closeSession);
+    closeHarness.durableObject.getFreedomTradeNetSession = vi.fn(async () => "depth-sid");
+    vi.stubGlobal("fetch", vi.fn(async () => ({ status: 101, webSocket: closeSocket.socket })));
+    try {
+      const connecting = closeHarness.durableObject.connectFreedomMarketDepthUpstream(closeSession);
+      await settleMicrotasks();
+      expect(closeSession.waiter).not.toBeNull();
+      closeSession.waiter.resolve();
+      await expect(connecting).resolves.toBeUndefined();
+      expect(closeSocket.socket.send).toHaveBeenCalledWith(JSON.stringify(["orderBook", ["AAPL.US"]]));
+      closeSocket.emit("close");
+      expect(closeHarness.durableObject.freedomDepthStreams.has(closeSession.streamId)).toBe(false);
+    } finally {
+      vi.stubGlobal("fetch", originalFetch);
+    }
+
+    const errorHarness = createBrokerStreamDO();
+    const errorSocket = createSocket();
+    const errorSession = createSession("depth-error");
+    errorHarness.durableObject.freedomDepthStreams.set(errorSession.streamId, errorSession);
+    errorHarness.durableObject.getFreedomTradeNetSession = vi.fn(async () => "depth-sid");
+    vi.stubGlobal("fetch", vi.fn(async () => ({ status: 101, webSocket: errorSocket.socket })));
+    try {
+      const connecting = errorHarness.durableObject.connectFreedomMarketDepthUpstream(errorSession);
+      await settleMicrotasks();
+      expect(errorSession.waiter).not.toBeNull();
+      errorSession.waiter.resolve();
+      await expect(connecting).resolves.toBeUndefined();
+      errorSocket.emit("error");
+      expect(errorHarness.durableObject.freedomDepthStreams.has(errorSession.streamId)).toBe(false);
+      expect(errorSocket.socket.close).toHaveBeenCalledWith(1011, "Market Depth socket error");
+    } finally {
+      vi.stubGlobal("fetch", originalFetch);
+    }
+  });
+});
