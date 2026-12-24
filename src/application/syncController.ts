@@ -982,3 +982,37 @@ export function createPortfolioDataLoadingController(
     onRefreshError: (source, error) => dependencies.logRefreshError(source, error)
   });
 }
+
+export interface PortfolioSyncApplicationControllerDependencies {
+  manualSync: PortfolioSyncControllerDependencies;
+  settings: PortfolioSyncSettingsControllerDependencies;
+  requestPageData(view: string, trigger: PageDataTrigger, section?: PageDataSection): Promise<boolean>;
+  pushCloudState(force?: boolean, immediate?: boolean): Promise<boolean>;
+  syncCloudState(mode: 'push' | 'pull', options?: CloudPullOptions): Promise<boolean>;
+  exportBackup(): Promise<void>;
+  resetWorkspace(): Promise<void>;
+  importBackup(file: File): Promise<void>;
+}
+
+/** Composes the role-scoped manual, settings and page-data operations exposed to the UI. */
+export function createPortfolioSyncApplicationController(
+  dependencies: PortfolioSyncApplicationControllerDependencies
+): SyncController {
+  const manualSync = createPortfolioSyncController(dependencies.manualSync);
+  const settings = createPortfolioSyncSettingsController(dependencies.settings);
+  return createSyncController({
+    manualSync,
+    requestPageData: dependencies.requestPageData,
+    pushCloudState: dependencies.pushCloudState,
+    syncCloudState: dependencies.syncCloudState,
+    savePortfolioSettings: (value) => settings.savePortfolioSettings(value),
+    resetPortfolioSettings: () => settings.resetPortfolioSettings(),
+    saveBrokerRules: (value) => settings.saveBrokerRules(value),
+    resetBrokerRules: () => settings.resetBrokerRules(),
+    saveApiKeys: (secret) => settings.saveApiKeys(secret),
+    changeRefreshInterval: (intervalMs, refreshNow) => settings.changeRefreshInterval(Number(intervalMs), refreshNow),
+    exportBackup: dependencies.exportBackup,
+    resetWorkspace: dependencies.resetWorkspace,
+    importBackup: dependencies.importBackup
+  });
+}

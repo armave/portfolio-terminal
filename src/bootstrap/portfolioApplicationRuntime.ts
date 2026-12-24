@@ -2,7 +2,7 @@ import { logSafeDiagnostic } from '../services/safeDiagnostics';
 import { nextLiveQuoteRequestSequence } from '../services/quoteProvider';
 import { createAuthSessionController, createAuthSessionStateStore } from '../application/authSessionController';
 import { createGuestPortfolioWorkspaceController, createAuthenticatedStartupController, createPortfolioSessionController } from '../application/authSessionController';
-import { createSyncController, createPortfolioSyncController, createPortfolioBackupController, createCloudSyncController, createAdminClosedHistorySyncController, createBrokerRulesController, createPortfolioSyncSettingsController, createPortfolioDataLoadingController } from '../application/syncController';
+import { createSyncController, createPortfolioSyncController, createPortfolioBackupController, createCloudSyncController, createAdminClosedHistorySyncController, createBrokerRulesController, createPortfolioSyncSettingsController, createPortfolioDataLoadingController, createPortfolioSyncApplicationController } from '../application/syncController';
 import { createMarketDataController, createMarketDataStatusStore, createTradeNetStreamController, createLivePortfolioMarketDataRuntime, createBrokerNetAssetsHistoryController, getRequiredBrokerNetAssetsHistoryStartDate, createOvernightRolloverController, createAnalystConsensusController, createPortfolioEquitySyncController, createPostSaleFloorPresentationController, createTrackedQuoteRecorder } from '../application/marketDataController';
 import { createBrokerDataEventController } from '../application/brokerDataController';
 import { createNavigationController, createPortfolioViewSelectionController } from '../application/navigationController';
@@ -944,41 +944,54 @@ function showStartupFailure() {
   emitUiEvent('app:startup-state', { visible: true, failed: true });
 }
 
-const portfolioSyncController = createPortfolioSyncController({
-  getAccountRole: () => currentAccountRole,
-  getAccountSessionKey: () => {
-    const session = currentAccountSessionGuard.capture();
-    return session ? `${session.identity}:${session.generation}` : null;
+const portfolioSyncApplicationController = createPortfolioSyncApplicationController({
+  manualSync: {
+    getAccountRole: () => currentAccountRole,
+    getAccountSessionKey: () => {
+      const session = currentAccountSessionGuard.capture();
+      return session ? `${session.identity}:${session.generation}` : null;
+    },
+    refreshBrokerAccount: () => portfolioBrokerRefreshRuntime.refreshAccountInfo(),
+    refreshExecutedTrades: () => portfolioBrokerRefreshRuntime.refreshExecutedTrades('interactive'),
+    refreshActiveOrders: () => portfolioBrokerRefreshRuntime.refreshActiveOrders(),
+    refreshQuotes: () => refreshAllLivePrices(true),
+    pushCloud: () => pushStateToCloud(true, true),
+    syncClosedHistory: () => currentAccountRole === 'admin' ? syncAdminClosedHistory('manual') : Promise.resolve(false),
+    pullGuestSnapshot: () => refreshGuestPortfolioSnapshot(),
+    translateText,
+    showToast,
+    logAppMessage,
+    getSyncStatus: getCloudSyncStatus,
+    setSyncStatus: setCloudSyncStatus
   },
-  refreshBrokerAccount: () => portfolioBrokerRefreshRuntime.refreshAccountInfo(),
-  refreshExecutedTrades: () => portfolioBrokerRefreshRuntime.refreshExecutedTrades('interactive'),
-  refreshActiveOrders: () => portfolioBrokerRefreshRuntime.refreshActiveOrders(),
-  refreshQuotes: () => refreshAllLivePrices(true),
-  pushCloud: () => pushStateToCloud(true, true),
-  syncClosedHistory: () => currentAccountRole === 'admin' ? syncAdminClosedHistory('manual') : Promise.resolve(false),
-  pullGuestSnapshot: () => refreshGuestPortfolioSnapshot(),
-  translateText,
-  showToast,
-  logAppMessage,
-  getSyncStatus: getCloudSyncStatus,
-  setSyncStatus: setCloudSyncStatus
-});
-
-const portfolioSyncSettingsController = createPortfolioSyncSettingsController({
-  requireAdmin: (action) => portfolioSessionRuntime.requireAdmin(action),
-  setPortfolioSettings: (settings) => portfolioStore.setState({ portfolioSettings: settings }),
-  pushCloudState: () => pushStateToCloud(),
-  showToast,
-  translateText: (message) => translateText(message, getAppLanguage()),
-  renderBoard,
-  saveBrokerRules: (values) => saveBrokerRuleInputs(values),
-  resetBrokerRules,
-  saveApiKeys: (secret) => saveApiKeys({ secret, showToast: showToastWithStringVariant, logAppMessage }),
-  setGatewaySecret: (secret) => portfolioStore.setState({ gatewaySecret: secret }),
-  pullCloudState: () => syncCloudState('pull'),
-  setQuoteRefreshInterval,
-  notifyRefreshIntervalChanged: (intervalMs) => emitUiEvent('settings:refresh-interval-changed', { intervalMs }),
-  refreshNow: () => portfolioAutoRefresh.refreshNow()
+  settings: {
+    requireAdmin: (action) => portfolioSessionRuntime.requireAdmin(action),
+    setPortfolioSettings: (settings) => portfolioStore.setState({ portfolioSettings: settings }),
+    pushCloudState: () => pushStateToCloud(),
+    showToast,
+    translateText: (message) => translateText(message, getAppLanguage()),
+    renderBoard,
+    saveBrokerRules: (values) => saveBrokerRuleInputs(values),
+    resetBrokerRules,
+    saveApiKeys: (secret) => saveApiKeys({ secret, showToast: showToastWithStringVariant, logAppMessage }),
+    setGatewaySecret: (secret) => portfolioStore.setState({ gatewaySecret: secret }),
+    pullCloudState: () => syncCloudState('pull'),
+    setQuoteRefreshInterval,
+    notifyRefreshIntervalChanged: (intervalMs) => emitUiEvent('settings:refresh-interval-changed', { intervalMs }),
+    refreshNow: () => portfolioAutoRefresh.refreshNow()
+  },
+  requestPageData: (view, trigger, section) => pageDataLoadingCoordinator.requestPage(view, trigger, section),
+  pushCloudState: (force, immediate) => pushStateToCloud(force, immediate),
+  syncCloudState: (mode, options) => syncCloudState(mode, options),
+  exportBackup: async () => {
+    if (await portfolioSessionRuntime.requireAdmin('export portfolio backups')) exportBackupJSON();
+  },
+  resetWorkspace: async () => {
+    if (await portfolioSessionRuntime.requireAdmin('reset the portfolio')) resetToBlankState();
+  },
+  importBackup: async (file) => {
+    if (await portfolioSessionRuntime.requireAdmin('import portfolio backups')) await importBackupFile(file);
+  }
 });
 
 export const applicationRuntime: ApplicationRuntime = {
@@ -997,28 +1010,7 @@ export const applicationRuntime: ApplicationRuntime = {
     retryStartup: async () => { portfolioStartupLifecycleRuntime.retryStartup(); },
     repairBrowserCache: () => portfolioStartupLifecycleRuntime.repairBrowserCache()
   }),
-  sync: createSyncController({
-    manualSync: portfolioSyncController,
-    requestPageData: (view, trigger, section) => pageDataLoadingCoordinator.requestPage(view, trigger, section),
-    pushCloudState: (force, immediate) => pushStateToCloud(force, immediate),
-    syncCloudState: (mode, options) => syncCloudState(mode, options),
-    savePortfolioSettings: (settings) => portfolioSyncSettingsController.savePortfolioSettings(settings),
-    resetPortfolioSettings: () => portfolioSyncSettingsController.resetPortfolioSettings(),
-    saveBrokerRules: (values) => portfolioSyncSettingsController.saveBrokerRules(values),
-    resetBrokerRules: () => portfolioSyncSettingsController.resetBrokerRules(),
-    saveApiKeys: (secret) => portfolioSyncSettingsController.saveApiKeys(secret),
-    changeRefreshInterval: (intervalMs, refreshNow) =>
-      portfolioSyncSettingsController.changeRefreshInterval(intervalMs, refreshNow),
-    exportBackup: async () => {
-      if (await portfolioSessionRuntime.requireAdmin('export portfolio backups')) exportBackupJSON();
-    },
-    resetWorkspace: async () => {
-      if (await portfolioSessionRuntime.requireAdmin('reset the portfolio')) resetToBlankState();
-    },
-    importBackup: async (file) => {
-      if (await portfolioSessionRuntime.requireAdmin('import portfolio backups')) await importBackupFile(file);
-    }
-  }),
+  sync: portfolioSyncApplicationController,
   marketData: createMarketDataController({
     refreshLivePrices: (force) => refreshAllLivePrices(force === true),
     startFreedomAccountStream: (sessionKey) => startFreedomAccountStreamForSession(sessionKey),
