@@ -14,8 +14,9 @@ import {
 /** @typedef {import("../src/types/workerContracts").FreedomRouteDependencies} FreedomRouteDependencies */
 /** @typedef {import("../src/types/workerContracts").WorkerAccountRole} WorkerAccountRole */
 /** @typedef {Error & {status?: number, diagnostics?: unknown, freedomDiagnosticSid?: string, retryAfterSeconds?: number}} TradeNetRouteError */
-/** @typedef {Record<string, unknown> & {endpoint:string, phase:string, handshakeResponseReceived:boolean, handshakeStatus:string|null, connectionOpened:boolean, ordersSubscriptionSent:boolean, userDataReceived:boolean, isDemo:boolean|null, sessionMode:string|null, ordersEventReceived:boolean, ordersPayloadType:string|null, ordersPayloadItemKeys:string[], ordersPreviewCount:number, ordersPreview:Record<string, unknown>[], ordersTradeOrdersCount:number, ordersTradeCount:number, ordersTradeItemKeys:string[], ordersTradePreview:Record<string, unknown>[], messageCount:number, parseErrorCount:number, eventCounts:Record<string, number>, serverErrorCategory:"auth_or_session_rejected"|"upstream_error"|null, socketErrorObserved:boolean, closeCode:number|null}} FreedomOrdersDiagnostics */
-/** @typedef {Record<string, unknown> & {endpoint:string, requestedEvent:string, subscriptionEvent:string, responseEvent:string, phase:string, handshakeResponseReceived:boolean, handshakeStatus:string|null, connectionOpened:boolean, subscriptionSent:boolean, userDataReceived:boolean, isDemo:boolean|null, sessionMode:string|null, eventReceived:boolean, messageCount:number, parseErrorCount:number, eventCounts:Record<string, number>, serverErrorCategory:"auth_or_session_rejected"|"upstream_error"|null, socketErrorObserved:boolean, closeCode:number|null}} FreedomEventDiagnostics */
+/** @typedef {Record<string, unknown> & {endpoint:string, phase:string, handshakeResponseReceived:boolean, handshakeStatus:number|null, connectionOpened:boolean, ordersSubscriptionSent:boolean, userDataReceived:boolean, isDemo:boolean|null, sessionMode:string|null, ordersEventReceived:boolean, ordersPayloadType:string|null, ordersPayloadItemKeys:string[], ordersPreviewCount:number, ordersPreview:Record<string, unknown>[], ordersTradeOrdersCount:number, ordersTradeCount:number, ordersTradeItemKeys:string[], ordersTradePreview:Record<string, unknown>[], messageCount:number, parseErrorCount:number, eventCounts:Record<string, number>, serverErrorCategory:"auth_or_session_rejected"|"upstream_error"|null, socketErrorObserved:boolean, closeCode:number|null}} FreedomOrdersDiagnostics */
+/** @typedef {FreedomOrdersDiagnostics & {ordersSnapshot:ReturnType<typeof sanitizeFreedomActiveOrders>["orders"], tradesSnapshot:ReturnType<typeof sanitizeFreedomActiveOrders>["trades"], elapsedMs:number}} FreedomOrdersResult */
+/** @typedef {Record<string, unknown> & {endpoint:string, requestedEvent:string, subscriptionEvent:string, responseEvent:string, phase:string, handshakeResponseReceived:boolean, handshakeStatus:number|null, connectionOpened:boolean, subscriptionSent:boolean, userDataReceived:boolean, isDemo:boolean|null, sessionMode:string|null, eventReceived:boolean, messageCount:number, parseErrorCount:number, eventCounts:Record<string, number>, serverErrorCategory:"auth_or_session_rejected"|"upstream_error"|null, socketErrorObserved:boolean, closeCode:number|null}} FreedomEventDiagnostics */
 /** @typedef {FreedomEventDiagnostics & {eventSummary:Record<string, unknown>|null, eventPayload?:unknown, collectionDurationMs?:number, elapsedMs:number}} FreedomEventResult */
 
 /**
@@ -150,6 +151,7 @@ async function invalidateFreedomDiagnosticSession(env, sid) {
     }
 }
 
+/** @param {Env} env @param {Record<string,string>} corsHeaders @returns {Promise<FreedomOrdersResult>} */
 async function diagnoseFreedomOrdersStream(env, corsHeaders) {
     const sid = await createFreedomDiagnosticSession(env, corsHeaders);
     const startedAt = Date.now();
@@ -189,7 +191,7 @@ async function diagnoseFreedomOrdersStream(env, corsHeaders) {
         elapsedMs: Date.now() - startedAt
     });
 
-    return await new Promise<unknown>((resolve, reject) => {
+    return await /** @type {Promise<FreedomOrdersResult>} */ (new Promise((resolve, reject) => {
         /** @type {WebSocket|null} */ let socket = null;
         let settled = false;
         /** @type {ReturnType<typeof setTimeout>} */ let timeoutId;
@@ -376,7 +378,7 @@ async function diagnoseFreedomOrdersStream(env, corsHeaders) {
             error.status = abortController.signal.aborted ? 504 : 502;
             finish(error);
         });
-    });
+    }));
 }
 
 
@@ -542,10 +544,11 @@ function summarizeFreedomStreamEvent(eventName, payload) {
             ? Object.keys(sample).filter(key => /^[a-zA-Z][a-zA-Z0-9_]{0,63}$/.test(key) && quoteKeys.has(key)).sort().slice(0, 80)
             : [];
         const returnedSymbols = rows.slice(0, 10).map(row => {
-            if (!isRecord(row)) return null;
-            const key = identifierKeys.find(candidate => typeof row[candidate] === "string");
-            return key ? row[key].slice(0, 64) : null;
-        }).filter(Boolean);
+            if (!row || typeof row !== "object" || Array.isArray(row)) return null;
+            const quoteRow = /** @type {Record<string, unknown>} */ (row);
+            const key = identifierKeys.find(candidate => typeof quoteRow[candidate] === "string");
+            return key ? String(quoteRow[key]).slice(0, 64) : null;
+        }).filter((value) => typeof value === "string");
         const keyedSymbols = containerPath === "payload.object_values" ? keys(payload).slice(0, 10) : [];
         return {
             event: eventName,
@@ -604,13 +607,13 @@ function summarizeFreedomStreamEvent(eventName, payload) {
 /**
  * @param {Env} env
  * @param {string} eventName
- * @param {boolean} [includePayload]
- * @param {unknown} [subscriptionData]
- * @param {((payload: unknown) => void)|undefined} [onPayload]
- * @param {number} [collectWindowMs]
+ * @param {boolean} includePayload
+ * @param {unknown} subscriptionData
+ * @param {((payload: unknown) => boolean|void)|undefined} onPayload
+ * @param {number} collectWindowMs
  * @param {Record<string,string>} corsHeaders
+ * @returns {Promise<FreedomEventResult>}
  */
-/** @returns {Promise<FreedomEventResult>} */
 async function diagnoseFreedomEventStream(
     env,
     eventName,
@@ -659,7 +662,7 @@ async function diagnoseFreedomEventStream(
         elapsedMs: Date.now() - startedAt
     });
 
-    return await new Promise<FreedomEventResult>((resolve, reject) => {
+    return await /** @type {Promise<FreedomEventResult>} */ (new Promise((resolve, reject) => {
         /** @type {WebSocket|null} */ let socket = null;
         let settled = false;
         let timeoutId;
@@ -729,7 +732,7 @@ async function diagnoseFreedomEventStream(
                         const mode = String(userData?.mode || "").trim().toLowerCase();
                         diagnostics.sessionMode = ["prod", "demo", "test", "paper", "beta"].includes(mode) ? mode : "unknown";
                         if (diagnostics.isDemo === true || userData?.real === false ||
-                            ["demo", "test", "paper", "beta"].includes(diagnostics.sessionMode)) {
+                            ["demo", "test", "paper", "beta"].includes(diagnostics.sessionMode ?? "")) {
                             diagnostics.phase = "demo_session";
                             const error = createTradeNetRouteError("TradeNet authenticated a demo or non-production session.");
                             error.status = 403;
@@ -815,7 +818,7 @@ async function diagnoseFreedomEventStream(
             error.status = abortController.signal.aborted ? 504 : 502;
             finish(error);
         });
-    });
+    }));
 }
 
 function sanitizeFreedomStreamQuote(payload, requestedSymbol) {

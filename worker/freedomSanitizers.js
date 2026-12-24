@@ -245,6 +245,7 @@ export function sanitizeFreedomPositions(response) {
 }
 
 /** @returns {import("../src/types/portfolio").BrokerNetAssetsObservation} */
+/** @param {unknown} response @param {string} reportDate @param {number} [receivedAt] @returns {import("../src/types/portfolio").BrokerNetAssetsObservation} */
 export function sanitizeFreedomBrokerReportNetAssets(response, reportDate, receivedAt = Date.now()) {
     const isDateOnly = value => {
         if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;

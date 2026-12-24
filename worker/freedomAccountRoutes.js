@@ -64,8 +64,16 @@ export function createFreedomAccountRouteHandlers(dependencies, streamRoutes) {
                             diagnostics: Object.fromEntries(Object.entries(result).filter(([key]) => !["eventSummary", "eventPayload"].includes(key)))
                         }), { status: 502, headers: { ...corsHeaders, "Cache-Control": "no-store" } });
                     }
-                    const portfolioPayload = result.eventPayload?.portfolio ?? result.eventPayload?.ps ?? result.eventPayload;
-                    if (!portfolioPayload || portfolioPayload.loaded !== true ||
+                    const eventPayload = result.eventPayload !== null &&
+                        typeof result.eventPayload === "object" && !Array.isArray(result.eventPayload)
+                        ? /** @type {Record<string, unknown>} */ (result.eventPayload)
+                        : {};
+                    const portfolioCandidate = eventPayload.portfolio ?? eventPayload.ps ?? eventPayload;
+                    if (!portfolioCandidate || typeof portfolioCandidate !== "object" || Array.isArray(portfolioCandidate)) {
+                        throw createTradeNetSafeError("portfolio_snapshot_incomplete");
+                    }
+                    const portfolioPayload = /** @type {Record<string, unknown>} */ (portfolioCandidate);
+                    if (portfolioPayload.loaded !== true ||
                         !Array.isArray(portfolioPayload.acc) || !Array.isArray(portfolioPayload.pos)) {
                         throw createTradeNetSafeError("portfolio_snapshot_incomplete");
                     }

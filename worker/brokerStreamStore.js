@@ -21,8 +21,9 @@ import {
 
 /** @typedef {import("../src/types/workerContracts").BrokerStreamCooldown} BrokerStreamCooldown */
 /** @typedef {Error & {status?:number, diagnostics?:unknown, code?:string}} TradeNetRouteError */
-/** @typedef {{streamId:string, accountId:string, role:"admin", symbol:string, createdAt:number, lastActivityAt:number, upstream:WebSocket|null, client:WebSocket|null, ready:boolean, waiter:{socket:WebSocket,resolve:()=>void,reject:(error:Error)=>void}|null, pendingUpdates:unknown[], book:ReturnType<typeof createFreedomMarketDepthBook>, resyncAttempts:number, resyncing:boolean, lastUpdatedAt:number, [key:string]:unknown}} FreedomMarketDepthSession */
+/** @typedef {{streamId:string, accountId:string, role:string, symbol:string, batchProtocolVersion?:number, createdAt:number, lastActivityAt:number, upstream:WebSocket|null, client:WebSocket|null, ready:boolean, waiter:{socket:WebSocket,resolve:()=>void,reject:(error:Error)=>void}|null, pendingUpdates:unknown[], book:ReturnType<typeof createFreedomMarketDepthBook>, resyncAttempts:number, resyncing:boolean, lastUpdatedAt:number, [key:string]:unknown}} FreedomMarketDepthSession */
 /** @typedef {{order_id:string, trade:Array<{id:string, [key:string]:unknown}>, [key:string]:unknown}} FreedomStreamOrder */
+/** @typedef {{eventName:"portfolio"|"orders",payload:unknown}} FreedomPendingAccountEvent */
 /**
  * @typedef {{ get: (key: string) => Promise<unknown>, put: (key: string, value: unknown) => Promise<void> }} BrokerStreamMigrationTransaction
  */
@@ -134,7 +135,7 @@ export class BrokerStreamDO extends PortfolioStateDO {
     /** @type {Map<string, unknown>} */ this.freedomAccountLastByEvent = new Map();
     /** @type {Map<string, FreedomStreamOrder>} */ this.freedomAccountOrdersById = new Map();
     this.freedomAccountOrdersSnapshotReceived = false;
-    /** @type {unknown[]} */ this.freedomAccountPendingEvents = [];
+    /** @type {FreedomPendingAccountEvent[]} */ this.freedomAccountPendingEvents = [];
     /** @type {Map<string, FreedomMarketDepthSession>} */ this.freedomDepthStreams = new Map();
     this.freedomSocketPendingData = new Map();
     this.freedomSocketFlushTimers = new Map();
@@ -297,7 +298,10 @@ export class BrokerStreamDO extends PortfolioStateDO {
       /** @type {string|null} */ let lastKey = null;
       for (const [key, value] of entries) {
         lastKey = key;
-        const expiresAt = Number(value?.expiresAt);
+        const ticketRecord = value !== null && typeof value === "object" && !Array.isArray(value)
+          ? /** @type {Record<string, unknown>} */ (value)
+          : {};
+        const expiresAt = Number(ticketRecord.expiresAt);
         if (!Number.isSafeInteger(expiresAt) || expiresAt <= now) {
           await storage.delete(key);
         } else if (nextDeadline === null || expiresAt < nextDeadline) {
