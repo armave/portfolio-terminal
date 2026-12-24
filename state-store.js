@@ -2585,28 +2585,10 @@ export class PortfolioStateDO {
     if (requestUrl.pathname === "/internal/historical-fx-cache") {
       return this.handleHistoricalFxCacheRequest(request);
     }
-    if (requestUrl.pathname === "/internal/freedom-quote-stream-ticket") {
-      return this.handleFreedomQuoteStreamTicketRequest(request);
-    }
-    if (requestUrl.pathname === "/internal/freedom-quote-stream-socket") {
-      return this.handleFreedomQuoteStreamSocketRequest(request);
-    }
-    if (requestUrl.pathname === "/internal/freedom-account-stream-ticket") {
-      return this.handleFreedomAccountStreamTicketRequest(request);
-    }
-    if (requestUrl.pathname === "/internal/freedom-account-stream-socket") {
-      return this.handleFreedomAccountStreamSocketRequest(request);
-    }
-    if (requestUrl.pathname === "/internal/freedom-market-depth-stream-ticket") {
-      return this.handleFreedomMarketDepthStreamTicketRequest(request);
-    }
-    if (requestUrl.pathname === "/internal/freedom-market-depth-stream-socket") {
-      return this.handleFreedomMarketDepthStreamSocketRequest(request);
-    }
-    if (requestUrl.pathname.startsWith("/internal/freedom-tradenet-session")) {
-      const sessionResponse = await this.handleFreedomTradeNetSessionRequest(request);
-      if (sessionResponse) return sessionResponse;
-      return authJson({ error: "Not found." }, 404);
+    // Stream tickets, broker sessions, and WebSocket transport are exclusively
+    // owned by BrokerStreamDO. Only the v1 cooldown export and FX cache remain above.
+    if (requestUrl.pathname.startsWith("/internal/")) {
+      return jsonResponse({ error: "Not found." }, 404);
     }
     await this.clearRetiredTradeNetSession();
     if (requestUrl.pathname.startsWith("/api/auth/")) return this.handleAuth(request);

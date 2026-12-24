@@ -261,9 +261,7 @@ function getPortfolioStateStub(env) {
 function getBrokerStreamStub(env) {
     const namespace = env?.BROKER_STREAM_DO;
     if (!namespace || typeof namespace.idFromName !== "function" || typeof namespace.get !== "function") {
-        const localOrTest = env?.ENVIRONMENT === undefined ||
-            env.ENVIRONMENT === "test" || env.ENVIRONMENT === "development";
-        return localOrTest && env?.PORTFOLIO_STATE_DO ? getPortfolioStateStub(env) : null;
+        return null;
     }
     const stub = namespace.get(namespace.idFromName("broker_stream"));
     return {

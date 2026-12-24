@@ -33,10 +33,37 @@ function tamperAesGcmV2Tag(payload) {
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import worker, { clearProviderResponseStateForTests, fetchWithTimeout, normalizeMarketState, normalizeFreedomUsMarketPhase, selectFreedomUsMarketStatus, sanitizeFreedomPositions, sanitizeFreedomBrokerReportNetAssets, sanitizeFreedomActiveOrders, sanitizeFreedomMarketDepth } from './worker.js';
 import { PortfolioStateDO } from './state-store.js';
+import { BrokerStreamDO } from './worker/brokerStreamStore.js';
 import { logServerDiagnostic } from './safeServerDiagnostics.js';
 import { createFreedomMarketDepthBook } from './src/services/freedomMarketDepth.js';
 import { createTradeNetSafeError } from './worker/tradenetErrors.js';
 import { createFreedomRouteHandlers } from './worker/freedomRoutes.js';
+
+const WORKER_STREAM_INTERNAL_SECRET = "worker-stream-test-internal-secret-at-least-32-bytes";
+
+function createWorkerStreamBindings(stateNamespace, stateStub, extra = {}) {
+  const brokerStub = {
+    fetch: async (input, init) => {
+      const request = input instanceof Request ? input : new Request(input, init);
+      const url = new URL(request.url);
+      if (url.pathname === "/internal/freedom-tradenet-cooldown/migration" && request.method === "GET") {
+        return new Response(JSON.stringify({ ok: true, migrated: true }), {
+          status: 200, headers: { "Content-Type": "application/json" }
+        });
+      }
+      return stateStub.fetch(request);
+    }
+  };
+  return {
+    TENANT_INTERNAL_AUTH_SECRET: WORKER_STREAM_INTERNAL_SECRET,
+    PORTFOLIO_STATE_DO: stateNamespace,
+    BROKER_STREAM_DO: {
+      idFromName: vi.fn((name) => name),
+      get: vi.fn(() => brokerStub)
+    },
+    ...extra
+  };
+}
 
 afterEach(() => {
   clearProviderResponseStateForTests();
@@ -5280,7 +5307,7 @@ describe('guest data isolation at the Worker boundary', () => {
     for (const url of requests) {
       const response = await worker.fetch(new Request(url, {
         headers: { 'X-App-Auth': 'admin-session-token', Authorization: 'Bearer admin-session-token' }
-      }), { PORTFOLIO_STATE_DO: namespace });
+      }), createWorkerStreamBindings(namespace, stateStub));
       expect(response.status).toBe(423);
       expect(response.headers.get('Retry-After')).toBe(String(retryAfterSeconds));
       expect(await response.json()).toMatchObject({
@@ -5425,7 +5452,7 @@ describe('guest data isolation at the Worker boundary', () => {
     const response = await worker.fetch(new Request(
       'https://worker.test/?action=freedom-quote-stream-ticket&symbols=GOOGL.US%2CAAPL.US&batchProtocolVersion=1',
       { headers: { 'X-App-Auth': 'guest-session-token', Authorization: 'Bearer guest-session-token' } }
-    ), { PORTFOLIO_STATE_DO: namespace });
+    ), createWorkerStreamBindings(namespace, stateStub));
 
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toMatchObject({
@@ -5473,7 +5500,7 @@ describe('guest data isolation at the Worker boundary', () => {
     const request = () => worker.fetch(new Request(
       'https://worker.test/?action=freedom-market-depth-stream-ticket&symbol=googl&batchProtocolVersion=1',
       { headers: { 'X-App-Auth': 'admin-session-token', Authorization: '******' } }
-    ), { PORTFOLIO_STATE_DO: namespace });
+    ), createWorkerStreamBindings(namespace, stateStub));
 
     const response = await request();
     expect(response.status).toBe(200);
@@ -5542,7 +5569,7 @@ describe('guest data isolation at the Worker boundary', () => {
     const response = await worker.fetch(new Request(
       'https://worker.test/?action=freedom-quote-stream&symbol=GOOGL.US',
       { headers: { 'X-App-Auth': 'guest-session-token', Authorization: 'Bearer guest-session-token' } }
-    ), { PORTFOLIO_STATE_DO: namespace });
+    ), createWorkerStreamBindings(namespace, stateStub));
 
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({
@@ -5587,10 +5614,10 @@ describe('guest data isolation at the Worker boundary', () => {
 
     const marketStatus = await worker.fetch(new Request(
       'https://worker.test/?action=freedom-market-status', { headers }
-    ), { PORTFOLIO_STATE_DO: namespace });
+    ), createWorkerStreamBindings(namespace, stateStub));
     const portfolioSnapshot = await worker.fetch(new Request(
       'https://worker.test/?action=freedom-portfolio-snapshot', { headers }
-    ), { PORTFOLIO_STATE_DO: namespace });
+    ), createWorkerStreamBindings(namespace, stateStub));
 
     for (const response of [marketStatus, portfolioSnapshot]) {
       expect(response.status).toBe(423);
@@ -5660,7 +5687,7 @@ describe('guest data isolation at the Worker boundary', () => {
 
     const marketsResponse = await worker.fetch(new Request(
       'https://worker.test/?action=freedom-market-status&event=markets', { headers }
-    ), { PORTFOLIO_STATE_DO: namespace });
+    ), createWorkerStreamBindings(namespace, stateStub));
     expect(marketsResponse.status).toBe(200);
     const marketBody = await marketsResponse.json();
     expect(marketBody).toMatchObject({
@@ -5681,17 +5708,17 @@ describe('guest data isolation at the Worker boundary', () => {
 
     const diagnosticResponse = await worker.fetch(new Request(
       'https://worker.test/?action=freedom-event-stream&event=markets', { headers }
-    ), { PORTFOLIO_STATE_DO: namespace });
+    ), createWorkerStreamBindings(namespace, stateStub));
     expect(diagnosticResponse.status).toBe(403);
 
     const portfolioResponse = await worker.fetch(new Request(
       'https://worker.test/?action=freedom-event-stream&event=portfolio', { headers }
-    ), { PORTFOLIO_STATE_DO: namespace });
+    ), createWorkerStreamBindings(namespace, stateStub));
     expect(portfolioResponse.status).toBe(403);
 
     const limitsProbeResponse = await worker.fetch(new Request(
       'https://worker.test/?action=freedom-trading-limits-probe', { headers }
-    ), { PORTFOLIO_STATE_DO: namespace });
+    ), createWorkerStreamBindings(namespace, stateStub));
     expect(limitsProbeResponse.status).toBe(400);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(stateStub.fetch.mock.calls.filter(([request]) => {
@@ -9205,20 +9232,29 @@ describe('Phase 2 Worker security and proxy hardening', () => {
             status: 200, headers: { 'Content-Type': 'application/json' }
           });
         }
-        if (pathname.startsWith('/internal/')) {
-          internalRequests.push(request);
-          if (pathname === '/internal/freedom-tradenet-session') {
-            return new Response(JSON.stringify({ ok: true, sid: 's'.repeat(48), expiresInSeconds: 1800 }), {
-              status: 200, headers: { 'Content-Type': 'application/json' }
-            });
-          }
-          if (pathname === '/internal/freedom-quote-stream-ticket') {
-            return new Response(JSON.stringify({ ok: true, ticket: 't'.repeat(64), expiresAt: Date.now() + 60_000 }), {
-              status: 200, headers: { 'Content-Type': 'application/json' }
-            });
-          }
+        throw new Error('Unexpected V1 state request: ' + pathname);
+      })
+    };
+    const brokerStub = {
+      fetch: vi.fn(async request => {
+        const pathname = new URL(request.url).pathname;
+        internalRequests.push(request);
+        if (pathname === '/internal/freedom-tradenet-cooldown/migration' && request.method === 'GET') {
+          return new Response(JSON.stringify({ ok: true, migrated: true }), {
+            status: 200, headers: { 'Content-Type': 'application/json' }
+          });
         }
-        throw new Error('Unexpected signed Durable Object request: ' + pathname);
+        if (pathname === '/internal/freedom-tradenet-session') {
+          return new Response(JSON.stringify({ ok: true, sid: 's'.repeat(48), expiresInSeconds: 1800 }), {
+            status: 200, headers: { 'Content-Type': 'application/json' }
+          });
+        }
+        if (pathname === '/internal/freedom-quote-stream-ticket') {
+          return new Response(JSON.stringify({ ok: true, ticket: 't'.repeat(64), expiresAt: Date.now() + 60_000 }), {
+            status: 200, headers: { 'Content-Type': 'application/json' }
+          });
+        }
+        throw new Error('Unexpected signed broker request: ' + pathname);
       })
     };
     const response = await worker.fetch(new Request('https://worker.test/?action=freedom-quote-stream-ticket&symbols=AAPL.US', {
@@ -9228,6 +9264,10 @@ describe('Phase 2 Worker security and proxy hardening', () => {
       PORTFOLIO_STATE_DO: {
         idFromName: vi.fn(() => 'portfolio_state'),
         get: vi.fn(() => stateStub)
+      },
+      BROKER_STREAM_DO: {
+        idFromName: vi.fn(() => 'broker_stream'),
+        get: vi.fn(() => brokerStub)
       }
     });
 
