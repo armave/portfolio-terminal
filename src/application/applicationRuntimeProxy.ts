@@ -67,6 +67,7 @@ export function createLazyApplicationRuntime(load: () => Promise<ApplicationRunt
     },
     navigation: {
       navigate: (view) => resolve().then((value) => value.navigation.navigate(view)),
+      resolveShortcut: (intent) => runtime?.navigation.resolveShortcut(intent) ?? null,
       getActiveView: () => runtime?.navigation.getActiveView() ?? 'BALANCE',
       scrollWorkspace: () => { void resolve().then((value) => value.navigation.scrollWorkspace()).catch(() => undefined); }
     }

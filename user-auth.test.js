@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { webcrypto } from "node:crypto";
 import worker from "./worker.js";
 import { PortfolioStateDO } from "./state-store.js";
+import { BrokerStreamDO } from "./worker/brokerStreamStore.js";
 
 const INTERNAL_AUTH_SECRET = "durable-object-internal-test-secret-at-least-32-bytes";
 
@@ -96,6 +97,14 @@ function createStore(env = {}, strictTransactions = false) {
   const storage = new MemoryDurableStorage({ strictTransactions });
   const storeEnv = { TENANT_INTERNAL_AUTH_SECRET: INTERNAL_AUTH_SECRET, ...env };
   return { store: new PortfolioStateDO({ storage }, storeEnv), storage };
+}
+
+function createBrokerStreamStore(env = {}, strictTransactions = false) {
+  const { store: portfolioState, storage } = createStore(env, strictTransactions);
+  return {
+    store: new BrokerStreamDO(portfolioState.ctx, portfolioState.env),
+    storage
+  };
 }
 
 function request(store, path, body, token, headers = {}) {
@@ -1568,26 +1577,30 @@ describe("PortfolioStateDO authorization and bounded maintenance", () => {
     }
   });
 
-  it("rejects unsigned internal requests and consumes signed HMAC assertions exactly once", async () => {
+  it("keeps V3 stream routes out of PortfolioStateDO and consumes signed broker assertions exactly once", async () => {
     vi.stubGlobal("crypto", webcrypto);
-    const { store } = createStore();
+    const { store: portfolioState } = createStore();
+    const { store: brokerStream } = createBrokerStreamStore();
     const url = "https://durable.test/internal/freedom-account-stream-ticket";
-    const body = JSON.stringify({ accountId: "admin-1", role: "admin" });
-    const raw = new Request(url, {
+    const createRequest = () => new Request(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body
+      body: JSON.stringify({ accountId: "admin-1", role: "admin" })
     });
 
-    const unsigned = await store.fetch(raw.clone());
+    const unsigned = await brokerStream.fetch(createRequest());
     expect(unsigned.status).toBe(401);
 
-    const signed = await signInternalRequest(raw);
-    const first = await store.fetch(signed.clone());
+    const v1Signed = await signInternalRequest(createRequest());
+    const v1Response = await portfolioState.fetch(v1Signed);
+    expect(v1Response.status).toBe(404);
+
+    const signed = await signInternalRequest(createRequest());
+    const first = await brokerStream.fetch(signed.clone());
     expect(first.status).toBe(200);
     await expect(first.json()).resolves.toMatchObject({ ok: true });
 
-    const replay = await store.fetch(signed.clone());
+    const replay = await brokerStream.fetch(signed.clone());
     expect(replay.status).toBe(401);
   });
 
@@ -1626,7 +1639,7 @@ describe("PortfolioStateDO authorization and bounded maintenance", () => {
 
   it("preserves the earliest ticket expiry across paginated cleanup passes", async () => {
     vi.stubGlobal("crypto", webcrypto);
-    const { store, storage } = createStore();
+    const { store, storage } = createBrokerStreamStore();
     const now = Date.now();
     const earliestExpiry = now + 5_000;
     for (let index = 0; index < 256; index += 1) {
@@ -1649,7 +1662,7 @@ describe("PortfolioStateDO authorization and bounded maintenance", () => {
 
   it("cleans expired stream tickets without truncating tenant audit history", async () => {
     vi.stubGlobal("crypto", webcrypto);
-    const { store, storage } = createStore();
+    const { store, storage } = createBrokerStreamStore();
     const now = Date.now();
     for (let index = 0; index < 300; index += 1) {
       const suffix = String(index).padStart(4, "0");
@@ -1701,7 +1714,7 @@ describe("Durable Object TradeNet SID broker", () => {
       success: true, logged: true, SID: sid, real: true
     }), { status: 200, headers: { "Content-Type": "application/json" } }));
     vi.stubGlobal("fetch", fetchMock);
-    const { store, storage } = createStore({
+    const { store, storage } = createBrokerStreamStore({
       FREEDOM_LOGIN: "broker-login",
       FREEDOM_PASSWORD: "broker-password"
     });
@@ -1739,7 +1752,7 @@ describe("Durable Object TradeNet SID broker", () => {
         success: true, logged: true, SID: secondSid, real: true
       }), { status: 200, headers: { "Content-Type": "application/json" } }));
     vi.stubGlobal("fetch", fetchMock);
-    const { store } = createStore({
+    const { store } = createBrokerStreamStore({
       FREEDOM_LOGIN: "broker-login",
       FREEDOM_PASSWORD: "broker-password"
     });
@@ -1763,7 +1776,7 @@ describe("Durable Object TradeNet SID broker", () => {
       code: 429
     }), { status: 200, headers: { "Content-Type": "application/json" } }));
     vi.stubGlobal("fetch", fetchMock);
-    const { store, storage } = createStore({
+    const { store, storage } = createBrokerStreamStore({
       FREEDOM_LOGIN: "broker-login",
       FREEDOM_PASSWORD: "broker-password"
     });
@@ -1811,7 +1824,7 @@ describe("Durable Object TradeNet SID broker", () => {
       }
     }));
     vi.stubGlobal("fetch", fetchMock);
-    const { store, storage } = createStore({
+    const { store, storage } = createBrokerStreamStore({
       FREEDOM_LOGIN: "broker-login",
       FREEDOM_PASSWORD: "broker-password"
     });
@@ -1854,7 +1867,7 @@ describe("Durable Object TradeNet SID broker", () => {
         success: true, logged: true, SID: "b".repeat(48), real: true
       }), { status: 200, headers: { "Content-Type": "application/json" } }));
     vi.stubGlobal("fetch", fetchMock);
-    const { store } = createStore({
+    const { store } = createBrokerStreamStore({
       FREEDOM_LOGIN: "broker-login",
       FREEDOM_PASSWORD: "broker-password"
     });

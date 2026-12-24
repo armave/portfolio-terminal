@@ -1,4 +1,5 @@
 import { canAccessPortfolioView, type AccountRole } from '../domain/accountPermissions';
+import { resolvePwaShortcutView, type PwaShortcutIntent } from '../services/pwaShortcutNavigation';
 export interface NavigationControllerDependencies {
   getAccountRole(): AccountRole | null;
   getActiveView(): string;
@@ -8,6 +9,7 @@ export interface NavigationControllerDependencies {
 }
 export interface NavigationController {
   navigate(view: string): Promise<string>;
+  resolveShortcut(intent: PwaShortcutIntent): string | null;
   getActiveView(): string;
   scrollWorkspace(): void;
 }
@@ -27,7 +29,29 @@ export function createNavigationController(dependencies: NavigationControllerDep
       }
       return nextView;
     },
+    resolveShortcut: (intent) => resolvePwaShortcutView(intent, dependencies.getAccountRole()),
     getActiveView: () => dependencies.getActiveView(),
     scrollWorkspace: () => dependencies.scrollWorkspace()
+  };
+}
+
+
+export interface PortfolioViewSelectionDependencies {
+  setView(view: string): void;
+  renderBoard(): void;
+}
+
+/** Applies the workspace's persisted view normalization and refresh side effect. */
+export function createPortfolioViewSelectionController(
+  dependencies: PortfolioViewSelectionDependencies
+): { setActiveView(view: string): void } {
+  return {
+    setActiveView: (view) => {
+      const normalizedView = view === 'BALANCE' ? 'CASH_CUSHION' : (view || 'COMBINED');
+      // Desk selection is a per-browser preference. The store persists it locally;
+      // a tab switch should not POST the entire shared portfolio to KV.
+      dependencies.setView(normalizedView);
+      dependencies.renderBoard();
+    }
   };
 }

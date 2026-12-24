@@ -45,6 +45,7 @@ function createRuntime(): ApplicationRuntime {
     },
     navigation: {
       navigate: vi.fn(async (view: string) => view),
+      resolveShortcut: vi.fn(() => 'CLOSED_HISTORY'),
       getActiveView: () => 'BALANCE',
       scrollWorkspace: vi.fn()
     }
@@ -58,6 +59,8 @@ describe('lazy application runtime proxy', () => {
     const proxy = createLazyApplicationRuntime(load);
 
     await expect(proxy.navigation.navigate('AAPL')).resolves.toBe('AAPL');
+    expect(proxy.navigation.resolveShortcut('activity')).toBe('CLOSED_HISTORY');
+    expect(runtime.navigation.resolveShortcut).toHaveBeenCalledWith('activity');
     await expect(proxy.sync.requestPageData('BALANCE', 'navigation')).resolves.toBe(true);
     await expect(proxy.auth.saveGatewaySecret('secret')).resolves.toBe(true);
     expect(load).toHaveBeenCalledTimes(1);

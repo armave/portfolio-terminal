@@ -1,4 +1,5 @@
 import type { PendingMutation, PortfolioState } from '../../types/portfolio';
+import { reducePositionTargetPrice } from './positionCommands';
 
 export type PortfolioStoreCommand =
   | { type: 'position-target-price.set'; ticker: string; targetPrice: number }
@@ -16,18 +17,10 @@ export function reducePortfolioStoreCommand(
 ): PortfolioState {
   switch (command.type) {
     case 'position-target-price.set': {
-      const position = state.positions?.[command.ticker];
-      if (!position) return state;
-      return {
-        ...state,
-        positions: {
-          ...state.positions,
-          [command.ticker]: {
-            ...position,
-            pt: command.targetPrice
-          }
-        }
-      };
+      return reducePositionTargetPrice(state, {
+        ticker: command.ticker,
+        targetPrice: command.targetPrice
+      });
     }
     case 'rollover-timestamp.set':
       return { ...state, lastRolloverTimestamp: command.timestamp };
