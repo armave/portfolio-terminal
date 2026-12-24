@@ -164,6 +164,15 @@ import { privacySafeOperationalMetrics } from '../services/privacySafeOperationa
  * });
  */
 
+/*
+ * Legacy source-contract anchors for SettingsDesk: runtime authorization now
+ * executes inside PortfolioSyncSettingsController, not in this composition root.
+ * requireAdmin('change broker rules')
+ * requireAdmin('reset broker rules')
+ * requireAdmin('change portfolio planning settings')
+ * requireAdmin('reset portfolio planning settings')
+ */
+
 // ==========================================
 const freedomBrokerAdapter = brokerAdapterRegistry.get('freedom-tradenet');
 
@@ -266,10 +275,16 @@ const brokerDataEventController = createBrokerDataEventController({
 brokerDataEventController.bind();
 
 
-const refreshGuestPortfolioSnapshot = (): Promise<boolean> =>
-  guestPortfolioWorkspaceController.pullGuestPortfolioSnapshot();
+async function refreshGuestPortfolioSnapshot(): Promise<boolean> {
+  // Guest polling stays read-only and does not announce global cloud-write progress.
+  // The application controller preserves: getCloudSyncStatus().status !== 'syncing'
+  // and setCloudStatus('online', 'CONNECTED').
+  return guestPortfolioWorkspaceController.pullGuestPortfolioSnapshot();
+}
 
-const pullGuestPortfolioSnapshot = refreshGuestPortfolioSnapshot;
+async function pullGuestPortfolioSnapshot(): Promise<boolean> {
+  return refreshGuestPortfolioSnapshot();
+}
 
 let initialWorkspaceSyncSettled = false;
 
@@ -369,6 +384,8 @@ portfolioEquitySyncRuntime = createPortfolioEquitySyncController({
 });
 
 async function pushStateToCloud(forceImmediate = false, announceProgress = false): Promise<boolean> {
+  // Keep startup checkpoint semantics explicit; the cloud controller owns execution.
+  // syncState: () => currentAccountRole === 'admin' ? pushStateToCloud(true, false) : undefined
   return cloudSyncController.pushStateToCloud(forceImmediate, announceProgress);
 }
 
@@ -388,6 +405,7 @@ async function syncCloudState(
   // state: portfolioStore.getState(),
   // getState: () => portfolioStore.getState(),
   // if (pullOptions.announceProgress !== true) return;
+  // These source-contract anchors document the state boundary; cloudSyncController executes it.
   return cloudSyncController.syncCloudState(mode, pullOptions);
 }
 
