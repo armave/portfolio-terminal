@@ -1903,6 +1903,47 @@ function sanitizeFreedomStreamQuote(payload, requestedSymbol) {
                 }), { headers: corsHeaders });
             }
 
+            // Stored broker-reported Net Assets history is available only to administrators.
+            if (action === "freedom-net-assets-history") {
+                if (request.method !== "GET") {
+                    return jsonError("Broker Net Assets history only supports GET.", 405, {
+                        ...corsHeaders, "Cache-Control": "no-store"
+                    });
+                }
+                if (accountRole !== "admin" || !accountId) {
+                    return jsonError("An administrator portfolio account is required for broker reports.", 403, {
+                        ...corsHeaders, "Cache-Control": "no-store"
+                    });
+                }
+                // Production history is owned by the v3 BrokerStreamDO. Do not fall back
+                // to the v1 portfolio namespace for this new persistence contract.
+                if (!env?.BROKER_STREAM_DO) {
+                    return jsonError("Broker Net Assets history storage is unavailable.", 503, {
+                        ...corsHeaders, "Cache-Control": "no-store"
+                    });
+                }
+                try {
+                    const stub = getBrokerStreamStub(env);
+                    if (!stub) throw new Error("Broker stream storage is unavailable.");
+                    const response = await stub.fetch(new Request(
+                        "https://broker-stream.internal/internal/freedom-net-assets-observations"
+                    ));
+                    const payload = await response.json().catch(() => null);
+                    if (!response.ok || payload?.ok !== true || !Array.isArray(payload.observations)) {
+                        throw new Error("Broker Net Assets history is unavailable.");
+                    }
+                    return new Response(JSON.stringify({
+                        ok: true,
+                        provider: "Freedom TradeNet",
+                        observations: payload.observations
+                    }), { headers: { ...corsHeaders, "Cache-Control": "no-store" } });
+                } catch {
+                    return jsonError("Broker Net Assets history is temporarily unavailable.", 503, {
+                        ...corsHeaders, "Cache-Control": "no-store"
+                    });
+                }
+            }
+
             // Historical Net Assets comes directly from the broker's end-of-day report.
             // The command, report block, and time cut are fixed server-side.
             if (action === "freedom-net-assets-report") {
@@ -2109,9 +2150,52 @@ function sanitizeFreedomStreamQuote(payload, requestedSymbol) {
     return null;
   }
 
+  async function captureScheduledBrokerNetAssets(env, reportDate) {
+    if (!isValidDateOnly(reportDate)) {
+      throw createTradeNetRouteError("Scheduled broker report date is invalid.");
+    }
+    if (!env.FREEDOM_PUBLIC_KEY || !env.FREEDOM_PRIVATE_KEY) {
+      const error = createTradeNetRouteError("Freedom broker-report credentials are not configured in the Worker.");
+      error.status = 503;
+      throw error;
+    }
+
+    // Reuse the canonical v3 session owner and its one-time v1 cooldown migration.
+    // This preflight fails closed for provider lockouts and never invents retry timing.
+    const sessionFailure = await ensureFreedomTradeNetSession(env, {});
+    if (sessionFailure) {
+      const payload = await sessionFailure.clone().json().catch(() => null);
+      const error = createTradeNetRouteError(
+        typeof payload?.error === "string" ? payload.error : "TradeNet session preflight failed."
+      );
+      error.status = sessionFailure.status;
+      error.diagnostics = payload?.diagnostics ?? null;
+      throw error;
+    }
+
+    const endAt = Date.parse(reportDate + "T00:00:00.000Z");
+    const dateStart = new Date(endAt - 86_400_000).toISOString().slice(0, 10);
+    try {
+      const rawReport = await requestTradeNet(env, "getBrokerReport", {
+        date_start: dateStart,
+        date_end: reportDate,
+        time_period: "23:59:59",
+        type: "account_at_end"
+      });
+      return sanitizeFreedomBrokerReportNetAssets(rawReport, reportDate, Date.now());
+    } catch (error) {
+      const safeError = getTradeNetErrorResponse(error, 502);
+      const normalized = createTradeNetRouteError(safeError.message);
+      normalized.status = safeError.status;
+      normalized.diagnostics = safeError.diagnostics;
+      throw normalized;
+    }
+  }
+
   return {
     handleFreedomRoute,
     handleFreedomStreamTicketRoute,
-    handleFreedomWebSocketUpgradeRoute
+    handleFreedomWebSocketUpgradeRoute,
+    captureScheduledBrokerNetAssets
   };
 }
