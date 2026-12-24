@@ -365,7 +365,7 @@ describe("BrokerStreamDO stream lifecycle ownership", () => {
     ]);
     expect(() => durableObject.normalizeFreedomQuoteSymbols([])).toThrow();
     expect(() => durableObject.normalizeFreedomQuoteSymbols(["BAD SYMBOL"])).toThrow();
-    expect(() => durableObject.normalizeFreedomQuoteSymbols(Array(11).fill("AAPL"))).toThrow();
+    expect(() => durableObject.normalizeFreedomQuoteSymbols(["AAPL", "MSFT", "NVDA", "AMZN", "GOOG", "META", "TSLA", "AMD", "INTC", "ORCL", "IBM"])).toThrow();
   });
 
   it("handles account socket upgrade method and one-use ticket validation", async () => {
