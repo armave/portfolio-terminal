@@ -575,7 +575,141 @@ async function pullGuestPortfolioSnapshot(): Promise<boolean> {
   return refreshGuestPortfolioSnapshot();
 }
 
-// Cloud gate and pending writes are owned by the sync controller.
+let initialWorkspaceSyncSettled = false;
+let performanceSnapshotInFlight = false;
+let performanceSnapshotPending = false;
+
+const portfolioEquitySyncRuntime = createPortfolioEquitySyncRuntime({
+  subscribe: (listener) => portfolioStore.subscribe((nextStoreState, source) => listener(nextStoreState, source)),
+  getState: () => portfolioStore.getState(),
+  calculateEquity: (nextStoreState) => {
+    const valuation = calculatePortfolioValuation({
+      signedAccountBalance: nextStoreState.balance,
+      freeCash: nextStoreState.cashCushion?.freeCash,
+      marginPositions: Object.values(nextStoreState.positions || {}),
+      cashHoldings: nextStoreState.cashCushion?.holdings || []
+    });
+    return valuation.accountBalanceAvailable && valuation.freeCashAvailable &&
+      valuation.unpricedHoldings === 0 ? valuation.equity : Number.NaN;
+  },
+  setDerivedEquity: (equity, updatedAt, persist) => {
+    portfolioStore.setDerivedCacheState({
+      portfolioEquity: equity,
+      portfolioEquityUpdatedAt: updatedAt
+    }, persist);
+  },
+  onDurableEquityChanged: () => { void pushStateToCloud(); },
+  recordPerformanceSnapshot: async (_nextStoreState, timestamp) => {
+    // Performance history is administrator-owned until PT-05 tenant isolation is implemented.
+    if (performanceSnapshotInFlight) {
+      performanceSnapshotPending = true;
+      return false;
+    }
+    const accountId = currentAccountId;
+    const session = currentAccountSessionGuard.capture();
+    if (currentAccountRole !== 'admin' || !accountId || !session) return false;
+
+    performanceSnapshotInFlight = true;
+    try {
+      const {
+        appendDailyPerformanceValuation,
+        capturePortfolioPerformanceValuation
+      } = await import('../domain/portfolioPerformanceCapture');
+
+      // The cloud pull may have started while the lazy performance module was
+      // resolving. Do not mutate protected valuation history until it settles.
+      if (!initialWorkspaceSyncSettled) return false;
+
+      let changed = false;
+      do {
+        performanceSnapshotPending = false;
+        // A login switch may have happened while the lazy module was resolving.
+        // Rebind to the active administrator only after that await; never save a
+        // previous account's state into the newly authenticated account.
+        const activeAccountId = currentAccountId;
+        const activeSession = currentAccountSessionGuard.capture();
+        const isCurrentSession = currentAccountRole === 'admin' &&
+          Boolean(activeAccountId) &&
+          activeSession !== null &&
+          currentAccountSessionGuard.isCurrent(activeSession);
+        if (!isCurrentSession || !activeAccountId) return changed;
+
+        // Read after the lazy import resolves, not from the potentially stale
+        // notification that initiated this asynchronous capture.
+        const latestState = portfolioStore.getState();
+        const cashflowHistoryComplete = hasFreedomCashflowHistoryBaseline(activeAccountId);
+        const observedAt = Math.max(timestamp, Date.now());
+        const snapshot = capturePortfolioPerformanceValuation(
+          latestState,
+          observedAt,
+          cashflowHistoryComplete
+        );
+        if (snapshot) {
+          const existing = latestState.performanceValuations || [];
+          const next = appendDailyPerformanceValuation(existing, snapshot);
+          const unchanged = next.length === existing.length &&
+            next.every((item, index) => item === existing[index]);
+          if (!unchanged) {
+            const saved = portfolioStore.setDerivedCacheState({ performanceValuations: next }, true);
+            if (saved) {
+              changed = true;
+            }
+          }
+        }
+      } while (performanceSnapshotPending);
+
+      return changed;
+    } finally {
+      performanceSnapshotInFlight = false;
+      performanceSnapshotPending = false;
+    }
+  },
+  isPerformanceSnapshotReady: () => initialWorkspaceSyncSettled
+});
+
+
+const marketDataStatusStore = createMarketDataStatusStore();
+
+const brokerNetAssetsHistoryController = createBrokerNetAssetsHistoryController({
+  isAdmin: () => currentAccountRole === 'admin',
+  getScope: () => {
+    const session = currentAccountSessionGuard.capture();
+    if (currentAccountRole !== 'admin' || !currentAccountId || !session) return null;
+    return `${currentAccountId}:${session.identity}:${session.generation}`;
+  },
+  isScopeCurrent: (scope) => {
+    const session = currentAccountSessionGuard.capture();
+    return currentAccountRole === 'admin' && Boolean(currentAccountId) && Boolean(session) &&
+      `${currentAccountId}:${session?.identity}:${session?.generation}` === scope &&
+      Boolean(session && currentAccountSessionGuard.isCurrent(session));
+  },
+  getRequiredStartDate: (preference) =>
+    getRequiredBrokerNetAssetsHistoryStartDate(portfolioStore.getState(), preference),
+  getStoredReportDates: () => (portfolioStore.getState().brokerNetAssetsHistory || [])
+    .map((observation) => observation.reportDate),
+  getRange: () => ({
+    startDate: getRequiredBrokerNetAssetsHistoryStartDate(portfolioStore.getState()) ||
+      new Date().toISOString().slice(0, 10),
+    endDate: getLatestCompletedBrokerReportDate(Date.now())
+  }),
+  getHistory: () => portfolioStore.getState().brokerNetAssetsHistory || [],
+  fetchReport: fetchFreedomTradeNetBrokerReport,
+  fetchStoredHistory: fetchFreedomTradeNetBrokerNetAssetsHistory,
+  saveHistory: (history, scope) => {
+    const session = currentAccountSessionGuard.capture();
+    if (currentAccountRole !== 'admin' || !currentAccountId || !session ||
+        !currentAccountSessionGuard.isCurrent(session) ||
+        `${currentAccountId}:${session.identity}:${session.generation}` !== scope) return false;
+    return portfolioStore.setDerivedCacheState({ brokerNetAssetsHistory: history }, true);
+  },
+  onStatus: (status) => marketDataStatusStore.setStatus(status),
+  scheduleNextBatch: (callback, delayMs) => {
+    const timer = window.setTimeout(callback, delayMs);
+    return () => window.clearTimeout(timer);
+  }
+});
+
+
 function settleInitialWorkspaceSync(): void {
   initialWorkspaceSyncSettled = true;
   portfolioEquitySyncRuntime.flushDeferredPerformanceSnapshot();
