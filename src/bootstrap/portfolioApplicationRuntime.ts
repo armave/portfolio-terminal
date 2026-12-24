@@ -1,6 +1,6 @@
 import { logSafeDiagnostic } from '../services/safeDiagnostics';
 import { nextLiveQuoteRequestSequence } from '../services/quoteProvider';
-import { createAuthSessionController, createAuthSessionStateStore, createGuestPortfolioHydrationController } from '../application/authSessionController';
+import { createAuthSessionController, createAuthSessionStateStore, createGuestPortfolioHydrationController, createAuthenticatedStartupController } from '../application/authSessionController';
 import { createSyncController, createPortfolioSyncController, createPortfolioBackupController, createCloudSyncController, createAdminClosedHistorySyncController, createBrokerRulesController } from '../application/syncController';
 import { createMarketDataController, createMarketDataStatusStore, createTradeNetStreamController, createLivePortfolioMarketDataRuntime, createBrokerNetAssetsHistoryController, getRequiredBrokerNetAssetsHistoryStartDate, createOvernightRolloverController, createAnalystConsensusController, createPortfolioEquitySyncController, createPostSaleFloorPresentationController } from '../application/marketDataController';
 import { createBrokerDataEventController } from '../application/brokerDataController';
@@ -21,7 +21,6 @@ import { repairCurrentBrowserAppCache } from '../services/browserProfileRepairRu
 import { getLatestCompletedBrokerReportDate } from '../domain/brokerNetAssetsHistory';
 import { getLatestRolloverTimestamp } from '../domain/rolloverCalendar';
 import { createPortfolioStartupRuntime, type PortfolioStartupPreparation } from '../services/portfolioStartupRuntime';
-import { createPortfolioAuthenticatedStartupRuntime } from '../services/portfolioAuthenticatedStartupRuntime';
 import { preloadDeskChunks } from '../services/deskChunkPreloader';
 import { createPortfolioDataLoadingRuntime } from '../application/portfolioDataLoadingRuntime';
 import { createPortfolioSessionRuntime } from '../services/portfolioSessionRuntime';
@@ -842,7 +841,8 @@ function hideAuthContainer() {
   renderAuthModal(false);
 }
 
-const portfolioAuthenticatedStartupRuntime = createPortfolioAuthenticatedStartupRuntime({
+
+const portfolioAuthenticatedStartupRuntime = createAuthenticatedStartupController({
   beginWorkspaceActivation: () => cloudSyncController.beginWorkspaceActivation(),
   loadBrokerRules: loadTradernetRules,
   publishCurrentUser,
@@ -853,92 +853,18 @@ const portfolioAuthenticatedStartupRuntime = createPortfolioAuthenticatedStartup
     currentAccountId = null;
     canWriteCloudState = false;
   },
-  initializeOfflineHistoryStorage: () => initializeSavedHistoryStorage(),
+  initializeOfflineHistoryStorage: initializeSavedHistoryStorage,
   setGatewaySecret: (secret) => { portfolioStore.setState({ gatewaySecret: secret }); },
   getAccountRole: () => currentAccountRole,
   getActiveView: () => String(portfolioStore.getState().activeView || ''),
-  // The encrypted owner snapshot cannot reveal a trustworthy target view
-  // before the account-scoped IndexedDB partition is active. Preload the safe
-  // role default, then preload the real restored view after activation.
   getPreparedStartupContext: getStartupBundleContext,
   preloadDeskChunks: (view, role) => {
-    void preloadDeskChunks(view, role).catch((error) => {
-      logSafeDiagnostic('warn', 'startup', error);
-    });
-  },
-  getTrackedQuoteSymbols: () => {
-    const current = portfolioStore.getState();
-    const tickers = currentAccountRole === 'guest'
-      ? (current.guestPortfolioSnapshot?.tranches || []).map((tranche) => tranche.ticker)
-      : currentAccountRole === 'admin'
-        ? [
-          ...Object.keys(current.positions || {}),
-          ...(current.cashCushion?.holdings || []).map((holding) => holding.ticker),
-          ...(current.cashStocks || []).map((holding) => holding.ticker)
-        ]
-        : [];
-    return Array.from(new Set(tickers
-      .filter((ticker): ticker is string => typeof ticker === 'string')
-      .map((ticker) => ticker.trim().toUpperCase())
-      .filter(Boolean)));
-  },
-  refreshNewTrackedQuotes: async (tickers) => {
-    const sessionKey = currentAccountRole && currentAccountId
-      ? `${currentAccountRole}:${currentAccountId}`
-      : '';
-    if (!sessionKey || tickers.length === 0) return;
-    const result = await refreshTrackedQuotes(
-      tickers,
-      Date.now(),
-      (ticker, price, sourceName, updatedAt, quoteDetails, requestStartedAt) => {
-        const activeSessionKey = currentAccountRole && currentAccountId
-          ? `${currentAccountRole}:${currentAccountId}`
-          : '';
-        if (activeSessionKey !== sessionKey) return false;
-        return recordTrackedPrice(ticker, price, sourceName, updatedAt, quoteDetails, requestStartedAt);
-      },
-      false,
-      sessionKey,
-      Date.now,
-      QUOTE_SNAPSHOT_FALLBACK_SUCCESS_TTL_MS
-    );
-    const currentSessionKey = currentAccountRole && currentAccountId
-      ? `${currentAccountRole}:${currentAccountId}`
-      : '';
-    if (currentSessionKey !== sessionKey) return;
-    if (result.updatedCount > 0) {
-      saveState(portfolioStore.getState());
-      renderBoard();
-    }
-  },
-  pullGuestPortfolioSnapshot: async () => {
-    try {
-      const succeeded = await pullGuestPortfolioSnapshot();
-      if (succeeded) pageDataLoadingCoordinator.markResourceFresh('guest-projection');
-      return succeeded;
-    } finally {
-      settleInitialWorkspaceSync();
-    }
+    void preloadDeskChunks(view, role).catch((error) => logSafeDiagnostic('warn', 'startup', error));
   },
   importSavedAdminWorkspace: () => {
-    // publishCurrentUser resolves only after activateWorkspaceStorage has
-    // already loaded this owner's scoped snapshot and history. Do not re-read
-    // or re-persist the same local workspace during startup.
-      },
-  applyOvernightRollover,
-  pullSharedCloudState: async (onSnapshotApplied) => {
-    try {
-      setCloudStatus('syncing', 'CHECKING...');
-      return await syncCloudState('pull', {
-        protectLocalEditsDuringPull: true,
-        cloudAuthoritative: true,
-        skipUnchangedSnapshotOnStartup: true,
-        onSnapshotApplied
-      });
-    } finally {
-      settleInitialWorkspaceSync();
-    }
+    // publishCurrentUser already loaded the owner's scoped snapshot and history.
   },
+  applyOvernightRollover,
   getInitialQuoteRefreshInterval: (role) => getQuoteRefreshInterval(
     role === 'guest' ? DEFAULT_GUEST_REFRESH_INTERVAL_MS : DEFAULT_ADMIN_REFRESH_INTERVAL_MS,
     role === 'guest' ? 'guest' : 'admin'
@@ -949,27 +875,27 @@ const portfolioAuthenticatedStartupRuntime = createPortfolioAuthenticatedStartup
   showGuestBalanceView: () => setActiveView('BALANCE'),
   showSavedAdminView: () => switchView(portfolioStore.getState().activeView),
   scrollWorkspace: () => document.getElementById('mainTerminalView')?.scrollIntoView({ behavior: 'auto', block: 'start' }),
-  refreshLivePrices: () => {
-    // The accepted workspace snapshot is ready. Load only the restored page's
-    // resources in the background; do not make the shell wait for providers.
-    launchBackgroundTask(
-      () => pageDataLoadingCoordinator.requestPage(portfolioStore.getState().activeView, 'startup'),
-      (error) => logSafeDiagnostic('warn', 'startup', error)
-    );
-    return Promise.resolve();
-  },
   finishInitialQuoteRefresh: () => { initialQuoteRefreshPending = false; },
-  renderBoardAnalystConsensus: () => renderBoardAnalystConsensus(getMarketInsightsTicker(portfolioStore.getState())),
   recoverPendingCloudWrites: async () => {
-    // Only the owner workspace may release its deferred cloud writes.
     if (currentAccountRole === 'admin') releaseStartupCloudWrites();
   },
   onWorkspaceSyncSettled: () => emitUiEvent('app:initial-workspace-sync-settled'),
   hideStartupLoading,
-  reportBackgroundStartupError: (_task, error) => {
-    logSafeDiagnostic('warn', 'startup', error);
-  }
+  getPortfolioState: () => portfolioStore.getState(),
+  getAccountId: () => currentAccountId,
+  recordTrackedPrice,
+  saveCurrentState: () => { saveState(portfolioStore.getState()); },
+  renderBoard,
+  pullGuestSnapshot: pullGuestPortfolioSnapshot,
+  markGuestProjectionFresh: () => pageDataLoadingCoordinator.markResourceFresh('guest-projection'),
+  settleInitialWorkspaceSync,
+  setCloudStatus,
+  syncCloudState: (mode, options) => syncCloudState(mode, options),
+  requestStartupPageData: () => pageDataLoadingCoordinator.requestPage(portfolioStore.getState().activeView, 'startup'),
+  logStartupBackgroundError: (error) => logSafeDiagnostic('warn', 'startup', error),
+  logDiagnostic: (_task, error) => logSafeDiagnostic('warn', 'startup', error)
 });
+
 
 async function startApp(secret: string) {
   // Reset for every authenticated workspace activation, including account switches.

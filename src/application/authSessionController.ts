@@ -1,4 +1,13 @@
 
+import {
+  createPortfolioAuthenticatedStartupRuntime
+} from '../services/portfolioAuthenticatedStartupRuntime';
+import { refreshTrackedQuotes, QUOTE_SNAPSHOT_FALLBACK_SUCCESS_TTL_MS, type RecordTrackedPrice } from '../services/quotePolling';
+import { getMarketInsightsTicker } from '../domain/portfolioSelectors';
+import type { PortfolioState } from '../types/portfolio';
+import { launchBackgroundTask } from '../services/launchBackgroundTask';
+
+
 import { createGuestPortfolioHydrationRuntime, type GuestPortfolioHydrationRuntimeDependencies } from '../services/guestPortfolioHydrationRuntime';
 
 import type { AuthUser } from '../services/api';
@@ -83,4 +92,121 @@ export function createGuestPortfolioHydrationController(
 ): GuestPortfolioHydrationController {
   const hydration = createGuestPortfolioHydrationRuntime(dependencies);
   return { pullGuestPortfolioSnapshot: () => hydration.pullGuestPortfolioSnapshot() };
+}
+
+
+type AuthenticatedStartupRuntimeDependencies = Omit<
+  Parameters<typeof createPortfolioAuthenticatedStartupRuntime>[0],
+  | 'getTrackedQuoteSymbols'
+  | 'refreshNewTrackedQuotes'
+  | 'pullGuestPortfolioSnapshot'
+  | 'pullSharedCloudState'
+  | 'refreshLivePrices'
+> & {
+  getPortfolioState(): PortfolioState;
+  getAccountId(): string | null;
+  recordTrackedPrice: RecordTrackedPrice;
+  saveCurrentState(): void;
+  renderBoard(): void;
+  pullGuestSnapshot(): Promise<boolean>;
+  markGuestProjectionFresh(): void;
+  settleInitialWorkspaceSync(): void;
+  setCloudStatus(status: string, text: string): void;
+  syncCloudState(
+    mode: 'pull',
+    options: {
+      protectLocalEditsDuringPull: boolean;
+      cloudAuthoritative: boolean;
+      skipUnchangedSnapshotOnStartup: boolean;
+      onSnapshotApplied?: () => void;
+    }
+  ): Promise<boolean>;
+  requestStartupPageData(): Promise<unknown>;
+  logStartupBackgroundError(error: unknown): void;
+};
+
+/** Composes authenticated startup with session-scoped quote and cloud snapshot guards. */
+export function createAuthenticatedStartupController(
+  dependencies: AuthenticatedStartupRuntimeDependencies
+): ReturnType<typeof createPortfolioAuthenticatedStartupRuntime> {
+  return createPortfolioAuthenticatedStartupRuntime({
+    ...dependencies,
+    getTrackedQuoteSymbols: () => {
+      const current = dependencies.getPortfolioState();
+      const role = dependencies.getAccountRole();
+      const tickers = role === 'guest'
+        ? (current.guestPortfolioSnapshot?.tranches || []).map((tranche) => tranche.ticker)
+        : role === 'admin'
+          ? [
+            ...Object.keys(current.positions || {}),
+            ...(current.cashCushion?.holdings || []).map((holding) => holding.ticker),
+            ...(current.cashStocks || []).map((holding) => holding.ticker)
+          ]
+          : [];
+      return Array.from(new Set(tickers
+        .filter((ticker): ticker is string => typeof ticker === 'string')
+        .map((ticker) => ticker.trim().toUpperCase())
+        .filter(Boolean)));
+    },
+    refreshNewTrackedQuotes: async (tickers) => {
+      const role = dependencies.getAccountRole();
+      const accountId = dependencies.getAccountId();
+      const sessionKey = role && accountId ? `${role}:${accountId}` : '';
+      if (!sessionKey || tickers.length === 0) return;
+      const getCurrentSessionKey = () => {
+        const activeRole = dependencies.getAccountRole();
+        const activeAccountId = dependencies.getAccountId();
+        return activeRole && activeAccountId ? `${activeRole}:${activeAccountId}` : '';
+      };
+      const result = await refreshTrackedQuotes(
+        tickers,
+        Date.now(),
+        (ticker, price, sourceName, updatedAt, quoteDetails, requestStartedAt) => {
+          if (getCurrentSessionKey() !== sessionKey) return false;
+          return dependencies.recordTrackedPrice(ticker, price, sourceName, updatedAt, quoteDetails, requestStartedAt);
+        },
+        false,
+        sessionKey,
+        Date.now,
+        QUOTE_SNAPSHOT_FALLBACK_SUCCESS_TTL_MS
+      );
+      if (getCurrentSessionKey() !== sessionKey) return;
+      if (result.updatedCount > 0) {
+        dependencies.saveCurrentState();
+        dependencies.renderBoard();
+      }
+    },
+    pullGuestPortfolioSnapshot: async () => {
+      try {
+        const succeeded = await dependencies.pullGuestSnapshot();
+        if (succeeded) dependencies.markGuestProjectionFresh();
+        return succeeded;
+      } finally {
+        dependencies.settleInitialWorkspaceSync();
+      }
+    },
+    pullSharedCloudState: async (onSnapshotApplied) => {
+      try {
+        dependencies.setCloudStatus('syncing', 'CHECKING...');
+        return await dependencies.syncCloudState('pull', {
+          protectLocalEditsDuringPull: true,
+          cloudAuthoritative: true,
+          skipUnchangedSnapshotOnStartup: true,
+          onSnapshotApplied
+        });
+      } finally {
+        dependencies.settleInitialWorkspaceSync();
+      }
+    },
+    refreshLivePrices: () => {
+      // The accepted workspace snapshot is ready; never block the shell on providers.
+      launchBackgroundTask(
+        () => dependencies.requestStartupPageData(),
+        (error) => dependencies.logStartupBackgroundError(error)
+      );
+      return Promise.resolve();
+    },
+    renderBoardAnalystConsensus: () =>
+      dependencies.renderBoardAnalystConsensus(getMarketInsightsTicker(dependencies.getPortfolioState()))
+  });
 }
