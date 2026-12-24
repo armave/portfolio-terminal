@@ -1,6 +1,6 @@
 import { logSafeDiagnostic } from '../services/safeDiagnostics';
 import { nextLiveQuoteRequestSequence } from '../services/quoteProvider';
-import { createAuthSessionController, createAuthSessionStateStore, createGuestPortfolioHydrationController, createAuthenticatedStartupController } from '../application/authSessionController';
+import { createAuthSessionController, createAuthSessionStateStore, createGuestPortfolioHydrationController, createAuthenticatedStartupController, createPortfolioSessionController } from '../application/authSessionController';
 import { createSyncController, createPortfolioSyncController, createPortfolioBackupController, createCloudSyncController, createAdminClosedHistorySyncController, createBrokerRulesController } from '../application/syncController';
 import { createMarketDataController, createMarketDataStatusStore, createTradeNetStreamController, createLivePortfolioMarketDataRuntime, createBrokerNetAssetsHistoryController, getRequiredBrokerNetAssetsHistoryStartDate, createOvernightRolloverController, createAnalystConsensusController, createPortfolioEquitySyncController, createPostSaleFloorPresentationController } from '../application/marketDataController';
 import { createBrokerDataEventController } from '../application/brokerDataController';
@@ -23,7 +23,6 @@ import { getLatestRolloverTimestamp } from '../domain/rolloverCalendar';
 import { createPortfolioStartupRuntime, type PortfolioStartupPreparation } from '../services/portfolioStartupRuntime';
 import { preloadDeskChunks } from '../services/deskChunkPreloader';
 import { createPortfolioDataLoadingRuntime } from '../application/portfolioDataLoadingRuntime';
-import { createPortfolioSessionRuntime } from '../services/portfolioSessionRuntime';
 import { createPortfolioAuthenticationRuntime } from '../services/portfolioAuthenticationRuntime';
 import { createAdminGuestPreviewRuntime } from '../services/adminGuestPreviewRuntime';
 import {
@@ -718,7 +717,8 @@ setSecretGetter(() => getGatewaySecret());
 
 const authSessionState = createAuthSessionStateStore();
 
-const portfolioSessionRuntime = createPortfolioSessionRuntime({
+
+const portfolioSessionRuntime = createPortfolioSessionController({
   getCurrentUser,
   getAccountRole: () => currentAccountRole,
   getAccountId: () => currentAccountId,
@@ -740,50 +740,19 @@ const portfolioSessionRuntime = createPortfolioSessionRuntime({
   setSessionIdentity: (identity) => currentAccountSessionGuard.setIdentity(identity),
   cancelPendingApiReads,
   clearCloudEncryptionSecretCache,
-  clearPendingCloudWrite: () => {
-    cloudSyncController.clearPendingCloudWrite();
+  clearPendingCloudWrite: () => cloudSyncController.clearPendingCloudWrite(),
+  store: {
+    replaceWorkspace: (state, persist) => portfolioStore.replaceWorkspace(state, persist),
+    setState: (updates) => portfolioStore.setState(updates)
   },
-  activateWorkspaceStorage: async (user) => {
-    // Remove the previous identity's in-memory portfolio before any asynchronous
-    // storage work. Do not persist this temporary blank over the outgoing scope.
-    if (!portfolioStore.replaceWorkspace(createBlankPortfolioState(), false)) {
-      throw new Error('The previous portfolio workspace could not be cleared safely.');
-    }
-    
-    const scope = user.role === 'admin' ? 'owner' : 'guest:' + user.id;
-    await activatePortfolioStorageScope(scope, { migrateLegacy: user.role === 'admin' });
-
-    // A newer identity may have superseded this queued storage transition.
-    // Never hydrate or publish the stale user's workspace.
-    if (currentAccountRole !== user.role || currentAccountId !== user.id) return;
-
-    const blank = createBlankPortfolioState();
-    const saved = loadSavedState(blank);
-    const history = loadSavedHistory();
-    const workspace: PortfolioState = {
-      ...blank,
-      ...saved,
-      // Persisted history is untrusted input; normalize it through the same
-      // broker adapters used by the live history-sync path before importing.
-      brokerExecutedTrades: freedomBrokerAdapter.normalizeExecutions(
-        history.brokerExecutedTrades,
-        { source: 'cache' }
-      ).data,
-      cashflows: normalizeSavedFreedomCashflows(history.cashflows)
-    };
-    if (!portfolioStore.replaceWorkspace(workspace, false)) {
-      throw new Error('The authenticated portfolio workspace could not be loaded safely.');
-    }
-      },
-  clearWorkspaceForSignedOutSession: async () => {
-    // A signed-out identity must not keep a previous account's workspace visible.
-    portfolioStore.replaceWorkspace(createBlankPortfolioState(), false);
-    try {
-      await activatePortfolioStorageScope('offline');
-    } catch {
-      // Keep the authentication flow available if local storage is unavailable.
-    }
-  },
+  createBlankPortfolioState,
+  activateStorageScope: activatePortfolioStorageScope,
+  loadSavedState,
+  loadSavedHistory,
+  normalizeExecutions: (rows) => freedomBrokerAdapter.normalizeExecutions(rows, { source: 'cache' }).data,
+  normalizeCashflows: (rows) => normalizeSavedFreedomCashflows(rows),
+  getActiveAccountRole: () => currentAccountRole,
+  getActiveAccountId: () => currentAccountId,
   emitUserChanged: (user) => authSessionState.setCurrentUser(user),
   showAuthContainer,
   showToast,

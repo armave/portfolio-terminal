@@ -1,3 +1,6 @@
+import { createPortfolioSessionRuntime } from '../services/portfolioSessionRuntime';
+import type { PortfolioState } from '../types/portfolio';
+import type { FreedomExecutedTrade } from '../types/freedomTrade';
 
 import {
   createPortfolioAuthenticatedStartupRuntime
@@ -209,5 +212,114 @@ export function createAuthenticatedStartupController(
     },
     renderBoardAnalystConsensus: () =>
       dependencies.renderBoardAnalystConsensus(getMarketInsightsTicker(dependencies.getPortfolioState()))
+  });
+}
+
+
+export interface PortfolioSessionControllerDependencies {
+  getCurrentUser: () => Promise<AuthUser>;
+  getAccountRole: () => AuthUser['role'] | null;
+  getAccountId: () => string | null;
+  setAccountRole(role: AuthUser['role'] | null): void;
+  setAccountId(accountId: string | null): void;
+  setCloudWritePermission(allowed: boolean): void;
+  setSessionIdentity(identity: string | null): void;
+  cancelPendingApiReads(): void;
+  clearCloudEncryptionSecretCache(): void;
+  clearPendingCloudWrite(): void;
+  store: {
+    replaceWorkspace(state: PortfolioState, persist?: boolean): boolean;
+    setState(updates: Partial<PortfolioState>): boolean;
+  };
+  createBlankPortfolioState(): PortfolioState;
+  activateStorageScope(scope: string, options: { migrateLegacy: boolean }): Promise<unknown>;
+  loadSavedState(fallback: PortfolioState): Partial<PortfolioState>;
+  loadSavedHistory(): { brokerExecutedTrades: unknown; cashflows: unknown };
+  normalizeExecutions(rows: unknown): FreedomExecutedTrade[];
+  normalizeCashflows(rows: unknown): PortfolioState['cashflows'];
+  getActiveAccountRole(): AuthUser['role'] | null;
+  getActiveAccountId(): string | null;
+  emitUserChanged(user: AuthUser | null): void;
+  showAuthContainer(): void;
+  showToast(message: string, tone: 'error'): void;
+  translate(message: string): string;
+  logSafeDiagnostic(error: unknown): void;
+  logoutAccount(): Promise<void>;
+  clearSavedGatewaySecret(): void;
+  persistGatewaySecret(): Promise<boolean>;
+  clearStoreGatewaySecret(): void;
+  reloadPage(): void;
+}
+
+/** Owns account switch ordering and role-scoped workspace hydration. */
+export function createPortfolioSessionController(
+  dependencies: PortfolioSessionControllerDependencies
+): ReturnType<typeof createPortfolioSessionRuntime> {
+  const activateWorkspaceStorage = async (user: AuthUser): Promise<void> => {
+    // Remove the previous identity's in-memory portfolio before any asynchronous
+    // storage work. Do not persist this temporary blank over the outgoing scope.
+    if (!dependencies.store.replaceWorkspace(dependencies.createBlankPortfolioState(), false)) {
+      throw new Error('The previous portfolio workspace could not be cleared safely.');
+    }
+
+    const scope = user.role === 'admin' ? 'owner' : 'guest:' + user.id;
+    await dependencies.activateStorageScope(scope, { migrateLegacy: user.role === 'admin' });
+
+    // A newer identity may have superseded this queued storage transition.
+    // Never hydrate or publish the stale user's workspace.
+    if (
+      dependencies.getActiveAccountRole() !== user.role ||
+      dependencies.getActiveAccountId() !== user.id
+    ) return;
+
+    const blank = dependencies.createBlankPortfolioState();
+    const saved = dependencies.loadSavedState(blank);
+    const history = dependencies.loadSavedHistory();
+    const workspace: PortfolioState = {
+      ...blank,
+      ...saved,
+      // Persisted history is untrusted input; normalize it through the same
+      // broker adapters used by the live history-sync path before importing.
+      brokerExecutedTrades: dependencies.normalizeExecutions(history.brokerExecutedTrades),
+      cashflows: dependencies.normalizeCashflows(history.cashflows)
+    };
+    if (!dependencies.store.replaceWorkspace(workspace, false)) {
+      throw new Error('The authenticated portfolio workspace could not be loaded safely.');
+    }
+  };
+
+  const clearWorkspaceForSignedOutSession = async (): Promise<void> => {
+    // A signed-out identity must not keep a previous account's workspace visible.
+    dependencies.store.replaceWorkspace(dependencies.createBlankPortfolioState(), false);
+    try {
+      await dependencies.activateStorageScope('offline', { migrateLegacy: false });
+    } catch {
+      // Keep the authentication flow available if local storage is unavailable.
+    }
+  };
+
+  return createPortfolioSessionRuntime({
+    getCurrentUser: dependencies.getCurrentUser,
+    getAccountRole: dependencies.getAccountRole,
+    getAccountId: dependencies.getAccountId,
+    setAccountRole: dependencies.setAccountRole,
+    setAccountId: dependencies.setAccountId,
+    setCloudWritePermission: dependencies.setCloudWritePermission,
+    setSessionIdentity: dependencies.setSessionIdentity,
+    cancelPendingApiReads: dependencies.cancelPendingApiReads,
+    clearCloudEncryptionSecretCache: dependencies.clearCloudEncryptionSecretCache,
+    clearPendingCloudWrite: dependencies.clearPendingCloudWrite,
+    activateWorkspaceStorage,
+    clearWorkspaceForSignedOutSession,
+    emitUserChanged: dependencies.emitUserChanged,
+    showAuthContainer: dependencies.showAuthContainer,
+    showToast: dependencies.showToast,
+    translate: dependencies.translate,
+    logSafeDiagnostic: dependencies.logSafeDiagnostic,
+    logoutAccount: dependencies.logoutAccount,
+    clearSavedGatewaySecret: dependencies.clearSavedGatewaySecret,
+    persistGatewaySecret: dependencies.persistGatewaySecret,
+    clearStoreGatewaySecret: dependencies.clearStoreGatewaySecret,
+    reloadPage: dependencies.reloadPage
   });
 }
