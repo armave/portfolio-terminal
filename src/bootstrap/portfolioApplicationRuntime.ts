@@ -27,7 +27,6 @@ import {
   DEFAULT_GUEST_REFRESH_INTERVAL_MS,
   normalizeQuoteRefreshInterval
 } from '../services/portfolioAutoRefresh';
-import { getMarketInsightsTicker } from '../domain/portfolioSelectors';
 import { DEFAULT_PORTFOLIO_SETTINGS, normalizePortfolioSettings } from '../domain/portfolioSettings';
 import {
   createFreedomQuoteStreamTicket,
