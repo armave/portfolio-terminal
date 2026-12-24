@@ -1,7 +1,7 @@
 import { logSafeDiagnostic } from '../services/safeDiagnostics';
 import { nextLiveQuoteRequestSequence } from '../services/quoteProvider';
 import { createAuthSessionController, createAuthSessionStateStore } from '../application/authSessionController';
-import { createSyncController, createPortfolioSyncController, createPortfolioBackupController } from '../application/syncController';
+import { createSyncController, createPortfolioSyncController, createPortfolioBackupController, createCloudSyncController } from '../application/syncController';
 import { createMarketDataController, createMarketDataStatusStore, createTradeNetStreamController, createLivePortfolioMarketDataRuntime, createBrokerNetAssetsHistoryController, getRequiredBrokerNetAssetsHistoryStartDate, createOvernightRolloverController } from '../application/marketDataController';
 import { createNavigationController } from '../application/navigationController';
 import type { ApplicationRuntime } from '../application/applicationRuntime';
@@ -20,14 +20,12 @@ import {
   calculateTargetUpsidePercent,
 } from '../features/quotes/sentiment';
 import { launchBackgroundTask } from '../services/launchBackgroundTask';
-import { createCloudStatePushCoordinator } from '../services/cloudStatePushCoordinator';
 import { createPortfolioBrokerRefreshRuntime } from '../services/portfolioBrokerRefreshRuntime';
 import { createPortfolioStartupLifecycleRuntime } from '../services/portfolioStartupLifecycleRuntime';
 import { resetPortfolioRuntime } from '../services/portfolioResetRuntime';
 import { repairCurrentBrowserAppCache } from '../services/browserProfileRepairRuntime';
 import { createPortfolioEquitySyncRuntime } from '../services/portfolioEquitySyncRuntime';
 import { getLatestCompletedBrokerReportDate, resolveBrokerNetAssetsHistoryStartDate } from '../domain/brokerNetAssetsHistory';
-import { applyPortfolioDerivedCache, extractPortfolioDerivedCache } from '../domain/portfolioDerivedCache';
 import { buildNetAssetsPeriodBounds } from '../domain/portfolioNetAssetsChart';
 import { createTradesHistorySyncRuntime, type TradesHistorySyncMode, type TradesHistorySyncSource } from '../application/history/tradesHistorySyncRuntime';
 import { createAdminClosedHistorySyncOperation } from '../application/history/adminClosedHistorySyncOperation';
@@ -35,7 +33,6 @@ import { createPortfolioStartupRuntime, type PortfolioStartupPreparation } from 
 import { createPortfolioAuthenticatedStartupRuntime } from '../services/portfolioAuthenticatedStartupRuntime';
 import { preloadDeskChunks } from '../services/deskChunkPreloader';
 import { createPortfolioDataLoadingRuntime } from '../application/portfolioDataLoadingRuntime';
-import { createStartupCloudWriteGate } from '../services/startupCloudWriteGate';
 import { createPortfolioSessionRuntime } from '../services/portfolioSessionRuntime';
 import { createPortfolioAuthenticationRuntime } from '../services/portfolioAuthenticationRuntime';
 import { createAdminGuestPreviewRuntime } from '../services/adminGuestPreviewRuntime';
@@ -62,7 +59,6 @@ import {
   pullCloudHistory,
   pushCloudHistory,
   setSecretGetter,
-  syncCloudState as syncCloudStateService,
   prepareSessionStartupBundle,
   validateGatewaySecret,
   getUserForGatewaySecret,
@@ -174,7 +170,6 @@ const guestPortfolioAssignmentRuntime = createGuestPortfolioAssignmentRuntime({
   logAppMessage
 });
 guestPortfolioAssignmentRuntime.bind();
-let gistSyncTimeout: ReturnType<typeof setTimeout> | null = null;
 let lastRenderedDeskView: string | null = null;
 let initialQuoteRefreshPending = false;
 type BoardAnalystCacheEntry = NonNullable<Awaited<ReturnType<typeof fetchBoardAnalystTarget>>> & {
@@ -581,209 +576,65 @@ async function pullGuestPortfolioSnapshot(): Promise<boolean> {
   return refreshGuestPortfolioSnapshot();
 }
 
-const startupCloudWriteGate = createStartupCloudWriteGate();
-let activeCloudStateWrite: Promise<boolean> | null = null;
-const cloudStatePushCoordinator = createCloudStatePushCoordinator();
-// The refresh timer is configured before workspace hydration. Keep every scheduled
-// quote/broker/history refresh idle until the authenticated startup pull has settled.
-let initialWorkspaceSyncSettled = false;
-let performanceSnapshotInFlight = false;
-let performanceSnapshotPending = false;
-
-const portfolioEquitySyncRuntime = createPortfolioEquitySyncRuntime({
-  subscribe: (listener) => portfolioStore.subscribe((nextStoreState, source) => listener(nextStoreState, source)),
-  getState: () => portfolioStore.getState(),
-  calculateEquity: (nextStoreState) => {
-    const valuation = calculatePortfolioValuation({
-      signedAccountBalance: nextStoreState.balance,
-      freeCash: nextStoreState.cashCushion?.freeCash,
-      marginPositions: Object.values(nextStoreState.positions || {}),
-      cashHoldings: nextStoreState.cashCushion?.holdings || []
-    });
-    return valuation.accountBalanceAvailable && valuation.freeCashAvailable &&
-      valuation.unpricedHoldings === 0 ? valuation.equity : Number.NaN;
-  },
-  setDerivedEquity: (equity, updatedAt, persist) => {
-    portfolioStore.setDerivedCacheState({
-      portfolioEquity: equity,
-      portfolioEquityUpdatedAt: updatedAt
-    }, persist);
-  },
-  onDurableEquityChanged: () => { void pushStateToCloud(); },
-  recordPerformanceSnapshot: async (_nextStoreState, timestamp) => {
-    // Performance history is administrator-owned until PT-05 tenant isolation is implemented.
-    if (performanceSnapshotInFlight) {
-      performanceSnapshotPending = true;
-      return false;
-    }
-    const accountId = currentAccountId;
-    const session = currentAccountSessionGuard.capture();
-    if (currentAccountRole !== 'admin' || !accountId || !session) return false;
-
-    performanceSnapshotInFlight = true;
-    try {
-      const {
-        appendDailyPerformanceValuation,
-        capturePortfolioPerformanceValuation
-      } = await import('../domain/portfolioPerformanceCapture');
-
-      // The cloud pull may have started while the lazy performance module was
-      // resolving. Do not mutate protected valuation history until it settles.
-      if (!initialWorkspaceSyncSettled) return false;
-
-      let changed = false;
-      do {
-        performanceSnapshotPending = false;
-        // A login switch may have happened while the lazy module was resolving.
-        // Rebind to the active administrator only after that await; never save a
-        // previous account's state into the newly authenticated account.
-        const activeAccountId = currentAccountId;
-        const activeSession = currentAccountSessionGuard.capture();
-        const isCurrentSession = currentAccountRole === 'admin' &&
-          Boolean(activeAccountId) &&
-          activeSession !== null &&
-          currentAccountSessionGuard.isCurrent(activeSession);
-        if (!isCurrentSession || !activeAccountId) return changed;
-
-        // Read after the lazy import resolves, not from the potentially stale
-        // notification that initiated this asynchronous capture.
-        const latestState = portfolioStore.getState();
-        const cashflowHistoryComplete = hasFreedomCashflowHistoryBaseline(activeAccountId);
-        const observedAt = Math.max(timestamp, Date.now());
-        const snapshot = capturePortfolioPerformanceValuation(
-          latestState,
-          observedAt,
-          cashflowHistoryComplete
-        );
-        if (snapshot) {
-          const existing = latestState.performanceValuations || [];
-          const next = appendDailyPerformanceValuation(existing, snapshot);
-          const unchanged = next.length === existing.length &&
-            next.every((item, index) => item === existing[index]);
-          if (!unchanged) {
-            const saved = portfolioStore.setDerivedCacheState({ performanceValuations: next }, true);
-            if (saved) {
-              changed = true;
-            }
-          }
-        }
-      } while (performanceSnapshotPending);
-
-      return changed;
-    } finally {
-      performanceSnapshotInFlight = false;
-      performanceSnapshotPending = false;
-    }
-  },
-  isPerformanceSnapshotReady: () => initialWorkspaceSyncSettled
-});
-
-
-const marketDataStatusStore = createMarketDataStatusStore();
-
-const brokerNetAssetsHistoryController = createBrokerNetAssetsHistoryController({
-  isAdmin: () => currentAccountRole === 'admin',
-  getScope: () => {
-    const session = currentAccountSessionGuard.capture();
-    if (currentAccountRole !== 'admin' || !currentAccountId || !session) return null;
-    return `${currentAccountId}:${session.identity}:${session.generation}`;
-  },
-  isScopeCurrent: (scope) => {
-    const session = currentAccountSessionGuard.capture();
-    return currentAccountRole === 'admin' && Boolean(currentAccountId) && Boolean(session) &&
-      `${currentAccountId}:${session?.identity}:${session?.generation}` === scope &&
-      Boolean(session && currentAccountSessionGuard.isCurrent(session));
-  },
-  getRequiredStartDate: (preference) =>
-    getRequiredBrokerNetAssetsHistoryStartDate(portfolioStore.getState(), preference),
-  getStoredReportDates: () => (portfolioStore.getState().brokerNetAssetsHistory || [])
-    .map((observation) => observation.reportDate),
-  getRange: () => ({
-    startDate: getRequiredBrokerNetAssetsHistoryStartDate(portfolioStore.getState()) ||
-      new Date().toISOString().slice(0, 10),
-    endDate: getLatestCompletedBrokerReportDate(Date.now())
-  }),
-  getHistory: () => portfolioStore.getState().brokerNetAssetsHistory || [],
-  fetchReport: fetchFreedomTradeNetBrokerReport,
-  fetchStoredHistory: fetchFreedomTradeNetBrokerNetAssetsHistory,
-  saveHistory: (history, scope) => {
-    const session = currentAccountSessionGuard.capture();
-    if (currentAccountRole !== 'admin' || !currentAccountId || !session ||
-        !currentAccountSessionGuard.isCurrent(session) ||
-        `${currentAccountId}:${session.identity}:${session.generation}` !== scope) return false;
-    return portfolioStore.setDerivedCacheState({ brokerNetAssetsHistory: history }, true);
-  },
-  onStatus: (status) => marketDataStatusStore.setStatus(status),
-  scheduleNextBatch: (callback, delayMs) => {
-    const timer = window.setTimeout(callback, delayMs);
-    return () => window.clearTimeout(timer);
-  }
-});
-
+// Cloud gate and pending writes are owned by the sync controller.
 function settleInitialWorkspaceSync(): void {
   initialWorkspaceSyncSettled = true;
   portfolioEquitySyncRuntime.flushDeferredPerformanceSnapshot();
   void brokerNetAssetsHistoryController.sync();
 }
 
+
+const cloudSyncController = createCloudSyncController({
+  getAccountRole: () => currentAccountRole,
+  canWriteCloudState: () => canWriteCloudState,
+  areHeaderCredentialsConfigured,
+  captureSession: () => currentAccountSessionGuard.capture(),
+  isSessionCurrent: (session) => currentAccountSessionGuard.isCurrent(session),
+  store: {
+    getState: () => portfolioStore.getState(),
+    replaceFromConfirmedCloudPull: (state) => portfolioStore.replaceFromConfirmedCloudPull(state),
+    replaceFromAuthoritativeCloudSnapshotWithRecovery: (state, isCurrentSession) =>
+      portfolioStore.replaceFromAuthoritativeCloudSnapshotWithRecovery(state, isCurrentSession),
+    importState: (state) => portfolioStore.importState(state)
+  },
+  createBlankPortfolioState,
+  migrateLegacyCloudHoldingsToPositions,
+  loadSavedState,
+  setCloudStatus,
+  getCloudSyncStatus,
+  setCloudSyncStatus,
+  shouldApplyCloudSyncStatusOutcome,
+  showToast: showToastWithStringVariant,
+  logAppMessage,
+  logDiagnostic: (level, error) => logSafeDiagnostic(level, 'cloud-sync', error),
+  translateText: (message) => translateText(message, getAppLanguage()),
+  setActiveView,
+  scrollWorkspace: () => document.getElementById('mainTerminalView')?.scrollIntoView({ behavior: 'auto', block: 'start' }),
+  recordMetric: (name, outcome, duration) =>
+    privacySafeOperationalMetrics.record(name, outcome, duration)
+});
+
 async function pushStateToCloud(forceImmediate = false, announceProgress = false): Promise<boolean> {
-  if (!canWriteCloudState) {
-    if (gistSyncTimeout) clearTimeout(gistSyncTimeout);
-    gistSyncTimeout = null;
-    return false;
-  }
+  return cloudSyncController.pushStateToCloud(forceImmediate, announceProgress);
+}
 
-  if (!areHeaderCredentialsConfigured()) {
-    setCloudStatus('idle', 'ADD SECRET');
-    return false;
-  }
-
-  if (startupCloudWriteGate.deferWrite()) return false;
-
-  // A cloud checkpoint reads the latest canonical snapshot; it must not commit a
-  // timestamp-only PortfolioStore mutation or notify every portfolio subscriber.
-  
-  const requestSession = currentAccountSessionGuard.capture();
-  if (!requestSession) return false;
-  const sessionKey = `${requestSession.identity}:${requestSession.generation}`;
-
-  const doPush = async (): Promise<boolean> => {
-    const request = cloudStatePushCoordinator.run(sessionKey, async ({ announceProgress: reportProgress }) => {
-      // A debounced or coalesced callback may outlive the session that requested
-      // it. Never dispatch it into a different authenticated workspace.
-      if (!currentAccountSessionGuard.isCurrent(requestSession)) return false;
-      
-      try {
-        const ok = await syncCloudState('push', { announceProgress: reportProgress });
-        if (ok) {
-          setCloudStatus('synced', 'UPDATED');
-          return true;
-        }
-
-        setCloudStatus('error', 'FAIL');
-        return false;
-      } catch (err: unknown) {
-        logSafeDiagnostic('warn', 'cloud-sync', err);
-        setCloudStatus('error', 'FAIL');
-        return false;
-      }
-    }, announceProgress);
-    activeCloudStateWrite = request;
-    try {
-      return await request;
-    } finally {
-      if (activeCloudStateWrite === request) activeCloudStateWrite = null;
-    }
-  };
-
-  if (forceImmediate) {
-    if (gistSyncTimeout) clearTimeout(gistSyncTimeout);
-    return doPush();
-  }
-
-  if (gistSyncTimeout) clearTimeout(gistSyncTimeout);
-  gistSyncTimeout = setTimeout(() => { void doPush(); }, 600);
-  return true;
+// Keep the canonical store snapshot and its live getter at this boundary; the
+// controller supplies both to syncCloudStateService for every accepted operation.
+async function syncCloudState(
+  mode = 'push',
+  pullOptions: {
+    protectLocalEditsDuringPull?: boolean;
+    replaceLocalState?: boolean;
+    announceProgress?: boolean;
+    cloudAuthoritative?: boolean;
+    skipUnchangedSnapshotOnStartup?: boolean;
+    onSnapshotApplied?: () => void;
+  } = {}
+): Promise<boolean> {
+  // state: portfolioStore.getState(),
+  // getState: () => portfolioStore.getState(),
+  // if (pullOptions.announceProgress !== true) return;
+  return cloudSyncController.syncCloudState(mode, pullOptions);
 }
 
 async function pullCloudAndRewriteLocal(
@@ -792,208 +643,20 @@ async function pullCloudAndRewriteLocal(
   cloudAuthoritative = false,
   isCurrentSession: () => boolean = () => true
 ): Promise<void> {
-  if (!isCurrentSession()) return;
-  const currentState = portfolioStore.getState();
-  const currentView = currentState.activeView;
-  // A legacy cloud snapshot is migrated against cloud defaults and its own
-  // closed trades, never against positions retained only on this device.
-  const migrationFallback: Partial<PortfolioState> = cloudAuthoritative
-    ? {
-      ...createBlankPortfolioState(),
-      closedTrades: Array.isArray(parsedState.closedTrades)
-        ? parsedState.closedTrades as PortfolioState['closedTrades']
-        : []
-    }
-    : currentState;
-  const compatibleCloudState = migrateLegacyCloudHoldingsToPositions(
-    parsedState as unknown as Partial<PortfolioState>,
-    migrationFallback
+  return cloudSyncController.pullCloudAndRewriteLocal(
+    parsedState,
+    replaceLocalState,
+    cloudAuthoritative,
+    isCurrentSession
   );
-  const mergedStateBase = cloudAuthoritative
-    ? {
-      ...createBlankPortfolioState(),
-      ...compatibleCloudState,
-      // Device-owned credentials and independently persisted history stay local.
-      gatewaySecret: currentState.gatewaySecret,
-      marginBalance: (currentState as unknown as Record<string, unknown>).marginBalance,
-      brokerExecutedTrades: currentState.brokerExecutedTrades,
-      cashflows: currentState.cashflows,
-      closedHistory: currentState.closedHistory
-    }
-    : { ...currentState, ...compatibleCloudState };
-  const mergedState = applyPortfolioDerivedCache(
-    mergedStateBase,
-    extractPortfolioDerivedCache(currentState)
-  );
-  // Older encrypted cloud records may contain provider keys. Keep this device's
-  // values instead; credentials are not shared portfolio state.
-  const currentDeviceCredentials = portfolioStore.getState();
-  mergedState.apiKeys = currentDeviceCredentials.apiKeys;
-  mergedState.gatewaySecret = currentDeviceCredentials.gatewaySecret;
-
-  if (currentAccountRole === 'guest') {
-    mergedState.activeView = 'CASH_CUSHION';
-  } else if (!cloudAuthoritative && !parsedState?.activeView && currentView) {
-    mergedState.activeView = currentView;
-  }
-  if (!isCurrentSession()) return;
-  const applied = replaceLocalState
-    ? portfolioStore.replaceFromConfirmedCloudPull(mergedState)
-    : cloudAuthoritative
-      ? await portfolioStore.replaceFromAuthoritativeCloudSnapshotWithRecovery(mergedState, isCurrentSession)
-      : portfolioStore.importState(mergedState);
-  if (!isCurrentSession()) return;
-  if (!applied) {
-    const message = replaceLocalState
-      ? 'Cloud snapshot could not be applied to this device. The local portfolio was preserved.'
-      : cloudAuthoritative
-        ? 'Cloud snapshot could not be applied to this device. The local portfolio was preserved.'
-        : 'Cloud portfolio could not be merged because its transaction journal conflicts with this device. The local state was preserved.';
-    throw new Error(translateText(message, getAppLanguage()));
-  }
-    switchView(portfolioStore.getState().activeView);
-  console.info("[Sync]: Cloud state ingested successfully.");
-  document.getElementById('mainTerminalView')?.scrollIntoView({ behavior: 'auto', block: 'start' });
 }
 
 function flushDeferredStartupCloudWrite(): void {
-  launchBackgroundTask(
-    async () => {
-      const saved = await pushStateToCloud();
-      if (!saved) console.warn('[Startup Cloud Sync]: Pending cloud write was not confirmed; retry from the KV status control.');
-    },
-    (error) => logSafeDiagnostic('warn', 'cloud-sync', error)
-  );
+  cloudSyncController.cloudSyncController.releaseStartupCloudWrites();
 }
 
 function releaseStartupCloudWrites(): void {
-  if (startupCloudWriteGate.releaseAfterAcceptedStartupPull()) flushDeferredStartupCloudWrite();
-}
-
-async function syncCloudState(mode = 'push', pullOptions: { protectLocalEditsDuringPull?: boolean; replaceLocalState?: boolean; announceProgress?: boolean; cloudAuthoritative?: boolean; skipUnchangedSnapshotOnStartup?: boolean; onSnapshotApplied?: () => void } = {}) {
-  const operationStartedAt = Date.now();
-  if (currentAccountRole === 'guest') {
-    if (mode === 'pull') return pullGuestPortfolioSnapshot();
-    return false;
-  }
-  const confirmedReplacement = mode === 'pull' && pullOptions.replaceLocalState === true;
-  const requestSession = currentAccountSessionGuard.capture();
-  const wasStartupSuppressed = confirmedReplacement
-    ? startupCloudWriteGate.beginConfirmedReplacement()
-    : false;
-  const finishConfirmedReplacement = (succeeded: boolean): void => {
-    const disposition = startupCloudWriteGate.finishConfirmedReplacement(succeeded, wasStartupSuppressed);
-    if (disposition === 'flush') flushDeferredStartupCloudWrite();
-  };
-  if (confirmedReplacement) {
-    // Cancel a debounced pre-pull checkpoint and prevent store subscribers from
-    // queuing another one while the user-confirmed cloud snapshot is applied.
-    const hadDebouncedCloudWrite = gistSyncTimeout !== null;
-    if (gistSyncTimeout) clearTimeout(gistSyncTimeout);
-    gistSyncTimeout = null;
-    if (hadDebouncedCloudWrite) startupCloudWriteGate.deferWrite();
-    if (activeCloudStateWrite) await activeCloudStateWrite;
-    if (!requestSession || !currentAccountSessionGuard.isCurrent(requestSession)) return false;
-  }
-  let succeeded: boolean;
-  try {
-    succeeded = await syncCloudStateService(mode, {
-      state: portfolioStore.getState(),
-      getState: () => portfolioStore.getState(),
-    isCurrentSession: () => requestSession !== null && currentAccountSessionGuard.isCurrent(requestSession),
-    allowCloudWrites: canWriteCloudState,
-    protectLocalEditsDuringPull: pullOptions.protectLocalEditsDuringPull === true,
-    replaceLocalState: pullOptions.replaceLocalState === true,
-    cloudAuthoritative: pullOptions.cloudAuthoritative !== false,
-    onLocalChangesPreserved: () => { startupCloudWriteGate.deferWrite(); },
-    onSnapshotApplied: pullOptions.onSnapshotApplied ? () => {
-      privacySafeOperationalMetrics.record('cloud-sync-snapshot', 'success', Date.now() - operationStartedAt);
-      pullOptions.onSnapshotApplied?.();
-    } : undefined,
-    pullCloudAndRewriteLocal,
-    applyAutoReconciledState: async (parsedState, cloudAuthoritative = false) => {
-      // A validated newer cloud revision replaces local financial state without
-      // merging journals. Normal background merges retain their existing path.
-      const currentState = portfolioStore.getState();
-      const migrationFallback: Partial<PortfolioState> = cloudAuthoritative
-        ? {
-          ...createBlankPortfolioState(),
-          closedTrades: Array.isArray(parsedState.closedTrades)
-            ? parsedState.closedTrades as PortfolioState['closedTrades']
-            : []
-        }
-        : currentState;
-      const compatibleCloudState = migrateLegacyCloudHoldingsToPositions(
-        parsedState as unknown as Partial<PortfolioState>,
-        migrationFallback
-      );
-      const mergedStateBase = cloudAuthoritative
-        ? {
-          ...createBlankPortfolioState(),
-          ...compatibleCloudState,
-          // Device-owned credentials and independently persisted history stay local.
-          gatewaySecret: currentState.gatewaySecret,
-          marginBalance: (currentState as unknown as Record<string, unknown>).marginBalance,
-          brokerExecutedTrades: currentState.brokerExecutedTrades,
-          cashflows: currentState.cashflows,
-          closedHistory: currentState.closedHistory
-        }
-        : { ...currentState, ...compatibleCloudState };
-      const mergedState = applyPortfolioDerivedCache(
-        mergedStateBase,
-        extractPortfolioDerivedCache(currentState)
-      );
-      const applied = cloudAuthoritative
-        ? await portfolioStore.replaceFromAuthoritativeCloudSnapshotWithRecovery(
-          mergedState,
-          () => requestSession !== null && currentAccountSessionGuard.isCurrent(requestSession)
-        )
-        : portfolioStore.importState(loadSavedState(mergedState));
-      if (!applied) return false;
-            return true;
-    },
-    showToast: showToastWithStringVariant,
-    logAppMessage,
-    onPushStart: () => {
-      if (pullOptions.announceProgress !== true) return;
-      setCloudStatus('syncing', 'WRITING...');
-      setCloudSyncStatus({ text: 'Cloud sync in progress', status: 'syncing' });
-    },
-    onStatusChange: (status) => {
-      // A quiet checkpoint can finish while an explicit Manual Sync owns the
-      // shared indicator. Do not let that background success clear its progress.
-      if (!shouldApplyCloudSyncStatusOutcome(
-        status,
-        getCloudSyncStatus().status,
-        pullOptions.announceProgress === true
-      )) return;
-      const synced = status === 'synced';
-      const conflict = status === 'conflict';
-      setCloudStatus(synced ? 'synced' : 'error', synced ? 'READY' : conflict ? 'CONFLICT' : 'UNAVAILABLE');
-      setCloudSyncStatus(synced
-        ? { text: 'Synced', status: 'synced', lastSyncedAt: Date.now() }
-        : conflict
-          ? { text: 'Cloud sync conflict — recovery required', status: 'conflict' }
-          : { text: 'Sync failed', status: 'error' });
-      privacySafeOperationalMetrics.record('cloud-sync', synced ? 'success' : conflict ? 'conflict' : 'error', Date.now() - operationStartedAt);
-    }
-    });
-  } catch (error) {
-    if (confirmedReplacement && requestSession && currentAccountSessionGuard.isCurrent(requestSession)) {
-      finishConfirmedReplacement(false);
-    }
-    throw error;
-  }
-  if (confirmedReplacement) {
-    // A session transition owns the gate now; never release another account's
-    // startup suppression from a request belonging to the previous session.
-    if (!requestSession || !currentAccountSessionGuard.isCurrent(requestSession)) return false;
-    finishConfirmedReplacement(succeeded);
-  } else if (mode === 'pull' && succeeded && currentAccountRole === 'admin') {
-    // A normal accepted startup pull may release writes deferred during hydration.
-    releaseStartupCloudWrites();
-  }
-  return succeeded;
+  cloudSyncController.releaseStartupCloudWrites();
 }
 
 async function resetToBlankState(): Promise<void> {
@@ -1608,8 +1271,7 @@ const portfolioSessionRuntime = createPortfolioSessionRuntime({
   cancelPendingApiReads,
   clearCloudEncryptionSecretCache,
   clearPendingCloudWrite: () => {
-    if (gistSyncTimeout) clearTimeout(gistSyncTimeout);
-    gistSyncTimeout = null;
+    cloudSyncController.clearPendingCloudWrite();
   },
   activateWorkspaceStorage: async (user) => {
     // Remove the previous identity's in-memory portfolio before any asynchronous
@@ -1710,7 +1372,7 @@ function hideAuthContainer() {
 }
 
 const portfolioAuthenticatedStartupRuntime = createPortfolioAuthenticatedStartupRuntime({
-  beginWorkspaceActivation: () => startupCloudWriteGate.beginWorkspaceActivation(),
+  beginWorkspaceActivation: () => cloudSyncController.beginWorkspaceActivation(),
   loadBrokerRules: loadTradernetRules,
   publishCurrentUser,
   clearAccountIdentity: () => {

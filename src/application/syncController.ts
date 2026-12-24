@@ -1,4 +1,12 @@
 
+import { createStartupCloudWriteGate } from '../services/startupCloudWriteGate';
+import { createCloudStatePushCoordinator } from '../services/cloudStatePushCoordinator';
+import { syncCloudState as syncCloudStateService } from '../services/api';
+import { applyPortfolioDerivedCache, extractPortfolioDerivedCache } from '../domain/portfolioDerivedCache';
+import type { PortfolioState } from '../types/portfolio';
+import { launchBackgroundTask } from '../services/launchBackgroundTask';
+
+
 import {
   createPortfolioBackupSnapshot,
   normalizePortfolioBackup,
@@ -259,4 +267,376 @@ export function createPortfolioBackupController(
   };
 
   return { exportJSON, importFile };
+}
+
+
+export interface CloudSyncSession {
+  identity: string;
+  generation: number;
+}
+
+export interface CloudSyncPortfolioStore {
+  getState(): PortfolioState;
+  replaceFromConfirmedCloudPull(state: PortfolioState): boolean;
+  replaceFromAuthoritativeCloudSnapshotWithRecovery(
+    state: PortfolioState,
+    isCurrentSession: () => boolean
+  ): Promise<boolean>;
+  importState(state: Partial<PortfolioState>): boolean;
+}
+
+export interface CloudSyncControllerDependencies {
+  getAccountRole(): 'admin' | 'guest' | null;
+  canWriteCloudState(): boolean;
+  areHeaderCredentialsConfigured(): boolean;
+  captureSession(): CloudSyncSession | null;
+  isSessionCurrent(session: CloudSyncSession): boolean;
+  store: CloudSyncPortfolioStore;
+  createBlankPortfolioState(): PortfolioState;
+  migrateLegacyCloudHoldingsToPositions(
+    state: Partial<PortfolioState>,
+    fallback: Partial<PortfolioState>
+  ): Partial<PortfolioState>;
+  loadSavedState(state: Partial<PortfolioState>): Partial<PortfolioState>;
+  deferLocalWrite?(): void;
+  setCloudStatus(status: string, text: string): void;
+  getCloudSyncStatus(): { status: string };
+  setCloudSyncStatus(status: {
+    text: string;
+    status: 'syncing' | 'synced' | 'conflict' | 'error';
+    lastSyncedAt?: number;
+  }): void;
+  shouldApplyCloudSyncStatusOutcome(status: string, currentStatus: string, announceProgress: boolean): boolean;
+  showToast(message: string, variant?: string): void;
+  logAppMessage(message: string): void;
+  logDiagnostic(level: 'warn', error: unknown): void;
+  translateText(message: string): string;
+  setActiveView(view: string): void;
+  scrollWorkspace(): void;
+  recordMetric(name: string, outcome: string, durationMs: number): void;
+  now?: () => number;
+}
+
+export interface CloudSyncController {
+  pushStateToCloud(forceImmediate?: boolean, announceProgress?: boolean): Promise<boolean>;
+  syncCloudState(
+    mode?: 'push' | 'pull',
+    options?: {
+      protectLocalEditsDuringPull?: boolean;
+      replaceLocalState?: boolean;
+      announceProgress?: boolean;
+      cloudAuthoritative?: boolean;
+      skipUnchangedSnapshotOnStartup?: boolean;
+      onSnapshotApplied?: () => void;
+    }
+  ): Promise<boolean>;
+  clearPendingCloudWrite(): void;
+  beginWorkspaceActivation(): void;
+  releaseStartupCloudWrites(): void;
+  pullCloudAndRewriteLocal(
+    parsedState: Record<string, unknown>,
+    replaceLocalState?: boolean,
+    cloudAuthoritative?: boolean,
+    isCurrentSession?: () => boolean
+  ): Promise<void>;
+}
+
+/** Owns the admin cloud-write gate, session-scoped checkpoints and accepted snapshot reconciliation. */
+export function createCloudSyncController(
+  dependencies: CloudSyncControllerDependencies
+): CloudSyncController {
+  const now = dependencies.now ?? Date.now;
+  const startupCloudWriteGate = createStartupCloudWriteGate();
+  const cloudStatePushCoordinator = createCloudStatePushCoordinator();
+  let gistSyncTimeout: ReturnType<typeof setTimeout> | null = null;
+  let activeCloudStateWrite: Promise<boolean> | null = null;
+
+  const clearPendingCloudWrite = (): void => {
+    if (gistSyncTimeout) clearTimeout(gistSyncTimeout);
+    gistSyncTimeout = null;
+  };
+
+  const pullCloudAndRewriteLocal = async (
+    parsedState: Record<string, unknown>,
+    replaceLocalState = false,
+    cloudAuthoritative = false,
+    isCurrentSession: () => boolean = () => true
+  ): Promise<void> => {
+    if (!isCurrentSession()) return;
+    const currentState = dependencies.store.getState();
+    const currentView = currentState.activeView;
+    // A legacy cloud snapshot is migrated against cloud defaults and its own
+    // closed trades, never against positions retained only on this device.
+    const migrationFallback: Partial<PortfolioState> = cloudAuthoritative
+      ? {
+        ...dependencies.createBlankPortfolioState(),
+        closedTrades: Array.isArray(parsedState.closedTrades)
+          ? parsedState.closedTrades as PortfolioState['closedTrades']
+          : []
+      }
+      : currentState;
+    const compatibleCloudState = dependencies.migrateLegacyCloudHoldingsToPositions(
+      parsedState as unknown as Partial<PortfolioState>,
+      migrationFallback
+    );
+    const mergedStateBase = cloudAuthoritative
+      ? {
+        ...dependencies.createBlankPortfolioState(),
+        ...compatibleCloudState,
+        // Device-owned credentials and independently persisted history stay local.
+        gatewaySecret: currentState.gatewaySecret,
+        marginBalance: (currentState as unknown as Record<string, unknown>).marginBalance,
+        brokerExecutedTrades: currentState.brokerExecutedTrades,
+        cashflows: currentState.cashflows,
+        closedHistory: currentState.closedHistory
+      }
+      : { ...currentState, ...compatibleCloudState };
+    const mergedState = applyPortfolioDerivedCache(
+      mergedStateBase as PortfolioState,
+      extractPortfolioDerivedCache(currentState)
+    );
+    // Older encrypted cloud records may contain provider keys. Keep this device's
+    // values instead; credentials are not shared portfolio state.
+    const currentDeviceCredentials = dependencies.store.getState();
+    mergedState.apiKeys = currentDeviceCredentials.apiKeys;
+    mergedState.gatewaySecret = currentDeviceCredentials.gatewaySecret;
+
+    if (dependencies.getAccountRole() === 'guest') {
+      mergedState.activeView = 'CASH_CUSHION';
+    } else if (!cloudAuthoritative && !parsedState?.activeView && currentView) {
+      mergedState.activeView = currentView;
+    }
+    if (!isCurrentSession()) return;
+    const applied = replaceLocalState
+      ? dependencies.store.replaceFromConfirmedCloudPull(mergedState)
+      : cloudAuthoritative
+        ? await dependencies.store.replaceFromAuthoritativeCloudSnapshotWithRecovery(mergedState, isCurrentSession)
+        : dependencies.store.importState(mergedState);
+    if (!isCurrentSession()) return;
+    if (!applied) {
+      const message = replaceLocalState
+        ? 'Cloud snapshot could not be applied to this device. The local portfolio was preserved.'
+        : cloudAuthoritative
+          ? 'Cloud snapshot could not be applied to this device. The local portfolio was preserved.'
+          : 'Cloud portfolio could not be merged because its transaction journal conflicts with this device. The local state was preserved.';
+      throw new Error(dependencies.translateText(message));
+    }
+    dependencies.setActiveView(dependencies.store.getState().activeView);
+    dependencies.scrollWorkspace();
+  };
+
+  const flushDeferredStartupCloudWrite = (): void => {
+    launchBackgroundTask(
+      async () => {
+        const saved = await pushStateToCloud();
+        if (!saved) console.warn('[Startup Cloud Sync]: Pending cloud write was not confirmed; retry from the KV status control.');
+      },
+      (error) => dependencies.logDiagnostic('warn', error)
+    );
+  };
+
+  const releaseStartupCloudWrites = (): void => {
+    if (startupCloudWriteGate.releaseAfterAcceptedStartupPull()) flushDeferredStartupCloudWrite();
+  };
+
+  const pushStateToCloud = async (
+    forceImmediate = false,
+    announceProgress = false
+  ): Promise<boolean> => {
+    if (!dependencies.canWriteCloudState()) {
+      clearPendingCloudWrite();
+      return false;
+    }
+
+    if (!dependencies.areHeaderCredentialsConfigured()) {
+      dependencies.setCloudStatus('idle', 'ADD SECRET');
+      return false;
+    }
+
+    if (startupCloudWriteGate.deferWrite()) return false;
+
+    // A cloud checkpoint reads the latest canonical snapshot; it must not commit a
+    // timestamp-only PortfolioStore mutation or notify every portfolio subscriber.
+    const requestSession = dependencies.captureSession();
+    if (!requestSession) return false;
+    const sessionKey = `${requestSession.identity}:${requestSession.generation}`;
+
+    const doPush = async (): Promise<boolean> => {
+      const request = cloudStatePushCoordinator.run(sessionKey, async ({ announceProgress: reportProgress }) => {
+        if (!dependencies.isSessionCurrent(requestSession)) return false;
+        try {
+          const ok = await syncCloudState('push', { announceProgress: reportProgress });
+          if (ok) {
+            dependencies.setCloudStatus('synced', 'UPDATED');
+            return true;
+          }
+          dependencies.setCloudStatus('error', 'FAIL');
+          return false;
+        } catch (error: unknown) {
+          dependencies.logDiagnostic('warn', error);
+          dependencies.setCloudStatus('error', 'FAIL');
+          return false;
+        }
+      }, announceProgress);
+      activeCloudStateWrite = request;
+      try {
+        return await request;
+      } finally {
+        if (activeCloudStateWrite === request) activeCloudStateWrite = null;
+      }
+    };
+
+    if (forceImmediate) {
+      clearPendingCloudWrite();
+      return doPush();
+    }
+
+    clearPendingCloudWrite();
+    gistSyncTimeout = setTimeout(() => { void doPush(); }, 600);
+    return true;
+  };
+
+  const syncCloudState = async (
+    mode: 'push' | 'pull' = 'push',
+    pullOptions: {
+      protectLocalEditsDuringPull?: boolean;
+      replaceLocalState?: boolean;
+      announceProgress?: boolean;
+      cloudAuthoritative?: boolean;
+      skipUnchangedSnapshotOnStartup?: boolean;
+      onSnapshotApplied?: () => void;
+    } = {}
+  ): Promise<boolean> => {
+    const operationStartedAt = now();
+    if (dependencies.getAccountRole() === 'guest') {
+      if (mode === 'pull') return false;
+      return false;
+    }
+    const confirmedReplacement = mode === 'pull' && pullOptions.replaceLocalState === true;
+    const requestSession = dependencies.captureSession();
+    const wasStartupSuppressed = confirmedReplacement
+      ? startupCloudWriteGate.beginConfirmedReplacement()
+      : false;
+    const finishConfirmedReplacement = (succeeded: boolean): void => {
+      const disposition = startupCloudWriteGate.finishConfirmedReplacement(succeeded, wasStartupSuppressed);
+      if (disposition === 'flush') flushDeferredStartupCloudWrite();
+    };
+    if (confirmedReplacement) {
+      const hadDebouncedCloudWrite = gistSyncTimeout !== null;
+      clearPendingCloudWrite();
+      if (hadDebouncedCloudWrite) startupCloudWriteGate.deferWrite();
+      if (activeCloudStateWrite) await activeCloudStateWrite;
+      if (!requestSession || !dependencies.isSessionCurrent(requestSession)) return false;
+    }
+
+    let succeeded: boolean;
+    try {
+      succeeded = await syncCloudStateService(mode, {
+        state: dependencies.store.getState(),
+        getState: () => dependencies.store.getState(),
+        isCurrentSession: () => requestSession !== null && dependencies.isSessionCurrent(requestSession),
+        allowCloudWrites: dependencies.canWriteCloudState(),
+        protectLocalEditsDuringPull: pullOptions.protectLocalEditsDuringPull === true,
+        replaceLocalState: pullOptions.replaceLocalState === true,
+        cloudAuthoritative: pullOptions.cloudAuthoritative !== false,
+        onLocalChangesPreserved: () => { startupCloudWriteGate.deferWrite(); },
+        onSnapshotApplied: pullOptions.onSnapshotApplied ? () => {
+          dependencies.recordMetric('cloud-sync-snapshot', 'success', now() - operationStartedAt);
+          pullOptions.onSnapshotApplied?.();
+        } : undefined,
+        pullCloudAndRewriteLocal,
+        applyAutoReconciledState: async (parsedState, cloudAuthoritative = false) => {
+          const currentState = dependencies.store.getState();
+          const migrationFallback: Partial<PortfolioState> = cloudAuthoritative
+            ? {
+              ...dependencies.createBlankPortfolioState(),
+              closedTrades: Array.isArray(parsedState.closedTrades)
+                ? parsedState.closedTrades as PortfolioState['closedTrades']
+                : []
+            }
+            : currentState;
+          const compatibleCloudState = dependencies.migrateLegacyCloudHoldingsToPositions(
+            parsedState as unknown as Partial<PortfolioState>,
+            migrationFallback
+          );
+          const mergedStateBase = cloudAuthoritative
+            ? {
+              ...dependencies.createBlankPortfolioState(),
+              ...compatibleCloudState,
+              // Device-owned credentials and independently persisted history stay local.
+              gatewaySecret: currentState.gatewaySecret,
+              marginBalance: (currentState as unknown as Record<string, unknown>).marginBalance,
+              brokerExecutedTrades: currentState.brokerExecutedTrades,
+              cashflows: currentState.cashflows,
+              closedHistory: currentState.closedHistory
+            }
+            : { ...currentState, ...compatibleCloudState };
+          const mergedState = applyPortfolioDerivedCache(
+            mergedStateBase as PortfolioState,
+            extractPortfolioDerivedCache(currentState)
+          );
+          const applied = cloudAuthoritative
+            ? await dependencies.store.replaceFromAuthoritativeCloudSnapshotWithRecovery(
+              mergedState,
+              () => requestSession !== null && dependencies.isSessionCurrent(requestSession)
+            )
+            : dependencies.store.importState(dependencies.loadSavedState(mergedState));
+          if (!applied) return false;
+          return true;
+        },
+        showToast: dependencies.showToast,
+        logAppMessage: dependencies.logAppMessage,
+        onPushStart: () => {
+          if (pullOptions.announceProgress !== true) return;
+          dependencies.setCloudStatus('syncing', 'WRITING...');
+          dependencies.setCloudSyncStatus({ text: 'Cloud sync in progress', status: 'syncing' });
+        },
+        onStatusChange: (status) => {
+          if (!dependencies.shouldApplyCloudSyncStatusOutcome(
+            status,
+            dependencies.getCloudSyncStatus().status,
+            pullOptions.announceProgress === true
+          )) return;
+          const synced = status === 'synced';
+          const conflict = status === 'conflict';
+          dependencies.setCloudStatus(
+            synced ? 'synced' : 'error',
+            synced ? 'READY' : conflict ? 'CONFLICT' : 'UNAVAILABLE'
+          );
+          dependencies.setCloudSyncStatus(synced
+            ? { text: 'Synced', status: 'synced', lastSyncedAt: now() }
+            : conflict
+              ? { text: 'Cloud sync conflict — recovery required', status: 'conflict' }
+              : { text: 'Sync failed', status: 'error' });
+          dependencies.recordMetric(
+            'cloud-sync',
+            synced ? 'success' : conflict ? 'conflict' : 'error',
+            now() - operationStartedAt
+          );
+        }
+      });
+    } catch (error) {
+      if (confirmedReplacement && requestSession && dependencies.isSessionCurrent(requestSession)) {
+        finishConfirmedReplacement(false);
+      }
+      throw error;
+    }
+
+    if (confirmedReplacement) {
+      if (!requestSession || !dependencies.isSessionCurrent(requestSession)) return false;
+      finishConfirmedReplacement(succeeded);
+    } else if (mode === 'pull' && succeeded && dependencies.getAccountRole() === 'admin') {
+      releaseStartupCloudWrites();
+    }
+    return succeeded;
+  };
+
+  return {
+    pushStateToCloud,
+    syncCloudState,
+    clearPendingCloudWrite,
+    beginWorkspaceActivation: () => startupCloudWriteGate.beginWorkspaceActivation(),
+    releaseStartupCloudWrites,
+    pullCloudAndRewriteLocal
+  };
 }
