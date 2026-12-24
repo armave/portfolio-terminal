@@ -318,7 +318,7 @@ const cloudSyncController = createCloudSyncController({
     privacySafeOperationalMetrics.record(name, outcome, duration)
 });
 
-const portfolioEquitySyncRuntime = createPortfolioEquitySyncController({
+portfolioEquitySyncRuntime = createPortfolioEquitySyncController({
   subscribe: (listener) => portfolioStore.subscribe((nextStoreState, source) => listener(nextStoreState, source)),
   getState: () => portfolioStore.getState(),
   getAccountRole: () => currentAccountRole,
