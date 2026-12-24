@@ -1582,21 +1582,20 @@ describe("PortfolioStateDO authorization and bounded maintenance", () => {
     const { store: portfolioState } = createStore();
     const { store: brokerStream } = createBrokerStreamStore();
     const url = "https://durable.test/internal/freedom-account-stream-ticket";
-    const body = JSON.stringify({ accountId: "admin-1", role: "admin" });
-    const raw = new Request(url, {
+    const createRequest = () => new Request(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body
+      body: JSON.stringify({ accountId: "admin-1", role: "admin" })
     });
 
-    const unsigned = await brokerStream.fetch(raw.clone());
+    const unsigned = await brokerStream.fetch(createRequest());
     expect(unsigned.status).toBe(401);
 
-    const v1Signed = await signInternalRequest(raw);
+    const v1Signed = await signInternalRequest(createRequest());
     const v1Response = await portfolioState.fetch(v1Signed);
     expect(v1Response.status).toBe(404);
 
-    const signed = await signInternalRequest(raw);
+    const signed = await signInternalRequest(createRequest());
     const first = await brokerStream.fetch(signed.clone());
     expect(first.status).toBe(200);
     await expect(first.json()).resolves.toMatchObject({ ok: true });
