@@ -767,3 +767,169 @@ describe("BrokerStreamDO ticket and socket request handlers", () => {
     }
   });
 });
+
+
+describe("BrokerStreamDO malformed and rejected request paths", () => {
+  function malformedJsonRequest(path, method = "POST") {
+    return new Request("https://broker-stream.internal" + path, {
+      method,
+      headers: { "Content-Type": "application/json" },
+      body: "{"
+    });
+  }
+
+  it("fails closed on malformed, invalid and unsupported quote ticket payloads", async () => {
+    const { durableObject } = createBrokerStreamDO();
+    const quotePath = "/internal/freedom-quote-stream-ticket";
+    expect((await durableObject.handleFreedomQuoteStreamTicketRequest(
+      new Request("https://broker-stream.internal" + quotePath)
+    )).status).toBe(405);
+    expect((await durableObject.handleFreedomQuoteStreamTicketRequest(
+      malformedJsonRequest(quotePath)
+    )).status).toBe(400);
+
+    for (const body of [
+      { role: "owner", accountId: "admin-1", symbols: ["AAPL"] },
+      { role: "admin", accountId: " ".repeat(1), symbols: ["AAPL"] },
+      { role: "admin", accountId: "admin-1", batchProtocolVersion: 2, symbols: ["AAPL"] },
+      { role: "admin", accountId: "admin-1", symbols: ["BAD SYMBOL"] }
+    ]) {
+      const response = await durableObject.handleFreedomQuoteStreamTicketRequest(
+        new Request("https://broker-stream.internal" + quotePath, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body)
+        })
+      );
+      expect(response.status).toBe(400);
+    }
+  });
+
+  it("fails closed on malformed and unsupported account ticket payloads", async () => {
+    const { durableObject } = createBrokerStreamDO();
+    const accountPath = "/internal/freedom-account-stream-ticket";
+    expect((await durableObject.handleFreedomAccountStreamTicketRequest(
+      new Request("https://broker-stream.internal" + accountPath)
+    )).status).toBe(405);
+    expect((await durableObject.handleFreedomAccountStreamTicketRequest(
+      malformedJsonRequest(accountPath)
+    )).status).toBe(403);
+    const unsupported = await durableObject.handleFreedomAccountStreamTicketRequest(
+      new Request("https://broker-stream.internal" + accountPath, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ role: "admin", accountId: "admin-1", batchProtocolVersion: 2 })
+      })
+    );
+    expect(unsupported.status).toBe(400);
+  });
+
+  it("fails closed on malformed and unsupported Market Depth ticket payloads", async () => {
+    const { durableObject } = createBrokerStreamDO();
+    const depthPath = "/internal/freedom-market-depth-stream-ticket";
+    expect((await durableObject.handleFreedomMarketDepthStreamTicketRequest(
+      new Request("https://broker-stream.internal" + depthPath)
+    )).status).toBe(405);
+    expect((await durableObject.handleFreedomMarketDepthStreamTicketRequest(
+      malformedJsonRequest(depthPath)
+    )).status).toBe(403);
+
+    for (const body of [
+      { role: "admin", accountId: "admin-1", batchProtocolVersion: 2, symbol: "AAPL" },
+      { role: "admin", accountId: "admin-1", symbol: "BAD SYMBOL" }
+    ]) {
+      const response = await durableObject.handleFreedomMarketDepthStreamTicketRequest(
+        new Request("https://broker-stream.internal" + depthPath, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body)
+        })
+      );
+      expect(response.status).toBe(400);
+    }
+  });
+
+  it("validates session invalidation method and malformed payloads", async () => {
+    const { durableObject } = createBrokerStreamDO();
+    const path = "/internal/freedom-tradenet-session/invalidate";
+    expect((await durableObject.handleFreedomTradeNetSessionRequest(
+      new Request("https://broker-stream.internal" + path)
+    )).status).toBe(405);
+    const malformed = await durableObject.handleFreedomTradeNetSessionRequest(
+      malformedJsonRequest(path)
+    );
+    expect(malformed.status).toBe(200);
+    await expect(malformed.json()).resolves.toMatchObject({ ok: true, invalidated: false });
+
+    durableObject.freedomTradeNetSession = { sid: "session-sid", expiresAt: Date.now() + 10_000 };
+    const invalidated = await durableObject.handleFreedomTradeNetSessionRequest(
+      new Request("https://broker-stream.internal" + path, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sid: "session-sid" })
+      })
+    );
+    await expect(invalidated.json()).resolves.toMatchObject({ ok: true, invalidated: true });
+    expect(durableObject.freedomTradeNetSession).toBeNull();
+    await expect(durableObject.handleFreedomTradeNetSessionRequest(
+      new Request("https://broker-stream.internal/internal/unknown")
+    )).resolves.toBeNull();
+  });
+
+  it("returns bounded session errors and retry headers", async () => {
+    const { durableObject } = createBrokerStreamDO();
+    const url = "https://broker-stream.internal/internal/freedom-tradenet-session";
+    durableObject.getFreedomTradeNetSession = vi.fn(async () => {
+      const error = new Error("provider login lockout");
+      error.status = 429;
+      error.diagnostics = { phase: "login_rate_limit_cooldown", retryAfterSeconds: 17 };
+      throw error;
+    });
+    const failure = await durableObject.handleFreedomTradeNetSessionRequest(new Request(url));
+    expect(failure.status).toBe(429);
+    expect(failure.headers.get("Retry-After")).toBe("17");
+    await expect(failure.json()).resolves.toMatchObject({
+      ok: false,
+      diagnostics: { phase: "login_rate_limit_cooldown", retryAfterSeconds: 17 }
+    });
+
+    durableObject.getFreedomTradeNetSession = vi.fn(async () => "valid-sid");
+    const success = await durableObject.handleFreedomTradeNetSessionRequest(new Request(url));
+    expect(success.status).toBe(200);
+    await expect(success.json()).resolves.toMatchObject({ ok: true, sid: "valid-sid" });
+  });
+
+  it("rejects malformed broker-report history writes and unsupported methods", async () => {
+    const { durableObject } = createBrokerStreamDO();
+    const path = "/internal/freedom-net-assets-observations";
+    const malformed = await durableObject.handleBrokerNetAssetsHistoryRequest(malformedJsonRequest(path));
+    expect(malformed.status).toBe(400);
+    expect((await durableObject.handleBrokerNetAssetsHistoryRequest(
+      new Request("https://broker-stream.internal" + path, { method: "PUT" })
+    )).status).toBe(405);
+    const history = await durableObject.handleBrokerNetAssetsHistoryRequest(
+      new Request("https://broker-stream.internal" + path)
+    );
+    await expect(history.json()).resolves.toMatchObject({ ok: true, observations: [] });
+  });
+
+  it("handles malformed upstream auth JSON as a safe login failure", async () => {
+    const { durableObject } = createBrokerStreamDO();
+    durableObject.env.FREEDOM_LOGIN = "fixture-login";
+    durableObject.env.FREEDOM_PASSWORD = "fixture-password";
+    const originalFetch = globalThis.fetch;
+    vi.stubGlobal("fetch", vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: vi.fn(async () => { throw new Error("invalid upstream JSON"); })
+    })));
+    try {
+      await expect(durableObject.requestFreedomTradeNetSession()).rejects.toMatchObject({
+        status: expect.any(Number)
+      });
+      expect(durableObject.freedomTradeNetSession).toBeNull();
+    } finally {
+      vi.stubGlobal("fetch", originalFetch);
+    }
+  });
+});
