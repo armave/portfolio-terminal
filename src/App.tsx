@@ -35,7 +35,7 @@ import { createPortfolioBrokerDataRuntime } from './services/portfolioBrokerData
 import { createSessionIdentityGuard } from './utils/sessionIdentityGuard';
 import { createMarginIntelligenceRuntime } from './features/ai/marginIntelligenceRuntime';
 import { resolveActivePageRootId, watchPageRenderReadiness } from './services/pageRenderReadiness';
-import { readPwaShortcutIntent, resolvePwaShortcutView, stripPwaShortcutIntentFromUrl } from './services/pwaShortcutNavigation';
+import { readPwaShortcutIntent, stripPwaShortcutIntentFromUrl } from './services/pwaShortcutNavigation';
 
 
 const MemoTickerTabs = memo(TickerTabs);
@@ -140,7 +140,6 @@ export function App() {
     updateWorkspaceDisclosurePreference('performanceOpen', true);
   }, [updateWorkspaceDisclosurePreference]);
   const backupImportInputRef = useRef<HTMLInputElement>(null);
-  const mainWorkspaceRef = useRef<HTMLElement>(null);
   const previousCurrentUserRef = useRef<AuthUser | null>(null);
   const brokerSessionIdentityRef = useRef(createSessionIdentityGuard(null));
   brokerSessionIdentityRef.current.setIdentity(currentUser ? `${currentUser.role}:${currentUser.id}` : null);
@@ -161,7 +160,8 @@ export function App() {
   }), [
     permissions.canViewMarginDesk,
     permissions.canViewClosedHistory,
-    permissions.canViewGuestTrancheHistory
+    permissions.canViewGuestTrancheHistory,
+    applicationRuntime
   ]);
   const marginPositionTickers = usePortfolioSelector(
     (state) => Object.keys(state.positions || {}),
@@ -439,7 +439,7 @@ export function App() {
     // view permissions remain authoritative for every other navigation.
     const shortcutIntent = pendingPwaShortcutRef.current;
     if (currentUser && shortcutIntent) {
-      const shortcutView = resolvePwaShortcutView(shortcutIntent, currentUser.role);
+      const shortcutView = applicationRuntime.navigation.resolveShortcut(shortcutIntent);
       pendingPwaShortcutRef.current = null;
       if (shortcutView) {
         navigateToView(shortcutView);
@@ -496,8 +496,8 @@ export function App() {
     if (previousView === activeDeskView || startupState.visible || authOpen) return;
 
     // Keep the workspace in view without making navigation wait for a smooth scroll.
-    mainWorkspaceRef.current?.scrollIntoView({ behavior: 'auto', block: 'start' });
-  }, [activeDeskView, authOpen, startupState.visible]);
+    applicationRuntime.navigation.scrollWorkspace();
+  }, [activeDeskView, applicationRuntime, authOpen, startupState.visible]);
 
   // Broker data reads are session-bound in the broker data runtime. App remains
   // the single owner of portfolio state and injects its account/session boundary.
@@ -557,7 +557,6 @@ export function App() {
       )}
       {/* Active Position Header Panel */}
       <main
-        ref={mainWorkspaceRef}
         id="mainTerminalView"
         data-workspace-sync-ready={workspaceSyncReady ? 'true' : 'false'}
         aria-label={translateText('Portfolio workspace', getAppLanguage())}

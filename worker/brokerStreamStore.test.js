@@ -24,7 +24,8 @@ class MemoryStorage {
     const working = new Map(this.values);
     const result = await callback({
       get: async key => working.get(key),
-      put: async (key, value) => { working.set(key, value); }
+      put: async (key, value) => { working.set(key, value); },
+      delete: async key => working.delete(key)
     });
     this.values = working;
     return result;
@@ -328,5 +329,775 @@ describe("BrokerStreamDO cooldown migration boundary", () => {
 
     const missing = await call(durableObject, "/internal/api/state");
     expect(missing.status).toBe(404);
+  });
+});
+
+
+describe("BrokerStreamDO stream lifecycle ownership", () => {
+  function createSocket() {
+    const listeners = new Map();
+    const socket = {
+      readyState: 1,
+      addEventListener: vi.fn((name, callback) => listeners.set(name, callback)),
+      accept: vi.fn(),
+      send: vi.fn(),
+      close: vi.fn(),
+      serializeAttachment: vi.fn(),
+      deserializeAttachment: vi.fn(() => ({ batchProtocolVersion: 1 }))
+    };
+    return {
+      socket,
+      emit(name, event = {}) {
+        const listener = listeners.get(name);
+        if (listener) listener(event);
+      }
+    };
+  }
+
+  async function settleMicrotasks() {
+    for (let index = 0; index < 6; index += 1) await Promise.resolve();
+  }
+
+  it("normalizes quote symbols and rejects invalid symbol sets", () => {
+    const { durableObject } = createBrokerStreamDO();
+    expect(durableObject.normalizeFreedomQuoteSymbols([" aapl ", "AAPL.US", "msft"])).toEqual([
+      "AAPL.US",
+      "MSFT.US"
+    ]);
+    expect(() => durableObject.normalizeFreedomQuoteSymbols([])).toThrow();
+    expect(() => durableObject.normalizeFreedomQuoteSymbols(["BAD SYMBOL"])).toThrow();
+    expect(() => durableObject.normalizeFreedomQuoteSymbols(["AAPL", "MSFT", "NVDA", "AMZN", "GOOG", "META", "TSLA", "AMD", "INTC", "ORCL", "IBM"])).toThrow();
+  });
+
+  it("handles account socket upgrade method and one-use ticket validation", async () => {
+    const { durableObject } = createBrokerStreamDO();
+    const invalidMethod = await durableObject.handleFreedomAccountStreamSocketRequest(
+      new Request("https://broker-stream.internal/internal/freedom-account-stream-socket", {
+        method: "POST"
+      })
+    );
+    expect(invalidMethod.status).toBe(426);
+
+    const missingTicket = await durableObject.handleFreedomAccountStreamSocketRequest(
+      new Request("https://broker-stream.internal/internal/freedom-account-stream-socket?ticket=invalid", {
+        headers: { Upgrade: "websocket" }
+      })
+    );
+    expect(missingTicket.status).toBe(401);
+  });
+
+  it("schedules and flushes a batched browser socket frame through the v3 owner", async () => {
+    vi.useFakeTimers();
+    try {
+      const { durableObject } = createBrokerStreamDO();
+      const client = {
+        readyState: 1,
+        send: vi.fn(),
+        close: vi.fn(),
+        deserializeAttachment: () => ({ batchProtocolVersion: 1 })
+      };
+      durableObject.freedomSocketPendingData.set(client, new Map([
+        ["quote:AAPL.US", { type: "quote", symbol: "AAPL.US", price: 100 }]
+      ]));
+      durableObject.freedomSocketLastDataSentAt.set(client, Date.now() - 2_000);
+
+      durableObject.scheduleFreedomSocketFlush(client);
+      expect(durableObject.freedomSocketFlushTimers.has(client)).toBe(true);
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(client.send).toHaveBeenCalledWith(JSON.stringify({
+        type: "quote", symbol: "AAPL.US", price: 100
+      }));
+      expect(durableObject.freedomSocketPendingData.has(client)).toBe(false);
+      expect(durableObject.freedomSocketFlushTimers.has(client)).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("sends a Market Depth resync notice and returns only open depth clients", () => {
+    const { durableObject } = createBrokerStreamDO();
+    const client = { readyState: 1, send: vi.fn() };
+    durableObject.sendFreedomMarketDepthResyncing({
+      streamId: "depth-stream",
+      symbol: "AAPL.US",
+      resyncAttempts: 2,
+      client
+    });
+    expect(client.send).toHaveBeenCalledWith(JSON.stringify({
+      type: "resyncing",
+      symbol: "AAPL.US",
+      attempt: 2,
+      maxAttempts: 3
+    }));
+
+    const closedClient = { readyState: 3 };
+    durableObject.ctx.getWebSockets = vi.fn(() => [client, closedClient]);
+    expect(durableObject.getFreedomMarketDepthClients()).toEqual([client]);
+    expect(durableObject.ctx.getWebSockets).toHaveBeenCalledWith("freedom-tradenet-depth");
+  });
+
+  it("clears account upstream state and closes both upstreams when the final browser socket closes", () => {
+    const { durableObject } = createBrokerStreamDO();
+    const accountSocket = { close: vi.fn() };
+    const quoteSocket = { close: vi.fn() };
+    durableObject.freedomAccountUpstream = accountSocket;
+    durableObject.freedomAccountUpstreamReady = true;
+    durableObject.freedomAccountOrdersById.set("order-1", { order_id: "order-1", trade: [] });
+    durableObject.freedomAccountOrdersSnapshotReceived = true;
+    durableObject.freedomAccountLastByEvent.set("orders", { type: "orders" });
+    durableObject.freedomAccountPendingEvents = [{ eventName: "orders", payload: {} }];
+    durableObject.freedomAccountUpstreamRetryAt = Date.now() + 10_000;
+    durableObject.freedomAccountUpstreamRetryAttempt = 3;
+    durableObject.freedomQuoteUpstream = quoteSocket;
+    durableObject.freedomQuoteUpstreamReady = true;
+    durableObject.freedomQuoteSubscribedSymbols.add("AAPL.US");
+    durableObject.freedomQuoteLastBySymbol.set("AAPL.US", { type: "quote" });
+    durableObject.ctx.getWebSockets = vi.fn(() => []);
+
+    durableObject.closeFreedomAccountUpstream("test cleanup");
+    expect(accountSocket.close).toHaveBeenCalledWith(1000, "test cleanup");
+    expect(durableObject.freedomAccountOrdersById.size).toBe(0);
+    expect(durableObject.freedomAccountOrdersSnapshotReceived).toBe(false);
+    expect(durableObject.freedomAccountLastByEvent.size).toBe(0);
+    expect(durableObject.freedomAccountPendingEvents).toEqual([]);
+
+    durableObject.webSocketClose({
+      readyState: 3,
+      deserializeAttachment: () => ({ stream: "account" })
+    });
+    expect(quoteSocket.close).toHaveBeenCalledWith(1000, "No quote stream clients remain");
+    expect(durableObject.freedomQuoteUpstream).toBeNull();
+    expect(durableObject.freedomQuoteUpstreamReady).toBe(false);
+    expect(durableObject.freedomQuoteSubscribedSymbols.size).toBe(0);
+    expect(durableObject.freedomQuoteLastBySymbol.size).toBe(0);
+  });
+
+  it("routes WebSocket error cleanup through the same ownership boundary", () => {
+    const { durableObject } = createBrokerStreamDO();
+    const accountSocket = { close: vi.fn() };
+    durableObject.freedomAccountUpstream = accountSocket;
+    durableObject.freedomAccountUpstreamReady = true;
+    durableObject.ctx.getWebSockets = vi.fn(() => []);
+    durableObject.webSocketError({
+      readyState: 3,
+      deserializeAttachment: () => ({ stream: "account" })
+    });
+    expect(accountSocket.close).toHaveBeenCalledWith(1000, "No account stream clients remain");
+    expect(durableObject.freedomAccountUpstream).toBeNull();
+    expect(durableObject.freedomAccountUpstreamReady).toBe(false);
+  });
+
+  it("runs account and quote upstream close/error callbacks on the v3 instance", async () => {
+    const originalFetch = globalThis.fetch;
+    const accountHarness = createBrokerStreamDO();
+    const account = createSocket();
+    accountHarness.durableObject.getFreedomTradeNetSession = vi.fn(async () => "account-sid");
+    vi.stubGlobal("fetch", vi.fn(async () => ({ status: 101, webSocket: account.socket })));
+    try {
+      const connecting = accountHarness.durableObject.connectFreedomAccountUpstream();
+      await settleMicrotasks();
+      expect(accountHarness.durableObject.freedomAccountUpstreamWaiter).not.toBeNull();
+      accountHarness.durableObject.freedomAccountUpstreamWaiter.resolve();
+      await expect(connecting).resolves.toBeUndefined();
+      expect(account.socket.accept).toHaveBeenCalledOnce();
+      expect(account.socket.send).toHaveBeenNthCalledWith(1, JSON.stringify(["portfolio"]));
+      expect(account.socket.send).toHaveBeenNthCalledWith(2, JSON.stringify(["orders"]));
+      account.emit("close");
+      expect(accountHarness.durableObject.freedomAccountUpstream).toBeNull();
+    } finally {
+      vi.stubGlobal("fetch", originalFetch);
+    }
+
+    const quoteHarness = createBrokerStreamDO();
+    const quote = createSocket();
+    quoteHarness.durableObject.getFreedomTradeNetSession = vi.fn(async () => "quote-sid");
+    vi.stubGlobal("fetch", vi.fn(async () => ({ status: 101, webSocket: quote.socket })));
+    try {
+      const connecting = quoteHarness.durableObject.connectFreedomQuoteUpstream(["AAPL.US"]);
+      await settleMicrotasks();
+      expect(quoteHarness.durableObject.freedomQuoteUpstreamWaiter).not.toBeNull();
+      quoteHarness.durableObject.freedomQuoteUpstreamWaiter.resolve();
+      await expect(connecting).resolves.toBeUndefined();
+      expect(quote.socket.accept).toHaveBeenCalledOnce();
+      expect(quote.socket.send).toHaveBeenCalledWith(JSON.stringify(["quotes", ["AAPL.US"]]));
+      quote.emit("error");
+      expect(quoteHarness.durableObject.freedomQuoteUpstream).toBeNull();
+      expect(quote.socket.close).toHaveBeenCalledWith(1011, "TradeNet quote socket error");
+    } finally {
+      vi.stubGlobal("fetch", originalFetch);
+    }
+  });
+
+  it("runs Market Depth upstream close and error callbacks without leaking sessions", async () => {
+    const originalFetch = globalThis.fetch;
+    const closeHarness = createBrokerStreamDO();
+    const closeSocket = createSocket();
+    const createSession = (streamId) => ({
+      streamId,
+      accountId: "admin-1",
+      role: "admin",
+      symbol: "AAPL.US",
+      createdAt: Date.now(),
+      lastActivityAt: Date.now(),
+      upstream: null,
+      client: null,
+      ready: false,
+      waiter: null,
+      pendingUpdates: [],
+      book: { snapshot: () => ({ bids: [], asks: [] }), updateCount: 0 },
+      resyncAttempts: 0,
+      resyncing: false,
+      lastUpdatedAt: 0
+    });
+    const closeSession = createSession("depth-close");
+    closeHarness.durableObject.freedomDepthStreams.set(closeSession.streamId, closeSession);
+    closeHarness.durableObject.getFreedomTradeNetSession = vi.fn(async () => "depth-sid");
+    vi.stubGlobal("fetch", vi.fn(async () => ({ status: 101, webSocket: closeSocket.socket })));
+    try {
+      const connecting = closeHarness.durableObject.connectFreedomMarketDepthUpstream(closeSession);
+      await settleMicrotasks();
+      expect(closeSession.waiter).not.toBeNull();
+      closeSession.waiter.resolve();
+      await expect(connecting).resolves.toBeUndefined();
+      expect(closeSocket.socket.send).toHaveBeenCalledWith(JSON.stringify(["orderBook", ["AAPL.US"]]));
+      closeSocket.emit("close");
+      expect(closeHarness.durableObject.freedomDepthStreams.has(closeSession.streamId)).toBe(false);
+    } finally {
+      vi.stubGlobal("fetch", originalFetch);
+    }
+
+    const errorHarness = createBrokerStreamDO();
+    const errorSocket = createSocket();
+    const errorSession = createSession("depth-error");
+    errorHarness.durableObject.freedomDepthStreams.set(errorSession.streamId, errorSession);
+    errorHarness.durableObject.getFreedomTradeNetSession = vi.fn(async () => "depth-sid");
+    vi.stubGlobal("fetch", vi.fn(async () => ({ status: 101, webSocket: errorSocket.socket })));
+    try {
+      const connecting = errorHarness.durableObject.connectFreedomMarketDepthUpstream(errorSession);
+      await settleMicrotasks();
+      expect(errorSession.waiter).not.toBeNull();
+      errorSession.waiter.resolve();
+      await expect(connecting).resolves.toBeUndefined();
+      errorSocket.emit("error");
+      expect(errorHarness.durableObject.freedomDepthStreams.has(errorSession.streamId)).toBe(false);
+      expect(errorSocket.socket.close).toHaveBeenCalledWith(1011, "Market Depth socket error");
+    } finally {
+      vi.stubGlobal("fetch", originalFetch);
+    }
+  });
+});
+
+
+describe("BrokerStreamDO ticket and socket request handlers", () => {
+  function installWebSocketPair() {
+    const NativeResponse = globalThis.Response;
+    const NativeWebSocketPair = globalThis.WebSocketPair;
+    const client = { readyState: 1, send: vi.fn(), close: vi.fn() };
+    const server = {
+      readyState: 1,
+      send: vi.fn(),
+      close: vi.fn(),
+      serializeAttachment: vi.fn(),
+      deserializeAttachment: vi.fn(() => ({ batchProtocolVersion: 1 }))
+    };
+    class WebSocketResponse extends NativeResponse {
+      constructor(body, init) {
+        if (init?.status === 101) {
+          super(null, { status: 200, headers: init.headers });
+          Object.defineProperty(this, "status", { value: 101 });
+          this.webSocket = init.webSocket;
+        } else {
+          super(body, init);
+        }
+      }
+    }
+    vi.stubGlobal("Response", WebSocketResponse);
+    vi.stubGlobal("WebSocketPair", class {
+      constructor() {
+        return { client, server };
+      }
+    });
+    return {
+      client,
+      server,
+      restore() {
+        vi.stubGlobal("Response", NativeResponse);
+        vi.stubGlobal("WebSocketPair", NativeWebSocketPair);
+      }
+    };
+  }
+
+  it("mints, consumes and upgrades quote stream tickets on BrokerStreamDO", async () => {
+    const { durableObject, storage } = createBrokerStreamDO();
+    const sockets = installWebSocketPair();
+    try {
+      const ticketResponse = await durableObject.handleFreedomQuoteStreamTicketRequest(
+        new Request("https://broker-stream.internal/internal/freedom-quote-stream-ticket", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ accountId: "admin-1", role: "admin", symbols: ["AAPL", "MSFT"] })
+        })
+      );
+      expect(ticketResponse.status).toBe(200);
+      const ticket = await ticketResponse.json();
+      expect(ticket).toMatchObject({ ok: true });
+      expect(storage.values.size).toBeGreaterThan(0);
+
+      durableObject.ensureFreedomQuoteUpstream = vi.fn(async () => {});
+      durableObject.freedomQuoteLastBySymbol.set("AAPL.US", {
+        type: "quote", symbol: "AAPL.US", price: 101
+      });
+      const upgrade = await durableObject.handleFreedomQuoteStreamSocketRequest(
+        new Request("https://broker-stream.internal/internal/freedom-quote-stream-socket?ticket=" + ticket.ticket, {
+          headers: { Upgrade: "websocket" }
+        })
+      );
+      expect(upgrade.status).toBe(101);
+      expect(upgrade.webSocket).toBe(sockets.client);
+      expect(sockets.server.serializeAttachment).toHaveBeenCalledWith(expect.objectContaining({
+        accountId: "admin-1", role: "admin", stream: "quotes", symbols: ["AAPL.US", "MSFT.US"]
+      }));
+      expect(durableObject.ctx.acceptWebSocket).toHaveBeenCalledWith(
+        sockets.server, ["freedom-tradenet-quotes"]
+      );
+      expect(sockets.server.send).toHaveBeenCalled();
+      await expect(durableObject.consumeFreedomQuoteStreamTicket(ticket.ticket)).resolves.toBeNull();
+    } finally {
+      sockets.restore();
+    }
+  });
+
+  it("mints and upgrades private account stream tickets with cached account events", async () => {
+    const { durableObject, storage } = createBrokerStreamDO();
+    const sockets = installWebSocketPair();
+    try {
+      const forbidden = await durableObject.handleFreedomAccountStreamTicketRequest(
+        new Request("https://broker-stream.internal/internal/freedom-account-stream-ticket", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ accountId: "guest-1", role: "guest" })
+        })
+      );
+      expect(forbidden.status).toBe(403);
+
+      const ticketResponse = await durableObject.handleFreedomAccountStreamTicketRequest(
+        new Request("https://broker-stream.internal/internal/freedom-account-stream-ticket", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ accountId: "admin-1", role: "admin", batchProtocolVersion: 1 })
+        })
+      );
+      expect(ticketResponse.status).toBe(200);
+      const ticket = await ticketResponse.json();
+      expect(ticket).toMatchObject({ ok: true });
+      expect(storage.values.size).toBeGreaterThan(0);
+      durableObject.ensureFreedomAccountUpstream = vi.fn(async () => {});
+      durableObject.freedomAccountLastByEvent.set("portfolio", {
+        type: "portfolio", data: { loaded: true }
+      });
+      durableObject.freedomAccountLastByEvent.set("orders", {
+        type: "orders", data: { order: [] }
+      });
+
+      const upgrade = await durableObject.handleFreedomAccountStreamSocketRequest(
+        new Request("https://broker-stream.internal/internal/freedom-account-stream-socket?ticket=" + ticket.ticket, {
+          headers: { Upgrade: "websocket" }
+        })
+      );
+      expect(upgrade.status).toBe(101);
+      expect(upgrade.webSocket).toBe(sockets.client);
+      expect(sockets.server.serializeAttachment).toHaveBeenCalledWith(expect.objectContaining({
+        accountId: "admin-1", role: "admin", stream: "account", batchProtocolVersion: 1
+      }));
+      expect(durableObject.ctx.acceptWebSocket).toHaveBeenCalledWith(
+        sockets.server, ["freedom-tradenet-account"]
+      );
+      expect(sockets.server.send).toHaveBeenCalled();
+      await expect(durableObject.consumeFreedomAccountStreamTicket(ticket.ticket)).resolves.toBeNull();
+    } finally {
+      sockets.restore();
+    }
+  });
+
+  it("validates Market Depth tickets and completes the asynchronous browser upgrade", async () => {
+    const { durableObject } = createBrokerStreamDO();
+    const sockets = installWebSocketPair();
+    const pendingTasks = [];
+    durableObject.ctx.waitUntil = vi.fn(task => pendingTasks.push(task));
+    try {
+      const forbidden = await durableObject.handleFreedomMarketDepthStreamTicketRequest(
+        new Request("https://broker-stream.internal/internal/freedom-market-depth-stream-ticket", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ accountId: "guest-1", role: "guest", symbol: "AAPL.US" })
+        })
+      );
+      expect(forbidden.status).toBe(403);
+
+      const ticketResponse = await durableObject.handleFreedomMarketDepthStreamTicketRequest(
+        new Request("https://broker-stream.internal/internal/freedom-market-depth-stream-ticket", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ accountId: "admin-1", role: "admin", symbol: "AAPL" })
+        })
+      );
+      expect(ticketResponse.status).toBe(200);
+      const ticket = await ticketResponse.json();
+      expect(ticket).toMatchObject({ ok: true });
+      durableObject.connectFreedomMarketDepthUpstream = vi.fn(async session => {
+        session.ready = true;
+      });
+
+      const upgrade = await durableObject.handleFreedomMarketDepthStreamSocketRequest(
+        new Request("https://broker-stream.internal/internal/freedom-market-depth-stream-socket?ticket=" + ticket.ticket, {
+          headers: { Upgrade: "websocket" }
+        })
+      );
+      expect(upgrade.status).toBe(101);
+      expect(upgrade.webSocket).toBe(sockets.client);
+      expect(durableObject.ctx.acceptWebSocket).toHaveBeenCalledWith(
+        sockets.server, ["freedom-tradenet-depth"]
+      );
+      await Promise.all(pendingTasks);
+      expect(sockets.server.send).toHaveBeenCalledWith(expect.stringContaining('"type":"ready"'));
+      expect(durableObject.freedomDepthStreams.size).toBe(1);
+    } finally {
+      sockets.restore();
+    }
+  });
+});
+
+
+describe("BrokerStreamDO malformed and rejected request paths", () => {
+  function malformedJsonRequest(path, method = "POST") {
+    return new Request("https://broker-stream.internal" + path, {
+      method,
+      headers: { "Content-Type": "application/json" },
+      body: "{"
+    });
+  }
+
+  it("fails closed on malformed, invalid and unsupported quote ticket payloads", async () => {
+    const { durableObject } = createBrokerStreamDO();
+    const quotePath = "/internal/freedom-quote-stream-ticket";
+    expect((await durableObject.handleFreedomQuoteStreamTicketRequest(
+      new Request("https://broker-stream.internal" + quotePath)
+    )).status).toBe(405);
+    expect((await durableObject.handleFreedomQuoteStreamTicketRequest(
+      malformedJsonRequest(quotePath)
+    )).status).toBe(400);
+
+    for (const body of [
+      { role: "owner", accountId: "admin-1", symbols: ["AAPL"] },
+      { role: "admin", accountId: " ".repeat(1), symbols: ["AAPL"] },
+      { role: "admin", accountId: "admin-1", batchProtocolVersion: 2, symbols: ["AAPL"] },
+      { role: "admin", accountId: "admin-1", symbols: ["BAD SYMBOL"] }
+    ]) {
+      const response = await durableObject.handleFreedomQuoteStreamTicketRequest(
+        new Request("https://broker-stream.internal" + quotePath, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body)
+        })
+      );
+      expect(response.status).toBe(400);
+    }
+  });
+
+  it("fails closed on malformed and unsupported account ticket payloads", async () => {
+    const { durableObject } = createBrokerStreamDO();
+    const accountPath = "/internal/freedom-account-stream-ticket";
+    expect((await durableObject.handleFreedomAccountStreamTicketRequest(
+      new Request("https://broker-stream.internal" + accountPath)
+    )).status).toBe(405);
+    expect((await durableObject.handleFreedomAccountStreamTicketRequest(
+      malformedJsonRequest(accountPath)
+    )).status).toBe(403);
+    const unsupported = await durableObject.handleFreedomAccountStreamTicketRequest(
+      new Request("https://broker-stream.internal" + accountPath, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ role: "admin", accountId: "admin-1", batchProtocolVersion: 2 })
+      })
+    );
+    expect(unsupported.status).toBe(400);
+  });
+
+  it("fails closed on malformed and unsupported Market Depth ticket payloads", async () => {
+    const { durableObject } = createBrokerStreamDO();
+    const depthPath = "/internal/freedom-market-depth-stream-ticket";
+    expect((await durableObject.handleFreedomMarketDepthStreamTicketRequest(
+      new Request("https://broker-stream.internal" + depthPath)
+    )).status).toBe(405);
+    expect((await durableObject.handleFreedomMarketDepthStreamTicketRequest(
+      malformedJsonRequest(depthPath)
+    )).status).toBe(403);
+
+    for (const body of [
+      { role: "admin", accountId: "admin-1", batchProtocolVersion: 2, symbol: "AAPL" },
+      { role: "admin", accountId: "admin-1", symbol: "BAD SYMBOL" }
+    ]) {
+      const response = await durableObject.handleFreedomMarketDepthStreamTicketRequest(
+        new Request("https://broker-stream.internal" + depthPath, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body)
+        })
+      );
+      expect(response.status).toBe(400);
+    }
+  });
+
+  it("validates session invalidation method and malformed payloads", async () => {
+    const { durableObject } = createBrokerStreamDO();
+    const path = "/internal/freedom-tradenet-session/invalidate";
+    expect((await durableObject.handleFreedomTradeNetSessionRequest(
+      new Request("https://broker-stream.internal" + path)
+    )).status).toBe(405);
+    const malformed = await durableObject.handleFreedomTradeNetSessionRequest(
+      malformedJsonRequest(path)
+    );
+    expect(malformed.status).toBe(200);
+    await expect(malformed.json()).resolves.toMatchObject({ ok: true, invalidated: false });
+
+    durableObject.freedomTradeNetSession = { sid: "session-sid", expiresAt: Date.now() + 10_000 };
+    const invalidated = await durableObject.handleFreedomTradeNetSessionRequest(
+      new Request("https://broker-stream.internal" + path, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sid: "session-sid" })
+      })
+    );
+    await expect(invalidated.json()).resolves.toMatchObject({ ok: true, invalidated: true });
+    expect(durableObject.freedomTradeNetSession).toBeNull();
+    await expect(durableObject.handleFreedomTradeNetSessionRequest(
+      new Request("https://broker-stream.internal/internal/unknown")
+    )).resolves.toBeNull();
+  });
+
+  it("returns bounded session errors and retry headers", async () => {
+    const { durableObject } = createBrokerStreamDO();
+    const url = "https://broker-stream.internal/internal/freedom-tradenet-session";
+    durableObject.getFreedomTradeNetSession = vi.fn(async () => {
+      const error = new Error("provider login lockout");
+      error.status = 429;
+      error.diagnostics = { phase: "login_rate_limit_cooldown", retryAfterSeconds: 17 };
+      throw error;
+    });
+    const failure = await durableObject.handleFreedomTradeNetSessionRequest(new Request(url));
+    expect(failure.status).toBe(429);
+    expect(failure.headers.get("Retry-After")).toBe("17");
+    await expect(failure.json()).resolves.toMatchObject({
+      ok: false,
+      diagnostics: { phase: "login_rate_limit_cooldown", retryAfterSeconds: 17 }
+    });
+
+    durableObject.getFreedomTradeNetSession = vi.fn(async () => "valid-sid");
+    const success = await durableObject.handleFreedomTradeNetSessionRequest(new Request(url));
+    expect(success.status).toBe(200);
+    await expect(success.json()).resolves.toMatchObject({ ok: true, sid: "valid-sid" });
+  });
+
+  it("rejects malformed broker-report history writes and unsupported methods", async () => {
+    const { durableObject } = createBrokerStreamDO();
+    const path = "/internal/freedom-net-assets-observations";
+    const malformed = await durableObject.handleBrokerNetAssetsHistoryRequest(malformedJsonRequest(path));
+    expect(malformed.status).toBe(400);
+    expect((await durableObject.handleBrokerNetAssetsHistoryRequest(
+      new Request("https://broker-stream.internal" + path, { method: "PUT" })
+    )).status).toBe(405);
+    const history = await durableObject.handleBrokerNetAssetsHistoryRequest(
+      new Request("https://broker-stream.internal" + path)
+    );
+    await expect(history.json()).resolves.toMatchObject({ ok: true, observations: [] });
+  });
+
+  it("handles malformed upstream auth JSON as a safe login failure", async () => {
+    const { durableObject } = createBrokerStreamDO();
+    durableObject.env.FREEDOM_LOGIN = "fixture-login";
+    durableObject.env.FREEDOM_PASSWORD = "fixture-password";
+    const originalFetch = globalThis.fetch;
+    vi.stubGlobal("fetch", vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: vi.fn(async () => { throw new Error("invalid upstream JSON"); })
+    })));
+    try {
+      await expect(durableObject.requestFreedomTradeNetSession()).rejects.toMatchObject({
+        status: expect.any(Number)
+      });
+      expect(durableObject.freedomTradeNetSession).toBeNull();
+    } finally {
+      vi.stubGlobal("fetch", originalFetch);
+    }
+  });
+});
+
+
+describe("BrokerStreamDO broker history and ticket edge cases", () => {
+  it("validates and appends immutable broker Net Assets observations", async () => {
+    const { durableObject } = createBrokerStreamDO();
+    const path = "/internal/freedom-net-assets-observations";
+    const reportDate = "2026-12-23";
+    const observation = {
+      reportDate,
+      timestamp: Date.parse(reportDate + "T00:00:00.000Z"),
+      netAssets: 12345.67,
+      currency: "USD",
+      source: "tradenet-broker-report",
+      reportType: "account_at_end",
+      timePeriod: "23:59:59",
+      receivedAt: Date.now()
+    };
+
+    const first = await durableObject.handleBrokerNetAssetsHistoryRequest(
+      new Request("https://broker-stream.internal" + path, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ observation })
+      })
+    );
+    expect(first.status).toBe(200);
+    await expect(first.json()).resolves.toMatchObject({
+      ok: true, saved: true, observation
+    });
+
+    const duplicate = await durableObject.handleBrokerNetAssetsHistoryRequest(
+      new Request("https://broker-stream.internal" + path, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ observation: { ...observation, netAssets: 99999 } })
+      })
+    );
+    await expect(duplicate.json()).resolves.toMatchObject({
+      ok: true, saved: false, observation
+    });
+  });
+
+  it("rejects unconfigured TradeNet login and skips storage cleanup without list support", async () => {
+    const { durableObject } = createBrokerStreamDO();
+    await expect(durableObject.requestFreedomTradeNetSession()).rejects.toMatchObject({
+      code: "missing_secrets"
+    });
+    await expect(durableObject.cleanupExpiredFreedomStreamTickets()).resolves.toEqual({
+      nextDeadline: null,
+      more: false
+    });
+  });
+
+  it("rejects malformed and expired quote tickets before returning claims", async () => {
+    const { durableObject, storage } = createBrokerStreamDO();
+    await expect(durableObject.consumeFreedomQuoteStreamTicket(null)).resolves.toBeNull();
+    await expect(durableObject.consumeFreedomQuoteStreamTicket("short")).resolves.toBeNull();
+
+    const ticketResponse = await durableObject.handleFreedomQuoteStreamTicketRequest(
+      new Request("https://broker-stream.internal/internal/freedom-quote-stream-ticket", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ role: "admin", accountId: "admin-1", symbols: ["AAPL"] })
+      })
+    );
+    const { ticket } = await ticketResponse.json();
+    const key = [...storage.values.keys()].find(value => value.startsWith("freedom:quote-stream-ticket:"));
+    expect(key).toBeDefined();
+    const stored = storage.values.get(key);
+    storage.values.set(key, { ...stored, expiresAt: Date.now() - 1 });
+    await expect(durableObject.consumeFreedomQuoteStreamTicket(ticket)).resolves.toBeNull();
+  });
+
+  it("rejects corrupted ticket records after one-use consumption", async () => {
+    const { durableObject, storage } = createBrokerStreamDO();
+    const response = await durableObject.handleFreedomQuoteStreamTicketRequest(
+      new Request("https://broker-stream.internal/internal/freedom-quote-stream-ticket", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ role: "admin", accountId: "admin-1", symbols: ["AAPL"] })
+      })
+    );
+    const { ticket } = await response.json();
+    const key = [...storage.values.keys()].find(value => value.startsWith("freedom:quote-stream-ticket:"));
+    const stored = storage.values.get(key);
+    storage.values.set(key, { ...stored, symbols: ["BAD SYMBOL"] });
+    await expect(durableObject.consumeFreedomQuoteStreamTicket(ticket)).resolves.toBeNull();
+    expect(storage.values.has(key)).toBe(false);
+  });
+
+  it("returns bounded account socket upstream failures with retry timing", async () => {
+    const { durableObject } = createBrokerStreamDO();
+    const ticketResponse = await durableObject.handleFreedomAccountStreamTicketRequest(
+      new Request("https://broker-stream.internal/internal/freedom-account-stream-ticket", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ role: "admin", accountId: "admin-1" })
+      })
+    );
+    const { ticket } = await ticketResponse.json();
+    durableObject.ensureFreedomAccountUpstream = vi.fn(async () => {
+      const error = new Error("upstream unavailable");
+      error.status = 503;
+      error.diagnostics = { retryAfterSeconds: 9 };
+      throw error;
+    });
+    const response = await durableObject.handleFreedomAccountStreamSocketRequest(
+      new Request("https://broker-stream.internal/internal/freedom-account-stream-socket?ticket=" + ticket, {
+        headers: { Upgrade: "websocket" }
+      })
+    );
+    expect(response.status).toBe(503);
+    expect(response.headers.get("Retry-After")).toBe("9");
+    await expect(response.json()).resolves.toMatchObject({ error: expect.any(String) });
+  });
+});
+
+
+describe("BrokerStreamDO malformed stored ticket claims", () => {
+  it("rejects invalid session methods and invalid persisted quote symbols", async () => {
+    const { durableObject, storage } = createBrokerStreamDO();
+    const methodFailure = await durableObject.handleFreedomTradeNetSessionRequest(
+      new Request("https://broker-stream.internal/internal/freedom-tradenet-session", {
+        method: "POST"
+      })
+    );
+    expect(methodFailure.status).toBe(405);
+
+    const ticketResponse = await durableObject.handleFreedomQuoteStreamTicketRequest(
+      new Request("https://broker-stream.internal/internal/freedom-quote-stream-ticket", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ role: "admin", accountId: "admin-1", symbols: ["AAPL"] })
+      })
+    );
+    const { ticket } = await ticketResponse.json();
+    const key = [...storage.values.keys()].find(value => value.startsWith("freedom:quote-stream-ticket:"));
+    storage.values.set(key, { ...storage.values.get(key), symbols: [42] });
+    await expect(durableObject.consumeFreedomQuoteStreamTicket(ticket)).resolves.toBeNull();
+  });
+
+  it("rejects invalid persisted account and depth ticket records", async () => {
+    const { durableObject, storage } = createBrokerStreamDO();
+    const accountResponse = await durableObject.handleFreedomAccountStreamTicketRequest(
+      new Request("https://broker-stream.internal/internal/freedom-account-stream-ticket", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ role: "admin", accountId: "admin-1" })
+      })
+    );
+    const { ticket: accountTicket } = await accountResponse.json();
+    const accountKey = [...storage.values.keys()].find(value => value.startsWith("freedom:account-stream-ticket:"));
+    storage.values.set(accountKey, { ...storage.values.get(accountKey), expiresAt: Number.NaN });
+    await expect(durableObject.consumeFreedomAccountStreamTicket(accountTicket)).resolves.toBeNull();
+
+    const depthResponse = await durableObject.handleFreedomMarketDepthStreamTicketRequest(
+      new Request("https://broker-stream.internal/internal/freedom-market-depth-stream-ticket", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ role: "admin", accountId: "admin-1", symbol: "AAPL" })
+      })
+    );
+    const { ticket: depthTicket } = await depthResponse.json();
+    const depthKey = [...storage.values.keys()].find(value => value.startsWith("freedom:market-depth-stream-ticket:"));
+    storage.values.set(depthKey, { ...storage.values.get(depthKey), symbol: "BAD SYMBOL" });
+    await expect(durableObject.consumeFreedomMarketDepthStreamTicket(depthTicket)).resolves.toBeNull();
   });
 });

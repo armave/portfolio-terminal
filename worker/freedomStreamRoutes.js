@@ -1,347 +1,37 @@
-import { requestTradeNet } from "../src/services/freedomTradeNet.js";
-import { normalizeTradeNetHistoricalFxResponse } from "../src/services/tradeNetHistoricalFx.js";
+// @ts-check
+
+import { sanitizeFreedomActiveOrders } from "./freedomSanitizers.js";
 import { sanitizeFreedomMarketDepth } from "../src/services/freedomMarketDepth.js";
 import { createTradeNetSafeError, getTradeNetErrorResponse } from "./tradenetErrors.js";
-import { isValidDateOnly, jsonError, validSymbolList } from "./httpSecurity.js";
+import { jsonError, validSymbolList } from "./httpSecurity.js";
 import { classifyTradeNetLoginHttpFailure, classifyTradeNetLoginPayloadFailure } from "./tradenetLogin.js";
 import {
   createTradeNetWebSocketHandshakeError,
   getTradeNetWebSocketHandshakeStatus,
   openTradeNetWebSocket
 } from "./tradenetWs.js";
-import { fetchAllTradeNetCashflows, formatTradeNetHistoryDate } from "./tradeNetHistory.js";
 
 /** @typedef {import("../src/types/workerContracts").FreedomRouteDependencies} FreedomRouteDependencies */
 /** @typedef {import("../src/types/workerContracts").WorkerAccountRole} WorkerAccountRole */
+/** @typedef {Error & {status?: number, diagnostics?: unknown, freedomDiagnosticSid?: string, retryAfterSeconds?: number}} TradeNetRouteError */
+/** @typedef {Record<string, unknown> & {endpoint:string, phase:string, handshakeResponseReceived:boolean, handshakeStatus:number|null, connectionOpened:boolean, ordersSubscriptionSent:boolean, userDataReceived:boolean, isDemo:boolean|null, sessionMode:string|null, ordersEventReceived:boolean, ordersPayloadType:string|null, ordersPayloadItemKeys:string[], ordersPreviewCount:number, ordersPreview:Record<string, unknown>[], ordersTradeOrdersCount:number, ordersTradeCount:number, ordersTradeItemKeys:string[], ordersTradePreview:Record<string, unknown>[], messageCount:number, parseErrorCount:number, eventCounts:Record<string, number>, serverErrorCategory:"auth_or_session_rejected"|"upstream_error"|null, socketErrorObserved:boolean, closeCode:number|null}} FreedomOrdersDiagnostics */
+/** @typedef {FreedomOrdersDiagnostics & {ordersSnapshot:ReturnType<typeof sanitizeFreedomActiveOrders>["orders"], tradesSnapshot:ReturnType<typeof sanitizeFreedomActiveOrders>["trades"], elapsedMs:number}} FreedomOrdersResult */
+/** @typedef {Record<string, unknown> & {endpoint:string, requestedEvent:string, subscriptionEvent:string, responseEvent:string, phase:string, handshakeResponseReceived:boolean, handshakeStatus:number|null, connectionOpened:boolean, subscriptionSent:boolean, userDataReceived:boolean, isDemo:boolean|null, sessionMode:string|null, eventReceived:boolean, messageCount:number, parseErrorCount:number, eventCounts:Record<string, number>, serverErrorCategory:"auth_or_session_rejected"|"upstream_error"|null, socketErrorObserved:boolean, closeCode:number|null}} FreedomEventDiagnostics */
+/** @typedef {FreedomEventDiagnostics & {eventSummary:Record<string, unknown>|null, eventPayload?:unknown, collectionDurationMs?:number, elapsedMs:number}} FreedomEventResult */
+
 /**
- * Create the TradeNet route handlers with the signed Durable Object boundaries
- * supplied by the Worker composition root.
- *
+ * Create the authenticated TradeNet diagnostics, ticket, and WebSocket route handlers.
  * @param {FreedomRouteDependencies} dependencies
  */
-/** @typedef {Error & {status?: number, diagnostics?: unknown, freedomDiagnosticSid?: string}} TradeNetRouteError */
-
-export function sanitizeFreedomActiveOrders(response) {
-    const candidates = [
-        response,
-        response?.data?.result?.orders,
-        response?.result?.orders,
-        response?.data?.orders,
-        response?.orders,
-        response?.data?.result,
-        response?.result,
-        response?.data
-    ];
-    const envelope = candidates.find(value => Array.isArray(value) ||
-        (value && typeof value === "object"
-            && (Array.isArray(value.order) || Array.isArray(value.orders) || Array.isArray(value.items))));
-    const rows = Array.isArray(envelope) ? envelope
-        : Array.isArray(envelope?.order) ? envelope.order
-            : Array.isArray(envelope?.orders) ? envelope.orders
-                : Array.isArray(envelope?.items) ? envelope.items
-                    : [];
-    const numberOrNull = value => {
-        if (value === null || value === undefined || value === "") return null;
-        const number = Number(value);
-        return Number.isFinite(number) ? number : null;
-    };
-    const order = rows.map(row => ({
-        order_id: String(row?.order_id ?? row?.id ?? ""),
-        instr: String(row?.instr ?? row?.instr_nm ?? row?.i ?? row?.ticker ?? row?.symbol ?? row?.instrument ?? ""),
-        oper: numberOrNull(row?.oper ?? row?.operation),
-        type: numberOrNull(row?.type ?? row?.order_type),
-        p: numberOrNull(row?.p ?? row?.price ?? row?.limit_price),
-        q: numberOrNull(row?.q ?? row?.quantity),
-        leaves_qty: numberOrNull(row?.leaves_qty ?? row?.remaining_qty ?? row?.remainingQuantity ?? row?.q ?? row?.quantity),
-        stat: String(row?.stat ?? row?.status ?? "")
-    })).filter(row => row.order_id && row.instr);
-
-    // The documented orders event embeds actual executions in each order's
-    // trade array. Forward only the execution contract consumed by
-    // normalizeFreedomTrades; never expose owner/login/account/raw order fields.
-    const sideForOrderOperation = value => {
-        const operation = numberOrNull(value);
-        if (operation === 1 || operation === 2) return "BUY";
-        if (operation === 3) return "SELL";
-        if (operation === 4) return "SELL_SHORT";
-        return "Unknown";
-    };
-    const trade = rows.flatMap(row => {
-        const executions = Array.isArray(row?.trade) ? row.trade : [];
-        const instrument = String(row?.instr ?? row?.instr_nm ?? row?.i ?? row?.ticker ?? row?.symbol ?? row?.instrument ?? "").slice(0, 64);
-        if (!instrument) return [];
-        return executions.flatMap(execution => {
-            if (!execution || typeof execution !== "object" || Array.isArray(execution)) return [];
-            const normalized = {
-                order_id: String(row?.order_id ?? row?.id ?? ""),
-                instr: instrument,
-                side: sideForOrderOperation(row?.oper ?? row?.operation),
-                curr: String(row?.cur ?? row?.currency ?? ""),
-                date: typeof execution.date === "string" ? execution.date.slice(0, 64) : "",
-                p: numberOrNull(execution.p),
-                q: numberOrNull(execution.q),
-                v: numberOrNull(execution.v),
-                profit: numberOrNull(execution.profit),
-                acd: numberOrNull(execution.acd),
-                fv: numberOrNull(execution.fv),
-                go_sum: numberOrNull(execution.go_sum)
-            };
-            if (execution.id !== null && execution.id !== undefined && String(execution.id).trim() !== "") {
-                normalized.id = String(execution.id);
-            }
-            return [normalized];
-        });
-    });
-    return { orders: { order }, trades: { trade } };
-}
-
-export function normalizeFreedomUsMarketPhase(value) {
-    const code = String(value || "").trim().toUpperCase().replaceAll(" ", "").replaceAll("_", "").replaceAll("-", "");
-    if (["PREV", "PRE", "PREPRE", "PREMARKET"].includes(code)) return "PREMARKET";
-    if (["OPEN", "REGULAR", "MARKET", "TRADING"].includes(code)) return "MARKET";
-    if (["POST", "POSTPOST", "POSTMARKET", "AFTER", "AFTERHOURS"].includes(code)) return "POSTMARKET";
-    if (["CLOSE", "CLOSED"].includes(code)) return "CLOSED";
-    return null;
-}
-
-export function selectFreedomUsMarketStatus(eventSummary) {
-    const rows = Array.isArray(eventSummary?.marketPreview) ? eventSummary.marketPreview : [];
-    const normalizedCode = value => String(value || "").trim().toUpperCase();
-    const safeValue = value => typeof value === "string"
-        ? value.slice(0, 64)
-        : typeof value === "number" && Number.isFinite(value) ? value : null;
-    const toMarket = row => ({
-        name: safeValue(row?.n),
-        code: safeValue(row?.n2),
-        providerStatus: safeValue(row?.s),
-        openTime: safeValue(row?.o),
-        closeTime: safeValue(row?.c),
-        timezoneOffset: safeValue(row?.dt)
-    });
-    const providerTime = typeof eventSummary?.serverTime === "string"
-        ? eventSummary.serverTime.slice(0, 40)
-        : null;
-    const fixRow = rows.find(row =>
-        normalizedCode(row?.n2) === "FIX" || normalizedCode(row?.n) === "FIX"
-    );
-    const fixStatus = normalizeFreedomUsMarketPhase(fixRow?.s);
-    if (fixStatus) {
-        return {
-            market: "US equities",
-            code: "FIX",
-            status: fixStatus,
-            source: "FIX",
-            ...toMarket(fixRow),
-            providerTime
-        };
-    }
-
-    const usRows = rows.filter(row => {
-        const name = normalizedCode(row?.n);
-        const code = normalizedCode(row?.n2);
-        return name === "NASDAQ" || name === "NYSE" || code === "NASDAQ" || code === "NYSE";
-    });
-    const nasdaq = usRows.find(row => normalizedCode(row?.n2) === "NASDAQ" || normalizedCode(row?.n) === "NASDAQ");
-    const nyse = usRows.find(row => normalizedCode(row?.n2) === "NYSE" || normalizedCode(row?.n) === "NYSE");
-    const nasdaqStatus = normalizeFreedomUsMarketPhase(nasdaq?.s);
-    const nyseStatus = normalizeFreedomUsMarketPhase(nyse?.s);
-    if (nasdaqStatus && nyseStatus && nasdaqStatus !== nyseStatus) {
-        return {
-            market: "US equities",
-            code: "US",
-            status: "MIXED",
-            source: "US_EXCHANGES",
-            name: "NASDAQ / NYSE",
-            providerStatus: "MIXED",
-            openTime: null,
-            closeTime: null,
-            timezoneOffset: null,
-            providerTime,
-            exchanges: [toMarket(nasdaq), toMarket(nyse)]
-        };
-    }
-    const selectedRow = nasdaqStatus ? nasdaq : nyseStatus ? nyse : null;
-    const selectedStatus = nasdaqStatus || nyseStatus;
-    if (!selectedRow || !selectedStatus) return null;
-    return {
-        market: "US equities",
-        ...toMarket(selectedRow),
-        code: "US",
-        status: selectedStatus,
-        source: "US_EXCHANGES",
-        providerTime,
-        exchanges: [nasdaq, nyse].filter(Boolean).map(toMarket)
-    };
-}
-
-export function sanitizeFreedomPositions(response) {
-    // A portfolio snapshot is a single atomic account+positions envelope.
-    // Missing one array is not an empty array: reject it so callers retain the
-    // last known-good snapshot rather than accidentally clearing exposure.
-    const candidates = [
-        response?.data?.result?.ps,
-        response?.result?.ps,
-        response?.data?.ps,
-        response?.ps,
-        response?.data?.result,
-        response?.result
-    ];
-    const ps = candidates.find(value => value && typeof value === "object"
-        && Array.isArray(value.acc) && Array.isArray(value.pos));
-    const loaded = ps?.loaded === true || ps?.loaded === 1 || ps?.loaded === "1" || ps?.loaded === "true";
-    if (!ps || (ps.loaded !== undefined && ps.loaded !== null && !loaded)) {
-        throw new Error("TradeNet returned an invalid or unloaded portfolio snapshot.");
-    }
-
-    const numberOrNull = value => {
-        if (value === null || value === undefined || value === "" || typeof value === "boolean") return null;
-        const number = Number(value);
-        return Number.isFinite(number) ? number : null;
-    };
-    const usdRows = rows => rows.filter(row =>
-        row && typeof row === "object" && !Array.isArray(row) &&
-        String(row.curr ?? row.base_currency ?? "").toUpperCase() === "USD"
-    );
-
-    const acc = usdRows(ps.acc).map(row => {
-        const amount = numberOrNull(row.s);
-        if (amount === null) {
-            throw new Error("TradeNet returned a USD account row without a valid balance amount.");
-        }
-        return {
-            curr: "USD",
-            s: amount,
-            currval: numberOrNull(row.currval),
-            forecast_in: numberOrNull(row.forecast_in),
-            forecast_out: numberOrNull(row.forecast_out),
-            t2_in: numberOrNull(row.t2_in),
-            t2_out: numberOrNull(row.t2_out)
-        };
-    });
-
-    const pos = usdRows(ps.pos).map(row => {
-        const quantity = numberOrNull(row.q);
-        if (quantity === null) {
-            throw new Error("TradeNet returned a USD position without a valid signed quantity.");
-        }
-        const ticker = String(row.i ?? row.base_contract_code ?? "").trim();
-        if (!ticker) {
-            throw new Error("TradeNet returned a USD position without an instrument ticker.");
-        }
-        const instrumentId = row.instr_id === undefined || row.instr_id === null
-            ? null
-            : String(row.instr_id).slice(0, 120);
-        const issueNumber = row.issue_nb === undefined || row.issue_nb === null
-            ? null
-            : String(row.issue_nb).slice(0, 120);
-        const type = typeof row.t === "string" || typeof row.t === "number" ? row.t : null;
-        const kind = typeof row.k === "string" || typeof row.k === "number" ? row.k : null;
-        return {
-            i: ticker.slice(0, 40),
-            name: String(row.name ?? row.name2 ?? row.i ?? "Unknown instrument").slice(0, 160),
-            q: quantity,
-            curr: "USD",
-            mkt_price: numberOrNull(row.mkt_price),
-            // TradeNet documents pos[].market_value and pos[].s as position market values.
-            market_value: numberOrNull(row.market_value) ?? numberOrNull(row.s),
-            bal_price_a: numberOrNull(row.bal_price_a),
-            profit_close: numberOrNull(row.profit_close),
-            acc_pos_id: numberOrNull(row.acc_pos_id),
-            instr_id: instrumentId,
-            issue_nb: issueNumber,
-            t: type,
-            k: kind,
-            go: numberOrNull(row.go),
-            vm: numberOrNull(row.vm)
-        };
-    });
-
-    return {
-        data: {
-            result: {
-                ps: { loaded: true, acc, pos }
-            }
-        }
-    };
-}
-
-export function sanitizeFreedomBrokerReportNetAssets(response, reportDate, receivedAt = Date.now()) {
-    const isDateOnly = value => {
-        if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-        const timestamp = Date.parse(value + "T00:00:00.000Z");
-        return Number.isFinite(timestamp) && new Date(timestamp).toISOString().slice(0, 10) === value;
-    };
-    if (!isDateOnly(reportDate)) throw new Error("TradeNet broker report date is invalid.");
-    if (!Number.isSafeInteger(receivedAt) || receivedAt <= 0) throw new Error("TradeNet broker report receipt time is invalid.");
-
-    const report = response?.result?.data?.report ??
-        response?.data?.report ??
-        response?.result?.report ??
-        response?.report;
-    const account = report?.account;
-    const netAssetsValue = account?.net_assets;
-    if (netAssetsValue === null || netAssetsValue === undefined ||
-        (typeof netAssetsValue === "string" && netAssetsValue.trim() === "")) {
-        throw new Error("TradeNet broker report is missing net_assets.");
-    }
-
-    let netAssets;
-    if (typeof netAssetsValue === "number") {
-        if (!Number.isFinite(netAssetsValue)) throw new Error("TradeNet broker report net_assets is invalid.");
-        netAssets = netAssetsValue;
-    } else if (typeof netAssetsValue === "string") {
-        const normalizedNetAssets = netAssetsValue.trim();
-        if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(normalizedNetAssets)) {
-            throw new Error("TradeNet broker report net_assets is invalid.");
-        }
-        netAssets = Number(normalizedNetAssets);
-        if (!Number.isFinite(netAssets)) throw new Error("TradeNet broker report net_assets is invalid.");
-    } else {
-        // JavaScript coerces [] and false to zero; only numeric values or numeric strings are valid.
-        throw new Error("TradeNet broker report net_assets is invalid.");
-    }
-
-    const snapshot = account?.positions_from_ts?.ps;
-    if (!snapshot || typeof snapshot !== "object" || !Array.isArray(snapshot.acc) || !Array.isArray(snapshot.pos)) {
-        throw new Error("TradeNet broker report account snapshot is incomplete.");
-    }
-    const currencyValue = account.net_assets_currency ?? account.currency ?? account.curr;
-    const explicitCurrency = typeof currencyValue === "string" ? currencyValue.trim().toUpperCase() : "";
-    const balanceCurrencies = [...new Set(snapshot.acc
-        .filter(row => row && typeof row === "object" && !Array.isArray(row) && typeof row.curr === "string")
-        .map(row => row.curr.trim().toUpperCase())
-        .filter(value => /^[A-Z]{3}$/.test(value)))];
-    const currency = explicitCurrency || (balanceCurrencies.length === 1 ? balanceCurrencies[0] : "");
-    if (!/^[A-Z]{3}$/.test(currency) || currency !== "USD") {
-        throw new Error("TradeNet broker report net_assets currency is unavailable or not USD.");
-    }
-
-    return {
-        reportDate,
-        timestamp: Date.parse(reportDate + "T00:00:00.000Z"),
-        netAssets,
-        currency: "USD",
-        source: "tradenet-broker-report",
-        reportType: "account_at_end",
-        timePeriod: "23:59:59",
-        receivedAt
-    };
-}
-
-export function createFreedomRouteHandlers(dependencies) {
-  /**
-   * @param {string} message
-   * @returns {TradeNetRouteError}
-   */
+export function createFreedomStreamRouteHandlers(dependencies) {
+  /** @param {string} message @returns {TradeNetRouteError} */
   function createTradeNetRouteError(message) {
     return /** @type {TradeNetRouteError} */ (new Error(message));
   }
 
   const {
-    getPortfolioStateStub,
     getBrokerStreamStub,
     ensureBrokerStreamCooldownMigrated,
-    withProviderCache,
     fetchWithTimeout,
     logServerDiagnostic
   } = dependencies;
@@ -461,12 +151,13 @@ async function invalidateFreedomDiagnosticSession(env, sid) {
     }
 }
 
+/** @param {Env} env @param {Record<string,string>} corsHeaders @returns {Promise<FreedomOrdersResult>} */
 async function diagnoseFreedomOrdersStream(env, corsHeaders) {
     const sid = await createFreedomDiagnosticSession(env, corsHeaders);
     const startedAt = Date.now();
-    let sanitizedOrders = { order: [] };
-    let sanitizedTrades = { trade: [] };
-    const diagnostics = {
+    /** @type {ReturnType<typeof sanitizeFreedomActiveOrders>["orders"]} */ let sanitizedOrders = { order: [] };
+    /** @type {ReturnType<typeof sanitizeFreedomActiveOrders>["trades"]} */ let sanitizedTrades = { trade: [] };
+    /** @type {FreedomOrdersDiagnostics} */ const diagnostics = {
         endpoint: "wss.tradernet.com",
         phase: "connecting",
         handshakeResponseReceived: false,
@@ -500,12 +191,13 @@ async function diagnoseFreedomOrdersStream(env, corsHeaders) {
         elapsedMs: Date.now() - startedAt
     });
 
-    return await new Promise((resolve, reject) => {
-        let socket = null;
+    return await /** @type {Promise<FreedomOrdersResult>} */ (new Promise((resolve, reject) => {
+        /** @type {WebSocket|null} */ let socket = null;
         let settled = false;
-        let timeoutId;
+        /** @type {ReturnType<typeof setTimeout>} */ let timeoutId;
         const abortController = new AbortController();
 
+        /** @param {TradeNetRouteError|null} error */
         const finish = (error) => {
             if (settled) return;
             settled = true;
@@ -572,7 +264,7 @@ async function diagnoseFreedomOrdersStream(env, corsHeaders) {
                         const mode = String(payload?.mode || "").trim().toLowerCase();
                         diagnostics.sessionMode = ["prod", "demo", "test", "paper", "beta"].includes(mode) ? mode : "unknown";
                         if (diagnostics.isDemo === true || payload?.real === false ||
-                            ["demo", "test", "paper", "beta"].includes(diagnostics.sessionMode)) {
+                            ["demo", "test", "paper", "beta"].includes(diagnostics.sessionMode ?? "")) {
                             diagnostics.phase = "demo_session";
                             const error = createTradeNetRouteError("TradeNet authenticated a demo or non-production session.");
                             error.status = 403;
@@ -602,7 +294,7 @@ async function diagnoseFreedomOrdersStream(env, corsHeaders) {
                                 : Array.isArray(orderPayload?.orders) ? orderPayload.orders : [];
                         const tradeKeyAllowlist = new Set(["acd", "date", "fv", "go_sum", "id", "p", "profit", "q", "v"]);
                         const tradeValueFields = ["acd", "fv", "go_sum", "p", "profit", "q", "v"];
-                        const tradeRows = [];
+                        /** @type {Array<{instrument:string, trade:Record<string, unknown>}>} */ const tradeRows = [];
                         for (const order of orderRows) {
                             const executions = Array.isArray(order?.trade) ? order.trade : [];
                             if (executions.length) diagnostics.ordersTradeOrdersCount += 1;
@@ -686,7 +378,7 @@ async function diagnoseFreedomOrdersStream(env, corsHeaders) {
             error.status = abortController.signal.aborted ? 504 : 502;
             finish(error);
         });
-    });
+    }));
 }
 
 
@@ -813,7 +505,7 @@ function summarizeFreedomStreamEvent(eventName, payload) {
             ["payload", payload]
         ];
         let containerPath = "none";
-        let container = null;
+        /** @type {unknown[]|null} */ let container = null;
         for (const [path, value] of containers) {
             if (Array.isArray(value)) {
                 containerPath = path;
@@ -852,10 +544,11 @@ function summarizeFreedomStreamEvent(eventName, payload) {
             ? Object.keys(sample).filter(key => /^[a-zA-Z][a-zA-Z0-9_]{0,63}$/.test(key) && quoteKeys.has(key)).sort().slice(0, 80)
             : [];
         const returnedSymbols = rows.slice(0, 10).map(row => {
-            if (!isRecord(row)) return null;
-            const key = identifierKeys.find(candidate => typeof row[candidate] === "string");
-            return key ? row[key].slice(0, 64) : null;
-        }).filter(Boolean);
+            if (!row || typeof row !== "object" || Array.isArray(row)) return null;
+            const quoteRow = /** @type {Record<string, unknown>} */ (row);
+            const key = identifierKeys.find(candidate => typeof quoteRow[candidate] === "string");
+            return key ? String(quoteRow[key]).slice(0, 64) : null;
+        }).filter((value) => typeof value === "string");
         const keyedSymbols = containerPath === "payload.object_values" ? keys(payload).slice(0, 10) : [];
         return {
             event: eventName,
@@ -911,6 +604,16 @@ function summarizeFreedomStreamEvent(eventName, payload) {
     throw new Error("Unsupported TradeNet stream event.");
 }
 
+/**
+ * @param {Env} env
+ * @param {string} eventName
+ * @param {boolean} includePayload
+ * @param {unknown} subscriptionData
+ * @param {((payload: unknown) => boolean|void)|undefined} onPayload
+ * @param {number} collectWindowMs
+ * @param {Record<string,string>} corsHeaders
+ * @returns {Promise<FreedomEventResult>}
+ */
 async function diagnoseFreedomEventStream(
     env,
     eventName,
@@ -924,10 +627,10 @@ async function diagnoseFreedomEventStream(
     const startedAt = Date.now();
     const responseEventName = eventName === "quotes" ? "q" : eventName;
     const subscriptionEventName = eventName === "b" ? "orderBook" : eventName;
-    let eventSummary = null;
-    let eventPayload = null;
-    let collectionStartedAt = null;
-    const diagnostics = {
+    /** @type {Record<string, unknown>|null} */ let eventSummary = null;
+    /** @type {unknown} */ let eventPayload = null;
+    /** @type {number|null} */ let collectionStartedAt = null;
+    /** @type {FreedomEventDiagnostics} */ const diagnostics = {
         endpoint: "wss.tradernet.com",
         requestedEvent: eventName,
         subscriptionEvent: subscriptionEventName,
@@ -959,11 +662,12 @@ async function diagnoseFreedomEventStream(
         elapsedMs: Date.now() - startedAt
     });
 
-    return await new Promise((resolve, reject) => {
-        let socket = null;
+    return await /** @type {Promise<FreedomEventResult>} */ (new Promise((resolve, reject) => {
+        /** @type {WebSocket|null} */ let socket = null;
         let settled = false;
         let timeoutId;
         const abortController = new AbortController();
+        /** @param {TradeNetRouteError|null} error */
         const finish = error => {
             if (settled) return;
             settled = true;
@@ -1028,7 +732,7 @@ async function diagnoseFreedomEventStream(
                         const mode = String(userData?.mode || "").trim().toLowerCase();
                         diagnostics.sessionMode = ["prod", "demo", "test", "paper", "beta"].includes(mode) ? mode : "unknown";
                         if (diagnostics.isDemo === true || userData?.real === false ||
-                            ["demo", "test", "paper", "beta"].includes(diagnostics.sessionMode)) {
+                            ["demo", "test", "paper", "beta"].includes(diagnostics.sessionMode ?? "")) {
                             diagnostics.phase = "demo_session";
                             const error = createTradeNetRouteError("TradeNet authenticated a demo or non-production session.");
                             error.status = 403;
@@ -1049,8 +753,8 @@ async function diagnoseFreedomEventStream(
                             } catch (error) {
                                 diagnostics.phase = "payload_processing_failed";
                                 const payloadError = error instanceof Error
-                                    ? error
-                                    : new Error("TradeNet stream payload could not be processed.");
+                                    ? /** @type {TradeNetRouteError} */ (error)
+                                    : /** @type {TradeNetRouteError} */ (new Error("TradeNet stream payload could not be processed."));
                                 if (!Number.isFinite(Number(payloadError.status))) payloadError.status = 502;
                                 finish(payloadError);
                                 return;
@@ -1114,7 +818,7 @@ async function diagnoseFreedomEventStream(
             error.status = abortController.signal.aborted ? 504 : 502;
             finish(error);
         });
-    });
+    }));
 }
 
 function sanitizeFreedomStreamQuote(payload, requestedSymbol) {
@@ -1373,9 +1077,8 @@ function sanitizeFreedomStreamQuote(payload, requestedSymbol) {
     }
   }
 
+
   /**
-   * Read-only TradeNet REST and diagnostic action routes.
-   *
    * @param {Request} request
    * @param {Env} env
    * @param {URL} incomingUrl
@@ -1386,143 +1089,7 @@ function sanitizeFreedomStreamQuote(payload, requestedSymbol) {
    * @param {Record<string, string>} corsHeaders
    * @returns {Promise<Response | null>}
    */
-  async function handleFreedomRoute(request, env, incomingUrl, action, symbol, accountRole, accountId, corsHeaders) {
-            if (action === "freedom-fx-rates") {
-                const baseCurrency = (incomingUrl.searchParams.get("baseCurrency") || "").trim().toUpperCase();
-                const currencies = (incomingUrl.searchParams.get("currencies") || "")
-                    .split(",").map(value => value.trim().toUpperCase());
-                const requestedDate = incomingUrl.searchParams.get("date") || "";
-                const sourceParam = incomingUrl.searchParams.get("source");
-                const requestedSource = sourceParam === null ? null : sourceParam.trim().toUpperCase();
-                if (!/^[A-Z]{3}$/.test(baseCurrency) ||
-                    currencies.length < 1 || currencies.length > 20 ||
-                    currencies.some(currency => !/^[A-Z]{3}$/.test(currency) || currency === baseCurrency) ||
-                    new Set(currencies).size !== currencies.length ||
-                    !isValidDateOnly(requestedDate) ||
-                    (requestedSource !== null && !/^[A-Z0-9_-]{1,24}$/.test(requestedSource))) {
-                    return jsonError("Provide a valid base currency, 1–20 distinct quote currencies, an exact YYYY-MM-DD date, and a supported optional source code.", 400, corsHeaders);
-                }
-                if (!env.FREEDOM_PUBLIC_KEY || !env.FREEDOM_PRIVATE_KEY) {
-                    return jsonError("Freedom market-data credentials are not configured in the Worker.", 503, corsHeaders);
-                }
-                if (!env.PORTFOLIO_STATE_DO) {
-                    return jsonError("The shared historical FX rate limiter is unavailable.", 503, corsHeaders);
-                }
-
-                const requestContract = {
-                    baseCurrency,
-                    currencies,
-                    requestedDate,
-                    source: requestedSource
-                };
-                const requestDigest = await crypto.subtle.digest(
-                    "SHA-256",
-                    new TextEncoder().encode(JSON.stringify(requestContract))
-                );
-                const cacheKey = Array.from(new Uint8Array(requestDigest))
-                    .map(byte => byte.toString(16).padStart(2, "0")).join("");
-                const fxStub = getPortfolioStateStub(env);
-                if (!fxStub) {
-                    return jsonError("Historical FX rate protection is temporarily unavailable.", 503, corsHeaders);
-                }
-                let prepareResponse;
-                try {
-                    prepareResponse = await fxStub.fetch(new Request(
-                        "https://portfolio-state.internal/internal/historical-fx-cache",
-                        {
-                            method: "POST",
-                            headers: { "Content-Type": "application/json" },
-                            body: JSON.stringify({ mode: "prepare", key: cacheKey })
-                        }
-                    ));
-                } catch (error) {
-                    logServerDiagnostic("error", "historical_fx_cache_reservation_failed", error);
-                    return jsonError("Historical FX rate protection is temporarily unavailable.", 503, corsHeaders);
-                }
-                const prepared = await prepareResponse.json().catch(() => null);
-                if (!prepareResponse.ok || !prepared || typeof prepared.status !== "string") {
-                    return jsonError("Historical FX rate protection is temporarily unavailable.", 503, corsHeaders);
-                }
-                if (prepared.status === "cached" && prepared.value) {
-                    return new Response(JSON.stringify({
-                        ok: true, provider: "Freedom TradeNet", cached: true, data: prepared.value
-                    }), { headers: { ...corsHeaders, "Cache-Control": "no-store" } });
-                }
-                if (prepared.status === "limited") {
-                    const retryAfter = Number.isSafeInteger(prepared.retryAfterSeconds)
-                        ? Math.max(1, prepared.retryAfterSeconds)
-                        : 60;
-                    return jsonError("TradeNet's historical FX request limit has been reached. Retry after the indicated interval.", 429, {
-                        ...corsHeaders,
-                        "Cache-Control": "no-store",
-                        "Retry-After": String(retryAfter)
-                    });
-                }
-                if (prepared.status !== "reserved") {
-                    return jsonError("Historical FX rate protection returned an invalid reservation.", 503, corsHeaders);
-                }
-
-                try {
-                    const params = {
-                        base_currency: baseCurrency,
-                        currencies,
-                        date: requestedDate,
-                        ...(requestedSource ? { source: requestedSource } : {})
-                    };
-                    const upstream = await requestTradeNet(env, "getCrossRatesForDate", params);
-                    const data = normalizeTradeNetHistoricalFxResponse(upstream, requestContract, Date.now());
-                    if (!data) {
-                        return jsonError("TradeNet returned an unsupported historical FX response.", 502, corsHeaders);
-                    }
-                    const ttlMs = data.quality === "complete" ? 24 * 60 * 60 * 1000 : data.quality === "unavailable" ? 180_000 : 60_000;
-                    try {
-                        const cacheResponse = await fxStub.fetch(new Request(
-                            "https://portfolio-state.internal/internal/historical-fx-cache",
-                            {
-                                method: "POST",
-                                headers: { "Content-Type": "application/json" },
-                                body: JSON.stringify({ mode: "store", key: cacheKey, value: data, ttlMs })
-                            }
-                        ));
-                        if (!cacheResponse.ok) {
-                            logServerDiagnostic("warn", "historical_fx_cache_store_failed", new Error("Durable FX cache write failed."));
-                        }
-                    } catch (error) {
-                        // Reservation already consumed the upstream quota; returning
-                        // this validated response is safe even if caching failed.
-                        logServerDiagnostic("warn", "historical_fx_cache_store_failed", error);
-                    }
-                    return new Response(JSON.stringify({
-                        ok: true, provider: "Freedom TradeNet", cached: false, data
-                    }), { headers: { ...corsHeaders, "Cache-Control": "no-store" } });
-                } catch (error) {
-                    const upstreamStatus = Number(error?.status);
-                    const safeStatus = [401, 403, 429].includes(upstreamStatus) ? upstreamStatus : 502;
-                    const safeError = getTradeNetErrorResponse({ status: safeStatus, diagnostics: error?.diagnostics });
-                    return jsonError(
-                        safeError.message,
-                        safeError.status,
-                        { ...corsHeaders, "Cache-Control": "no-store" }
-                    );
-                }
-            }
-
-            // Read-only Freedom TradeNet connectivity probe. Never accepts a command from the client.
-            if (action === "freedom-test") {
-                if (request.method !== "GET") {
-                    return jsonError("Freedom test only supports GET.", 405, corsHeaders);
-                }
-                await requestTradeNet(env);
-                // Never expose account positions or balances in a connectivity probe.
-                return new Response(JSON.stringify({
-                    ok: true,
-                    provider: "Freedom TradeNet",
-                    message: "Authenticated read-only request succeeded."
-                }), { headers: corsHeaders });
-            }
-
-            // Authenticated read-only TradeNet WebSocket orders snapshot.
-            // The response includes sanitized normalized order rows plus preview metadata; the SID and raw payload never leave the Worker.
+  async function handleFreedomStreamRoute(request, env, incomingUrl, action, symbol, accountRole, accountId, corsHeaders) {
             if (action === "freedom-orders-stream") {
                 if (request.method !== "GET") {
                     return jsonError("Freedom orders stream diagnostic only supports GET.", 405, corsHeaders);
@@ -1542,10 +1109,11 @@ function sanitizeFreedomStreamQuote(payload, requestedSymbol) {
                         ...(eventsConfirmed ? { data: { orders: ordersSnapshot, trades: tradesSnapshot } } : {})
                     }), { headers: { ...corsHeaders, "Cache-Control": "no-store" } });
                 } catch (error) {
-                    if (error?.freedomDiagnosticSid) {
-                        await invalidateFreedomDiagnosticSession(env, error.freedomDiagnosticSid);
+                    const routeError = /** @type {TradeNetRouteError} */ (error);
+                    if (routeError.freedomDiagnosticSid) {
+                        await invalidateFreedomDiagnosticSession(env, routeError.freedomDiagnosticSid);
                     }
-                    const safeError = getTradeNetErrorResponse(error);
+                    const safeError = getTradeNetErrorResponse(routeError);
                     return new Response(JSON.stringify({
                         ok: false,
                         error: safeError.message,
@@ -1558,6 +1126,7 @@ function sanitizeFreedomStreamQuote(payload, requestedSymbol) {
             }
 
             // Authenticated, read-only diagnostics for allowlisted TradeNet event subscriptions.
+
             if (action === "freedom-event-stream") {
                 const eventName = incomingUrl.searchParams.get("event") || "";
                 let subscriptionData;
@@ -1597,10 +1166,11 @@ function sanitizeFreedomStreamQuote(payload, requestedSymbol) {
                         diagnostics: Object.fromEntries(Object.entries(result).filter(([key]) => key !== "eventSummary"))
                     }), { headers: { ...corsHeaders, "Cache-Control": "no-store" } });
                 } catch (error) {
-                    if (error?.freedomDiagnosticSid) {
-                        await invalidateFreedomDiagnosticSession(env, error.freedomDiagnosticSid);
+                    const routeError = /** @type {TradeNetRouteError} */ (error);
+                    if (routeError.freedomDiagnosticSid) {
+                        await invalidateFreedomDiagnosticSession(env, routeError.freedomDiagnosticSid);
                     }
-                    const safeError = getTradeNetErrorResponse(error);
+                    const safeError = getTradeNetErrorResponse(routeError);
                     return new Response(JSON.stringify({
                         ok: false,
                         event: eventName,
@@ -1609,6 +1179,7 @@ function sanitizeFreedomStreamQuote(payload, requestedSymbol) {
                     }), { status: 200, headers: { ...corsHeaders, "Cache-Control": "no-store" } });
                 }
             }
+
 
             if (action === "freedom-market-depth") {
                 if (accountRole !== "admin") {
@@ -1637,13 +1208,19 @@ function sanitizeFreedomStreamQuote(payload, requestedSymbol) {
                                 depthUpdates.push(payload);
                                 return depthUpdates.length <= 10000;
                             }
-                            const sourceRows = field => Array.isArray(payload[field])
-                                ? payload[field]
-                                : field === "del" && Number.isSafeInteger(payload[field])
-                                    ? [payload[field]]
-                                    : payload[field] !== null && typeof payload[field] === "object"
-                                        ? [payload[field]]
+                            const depthPayload = /** @type {Record<string, unknown>} */ (payload);
+                            const sourceRows = field => Array.isArray(depthPayload[field])
+                                ? depthPayload[field]
+                                : field === "del" && typeof depthPayload[field] === "number" && Number.isSafeInteger(depthPayload[field])
+                                    ? [depthPayload[field]]
+                                    : depthPayload[field] !== null && typeof depthPayload[field] === "object"
+                                        ? [depthPayload[field]]
                                         : [];
+                            const sanitizeDepthRow = row => {
+                                if (row === null || typeof row !== "object" || Array.isArray(row)) return null;
+                                const depthRow = /** @type {Record<string, unknown>} */ (row);
+                                return { k: depthRow.k, p: depthRow.p, q: depthRow.q, s: depthRow.s };
+                            };
                             const rowCount = ["ins", "upd", "del"].reduce(
                                 (total, field) => total + sourceRows(field).length,
                                 0
@@ -1654,11 +1231,11 @@ function sanitizeFreedomStreamQuote(payload, requestedSymbol) {
                             }
                             depthUpdateRowCount += rowCount;
                             const safeUpdate = {
-                                ...(typeof payload.i === "string" ? { i: payload.i } : {}),
-                                ...(Number.isSafeInteger(payload.n) ? { n: payload.n } : {}),
-                                ...(Number.isSafeInteger(payload.cnt) ? { cnt: payload.cnt } : {}),
-                                ...(Number.isFinite(payload.min_step) ? { min_step: payload.min_step } : {}),
-                                ...(Number.isFinite(payload.step_price) ? { step_price: payload.step_price } : {})
+                                ...(typeof depthPayload.i === "string" ? { i: depthPayload.i } : {}),
+                                ...(typeof depthPayload.n === "number" && Number.isSafeInteger(depthPayload.n) ? { n: depthPayload.n } : {}),
+                                ...(typeof depthPayload.cnt === "number" && Number.isSafeInteger(depthPayload.cnt) ? { cnt: depthPayload.cnt } : {}),
+                                ...(typeof depthPayload.min_step === "number" && Number.isFinite(depthPayload.min_step) ? { min_step: depthPayload.min_step } : {}),
+                                ...(typeof depthPayload.step_price === "number" && Number.isFinite(depthPayload.step_price) ? { step_price: depthPayload.step_price } : {})
                             };
                             for (const field of ["ins", "upd", "del"]) {
                                 const fieldRows = sourceRows(field);
@@ -1666,9 +1243,7 @@ function sanitizeFreedomStreamQuote(payload, requestedSymbol) {
                                     safeUpdate[field] = fieldRows.map(row =>
                                         field === "del" && Number.isSafeInteger(row) && row >= 0
                                             ? row
-                                            : row !== null && typeof row === "object"
-                                                ? { k: row.k, p: row.p, q: row.q, s: row.s }
-                                                : null
+                                            : sanitizeDepthRow(row)
                                     );
                                 }
                             }
@@ -1702,12 +1277,13 @@ function sanitizeFreedomStreamQuote(payload, requestedSymbol) {
                         data: depth
                     }), { headers: { ...corsHeaders, "Cache-Control": "no-store" } });
                 } catch (error) {
-                    if (error?.freedomDiagnosticSid) {
-                        await invalidateFreedomDiagnosticSession(env, error.freedomDiagnosticSid);
+                    const routeError = /** @type {TradeNetRouteError} */ (error);
+                    if (routeError.freedomDiagnosticSid) {
+                        await invalidateFreedomDiagnosticSession(env, routeError.freedomDiagnosticSid);
                     }
-                    const upstreamStatus = Number(error?.status);
+                    const upstreamStatus = Number(routeError.status);
                     const status = [401, 403, 429, 503].includes(upstreamStatus) ? upstreamStatus : 502;
-                    const safeError = getTradeNetErrorResponse(error, status);
+                    const safeError = getTradeNetErrorResponse(routeError, status);
                     return new Response(JSON.stringify({
                         ok: false,
                         provider: "Freedom TradeNet",
@@ -1719,105 +1295,13 @@ function sanitizeFreedomStreamQuote(payload, requestedSymbol) {
 
             // Compact public US-equities status for admin and guest workspaces.
             // Raw market rows, schedules, account data, and diagnostics stay server-side.
-            if (action === "freedom-market-status") {
-                try {
-                    const result = await diagnoseFreedomEventStream(env, "markets", false, undefined, undefined, 0, corsHeaders);
-                    const eventsConfirmed = result.connectionOpened &&
-                        result.userDataReceived && result.eventReceived &&
-                        result.isDemo !== true && result.sessionMode === "prod";
-                    const marketStatus = eventsConfirmed
-                        ? selectFreedomUsMarketStatus(result.eventSummary)
-                        : null;
-                    if (!marketStatus) {
-                        return new Response(JSON.stringify({
-                            ok: false,
-                            error: "US equity market status is temporarily unavailable."
-                        }), { status: 502, headers: { ...corsHeaders, "Cache-Control": "no-store" } });
-                    }
-                    return new Response(JSON.stringify({
-                        ok: true,
-                        provider: "Freedom TradeNet",
-                        marketStatus,
-                        updatedAt: Date.now()
-                    }), { headers: { ...corsHeaders, "Cache-Control": "no-store" } });
-                } catch (error) {
-                    if (error?.freedomDiagnosticSid) {
-                        await invalidateFreedomDiagnosticSession(env, error.freedomDiagnosticSid);
-                    }
-                    const upstreamStatus = Number(error?.status);
-                    const status = [401, 403, 423, 429, 503].includes(upstreamStatus) ? upstreamStatus : 502;
-                    const headers = new Headers(corsHeaders);
-                    headers.set("Cache-Control", "no-store");
-                    const safeError = getTradeNetErrorResponse(error, status);
-                    const retryAfterSeconds = safeError.diagnostics?.retryAfterSeconds;
-                    if (retryAfterSeconds) headers.set("Retry-After", String(retryAfterSeconds));
-                    return new Response(JSON.stringify({
-                        ok: false,
-                        error: safeError.message,
-                        ...(safeError.diagnostics ? { diagnostics: safeError.diagnostics } : {})
-                    }), { status: safeError.status, headers });
-                }
-            }
 
-            // Admin-only sanitized, fully-loaded portfolio event snapshot for read-only REST reconciliation.
-            if (action === "freedom-portfolio-snapshot") {
-                try {
-                    const result = await diagnoseFreedomEventStream(env, "portfolio", true, undefined, undefined, 0, corsHeaders);
-                    const eventsConfirmed = result.connectionOpened &&
-                        result.userDataReceived && result.eventReceived &&
-                        result.isDemo !== true && result.sessionMode === "prod";
-                    if (!eventsConfirmed) {
-                        return new Response(JSON.stringify({
-                            ok: false,
-                            error: "TradeNet portfolio WebSocket snapshot was not confirmed.",
-                            diagnostics: Object.fromEntries(Object.entries(result).filter(([key]) => !["eventSummary", "eventPayload"].includes(key)))
-                        }), { status: 502, headers: { ...corsHeaders, "Cache-Control": "no-store" } });
-                    }
-                    const portfolioPayload = result.eventPayload?.portfolio ?? result.eventPayload?.ps ?? result.eventPayload;
-                    if (!portfolioPayload || portfolioPayload.loaded !== true ||
-                        !Array.isArray(portfolioPayload.acc) || !Array.isArray(portfolioPayload.pos)) {
-                        throw createTradeNetSafeError("portfolio_snapshot_incomplete");
-                    }
-                    const sanitized = sanitizeFreedomPositions({ data: { result: { ps: portfolioPayload } } });
-                    return new Response(JSON.stringify({
-                        ok: true,
-                        provider: "Freedom TradeNet",
-                        source: "authenticated_websocket",
-                        data: sanitized.data,
-                        diagnostics: {
-                            phase: result.phase,
-                            handshakeStatus: result.handshakeStatus,
-                            elapsedMs: result.elapsedMs,
-                            accountsCount: sanitized.data.result.ps.acc.length,
-                            positionsCount: sanitized.data.result.ps.pos.length
-                        }
-                    }), { headers: { ...corsHeaders, "Cache-Control": "no-store" } });
-                } catch (error) {
-                    if (error?.freedomDiagnosticSid) {
-                        await invalidateFreedomDiagnosticSession(env, error.freedomDiagnosticSid);
-                    }
-                    const upstreamStatus = Number(error?.status);
-                    const status = [401, 403, 423, 429, 503].includes(upstreamStatus) ? upstreamStatus : 502;
-                    const headers = new Headers(corsHeaders);
-                    headers.set("Cache-Control", "no-store");
-                    const safeError = getTradeNetErrorResponse(error, status);
-                    const retryAfterSeconds = safeError.diagnostics?.retryAfterSeconds;
-                    if (retryAfterSeconds) headers.set("Retry-After", String(retryAfterSeconds));
-                    return new Response(JSON.stringify({
-                        ok: false,
-                        error: safeError.message,
-                        ...(safeError.diagnostics ? { diagnostics: safeError.diagnostics } : {})
-                    }), { status: safeError.status, headers });
-                }
-            }
-
-            // Authenticated one-shot quote stream diagnostic. This does not replace REST quote retrieval.
             if (action === "freedom-quote-stream") {
                 const quoteSymbol = symbol.trim().toUpperCase();
                 if (!quoteSymbol || !/^[A-Z0-9.^=-]{1,32}$/.test(quoteSymbol)) {
                     return jsonError("Provide exactly one valid TradeNet ticker symbol.", 400, corsHeaders);
                 }
-                let quoteStreamDiagnostics = null;
+                /** @type {Record<string, unknown>|null} */ let quoteStreamDiagnostics = null;
                 try {
                     const result = await diagnoseFreedomEventStream(env, "quotes", true, [quoteSymbol], undefined, 0, corsHeaders);
                     quoteStreamDiagnostics = {
@@ -1865,12 +1349,13 @@ function sanitizeFreedomStreamQuote(payload, requestedSymbol) {
                         }
                     }), { headers: { ...corsHeaders, "Cache-Control": "no-store" } });
                 } catch (error) {
-                    if (error?.freedomDiagnosticSid) {
-                        await invalidateFreedomDiagnosticSession(env, error.freedomDiagnosticSid);
+                    const routeError = /** @type {TradeNetRouteError} */ (error);
+                    if (routeError.freedomDiagnosticSid) {
+                        await invalidateFreedomDiagnosticSession(env, routeError.freedomDiagnosticSid);
                     }
-                    const upstreamStatus = Number(error?.status);
+                    const upstreamStatus = Number(routeError.status);
                     const status = [401, 403, 429, 503].includes(upstreamStatus) ? upstreamStatus : 502;
-                    const safeError = getTradeNetErrorResponse(error, status);
+                    const safeError = getTradeNetErrorResponse(routeError, status);
                     return new Response(JSON.stringify({
                         ok: false,
                         provider: "Freedom TradeNet",
@@ -1883,319 +1368,17 @@ function sanitizeFreedomStreamQuote(payload, requestedSymbol) {
 
             // Read-only positions retrieval. The command is fixed server-side;
             // clients cannot pass arbitrary TradeNet commands or order operations.
-            if (action === "freedom-positions") {
-                if (request.method !== "GET") {
-                    return jsonError("Freedom positions only supports GET.", 405, corsHeaders);
-                }
-                const rawData = await requestTradeNet(env, "getPositionJson");
-                let data;
-                try {
-                    data = sanitizeFreedomPositions(rawData);
-                } catch (error) {
-                    return jsonError(getTradeNetErrorResponse(error).message, 502, corsHeaders);
-                }
-                // Keep the gateway envelope shallow: the frontend normalizer expects
-                // data.result.ps, not data.data.result.ps.
-                return new Response(JSON.stringify({
-                    ok: true,
-                    provider: "Freedom TradeNet",
-                    data: data.data
-                }), { headers: corsHeaders });
-            }
-
-            // Stored broker-reported Net Assets history is available only to administrators.
-            if (action === "freedom-net-assets-history") {
-                if (request.method !== "GET") {
-                    return jsonError("Broker Net Assets history only supports GET.", 405, {
-                        ...corsHeaders, "Cache-Control": "no-store"
-                    });
-                }
-                if (accountRole !== "admin" || !accountId) {
-                    return jsonError("An administrator portfolio account is required for broker reports.", 403, {
-                        ...corsHeaders, "Cache-Control": "no-store"
-                    });
-                }
-                // Production history is owned by the v3 BrokerStreamDO. Do not fall back
-                // to the v1 portfolio namespace for this new persistence contract.
-                if (!env?.BROKER_STREAM_DO) {
-                    return jsonError("Broker Net Assets history storage is unavailable.", 503, {
-                        ...corsHeaders, "Cache-Control": "no-store"
-                    });
-                }
-                try {
-                    const stub = getBrokerStreamStub(env);
-                    if (!stub) throw new Error("Broker stream storage is unavailable.");
-                    const response = await stub.fetch(new Request(
-                        "https://broker-stream.internal/internal/freedom-net-assets-observations"
-                    ));
-                    const payload = await response.json().catch(() => null);
-                    if (!response.ok || payload?.ok !== true || !Array.isArray(payload.observations)) {
-                        throw new Error("Broker Net Assets history is unavailable.");
-                    }
-                    return new Response(JSON.stringify({
-                        ok: true,
-                        provider: "Freedom TradeNet",
-                        observations: payload.observations
-                    }), { headers: { ...corsHeaders, "Cache-Control": "no-store" } });
-                } catch {
-                    return jsonError("Broker Net Assets history is temporarily unavailable.", 503, {
-                        ...corsHeaders, "Cache-Control": "no-store"
-                    });
-                }
-            }
-
-            // Historical Net Assets comes directly from the broker's end-of-day report.
-            // The command, report block, and time cut are fixed server-side.
-            if (action === "freedom-net-assets-report") {
-                if (request.method !== "GET") {
-                    return jsonError("Historical Net Assets reports only support GET.", 405, corsHeaders);
-                }
-                if (accountRole !== "admin" || !accountId) {
-                    return jsonError("An administrator portfolio account is required for broker reports.", 403, corsHeaders);
-                }
-                const reportDate = incomingUrl.searchParams.get("date") || "";
-                if (!isValidDateOnly(reportDate)) {
-                    return jsonError("Provide one valid report date in YYYY-MM-DD format.", 400, corsHeaders);
-                }
-                if (!env.FREEDOM_PUBLIC_KEY || !env.FREEDOM_PRIVATE_KEY) {
-                    return jsonError("Freedom broker-report credentials are not configured in the Worker.", 503, corsHeaders);
-                }
-                const endAt = Date.parse(reportDate + "T00:00:00.000Z");
-                const dateStart = new Date(endAt - 86_400_000).toISOString().slice(0, 10);
-                try {
-                    const rawReport = await requestTradeNet(env, "getBrokerReport", {
-                        date_start: dateStart,
-                        date_end: reportDate,
-                        time_period: "23:59:59",
-                        type: "account_at_end"
-                    });
-                    const observation = sanitizeFreedomBrokerReportNetAssets(rawReport, reportDate, Date.now());
-                    return new Response(JSON.stringify({
-                        ok: true,
-                        provider: "Freedom TradeNet",
-                        observation
-                    }), { headers: { ...corsHeaders, "Cache-Control": "no-store" } });
-                } catch (error) {
-                    const safeError = getTradeNetErrorResponse(error, 502);
-                    return jsonError(safeError.message, safeError.status, {
-                        ...corsHeaders,
-                        "Cache-Control": "no-store"
-                    });
-                }
-            }
-
-            // Standalone raw getOPQ and experimental getTradingLimits diagnostics are intentionally
-            // not exposed as Worker actions. Account portfolio data remains available through the
-            // validated WebSocket snapshot and bounded getPositionJson fallback.
-            // Read-only market data. Commands are fixed server-side; callers cannot submit
-            // arbitrary TradeNet commands or access trading operations.
-            if (["freedom-quote", "freedom-news", "freedom-history"].includes(action)) {
-                if (!symbol || symbol.includes(",")) {
-                    return jsonError("A single valid symbol is required for Freedom market data.", 400, corsHeaders);
-                }
-                if (!env.FREEDOM_PUBLIC_KEY || !env.FREEDOM_PRIVATE_KEY) {
-                    return jsonError("Freedom market-data credentials are not configured in the Worker.", 503, corsHeaders);
-                }
-                const command = action === "freedom-quote" ? "getStockQuotesJson" : action === "freedom-news" ? "getNews" : "getHloc";
-                // requestTradeNet targets the API-key v2 route: the command is in the URL,
-                // and the signed JSON body contains only these method parameters.
-                let params;
-                if (action === "freedom-quote") {
-                    params = { tickers: [symbol] };
-                } else if (action === "freedom-news") {
-                    params = { ticker: symbol, limit: 10 };
-                } else {
-                    // TradeNet getHloc uses a ticker ID, a minute-based timeframe,
-                    // and DD.MM.YYYY HH:mm date bounds. The previous {ticker, interval,
-                    // limit} shape was rejected by the broker with HTTP 400.
-                    const startAtParam = incomingUrl.searchParams.get("startAt");
-                    const endAtParam = incomingUrl.searchParams.get("endAt");
-                    const hasRange = startAtParam !== null || endAtParam !== null;
-                    const endAt = hasRange ? Number(endAtParam) : Date.now();
-                    const startAt = hasRange
-                        ? Number(startAtParam)
-                        : endAt - 90 * 24 * 60 * 60 * 1000;
-                    const maxRangeMs = 366 * 24 * 60 * 60 * 1000;
-                    if ((hasRange && (startAtParam === null || endAtParam === null)) ||
-                        !Number.isSafeInteger(startAt) || !Number.isSafeInteger(endAt) ||
-                        startAt <= 0 || endAt <= startAt || endAt - startAt > maxRangeMs) {
-                        return jsonError("Freedom history date range is invalid or exceeds the one-year limit.", 400, corsHeaders);
-                    }
-                    params = {
-                        id: symbol,
-                        timeframe: 1440,
-                        date_from: formatTradeNetHistoryDate(startAt),
-                        date_to: formatTradeNetHistoryDate(endAt),
-                        count: 0,
-                        intervalMode: "ClosedRay"
-                    };
-                }
-                try {
-                    const data = action === "freedom-quote"
-                        ? await withProviderCache("freedom_quote", symbol, () => requestTradeNet(env, command, params))
-                        : await requestTradeNet(env, command, params);
-                    return new Response(JSON.stringify({ ok: true, provider: "Freedom TradeNet", symbol, data }), { headers: corsHeaders });
-                } catch (error) {
-                    // TradeNet's getNews endpoint currently returns HTTP 404 on some
-                    // deployments/accounts. Keep the news UI usable via the existing
-                    // Finnhub provider, but do not mask quote/history errors.
-                    const upstreamStatus = Number(error?.status);
-                    if (action === "freedom-quote") {
-                        const status = Number(error?.status);
-                        const safeStatus = [400, 401, 403, 408, 425, 429, 500, 502, 503, 504].includes(status) ? status : 502;
-                        const headers = { ...corsHeaders };
-                        if (Number.isFinite(Number(error?.retryAfterSeconds)) && Number(error.retryAfterSeconds) > 0) {
-                            headers["Retry-After"] = String(Math.min(60, Math.ceil(Number(error.retryAfterSeconds))));
-                        }
-                        logServerDiagnostic("warn", "tradenet_quote_request_failed", error);
-                        return jsonError("Freedom TradeNet quote is temporarily unavailable.", safeStatus, headers);
-                    }
-                    if (action !== "freedom-news" || upstreamStatus !== 404) throw error;
-                    const finnhubKey = env.FINNHUB_KEY || env.FINNHUB_API_KEY;
-                    if (!finnhubKey) {
-                        return jsonError("TradeNet news is unavailable (HTTP 404), and the Finnhub fallback key is not configured.", 502, corsHeaders);
-                    }
-                    const newsSymbol = symbol.endsWith(".US") ? symbol.slice(0, -3) : symbol;
-                    const toDate = new Date().toISOString().split("T")[0];
-                    const fromDate = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString().split("T")[0];
-                    const fallbackUrl = new URL("https://finnhub.io/api/v1/company-news");
-                    fallbackUrl.searchParams.set("symbol", newsSymbol);
-                    fallbackUrl.searchParams.set("from", fromDate);
-                    fallbackUrl.searchParams.set("to", toDate);
-                    const fallbackResponse = await fetchWithTimeout(fallbackUrl.toString(), {
-                        headers: { "X-Finnhub-Token": finnhubKey, "Accept": "application/json" }
-                    });
-                    const fallbackData = await fallbackResponse.json().catch(() => null);
-                    if (!fallbackResponse.ok || !Array.isArray(fallbackData)) {
-                        return jsonError("TradeNet news returned HTTP 404 and the Finnhub fallback failed.", 502, corsHeaders);
-                    }
-                    return new Response(JSON.stringify({
-                        ok: true,
-                        provider: "Finnhub fallback (TradeNet news unavailable)",
-                        symbol,
-                        data: fallbackData.slice(0, 10)
-                    }), { headers: corsHeaders });
-                }
-            }
-            // Read-only executed trade history. The command is fixed server-side;
-            // an optional date-only cursor is translated into a bounded broker query.
-            if (action === "freedom-trades") {
-                if (request.method !== "GET") {
-                    return jsonError("Freedom trades only supports GET.", 405, corsHeaders);
-                }
-                const fromDate = incomingUrl.searchParams.get("fromDate");
-                if (fromDate !== null && !isValidDateOnly(fromDate)) {
-                    return jsonError("Trade history start date must use YYYY-MM-DD.", 400, corsHeaders);
-                }
-                const params = fromDate
-                    ? {
-                        beginDate: fromDate + "T00:00:00",
-                        endDate: new Date().toISOString().slice(0, 19),
-                        sort: 0
-                    }
-                    : { sort: 0 };
-                const data = await requestTradeNet(env, "getTradesHistory", params);
-                return new Response(JSON.stringify({
-                    ok: true,
-                    provider: "Freedom TradeNet",
-                    data
-                }), { headers: corsHeaders });
-            }
-
-            // Read-only current active orders. The command and active_only filter are fixed
-            // server-side; clients cannot submit arbitrary broker commands or place orders.
-            if (action === "freedom-orders") {
-                if (request.method !== "GET") {
-                    return jsonError("Freedom orders only supports GET.", 405, corsHeaders);
-                }
-                const rawData = await requestTradeNet(env, "getNotifyOrderJson", { active_only: 1 });
-                let data;
-                try {
-                    data = sanitizeFreedomActiveOrders(rawData);
-                } catch (error) {
-                    return jsonError(getTradeNetErrorResponse(error).message, 502, corsHeaders);
-                }
-                return new Response(JSON.stringify({
-                    ok: true,
-                    provider: "Freedom TradeNet",
-                    data
-                }), { headers: corsHeaders });
-            }
-
-            // Read-only Freedom cashflow history. The command and date filter shape
-            // are fixed server-side; clients can only provide a validated start date.
-            if (action === "freedom-cashflows") {
-                if (request.method !== "GET") {
-                    return jsonError("Freedom cashflows only supports GET.", 405, corsHeaders);
-                }
-                const fromDate = incomingUrl.searchParams.get("fromDate");
-                if (fromDate !== null && !isValidDateOnly(fromDate)) {
-                    return jsonError("Cashflow start date must use YYYY-MM-DD.", 400, corsHeaders);
-                }
-                // TradeNet's getUserCashFlows is paginated (1,000 rows by
-                // default). Do not expose a partial first page as complete history.
-                try {
-                    const data = await fetchAllTradeNetCashflows(env, fromDate || undefined);
-                    return new Response(JSON.stringify({
-                        ok: true,
-                        provider: "Freedom TradeNet",
-                        data
-                    }), { headers: corsHeaders });
-                } catch (error) {
-                    return jsonError(getTradeNetErrorResponse(error).message, 502, corsHeaders);
-                }
-            }
-
-
     return null;
   }
 
-  async function captureScheduledBrokerNetAssets(env, reportDate) {
-    if (!isValidDateOnly(reportDate)) {
-      throw createTradeNetRouteError("Scheduled broker report date is invalid.");
-    }
-    if (!env.FREEDOM_PUBLIC_KEY || !env.FREEDOM_PRIVATE_KEY) {
-      const error = createTradeNetRouteError("Freedom broker-report credentials are not configured in the Worker.");
-      error.status = 503;
-      throw error;
-    }
-
-    // Reuse the canonical v3 session owner and its one-time v1 cooldown migration.
-    // This preflight fails closed for provider lockouts and never invents retry timing.
-    const sessionFailure = await ensureFreedomTradeNetSession(env, {});
-    if (sessionFailure) {
-      const payload = await sessionFailure.clone().json().catch(() => null);
-      const error = createTradeNetRouteError(
-        typeof payload?.error === "string" ? payload.error : "TradeNet session preflight failed."
-      );
-      error.status = sessionFailure.status;
-      error.diagnostics = payload?.diagnostics ?? null;
-      throw error;
-    }
-
-    const endAt = Date.parse(reportDate + "T00:00:00.000Z");
-    const dateStart = new Date(endAt - 86_400_000).toISOString().slice(0, 10);
-    try {
-      const rawReport = await requestTradeNet(env, "getBrokerReport", {
-        date_start: dateStart,
-        date_end: reportDate,
-        time_period: "23:59:59",
-        type: "account_at_end"
-      });
-      return sanitizeFreedomBrokerReportNetAssets(rawReport, reportDate, Date.now());
-    } catch (error) {
-      const safeError = getTradeNetErrorResponse(error, 502);
-      const normalized = createTradeNetRouteError(safeError.message);
-      normalized.status = safeError.status;
-      normalized.diagnostics = safeError.diagnostics;
-      throw normalized;
-    }
-  }
-
   return {
-    handleFreedomRoute,
+    handleFreedomStreamRoute,
     handleFreedomStreamTicketRoute,
     handleFreedomWebSocketUpgradeRoute,
-    captureScheduledBrokerNetAssets
+    ensureFreedomTradeNetSession,
+    diagnoseFreedomOrdersStream,
+    diagnoseFreedomEventStream,
+    invalidateFreedomDiagnosticSession,
+    createTradeNetRouteError
   };
 }

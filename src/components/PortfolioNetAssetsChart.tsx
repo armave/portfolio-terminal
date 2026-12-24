@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import {
-  buildNetAssetsObservedPlotBounds,
   buildNetAssetsPeriodBounds,
   buildNetAssetsTrendGeometry,
   downsampleNetAssetsTrendInput,
@@ -9,31 +8,37 @@ import {
 } from '../domain/portfolioNetAssetsChart';
 import {
   createNetAssetsChartInspectionState,
-  positionNetAssetsChartTooltip,
   reduceNetAssetsChartInspection,
   type NetAssetsChartInspectionAction
 } from '../ui/netAssetsChartInspection';
 import {
   getPortfolioPerformancePeriodPreference,
   savePortfolioPerformancePeriodPreference,
-  type PortfolioPerformancePeriod,
   type PortfolioPerformancePeriodPreference
 } from '../services/storage';
 import type { BrokerNetAssetsObservation } from '../types/portfolio';
-import { getAppLanguage } from '../services/i18n';
-import { getDateTimeFormatter } from '../utils/intlFormatters';
-import { nonAuthFieldProps } from '../ui/nonAuthFieldProps';
 import { useApplicationRuntime } from '../ui/ApplicationRuntimeContext';
+import {
+  NET_ASSETS_DAY_MS,
+  NET_ASSETS_PLOT_LEFT,
+  NET_ASSETS_PLOT_RIGHT,
+  clamp,
+  defaultCustomNetAssetsRange,
+  formatCompactAxisMoney,
+  formatUtcDate,
+  formatUtcDateAxisTick,
+  mapTimestampToNavigatorX,
+  rangeForPreference,
+  utcDateInputValue,
+  type NetAssetsRangeBounds
+} from './portfolioNetAssetsChartFormatting';
+import { PortfolioNetAssetsPeriodControls } from './PortfolioNetAssetsPeriodControls';
+import { PortfolioNetAssetsTooltip } from './PortfolioNetAssetsTooltip';
 
 interface PortfolioNetAssetsChartProps {
   observations: readonly BrokerNetAssetsObservation[];
   label: (value: string) => string;
   formatMoney: (value: number, currency: string) => string;
-}
-
-interface NetAssetsRangeBounds {
-  startAt: number;
-  endAt: number;
 }
 
 interface NavigatorDragState {
@@ -56,102 +61,6 @@ interface SvgPointerEvent {
   preventDefault: () => void;
 }
 
-const NET_ASSETS_DAY_MS = 86_400_000;
-const NET_ASSETS_PLOT_LEFT = 160;
-const NET_ASSETS_PLOT_RIGHT = 862;
-const NET_ASSETS_TOOLTIP_MAX_WIDTH = 188;
-const NET_ASSETS_TOOLTIP_AXIS_INSET = 26;
-
-const NET_ASSETS_PERIODS: ReadonlyArray<{
-  period: PortfolioPerformancePeriod;
-  title: string;
-  accessibleLabel: string;
-}> = [
-  { period: 'week', title: '1W', accessibleLabel: 'One week' },
-  { period: 'month', title: '1M', accessibleLabel: 'One month' },
-  { period: 'quarter', title: '3M', accessibleLabel: 'Three months' },
-  { period: 'half-year', title: '6M', accessibleLabel: 'Six months' },
-  { period: 'ytd', title: 'YTD', accessibleLabel: 'Year to date' },
-  { period: 'year', title: '1Y', accessibleLabel: 'One year' },
-  { period: 'three-years', title: '3Y', accessibleLabel: 'Three years' },
-  { period: 'all', title: 'ALL', accessibleLabel: 'All available history' }
-];
-
-function utcDateInputValue(timestamp: number): string {
-  return new Date(timestamp).toISOString().slice(0, 10);
-}
-
-function defaultCustomNetAssetsRange(now = Date.now()): Pick<PortfolioPerformancePeriodPreference, 'startDate' | 'endDate'> {
-  const endAt = Math.max(0, Math.floor(now));
-  return {
-    startDate: utcDateInputValue(Math.max(0, endAt - 29 * NET_ASSETS_DAY_MS)),
-    endDate: utcDateInputValue(endAt)
-  };
-}
-
-function formatUtcDate(timestamp: number): string {
-  return getDateTimeFormatter(getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US', {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-    timeZone: 'UTC'
-  }).format(new Date(timestamp));
-}
-
-function formatUtcDateAxisTick(timestamp: number, selectedSpanMs: number): string {
-  const options = selectedSpanMs < 2 * NET_ASSETS_DAY_MS
-    ? { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' } as const
-    : selectedSpanMs <= 120 * NET_ASSETS_DAY_MS
-      ? { month: 'short', day: 'numeric' } as const
-      : { month: 'short', year: '2-digit' } as const;
-  return getDateTimeFormatter(getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US', {
-    ...options,
-    timeZone: 'UTC'
-  }).format(new Date(timestamp));
-}
-
-function formatCompactAxisMoney(value: number, currency: string): string {
-  const compact = Math.abs(value) >= 1_000;
-  return new Intl.NumberFormat(getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US', {
-    style: 'currency',
-    currency,
-    notation: compact ? 'compact' : 'standard',
-    maximumFractionDigits: compact ? 1 : 2
-  }).format(value);
-}
-
-function formatPercentageChange(value: number | null): string {
-  if (value === null || !Number.isFinite(value)) return '—';
-  const formatted = new Intl.NumberFormat(getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US', {
-    maximumFractionDigits: 2
-  }).format(value);
-  return (value > 0 ? '+' : '') + formatted + '%';
-}
-
-function clamp(value: number, minimum: number, maximum: number): number {
-  return Math.min(maximum, Math.max(minimum, value));
-}
-
-function rangeForPreference(
-  preference: PortfolioPerformancePeriodPreference,
-  observations: readonly BrokerNetAssetsObservation[]
-): NetAssetsRangeBounds | null {
-  const periodBounds = buildNetAssetsPeriodBounds(preference);
-  if (!periodBounds || observations.length === 0) return null;
-  return buildNetAssetsObservedPlotBounds(
-    periodBounds,
-    observations[0].timestamp,
-    observations[observations.length - 1].timestamp
-  );
-}
-
-function mapTimestampToNavigatorX(timestamp: number, bounds: NetAssetsRangeBounds): number {
-  const span = bounds.endAt - bounds.startAt;
-  if (span <= 0) return (NET_ASSETS_PLOT_LEFT + NET_ASSETS_PLOT_RIGHT) / 2;
-  return NET_ASSETS_PLOT_LEFT +
-    ((timestamp - bounds.startAt) / span) * (NET_ASSETS_PLOT_RIGHT - NET_ASSETS_PLOT_LEFT);
-}
-
 export function PortfolioNetAssetsChart({
   observations,
   label,
@@ -170,7 +79,6 @@ export function PortfolioNetAssetsChart({
   const inspectionStateRef = useRef(inspectionState);
   const chartContainerRef = useRef<HTMLDivElement | null>(null);
   const chartSvgRef = useRef<SVGSVGElement | null>(null);
-  const tooltipRef = useRef<HTMLDivElement | null>(null);
   const inspectionFrameRef = useRef<number | null>(null);
   const navigatorDragRef = useRef<NavigatorDragState | null>(null);
   const navigatorDraftBoundsRef = useRef<NetAssetsRangeBounds | null>(null);
@@ -611,71 +519,11 @@ export function PortfolioNetAssetsChart({
         </div>
       )}
 
-      <div class="mt-3 flex flex-wrap gap-1.5" role="group" aria-label={label('Net assets period')} data-testid="net-assets-period-controls">
-        {NET_ASSETS_PERIODS.map(({ period, title, accessibleLabel }) => (
-          <button
-            type="button"
-            key={period}
-            aria-label={label(accessibleLabel)}
-            aria-pressed={periodPreference.period === period}
-            class={periodPreference.period === period
-              ? 'min-w-10 rounded-md border border-emerald-400 bg-emerald-500 px-2.5 py-2 text-xs font-semibold text-white shadow-sm'
-              : 'min-w-10 rounded-md border border-slate-700 bg-slate-900 px-2.5 py-2 text-xs font-medium text-slate-300 hover:border-slate-500'}
-            onClick={() => updatePeriodPreference({ ...periodPreference, period })}
-          >
-            {label(title)}
-          </button>
-        ))}
-        <button
-          type="button"
-          key="custom"
-          aria-pressed={periodPreference.period === 'custom'}
-          aria-label={label('Custom date range')}
-          class={periodPreference.period === 'custom'
-            ? 'rounded-md border border-emerald-400 bg-emerald-500 px-3 py-2 text-xs font-semibold text-white shadow-sm'
-            : 'rounded-md border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-300 hover:border-slate-500'}
-          onClick={() => updatePeriodPreference({
-            ...defaultCustomNetAssetsRange(),
-            ...periodPreference,
-            period: 'custom'
-          })}
-        >
-          {label('Custom')}
-        </button>
-      </div>
-
-      {periodPreference.period === 'custom' && (
-        <div class="mt-3 grid grid-cols-1 gap-3 rounded-lg border border-slate-800 bg-slate-900/60 p-3 sm:grid-cols-2">
-          <label class="flex flex-col gap-1 text-[10px] font-medium text-slate-400">
-            {label('Start date')}
-            <input
-              type="date"
-              value={periodPreference.startDate || ''}
-              {...nonAuthFieldProps}
-              class="min-h-9 rounded-md border border-slate-700 bg-slate-950 px-2 text-xs text-slate-100"
-              onChange={event => updatePeriodPreference({
-                ...periodPreference,
-                period: 'custom',
-                startDate: event.currentTarget.value
-              })}
-            />
-          </label>
-          <label class="flex flex-col gap-1 text-[10px] font-medium text-slate-400">
-            {label('End date')}
-            <input
-              type="date"
-              value={periodPreference.endDate || ''}
-              {...nonAuthFieldProps}
-              class="min-h-9 rounded-md border border-slate-700 bg-slate-950 px-2 text-xs text-slate-100"
-              onChange={event => updatePeriodPreference({
-                ...periodPreference,
-                period: 'custom',
-                endDate: event.currentTarget.value
-              })}
-            />
-          </label>
-        </div>
-      )}
+      <PortfolioNetAssetsPeriodControls
+        periodPreference={periodPreference}
+        label={label}
+        onPreferenceChange={updatePeriodPreference}
+      />
 
       {!bounds ? (
         <p class="mt-3 rounded-lg border border-amber-900/50 bg-amber-950/20 p-3 text-xs text-amber-200" role="status">
@@ -872,73 +720,20 @@ export function PortfolioNetAssetsChart({
               </g>
 
             </svg>
-            {activeObservation && observationInspection && (() => {
-              const containerRect = chartContainerRef.current?.getBoundingClientRect();
-              const svgRect = chartSvgRef.current?.getBoundingClientRect();
-              let pointAnchor = inspectionState.anchor;
-              const viewBoxWidth = isNarrowViewport ? 440 : 880;
-              const scale = svgRect
-                ? Math.min(svgRect.width / viewBoxWidth, svgRect.height / 212)
-                : 1;
-              const horizontalOffset = svgRect ? (svgRect.width - viewBoxWidth * scale) / 2 : 0;
-              const verticalOffset = svgRect ? (svgRect.height - 212 * scale) / 2 : 0;
-              const svgPointX = activeGeometryPoint
-                ? (isNarrowViewport ? activeGeometryPoint.x * 0.5 : activeGeometryPoint.x)
-                : 0;
-              const pointX = containerRect && svgRect && activeGeometryPoint
-                ? svgRect.left - containerRect.left + horizontalOffset + svgPointX * scale
-                : pointAnchor?.x ?? 0;
-              const pointY = containerRect && svgRect && activeGeometryPoint
-                ? svgRect.top - containerRect.top + verticalOffset + activeGeometryPoint.y * scale
-                : pointAnchor?.y ?? 0;
-              if (!pointAnchor && activeGeometryPoint) pointAnchor = { x: pointX, y: pointY };
-              if (!containerRect || !pointAnchor) return null;
-              const tooltipWidth = tooltipRef.current?.offsetWidth || Math.min(NET_ASSETS_TOOLTIP_MAX_WIDTH, Math.max(1, containerRect.width - 16));
-              const tooltipHeight = tooltipRef.current?.offsetHeight || 120;
-              const position = positionNetAssetsChartTooltip({
-                containerWidth: containerRect.width,
-                containerHeight: containerRect.height,
-                anchorX: pointAnchor.x,
-                anchorY: pointAnchor.y,
-                pointX,
-                pointY,
-                tooltipWidth,
-                tooltipHeight,
-                bottomInset: NET_ASSETS_TOOLTIP_AXIS_INSET
-              });
-              const percentageChange = observationInspection.percentageChange;
-              return (
-                <div
-                  ref={tooltipRef}
-                  class="net-assets-inspection-tooltip"
-                  style={{ left: position.left + 'px', top: position.top + 'px' }}
-                  role="tooltip"
-                  data-testid="net-assets-inspection-tooltip"
-                  data-tooltip-side={position.side}
-                >
-                  <div class="text-[10px] font-semibold tracking-wide text-fuchsia-200">
-                    {formatUtcDate(activeObservation.timestamp)}
-                  </div>
-                  <div class="mt-0.5 flex min-w-0 items-baseline justify-between gap-2 whitespace-nowrap">
-                    <span class="text-sm font-bold tabular-nums text-white">
-                      {formatMoney(activeObservation.netAssets, currency)}
-                    </span>
-                    <span
-                      class="shrink-0 text-[10px] font-semibold tabular-nums text-slate-100"
-                      aria-label={label('Change %')}
-                      data-testid="net-assets-tooltip-change-percent"
-                    >
-                      {formatPercentageChange(percentageChange)}
-                    </span>
-                  </div>
-                  <div class="mt-1 text-[9px] text-slate-500">
-                    {previousObservation
-                      ? label('Previous report') + ': ' + formatUtcDate(previousObservation.timestamp)
-                      : label('No previous broker report')}
-                  </div>
-                </div>
-              );
-            })()}
+            {activeObservation && observationInspection && (
+              <PortfolioNetAssetsTooltip
+                activeObservation={activeObservation}
+                previousObservation={previousObservation}
+                percentageChange={observationInspection.percentageChange}
+                anchor={inspectionState.anchor}
+                activeGeometryPoint={activeGeometryPoint}
+                isNarrowViewport={isNarrowViewport}
+                chartContainerRef={chartContainerRef}
+                chartSvgRef={chartSvgRef}
+                label={label}
+                formatMoney={formatMoney}
+              />
+            )}
             </div>
           </div>
 
