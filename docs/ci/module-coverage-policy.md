@@ -10,11 +10,13 @@ The new `worker/tenantDirectorySchema.js`, `worker/cloudRecordChunking.js`, and 
 
 The live-quote snapshot transformer baseline was measured from PR CI run [#7548](https://github.com/armave/portfolio-terminal/actions/runs/51227915460) on exact commit [`336e16e48eac584e8853c6d5f977a2ef3bd25c10`](https://github.com/armave/portfolio-terminal/commit/336e16e48eac584e8853c6d5f977a2ef3bd25c10), captured on **2026-12-23**. The same report refreshed the `portfolioStore.ts` baseline after the extraction and recorded the unchanged Trades history coordinator coverage under its new application-layer path.
 
+The Freedom route decomposition and v3 broker-stream ownership baseline was measured from successful PR CI run [#51572220638](https://github.com/armave/portfolio-terminal/actions/runs/51572220638) on exact commit [`52927ab60d3476de1e17870206760f9437da0986`](https://github.com/armave/portfolio-terminal/commit/52927ab60d3476de1e17870206760f9437da0986), captured on **2026-12-24**. This report records fresh baselines for `worker.js`, `state-store.js`, `worker/brokerStreamStore.js`, the `worker/freedomRoutes.js` composition root, and all four extracted Freedom modules. New-module minimums are set 2–3 percentage points below the measured values; all pre-existing minimums are retained unchanged.
+
 This is a fresh report from the exact development base used for the implementation. The production baseline was independently checked against [main CI run #6053](https://github.com/armave/portfolio-terminal/actions/runs/48031474995) on commit [`b1cea8d44b98c7fa1d8cabcab1c36b9d3cd67b62`](https://github.com/armave/portfolio-terminal/commit/b1cea8d44b98c7fa1d8cabcab1c36b9d3cd67b62); every configured main-branch module also met these minimums. The older [aggregate coverage baseline](coverage-baseline-2026-11-17.md) remains a historical record.
 
 ## Scope
 
-The policy currently protects 29 production modules across financial calculations, transaction history, portfolio persistence, synchronization, and Worker/DO authorization and broker-integration boundaries:
+The policy currently protects 32 production modules across financial calculations, transaction history, portfolio persistence, synchronization, and Worker/DO authorization and broker-integration boundaries:
 
 - Financial transaction, lot, journal, cost-basis, fee, cashflow, and attribution modules.
 - Canonical portfolio store, migration, subscription, and Trades history synchronization modules.
@@ -28,7 +30,8 @@ Each cell shows **measured baseline / enforced minimum**. Values are percentages
 
 | Module | Lines | Statements | Functions | Branches |
 |---|---:|---:|---:|---:|
-| `worker.js` | 78.24 / 76 | 75.08 / 73 | 76.96 / 74 | 67.18 / 65 |
+| `worker.js` | 91.61 / 76 | 85.97 / 73 | 75.86 / 74 | 82.93 / 65 |
+| `state-store.js` | 85.91 / 77 | 83.33 / 73 | 90.79 / 81 | 79.36 / 72 |
 | `state-store.js` | 79.13 / 77 | 75.43 / 73 | 83.27 / 81 | 74.33 / 72 |
 | `worker/auth.js` | 100.00 / 97 | 100.00 / 97 | 100.00 / 97 | 91.66 / 89 |
 | `worker/rateLimit.js` | 96.00 / 93 | 89.65 / 87 | 100.00 / 97 | 85.00 / 82 |
@@ -41,6 +44,12 @@ Each cell shows **measured baseline / enforced minimum**. Values are percentages
 | `worker/tenantDirectorySchema.js` | 99.02 / 97 | 91.59 / 89 | 100.00 / 98 | 93.95 / 91 |
 | `worker/cloudRecordChunking.js` | 100.00 / 98 | 98.55 / 96 | 100.00 / 98 | 97.72 / 95 |
 | `worker/freedomSocketBroker.js` | 96.62 / 94 | 94.94 / 92 | 100.00 / 98 | 96.42 / 94 |
+| `worker/brokerStreamStore.js` | 86.19 / 85 | 82.19 / 82 | 90.00 / 85 | 79.12 / 75 |
+| `worker/freedomRoutes.js` | 100.00 / 76 | 100.00 / 73 | 100.00 / 74 | 100.00 / 65 |
+| `worker/freedomSanitizers.js` | 97.61 / 95 | 94.15 / 92 | 100.00 / 98 | 81.67 / 79 |
+| `worker/freedomStreamRoutes.js` | 78.02 / 75 | 75.07 / 72 | 80.00 / 77 | 62.50 / 60 |
+| `worker/freedomAccountRoutes.js` | 62.50 / 60 | 61.36 / 59 | 50.00 / 48 | 68.75 / 66 |
+| `worker/freedomMarketDataRoutes.js` | 84.80 / 82 | 82.94 / 80 | 75.00 / 72 | 80.14 / 78 |
 | `src/domain/brokerTransactionReconciliation.ts` | 97.59 / 95 | 94.05 / 92 | 92.55 / 90 | 85.02 / 82 |
 | `src/domain/closedHistoryFeeAudit.ts` | 85.56 / 83 | 83.25 / 80 | 100.00 / 98 | 70.52 / 68 |
 | `src/domain/closedHistoryFees.ts` | 98.55 / 96 | 95.21 / 93 | 97.61 / 95 | 82.86 / 80 |
