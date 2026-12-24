@@ -1,4 +1,5 @@
 import { logSafeDiagnostic } from '../services/safeDiagnostics';
+import { nextLiveQuoteRequestSequence } from '../services/quoteProvider';
 import { createAuthSessionController, createAuthSessionStateStore } from '../application/authSessionController';
 import { createSyncController, createPortfolioSyncController } from '../application/syncController';
 import { createMarketDataController, createMarketDataStatusStore, createTradeNetStreamController } from '../application/marketDataController';
@@ -72,6 +73,10 @@ import { buildPortfolioBackupFilename, createPortfolioBackupBlob, createPortfoli
 import { getLatestRolloverTimestamp, getRolloverTimestampForLocalDate, getZonedDateParts, shiftCalendarDate } from '../domain/rolloverCalendar';
 import {
   fetchYahooDeepStockData,
+  createFreedomQuoteStreamTicket,
+  buildFreedomQuoteStreamSocketUrl,
+  createFreedomAccountStreamTicket,
+  buildFreedomAccountStreamSocketUrl,
   clearCloudHistory,
   clearFreedomCashflowCache,
   pullCloudHistory,

@@ -93,7 +93,7 @@ export interface TradeNetStreamControllerDependencies {
   recordQuote: FreedomQuoteStreamAppRuntimeDependencies['recordQuote'];
   renderAfterUpdate: FreedomQuoteStreamAppRuntimeDependencies['renderAfterUpdate'];
   logAppMessage(message: string): void;
-  logStreamWarning(message?: string): void;
+  logStreamWarning(message?: unknown): void;
   showBlockedNotice(message: string): void;
   launchBackgroundTask?: typeof launchBackgroundTask;
   now?: () => number;
@@ -221,7 +221,7 @@ export function createTradeNetStreamController(
       if (!dependencies.isAdmin() || dependencies.getCurrentSessionKey() !== sessionKey) return false;
       launch(
         () => runtime.start(sessionKey),
-        (error) => dependencies.logStreamWarning(error instanceof Error ? error.message : String(error))
+        (error) => dependencies.logStreamWarning(error)
       );
       return true;
     },
@@ -235,7 +235,7 @@ export function createTradeNetStreamController(
       // Keep the bounded REST snapshot below as the per-symbol freshness backstop.
       launch(
         () => runtime.start(tickers, sessionKey),
-        (error) => dependencies.logStreamWarning(error instanceof Error ? error.message : String(error))
+        (error) => dependencies.logStreamWarning(error)
       );
       return runtime.isConnected();
     },
