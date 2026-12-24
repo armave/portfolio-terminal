@@ -111,11 +111,8 @@ import { calculatePortfolioValuation } from '../domain/portfolioValuation';
 import { formatUSD } from '../utils/formatters';
 import { migrateLegacyCloudHoldingsToPositions, portfolioStore } from '../store/portfolioStore';
 import { createBlankPortfolioState } from '../store/portfolioDefaults';
-import { preservePersistedBrokerFeeAllocations } from '../domain/closedHistoryFees';
 import { normalizeSavedFreedomCashflows, parseFreedomCashflowDate } from '../domain/freedomCashflows';
 import { createFreedomMarginFeeAllocationInputKey } from '../domain/freedomMarginFees';
-import { applyActiveLimitSellTargets, canApplyFreedomBrokerBalance, classifyFreedomPortfolio, getActiveTrancheType, getActiveLimitSellTargets, getActiveTranchesFromTrades, normalizeActiveTrancheMix } from '../domain/freedomPortfolio';
-import { getAssignableActiveTrancheCashQuantity } from '../domain/activeTrancheGuestAssignment';
 import { createGuestPortfolioHydrationRuntime } from '../services/guestPortfolioHydrationRuntime';
 import { createGuestPortfolioAssignmentRuntime } from '../services/guestPortfolioAssignmentRuntime';
 import { createSessionIdentityGuard } from '../utils/sessionIdentityGuard';
@@ -186,7 +183,6 @@ const portfolioBrokerRefreshRuntime = createPortfolioBrokerRefreshRuntime();
 
 // Cached broker limit prices must win over default targets during asynchronous refreshes.
 let activeLimitSellTargets: Record<string, number> = {};
-let activeOrdersRefreshWarned = false;
 
 // ==========================================
 // CLOUDFLARE WORKERS KV REPLICATION ENGINE
@@ -219,6 +215,25 @@ const guestPortfolioHydrationRuntime = createGuestPortfolioHydrationRuntime({
 });
 
 /** Hydrate a guest from their server-scoped projection, never from the shared portfolio. */
+
+const brokerDataEventController = createBrokerDataEventController({
+  store: portfolioStore,
+  getAccountRole: () => currentAccountRole,
+  getBrokerAssumptions: () => TRADERNET_RULES,
+  requireAdmin: (action) => requireAdmin(action),
+  loadSavedBrokerExecutions: () =>
+    freedomBrokerAdapter.normalizeExecutions(loadSavedHistory().brokerExecutedTrades, { source: 'cache' }).data,
+  guestAssignments: guestPortfolioAssignmentRuntime,
+  pushCloudState: () => pushStateToCloud(),
+  saveState: (state, afterSave) => saveState(state, afterSave),
+  renderBoard: () => renderBoard(),
+  showToast: (message, tone) => showToast(message, tone),
+  translateText: (message) => translateText(message, getAppLanguage()),
+  logAppMessage,
+  logDiagnostic: (level, area, details) => logSafeDiagnostic(level, area, details)
+});
+brokerDataEventController.bind();
+
 async function refreshGuestPortfolioSnapshot(): Promise<boolean> {
   try {
     const refreshed = await guestPortfolioHydrationRuntime.pullGuestPortfolioSnapshot();
