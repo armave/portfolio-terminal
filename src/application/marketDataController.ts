@@ -7,6 +7,12 @@ import type { FreedomAccountStreamAppDependencies } from '../services/freedomAcc
 import type { FreedomQuoteStreamAppRuntimeDependencies } from '../services/freedomQuoteStreamAppRuntime';
 import { setFreedomQuoteStreamStatus } from '../services/freedomQuoteStreamStatus';
 import { launchBackgroundTask } from '../services/launchBackgroundTask';
+import type { PortfolioState } from '../types/portfolio';
+import { refreshTrackedQuotes, QUOTE_SNAPSHOT_SUCCESS_TTL_MS, QUOTE_SNAPSHOT_FALLBACK_SUCCESS_TTL_MS, type RecordTrackedPrice } from '../services/quotePolling';
+import { createQuoteRefreshCoordinator } from '../services/quoteRefreshCoordinator';
+import { refreshBrokerSnapshotsInPriorityOrder } from '../services/portfolioBrokerRequestRuntime';
+import { recordFreedomAccountRestProbeResult, resolveFreedomAccountRefreshMode } from '../services/freedomAccountStreamHealth';
+import { clearFreedomTradeNetStreamSnapshotCache } from '../services/api';
   syncing: boolean;
   remainingCount: number;
 }
@@ -249,5 +255,180 @@ export function createTradeNetStreamController(
         void quoteRuntimePromise.then((runtime) => runtime.stop()).catch(() => undefined);
       }
     }
+  };
+}
+
+
+export interface LivePortfolioMarketDataDependencies {
+  getPortfolioState(): PortfolioState;
+  getAccountRole(): 'admin' | 'guest' | null;
+  getAccountSessionKey(): string | null;
+  isDocumentHidden(): boolean;
+  startAccountStreamForSession(sessionKey: string): Promise<boolean>;
+  ensureAccountStreamStarted(sessionKey: string): Promise<boolean>;
+  stopAccountStream(): void;
+  startQuoteStream(tickers: string[], sessionKey: string): Promise<boolean>;
+  stopQuoteStream(): void;
+  refreshAccountInfo(force?: boolean): Promise<boolean>;
+  refreshActiveOrders(): Promise<boolean>;
+  refreshExecutedTrades(): Promise<boolean>;
+  pullGuestPortfolioSnapshot(): Promise<boolean>;
+  recordTrackedPrice: RecordTrackedPrice;
+  saveCurrentState(): void;
+  renderBoard(): void;
+  logDiagnostic(
+    level: 'info' | 'warn' | 'error',
+    area: 'broker-stream' | 'market-data' | 'cloud-sync',
+    error?: unknown
+  ): void;
+  logAppMessage(message: string): void;
+  refreshTrackedQuotes?: typeof refreshTrackedQuotes;
+  now?: () => number;
+}
+
+export interface LivePortfolioMarketDataRuntime {
+  refreshAllLivePrices(force?: boolean): Promise<boolean>;
+  refreshAllLivePricesAfterCurrent(force?: boolean): Promise<boolean>;
+  refreshSupplementalPortfolioData(forceAccountRest?: boolean): Promise<boolean>;
+}
+
+/** Owns coalesced quote snapshots and role-scoped supplemental broker refreshes. */
+export function createLivePortfolioMarketDataRuntime(
+  dependencies: LivePortfolioMarketDataDependencies
+): LivePortfolioMarketDataRuntime {
+  const now = dependencies.now ?? Date.now;
+  const refreshQuotes = dependencies.refreshTrackedQuotes ?? refreshTrackedQuotes;
+  let guestCloudRefreshInFlight: Promise<boolean> | null = null;
+
+  const performRefreshAllLivePrices = async (force = false): Promise<boolean> => {
+    const current = dependencies.getPortfolioState();
+    const cashHoldings = current.cashCushion?.holdings;
+    const tickers = dependencies.getAccountRole() === 'guest'
+      ? Array.from(new Set((current.guestPortfolioSnapshot?.tranches || []).map((tranche) => tranche.ticker)))
+      : dependencies.getAccountRole() === 'admin'
+        ? Array.from(new Set<string>([
+          ...Object.keys(current.positions || {}),
+          ...(cashHoldings || []).map((holding) => holding.ticker),
+          ...(current.cashStocks || []).map((holding) => holding.ticker)
+        ]))
+        : [];
+    const accountSessionKey = dependencies.getAccountSessionKey() || '';
+
+    if (dependencies.getAccountRole() === 'admin' && accountSessionKey) {
+      // Persistent sockets are best-effort transports; REST owns first-render readiness.
+      launchBackgroundTask(
+        () => dependencies.startAccountStreamForSession(accountSessionKey),
+        (error) => dependencies.logDiagnostic('warn', 'broker-stream', error)
+      );
+    } else {
+      dependencies.stopAccountStream();
+    }
+
+    if (tickers.length === 0 || !accountSessionKey) {
+      dependencies.stopQuoteStream();
+      return true;
+    }
+
+    try {
+      const quoteStreamConnected = await dependencies.startQuoteStream(tickers, accountSessionKey);
+      // q outages use the selected quote cadence; a healthy stream keeps the longer catch-up guard.
+      const successTtlMs = quoteStreamConnected
+        ? QUOTE_SNAPSHOT_SUCCESS_TTL_MS
+        : QUOTE_SNAPSHOT_FALLBACK_SUCCESS_TTL_MS;
+      const result = await refreshQuotes(
+        tickers,
+        now(),
+        dependencies.recordTrackedPrice,
+        force,
+        accountSessionKey,
+        now,
+        successTtlMs
+      );
+      if (result.skipped) return true;
+      if (result.updatedCount > 0) {
+        dependencies.saveCurrentState();
+        dependencies.renderBoard();
+        dependencies.logDiagnostic('info', 'market-data');
+        return true;
+      }
+      dependencies.logAppMessage('[Warning]: The market quote snapshot returned no usable prices; the last-known-good ticker prices are retained.');
+      return false;
+    } catch (error) {
+      dependencies.logDiagnostic('error', 'market-data', error);
+      dependencies.logAppMessage('[Error]: Market quote snapshot failed.');
+      return false;
+    }
+  };
+
+  const quoteRefreshCoordinator = createQuoteRefreshCoordinator(performRefreshAllLivePrices);
+
+  const refreshSupplementalPortfolioData = async (forceAccountRest = false): Promise<boolean> => {
+    if (dependencies.isDocumentHidden()) return false;
+
+    if (dependencies.getAccountRole() === 'admin') {
+      const sessionKey = dependencies.getAccountSessionKey();
+      if (!sessionKey || !sessionKey.startsWith('admin:')) return false;
+
+      if (forceAccountRest) {
+        // Margin Intelligence requires a fresh broker observation even when the stream is healthy.
+        return dependencies.refreshAccountInfo(true);
+      }
+
+      try {
+        if (!await dependencies.ensureAccountStreamStarted(sessionKey)) return false;
+      } catch (streamError) {
+        dependencies.logDiagnostic('warn', 'broker-stream', streamError);
+      }
+
+      // Keep signed REST backups active when the authenticated socket is unavailable.
+      const refreshMode = resolveFreedomAccountRefreshMode(sessionKey);
+      if (refreshMode === 'recover') clearFreedomTradeNetStreamSnapshotCache();
+      if (refreshMode === 'recover' || refreshMode === 'fallback' || refreshMode === 'probe') {
+        let succeeded: boolean;
+        try {
+          const results = await refreshBrokerSnapshotsInPriorityOrder({
+            accountInfo: () => dependencies.refreshAccountInfo(),
+            activeOrders: () => dependencies.refreshActiveOrders(),
+            executionHistory: () => dependencies.refreshExecutedTrades()
+          });
+          succeeded = results.every(Boolean);
+        } catch (error) {
+          if (refreshMode === 'probe') recordFreedomAccountRestProbeResult(sessionKey, false);
+          throw error;
+        }
+        if (refreshMode === 'probe') recordFreedomAccountRestProbeResult(sessionKey, succeeded);
+        return succeeded;
+      }
+      return true;
+    }
+
+    if (dependencies.getAccountRole() === 'guest') {
+      // Refresh only the authenticated guest's projection and LOTS ledger.
+      if (guestCloudRefreshInFlight) {
+        const existingResult = await guestCloudRefreshInFlight;
+        return existingResult !== false;
+      }
+      const request = dependencies.pullGuestPortfolioSnapshot()
+        .then(() => quoteRefreshCoordinator.refreshAfterCurrent(true))
+        .then((result) => result !== false)
+        .catch((error) => {
+          dependencies.logDiagnostic('warn', 'cloud-sync', error);
+          dependencies.logAppMessage('[Guest Auto Update Warning]: Assigned holdings and LOTS history were not refreshed.');
+          return false;
+        })
+        .finally(() => {
+          if (guestCloudRefreshInFlight === request) guestCloudRefreshInFlight = null;
+        });
+      guestCloudRefreshInFlight = request;
+      return await request;
+    }
+
+    return false;
+  };
+
+  return {
+    refreshAllLivePrices: (force = false) => quoteRefreshCoordinator.refresh(force),
+    refreshAllLivePricesAfterCurrent: (force = false) => quoteRefreshCoordinator.refreshAfterCurrent(force),
+    refreshSupplementalPortfolioData
   };
 }

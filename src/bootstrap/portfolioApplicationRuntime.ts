@@ -2,7 +2,7 @@ import { logSafeDiagnostic } from '../services/safeDiagnostics';
 import { nextLiveQuoteRequestSequence } from '../services/quoteProvider';
 import { createAuthSessionController, createAuthSessionStateStore } from '../application/authSessionController';
 import { createSyncController, createPortfolioSyncController } from '../application/syncController';
-import { createMarketDataController, createMarketDataStatusStore, createTradeNetStreamController } from '../application/marketDataController';
+import { createMarketDataController, createMarketDataStatusStore, createTradeNetStreamController, createLivePortfolioMarketDataRuntime } from '../application/marketDataController';
 import { createNavigationController } from '../application/navigationController';
 import type { ApplicationRuntime } from '../application/applicationRuntime';
 import { emitUiEvent } from '../ui/uiEventBus';
@@ -24,20 +24,9 @@ import {
 import {
   calculateTargetUpsidePercent,
 } from '../features/quotes/sentiment';
-import {
-  recordFreedomAccountRestProbeResult,
-  resolveFreedomAccountRefreshMode
-} from '../services/freedomAccountStreamHealth';
-import {
-  refreshTrackedQuotes,
-  QUOTE_SNAPSHOT_SUCCESS_TTL_MS,
-  QUOTE_SNAPSHOT_FALLBACK_SUCCESS_TTL_MS
-} from '../services/quotePolling';
-import { createQuoteRefreshCoordinator } from '../services/quoteRefreshCoordinator';
 import { launchBackgroundTask } from '../services/launchBackgroundTask';
 import { createCloudStatePushCoordinator } from '../services/cloudStatePushCoordinator';
 import { createPortfolioBrokerRefreshRuntime } from '../services/portfolioBrokerRefreshRuntime';
-import { refreshBrokerSnapshotsInPriorityOrder } from '../services/portfolioBrokerRequestRuntime';
 import { createPortfolioStartupLifecycleRuntime } from '../services/portfolioStartupLifecycleRuntime';
 import { resetPortfolioRuntime } from '../services/portfolioResetRuntime';
 import { repairCurrentBrowserAppCache } from '../services/browserProfileRepairRuntime';
@@ -92,7 +81,6 @@ import {
   logoutAccount,
   startAdminGuestPreviewSession,
   endAdminGuestPreviewSession,
-  clearFreedomTradeNetStreamSnapshotCache,
   fetchFreedomTradeNetBrokerReport,
   fetchFreedomTradeNetBrokerNetAssetsHistory,
   getGuestPortfolioSnapshot,
@@ -196,7 +184,6 @@ const guestPortfolioAssignmentRuntime = createGuestPortfolioAssignmentRuntime({
 });
 guestPortfolioAssignmentRuntime.bind();
 let gistSyncTimeout: ReturnType<typeof setTimeout> | null = null;
-let guestCloudRefreshInFlight: Promise<unknown> | null = null;
 let lastRenderedDeskView: string | null = null;
 let initialQuoteRefreshPending = false;
 type BoardAnalystCacheEntry = NonNullable<Awaited<ReturnType<typeof fetchBoardAnalystTarget>>> & {
@@ -1452,168 +1439,40 @@ export function startFreedomAccountStreamForSession(sessionKey: string): Promise
   return tradeNetStreamController.startAccountStreamForSession(sessionKey);
 }
 
-const liveQuoteRefreshCoordinator = createQuoteRefreshCoordinator(performRefreshAllLivePrices);
 
-/** Coalesce routine polling while reserving a fresh follow-up for explicit triggers. */
+const livePortfolioMarketDataRuntime = createLivePortfolioMarketDataRuntime({
+  getPortfolioState: () => portfolioStore.getState(),
+  getAccountRole: () => currentAccountRole,
+  getAccountSessionKey: () => currentAccountRole && currentAccountId
+    ? `${currentAccountRole}:${currentAccountId}`
+    : null,
+  isDocumentHidden: () => document.hidden,
+  startAccountStreamForSession: (sessionKey) => startFreedomAccountStreamForSession(sessionKey),
+  ensureAccountStreamStarted: (sessionKey) => tradeNetStreamController.ensureAccountStreamStarted(sessionKey),
+  stopAccountStream: stopFreedomAccountStreamRuntime,
+  startQuoteStream: (tickers, sessionKey) => tradeNetStreamController.startQuoteStream(tickers, sessionKey),
+  stopQuoteStream: stopFreedomQuoteStreamRuntime,
+  refreshAccountInfo: (force) => portfolioBrokerRefreshRuntime.refreshAccountInfo(force),
+  refreshActiveOrders: () => portfolioBrokerRefreshRuntime.refreshActiveOrders(),
+  refreshExecutedTrades: () => portfolioBrokerRefreshRuntime.refreshExecutedTrades('background'),
+  pullGuestPortfolioSnapshot,
+  recordTrackedPrice,
+  saveCurrentState: () => { saveState(portfolioStore.getState()); },
+  renderBoard,
+  logDiagnostic: (level, area, error) => logSafeDiagnostic(level, area, error),
+  logAppMessage
+});
+
 function refreshAllLivePrices(force = false): Promise<boolean> {
-  return liveQuoteRefreshCoordinator.refresh(force);
-}
-
-async function performRefreshAllLivePrices(force = false): Promise<boolean> {
-  const current = portfolioStore.getState();
-  const cashHoldings = current.cashCushion && current.cashCushion.holdings;
-  const tickersArray = currentAccountRole === 'guest'
-    ? Array.from(new Set((current.guestPortfolioSnapshot?.tranches || []).map((tranche) => tranche.ticker)))
-    : currentAccountRole === 'admin'
-      ? Array.from(new Set<string>([
-        ...Object.keys(current.positions || {}),
-        ...(cashHoldings || []).map((holding) => holding.ticker),
-        ...(current.cashStocks || []).map((holding) => holding.ticker)
-      ]))
-      : [];
-  const accountStreamSessionKey = currentAccountRole && currentAccountId
-    ? currentAccountRole + ':' + currentAccountId
-    : '';
-  if (currentAccountRole === 'admin' && accountStreamSessionKey) {
-    // Persistent sockets are best-effort background transports. Do not make
-    // first-render readiness wait for a WebSocket ready frame; REST snapshots
-    // remain the bounded source for initial portfolio/quote data.
-    launchBackgroundTask(
-      () => startFreedomAccountStreamForSession(accountStreamSessionKey),
-      (streamError) => {
-        logSafeDiagnostic('warn', 'broker-stream', streamError);
-      }
-    );
-  } else {
-    stopFreedomAccountStreamRuntime();
-  }
-
-  if (tickersArray.length === 0) {
-    stopFreedomQuoteStreamRuntime();
-    return true;
-  }
-
-  const sessionKey = currentAccountRole && currentAccountId
-    ? currentAccountRole + ':' + currentAccountId
-    : '';
-  if (!sessionKey) {
-    stopFreedomQuoteStreamRuntime();
-    return true;
-  }
-
-  try {
-    // Re-enter the idempotent start path on each quote refresh so changed
-    // ticker sets are reconciled even while the browser socket answers pings.
-    const quoteStreamConnected = await tradeNetStreamController.startQuoteStream(tickersArray, sessionKey);
-
-    // REST fallback cadence is shorter while q is not confirmed connected.
-    const successTtlMs = quoteStreamConnected
-      ? QUOTE_SNAPSHOT_SUCCESS_TTL_MS
-      : QUOTE_SNAPSHOT_FALLBACK_SUCCESS_TTL_MS;
-    const refreshResult = await refreshTrackedQuotes(
-      tickersArray,
-      Date.now(),
-      recordTrackedPrice,
-      force,
-      sessionKey,
-      Date.now,
-      successTtlMs
-    );
-    if (refreshResult.skipped) return true;
-    if (refreshResult.updatedCount > 0) {
-            saveState(portfolioStore.getState());
-      renderBoard();
-      logSafeDiagnostic('info', 'market-data');
-      return true;
-    }
-    logAppMessage('[Warning]: The market quote snapshot returned no usable prices; the last-known-good ticker prices are retained.');
-    return false;
-  } catch (err: unknown) {
-    logSafeDiagnostic('error', 'market-data', err);
-    logAppMessage('[Error]: Market quote snapshot failed.');
-    return false;
-  }
+  return livePortfolioMarketDataRuntime.refreshAllLivePrices(force);
 }
 
 function refreshAllLivePricesAfterCurrent(force = false): Promise<boolean> {
-  return liveQuoteRefreshCoordinator.refreshAfterCurrent(force);
+  return livePortfolioMarketDataRuntime.refreshAllLivePricesAfterCurrent(force);
 }
 
-async function refreshSupplementalPortfolioData(forceAccountRest = false): Promise<boolean> {
-  if (document.hidden) return false;
-
-  if (currentAccountRole === 'admin') {
-    const sessionKey = currentAccountId ? `admin:${currentAccountId}` : '';
-    if (!sessionKey) return false;
-
-    if (forceAccountRest) {
-      // Margin Intelligence needs a new broker observation even while the live
-      // account stream is healthy; the broker runtime keeps newer stream events
-      // authoritative if one arrives while this bounded REST read is pending.
-      return portfolioBrokerRefreshRuntime.refreshAccountInfo(true);
-    }
-
-    try {
-      if (!await tradeNetStreamController.ensureAccountStreamStarted(sessionKey)) return false;
-    } catch (streamError) {
-      logSafeDiagnostic('warn', 'broker-stream', streamError);
-    }
-
-    // Keep the signed API-key REST backups active whenever the account stream is
-    // not healthy (including a provider login lockout). These read endpoints do
-    // not use the browser SID session, so they can still preserve fresh account,
-    // trade and order snapshots while socket ticket retries wait for Retry-After.
-    const refreshMode = resolveFreedomAccountRefreshMode(sessionKey);
-    if (refreshMode === 'recover') clearFreedomTradeNetStreamSnapshotCache();
-    if (refreshMode === 'recover' || refreshMode === 'fallback' || refreshMode === 'probe') {
-      let succeeded: boolean;
-      try {
-        const results = await refreshBrokerSnapshotsInPriorityOrder({
-          accountInfo: () => portfolioBrokerRefreshRuntime.refreshAccountInfo(),
-          activeOrders: () => portfolioBrokerRefreshRuntime.refreshActiveOrders(),
-          executionHistory: () => portfolioBrokerRefreshRuntime.refreshExecutedTrades('background')
-        });
-        succeeded = results.every(Boolean);
-      } catch (error) {
-        if (refreshMode === 'probe') {
-          recordFreedomAccountRestProbeResult(sessionKey, false);
-        }
-        throw error;
-      }
-      if (refreshMode === 'probe') {
-        // A quiet but still-connected socket is not declared dead. Periodic
-        // authenticated REST verification catches missed account/order changes
-        // while revision guards keep an in-flight probe from overwriting newer pushes.
-        recordFreedomAccountRestProbeResult(sessionKey, succeeded);
-      }
-      return succeeded;
-    }
-    return true;
-  }
-
-  if (currentAccountRole === 'guest') {
-    // Refresh only the authenticated guest's assigned holdings and LOTS ledger.
-    // Wait for an older quote batch before fetching prices for the latest assignment set.
-    if (guestCloudRefreshInFlight) {
-      const existingResult = await guestCloudRefreshInFlight;
-      return existingResult !== false;
-    }
-    const request = pullGuestPortfolioSnapshot()
-      .then(() => refreshAllLivePricesAfterCurrent(true))
-      .then((result) => result !== false)
-      .catch((error) => {
-        logSafeDiagnostic('warn', 'cloud-sync', error);
-        logAppMessage('[Guest Auto Update Warning]: Assigned holdings and LOTS history were not refreshed.');
-        return false;
-      })
-      .finally(() => {
-        if (guestCloudRefreshInFlight === request) guestCloudRefreshInFlight = null;
-      });
-    guestCloudRefreshInFlight = request;
-    return await request;
-  }
-
-  return false;
+function refreshSupplementalPortfolioData(forceAccountRest = false): Promise<boolean> {
+  return livePortfolioMarketDataRuntime.refreshSupplementalPortfolioData(forceAccountRest);
 }
 
 /**
