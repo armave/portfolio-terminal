@@ -1,3 +1,10 @@
+
+import {
+  createPortfolioDataLoadingRuntime,
+  type PortfolioDataLoadingRuntime,
+  type PortfolioDataLoadingRuntimeDependencies
+} from './portfolioDataLoadingRuntime';
+
 import type { BrokerAssumptions, PortfolioState } from '../types/portfolio';
 import { getLatestRolloverTimestamp } from '../domain/rolloverCalendar';
 import { normalizeBrokerAssumptions } from '../domain/brokerAssumptions';
@@ -920,4 +927,58 @@ export function createPortfolioSyncSettingsController(
     saveApiKeys,
     changeRefreshInterval
   };
+}
+
+
+export interface PortfolioDataLoadingControllerDependencies {
+  getRole: PortfolioDataLoadingRuntimeDependencies['getRole'];
+  getSessionKey: PortfolioDataLoadingRuntimeDependencies['getSessionKey'];
+  getActiveView: PortfolioDataLoadingRuntimeDependencies['getActiveView'];
+  isVisible: PortfolioDataLoadingRuntimeDependencies['isVisible'];
+  isWorkspaceReady: PortfolioDataLoadingRuntimeDependencies['isWorkspaceReady'];
+  getQuoteRefreshInterval: PortfolioDataLoadingRuntimeDependencies['getQuoteRefreshInterval'];
+  refreshAllLivePrices(force?: boolean): Promise<boolean>;
+  refreshSupplementalPortfolioData(forceAccountRest?: boolean): Promise<boolean>;
+  syncAdminClosedHistory(): Promise<boolean>;
+  pullGuestPortfolioSnapshot(): Promise<boolean>;
+  pushStateToCloud(forceImmediate: boolean, announceProgress: boolean): Promise<boolean>;
+  logPageDataError(domain: string, error: unknown): void;
+  logRefreshError(source: 'quotes' | 'supplemental' | 'state-sync' | 'history-sync' | 'page-refresh', error: unknown): void;
+}
+
+/** Assigns every scheduled resource to the same account/visibility readiness policy. */
+export function createPortfolioDataLoadingController(
+  dependencies: PortfolioDataLoadingControllerDependencies
+): PortfolioDataLoadingRuntime {
+  return createPortfolioDataLoadingRuntime({
+    getRole: dependencies.getRole,
+    getSessionKey: dependencies.getSessionKey,
+    getActiveView: dependencies.getActiveView,
+    isVisible: dependencies.isVisible,
+    isWorkspaceReady: dependencies.isWorkspaceReady,
+    getQuoteRefreshInterval: dependencies.getQuoteRefreshInterval,
+    loaders: {
+      quotes: (trigger) => dependencies.refreshAllLivePrices(trigger === 'startup' || trigger === 'refresh'),
+      'broker-account': (trigger) => dependencies.refreshSupplementalPortfolioData(trigger === 'refresh'),
+      'closed-history': () => dependencies.getRole() === 'admin'
+        ? dependencies.syncAdminClosedHistory()
+        : false,
+      'guest-projection': () => dependencies.getRole() === 'guest'
+        ? dependencies.pullGuestPortfolioSnapshot()
+        : false,
+      'portfolio-checkpoint': () => dependencies.getRole() === 'admin'
+        ? dependencies.pushStateToCloud(true, false)
+        : false
+    },
+    refreshQuotes: () => dependencies.refreshAllLivePrices(),
+    refreshSupplemental: () => dependencies.refreshSupplementalPortfolioData(),
+    syncState: () => dependencies.getRole() === 'admin'
+      ? dependencies.pushStateToCloud(true, false)
+      : undefined,
+    syncHistory: () => dependencies.getRole() === 'admin'
+      ? dependencies.syncAdminClosedHistory()
+      : undefined,
+    onPageDataError: (domain, error) => dependencies.logPageDataError(domain, error),
+    onRefreshError: (source, error) => dependencies.logRefreshError(source, error)
+  });
 }

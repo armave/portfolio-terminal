@@ -2,7 +2,7 @@ import { logSafeDiagnostic } from '../services/safeDiagnostics';
 import { nextLiveQuoteRequestSequence } from '../services/quoteProvider';
 import { createAuthSessionController, createAuthSessionStateStore } from '../application/authSessionController';
 import { createGuestPortfolioWorkspaceController, createAuthenticatedStartupController, createPortfolioSessionController } from '../application/authSessionController';
-import { createSyncController, createPortfolioSyncController, createPortfolioBackupController, createCloudSyncController, createAdminClosedHistorySyncController, createBrokerRulesController, createPortfolioSyncSettingsController } from '../application/syncController';
+import { createSyncController, createPortfolioSyncController, createPortfolioBackupController, createCloudSyncController, createAdminClosedHistorySyncController, createBrokerRulesController, createPortfolioSyncSettingsController, createPortfolioDataLoadingController } from '../application/syncController';
 import { createMarketDataController, createMarketDataStatusStore, createTradeNetStreamController, createLivePortfolioMarketDataRuntime, createBrokerNetAssetsHistoryController, getRequiredBrokerNetAssetsHistoryStartDate, createOvernightRolloverController, createAnalystConsensusController, createPortfolioEquitySyncController, createPostSaleFloorPresentationController, createTrackedQuoteRecorder } from '../application/marketDataController';
 import { createBrokerDataEventController } from '../application/brokerDataController';
 import { createNavigationController, createPortfolioViewSelectionController } from '../application/navigationController';
@@ -20,7 +20,6 @@ import { repairCurrentBrowserAppCache } from '../services/browserProfileRepairRu
 import { getLatestCompletedBrokerReportDate } from '../domain/brokerNetAssetsHistory';
 import { createPortfolioStartupRuntime, type PortfolioStartupPreparation } from '../services/portfolioStartupRuntime';
 import { preloadDeskChunks } from '../services/deskChunkPreloader';
-import { createPortfolioDataLoadingRuntime } from '../application/portfolioDataLoadingRuntime';
 import { createPortfolioAuthenticationRuntime } from '../services/portfolioAuthenticationRuntime';
 import { createAdminGuestPreviewRuntime } from '../services/adminGuestPreviewRuntime';
 import {
@@ -636,7 +635,8 @@ function syncAdminClosedHistory(
 
 adminClosedHistorySyncController.bind();
 
-const { pageDataLoadingCoordinator, portfolioAutoRefresh } = createPortfolioDataLoadingRuntime({
+
+const { pageDataLoadingCoordinator, portfolioAutoRefresh } = createPortfolioDataLoadingController({
   getRole: () => currentAccountRole,
   getSessionKey: () => {
     const session = currentAccountSessionGuard.capture();
@@ -649,22 +649,15 @@ const { pageDataLoadingCoordinator, portfolioAutoRefresh } = createPortfolioData
     currentAccountRole === 'guest' ? DEFAULT_GUEST_REFRESH_INTERVAL_MS : DEFAULT_ADMIN_REFRESH_INTERVAL_MS,
     currentAccountRole === 'guest' ? 'guest' : 'admin'
   ),
-  loaders: {
-    quotes: (trigger) => refreshAllLivePrices(trigger === 'startup' || trigger === 'refresh'),
-    'broker-account': (trigger) => refreshSupplementalPortfolioData(trigger === 'refresh'),
-    'closed-history': () => currentAccountRole === 'admin' ? syncAdminClosedHistory('scheduler') : false,
-    'guest-projection': () => currentAccountRole === 'guest' ? pullGuestPortfolioSnapshot() : false,
-    'portfolio-checkpoint': () => currentAccountRole === 'admin' ? pushStateToCloud(true, false) : false
-  },
-  refreshQuotes: () => refreshAllLivePrices(),
-  refreshSupplemental: () => refreshSupplementalPortfolioData(),
-  syncState: () => currentAccountRole === 'admin' ? pushStateToCloud(true, false) : undefined,
-  syncHistory: () => currentAccountRole === 'admin' ? syncAdminClosedHistory('scheduler') : undefined,
-  onPageDataError: (_domain, error) => logSafeDiagnostic('warn', 'startup', error),
-  onRefreshError: (_source, error) => {
-    logSafeDiagnostic('warn', 'broker-data', error);
-  }
+  refreshAllLivePrices,
+  refreshSupplementalPortfolioData,
+  syncAdminClosedHistory: () => syncAdminClosedHistory('scheduler'),
+  pullGuestPortfolioSnapshot,
+  pushStateToCloud,
+  logPageDataError: (_domain, error) => logSafeDiagnostic('warn', 'startup', error),
+  logRefreshError: (_source, error) => logSafeDiagnostic('warn', 'broker-data', error)
 });
+
 
 const portfolioStartupLifecycleRuntime = createPortfolioStartupLifecycleRuntime({
   getAccountRole: () => currentAccountRole,
