@@ -236,18 +236,7 @@ async function pullGuestPortfolioSnapshot(): Promise<boolean> {
 
 let initialWorkspaceSyncSettled = false;
 
-const portfolioEquitySyncRuntime = createPortfolioEquitySyncController({
-  subscribe: (listener) => portfolioStore.subscribe((nextStoreState, source) => listener(nextStoreState, source)),
-  getState: () => portfolioStore.getState(),
-  getAccountRole: () => currentAccountRole,
-  getAccountId: () => currentAccountId,
-  captureSession: () => currentAccountSessionGuard.capture(),
-  isSessionCurrent: (session) => currentAccountSessionGuard.isCurrent(session),
-  isInitialWorkspaceSyncSettled: () => initialWorkspaceSyncSettled,
-  hasCashflowHistoryBaseline: hasFreedomCashflowHistoryBaseline,
-  setDerivedCache: (updates, persist) => portfolioStore.setDerivedCacheState(updates, persist),
-  pushCloudState: () => pushStateToCloud()
-});
+let portfolioEquitySyncRuntime: ReturnType<typeof createPortfolioEquitySyncController> | null = null;
 
 const marketDataStatusStore = createMarketDataStatusStore();
 
@@ -293,7 +282,7 @@ const brokerNetAssetsHistoryController = createBrokerNetAssetsHistoryController(
 
 function settleInitialWorkspaceSync(): void {
   initialWorkspaceSyncSettled = true;
-  portfolioEquitySyncRuntime.flushDeferredPerformanceSnapshot();
+  portfolioEquitySyncRuntime?.flushDeferredPerformanceSnapshot();
   void brokerNetAssetsHistoryController.sync();
 }
 
@@ -327,6 +316,19 @@ const cloudSyncController = createCloudSyncController({
   scrollWorkspace: () => document.getElementById('mainTerminalView')?.scrollIntoView({ behavior: 'auto', block: 'start' }),
   recordMetric: (name, outcome, duration) =>
     privacySafeOperationalMetrics.record(name, outcome, duration)
+});
+
+const portfolioEquitySyncRuntime = createPortfolioEquitySyncController({
+  subscribe: (listener) => portfolioStore.subscribe((nextStoreState, source) => listener(nextStoreState, source)),
+  getState: () => portfolioStore.getState(),
+  getAccountRole: () => currentAccountRole,
+  getAccountId: () => currentAccountId,
+  captureSession: () => currentAccountSessionGuard.capture(),
+  isSessionCurrent: (session) => currentAccountSessionGuard.isCurrent(session),
+  isInitialWorkspaceSyncSettled: () => initialWorkspaceSyncSettled,
+  hasCashflowHistoryBaseline: hasFreedomCashflowHistoryBaseline,
+  setDerivedCache: (updates, persist) => portfolioStore.setDerivedCacheState(updates, persist),
+  pushCloudState: () => pushStateToCloud()
 });
 
 async function pushStateToCloud(forceImmediate = false, announceProgress = false): Promise<boolean> {
@@ -746,7 +748,7 @@ const portfolioSessionRuntime = createPortfolioSessionController({
   loadSavedState,
   loadSavedHistory,
   normalizeExecutions: (rows) => freedomBrokerAdapter.normalizeExecutions(Array.isArray(rows) ? rows : [], { source: 'cache' }).data,
-  normalizeCashflows: (rows) => normalizeSavedFreedomCashflows(rows),
+  normalizeCashflows: (rows) => normalizeSavedFreedomCashflows(Array.isArray(rows) ? rows : []),
   getActiveAccountRole: () => currentAccountRole,
   getActiveAccountId: () => currentAccountId,
   emitUserChanged: (user) => authSessionState.setCurrentUser(user),
