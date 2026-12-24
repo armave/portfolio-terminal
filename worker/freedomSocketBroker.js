@@ -1,6 +1,6 @@
 // @ts-check
 
-const FREEDOM_TRADENET_LOGIN_COOLDOWN_KEY = "freedom:tradenet-login-cooldown:v1";
+export const FREEDOM_TRADENET_LOGIN_COOLDOWN_KEY = "freedom:tradenet-login-cooldown:v1";
 const FREEDOM_SOCKET_DATA_MIN_INTERVAL_MS = 1_000;
 
 /** @typedef {Record<string, unknown>} SocketAttachment */

@@ -3,7 +3,7 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   test: {
     environment: 'node',
-    include: ['src/**/*.test.ts', 'src/**/*.test.tsx', 'scripts/**/*.test.mjs', 'worker.test.js', 'user-auth.test.js', 'tenant-state-store.test.js', 'tenant-key-service.test.js'],
+    include: ['src/**/*.test.ts', 'src/**/*.test.tsx', 'scripts/**/*.test.mjs', 'worker/brokerStreamStore.test.js', 'worker/tenantRoutes.test.js', 'worker.test.js', 'user-auth.test.js', 'tenant-state-store.test.js', 'tenant-key-service.test.js'],
     silent: true,
     coverage: {
       provider: 'v8',
@@ -37,6 +37,11 @@ export default defineConfig({
         'worker/tenantDirectorySchema.js',
         'worker/cloudRecordChunking.js',
         'worker/freedomSocketBroker.js',
+        'worker/brokerStreamStore.js',
+        'worker/freedomRoutes.js',
+        'worker/freedomRoutesLegacy.js',
+        'worker/stateRoutes.js',
+        'worker/tenantRoutes.js',
         'worker/authRoutes.js',
         'worker/marketProxyRoutes.js',
         'state-store.js',
