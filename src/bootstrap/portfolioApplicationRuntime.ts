@@ -97,6 +97,7 @@ import {
   endAdminGuestPreviewSession,
   clearFreedomTradeNetStreamSnapshotCache,
   fetchFreedomTradeNetBrokerReport,
+  fetchFreedomTradeNetBrokerNetAssetsHistory,
   getGuestPortfolioSnapshot,
   publishGuestPortfolioSnapshots as publishGuestPortfolioSnapshotsBatch,
   cancelPendingApiReads,
@@ -742,6 +743,7 @@ const brokerNetAssetsHistoryRuntime = createBrokerNetAssetsHistoryRuntime({
   }),
   getHistory: () => portfolioStore.getState().brokerNetAssetsHistory || [],
   fetchReport: fetchFreedomTradeNetBrokerReport,
+  fetchStoredHistory: fetchFreedomTradeNetBrokerNetAssetsHistory,
   saveHistory: (history, scope) => {
     const session = currentAccountSessionGuard.capture();
     if (currentAccountRole !== 'admin' || !currentAccountId || !session ||

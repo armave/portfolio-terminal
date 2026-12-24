@@ -91,6 +91,11 @@ Guests use the same public q stream, but their requested ticker set is derived o
 
 ## Broker-reported Net Assets history
 
+The Worker captures the latest completed U.S.-equity trading day's account_at_end report on a weekday cron. The schedule is 15 6 * * 2-6 UTC (01:15 EST / 02:15 EDT Tuesday through Saturday), after the prior New York calendar day's 23:59:59 report cut. The Worker resolves the report date with the shared America/New_York trading calendar, including U.S. market holidays and DST. It checks the v3 store before contacting TradeNet, then uses the existing BrokerStreamDO session preflight and provider cooldown migration safeguards. The report is persisted in the v3 Durable Object under its validated date key; a valid observation already stored for that date is not overwritten.
+
+The authenticated GET action ?action=freedom-net-assets-history is administrator-only and returns only validated observations from the v3 store (up to 1,095 report dates). The browser hydrates this server-captured series at authenticated startup before running its existing bounded backfill. Client backfill remains a gap-filler for missing server observations; it does not replace server data or create estimates. Cron failures, provider cooldowns, malformed reports, incomplete account snapshots and storage errors create no observation and preserve the last-known-good history.
+
+
 The historical Net Assets endpoint `?action=freedom-net-assets-report&date=YYYY-MM-DD` is an administrator-only, GET-only, no-store proxy for TradeNet `getBrokerReport`. The Worker fixes the command to `getBrokerReport`, the report block to `account_at_end`, the time cut to `23:59:59`, and the date window to the prior calendar day through the requested report date. Clients cannot supply arbitrary upstream commands or report blocks.
 
 The Worker validates the report account snapshot and finite `report.account.net_assets`, verifies a single explicit/observable USD currency, and returns only the normalized total and safe date/source metadata. It does not forward the raw report, account ID, cash rows, securities rows or credentials. In historical per-position detail, `posval` is the historical value field; `market_value` and `close_price` may reflect current quote data and are not used to reconstruct the chart total.

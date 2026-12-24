@@ -22,6 +22,7 @@ export interface FreedomBrokerTransportRuntimeDependencies {
 export interface FreedomBrokerTransportRuntime {
   fetchFreedomTradeNetPositions: (forceRest?: boolean) => Promise<unknown>;
   fetchFreedomTradeNetBrokerReport: (reportDate: string) => Promise<BrokerNetAssetsObservation>;
+  fetchFreedomTradeNetBrokerNetAssetsHistory: () => Promise<BrokerNetAssetsObservation[]>;
   fetchFreedomTradeNetTrades: (fromDate?: string, priority?: BrokerExecutionRequestPriority) => Promise<unknown>;
   fetchFreedomTradeNetActiveOrders: () => Promise<unknown>;
   fetchFreedomTradeNetQuoteStreamOnce: (symbol: string, fetchOptions?: RequestInit) => Promise<unknown | null>;
@@ -425,6 +426,23 @@ export function createFreedomBrokerTransportRuntime(
     return observation;
   };
 
+  const fetchFreedomTradeNetBrokerNetAssetsHistory = async (): Promise<BrokerNetAssetsObservation[]> => {
+    const response = toUnknownRecord(await dependencies.proxyFetch(
+      "freedom-net-assets-history",
+      undefined,
+      { cache: "no-store" }
+    ));
+    if (response?.ok !== true || !Array.isArray(response.observations)) {
+      throw new Error(typeof response?.error === "string"
+        ? response.error
+        : "Stored broker Net Assets history is temporarily unavailable.");
+    }
+    return response.observations
+      .filter(isBrokerNetAssetsObservation)
+      .sort((left, right) => left.reportDate.localeCompare(right.reportDate))
+      .slice(-1_095);
+  };
+
   const fetchFreedomTradeNetTrades = (
     fromDate?: string,
     priority?: BrokerExecutionRequestPriority
@@ -517,6 +535,7 @@ export function createFreedomBrokerTransportRuntime(
   return {
     fetchFreedomTradeNetPositions,
     fetchFreedomTradeNetBrokerReport,
+    fetchFreedomTradeNetBrokerNetAssetsHistory,
     fetchFreedomTradeNetTrades,
     fetchFreedomTradeNetActiveOrders,
     fetchFreedomTradeNetQuoteStreamOnce,

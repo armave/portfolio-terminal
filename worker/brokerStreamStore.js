@@ -19,6 +19,39 @@ const CORS_HEADERS = Object.freeze({
   "Cache-Control": "no-store"
 });
 const COOLDOWN_MIGRATION_KEY = "migration:broker-stream-cooldown-from-portfolio-v1:v1";
+/** @typedef {import("../src/types/portfolio").BrokerNetAssetsObservation} BrokerNetAssetsObservation */
+const BROKER_NET_ASSETS_HISTORY_KEY = "broker:net-assets-history:v1";
+const MAX_BROKER_NET_ASSETS_OBSERVATIONS = 1_095;
+
+/** @param {unknown} value @returns {value is BrokerNetAssetsObservation} */
+function isBrokerNetAssetsObservation(value) {
+  if (!isRecord(value)) return false;
+  const reportDate = value.reportDate;
+  if (typeof reportDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(reportDate)) return false;
+  const timestamp = Date.parse(reportDate + "T00:00:00.000Z");
+  return Number.isFinite(timestamp) &&
+    new Date(timestamp).toISOString().slice(0, 10) === reportDate &&
+    Number.isSafeInteger(value.timestamp) && value.timestamp === timestamp &&
+    typeof value.netAssets === "number" && Number.isFinite(value.netAssets) &&
+    value.currency === "USD" &&
+    value.source === "tradenet-broker-report" &&
+    value.reportType === "account_at_end" &&
+    value.timePeriod === "23:59:59" &&
+    typeof value.receivedAt === "number" && Number.isSafeInteger(value.receivedAt) && value.receivedAt > 0;
+}
+
+function normalizeBrokerNetAssetsHistory(value) {
+  if (!Array.isArray(value)) return [];
+  const byDate = new Map();
+  for (const observation of value) {
+    if (isBrokerNetAssetsObservation(observation) && !byDate.has(observation.reportDate)) {
+      byDate.set(observation.reportDate, observation);
+    }
+  }
+  return [...byDate.values()]
+    .sort((left, right) => left.reportDate.localeCompare(right.reportDate))
+    .slice(-MAX_BROKER_NET_ASSETS_OBSERVATIONS);
+}
 
 /**
  * A dedicated Durable Object identity for authenticated TradeNet socket
@@ -108,6 +141,44 @@ export class BrokerStreamDO extends PortfolioStateDO {
   }
 
   /**
+   * Read or atomically append one validated broker-reported daily observation.
+   * An existing report date is immutable so retries cannot rewrite history.
+   *
+   * @param {Request} request
+   * @returns {Promise<Response>}
+   */
+  async handleBrokerNetAssetsHistoryRequest(request) {
+    const storage = /** @type {BrokerStreamStorage} */ (this.ctx.storage);
+    if (request.method === "GET") {
+      const observations = normalizeBrokerNetAssetsHistory(
+        await storage.get(BROKER_NET_ASSETS_HISTORY_KEY)
+      );
+      return this.brokerJson({ ok: true, observations });
+    }
+    if (request.method !== "POST") {
+      return this.brokerJson({ error: "Method not allowed." }, 405);
+    }
+    const parsed = /** @type {unknown} */ (await request.json().catch(() => null));
+    if (!isRecord(parsed) || !isBrokerNetAssetsObservation(parsed.observation)) {
+      return this.brokerJson({ error: "A validated broker Net Assets observation is required." }, 400);
+    }
+
+    const observation = parsed.observation;
+    const result = await storage.transaction(async transaction => {
+      const existing = normalizeBrokerNetAssetsHistory(
+        await transaction.get(BROKER_NET_ASSETS_HISTORY_KEY)
+      );
+      const previous = existing.find(item => item.reportDate === observation.reportDate);
+      if (previous) return { saved: false, observation: previous };
+
+      const next = normalizeBrokerNetAssetsHistory([...existing, observation]);
+      await transaction.put(BROKER_NET_ASSETS_HISTORY_KEY, next);
+      return { saved: true, observation };
+    });
+    return this.brokerJson({ ok: true, ...result });
+  }
+
+  /**
    * @param {Request} request
    * @returns {Promise<Response>}
    */
@@ -125,6 +196,9 @@ export class BrokerStreamDO extends PortfolioStateDO {
 
     if (url.pathname === "/internal/freedom-tradenet-cooldown/migration") {
       return this.handleLegacyCooldownMigrationRequest(request);
+    }
+    if (url.pathname === "/internal/freedom-net-assets-observations") {
+      return this.handleBrokerNetAssetsHistoryRequest(request);
     }
     if (url.pathname === "/internal/freedom-quote-stream-ticket") {
       return this.handleFreedomQuoteStreamTicketRequest(request);

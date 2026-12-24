@@ -14,6 +14,7 @@ import {
 } from "./worker/tenantRoutes.js";
 import { createProviderResponseCache, withProviderCacheMetadata } from "./worker/providerResponseCache.js";
 import { AUTH_EDGE_RATE_LIMITED_PATHS, enforceAuthEdgeRateLimit, isTrustedCloudflareClientIp } from "./worker/rateLimit.js";
+import { getLatestCompletedBrokerReportDate } from "./src/domain/brokerNetAssetsHistory.js";
 
 // Production rollback keeps the December 3 Worker routes and Durable Object contract.
 // Keep the live stream and one-shot diagnostic on the same global-position book model.
@@ -201,7 +202,7 @@ async function withProviderCache(provider, key, fetcher, options = {}) {
 
 const PORTFOLIO_STATE_INTERNAL_BODY_MAX_BYTES = 1024 * 1024;
 const GUEST_ACCOUNT_RATE_LIMIT_PERIOD_SECONDS = 60;
-const EXPENSIVE_PROXY_ACTIONS = new Set(["gemini", "news", "stocktwits", "freedom-net-assets-report"]);
+const EXPENSIVE_PROXY_ACTIONS = new Set(["gemini", "news", "stocktwits", "freedom-net-assets-report", "freedom-net-assets-history"]);
 
 function bytesToHex(bytes) {
     return Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, "0")).join("");
@@ -680,7 +681,7 @@ async function handleWorkerRequest(request, env) {
         if (accountRole === "guest") {
             const sharedDataPath = ["/api/state", "/api/history", "/api/margin-digest", "/api/margin-digest-migration"].includes(pathname);
             const sharedDataAction = [
-                "state", "history", "freedom-test", "freedom-positions", "freedom-net-assets-report", "freedom-trades",
+                "state", "history", "freedom-test", "freedom-positions", "freedom-net-assets-report", "freedom-net-assets-history", "freedom-trades",
                 "freedom-orders", "freedom-cashflows", "freedom-orders-stream", "freedom-market-depth", "freedom-portfolio-snapshot",
                 "freedom-account-stream-ticket", "freedom-market-depth-stream-ticket"
             ].includes(action);
@@ -705,10 +706,10 @@ async function handleWorkerRequest(request, env) {
             if (rateLimitResponse) return rateLimitResponse;
         }
 
-        if (action && !["state", "history", "news", "gemini", "provider-quote", "provider-history", "market-events", "market-calendar", "stocktwits", "freedom-test", "freedom-positions", "freedom-net-assets-report", "freedom-trades", "freedom-quote", "freedom-news", "freedom-history", "freedom-cashflows", "freedom-orders", "freedom-orders-stream", "freedom-market-depth", "freedom-event-stream", "freedom-portfolio-snapshot", "freedom-quote-stream", "freedom-quote-stream-ticket", "freedom-account-stream-ticket", "freedom-market-depth-stream-ticket", "freedom-market-status", "freedom-fx-rates", "quote"].includes(action)) {
+        if (action && !["state", "history", "news", "gemini", "provider-quote", "provider-history", "market-events", "market-calendar", "stocktwits", "freedom-test", "freedom-positions", "freedom-net-assets-report", "freedom-net-assets-history", "freedom-trades", "freedom-quote", "freedom-news", "freedom-history", "freedom-cashflows", "freedom-orders", "freedom-orders-stream", "freedom-market-depth", "freedom-event-stream", "freedom-portfolio-snapshot", "freedom-quote-stream", "freedom-quote-stream-ticket", "freedom-account-stream-ticket", "freedom-market-depth-stream-ticket", "freedom-market-status", "freedom-fx-rates", "quote"].includes(action)) {
             return jsonError("Unsupported action.", 400, corsHeaders);
         }
-        const getOnlyActions = new Set(["news", "provider-quote", "provider-history", "market-events", "market-calendar", "stocktwits", "freedom-test", "freedom-positions", "freedom-net-assets-report", "freedom-trades", "freedom-quote", "freedom-news", "freedom-history", "freedom-cashflows", "freedom-orders", "freedom-orders-stream", "freedom-market-depth", "freedom-event-stream", "freedom-portfolio-snapshot", "freedom-quote-stream", "freedom-quote-stream-ticket", "freedom-account-stream-ticket", "freedom-market-depth-stream-ticket", "freedom-market-status", "freedom-fx-rates", "quote"]);
+        const getOnlyActions = new Set(["news", "provider-quote", "provider-history", "market-events", "market-calendar", "stocktwits", "freedom-test", "freedom-positions", "freedom-net-assets-report", "freedom-net-assets-history", "freedom-trades", "freedom-quote", "freedom-news", "freedom-history", "freedom-cashflows", "freedom-orders", "freedom-orders-stream", "freedom-market-depth", "freedom-event-stream", "freedom-portfolio-snapshot", "freedom-quote-stream", "freedom-quote-stream-ticket", "freedom-account-stream-ticket", "freedom-market-depth-stream-ticket", "freedom-market-status", "freedom-fx-rates", "quote"]);
         if (getOnlyActions.has(action) && request.method !== "GET") {
             return jsonError("This action only supports GET.", 405, corsHeaders);
         }
@@ -1065,8 +1066,63 @@ async function handleWorkerRequest(request, env) {
         }
 }
 
+
+async function runScheduledBrokerNetAssetsCapture(env, scheduledTime) {
+    // The capture schedule requires the v3 persistence/session owner. Never store
+    // daily broker history in the legacy v1 workspace Durable Object.
+    if (!env?.BROKER_STREAM_DO) throw new Error("BROKER_STREAM_DO binding is required for scheduled broker history.");
+    const brokerStub = getBrokerStreamStub(env);
+    if (!brokerStub) throw new Error("Broker stream storage is unavailable.");
+
+    const reportDate = getLatestCompletedBrokerReportDate(scheduledTime);
+    const historyResponse = await brokerStub.fetch(new Request(
+        "https://broker-stream.internal/internal/freedom-net-assets-observations"
+    ));
+    const historyPayload = await historyResponse.json().catch(() => null);
+    if (!historyResponse.ok || historyPayload?.ok !== true || !Array.isArray(historyPayload.observations)) {
+        throw new Error("Stored broker Net Assets history could not be read.");
+    }
+    if (historyPayload.observations.some(observation => observation?.reportDate === reportDate)) {
+        return { reportDate, saved: false, alreadyPresent: true };
+    }
+
+    const observation = await freedomRouteHandlers.captureScheduledBrokerNetAssets(env, reportDate);
+    const saveResponse = await brokerStub.fetch(new Request(
+        "https://broker-stream.internal/internal/freedom-net-assets-observations",
+        {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ observation })
+        }
+    ));
+    const savePayload = await saveResponse.json().catch(() => null);
+    if (!saveResponse.ok || savePayload?.ok !== true ||
+        (savePayload.saved !== true && savePayload.saved !== false)) {
+        throw new Error("Broker Net Assets observation could not be persisted.");
+    }
+    return { reportDate, saved: savePayload.saved === true, alreadyPresent: false };
+}
+
 /** @type {ExportedHandler<Env>} */
 const worker = {
+    scheduled(controller, env, ctx) {
+        const scheduledTime = Number.isSafeInteger(controller?.scheduledTime) && controller.scheduledTime > 0
+            ? controller.scheduledTime
+            : Date.now();
+        ctx.waitUntil((async () => {
+            try {
+                const result = await runScheduledBrokerNetAssetsCapture(env, scheduledTime);
+                console.info(JSON.stringify({
+                    type: "broker_net_assets_scheduled_capture",
+                    reportDate: result.reportDate,
+                    saved: result.saved,
+                    alreadyPresent: result.alreadyPresent
+                }));
+            } catch (error) {
+                logServerDiagnostic("error", "broker_net_assets_cron_failed", error);
+            }
+        })());
+    },
     async fetch(request, env) {
         try {
             return applyWorkerSecurityHeaders(await handleWorkerRequest(request, env), request);
