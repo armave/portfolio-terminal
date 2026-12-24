@@ -89,6 +89,63 @@ async function call(broker, path, body, method = body === undefined ? "GET" : "P
 }
 
 describe("BrokerStreamDO cooldown migration boundary", () => {
+  it("rejects non-POST migration methods and missing or malformed payloads", async () => {
+    const { durableObject } = createBrokerStreamDO();
+
+    const unsupportedMethod = await call(
+      durableObject,
+      "/internal/freedom-tradenet-cooldown/migration",
+      { cooldown: null },
+      "PUT"
+    );
+    expect(unsupportedMethod.status).toBe(405);
+
+    const missingCooldown = await call(
+      durableObject,
+      "/internal/freedom-tradenet-cooldown/migration",
+      { unexpected: true }
+    );
+    expect(missingCooldown.status).toBe(400);
+
+    const malformedJson = new Request(
+      "https://broker-stream.internal/internal/freedom-tradenet-cooldown/migration",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: "{" }
+    );
+    const malformedResponse = await durableObject.fetch(await signRequest(malformedJson));
+    expect(malformedResponse.status).toBe(400);
+
+    const nonObjectCooldown = await call(
+      durableObject,
+      "/internal/freedom-tradenet-cooldown/migration",
+      { cooldown: [] }
+    );
+    expect(nonObjectCooldown.status).toBe(400);
+
+    const invalidDeadline = await call(
+      durableObject,
+      "/internal/freedom-tradenet-cooldown/migration",
+      { cooldown: { kind: "rate_limited", until: "later" } }
+    );
+    expect(invalidDeadline.status).toBe(400);
+  });
+
+  it("records a completed no-op when no legacy cooldown exists", async () => {
+    const { storage, durableObject } = createBrokerStreamDO();
+    const response = await call(
+      durableObject,
+      "/internal/freedom-tradenet-cooldown/migration",
+      { cooldown: null }
+    );
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      ok: true,
+      migrated: true,
+      alreadyMigrated: false
+    });
+    expect(storage.values.has(FREEDOM_TRADENET_LOGIN_COOLDOWN_KEY)).toBe(false);
+    expect([...storage.values.keys()].some((key) => key.startsWith("migration:broker-stream-cooldown"))).toBe(true);
+  });
+
   it("imports an indefinite provider lockout and marks the migration complete", async () => {
     const { storage, durableObject } = createBrokerStreamDO();
     const response = await call(durableObject, "/internal/freedom-tradenet-cooldown/migration", {
