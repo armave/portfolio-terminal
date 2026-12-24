@@ -5,8 +5,8 @@ import {
   deriveGuestAnalystTickerKey,
   summarizeCashCushionFundingMix
 } from './cashCushionViewModels';
-import type { ActiveBrokerTranche, CashStockHolding, PositionRecord } from '../types/portfolio';
-import type { GuestCashHolding } from '../domain/guestPortfolio';
+import type { ActiveBrokerTranche, CashStockHolding, PositionRecord } from '../../../types/portfolio';
+import type { GuestCashHolding } from '../../../domain/guestPortfolio';
 
 const tranche = (overrides: Partial<ActiveBrokerTranche> = {}): ActiveBrokerTranche => ({
   id: 'lot-1',

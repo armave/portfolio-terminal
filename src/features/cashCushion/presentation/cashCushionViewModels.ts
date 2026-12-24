@@ -1,10 +1,10 @@
-import type { ActiveBrokerTranche, ActiveTrancheMix, ActiveTrancheType, CashStockHolding, PositionRecord } from '../types/portfolio';
-import type { FreedomExecutedTradeLike } from '../domain/freedomPortfolio';
-import { getActiveTrancheType, getActiveTranchesFromTrades, normalizeActiveTrancheMix } from '../domain/freedomPortfolio';
-import { getAssignableActiveTrancheCashQuantity } from '../domain/activeTrancheGuestAssignment';
-import { getActiveTrancheMarketPrice } from '../features/cash/cashCushionModel';
-import { getGuestHoldingValuation, type GuestCashHolding } from '../domain/guestPortfolio';
-import { calculateTargetUpsidePercent } from '../features/quotes/sentiment';
+import type { ActiveBrokerTranche, ActiveTrancheMix, ActiveTrancheType, CashStockHolding, PositionRecord } from '../../../types/portfolio';
+import type { FreedomExecutedTradeLike } from '../../../domain/freedomPortfolio';
+import { getActiveTrancheType, getActiveTranchesFromTrades, normalizeActiveTrancheMix } from '../../../domain/freedomPortfolio';
+import { getAssignableActiveTrancheCashQuantity } from '../../../domain/activeTrancheGuestAssignment';
+import { getActiveTrancheMarketPrice } from '../domain/cashCushionModel';
+import { getGuestHoldingValuation, type GuestCashHolding } from '../../../domain/guestPortfolio';
+import { calculateTargetUpsidePercent } from '../../quotes/sentiment';
 import type { GuestAnalystTarget, GuestStockCardViewModel } from './cashCushionPresentation';
 
 export const EMPTY_TRANCHE_MIXES: Record<string, ActiveTrancheMix> = {};

@@ -28,27 +28,35 @@ import { createGuestDirectoryState, guestDirectoryReducer } from '../domain/gues
 import { getGuestAssignedCashHoldings } from '../domain/guestPortfolio';
 import { useCloudSyncStatus } from '../ui/uiStateStore';
 import { GuestPortfolioOverview } from './GuestPortfolioOverview';
-import { CashCushionHoldingsSummary } from './CashCushionHoldingsSummary';
-import { CashCushionGuestStocks } from './CashCushionGuestStocks';
-import { CashCushionHoldingsTable } from './CashCushionHoldingsTable';
-import { CashCushionPurchaseLots, type CashCushionPurchaseLotRowViewModel } from './CashCushionPurchaseLots';
-import type { ActiveTrancheAllocationDraft } from './CashCushionFundingAllocationEditor';
-import type { GuestAnalystTarget, GuestStockCardViewModel, CashHoldingTableRenderRow } from './cashCushionPresentation';
-import { buildGuestStockCardViewModels, deriveCashCushionActiveTranches, deriveGuestAnalystTickerKey, summarizeCashCushionFundingMix } from './cashCushionViewModels';
-import { getAppLanguage, translateText } from '../services/i18n';
-import { emitUiEvent } from '../ui/uiEventBus';
 import {
   areCashCushionPortfolioStatesEqual,
   buildCashHoldingDisplayGroups,
+  buildGuestStockCardViewModels,
+  CashCushionGuestStocks,
+  CashCushionHoldingsSummary,
+  CashCushionHoldingsTable,
+  CashCushionPurchaseLots,
+  deriveCashCushionActiveTranches,
+  deriveGuestAnalystTickerKey,
   filterAndSortCashHoldingDisplayRows,
-  type CashHoldingSortKey,
   getCashHoldingDisplayMetrics,
   getReversibleBalanceAdjustmentEvents,
   selectCashCushionPortfolioState,
   shouldShowCashHoldingMarketDepth,
   summarizeCashHoldings,
-  validateActiveTrancheMixDraft,
-} from '../features/cash/cashCushionModel';
+  summarizeCashCushionFundingMix,
+  validateActiveTrancheMixDraft
+} from '../features/cashCushion';
+import { getAppLanguage, translateText } from '../services/i18n';
+import { emitUiEvent } from '../ui/uiEventBus';
+import type {
+  ActiveTrancheAllocationDraft,
+  CashCushionPurchaseLotRowViewModel,
+  CashHoldingSortKey,
+  CashHoldingTableRenderRow,
+  GuestAnalystTarget,
+  GuestStockCardViewModel
+} from '../features/cashCushion';
 import { DeskLoading } from './DeskLoading';
 import { DeskPageHeader } from './DeskPageHeader';
 import { OperationActivityIndicator } from './OperationActivityIndicator';

@@ -1,6 +1,6 @@
-import { nonAuthFieldProps } from '../ui/nonAuthFieldProps';
-import type { ActiveTrancheMix, ActiveTrancheType } from '../types/portfolio';
-import { getAppLanguage, translateText } from '../services/i18n';
+import { nonAuthFieldProps } from '../../../ui/nonAuthFieldProps';
+import type { ActiveTrancheMix, ActiveTrancheType } from '../../../types/portfolio';
+import { getAppLanguage, translateText } from '../../../services/i18n';
 export interface ActiveTrancheAllocationDraft {
  type:ActiveTrancheType;cash:string;margin:string;quantity:number;baseType:ActiveTrancheType;baseCash:number;baseMargin:number;
 }

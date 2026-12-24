@@ -1,14 +1,14 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { loadRussianTranslations, setAppLanguage } from '../services/i18n';
+import { loadRussianTranslations, setAppLanguage } from '../../../services/i18n';
 import { CashCushionHoldingsSummary } from './CashCushionHoldingsSummary';
 import { CashCushionGuestStocks } from './CashCushionGuestStocks';
 import { CashCushionHoldingsTable } from './CashCushionHoldingsTable';
 import { CashCushionFundingAllocationEditor, type ActiveTrancheAllocationDraft } from './CashCushionFundingAllocationEditor';
-import { getGuestHoldingValuation } from '../domain/guestPortfolio';
-import { getCashHoldingDisplayMetrics } from '../features/cash/cashCushionModel';
-import type { GuestCashHolding } from '../domain/guestPortfolio';
-import type { CashStockHolding } from '../types/portfolio';
-import type { GuestStockCardViewModel, CashHoldingTableRenderRow } from './cashCushionPresentation';
+import { getGuestHoldingValuation } from '../../../domain/guestPortfolio';
+import { getCashHoldingDisplayMetrics } from '../domain/cashCushionModel';
+import type { GuestCashHolding } from '../../../domain/guestPortfolio';
+import type { CashStockHolding } from '../../../types/portfolio';
+import type { GuestStockCardViewModel, CashHoldingTableRenderRow } from '../presentation/cashCushionPresentation';
 beforeAll(() => loadRussianTranslations());
 afterEach(() => setAppLanguage('en'));
 interface TestVNode { type: unknown; props: { children?: unknown; [key:string]: unknown }; }

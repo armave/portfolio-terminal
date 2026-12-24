@@ -112,7 +112,7 @@ The current portfolio valuation input does not carry currency codes or an FX con
 
 ### Balance desk holding-row calculations
 
-**Sources:** `getCashHoldingDisplayMetrics` and `summarizeCashHoldings` in `src/features/cash/cashCushionModel.ts`; presentation and editing in `src/components/CashCushionDesk.tsx`.
+**Sources:** `getCashHoldingDisplayMetrics` and `summarizeCashHoldings` in `src/features/cashCushion/domain/cashCushionModel.ts`; presentation and editing in `src/components/CashCushionDesk.tsx`.
 
 For each positive-quantity cash holding:
 

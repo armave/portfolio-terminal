@@ -49,7 +49,9 @@ function isCodePath(path) {
 }
 function isVisualPath(path) {
   return path === 'index.html' || /\.css$/i.test(path) ||
-    path.startsWith('src/components/') || path.startsWith('src/ui/') ||
+    path.startsWith('src/components/') ||
+    (path.startsWith('src/features/') && (path.includes('/components/') || path.includes('/presentation/'))) ||
+    path.startsWith('src/ui/') ||
     path === 'src/App.tsx' || path === 'src/PwaShell.tsx' ||
     path === 'app.ts' || path.startsWith('public/');
 }

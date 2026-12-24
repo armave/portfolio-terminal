@@ -1,10 +1,10 @@
-import { nonAuthFieldProps } from '../ui/nonAuthFieldProps';
-import { formatUSD } from '../utils/formatters';
-import type { ActiveBrokerTranche, ActiveTrancheMix, ActiveTrancheType } from '../types/portfolio';
-import type { AuthUser } from '../services/api';
-import { getAppLanguage, translateText } from '../services/i18n';
-import { TablePagination } from './TablePagination';
-import { TableScrollRegion } from './TableScrollRegion';
+import { nonAuthFieldProps } from '../../../ui/nonAuthFieldProps';
+import { formatUSD } from '../../../utils/formatters';
+import type { ActiveBrokerTranche, ActiveTrancheMix, ActiveTrancheType } from '../../../types/portfolio';
+import type { AuthUser } from '../../../services/api';
+import { getAppLanguage, translateText } from '../../../services/i18n';
+import { TablePagination } from '../../../components/TablePagination';
+import { TableScrollRegion } from '../../../components/TableScrollRegion';
 import { CashCushionFundingAllocationEditor, type ActiveTrancheAllocationDraft } from './CashCushionFundingAllocationEditor';
 
 export interface CashCushionPurchaseLotRowViewModel {

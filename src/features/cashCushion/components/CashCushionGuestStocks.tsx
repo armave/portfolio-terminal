@@ -1,7 +1,7 @@
-import { formatUSD, formatQuoteMetadata, formatQuoteProviderName } from '../utils/formatters';
-import { getAppLanguage, translateText } from '../services/i18n';
-import { QuoteVolumeBadge } from './QuoteVolumeBadge';
-import { renderDailyQuoteSubtext, type GuestStockCardViewModel } from './cashCushionPresentation';
+import { formatUSD, formatQuoteMetadata, formatQuoteProviderName } from '../../../utils/formatters';
+import { getAppLanguage, translateText } from '../../../services/i18n';
+import { QuoteVolumeBadge } from '../../../components/QuoteVolumeBadge';
+import { renderDailyQuoteSubtext, type GuestStockCardViewModel } from '../presentation/cashCushionPresentation';
 interface CashCushionGuestStocksProps { guestCards:GuestStockCardViewModel[];hasGuestPortfolioSnapshot:boolean;guestSyncStatus:{status:string};refreshIntervalMs:number;isAdmin:boolean; }
 /** Guest stock cards; the desk supplies already-derived portfolio values and funding data. */
 export function CashCushionGuestStocks({guestCards,hasGuestPortfolioSnapshot,guestSyncStatus,refreshIntervalMs,isAdmin}:CashCushionGuestStocksProps) {
