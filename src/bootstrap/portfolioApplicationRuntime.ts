@@ -1,6 +1,6 @@
 import { logSafeDiagnostic } from '../services/safeDiagnostics';
 import { nextLiveQuoteRequestSequence } from '../services/quoteProvider';
-import { createAuthSessionController, createAuthSessionStateStore } from '../application/authSessionController';
+import { createAuthSessionController, createAuthSessionStateStore, createGuestPortfolioHydrationController } from '../application/authSessionController';
 import { createSyncController, createPortfolioSyncController, createPortfolioBackupController, createCloudSyncController } from '../application/syncController';
 import { createMarketDataController, createMarketDataStatusStore, createTradeNetStreamController, createLivePortfolioMarketDataRuntime, createBrokerNetAssetsHistoryController, getRequiredBrokerNetAssetsHistoryStartDate, createOvernightRolloverController, createAnalystConsensusController } from '../application/marketDataController';
 import { createBrokerDataEventController } from '../application/brokerDataController';
@@ -113,7 +113,6 @@ import { migrateLegacyCloudHoldingsToPositions, portfolioStore } from '../store/
 import { createBlankPortfolioState } from '../store/portfolioDefaults';
 import { normalizeSavedFreedomCashflows, parseFreedomCashflowDate } from '../domain/freedomCashflows';
 import { createFreedomMarginFeeAllocationInputKey } from '../domain/freedomMarginFees';
-import { createGuestPortfolioHydrationRuntime } from '../services/guestPortfolioHydrationRuntime';
 import { createGuestPortfolioAssignmentRuntime } from '../services/guestPortfolioAssignmentRuntime';
 import { createSessionIdentityGuard } from '../utils/sessionIdentityGuard';
 import type { BrokerAssumptions, PortfolioState, QuoteDetails } from '../types/portfolio';
@@ -193,7 +192,7 @@ function setCloudStatus(status: string, text: string) {
 
 // Broker snapshot, execution, order and tranche events are owned by the broker controller.
 
-const guestPortfolioHydrationRuntime = createGuestPortfolioHydrationRuntime({
+const guestPortfolioHydrationController = createGuestPortfolioHydrationController({
   getSessionIdentity: (missingGeneration) => {
     const identity = currentAccountSessionGuard.capture();
     return {
@@ -236,7 +235,7 @@ brokerDataEventController.bind();
 
 async function refreshGuestPortfolioSnapshot(): Promise<boolean> {
   try {
-    const refreshed = await guestPortfolioHydrationRuntime.pullGuestPortfolioSnapshot();
+    const refreshed = await guestPortfolioHydrationController.pullGuestPortfolioSnapshot();
     if (!refreshed) return false;
     // Guest hydration is a read-only, server-scoped projection refresh, not a
     // KV workspace write. Keep it out of the global write-progress animation;

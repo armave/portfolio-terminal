@@ -1,3 +1,6 @@
+
+import { createGuestPortfolioHydrationRuntime, type GuestPortfolioHydrationRuntimeDependencies } from '../services/guestPortfolioHydrationRuntime';
+
 import type { AuthUser } from '../services/api';
 
 export interface AuthSessionStateStore {
@@ -67,4 +70,17 @@ export function createAuthSessionController(
     retryStartup: () => dependencies.retryStartup(),
     repairBrowserCache: () => dependencies.repairBrowserCache()
   };
+}
+
+
+export interface GuestPortfolioHydrationController {
+  pullGuestPortfolioSnapshot(): Promise<boolean>;
+}
+
+/** Owns the role-scoped guest projection hydration runtime for the active session. */
+export function createGuestPortfolioHydrationController(
+  dependencies: GuestPortfolioHydrationRuntimeDependencies
+): GuestPortfolioHydrationController {
+  const hydration = createGuestPortfolioHydrationRuntime(dependencies);
+  return { pullGuestPortfolioSnapshot: () => hydration.pullGuestPortfolioSnapshot() };
 }
