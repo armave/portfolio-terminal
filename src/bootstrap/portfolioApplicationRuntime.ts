@@ -8,7 +8,7 @@ import { createNavigationController, createPortfolioViewSelectionController } fr
 import type { ApplicationRuntime } from '../application/applicationRuntime';
 import { emitUiEvent } from '../ui/uiEventBus';
 import { getAppLanguage, translateText } from '../services/i18n';
-import { addBrokerEventListener, emitBrokerEvent } from '../services/brokerEventBus';
+import { emitBrokerEvent } from '../services/brokerEventBus';
 import { brokerAdapterRegistry } from '../services/brokerAdapters/registry';
 import { setBreakevenText, setCloudStatusState, setCloudSyncStatus, getCloudSyncStatus, setAnalystConsensus } from '../ui/uiStateStore';
 import { shouldApplyCloudSyncStatusOutcome } from '../ui/cloudSyncStatus';
