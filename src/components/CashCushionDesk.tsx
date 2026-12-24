@@ -28,27 +28,33 @@ import { createGuestDirectoryState, guestDirectoryReducer } from '../domain/gues
 import { getGuestAssignedCashHoldings } from '../domain/guestPortfolio';
 import { useCloudSyncStatus } from '../ui/uiStateStore';
 import { GuestPortfolioOverview } from './GuestPortfolioOverview';
-import { CashCushionHoldingsSummary } from '../features/cashCushion/components/CashCushionHoldingsSummary';
-import { CashCushionGuestStocks } from '../features/cashCushion/components/CashCushionGuestStocks';
-import { CashCushionHoldingsTable } from '../features/cashCushion/components/CashCushionHoldingsTable';
-import { CashCushionPurchaseLots, type CashCushionPurchaseLotRowViewModel } from '../features/cashCushion/components/CashCushionPurchaseLots';
-import type { ActiveTrancheAllocationDraft } from '../features/cashCushion/components/CashCushionFundingAllocationEditor';
-import type { GuestAnalystTarget, GuestStockCardViewModel, CashHoldingTableRenderRow } from '../features/cashCushion/presentation/cashCushionPresentation';
-import { buildGuestStockCardViewModels, deriveCashCushionActiveTranches, deriveGuestAnalystTickerKey, summarizeCashCushionFundingMix } from '../features/cashCushion/presentation/cashCushionViewModels';
-import { getAppLanguage, translateText } from '../services/i18n';
-import { emitUiEvent } from '../ui/uiEventBus';
 import {
   areCashCushionPortfolioStatesEqual,
   buildCashHoldingDisplayGroups,
+  buildGuestStockCardViewModels,
+  CashCushionGuestStocks,
+  CashCushionHoldingsSummary,
+  CashCushionHoldingsTable,
+  CashCushionPurchaseLots,
+  deriveCashCushionActiveTranches,
+  deriveGuestAnalystTickerKey,
   filterAndSortCashHoldingDisplayRows,
-  type CashHoldingSortKey,
   getCashHoldingDisplayMetrics,
   getReversibleBalanceAdjustmentEvents,
   selectCashCushionPortfolioState,
   shouldShowCashHoldingMarketDepth,
   summarizeCashHoldings,
-  validateActiveTrancheMixDraft,
-} from '../features/cashCushion/domain/cashCushionModel';
+  summarizeCashCushionFundingMix,
+  validateActiveTrancheMixDraft
+} from '../features/cashCushion';
+import type {
+  ActiveTrancheAllocationDraft,
+  CashCushionPurchaseLotRowViewModel,
+  CashHoldingSortKey,
+  CashHoldingTableRenderRow,
+  GuestAnalystTarget,
+  GuestStockCardViewModel
+} from '../features/cashCushion';
 import { DeskLoading } from './DeskLoading';
 import { DeskPageHeader } from './DeskPageHeader';
 import { OperationActivityIndicator } from './OperationActivityIndicator';
