@@ -2,7 +2,7 @@ import { logSafeDiagnostic } from '../services/safeDiagnostics';
 import { nextLiveQuoteRequestSequence } from '../services/quoteProvider';
 import { createAuthSessionController, createAuthSessionStateStore, createGuestPortfolioHydrationController } from '../application/authSessionController';
 import { createSyncController, createPortfolioSyncController, createPortfolioBackupController, createCloudSyncController, createAdminClosedHistorySyncController } from '../application/syncController';
-import { createMarketDataController, createMarketDataStatusStore, createTradeNetStreamController, createLivePortfolioMarketDataRuntime, createBrokerNetAssetsHistoryController, getRequiredBrokerNetAssetsHistoryStartDate, createOvernightRolloverController, createAnalystConsensusController } from '../application/marketDataController';
+import { createMarketDataController, createMarketDataStatusStore, createTradeNetStreamController, createLivePortfolioMarketDataRuntime, createBrokerNetAssetsHistoryController, getRequiredBrokerNetAssetsHistoryStartDate, createOvernightRolloverController, createAnalystConsensusController, createPortfolioEquitySyncController } from '../application/marketDataController';
 import { createBrokerDataEventController } from '../application/brokerDataController';
 import { createNavigationController, createPortfolioViewSelectionController } from '../application/navigationController';
 import type { ApplicationRuntime } from '../application/applicationRuntime';
@@ -22,7 +22,6 @@ import { createPortfolioBrokerRefreshRuntime } from '../services/portfolioBroker
 import { createPortfolioStartupLifecycleRuntime } from '../services/portfolioStartupLifecycleRuntime';
 import { resetPortfolioRuntime } from '../services/portfolioResetRuntime';
 import { repairCurrentBrowserAppCache } from '../services/browserProfileRepairRuntime';
-import { createPortfolioEquitySyncRuntime } from '../services/portfolioEquitySyncRuntime';
 import { getLatestCompletedBrokerReportDate } from '../domain/brokerNetAssetsHistory';
 import { getLatestRolloverTimestamp } from '../domain/rolloverCalendar';
 import { createPortfolioStartupRuntime, type PortfolioStartupPreparation } from '../services/portfolioStartupRuntime';
@@ -104,7 +103,6 @@ import {
 } from '../ui/renderBoard';
 import { getTotalPortfolioInvested } from '../domain/portfolioSelectors';
 import { DEFAULT_BROKER_ASSUMPTIONS, normalizeBrokerAssumptions } from '../domain/brokerAssumptions';
-import { calculatePortfolioValuation } from '../domain/portfolioValuation';
 import { formatUSD } from '../utils/formatters';
 import { migrateLegacyCloudHoldingsToPositions, portfolioStore } from '../store/portfolioStore';
 import { createBlankPortfolioState } from '../store/portfolioDefaults';
@@ -252,97 +250,19 @@ async function pullGuestPortfolioSnapshot(): Promise<boolean> {
 }
 
 let initialWorkspaceSyncSettled = false;
-let performanceSnapshotInFlight = false;
-let performanceSnapshotPending = false;
 
-const portfolioEquitySyncRuntime = createPortfolioEquitySyncRuntime({
+const portfolioEquitySyncRuntime = createPortfolioEquitySyncController({
   subscribe: (listener) => portfolioStore.subscribe((nextStoreState, source) => listener(nextStoreState, source)),
   getState: () => portfolioStore.getState(),
-  calculateEquity: (nextStoreState) => {
-    const valuation = calculatePortfolioValuation({
-      signedAccountBalance: nextStoreState.balance,
-      freeCash: nextStoreState.cashCushion?.freeCash,
-      marginPositions: Object.values(nextStoreState.positions || {}),
-      cashHoldings: nextStoreState.cashCushion?.holdings || []
-    });
-    return valuation.accountBalanceAvailable && valuation.freeCashAvailable &&
-      valuation.unpricedHoldings === 0 ? valuation.equity : Number.NaN;
-  },
-  setDerivedEquity: (equity, updatedAt, persist) => {
-    portfolioStore.setDerivedCacheState({
-      portfolioEquity: equity,
-      portfolioEquityUpdatedAt: updatedAt
-    }, persist);
-  },
-  onDurableEquityChanged: () => { void pushStateToCloud(); },
-  recordPerformanceSnapshot: async (_nextStoreState, timestamp) => {
-    // Performance history is administrator-owned until PT-05 tenant isolation is implemented.
-    if (performanceSnapshotInFlight) {
-      performanceSnapshotPending = true;
-      return false;
-    }
-    const accountId = currentAccountId;
-    const session = currentAccountSessionGuard.capture();
-    if (currentAccountRole !== 'admin' || !accountId || !session) return false;
-
-    performanceSnapshotInFlight = true;
-    try {
-      const {
-        appendDailyPerformanceValuation,
-        capturePortfolioPerformanceValuation
-      } = await import('../domain/portfolioPerformanceCapture');
-
-      // The cloud pull may have started while the lazy performance module was
-      // resolving. Do not mutate protected valuation history until it settles.
-      if (!initialWorkspaceSyncSettled) return false;
-
-      let changed = false;
-      do {
-        performanceSnapshotPending = false;
-        // A login switch may have happened while the lazy module was resolving.
-        // Rebind to the active administrator only after that await; never save a
-        // previous account's state into the newly authenticated account.
-        const activeAccountId = currentAccountId;
-        const activeSession = currentAccountSessionGuard.capture();
-        const isCurrentSession = currentAccountRole === 'admin' &&
-          Boolean(activeAccountId) &&
-          activeSession !== null &&
-          currentAccountSessionGuard.isCurrent(activeSession);
-        if (!isCurrentSession || !activeAccountId) return changed;
-
-        // Read after the lazy import resolves, not from the potentially stale
-        // notification that initiated this asynchronous capture.
-        const latestState = portfolioStore.getState();
-        const cashflowHistoryComplete = hasFreedomCashflowHistoryBaseline(activeAccountId);
-        const observedAt = Math.max(timestamp, Date.now());
-        const snapshot = capturePortfolioPerformanceValuation(
-          latestState,
-          observedAt,
-          cashflowHistoryComplete
-        );
-        if (snapshot) {
-          const existing = latestState.performanceValuations || [];
-          const next = appendDailyPerformanceValuation(existing, snapshot);
-          const unchanged = next.length === existing.length &&
-            next.every((item, index) => item === existing[index]);
-          if (!unchanged) {
-            const saved = portfolioStore.setDerivedCacheState({ performanceValuations: next }, true);
-            if (saved) {
-              changed = true;
-            }
-          }
-        }
-      } while (performanceSnapshotPending);
-
-      return changed;
-    } finally {
-      performanceSnapshotInFlight = false;
-      performanceSnapshotPending = false;
-    }
-  },
-  isPerformanceSnapshotReady: () => initialWorkspaceSyncSettled
+  getAccountRole: () => currentAccountRole,
+  getAccountId: () => currentAccountId,
+  captureSession: () => currentAccountSessionGuard.capture(),
+  isSessionCurrent: (session) => currentAccountSessionGuard.isCurrent(session),
+  isInitialWorkspaceSyncSettled: () => initialWorkspaceSyncSettled,
+  hasCashflowHistoryBaseline: hasFreedomCashflowHistoryBaseline,
+  setDerivedCache: (updates, persist) => portfolioStore.setDerivedCacheState(updates, persist),
+  pushCloudState: () => pushStateToCloud()
 });
-
 
 const marketDataStatusStore = createMarketDataStatusStore();
 

@@ -1,4 +1,9 @@
 
+import { createPortfolioEquitySyncRuntime } from '../services/portfolioEquitySyncRuntime';
+import { calculatePortfolioValuation } from '../domain/portfolioValuation';
+import type { SessionIdentityToken } from '../utils/sessionIdentityGuard';
+
+
 import { fetchYahooDeepStockData } from '../services/api';
 import { calculateTargetUpsidePercent } from '../features/quotes/sentiment';
 import { isCurrentMarketInsightsTicker } from '../domain/portfolioSelectors';
@@ -776,4 +781,100 @@ export function createAnalystConsensusController(
   };
 
   return { render };
+}
+
+
+export interface PortfolioEquitySyncControllerDependencies {
+  subscribe: Parameters<typeof createPortfolioEquitySyncRuntime>[0]['subscribe'];
+  getState(): PortfolioState;
+  getAccountRole(): 'admin' | 'guest' | null;
+  getAccountId(): string | null;
+  captureSession(): SessionIdentityToken | null;
+  isSessionCurrent(session: SessionIdentityToken): boolean;
+  isInitialWorkspaceSyncSettled(): boolean;
+  hasCashflowHistoryBaseline(accountId: string): boolean;
+  setDerivedCache(
+    updates: Pick<PortfolioState, 'portfolioEquity' | 'portfolioEquityUpdatedAt' | 'performanceValuations'>,
+    persist: boolean
+  ): boolean;
+  pushCloudState(): Promise<boolean>;
+}
+
+/** Keeps durable/live-quote equity projection and deferred daily performance evidence session-bound. */
+export function createPortfolioEquitySyncController(
+  dependencies: PortfolioEquitySyncControllerDependencies
+): ReturnType<typeof createPortfolioEquitySyncRuntime> {
+  return createPortfolioEquitySyncRuntime({
+    subscribe: dependencies.subscribe,
+    getState: dependencies.getState,
+    calculateEquity: (nextStoreState) => {
+      const valuation = calculatePortfolioValuation({
+        signedAccountBalance: nextStoreState.balance,
+        freeCash: nextStoreState.cashCushion?.freeCash,
+        marginPositions: Object.values(nextStoreState.positions || {}),
+        cashHoldings: nextStoreState.cashCushion?.holdings || []
+      });
+      return valuation.accountBalanceAvailable && valuation.freeCashAvailable &&
+        valuation.unpricedHoldings === 0 ? valuation.equity : Number.NaN;
+    },
+    setDerivedEquity: (equity, updatedAt, persist) => {
+      dependencies.setDerivedCache({
+        portfolioEquity: equity,
+        portfolioEquityUpdatedAt: updatedAt
+      }, persist);
+    },
+    onDurableEquityChanged: () => { void dependencies.pushCloudState(); },
+    recordPerformanceSnapshot: async (_nextStoreState, timestamp) => {
+      const accountId = dependencies.getAccountId();
+      const session = dependencies.captureSession();
+      if (dependencies.getAccountRole() !== 'admin' || !accountId || !session) return false;
+
+      const {
+        appendDailyPerformanceValuation,
+        capturePortfolioPerformanceValuation
+      } = await import('../domain/portfolioPerformanceCapture');
+
+      // The cloud pull may have started while the lazy performance module was
+      // resolving. Do not mutate protected valuation history until it settles.
+      if (!dependencies.isInitialWorkspaceSyncSettled()) return false;
+
+      let changed = false;
+      do {
+        // A login switch may have happened while the lazy module was resolving.
+        // Rebind to the active administrator only after that await.
+        const activeAccountId = dependencies.getAccountId();
+        const activeSession = dependencies.captureSession();
+        const isCurrentSession = dependencies.getAccountRole() === 'admin' &&
+          Boolean(activeAccountId) &&
+          activeSession !== null &&
+          dependencies.isSessionCurrent(activeSession);
+        if (!isCurrentSession || !activeAccountId) return changed;
+
+        const latestState = dependencies.getState();
+        const cashflowHistoryComplete = dependencies.hasCashflowHistoryBaseline(activeAccountId);
+        const observedAt = Math.max(timestamp, Date.now());
+        const snapshot = capturePortfolioPerformanceValuation(
+          latestState,
+          observedAt,
+          cashflowHistoryComplete
+        );
+        if (snapshot) {
+          const existing = latestState.performanceValuations || [];
+          const next = appendDailyPerformanceValuation(existing, snapshot);
+          const unchanged = next.length === existing.length &&
+            next.every((item, index) => item === existing[index]);
+          if (!unchanged) {
+            const saved = dependencies.setDerivedCache({ performanceValuations: next }, true);
+            if (saved) changed = true;
+          }
+        }
+        // Coalesce overlapping notifications against the latest canonical state.
+        // The surrounding runtime already serializes deferred publication.
+        break;
+      } while (true);
+
+      return changed;
+    },
+    isPerformanceSnapshotReady: dependencies.isInitialWorkspaceSyncSettled
+  });
 }
