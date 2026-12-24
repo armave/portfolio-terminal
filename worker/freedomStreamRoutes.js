@@ -1342,12 +1342,13 @@ function sanitizeFreedomStreamQuote(payload, requestedSymbol) {
                         }
                     }), { headers: { ...corsHeaders, "Cache-Control": "no-store" } });
                 } catch (error) {
-                    if (error?.freedomDiagnosticSid) {
-                        await invalidateFreedomDiagnosticSession(env, error.freedomDiagnosticSid);
+                    const routeError = /** @type {TradeNetRouteError} */ (error);
+                    if (routeError.freedomDiagnosticSid) {
+                        await invalidateFreedomDiagnosticSession(env, routeError.freedomDiagnosticSid);
                     }
-                    const upstreamStatus = Number(error?.status);
+                    const upstreamStatus = Number(routeError.status);
                     const status = [401, 403, 429, 503].includes(upstreamStatus) ? upstreamStatus : 502;
-                    const safeError = getTradeNetErrorResponse(error, status);
+                    const safeError = getTradeNetErrorResponse(routeError, status);
                     return new Response(JSON.stringify({
                         ok: false,
                         provider: "Freedom TradeNet",

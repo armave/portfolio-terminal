@@ -230,7 +230,7 @@ export class BrokerStreamDO extends PortfolioStateDO {
     const cooldown = await this.readFreedomTradeNetLoginCooldown();
     if (cooldown) {
       const loginBlocked = cooldown.kind === "login_blocked";
-      const retryAfterSeconds = Number.isFinite(cooldown.until)
+      const retryAfterSeconds = typeof cooldown.until === "number" && Number.isFinite(cooldown.until)
         ? Math.max(1, Math.ceil((cooldown.until - now) / 1000))
         : null;
       const error = createTradeNetSafeError(loginBlocked ? "login_locked" : "rate_limited", loginBlocked ? 423 : 429);
@@ -1474,7 +1474,7 @@ export class BrokerStreamDO extends PortfolioStateDO {
     this.freedomQuoteUpstreamReady = false;
     this.freedomQuoteSubscribedSymbols = new Set(symbols);
 
-    const handshake = new Promise((resolve, reject) => {
+    const handshake = new Promise<void>((resolve, reject) => {
       const timeout = setTimeout(() => {
         if (this.freedomQuoteUpstreamWaiter?.socket === socket) {
           this.freedomQuoteUpstreamWaiter = null;

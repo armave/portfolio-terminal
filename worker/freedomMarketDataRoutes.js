@@ -257,7 +257,7 @@ export function createFreedomMarketDataRouteHandlers(dependencies, streamRoutes)
                         if (Number.isFinite(Number(routeError.retryAfterSeconds)) && Number(routeError.retryAfterSeconds) > 0) {
                             headers["Retry-After"] = String(Math.min(60, Math.ceil(Number(routeError.retryAfterSeconds))));
                         }
-                        logServerDiagnostic("warn", "tradenet_quote_request_failed", routeError);
+                        logServerDiagnostic("warn", "tradenet_quote_request_failed");
                         return jsonError("Freedom TradeNet quote is temporarily unavailable.", safeStatus, headers);
                     }
                     if (action !== "freedom-news" || upstreamStatus !== 404) throw error;
