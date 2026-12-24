@@ -10,12 +10,12 @@ import { preservePersistedBrokerFeeAllocations } from '../domain/closedHistoryFe
 import { resolveCommissionConfig } from '../domain/portfolio';
 import type { PortfolioState } from '../types/portfolio';
 
-export interface BrokerEventPortfolioStore {
+interface BrokerEventPortfolioStore {
   getState(): PortfolioState;
   setState(partial: Partial<PortfolioState>): boolean;
 }
 
-export interface BrokerGuestAssignmentRuntime {
+interface BrokerGuestAssignmentRuntime {
   setBrokerTradeHistoryLoaded(loaded: boolean): void;
   publishGuestPortfolioSnapshots(): Promise<unknown>;
 }
