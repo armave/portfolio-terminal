@@ -46,10 +46,10 @@ Each cell shows **measured baseline / enforced minimum**. Values are percentages
 | `worker/freedomSocketBroker.js` | 96.62 / 94 | 94.94 / 92 | 100.00 / 98 | 96.42 / 94 |
 | `worker/brokerStreamStore.js` | 86.19 / 85 | 82.19 / 82 | 90.00 / 85 | 79.12 / 75 |
 | `worker/freedomRoutes.js` | 100.00 / 76 | 100.00 / 73 | 100.00 / 74 | 100.00 / 65 |
-| `worker/freedomSanitizers.js` | 97.61 / 95 | 94.15 / 92 | 100.00 / 98 | 81.67 / 78 |
+| `worker/freedomSanitizers.js` | 97.61 / 95 | 94.15 / 92 | 100.00 / 98 | 81.67 / 79 |
 | `worker/freedomStreamRoutes.js` | 78.02 / 75 | 75.07 / 72 | 80.00 / 77 | 62.50 / 60 |
-| `worker/freedomAccountRoutes.js` | 62.50 / 60 | 61.36 / 58 | 50.00 / 48 | 68.75 / 65 |
-| `worker/freedomMarketDataRoutes.js` | 84.80 / 82 | 82.94 / 80 | 75.00 / 72 | 80.14 / 77 |
+| `worker/freedomAccountRoutes.js` | 62.50 / 60 | 61.36 / 59 | 50.00 / 48 | 68.75 / 66 |
+| `worker/freedomMarketDataRoutes.js` | 84.80 / 82 | 82.94 / 80 | 75.00 / 72 | 80.14 / 78 |
 | `src/domain/brokerTransactionReconciliation.ts` | 97.59 / 95 | 94.05 / 92 | 92.55 / 90 | 85.02 / 82 |
 | `src/domain/closedHistoryFeeAudit.ts` | 85.56 / 83 | 83.25 / 80 | 100.00 / 98 | 70.52 / 68 |
 | `src/domain/closedHistoryFees.ts` | 98.55 / 96 | 95.21 / 93 | 97.61 / 95 | 82.86 / 80 |

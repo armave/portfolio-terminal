@@ -555,7 +555,7 @@
         "lines": 95,
         "statements": 92,
         "functions": 98,
-        "branches": 78
+        "branches": 79
       },
       "baselineSource": {
         "commit": "52927ab60d3476de1e17870206760f9437da0986",
@@ -591,9 +591,9 @@
       },
       "minimum": {
         "lines": 60,
-        "statements": 58,
+        "statements": 59,
         "functions": 48,
-        "branches": 65
+        "branches": 66
       },
       "baselineSource": {
         "commit": "52927ab60d3476de1e17870206760f9437da0986",
@@ -612,7 +612,7 @@
         "lines": 82,
         "statements": 80,
         "functions": 72,
-        "branches": 77
+        "branches": 78
       },
       "baselineSource": {
         "commit": "52927ab60d3476de1e17870206760f9437da0986",
