@@ -1,3 +1,7 @@
+import { getPortfolioPerformancePeriodPreference } from '../services/storage';
+import { parseFreedomCashflowDate } from '../domain/freedomCashflows';
+import { buildNetAssetsPeriodBounds } from '../domain/portfolioNetAssetsChart';
+import { resolveBrokerNetAssetsHistoryStartDate } from '../domain/brokerNetAssetsHistory';
 import type { FreedomExecutedTrade } from '../types/freedomTrade';
 import type { FreedomAccountStreamRuntime } from '../services/freedomAccountStreamRuntime';
 import type { FreedomQuoteStreamRuntime } from '../services/freedomQuoteStreamRuntime';
@@ -430,5 +434,81 @@ export function createLivePortfolioMarketDataRuntime(
     refreshAllLivePrices: (force = false) => quoteRefreshCoordinator.refresh(force),
     refreshAllLivePricesAfterCurrent: (force = false) => quoteRefreshCoordinator.refreshAfterCurrent(force),
     refreshSupplementalPortfolioData
+  };
+}
+
+
+export function getRequiredBrokerNetAssetsHistoryStartDate(
+  state: PortfolioState,
+  preference = getPortfolioPerformancePeriodPreference()
+): string | null {
+  const periodBounds = buildNetAssetsPeriodBounds(preference);
+  return resolveBrokerNetAssetsHistoryStartDate(
+    state.startDate,
+    (state.performanceValuations || []).map(snapshot => snapshot.timestamp),
+    [
+      ...(state.brokerExecutedTrades || []).map(trade =>
+        parseFreedomCashflowDate(trade.executedAt)?.timestamp
+      ),
+      ...(state.cashflows || []).map(cashflow =>
+        parseFreedomCashflowDate(cashflow.date)?.timestamp
+      ),
+      ...(periodBounds ? [periodBounds.startAt] : [])
+    ]
+  );
+}
+
+export interface BrokerNetAssetsHistoryControllerDependencies {
+  isAdmin(): boolean;
+  getScope(): string | null;
+  isScopeCurrent(scope: string): boolean;
+  getRequiredStartDate(change?: NetAssetsPeriodChange): string | null;
+  getStoredReportDates(): string[];
+  getRange(): { startDate: string; endDate: string };
+  getHistory(): BrokerNetAssetsObservation[];
+  fetchReport: Parameters<typeof createBrokerNetAssetsHistoryRuntime>[0]['fetchReport'];
+  fetchStoredHistory: Parameters<typeof createBrokerNetAssetsHistoryRuntime>[0]['fetchStoredHistory'];
+  saveHistory(history: BrokerNetAssetsObservation[], scope: string): boolean;
+  onStatus(status: NetAssetsBackfillStatus): void;
+  scheduleNextBatch(callback: () => void, delayMs: number): () => void;
+}
+
+export interface BrokerNetAssetsHistoryController {
+  sync(): Promise<unknown>;
+  onPeriodChanged(change: NetAssetsPeriodChange): void;
+}
+
+/** Keeps broker report history refreshes scoped to the current administrator session. */
+export function createBrokerNetAssetsHistoryController(
+  dependencies: BrokerNetAssetsHistoryControllerDependencies
+): BrokerNetAssetsHistoryController {
+  const runtime = createBrokerNetAssetsHistoryRuntime({
+    getScope: dependencies.getScope,
+    isScopeCurrent: dependencies.isScopeCurrent,
+    getRange: dependencies.getRange,
+    getHistory: dependencies.getHistory,
+    fetchReport: dependencies.fetchReport,
+    fetchStoredHistory: dependencies.fetchStoredHistory,
+    saveHistory: dependencies.saveHistory,
+    onStatus: (_scope, status) => dependencies.onStatus(status),
+    minimumRequestIntervalMs: 1_050,
+    maxReportsPerBatch: 50,
+    scheduleNextBatch: dependencies.scheduleNextBatch
+  });
+
+  return {
+    sync: () => runtime.sync(),
+    onPeriodChanged: (change) => {
+      if (!dependencies.isAdmin()) return;
+      const requiredStartDate = dependencies.getRequiredStartDate(change);
+      if (!requiredStartDate) return;
+      const storedDates = dependencies.getStoredReportDates()
+        .filter((date) => /^\d{4}-\d{2}-\d{2}$/.test(date))
+        .sort();
+      const earliestStoredDate = storedDates[0];
+      if (!earliestStoredDate || requiredStartDate < earliestStoredDate) {
+        void runtime.sync();
+      }
+    }
   };
 }
