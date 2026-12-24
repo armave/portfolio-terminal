@@ -749,6 +749,9 @@ export function PortfolioNetAssetsChart({
                   </span>
                 )}
                 <span class="block text-slate-500">{label('Chart spans available broker observations only.')}</span>
+                <span class="block text-slate-500" data-testid="net-assets-report-cutoff-note">
+                  {label('Broker reports use the 23:59 New York cutoff; weekends and U.S. market holidays are skipped.')}
+                </span>
               </span>
               {brokerObservationCount > 1 && (
                 <span class="font-mono tabular-nums text-slate-300">
