@@ -166,7 +166,7 @@ export function createPortfolioSyncController(
   return { requestManualSync };
 }
 
-export interface SyncControllerDependencies {
+interface SyncControllerDependencies {
   manualSync: PortfolioSyncController;
   requestPageData(view: string, trigger: PageDataTrigger, section?: PageDataSection): Promise<boolean>;
   pushCloudState(force?: boolean, immediate?: boolean): Promise<boolean>;
@@ -186,7 +186,7 @@ export interface SyncController extends Omit<SyncControllerDependencies, 'manual
   requestManualSync(): Promise<ManualPortfolioSyncResult>;
 }
 
-export function createSyncController(dependencies: SyncControllerDependencies): SyncController {
+function createSyncController(dependencies: SyncControllerDependencies): SyncController {
   return {
     requestManualSync: () => dependencies.manualSync.requestManualSync(),
     requestPageData: (view, trigger, section) => dependencies.requestPageData(view, trigger, section),
@@ -285,12 +285,12 @@ export function createPortfolioBackupController(
 }
 
 
-export interface CloudSyncSession {
+interface CloudSyncSession {
   identity: string;
   generation: number;
 }
 
-export interface CloudSyncPortfolioStore {
+interface CloudSyncPortfolioStore {
   getState(): PortfolioState;
   replaceFromConfirmedCloudPull(state: PortfolioState): boolean;
   replaceFromAuthoritativeCloudSnapshotWithRecovery(
@@ -726,7 +726,7 @@ export function createAdminClosedHistorySyncController(
 }
 
 
-export interface BrokerRulesFormValues {
+interface BrokerRulesFormValues {
   annualRate: string;
   dayCountBasis: string;
   maintenanceMargin: string;
@@ -831,7 +831,7 @@ export function createBrokerRulesController(
 }
 
 
-export interface PortfolioSyncSettingsControllerDependencies {
+interface PortfolioSyncSettingsControllerDependencies {
   requireAdmin(action: string): Promise<boolean>;
   setPortfolioSettings(settings: PortfolioSettings): boolean;
   pushCloudState(): Promise<boolean>;
@@ -848,7 +848,7 @@ export interface PortfolioSyncSettingsControllerDependencies {
   refreshNow(): Promise<unknown>;
 }
 
-export interface PortfolioSyncSettingsController {
+interface PortfolioSyncSettingsController {
   savePortfolioSettings(settings: PortfolioSettings): Promise<boolean>;
   resetPortfolioSettings(): Promise<boolean>;
   saveBrokerRules(values: BrokerRuleValues): Promise<boolean>;
@@ -858,7 +858,7 @@ export interface PortfolioSyncSettingsController {
 }
 
 /** Owns role-gated Settings mutations and their existing persistence side effects. */
-export function createPortfolioSyncSettingsController(
+function createPortfolioSyncSettingsController(
   dependencies: PortfolioSyncSettingsControllerDependencies
 ): PortfolioSyncSettingsController {
   const savePortfolioSettings = async (settings: PortfolioSettings): Promise<boolean> => {
