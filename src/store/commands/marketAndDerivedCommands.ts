@@ -39,7 +39,7 @@ const MARKET_AND_DERIVED_KEYS = new Set<keyof PortfolioState>([
 ]);
 
 /** Merge broker-owned observations and market-derived projections immutably. */
-export function reduceBrokerSnapshotMerge(
+function reduceBrokerSnapshotMerge(
   state: PortfolioState,
   patch: BrokerSnapshotPatch
 ): PortfolioState {

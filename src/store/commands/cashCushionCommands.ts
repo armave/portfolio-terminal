@@ -238,7 +238,7 @@ export function reduceCashHoldingRemoval(
   return prepareCashHoldingRemoval(state, payload)?.state ?? state;
 }
 
-export interface CashHoldingSaleResult {
+interface CashHoldingSaleResult {
   ticker: string;
   sharesSold: number;
   remainingShares: number;
