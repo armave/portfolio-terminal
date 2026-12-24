@@ -1,7 +1,7 @@
 import { logSafeDiagnostic } from '../services/safeDiagnostics';
 import { nextLiveQuoteRequestSequence } from '../services/quoteProvider';
 import { createAuthSessionController, createAuthSessionStateStore, createGuestPortfolioHydrationController, createAuthenticatedStartupController, createPortfolioSessionController } from '../application/authSessionController';
-import { createSyncController, createPortfolioSyncController, createPortfolioBackupController, createCloudSyncController, createAdminClosedHistorySyncController, createBrokerRulesController } from '../application/syncController';
+import { createSyncController, createPortfolioSyncController, createPortfolioBackupController, createCloudSyncController, createAdminClosedHistorySyncController, createBrokerRulesController, createPortfolioSyncSettingsController } from '../application/syncController';
 import { createMarketDataController, createMarketDataStatusStore, createTradeNetStreamController, createLivePortfolioMarketDataRuntime, createBrokerNetAssetsHistoryController, getRequiredBrokerNetAssetsHistoryStartDate, createOvernightRolloverController, createAnalystConsensusController, createPortfolioEquitySyncController, createPostSaleFloorPresentationController } from '../application/marketDataController';
 import { createBrokerDataEventController } from '../application/brokerDataController';
 import { createNavigationController, createPortfolioViewSelectionController } from '../application/navigationController';
@@ -950,6 +950,23 @@ const portfolioSyncController = createPortfolioSyncController({
   setSyncStatus: setCloudSyncStatus
 });
 
+const portfolioSyncSettingsController = createPortfolioSyncSettingsController({
+  requireAdmin: (action) => portfolioSessionRuntime.requireAdmin(action),
+  setPortfolioSettings: (settings) => portfolioStore.setState({ portfolioSettings: settings }),
+  pushCloudState: () => pushStateToCloud(),
+  showToast,
+  translateText: (message) => translateText(message, getAppLanguage()),
+  renderBoard,
+  saveBrokerRules: (values) => saveBrokerRuleInputs(values),
+  resetBrokerRules,
+  saveApiKeys: (secret) => saveApiKeys({ secret, showToast: showToastWithStringVariant, logAppMessage }),
+  setGatewaySecret: (secret) => portfolioStore.setState({ gatewaySecret: secret }),
+  pullCloudState: () => syncCloudState('pull'),
+  setQuoteRefreshInterval,
+  notifyRefreshIntervalChanged: (intervalMs) => emitUiEvent('settings:refresh-interval-changed', { intervalMs }),
+  refreshNow: () => portfolioAutoRefresh.refreshNow()
+});
+
 export const applicationRuntime: ApplicationRuntime = {
   auth: createAuthSessionController({
     state: authSessionState,
@@ -971,58 +988,13 @@ export const applicationRuntime: ApplicationRuntime = {
     requestPageData: (view, trigger, section) => pageDataLoadingCoordinator.requestPage(view, trigger, section),
     pushCloudState: (force, immediate) => pushStateToCloud(force, immediate),
     syncCloudState: (mode, options) => syncCloudState(mode, options),
-    savePortfolioSettings: async (settings) => {
-      if (!await portfolioSessionRuntime.requireAdmin('change portfolio planning settings')) return false;
-      if (!portfolioStore.setState({ portfolioSettings: normalizePortfolioSettings(settings) })) {
-        showToast(translateText('Portfolio settings could not be saved.', getAppLanguage()), 'error');
-        return false;
-      }
-      void pushStateToCloud();
-      showToast(translateText('Portfolio settings saved.', getAppLanguage()), 'success');
-      renderBoard();
-      return true;
-    },
-    resetPortfolioSettings: async () => {
-      if (!await portfolioSessionRuntime.requireAdmin('reset portfolio planning settings')) return false;
-      if (!portfolioStore.setState({ portfolioSettings: DEFAULT_PORTFOLIO_SETTINGS })) {
-        showToast(translateText('Portfolio settings could not be reset.', getAppLanguage()), 'error');
-        return false;
-      }
-      void pushStateToCloud();
-      showToast(translateText('Portfolio settings restored to defaults.', getAppLanguage()), 'success');
-      renderBoard();
-      return true;
-    },
-    saveBrokerRules: async (values) => {
-      if (!await portfolioSessionRuntime.requireAdmin('change broker rules')) return false;
-      saveBrokerRuleInputs(values);
-      return true;
-    },
-    resetBrokerRules: async () => {
-      if (!await portfolioSessionRuntime.requireAdmin('reset broker rules')) return false;
-      resetBrokerRules();
-      return true;
-    },
-    saveApiKeys: async (secret) => {
-      if (!await portfolioSessionRuntime.requireAdmin('change broker credentials')) return false;
-      let saved = false;
-      try {
-        saved = await saveApiKeys({ secret, showToast: showToastWithStringVariant, logAppMessage });
-        if (saved) {
-          portfolioStore.setState({ gatewaySecret: secret.trim() });
-          await syncCloudState('pull');
-        }
-      } catch (error) {
-        showToast(error instanceof Error ? error.message : String(error), 'error');
-      }
-      return saved;
-    },
-    changeRefreshInterval: async (intervalMs, refreshNow) => {
-      const normalized = setQuoteRefreshInterval(intervalMs);
-      emitUiEvent('settings:refresh-interval-changed', { intervalMs: normalized });
-      if (refreshNow && normalized > 0) await portfolioAutoRefresh.refreshNow();
-      return normalized;
-    },
+    savePortfolioSettings: (settings) => portfolioSyncSettingsController.savePortfolioSettings(settings),
+    resetPortfolioSettings: () => portfolioSyncSettingsController.resetPortfolioSettings(),
+    saveBrokerRules: (values) => portfolioSyncSettingsController.saveBrokerRules(values),
+    resetBrokerRules: () => portfolioSyncSettingsController.resetBrokerRules(),
+    saveApiKeys: (secret) => portfolioSyncSettingsController.saveApiKeys(secret),
+    changeRefreshInterval: (intervalMs, refreshNow) =>
+      portfolioSyncSettingsController.changeRefreshInterval(intervalMs, refreshNow),
     exportBackup: async () => {
       if (await portfolioSessionRuntime.requireAdmin('export portfolio backups')) exportBackupJSON();
     },

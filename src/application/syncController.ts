@@ -29,7 +29,7 @@ import {
 } from '../services/portfolioBackupFile';
 
 
-import type { PortfolioSettings } from '../domain/portfolioSettings';
+import { DEFAULT_PORTFOLIO_SETTINGS, normalizePortfolioSettings, type PortfolioSettings } from '../domain/portfolioSettings';
 import type { ManualPortfolioSyncOperations, ManualPortfolioSyncResult } from './portfolio/manualPortfolioSync';
 import { runManualPortfolioSync } from './portfolio/manualPortfolioSync';
 
@@ -821,4 +821,103 @@ export function createBrokerRulesController(
   };
 
   return { getDailyRate, load, save, reset };
+}
+
+
+export interface PortfolioSyncSettingsControllerDependencies {
+  requireAdmin(action: string): Promise<boolean>;
+  setPortfolioSettings(settings: PortfolioSettings): boolean;
+  pushCloudState(): Promise<boolean>;
+  showToast(message: string, tone: 'success' | 'error'): void;
+  translateText(message: string): string;
+  renderBoard(): void;
+  saveBrokerRules(values: BrokerRuleValues): void;
+  resetBrokerRules(): void;
+  saveApiKeys(secret: string): Promise<boolean>;
+  setGatewaySecret(secret: string): void;
+  pullCloudState(): Promise<boolean>;
+  setQuoteRefreshInterval(intervalMs: number): number;
+  notifyRefreshIntervalChanged(intervalMs: number): void;
+  refreshNow(): Promise<unknown>;
+}
+
+export interface PortfolioSyncSettingsController {
+  savePortfolioSettings(settings: PortfolioSettings): Promise<boolean>;
+  resetPortfolioSettings(): Promise<boolean>;
+  saveBrokerRules(values: BrokerRuleValues): Promise<boolean>;
+  resetBrokerRules(): Promise<boolean>;
+  saveApiKeys(secret: string): Promise<boolean>;
+  changeRefreshInterval(intervalMs: number, refreshNow: boolean): Promise<number>;
+}
+
+/** Owns role-gated Settings mutations and their existing persistence side effects. */
+export function createPortfolioSyncSettingsController(
+  dependencies: PortfolioSyncSettingsControllerDependencies
+): PortfolioSyncSettingsController {
+  const savePortfolioSettings = async (settings: PortfolioSettings): Promise<boolean> => {
+    if (!await dependencies.requireAdmin('change portfolio planning settings')) return false;
+    if (!dependencies.setPortfolioSettings(normalizePortfolioSettings(settings))) {
+      dependencies.showToast(dependencies.translateText('Portfolio settings could not be saved.'), 'error');
+      return false;
+    }
+    void dependencies.pushCloudState();
+    dependencies.showToast(dependencies.translateText('Portfolio settings saved.'), 'success');
+    dependencies.renderBoard();
+    return true;
+  };
+
+  const resetPortfolioSettings = async (): Promise<boolean> => {
+    if (!await dependencies.requireAdmin('reset portfolio planning settings')) return false;
+    if (!dependencies.setPortfolioSettings(DEFAULT_PORTFOLIO_SETTINGS)) {
+      dependencies.showToast(dependencies.translateText('Portfolio settings could not be reset.'), 'error');
+      return false;
+    }
+    void dependencies.pushCloudState();
+    dependencies.showToast(dependencies.translateText('Portfolio settings restored to defaults.'), 'success');
+    dependencies.renderBoard();
+    return true;
+  };
+
+  const saveBrokerRules = async (values: BrokerRuleValues): Promise<boolean> => {
+    if (!await dependencies.requireAdmin('change broker rules')) return false;
+    dependencies.saveBrokerRules(values);
+    return true;
+  };
+
+  const resetBrokerRules = async (): Promise<boolean> => {
+    if (!await dependencies.requireAdmin('reset broker rules')) return false;
+    dependencies.resetBrokerRules();
+    return true;
+  };
+
+  const saveApiKeys = async (secret: string): Promise<boolean> => {
+    if (!await dependencies.requireAdmin('change broker credentials')) return false;
+    let saved = false;
+    try {
+      saved = await dependencies.saveApiKeys(secret);
+      if (saved) {
+        dependencies.setGatewaySecret(secret.trim());
+        await dependencies.pullCloudState();
+      }
+    } catch (error) {
+      dependencies.showToast(error instanceof Error ? error.message : String(error), 'error');
+    }
+    return saved;
+  };
+
+  const changeRefreshInterval = async (intervalMs: number, shouldRefreshNow: boolean): Promise<number> => {
+    const normalized = dependencies.setQuoteRefreshInterval(intervalMs);
+    dependencies.notifyRefreshIntervalChanged(normalized);
+    if (shouldRefreshNow && normalized > 0) await dependencies.refreshNow();
+    return normalized;
+  };
+
+  return {
+    savePortfolioSettings,
+    resetPortfolioSettings,
+    saveBrokerRules,
+    resetBrokerRules,
+    saveApiKeys,
+    changeRefreshInterval
+  };
 }
