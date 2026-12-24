@@ -81,7 +81,7 @@ export function createFreedomMarketDataRouteHandlers(dependencies, streamRoutes)
                         }
                     ));
                 } catch (error) {
-                    logServerDiagnostic("error", "historical_fx_cache_reservation_failed", error);
+                    logServerDiagnostic("error", "historical_fx_cache_reservation_failed");
                     return jsonError("Historical FX rate protection is temporarily unavailable.", 503, corsHeaders);
                 }
                 const prepared = await prepareResponse.json().catch(() => null);
@@ -130,12 +130,12 @@ export function createFreedomMarketDataRouteHandlers(dependencies, streamRoutes)
                             }
                         ));
                         if (!cacheResponse.ok) {
-                            logServerDiagnostic("warn", "historical_fx_cache_store_failed", new Error("Durable FX cache write failed."));
+                            logServerDiagnostic("warn", "historical_fx_cache_store_failed");
                         }
                     } catch (error) {
                         // Reservation already consumed the upstream quota; returning
                         // this validated response is safe even if caching failed.
-                        logServerDiagnostic("warn", "historical_fx_cache_store_failed", error);
+                        logServerDiagnostic("warn", "historical_fx_cache_store_failed");
                     }
                     return new Response(JSON.stringify({
                         ok: true, provider: "Freedom TradeNet", cached: false, data
@@ -251,7 +251,7 @@ export function createFreedomMarketDataRouteHandlers(dependencies, streamRoutes)
                     // Finnhub provider, but do not mask quote/history errors.
                     const upstreamStatus = Number(routeError.status);
                     if (action === "freedom-quote") {
-                        const status = Number(error?.status);
+                        const status = Number(routeError.status);
                         const safeStatus = [400, 401, 403, 408, 425, 429, 500, 502, 503, 504].includes(status) ? status : 502;
                         const headers = { ...corsHeaders };
                         if (Number.isFinite(Number(routeError.retryAfterSeconds)) && Number(routeError.retryAfterSeconds) > 0) {

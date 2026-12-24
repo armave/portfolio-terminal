@@ -16,6 +16,7 @@ import {
 /** @typedef {Error & {status?: number, diagnostics?: unknown, freedomDiagnosticSid?: string, retryAfterSeconds?: number}} TradeNetRouteError */
 /** @typedef {Record<string, unknown> & {endpoint:string, phase:string, handshakeResponseReceived:boolean, handshakeStatus:string|null, connectionOpened:boolean, ordersSubscriptionSent:boolean, userDataReceived:boolean, isDemo:boolean|null, sessionMode:string|null, ordersEventReceived:boolean, ordersPayloadType:string|null, ordersPayloadItemKeys:string[], ordersPreviewCount:number, ordersPreview:Record<string, unknown>[], ordersTradeOrdersCount:number, ordersTradeCount:number, ordersTradeItemKeys:string[], ordersTradePreview:Record<string, unknown>[], messageCount:number, parseErrorCount:number, eventCounts:Record<string, number>, serverErrorCategory:"auth_or_session_rejected"|"upstream_error"|null, socketErrorObserved:boolean, closeCode:number|null}} FreedomOrdersDiagnostics */
 /** @typedef {Record<string, unknown> & {endpoint:string, requestedEvent:string, subscriptionEvent:string, responseEvent:string, phase:string, handshakeResponseReceived:boolean, handshakeStatus:string|null, connectionOpened:boolean, subscriptionSent:boolean, userDataReceived:boolean, isDemo:boolean|null, sessionMode:string|null, eventReceived:boolean, messageCount:number, parseErrorCount:number, eventCounts:Record<string, number>, serverErrorCategory:"auth_or_session_rejected"|"upstream_error"|null, socketErrorObserved:boolean, closeCode:number|null}} FreedomEventDiagnostics */
+/** @typedef {FreedomEventDiagnostics & {eventSummary:Record<string, unknown>|null, eventPayload?:unknown, collectionDurationMs?:number, elapsedMs:number}} FreedomEventResult */
 
 /**
  * Create the authenticated TradeNet diagnostics, ticket, and WebSocket route handlers.
@@ -609,6 +610,7 @@ function summarizeFreedomStreamEvent(eventName, payload) {
  * @param {number} [collectWindowMs]
  * @param {Record<string,string>} corsHeaders
  */
+/** @returns {Promise<FreedomEventResult>} */
 async function diagnoseFreedomEventStream(
     env,
     eventName,
@@ -657,7 +659,7 @@ async function diagnoseFreedomEventStream(
         elapsedMs: Date.now() - startedAt
     });
 
-    return await new Promise((resolve, reject) => {
+    return await new Promise<FreedomEventResult>((resolve, reject) => {
         /** @type {WebSocket|null} */ let socket = null;
         let settled = false;
         let timeoutId;
@@ -1161,10 +1163,11 @@ function sanitizeFreedomStreamQuote(payload, requestedSymbol) {
                         diagnostics: Object.fromEntries(Object.entries(result).filter(([key]) => key !== "eventSummary"))
                     }), { headers: { ...corsHeaders, "Cache-Control": "no-store" } });
                 } catch (error) {
-                    if (error?.freedomDiagnosticSid) {
-                        await invalidateFreedomDiagnosticSession(env, error.freedomDiagnosticSid);
+                    const routeError = /** @type {TradeNetRouteError} */ (error);
+                    if (routeError.freedomDiagnosticSid) {
+                        await invalidateFreedomDiagnosticSession(env, routeError.freedomDiagnosticSid);
                     }
-                    const safeError = getTradeNetErrorResponse(error);
+                    const safeError = getTradeNetErrorResponse(routeError);
                     return new Response(JSON.stringify({
                         ok: false,
                         event: eventName,
@@ -1267,12 +1270,13 @@ function sanitizeFreedomStreamQuote(payload, requestedSymbol) {
                         data: depth
                     }), { headers: { ...corsHeaders, "Cache-Control": "no-store" } });
                 } catch (error) {
-                    if (error?.freedomDiagnosticSid) {
-                        await invalidateFreedomDiagnosticSession(env, error.freedomDiagnosticSid);
+                    const routeError = /** @type {TradeNetRouteError} */ (error);
+                    if (routeError.freedomDiagnosticSid) {
+                        await invalidateFreedomDiagnosticSession(env, routeError.freedomDiagnosticSid);
                     }
-                    const upstreamStatus = Number(error?.status);
+                    const upstreamStatus = Number(routeError.status);
                     const status = [401, 403, 429, 503].includes(upstreamStatus) ? upstreamStatus : 502;
-                    const safeError = getTradeNetErrorResponse(error, status);
+                    const safeError = getTradeNetErrorResponse(routeError, status);
                     return new Response(JSON.stringify({
                         ok: false,
                         provider: "Freedom TradeNet",
