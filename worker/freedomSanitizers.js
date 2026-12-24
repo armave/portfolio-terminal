@@ -111,6 +111,9 @@ export function selectFreedomUsMarketStatus(eventSummary) {
             status: fixStatus,
             source: "FIX",
             ...toMarket(fixRow),
+            code: "FIX",
+            status: fixStatus,
+            source: "FIX",
             providerTime
         };
     }

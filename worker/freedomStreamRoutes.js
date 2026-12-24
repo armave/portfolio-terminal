@@ -13,7 +13,9 @@ import {
 
 /** @typedef {import("../src/types/workerContracts").FreedomRouteDependencies} FreedomRouteDependencies */
 /** @typedef {import("../src/types/workerContracts").WorkerAccountRole} WorkerAccountRole */
-/** @typedef {Error & {status?: number, diagnostics?: unknown, freedomDiagnosticSid?: string}} TradeNetRouteError */
+/** @typedef {Error & {status?: number, diagnostics?: unknown, freedomDiagnosticSid?: string, retryAfterSeconds?: number}} TradeNetRouteError */
+/** @typedef {Record<string, unknown> & {endpoint:string, phase:string, handshakeResponseReceived:boolean, handshakeStatus:string|null, connectionOpened:boolean, ordersSubscriptionSent:boolean, userDataReceived:boolean, isDemo:boolean|null, sessionMode:string|null, ordersEventReceived:boolean, ordersPayloadType:string|null, ordersPayloadItemKeys:string[], ordersPreviewCount:number, ordersPreview:Record<string, unknown>[], ordersTradeOrdersCount:number, ordersTradeCount:number, ordersTradeItemKeys:string[], ordersTradePreview:Record<string, unknown>[], messageCount:number, parseErrorCount:number, eventCounts:Record<string, number>, serverErrorCategory:"auth_or_session_rejected"|"upstream_error"|null, socketErrorObserved:boolean, closeCode:number|null}} FreedomOrdersDiagnostics */
+/** @typedef {Record<string, unknown> & {endpoint:string, requestedEvent:string, subscriptionEvent:string, responseEvent:string, phase:string, handshakeResponseReceived:boolean, handshakeStatus:string|null, connectionOpened:boolean, subscriptionSent:boolean, userDataReceived:boolean, isDemo:boolean|null, sessionMode:string|null, eventReceived:boolean, messageCount:number, parseErrorCount:number, eventCounts:Record<string, number>, serverErrorCategory:"auth_or_session_rejected"|"upstream_error"|null, socketErrorObserved:boolean, closeCode:number|null}} FreedomEventDiagnostics */
 
 /**
  * Create the authenticated TradeNet diagnostics, ticket, and WebSocket route handlers.
@@ -150,9 +152,9 @@ async function invalidateFreedomDiagnosticSession(env, sid) {
 async function diagnoseFreedomOrdersStream(env, corsHeaders) {
     const sid = await createFreedomDiagnosticSession(env, corsHeaders);
     const startedAt = Date.now();
-    let sanitizedOrders = { order: [] };
-    let sanitizedTrades = { trade: [] };
-    const diagnostics = {
+    /** @type {ReturnType<typeof sanitizeFreedomActiveOrders>["orders"]} */ let sanitizedOrders = { order: [] };
+    /** @type {ReturnType<typeof sanitizeFreedomActiveOrders>["trades"]} */ let sanitizedTrades = { trade: [] };
+    /** @type {FreedomOrdersDiagnostics} */ const diagnostics = {
         endpoint: "wss.tradernet.com",
         phase: "connecting",
         handshakeResponseReceived: false,
@@ -186,12 +188,13 @@ async function diagnoseFreedomOrdersStream(env, corsHeaders) {
         elapsedMs: Date.now() - startedAt
     });
 
-    return await new Promise((resolve, reject) => {
-        let socket = null;
+    return await new Promise<unknown>((resolve, reject) => {
+        /** @type {WebSocket|null} */ let socket = null;
         let settled = false;
-        let timeoutId;
+        /** @type {ReturnType<typeof setTimeout>} */ let timeoutId;
         const abortController = new AbortController();
 
+        /** @param {TradeNetRouteError|null} error */
         const finish = (error) => {
             if (settled) return;
             settled = true;
@@ -258,7 +261,7 @@ async function diagnoseFreedomOrdersStream(env, corsHeaders) {
                         const mode = String(payload?.mode || "").trim().toLowerCase();
                         diagnostics.sessionMode = ["prod", "demo", "test", "paper", "beta"].includes(mode) ? mode : "unknown";
                         if (diagnostics.isDemo === true || payload?.real === false ||
-                            ["demo", "test", "paper", "beta"].includes(diagnostics.sessionMode)) {
+                            ["demo", "test", "paper", "beta"].includes(diagnostics.sessionMode ?? "")) {
                             diagnostics.phase = "demo_session";
                             const error = createTradeNetRouteError("TradeNet authenticated a demo or non-production session.");
                             error.status = 403;
@@ -288,7 +291,7 @@ async function diagnoseFreedomOrdersStream(env, corsHeaders) {
                                 : Array.isArray(orderPayload?.orders) ? orderPayload.orders : [];
                         const tradeKeyAllowlist = new Set(["acd", "date", "fv", "go_sum", "id", "p", "profit", "q", "v"]);
                         const tradeValueFields = ["acd", "fv", "go_sum", "p", "profit", "q", "v"];
-                        const tradeRows = [];
+                        /** @type {Array<{instrument:string, trade:Record<string, unknown>}>} */ const tradeRows = [];
                         for (const order of orderRows) {
                             const executions = Array.isArray(order?.trade) ? order.trade : [];
                             if (executions.length) diagnostics.ordersTradeOrdersCount += 1;
@@ -499,7 +502,7 @@ function summarizeFreedomStreamEvent(eventName, payload) {
             ["payload", payload]
         ];
         let containerPath = "none";
-        let container = null;
+        /** @type {unknown[]|null} */ let container = null;
         for (const [path, value] of containers) {
             if (Array.isArray(value)) {
                 containerPath = path;
@@ -597,6 +600,15 @@ function summarizeFreedomStreamEvent(eventName, payload) {
     throw new Error("Unsupported TradeNet stream event.");
 }
 
+/**
+ * @param {Env} env
+ * @param {string} eventName
+ * @param {boolean} [includePayload]
+ * @param {unknown} [subscriptionData]
+ * @param {((payload: unknown) => void)|undefined} [onPayload]
+ * @param {number} [collectWindowMs]
+ * @param {Record<string,string>} corsHeaders
+ */
 async function diagnoseFreedomEventStream(
     env,
     eventName,
@@ -610,10 +622,10 @@ async function diagnoseFreedomEventStream(
     const startedAt = Date.now();
     const responseEventName = eventName === "quotes" ? "q" : eventName;
     const subscriptionEventName = eventName === "b" ? "orderBook" : eventName;
-    let eventSummary = null;
-    let eventPayload = null;
-    let collectionStartedAt = null;
-    const diagnostics = {
+    /** @type {Record<string, unknown>|null} */ let eventSummary = null;
+    /** @type {unknown} */ let eventPayload = null;
+    /** @type {number|null} */ let collectionStartedAt = null;
+    /** @type {FreedomEventDiagnostics} */ const diagnostics = {
         endpoint: "wss.tradernet.com",
         requestedEvent: eventName,
         subscriptionEvent: subscriptionEventName,
@@ -646,10 +658,11 @@ async function diagnoseFreedomEventStream(
     });
 
     return await new Promise((resolve, reject) => {
-        let socket = null;
+        /** @type {WebSocket|null} */ let socket = null;
         let settled = false;
         let timeoutId;
         const abortController = new AbortController();
+        /** @param {TradeNetRouteError|null} error */
         const finish = error => {
             if (settled) return;
             settled = true;
@@ -735,8 +748,8 @@ async function diagnoseFreedomEventStream(
                             } catch (error) {
                                 diagnostics.phase = "payload_processing_failed";
                                 const payloadError = error instanceof Error
-                                    ? error
-                                    : new Error("TradeNet stream payload could not be processed.");
+                                    ? /** @type {TradeNetRouteError} */ (error)
+                                    : /** @type {TradeNetRouteError} */ (new Error("TradeNet stream payload could not be processed."));
                                 if (!Number.isFinite(Number(payloadError.status))) payloadError.status = 502;
                                 finish(payloadError);
                                 return;
@@ -1091,10 +1104,11 @@ function sanitizeFreedomStreamQuote(payload, requestedSymbol) {
                         ...(eventsConfirmed ? { data: { orders: ordersSnapshot, trades: tradesSnapshot } } : {})
                     }), { headers: { ...corsHeaders, "Cache-Control": "no-store" } });
                 } catch (error) {
-                    if (error?.freedomDiagnosticSid) {
-                        await invalidateFreedomDiagnosticSession(env, error.freedomDiagnosticSid);
+                    const routeError = /** @type {TradeNetRouteError} */ (error);
+                    if (routeError.freedomDiagnosticSid) {
+                        await invalidateFreedomDiagnosticSession(env, routeError.freedomDiagnosticSid);
                     }
-                    const safeError = getTradeNetErrorResponse(error);
+                    const safeError = getTradeNetErrorResponse(routeError);
                     return new Response(JSON.stringify({
                         ok: false,
                         error: safeError.message,

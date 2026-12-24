@@ -12,7 +12,8 @@ import {
 
 /** @typedef {import("../src/types/workerContracts").FreedomRouteDependencies} FreedomRouteDependencies */
 /** @typedef {import("../src/types/workerContracts").WorkerAccountRole} WorkerAccountRole */
-/** @typedef {ReturnType<import("./freedomStreamRoutes.js").createFreedomStreamRouteHandlers>} FreedomStreamRoutes */
+/** @typedef {Error & {status?:number, diagnostics?:unknown, freedomDiagnosticSid?:string, retryAfterSeconds?:number}} TradeNetRouteError */
+/** @typedef {ReturnType<typeof import("./freedomStreamRoutes.js").createFreedomStreamRouteHandlers>} FreedomStreamRoutes */
 
 /**
  * @param {FreedomRouteDependencies} dependencies
@@ -20,7 +21,7 @@ import {
  */
 export function createFreedomAccountRouteHandlers(dependencies, streamRoutes) {
   const { getBrokerStreamStub } = dependencies;
-  const { ensureFreedomTradeNetSession, diagnoseFreedomEventStream, createTradeNetRouteError } = streamRoutes;
+  const { ensureFreedomTradeNetSession, diagnoseFreedomEventStream, invalidateFreedomDiagnosticSession, createTradeNetRouteError } = streamRoutes;
 
   /**
    * @param {Request} request
@@ -83,14 +84,15 @@ export function createFreedomAccountRouteHandlers(dependencies, streamRoutes) {
                         }
                     }), { headers: { ...corsHeaders, "Cache-Control": "no-store" } });
                 } catch (error) {
-                    if (error?.freedomDiagnosticSid) {
-                        await invalidateFreedomDiagnosticSession(env, error.freedomDiagnosticSid);
+                    const routeError = /** @type {TradeNetRouteError} */ (error);
+                    if (routeError.freedomDiagnosticSid) {
+                        await invalidateFreedomDiagnosticSession(env, routeError.freedomDiagnosticSid);
                     }
-                    const upstreamStatus = Number(error?.status);
+                    const upstreamStatus = Number(routeError.status);
                     const status = [401, 403, 423, 429, 503].includes(upstreamStatus) ? upstreamStatus : 502;
                     const headers = new Headers(corsHeaders);
                     headers.set("Cache-Control", "no-store");
-                    const safeError = getTradeNetErrorResponse(error, status);
+                    const safeError = getTradeNetErrorResponse(routeError, status);
                     const retryAfterSeconds = safeError.diagnostics?.retryAfterSeconds;
                     if (retryAfterSeconds) headers.set("Retry-After", String(retryAfterSeconds));
                     return new Response(JSON.stringify({

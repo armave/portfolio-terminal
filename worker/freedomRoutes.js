@@ -18,13 +18,18 @@ export function createFreedomRouteHandlers(dependencies) {
   const markets = createFreedomMarketDataRouteHandlers(dependencies, streams);
 
   return {
-    handleFreedomRoute: async (request, env, incomingUrl, action, symbol, accountRole, accountId, corsHeaders) =>
-      await streams.handleFreedomStreamRoute(request, env, incomingUrl, action, symbol, accountRole, accountId, corsHeaders) ??
-      await accounts.handleFreedomAccountRoute(request, env, incomingUrl, action, symbol, accountRole, accountId, corsHeaders) ??
-      await markets.handleFreedomMarketDataRoute(request, env, incomingUrl, action, symbol, accountRole, accountId, corsHeaders),
-    handleFreedomStreamTicketRoute: streams.handleFreedomStreamTicketRoute,
-    handleFreedomWebSocketUpgradeRoute: streams.handleFreedomWebSocketUpgradeRoute,
-    captureScheduledBrokerNetAssets: accounts.captureScheduledBrokerNetAssets
+    handleFreedomRoute: async (request, env, incomingUrl, action, symbol, accountRole, accountId, corsHeaders) => {
+      const workerEnv = /** @type {Env} */ (env);
+      return await streams.handleFreedomStreamRoute(request, workerEnv, incomingUrl, action, symbol, accountRole, accountId, corsHeaders) ??
+        await accounts.handleFreedomAccountRoute(request, workerEnv, incomingUrl, action, symbol, accountRole, accountId, corsHeaders) ??
+        await markets.handleFreedomMarketDataRoute(request, workerEnv, incomingUrl, action, symbol, accountRole, accountId, corsHeaders);
+    },
+    handleFreedomStreamTicketRoute: async (request, env, url, action, accountRole, accountId, corsHeaders) =>
+      await streams.handleFreedomStreamTicketRoute(request, /** @type {Env} */ (env), url, action, accountRole, accountId, corsHeaders),
+    handleFreedomWebSocketUpgradeRoute: async (request, incomingUrl, env, corsHeaders) =>
+      await streams.handleFreedomWebSocketUpgradeRoute(request, incomingUrl, /** @type {Env} */ (env), corsHeaders),
+    captureScheduledBrokerNetAssets: async (env, reportDate) =>
+      await accounts.captureScheduledBrokerNetAssets(/** @type {Env} */ (env), reportDate)
   };
 }
 
