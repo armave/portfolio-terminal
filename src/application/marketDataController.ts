@@ -12,7 +12,7 @@ import type { SessionIdentityToken } from '../utils/sessionIdentityGuard';
 import { fetchYahooDeepStockData } from '../services/api';
 import { calculateTargetUpsidePercent } from '../features/quotes/sentiment';
 import { isCurrentMarketInsightsTicker } from '../domain/portfolioSelectors';
-import { formatUSD } from '../utils/formatters';
+
 
 import { createBrokerNetAssetsHistoryRuntime } from '../services/brokerNetAssetsHistoryRuntime';
 import { getLatestRolloverTimestamp, getRolloverTimestampForLocalDate, getZonedDateParts, shiftCalendarDate } from '../domain/rolloverCalendar';

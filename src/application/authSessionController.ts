@@ -1,5 +1,4 @@
 import { createPortfolioSessionRuntime } from '../services/portfolioSessionRuntime';
-import type { PortfolioState } from '../types/portfolio';
 import type { FreedomExecutedTrade } from '../types/freedomTrade';
 
 import {
@@ -107,6 +106,7 @@ type AuthenticatedStartupRuntimeDependencies = Omit<
   | 'refreshLivePrices'
   | 'renderBoardAnalystConsensus'
 > & {
+  renderBoardAnalystConsensus(ticker: string): void;
   getPortfolioState(): PortfolioState;
   getAccountId(): string | null;
   recordTrackedPrice: RecordTrackedPrice;

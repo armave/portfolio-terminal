@@ -12,14 +12,11 @@ import { emitBrokerEvent } from '../services/brokerEventBus';
 import { brokerAdapterRegistry } from '../services/brokerAdapters/registry';
 import { setCloudStatusState, setCloudSyncStatus, getCloudSyncStatus, setAnalystConsensus, setBreakevenText } from '../ui/uiStateStore';
 import { shouldApplyCloudSyncStatusOutcome } from '../ui/cloudSyncStatus';
-import { launchBackgroundTask } from '../services/launchBackgroundTask';
-import { refreshTrackedQuotes, QUOTE_SNAPSHOT_FALLBACK_SUCCESS_TTL_MS } from '../services/quotePolling';
 import { createPortfolioBrokerRefreshRuntime } from '../services/portfolioBrokerRefreshRuntime';
 import { createPortfolioStartupLifecycleRuntime } from '../services/portfolioStartupLifecycleRuntime';
 import { resetPortfolioRuntime } from '../services/portfolioResetRuntime';
 import { repairCurrentBrowserAppCache } from '../services/browserProfileRepairRuntime';
 import { getLatestCompletedBrokerReportDate } from '../domain/brokerNetAssetsHistory';
-import { getLatestRolloverTimestamp } from '../domain/rolloverCalendar';
 import { createPortfolioStartupRuntime, type PortfolioStartupPreparation } from '../services/portfolioStartupRuntime';
 import { preloadDeskChunks } from '../services/deskChunkPreloader';
 import { createPortfolioDataLoadingRuntime } from '../application/portfolioDataLoadingRuntime';
@@ -30,8 +27,8 @@ import {
   DEFAULT_GUEST_REFRESH_INTERVAL_MS,
   normalizeQuoteRefreshInterval
 } from '../services/portfolioAutoRefresh';
-import { getMarketInsightsTicker, getPortfolioNetSaleProceeds, getPortfolioProjectionTickers } from '../domain/portfolioSelectors';
-import { normalizePortfolioSettings } from '../domain/portfolioSettings';
+import { getMarketInsightsTicker } from '../domain/portfolioSelectors';
+import { DEFAULT_PORTFOLIO_SETTINGS, normalizePortfolioSettings } from '../domain/portfolioSettings';
 import {
   createFreedomQuoteStreamTicket,
   buildFreedomQuoteStreamSocketUrl,
@@ -92,7 +89,7 @@ import {
   renderBoard as renderBoardUI,
 } from '../ui/renderBoard';
 import { getTotalPortfolioInvested } from '../domain/portfolioSelectors';
-import { DEFAULT_BROKER_ASSUMPTIONS, normalizeBrokerAssumptions } from '../domain/brokerAssumptions';
+import { DEFAULT_BROKER_ASSUMPTIONS } from '../domain/brokerAssumptions';
 import { migrateLegacyCloudHoldingsToPositions, portfolioStore } from '../store/portfolioStore';
 import { createBlankPortfolioState } from '../store/portfolioDefaults';
 import { normalizeSavedFreedomCashflows } from '../domain/freedomCashflows';
@@ -749,7 +746,7 @@ const portfolioSessionRuntime = createPortfolioSessionController({
   activateStorageScope: activatePortfolioStorageScope,
   loadSavedState,
   loadSavedHistory,
-  normalizeExecutions: (rows) => freedomBrokerAdapter.normalizeExecutions(rows, { source: 'cache' }).data,
+  normalizeExecutions: (rows) => freedomBrokerAdapter.normalizeExecutions(Array.isArray(rows) ? rows : [], { source: 'cache' }).data,
   normalizeCashflows: (rows) => normalizeSavedFreedomCashflows(rows),
   getActiveAccountRole: () => currentAccountRole,
   getActiveAccountId: () => currentAccountId,
@@ -862,7 +859,8 @@ const portfolioAuthenticatedStartupRuntime = createAuthenticatedStartupControlle
   syncCloudState: (mode, options) => syncCloudState(mode, options),
   requestStartupPageData: () => pageDataLoadingCoordinator.requestPage(portfolioStore.getState().activeView, 'startup'),
   logStartupBackgroundError: (error) => logSafeDiagnostic('warn', 'startup', error),
-  reportBackgroundStartupError: (_task, error) => logSafeDiagnostic('warn', 'startup', error)
+  reportBackgroundStartupError: (_task, error) => logSafeDiagnostic('warn', 'startup', error),
+  renderBoardAnalystConsensus
 });
 
 

@@ -9,7 +9,7 @@ describe('broker data event controller', () => {
     let state = createBlankPortfolioState(1_800_000_000_000);
     state.brokerAccountInfo = {
       loaded: true,
-      balances: [{ currency: 'USD', amount: 1250 }],
+      balances: [{ currency: 'USD', amount: 1250, forecastIn: null, forecastOut: null, t2In: null, t2Out: null }],
       positions: [],
       receivedAt: 1_799_999_000_000,
       status: 'current',
@@ -49,7 +49,7 @@ describe('broker data event controller', () => {
 
     expect(setState).toHaveBeenCalledOnce();
     expect(state.brokerAccountInfo?.status).toBe('stale');
-    expect(state.brokerAccountInfo?.balances).toEqual([{ currency: 'USD', amount: 1250 }]);
+    expect(state.brokerAccountInfo?.balances).toEqual([{ currency: 'USD', amount: 1250, forecastIn: null, forecastOut: null, t2In: null, t2Out: null }]);
     expect(state.brokerAccountInfo?.lastRefreshIssue).toBeUndefined();
     expect(showToast).toHaveBeenCalledWith(
       'Freedom account data unavailable — saved portfolio data is being retained.',

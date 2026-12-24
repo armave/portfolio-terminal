@@ -12,8 +12,6 @@ import { createStartupCloudWriteGate } from '../services/startupCloudWriteGate';
 import { createCloudStatePushCoordinator } from '../services/cloudStatePushCoordinator';
 import { syncCloudState as syncCloudStateService } from '../services/api';
 import { applyPortfolioDerivedCache, extractPortfolioDerivedCache } from '../domain/portfolioDerivedCache';
-import type { PortfolioState } from '../types/portfolio';
-
 import { launchBackgroundTask } from '../services/launchBackgroundTask';
 
 
@@ -736,7 +734,7 @@ export interface BrokerRulesControllerDependencies {
   rules: BrokerAssumptions;
   defaultRules: BrokerAssumptions;
   getState(): PortfolioState;
-  loadSavedRules(): BrokerAssumptions | null;
+  loadSavedRules(): unknown;
   updateAssumptions(rules: BrokerAssumptions): boolean;
   clearSavedRules(): void;
   setLastRolloverTimestamp(timestamp: number): boolean;
