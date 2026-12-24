@@ -2,7 +2,7 @@ import { logSafeDiagnostic } from '../services/safeDiagnostics';
 import { nextLiveQuoteRequestSequence } from '../services/quoteProvider';
 import { createAuthSessionController, createAuthSessionStateStore } from '../application/authSessionController';
 import { createSyncController, createPortfolioSyncController, createPortfolioBackupController, createCloudSyncController } from '../application/syncController';
-import { createMarketDataController, createMarketDataStatusStore, createTradeNetStreamController, createLivePortfolioMarketDataRuntime, createBrokerNetAssetsHistoryController, getRequiredBrokerNetAssetsHistoryStartDate, createOvernightRolloverController } from '../application/marketDataController';
+import { createMarketDataController, createMarketDataStatusStore, createTradeNetStreamController, createLivePortfolioMarketDataRuntime, createBrokerNetAssetsHistoryController, getRequiredBrokerNetAssetsHistoryStartDate, createOvernightRolloverController, createAnalystConsensusController } from '../application/marketDataController';
 import { createNavigationController } from '../application/navigationController';
 import type { ApplicationRuntime } from '../application/applicationRuntime';
 import { emitUiEvent } from '../ui/uiEventBus';
@@ -16,9 +16,6 @@ import {
   resolveCommissionConfig,
   MAX_POST_SALE_BALANCE_FLOOR_SEARCH_DAYS,
 } from '../domain/portfolio';
-import {
-  calculateTargetUpsidePercent,
-} from '../features/quotes/sentiment';
 import { launchBackgroundTask } from '../services/launchBackgroundTask';
 import { createPortfolioBrokerRefreshRuntime } from '../services/portfolioBrokerRefreshRuntime';
 import { createPortfolioStartupLifecycleRuntime } from '../services/portfolioStartupLifecycleRuntime';
@@ -40,7 +37,7 @@ import {
   DEFAULT_GUEST_REFRESH_INTERVAL_MS,
   normalizeQuoteRefreshInterval
 } from '../services/portfolioAutoRefresh';
-import { getMarketInsightsTicker, getPortfolioNetSaleProceeds, getPortfolioProjectionTickers, isCurrentMarketInsightsTicker } from '../domain/portfolioSelectors';
+import { getMarketInsightsTicker, getPortfolioNetSaleProceeds, getPortfolioProjectionTickers } from '../domain/portfolioSelectors';
 import { DEFAULT_PORTFOLIO_SETTINGS, normalizePortfolioSettings } from '../domain/portfolioSettings';
 import {
   getPositiveMarketPrice,
@@ -48,7 +45,6 @@ import {
   isValidSignedAccountBalance
 } from '../domain/portfolioValuation';
 import {
-  fetchYahooDeepStockData,
   createFreedomQuoteStreamTicket,
   buildFreedomQuoteStreamSocketUrl,
   createFreedomAccountStreamTicket,
@@ -171,14 +167,6 @@ const guestPortfolioAssignmentRuntime = createGuestPortfolioAssignmentRuntime({
 guestPortfolioAssignmentRuntime.bind();
 let lastRenderedDeskView: string | null = null;
 let initialQuoteRefreshPending = false;
-type BoardAnalystCacheEntry = NonNullable<Awaited<ReturnType<typeof fetchBoardAnalystTarget>>> & {
-  fetchedAt: number;
-  refreshAt: number;
-};
-interface BoardAnalystError { failedAt: number; message: string; }
-const boardAnalystSnapshots = new Map<string, BoardAnalystCacheEntry>();
-const boardAnalystErrors = new Map<string, BoardAnalystError>();
-const boardAnalystRequests = new Map<string, Promise<void>>();
 function showToastWithStringVariant(message: string, variant?: string): void {
   const typedVariant: ToastVariant | undefined =
     variant === 'info' || variant === 'success' || variant === 'warning' || variant === 'error'
@@ -187,9 +175,6 @@ function showToastWithStringVariant(message: string, variant?: string): void {
   showToast(message, typedVariant);
 }
 
-const BOARD_ANALYST_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
-const BOARD_ANALYST_RETRY_MS = 5 * 60 * 1000;
-const BOARD_ANALYST_STALE_RETRY_MS = 5 * 60 * 1000;
 
 // Broker requests are coordinated through a typed adapter shared by manual sync
 // and scheduled account refreshes. Broker response handlers remain app-owned.
@@ -973,146 +958,17 @@ function renderBoard() {
 
 }
 
-async function fetchBoardAnalystTarget(ticker: string, force = false) {
-  if (!ticker) return null;
-  const cleanTicker = ticker.trim().toUpperCase();
 
-  try {
-    const data = await fetchYahooDeepStockData(cleanTicker, force);
-    const t = data?.analystTargets;
-    const targetPrice = t?.median || t?.mean || t?.high;
+const analystConsensusController = createAnalystConsensusController({
+  getState: () => portfolioStore.getState(),
+  isInitialQuoteRefreshPending: () => initialQuoteRefreshPending,
+  publish: setAnalystConsensus,
+  translateText: (message) => translateText(message, getAppLanguage()),
+  logDiagnostic: (error) => logSafeDiagnostic('warn', 'market-data', error)
+});
 
-    if (typeof targetPrice === "number" && Number.isFinite(targetPrice) && targetPrice > 0) {
-      return {
-        targetPrice,
-        provider: "Yahoo",
-        source: "Yahoo",
-        targetMean: t.mean,
-        targetHigh: t.high,
-        targetLow: t.low,
-        numberOfAnalysts: t.numberOfAnalysts || 0,
-        consensus: t.consensusRecommendation || null,
-        valuation: data.valuation,
-        calendar: data.calendar,
-        profile: data.profile,
-        cacheMetadata: data.cacheMetadata
-      };
-    }
-  } catch (err: unknown) {
-    logSafeDiagnostic('warn', 'market-data', err);
-  }
-
-  throw new Error(`Analyst price target unavailable via proxy for ${cleanTicker}.`);
-}
-
-function renderBoardAnalystConsensus(ticker: string, force = false) {
-  const currentState = portfolioStore.getState();
-  const publish = (
-    text: string,
-    title = '',
-    className = 'hidden',
-    presentation?: {
-      label?: string;
-      value?: string;
-      upsideText?: string;
-      upsidePercent?: number;
-      upsideTone?: 'positive' | 'negative' | 'neutral';
-      analystCount?: number;
-    }
-  ) => setAnalystConsensus({ text, title, className, ...presentation });
-  const hideConsensus = () => publish('');
-  const analystTargetLabel = translateText('Analyst target', getAppLanguage());
-  if (!ticker || !currentState.positions[ticker]) {
-    hideConsensus();
-    return;
-  }
-
-  const now = Date.now();
-  const snapshot = boardAnalystSnapshots.get(ticker);
-  const error = boardAnalystErrors.get(ticker);
-  const currentPrice = Number(currentState.positions[ticker].currentPrice);
-
-  if (!force && snapshot && now < snapshot.refreshAt) {
-    const upside = calculateTargetUpsidePercent(snapshot.targetPrice, currentPrice);
-    const analystCount = typeof snapshot.numberOfAnalysts === 'number' &&
-      Number.isFinite(snapshot.numberOfAnalysts) && snapshot.numberOfAnalysts > 0
-      ? snapshot.numberOfAnalysts
-      : undefined;
-    const targetLabel = `${analystTargetLabel} · ${snapshot.source}${snapshot.cacheMetadata?.freshness === 'stale' ? ' · ' + translateText('Stale', getAppLanguage()) : ''}`;
-    if (upside !== undefined) {
-      const upsideText = upside > 0
-        ? `+${upside.toFixed(1)}% ${translateText('upside to target', getAppLanguage())}`
-        : upside < 0
-          ? `${Math.abs(upside).toFixed(1)}% ${translateText('below current price', getAppLanguage())}`
-          : translateText('At current price', getAppLanguage());
-      const color = upside > 0
-        ? 'border-emerald-800 bg-emerald-950/40 text-emerald-300'
-        : upside < 0
-          ? 'border-rose-800 bg-rose-950/40 text-rose-300'
-          : 'border-slate-700 bg-slate-900 text-slate-300';
-      publish(
-        `${targetLabel} · ${formatUSD(snapshot.targetPrice)} · ${upsideText}`,
-        `${snapshot.source} analyst target ${formatUSD(snapshot.targetPrice)}; ${upsideText} from current price ${formatUSD(currentPrice)}.${snapshot.cacheMetadata?.freshness === 'stale' ? ' ' + translateText('Stale', getAppLanguage()) : ''}`,
-        `rounded border px-2.5 py-1 text-[10px] font-semibold ${color}`,
-        {
-          label: targetLabel,
-          value: formatUSD(snapshot.targetPrice),
-          upsideText,
-          upsidePercent: upside,
-          upsideTone: upside > 0 ? 'positive' : upside < 0 ? 'negative' : 'neutral',
-          ...(analystCount !== undefined ? { analystCount } : {})
-        }
-      );
-    } else {
-      publish(
-        `${targetLabel} · ${formatUSD(snapshot.targetPrice)} · ${translateText('Current price unavailable', getAppLanguage())}`,
-        `${snapshot.source} analyst target ${formatUSD(snapshot.targetPrice)}. Current price is unavailable for comparison.${snapshot.cacheMetadata?.freshness === 'stale' ? ' ' + translateText('Stale', getAppLanguage()) : ''}`,
-        'rounded border border-slate-700 bg-slate-900 px-2.5 py-1 text-[10px] font-semibold text-slate-300',
-        {
-          label: targetLabel,
-          value: formatUSD(snapshot.targetPrice),
-          upsideText: translateText('Current price unavailable', getAppLanguage()),
-          upsideTone: 'neutral',
-          ...(analystCount !== undefined ? { analystCount } : {})
-        }
-      );
-    }
-    return;
-  }
-
-  if (!force && error && now - error.failedAt < BOARD_ANALYST_RETRY_MS) {
-    publish('Analyst target unavailable', error.message, 'rounded border border-amber-800 bg-amber-950/30 px-2.5 py-1 text-[10px] font-semibold text-amber-300');
-    return;
-  }
-
-  if (initialQuoteRefreshPending && !snapshot) {
-    publish('Loading analyst target…', 'Waiting for the initial batch quote refresh.', 'rounded border border-slate-700 bg-slate-900 px-2.5 py-1 text-[10px] font-semibold text-slate-400');
-    return;
-  }
-
-  if (boardAnalystRequests.has(ticker)) {
-    return;
-  }
-
-  publish('Checking analyst target…', '', 'rounded border border-slate-700 bg-slate-900 px-2.5 py-1 text-[10px] font-semibold text-slate-400');
-
-  const request = fetchBoardAnalystTarget(ticker, force).then(result => {
-    if (!result) return;
-    const receivedAt = Date.now();
-    const fetchedAt = result.cacheMetadata?.fetchedAt ?? receivedAt;
-    const refreshAt = result.cacheMetadata?.freshness === 'stale'
-      ? Math.min(receivedAt + BOARD_ANALYST_STALE_RETRY_MS, result.cacheMetadata.staleUntil)
-      : result.cacheMetadata?.freshUntil ?? fetchedAt + BOARD_ANALYST_CACHE_TTL_MS;
-    boardAnalystSnapshots.set(ticker, { ...result, fetchedAt, refreshAt });
-    boardAnalystErrors.delete(ticker);
-  }).catch(requestError => {
-    const message = requestError instanceof Error ? requestError.message : String(requestError);
-    boardAnalystErrors.set(ticker, { failedAt: Date.now(), message });
-  }).finally(() => {
-    boardAnalystRequests.delete(ticker);
-    if (isCurrentMarketInsightsTicker(portfolioStore.getState(), ticker)) renderBoardAnalystConsensus(ticker);
-  });
-  boardAnalystRequests.set(ticker, request);
+function renderBoardAnalystConsensus(ticker: string, force = false): void {
+  analystConsensusController.render(ticker, force);
 }
 
 function recordTrackedPrice(

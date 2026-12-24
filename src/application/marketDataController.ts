@@ -1,3 +1,9 @@
+
+import { fetchYahooDeepStockData } from '../services/api';
+import { calculateTargetUpsidePercent } from '../features/quotes/sentiment';
+import { isCurrentMarketInsightsTicker } from '../domain/portfolioSelectors';
+import { formatUSD } from '../utils/formatters';
+
 import { createBrokerNetAssetsHistoryRuntime } from '../services/brokerNetAssetsHistoryRuntime';
 import { getLatestRolloverTimestamp, getRolloverTimestampForLocalDate, getZonedDateParts, shiftCalendarDate } from '../domain/rolloverCalendar';
 import { calculateProjectedDebt, calculateMarginInterest } from '../domain/portfolio';
@@ -597,4 +603,177 @@ export function createOvernightRolloverController(
       return true;
     }
   };
+}
+
+
+export interface AnalystConsensusPresentation {
+  text: string;
+  title: string;
+  className: string;
+  label?: string;
+  value?: string;
+  upsideText?: string;
+  upsidePercent?: number;
+  upsideTone?: 'positive' | 'negative' | 'neutral';
+  analystCount?: number;
+}
+
+interface AnalystConsensusControllerDependencies {
+  getState(): PortfolioState;
+  isInitialQuoteRefreshPending(): boolean;
+  publish(presentation: AnalystConsensusPresentation): void;
+  translateText(message: string): string;
+  logDiagnostic(error: unknown): void;
+  now?: () => number;
+}
+
+interface AnalystTargetError {
+  failedAt: number;
+  message: string;
+}
+
+/** Owns analyst-target cache freshness, retry and ticker-scoped request coalescing. */
+export function createAnalystConsensusController(
+  dependencies: AnalystConsensusControllerDependencies
+): { render(ticker: string, force?: boolean): void } {
+  const now = dependencies.now ?? Date.now;
+  const cacheTtlMs = 6 * 60 * 60 * 1_000;
+  const retryMs = 5 * 60 * 1_000;
+  const staleRetryMs = 5 * 60 * 1_000;
+  type AnalystTarget = NonNullable<Awaited<ReturnType<typeof fetchBoardAnalystTarget>>>;
+  type AnalystSnapshot = AnalystTarget & { fetchedAt: number; refreshAt: number };
+  const snapshots = new Map<string, AnalystSnapshot>();
+  const errors = new Map<string, AnalystTargetError>();
+  const requests = new Map<string, Promise<void>>();
+
+  async function fetchBoardAnalystTarget(ticker: string, force = false) {
+    if (!ticker) return null;
+    const cleanTicker = ticker.trim().toUpperCase();
+    try {
+      const data = await fetchYahooDeepStockData(cleanTicker, force);
+      const targets = data?.analystTargets;
+      const targetPrice = targets?.median || targets?.mean || targets?.high;
+      if (typeof targetPrice === 'number' && Number.isFinite(targetPrice) && targetPrice > 0) {
+        return {
+          targetPrice,
+          provider: 'Yahoo',
+          source: 'Yahoo',
+          targetMean: targets.mean,
+          targetHigh: targets.high,
+          targetLow: targets.low,
+          numberOfAnalysts: targets.numberOfAnalysts || 0,
+          consensus: targets.consensusRecommendation || null,
+          valuation: data.valuation,
+          calendar: data.calendar,
+          profile: data.profile,
+          cacheMetadata: data.cacheMetadata
+        };
+      }
+    } catch (error: unknown) {
+      dependencies.logDiagnostic(error);
+    }
+    throw new Error(`Analyst price target unavailable via proxy for ${cleanTicker}.`);
+  }
+
+  const render = (ticker: string, force = false): void => {
+    const currentState = dependencies.getState();
+    const publish = (
+      text: string,
+      title = '',
+      className = 'hidden',
+      presentation?: Omit<AnalystConsensusPresentation, 'text' | 'title' | 'className'>
+    ) => dependencies.publish({ text, title, className, ...presentation });
+    const hideConsensus = () => publish('');
+    const analystTargetLabel = dependencies.translateText('Analyst target');
+    if (!ticker || !currentState.positions[ticker]) {
+      hideConsensus();
+      return;
+    }
+
+    const timestamp = now();
+    const snapshot = snapshots.get(ticker);
+    const error = errors.get(ticker);
+    const currentPrice = Number(currentState.positions[ticker].currentPrice);
+
+    if (!force && snapshot && timestamp < snapshot.refreshAt) {
+      const upside = calculateTargetUpsidePercent(snapshot.targetPrice, currentPrice);
+      const analystCount = typeof snapshot.numberOfAnalysts === 'number' &&
+        Number.isFinite(snapshot.numberOfAnalysts) && snapshot.numberOfAnalysts > 0
+        ? snapshot.numberOfAnalysts
+        : undefined;
+      const targetLabel = `${analystTargetLabel} · ${snapshot.source}${snapshot.cacheMetadata?.freshness === 'stale' ? ' · ' + dependencies.translateText('Stale') : ''}`;
+      if (upside !== undefined) {
+        const upsideText = upside > 0
+          ? `+${upside.toFixed(1)}% ${dependencies.translateText('upside to target')}`
+          : upside < 0
+            ? `${Math.abs(upside).toFixed(1)}% ${dependencies.translateText('below current price')}`
+            : dependencies.translateText('At current price');
+        const color = upside > 0
+          ? 'border-emerald-800 bg-emerald-950/40 text-emerald-300'
+          : upside < 0
+            ? 'border-rose-800 bg-rose-950/40 text-rose-300'
+            : 'border-slate-700 bg-slate-900 text-slate-300';
+        publish(
+          `${targetLabel} · ${formatUSD(snapshot.targetPrice)} · ${upsideText}`,
+          `${snapshot.source} analyst target ${formatUSD(snapshot.targetPrice)}; ${upsideText} from current price ${formatUSD(currentPrice)}.${snapshot.cacheMetadata?.freshness === 'stale' ? ' ' + dependencies.translateText('Stale') : ''}`,
+          `rounded border px-2.5 py-1 text-[10px] font-semibold ${color}`,
+          {
+            label: targetLabel,
+            value: formatUSD(snapshot.targetPrice),
+            upsideText,
+            upsidePercent: upside,
+            upsideTone: upside > 0 ? 'positive' : upside < 0 ? 'negative' : 'neutral',
+            ...(analystCount !== undefined ? { analystCount } : {})
+          }
+        );
+      } else {
+        publish(
+          `${targetLabel} · ${formatUSD(snapshot.targetPrice)} · ${dependencies.translateText('Current price unavailable')}`,
+          `${snapshot.source} analyst target ${formatUSD(snapshot.targetPrice)}. Current price is unavailable for comparison.${snapshot.cacheMetadata?.freshness === 'stale' ? ' ' + dependencies.translateText('Stale') : ''}`,
+          'rounded border border-slate-700 bg-slate-900 px-2.5 py-1 text-[10px] font-semibold text-slate-300',
+          {
+            label: targetLabel,
+            value: formatUSD(snapshot.targetPrice),
+            upsideText: dependencies.translateText('Current price unavailable'),
+            upsideTone: 'neutral',
+            ...(analystCount !== undefined ? { analystCount } : {})
+          }
+        );
+      }
+      return;
+    }
+
+    if (!force && error && timestamp - error.failedAt < retryMs) {
+      publish('Analyst target unavailable', error.message, 'rounded border border-amber-800 bg-amber-950/30 px-2.5 py-1 text-[10px] font-semibold text-amber-300');
+      return;
+    }
+
+    if (dependencies.isInitialQuoteRefreshPending() && !snapshot) {
+      publish('Loading analyst target…', 'Waiting for the initial batch quote refresh.', 'rounded border border-slate-700 bg-slate-900 px-2.5 py-1 text-[10px] font-semibold text-slate-400');
+      return;
+    }
+
+    if (requests.has(ticker)) return;
+
+    publish('Checking analyst target…', '', 'rounded border border-slate-700 bg-slate-900 px-2.5 py-1 text-[10px] font-semibold text-slate-400');
+    const request = fetchBoardAnalystTarget(ticker, force).then((result) => {
+      if (!result) return;
+      const receivedAt = now();
+      const fetchedAt = result.cacheMetadata?.fetchedAt ?? receivedAt;
+      const refreshAt = result.cacheMetadata?.freshness === 'stale'
+        ? Math.min(receivedAt + staleRetryMs, result.cacheMetadata.staleUntil)
+        : result.cacheMetadata?.freshUntil ?? fetchedAt + cacheTtlMs;
+      snapshots.set(ticker, { ...result, fetchedAt, refreshAt });
+      errors.delete(ticker);
+    }).catch((requestError: unknown) => {
+      const message = requestError instanceof Error ? requestError.message : String(requestError);
+      errors.set(ticker, { failedAt: now(), message });
+    }).finally(() => {
+      requests.delete(ticker);
+      if (isCurrentMarketInsightsTicker(dependencies.getState(), ticker)) render(ticker);
+    });
+    requests.set(ticker, request);
+  };
+
+  return { render };
 }
