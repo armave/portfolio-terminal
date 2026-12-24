@@ -1,7 +1,7 @@
 import { logSafeDiagnostic } from '../services/safeDiagnostics';
 import { nextLiveQuoteRequestSequence } from '../services/quoteProvider';
 import { createAuthSessionController, createAuthSessionStateStore, createGuestPortfolioHydrationController } from '../application/authSessionController';
-import { createSyncController, createPortfolioSyncController, createPortfolioBackupController, createCloudSyncController } from '../application/syncController';
+import { createSyncController, createPortfolioSyncController, createPortfolioBackupController, createCloudSyncController, createAdminClosedHistorySyncController } from '../application/syncController';
 import { createMarketDataController, createMarketDataStatusStore, createTradeNetStreamController, createLivePortfolioMarketDataRuntime, createBrokerNetAssetsHistoryController, getRequiredBrokerNetAssetsHistoryStartDate, createOvernightRolloverController, createAnalystConsensusController } from '../application/marketDataController';
 import { createBrokerDataEventController } from '../application/brokerDataController';
 import { createNavigationController, createPortfolioViewSelectionController } from '../application/navigationController';
@@ -24,8 +24,6 @@ import { resetPortfolioRuntime } from '../services/portfolioResetRuntime';
 import { repairCurrentBrowserAppCache } from '../services/browserProfileRepairRuntime';
 import { createPortfolioEquitySyncRuntime } from '../services/portfolioEquitySyncRuntime';
 import { getLatestCompletedBrokerReportDate } from '../domain/brokerNetAssetsHistory';
-import { createTradesHistorySyncRuntime, type TradesHistorySyncMode, type TradesHistorySyncSource } from '../application/history/tradesHistorySyncRuntime';
-import { createAdminClosedHistorySyncOperation } from '../application/history/adminClosedHistorySyncOperation';
 import { createPortfolioStartupRuntime, type PortfolioStartupPreparation } from '../services/portfolioStartupRuntime';
 import { createPortfolioAuthenticatedStartupRuntime } from '../services/portfolioAuthenticatedStartupRuntime';
 import { preloadDeskChunks } from '../services/deskChunkPreloader';
@@ -112,7 +110,6 @@ import { formatUSD } from '../utils/formatters';
 import { migrateLegacyCloudHoldingsToPositions, portfolioStore } from '../store/portfolioStore';
 import { createBlankPortfolioState } from '../store/portfolioDefaults';
 import { normalizeSavedFreedomCashflows, parseFreedomCashflowDate } from '../domain/freedomCashflows';
-import { createFreedomMarginFeeAllocationInputKey } from '../domain/freedomMarginFees';
 import { createGuestPortfolioAssignmentRuntime } from '../services/guestPortfolioAssignmentRuntime';
 import { createSessionIdentityGuard } from '../utils/sessionIdentityGuard';
 import type { BrokerAssumptions, PortfolioState, QuoteDetails } from '../types/portfolio';
@@ -777,12 +774,8 @@ function refreshSupplementalPortfolioData(forceAccountRest = false): Promise<boo
   return livePortfolioMarketDataRuntime.refreshSupplementalPortfolioData(forceAccountRest);
 }
 
-/**
- * Merge local/admin store history with the separately encrypted cloud history
- * before writing. A first sync on a new device must never replace a populated
- * cloud ledger with an empty local snapshot.
- */
-const performAdminClosedHistorySync = createAdminClosedHistorySyncOperation({
+
+const adminClosedHistorySyncController = createAdminClosedHistorySyncController({
   getAccountRole: () => currentAccountRole,
   getAccountId: () => currentAccountId,
   sessionGuard: currentAccountSessionGuard,
@@ -803,47 +796,16 @@ const performAdminClosedHistorySync = createAdminClosedHistorySyncOperation({
   logSafeDiagnostic
 });
 
-function getAdminClosedHistorySyncCoalesceKey(): string {
-  const current = portfolioStore.getState();
-  const storedExecutions = freedomBrokerAdapter.normalizeExecutions(
-    loadSavedHistory().brokerExecutedTrades,
-    { source: 'cache' }
-  ).data;
-  const brokerExecutions = current.brokerExecutedTrades?.length
-    ? current.brokerExecutedTrades
-    : storedExecutions;
-  return createFreedomMarginFeeAllocationInputKey(
-    current.cashflows || [],
-    brokerExecutions,
-    current.closedTrades || [],
-    {
-      trancheTypes: current.activeTrancheTypes || {},
-      trancheMixes: current.activeTrancheMixes || {},
-      openAppPositions: brokerExecutions.length > 0 ? {} : current.positions || {}
-    }
-  );
-}
-
-const tradesHistorySyncRuntime = createTradesHistorySyncRuntime({
-  getSessionKey: () => {
-    if (currentAccountRole !== 'admin') return null;
-    const session = currentAccountSessionGuard.capture();
-    return session ? `${session.identity}:${session.generation}` : null;
-  },
-  perform: ({ mode, source, forceRefresh }) => performAdminClosedHistorySync(mode, source, forceRefresh)
-});
-
 /** All scheduled, manual and Trades-page history work joins this session-scoped owner. */
-function syncAdminClosedHistory(source: TradesHistorySyncSource = 'scheduler', mode: TradesHistorySyncMode = 'refresh', forceRefresh = false): Promise<boolean> {
-  return tradesHistorySyncRuntime.run({ mode, source, forceRefresh, coalesceKey: getAdminClosedHistorySyncCoalesceKey() });
+function syncAdminClosedHistory(
+  source: 'scheduler' | 'manual' | 'trades-desk' = 'scheduler',
+  mode: 'refresh' | 'recalculate' = 'refresh',
+  forceRefresh = false
+): Promise<boolean> {
+  return adminClosedHistorySyncController.sync(source, mode, forceRefresh);
 }
 
-addBrokerEventListener('broker:request-closed-history-sync-and-wait', (request) => {
-  void syncAdminClosedHistory('trades-desk', request.mode, request.forceRefresh).then(
-    request.resolve,
-    () => request.resolve(false)
-  );
-});
+adminClosedHistorySyncController.bind();
 
 const { pageDataLoadingCoordinator, portfolioAutoRefresh } = createPortfolioDataLoadingRuntime({
   getRole: () => currentAccountRole,

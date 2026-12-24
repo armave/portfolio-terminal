@@ -1,4 +1,10 @@
 
+import { createAdminClosedHistorySyncOperation, type AdminClosedHistorySyncOperationDependencies } from './history/adminClosedHistorySyncOperation';
+import { createTradesHistorySyncRuntime, type TradesHistorySyncMode, type TradesHistorySyncSource } from './history/tradesHistorySyncRuntime';
+import { createFreedomMarginFeeAllocationInputKey } from '../domain/freedomMarginFees';
+import { addBrokerEventListener } from '../services/brokerEventBus';
+
+
 import { createStartupCloudWriteGate } from '../services/startupCloudWriteGate';
 import { createCloudStatePushCoordinator } from '../services/cloudStatePushCoordinator';
 import { syncCloudState as syncCloudStateService } from '../services/api';
@@ -640,4 +646,73 @@ export function createCloudSyncController(
     releaseStartupCloudWrites,
     pullCloudAndRewriteLocal
   };
+}
+
+
+export interface AdminClosedHistorySyncController {
+  sync(
+    source?: TradesHistorySyncSource,
+    mode?: TradesHistorySyncMode,
+    forceRefresh?: boolean
+  ): Promise<boolean>;
+  bind(): () => void;
+}
+
+/** Owns the session-scoped closed-history operation and coalesces all entry points by allocator inputs. */
+export function createAdminClosedHistorySyncController(
+  dependencies: AdminClosedHistorySyncOperationDependencies
+): AdminClosedHistorySyncController {
+  const perform = createAdminClosedHistorySyncOperation(dependencies);
+  const runtime = createTradesHistorySyncRuntime({
+    getSessionKey: () => {
+      if (dependencies.getAccountRole() !== 'admin') return null;
+      const session = dependencies.sessionGuard.capture();
+      return session ? `${session.identity}:${session.generation}` : null;
+    },
+    perform: ({ mode, source, forceRefresh }) => perform(mode, source, forceRefresh)
+  });
+
+  const getCoalesceKey = (): string => {
+    const current = dependencies.store.getState();
+    const storedExecutions = dependencies.brokerAdapter.normalizeExecutions(
+      dependencies.loadSavedHistory().brokerExecutedTrades,
+      { source: 'cache' }
+    ).data;
+    const brokerExecutions = current.brokerExecutedTrades?.length
+      ? current.brokerExecutedTrades
+      : storedExecutions;
+    return createFreedomMarginFeeAllocationInputKey(
+      current.cashflows || [],
+      brokerExecutions,
+      current.closedTrades || [],
+      {
+        trancheTypes: current.activeTrancheTypes || {},
+        trancheMixes: current.activeTrancheMixes || {},
+        openAppPositions: brokerExecutions.length > 0 ? {} : current.positions || {}
+      }
+    );
+  };
+
+  const sync = (
+    source: TradesHistorySyncSource = 'scheduler',
+    mode: TradesHistorySyncMode = 'refresh',
+    forceRefresh = false
+  ): Promise<boolean> => runtime.run({
+    mode,
+    source,
+    forceRefresh,
+    coalesceKey: getCoalesceKey()
+  });
+
+  const bind = (): (() => void) => addBrokerEventListener(
+    'broker:request-closed-history-sync-and-wait',
+    (request) => {
+      void sync('trades-desk', request.mode, request.forceRefresh).then(
+        request.resolve,
+        () => request.resolve(false)
+      );
+    }
+  );
+
+  return { sync, bind };
 }
