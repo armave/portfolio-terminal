@@ -6,6 +6,10 @@
   "compatibility_flags": [
     "nodejs_compat"
   ],
+  // 06:15 UTC Tue-Sat is after the prior New York trading day close-report cut.
+  "triggers": {
+    "crons": ["15 6 * * 2-6"]
+  },
   "kv_namespaces": [
     {
       "binding": "PORTFOLIO_KV",

@@ -16,6 +16,7 @@ export interface BrokerNetAssetsHistoryRuntimeDependencies {
   getRange: () => { startDate: string; endDate: string };
   getHistory: () => readonly BrokerNetAssetsObservation[];
   fetchReport: (reportDate: string) => Promise<BrokerNetAssetsObservation>;
+  fetchStoredHistory?: () => Promise<unknown>;
   saveHistory: (history: BrokerNetAssetsObservation[], scope: string) => boolean;
   onChanged?: (scope: string, count: number) => void;
   onStatus?: (scope: string, status: BrokerNetAssetsHistoryProgress) => void;
@@ -106,6 +107,32 @@ export function createBrokerNetAssetsHistoryRuntime(
       try {
         if (!current()) return 0;
         const { startDate, endDate } = dependencies.getRange();
+        if (dependencies.fetchStoredHistory) {
+          try {
+            const serverHistory = await dependencies.fetchStoredHistory();
+            if (!current()) return 0;
+            if (Array.isArray(serverHistory)) {
+              const validServerHistory = serverHistory.filter(isBrokerNetAssetsObservation);
+              const currentHistory = dependencies.getHistory();
+              let mergedHistory = currentHistory.slice();
+              let serverChanges = 0;
+              for (const observation of validServerHistory) {
+                const before = mergedHistory.find(item => item.reportDate === observation.reportDate);
+                const next = mergeBrokerNetAssetsHistory(mergedHistory, observation);
+                const after = next.find(item => item.reportDate === observation.reportDate);
+                if (after && (!before || after.receivedAt !== before.receivedAt)) serverChanges += 1;
+                mergedHistory = next;
+              }
+              if (serverChanges > 0) {
+                if (!current() || !dependencies.saveHistory(mergedHistory, scope)) return 0;
+                changed += serverChanges;
+              }
+            }
+          } catch {
+            // Keep the last-known-good local series and continue with the gap-filler.
+          }
+        }
+        if (!current()) return changed;
         const existingDates = new Set(
           dependencies.getHistory()
             .filter(isBrokerNetAssetsObservation)

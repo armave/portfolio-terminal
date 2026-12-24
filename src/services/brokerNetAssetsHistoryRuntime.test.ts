@@ -45,6 +45,48 @@ describe('broker Net Assets history backfill', () => {
     expect(onChanged).toHaveBeenCalledWith('admin:session-1', 3);
   });
 
+  it('merges server-captured observations before requesting only remaining client-side gaps', async () => {
+    let history: BrokerNetAssetsObservation[] = [];
+    const serverHistory = [observation("2026-12-22", 8_220, 10), observation("2026-12-23", 8_230, 11)];
+    const fetchStoredHistory = vi.fn(async () => serverHistory);
+    const fetchReport = vi.fn(async (date: string) => observation(date, 8_210, 12));
+    const runtime = createBrokerNetAssetsHistoryRuntime({
+      getScope: () => "admin:session-1",
+      isScopeCurrent: () => true,
+      getRange: () => ({ startDate: "2026-12-21", endDate: "2026-12-23" }),
+      getHistory: () => history,
+      fetchStoredHistory,
+      fetchReport,
+      saveHistory: next => { history = next; return true; },
+      delay: async () => undefined
+    });
+
+    await expect(runtime.sync()).resolves.toBe(3);
+    expect(fetchStoredHistory).toHaveBeenCalledOnce();
+    expect(fetchReport.mock.calls.map(([date]) => date)).toEqual(["2026-12-21"]);
+    expect(history.map(item => item.reportDate)).toEqual(["2026-12-21", "2026-12-22", "2026-12-23"]);
+    expect(history.find(item => item.reportDate === "2026-12-23")?.netAssets).toBe(8_230);
+  });
+
+  it('continues the local gap-filler when server history is temporarily unavailable', async () => {
+    let history: BrokerNetAssetsObservation[] = [];
+    const fetchReport = vi.fn(async (date: string) => observation(date, 8_210, 12));
+    const runtime = createBrokerNetAssetsHistoryRuntime({
+      getScope: () => "admin:session-1",
+      isScopeCurrent: () => true,
+      getRange: () => ({ startDate: "2026-12-23", endDate: "2026-12-23" }),
+      getHistory: () => history,
+      fetchStoredHistory: async () => { throw new Error("server history unavailable"); },
+      fetchReport,
+      saveHistory: next => { history = next; return true; },
+      delay: async () => undefined
+    });
+
+    await expect(runtime.sync()).resolves.toBe(1);
+    expect(fetchReport).toHaveBeenCalledOnce();
+    expect(history).toHaveLength(1);
+  });
+
   it('backfills newest dates first in bounded batches and resumes on the background scheduler', async () => {
     let history: BrokerNetAssetsObservation[] = [];
     const scheduled = { callback: undefined as (() => void) | undefined };

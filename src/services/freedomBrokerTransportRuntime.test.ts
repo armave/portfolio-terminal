@@ -61,6 +61,28 @@ describe('Freedom broker transport runtime', () => {
     await expect(runtime.fetchFreedomTradeNetBrokerReport('2026-02-30')).rejects.toThrow('valid broker report date');
   });
 
+  it('loads only validated server-captured broker history without caching the response', async () => {
+    const valid = {
+      reportDate: "2026-12-22",
+      timestamp: Date.parse("2026-12-22T00:00:00.000Z"),
+      netAssets: 8_237.33,
+      currency: "USD",
+      source: "tradenet-broker-report",
+      reportType: "account_at_end",
+      timePeriod: "23:59:59",
+      receivedAt: Date.parse("2026-12-23T00:10:00.000Z")
+    };
+    const { runtime, proxyFetch } = createRuntime({
+      resolve: () => ({ ok: true, observations: [valid, { reportDate: "2026-12-23", netAssets: 0 }] })
+    });
+    await expect(runtime.fetchFreedomTradeNetBrokerNetAssetsHistory()).resolves.toEqual([valid]);
+    expect(proxyFetch).toHaveBeenCalledWith(
+      "freedom-net-assets-history",
+      undefined,
+      { cache: "no-store" }
+    );
+  });
+
   it('marks successful but invalid historical report payloads as date-specific unavailable', async () => {
     const { runtime } = createRuntime({
       resolve: () => ({ ok: true, observation: null })

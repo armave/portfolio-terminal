@@ -6,6 +6,8 @@
 
 export type WorkerAccountRole = "admin" | "guest";
 
+import type { BrokerNetAssetsObservation } from "./portfolio";
+
 export interface BrokerStreamCooldown {
   kind: "login_blocked" | "rate_limited";
   /** Null means the provider supplied no safe retry deadline. */
@@ -17,6 +19,7 @@ interface InternalDurableObjectStub {
 }
 
 export interface FreedomRouteHandlers {
+  captureScheduledBrokerNetAssets: (env: unknown, reportDate: string) => Promise<BrokerNetAssetsObservation>;
   handleFreedomRoute: (
     request: Request,
     env: unknown,

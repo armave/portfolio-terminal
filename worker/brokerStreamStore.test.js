@@ -197,6 +197,64 @@ describe("BrokerStreamDO cooldown migration boundary", () => {
     expect(storage.values.has("portfolio-state:internal-assertion-nonces:v1")).toBe(true);
   });
 
+  it("stores validated broker Net Assets observations idempotently by report date", async () => {
+    const { storage, durableObject } = createBrokerStreamDO();
+    const observation = {
+      reportDate: "2026-12-23",
+      timestamp: Date.parse("2026-12-23T00:00:00.000Z"),
+      netAssets: 12_345.67,
+      currency: "USD",
+      source: "tradenet-broker-report",
+      reportType: "account_at_end",
+      timePeriod: "23:59:59",
+      receivedAt: 1_800_000_000_000
+    };
+    const path = "/internal/freedom-net-assets-observations";
+    const first = await call(durableObject, path, { observation });
+    expect(first.status).toBe(200);
+    expect(await first.json()).toMatchObject({ ok: true, saved: true, observation });
+
+    const duplicate = await call(durableObject, path, {
+      observation: { ...observation, netAssets: 99_999, receivedAt: 1_800_000_000_001 }
+    });
+    expect(duplicate.status).toBe(200);
+    expect(await duplicate.json()).toMatchObject({ ok: true, saved: false, observation });
+
+    const history = await call(durableObject, path);
+    expect(history.status).toBe(200);
+    expect(await history.json()).toEqual({ ok: true, observations: [observation] });
+    expect(storage.values.get("broker:net-assets-history:v1")).toEqual([observation]);
+  });
+
+  it("rejects non-USD, malformed and non-finite broker observations without persisting them", async () => {
+    const { storage, durableObject } = createBrokerStreamDO();
+    const valid = {
+      reportDate: "2026-12-23",
+      timestamp: Date.parse("2026-12-23T00:00:00.000Z"),
+      netAssets: 12_345.67,
+      currency: "USD",
+      source: "tradenet-broker-report",
+      reportType: "account_at_end",
+      timePeriod: "23:59:59",
+      receivedAt: 1_800_000_000_000
+    };
+    for (const observation of [
+      { ...valid, currency: "EUR" },
+      { ...valid, netAssets: Number.NaN },
+      { ...valid, timestamp: valid.timestamp + 1 },
+      { ...valid, timePeriod: "16:00:00" }
+    ]) {
+      const response = await call(
+        durableObject,
+        "/internal/freedom-net-assets-observations",
+        { observation }
+      );
+      expect(response.status).toBe(400);
+    }
+    expect(storage.values.has("broker:net-assets-history:v1")).toBe(false);
+    expect((await call(durableObject, "/internal/freedom-net-assets-observations", undefined, "PUT")).status).toBe(405);
+  });
+
   it("routes only the broker stream internal surface to inherited socket handlers", async () => {
     const { durableObject } = createBrokerStreamDO();
     const quoteTicket = vi.fn(async () => new Response("quote-ticket"));
