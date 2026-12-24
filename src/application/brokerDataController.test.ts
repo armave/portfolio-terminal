@@ -64,7 +64,8 @@ describe('broker data event controller', () => {
   it('does not bind duplicate listeners after disposal and reactivation', () => {
     const state = createBlankPortfolioState(1_800_000_000_000);
     const setState = vi.fn(() => true);
-    const logDiagnostic = vi.fn();
+    const showToast = vi.fn();
+    const logAppMessage = vi.fn();
     const controller = createBrokerDataEventController({
       store: { getState: () => state, setState },
       getAccountRole: () => null,
@@ -78,10 +79,10 @@ describe('broker data event controller', () => {
       pushCloudState: vi.fn(async () => true),
       saveState: vi.fn(),
       renderBoard: vi.fn(),
-      showToast: vi.fn(),
+      showToast,
       translateText: (message) => message,
-      logAppMessage: vi.fn(),
-      logDiagnostic
+      logAppMessage,
+      logDiagnostic: vi.fn()
     });
 
     const dispose = controller.bind();
@@ -90,6 +91,7 @@ describe('broker data event controller', () => {
     emitBrokerEvent('broker:account-info-error');
 
     expect(setState).toHaveBeenCalledOnce();
-    expect(logDiagnostic).toHaveBeenCalledOnce();
+    expect(showToast).toHaveBeenCalledOnce();
+    expect(logAppMessage).toHaveBeenCalledOnce();
   });
 });
