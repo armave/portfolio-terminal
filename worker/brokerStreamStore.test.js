@@ -1,0 +1,332 @@
+import { describe, expect, it, vi } from "vitest";
+import { webcrypto } from "node:crypto";
+import { BrokerStreamDO } from "./brokerStreamStore.js";
+import { FREEDOM_TRADENET_LOGIN_COOLDOWN_KEY } from "./freedomSocketBroker.js";
+
+const INTERNAL_AUTH_SECRET = "broker-stream-internal-test-secret-at-least-32-bytes";
+
+class MemoryStorage {
+  values = new Map();
+
+  async get(key) {
+    return this.values.get(key);
+  }
+
+  async put(key, value) {
+    this.values.set(key, value);
+  }
+
+  async delete(key) {
+    return this.values.delete(key);
+  }
+
+  async transaction(callback) {
+    const working = new Map(this.values);
+    const result = await callback({
+      get: async key => working.get(key),
+      put: async (key, value) => { working.set(key, value); }
+    });
+    this.values = working;
+    return result;
+  }
+}
+
+async function signRequest(request) {
+  const url = new URL(request.url);
+  const body = await request.clone().arrayBuffer();
+  const digest = await webcrypto.subtle.digest("SHA-256", body);
+  const hex = value => Array.from(
+    new Uint8Array(value),
+    byte => byte.toString(16).padStart(2, "0")
+  ).join("");
+  const timestamp = Date.now();
+  const nonce = webcrypto.randomUUID().replaceAll("-", "");
+  const canonical = [
+    request.method.toUpperCase(),
+    url.pathname,
+    url.search,
+    hex(digest),
+    String(timestamp),
+    nonce
+  ].join("\n");
+  const key = await webcrypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(INTERNAL_AUTH_SECRET),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const signature = await webcrypto.subtle.sign(
+    "HMAC",
+    key,
+    new TextEncoder().encode(canonical)
+  );
+  const headers = new Headers(request.headers);
+  headers.set("X-Portfolio-State-Timestamp", String(timestamp));
+  headers.set("X-Portfolio-State-Nonce", nonce);
+  headers.set("X-Portfolio-State-Assertion", hex(signature));
+  return new Request(request, { headers });
+}
+
+function createBrokerStreamDO() {
+  const storage = new MemoryStorage();
+  const ctx = {
+    storage,
+    getWebSockets: () => [],
+    acceptWebSocket: vi.fn()
+  };
+  const env = { TENANT_INTERNAL_AUTH_SECRET: INTERNAL_AUTH_SECRET };
+  return { storage, durableObject: new BrokerStreamDO(ctx, env) };
+}
+
+async function call(broker, path, body, method = body === undefined ? "GET" : "POST") {
+  const request = new Request("https://broker-stream.internal" + path, {
+    method,
+    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body)
+  });
+  return broker.fetch(await signRequest(request));
+}
+
+describe("BrokerStreamDO cooldown migration boundary", () => {
+  it("rejects non-POST migration methods and missing or malformed payloads", async () => {
+    const { durableObject } = createBrokerStreamDO();
+
+    const unsupportedMethod = await call(
+      durableObject,
+      "/internal/freedom-tradenet-cooldown/migration",
+      { cooldown: null },
+      "PUT"
+    );
+    expect(unsupportedMethod.status).toBe(405);
+
+    const missingCooldown = await call(
+      durableObject,
+      "/internal/freedom-tradenet-cooldown/migration",
+      { unexpected: true }
+    );
+    expect(missingCooldown.status).toBe(400);
+
+    const malformedJson = new Request(
+      "https://broker-stream.internal/internal/freedom-tradenet-cooldown/migration",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: "{" }
+    );
+    const malformedResponse = await durableObject.fetch(await signRequest(malformedJson));
+    expect(malformedResponse.status).toBe(400);
+
+    const nonObjectCooldown = await call(
+      durableObject,
+      "/internal/freedom-tradenet-cooldown/migration",
+      { cooldown: [] }
+    );
+    expect(nonObjectCooldown.status).toBe(400);
+
+    const invalidDeadline = await call(
+      durableObject,
+      "/internal/freedom-tradenet-cooldown/migration",
+      { cooldown: { kind: "rate_limited", until: "later" } }
+    );
+    expect(invalidDeadline.status).toBe(400);
+  });
+
+  it("records a completed no-op when no legacy cooldown exists", async () => {
+    const { storage, durableObject } = createBrokerStreamDO();
+    const response = await call(
+      durableObject,
+      "/internal/freedom-tradenet-cooldown/migration",
+      { cooldown: null }
+    );
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      ok: true,
+      migrated: true,
+      alreadyMigrated: false
+    });
+    expect(storage.values.has(FREEDOM_TRADENET_LOGIN_COOLDOWN_KEY)).toBe(false);
+    expect([...storage.values.keys()].some((key) => key.startsWith("migration:broker-stream-cooldown"))).toBe(true);
+  });
+
+  it("imports an indefinite provider lockout and marks the migration complete", async () => {
+    const { storage, durableObject } = createBrokerStreamDO();
+    const response = await call(durableObject, "/internal/freedom-tradenet-cooldown/migration", {
+      cooldown: { kind: "login_blocked", until: null }
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      ok: true,
+      migrated: true,
+      alreadyMigrated: false
+    });
+    expect(storage.values.get(FREEDOM_TRADENET_LOGIN_COOLDOWN_KEY)).toEqual({
+      kind: "login_blocked",
+      until: null
+    });
+
+    const status = await call(durableObject, "/internal/freedom-tradenet-cooldown/migration");
+    expect(await status.json()).toMatchObject({ ok: true, migrated: true });
+  });
+
+  it("does not overwrite a newer v3 cooldown or repeat an existing migration", async () => {
+    const { storage, durableObject } = createBrokerStreamDO();
+    const current = { kind: "rate_limited", until: 1_900_000_000_000 };
+    storage.values.set(FREEDOM_TRADENET_LOGIN_COOLDOWN_KEY, current);
+
+    const response = await call(durableObject, "/internal/freedom-tradenet-cooldown/migration", {
+      cooldown: { kind: "login_blocked", until: null }
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ alreadyMigrated: false });
+    expect(storage.values.get(FREEDOM_TRADENET_LOGIN_COOLDOWN_KEY)).toEqual(current);
+
+    const retry = await call(durableObject, "/internal/freedom-tradenet-cooldown/migration", {
+      cooldown: null
+    });
+    expect(await retry.json()).toMatchObject({ alreadyMigrated: true });
+    expect(storage.values.get(FREEDOM_TRADENET_LOGIN_COOLDOWN_KEY)).toEqual(current);
+  });
+
+  it("rejects malformed cooldowns without writing the migration marker", async () => {
+    const { storage, durableObject } = createBrokerStreamDO();
+    const response = await call(durableObject, "/internal/freedom-tradenet-cooldown/migration", {
+      cooldown: { kind: "unknown", until: null }
+    });
+    expect(response.status).toBe(400);
+    expect(storage.values.has(FREEDOM_TRADENET_LOGIN_COOLDOWN_KEY)).toBe(false);
+    expect([...storage.values.keys()].some((key) => key.startsWith("migration:broker-stream-cooldown"))).toBe(false);
+    // The valid signed internal request still consumes its replay-protection nonce.
+    expect(storage.values.has("portfolio-state:internal-assertion-nonces:v1")).toBe(true);
+  });
+
+  it("stores validated broker Net Assets observations idempotently by report date", async () => {
+    const { storage, durableObject } = createBrokerStreamDO();
+    const observation = {
+      reportDate: "2026-12-23",
+      timestamp: Date.parse("2026-12-23T00:00:00.000Z"),
+      netAssets: 12_345.67,
+      currency: "USD",
+      source: "tradenet-broker-report",
+      reportType: "account_at_end",
+      timePeriod: "23:59:59",
+      receivedAt: 1_800_000_000_000
+    };
+    const path = "/internal/freedom-net-assets-observations";
+    const first = await call(durableObject, path, { observation });
+    expect(first.status).toBe(200);
+    expect(await first.json()).toMatchObject({ ok: true, saved: true, observation });
+
+    const duplicate = await call(durableObject, path, {
+      observation: { ...observation, netAssets: 99_999, receivedAt: 1_800_000_000_001 }
+    });
+    expect(duplicate.status).toBe(200);
+    expect(await duplicate.json()).toMatchObject({ ok: true, saved: false, observation });
+
+    const earlierObservation = {
+      ...observation,
+      reportDate: "2026-12-22",
+      timestamp: Date.parse("2026-12-22T00:00:00.000Z"),
+      netAssets: 11_111.11,
+      receivedAt: 1_799_999_999_999
+    };
+    const earlier = await call(durableObject, path, { observation: earlierObservation });
+    expect(earlier.status).toBe(200);
+    expect(await earlier.json()).toMatchObject({ ok: true, saved: true, observation: earlierObservation });
+
+    const history = await call(durableObject, path);
+    expect(history.status).toBe(200);
+    expect(await history.json()).toEqual({ ok: true, observations: [earlierObservation, observation] });
+    expect(storage.values.get("broker:net-assets-history:v1")).toEqual([earlierObservation, observation]);
+  });
+
+  it("rejects non-USD, malformed and non-finite broker observations without persisting them", async () => {
+    const { storage, durableObject } = createBrokerStreamDO();
+    const valid = {
+      reportDate: "2026-12-23",
+      timestamp: Date.parse("2026-12-23T00:00:00.000Z"),
+      netAssets: 12_345.67,
+      currency: "USD",
+      source: "tradenet-broker-report",
+      reportType: "account_at_end",
+      timePeriod: "23:59:59",
+      receivedAt: 1_800_000_000_000
+    };
+    for (const observation of [
+      { ...valid, currency: "EUR" },
+      { ...valid, netAssets: Number.NaN },
+      { ...valid, timestamp: valid.timestamp + 1 },
+      { ...valid, timePeriod: "16:00:00" }
+    ]) {
+      const response = await call(
+        durableObject,
+        "/internal/freedom-net-assets-observations",
+        { observation }
+      );
+      expect(response.status).toBe(400);
+    }
+    expect(storage.values.has("broker:net-assets-history:v1")).toBe(false);
+    expect((await call(durableObject, "/internal/freedom-net-assets-observations", undefined, "PUT")).status).toBe(405);
+  });
+
+  it("routes only the broker stream internal surface to inherited socket handlers", async () => {
+    const { durableObject } = createBrokerStreamDO();
+    const quoteTicket = vi.fn(async () => new Response("quote-ticket"));
+    const quoteSocket = vi.fn(async () => new Response("quote-socket"));
+    const accountTicket = vi.fn(async () => new Response("account-ticket"));
+    const accountSocket = vi.fn(async () => new Response("account-socket"));
+    const depthTicket = vi.fn(async () => new Response("depth-ticket"));
+    const depthSocket = vi.fn(async () => new Response("depth-socket"));
+    const session = vi.fn(async () => new Response("session"));
+    durableObject.handleFreedomQuoteStreamTicketRequest = quoteTicket;
+    durableObject.handleFreedomQuoteStreamSocketRequest = quoteSocket;
+    durableObject.handleFreedomAccountStreamTicketRequest = accountTicket;
+    durableObject.handleFreedomAccountStreamSocketRequest = accountSocket;
+    durableObject.handleFreedomMarketDepthStreamTicketRequest = depthTicket;
+    durableObject.handleFreedomMarketDepthStreamSocketRequest = depthSocket;
+    durableObject.handleFreedomTradeNetSessionRequest = session;
+
+    const routes = [
+      ["/internal/freedom-quote-stream-ticket", "POST", quoteTicket],
+      ["/internal/freedom-quote-stream-socket", "GET", quoteSocket],
+      ["/internal/freedom-account-stream-ticket", "POST", accountTicket],
+      ["/internal/freedom-account-stream-socket", "GET", accountSocket],
+      ["/internal/freedom-market-depth-stream-ticket", "POST", depthTicket],
+      ["/internal/freedom-market-depth-stream-socket", "GET", depthSocket],
+      ["/internal/freedom-tradenet-session", "GET", session],
+      ["/internal/freedom-tradenet-session/invalidate", "POST", session]
+    ];
+
+    for (const [path, method, handler] of routes) {
+      handler.mockClear();
+      const response = await call(durableObject, path, undefined, method);
+      expect(response.status).toBe(200);
+      expect(handler).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it("handles signed preflight and keeps unsupported internal paths private", async () => {
+    const { durableObject } = createBrokerStreamDO();
+    const preflight = await call(
+      durableObject,
+      "/internal/freedom-quote-stream-ticket",
+      undefined,
+      "OPTIONS"
+    );
+    expect(preflight.status).toBe(204);
+    const missing = await call(durableObject, "/internal/tenant/workspace");
+    expect(missing.status).toBe(404);
+    const external = await durableObject.fetch(
+      new Request("https://broker-stream.internal/api/state")
+    );
+    expect(external.status).toBe(404);
+  });
+
+  it("fails closed for unsigned internal requests and unrelated routes", async () => {
+    const { durableObject } = createBrokerStreamDO();
+    const unsigned = await durableObject.fetch(new Request(
+      "https://broker-stream.internal/internal/freedom-tradenet-cooldown/migration"
+    ));
+    expect(unsigned.status).toBe(401);
+
+    const missing = await call(durableObject, "/internal/api/state");
+    expect(missing.status).toBe(404);
+  });
+});

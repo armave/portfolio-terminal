@@ -233,8 +233,9 @@ describe('CI changed-file classification', () => {
   it('runs full UI and browser validation for Cash Cushion presentation/view-model extractions', () => {
     expect(classifyChangedFiles([
       'src/components/CashCushionDesk.tsx',
-      'src/components/cashCushionViewModels.ts',
-      'src/components/cashCushionViewModels.test.ts'
+      'src/features/cashCushion/components/CashCushionHoldingsSummary.tsx',
+      'src/features/cashCushion/presentation/cashCushionViewModels.ts',
+      'src/features/cashCushion/presentation/cashCushionViewModels.test.ts'
     ])).toMatchObject({
       classification: 'application',
       runQuality: true,

@@ -31,7 +31,7 @@ describe('Combined positions table', () => {
     expect(source).toContain('row.shares * details.change');
     expect(source).toContain('signedMoney(dailyPnlValue)');
     expect(source).toContain('signedMoney(row.unrealizedPnl)');
-    expect(source).toContain("emitUiEvent('portfolio:set-active-view', { view: ticker })");
+    expect(source).toContain("applicationRuntime.navigation.navigate(ticker)");
   });
 });
 

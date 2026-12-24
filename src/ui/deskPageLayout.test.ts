@@ -1,3 +1,4 @@
+import { readStylesheet } from './stylesheetTestUtils';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
@@ -9,7 +10,7 @@ const tradesSource = readFileSync(new URL('../components/ClosedHistoryDesk.tsx',
 const lotsSource = readFileSync(new URL('../components/GuestTrancheHistory.tsx', import.meta.url), 'utf8');
 const settingsSource = readFileSync(new URL('../components/SettingsDesk.tsx', import.meta.url), 'utf8');
 const headerSource = readFileSync(new URL('../components/DeskPageHeader.tsx', import.meta.url), 'utf8');
-const styles = readFileSync(new URL('../../style.css', import.meta.url), 'utf8');
+const styles = readStylesheet();
 const compactStyles = (source: string) => source.replace(/\s+/g, '');
 const russian = readFileSync(new URL('../services/i18n-ru.ts', import.meta.url), 'utf8');
 
@@ -89,18 +90,18 @@ describe('standard non-Margin page layout', () => {
     expect(settingsSource).toContain('class="settings-desk min-w-0"');
     expect(settingsSource).not.toContain('settings-desk min-w-0 space-y-4');
     expect(styles).toContain('gap: 0.7rem;');
-    expect(compactStyles(styles)).not.toContain('#settingsDesk>.desk-page-header{position:absolute;');
+    expect(compactStyles(styles)).not.toContain('.settings-desk>.desk-page-header{position:absolute;');
   });
 
   it('keeps manual refresh in Settings instead of the shared workspace header for every role', () => {
     expect(appSource).not.toContain('workspace-manual-sync');
     expect(appSource).not.toContain('portfolio:sync-request');
-    expect(settingsSource).toContain('portfolio:sync-request');
+    expect(settingsSource).toContain('applicationRuntime.sync.requestManualSync()');
     expect(settingsSource).toContain('handleManualPortfolioSync');
   });
 
   it('increases key Settings and volume-badge text and control sizing on mobile', () => {
-    expect(styles).toContain('#settingsDesk .settings-section-nav a {');
+    expect(styles).toContain('.settings-desk .settings-section-nav a {');
     expect(styles).toContain('font-size: 0.8rem;');
     expect(styles).toContain('.quote-volume-badge {');
     expect(styles).toContain('font-size: 0.75rem;');

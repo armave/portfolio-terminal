@@ -51,7 +51,7 @@ describe('portfolio equity synchronization', () => {
         Number(state.balance || 0) + Number(state.cashCushion?.freeCash || 0)
       ),
       setDerivedEquity: (equity, updatedAt, persist) => {
-        store.setDerivedState({ portfolioEquity: equity, portfolioEquityUpdatedAt: updatedAt }, persist);
+        store.setDerivedCacheState({ portfolioEquity: equity, portfolioEquityUpdatedAt: updatedAt }, persist);
       },
       onDurableEquityChanged: pushStateToCloud,
       now: () => 1_800_000_000_000
@@ -77,7 +77,9 @@ describe('portfolio equity synchronization', () => {
     expect(store.getState().portfolioEquity).toBe(250);
     expect(pushStateToCloud).toHaveBeenCalledTimes(1);
     const persistedAfterDurableEdit = JSON.parse(stored.get('margin_portfolio_state_dynamic_v2') || '{}');
-    expect(persistedAfterDurableEdit.portfolioEquity).toBe(250);
+    const persistedDerivedCache = JSON.parse(stored.get('portfolio_derived_cache_v1') || '{}');
+    expect(persistedAfterDurableEdit).not.toHaveProperty('portfolioEquity');
+    expect(persistedDerivedCache.portfolioEquity).toBe(250);
 
     runtime.dispose();
   });

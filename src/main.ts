@@ -1,4 +1,4 @@
-import '../style.css';
+import './styles/index.css';
 import { h, render } from 'preact';
 import { PwaShell } from './PwaShell';
 import { registerSW } from 'virtual:pwa-register';
@@ -17,6 +17,7 @@ import {
   waitForInitialPwaUpdateCheck
 } from './services/pwaStartupUpdateRuntime';
 import { logSafeDiagnostic } from './services/safeDiagnostics';
+import { createLazyApplicationRuntime } from './application/applicationRuntimeProxy';
 import {
   consumeAutomaticRepairAttemptMarker,
   repairCurrentBrowserAppCache
@@ -67,11 +68,9 @@ function loadApiRuntime(): Promise<ApiRuntime> {
   return apiRuntimePromise;
 }
 
-const handleSaveGatewaySecret = (secret: string): Promise<boolean> =>
-  loadAppRuntime().then((runtime) => runtime.handleSaveGatewaySecret(secret));
-
-const startFreedomAccountStreamForSession = (sessionKey: string): Promise<boolean> =>
-  loadAppRuntime().then((runtime) => runtime.startFreedomAccountStreamForSession(sessionKey));
+const applicationRuntime = createLazyApplicationRuntime(() =>
+  loadAppRuntime().then((runtime) => runtime.applicationRuntime)
+);
 let applyStagedServiceWorkerUpdate: ((reloadPage?: boolean) => Promise<void>) | null = null;
 
 const pwaActivityEvents = ['pointerdown', 'pointermove', 'keydown', 'touchstart', 'wheel', 'input', 'change'] as const;
@@ -288,14 +287,11 @@ function mountPreactApplication() {
   const root = document.getElementById('root');
   if (!root) throw new Error('Missing #root mount element');
   render(h(PwaShell, {
-    onSaveGatewaySecret: handleSaveGatewaySecret,
-    onStartFreedomAccountStream: startFreedomAccountStreamForSession
+    applicationRuntime
   }), root);
 }
 
 let startupPreparation: ReturnType<AppRuntime['prepareStartup']> | null = null;
-let startupRuntimeImportFailed = false;
-
 async function startApplication(runtimePromise: Promise<AppRuntime> = loadAppRuntime()): Promise<void> {
   await waitForInitialPwaUpdateCheck(initialServiceWorkerUpdateCheck);
   const updateActivationRequested = await preparePwaStartupUpdate<ServiceWorker>({
@@ -326,24 +322,17 @@ async function startApplication(runtimePromise: Promise<AppRuntime> = loadAppRun
 
   try {
     const runtime = await runtimePromise;
-    startupRuntimeImportFailed = false;
     startupPreparation = startupPreparation ?? runtime.prepareStartup();
     await runtime.initApp(startupPreparation);
   } catch (error) {
     // A transient chunk/network failure must leave the recovery shell usable.
     // The retry action below can request a fresh module load without a reload.
-    startupRuntimeImportFailed = true;
     startupPreparation = null;
     logSafeDiagnostic('error', 'startup', error);
     emitUiEvent('app:startup-state', { visible: true, failed: true });
   }
 }
 
-addUiEventListener('app:startup-retry', () => {
-  if (!startupRuntimeImportFailed) return;
-  startupRuntimeImportFailed = false;
-  void startApplication();
-});
 
 async function bootstrapApplication() {
   // Mount the recovery-capable shell first. A blocked profile database must not

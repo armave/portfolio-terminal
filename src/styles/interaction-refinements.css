@@ -1,0 +1,351 @@
+/* UX refinement pass: predictable page rhythm, accessible focus, and safer narrow layouts. */
+#root {
+  padding: clamp(0.75rem, 1.5vw, 1.5rem) clamp(0.5rem, 1.25vw, 1.25rem) 1.5rem;
+}
+
+
+
+#boardHeaderBanner {
+  row-gap: 0.75rem;
+}
+
+#boardTitleActions {
+  min-width: 0;
+  row-gap: 0.5rem;
+  margin: 0.5rem auto;
+}
+
+#portfolioMetricsGrid {
+  gap: 0.625rem;
+}
+
+#portfolioMetricsGrid>* {
+  border-color: var(--palette-slate-border-16);
+  box-shadow: none;
+}
+
+.portfolio-metric-label,
+.portfolio-micro-heading {
+  line-height: 1.45;
+}
+
+.portfolio-metric-value,
+.portfolio-micro-row .portfolio-metric-value,
+table td {
+  font-variant-numeric: tabular-nums;
+}
+
+.projection-table-container table th {
+  font-size: 0.6875rem;
+}
+
+#marketInsightsPanel {
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+}
+
+button,
+input,
+select,
+textarea {
+  touch-action: manipulation;
+}
+
+@media (max-width: 639px) {
+
+  #boardHeaderBanner {
+    align-items: flex-start;
+  }
+
+  #daysToBreakeven {
+    white-space: normal;
+  }
+
+  .projection-table-container table {
+    table-layout: auto;
+  }
+
+}
+
+/* UX refinement follow-up — readable density, predictable controls, and mobile navigation. */
+
+:where(button, input, select, textarea) {
+  accent-color: var(--color-accent);
+}
+
+:where(input, select, textarea) {
+  max-width: 100%;
+}
+
+:where(input:not([type="checkbox"]):not([type="radio"]), select, textarea) {
+  min-height: var(--control-height);
+}
+
+:where(button) {
+  min-height: 2.5rem;
+}
+
+:where(button:disabled, input:disabled, select:disabled, textarea:disabled) {
+  cursor: not-allowed;
+}
+
+:where(table) {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+:where(table th) {
+  line-height: 1.35;
+  white-space: normal;
+}
+
+:where(table td) {
+  vertical-align: middle;
+}
+
+:where(table tbody tr:focus-within) {
+  outline: 1px solid var(--border-focus);
+  outline-offset: -1px;
+}
+
+
+
+.main-terminal-view,
+#mainDeskContainer,
+#tradingWorkspaceGrid,
+.projection-table-container,
+.table-scroll-wrapper {
+  min-width: 0;
+}
+
+.projection-table-container table th,
+.projection-table-container table td {
+  overflow-wrap: anywhere;
+  white-space: nowrap;
+  padding: 0.5rem 0.625rem;
+  line-height: 1.4;
+}
+
+.portfolio-metric-value,
+#boardMarginRisk,
+#boardStopOut,
+#daysToBreakeven {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 767px) {
+
+  /* Prevent iOS from zooming into small form fields and keep tap targets usable. */
+  :where(input:not([type="checkbox"]):not([type="radio"]), select, textarea) {
+    font-size: 16px !important;
+  }
+
+  :where(button, input[type="checkbox"], input[type="radio"], select) {
+    touch-action: manipulation;
+  }
+
+  .projection-table-container table th,
+  .projection-table-container table td {
+    padding: 0.5rem;
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --text-muted: var(--palette-slate-300);
+    --text-dim: #a8b5c7;
+    --border-card: rgba(203, 213, 225, 0.5);
+    --border-subtle: rgba(203, 213, 225, 0.35);
+    --border-focus: var(--palette-cyan-300);
+  }
+
+  .border-card,
+  .portfolio-metric,
+  .projection-table-container,
+  .table-scroll-wrapper {
+    border-color: var(--border-card);
+  }
+
+  :where(button, a, input, select, textarea):focus-visible {
+    outline-width: 3px;
+  }
+}
+
+@media (forced-colors: active) {
+  :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: 2px solid Highlight;
+  }
+
+  .border-card,
+  .portfolio-metric,
+  .projection-table-container,
+  .table-scroll-wrapper {
+    border: 1px solid CanvasText;
+  }
+}
+
+/* Shared expand/collapse motion: native disclosures and app-controlled panels. */
+:where(details) {
+  interpolate-size: allow-keywords;
+}
+
+:where(details)::details-content {
+  height: 0;
+  opacity: 0;
+  overflow: clip;
+  transition: height 180ms ease, opacity 160ms ease;
+  transition-behavior: allow-discrete;
+}
+
+:where(details[open])::details-content {
+  height: auto;
+  opacity: 1;
+}
+
+.expandable-motion {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transform: translateY(-3px);
+  transition: grid-template-rows 200ms ease, opacity 160ms ease, transform 200ms ease;
+  will-change: grid-template-rows, opacity;
+}
+
+.expandable-motion.is-expanded {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.expandable-motion__inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.credentials-motion {
+  max-width: 0;
+  opacity: 0;
+  overflow: clip;
+  flex-shrink: 1;
+  transition: max-width 200ms ease, opacity 160ms ease;
+}
+
+.credentials-motion.is-expanded {
+  max-width: 32rem;
+  opacity: 1;
+}
+
+.credentials-motion>* {
+  flex-shrink: 0;
+}
+
+/* Native motion polish: keep animated work to compositor-friendly properties. */
+:where(a, button, [role="tab"], .insight-tab) {
+  transition-property: opacity, transform, color, background-color, border-color;
+  transition-duration: 160ms;
+  transition-timing-function: ease-out;
+}
+
+:where(button, [role="tab"]):active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+#marketInsightsContent {
+  animation: insights-panel-enter 100ms ease-out both;
+}
+
+@keyframes insights-panel-enter {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+#auth-container {
+  animation: auth-backdrop-enter 180ms ease-out both;
+}
+
+#auth-container .auth-card {
+  animation: auth-dialog-enter 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes auth-backdrop-enter {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes auth-dialog-enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.985);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* Keep the auth overlay mounted so its exit transition can finish cleanly. */
+#auth-container.auth-overlay {
+  display: flex;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 180ms ease-out, visibility 180ms ease-out;
+  animation: none;
+}
+
+#auth-container.auth-overlay .auth-card {
+  opacity: 0;
+  transform: translateY(4px) scale(0.985);
+  transition: opacity 180ms ease-out, transform 180ms ease-out;
+  animation: none;
+}
+
+#auth-container.auth-overlay.auth-overlay-open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+#auth-container.auth-overlay.auth-overlay-open .auth-card {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+/* News and Stocktwits: animate feed entry and item hover without affecting layout. */
+.news-feed-enter,
+.stocktwits-feed-enter {
+  animation: insights-panel-enter 180ms ease-out both;
+}
+
+.news-feed-item,
+.stocktwits-feed-item {
+  transition: opacity 160ms ease-out, transform 160ms ease-out, border-color 160ms ease-out, background-color 160ms ease-out;
+}
+
+.news-feed-item:hover,
+.stocktwits-feed-item:hover {
+  transform: translateY(-1px);
+}
+
+.news-feed-list,
+.stocktwits-feed-list {
+  overscroll-behavior: contain;
+}
+
+#activeTranches,
+#cloudStatus {
+  margin-top: 10px;
+}
+

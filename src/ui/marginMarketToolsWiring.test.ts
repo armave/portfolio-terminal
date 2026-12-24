@@ -1,10 +1,11 @@
+import { readStylesheet } from './stylesheetTestUtils';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 const summarySource = readFileSync(new URL('../components/SummaryMetricsGrid.tsx', import.meta.url), 'utf8');
 const marketToolsSource = readFileSync(new URL('../components/MarginMarketTools.tsx', import.meta.url), 'utf8');
 const appSource = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
-const marketToolsStyles = readFileSync(new URL('../../style.css', import.meta.url), 'utf8');
+const marketToolsStyles = readStylesheet();
 
 describe('Market Tools wiring', () => {
   it('keeps Market Insights and Margin Intelligence launchers in a separate tools row after Margin Health', () => {

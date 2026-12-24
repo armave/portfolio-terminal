@@ -13,16 +13,22 @@ import {
   summarizeCashHoldings,
   validateActiveTrancheMixDraft,
   buildCashHoldingDisplayGroups
-} from '../features/cash/cashCushionModel';
+} from '../features/cashCushion/domain/cashCushionModel';
 import { mergeBrokerExecutionHistory } from '../domain/closedHistoryFees';
 import type { PortfolioTransactionEvent } from '../types/portfolioTransaction';
 import { loadRussianTranslations, translateText } from '../services/i18n';
 
 const readCashCushionComponentSources = () => [
- 'CashCushionDesk.tsx','CashCushionHoldingsSummary.tsx','CashCushionGuestStocks.tsx',
- 'CashCushionHoldingsTable.tsx','CashCushionPurchaseLots.tsx','CashCushionFundingAllocationEditor.tsx',
- 'cashCushionPresentation.tsx','cashCushionViewModels.ts'
-].map((file) => readFileSync(new URL('./' + file, import.meta.url), 'utf8')).join('\\n');
+  '../components/CashCushionDesk.tsx',
+  '../features/cashCushion/components/CashCushionHoldingsSummary.tsx',
+  '../features/cashCushion/components/CashCushionGuestStocks.tsx',
+  '../features/cashCushion/components/CashCushionHoldingsTable.tsx',
+  '../features/cashCushion/components/CashCushionPurchaseLots.tsx',
+  '../features/cashCushion/components/CashCushionFundingAllocationEditor.tsx',
+  '../features/cashCushion/presentation/cashCushionPresentation.tsx',
+  '../features/cashCushion/presentation/cashCushionViewModels.ts'
+].map((filePath) => readFileSync(new URL(filePath, import.meta.url), 'utf8')).join('\\n');
+
 beforeAll(() => loadRussianTranslations());
 
 describe('page-aware Balance data lifecycle', () => {
@@ -164,7 +170,7 @@ describe('broker history adapter boundary', () => {
 describe('Balance guest grouping', () => {
   it('keeps guest group headings as stable keyed table sibling rows', () => {
     const deskSource = readCashCushionComponentSources();
-    const modelSource = readFileSync(new URL('../features/cash/cashCushionModel.ts', import.meta.url), 'utf8');
+    const modelSource = readFileSync(new URL('../features/cashCushion/domain/cashCushionModel.ts', import.meta.url), 'utf8');
 
     expect(modelSource).toContain("type: 'group'");
     expect(modelSource).toContain("type: 'holding'");
@@ -317,8 +323,8 @@ describe('cash holdings quote context', () => {
 
   it('shows administrator Market Depth controls only during an open US equity session', () => {
     const deskSource = readCashCushionComponentSources();
-    const guestStocksSource = readFileSync(new URL('./CashCushionGuestStocks.tsx', import.meta.url), 'utf8');
-    const holdingsTableSource = readFileSync(new URL('./CashCushionHoldingsTable.tsx', import.meta.url), 'utf8');
+    const guestStocksSource = readFileSync(new URL('../features/cashCushion/components/CashCushionGuestStocks.tsx', import.meta.url), 'utf8');
+    const holdingsTableSource = readFileSync(new URL('../features/cashCushion/components/CashCushionHoldingsTable.tsx', import.meta.url), 'utf8');
 
     expect(holdingsTableSource).toContain('{isAdmin && marketDepthAvailable && <button');
     expect(holdingsTableSource).toContain('onClick={() => onMarketDepthRequest(h.ticker)}');
@@ -364,7 +370,7 @@ describe('cash holdings quote context', () => {
 
   it('does not nest the group heading inside a conditional holding fragment', () => {
     const deskSource = readCashCushionComponentSources();
-    const modelSource = readFileSync(new URL('../features/cash/cashCushionModel.ts', import.meta.url), 'utf8');
+    const modelSource = readFileSync(new URL('../features/cashCushion/domain/cashCushionModel.ts', import.meta.url), 'utf8');
     expect(modelSource).toContain('buildCashHoldingTableRows');
     expect(deskSource).toContain('buildCashHoldingDisplayGroups');
     expect(deskSource).toContain("if (row.type === 'group')");
@@ -467,7 +473,7 @@ describe('Balance cache-first rendering wiring', () => {
   });
 
   it('subscribes Balance to canonical portfolio slices and derives active tranches through the pure view-model boundary', () => {
-    const viewModelSource = readFileSync(new URL('./cashCushionViewModels.ts', import.meta.url), 'utf8');
+    const viewModelSource = readFileSync(new URL('../features/cashCushion/presentation/cashCushionViewModels.ts', import.meta.url), 'utf8');
     expect(deskSource).toContain('usePortfolioSelector(selectCashCushionPortfolioState, areCashCushionPortfolioStatesEqual)');
     expect(deskSource).not.toContain('const state = usePortfolio();');
     expect(deskSource).toContain('deriveCashCushionActiveTranches({');
@@ -479,7 +485,7 @@ describe('Balance cache-first rendering wiring', () => {
   });
 
   it('keeps guest group rows stable without exposing raw IDs while names resolve', () => {
-    const modelSource = readFileSync(new URL('../features/cash/cashCushionModel.ts', import.meta.url), 'utf8');
+    const modelSource = readFileSync(new URL('../features/cashCushion/domain/cashCushionModel.ts', import.meta.url), 'utf8');
     expect(deskSource).toContain('getCachedUsers()');
     expect(deskSource).toContain('guestDirectoryPending');
     expect(modelSource).toContain("label: input.guestNames.get(guestId) ||");
@@ -797,8 +803,8 @@ describe('guest My Stocks presentation', () => {
   const deskSource = readCashCushionComponentSources();
 
   it('hides the overview for zero or one stock and keeps extracted guest stock view models rendered', () => {
-    const viewModelSource = readFileSync(new URL('./cashCushionViewModels.ts', import.meta.url), 'utf8');
-    const guestCardSource = readFileSync(new URL('./CashCushionGuestStocks.tsx', import.meta.url), 'utf8');
+    const viewModelSource = readFileSync(new URL('../features/cashCushion/presentation/cashCushionViewModels.ts', import.meta.url), 'utf8');
+    const guestCardSource = readFileSync(new URL('../features/cashCushion/components/CashCushionGuestStocks.tsx', import.meta.url), 'utf8');
     expect(deskSource).toContain('guestUserId && guestHoldings.length > 1 &&');
     expect(deskSource).toContain('<GuestPortfolioOverview holdings={guestHoldings} />');
     expect(deskSource).toContain('guestCards.length === 0');
@@ -1003,7 +1009,7 @@ describe('Balance role and valuation clarity', () => {
   });
 
   it('shows explicit priced and unpriced row counts beside the existing partial-value presentation', () => {
-    const summary = readFileSync(new URL('./CashCushionHoldingsSummary.tsx', import.meta.url), 'utf8');
+    const summary = readFileSync(new URL('../features/cashCushion/components/CashCushionHoldingsSummary.tsx', import.meta.url), 'utf8');
     expect(summary).toContain('data-testid="cash-holdings-quality"');
     expect(summary).toContain("translateText('Priced', getAppLanguage())");
     expect(summary).toContain("translateText('Unpriced', getAppLanguage())");
@@ -1012,7 +1018,7 @@ describe('Balance role and valuation clarity', () => {
   });
 
   it('keeps guest financial values shrinkable and tabular on narrow cards', () => {
-    const guest = readFileSync(new URL('./CashCushionGuestStocks.tsx', import.meta.url), 'utf8');
+    const guest = readFileSync(new URL('../features/cashCushion/components/CashCushionGuestStocks.tsx', import.meta.url), 'utf8');
     expect(guest).toContain('grid min-w-0 grid-cols-1');
     expect(guest).toContain('guest-stock-card-enter min-w-0');
     expect(guest).toContain('break-words font-mono text-sm font-bold tabular-nums');

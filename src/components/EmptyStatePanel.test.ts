@@ -22,7 +22,7 @@ describe('Combined workspace empty-state guidance', () => {
   });
 
   it('routes users to Balance and keeps backup import as a separate action', () => {
-    expect(source).toContain("emitUiEvent('portfolio:set-active-view', { view: 'BALANCE' })");
+    expect(source).toContain("applicationRuntime.navigation.navigate('BALANCE')");
     expect(source).toContain("emitUiEvent('settings:backup-import-request')");
     expect(source).toContain("translateText('Review account holdings', language)");
     expect(source).toContain("translateText('Import Backup', language)");

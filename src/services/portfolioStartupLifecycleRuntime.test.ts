@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { emitUiEvent } from '../ui/uiEventBus';
 import {
   createPortfolioStartupLifecycleRuntime,
   type PortfolioStartupLifecycleDependencies,
@@ -118,25 +117,21 @@ describe('portfolio startup lifecycle runtime', () => {
     unbind();
   });
 
-  it('routes startup retry and offline events to injected app actions', async () => {
+  it('exposes typed startup retry, offline continuation, and repair commands', async () => {
     const fixture = createFixture();
     const runtime = createPortfolioStartupLifecycleRuntime(fixture.dependencies);
-    const unbind = runtime.bind();
 
-    emitUiEvent('app:startup-retry');
-    emitUiEvent('app:startup-offline');
-    emitUiEvent('app:startup-repair');
+    runtime.retryStartup();
+    runtime.continueOffline();
+    await runtime.repairBrowserCache();
 
-    await vi.waitFor(() => {
-      expect(fixture.dependencies.retryStartup).toHaveBeenCalledTimes(1);
-      expect(fixture.dependencies.continueStartupOffline).toHaveBeenCalledTimes(1);
-      expect(fixture.dependencies.repairBrowserAppCache).toHaveBeenCalledTimes(1);
-    });
+    expect(fixture.dependencies.retryStartup).toHaveBeenCalledTimes(1);
+    expect(fixture.dependencies.continueStartupOffline).toHaveBeenCalledTimes(1);
+    expect(fixture.dependencies.repairBrowserAppCache).toHaveBeenCalledTimes(1);
     expect(fixture.dependencies.setStartupState).toHaveBeenCalledWith(true, false);
-    unbind();
   });
 
-  it('removes visibility and UI listeners and clears rollover timer when disposed', () => {
+  it('removes the visibility listener and clears the rollover timer when disposed', () => {
     const fixture = createFixture();
     const runtime = createPortfolioStartupLifecycleRuntime(fixture.dependencies);
     const unbind = runtime.bind();
@@ -148,13 +143,6 @@ describe('portfolio startup lifecycle runtime', () => {
     expect(fixture.calls).toContain('remove-visibility');
     expect(fixture.dependencies.clearScheduledInterval).toHaveBeenCalledWith(expect.anything());
 
-    emitUiEvent('app:startup-retry');
-    emitUiEvent('app:startup-offline');
-    emitUiEvent('app:startup-repair');
-
-    expect(fixture.dependencies.retryStartup).not.toHaveBeenCalled();
-    expect(fixture.dependencies.continueStartupOffline).not.toHaveBeenCalled();
-    expect(fixture.dependencies.repairBrowserAppCache).not.toHaveBeenCalled();
   });
   it('redacts startup repair exception details from diagnostics', async () => {
     const fixture = createFixture();
@@ -165,10 +153,8 @@ describe('portfolio startup lifecycle runtime', () => {
     const unbind = runtime.bind();
 
     try {
-      emitUiEvent('app:startup-repair');
-      await vi.waitFor(() => {
-        expect(fixture.dependencies.setStartupState).toHaveBeenCalledWith(true, true);
-      });
+      await runtime.repairBrowserCache();
+      expect(fixture.dependencies.setStartupState).toHaveBeenCalledWith(true, true);
       const output = errorSpy.mock.calls.flat().join(' ');
       expect(output).toContain('"category":"startup"');
       expect(output).toContain('"errorClass":"generic-error"');

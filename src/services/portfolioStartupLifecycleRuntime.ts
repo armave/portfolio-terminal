@@ -1,4 +1,3 @@
-import { addUiEventListener, removeUiEventListener } from '../ui/uiEventBus';
 import { logSafeDiagnostic } from './safeDiagnostics';
 
 export type StartupAccountRole = 'admin' | 'guest' | null;
@@ -20,6 +19,9 @@ export interface PortfolioStartupLifecycleDependencies {
 
 export interface PortfolioStartupLifecycleRuntime {
   configureAdminRollover: (enabled: boolean) => void;
+  retryStartup: () => void;
+  continueOffline: () => void;
+  repairBrowserCache: () => Promise<void>;
   bind: () => () => void;
 }
 
@@ -53,30 +55,35 @@ export function createPortfolioStartupLifecycleRuntime(
     dependencies.refreshOnVisibilityChange();
   };
 
-  const handleStartupRetry = (): void => {
+  const retryStartup = (): void => {
     dependencies.setStartupState(true, false);
-    void dependencies.retryStartup();
-  };
-
-  const handleStartupOffline = (): void => {
-    dependencies.setStartupState(true, false);
-    void dependencies.continueStartupOffline();
-  };
-
-  const handleStartupRepair = (): void => {
-    void Promise.resolve(dependencies.repairBrowserAppCache()).catch((error) => {
+    void Promise.resolve(dependencies.retryStartup()).catch((error) => {
       logSafeDiagnostic('error', 'startup', error);
       dependencies.setStartupState(true, true);
     });
+  };
+
+  const continueOffline = (): void => {
+    dependencies.setStartupState(true, false);
+    void Promise.resolve(dependencies.continueStartupOffline()).catch((error) => {
+      logSafeDiagnostic('error', 'startup', error);
+      dependencies.setStartupState(true, true);
+    });
+  };
+
+  const repairBrowserCache = async (): Promise<void> => {
+    try {
+      await dependencies.repairBrowserAppCache();
+    } catch (error) {
+      logSafeDiagnostic('error', 'startup', error);
+      dependencies.setStartupState(true, true);
+    }
   };
 
   const bind = (): (() => void) => {
     if (isBound) return () => undefined;
     isBound = true;
     const removeVisibilityListener = dependencies.addVisibilityChangeListener(handleVisibilityChange);
-    addUiEventListener('app:startup-retry', handleStartupRetry);
-    addUiEventListener('app:startup-offline', handleStartupOffline);
-    addUiEventListener('app:startup-repair', handleStartupRepair);
 
     let disposed = false;
     return () => {
@@ -84,12 +91,9 @@ export function createPortfolioStartupLifecycleRuntime(
       disposed = true;
       isBound = false;
       removeVisibilityListener();
-      removeUiEventListener('app:startup-retry', handleStartupRetry);
-      removeUiEventListener('app:startup-offline', handleStartupOffline);
-      removeUiEventListener('app:startup-repair', handleStartupRepair);
       configureAdminRollover(false);
     };
   };
 
-  return { configureAdminRollover, bind };
+  return { configureAdminRollover, retryStartup, continueOffline, repairBrowserCache, bind };
 }

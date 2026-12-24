@@ -36,6 +36,7 @@ import { PortfolioStateDO } from './state-store.js';
 import { logServerDiagnostic } from './safeServerDiagnostics.js';
 import { createFreedomMarketDepthBook } from './src/services/freedomMarketDepth.js';
 import { createTradeNetSafeError } from './worker/tradenetErrors.js';
+import { createFreedomRouteHandlers } from './worker/freedomRoutes.js';
 
 afterEach(() => {
   clearProviderResponseStateForTests();
@@ -1808,16 +1809,22 @@ describe('Freedom authenticated quote WebSocket stream', () => {
       { headers: { 'X-App-Auth': 'test-secret' } }
     ), {
       GATEWAY_SECRET: 'test-secret',
+      TENANT_INTERNAL_AUTH_SECRET: 'worker-internal-auth-test-secret-with-32-plus-bytes',
       PORTFOLIO_STATE_DO: namespace
     });
 
     expect(response.status).toBe(200);
     expect((await response.json()).ok).toBe(true);
     expect(namespace.idFromName).toHaveBeenCalledWith('portfolio_state');
-    expect(stateStub.fetch).toHaveBeenCalledWith(
-      'https://portfolio-state.internal/internal/freedom-tradenet-session',
-      expect.objectContaining({ method: 'GET' })
-    );
+    const internalSessionRequest = stateStub.fetch.mock.calls
+      .map(([input, init]) => input instanceof Request ? input : new Request(input, init))
+      .find((request) => new URL(request.url).pathname === '/internal/freedom-tradenet-session');
+    expect(internalSessionRequest).toBeInstanceOf(Request);
+    expect(internalSessionRequest.url).toBe('https://broker-stream.internal/internal/freedom-tradenet-session');
+    expect(internalSessionRequest.method).toBe('GET');
+    expect(internalSessionRequest.headers.get('X-Portfolio-State-Timestamp')).toMatch(/^\d+$/);
+    expect(internalSessionRequest.headers.get('X-Portfolio-State-Nonce')).toMatch(/^[a-f0-9]{32}$/i);
+    expect(internalSessionRequest.headers.get('X-Portfolio-State-Assertion')).toMatch(/^[a-f0-9]{64}$/i);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(new URL(String(fetchMock.mock.calls[0][0])).searchParams.get('SID')).toBe(sid);
   });
@@ -4197,10 +4204,54 @@ describe('Freedom cashflows Worker action', () => {
 
 
 
+
+describe("Broker stream binding failure isolation", () => {
+  it("does not fall back to direct TradeNet login in production when v3 is unavailable", async () => {
+    const directFetch = vi.fn(async () => new Response(JSON.stringify({ sid: "unexpected" }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" }
+    }));
+    vi.stubGlobal("fetch", directFetch);
+    try {
+      const migrateCooldown = vi.fn(async () => null);
+      const routes = createFreedomRouteHandlers({
+        getPortfolioStateStub: () => null,
+        getBrokerStreamStub: () => null,
+        ensureBrokerStreamCooldownMigrated: migrateCooldown,
+        withProviderCache: async (_provider, _key, fetcher) => fetcher(),
+        fetchWithTimeout: async (input, init) => fetch(input, init),
+        logServerDiagnostic: vi.fn()
+      });
+      const url = new URL("https://worker.test/?action=freedom-market-status");
+      const response = await routes.handleFreedomRoute(
+        new Request(url),
+        {
+          ENVIRONMENT: "production",
+          FREEDOM_LOGIN: "configured-login",
+          FREEDOM_PASSWORD: "configured-password"
+        },
+        url,
+        "freedom-market-status",
+        "",
+        "admin",
+        "admin-account",
+        { "Content-Type": "application/json" }
+      );
+
+      expect(response).toBeInstanceOf(Response);
+      expect(response.status).toBeGreaterThanOrEqual(500);
+      expect(directFetch).not.toHaveBeenCalled();
+      expect(migrateCooldown).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
 describe('Freedom broker Net Assets report Worker action', () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  function createWorkerHarness(role = 'admin') {
+  function createWorkerHarness(role = 'admin', accountId = 'broker-report-user') {
     const values = new Map();
     const storage = {
       get: async (key) => values.get(key),
@@ -4217,7 +4268,7 @@ describe('Freedom broker Net Assets report Worker action', () => {
     const stateStub = {
       fetch: async (request) => {
         if (new URL(request.url).pathname === '/api/auth/verify') {
-          return new Response(JSON.stringify({ user: { id: 'broker-report-user', role } }), {
+          return new Response(JSON.stringify({ user: { id: accountId, role } }), {
             status: 200, headers: { 'Content-Type': 'application/json' }
           });
         }
@@ -4317,6 +4368,20 @@ describe('Freedom broker Net Assets report Worker action', () => {
     expect(response.status).toBe(403);
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+  it('requires the authenticated account id and ignores caller-supplied identity parameters', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const harness = createWorkerHarness('admin', '');
+    const response = await worker.fetch(new Request(
+      'https://worker.test/?action=freedom-net-assets-report&date=2026-12-22&accountId=forged-account',
+      { headers: { 'X-App-Auth': 'admin-session' } }
+    ), harness.env);
+
+    expect(response.status).toBe(403);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
 });
 
 describe('Cloudflare authentication edge rate limiting', () => {
@@ -5226,6 +5291,102 @@ describe('guest data isolation at the Worker boundary', () => {
     }
     expect(requestedPaths.filter(path => path === '/internal/freedom-tradenet-session')).toHaveLength(3);
     expect(requestedPaths.some(path => path.includes('stream-ticket'))).toBe(false);
+  });
+
+
+  it("migrates the legacy cooldown before broker session use and routes streams to v3", async () => {
+    const secret = "phase-four-internal-auth-secret-at-least-32-bytes";
+    const legacyCooldown = { kind: "login_blocked", until: null };
+    const legacyPaths = [];
+    const brokerCalls = [];
+    const stateStub = {
+      fetch: vi.fn(async (request) => {
+        const url = new URL(request.url);
+        legacyPaths.push(url.pathname);
+        if (url.pathname === "/api/auth/verify") {
+          return new Response(JSON.stringify({ user: { id: "admin-phase-four", role: "admin" } }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" }
+          });
+        }
+        if (url.pathname === "/internal/freedom-tradenet-cooldown/export") {
+          expect(request.headers.get("X-Portfolio-State-Assertion")).toMatch(/^[a-f0-9]{64}$/);
+          return new Response(JSON.stringify({ ok: true, cooldown: legacyCooldown }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" }
+          });
+        }
+        throw new Error("Unexpected v1 route during broker migration: " + url.pathname);
+      })
+    };
+    const brokerStub = {
+      fetch: vi.fn(async (request) => {
+        const url = new URL(request.url);
+        brokerCalls.push({ path: url.pathname, method: request.method });
+        expect(request.headers.get("X-Portfolio-State-Assertion")).toMatch(/^[a-f0-9]{64}$/);
+        if (url.pathname === "/internal/freedom-tradenet-cooldown/migration" && request.method === "GET") {
+          return new Response(JSON.stringify({ ok: true, migrated: false }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" }
+          });
+        }
+        if (url.pathname === "/internal/freedom-tradenet-cooldown/migration" && request.method === "POST") {
+          await expect(request.json()).resolves.toEqual({ cooldown: legacyCooldown });
+          return new Response(JSON.stringify({ ok: true, migrated: true, alreadyMigrated: false }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" }
+          });
+        }
+        if (url.pathname === "/internal/freedom-tradenet-session") {
+          return new Response(JSON.stringify({ ok: true, sid: "s".repeat(48), expiresInSeconds: 1800 }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" }
+          });
+        }
+        if (url.pathname === "/internal/freedom-account-stream-ticket") {
+          await expect(request.json()).resolves.toEqual({
+            accountId: "admin-phase-four",
+            role: "admin"
+          });
+          return new Response(JSON.stringify({ ok: true, ticket: "t".repeat(64), expiresAt: Date.now() + 60_000 }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" }
+          });
+        }
+        throw new Error("Unexpected v3 broker stream route: " + url.pathname);
+      })
+    };
+    const namespace = (stub) => ({
+      idFromName: vi.fn((name) => name),
+      get: vi.fn(() => stub)
+    });
+
+    const response = await worker.fetch(new Request(
+      "https://worker.test/?action=freedom-account-stream-ticket",
+      { headers: { "X-App-Auth": "admin-phase-four-session", Authorization: "Bearer admin-phase-four-session" } }
+    ), {
+      ENVIRONMENT: "production",
+      TENANT_INTERNAL_AUTH_SECRET: secret,
+      PORTFOLIO_STATE_DO: namespace(stateStub),
+      BROKER_STREAM_DO: namespace(brokerStub)
+    });
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({
+      ok: true,
+      provider: "Freedom TradeNet",
+      ticket: "t".repeat(64)
+    });
+    expect(legacyPaths).toEqual([
+      "/api/auth/verify",
+      "/internal/freedom-tradenet-cooldown/export"
+    ]);
+    expect(brokerCalls).toEqual([
+      { path: "/internal/freedom-tradenet-cooldown/migration", method: "GET" },
+      { path: "/internal/freedom-tradenet-cooldown/migration", method: "POST" },
+      { path: "/internal/freedom-tradenet-session", method: "GET" },
+      { path: "/internal/freedom-account-stream-ticket", method: "POST" }
+    ]);
   });
 
   it('issues a one-use public quote socket ticket for the authenticated guest account', async () => {
@@ -7998,6 +8159,7 @@ describe("server diagnostic log redaction", () => {
 
   it("keeps Worker and Durable Object failure call sites free of raw error serialization", () => {
     const workerSource = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
+    const freedomRoutesSource = readFileSync(new URL("./worker/freedomRoutesLegacy.js", import.meta.url), "utf8");
     const stateStoreSource = readFileSync(new URL("./state-store.js", import.meta.url), "utf8");
     expect(workerSource).not.toContain('console.error("Persistent TradeNet quote socket failed", error)');
     expect(workerSource).not.toContain('console.error("Persistent TradeNet account socket failed", error)');
@@ -8005,7 +8167,14 @@ describe("server diagnostic log redaction", () => {
     expect(workerSource).not.toContain('console.error("Account Durable Object request failed", error)');
     expect(workerSource).not.toContain("...fields");
     expect(stateStoreSource).not.toContain('error instanceof Error ? error.message : "unknown error"');
-    expect(workerSource).toContain('logServerDiagnostic("error", "tradenet_quote_stream_failed", error)');
+    expect(freedomRoutesSource).toContain('logServerDiagnostic("error", route.event, error)');
+    for (const event of [
+      "tradenet_quote_stream_failed",
+      "tradenet_account_stream_failed",
+      "tradenet_market_depth_stream_failed"
+    ]) {
+      expect(freedomRoutesSource).toContain(`event: "${event}"`);
+    }
     expect(stateStoreSource).toContain('logServerDiagnostic("warn", "session_cleanup_deferred", error)');
   });
 });

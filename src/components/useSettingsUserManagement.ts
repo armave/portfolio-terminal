@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { createUser, deleteUser, listUsers, updateUser, type AuthUser } from '../services/api';
-import { emitUiEvent } from '../ui/uiEventBus';
+import { useApplicationRuntime } from '../ui/ApplicationRuntimeContext';
 import { logSafeDiagnostic } from '../services/safeDiagnostics';
 import { translateText, type AppLanguage } from '../services/i18n';
 import { sliceTablePage, useTablePagination } from '../ui/useTablePagination';
@@ -20,6 +20,7 @@ export function useSettingsUserManagement({
   onAccountUpdated,
   userManagementOpen
 }: UseSettingsUserManagementOptions) {
+  const applicationRuntime = useApplicationRuntime();
   const [users, setUsers] = useState<AuthUser[]>([]);
   const [usersScopeKey, setUsersScopeKey] = useState<string | null>(null);
   const currentUserScopeKey = JSON.stringify([currentUser?.id ?? null, currentUser?.role ?? null]);
@@ -160,7 +161,7 @@ export function useSettingsUserManagement({
       if (operationGeneration !== operationGenerationRef.current) return;
       if (updated.id === account?.id) {
         onAccountUpdated(updated);
-        emitUiEvent('auth:user-changed', { user: updated });
+        applicationRuntime.auth.setCurrentUser(updated);
       }
       await refreshUsers();
     } catch (error) {
@@ -180,13 +181,7 @@ export function useSettingsUserManagement({
     setUsersError("");
     setUsersSuccess("");
     try {
-      const error = await new Promise<string | undefined>((resolve) => {
-        emitUiEvent('auth:admin-preview-start', { userId: user.id, resolve });
-      });
-      if (error && operationGeneration === operationGenerationRef.current) {
-        logSafeDiagnostic('warn', 'auth');
-        setUsersError(translateText('Could not open guest preview.'));
-      }
+      await applicationRuntime.auth.startGuestPreview(user.id);
     } catch (error) {
       logSafeDiagnostic('warn', 'auth', error);
       if (operationGeneration === operationGenerationRef.current) {

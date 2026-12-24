@@ -3,7 +3,7 @@ import { useState } from 'preact/hooks';
 import { formatQuoteMetadata, formatUSD } from '../utils/formatters';
 import { getMarginPositionMarketSummaries, type MarginPositionMarketSummary } from '../domain/portfolioSelectors';
 import { getAppLanguage, translateText } from '../services/i18n';
-import { emitUiEvent } from '../ui/uiEventBus';
+import { useApplicationRuntime } from '../ui/ApplicationRuntimeContext';
 import { TableScrollRegion } from './TableScrollRegion';
 import { QuoteVolumeBadge } from './QuoteVolumeBadge';
 import type { BoardState } from '../types/portfolio';
@@ -25,6 +25,7 @@ const signedPercent = (value: number | null) => value === null || !Number.isFini
 const pnlClass = (value: number | null) => value === null ? 'is-muted' : value >= 0 ? 'is-positive' : 'is-negative';
 
 export function CombinedPositionsTable({ positions, refreshIntervalMs, isAdmin }: CombinedPositionsTableProps) {
+  const applicationRuntime = useApplicationRuntime();
   const language = getAppLanguage();
   const rows = getMarginPositionMarketSummaries(positions);
   const [sortKey, setSortKey] = useState<SortKey>('marketValue');
@@ -73,7 +74,7 @@ export function CombinedPositionsTable({ positions, refreshIntervalMs, isAdmin }
     setSortDirection(key === 'ticker' ? 'asc' : 'desc');
   };
   const toggleSortDirection = () => setSortDirection(current => current === 'asc' ? 'desc' : 'asc');
-  const openPosition = (ticker: string) => emitUiEvent('portfolio:set-active-view', { view: ticker });
+  const openPosition = (ticker: string) => { void applicationRuntime.navigation.navigate(ticker); };
   const quoteStatus = (row: MarginPositionMarketSummary) => {
     const position = positions?.[row.ticker];
     return row.marketPrice === null ? translateText('Quote unavailable', language)

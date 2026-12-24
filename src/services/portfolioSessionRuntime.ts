@@ -1,4 +1,3 @@
-import { addUiEventListener, removeUiEventListener, type UiEvent } from '../ui/uiEventBus';
 import type { AuthUser } from './api';
 
 export interface PortfolioSessionRuntimeDependencies {
@@ -30,7 +29,7 @@ export interface PortfolioSessionRuntimeDependencies {
 export interface PortfolioSessionRuntime {
   publishCurrentUser: () => Promise<AuthUser | null>;
   requireAdmin: (action: string) => Promise<boolean>;
-  bindLogout: () => () => void;
+  logout: () => void;
 }
 
 /**
@@ -140,7 +139,7 @@ export function createPortfolioSessionRuntime(
     return false;
   };
 
-  const handleLogout = (_event: UiEvent<undefined>): void => {
+  const logout = (): void => {
     // Invalidate every callback captured by the signed-in generation before the
     // network logout can stall. A later login receives a newer generation and
     // owns any subsequent workspace/credential state.
@@ -196,10 +195,5 @@ export function createPortfolioSessionRuntime(
     })();
   };
 
-  const bindLogout = (): (() => void) => {
-    addUiEventListener('auth:logout', handleLogout);
-    return () => removeUiEventListener('auth:logout', handleLogout);
-  };
-
-  return { publishCurrentUser, requireAdmin, bindLogout };
+  return { publishCurrentUser, requireAdmin, logout };
 }

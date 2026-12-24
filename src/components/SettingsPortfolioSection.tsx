@@ -1,5 +1,5 @@
 import { nonAuthFieldProps } from '../ui/nonAuthFieldProps';
-import { emitUiEvent } from '../ui/uiEventBus';
+import { useApplicationRuntime } from '../ui/ApplicationRuntimeContext';
 import { getAppLanguage, translateText } from '../services/i18n';
 import { InfoTooltip } from './InfoTooltip';
 import { InfoDisclosure } from './InfoDisclosure';
@@ -16,6 +16,7 @@ interface SettingsPortfolioSectionProps {
 }
 
 export function SettingsPortfolioSection({ canEditPortfolioSettings, portfolioSettingValues, setPortfolioSettingValues, portfolioSettingsDirty, onCancelChanges, portfolioPlanningOpen, setPortfolioPlanningOpen }: SettingsPortfolioSectionProps) {
+  const applicationRuntime = useApplicationRuntime();
   return (
     <>
       {canEditPortfolioSettings && <section id="settings-portfolio-section" class="settings-section" aria-labelledby="settingsPortfolioTitle">
@@ -42,7 +43,7 @@ export function SettingsPortfolioSection({ canEditPortfolioSettings, portfolioSe
             event.preventDefault();
             const form = event.currentTarget as HTMLFormElement;
             if (!form.reportValidity()) return;
-            emitUiEvent('settings:save-portfolio-settings', { settings: toPortfolioSettings(portfolioSettingValues) });
+            void applicationRuntime.sync.savePortfolioSettings(toPortfolioSettings(portfolioSettingValues));
           }}>
             <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div class="settings-field-group-heading">{translateText('Portfolio risk guardrails')}</div>
@@ -95,7 +96,7 @@ export function SettingsPortfolioSection({ canEditPortfolioSettings, portfolioSe
                 {translateText(portfolioSettingsDirty ? 'Unsaved changes' : 'All portfolio settings saved.')}
               </span>
               <div class="flex flex-wrap gap-2">
-                <button type="button" disabled={!portfolioSettingsDirty} onClick={() => emitUiEvent('settings:reset-portfolio-settings')} class="min-h-11 rounded border border-slate-700 px-3 text-xs text-slate-300 disabled:opacity-40">
+                <button type="button" disabled={!portfolioSettingsDirty} onClick={() => { void applicationRuntime.sync.resetPortfolioSettings(); }} class="min-h-11 rounded border border-slate-700 px-3 text-xs text-slate-300 disabled:opacity-40">
                   {translateText('Restore portfolio defaults')}
                 </button>
                 <button type="button" disabled={!portfolioSettingsDirty} onClick={onCancelChanges} class="min-h-11 rounded border border-slate-700 px-3 text-xs text-slate-300 disabled:opacity-40">

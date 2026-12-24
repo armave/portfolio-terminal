@@ -4,7 +4,7 @@ const DEPENDENCY_FILES = new Set([
   'package.json', 'package-lock.json', '.nvmrc', '.npmrc', '.github/dependabot.yml'
 ]);
 const ROOT_APPLICATION_FILES = new Set([
-  'app.ts', 'worker.js', 'state-store.js', 'style.css', 'startup-critical.css',
+  'app.ts', 'worker.js', 'state-store.js', 'startup-critical.css',
   'index.html', 'vite.config.ts', 'vitest.config.ts', 'tsconfig.json',
   'wrangler.jsonc', 'postcss.config.js', 'knip.json', 'tsconfig.worker.json',
   '.oxlintrc.json'
@@ -49,7 +49,9 @@ function isCodePath(path) {
 }
 function isVisualPath(path) {
   return path === 'index.html' || /\.css$/i.test(path) ||
-    path.startsWith('src/components/') || path.startsWith('src/ui/') ||
+    path.startsWith('src/components/') ||
+    (path.startsWith('src/features/') && (path.includes('/components/') || path.includes('/presentation/'))) ||
+    path.startsWith('src/ui/') ||
     path === 'src/App.tsx' || path === 'src/PwaShell.tsx' ||
     path === 'app.ts' || path.startsWith('public/');
 }

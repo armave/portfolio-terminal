@@ -6,6 +6,10 @@
   "compatibility_flags": [
     "nodejs_compat"
   ],
+  // 06:15 UTC Tue-Sat is after the prior New York trading day close-report cut.
+  "triggers": {
+    "crons": ["15 6 * * 2-6"]
+  },
   "kv_namespaces": [
     {
       "binding": "PORTFOLIO_KV",
@@ -21,6 +25,10 @@
       {
         "name": "PORTFOLIO_TENANT_DO",
         "class_name": "PortfolioTenantDO"
+      },
+      {
+        "name": "BROKER_STREAM_DO",
+        "class_name": "BrokerStreamDO"
       }
     ]
   },
@@ -35,6 +43,12 @@
       "tag": "v2",
       "new_sqlite_classes": [
         "PortfolioTenantDO"
+      ]
+    },
+    {
+      "tag": "v3",
+      "new_sqlite_classes": [
+        "BrokerStreamDO"
       ]
     }
   ],
