@@ -1,3 +1,8 @@
+import { calculatePostSaleBalanceFloorHorizon, MAX_POST_SALE_BALANCE_FLOOR_SEARCH_DAYS } from '../domain/portfolio';
+import { getPortfolioNetSaleProceeds, getPortfolioProjectionTickers } from '../domain/portfolioSelectors';
+import { DEFAULT_PORTFOLIO_SETTINGS } from '../domain/portfolioSettings';
+import { isValidFreeCashInput, isValidSignedAccountBalance } from '../domain/portfolioValuation';
+import { formatUSD } from '../utils/formatters';
 
 import { createPortfolioEquitySyncRuntime } from '../services/portfolioEquitySyncRuntime';
 import { calculatePortfolioValuation } from '../domain/portfolioValuation';
@@ -892,4 +897,79 @@ export function createPortfolioEquitySyncController(
     },
     isPerformanceSnapshotReady: dependencies.isInitialWorkspaceSyncSettled
   });
+}
+
+
+export interface PostSaleFloorPresentationDependencies {
+  getState(): PortfolioState;
+  getRules(): BrokerAssumptions;
+  getDailyRate(): number;
+  getLanguage(): 'en' | 'ru';
+  translateText(message: string): string;
+  publishText(message: string): void;
+}
+
+/** Builds the existing post-sale balance-floor presentation from canonical portfolio state. */
+export function createPostSaleFloorPresentationController(
+  dependencies: PostSaleFloorPresentationDependencies
+): { update(): void } {
+  return {
+    update: () => {
+      const currentState = dependencies.getState();
+      const setText = (status: string) => dependencies.publishText('Post-sale floor: ' + status);
+
+      const tickers = Object.keys(currentState.positions);
+      if (tickers.length === 0 || !tickers.some((ticker) => Number(currentState.positions[ticker]?.shares) > 0)) {
+        setText(dependencies.translateText('No active trades'));
+        return;
+      }
+
+      const netSaleProceeds = getPortfolioNetSaleProceeds(
+        currentState,
+        dependencies.getRules(),
+        getPortfolioProjectionTickers(currentState)
+      );
+      const result = netSaleProceeds === null
+        ? { status: 'unavailable' as const }
+        : calculatePostSaleBalanceFloorHorizon({
+          signedBalance: isValidSignedAccountBalance(currentState.balance)
+            ? Number(currentState.balance)
+            : Number.NaN,
+          freeCash: (() => {
+            const rawFreeCash = currentState.cashCushion?.freeCash === undefined
+              ? currentState.cashBalance
+              : currentState.cashCushion.freeCash;
+            return isValidFreeCashInput(rawFreeCash) ? Number(rawFreeCash ?? 0) : Number.NaN;
+          })(),
+          netSaleProceeds,
+          minimumRemainingBalanceUsd: currentState.portfolioSettings?.breakevenMinimumRemainingBalanceUsd ??
+            DEFAULT_PORTFOLIO_SETTINGS.breakevenMinimumRemainingBalanceUsd
+        }, dependencies.getDailyRate(), MAX_POST_SALE_BALANCE_FLOOR_SEARCH_DAYS);
+
+      if (result.status === 'unavailable') {
+        setText(dependencies.translateText('Post-sale balance estimate unavailable'));
+        return;
+      }
+
+      if (result.status === 'already-below') {
+        setText(
+          dependencies.translateText('Already below floor') + ' (' + formatUSD(result.currentBalanceUsd) + ')'
+        );
+        return;
+      }
+
+      if (result.status === 'not-reached') {
+        setText(dependencies.translateText('No projected floor breach within 10 years'));
+        return;
+      }
+
+      const floorDate = new Date();
+      floorDate.setDate(floorDate.getDate() + result.days);
+      const floorDateStr = floorDate.toLocaleDateString(
+        dependencies.getLanguage() === 'ru' ? 'ru-RU' : 'en-US',
+        { month: 'short', day: 'numeric', year: 'numeric' }
+      );
+      setText(result.days + ' ' + dependencies.translateText('days') + ' (' + floorDateStr + ')');
+    }
+  };
 }

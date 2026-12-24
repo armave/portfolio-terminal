@@ -1,3 +1,6 @@
+import type { BrokerAssumptions, PortfolioState } from '../types/portfolio';
+import { getLatestRolloverTimestamp } from '../domain/rolloverCalendar';
+import { normalizeBrokerAssumptions } from '../domain/brokerAssumptions';
 
 import { createAdminClosedHistorySyncOperation, type AdminClosedHistorySyncOperationDependencies } from './history/adminClosedHistorySyncOperation';
 import { createTradesHistorySyncRuntime, type TradesHistorySyncMode, type TradesHistorySyncSource } from './history/tradesHistorySyncRuntime';
@@ -715,4 +718,109 @@ export function createAdminClosedHistorySyncController(
   );
 
   return { sync, bind };
+}
+
+
+export interface BrokerRulesFormValues {
+  annualRate: string;
+  dayCountBasis: string;
+  maintenanceMargin: string;
+  stopOutRatio: string;
+  rolloverTime: string;
+  commPerShare: string;
+  commVolumePct: string;
+  minCommOrder: string;
+}
+
+export interface BrokerRulesControllerDependencies {
+  rules: BrokerAssumptions;
+  defaultRules: BrokerAssumptions;
+  getState(): PortfolioState;
+  loadSavedRules(): BrokerAssumptions | null;
+  updateAssumptions(rules: BrokerAssumptions): boolean;
+  clearSavedRules(): void;
+  setLastRolloverTimestamp(timestamp: number): boolean;
+  saveState(afterSave: () => Promise<boolean>): void;
+  pushCloudState(): Promise<boolean>;
+  showToast(message: string, tone: 'error'): void;
+  verifyRules(): void;
+  renderBoard(): void;
+  now?: () => Date;
+}
+
+export interface BrokerRulesController {
+  getDailyRate(): number;
+  load(): void;
+  save(values: BrokerRulesFormValues): void;
+  reset(): void;
+}
+
+/** Owns broker-assumption editing while leaving the canonical assumptions in PortfolioStore. */
+export function createBrokerRulesController(
+  dependencies: BrokerRulesControllerDependencies
+): BrokerRulesController {
+  const now = dependencies.now ?? (() => new Date());
+
+  const getDailyRate = (): number =>
+    dependencies.rules.annualBorrowRate / dependencies.rules.dayCountBasis;
+
+  const load = (): void => {
+    const savedRules = dependencies.loadSavedRules();
+    const normalized = normalizeBrokerAssumptions(savedRules, dependencies.getState().brokerAssumptions);
+    Object.assign(dependencies.rules, normalized);
+    if (savedRules !== null) dependencies.updateAssumptions(normalized);
+  };
+
+  const save = (values: BrokerRulesFormValues): void => {
+    const [rolloverHour, rolloverMinute] = values.rolloverTime.split(':').map(Number);
+    const previousRollover = `${dependencies.rules.rolloverHour}:${dependencies.rules.rolloverMinute}`;
+    const requestedMaintenance = Number(values.maintenanceMargin) / 100;
+    const requestedStopOut = Number(values.stopOutRatio) / 100;
+    if (requestedStopOut > requestedMaintenance) {
+      dependencies.showToast('Stop-out equity must not exceed maintenance equity.', 'error');
+      return;
+    }
+    const updatedRules = normalizeBrokerAssumptions({
+      ...dependencies.rules,
+      annualBorrowRate: Number(values.annualRate) / 100,
+      dayCountBasis: Number(values.dayCountBasis),
+      maintenanceEquityRatio: requestedMaintenance,
+      stopOutRatio: requestedStopOut,
+      rolloverHour,
+      rolloverMinute,
+      commissionPerShare: Number(values.commPerShare),
+      commissionRatePct: Number(values.commVolumePct) / 100,
+      commissionMin: Number(values.minCommOrder)
+    }, dependencies.rules);
+    if (!dependencies.updateAssumptions(updatedRules)) return;
+    Object.assign(dependencies.rules, updatedRules);
+    const nextRollover = `${dependencies.rules.rolloverHour}:${dependencies.rules.rolloverMinute}`;
+    if (previousRollover !== nextRollover) {
+      const timestamp = getLatestRolloverTimestamp(
+        now(), dependencies.rules.rolloverHour, dependencies.rules.rolloverMinute, dependencies.rules.rolloverTimeZone
+      );
+      if (!dependencies.setLastRolloverTimestamp(timestamp)) return;
+      dependencies.saveState(dependencies.pushCloudState);
+    }
+    dependencies.verifyRules();
+    dependencies.renderBoard();
+  };
+
+  const reset = (): void => {
+    const previousRollover = `${dependencies.rules.rolloverHour}:${dependencies.rules.rolloverMinute}`;
+    if (!dependencies.updateAssumptions(dependencies.defaultRules)) return;
+    Object.assign(dependencies.rules, dependencies.defaultRules);
+    dependencies.clearSavedRules();
+    if (previousRollover !== `${dependencies.rules.rolloverHour}:${dependencies.rules.rolloverMinute}`) {
+      const timestamp = getLatestRolloverTimestamp(
+        now(), dependencies.rules.rolloverHour, dependencies.rules.rolloverMinute, dependencies.rules.rolloverTimeZone
+      );
+      if (!dependencies.setLastRolloverTimestamp(timestamp)) return;
+      dependencies.saveState(dependencies.pushCloudState);
+    }
+    dependencies.verifyRules();
+    dependencies.renderBoard();
+  };
+
+  return { getDailyRate, load, save, reset };
 }

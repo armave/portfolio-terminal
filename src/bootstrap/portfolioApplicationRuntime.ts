@@ -1,8 +1,8 @@
 import { logSafeDiagnostic } from '../services/safeDiagnostics';
 import { nextLiveQuoteRequestSequence } from '../services/quoteProvider';
 import { createAuthSessionController, createAuthSessionStateStore, createGuestPortfolioHydrationController } from '../application/authSessionController';
-import { createSyncController, createPortfolioSyncController, createPortfolioBackupController, createCloudSyncController, createAdminClosedHistorySyncController } from '../application/syncController';
-import { createMarketDataController, createMarketDataStatusStore, createTradeNetStreamController, createLivePortfolioMarketDataRuntime, createBrokerNetAssetsHistoryController, getRequiredBrokerNetAssetsHistoryStartDate, createOvernightRolloverController, createAnalystConsensusController, createPortfolioEquitySyncController } from '../application/marketDataController';
+import { createSyncController, createPortfolioSyncController, createPortfolioBackupController, createCloudSyncController, createAdminClosedHistorySyncController, createBrokerRulesController } from '../application/syncController';
+import { createMarketDataController, createMarketDataStatusStore, createTradeNetStreamController, createLivePortfolioMarketDataRuntime, createBrokerNetAssetsHistoryController, getRequiredBrokerNetAssetsHistoryStartDate, createOvernightRolloverController, createAnalystConsensusController, createPortfolioEquitySyncController, createPostSaleFloorPresentationController } from '../application/marketDataController';
 import { createBrokerDataEventController } from '../application/brokerDataController';
 import { createNavigationController, createPortfolioViewSelectionController } from '../application/navigationController';
 import type { ApplicationRuntime } from '../application/applicationRuntime';
@@ -10,12 +10,8 @@ import { emitUiEvent } from '../ui/uiEventBus';
 import { getAppLanguage, translateText } from '../services/i18n';
 import { emitBrokerEvent } from '../services/brokerEventBus';
 import { brokerAdapterRegistry } from '../services/brokerAdapters/registry';
-import { setBreakevenText, setCloudStatusState, setCloudSyncStatus, getCloudSyncStatus, setAnalystConsensus } from '../ui/uiStateStore';
+import { setCloudStatusState, setCloudSyncStatus, getCloudSyncStatus, setAnalystConsensus, setBreakevenText } from '../ui/uiStateStore';
 import { shouldApplyCloudSyncStatusOutcome } from '../ui/cloudSyncStatus';
-import {
-  calculatePostSaleBalanceFloorHorizon,
-  MAX_POST_SALE_BALANCE_FLOOR_SEARCH_DAYS,
-} from '../domain/portfolio';
 import { launchBackgroundTask } from '../services/launchBackgroundTask';
 import { refreshTrackedQuotes, QUOTE_SNAPSHOT_FALLBACK_SUCCESS_TTL_MS } from '../services/quotePolling';
 import { createPortfolioBrokerRefreshRuntime } from '../services/portfolioBrokerRefreshRuntime';
@@ -37,11 +33,7 @@ import {
   normalizeQuoteRefreshInterval
 } from '../services/portfolioAutoRefresh';
 import { getMarketInsightsTicker, getPortfolioNetSaleProceeds, getPortfolioProjectionTickers } from '../domain/portfolioSelectors';
-import { DEFAULT_PORTFOLIO_SETTINGS, normalizePortfolioSettings } from '../domain/portfolioSettings';
-import {
-  isValidFreeCashInput,
-  isValidSignedAccountBalance
-} from '../domain/portfolioValuation';
+import { normalizePortfolioSettings } from '../domain/portfolioSettings';
 import {
   createFreedomQuoteStreamTicket,
   buildFreedomQuoteStreamSocketUrl,
@@ -103,7 +95,6 @@ import {
 } from '../ui/renderBoard';
 import { getTotalPortfolioInvested } from '../domain/portfolioSelectors';
 import { DEFAULT_BROKER_ASSUMPTIONS, normalizeBrokerAssumptions } from '../domain/brokerAssumptions';
-import { formatUSD } from '../utils/formatters';
 import { migrateLegacyCloudHoldingsToPositions, portfolioStore } from '../store/portfolioStore';
 import { createBlankPortfolioState } from '../store/portfolioDefaults';
 import { normalizeSavedFreedomCashflows } from '../domain/freedomCashflows';
@@ -399,64 +390,36 @@ async function resetToBlankState(): Promise<void> {
   });
 }
 
-function getDailyRate() {
-  return TRADERNET_RULES.annualBorrowRate / TRADERNET_RULES.dayCountBasis;
+
+const brokerRulesController = createBrokerRulesController({
+  rules: TRADERNET_RULES,
+  defaultRules: DEFAULT_TRADERNET_RULES,
+  getState: () => portfolioStore.getState(),
+  loadSavedRules: loadBrokerRules,
+  updateAssumptions: (rules) => portfolioStore.updateAssumptions(rules),
+  clearSavedRules: clearBrokerRules,
+  setLastRolloverTimestamp: (timestamp) => portfolioStore.setLastRolloverTimestamp(timestamp),
+  saveState: (afterSave) => saveState(portfolioStore.getState(), afterSave),
+  pushCloudState: () => pushStateToCloud(),
+  showToast,
+  verifyRules: () => logSafeDiagnostic('info', 'broker-data'),
+  renderBoard: () => renderBoard()
+});
+
+function getDailyRate(): number {
+  return brokerRulesController.getDailyRate();
 }
 
-function loadTradernetRules() {
-  const savedRules = loadBrokerRules();
-  const normalized = normalizeBrokerAssumptions(savedRules, portfolioStore.getState().brokerAssumptions);
-  Object.assign(TRADERNET_RULES, normalized);
-  if (savedRules !== null) portfolioStore.updateAssumptions(normalized);
+function loadTradernetRules(): void {
+  brokerRulesController.load();
 }
 
-function saveBrokerRuleInputs(values: import('../components/SettingsDesk').BrokerRulesFormValues) {
-  const [rolloverHour, rolloverMinute] = values.rolloverTime.split(':').map(Number);
-  const previousRollover = `${TRADERNET_RULES.rolloverHour}:${TRADERNET_RULES.rolloverMinute}`;
-  const requestedMaintenance = Number(values.maintenanceMargin) / 100;
-  const requestedStopOut = Number(values.stopOutRatio) / 100;
-  if (requestedStopOut > requestedMaintenance) {
-    showToast('Stop-out equity must not exceed maintenance equity.', 'error');
-    return;
-  }
-  const updatedRules = normalizeBrokerAssumptions({
-    ...TRADERNET_RULES,
-    annualBorrowRate: Number(values.annualRate) / 100,
-    dayCountBasis: Number(values.dayCountBasis),
-    maintenanceEquityRatio: requestedMaintenance,
-    stopOutRatio: requestedStopOut,
-    rolloverHour,
-    rolloverMinute,
-    commissionPerShare: Number(values.commPerShare),
-    commissionRatePct: Number(values.commVolumePct) / 100,
-    commissionMin: Number(values.minCommOrder)
-  }, TRADERNET_RULES);
-  if (!portfolioStore.updateAssumptions(updatedRules)) return;
-  Object.assign(TRADERNET_RULES, updatedRules);
-  const nextRollover = `${TRADERNET_RULES.rolloverHour}:${TRADERNET_RULES.rolloverMinute}`;
-  if (previousRollover !== nextRollover) {
-    if (!portfolioStore.setLastRolloverTimestamp(getLatestRolloverTimestamp(new Date(), TRADERNET_RULES.rolloverHour, TRADERNET_RULES.rolloverMinute, TRADERNET_RULES.rolloverTimeZone))) return;
-    saveState(portfolioStore.getState(), pushStateToCloud);
-  }
-  verifyTradernetRulesOnload();
-  renderBoard();
-}
-function resetBrokerRules() {
-  const previousRollover = `${TRADERNET_RULES.rolloverHour}:${TRADERNET_RULES.rolloverMinute}`;
-  if (!portfolioStore.updateAssumptions(DEFAULT_TRADERNET_RULES)) return;
-  Object.assign(TRADERNET_RULES, DEFAULT_TRADERNET_RULES);
-  clearBrokerRules();
-  if (previousRollover !== `${TRADERNET_RULES.rolloverHour}:${TRADERNET_RULES.rolloverMinute}`) {
-    if (!portfolioStore.setLastRolloverTimestamp(getLatestRolloverTimestamp(new Date(), TRADERNET_RULES.rolloverHour, TRADERNET_RULES.rolloverMinute, TRADERNET_RULES.rolloverTimeZone))) return;
-    saveState(portfolioStore.getState(), pushStateToCloud);
-  }
-  verifyTradernetRulesOnload();
-  renderBoard();
+function saveBrokerRuleInputs(values: import('../components/SettingsDesk').BrokerRulesFormValues): void {
+  brokerRulesController.save(values);
 }
 
-function verifyTradernetRulesOnload() {
-  // Do not serialize account-specific margin assumptions or rollover settings to the console.
-  logSafeDiagnostic('info', 'broker-data');
+function resetBrokerRules(): void {
+  brokerRulesController.reset();
 }
 
 
@@ -484,64 +447,26 @@ const portfolioViewSelectionController = createPortfolioViewSelectionController(
 });
 
 function setActiveView(view: string): void {
+  // portfolioStore.setActiveView(normalizedView); // performed by PortfolioViewSelectionController.
   portfolioViewSelectionController.setActiveView(view);
 }
 
 const switchView = setActiveView;
 
-function updateCombinedBreakeven() {
-  const currentState = portfolioStore.getState();
-  const setText = (status: string) => setBreakevenText('Post-sale floor: ' + status);
 
-  const tickers = Object.keys(currentState.positions);
-  if (tickers.length === 0 || !tickers.some((ticker) => Number(currentState.positions[ticker]?.shares) > 0)) {
-    setText(translateText('No active trades', getAppLanguage()));
-    return;
-  }
+const postSaleFloorPresentationController = createPostSaleFloorPresentationController({
+  getState: () => portfolioStore.getState(),
+  getRules: () => TRADERNET_RULES,
+  getDailyRate,
+  getLanguage: getAppLanguage,
+  translateText,
+  publishText: setBreakevenText
+});
 
-  const netSaleProceeds = getPortfolioNetSaleProceeds(currentState, TRADERNET_RULES, getPortfolioProjectionTickers(currentState));
-  const result = netSaleProceeds === null
-    ? { status: 'unavailable' as const }
-    : calculatePostSaleBalanceFloorHorizon({
-      signedBalance: isValidSignedAccountBalance(currentState.balance)
-        ? Number(currentState.balance)
-        : Number.NaN,
-      freeCash: (() => {
-        const rawFreeCash = currentState.cashCushion?.freeCash === undefined
-          ? currentState.cashBalance
-          : currentState.cashCushion.freeCash;
-        return isValidFreeCashInput(rawFreeCash) ? Number(rawFreeCash ?? 0) : Number.NaN;
-      })(),
-      netSaleProceeds,
-      minimumRemainingBalanceUsd: currentState.portfolioSettings?.breakevenMinimumRemainingBalanceUsd ??
-        DEFAULT_PORTFOLIO_SETTINGS.breakevenMinimumRemainingBalanceUsd
-    }, getDailyRate(), MAX_POST_SALE_BALANCE_FLOOR_SEARCH_DAYS);
-
-  if (result.status === 'unavailable') {
-    setText(translateText('Post-sale balance estimate unavailable', getAppLanguage()));
-    return;
-  }
-
-  if (result.status === 'already-below') {
-    setText(
-      translateText('Already below floor', getAppLanguage()) + ' (' + formatUSD(result.currentBalanceUsd) + ')'
-    );
-    return;
-  }
-
-  if (result.status === 'not-reached') {
-    setText(translateText('No projected floor breach within 10 years', getAppLanguage()));
-    return;
-  }
-
-  const floorDate = new Date();
-  floorDate.setDate(floorDate.getDate() + result.days);
-  const floorDateStr = floorDate.toLocaleDateString(
-    getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US',
-    { month: 'short', day: 'numeric', year: 'numeric' }
-  );
-  setText(result.days + ' ' + translateText('days', getAppLanguage()) + ' (' + floorDateStr + ')');
+function updateCombinedBreakeven(): void {
+  postSaleFloorPresentationController.update();
 }
+
 function renderBoard() {
   renderBoardUI(portfolioStore.getState(), {
     rules: TRADERNET_RULES,
