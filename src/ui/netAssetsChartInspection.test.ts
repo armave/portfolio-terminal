@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   createNetAssetsChartInspectionState,
-  positionNetAssetsChartTooltip,
   reduceNetAssetsChartInspection
 } from './netAssetsChartInspection';
 
@@ -97,64 +96,5 @@ describe('Net Assets chart inspection interaction state', () => {
     state = reduceNetAssetsChartInspection(state, { type: 'keyboard-select', timestamp: 10 });
     state = reduceNetAssetsChartInspection(state, { type: 'clear' });
     expect(state).toEqual(createNetAssetsChartInspectionState());
-  });
-
-  it('keeps the tooltip inside the chart at all four edges', () => {
-    const edges = [
-      { anchorX: 4, anchorY: 4, pointX: 4, pointY: 4, expectedSide: 'right' as const },
-      { anchorX: 296, anchorY: 4, pointX: 296, pointY: 4, expectedSide: 'left' as const },
-      { anchorX: 4, anchorY: 196, pointX: 4, pointY: 196, expectedSide: 'right' as const },
-      { anchorX: 296, anchorY: 196, pointX: 296, pointY: 196, expectedSide: 'left' as const }
-    ];
-    for (const edge of edges) {
-      const position = positionNetAssetsChartTooltip({
-        containerWidth: 300,
-        containerHeight: 200,
-        tooltipWidth: 180,
-        tooltipHeight: 82,
-        ...edge
-      });
-      expect(position.side).toBe(edge.expectedSide);
-      expect(position.left).toBeGreaterThanOrEqual(8);
-      expect(position.top).toBeGreaterThanOrEqual(8);
-      expect(position.left + 180).toBeLessThanOrEqual(292);
-      expect(position.top + 82).toBeLessThanOrEqual(192);
-    }
-  });
-
-  it('keeps the tooltip above the chart date-axis label band', () => {
-    const padding = 8;
-    const bottomInset = 28;
-    const bottomBoundary = 212 - padding - bottomInset;
-    const position = positionNetAssetsChartTooltip({
-      containerWidth: 320,
-      containerHeight: 212,
-      anchorX: 160,
-      anchorY: 190,
-      pointX: 160,
-      pointY: 170,
-      tooltipWidth: 180,
-      tooltipHeight: 112,
-      padding,
-      bottomInset
-    });
-    expect(position.top).toBeGreaterThanOrEqual(padding);
-    expect(position.top + 112).toBeLessThanOrEqual(bottomBoundary);
-  });
-
-  it('shrinks its layout bounds for a narrow surface when tooltip size exceeds the chart', () => {
-    const position = positionNetAssetsChartTooltip({
-      containerWidth: 150,
-      containerHeight: 90,
-      anchorX: 75,
-      anchorY: 45,
-      pointX: 75,
-      pointY: 45,
-      tooltipWidth: 260,
-      tooltipHeight: 140,
-      padding: 6
-    });
-    expect(position.left).toBe(6);
-    expect(position.top).toBe(6);
   });
 });

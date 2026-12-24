@@ -95,10 +95,73 @@ export function mapTimestampToNavigatorX(timestamp: number, bounds: NetAssetsRan
     ((timestamp - bounds.startAt) / span) * (NET_ASSETS_PLOT_RIGHT - NET_ASSETS_PLOT_LEFT);
 }
 
-export {
-  positionNetAssetsChartTooltip
-} from '../ui/netAssetsChartInspection';
-export type {
-  NetAssetsChartTooltipPosition,
-  NetAssetsChartTooltipPositionInput
-} from '../ui/netAssetsChartInspection';
+type NetAssetsChartTooltipSide = 'above' | 'below' | 'left' | 'right';
+
+export interface NetAssetsChartTooltipPositionInput {
+  containerWidth: number;
+  containerHeight: number;
+  anchorX: number;
+  anchorY: number;
+  pointX: number;
+  pointY: number;
+  tooltipWidth: number;
+  tooltipHeight: number;
+  padding?: number;
+  gap?: number;
+  bottomInset?: number;
+}
+
+export interface NetAssetsChartTooltipPosition {
+  left: number;
+  top: number;
+  side: NetAssetsChartTooltipSide;
+}
+
+/** Choose the best cursor-adjacent side, keeping the tooltip clear of reserved chart-axis space. */
+export function positionNetAssetsChartTooltip(
+  input: NetAssetsChartTooltipPositionInput
+): NetAssetsChartTooltipPosition {
+  const width = Math.max(1, input.containerWidth);
+  const height = Math.max(1, input.containerHeight);
+  const padding = Math.max(0, input.padding ?? 8);
+  const gap = Math.max(0, input.gap ?? 12);
+  const bottomInset = Math.min(
+    Math.max(0, input.bottomInset ?? 0),
+    Math.max(0, height - padding * 2 - 1)
+  );
+  const bottomBoundary = height - padding - bottomInset;
+  const tooltipWidth = Math.min(Math.max(1, input.tooltipWidth), Math.max(1, width - padding * 2));
+  const tooltipHeight = Math.min(Math.max(1, input.tooltipHeight), Math.max(1, bottomBoundary - padding));
+  const anchorX = Math.min(width - padding, Math.max(padding, input.anchorX));
+  const anchorY = Math.min(height - padding, Math.max(padding, input.anchorY));
+  const candidates: Array<{ side: NetAssetsChartTooltipSide; left: number; top: number; rank: number }> = [
+    { side: 'above', left: anchorX - tooltipWidth / 2, top: anchorY - tooltipHeight - gap, rank: 0 },
+    { side: 'below', left: anchorX - tooltipWidth / 2, top: anchorY + gap, rank: 1 },
+    { side: 'right', left: anchorX + gap, top: anchorY - tooltipHeight / 2, rank: 2 },
+    { side: 'left', left: anchorX - tooltipWidth - gap, top: anchorY - tooltipHeight / 2, rank: 3 }
+  ];
+  const score = (candidate: typeof candidates[number]): number => {
+    const overflow =
+      Math.max(0, padding - candidate.left) +
+      Math.max(0, padding - candidate.top) +
+      Math.max(0, candidate.left + tooltipWidth - (width - padding)) +
+      Math.max(0, candidate.top + tooltipHeight - bottomBoundary);
+    const radius = 14;
+    const overlapWidth = Math.max(0,
+      Math.min(candidate.left + tooltipWidth, input.pointX + radius) -
+      Math.max(candidate.left, input.pointX - radius)
+    );
+    const overlapHeight = Math.max(0,
+      Math.min(candidate.top + tooltipHeight, input.pointY + radius) -
+      Math.max(candidate.top, input.pointY - radius)
+    );
+    return overflow * 10_000 + overlapWidth * overlapHeight * 100 + candidate.rank;
+  };
+  candidates.sort((left, right) => score(left) - score(right));
+  const selected = candidates[0];
+  return {
+    left: Math.max(padding, Math.min(width - padding - tooltipWidth, selected.left)),
+    top: Math.max(padding, Math.min(bottomBoundary - tooltipHeight, selected.top)),
+    side: selected.side
+  };
+}

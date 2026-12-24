@@ -77,6 +77,47 @@ describe('Portfolio Net Assets chart formatting', () => {
   });
 });
 
+describe('Portfolio Net Assets tooltip placement', () => {
+  it('keeps tooltip placement inside the chart at all four edges', () => {
+    const edges = [
+      { anchorX: 4, anchorY: 4, pointX: 4, pointY: 4, expectedSide: 'right' as const },
+      { anchorX: 296, anchorY: 4, pointX: 296, pointY: 4, expectedSide: 'left' as const },
+      { anchorX: 4, anchorY: 196, pointX: 4, pointY: 196, expectedSide: 'right' as const },
+      { anchorX: 296, anchorY: 196, pointX: 296, pointY: 196, expectedSide: 'left' as const }
+    ];
+    for (const edge of edges) {
+      const position = positionNetAssetsChartTooltip({
+        containerWidth: 300,
+        containerHeight: 200,
+        tooltipWidth: 180,
+        tooltipHeight: 82,
+        ...edge
+      });
+      expect(position.side).toBe(edge.expectedSide);
+      expect(position.left).toBeGreaterThanOrEqual(8);
+      expect(position.top).toBeGreaterThanOrEqual(8);
+      expect(position.left + 180).toBeLessThanOrEqual(292);
+      expect(position.top + 82).toBeLessThanOrEqual(192);
+    }
+  });
+
+  it('shrinks tooltip bounds for a narrow surface when the tooltip exceeds the chart', () => {
+    const position = positionNetAssetsChartTooltip({
+      containerWidth: 150,
+      containerHeight: 90,
+      anchorX: 75,
+      anchorY: 45,
+      pointX: 75,
+      pointY: 45,
+      tooltipWidth: 260,
+      tooltipHeight: 140,
+      padding: 6
+    });
+    expect(position.left).toBe(6);
+    expect(position.top).toBe(6);
+  });
+});
+
 describe('Portfolio Net Assets period controls', () => {
   it('retains all existing presets and their display labels', () => {
     expect(NET_ASSETS_PERIOD_CONTROL_OPTIONS).toEqual([
