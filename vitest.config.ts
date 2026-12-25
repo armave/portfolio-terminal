@@ -53,6 +53,13 @@ export default defineConfig({
         'tenant-state-store.js',
         'tenant-key-service.js',
         'safeServerDiagnostics.js',
+        'src/domain/brokerNetAssetsHistory.ts',
+        'src/domain/brokerReconciliationMatching.ts',
+        'src/domain/marginRisk.ts',
+        'src/domain/portfolioPerformance.ts',
+        'src/domain/portfolioPerformanceIntegration.ts',
+        'src/store/commands/cashCushionCommands.ts',
+        'src/store/commands/positionCommands.ts',
         'worker/**/*.js'
       ],
       reporter: ['text', 'json', 'json-summary'],
