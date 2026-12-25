@@ -185,6 +185,22 @@ describe("Freedom account routes", () => {
     expect(await response?.json()).toEqual({ error: "Broker Net Assets history is temporarily unavailable." });
   });
 
+  it("fails closed when the durable store returns malformed JSON", async () => {
+    vi.mocked(requestTradeNet).mockResolvedValueOnce({ result: { data: { report: { account: {
+      net_assets: 12_345.67, net_assets_currency: "USD",
+      positions_from_ts: { ps: { acc: [{ curr: "USD" }], pos: [] } }
+    } } } } });
+    const h = createHarness({
+      fetch: vi.fn(async () => new Response("{", { status: 200 }))
+    });
+    const response = await call(h, "freedom-net-assets-report", {
+      query: "&date=2026-12-23",
+      env: { BROKER_STREAM_DO: {}, FREEDOM_PUBLIC_KEY: "public", FREEDOM_PRIVATE_KEY: "private" }
+    });
+    expect(response?.status).toBe(503);
+    expect(await response?.json()).toEqual({ error: "Broker Net Assets history is temporarily unavailable." });
+  });
+
   it("returns sanitized read-only trade, order and cashflow responses", async () => {
     vi.mocked(requestTradeNet).mockResolvedValueOnce([{ id: "t1" }]);
     const h = createHarness();
