@@ -269,8 +269,28 @@ describe("Worker market proxy routes", () => {
     expect(response.status).toBe(503);
     expect(deps.fetch).toHaveBeenCalledTimes(3);
     const payload = await response.text();
-    expect(payload).toBe('{"error":"Gemini provider is temporarily unavailable."}');
+    expect(payload).toContain("Gemini provider failure (HTTP 503, UNAVAILABLE).");
+    expect(payload).toContain("Google's Gemini service is temporarily unavailable.");
     expect(payload).not.toContain("provider secret sentinel");
+  });
+
+  it("uses Google's stable error status but never exposes its free-form error message", async () => {
+    const url = new URL("https://worker.test/?action=gemini");
+    const deps = marketSetup({ fetch: vi.fn(async () => new Response(JSON.stringify({
+      error: {
+        code: 429,
+        status: "RESOURCE_EXHAUSTED",
+        message: "private provider payload with account details"
+      }
+    }), { status: 429, headers: { "Retry-After": "30" } })) });
+    const response = await handleMarketProxyRoute(new Request(url, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: '{"prompt":"test"}'
+    }), { GOOGLE_API_KEY: "key" }, url, "gemini", "", cors, deps);
+    const payload = await response.text();
+    expect(payload).toContain("RESOURCE_EXHAUSTED");
+    expect(payload).toContain("quota and billing");
+    expect(payload).not.toContain("private provider payload");
+    expect(payload).not.toContain("account details");
   });
 
   it("honors a longer Gemini Retry-After instead of retrying early", async () => {
@@ -284,8 +304,8 @@ describe("Worker market proxy routes", () => {
     expect(response.status).toBe(429);
     expect(response.headers.get("Retry-After")).toBe("30");
     expect(deps.fetch).toHaveBeenCalledOnce();
-    await expect(response.json()).resolves.toEqual({
-      error: "Gemini provider is rate limited; retry after the indicated interval."
+    await expect(response.json()).resolves.toMatchObject({
+      error: expect.stringContaining("Gemini provider failure (HTTP 429, RESOURCE_EXHAUSTED).")
     });
   });
 
@@ -297,8 +317,8 @@ describe("Worker market proxy routes", () => {
     }), { GOOGLE_API_KEY: "key" }, url, "gemini", "", cors, deps);
     expect(response.status).toBe(403);
     expect(deps.fetch).toHaveBeenCalledOnce();
-    await expect(response.json()).resolves.toEqual({
-      error: "Gemini provider authorization failed. Check the configured API key and model access."
+    await expect(response.json()).resolves.toMatchObject({
+      error: expect.stringContaining("Gemini provider failure (HTTP 403, PERMISSION_DENIED).")
     });
   });
 
