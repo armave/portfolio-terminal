@@ -78,7 +78,7 @@ describe("Freedom stream ticket routes", () => {
   });
 
   it("normalizes and scopes a Market Depth ticket to one administrator ticker", async () => {
-    const stub = { fetch: vi.fn(async () => Response.json({ ok: true, ticket: "b".repeat(64), symbol: "AAPL.US", expiresAt: 123 }) };
+    const stub = { fetch: vi.fn(async () => Response.json({ ok: true, ticket: "b".repeat(64), symbol: "AAPL.US", expiresAt: 123 })) };
     const h = createHarness({ stub });
     const request = new Request("https://worker.test/?action=freedom-market-depth-stream-ticket&symbol=aapl&batchProtocolVersion=1");
     const response = await h.handlers.handleFreedomStreamTicketRoute(request, {}, new URL(request.url), "freedom-market-depth-stream-ticket", "admin", "admin-8", {});
@@ -90,7 +90,7 @@ describe("Freedom stream ticket routes", () => {
   });
 
   it("issues public quote tickets for authenticated guests with normalized deduplicated symbols", async () => {
-    const stub = { fetch: vi.fn(async () => Response.json({ ok: true, ticket: "c".repeat(64), expiresAt: 456 }) };
+    const stub = { fetch: vi.fn(async () => Response.json({ ok: true, ticket: "c".repeat(64), expiresAt: 456 })) };
     const h = createHarness({ stub });
     const request = new Request("https://worker.test/?action=freedom-quote-stream-ticket&symbols=aapl,MSFT,AAPL");
     const response = await h.handlers.handleFreedomStreamTicketRoute(request, {}, new URL(request.url), "freedom-quote-stream-ticket", "guest", "guest-12", {});
