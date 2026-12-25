@@ -67,6 +67,8 @@ const PERFORMANCE_RU_COPY: Record<string, string> = {
   "Valuation source legend": "Легенда источников оценки",
   "Data coverage": "Покрытие данных",
   "History readiness": "Готовность истории",
+  "Historical coverage": "Покрытие исторических данных",
+  "Missing reports": "Пропуски отчётов",
   "Stored observations": "Сохранённые наблюдения",
   "Complete cashflow baseline available": "Полная базовая история денежных потоков доступна",
   "Complete cashflow baseline not confirmed": "Полная базовая история денежных потоков не подтверждена",
@@ -91,7 +93,7 @@ const PERFORMANCE_RU_COPY: Record<string, string> = {
   "Selected period": "Выбранный период",
   "Chart spans available broker observations only.": "График охватывает только даты доступных наблюдений брокера.",
   "The performance returns cannot mix broker-reported valuations with app-derived fallback estimates. Select a period containing one valuation source only.": "При расчёте доходности нельзя объединять оценки брокера и резервные оценки приложения. Выберите период с одним источником оценки.",
-  "See the history readiness explanation above for the blocking data-quality requirement.": "Причина недоступности расчёта и требования к качеству данных указаны выше в разделе готовности истории.",
+  "Open History readiness above for the blocking data-quality requirement.": "Откройте раздел «Готовность истории» выше, чтобы увидеть причину недоступности расчёта и требования к качеству данных.",
   "Time-weighted return": "Доходность, взвешенная по времени",
   "Money-weighted return": "Доходность, взвешенная по капиталу",
   "Investment profit": "Инвестиционная прибыль",
@@ -307,40 +309,42 @@ export function PortfolioPerformancePanel({ isAdmin }: { isAdmin: boolean }) {
       </div>
 
       {report.status === 'unavailable' && (
-        <div class="mt-3 rounded-lg border border-slate-800 bg-slate-900/60 p-3" data-testid="performance-history-readiness">
-          <h4 class="text-xs font-semibold text-slate-200">{label('History readiness')}</h4>
-          <div class="mt-2 grid grid-cols-1 gap-2 text-[11px] sm:grid-cols-3">
-            <div><div class="text-slate-500">{label('Stored observations')}</div><div class="mt-0.5 font-mono tabular-nums text-slate-200">{report.historyReadiness.storedObservations}</div></div>
-            <div><div class="text-slate-500">{label('Provisional history observations')}</div><div class="mt-0.5 font-mono tabular-nums text-slate-200">{report.historyReadiness.provisionalObservations}</div></div>
-            <div class={report.historyReadiness.completeCashflowBaselinePresent ? 'text-emerald-300' : 'text-amber-200'}>
-              {label(report.historyReadiness.completeCashflowBaselinePresent ? 'Complete cashflow baseline available' : 'Complete cashflow baseline not confirmed')}
+        <>
+          <p class="mt-3 text-[11px] leading-relaxed text-amber-200" data-testid="performance-readiness-blocker">
+            {label(report.reason || 'More complete source data is required.')}
+          </p>
+          <InfoDisclosure label={label('History readiness')} className="mt-2">
+            <div data-testid="performance-history-readiness">
+              <div class="grid grid-cols-1 gap-2 text-[11px] sm:grid-cols-3">
+                <div><div class="text-slate-500">{label('Stored observations')}</div><div class="mt-0.5 font-mono tabular-nums text-slate-200">{report.historyReadiness.storedObservations}</div></div>
+                <div><div class="text-slate-500">{label('Provisional history observations')}</div><div class="mt-0.5 font-mono tabular-nums text-slate-200">{report.historyReadiness.provisionalObservations}</div></div>
+                <div class={report.historyReadiness.completeCashflowBaselinePresent ? 'text-emerald-300' : 'text-amber-200'}>
+                  {label(report.historyReadiness.completeCashflowBaselinePresent ? 'Complete cashflow baseline available' : 'Complete cashflow baseline not confirmed')}
+                </div>
+              </div>
             </div>
-            <p class="mt-2 text-[11px] leading-relaxed text-amber-200" data-testid="performance-readiness-blocker">
-              {label(report.reason || 'More complete source data is required.')}
-            </p>
-          </div>
-        </div>
+          </InfoDisclosure>
+        </>
       )}
 
       {sourceCoverage && (
-        <div class="mt-3 rounded-lg border border-slate-800 bg-slate-900/60 p-3" data-testid="performance-source-coverage">
-          <div class="flex items-center gap-1">
-            <h4 class="text-xs font-semibold text-slate-200">{label('Data coverage')}</h4>
-            <InfoTooltip label={label('Data coverage')}>{label('Receipt time does not establish market observation freshness.')}</InfoTooltip>
+        <InfoDisclosure label={label('Data coverage')} className="mt-3">
+          <div data-testid="performance-source-coverage">
+            <div class="grid grid-cols-2 gap-2 text-[11px] sm:grid-cols-4">
+              <div><div class="text-slate-500">{label('Priced holdings')}</div><div class="mt-0.5 font-mono tabular-nums text-slate-200">{sourceCoverage.pricedHoldings}</div></div>
+              <div><div class="text-slate-500">{label('Unpriced holdings')}</div><div class="mt-0.5 font-mono tabular-nums text-slate-200">{sourceCoverage.unpricedHoldings}</div></div>
+              <div><div class="text-slate-500">{label('Current observations')}</div><div class="mt-0.5 font-mono tabular-nums text-slate-200">{sourceCoverage.currentObservations}</div></div>
+              <div><div class="text-slate-500">{label('Provisional observations')}</div><div class="mt-0.5 font-mono tabular-nums text-slate-200">{sourceCoverage.provisionalObservations}</div></div>
+            </div>
+            <div class="mt-2 grid grid-cols-1 gap-1 text-[10px] text-slate-400 sm:grid-cols-2">
+              <div>{label('Cashflow baseline')}: <span class={sourceCoverage.cashflowHistoryComplete ? 'text-emerald-300' : 'text-amber-200'}>{label(sourceCoverage.cashflowHistoryComplete ? 'Complete' : 'Incomplete')}</span></div>
+              <div>{label('Broker source')}: <span class="text-slate-200">{sourceCoverage.provider || label('Not supplied')}</span></div>
+              <div>{label('Provider observation')}: <span class="text-slate-200">{brokerReportDateLabel(sourceCoverage.brokerObservedAt)}</span></div>
+              <div>{label('Client receipt')}: <span class="text-slate-200">{dateLabel(sourceCoverage.brokerReceivedAt)}</span></div>
+            </div>
+            <p class="mt-2 text-[10px] text-slate-500">{label('Receipt time does not establish market observation freshness.')}</p>
           </div>
-          <div class="mt-2 grid grid-cols-2 gap-2 text-[11px] sm:grid-cols-4">
-            <div><div class="text-slate-500">{label('Priced holdings')}</div><div class="mt-0.5 font-mono tabular-nums text-slate-200">{sourceCoverage.pricedHoldings}</div></div>
-            <div><div class="text-slate-500">{label('Unpriced holdings')}</div><div class="mt-0.5 font-mono tabular-nums text-slate-200">{sourceCoverage.unpricedHoldings}</div></div>
-            <div><div class="text-slate-500">{label('Current observations')}</div><div class="mt-0.5 font-mono tabular-nums text-slate-200">{sourceCoverage.currentObservations}</div></div>
-            <div><div class="text-slate-500">{label('Provisional observations')}</div><div class="mt-0.5 font-mono tabular-nums text-slate-200">{sourceCoverage.provisionalObservations}</div></div>
-          </div>
-          <div class="mt-2 grid grid-cols-1 gap-1 text-[10px] text-slate-400 sm:grid-cols-2">
-            <div>{label('Cashflow baseline')}: <span class={sourceCoverage.cashflowHistoryComplete ? 'text-emerald-300' : 'text-amber-200'}>{label(sourceCoverage.cashflowHistoryComplete ? 'Complete' : 'Incomplete')}</span></div>
-            <div>{label('Broker source')}: <span class="text-slate-200">{sourceCoverage.provider || label('Not supplied')}</span></div>
-            <div>{label('Provider observation')}: <span class="text-slate-200">{brokerReportDateLabel(sourceCoverage.brokerObservedAt)}</span></div>
-            <div>{label('Client receipt')}: <span class="text-slate-200">{dateLabel(sourceCoverage.brokerReceivedAt)}</span></div>
-          </div>
-        </div>
+        </InfoDisclosure>
       )}
 
       {isAdmin && (
@@ -354,7 +358,7 @@ export function PortfolioPerformancePanel({ isAdmin }: { isAdmin: boolean }) {
       {report.status === 'unavailable' ? (
         <div class="mt-3 rounded-lg border border-slate-800 bg-slate-900/70 p-3">
           <p class="text-xs font-semibold text-slate-200">{label('Performance is not available yet')}</p>
-          <p class="mt-1 text-xs leading-5 text-slate-400">{label('See the history readiness explanation above for the blocking data-quality requirement.')}</p>
+          <p class="mt-1 text-xs leading-5 text-slate-400">{label('Open History readiness above for the blocking data-quality requirement.')}</p>
           <p class="mt-2 text-[10px] text-slate-500">
             {label('Valuation observations')}: {report.observationCount}
           </p>
@@ -396,9 +400,9 @@ export function PortfolioPerformancePanel({ isAdmin }: { isAdmin: boolean }) {
           {report.status === 'provisional' && <p class="mt-2 rounded-lg border border-amber-900/50 bg-amber-950/20 px-3 py-2 text-[10px] leading-relaxed text-amber-200" role="status">{label('Some valuation observations in this represented period are provisional; treat the return figures as provisional.')}</p>}
 
           {monthlyTrend && (
-            <section class="mt-4 rounded-lg border border-slate-800 bg-slate-900/50 p-3" data-testid="performance-cumulative-trend">
-              <div class="flex flex-wrap items-start justify-between gap-2">
-                <h4 class="text-xs font-semibold text-slate-200">{label('Cumulative return trend')}</h4>
+            <InfoDisclosure label={label('Cumulative return trend')} className="mt-4">
+              <section data-testid="performance-cumulative-trend">
+                <div class="flex flex-wrap items-start justify-between gap-2">
                 <span class="text-[10px] text-slate-500">{label('Up to the last 12 available monthly observations')}</span>
               </div>
               <div class="mt-2 overflow-x-auto" role="region" aria-label={label('Monthly cumulative return trend')} tabIndex={0}>
@@ -430,13 +434,13 @@ export function PortfolioPerformancePanel({ isAdmin }: { isAdmin: boolean }) {
                 </span>
                 <span>{monthlyTrendPoints[monthlyTrendPoints.length - 1].period}</span>
               </div>
-            </section>
+              </section>
+            </InfoDisclosure>
           )}
 
           {monthlyPoints.length > 0 && (
-            <div class="mt-4">
-              <h4 class="text-xs font-semibold text-slate-200">{label('Monthly performance')}</h4>
-              <div class="mt-2 overflow-x-auto">
+            <InfoDisclosure label={label('Monthly performance')} className="mt-3">
+              <div class="overflow-x-auto">
                 <table class="w-full min-w-[380px] text-xs">
                   <thead class="text-[10px] uppercase tracking-wide text-slate-500">
                     <tr>
@@ -456,16 +460,13 @@ export function PortfolioPerformancePanel({ isAdmin }: { isAdmin: boolean }) {
                   </tbody>
                 </table>
               </div>
-            </div>
+            </InfoDisclosure>
           )}
 
           {report.incomeCosts?.status !== 'unavailable' && report.incomeCosts && (
-            <div class="mt-4">
-              <div class="flex items-center gap-1">
-                <h4 class="text-xs font-semibold text-slate-200">{label('Income and costs')}</h4>
-                <InfoTooltip label={label('Income and costs')}>{label('Income and cost totals are explanatory and are not added again to return calculations.')}</InfoTooltip>
-              </div>
-              <div class="mt-2 grid grid-cols-2 gap-2 text-[11px] sm:grid-cols-3 xl:grid-cols-6">
+            <InfoDisclosure label={label('Income and costs')} className="mt-3">
+              <p class="mb-2 text-[10px] text-slate-500">{label('Income and cost totals are explanatory and are not added again to return calculations.')}</p>
+              <div class="grid grid-cols-2 gap-2 text-[11px] sm:grid-cols-3 xl:grid-cols-6">
                 {([
                   ['Dividends', report.incomeCosts.value.dividends],
                   ['Interest income', report.incomeCosts.value.interestIncome],
@@ -479,14 +480,12 @@ export function PortfolioPerformancePanel({ isAdmin }: { isAdmin: boolean }) {
                     <div class="mt-1 font-mono tabular-nums text-slate-200">{formatMoney(value, currency)}</div>
                   </div>
                 ))}
-              </div>
-            </div>
+            </InfoDisclosure>
           )}
 
           {attributionItems.length > 0 && report.latestAttribution?.status !== 'unavailable' && (
-            <div class="mt-4">
-              <h4 class="text-xs font-semibold text-slate-200">{label('Latest period contribution')}</h4>
-              <div class="mt-2 space-y-2">
+            <InfoDisclosure label={label('Latest period contribution')} className="mt-3">
+              <div class="space-y-2">
                 {attributionItems.map(item => (
                   <div key={item.key} class="flex items-center justify-between gap-3 text-[11px]">
                     <span class="min-w-0 truncate text-slate-400">{displayItemKey(item.key)}</span>
@@ -496,7 +495,7 @@ export function PortfolioPerformancePanel({ isAdmin }: { isAdmin: boolean }) {
                   </div>
                 ))}
               </div>
-            </div>
+            </InfoDisclosure>
           )}
         </>
       )}

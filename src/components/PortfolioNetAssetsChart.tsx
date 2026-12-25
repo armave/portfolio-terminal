@@ -34,6 +34,7 @@ import {
 } from './portfolioNetAssetsChartFormatting';
 import { PortfolioNetAssetsPeriodControls } from './PortfolioNetAssetsPeriodControls';
 import { PortfolioNetAssetsTooltip } from './PortfolioNetAssetsTooltip';
+import { InfoDisclosure } from './InfoDisclosure';
 
 interface PortfolioNetAssetsChartProps {
   observations: readonly BrokerNetAssetsObservation[];
@@ -514,12 +515,6 @@ export function PortfolioNetAssetsChart({
         </p>
       )}
 
-      {brokerObservationCount > 0 && (
-        <div class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[10px]" aria-label={label('Valuation source legend')} data-testid="net-assets-source-legend">
-          <span class="text-emerald-300">{label('Broker report (plotted)')}: {brokerObservationCount}</span>
-        </div>
-      )}
-
       <PortfolioNetAssetsPeriodControls
         periodPreference={periodPreference}
         label={label}
@@ -738,44 +733,55 @@ export function PortfolioNetAssetsChart({
             </div>
           </div>
 
-          {brokerObservationCount > 0 && (
-            <div class="mt-2 flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-500" data-testid="net-assets-observed-range">
-              <span class="space-y-0.5">
-                <span class="block">
-                  {label('Available data')}: {formatUtcDate(first?.timestamp ?? latest?.timestamp ?? 0)} – {formatUtcDate(latest?.timestamp ?? 0)}
-                </span>
-                {periodPreference.period !== 'all' && bounds && (
-                  <span class="block text-slate-500" data-testid="net-assets-selected-range">
-                    {label('Selected period')}: {formatUtcDate(bounds.startAt)} – {formatUtcDate(bounds.endAt)}
-                  </span>
-                )}
-                <span class="block text-slate-500">{label('Chart spans available broker observations only.')}</span>
-                <span class="block text-slate-500" data-testid="net-assets-report-cutoff-note">
-                  {label('Broker reports use the 23:59 New York cutoff; weekends and U.S. market holidays are skipped.')}
-                </span>
-              </span>
-              {brokerObservationCount > 1 && (
-                <span class="font-mono tabular-nums text-slate-300">
-                  {formatMoney(first?.netAssets ?? 0, currency)} → {formatMoney(latest?.netAssets ?? 0, currency)}
-                </span>
+          {(brokerObservationCount > 0 || geometry.gaps.length > 0) && (
+            <InfoDisclosure
+              label={geometry.gaps.length > 0
+                ? `${label('Historical coverage')} · ${label('Missing reports')}: ${geometry.gaps.reduce((total, gap) => total + gap.missingTradingDays, 0)}`
+                : label('Historical coverage')}
+              className="mt-2"
+            >
+              {brokerObservationCount > 0 && (
+                <div class="flex flex-wrap gap-x-4 gap-y-1 text-[10px]" aria-label={label('Valuation source legend')} data-testid="net-assets-source-legend">
+                  <span class="text-emerald-300">{label('Broker report (plotted)')}: {brokerObservationCount}</span>
+                </div>
               )}
-            </div>
-          )}
-
-          {geometry.gaps.length > 0 && (
-            <p class="mt-2 text-[10px] text-amber-300/90" role="status" data-testid="net-assets-missing-observations">
-              {label('Missing broker reports on expected trading days')}: {geometry.gaps.reduce((total, gap) => total + gap.missingTradingDays, 0)}.
-              {' '}{label('Line breaks show incomplete report sequences; weekends and exchange holidays are excluded.')}
-            </p>
+              {brokerObservationCount > 0 && (
+                <div class="mt-2 flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-500" data-testid="net-assets-observed-range">
+                  <span class="space-y-0.5">
+                    <span class="block">
+                      {label('Available data')}: {formatUtcDate(first?.timestamp ?? latest?.timestamp ?? 0)} – {formatUtcDate(latest?.timestamp ?? 0)}
+                    </span>
+                    {periodPreference.period !== 'all' && bounds && (
+                      <span class="block text-slate-500" data-testid="net-assets-selected-range">
+                        {label('Selected period')}: {formatUtcDate(bounds.startAt)} – {formatUtcDate(bounds.endAt)}
+                      </span>
+                    )}
+                    <span class="block text-slate-500">{label('Chart spans available broker observations only.')}</span>
+                    <span class="block text-slate-500" data-testid="net-assets-report-cutoff-note">
+                      {label('Broker reports use the 23:59 New York cutoff; weekends and U.S. market holidays are skipped.')}
+                    </span>
+                  </span>
+                  {brokerObservationCount > 1 && (
+                    <span class="font-mono tabular-nums text-slate-300">
+                      {formatMoney(first?.netAssets ?? 0, currency)} → {formatMoney(latest?.netAssets ?? 0, currency)}
+                    </span>
+                  )}
+                </div>
+              )}
+              {geometry.gaps.length > 0 && (
+                <p class="mt-2 text-[10px] text-amber-300/90" role="status" data-testid="net-assets-missing-observations">
+                  {label('Missing broker reports on expected trading days')}: {geometry.gaps.reduce((total, gap) => total + gap.missingTradingDays, 0)}.
+                  {' '}{label('Line breaks show incomplete report sequences; weekends and exchange holidays are excluded.')}
+                </p>
+              )}
+            </InfoDisclosure>
           )}
 
           {navigatorGeometry && overallBounds && plotBounds && (
-            <div class="mt-4 rounded-lg border border-slate-800 bg-slate-900/50 p-3" data-testid="net-assets-range-navigator">
+            <InfoDisclosure label={label('Historical range navigator')} className="mt-3">
+              <div data-testid="net-assets-range-navigator">
               <div class="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <div class="text-[10px] font-semibold text-slate-300">{label('Historical range navigator')}</div>
-                  <div class="text-[10px] text-slate-500">{label('Drag the selection to move through history. Drag either edge to resize it.')}</div>
-                </div>
+                <p class="text-[10px] text-slate-500">{label('Drag the selection to move through history. Drag either edge to resize it.')}</p>
                 <div class="flex gap-1">
                   <button
                     type="button"
@@ -882,7 +888,8 @@ export function PortfolioNetAssetsChart({
                 <span>{formatUtcDate(overallBounds.startAt)}</span>
                 <span>{formatUtcDate(overallBounds.endAt)}</span>
               </div>
-            </div>
+              </div>
+            </InfoDisclosure>
           )}
           {brokerObservationCount === 1 && (
             <p class="mt-2 text-[10px] text-slate-500" role="status" data-testid="net-assets-single-observation">
