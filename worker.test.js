@@ -5375,7 +5375,7 @@ describe('guest data isolation at the Worker boundary', () => {
             accountId: "admin-phase-four",
             role: "admin"
           });
-          return new Response(JSON.stringify({ ok: true, ticket: "t".repeat(64), expiresAt: Date.now() + 60_000 }), {
+          return new Response(JSON.stringify({ ok: true, ticket: "a".repeat(64), expiresAt: Date.now() + 60_000 }), {
             status: 200,
             headers: { "Content-Type": "application/json" }
           });
@@ -5402,7 +5402,7 @@ describe('guest data isolation at the Worker boundary', () => {
     await expect(response.json()).resolves.toMatchObject({
       ok: true,
       provider: "Freedom TradeNet",
-      ticket: "t".repeat(64)
+      ticket: "a".repeat(64)
     });
     expect(legacyPaths).toEqual([
       "/api/auth/verify",
@@ -9264,7 +9264,7 @@ describe('Phase 2 Worker security and proxy hardening', () => {
           });
         }
         if (pathname === '/internal/freedom-quote-stream-ticket') {
-          return new Response(JSON.stringify({ ok: true, ticket: 't'.repeat(64), expiresAt: Date.now() + 60_000 }), {
+          return new Response(JSON.stringify({ ok: true, ticket: 'a'.repeat(64), expiresAt: Date.now() + 60_000 }), {
             status: 200, headers: { 'Content-Type': 'application/json' }
           });
         }
@@ -9286,7 +9286,7 @@ describe('Phase 2 Worker security and proxy hardening', () => {
     });
 
     expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject({ ok: true, ticket: 't'.repeat(64) });
+    expect(await response.json()).toMatchObject({ ok: true, ticket: 'a'.repeat(64) });
     expect(internalRequests.length).toBeGreaterThanOrEqual(2);
     for (const request of internalRequests) {
       expect(request.headers.get('X-Portfolio-State-Timestamp')).toMatch(/^\d+$/);
