@@ -162,7 +162,8 @@ export function buildPortfolioPerformanceReport(
       timestamp,
       equity: observation.netAssets,
       currency,
-      quality: 'current'
+      quality: 'current',
+      periodDate: observation.reportDate
     }));
     const startAt = valuations[0].timestamp;
     const endAt = valuations[valuations.length - 1].timestamp;

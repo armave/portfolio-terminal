@@ -917,6 +917,24 @@ describe('broker Net Assets performance valuations', () => {
     }
   });
 
+  it('groups broker monthly returns by the New York report date at month end', () => {
+    const report = buildPortfolioPerformanceReport({
+      performanceValuations: [snapshot(Date.parse('2026-03-30T16:00:00.000Z'), 1_000, true)],
+      brokerNetAssetsHistory: [
+        brokerObservation(Date.parse('2026-03-30T12:00:00.000Z'), 1_000),
+        brokerObservation(Date.parse('2026-03-31T12:00:00.000Z'), 1_100),
+        brokerObservation(Date.parse('2026-04-01T12:00:00.000Z'), 1_210)
+      ],
+      transactionEvents: [],
+      cashflows: []
+    });
+
+    expect(report.monthlySeries?.status).toBe('available');
+    if (report.monthlySeries?.status === 'available') {
+      expect(report.monthlySeries.value.points.map(point => point.period)).toEqual(['2026-03', '2026-04']);
+    }
+  });
+
   it('does not calculate returns from broker reports without a verified cashflow baseline', () => {
     const report = buildPortfolioPerformanceReport({
       performanceValuations: [snapshot(BASE, 1_000, false)],
