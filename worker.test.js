@@ -38,6 +38,7 @@ import { logServerDiagnostic } from './safeServerDiagnostics.js';
 import { createFreedomMarketDepthBook } from './src/services/freedomMarketDepth.js';
 import { createTradeNetSafeError } from './worker/tradenetErrors.js';
 import { createFreedomRouteHandlers } from './worker/freedomRoutes.js';
+import { authorizeWorkerRequest, dispatchAuthenticatedWorkerRequest, prepareWorkerRequest } from './worker/requestDispatch.js';
 
 const WORKER_STREAM_INTERNAL_SECRET = "worker-stream-test-internal-secret-at-least-32-bytes";
 
@@ -9294,4 +9295,185 @@ describe('Phase 2 Worker security and proxy hardening', () => {
       expect(request.headers.get('X-Portfolio-State-Assertion')).toMatch(/^[a-f0-9]{64}$/);
     }
   });
+});
+
+
+describe('Worker request dispatcher helpers', () => {
+  const corsHeaders = { 'Content-Type': 'application/json', 'Vary': 'Origin' };
+  const tenantRoutePolicy = {
+    isTenantPath: false,
+    isTenantStateRoute: false,
+    isAllowedTenantRoute: false,
+    allowedMethods: []
+  };
+
+  it('returns preflight before health, WebSocket, or authentication dispatch', async () => {
+    const dependencies = {
+      resolveCorsHeaders: vi.fn(() => corsHeaders),
+      classifyTenantRoute: vi.fn(() => tenantRoutePolicy),
+      handleHealthRoute: vi.fn(() => null),
+      handleFreedomWebSocketUpgradeRoute: vi.fn(async () => null),
+      handleAuthRoute: vi.fn(async () => null),
+      authRouteDependencies: {}
+    };
+
+    const response = await prepareWorkerRequest(
+      new Request('https://worker.test/api/state', { method: 'OPTIONS' }),
+      {},
+      dependencies
+    );
+
+    expect(response).toBeInstanceOf(Response);
+    expect(response.status).toBe(204);
+    expect(dependencies.classifyTenantRoute).not.toHaveBeenCalled();
+    expect(dependencies.handleHealthRoute).not.toHaveBeenCalled();
+    expect(dependencies.handleFreedomWebSocketUpgradeRoute).not.toHaveBeenCalled();
+    expect(dependencies.handleAuthRoute).not.toHaveBeenCalled();
+  });
+
+  it('rejects a missing authenticated session before downstream route dispatch', async () => {
+    const dependencies = {
+      getPortfolioStateStub: vi.fn(() => null),
+      constantTimeSecretEquals: vi.fn(async () => false),
+      validateTenantRoutePolicy: vi.fn(() => null),
+      validSymbolList: vi.fn(() => true),
+      enforceAccountRateLimit: vi.fn(async () => null),
+      handleFreedomStreamTicketRoute: vi.fn(async () => null)
+    };
+    const request = new Request('https://worker.test/');
+
+    const result = await authorizeWorkerRequest(request, {}, {
+      corsHeaders,
+      incomingUrl: new URL(request.url),
+      tenantRoutePolicy
+    }, dependencies);
+
+    expect(result).toBeInstanceOf(Response);
+    expect(result.status).toBe(401);
+    expect(result.headers.get('Vary')).toBe('Origin');
+    expect(dependencies.validateTenantRoutePolicy).not.toHaveBeenCalled();
+    expect(dependencies.handleFreedomStreamTicketRoute).not.toHaveBeenCalled();
+  });
+
+  it('rejects an unsupported action after authenticating the bootstrap administrator', async () => {
+    const dependencies = {
+      getPortfolioStateStub: vi.fn(() => null),
+      constantTimeSecretEquals: vi.fn(async () => true),
+      validateTenantRoutePolicy: vi.fn(() => null),
+      validSymbolList: vi.fn(() => true),
+      enforceAccountRateLimit: vi.fn(async () => null),
+      handleFreedomStreamTicketRoute: vi.fn(async () => null)
+    };
+    const request = new Request('https://worker.test/?action=unknown');
+
+    const result = await authorizeWorkerRequest(request, { GATEWAY_SECRET: 'bootstrap' }, {
+      corsHeaders,
+      incomingUrl: new URL(request.url),
+      tenantRoutePolicy
+    }, dependencies);
+
+    expect(result).toBeInstanceOf(Response);
+    expect(result.status).toBe(400);
+    await expect(result.json()).resolves.toEqual({ error: 'Unsupported action.' });
+    expect(dependencies.handleFreedomStreamTicketRoute).not.toHaveBeenCalled();
+  });
+
+  it('preserves route precedence and stops after the first route owner responds', async () => {
+    const visited = [];
+    const routeResponse = new Response('tenant route', { status: 202 });
+    const request = new Request('https://worker.test/api/tenants');
+    const context = {
+      corsHeaders,
+      incomingUrl: new URL(request.url),
+      tenantRoutePolicy,
+      url: new URL(request.url),
+      action: null,
+      pathname: '/api/tenants',
+      symbol: '',
+      accountRole: 'admin',
+      accountId: 'admin-1'
+    };
+    const dependencies = {
+      freedomRouteHandlers: {
+        handleFreedomRoute: vi.fn(async () => {
+          visited.push('freedom');
+          return null;
+        })
+      },
+      handleTenantPortfolioStateRoute: vi.fn(async () => {
+        visited.push('tenant');
+        return routeResponse;
+      }),
+      handleStateAndDirectoryRoute: vi.fn(async () => {
+        visited.push('shared-state');
+        return null;
+      }),
+      handleMarketProxyRoute: vi.fn(async () => {
+        visited.push('market-proxy');
+        return null;
+      }),
+      handleMarketEventsRoute: vi.fn(async () => {
+        visited.push('market-events');
+        return null;
+      }),
+      handleYahooQuoteRoute: vi.fn(async () => {
+        visited.push('yahoo-quote');
+        return null;
+      }),
+      handleYahooDeepResearchRoute: vi.fn(async () => {
+        visited.push('yahoo-deep');
+        return new Response('fallback');
+      })
+    };
+
+    const result = await dispatchAuthenticatedWorkerRequest(request, {}, context, dependencies);
+
+    expect(result).toBe(routeResponse);
+    expect(visited).toEqual(['freedom', 'tenant']);
+    expect(dependencies.handleStateAndDirectoryRoute).not.toHaveBeenCalled();
+    expect(dependencies.handleMarketProxyRoute).not.toHaveBeenCalled();
+    expect(dependencies.handleYahooDeepResearchRoute).not.toHaveBeenCalled();
+  });
+
+  it('preserves the default response for an unknown path after known route owners decline', async () => {
+    const visited = [];
+    const request = new Request('https://worker.test/not-a-route');
+    const context = {
+      corsHeaders,
+      incomingUrl: new URL(request.url),
+      tenantRoutePolicy,
+      url: new URL(request.url),
+      action: null,
+      pathname: '/not-a-route',
+      symbol: '',
+      accountRole: 'admin',
+      accountId: 'admin-1'
+    };
+    const dependencies = {
+      freedomRouteHandlers: { handleFreedomRoute: vi.fn(async () => { visited.push('freedom'); return null; }) },
+      handleTenantPortfolioStateRoute: vi.fn(async () => { visited.push('tenant'); return null; }),
+      handleStateAndDirectoryRoute: vi.fn(async () => { visited.push('shared-state'); return null; }),
+      handleMarketProxyRoute: vi.fn(async () => { visited.push('market-proxy'); return null; }),
+      handleMarketEventsRoute: vi.fn(async () => { visited.push('market-events'); return null; }),
+      handleYahooQuoteRoute: vi.fn(async () => { visited.push('yahoo-quote'); return null; }),
+      handleYahooDeepResearchRoute: vi.fn(async () => {
+        visited.push('default-yahoo');
+        return new Response(JSON.stringify({ error: "Missing required 'symbol' or 'action' parameter." }), {
+          status: 400,
+          headers: corsHeaders
+        });
+      })
+    };
+
+    const result = await dispatchAuthenticatedWorkerRequest(request, {}, context, dependencies);
+
+    expect(result.status).toBe(400);
+    await expect(result.json()).resolves.toEqual({
+      error: "Missing required 'symbol' or 'action' parameter."
+    });
+    expect(visited).toEqual([
+      'freedom', 'tenant', 'shared-state', 'market-proxy', 'market-events', 'yahoo-quote', 'default-yahoo'
+    ]);
+  });
+
 });
