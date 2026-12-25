@@ -115,6 +115,29 @@ describe("AWS KMS tenant key service", () => {
     expect(() => isTenantKmsConfigured({ AWS_KMS_REGION: "us-east-1" })).toThrow();
   });
 
+  it("rejects malformed DER certificates and optional certificate chains before provider access", async () => {
+    vi.stubGlobal("crypto", webcrypto);
+    const env = await makeConfiguration();
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(createTenantKeyRecord({
+      ...env,
+      AWS_ROLESANYWHERE_CERTIFICATE: pem("CERTIFICATE", new Uint8Array([0x30, 0x01]))
+    }, "tenant-example-der-0001")).rejects.toMatchObject({
+      code: "kms_identity_invalid",
+      status: 503
+    });
+    await expect(createTenantKeyRecord({
+      ...env,
+      AWS_ROLESANYWHERE_CERTIFICATE_CHAIN: "not-a-certificate-chain"
+    }, "tenant-example-chain-0001")).rejects.toMatchObject({
+      code: "kms_identity_invalid",
+      status: 503
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("uses certificate-backed temporary credentials and stores only a wrapped DEK", async () => {
     vi.stubGlobal("crypto", webcrypto);
     const env = await makeConfiguration();

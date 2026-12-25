@@ -66,4 +66,24 @@ describe('accepted cloud snapshot cache', () => {
     expect(values.size).toBe(0);
     await expect(cache.readAcceptedCloudSnapshotCache('credential-a')).resolves.toBeNull();
   });
+
+  it('treats a failed account-scope lookup and digest provider as an unavailable optional cache', async () => {
+    const dependencies = {
+      getSnapshotCacheScope: () => { throw new Error('storage scope unavailable'); },
+      digestCloudSnapshot: async () => { throw new Error('digest unavailable'); }
+    } as unknown as CloudStateSyncRuntimeDependencies;
+    const transport = {
+      getLocalStorage: () => null
+    } as unknown as CloudSyncTransport;
+    const cache = createCloudSnapshotCache(dependencies, transport);
+
+    await expect(cache.readAcceptedCloudSnapshotCache('credential-a')).resolves.toBeNull();
+    await expect(cache.persistAcceptedCloudSnapshotCache(
+      9,
+      { balance: 100 },
+      'credential-a',
+      () => true
+    )).resolves.toBeUndefined();
+  });
+
 });
