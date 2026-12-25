@@ -43,7 +43,7 @@ function createRuntime(overrides: Partial<CloudStateSyncRuntimeDependencies> = {
 
 describe('cloud pull runtime', () => {
   it('keeps the last local snapshot and skips transport when the account session is stale', async () => {
-    const state = { balance: 125, positions: { AAPL: { quantity: 2 } } };
+    const state = { balance: 125, positions: { AAPL: { shares: 2 } } };
     const loadSavedState = vi.fn((fallback: CloudStateRecord) => fallback);
     const { runtime, fetchImpl } = createRuntime({ loadSavedState });
     const reportResult = vi.fn();
@@ -61,7 +61,7 @@ describe('cloud pull runtime', () => {
   });
 
   it('accepts a confirmed empty cloud baseline without replacing local portfolio data', async () => {
-    const state = { balance: -40, positions: { MSFT: { quantity: 1 } } };
+    const state = { balance: -40, positions: { MSFT: { shares: 1 } } };
     const loadSavedState = vi.fn((fallback) => fallback);
     const onStatusChange = vi.fn();
     const reportResult = vi.fn();
