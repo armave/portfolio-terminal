@@ -27,7 +27,7 @@ export function matchBrokerExecutions(
   const sells = matchBrokerSellExecutions(normalized, options);
   return {
     findings: [...buys.findings, ...sells.findings],
-    warnings: [...new Set([...buys.warnings, ...sells.warnings])],
+    warnings: [...buys.warnings, ...sells.warnings],
     sourceDataIncomplete: buys.sourceDataIncomplete || sells.sourceDataIncomplete,
     confidence: buys.confidence === 'provisional' || sells.confidence === 'provisional'
       ? 'provisional'
