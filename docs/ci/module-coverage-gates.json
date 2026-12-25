@@ -685,100 +685,100 @@
     },
     "src/domain/brokerNetAssetsHistory.ts": {
       "baseline": {
-        "lines": 0,
-        "statements": 0,
-        "functions": 0,
-        "branches": 0
+        "lines": 98.68,
+        "statements": 95.74,
+        "functions": 100,
+        "branches": 90.78
       },
       "minimum": {
-        "lines": 0,
-        "statements": 0,
-        "functions": 0,
-        "branches": 0
+        "lines": 96.18,
+        "statements": 93.24,
+        "functions": 97.5,
+        "branches": 88.28
       }
     },
     "src/domain/brokerReconciliationMatching.ts": {
       "baseline": {
-        "lines": 0,
-        "statements": 0,
-        "functions": 0,
-        "branches": 0
+        "lines": 100,
+        "statements": 96.18,
+        "functions": 100,
+        "branches": 82.05
       },
       "minimum": {
-        "lines": 0,
-        "statements": 0,
-        "functions": 0,
-        "branches": 0
+        "lines": 97.5,
+        "statements": 93.68,
+        "functions": 97.5,
+        "branches": 79.55
       }
     },
     "src/domain/marginRisk.ts": {
       "baseline": {
-        "lines": 0,
-        "statements": 0,
-        "functions": 0,
-        "branches": 0
+        "lines": 90.65,
+        "statements": 89.17,
+        "functions": 100,
+        "branches": 91.58
       },
       "minimum": {
-        "lines": 0,
-        "statements": 0,
-        "functions": 0,
-        "branches": 0
+        "lines": 88.15,
+        "statements": 86.67,
+        "functions": 97.5,
+        "branches": 89.08
       }
     },
     "src/domain/portfolioPerformance.ts": {
       "baseline": {
-        "lines": 0,
-        "statements": 0,
-        "functions": 0,
-        "branches": 0
+        "lines": 88.58,
+        "statements": 82.98,
+        "functions": 100,
+        "branches": 78.57
       },
       "minimum": {
-        "lines": 0,
-        "statements": 0,
-        "functions": 0,
-        "branches": 0
+        "lines": 86.08,
+        "statements": 80.48,
+        "functions": 97.5,
+        "branches": 76.07
       }
     },
     "src/domain/portfolioPerformanceIntegration.ts": {
       "baseline": {
-        "lines": 0,
-        "statements": 0,
-        "functions": 0,
-        "branches": 0
+        "lines": 95.09,
+        "statements": 95.53,
+        "functions": 100,
+        "branches": 77.19
       },
       "minimum": {
-        "lines": 0,
-        "statements": 0,
-        "functions": 0,
-        "branches": 0
+        "lines": 92.59,
+        "statements": 93.03,
+        "functions": 97.5,
+        "branches": 74.69
       }
     },
     "src/store/commands/cashCushionCommands.ts": {
       "baseline": {
-        "lines": 0,
-        "statements": 0,
-        "functions": 0,
-        "branches": 0
+        "lines": 93.13,
+        "statements": 87.61,
+        "functions": 100,
+        "branches": 81.67
       },
       "minimum": {
-        "lines": 0,
-        "statements": 0,
-        "functions": 0,
-        "branches": 0
+        "lines": 90.63,
+        "statements": 85.11,
+        "functions": 97.5,
+        "branches": 79.17
       }
     },
     "src/store/commands/positionCommands.ts": {
       "baseline": {
-        "lines": 0,
-        "statements": 0,
-        "functions": 0,
-        "branches": 0
+        "lines": 94.5,
+        "statements": 89.1,
+        "functions": 100,
+        "branches": 78.16
       },
       "minimum": {
-        "lines": 0,
-        "statements": 0,
-        "functions": 0,
-        "branches": 0
+        "lines": 92,
+        "statements": 86.6,
+        "functions": 97.5,
+        "branches": 75.66
       }
     }
   }
