@@ -1,7 +1,5 @@
 import type { PortfolioState } from '../types/portfolio';
 import { stripPortfolioDerivedCacheFields } from '../domain/portfolioDerivedCache';
-import { reconcileCloudStateSnapshots } from './cloudSnapshotReconciliation';
-import type { CloudSyncDiagnostic, CloudSyncDiagnosticReason } from './cloudSyncDiagnostics';
 
 export interface CloudStateRecord {
   transactionEvents?: PortfolioState['transactionEvents'];
@@ -86,19 +84,6 @@ export function prepareCloudStateSnapshot(value?: CloudStateInput): CloudStateRe
 }
 
 
-/** Conflict, revision, fingerprint, and diagnostic policy lives in its focused owner. */
-export {
-  areCloudStatePayloadsEqual,
-  buildCloudSyncFailureDiagnostic,
-  buildCloudSyncStatus,
-  classifyCloudSyncFailure,
-  cloudStateFingerprint,
-  hasAesGcmV2Envelope,
-  isCloudRevisionNewer,
-  isCloudRevisionUnchanged,
-  resolveCloudWorkspaceConflict,
-  isValidCloudRevision
-} from './cloudWorkspaceConflictHelpers';
 
 /** Conflict, revision, fingerprint, and diagnostic policy lives in its focused owner. */
 export {
