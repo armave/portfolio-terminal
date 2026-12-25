@@ -1,18 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PortfolioState } from '../types/portfolio';
-import {
-  areCloudStatePayloadsEqual,
-  buildCloudSyncFailureDiagnostic,
-  buildCloudSyncStatus,
-  canonicalCloudStateValue,
-  classifyCloudSyncFailure,
-  cloudStateFingerprint,
-  isCloudRevisionNewer,
-  isCloudRevisionUnchanged,
-  isValidCloudRevision,
-  prepareCloudStateSnapshot,
-  resolveCloudWorkspaceConflict
-} from './cloudWorkspaceSyncHelpers';
+import { prepareCloudStateSnapshot } from './cloudWorkspaceSyncHelpers';
 
 describe('cloud workspace payload helpers', () => {
   it('removes device-only and independently revisioned payloads while retaining approved closed-trade fields', () => {
