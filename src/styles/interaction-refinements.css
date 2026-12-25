@@ -15,15 +15,6 @@
   margin: 0.5rem auto;
 }
 
-#portfolioMetricsGrid {
-  gap: 0.625rem;
-}
-
-#portfolioMetricsGrid>* {
-  border-color: var(--palette-slate-border-16);
-  box-shadow: none;
-}
-
 .portfolio-metric-label,
 .portfolio-micro-heading {
   line-height: 1.45;
@@ -249,10 +240,6 @@ textarea {
   transform: translateY(1px);
 }
 
-#marketInsightsContent {
-  animation: insights-panel-enter 100ms ease-out both;
-}
-
 @keyframes insights-panel-enter {
   from {
     opacity: 0;
@@ -263,10 +250,6 @@ textarea {
     opacity: 1;
     transform: translateY(0);
   }
-}
-
-#auth-container {
-  animation: auth-backdrop-enter 180ms ease-out both;
 }
 
 #auth-container .auth-card {
