@@ -1,4 +1,5 @@
 import { getFreedomStreamLoginBlock, FREEDOM_STREAM_MAX_RETRY_DELAY_MS } from './freedomStreamRetryPolicy';
+import { createFreedomStreamTransport } from './freedomStreamTransport';
 
 export type FreedomQuoteStreamStatus =
   | 'connecting'
@@ -90,24 +91,24 @@ function parseStreamMessage(value: unknown): Record<string, unknown> | null {
 export function createFreedomQuoteStreamRuntime(
   dependencies: FreedomQuoteStreamRuntimeDependencies
 ): FreedomQuoteStreamRuntime {
-  const createSocket = dependencies.createSocket || ((url: string) => new WebSocket(url));
-  const scheduleTimeout = dependencies.scheduleTimeout || ((callback, delayMs) => setTimeout(callback, delayMs));
-  const clearScheduledTimeout = dependencies.clearScheduledTimeout || ((handle) => clearTimeout(handle));
-  const scheduleInterval = dependencies.scheduleInterval || ((callback, delayMs) => setInterval(callback, delayMs));
-  const clearScheduledInterval = dependencies.clearScheduledInterval || ((handle) => clearInterval(handle));
-  const now = dependencies.now || Date.now;
-
-  let active = false;
   let requestedTickers: string[] = [];
+  const transport = createFreedomStreamTransport<FreedomQuoteSocketLike>({
+    buildSocketUrl: dependencies.buildSocketUrl,
+    createSocket: dependencies.createSocket,
+    scheduleTimeout: dependencies.scheduleTimeout,
+    clearScheduledTimeout: dependencies.clearScheduledTimeout,
+    scheduleInterval: dependencies.scheduleInterval,
+    clearScheduledInterval: dependencies.clearScheduledInterval,
+    now: dependencies.now
+  });
+  const now = transport.now;
+  let active = false;
   let activeSessionKey = '';
   let generation = 0;
   let socket: FreedomQuoteSocketLike | null = null;
   let connectPromise: Promise<boolean> | null = null;
-  let heartbeatHandle: ReturnType<typeof setInterval> | null = null;
-  let reconnectHandle: ReturnType<typeof setTimeout> | null = null;
   let reconnectAttempt = 0;
   let connected = false;
-  let lastPongAt = 0;
   let providerRetryAt = 0;
   let marketPaused = false;
 
@@ -115,22 +116,11 @@ export function createFreedomQuoteStreamRuntime(
     dependencies.onStatus?.(status, message);
   };
 
-  const clearHeartbeat = (): void => {
-    if (heartbeatHandle !== null) {
-      clearScheduledInterval(heartbeatHandle);
-      heartbeatHandle = null;
-    }
-  };
-
-  const clearReconnect = (): void => {
-    if (reconnectHandle !== null) {
-      clearScheduledTimeout(reconnectHandle);
-      reconnectHandle = null;
-    }
-  };
+  const clearHeartbeat = (): void => transport.clearHeartbeat();
+  const clearReconnect = (): void => transport.clearReconnect();
 
   const scheduleReconnect = (runGeneration: number): void => {
-    if (!active || runGeneration !== generation || reconnectHandle !== null) return;
+    if (!active || runGeneration !== generation || transport.hasReconnect()) return;
     connected = false;
 
     const marketPause = dependencies.getMarketPause?.();
@@ -144,8 +134,7 @@ export function createFreedomQuoteStreamRuntime(
         Math.max(1_000, requestedDelay),
         FREEDOM_STREAM_MAX_RETRY_DELAY_MS
       );
-      reconnectHandle = scheduleTimeout(() => {
-        reconnectHandle = null;
+      transport.scheduleReconnect(() => {
         if (!active || runGeneration !== generation) return;
         const nextPause = dependencies.getMarketPause?.();
         if (nextPause?.paused) {
@@ -169,8 +158,7 @@ export function createFreedomQuoteStreamRuntime(
       Math.min(reconnectAttempt, QUOTE_STREAM_RECONNECT_DELAYS_MS.length - 1)
     ];
     reconnectAttempt += 1;
-    reconnectHandle = scheduleTimeout(() => {
-      reconnectHandle = null;
+    transport.scheduleReconnect(() => {
       if (!active || runGeneration !== generation) return;
       const pending = connect(runGeneration);
       connectPromise = pending;
@@ -181,10 +169,9 @@ export function createFreedomQuoteStreamRuntime(
   };
 
   const scheduleProviderRetry = (runGeneration: number, retryAt: number): void => {
-    if (!active || runGeneration !== generation || reconnectHandle !== null) return;
+    if (!active || runGeneration !== generation || transport.hasReconnect()) return;
     const delayMs = Math.min(Math.max(0, retryAt - now()), FREEDOM_STREAM_MAX_RETRY_DELAY_MS);
-    reconnectHandle = scheduleTimeout(() => {
-      reconnectHandle = null;
+    transport.scheduleReconnect(() => {
       if (!active || runGeneration !== generation) return;
       if (now() < retryAt) {
         scheduleProviderRetry(runGeneration, retryAt);
@@ -201,42 +188,24 @@ export function createFreedomQuoteStreamRuntime(
 
   const connect = async (runGeneration: number): Promise<boolean> => {
     reportStatus(reconnectAttempt === 0 ? 'connecting' : 'reconnecting');
-    let ticket: { ticket: string };
+    let socketReadyPromise: Promise<boolean> | null = null;
     try {
-      ticket = await dependencies.createTicket(requestedTickers);
-      providerRetryAt = 0;
-    } catch (error) {
-      const loginBlock = getFreedomStreamLoginBlock(error, now());
-      if (loginBlock && active && runGeneration === generation) {
-        connected = false;
-        lastPongAt = 0;
-        providerRetryAt = loginBlock.retryAfterMs === null
-          ? Number.POSITIVE_INFINITY
-          : now() + loginBlock.retryAfterMs;
-        reportStatus('blocked', loginBlock.message);
-        if (loginBlock.retryAfterMs !== null) {
-          scheduleProviderRetry(runGeneration, providerRetryAt);
-        }
-        return false;
-      }
-      if (active && runGeneration === generation) scheduleReconnect(runGeneration);
-      throw error instanceof Error ? error : new Error(String(error));
-    }
-    if (!active || runGeneration !== generation) return false;
-
-    const nextSocket = createSocket(dependencies.buildSocketUrl(ticket.ticket));
-    socket = nextSocket;
-
-    return await new Promise<boolean>((resolve, reject) => {
+      const opened = await transport.openTicketedSocket(
+        () => dependencies.createTicket(requestedTickers),
+        () => active && runGeneration === generation,
+        (createdSocket) => {
+          socket = createdSocket;
+          const nextSocket = createdSocket;
+          socketReadyPromise = new Promise<boolean>((resolve, reject) => {
       let settled = false;
       const finish = (error?: Error): void => {
         if (settled) return;
         settled = true;
-        clearScheduledTimeout(timeoutHandle);
+        transport.clearTimeout(timeoutHandle);
         if (error) reject(error);
         else resolve(true);
       };
-      const timeoutHandle = scheduleTimeout(() => {
+      const timeoutHandle = transport.scheduleTimeout(() => {
         finish(new Error('Timed out while establishing the live TradeNet quote socket.'));
         try { nextSocket.close(4000, 'Quote stream connection timeout'); } catch { /* ignore */ }
       }, QUOTE_STREAM_CONNECT_TIMEOUT_MS);
@@ -246,18 +215,15 @@ export function createFreedomQuoteStreamRuntime(
           try { nextSocket.close(1000, 'Quote stream no longer active'); } catch { /* ignore */ }
           return;
         }
-        clearHeartbeat();
-        lastPongAt = now();
-        heartbeatHandle = scheduleInterval(() => {
-          if (nextSocket.readyState !== 1) return;
-          if (lastPongAt > 0 && now() - lastPongAt > QUOTE_STREAM_PONG_TIMEOUT_MS) {
+        transport.startHeartbeat(nextSocket, {
+          intervalMs: QUOTE_STREAM_HEARTBEAT_MS,
+          staleAfterMs: QUOTE_STREAM_PONG_TIMEOUT_MS,
+          onStale: (staleSocket) => {
             connected = false;
             reportStatus('disconnected', 'The live TradeNet quote stream heartbeat timed out.');
-            try { nextSocket.close(4000, 'Quote stream heartbeat timeout'); } catch { /* close event may already be pending */ }
-            return;
+            try { staleSocket.close(4000, 'Quote stream heartbeat timeout'); } catch { /* close event may already be pending */ }
           }
-          try { nextSocket.send('ping'); } catch { /* close event will reconnect */ }
-        }, QUOTE_STREAM_HEARTBEAT_MS);
+        });
       });
 
       nextSocket.addEventListener('message', (event) => {
@@ -270,12 +236,12 @@ export function createFreedomQuoteStreamRuntime(
           if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) continue;
           const message = candidate as Record<string, unknown>;
           if (message.type === 'pong') {
-            lastPongAt = now();
+            transport.touchHeartbeat()
             continue;
           }
           if (message.type === 'ready' || (message.type === 'status' && message.status === 'connected')) {
             connected = true;
-            lastPongAt = now();
+            transport.touchHeartbeat()
             reconnectAttempt = 0;
             marketPaused = false;
             reportStatus('connected');
@@ -319,12 +285,14 @@ nextSocket.addEventListener('error', () => {
         // heartbeat. It may settle its own connect promise, but cannot mutate
         // shared connection state owned by the current generation.
         if (runGeneration !== generation || socket !== nextSocket) {
+          transport.releaseSocket(nextSocket);
           if (!settled) finish(new Error('The live TradeNet quote socket closed before it became ready.'));
           return;
         }
+        transport.releaseSocket(nextSocket);
         clearHeartbeat();
         connected = false;
-        lastPongAt = 0;
+        transport.clearHeartbeat()
         socket = null;
         if (!settled) finish(new Error('The live TradeNet quote socket closed before it became ready.'));
         if (active) {
@@ -336,12 +304,36 @@ nextSocket.addEventListener('error', () => {
       if (runGeneration === generation && socket === nextSocket) {
         clearHeartbeat();
         connected = false;
-        lastPongAt = 0;
+        transport.clearHeartbeat()
         socket = null;
         if (active) scheduleReconnect(runGeneration);
       }
       throw error instanceof Error ? error : new Error(String(error));
     });
+        }
+      );
+      if (!opened) return false;
+      providerRetryAt = 0;
+        } catch (error) {
+      const loginBlock = getFreedomStreamLoginBlock(error, now());
+      if (loginBlock && active && runGeneration === generation) {
+        connected = false;
+        transport.clearHeartbeat()
+        providerRetryAt = loginBlock.retryAfterMs === null
+          ? Number.POSITIVE_INFINITY
+          : now() + loginBlock.retryAfterMs;
+        reportStatus('blocked', loginBlock.message);
+        if (loginBlock.retryAfterMs !== null) {
+          scheduleProviderRetry(runGeneration, providerRetryAt);
+        }
+        return false;
+      }
+      if (active && runGeneration === generation) scheduleReconnect(runGeneration);
+      throw error instanceof Error ? error : new Error(String(error));
+    }
+
+    if (!active || runGeneration !== generation) return false;
+    return await (socketReadyPromise ?? Promise.resolve(false));
   };
 
   const start = async (tickers: string[], sessionKey: string): Promise<boolean> => {
@@ -367,7 +359,7 @@ nextSocket.addEventListener('error', () => {
       // can resume immediately without waiting for the old pause timeout.
       if (providerRetryAt > now() || connected || socket?.readyState === 1) return true;
       if (connectPromise) return connectPromise;
-      if (reconnectHandle !== null) {
+      if (transport.hasReconnect()) {
         const marketPause = dependencies.getMarketPause?.();
         if (marketPaused && !marketPause?.paused) {
           clearReconnect();
@@ -383,12 +375,10 @@ nextSocket.addEventListener('error', () => {
       clearHeartbeat();
       const previousSocket = socket;
       socket = null;
-      if (previousSocket) {
-        try { previousSocket.close(1000, 'Quote stream subscription changed'); } catch { /* ignore */ }
-      }
+      if (previousSocket) transport.closeSocket(previousSocket, 1000, 'Quote stream subscription changed');
       active = true;
       connected = false;
-      lastPongAt = 0;
+      transport.clearHeartbeat()
       requestedTickers = normalized;
       activeSessionKey = sessionKey;
       reconnectAttempt = 0;
@@ -411,7 +401,7 @@ nextSocket.addEventListener('error', () => {
     active = false;
     generation += 1;
     connected = false;
-    lastPongAt = 0;
+    transport.clearHeartbeat()
     requestedTickers = [];
     activeSessionKey = '';
     reconnectAttempt = 0;
@@ -419,19 +409,16 @@ nextSocket.addEventListener('error', () => {
     marketPaused = false;
     clearReconnect();
     clearHeartbeat();
-    const previousSocket = socket;
     socket = null;
     connectPromise = null;
-    if (previousSocket) {
-      try { previousSocket.close(1000, 'Quote stream stopped'); } catch { /* ignore */ }
-    }
+    transport.dispose(1000, 'Quote stream stopped');
     reportStatus('disconnected');
   }
 
   return {
     start,
     stop,
-    isConnected: () => connected && socket?.readyState === 1 && lastPongAt > 0 && now() - lastPongAt <= QUOTE_STREAM_PONG_TIMEOUT_MS,
+    isConnected: () => connected && socket?.readyState === 1 && transport.hasFreshHeartbeat(QUOTE_STREAM_PONG_TIMEOUT_MS),
     isSocketOpen: () => active && socket?.readyState === 1,
     isSubscribed: (ticker) => requestedTickers.includes(ticker.trim().toUpperCase()),
     isForSession: (sessionKey) => active && activeSessionKey === sessionKey
