@@ -10,13 +10,13 @@ The new `worker/tenantDirectorySchema.js`, `worker/cloudRecordChunking.js`, and 
 
 The live-quote snapshot transformer baseline was measured from PR CI run [#7548](https://github.com/armave/portfolio-terminal/actions/runs/51227915460) on exact commit [`336e16e48eac584e8853c6d5f977a2ef3bd25c10`](https://github.com/armave/portfolio-terminal/commit/336e16e48eac584e8853c6d5f977a2ef3bd25c10), captured on **2026-12-23**. The same report refreshed the `portfolioStore.ts` baseline after the extraction and recorded the unchanged Trades history coordinator coverage under its new application-layer path.
 
-The Freedom route decomposition and v3 broker-stream ownership baseline was measured from successful PR CI run [#51572220638](https://github.com/armave/portfolio-terminal/actions/runs/51572220638) on exact commit [`52927ab60d3476de1e17870206760f9437da0986`](https://github.com/armave/portfolio-terminal/commit/52927ab60d3476de1e17870206760f9437da0986), captured on **2026-12-24**. This report records fresh baselines for `worker.js`, `state-store.js`, `worker/brokerStreamStore.js`, the `worker/freedomRoutes.js` composition root, and all four extracted Freedom modules. New-module minimums are set 2–3 percentage points below the measured values; all pre-existing minimums are retained unchanged.
+The Freedom route decomposition and v3 broker-stream ownership baseline was measured from successful PR CI run [#51572220638](https://github.com/armave/portfolio-terminal/actions/runs/51572220638) on exact commit [`52927ab60d3476de1e17870206760f9437da0986`](https://github.com/armave/portfolio-terminal/commit/52927ab60d3476de1e17870206760f9437da0986), captured on **2026-12-24**. This report records fresh baselines for `worker.js`, `state-store.js`, `worker/brokerStreamStore.js`, the `worker/freedomRoutes.js` composition root, and all four extracted Freedom modules. New-module minimums are set 2–3 percentage points below the measured values; all pre-existing minimums are retained unchanged. The stream proxy/ticket extraction and refreshed Worker route coverage baselines were measured from successful PR CI run [#51744902855](https://github.com/armave/portfolio-terminal/actions/runs/51744902855) on exact commit [`5443cee844ac1469c092596753365911cccfc911`](https://github.com/armave/portfolio-terminal/commit/5443cee844ac1469c092596753365911cccfc911), captured on **2026-12-25**. This report refreshes `freedomAccountRoutes.js`, `freedomStreamRoutes.js`, `stateRoutes.js`, and `tenantRoutes.js`, and adds measured baselines for `freedomStreamProxy.js` and `freedomStreamTickets.js`. New and refreshed minimums are measured minus 2–3 percentage points, except where the requested 80% stream-branch target requires an 80% floor; no existing floor is weakened.
 
 This is a fresh report from the exact development base used for the implementation. The production baseline was independently checked against [main CI run #6053](https://github.com/armave/portfolio-terminal/actions/runs/48031474995) on commit [`b1cea8d44b98c7fa1d8cabcab1c36b9d3cd67b62`](https://github.com/armave/portfolio-terminal/commit/b1cea8d44b98c7fa1d8cabcab1c36b9d3cd67b62); every configured main-branch module also met these minimums. The older [aggregate coverage baseline](coverage-baseline-2026-11-17.md) remains a historical record.
 
 ## Scope
 
-The policy currently protects 32 production modules across financial calculations, transaction history, portfolio persistence, synchronization, and Worker/DO authorization and broker-integration boundaries:
+The policy currently protects 39 production modules across financial calculations, transaction history, portfolio persistence, synchronization, and Worker/DO authorization and broker-integration boundaries:
 
 - Financial transaction, lot, journal, cost-basis, fee, cashflow, and attribution modules.
 - Canonical portfolio store, migration, subscription, and Trades history synchronization modules.
@@ -47,8 +47,12 @@ Each cell shows **measured baseline / enforced minimum**. Values are percentages
 | `worker/brokerStreamStore.js` | 86.19 / 85 | 82.19 / 82 | 90.00 / 85 | 79.12 / 75 |
 | `worker/freedomRoutes.js` | 100.00 / 76 | 100.00 / 73 | 100.00 / 74 | 100.00 / 65 |
 | `worker/freedomSanitizers.js` | 97.61 / 95 | 94.15 / 92 | 100.00 / 98 | 81.67 / 79 |
-| `worker/freedomStreamRoutes.js` | 78.02 / 75 | 75.07 / 72 | 80.00 / 77 | 62.50 / 60 |
-| `worker/freedomAccountRoutes.js` | 62.50 / 60 | 61.36 / 59 | 50.00 / 48 | 68.75 / 66 |
+| `worker/freedomStreamRoutes.js` | 92.85 / 90.35 | 92.10 / 89.60 | 90.00 / 87.50 | 80.68 / 80.00 |
+| `worker/freedomStreamProxy.js` | 91.35 / 88.85 | 87.90 / 85.40 | 88.40 / 85.90 | 80.12 / 80.00 |
+| `worker/freedomStreamTickets.js` | 100.00 / 97.50 | 97.22 / 94.72 | 87.50 / 85.00 | 90.21 / 87.71 |
+| `worker/freedomAccountRoutes.js` | 92.96 / 90.46 | 93.18 / 90.68 | 100.00 / 97.50 | 92.85 / 90.35 |
+| `worker/stateRoutes.js` | 100.00 / 97.50 | 100.00 / 97.50 | 100.00 / 97.50 | 100.00 / 97.50 |
+| `worker/tenantRoutes.js` | 99.01 / 96.51 | 98.43 / 95.93 | 100.00 / 97.50 | 96.22 / 93.72 |
 | `worker/freedomMarketDataRoutes.js` | 84.80 / 82 | 82.94 / 80 | 75.00 / 72 | 80.14 / 78 |
 | `src/domain/brokerTransactionReconciliation.ts` | 97.59 / 95 | 94.05 / 92 | 92.55 / 90 | 85.02 / 82 |
 | `src/domain/closedHistoryFeeAudit.ts` | 85.56 / 83 | 83.25 / 80 | 100.00 / 98 | 70.52 / 68 |
