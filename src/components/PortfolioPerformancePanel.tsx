@@ -480,6 +480,7 @@ export function PortfolioPerformancePanel({ isAdmin }: { isAdmin: boolean }) {
                     <div class="mt-1 font-mono tabular-nums text-slate-200">{formatMoney(value, currency)}</div>
                   </div>
                 ))}
+              </div>
             </InfoDisclosure>
           )}
 
