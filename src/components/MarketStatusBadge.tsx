@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
+import { useSharedUiClock } from '../ui/useSharedUiClock';
 import { fetchFreedomMarketStatus, type FreedomMarketStatusResponse } from '../services/api';
 import { getAppLanguage, translateText } from '../services/i18n';
 import { useApplicationRuntime } from '../ui/ApplicationRuntimeContext';
@@ -16,6 +17,63 @@ import {
 } from '../services/marketSessionStatus';
 
 const MARKET_STATUS_REFRESH_MS = 5 * 60 * 1000;
+
+export interface MarketStatusRefreshEnvironment {
+  isVisible: () => boolean;
+  setInterval: (callback: () => void, intervalMs: number) => number;
+  clearInterval: (intervalId: number) => void;
+  addVisibilityChangeListener: (listener: () => void) => void;
+  removeVisibilityChangeListener: (listener: () => void) => void;
+}
+
+/** Owns the authenticated market-status cadence and pauses it while the page is hidden. */
+export function createMarketStatusRefreshScheduler(
+  refresh: () => void,
+  isEnabled: () => boolean,
+  environment: MarketStatusRefreshEnvironment
+) {
+  let intervalId: number | undefined;
+  let disposed = false;
+
+  const clear = (): void => {
+    if (intervalId === undefined) return;
+    environment.clearInterval(intervalId);
+    intervalId = undefined;
+  };
+
+  const start = (): void => {
+    if (disposed || !isEnabled() || !environment.isVisible() || intervalId !== undefined) return;
+    intervalId = environment.setInterval(() => {
+      if (disposed || !isEnabled() || !environment.isVisible()) {
+        clear();
+        return;
+      }
+      refresh();
+    }, MARKET_STATUS_REFRESH_MS);
+  };
+
+  const handleVisibilityChange = (): void => {
+    if (!environment.isVisible()) {
+      clear();
+      return;
+    }
+    start();
+    if (!disposed && isEnabled()) refresh();
+  };
+
+  environment.addVisibilityChangeListener(handleVisibilityChange);
+
+  return {
+    start,
+    stop: clear,
+    dispose: (): void => {
+      if (disposed) return;
+      disposed = true;
+      clear();
+      environment.removeVisibilityChangeListener(handleVisibilityChange);
+    }
+  };
+}
 
 export type MarketSessionStatus = 'PREMARKET' | 'MARKET' | 'POSTMARKET' | 'OVERNIGHT' | 'CLOSED' | 'MIXED';
 
@@ -229,7 +287,8 @@ export function MarketStatusBadge({ isAdmin }: { isAdmin: boolean }) {
   const [hasAuthenticatedSession, setHasAuthenticatedSession] = useState(false);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
-  const [now, setNow] = useState(() => new Date());
+  const nowMs = useSharedUiClock(1_000, hasAuthenticatedSession);
+  const now = new Date(nowMs);
   const status = resolveEffectiveMarketStatus(snapshot?.marketStatus.status, snapshot?.updatedAt, now);
 
   useEffect(() => {
@@ -293,6 +352,18 @@ export function MarketStatusBadge({ isAdmin }: { isAdmin: boolean }) {
       }
     };
 
+    const refreshScheduler = createMarketStatusRefreshScheduler(
+      () => void refresh(),
+      () => authenticated,
+      {
+        isVisible: () => document.visibilityState !== 'hidden',
+        setInterval: (callback, intervalMs) => window.setInterval(callback, intervalMs),
+        clearInterval: (intervalId) => window.clearInterval(intervalId),
+        addVisibilityChangeListener: (listener) => document.addEventListener('visibilitychange', listener),
+        removeVisibilityChangeListener: (listener) => document.removeEventListener('visibilitychange', listener)
+      }
+    );
+
     const handleUserChanged = (user: AuthUser | null) => {
       const nextIdentity = user
         ? `${user.role}:${user.id}`
@@ -300,6 +371,7 @@ export function MarketStatusBadge({ isAdmin }: { isAdmin: boolean }) {
       // Startup can publish the same identity more than once (credential
       // validation followed by workspace hydration). Ignore those repeats.
       if (nextIdentity === activeIdentity) return;
+      refreshScheduler.stop();
       activeIdentity = nextIdentity;
       authGeneration += 1;
       clearMarketSessionStatusSnapshot();
@@ -317,32 +389,19 @@ export function MarketStatusBadge({ isAdmin }: { isAdmin: boolean }) {
       }
 
       setLoading(true);
+      refreshScheduler.start();
       void refresh();
     };
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === 'visible') void refresh();
-    };
     const unsubscribeAuthUser = applicationRuntime.auth.subscribe(handleUserChanged);
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-    // The first authenticated user event starts the initial request. Do not
-    // fetch before identity resolution; that request would race the auth event.
-    const intervalId = window.setInterval(() => void refresh(), MARKET_STATUS_REFRESH_MS);
 
     return () => {
       active = false;
       clearMarketSessionStatusSnapshot();
-      window.clearInterval(intervalId);
+      refreshScheduler.dispose();
       if (transitionTimeoutId !== undefined) window.clearTimeout(transitionTimeoutId);
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
       unsubscribeAuthUser();
     };
   }, [applicationRuntime]);
-
-  useEffect(() => {
-    if (!hasAuthenticatedSession) return;
-    const intervalId = window.setInterval(() => setNow(new Date()), 1000);
-    return () => window.clearInterval(intervalId);
-  }, [hasAuthenticatedSession]);
 
   if (!hasAuthenticatedSession) return null;
 
