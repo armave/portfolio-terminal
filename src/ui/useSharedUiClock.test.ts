@@ -81,10 +81,12 @@ describe('shared visibility-aware UI clock', () => {
     const unsubscribe = registry.subscribe(30_000, listener);
 
     expect(fixture.intervals.size).toBe(1);
+    const queuedTick = [...fixture.intervals.values()][0].callback;
     fixture.setVisible(false);
     expect(fixture.intervals.size).toBe(0);
 
     fixture.setNow(20_000);
+    queuedTick();
     fixture.fireIntervals();
     expect(listener).not.toHaveBeenCalled();
 

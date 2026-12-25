@@ -32,7 +32,14 @@ export function createSharedUiClockRegistry(environment: SharedUiClockEnvironmen
 
   const start = (intervalMs: number, bucket: ClockBucket): void => {
     if (bucket.subscribers.size === 0 || bucket.intervalId !== null || !environment.isVisible()) return;
-    bucket.intervalId = environment.setInterval(() => emit(bucket), intervalMs);
+    const tick = (): void => {
+      if (!environment.isVisible()) {
+        stop(bucket);
+        return;
+      }
+      emit(bucket);
+    };
+    bucket.intervalId = environment.setInterval(tick, intervalMs);
   };
 
   const handleVisibilityChange = (): void => {
