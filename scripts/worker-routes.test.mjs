@@ -237,9 +237,12 @@ describe("Worker market proxy routes", () => {
     const url = new URL("https://worker.test/?action=gemini");
     /** @type {AbortSignal[]} */
     const requestSignals = [];
+    /** @type {number[]} */
+    const requestStartedAt = [];
     const deps = marketSetup({ fetch: vi.fn((_input, init) => new Promise((_resolve, reject) => {
       const signal = init.signal;
       requestSignals.push(signal);
+      requestStartedAt.push(Date.now());
       if (signal.aborted) {
         reject(signal.reason);
         return;
@@ -251,7 +254,9 @@ describe("Worker market proxy routes", () => {
     }), { GEMINI_KEY: "key" }, url, "gemini", "", cors, deps);
 
     await vi.waitFor(() => expect(deps.fetch).toHaveBeenCalledOnce(), { timeout: 1_000 });
-    await vi.advanceTimersByTimeAsync(14_999);
+    const remainingAttemptBudget = 15_000 - (Date.now() - requestStartedAt[0]);
+    expect(remainingAttemptBudget).toBeGreaterThan(1);
+    await vi.advanceTimersByTimeAsync(remainingAttemptBudget - 1);
     expect(requestSignals[0].aborted).toBe(false);
     await vi.advanceTimersByTimeAsync(1);
     expect(requestSignals[0].aborted).toBe(true);
