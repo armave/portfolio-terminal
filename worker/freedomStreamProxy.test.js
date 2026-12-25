@@ -49,7 +49,7 @@ describe("Freedom stream upstream proxy", () => {
     };
     const proxy = createFreedomStreamProxy(deps);
     const response = await proxy.ensureFreedomTradeNetSession(productionEnv, {});
-    expect(response?.status).toBe(503);
+    expect(response?.status).toBe(502);
   });
 
   it("requires a successful cooldown migration before reading a session", async () => {

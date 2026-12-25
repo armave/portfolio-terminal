@@ -46,9 +46,9 @@ async function runCron(env) {
 describe("scheduled broker Net Assets capture", () => {
   afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
   it("captures the latest completed New York report date using the broker report", async () => {
-    const h = harness(); vi.stubGlobal("fetch", h.upstream); await runCron(h.env);
+    const h = harness({ existingDates: ["2026-12-17", "2026-12-18", "2026-12-21", "2026-12-22"] }); vi.stubGlobal("fetch", h.upstream); await runCron(h.env);
     expect(h.reportDates).toEqual(["2026-12-23"]);
-    expect(h.observations[0]).toMatchObject({ reportDate: "2026-12-23", netAssets: 12_345.67, currency: "USD", source: "tradenet-broker-report", reportType: "account_at_end", timePeriod: "23:59:59" });
+    expect(h.observations.find(row => row.reportDate === "2026-12-23")).toMatchObject({ reportDate: "2026-12-23", netAssets: 12_345.67, currency: "USD", source: "tradenet-broker-report", reportType: "account_at_end", timePeriod: "23:59:59" });
     expect(h.internalPaths).toContain("/internal/freedom-tradenet-cooldown/migration");
     expect(h.internalPaths).toContain("/internal/freedom-tradenet-session");
   });

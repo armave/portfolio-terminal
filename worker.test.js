@@ -8186,7 +8186,7 @@ describe("server diagnostic log redaction", () => {
 
   it("keeps Worker and Durable Object failure call sites free of raw error serialization", () => {
     const workerSource = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
-    const freedomRoutesSource = readFileSync(new URL("./worker/freedomStreamRoutes.js", import.meta.url), "utf8");
+    const freedomStreamTicketsSource = readFileSync(new URL("./worker/freedomStreamTickets.js", import.meta.url), "utf8");
     const stateStoreSource = readFileSync(new URL("./state-store.js", import.meta.url), "utf8");
     expect(workerSource).not.toContain('console.error("Persistent TradeNet quote socket failed", error)');
     expect(workerSource).not.toContain('console.error("Persistent TradeNet account socket failed", error)');
@@ -8194,13 +8194,13 @@ describe("server diagnostic log redaction", () => {
     expect(workerSource).not.toContain('console.error("Account Durable Object request failed", error)');
     expect(workerSource).not.toContain("...fields");
     expect(stateStoreSource).not.toContain('error instanceof Error ? error.message : "unknown error"');
-    expect(freedomRoutesSource).toContain('logServerDiagnostic("error", route.event, error)');
+    expect(freedomStreamTicketsSource).toContain('logServerDiagnostic("error", route.event, error)');
     for (const event of [
       "tradenet_quote_stream_failed",
       "tradenet_account_stream_failed",
       "tradenet_market_depth_stream_failed"
     ]) {
-      expect(freedomRoutesSource).toContain(`event: "${event}"`);
+      expect(freedomStreamTicketsSource).toContain(`event: "${event}"`);
     }
     expect(stateStoreSource).toContain('logServerDiagnostic("warn", "session_cleanup_deferred", error)');
   });

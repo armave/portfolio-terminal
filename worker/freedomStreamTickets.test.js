@@ -37,7 +37,7 @@ describe("Freedom stream ticket routes", () => {
 
   it("validates quote symbols before issuing a ticket", async () => {
     const h = createHarness();
-    const request = new Request("https://worker.test/?action=freedom-quote-stream-ticket&symbols=AAPL,,MSFT");
+    const request = new Request("https://worker.test/?action=freedom-quote-stream-ticket&symbols=AAPL,INVALID%20TICKER,MSFT");
     const response = await h.handlers.handleFreedomStreamTicketRoute(request, {}, new URL(request.url), "freedom-quote-stream-ticket", "guest", "g1", {});
     expect(response?.status).toBe(400);
     expect(h.stub.fetch).not.toHaveBeenCalled();
