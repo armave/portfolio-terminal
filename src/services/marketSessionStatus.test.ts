@@ -3,8 +3,8 @@ import {
   clearMarketSessionStatusSnapshot,
   getMarketDataSessionResolution,
   getMarketDepthAvailability,
-  isMarketDepthDisabled,
   getQuoteStreamPauseResolution,
+  isMarketDepthDisabled,
   isMarketDataSessionClosed,
   setMarketSessionStatusLoading,
   setMarketSessionStatusSnapshot,
@@ -13,18 +13,21 @@ import {
 } from './marketSessionStatus';
 
 describe('shared market-session source selection', () => {
-  it('fails closed until an authenticated fresh status is available', () => {
+  it('keeps unknown market status distinct without disabling the read-only probe', () => {
     const now = new Date('2026-12-07T15:00:00.000Z').getTime();
     expect(getMarketDepthAvailability(now)).toBe('checking');
+    expect(isMarketDepthDisabled(getMarketDepthAvailability(now))).toBe(false);
 
     setMarketSessionStatusLoading();
     expect(getMarketDepthAvailability(now)).toBe('checking');
+    expect(isMarketDepthDisabled(getMarketDepthAvailability(now))).toBe(false);
 
     setMarketSessionStatusSnapshot('MARKET', now);
     expect(getMarketDepthAvailability(now)).toBe('available');
 
     setMarketSessionStatusUnavailable();
     expect(getMarketDepthAvailability(now)).toBe('unavailable');
+    expect(isMarketDepthDisabled(getMarketDepthAvailability(now))).toBe(false);
   });
 
   it('enables fresh open and mixed phases, but disables confirmed closed and stale phases', () => {
