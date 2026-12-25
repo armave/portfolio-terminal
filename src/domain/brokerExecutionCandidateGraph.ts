@@ -78,6 +78,19 @@ export function buildBrokerExecutionCandidateGraph(input: {
   const ambiguousBrokerIndices = new Set<number>();
   const ambiguousAppIndices = new Set<number>();
 
+  const compareCandidate = (broker: NormalizedExecution, app: PortfolioTransactionEvent) => {
+    const side = eventSide(app);
+    if (ticker(app.ticker) !== broker.ticker || side !== broker.side) return false;
+    // A stable provider fill reference is an identity constraint, not merely
+    // a score bonus. Another nearby fill must never claim this app event.
+    const externalReferenceId = text(app.externalReferenceId);
+    if (externalReferenceId && externalReferenceId !== broker.id) return false;
+    const appCurrency = currency(app.currency);
+    if (appCurrency && broker.currency && appCurrency !== broker.currency &&
+      externalReferenceId !== broker.id) return false;
+    return true;
+  };
+
   const candidatesByBroker = new Map<number, ExecutionMatchCandidate[]>();
 
   // Build the full candidate graph before consuming any records. This prevents
