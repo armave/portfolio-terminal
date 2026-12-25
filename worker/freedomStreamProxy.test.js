@@ -131,4 +131,107 @@ describe("Freedom stream upstream proxy", () => {
     expect(h.proxy.sanitizeFreedomStreamQuote({ q: [{ c: "AAPL", ltp: 100, secret: "x" }] }, "AAPL")).toEqual({ c: "AAPL", ltp: 100 });
     expect(() => h.proxy.sanitizeFreedomStreamQuote({ q: [{ c: "MSFT", ltp: 200 }] }, "AAPL")).toThrow();
   });
+
+  it("sanitizes order snapshots and trade diagnostics from the authenticated orders event", async () => {
+    const orderPayload = [{
+      id: "order-1", instr: "AAPL.US", oper: 1, price: "10.5", quantity: "2",
+      status: "open", brokerSecret: "must-not-escape",
+      trade: [{ id: "trade-1", date: "2026-12-24", p: "10.5", q: "2", v: "21", profit: "1.5", secret: "private" }]
+    }];
+    const h = createHarness({ onSend: (_packet, socket) => {
+      queueMicrotask(() => socket.emit("message", { data: JSON.stringify(userData) }));
+      queueMicrotask(() => socket.emit("message", { data: JSON.stringify(["orders", orderPayload]) }));
+    } });
+    const result = await h.proxy.diagnoseFreedomOrdersStream(productionEnv, {});
+    expect(result).toMatchObject({
+      connectionOpened: true,
+      userDataReceived: true,
+      ordersEventReceived: true,
+      phase: "orders_event_received",
+      ordersPayloadType: "array",
+      ordersPreviewCount: 1,
+      ordersTradeOrdersCount: 1,
+      ordersTradeCount: 1
+    });
+    expect(result.ordersSnapshot.order[0]).toMatchObject({ order_id: "order-1", instr: "AAPL.US", p: 10.5, q: 2 });
+    expect(result.tradesSnapshot.trade[0]).toMatchObject({ order_id: "order-1", instr: "AAPL.US", side: "BUY", p: 10.5, q: 2, v: 21 });
+    expect(result.diagnostics?.ordersPreview?.[0]).not.toHaveProperty("order_id");
+    expect(JSON.stringify(result.diagnostics)).not.toContain("brokerSecret");
+    expect(JSON.stringify(result.diagnostics)).not.toContain("must-not-escape");
+    expect(h.socket.closeCode).toBe(1000);
+  });
+
+  it("handles object-wrapped and malformed orders payloads without leaking raw fields", async () => {
+    const h = createHarness({ onSend: (_packet, socket) => {
+      queueMicrotask(() => socket.emit("message", { data: JSON.stringify(userData) }));
+      queueMicrotask(() => socket.emit("message", { data: JSON.stringify(["orders", { orders: [{ id: "order-2", instr: "MSFT", secret: "private" }] }]) }));
+    } });
+    const objectResult = await h.proxy.diagnoseFreedomOrdersStream(productionEnv, {});
+    expect(objectResult).toMatchObject({ ordersPayloadType: "object", ordersEventReceived: true, ordersPreviewCount: 1 });
+    expect(JSON.stringify(objectResult.diagnostics)).not.toContain("private");
+
+    const malformed = createHarness({ onSend: (_packet, socket) => {
+      queueMicrotask(() => socket.emit("message", { data: JSON.stringify(userData) }));
+      queueMicrotask(() => socket.emit("message", { data: JSON.stringify(["orders", "not-an-array"]) }));
+    } });
+    const malformedResult = await malformed.proxy.diagnoseFreedomOrdersStream(productionEnv, {});
+    expect(malformedResult).toMatchObject({ ordersPayloadType: "string", ordersEventReceived: true, ordersPreviewCount: 0 });
+  });
+
+  it("reports an orders subscription send failure with a safe upstream status", async () => {
+    const h = createHarness({ onSend: () => { throw new Error("private socket send detail"); } });
+    await expect(h.proxy.diagnoseFreedomOrdersStream(productionEnv, {}))
+      .rejects.toMatchObject({ status: 502, diagnostics: { phase: "subscription_send_failed" } });
+    expect(h.socket.closeCode).toBe(1000);
+  });
+
+  it("records orders socket error and close events without waiting for the event timeout", async () => {
+    const h = createHarness({ onSend: (_packet, socket) => {
+      queueMicrotask(() => socket.emit("error", {}));
+      queueMicrotask(() => socket.emit("close", { code: 1006 }));
+    } });
+    const result = await h.proxy.diagnoseFreedomOrdersStream(productionEnv, {});
+    expect(result).toMatchObject({ socketErrorObserved: true, closeCode: 1006, phase: "connection_closed" });
+  });
+
+  it("uses direct login only in test/development when the isolated session binding is absent", async () => {
+    const socket = new FakeSocket();
+    socket.onSend = (_packet, target) => {
+      queueMicrotask(() => target.emit("message", { data: JSON.stringify(userData) }));
+      queueMicrotask(() => target.emit("message", { data: JSON.stringify(portfolioEvent) }));
+    };
+    const dependencies = {
+      getBrokerStreamStub: vi.fn(() => null),
+      ensureBrokerStreamCooldownMigrated: vi.fn(),
+      fetchWithTimeout: vi.fn(async () => Response.json({
+        success: true, logged: true, SID: "direct-login-session-sentinel", real: true
+      })),
+      logServerDiagnostic: vi.fn()
+    };
+    vi.mocked(openTradeNetWebSocket).mockResolvedValueOnce({ status: 101, webSocket: socket });
+    const proxy = createFreedomStreamProxy(dependencies);
+    const result = await proxy.diagnoseFreedomEventStream({
+      ENVIRONMENT: "test", FREEDOM_LOGIN: "test-login", FREEDOM_PASSWORD: "test-password"
+    }, "portfolio", true, undefined, undefined, 0, {});
+    expect(result.eventReceived).toBe(true);
+    expect(dependencies.fetchWithTimeout).toHaveBeenCalledOnce();
+    expect(String(dependencies.fetchWithTimeout.mock.calls[0][1].body)).not.toContain("test-password");
+  });
+
+  it("rejects direct login without test credentials and classifies malformed login responses", async () => {
+    const dependencies = {
+      getBrokerStreamStub: vi.fn(() => null),
+      ensureBrokerStreamCooldownMigrated: vi.fn(),
+      fetchWithTimeout: vi.fn(async () => Response.json({ success: false, logged: false })),
+      logServerDiagnostic: vi.fn()
+    };
+    const proxy = createFreedomStreamProxy(dependencies);
+    await expect(proxy.diagnoseFreedomEventStream({ ENVIRONMENT: "test" }, "portfolio", false, undefined, undefined, 0, {}))
+      .rejects.toThrow();
+    await expect(proxy.diagnoseFreedomEventStream({
+      ENVIRONMENT: "test", FREEDOM_LOGIN: "test-login", FREEDOM_PASSWORD: "test-password"
+    }, "portfolio", false, undefined, undefined, 0, {})).rejects.toThrow();
+    expect(dependencies.fetchWithTimeout).toHaveBeenCalledOnce();
+  });
+
 });
