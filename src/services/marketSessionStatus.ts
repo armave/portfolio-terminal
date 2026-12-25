@@ -58,7 +58,12 @@ export function setMarketSessionStatusUnavailable(): void {
   notifyMarketStatusListeners();
 }
 
-/** Depth is enabled only by a fresh, recognized provider phase. Unknown and stale status fail closed. */
+/** Only confirmed closure disables the read-only depth probe; other states may still be probed. */
+export function isMarketDepthDisabled(availability: MarketDepthAvailability): boolean {
+  return availability === 'closed';
+}
+
+/** Resolve market status for display; unknown and stale status remain distinguishable. */
 export function getMarketDepthAvailability(now = Date.now()): MarketDepthAvailability {
   if (marketStatusLifecycle === 'unknown' || marketStatusLifecycle === 'loading') return 'checking';
   if (marketStatusLifecycle === 'unavailable' || !isFresh(providerSnapshot, now)) return 'unavailable';
