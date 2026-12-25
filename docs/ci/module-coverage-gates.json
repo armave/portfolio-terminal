@@ -815,6 +815,158 @@
         "workflowRunId": 51790939434,
         "capturedAt": "2026-12-25T13:19:12.720Z"
       }
+    },
+    "tenant-state-store.js": {
+      "baseline": {
+        "lines": 93.36,
+        "statements": 90.43,
+        "functions": 100,
+        "branches": 86.74
+      },
+      "minimum": {
+        "lines": 90.86,
+        "statements": 87.93,
+        "functions": 97.5,
+        "branches": 84.24
+      },
+      "baselineSource": {
+        "commit": "3231c38ade9810ed0a717f8b1b44a67296574933",
+        "workflowRunId": 51802949953,
+        "capturedAt": "2026-12-25T14:58:14Z"
+      }
+    },
+    "tenant-key-service.js": {
+      "baseline": {
+        "lines": 82.35,
+        "statements": 78.66,
+        "functions": 90.69,
+        "branches": 73.63
+      },
+      "minimum": {
+        "lines": 79.85,
+        "statements": 76.16,
+        "functions": 88.19,
+        "branches": 71.13
+      },
+      "baselineSource": {
+        "commit": "3231c38ade9810ed0a717f8b1b44a67296574933",
+        "workflowRunId": 51802949953,
+        "capturedAt": "2026-12-25T14:58:14Z"
+      }
+    },
+    "worker/requestDispatch.js": {
+      "baseline": {
+        "lines": 99.19,
+        "statements": 96.05,
+        "functions": 86.66,
+        "branches": 95.83
+      },
+      "minimum": {
+        "lines": 96.69,
+        "statements": 93.55,
+        "functions": 84.16,
+        "branches": 93.33
+      },
+      "baselineSource": {
+        "commit": "3231c38ade9810ed0a717f8b1b44a67296574933",
+        "workflowRunId": 51802949953,
+        "capturedAt": "2026-12-25T14:58:14Z"
+      }
+    },
+    "worker/marketDataDispatch.js": {
+      "baseline": {
+        "lines": 88.96,
+        "statements": 86.98,
+        "functions": 94.11,
+        "branches": 75.82
+      },
+      "minimum": {
+        "lines": 86.46,
+        "statements": 84.48,
+        "functions": 91.61,
+        "branches": 73.32
+      },
+      "baselineSource": {
+        "commit": "3231c38ade9810ed0a717f8b1b44a67296574933",
+        "workflowRunId": 51802949953,
+        "capturedAt": "2026-12-25T14:58:14Z"
+      }
+    },
+    "src/services/cloudSync/pullRuntime.ts": {
+      "baseline": {
+        "lines": 85.92,
+        "statements": 79.61,
+        "functions": 66.66,
+        "branches": 70.11
+      },
+      "minimum": {
+        "lines": 83.42,
+        "statements": 77.11,
+        "functions": 64.16,
+        "branches": 67.61
+      },
+      "baselineSource": {
+        "commit": "3231c38ade9810ed0a717f8b1b44a67296574933",
+        "workflowRunId": 51802949953,
+        "capturedAt": "2026-12-25T14:58:14Z"
+      }
+    },
+    "src/services/cloudSync/pushRuntime.ts": {
+      "baseline": {
+        "lines": 93.08,
+        "statements": 88.2,
+        "functions": 81.81,
+        "branches": 74.8
+      },
+      "minimum": {
+        "lines": 90.58,
+        "statements": 85.7,
+        "functions": 79.31,
+        "branches": 72.3
+      },
+      "baselineSource": {
+        "commit": "3231c38ade9810ed0a717f8b1b44a67296574933",
+        "workflowRunId": 51802949953,
+        "capturedAt": "2026-12-25T14:58:14Z"
+      }
+    },
+    "src/services/cloudSync/snapshotCache.ts": {
+      "baseline": {
+        "lines": 94,
+        "statements": 90,
+        "functions": 88.88,
+        "branches": 92.68
+      },
+      "minimum": {
+        "lines": 91.5,
+        "statements": 87.5,
+        "functions": 86.38,
+        "branches": 90.18
+      },
+      "baselineSource": {
+        "commit": "3231c38ade9810ed0a717f8b1b44a67296574933",
+        "workflowRunId": 51802949953,
+        "capturedAt": "2026-12-25T14:58:14Z"
+      }
+    },
+    "src/services/cloudSync/transport.ts": {
+      "baseline": {
+        "lines": 100,
+        "statements": 94.87,
+        "functions": 92.3,
+        "branches": 100
+      },
+      "minimum": {
+        "lines": 97.5,
+        "statements": 92.37,
+        "functions": 89.8,
+        "branches": 97.5
+      },
+      "baselineSource": {
+        "commit": "3231c38ade9810ed0a717f8b1b44a67296574933",
+        "workflowRunId": 51802949953,
+        "capturedAt": "2026-12-25T14:58:14Z"
+      }
     }
   }
 }
