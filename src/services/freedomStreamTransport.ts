@@ -68,11 +68,11 @@ export function createFreedomStreamTransport<TSocket extends FreedomStreamSocket
   const scheduleNativeTimeout = dependencies.scheduleTimeout ||
     ((callback, delay) => setTimeout(callback, delay));
   const clearNativeTimeout = dependencies.clearScheduledTimeout ||
-    ((handle) => clearTimeout(handle));
+    ((handle) => globalThis.clearTimeout(handle));
   const scheduleNativeInterval = dependencies.scheduleInterval ||
     ((callback, delay) => setInterval(callback, delay));
   const clearNativeInterval = dependencies.clearScheduledInterval ||
-    ((handle) => clearInterval(handle));
+    ((handle) => globalThis.clearInterval(handle));
   const readNow = dependencies.now || Date.now;
 
   const timeouts = new Set<ReturnType<typeof setTimeout>>();
