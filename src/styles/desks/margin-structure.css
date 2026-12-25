@@ -56,11 +56,6 @@
   gap: var(--layout-stack-gap);
 }
 
-#boardTitle {
-  font-size: clamp(1rem, 1.2vw, 1.35rem);
-  text-wrap: balance;
-}
-
 /* Keep the ticker title and analyst target together until the row runs out of room. */
 .board-title-row {
   display: flex;
@@ -72,6 +67,11 @@
 }
 
 #boardTitle {
+  word-break: normal;
+  letter-spacing: -0.025em;
+  line-height: 1.35;
+  font-size: clamp(1rem, 1.2vw, 1.35rem);
+  text-wrap: balance;
   flex: 1 1 0;
   min-width: min(100%, 16rem);
   width: auto;
