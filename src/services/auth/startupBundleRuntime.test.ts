@@ -27,7 +27,6 @@ describe('auth startup bundle runtime', () => {
     const runtime = createStartupBundleRuntime({
       dependencies,
       fetchImpl,
-      now: () => 100,
       warn: vi.fn(),
       state: cache.state,
       rememberCurrentUser: cache.rememberCurrentUser
@@ -60,7 +59,6 @@ describe('auth startup bundle runtime', () => {
     const runtime = createStartupBundleRuntime({
       dependencies,
       fetchImpl,
-      now: () => 100,
       warn: vi.fn(),
       state: cache.state,
       rememberCurrentUser: cache.rememberCurrentUser
