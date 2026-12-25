@@ -1,15 +1,22 @@
 import type { PortfolioTransactionEvent } from '../types/portfolioTransaction';
 import {
   currency,
+  eventAmount,
   eventSide,
+  hasExplicitSignedCashflowAmount,
   hasSameKnownCurrency,
   number,
   text,
   ticker,
+  type BrokerCashflowNormalizationResult,
   type BrokerExecutionNormalizationResult,
+  type NormalizedCashflow,
+  type NormalizedExecution
 } from './brokerReconciliationNormalization';
 import { makeFinding, type BrokerReconciliationFindingState } from './brokerReconciliationFindings';
-import type { NormalizedExecution, NormalizedLegacyClosedSale } from './brokerReconciliationNormalization';
+import { buildBrokerExecutionCandidateGraph, getExecutionMissingFields } from './brokerExecutionCandidateGraph';
+import { resolveBrokerExecutionAmbiguities } from './brokerExecutionAmbiguity';
+import { matchBrokerLegacyClosedSales } from './brokerExecutionLegacyClosedSales';
 
 export interface BrokerExecutionMatchingOptions {
   timeTolerance: number;
@@ -25,7 +32,6 @@ export interface BrokerExecutionMatchingResult extends BrokerReconciliationFindi
   matchedLegacyExecutionCount: number;
 }
 
-/** Match execution evidence using the original identity, tie and partial-fill rules. */
 export function matchBrokerExecutionSide(
   normalized: BrokerExecutionNormalizationResult,
   options: BrokerExecutionMatchingOptions
@@ -33,292 +39,43 @@ export function matchBrokerExecutionSide(
   const uniqueBrokerRows = normalized.uniqueBrokerRows;
   const appExecutions = normalized.appExecutions;
   const legacyClosedSales = normalized.legacyClosedSales;
-  const findings = [...normalized.findings];
-  const warnings = [...normalized.warnings];
-  let sourceDataIncomplete = normalized.sourceDataIncomplete;
-  let confidence = normalized.confidence;
-  let brokerExecutionAbsenceEvidenceComplete = normalized.brokerExecutionAbsenceEvidenceComplete;
-  let appExecutionAbsenceEvidenceComplete = normalized.appExecutionAbsenceEvidenceComplete;
   const {
-    timeTolerance,
     maxTimingDifference,
     quantityTolerance,
     amountTolerance,
     priceTolerance
   } = options;
-  const unmatchedBroker = new Set(uniqueBrokerRows.map((_, index) => index));
-  const unmatchedApp = new Set(appExecutions.map((_, index) => index));
-  const ambiguousBrokerIndices = new Set<number>();
-  const ambiguousAppIndices = new Set<number>();
+  const candidateGraph = buildBrokerExecutionCandidateGraph({
+    uniqueBrokerRows,
+    appExecutions,
+    options,
+    initialState: {
+      findings: normalized.findings,
+      warnings: normalized.warnings,
+      sourceDataIncomplete: normalized.sourceDataIncomplete,
+      confidence: normalized.confidence
+    }
+  });
+  const ambiguityState = resolveBrokerExecutionAmbiguities({
+    candidatesByBroker: candidateGraph.candidatesByBroker,
+    uniqueBrokerRows,
+    appExecutions,
+    ambiguousBrokerIndices: candidateGraph.ambiguousBrokerIndices,
+    ambiguousAppIndices: candidateGraph.ambiguousAppIndices,
+    initialState: candidateGraph
+  });
+  const candidatesByBroker = candidateGraph.candidatesByBroker;
+  let unmatchedBroker = new Set(candidateGraph.unmatchedBroker);
+  const unmatchedApp = candidateGraph.unmatchedApp;
+  const ambiguousBrokerIndices = ambiguityState.ambiguousBrokerIndices;
+  const ambiguousAppIndices = ambiguityState.ambiguousAppIndices;
+  const findings = ambiguityState.findings;
+  const warnings = ambiguityState.warnings;
+  let sourceDataIncomplete = ambiguityState.sourceDataIncomplete;
+  let confidence = ambiguityState.confidence;
+  const brokerExecutionAbsenceEvidenceComplete = normalized.brokerExecutionAbsenceEvidenceComplete;
+  const appExecutionAbsenceEvidenceComplete = normalized.appExecutionAbsenceEvidenceComplete;
   const matchedPairs: Array<{ broker: NormalizedExecution; app: PortfolioTransactionEvent }> = [];
-
-  const compareCandidate = (broker: NormalizedExecution, app: PortfolioTransactionEvent) => {
-    const side = eventSide(app);
-    if (ticker(app.ticker) !== broker.ticker || side !== broker.side) return false;
-    // A stable provider fill reference is an identity constraint, not merely
-    // a score bonus. Another nearby fill must never claim this app event.
-    const externalReferenceId = text(app.externalReferenceId);
-    if (externalReferenceId && externalReferenceId !== broker.id) return false;
-    const appCurrency = currency(app.currency);
-    if (appCurrency && broker.currency && appCurrency !== broker.currency &&
-      externalReferenceId !== broker.id) return false;
-    return true;
-  };
-
-  const getExecutionMissingFields = (
-    broker: NormalizedExecution,
-    app: PortfolioTransactionEvent
-  ): string[] => {
-    const missingFields: string[] = [];
-    if (number(app.quantity) === null) missingFields.push('App execution quantity');
-    if (broker.price === null) missingFields.push('Broker execution price');
-    if (number(app.unitPrice) === null) missingFields.push('App execution price');
-    if (broker.at === null) missingFields.push('Broker execution timestamp');
-    if (!broker.currency) missingFields.push('Broker execution currency');
-    if (!currency(app.currency)) missingFields.push('App transaction currency');
-    if (app.type !== 'trade.sell') {
-      if (broker.fee === null) missingFields.push('Broker execution commission');
-      if (number(app.fees) === null) missingFields.push('App transaction commission');
-    }
-    return missingFields;
-  };
-
-  type ExecutionMatchCandidate = {
-    brokerIndex: number;
-    broker: NormalizedExecution;
-    index: number;
-    event: PortfolioTransactionEvent;
-    quantityMatch: boolean;
-    quantityComparable: boolean;
-    priceMatch: boolean;
-    priceComparable: boolean;
-    exactTime: boolean;
-    acceptableTime: boolean;
-    timeDelta: number | null;
-    score: number;
-    partialFillAggregateMatch: boolean;
-    multipleFillsForOrder: boolean;
-    identityMatch: boolean;
-  };
-
-  const candidatesByBroker = new Map<number, ExecutionMatchCandidate[]>();
-
-  // Build the full candidate graph before consuming any records. This prevents
-  // the one-to-one matcher from depending on the provider's array order.
-  for (const brokerIndex of unmatchedBroker) {
-    const broker = uniqueBrokerRows[brokerIndex];
-    const candidates = [...unmatchedApp]
-      .map(index => ({ index, event: appExecutions[index] }))
-      .filter(candidate => {
-        if (!compareCandidate(broker, candidate.event)) return false;
-        const appOrderReference = text(candidate.event.externalOrderReferenceId);
-        return !appOrderReference ||
-          broker.orderId === appOrderReference ||
-          text(candidate.event.externalReferenceId) === broker.id;
-      })
-      .map(candidate => {
-        const event = candidate.event;
-        const quantity = number(event.quantity);
-        const price = number(event.unitPrice);
-        const eventAt = event.effectiveAt;
-        const timeDelta = broker.at === null ? null : Math.abs(broker.at - eventAt);
-        const quantityComparable = quantity !== null;
-        const quantityMatch = quantityComparable && Math.abs(quantity! - broker.quantity) <= quantityTolerance;
-        const appCurrency = currency(event.currency);
-        const priceComparable = broker.price !== null && price !== null &&
-          Boolean(broker.currency) && Boolean(appCurrency) && broker.currency === appCurrency;
-        const priceMatch = priceComparable && Math.abs(price! - broker.price!) <= priceTolerance;
-        const identityMatch = Boolean(text(event.externalReferenceId)) &&
-          text(event.externalReferenceId) === broker.id;
-
-        // App trade dates are often recorded at UTC midnight while broker fills
-        // carry intraday timestamps. A same-calendar-day date-only event is not
-        // a timing discrepancy; explicit app timestamps still use the tolerance.
-        const appDate = new Date(eventAt);
-        const brokerDate = broker.at === null ? null : new Date(broker.at);
-        const validAppDate = Number.isFinite(appDate.getTime());
-        const validBrokerDate = brokerDate !== null && Number.isFinite(brokerDate.getTime());
-        const appDateOnly = validAppDate && appDate.getUTCHours() === 0 &&
-          appDate.getUTCMinutes() === 0 && appDate.getUTCSeconds() === 0 &&
-          appDate.getUTCMilliseconds() === 0;
-        const sameUtcDay = validBrokerDate && validAppDate &&
-          brokerDate!.getUTCFullYear() === appDate.getUTCFullYear() &&
-          brokerDate!.getUTCMonth() === appDate.getUTCMonth() &&
-          brokerDate!.getUTCDate() === appDate.getUTCDate();
-        const exactTime = timeDelta !== null
-          ? timeDelta <= timeTolerance || (appDateOnly && sameUtcDay)
-          : identityMatch;
-        // A timestamp-free fallback is not enough evidence to match two rows.
-        // An exact provider fill reference can still identify a pair, but the
-        // missing timestamp is exposed as incomplete evidence after matching.
-        const fallbackEvidenceAvailable = quantity !== null || priceComparable;
-        const acceptableTime = identityMatch || (
-          timeDelta !== null &&
-          timeDelta <= maxTimingDifference &&
-          fallbackEvidenceAvailable
-        );
-
-        // Partial fills may only be aggregated within an explicit provider order.
-        // Same-symbol/side/time proximity is not enough to prove common order identity.
-        const sameGroup = broker.orderId
-          ? uniqueBrokerRows.filter(other =>
-            other.orderId === broker.orderId &&
-            other.ticker === broker.ticker &&
-            other.side === broker.side &&
-            (!broker.currency || !other.currency || other.currency === broker.currency) &&
-            (other.at === null || Math.abs(other.at - eventAt) <= maxTimingDifference)
-          )
-          : [broker];
-        const groupedQuantity = sameGroup.reduce((sum, row) => sum + row.quantity, 0);
-        const multipleFillsForOrder = Boolean(broker.orderId) && sameGroup.length > 1;
-        const partialFillAggregateMatch = multipleFillsForOrder &&
-          quantity !== null && Math.abs(groupedQuantity - quantity) <= quantityTolerance;
-        const appOrderReference = text(event.externalOrderReferenceId);
-        const otherCandidateExecutions = uniqueBrokerRows.filter(other =>
-          other.id !== broker.id &&
-          other.ticker === broker.ticker &&
-          other.side === broker.side &&
-          (!broker.currency || !other.currency || other.currency === broker.currency) &&
-          (!appOrderReference || other.orderId === appOrderReference) &&
-          (other.at === null || Math.abs(other.at - eventAt) <= maxTimingDifference)
-        );
-        const ambiguousUnlinkedFill = quantity !== null &&
-          Math.abs(quantity - broker.quantity) > quantityTolerance &&
-          otherCandidateExecutions.length > 0 &&
-          (!broker.orderId || otherCandidateExecutions.some(other => other.orderId !== broker.orderId));
-        const ambiguousBrokerReferences = ambiguousUnlinkedFill
-          ? [broker.id, ...otherCandidateExecutions.map(other => other.id)]
-          : [];
-        const score = (identityMatch ? 1_000 : 0) +
-          (quantityMatch ? 100 : partialFillAggregateMatch ? -1_000 : 0) +
-          (priceMatch ? 30 : 0) + (exactTime ? 20 : 0) +
-          (acceptableTime ? 10 : 0) - (timeDelta ?? 0) / Math.max(maxTimingDifference, 1);
-        return {
-          ...candidate,
-          brokerIndex,
-          broker,
-          quantityMatch,
-          quantityComparable,
-          priceMatch,
-          priceComparable,
-          exactTime,
-          acceptableTime,
-          timeDelta,
-          score,
-          partialFillAggregateMatch,
-          multipleFillsForOrder,
-          identityMatch,
-          ambiguousUnlinkedFill,
-          ambiguousBrokerReferences
-        };
-      })
-      .filter(candidate => {
-        if (candidate.ambiguousUnlinkedFill) {
-          sourceDataIncomplete = true;
-          confidence = 'provisional';
-          ambiguousBrokerIndices.add(brokerIndex);
-          ambiguousAppIndices.add(candidate.index);
-          const brokerReferences = [...new Set(candidate.ambiguousBrokerReferences)].sort();
-          const findingId = `execution-match-ambiguous-unlinked:${candidate.event.id}:${brokerReferences.join('|')}`;
-          if (!findings.some(finding => finding.id === findingId)) {
-            findings.push(makeFinding({
-              id: findingId,
-              type: 'execution_match_ambiguous',
-              subject: `${broker.ticker} ${broker.side.toUpperCase()}`,
-              currency: broker.currency || undefined,
-              brokerValue: broker.quantity,
-              appValue: number(candidate.event.quantity),
-              brokerReferences,
-              appEventIds: [candidate.event.id],
-              brokerAt: broker.at ?? undefined,
-              appAt: candidate.event.effectiveAt,
-              explanation: 'Multiple nearby broker fills could represent this app transaction, but they do not share a verified order ID. No fills were grouped.'
-            }, 'provisional'));
-          }
-          warnings.push('Multiple nearby broker fills lack a shared verified order ID; partial-fill matching was not attempted.');
-        }
-        return candidate.acceptableTime && !candidate.ambiguousUnlinkedFill &&
-          (!candidate.multipleFillsForOrder || candidate.identityMatch);
-      })
-      .sort((a, b) => b.score - a.score || a.event.id.localeCompare(b.event.id));
-    candidatesByBroker.set(brokerIndex, candidates);
-  }
-
-  // First reserve app events for which one broker execution has equally strong
-  // alternatives. Input order and recordedAt are not execution identity.
-  for (const [brokerIndex, candidates] of candidatesByBroker) {
-    if (ambiguousBrokerIndices.has(brokerIndex) || candidates.length < 2) continue;
-    const bestScore = candidates[0].score;
-    const tiedBest = candidates.filter(candidate => Math.abs(candidate.score - bestScore) <= 1e-9);
-    if (tiedBest.length < 2) continue;
-
-    sourceDataIncomplete = true;
-    confidence = 'provisional';
-    ambiguousBrokerIndices.add(brokerIndex);
-    tiedBest.forEach(candidate => ambiguousAppIndices.add(candidate.index));
-    const broker = uniqueBrokerRows[brokerIndex];
-    const appEventIds = [...new Set(tiedBest.map(candidate => candidate.event.id))].sort();
-    const findingId = `execution-match-ambiguous-fallback:${broker.id}:${appEventIds.join('|')}`;
-    if (!findings.some(finding => finding.id === findingId)) {
-      findings.push(makeFinding({
-        id: findingId,
-        type: 'execution_match_ambiguous',
-        subject: `${broker.ticker} ${broker.side.toUpperCase()}`,
-        currency: broker.currency || undefined,
-        brokerValue: broker.quantity,
-        appValue: null,
-        brokerReferences: [broker.id],
-        appEventIds,
-        brokerAt: broker.at ?? undefined,
-        explanation: 'More than one app-authored transaction is an equally strong fallback match for this broker execution. recordedAt does not establish execution identity, so no candidate was selected.'
-      }, 'provisional'));
-    }
-    warnings.push('A broker execution has multiple equally strong app fallback candidates; manual review is required.');
-  }
-
-  // Then detect multiple broker rows competing equally for a single app event.
-  const candidatesByApp = new Map<number, ExecutionMatchCandidate[]>();
-  for (const [brokerIndex, candidates] of candidatesByBroker) {
-    if (ambiguousBrokerIndices.has(brokerIndex)) continue;
-    for (const candidate of candidates) {
-      const group = candidatesByApp.get(candidate.index) || [];
-      group.push(candidate);
-      candidatesByApp.set(candidate.index, group);
-    }
-  }
-  for (const [appIndex, candidates] of candidatesByApp) {
-    if (ambiguousAppIndices.has(appIndex)) continue;
-    const activeCandidates = candidates.filter(candidate =>
-      !ambiguousBrokerIndices.has(candidate.brokerIndex)
-    );
-    if (activeCandidates.length < 2) continue;
-    activeCandidates.sort((a, b) =>
-      b.score - a.score || a.broker.id.localeCompare(b.broker.id)
-    );
-    const bestScore = activeCandidates[0].score;
-    const tiedBest = activeCandidates.filter(candidate => Math.abs(candidate.score - bestScore) <= 1e-9);
-    if (tiedBest.length < 2) continue;
-
-    sourceDataIncomplete = true;
-    confidence = 'provisional';
-    ambiguousAppIndices.add(appIndex);
-    tiedBest.forEach(candidate => ambiguousBrokerIndices.add(candidate.brokerIndex));
-    const app = appExecutions[appIndex];
-    const brokerReferences = [...new Set(tiedBest.map(candidate => candidate.broker.id))].sort();
-    findings.push(makeFinding({
-      id: `execution-match-ambiguous-contenders:${app.id}:${brokerReferences.join('|')}`,
-      type: 'execution_match_ambiguous',
-      subject: `${ticker(app.ticker)} ${eventSide(app)?.toUpperCase() || ''}`.trim(),
-      currency: currency(app.currency) || undefined,
-      brokerValue: null,
-      appValue: number(app.quantity),
-      brokerReferences,
-      appEventIds: [app.id],
-      appAt: app.effectiveAt,
-      explanation: 'Multiple broker executions are equally strong candidates for one app transaction. No execution was selected.'
-    }, 'provisional'));
-    warnings.push('Multiple broker executions are equally plausible for one app transaction; manual review is required.');
-  }
 
   // Resolve only unambiguous pairs in stable score order. Any ambiguous row
   // remains unconsumed and is excluded from absence-based findings.
@@ -578,87 +335,18 @@ export function matchBrokerExecutionSide(
     }
   }
 
-  // Legacy closed-trade summaries pre-date PT-02 journal events. They are
-  // app-owned sale evidence, so use them only to match SELL executions with an
-  // exact ticker, quantity, price and sale date. Never derive BUY events from
-  // their average entry price: it can combine multiple FIFO acquisition lots.
-  const unmatchedLegacyClosedSales = new Set(legacyClosedSales.map((_, index) => index));
-  let matchedLegacyClosedSaleCount = 0;
-  let matchedLegacyExecutionCount = 0;
-  const sameUtcDay = (left: number, right: number): boolean => {
-    const a = new Date(left);
-    const b = new Date(right);
-    return a.getUTCFullYear() === b.getUTCFullYear() &&
-      a.getUTCMonth() === b.getUTCMonth() && a.getUTCDate() === b.getUTCDate();
-  };
-  const legacySaleTimeMatches = (broker: NormalizedExecution, sale: NormalizedLegacyClosedSale) =>
-    broker.at !== null && (sale.dateOnly
-      ? sameUtcDay(broker.at, sale.at)
-      : Math.abs(broker.at - sale.at) <= maxTimingDifference);
-
-  // Match unambiguous one-fill/one-sale pairs first. Require both quantity and
-  // price: ticker/date alone is not enough to identify a historical execution.
-  let foundLegacyPair = true;
-  while (foundLegacyPair) {
-    foundLegacyPair = false;
-    for (const brokerIndex of [...unmatchedBroker]) {
-      if (ambiguousBrokerIndices.has(brokerIndex)) continue;
-      const broker = uniqueBrokerRows[brokerIndex];
-      if (broker.side !== 'sell' || broker.at === null || broker.price === null) continue;
-      const candidates = [...unmatchedLegacyClosedSales].filter(saleIndex => {
-        const sale = legacyClosedSales[saleIndex];
-        return sale.ticker === broker.ticker && legacySaleTimeMatches(broker, sale) &&
-          Math.abs(sale.quantity - broker.quantity) <= quantityTolerance &&
-          Math.abs(sale.price - broker.price!) <= priceTolerance;
-      });
-      if (candidates.length !== 1) continue;
-      const saleIndex = candidates[0];
-      const sale = legacyClosedSales[saleIndex];
-      const reverseCandidates = [...unmatchedBroker].filter(candidateIndex => {
-        if (ambiguousBrokerIndices.has(candidateIndex)) return false;
-        const candidate = uniqueBrokerRows[candidateIndex];
-        return candidate.side === 'sell' && candidate.at !== null && candidate.price !== null &&
-          candidate.ticker === sale.ticker && legacySaleTimeMatches(candidate, sale) &&
-          Math.abs(candidate.quantity - sale.quantity) <= quantityTolerance &&
-          Math.abs(candidate.price - sale.price) <= priceTolerance;
-      });
-      if (reverseCandidates.length !== 1) continue;
-      unmatchedBroker.delete(brokerIndex);
-      unmatchedLegacyClosedSales.delete(saleIndex);
-      matchedLegacyClosedSaleCount += 1;
-      matchedLegacyExecutionCount += 1;
-      foundLegacyPair = true;
-      break;
-    }
-  }
-
-  // A legacy sell command may be represented by several provider partial fills.
-  // Aggregate only when one legacy sale is the sole app summary for that ticker
-  // and UTC day and the complete set of same-day broker fills agrees exactly.
-  for (const saleIndex of [...unmatchedLegacyClosedSales]) {
-    const sale = legacyClosedSales[saleIndex];
-    const sameDaySales = legacyClosedSales.filter(other =>
-      other.ticker === sale.ticker && sameUtcDay(other.at, sale.at)
-    );
-    if (sameDaySales.length !== 1) continue;
-    const candidates = [...unmatchedBroker].filter(index => {
-      const broker = uniqueBrokerRows[index];
-      return broker.side === 'sell' && broker.ticker === sale.ticker &&
-        broker.at !== null && broker.price !== null && sameUtcDay(broker.at, sale.at);
-    });
-    if (candidates.length < 2) continue;
-    const quantityTotal = candidates.reduce((sum, index) => sum + uniqueBrokerRows[index].quantity, 0);
-    if (Math.abs(quantityTotal - sale.quantity) > quantityTolerance) continue;
-    const weightedPrice = candidates.reduce((sum, index) => {
-      const broker = uniqueBrokerRows[index];
-      return sum + broker.quantity * (broker.price ?? 0);
-    }, 0) / quantityTotal;
-    if (Math.abs(weightedPrice - sale.price) > priceTolerance) continue;
-    candidates.forEach(index => unmatchedBroker.delete(index));
-    unmatchedLegacyClosedSales.delete(saleIndex);
-    matchedLegacyClosedSaleCount += 1;
-    matchedLegacyExecutionCount += candidates.length;
-  }
+  const legacyMatches = matchBrokerLegacyClosedSales({
+    uniqueBrokerRows,
+    legacyClosedSales,
+    unmatchedBroker,
+    ambiguousBrokerIndices,
+    maxTimingDifference,
+    quantityTolerance,
+    priceTolerance
+  });
+  unmatchedBroker = legacyMatches.unmatchedBroker;
+  const matchedLegacyClosedSaleCount = legacyMatches.matchedLegacyClosedSaleCount;
+  const matchedLegacyExecutionCount = legacyMatches.matchedLegacyExecutionCount;
 
   for (const index of brokerExecutionAbsenceEvidenceComplete && appExecutionAbsenceEvidenceComplete ? unmatchedBroker : []) {
     if (ambiguousBrokerIndices.has(index)) continue;
@@ -702,4 +390,3 @@ export function matchBrokerExecutionSide(
     matchedLegacyExecutionCount
   };
 }
-
