@@ -158,4 +158,42 @@ describe("Freedom account routes", () => {
     expect(await response?.json()).toMatchObject({ ok: true, source: "authenticated_websocket" });
   });
 
+
+  it("validates scheduled broker capture inputs and session preflight", async () => {
+    const h = createHarness();
+    await expect(h.handlers.captureScheduledBrokerNetAssets({}, "2026-02-30")).rejects.toThrow("invalid");
+    await expect(h.handlers.captureScheduledBrokerNetAssets({}, "2026-12-23")).rejects.toMatchObject({ status: 503 });
+
+    streamRoutes.ensureFreedomTradeNetSession.mockResolvedValueOnce(
+      new Response(JSON.stringify({ error: "session locked", diagnostics: { retryAfterSeconds: 90 } }), { status: 429 })
+    );
+    await expect(h.handlers.captureScheduledBrokerNetAssets({
+      FREEDOM_PUBLIC_KEY: "public", FREEDOM_PRIVATE_KEY: "private"
+    }, "2026-12-23")).rejects.toMatchObject({ status: 429, diagnostics: { retryAfterSeconds: 90 } });
+    expect(requestTradeNet).not.toHaveBeenCalled();
+  });
+
+  it("captures only validated broker Net Assets and safely maps upstream failures", async () => {
+    streamRoutes.ensureFreedomTradeNetSession.mockResolvedValueOnce(null);
+    vi.mocked(requestTradeNet).mockResolvedValueOnce({ result: { data: { report: { account: {
+      net_assets: 12_345.67, net_assets_currency: "USD",
+      positions_from_ts: { ps: { acc: [{ curr: "USD" }], pos: [] } }
+    } } } } });
+    const h = createHarness();
+    const env = { FREEDOM_PUBLIC_KEY: "public", FREEDOM_PRIVATE_KEY: "private" };
+    const observation = await h.handlers.captureScheduledBrokerNetAssets(env, "2026-12-23");
+    expect(observation).toMatchObject({
+      reportDate: "2026-12-23", netAssets: 12_345.67, currency: "USD",
+      source: "tradenet-broker-report", reportType: "account_at_end", timePeriod: "23:59:59"
+    });
+    expect(requestTradeNet).toHaveBeenCalledWith(env, "getBrokerReport", {
+      date_start: "2026-12-22", date_end: "2026-12-23", time_period: "23:59:59", type: "account_at_end"
+    });
+
+    streamRoutes.ensureFreedomTradeNetSession.mockResolvedValueOnce(null);
+    vi.mocked(requestTradeNet).mockRejectedValueOnce(Object.assign(new Error("raw provider detail"), { status: 429 }));
+    await expect(h.handlers.captureScheduledBrokerNetAssets(env, "2026-12-23"))
+      .rejects.toMatchObject({ status: 429 });
+  });
+
 });
