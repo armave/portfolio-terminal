@@ -12,15 +12,17 @@ import {
   buildCloudSyncStatus,
   classifyCloudSyncFailure,
   cloudStateFingerprint,
-  describeLargestCloudStateFields,
-  getCloudErrorMessage as cloudErrorMessage,
   hasAesGcmV2Envelope,
   isCloudRevisionNewer,
   isCloudRevisionUnchanged,
-  isRecord,
   isValidCloudRevision,
+  resolveCloudWorkspaceConflict
+} from './cloudWorkspaceConflictHelpers';
+import {
+  describeLargestCloudStateFields,
+  getCloudErrorMessage as cloudErrorMessage,
+  isRecord,
   prepareCloudStateSnapshot,
-  resolveCloudWorkspaceConflict,
   toCloudStateRecord
 } from './cloudWorkspaceSyncHelpers';
 import type { CloudStateInput, CloudStateRecord } from './cloudWorkspaceSyncHelpers';
