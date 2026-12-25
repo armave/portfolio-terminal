@@ -169,4 +169,19 @@ describe('portfolio subscription adapters', () => {
     unsubscribe();
   });
 
+  it('isolates a throwing active-desk subscriber from other listeners', () => {
+    const store = new PortfolioStore();
+    const broken = vi.fn(() => { throw new Error('subscriber failed'); });
+    const healthy = vi.fn();
+    const unsubscribeBroken = store.subscribeActiveView(broken);
+    const unsubscribeHealthy = store.subscribeActiveView(healthy);
+
+    store.setActiveView('BALANCE');
+
+    expect(broken).toHaveBeenCalledWith('BALANCE');
+    expect(healthy).toHaveBeenCalledWith('BALANCE');
+    unsubscribeBroken();
+    unsubscribeHealthy();
+  });
+
 });
