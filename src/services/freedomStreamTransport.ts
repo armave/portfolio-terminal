@@ -128,7 +128,7 @@ export function createFreedomStreamTransport<TSocket extends FreedomStreamSocket
     async openTicketedSocket<TTicket extends { ticket: string }>(
       acquireTicket: () => Promise<TTicket>,
       isCurrent: () => boolean = () => true,
-      onSocketCreated?: (socket: TSocket) => void
+      onSocketCreated?: (socket: TSocket, ticket: TTicket) => void
     ): Promise<{ ticket: TTicket; socket: TSocket } | null> {
       const ticket = await acquireTicket();
       if (!isCurrent()) return null;
