@@ -9,21 +9,7 @@ import { createFreedomStreamTicketHandlers } from "./freedomStreamTickets.js";
 /** @typedef {import("../src/types/workerContracts").FreedomRouteDependencies} FreedomRouteDependencies */
 /** @typedef {import("../src/types/workerContracts").WorkerAccountRole} WorkerAccountRole */
 /** @typedef {Error & {status?: number, diagnostics?: unknown, freedomDiagnosticSid?: string, retryAfterSeconds?: number}} TradeNetRouteError */
-/** @typedef {Record<string, unknown> & {endpoint:string, phase:string, handshakeResponseReceived:boolean, handshakeStatus:number|null, connectionOpened:boolean, ordersSubscriptionSent:boolean, userDataReceived:boolean, isDemo:boolean|null, sessionMode:string|null, ordersEventReceived:boolean, ordersPayloadType:string|null, ordersPayloadItemKeys:string[], ordersPreviewCount:number, ordersPreview:Record<string, unknown>[], ordersTradeOrdersCount:number, ordersTradeCount:number, ordersTradeItemKeys:string[], ordersTradePreview:Record<string, unknown>[], messageCount:number, parseErrorCount:number, eventCounts:Record<string, number>, serverErrorCategory:"auth_or_session_rejected"|"upstream_error"|null, socketErrorObserved:boolean, closeCode:number|null}} FreedomOrdersDiagnostics */
-/** @typedef {FreedomOrdersDiagnostics & {ordersSnapshot:ReturnType<typeof sanitizeFreedomActiveOrders>["orders"], tradesSnapshot:ReturnType<typeof sanitizeFreedomActiveOrders>["trades"], elapsedMs:number}} FreedomOrdersResult */
-/** @typedef {Record<string, unknown> & {endpoint:string, requestedEvent:string, subscriptionEvent:string, responseEvent:string, phase:string, handshakeResponseReceived:boolean, handshakeStatus:number|null, connectionOpened:boolean, subscriptionSent:boolean, userDataReceived:boolean, isDemo:boolean|null, sessionMode:string|null, eventReceived:boolean, messageCount:number, parseErrorCount:number, eventCounts:Record<string, number>, serverErrorCategory:"auth_or_session_rejected"|"upstream_error"|null, socketErrorObserved:boolean, closeCode:number|null}} FreedomEventDiagnostics */
-/** @typedef {FreedomEventDiagnostics & {eventSummary:Record<string, unknown>|null, eventPayload?:unknown, collectionDurationMs?:number, elapsedMs:number}} FreedomEventResult */
 
-/**
- * Create the authenticated TradeNet diagnostics, ticket, and WebSocket route handlers.
- * @param {FreedomRouteDependencies} dependencies
- */
-
-/**
- * Dispatch the public stream routes while keeping session/proxy and ticket
- * handling in separate, testable modules.
- * @param {FreedomRouteDependencies} dependencies
- */
 export function createFreedomStreamRouteHandlers(dependencies) {
   const proxy = createFreedomStreamProxy(dependencies);
   const ticketHandlers = createFreedomStreamTicketHandlers(dependencies, proxy);

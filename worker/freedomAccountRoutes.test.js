@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createFreedomAccountRouteHandlers } from "./freedomAccountRoutes.js";
 
 vi.mock("../src/services/freedomTradeNet.js", () => ({ requestTradeNet: vi.fn() }));
@@ -23,6 +23,7 @@ function call(h, action, { method = "GET", role = "admin", accountId = "admin-1"
 }
 
 describe("Freedom account routes", () => {
+  afterEach(() => { vi.resetAllMocks(); });
   it("returns null for actions outside the account route family", async () => {
     const h = createHarness();
     const request = new Request("https://worker.test/?action=unknown");
