@@ -46,6 +46,7 @@ export function createCloudPullRuntime(context: CloudPullRuntimeContext) {
     fetchWithSnapshotProbeTimeout,
     apiUrl,
     authHeaders,
+    responseError,
     now,
     getLocalStorage
   } = transport;
@@ -54,7 +55,8 @@ export function createCloudPullRuntime(context: CloudPullRuntimeContext) {
     readAcceptedCloudSnapshotCache,
     persistAcceptedCloudSnapshotCache
   } = snapshotCache;
-  const { pushCloudHistory, pullCloudHistorySnapshotForMigration } = historyRuntime;
+  const { pushCloudHistory } = historyRuntime;
+  const cloudHistoryRuntime = historyRuntime;
 
   async function verifyEncryptedCloudRecord(
     path: '/api/state' | '/api/history',

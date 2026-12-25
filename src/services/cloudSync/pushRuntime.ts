@@ -11,7 +11,7 @@ import {
   isCloudRevisionNewer,
   resolveCloudWorkspaceConflict
 } from '../cloudWorkspaceConflictHelpers';
-import { describeLargestCloudStateFields, prepareCloudStateSnapshot } from '../cloudWorkspaceSyncHelpers';
+import { describeLargestCloudStateFields, isRecord, prepareCloudStateSnapshot } from '../cloudWorkspaceSyncHelpers';
 import { recordCloudSyncDiagnostic, type CloudSyncDiagnosticReason } from '../cloudSyncDiagnostics';
 import type { CloudStateInput, CloudStateRecord } from '../cloudWorkspaceSyncHelpers';
 import type { CloudSyncModuleContext } from './types';

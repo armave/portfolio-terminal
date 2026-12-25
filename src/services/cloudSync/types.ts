@@ -14,10 +14,10 @@ export interface CloudSyncModuleContext {
   snapshotCache: CloudSnapshotCache;
   sharedState: CloudWorkspaceSyncState;
   prepareCloudStateSnapshotForSync: (value?: CloudStateInput) => CloudStateRecord;
-  markClosedHistoryMigrationComplete: (secret: string) => void;
 }
 
 export interface CloudPullRuntimeContext extends CloudSyncModuleContext {
   historyRuntime: ReturnType<typeof createCloudHistorySyncRuntime>;
   pushCloudState: (state?: CloudStateInput, options?: SyncOptions) => Promise<boolean>;
+  markClosedHistoryMigrationComplete: (secret: string) => void;
 }
