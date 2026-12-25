@@ -347,4 +347,74 @@ describe("Freedom stream upstream proxy", () => {
       .rejects.toMatchObject({ status: 502, diagnostics: { phase: "websocket_handshake_failed" } });
   });
 
+
+  it("covers orders error events and non-production userData session variants", async () => {
+    const rejected = createHarness({ onSend: (_packet, socket) => {
+      queueMicrotask(() => socket.emit("message", { data: JSON.stringify(["userData", { isDemo: "false", real: false, mode: "prod" }]) }));
+    } });
+    await expect(rejected.proxy.diagnoseFreedomOrdersStream(productionEnv, {}))
+      .rejects.toMatchObject({ status: 403, freedomDiagnosticSid: "broker-session-sentinel-123456" });
+
+    const authError = createHarness({ onSend: (_packet, socket) => {
+      queueMicrotask(() => socket.emit("message", { data: JSON.stringify(["userData", { real: true }]) }));
+      queueMicrotask(() => socket.emit("message", { data: JSON.stringify(["error", "session expired"]) }));
+    } });
+    await expect(authError.proxy.diagnoseFreedomOrdersStream(productionEnv, {}))
+      .rejects.toMatchObject({
+        status: 401,
+        freedomDiagnosticSid: "broker-session-sentinel-123456",
+        diagnostics: { serverErrorCategory: "auth_or_session_rejected", phase: "server_error" }
+      });
+
+    const upstreamError = createHarness({ onSend: (_packet, socket) => {
+      queueMicrotask(() => socket.emit("message", { data: JSON.stringify(["userData", { real: true }]) }));
+      queueMicrotask(() => socket.emit("message", { data: JSON.stringify(["error", { message: "provider unavailable" }]) }));
+    } });
+    await expect(upstreamError.proxy.diagnoseFreedomOrdersStream(productionEnv, {}))
+      .rejects.toMatchObject({ status: 502, diagnostics: { serverErrorCategory: "upstream_error" } });
+  });
+
+  it("normalizes order-wrapped snapshots and numeric or malformed execution values", async () => {
+    const h = createHarness({ onSend: (_packet, socket) => {
+      queueMicrotask(() => socket.emit("message", { data: JSON.stringify(["userData", { real: true }]) }));
+      queueMicrotask(() => socket.emit("message", { data: JSON.stringify(["orders", {
+        order: [{
+          id: "order-3", instr_nm: "MSFT", quantity: "3", status: "filled",
+          trade: [
+            { id: "trade-3", p: 12.5, q: "", v: "not-a-number", profit: 2, secret: "private" },
+            "malformed execution"
+          ]
+        }]
+      }]) }));
+    } });
+    const result = await h.proxy.diagnoseFreedomOrdersStream(productionEnv, {});
+    expect(result).toMatchObject({
+      ordersPayloadType: "object",
+      ordersEventReceived: true,
+      ordersPreviewCount: 1,
+      ordersTradeOrdersCount: 1,
+      ordersTradeCount: 1
+    });
+    expect(result.ordersSnapshot.order[0]).toMatchObject({ order_id: "order-3", instr: "MSFT" });
+    expect(result.tradesSnapshot.trade[0]).toMatchObject({ p: 12.5, profit: 2 });
+    expect(result.tradesSnapshot.trade[0]).not.toHaveProperty("secret");
+  });
+
+  it("ignores malformed and non-array event packets while retaining a valid orders snapshot", async () => {
+    const h = createHarness({ onSend: (_packet, socket) => {
+      queueMicrotask(() => socket.emit("message", { data: JSON.stringify({ event: "ignored" }) }));
+      queueMicrotask(() => socket.emit("message", { data: JSON.stringify(["bad event name with spaces", {}]) }));
+      queueMicrotask(() => socket.emit("message", { data: JSON.stringify(["userData", { real: true }]) }));
+      queueMicrotask(() => socket.emit("message", { data: JSON.stringify(["orders", null]) }));
+    } });
+    const result = await h.proxy.diagnoseFreedomOrdersStream(productionEnv, {});
+    expect(result).toMatchObject({
+      userDataReceived: true,
+      ordersEventReceived: true,
+      ordersPayloadType: "null",
+      ordersPreviewCount: 0
+    });
+    expect(result.eventCounts).not.toHaveProperty("bad event name with spaces");
+  });
+
 });
