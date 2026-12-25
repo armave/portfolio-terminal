@@ -128,7 +128,8 @@ export function createFreedomAccountStreamRuntime(
     try {
       const opened = await transport.openTicketedSocket(
         () => dependencies.createTicket(),
-        () => active && runGeneration === generation
+        () => active && runGeneration === generation,
+        (createdSocket) => { socket = createdSocket; }
       );
       if (!opened) return false;
       providerRetryAt = 0;

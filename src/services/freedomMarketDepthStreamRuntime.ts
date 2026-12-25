@@ -159,7 +159,8 @@ export function createFreedomMarketDepthStreamRuntime(
       // Each attempt consumes a fresh single-use ticket; never reuse an expired or consumed one.
       const opened = await transport.openTicketedSocket(
         () => dependencies.createTicket(ticker),
-        () => run === generation && activeSessionKey === sessionKey
+        () => run === generation && activeSessionKey === sessionKey,
+        (createdSocket) => { socket = createdSocket; }
       );
       if (!opened) return false;
       activeSymbol = opened.ticket.symbol;

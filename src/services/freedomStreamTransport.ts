@@ -32,7 +32,8 @@ export interface FreedomStreamHeartbeatOptions<TSocket extends FreedomStreamSock
 export interface FreedomStreamTransport<TSocket extends FreedomStreamSocketLike> {
   openTicketedSocket<TTicket extends { ticket: string }>(
     acquireTicket: () => Promise<TTicket>,
-    isCurrent?: () => boolean
+    isCurrent?: () => boolean,
+    onSocketCreated?: (socket: TSocket) => void
   ): Promise<{ ticket: TTicket; socket: TSocket } | null>;
   startHeartbeat(socket: TSocket, options: FreedomStreamHeartbeatOptions<TSocket>): void;
   touchHeartbeat(): void;
@@ -126,12 +127,14 @@ export function createFreedomStreamTransport<TSocket extends FreedomStreamSocket
   return {
     async openTicketedSocket<TTicket extends { ticket: string }>(
       acquireTicket: () => Promise<TTicket>,
-      isCurrent: () => boolean = () => true
+      isCurrent: () => boolean = () => true,
+      onSocketCreated?: (socket: TSocket) => void
     ): Promise<{ ticket: TTicket; socket: TSocket } | null> {
       const ticket = await acquireTicket();
       if (!isCurrent()) return null;
       const socket = createSocket(dependencies.buildSocketUrl(ticket.ticket));
       sockets.add(socket);
+      onSocketCreated?.(socket);
       return { ticket, socket };
     },
     startHeartbeat(socket, options) {

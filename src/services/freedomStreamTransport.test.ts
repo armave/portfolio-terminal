@@ -80,11 +80,14 @@ describe('shared Freedom stream transport', () => {
     const onStale = vi.fn();
     const transport = createFreedomStreamTransport<FakeSocket>({
       buildSocketUrl: (ticket) => 'wss://worker.test/?ticket=' + ticket,
-      createSocket: () => socket
+      createSocket: () => socket,
+      now: () => Date.now()
     });
     await transport.openTicketedSocket(async () => ({ ticket: 'heartbeat-ticket' }));
+    socket.readyState = 1;
 
     transport.startHeartbeat(socket, { intervalMs: 20, staleAfterMs: 50, onStale });
+    vi.setSystemTime(new Date('2026-01-01T00:00:00.000Z'));
     await vi.advanceTimersByTimeAsync(20);
     expect(socket.sent).toEqual(['ping']);
     transport.touchHeartbeat();
@@ -101,9 +104,11 @@ describe('shared Freedom stream transport', () => {
   });
 
   it('allows only one reconnect timer and clears it when a session is stopped', () => {
+    const clearScheduledTimeout = vi.fn((handle: ReturnType<typeof setTimeout>) => clearTimeout(handle));
     const transport = createFreedomStreamTransport<FakeSocket>({
       buildSocketUrl: (ticket) => 'wss://worker.test/?ticket=' + ticket,
-      createSocket: () => new FakeSocket()
+      createSocket: () => new FakeSocket(),
+      clearScheduledTimeout
     });
 
     expect(transport.scheduleReconnect(vi.fn(), 500)).toBe(true);
@@ -111,7 +116,7 @@ describe('shared Freedom stream transport', () => {
     expect(transport.hasReconnect()).toBe(true);
     transport.clearReconnect();
     expect(transport.hasReconnect()).toBe(false);
-    expect(vi.getTimerCount()).toBe(0);
+    expect(clearScheduledTimeout).toHaveBeenCalledTimes(1);
     transport.dispose();
   });
 });
