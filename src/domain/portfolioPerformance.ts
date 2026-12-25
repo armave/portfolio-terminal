@@ -11,10 +11,13 @@ type ExternalCashFlowType = 'contribution' | 'withdrawal';
 export type PerformanceFrequency = 'daily' | 'monthly' | 'yearly';
 
 export interface PerformanceValuationPoint {
+  /** Exact UTC epoch instant used for return math. */
   timestamp: number;
   equity: number;
   currency: string;
   quality: PerformanceDataQuality;
+  /** Optional source calendar date used for daily/monthly/yearly display buckets. */
+  periodDate?: string;
 }
 
 /** Amount is a positive magnitude; type determines its portfolio sign. */
@@ -395,11 +398,17 @@ export function calculateTimeWeightedReturn(
   );
 }
 
-function periodKey(timestamp: number, frequency: PerformanceFrequency): string {
-  const iso = new Date(timestamp).toISOString();
-  if (frequency === 'daily') return iso.slice(0, 10);
-  if (frequency === 'monthly') return iso.slice(0, 7);
-  return iso.slice(0, 4);
+function periodKey(timestamp: number, frequency: PerformanceFrequency, reportDate?: string): string {
+  const reportDateTimestamp = typeof reportDate === 'string' && /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(reportDate)
+    ? Date.parse(reportDate + 'T00:00:00.000Z')
+    : Number.NaN;
+  const dateKey = Number.isFinite(reportDateTimestamp) &&
+    new Date(reportDateTimestamp).toISOString().slice(0, 10) === reportDate
+    ? reportDate as string
+    : new Date(timestamp).toISOString().slice(0, 10);
+  if (frequency === 'daily') return dateKey;
+  if (frequency === 'monthly') return dateKey.slice(0, 7);
+  return dateKey.slice(0, 4);
 }
 
 /** Build daily/monthly/yearly linked return buckets from the supplied valuation cadence. */
@@ -414,8 +423,9 @@ export function buildPerformanceSeries(
   if (calculation.status === 'unavailable') return calculation;
 
   const groups = new Map<string, { startAt: number; endAt: number; growth: number }>();
+  const periodDates = new Map(input.valuations.map(point => [point.timestamp, point.periodDate] as const));
   for (const period of calculation.value.periods) {
-    const key = periodKey(period.endAt, frequency);
+    const key = periodKey(period.endAt, frequency, periodDates.get(period.endAt));
     const existing = groups.get(key);
     if (existing) {
       existing.endAt = period.endAt;

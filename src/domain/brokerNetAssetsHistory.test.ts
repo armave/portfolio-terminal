@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   getLatestCompletedBrokerReportDate,
+  getBrokerReportCutTimestamp,
   isBrokerNetAssetsObservation,
   resolveBrokerNetAssetsHistoryStartDate,
   listBrokerReportBusinessDates,
@@ -75,6 +76,18 @@ describe('broker-reported Net Assets observations', () => {
     expect(isBrokerNetAssetsObservation({ ...observation('2026-12-22', 10), source: 'app-derived' })).toBe(false);
     expect(isBrokerNetAssetsObservation({ ...observation('2026-02-30', 10), timestamp: 1 })).toBe(false);
     expect(isBrokerNetAssetsObservation({ ...observation('2026-12-22', Number.NaN) })).toBe(false);
+  });
+
+  it.each([
+    ['2026-03-06', '2026-03-07T04:59:59.000Z'],
+    ['2026-03-09', '2026-03-10T03:59:59.000Z'],
+    ['2026-11-02', '2026-11-03T04:59:59.000Z']
+  ])('resolves the New York report cut for %s across DST', (reportDate, expectedCut) => {
+    expect(getBrokerReportCutTimestamp(reportDate)).toBe(Date.parse(expectedCut));
+  });
+
+  it('rejects an invalid date when resolving the New York report cut', () => {
+    expect(getBrokerReportCutTimestamp('2026-02-30')).toBeNull();
   });
 
   it('merges by report date, keeps the latest receipt, sorts, and preserves zero', () => {
