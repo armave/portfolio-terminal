@@ -177,7 +177,7 @@
 
 #portfolioMetricsGrid>* {
   padding: 0.5rem 0.625rem;
-  border: 1px solid var(--palette-slate-border-16);
+  border-color: var(--palette-slate-border-16);
   border-radius: 0.5rem;
   box-shadow: none;
 }
