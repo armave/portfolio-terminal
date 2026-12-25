@@ -131,7 +131,8 @@ describe('Portfolio Performance panel integration', () => {
     expect(chartSource).toContain('fontSize={isNarrowViewport ? 12 : 11}');
     expect(chartSource).toContain('fill-slate-300');
     expect(chartSource).toContain('data-testid="net-assets-date-tick"');
-    expect(formattingSource).toContain('buildNetAssetsObservedPlotBounds');
+    expect(formattingSource).toContain('timestamp >= periodBounds.startAt');
+    expect(formattingSource).toContain('timestamp <= periodBounds.endAt');
     expect(chartSource).toContain('data-testid="net-assets-selected-range"');
     expect(chartSource).toContain("label('Chart spans available broker observations only.')");
     expect(chartSource).toContain('data-testid="net-assets-observed-range"');

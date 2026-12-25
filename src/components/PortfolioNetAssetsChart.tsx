@@ -149,7 +149,8 @@ export function PortfolioNetAssetsChart({
     });
   };
 
-  const bounds = buildNetAssetsPeriodBounds(periodPreference);
+  const rangeNow = Date.now();
+  const bounds = buildNetAssetsPeriodBounds(periodPreference, rangeNow);
   const allBrokerNetAssetsSourceSnapshots = useMemo(() => observations
     .filter(snapshot => snapshot.currency === 'USD' &&
       Number.isSafeInteger(snapshot.timestamp) && snapshot.timestamp > 0)
@@ -165,7 +166,7 @@ export function PortfolioNetAssetsChart({
       endAt: allBrokerNetAssetsSnapshots[allBrokerNetAssetsSnapshots.length - 1].timestamp
     }
     : null;
-  const basePlotBounds = rangeForPreference(periodPreference, allBrokerNetAssetsSnapshots);
+  const basePlotBounds = rangeForPreference(periodPreference, allBrokerNetAssetsSnapshots, rangeNow);
   const plotBounds = navigatorDraftBounds || basePlotBounds;
   const brokerNetAssetsSnapshots = useMemo(() => plotBounds
     ? allBrokerNetAssetsSnapshots.filter(snapshot =>
@@ -745,7 +746,7 @@ export function PortfolioNetAssetsChart({
                 </span>
                 {periodPreference.period !== 'all' && bounds && (
                   <span class="block text-slate-500" data-testid="net-assets-selected-range">
-                    {label('Selected period')}: {formatUtcDate(plotBounds?.startAt ?? bounds.startAt)} – {formatUtcDate(plotBounds?.endAt ?? bounds.endAt)}
+                    {label('Selected period')}: {formatUtcDate(bounds.startAt)} – {formatUtcDate(bounds.endAt)}
                   </span>
                 )}
                 <span class="block text-slate-500">{label('Chart spans available broker observations only.')}</span>

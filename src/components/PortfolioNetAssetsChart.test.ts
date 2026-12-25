@@ -22,6 +22,8 @@ describe('Portfolio Net Assets chart formatting', () => {
     const chartSource = readFileSync(new URL('./PortfolioNetAssetsChart.tsx', import.meta.url), 'utf8');
     expect(chartSource).toContain("label('Broker reports use the 23:59 New York cutoff; weekends and U.S. market holidays are skipped.')");
     expect(chartSource).toContain('data-testid="net-assets-report-cutoff-note"');
+    expect(chartSource).toContain('formatUtcDate(bounds.startAt)');
+    expect(chartSource).toContain('formatUtcDate(bounds.endAt)');
   });
 
   it('uses UTC date-only input values and a stable 30-day custom range', () => {
@@ -63,6 +65,25 @@ describe('Portfolio Net Assets chart formatting', () => {
       endAt: endAt - NET_ASSETS_DAY_MS
     });
     expect(rangeForPreference({ period: 'all' }, [])).toBeNull();
+  });
+
+  it('clamps a rolling weekly chart to the actual reports inside the selected week', () => {
+    const now = Date.UTC(2026, 11, 25);
+    const observations = [
+      { timestamp: Date.UTC(2026, 11, 24) },
+      { timestamp: Date.UTC(2026, 11, 21) },
+      { timestamp: Date.UTC(2026, 11, 17) },
+      { timestamp: Date.UTC(2026, 11, 25, 0, 1) }
+    ];
+
+    expect(rangeForPreference({ period: 'week' }, observations, now)).toEqual({
+      startAt: Date.UTC(2026, 11, 21),
+      endAt: Date.UTC(2026, 11, 24)
+    });
+    expect(rangeForPreference({ period: 'week' }, [
+      { timestamp: Date.UTC(2026, 11, 17) },
+      { timestamp: Date.UTC(2026, 11, 25, 0, 1) }
+    ], now)).toBeNull();
   });
 
   it('keeps tooltip placement inside the chart and above the reserved date axis', () => {
