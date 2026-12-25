@@ -14,7 +14,7 @@ import {
 } from "./worker/tenantRoutes.js";
 import { createProviderResponseCache, withProviderCacheMetadata } from "./worker/providerResponseCache.js";
 import { AUTH_EDGE_RATE_LIMITED_PATHS, enforceAuthEdgeRateLimit, isTrustedCloudflareClientIp } from "./worker/rateLimit.js";
-import { getLatestCompletedBrokerReportDate, listBrokerReportBusinessDates } from "./src/domain/brokerNetAssetsHistory.js";
+import { getLatestCompletedBrokerReportDate } from "./src/domain/brokerNetAssetsHistory.js";
 
 // Production rollback keeps the December 3 Worker routes and Durable Object contract.
 // Keep the live stream and one-shot diagnostic on the same global-position book model.
@@ -1066,41 +1066,39 @@ async function handleWorkerRequest(request, env) {
 
 
 async function runScheduledBrokerNetAssetsCapture(env, scheduledTime) {
+    // The capture schedule requires the v3 persistence/session owner. Never store
+    // daily broker history in the legacy v1 workspace Durable Object.
     if (!env?.BROKER_STREAM_DO) throw new Error("BROKER_STREAM_DO binding is required for scheduled broker history.");
     const brokerStub = getBrokerStreamStub(env);
     if (!brokerStub) throw new Error("Broker stream storage is unavailable.");
 
-    const latestReportDate = getLatestCompletedBrokerReportDate(scheduledTime);
-    const lookbackStart = new Date(Date.parse(latestReportDate + "T00:00:00.000Z") - 9 * 86_400_000)
-        .toISOString().slice(0, 10);
-    const candidateDates = listBrokerReportBusinessDates(lookbackStart, latestReportDate).slice(-5).reverse();
-    const historyResponse = await brokerStub.fetch(new Request("https://broker-stream.internal/internal/freedom-net-assets-observations"));
+    const reportDate = getLatestCompletedBrokerReportDate(scheduledTime);
+    const historyResponse = await brokerStub.fetch(new Request(
+        "https://broker-stream.internal/internal/freedom-net-assets-observations"
+    ));
     const historyPayload = await historyResponse.json().catch(() => null);
     if (!historyResponse.ok || historyPayload?.ok !== true || !Array.isArray(historyPayload.observations)) {
         throw new Error("Stored broker Net Assets history could not be read.");
     }
-    const existingDates = new Set(historyPayload.observations.map(observation => observation?.reportDate).filter(date => typeof date === "string"));
-    const missingDates = candidateDates.filter(date => !existingDates.has(date));
-    const results = [];
-    for (const reportDate of missingDates.slice(0, 3)) {
-        try {
-            const observation = await freedomRouteHandlers.captureScheduledBrokerNetAssets(env, reportDate);
-            const saveResponse = await brokerStub.fetch(new Request("https://broker-stream.internal/internal/freedom-net-assets-observations", {
-                method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ observation })
-            }));
-            const savePayload = await saveResponse.json().catch(() => null);
-            if (!saveResponse.ok || savePayload?.ok !== true || (savePayload.saved !== true && savePayload.saved !== false)) {
-                throw new Error("Broker Net Assets observation could not be persisted.");
-            }
-            results.push({ reportDate, saved: savePayload.saved === true, alreadyPresent: false });
-        } catch (error) {
-            logServerDiagnostic("error", "broker_net_assets_cron_partial_failure", error);
-            break;
-        }
-        if (results.length < Math.min(3, missingDates.length)) await new Promise(resolve => setTimeout(resolve, 1000));
+    if (historyPayload.observations.some(observation => observation?.reportDate === reportDate)) {
+        return { reportDate, saved: false, alreadyPresent: true };
     }
-    return { reportDate: latestReportDate, saved: results.some(result => result.saved), alreadyPresent: missingDates.length === 0,
-        capturedDates: results.map(result => result.reportDate) };
+
+    const observation = await freedomRouteHandlers.captureScheduledBrokerNetAssets(env, reportDate);
+    const saveResponse = await brokerStub.fetch(new Request(
+        "https://broker-stream.internal/internal/freedom-net-assets-observations",
+        {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ observation })
+        }
+    ));
+    const savePayload = await saveResponse.json().catch(() => null);
+    if (!saveResponse.ok || savePayload?.ok !== true ||
+        (savePayload.saved !== true && savePayload.saved !== false)) {
+        throw new Error("Broker Net Assets observation could not be persisted.");
+    }
+    return { reportDate, saved: savePayload.saved === true, alreadyPresent: false };
 }
 
 /** @type {ExportedHandler<Env>} */
