@@ -124,37 +124,15 @@ export function createFreedomAccountStreamRuntime(
 
   const connect = async (runGeneration: number): Promise<boolean> => {
     reportStatus(reconnectAttempt === 0 ? 'connecting' : 'reconnecting');
-    let nextSocket: FreedomAccountSocketLike;
+    let socketReadyPromise: Promise<boolean> | null = null;
     try {
       const opened = await transport.openTicketedSocket(
         () => dependencies.createTicket(),
         () => active && runGeneration === generation,
-        (createdSocket) => { socket = createdSocket; }
-      );
-      if (!opened) return false;
-      providerRetryAt = 0;
-      nextSocket = opened.socket;
-    } catch (error) {
-      const loginBlock = getFreedomStreamLoginBlock(error, now());
-      if (loginBlock && active && runGeneration === generation) {
-        connected = false;
-        transport.clearHeartbeat()
-        providerRetryAt = loginBlock.retryAfterMs === null
-          ? Number.POSITIVE_INFINITY
-          : now() + loginBlock.retryAfterMs;
-        reportStatus('blocked', loginBlock.message);
-        if (loginBlock.retryAfterMs !== null) {
-          scheduleProviderRetry(runGeneration, providerRetryAt);
-        }
-        return false;
-      }
-      if (active && runGeneration === generation) scheduleReconnect(runGeneration);
-      throw error instanceof Error ? error : new Error(String(error));
-    }
-    if (!active || runGeneration !== generation) return false;
-    socket = nextSocket;
-
-    return await new Promise<boolean>((resolve, reject) => {
+        (createdSocket) => {
+          socket = createdSocket;
+          const nextSocket = createdSocket;
+          socketReadyPromise = new Promise<boolean>((resolve, reject) => {
       let settled = false;
       let timeoutHandle: ReturnType<typeof setTimeout> | null = null;
       const finish = (error?: Error): void => {
@@ -273,6 +251,30 @@ nextSocket.addEventListener('error', () => {
       }
       throw error instanceof Error ? error : new Error(String(error));
     });
+        }
+      );
+      if (!opened) return false;
+      providerRetryAt = 0;
+        } catch (error) {
+      const loginBlock = getFreedomStreamLoginBlock(error, now());
+      if (loginBlock && active && runGeneration === generation) {
+        connected = false;
+        transport.clearHeartbeat()
+        providerRetryAt = loginBlock.retryAfterMs === null
+          ? Number.POSITIVE_INFINITY
+          : now() + loginBlock.retryAfterMs;
+        reportStatus('blocked', loginBlock.message);
+        if (loginBlock.retryAfterMs !== null) {
+          scheduleProviderRetry(runGeneration, providerRetryAt);
+        }
+        return false;
+      }
+      if (active && runGeneration === generation) scheduleReconnect(runGeneration);
+      throw error instanceof Error ? error : new Error(String(error));
+    }
+
+    if (!active || runGeneration !== generation) return false;
+    return await (socketReadyPromise ?? Promise.resolve(false));
   };
 
   const start = async (sessionKey: string): Promise<boolean> => {

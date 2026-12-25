@@ -155,19 +155,16 @@ export function createFreedomMarketDepthStreamRuntime(
 
   connectAttempt = async (ticker: string, sessionKey: string, run: number): Promise<boolean> => {
     if (run !== generation || activeSessionKey !== sessionKey) return false;
+    let socketReadyPromise: Promise<boolean> | null = null;
     try {
-      // Each attempt consumes a fresh single-use ticket; never reuse an expired or consumed one.
       const opened = await transport.openTicketedSocket(
         () => dependencies.createTicket(ticker),
         () => run === generation && activeSessionKey === sessionKey,
-        (createdSocket) => { socket = createdSocket; }
-      );
-      if (!opened) return false;
-      activeSymbol = opened.ticket.symbol;
-      const nextSocket = opened.socket;
-      socket = nextSocket;
-
-      return await new Promise<boolean>((resolve) => {
+        (createdSocket, createdTicket) => {
+          socket = createdSocket;
+          activeSymbol = createdTicket.symbol;
+          const nextSocket = createdSocket;
+          socketReadyPromise = new Promise<boolean>((resolve) => {
         let settled = false;
         // Keep a Worker error frame authoritative when its close frame follows immediately.
         let streamErrorMessage = '';
@@ -339,6 +336,10 @@ nextSocket.addEventListener('error', () => {
           finish(false);
         });
       });
+        }
+      );
+      if (!opened) return false;
+      return await (socketReadyPromise ?? Promise.resolve(false));
     } catch (error) {
       if (run === generation && activeSessionKey === sessionKey) {
         report('error', error instanceof Error ? error.message : 'Could not open the Market Depth stream.');
