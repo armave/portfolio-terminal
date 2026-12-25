@@ -256,6 +256,23 @@ describe("Worker market proxy routes", () => {
     });
   });
 
+  it("returns a sanitized Gemini error after transient retries are exhausted", async () => {
+    vi.useFakeTimers();
+    const url = new URL("https://worker.test/?action=gemini");
+    const deps = marketSetup({ fetch: vi.fn(async () =>
+      new Response('{"error":"provider secret sentinel"}', { status: 503 })) });
+    const responsePromise = handleMarketProxyRoute(new Request(url, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: '{"prompt":"test"}'
+    }), { GOOGLE_API_KEY: "key" }, url, "gemini", "", cors, deps);
+    await vi.runAllTimersAsync();
+    const response = await responsePromise;
+    expect(response.status).toBe(503);
+    expect(deps.fetch).toHaveBeenCalledTimes(3);
+    const payload = await response.text();
+    expect(payload).toBe('{"error":"Gemini provider is temporarily unavailable."}');
+    expect(payload).not.toContain("provider secret sentinel");
+  });
+
   it("honors a longer Gemini Retry-After instead of retrying early", async () => {
     const url = new URL("https://worker.test/?action=gemini");
     const deps = marketSetup({ fetch: vi.fn(async () => new Response('{"error":"provider secret"}', {
