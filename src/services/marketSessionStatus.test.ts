@@ -57,6 +57,26 @@ describe('shared market-session source selection', () => {
     });
   });
 
+  it('uses the New York calendar only to disable unverified status during closed hours', () => {
+    const premarket = new Date('2026-12-07T09:00:00.000Z').getTime();
+    clearMarketSessionStatusSnapshot();
+    expect(getMarketDepthAvailability(premarket)).toBe('checking');
+    expect(isMarketDepthDisabled(getMarketDepthAvailability(premarket))).toBe(false);
+
+    setMarketSessionStatusUnavailable();
+    expect(getMarketDepthAvailability(premarket)).toBe('unavailable');
+    expect(isMarketDepthDisabled(getMarketDepthAvailability(premarket))).toBe(false);
+
+    const closed = new Date('2026-12-12T16:00:00.000Z').getTime();
+    clearMarketSessionStatusSnapshot();
+    expect(getMarketDepthAvailability(closed)).toBe('closed');
+    expect(isMarketDepthDisabled(getMarketDepthAvailability(closed))).toBe(true);
+
+    setMarketSessionStatusUnavailable();
+    expect(getMarketDepthAvailability(closed)).toBe('closed');
+    expect(isMarketDepthDisabled(getMarketDepthAvailability(closed))).toBe(true);
+  });
+
   it('disables the depth action only for confirmed market closure', () => {
     expect(isMarketDepthDisabled('closed')).toBe(true);
     expect(isMarketDepthDisabled('available')).toBe(false);
