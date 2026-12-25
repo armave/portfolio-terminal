@@ -872,6 +872,69 @@ describe('broker Net Assets performance valuations', () => {
     }
   });
 
+  it('uses the New York report cut for same-day baselines and external cashflows across DST', () => {
+    const baselineAt = Date.parse('2026-03-09T16:00:00.000Z');
+    const flowAt = Date.parse('2026-03-10T15:00:00.000Z');
+    const report = buildPortfolioPerformanceReport({
+      performanceValuations: [snapshot(baselineAt, 1_000, true)],
+      brokerNetAssetsHistory: [
+        brokerObservation(Date.parse('2026-03-09T12:00:00.000Z'), 1_000),
+        brokerObservation(Date.parse('2026-03-10T12:00:00.000Z'), 1_200)
+      ],
+      transactionEvents: [{
+        id: 'broker-deposit-dst-day',
+        schemaVersion: 1,
+        type: 'cash.deposit',
+        actor: { type: 'broker' },
+        source: 'freedom-tradenet-cashflow',
+        effectiveAt: flowAt,
+        recordedAt: flowAt,
+        currency: 'USD',
+        externalCashFlowAmount: 100,
+        grossAmount: 100,
+        externalReferenceId: 'broker-deposit-dst-day'
+      }],
+      cashflows: []
+    });
+
+    const expectedStart = Date.parse('2026-03-10T03:59:59.000Z');
+    const expectedEnd = Date.parse('2026-03-11T03:59:59.000Z');
+    expect(report).toMatchObject({
+      status: 'available',
+      source: 'broker',
+      startAt: expectedStart,
+      endAt: expectedEnd,
+      observationCount: 2
+    });
+    expect(report.sourceCoverage?.brokerObservedAt).toBe(expectedEnd);
+    expect(report.timeWeighted?.status).toBe('available');
+    if (report.timeWeighted?.status === 'available') {
+      const expectedWeightedFlow = 100 * (expectedEnd - flowAt) / (expectedEnd - expectedStart);
+      const expectedDietzReturn = 100 / (1_000 + expectedWeightedFlow);
+      expect(report.timeWeighted.value.periods[0].externalFlow).toBe(100);
+      expect(report.timeWeighted.value.periods[0].weightedExternalFlow).toBeCloseTo(expectedWeightedFlow, 10);
+      expect(report.timeWeighted.value.totalReturn).toBeCloseTo(expectedDietzReturn, 10);
+    }
+  });
+
+  it('groups broker monthly returns by the New York report date at month end', () => {
+    const report = buildPortfolioPerformanceReport({
+      performanceValuations: [snapshot(Date.parse('2026-03-30T16:00:00.000Z'), 1_000, true)],
+      brokerNetAssetsHistory: [
+        brokerObservation(Date.parse('2026-03-30T12:00:00.000Z'), 1_000),
+        brokerObservation(Date.parse('2026-03-31T12:00:00.000Z'), 1_100),
+        brokerObservation(Date.parse('2026-04-01T12:00:00.000Z'), 1_210)
+      ],
+      transactionEvents: [],
+      cashflows: []
+    });
+
+    expect(report.monthlySeries?.status).toBe('available');
+    if (report.monthlySeries?.status === 'available') {
+      expect(report.monthlySeries.value.points.map(point => point.period)).toEqual(['2026-03', '2026-04']);
+    }
+  });
+
   it('does not calculate returns from broker reports without a verified cashflow baseline', () => {
     const report = buildPortfolioPerformanceReport({
       performanceValuations: [snapshot(BASE, 1_000, false)],

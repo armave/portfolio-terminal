@@ -164,11 +164,12 @@ function formatMoney(value: number, currency: string): string {
   }).format(value);
 }
 
-function formatDate(value: number | undefined): string {
+function formatDate(value: number | undefined, timeZone?: string): string {
   if (!Number.isFinite(value)) return '—';
   return getDateTimeFormatter(getAppLanguage() === 'ru' ? 'ru-RU' : 'en-US', {
     dateStyle: 'medium',
-    timeStyle: 'short'
+    timeStyle: 'short',
+    ...(timeZone ? { timeZone } : {})
   }).format(new Date(value as number));
 }
 
@@ -270,6 +271,9 @@ export function PortfolioPerformancePanel({ isAdmin }: { isAdmin: boolean }) {
     : report.monthlySeries?.value.points.slice(-6) || [];
   const sourceCoverage = report.sourceCoverage;
   const dateLabel = (value: number | null | undefined) => value == null ? label('Not supplied') : formatDate(value);
+  const brokerReportDateLabel = (value: number | null | undefined) =>
+    value == null ? label('Not supplied') : formatDate(value, 'America/New_York');
+  const representedPeriodDateLabel = report.source === 'broker' ? brokerReportDateLabel : dateLabel;
   const attributionItems = report.latestAttribution?.status === 'unavailable'
     ? []
     : [...(report.latestAttribution?.value.items || [])]
@@ -333,7 +337,7 @@ export function PortfolioPerformancePanel({ isAdmin }: { isAdmin: boolean }) {
           <div class="mt-2 grid grid-cols-1 gap-1 text-[10px] text-slate-400 sm:grid-cols-2">
             <div>{label('Cashflow baseline')}: <span class={sourceCoverage.cashflowHistoryComplete ? 'text-emerald-300' : 'text-amber-200'}>{label(sourceCoverage.cashflowHistoryComplete ? 'Complete' : 'Incomplete')}</span></div>
             <div>{label('Broker source')}: <span class="text-slate-200">{sourceCoverage.provider || label('Not supplied')}</span></div>
-            <div>{label('Provider observation')}: <span class="text-slate-200">{dateLabel(sourceCoverage.brokerObservedAt)}</span></div>
+            <div>{label('Provider observation')}: <span class="text-slate-200">{brokerReportDateLabel(sourceCoverage.brokerObservedAt)}</span></div>
             <div>{label('Client receipt')}: <span class="text-slate-200">{dateLabel(sourceCoverage.brokerReceivedAt)}</span></div>
           </div>
         </div>
@@ -386,7 +390,7 @@ export function PortfolioPerformancePanel({ isAdmin }: { isAdmin: boolean }) {
           </div>
 
           <div class="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg border border-slate-800 bg-slate-900/50 px-3 py-2 text-[10px] text-slate-400" data-testid="performance-period">
-            <span class="min-w-0 break-words"><strong class="font-semibold text-slate-300">{label('Represented period')}:</strong> {formatDate(report.startAt)} — {formatDate(report.endAt)}</span>
+            <span class="min-w-0 break-words"><strong class="font-semibold text-slate-300">{label('Represented period')}:</strong> {representedPeriodDateLabel(report.startAt)} — {representedPeriodDateLabel(report.endAt)}</span>
             <span class="shrink-0 tabular-nums">{label('Observations')}: {report.observationCount}</span>
           </div>
           {report.status === 'provisional' && <p class="mt-2 rounded-lg border border-amber-900/50 bg-amber-950/20 px-3 py-2 text-[10px] leading-relaxed text-amber-200" role="status">{label('Some valuation observations in this represented period are provisional; treat the return figures as provisional.')}</p>}
