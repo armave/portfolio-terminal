@@ -1,9 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import type { PortfolioState } from '../types/portfolio';
 import {
+  areCloudStatePayloadsEqual,
+  buildCloudSyncFailureDiagnostic,
+  buildCloudSyncStatus,
+  canonicalCloudStateValue,
+  classifyCloudSyncFailure,
+  cloudStateFingerprint,
   getCloudErrorMessage,
+  hasAesGcmV2Envelope,
+  isCloudRevisionNewer,
+  isCloudRevisionUnchanged,
   isRecord,
-  prepareCloudStateSnapshot
+  isValidCloudRevision,
+  prepareCloudStateSnapshot,
+  resolveCloudWorkspaceConflict
 } from './cloudWorkspaceSyncHelpers';
 
 describe('cloud workspace payload helpers', () => {
@@ -12,6 +23,53 @@ describe('cloud workspace payload helpers', () => {
     expect(isRecord([])).toBe(false);
     expect(getCloudErrorMessage(new Error('sync error'))).toBe('sync error');
     expect(getCloudErrorMessage({ message: 'remote error' })).toBe('remote error');
+  });
+
+  it('retains the complete conflict and revision compatibility surface', () => {
+    const base = {
+      positions: { AAPL: { shares: 10 } },
+      balance: 500,
+      activeView: 'AAPL',
+      selectedTicker: 'AAPL',
+      lastUpdated: 100
+    };
+    const equivalent = { ...base, lastUpdated: 200 };
+    expect(areCloudStatePayloadsEqual(base, equivalent)).toBe(true);
+    expect(canonicalCloudStateValue([1, 2])).not.toBe(canonicalCloudStateValue([2, 1]));
+    expect(cloudStateFingerprint(base)).toBe(cloudStateFingerprint(equivalent));
+
+    const local = {
+      ...base,
+      positions: { AAPL: { shares: 12 } },
+      balance: 450,
+      activeView: 'BALANCE',
+      lastUpdated: 150
+    };
+    const remote = { ...base, selectedTicker: 'MSFT', lastUpdated: 160 };
+    expect(resolveCloudWorkspaceConflict(base, local, remote)).toMatchObject({
+      positions: { AAPL: { shares: 12 } },
+      balance: 450,
+      activeView: 'BALANCE',
+      selectedTicker: 'MSFT',
+      lastUpdated: 160
+    });
+
+    expect(isValidCloudRevision(2)).toBe(true);
+    expect(isCloudRevisionNewer(3, 2)).toBe(true);
+    expect(isCloudRevisionUnchanged(2, 2)).toBe(true);
+    expect(hasAesGcmV2Envelope('aesgcm:v2:nonce:ciphertext')).toBe(true);
+    const error = new Error('Transaction journal conflicts with cloud payload.');
+    expect(classifyCloudSyncFailure(error)).toBe('transaction-history-conflict');
+    expect(buildCloudSyncFailureDiagnostic({
+      operation: 'pull',
+      error,
+      observedRevision: 2
+    })).toMatchObject({
+      outcome: 'conflict',
+      reason: 'transaction-history-conflict',
+      observedRevision: 2
+    });
+    expect(buildCloudSyncStatus(true, false)).toBe('conflict');
   });
 
   it('removes device-only and independently revisioned payloads while retaining approved closed-trade fields', () => {
