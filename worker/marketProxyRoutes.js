@@ -1,6 +1,33 @@
 // @ts-check
 import { ALLOWED_GEMINI_MODELS, isValidDateOnly, jsonError, normalizeGeminiModel } from "./httpSecurity.js";
 const MAX_PROMPT_LENGTH = 12_000;
+const GEMINI_UPSTREAM_TIMEOUT_MS = 10_000;
+const GEMINI_RETRY_DELAYS_MS = Object.freeze([1_000, 2_000]);
+const RETRYABLE_GEMINI_STATUS_CODES = new Set([408, 429, 500, 502, 503, 504]);
+
+/**
+ * @param {Response} response
+ * @param {number} fallbackDelayMs
+ * @returns {number | null}
+ */
+function getGeminiRetryDelayMs(response, fallbackDelayMs) {
+    const header = response.headers.get("Retry-After");
+    if (!header) return fallbackDelayMs;
+    const value = header.trim();
+    let retryAfterMs;
+    if (/^\d+(?:\.\d+)?$/.test(value)) {
+        const seconds = Number(value);
+        if (!Number.isFinite(seconds) || seconds <= 0) return fallbackDelayMs;
+        retryAfterMs = seconds * 1_000;
+    } else {
+        const retryAt = Date.parse(value);
+        if (!Number.isFinite(retryAt)) return fallbackDelayMs;
+        retryAfterMs = Math.max(0, retryAt - Date.now());
+    }
+    // Keep the request within the browser's 40-second budget. A longer provider
+    // delay is returned to the caller instead of being ignored or shortened.
+    return retryAfterMs > 2_000 ? null : Math.max(fallbackDelayMs, retryAfterMs);
+}
 
 /** @typedef {Record<string, unknown> & {exchange: string, timezone: string, data: unknown[]}} FinnhubHolidayPayload */
 /** @typedef {Record<string, unknown> & {exchange: string, timezone: string, t: number | string}} FinnhubMarketStatusPayload */
@@ -205,38 +232,95 @@ export async function handleMarketProxyRoute(request, env, url, action, symbol, 
         const candidates = Array.from(new Set(models)).slice(0, 3);
         /** @type {Response | null} */
         let lastResponse = null;
+        const createFailureResponse = () => {
+            const status = lastResponse && Number.isInteger(lastResponse.status) &&
+                lastResponse.status >= 400 && lastResponse.status <= 599
+                ? lastResponse.status
+                : 502;
+            const responseHeaders = { ...corsHeaders };
+            const retryAfter = lastResponse?.headers.get("Retry-After");
+            if (retryAfter && /^\d+(?:\.\d+)?$/.test(retryAfter.trim())) {
+                const seconds = Number(retryAfter);
+                if (Number.isFinite(seconds) && seconds > 0) {
+                    responseHeaders["Retry-After"] = String(Math.min(60, Math.ceil(seconds)));
+                }
+            }
+            const message = status === 401 || status === 403
+                ? "Gemini provider authorization failed. Check the configured API key and model access."
+                : status === 429
+                    ? "Gemini provider is rate limited; retry after the indicated interval."
+                    : status === 400
+                        ? "Gemini rejected the request."
+                        : status === 404
+                            ? "No supported Gemini model is currently available."
+                            : "Gemini provider is temporarily unavailable.";
+            return jsonError(message, status, responseHeaders);
+        };
+
         for (const rawModel of candidates) {
             const model = rawModel.startsWith("models/") ? rawModel : "models/" + rawModel;
-            const controller = new AbortController();
-            let timeoutId;
-            try {
-                timeoutId = setTimeout(() => controller.abort(new Error("Gemini upstream request timed out after 10 seconds")), 10_000);
-                const upstream = await dependencies.fetch(
-                    "https://generativelanguage.googleapis.com/v1beta/" + model + ":generateContent",
-                    {
-                        method: "POST",
-                        headers: { "Content-Type": "application/json", "x-goog-api-key": key.trim() },
-                        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }),
-                        signal: controller.signal
+            let tryNextModel = false;
+            for (let attempt = 0; attempt <= GEMINI_RETRY_DELAYS_MS.length; attempt += 1) {
+                const controller = new AbortController();
+                let timeoutId;
+                let upstream = null;
+                try {
+                    timeoutId = setTimeout(() => controller.abort(
+                        new Error("Gemini upstream request timed out.")
+                    ), GEMINI_UPSTREAM_TIMEOUT_MS);
+                    upstream = await dependencies.fetch(
+                        "https://generativelanguage.googleapis.com/v1beta/" + model + ":generateContent",
+                        {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json", "x-goog-api-key": key.trim() },
+                            body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }),
+                            signal: controller.signal
+                        }
+                    );
+                    const data = await upstream.json().catch(() => null);
+                    if (upstream.ok && data) {
+                        return new Response(JSON.stringify(data), { status: 200, headers: corsHeaders });
                     }
-                );
-                const data = await upstream.json().catch(() => null);
-                if (upstream.ok && data) {
-                    return new Response(JSON.stringify(data), { status: 200, headers: corsHeaders });
+                    lastResponse = upstream;
+                    dependencies.logServerDiagnostic("warn", "gemini_provider_failed",
+                        new Error("Gemini upstream response was unsuccessful."));
+                } catch (error) {
+                    lastResponse = null;
+                    dependencies.logServerDiagnostic("error", "gemini_provider_failed", error);
+                } finally {
+                    if (timeoutId !== undefined) clearTimeout(timeoutId);
                 }
-                lastResponse = upstream;
-                dependencies.logServerDiagnostic("warn", "gemini_provider_failed",
-                    new Error("Gemini upstream response was unsuccessful."));
-            } catch (error) {
-                dependencies.logServerDiagnostic("error", "gemini_provider_failed", error);
-            } finally {
-                if (timeoutId !== undefined) clearTimeout(timeoutId);
+
+                const retryable = lastResponse === null ||
+                    RETRYABLE_GEMINI_STATUS_CODES.has(lastResponse.status);
+                if (retryable) {
+                    if (attempt < GEMINI_RETRY_DELAYS_MS.length) {
+                        const fallbackDelay = GEMINI_RETRY_DELAYS_MS[attempt];
+                        const delayMs = lastResponse
+                            ? getGeminiRetryDelayMs(lastResponse, fallbackDelay)
+                            : fallbackDelay;
+                        if (delayMs !== null) {
+                            await new Promise((resolve) => setTimeout(resolve, delayMs));
+                            continue;
+                        }
+                    }
+                    // A transient provider outage is not a model-selection failure.
+                    // Stop after bounded retries instead of immediately fanning out
+                    // requests across alternative models on the same overloaded API.
+                    return createFailureResponse();
+                }
+                if (lastResponse?.status === 404) {
+                    // Only an unavailable model ID advances to the next allowlisted model.
+                    tryNextModel = true;
+                    break;
+                }
+                // Invalid credentials, rejected prompts and malformed success payloads
+                // are permanent for this request and must not trigger more provider calls.
+                return createFailureResponse();
             }
+            if (!tryNextModel) break;
         }
-        return jsonError("Gemini provider is temporarily unavailable.",
-            lastResponse && Number.isInteger(lastResponse.status) &&
-            lastResponse.status >= 400 && lastResponse.status <= 599 ? lastResponse.status : 502,
-            corsHeaders);
+        return createFailureResponse();
     }
 
     if (action === "provider-quote") {
