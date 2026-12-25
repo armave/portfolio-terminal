@@ -231,8 +231,8 @@ describe('guest portfolio assignment helpers', () => {
       activeTrancheMixes: {}
     };
     const users = [
-      { id: 'guest-1', name: 'Guest 1', role: 'guest' as const, language: 'en', createdAt: '2026-01-01' },
-      { id: 'guest-2', name: 'Guest 2', role: 'guest' as const, language: 'en', createdAt: '2026-01-01' }
+      { id: 'guest-1', name: 'Guest 1', role: 'guest' as const, language: 'en' as const, createdAt: '2026-01-01' },
+      { id: 'guest-2', name: 'Guest 2', role: 'guest' as const, language: 'en' as const, createdAt: '2026-01-01' }
     ];
 
     const publications = buildGuestPortfolioPublications(
