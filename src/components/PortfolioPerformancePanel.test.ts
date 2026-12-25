@@ -30,6 +30,12 @@ describe('monthly performance trend geometry', () => {
 });
 
 describe('Portfolio Performance panel integration', () => {
+  it('passes the selected broker Net Assets history into the performance report builder', () => {
+    const source = readFileSync(new URL('./PortfolioPerformancePanel.tsx', import.meta.url), 'utf8');
+    expect(source).toContain('brokerNetAssetsHistory: state.brokerNetAssetsHistory || []');
+    expect(source).toContain('buildPortfolioPerformanceReport(history)');
+  });
+
   it('keeps account-wide performance history visible on every admin Margin desk only', () => {
     const source = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
     expect(source).toContain('shouldShowPortfolioPerformanceHistory');
