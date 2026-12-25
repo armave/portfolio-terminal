@@ -130,6 +130,11 @@ describe("Freedom stream upstream proxy", () => {
     const h = createHarness();
     expect(h.proxy.sanitizeFreedomStreamQuote({ q: [{ c: "AAPL", ltp: 100, secret: "x" }] }, "AAPL")).toEqual({ c: "AAPL", ltp: 100 });
     expect(() => h.proxy.sanitizeFreedomStreamQuote({ q: [{ c: "MSFT", ltp: 200 }] }, "AAPL")).toThrow();
+    expect(h.proxy.sanitizeFreedomStreamQuote({
+      AAPL: { c: "AAPL.US", ltp: 101, secret: "not-forwarded" },
+      MSFT: { c: "MSFT.US", ltp: 202 }
+    }, "AAPL.US")).toEqual({ c: "AAPL.US", ltp: 101 });
+    expect(() => h.proxy.sanitizeFreedomStreamQuote({ AAPL: "malformed" }, "AAPL.US")).toThrow();
   });
 
   it("sanitizes order snapshots and trade diagnostics from the authenticated orders event", async () => {
