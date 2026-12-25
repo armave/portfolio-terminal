@@ -78,20 +78,22 @@ describe('shared Freedom stream transport', () => {
   it('sends heartbeats, detects a stale peer, and clears owned timers on disposal', async () => {
     const socket = new FakeSocket();
     const onStale = vi.fn();
+    let clock = 1_000;
     const transport = createFreedomStreamTransport<FakeSocket>({
       buildSocketUrl: (ticket) => 'wss://worker.test/?ticket=' + ticket,
       createSocket: () => socket,
-      now: () => Date.now()
+      now: () => clock
     });
     await transport.openTicketedSocket(async () => ({ ticket: 'heartbeat-ticket' }));
     socket.readyState = 1;
 
     transport.startHeartbeat(socket, { intervalMs: 20, staleAfterMs: 50, onStale });
-    vi.setSystemTime(new Date('2026-01-01T00:00:00.000Z'));
+    clock += 20;
     await vi.advanceTimersByTimeAsync(20);
     expect(socket.sent).toEqual(['ping']);
     transport.touchHeartbeat();
     expect(transport.hasFreshHeartbeat(50)).toBe(true);
+    clock += 60;
     await vi.advanceTimersByTimeAsync(60);
 
     expect(onStale).toHaveBeenCalledWith(socket);
