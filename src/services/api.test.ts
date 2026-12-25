@@ -2722,10 +2722,10 @@ describe('proxy request-specific timeout', () => {
       method: 'POST',
       body: JSON.stringify({ prompt: 'position review' }),
       cache: 'no-store',
-      timeoutMs: 40_000
+      timeoutMs: 55_000
     });
-    const rejected = expect(request).rejects.toThrow('Request timed out after 40 seconds.');
-    await vi.advanceTimersByTimeAsync(39_999);
+    const rejected = expect(request).rejects.toThrow('Request timed out after 55 seconds.');
+    await vi.advanceTimersByTimeAsync(54_999);
     expect(fetchMock.mock.calls[0][1]?.signal?.aborted).toBe(false);
     await vi.advanceTimersByTimeAsync(1);
     await rejected;

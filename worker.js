@@ -78,7 +78,7 @@ const providerCooldowns = new Map();
 const providerSymbolCooldowns = new Map();
 
 const SAFE_PROVIDER_METRIC_NAMES = new Set(["cache_hit", "cache_failure", "provider_cooldown", "provider_request", "provider_failure"]);
-const SAFE_PROVIDER_METRIC_PROVIDERS = new Set(["freedom_quote", "finnhub", "finnhub_news", "stocktwits", "twelvedata", "finnhub_history", "finnhub_calendar", "finnhub_market_status", "finnhub_events", "yahoo_quote", "yahoo_deep"]);
+const SAFE_PROVIDER_METRIC_PROVIDERS = new Set(["freedom_quote", "finnhub", "finnhub_news", "stocktwits", "twelvedata", "finnhub_history", "finnhub_calendar", "finnhub_market_status", "finnhub_events", "yahoo_quote", "yahoo_deep", "gemini"]);
 
 function providerMetric(metric, fields = {}) {
     // Metrics are intentionally non-identifying: never spread caller fields.
@@ -629,6 +629,7 @@ async function handleWorkerRequest(request, env) {
                         }
                     ),
                     logServerDiagnostic,
+                    recordProviderMetric: providerMetric,
                     userAgent: USER_AGENT
                 }),
             handleMarketEventsRoute: (routeEnv, url, action, symbol, corsHeaders) =>
