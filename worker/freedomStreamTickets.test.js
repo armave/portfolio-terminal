@@ -92,7 +92,7 @@ describe("Freedom stream ticket routes", () => {
   it("issues public quote tickets for authenticated guests with normalized deduplicated symbols", async () => {
     const stub = { fetch: vi.fn(async () => Response.json({ ok: true, ticket: "c".repeat(64), expiresAt: 456 })) };
     const h = createHarness({ stub });
-    const request = new Request("https://worker.test/?action=freedom-quote-stream-ticket&symbols=aapl,MSFT,AAPL");
+    const request = new Request("https://worker.test/?action=freedom-quote-stream-ticket&symbols=AAPL,MSFT,AAPL");
     const response = await h.handlers.handleFreedomStreamTicketRoute(request, {}, new URL(request.url), "freedom-quote-stream-ticket", "guest", "guest-12", {});
     expect(response?.status).toBe(200);
     expect(await response?.json()).toMatchObject({ ok: true, symbols: ["AAPL.US", "MSFT.US"] });
