@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useSharedUiClock } from '../ui/useSharedUiClock';
 import { usePortfolioSelector } from '../store/portfolioStore';
 import { getAppLanguage, translateText } from '../services/i18n';
 import { addBrokerEventListener, getLastExecutedTradesRefreshAt } from '../services/brokerEventBus';
@@ -92,11 +93,7 @@ export function PortfolioHealthCenter({
   const [detailsOpen, setDetailsOpen] = useState(false);
   const sessionKey = 'admin:' + accountId;
   const refreshIntervalMs = useQuoteRefreshInterval(DEFAULT_ADMIN_REFRESH_INTERVAL_MS, 'admin');
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const intervalId = window.setInterval(() => setNow(Date.now()), 30_000);
-    return () => window.clearInterval(intervalId);
-  }, []);
+  const now = useSharedUiClock(30_000);
   const portfolioSnapshot = usePortfolioSelector(
     (state) => ({
       positions: state.positions || {},

@@ -1,23 +1,23 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useCallback, useEffect, useState } from 'preact/hooks';
 import { getMarketDepthAvailability, isMarketDepthDisabled, subscribeMarketSessionStatus, type MarketDepthAvailability } from '../services/marketSessionStatus';
 import { getAppLanguage, translateText } from '../services/i18n';
 import { emitUiEvent } from '../ui/uiEventBus';
 import { InfoTooltip } from './InfoTooltip';
 import { BoardExternalLinks } from './BoardExternalLinks';
+import { useSharedUiClock } from '../ui/useSharedUiClock';
 
 export function MarginMarketTools({ ticker, isAdmin }: { ticker?: string; isAdmin: boolean }) {
   const language = getAppLanguage();
   const [marketDepthAvailability, setMarketDepthAvailability] = useState<MarketDepthAvailability>(() => getMarketDepthAvailability());
+  const refreshMarketSession = useCallback(
+    () => setMarketDepthAvailability(getMarketDepthAvailability()),
+    []
+  );
+  const marketSessionClock = useSharedUiClock(30_000);
+  useEffect(() => subscribeMarketSessionStatus(refreshMarketSession), [refreshMarketSession]);
   useEffect(() => {
-    const refreshMarketSession = () => setMarketDepthAvailability(getMarketDepthAvailability());
-    const unsubscribe = subscribeMarketSessionStatus(refreshMarketSession);
     refreshMarketSession();
-    const intervalId = window.setInterval(refreshMarketSession, 30_000);
-    return () => {
-      unsubscribe();
-      window.clearInterval(intervalId);
-    };
-  }, []);
+  }, [marketSessionClock, refreshMarketSession]);
   const reviewLabel = ticker ? 'AI Risk Review' : 'AI Portfolio Review';
   const reviewTitle = ticker
     ? 'Review recent news and margin-position risks with Gemini'

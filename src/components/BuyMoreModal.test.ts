@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { formatBuyMoreTableAmount } from './BuyMoreModal';
+import { formatBuyMoreTableAmount, resultsMatch } from './BuyMoreModal';
+import type { BuyMoreSavedResult } from '../features/scenarios/buyMorePreferences';
 
 describe('Buy More blocked preview presentation', () => {
   it('does not show a previously saved comparison while the current scenario is blocked', () => {
@@ -69,5 +70,26 @@ describe('mobile Buy More modal ergonomics', () => {
     expect(source).toContain('useDialogFocus');
     expect(source).toContain('<BrokerScenarioCapacityNotice />');
     expect(source).toContain("aria-label={translateText('Buy More Scenario', language)}");
+  });
+});
+
+
+describe('Buy More saved-result structural equality', () => {
+  const result: BuyMoreSavedResult = {
+    savedAt: 1_000,
+    columns: ['Metric', 'Value'],
+    rows: [{ label: 'Net P&L', values: ['$10.00', '10%'], kind: 'result' }],
+    note: 'Scenario note',
+    summary: 'Scenario summary'
+  };
+
+  it('compares columns, rows, note and summary without serializing objects', () => {
+    expect(resultsMatch(result, { ...result, savedAt: 2_000 })).toBe(true);
+    expect(resultsMatch(result, { ...result, columns: ['Metric', 'Price'] })).toBe(false);
+    expect(resultsMatch(result, { ...result, rows: [{ ...result.rows[0], values: ['$11.00', '10%'] }] })).toBe(false);
+    expect(resultsMatch(result, { ...result, rows: [{ ...result.rows[0], label: 'Balance' }] })).toBe(false);
+    expect(resultsMatch(result, { ...result, rows: [{ ...result.rows[0], kind: 'fee' }] })).toBe(false);
+    expect(resultsMatch(result, { ...result, note: 'Updated note' })).toBe(false);
+    expect(resultsMatch(result, { ...result, summary: 'Updated summary' })).toBe(false);
   });
 });

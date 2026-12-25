@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { getTablePaginationRange } from '../ui/useTablePagination';
+import { areBrokerExecutionHistoriesEqual } from './ClosedHistoryDesk';
 import { ClosedHistoryFilterBar } from './ClosedHistoryFilterBar';
 import { ClosedHistorySummaryCards } from './ClosedHistorySummaryCards';
 
@@ -1036,5 +1037,47 @@ describe('extracted Closed History presentation components', () => {
     expect(text).toContain('50.0%');
     expect(text).toContain('Fees & commissions');
     expect(text).toContain('≥$8.00');
+  });
+});
+
+
+describe('broker execution history structural equality', () => {
+  const execution: FreedomExecutedTrade = {
+    id: 'fill-1',
+    orderId: 'order-1',
+    ticker: 'AAPL',
+    side: 'BUY',
+    quantity: 10,
+    price: 100,
+    currency: 'USD',
+    executedAt: '2026-12-24T15:00:00Z',
+    tradeValue: 1_000,
+    profit: 0,
+    marginFee: 0,
+    commission: 1,
+    commissionCurrency: 'USD',
+    raw: { q: '10', p: '100', oper: 'BUY', date: '2026-12-24T15:00:00Z' }
+  };
+
+  it('compares normalized execution facts and calculation-relevant raw aliases', () => {
+    expect(areBrokerExecutionHistoriesEqual([execution], [{ ...execution, raw: { ...execution.raw, providerNote: 'ignored' } }])).toBe(true);
+    expect(areBrokerExecutionHistoriesEqual([execution], [{ ...execution, id: 'fill-2' }])).toBe(false);
+    expect(areBrokerExecutionHistoriesEqual([execution], [{ ...execution, executedAt: '2026-12-24T15:01:00Z' }])).toBe(false);
+    expect(areBrokerExecutionHistoriesEqual([execution], [{ ...execution, quantity: 9 }])).toBe(false);
+    expect(areBrokerExecutionHistoriesEqual([execution], [{ ...execution, price: 101 }])).toBe(false);
+    expect(areBrokerExecutionHistoriesEqual([execution], [{ ...execution, commission: 2 }])).toBe(false);
+    expect(areBrokerExecutionHistoriesEqual([execution], [{ ...execution, raw: { ...execution.raw, oper: 'SELL' } }])).toBe(false);
+    expect(areBrokerExecutionHistoriesEqual([execution], [])).toBe(false);
+  });
+
+  it('compares persisted margin-fee allocation metadata structurally', () => {
+    expect(areBrokerExecutionHistoriesEqual(
+      [{ ...execution, marginFeeAllocations: { lotA: 0.25 } }],
+      [{ ...execution, marginFeeAllocations: { lotA: 0.25 } }]
+    )).toBe(true);
+    expect(areBrokerExecutionHistoriesEqual(
+      [{ ...execution, marginFeeAllocations: { lotA: 0.25 } }],
+      [{ ...execution, marginFeeAllocations: { lotA: 0.5 } }]
+    )).toBe(false);
   });
 });

@@ -63,6 +63,66 @@ const brokerAdapter = brokerAdapterRegistry.get('freedom-tradenet');
 const normalizeBrokerExecutions = (value: unknown): FreedomExecutedTrade[] =>
   brokerAdapter.normalizeExecutions(value).data;
 
+const RAW_EXECUTION_COMPARISON_FIELDS = [
+  'instr_nm', 'i', 'ticker', 'symbol', 'side', 'operation', 'oper', 'buy_sell', 'type', 'action_id',
+  'q', 'quantity', 'qty', 'p', 'price', 'executionPrice', 'exec_price',
+  'tradeValue', 'trade_value', 'val', 'date', 'time', 'datetime', 'exec_time'
+] as const;
+
+function areNumericRecordsEqual(
+  left: Record<string, number> | undefined,
+  right: Record<string, number> | undefined
+): boolean {
+  if (left === right) return true;
+  if (!left || !right) return false;
+  const leftKeys = Object.keys(left);
+  const rightKeys = Object.keys(right);
+  return leftKeys.length === rightKeys.length &&
+    leftKeys.every((key) => left[key] === right[key]);
+}
+
+/** Compare normalized execution facts and calculation-relevant raw aliases. */
+export function areBrokerExecutionHistoriesEqual(
+  left: readonly FreedomExecutedTrade[],
+  right: readonly FreedomExecutedTrade[]
+): boolean {
+  if (left.length !== right.length) return false;
+
+  for (let index = 0; index < left.length; index += 1) {
+    const current = left[index];
+    const next = right[index];
+    if (
+      current.id !== next.id ||
+      current.orderId !== next.orderId ||
+      current.ticker !== next.ticker ||
+      current.side !== next.side ||
+      current.quantity !== next.quantity ||
+      current.price !== next.price ||
+      current.currency !== next.currency ||
+      current.executedAt !== next.executedAt ||
+      current.tradeValue !== next.tradeValue ||
+      current.profit !== next.profit ||
+      current.marginFee !== next.marginFee ||
+      current.commission !== next.commission ||
+      current.commissionCurrency !== next.commissionCurrency ||
+      current.openMarginFee !== next.openMarginFee ||
+      current.feesAndCommissions !== next.feesAndCommissions ||
+      current.netProfit !== next.netProfit ||
+      !areNumericRecordsEqual(current.openMarginFeeAllocations, next.openMarginFeeAllocations) ||
+      !areNumericRecordsEqual(current.marginFeeAllocations, next.marginFeeAllocations)
+    ) {
+      return false;
+    }
+
+    for (const field of RAW_EXECUTION_COMPARISON_FIELDS) {
+      if (current.raw[field] !== next.raw[field]) return false;
+    }
+  }
+
+  return true;
+}
+
+
 /** Restore the local execution snapshot synchronously before the first Trades render. */
 function loadInitialBrokerExecutions(): FreedomExecutedTrade[] {
   const savedExecutions = normalizeBrokerExecutions(loadSavedHistory().brokerExecutedTrades);
@@ -403,10 +463,8 @@ export function ClosedHistoryDesk({ accountId, canViewCashActivity = false, isSe
       // Persist the normalized source rows in canonical state so they survive
       // refresh and can be reapplied after broker history has hydrated.
       const current = portfolioStore.getState().brokerExecutedTrades || [];
-      // Compare the complete normalized execution history, not a subset of
-      // display fields. Incoming closed-trade metadata must sync just like cashflows.
-      const fingerprint = (rows: FreedomExecutedTrade[]) => JSON.stringify(rows);
-      if (fingerprint(current) !== fingerprint(normalized)) {
+      // Include normalized execution facts and raw aliases consumed by reconciliation.
+      if (!areBrokerExecutionHistoriesEqual(current, normalized)) {
         portfolioStore.setState({ brokerExecutedTrades: normalized.map((trade) => ({ ...trade })) });
         // Sync only when the authoritative broker history actually changes and
         // the authenticated workspace is ready. The shared owner pulls and merges
