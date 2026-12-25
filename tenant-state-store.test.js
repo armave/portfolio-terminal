@@ -126,6 +126,36 @@ describe("PortfolioTenantDO encrypted state boundary", () => {
     expect(response.status).toBe(401);
   });
 
+  it("rejects malformed tenant scopes and unsupported verbs before accepting an assertion", async () => {
+    const store = new PortfolioTenantDO(
+      { storage: new MemoryStorage() },
+      { TENANT_INTERNAL_AUTH_SECRET: SECRET }
+    );
+    const malformedScope = await store.fetch(new Request(
+      "https://tenant-state.internal/api/tenant-state",
+      { headers: {
+        "X-Tenant-Id": "bad",
+        "X-Tenant-Workspace-Id": IDS[1],
+        "X-Tenant-Portfolio-Id": IDS[2]
+      } }
+    ));
+    const unsupportedMethod = await store.fetch(new Request(
+      "https://tenant-state.internal/api/tenant-state",
+      {
+        method: "POST",
+        headers: {
+          "X-Tenant-Id": IDS[0],
+          "X-Tenant-Workspace-Id": IDS[1],
+          "X-Tenant-Portfolio-Id": IDS[2],
+          "X-Tenant-Action": "read"
+        }
+      }
+    ));
+
+    expect(malformedScope.status).toBe(401);
+    expect(unsupportedMethod.status).toBe(401);
+  });
+
   it("enforces guest, manager and capability restrictions again at the tenant Durable Object", async () => {
     const store = new PortfolioTenantDO({ storage: new MemoryStorage() }, { TENANT_INTERNAL_AUTH_SECRET: SECRET });
     const guestRead = await signedRequest(store, {

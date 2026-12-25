@@ -1,3 +1,5 @@
+import { createFreedomStreamTransport } from './freedomStreamTransport';
+
 export type FreedomMarketDepthStreamStatus = 'connecting' | 'connected' | 'disconnected' | 'error';
 
 type FreedomMarketDepthSocketEventMap = {
@@ -67,12 +69,15 @@ function parseMessage(value: unknown): Record<string, unknown> | null {
 export function createFreedomMarketDepthStreamRuntime(
   dependencies: FreedomMarketDepthStreamRuntimeDependencies
 ): FreedomMarketDepthStreamRuntime {
-  const createSocket = dependencies.createSocket || ((url: string) => new WebSocket(url));
-  const scheduleTimeout = dependencies.scheduleTimeout || ((callback, delay) => setTimeout(callback, delay));
-  const clearTimeoutHandle = dependencies.clearScheduledTimeout || ((handle) => clearTimeout(handle));
-  const scheduleInterval = dependencies.scheduleInterval || ((callback, delay) => setInterval(callback, delay));
-  const clearIntervalHandle = dependencies.clearScheduledInterval || ((handle) => clearInterval(handle));
-  const now = dependencies.now || Date.now;
+  const transport = createFreedomStreamTransport<FreedomMarketDepthSocketLike>({
+    buildSocketUrl: dependencies.buildSocketUrl,
+    createSocket: dependencies.createSocket,
+    scheduleTimeout: dependencies.scheduleTimeout,
+    clearScheduledTimeout: dependencies.clearScheduledTimeout,
+    scheduleInterval: dependencies.scheduleInterval,
+    clearScheduledInterval: dependencies.clearScheduledInterval,
+    now: dependencies.now
+  });
   const random = dependencies.random || Math.random;
   const configuredReconnectAttempts = dependencies.maxAbnormalReconnectAttempts;
   const maxAbnormalReconnectAttempts = configuredReconnectAttempts === undefined ||
@@ -88,23 +93,18 @@ export function createFreedomMarketDepthStreamRuntime(
   let awaitingResyncSnapshot = false;
   let connectTimeout: ReturnType<typeof setTimeout> | null = null;
   let firstDepthTimeout: ReturnType<typeof setTimeout> | null = null;
-  let reconnectTimeout: ReturnType<typeof setTimeout> | null = null;
-  let heartbeat: ReturnType<typeof setInterval> | null = null;
-  let lastPongAt = 0;
   let abnormalReconnectAttempts = 0;
 
   const report = (status: FreedomMarketDepthStreamStatus, message?: string): void => {
     dependencies.onStatus?.(status, message);
   };
   const clearTimers = (): void => {
-    if (connectTimeout !== null) clearTimeoutHandle(connectTimeout);
-    if (firstDepthTimeout !== null) clearTimeoutHandle(firstDepthTimeout);
-    if (reconnectTimeout !== null) clearTimeoutHandle(reconnectTimeout);
-    if (heartbeat !== null) clearIntervalHandle(heartbeat);
+    if (connectTimeout !== null) transport.clearTimeout(connectTimeout);
+    if (firstDepthTimeout !== null) transport.clearTimeout(firstDepthTimeout);
     connectTimeout = null;
     firstDepthTimeout = null;
-    reconnectTimeout = null;
-    heartbeat = null;
+    transport.clearReconnect();
+    transport.clearHeartbeat();
   };
 
   const stop = (): void => {
@@ -114,13 +114,9 @@ export function createFreedomMarketDepthStreamRuntime(
     abnormalReconnectAttempts = 0;
     connected = false;
     awaitingResyncSnapshot = false;
-    lastPongAt = 0;
     clearTimers();
-    const previous = socket;
     socket = null;
-    if (previous && previous.readyState < 2) {
-      try { previous.close(1000, 'Market Depth modal closed'); } catch { /* close event may already be pending */ }
-    }
+    transport.dispose(1000, 'Market Depth modal closed');
     report('disconnected');
   };
 
@@ -150,8 +146,7 @@ export function createFreedomMarketDepthStreamRuntime(
     const delayMs = Math.floor(jitter * delayCeiling);
 
     report('connecting', 'Connection interrupted. Reconnecting to the live Market Depth stream…');
-    reconnectTimeout = scheduleTimeout(() => {
-      reconnectTimeout = null;
+    transport.scheduleReconnect(() => {
       if (run !== generation || activeSessionKey !== sessionKey) return;
       void connectAttempt(ticker, sessionKey, run);
     }, delayMs);
@@ -160,15 +155,16 @@ export function createFreedomMarketDepthStreamRuntime(
 
   connectAttempt = async (ticker: string, sessionKey: string, run: number): Promise<boolean> => {
     if (run !== generation || activeSessionKey !== sessionKey) return false;
+    let socketReadyPromise: Promise<boolean> | null = null;
     try {
-      // Each attempt consumes a fresh single-use ticket; never reuse an expired or consumed one.
-      const ticket = await dependencies.createTicket(ticker);
-      if (run !== generation || activeSessionKey !== sessionKey) return false;
-      activeSymbol = ticket.symbol;
-      const nextSocket = createSocket(dependencies.buildSocketUrl(ticket.ticket));
-      socket = nextSocket;
-
-      return await new Promise<boolean>((resolve) => {
+      const opened = await transport.openTicketedSocket(
+        () => dependencies.createTicket(ticker),
+        () => run === generation && activeSessionKey === sessionKey,
+        (createdSocket, createdTicket) => {
+          socket = createdSocket;
+          activeSymbol = createdTicket.symbol;
+          const nextSocket = createdSocket;
+          socketReadyPromise = new Promise<boolean>((resolve) => {
         let settled = false;
         // Keep a Worker error frame authoritative when its close frame follows immediately.
         let streamErrorMessage = '';
@@ -176,11 +172,11 @@ export function createFreedomMarketDepthStreamRuntime(
         const finish = (success: boolean): void => {
           if (settled) return;
           settled = true;
-          if (connectTimeout !== null) clearTimeoutHandle(connectTimeout);
+          if (connectTimeout !== null) transport.clearTimeout(connectTimeout);
           connectTimeout = null;
           resolve(success);
         };
-        connectTimeout = scheduleTimeout(() => {
+        connectTimeout = transport.scheduleTimeout(() => {
           if (run !== generation) return finish(false);
           streamErrorMessage = 'Timed out while opening the TradeNet Market Depth stream.';
           report('error', streamErrorMessage);
@@ -193,16 +189,14 @@ export function createFreedomMarketDepthStreamRuntime(
             try { nextSocket.close(1000, 'Market Depth session no longer active'); } catch { /* ignore */ }
             return;
           }
-          lastPongAt = now();
-          heartbeat = scheduleInterval(() => {
-            if (nextSocket.readyState !== 1) return;
-            if (lastPongAt > 0 && now() - lastPongAt > PONG_TIMEOUT_MS) {
+          transport.startHeartbeat(nextSocket, {
+            intervalMs: HEARTBEAT_MS,
+            staleAfterMs: PONG_TIMEOUT_MS,
+            onStale: (staleSocket) => {
               report('error', 'The live Market Depth heartbeat timed out.');
-              try { nextSocket.close(4000, 'Market Depth heartbeat timeout'); } catch { /* ignore */ }
-              return;
+              try { staleSocket.close(4000, 'Market Depth heartbeat timeout'); } catch { /* ignore */ }
             }
-            try { nextSocket.send('ping'); } catch { /* close event reports the failure */ }
-          }, HEARTBEAT_MS);
+          });
         });
 
         nextSocket.addEventListener('message', (event) => {
@@ -215,7 +209,7 @@ export function createFreedomMarketDepthStreamRuntime(
             if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) continue;
             const message = candidate as Record<string, unknown>;
             if (message.type === 'pong') {
-              lastPongAt = now();
+              transport.touchHeartbeat()
               continue;
             }
             if (message.type === 'ready') {
@@ -228,11 +222,11 @@ export function createFreedomMarketDepthStreamRuntime(
               }
               connected = true;
               awaitingResyncSnapshot = false;
-              lastPongAt = now();
+              transport.touchHeartbeat()
               report('connected');
               // A healthy socket can keep answering heartbeats without ever
               // delivering an order book. Do not leave the UI waiting forever.
-              firstDepthTimeout = scheduleTimeout(() => {
+              firstDepthTimeout = transport.scheduleTimeout(() => {
                 firstDepthTimeout = null;
                 if (run !== generation || socket !== nextSocket || !connected) return;
                 connected = false;
@@ -248,9 +242,9 @@ export function createFreedomMarketDepthStreamRuntime(
               // Clear the displayed book rather than leaving a stale ladder marked as live.
               connected = false;
               awaitingResyncSnapshot = true;
-              lastPongAt = now();
-              if (firstDepthTimeout !== null) clearTimeoutHandle(firstDepthTimeout);
-              firstDepthTimeout = scheduleTimeout(() => {
+              transport.touchHeartbeat()
+              if (firstDepthTimeout !== null) transport.clearTimeout(firstDepthTimeout);
+              firstDepthTimeout = transport.scheduleTimeout(() => {
                 firstDepthTimeout = null;
                 if (run !== generation || socket !== nextSocket || !awaitingResyncSnapshot) return;
                 awaitingResyncSnapshot = false;
@@ -279,8 +273,8 @@ export function createFreedomMarketDepthStreamRuntime(
               connected = true;
               awaitingResyncSnapshot = false;
               abnormalReconnectAttempts = 0;
-              lastPongAt = now();
-              if (firstDepthTimeout !== null) clearTimeoutHandle(firstDepthTimeout);
+              transport.touchHeartbeat()
+              if (firstDepthTimeout !== null) transport.clearTimeout(firstDepthTimeout);
               firstDepthTimeout = null;
               if (!wasConnected) report('connected');
               dependencies.onDepth(activeSymbol, message.data, updatedAt, sessionKey);
@@ -317,6 +311,7 @@ nextSocket.addEventListener('error', () => {
           connected = false;
           awaitingResyncSnapshot = false;
           clearTimers();
+          transport.releaseSocket(nextSocket);
           socket = null;
           if (activeSessionKey === sessionKey && !streamErrorMessage) {
             const closeCode = Number.isFinite(Number(event?.code)) ? Number(event.code) : null;
@@ -341,6 +336,10 @@ nextSocket.addEventListener('error', () => {
           finish(false);
         });
       });
+        }
+      );
+      if (!opened) return false;
+      return await (socketReadyPromise ?? Promise.resolve(false));
     } catch (error) {
       if (run === generation && activeSessionKey === sessionKey) {
         report('error', error instanceof Error ? error.message : 'Could not open the Market Depth stream.');
@@ -367,6 +366,6 @@ nextSocket.addEventListener('error', () => {
     start,
     stop,
     isConnected: () => connected && socket?.readyState === 1 &&
-      lastPongAt > 0 && now() - lastPongAt <= PONG_TIMEOUT_MS
+      transport.hasFreshHeartbeat(PONG_TIMEOUT_MS)
   };
 }

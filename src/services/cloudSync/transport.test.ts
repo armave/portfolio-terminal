@@ -54,4 +54,18 @@ describe('cloud sync transport', () => {
     const response = await transport.fetchWithTimeout(transport.apiUrl('/api/state'));
     await expect(transport.responseError(response)).resolves.toBe('HTTP 502');
   });
+
+  it('stringifies a non-string provider error and keeps injected storage absence distinct', async () => {
+    const dependencies = {
+      workerProxyUrl: 'https://portfolio.example.test',
+      fetchImpl: async () => new Response(JSON.stringify({ error: 17 }), { status: 502 }),
+      storage: null
+    } as unknown as CloudStateSyncRuntimeDependencies;
+    const transport = createCloudSyncTransport(dependencies);
+
+    expect(transport.getLocalStorage()).toBeNull();
+    const response = await transport.fetchWithTimeout(transport.apiUrl('/api/state'));
+    await expect(transport.responseError(response)).resolves.toBe('17');
+  });
+
 });
