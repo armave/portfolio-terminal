@@ -4,8 +4,6 @@ import {
   eventAmount,
   hasExplicitSignedCashflowAmount,
   hasSameKnownCurrency,
-  number,
-  ticker,
   type BrokerCashflowNormalizationResult,
   type BrokerExecutionNormalizationResult,
   type NormalizedCashflow
