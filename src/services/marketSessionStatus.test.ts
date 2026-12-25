@@ -4,6 +4,7 @@ import {
   getMarketDataSessionResolution,
   getMarketDepthAvailability,
   getQuoteStreamPauseResolution,
+  isMarketDepthDisabled,
   isMarketDataSessionClosed,
   setMarketSessionStatusLoading,
   setMarketSessionStatusSnapshot,
@@ -12,18 +13,21 @@ import {
 } from './marketSessionStatus';
 
 describe('shared market-session source selection', () => {
-  it('fails closed until an authenticated fresh status is available', () => {
+  it('keeps unknown market status distinct without disabling the read-only probe', () => {
     const now = new Date('2026-12-07T15:00:00.000Z').getTime();
     expect(getMarketDepthAvailability(now)).toBe('checking');
+    expect(isMarketDepthDisabled(getMarketDepthAvailability(now))).toBe(false);
 
     setMarketSessionStatusLoading();
     expect(getMarketDepthAvailability(now)).toBe('checking');
+    expect(isMarketDepthDisabled(getMarketDepthAvailability(now))).toBe(false);
 
     setMarketSessionStatusSnapshot('MARKET', now);
     expect(getMarketDepthAvailability(now)).toBe('available');
 
     setMarketSessionStatusUnavailable();
     expect(getMarketDepthAvailability(now)).toBe('unavailable');
+    expect(isMarketDepthDisabled(getMarketDepthAvailability(now))).toBe(false);
   });
 
   it('enables fresh open and mixed phases, but disables confirmed closed and stale phases', () => {
@@ -36,7 +40,7 @@ describe('shared market-session source selection', () => {
     const closedNow = new Date('2026-12-12T16:00:00.000Z').getTime();
     setMarketSessionStatusSnapshot('CLOSED', closedNow);
     expect(getMarketDepthAvailability(closedNow)).toBe('closed');
-    expect(getMarketDepthAvailability(closedNow + 16 * 60 * 1000)).toBe('unavailable');
+    expect(getMarketDepthAvailability(closedNow + 16 * 60 * 1000)).toBe('closed');
   });
 
   it('preserves the documented overnight depth probe without changing quote-refresh calendar resolution', () => {
@@ -51,6 +55,33 @@ describe('shared market-session source selection', () => {
       source: 'calendar',
       providerStatusFresh: false
     });
+  });
+
+  it('uses the New York calendar only to disable unverified status during closed hours', () => {
+    const premarket = new Date('2026-12-07T09:00:00.000Z').getTime();
+    clearMarketSessionStatusSnapshot();
+    expect(getMarketDepthAvailability(premarket)).toBe('checking');
+    expect(isMarketDepthDisabled(getMarketDepthAvailability(premarket))).toBe(false);
+
+    setMarketSessionStatusUnavailable();
+    expect(getMarketDepthAvailability(premarket)).toBe('unavailable');
+    expect(isMarketDepthDisabled(getMarketDepthAvailability(premarket))).toBe(false);
+
+    const closed = new Date('2026-12-12T16:00:00.000Z').getTime();
+    clearMarketSessionStatusSnapshot();
+    expect(getMarketDepthAvailability(closed)).toBe('closed');
+    expect(isMarketDepthDisabled(getMarketDepthAvailability(closed))).toBe(true);
+
+    setMarketSessionStatusUnavailable();
+    expect(getMarketDepthAvailability(closed)).toBe('closed');
+    expect(isMarketDepthDisabled(getMarketDepthAvailability(closed))).toBe(true);
+  });
+
+  it('disables the depth action only for confirmed market closure', () => {
+    expect(isMarketDepthDisabled('closed')).toBe(true);
+    expect(isMarketDepthDisabled('available')).toBe(false);
+    expect(isMarketDepthDisabled('checking')).toBe(false);
+    expect(isMarketDepthDisabled('unavailable')).toBe(false);
   });
 
   it('notifies mounted depth controls when market-status lifecycle changes', () => {
