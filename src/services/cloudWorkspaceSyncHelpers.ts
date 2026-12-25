@@ -13,18 +13,6 @@ export interface CloudStateRecord {
 
 export type CloudStateInput = PortfolioState | CloudStateRecord;
 
-type CloudSyncOperation = 'pull' | 'push' | 'reconcile';
-type CloudSyncOutcome = 'success' | 'conflict' | 'error';
-
-export interface CloudSyncFailureDiagnosticInput {
-  operation: CloudSyncOperation;
-  error: unknown;
-  httpStatus?: number;
-  expectedRevision?: number;
-  observedRevision?: number;
-  outcome?: CloudSyncOutcome;
-}
-
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
@@ -103,6 +91,21 @@ export {
   areCloudStatePayloadsEqual,
   buildCloudSyncFailureDiagnostic,
   buildCloudSyncStatus,
+  classifyCloudSyncFailure,
+  cloudStateFingerprint,
+  hasAesGcmV2Envelope,
+  isCloudRevisionNewer,
+  isCloudRevisionUnchanged,
+  resolveCloudWorkspaceConflict,
+  isValidCloudRevision
+} from './cloudWorkspaceConflictHelpers';
+
+/** Conflict, revision, fingerprint, and diagnostic policy lives in its focused owner. */
+export {
+  areCloudStatePayloadsEqual,
+  buildCloudSyncFailureDiagnostic,
+  buildCloudSyncStatus,
+  canonicalCloudStateValue,
   classifyCloudSyncFailure,
   cloudStateFingerprint,
   hasAesGcmV2Envelope,
