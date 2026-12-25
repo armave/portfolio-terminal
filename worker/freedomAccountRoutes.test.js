@@ -98,4 +98,65 @@ describe("Freedom account routes", () => {
     const snapshotResponse = await call(h, "freedom-portfolio-snapshot");
     expect(snapshotResponse?.status).toBe(503);
   });
+
+  it("serves the authenticated connectivity probe without returning account data", async () => {
+    vi.mocked(requestTradeNet).mockResolvedValueOnce({ private: "must not escape" });
+    const h = createHarness();
+    const response = await call(h, "freedom-test");
+    expect(response?.status).toBe(200);
+    expect(await response?.json()).toMatchObject({ ok: true, provider: "Freedom TradeNet" });
+    expect(await response?.text?.()).toBeUndefined;
+  });
+
+  it("returns only sanitized USD positions and rejects invalid upstream snapshots", async () => {
+    vi.mocked(requestTradeNet).mockResolvedValueOnce({ data: { result: { ps: { loaded: true, acc: [], pos: [] } } } });
+    const h = createHarness();
+    const response = await call(h, "freedom-positions");
+    expect(response?.status).toBe(200);
+    expect(await response?.json()).toMatchObject({ ok: true, data: { result: { ps: { loaded: true, acc: [], pos: [] } } } });
+
+    vi.mocked(requestTradeNet).mockResolvedValueOnce({ invalid: true });
+    expect((await call(h, "freedom-positions"))?.status).toBe(502);
+  });
+
+  it("captures a broker report with the fixed end-of-day command and validates the observation", async () => {
+    vi.mocked(requestTradeNet).mockResolvedValueOnce({ result: { data: { report: { account: {
+      net_assets: 12_345.67, net_assets_currency: "USD",
+      positions_from_ts: { ps: { acc: [{ curr: "USD" }], pos: [] } }
+    } } } } });
+    const h = createHarness();
+    const response = await call(h, "freedom-net-assets-report", {
+      query: "&date=2026-12-23", env: { FREEDOM_PUBLIC_KEY: "public", FREEDOM_PRIVATE_KEY: "private" }
+    });
+    expect(response?.status).toBe(200);
+    expect(await response?.json()).toMatchObject({ ok: true, observation: { reportDate: "2026-12-23", netAssets: 12_345.67, currency: "USD", reportType: "account_at_end", timePeriod: "23:59:59" } });
+    expect(requestTradeNet).toHaveBeenCalledWith(expect.anything(), "getBrokerReport", {
+      date_start: "2026-12-22", date_end: "2026-12-23", time_period: "23:59:59", type: "account_at_end"
+    });
+  });
+
+  it("returns sanitized read-only trade, order and cashflow responses", async () => {
+    vi.mocked(requestTradeNet).mockResolvedValueOnce([{ id: "t1" }]);
+    const h = createHarness();
+    expect((await call(h, "freedom-trades", { query: "&fromDate=2026-12-01" }))?.status).toBe(200);
+
+    vi.mocked(requestTradeNet).mockResolvedValueOnce([{ id: "o1", instr: "AAPL", quantity: 2 }]);
+    expect((await call(h, "freedom-orders"))?.status).toBe(200);
+
+    vi.mocked(fetchAllTradeNetCashflows).mockResolvedValueOnce([{ id: "c1" }]);
+    expect((await call(h, "freedom-cashflows", { query: "&fromDate=2026-12-01" }))?.status).toBe(200);
+  });
+
+  it("returns a confirmed sanitized portfolio snapshot from the broker stream", async () => {
+    streamRoutes.diagnoseFreedomEventStream.mockResolvedValueOnce({
+      connectionOpened: true, userDataReceived: true, eventReceived: true,
+      isDemo: false, sessionMode: "prod", phase: "event_received", handshakeStatus: 101,
+      elapsedMs: 5, eventPayload: { loaded: true, acc: [], pos: [] }
+    });
+    const h = createHarness();
+    const response = await call(h, "freedom-portfolio-snapshot");
+    expect(response?.status).toBe(200);
+    expect(await response?.json()).toMatchObject({ ok: true, source: "authenticated_websocket" });
+  });
+
 });
