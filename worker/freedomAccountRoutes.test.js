@@ -105,7 +105,6 @@ describe("Freedom account routes", () => {
     const response = await call(h, "freedom-test");
     expect(response?.status).toBe(200);
     expect(await response?.json()).toMatchObject({ ok: true, provider: "Freedom TradeNet" });
-    expect(await response?.text?.()).toBeUndefined;
   });
 
   it("returns only sanitized USD positions and rejects invalid upstream snapshots", async () => {
