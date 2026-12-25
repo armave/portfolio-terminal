@@ -3,7 +3,7 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   test: {
     environment: 'node',
-    include: ['src/**/*.test.ts', 'src/**/*.test.tsx', 'scripts/**/*.test.mjs', 'worker/brokerStreamStore.test.js', 'worker/freedomSanitizers.test.js', 'worker/freedomStreamRoutes.test.js', 'worker/freedomAccountRoutes.test.js', 'worker/freedomMarketDataRoutes.test.js', 'worker/brokerNetAssetsScheduler.test.js', 'worker/tenantRoutes.test.js', 'worker.test.js', 'user-auth.test.js', 'tenant-state-store.test.js', 'tenant-key-service.test.js'],
+    include: ['src/**/*.test.ts', 'src/**/*.test.tsx', 'scripts/**/*.test.mjs', 'worker/brokerStreamStore.test.js', 'worker/freedomSanitizers.test.js', 'worker/freedomStreamRoutes.test.js', 'worker/freedomStreamTickets.test.js', 'worker/freedomAccountRoutes.test.js', 'worker/freedomMarketDataRoutes.test.js', 'worker/brokerNetAssetsScheduler.test.js', 'worker/tenantRoutes.test.js', 'worker.test.js', 'user-auth.test.js', 'tenant-state-store.test.js', 'tenant-key-service.test.js'],
     silent: true,
     coverage: {
       provider: 'v8',
@@ -41,6 +41,8 @@ export default defineConfig({
         'worker/freedomRoutes.js',
         'worker/freedomSanitizers.js',
         'worker/freedomStreamRoutes.js',
+        'worker/freedomStreamTickets.js',
+        'worker/freedomStreamProxy.js',
         'worker/freedomAccountRoutes.js',
         'worker/freedomMarketDataRoutes.js',
         'worker/stateRoutes.js',
