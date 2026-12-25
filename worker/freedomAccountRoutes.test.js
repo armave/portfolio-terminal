@@ -196,4 +196,35 @@ describe("Freedom account routes", () => {
       .rejects.toMatchObject({ status: 429 });
   });
 
+
+  it("covers the unconfirmed portfolio snapshot response without exposing its raw event", async () => {
+    streamRoutes.diagnoseFreedomEventStream.mockResolvedValueOnce({
+      connectionOpened: false, userDataReceived: false, eventReceived: false,
+      isDemo: null, sessionMode: null, phase: "handshake_timeout",
+      eventPayload: { accountSecret: "must-not-escape" }, elapsedMs: 10
+    });
+    const h = createHarness();
+    const response = await call(h, "freedom-portfolio-snapshot");
+    expect(response?.status).toBe(502);
+    const payload = await response?.json();
+    expect(payload.ok).toBe(false);
+    expect(JSON.stringify(payload.diagnostics)).not.toContain("accountSecret");
+  });
+
+  it("maps malformed JSON from the broker history store to a safe unavailable response", async () => {
+    const h = createHarness({ fetch: vi.fn(async () => new Response("{", { status: 200 })) });
+    const response = await call(h, "freedom-net-assets-history", { env: { BROKER_STREAM_DO: {} } });
+    expect(response?.status).toBe(503);
+    expect(await response?.json()).toEqual({ error: "Broker Net Assets history is temporarily unavailable." });
+  });
+
+  it("preserves a session preflight status when the response body is malformed", async () => {
+    streamRoutes.ensureFreedomTradeNetSession.mockResolvedValueOnce(new Response("{", { status: 429 }));
+    const h = createHarness();
+    await expect(h.handlers.captureScheduledBrokerNetAssets({
+      FREEDOM_PUBLIC_KEY: "public", FREEDOM_PRIVATE_KEY: "private"
+    }, "2026-12-23")).rejects.toMatchObject({ status: 429, diagnostics: null });
+    expect(requestTradeNet).not.toHaveBeenCalled();
+  });
+
 });
