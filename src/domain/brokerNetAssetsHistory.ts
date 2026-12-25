@@ -33,7 +33,7 @@ export function getBrokerReportCutTimestamp(reportDate: string): number | null {
   // yields that date's standard/daylight offset, including DST transitions.
   const referenceTimestamp = Date.parse(reportDate + 'T12:00:00.000Z');
   const parts = NEW_YORK_REPORT_DATE_TIME_FORMATTER.formatToParts(new Date(referenceTimestamp));
-  const values = new Map(parts.map(part => [part.type, part.value]));
+  const values = new Map<string, string>(parts.map(part => [part.type, part.value] as const));
   const year = Number(values.get('year'));
   const month = Number(values.get('month'));
   const day = Number(values.get('day'));
