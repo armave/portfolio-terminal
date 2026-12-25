@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { FreedomExecutedTrade } from '../types/freedomTrade';
 import type { ActiveBrokerTranche, GuestTrancheLedgerRecord } from '../types/portfolio';
 import {
@@ -155,7 +155,7 @@ describe('guest portfolio assignment helpers', () => {
       guestId: 'guest-1',
       assignedAt: 100,
       guestAssignments: [{ guestId: 'guest-1', assignedQuantity: 3, assignedAt: 100 }]
-    }, 'cash', 2, 0, 'guest-2', 1_000)).toEqual({
+    }, 'cash', 2, 0, 'guest-2', () => 1_000)).toEqual({
       fundingType: 'cash',
       cashQuantity: 2,
       marginQuantity: 0,
@@ -166,6 +166,25 @@ describe('guest portfolio assignment helpers', () => {
         { guestId: 'guest-2', assignedQuantity: 2, assignedAt: 1_000 }
       ]
     });
+  });
+
+  it('retains the original per-record clock calls when backfilling legacy assignment timestamps', () => {
+    const getNow = vi.fn()
+      .mockReturnValueOnce(11)
+      .mockReturnValueOnce(12);
+    const result = buildClosedTradeAllocationUpdate({
+      fundingType: 'cash',
+      cashQuantity: 1,
+      marginQuantity: 0,
+      guestId: 'guest-old',
+      guestAssignments: [{ guestId: 'guest-old', assignedQuantity: 1, assignedAt: 0 }]
+    }, 'cash', 1, 0, 'guest-new', getNow);
+
+    expect(getNow).toHaveBeenCalledTimes(2);
+    expect(result.guestAssignments).toEqual([
+      { guestId: 'guest-old', assignedQuantity: 1, assignedAt: 11 },
+      { guestId: 'guest-new', assignedQuantity: 1, assignedAt: 12 }
+    ]);
   });
 
   it('returns only cash-backed quantities for cash, margin, and mixed funding', () => {

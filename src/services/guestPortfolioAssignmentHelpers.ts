@@ -297,7 +297,7 @@ export function buildClosedTradeAllocationUpdate(
   cashQuantity: number,
   marginQuantity: number,
   guestId: string,
-  now: number
+  getNow: () => number
 ): ClosedTradeAllocation {
   const historyByGuest = new Map<string, { guestId: string; assignedQuantity: number; assignedAt: number }>();
   for (const item of Array.isArray(previousAllocation?.guestAssignments) ? previousAllocation.guestAssignments : []) {
@@ -308,7 +308,7 @@ export function buildClosedTradeAllocationUpdate(
     historyByGuest.set(previousId, {
       guestId: previousId,
       assignedQuantity: previousQuantity,
-      assignedAt: Number.isFinite(previousAssignedAt) && previousAssignedAt > 0 ? previousAssignedAt : now
+      assignedAt: Number.isFinite(previousAssignedAt) && previousAssignedAt > 0 ? previousAssignedAt : getNow()
     });
   }
   const previousGuestId = String(previousAllocation?.guestId || '').trim();
@@ -319,9 +319,10 @@ export function buildClosedTradeAllocationUpdate(
       guestId: previousGuestId,
       assignedQuantity: previousCashQuantity,
       assignedAt: previousHistory?.assignedAt ||
-        (Number(previousAllocation?.assignedAt) > 0 ? Number(previousAllocation?.assignedAt) : now)
+        (Number(previousAllocation?.assignedAt) > 0 ? Number(previousAllocation?.assignedAt) : getNow())
     });
   }
+  const now = getNow();
   if (guestId) {
     const previousHistory = historyByGuest.get(guestId);
     historyByGuest.set(guestId, {

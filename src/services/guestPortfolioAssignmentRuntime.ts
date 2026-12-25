@@ -145,7 +145,7 @@ const handleSetClosedTradeAllocation = async (detail: BrokerEventPayloads['broke
     cashQuantity,
     marginQuantity,
     guestId,
-    getNow()
+    getNow
   );
   dependencies.setState({ closedTradeAllocations });
   
