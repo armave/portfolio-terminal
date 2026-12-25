@@ -26,7 +26,7 @@ afterEach(() => {
 describe('portfolio subscription adapters', () => {
   it('replays the current snapshot and streams updates until unsubscribed', () => {
     const store = new PortfolioStore();
-    store.setState({ brokerExecutedTrades: [{ id: 'existing' }] as any });
+    store.setState({ balance: 75 });
     const listener = vi.fn();
 
     const unsubscribe = subscribeToPortfolioState(listener, store);

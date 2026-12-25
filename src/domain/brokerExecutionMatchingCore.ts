@@ -1,16 +1,12 @@
 import type { PortfolioTransactionEvent } from '../types/portfolioTransaction';
 import {
   currency,
-  eventAmount,
   eventSide,
-  hasExplicitSignedCashflowAmount,
   hasSameKnownCurrency,
   number,
   text,
   ticker,
-  type BrokerCashflowNormalizationResult,
   type BrokerExecutionNormalizationResult,
-  type NormalizedCashflow
 } from './brokerReconciliationNormalization';
 import { makeFinding, type BrokerReconciliationFindingState } from './brokerReconciliationFindings';
 import type { NormalizedExecution, NormalizedLegacyClosedSale } from './brokerReconciliationNormalization';
