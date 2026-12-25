@@ -339,7 +339,7 @@ describe("Freedom stream upstream proxy", () => {
     const loginProxy = createFreedomStreamProxy(loginDependencies);
     await expect(loginProxy.diagnoseFreedomEventStream({
       ENVIRONMENT: "test", FREEDOM_LOGIN: "test-login", FREEDOM_PASSWORD: "test-password"
-    }, "portfolio", false, undefined, undefined, 0, {})).rejects.toMatchObject({ status: 429 });
+    }, "portfolio", false, undefined, undefined, 0, {})).rejects.toMatchObject({ status: 401 });
 
     const h = createHarness();
     vi.mocked(openTradeNetWebSocket).mockRejectedValueOnce(new Error("private handshake detail"));
