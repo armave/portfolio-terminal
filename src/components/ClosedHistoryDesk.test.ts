@@ -1,3 +1,4 @@
+import { readAppShellSource } from './appShell/sourceContractTestUtils';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { getTablePaginationRange } from '../ui/useTablePagination';
@@ -46,7 +47,7 @@ function readSource(): string {
 }
 
 function readAppSource(): string {
-  return readFileSync(new URL('../App.tsx', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  return readAppShellSource().replace(/\r\n/g, '\n');
 }
 
 function readRuntimeSource(): string {

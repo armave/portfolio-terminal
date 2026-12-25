@@ -1,3 +1,4 @@
+import { readAppShellSource } from '../components/appShell/sourceContractTestUtils';
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FreedomExecutedTrade } from '../types/freedomTrade';
@@ -820,7 +821,7 @@ describe('portfolio broker data runtime', () => {
   });
 
   it('injects the account stream runtime from the browser composition root', () => {
-    const appSource = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
+    const appSource = readAppShellSource();
     const shellSource = readFileSync(new URL('../PwaShell.tsx', import.meta.url), 'utf8');
     const entrySource = readFileSync(new URL('../main.ts', import.meta.url), 'utf8');
 
@@ -833,7 +834,7 @@ describe('portfolio broker data runtime', () => {
   });
 
   it('keeps App broker runtime composition on the safe diagnostic boundary', () => {
-    const appSource = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
+    const appSource = readAppShellSource();
     expect(appSource).toContain("logError: (_message, error) => logSafeDiagnostic('error', 'broker-data', error)");
   });
 

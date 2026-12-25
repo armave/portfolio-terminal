@@ -1,10 +1,11 @@
+import { readAppShellSource } from '../components/appShell/sourceContractTestUtils';
 import { readStylesheet } from './stylesheetTestUtils';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 const summarySource = readFileSync(new URL('../components/SummaryMetricsGrid.tsx', import.meta.url), 'utf8');
 const marketToolsSource = readFileSync(new URL('../components/MarginMarketTools.tsx', import.meta.url), 'utf8');
-const appSource = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
+const appSource = readAppShellSource();
 const marketToolsStyles = readStylesheet();
 
 describe('Market Tools wiring', () => {

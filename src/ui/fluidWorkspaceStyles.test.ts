@@ -1,3 +1,4 @@
+import { readAppShellSource } from '../components/appShell/sourceContractTestUtils';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { readStylesheet } from './stylesheetTestUtils';
@@ -10,7 +11,7 @@ const fluidStyles = stylesheet.slice(stylesheet.lastIndexOf(marker));
 
 describe('fluid workspace styles', () => {
   it('uses the full desktop canvas without removing the workspace readability cap', () => {
-    const appSource = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
+    const appSource = readAppShellSource();
     const settingsSource = readFileSync(new URL('../components/SettingsDesk.tsx', import.meta.url), 'utf8');
     const fluidRootStart = stylesheet.indexOf(marker);
     const rootStart = stylesheet.indexOf('#root {', fluidRootStart);
@@ -34,7 +35,7 @@ describe('fluid workspace styles', () => {
   });
 
   it('adapts financial summary columns to their own available width', () => {
-    const appSource = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
+    const appSource = readAppShellSource();
     expect(fluidStyles).toMatch(/\.board-title-row\s*\{[^}]*flex-direction:\s*row;[^}]*flex-wrap:\s*wrap;/s);
     expect(fluidStyles).toMatch(/#boardTitle\s*\{[^}]*flex:\s*1\s+1\s+0;[^}]*width:\s*auto;/s);
     expect(fluidStyles).toMatch(/#boardAnalystConsensus\s*\{[^}]*white-space:\s*nowrap;/s);
@@ -187,7 +188,7 @@ describe('fluid workspace styles', () => {
 });
 
 describe('Margin projection and insights layout', () => {
-  const appSource = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
+  const appSource = readAppShellSource();
   const projectionSource = readFileSync(new URL('../components/ProjectionsTable.tsx', import.meta.url), 'utf8');
   const paginationSource = readFileSync(new URL('../components/TablePagination.tsx', import.meta.url), 'utf8');
 
@@ -248,7 +249,7 @@ describe('Margin projection and insights layout', () => {
 });
 
 describe('desk transitions and supporting layouts', () => {
-  const appSource = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
+  const appSource = readAppShellSource();
   const cashSource = readFileSync(new URL('../components/CashCushionDesk.tsx', import.meta.url), 'utf8');
   const closedSource = readFileSync(new URL('../components/ClosedHistoryDesk.tsx', import.meta.url), 'utf8');
   const settingsSource = [
@@ -366,7 +367,7 @@ describe('selected Margin ticker navigation styles', () => {
 });
 
 describe('Margin desk localization', () => {
-  const appSource = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
+  const appSource = readAppShellSource();
   const summarySource = readFileSync(new URL('../components/SummaryMetricsGrid.tsx', import.meta.url), 'utf8');
   const projectionSource = readFileSync(new URL('../components/ProjectionsTable.tsx', import.meta.url), 'utf8');
   const paginationSource = readFileSync(new URL('../components/TablePagination.tsx', import.meta.url), 'utf8');
@@ -444,7 +445,7 @@ describe('Margin desk localization', () => {
 
 
 describe('responsive global workspace shell', () => {
-  const appSource = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
+  const appSource = readAppShellSource();
 
   it('keeps the selected ticker quote strip sticky on mobile and bounds its provenance popover', () => {
     expect(appSource).toContain('sticky top-0 z-20 bg-slate-950/92 backdrop-blur-md sm:static sm:bg-transparent sm:backdrop-blur-none');
@@ -489,7 +490,7 @@ describe('workspace top inset density', () => {
 
 describe('workspace density and responsive Market Tools layout', () => {
   it('flattens redundant header surfaces while preserving individual navigation controls', () => {
-    const appSource = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
+    const appSource = readAppShellSource();
 
     expect(stylesheet).toContain('margin: 0 0 0.45rem;');
     expect(stylesheet).toContain('border: 0;\n  border-bottom: 1px solid rgba(100, 116, 139, 0.3);');

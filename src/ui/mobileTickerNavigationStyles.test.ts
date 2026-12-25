@@ -1,3 +1,4 @@
+import { readAppShellSource } from '../components/appShell/sourceContractTestUtils';
 import { readStylesheet } from './stylesheetTestUtils';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
@@ -6,7 +7,7 @@ const stylesheet = readStylesheet();
 const tickerSource = readFileSync(new URL('../components/TickerTab.tsx', import.meta.url), 'utf8');
 const mobileNavigationSource = tickerSource.slice(tickerSource.indexOf('export const MobileWorkspaceNavigation'));
 const mobileRules = stylesheet.slice(stylesheet.lastIndexOf('/* Mobile workspace navigation:'));
-const appSource = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
+const appSource = readAppShellSource();
 
 describe('shared workspace navigation visual system', () => {
   const headerStyles = stylesheet.slice(

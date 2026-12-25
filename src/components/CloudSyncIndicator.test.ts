@@ -1,3 +1,4 @@
+import { readAppShellSource } from './appShell/sourceContractTestUtils';
 import { readStylesheet } from '../ui/stylesheetTestUtils';
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -137,7 +138,7 @@ describe('compact administrator cloud status', () => {
     expect(stylesheet).toContain('.cloud-sync-indicator--compact .cloud-sync-indicator__time');
     expect(stylesheet).toContain('min-height: 1.9rem;');
 
-    const appSource = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
+    const appSource = readAppShellSource();
     expect(appSource).toContain('<CloudSyncIndicator compact={permissions.isAdmin}');
   });
 });

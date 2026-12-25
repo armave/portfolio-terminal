@@ -1,3 +1,4 @@
+import { readAppShellSource } from './appShell/sourceContractTestUtils';
 import { readStylesheet } from '../ui/stylesheetTestUtils';
 import { readFileSync } from 'node:fs';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -340,7 +341,7 @@ describe('US-equities market status presentation', () => {
   });
 
   it('keeps the status badge in the shared header without gating it on currentUser state', () => {
-    const appSource = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
+    const appSource = readAppShellSource();
     expect(appSource).toContain('<MarketStatusBadge isAdmin={permissions.isAdmin} />');
     expect(appSource).not.toContain('{currentUser && <MarketStatusBadge');
     expect(appSource).not.toContain('{permissions.isAdmin && <MarketStatusBadge');
