@@ -810,3 +810,102 @@ describe('buildPortfolioPerformanceReport', () => {
   });
 
 });
+
+
+describe('broker Net Assets performance valuations', () => {
+  function brokerObservation(timestamp: number, netAssets: number): import('../types/portfolio').BrokerNetAssetsObservation {
+    return {
+      reportDate: new Date(timestamp).toISOString().slice(0, 10),
+      timestamp,
+      netAssets,
+      currency: 'USD',
+      source: 'tradenet-broker-report',
+      reportType: 'account_at_end',
+      timePeriod: '23:59:59',
+      receivedAt: timestamp + 1_000
+    };
+  }
+
+  it('uses only broker-report observations for TWR and MWR when a complete cashflow baseline exists', () => {
+    const report = buildPortfolioPerformanceReport({
+      performanceValuations: [
+        { ...snapshot(BASE, 1_000), source: 'app-derived', cashflowHistoryComplete: true },
+        { ...snapshot(BASE + DAY, 1_010), source: 'broker', cashflowHistoryComplete: true }
+      ],
+      brokerNetAssetsHistory: [
+        brokerObservation(BASE + 2 * DAY, 1_100),
+        brokerObservation(BASE + 3 * DAY, 1_210)
+      ],
+      transactionEvents: [],
+      cashflows: []
+    });
+
+    expect(report).toMatchObject({
+      status: 'available',
+      source: 'broker',
+      currency: 'USD',
+      observationCount: 2,
+      historyReadiness: {
+        storedObservations: 2,
+        completeCashflowBaselinePresent: true,
+        brokerObservationCount: 2
+      },
+      sourceCoverage: {
+        valuationSource: 'broker',
+        provider: 'tradenet-broker-report',
+        brokerObservationCount: 2,
+        currentObservations: 2,
+        provisionalObservations: 0,
+        cashflowHistoryComplete: true
+      }
+    });
+    expect(report.timeWeighted?.status).toBe('available');
+    expect(report.moneyWeighted?.status).toBe('available');
+    if (report.timeWeighted?.status === 'available') {
+      expect(report.timeWeighted.value.totalReturn).toBeCloseTo(0.1, 10);
+    }
+    if (report.moneyWeighted?.status === 'available') {
+      expect(report.moneyWeighted.value.annualizedReturn).toBeGreaterThan(0);
+    }
+  });
+
+  it('does not calculate returns from broker reports without a verified cashflow baseline', () => {
+    const report = buildPortfolioPerformanceReport({
+      performanceValuations: [snapshot(BASE, 1_000, false)],
+      brokerNetAssetsHistory: [
+        brokerObservation(BASE + DAY, 1_100),
+        brokerObservation(BASE + 2 * DAY, 1_200)
+      ],
+      transactionEvents: [],
+      cashflows: []
+    });
+
+    expect(report).toMatchObject({
+      status: 'unavailable',
+      source: 'broker',
+      observationCount: 2,
+      historyReadiness: {
+        completeCashflowBaselinePresent: false,
+        brokerObservationCount: 2
+      }
+    });
+    expect(report.timeWeighted).toBeUndefined();
+    expect(report.moneyWeighted).toBeUndefined();
+  });
+
+  it('retains performanceValuations fallback and mixed-source rejection with fewer than two broker reports', () => {
+    const report = buildPortfolioPerformanceReport({
+      performanceValuations: [
+        { ...snapshot(BASE, 1_000), source: 'app-derived' },
+        { ...snapshot(BASE + DAY, 1_100), source: 'broker' }
+      ],
+      brokerNetAssetsHistory: [brokerObservation(BASE + 2 * DAY, 1_200)],
+      transactionEvents: [],
+      cashflows: []
+    });
+
+    expect(report).toMatchObject({ status: 'unavailable', source: 'mixed' });
+    expect(report.reason).toContain('cannot mix broker-reported valuations with app-derived fallback estimates');
+    expect(report.timeWeighted).toBeUndefined();
+  });
+});
