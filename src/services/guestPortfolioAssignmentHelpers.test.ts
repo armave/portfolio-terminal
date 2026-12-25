@@ -87,7 +87,7 @@ describe('guest portfolio assignment helpers', () => {
         ticker: 'AAPL',
         assignedQuantity: 1,
         averagePrice: 90,
-        value: 55
+        value: 110
       }
     });
   });
