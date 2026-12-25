@@ -41,7 +41,7 @@ function russianPlural(value: number, one: string, few: string, many: string): s
 }
 
 function translateDynamicText(normalized: string): string | undefined {
-  const geminiFailure = normalized.match(/^Gemini provider failure \\(HTTP (\\d{3}), ([A-Z_]+)\\)\\. /i);
+  const geminiFailure = normalized.match(/^Gemini provider failure \(HTTP (\d{3}), ([A-Z_]+)\)\. /i);
   if (geminiFailure) {
     const guidance: Record<string, string> = {
       INVALID_ARGUMENT: 'Google отклонил формат запроса. Проверьте выбранную модель и параметры запроса.',
