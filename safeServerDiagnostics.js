@@ -10,6 +10,8 @@ const SAFE_SERVER_DIAGNOSTIC_CATEGORIES = new Set([
   "yahoo_quote_failed",
   "yahoo_quote_summary_failed",
   "worker_request_failed",
+  "broker_net_assets_cron_failed",
+  "broker_net_assets_cron_partial_failure",
   "durable_object_storage_cleanup_deferred",
   "historical_fx_cache_reservation_failed",
   "historical_fx_cache_store_failed",

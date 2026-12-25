@@ -8132,6 +8132,20 @@ describe("server diagnostic log redaction", () => {
     }
   });
 
+  it("emits fixed broker Net Assets cron diagnostics without serializing errors", () => {
+    const output = vi.spyOn(console, "error").mockImplementation(() => {});
+    logServerDiagnostic("error", "broker_net_assets_cron_failed", new Error("broker account secret"));
+    logServerDiagnostic("error", "broker_net_assets_cron_partial_failure", new Error("raw provider response"));
+    expect(output.mock.calls.map(([entry]) => JSON.parse(String(entry)).category)).toEqual([
+      "broker_net_assets_cron_failed",
+      "broker_net_assets_cron_partial_failure"
+    ]);
+    for (const [entry] of output.mock.calls) {
+      expect(String(entry)).not.toContain("broker account secret");
+      expect(String(entry)).not.toContain("raw provider response");
+    }
+  });
+
   it("rejects caller-controlled diagnostic categories", () => {
     const output = vi.spyOn(console, "warn").mockImplementation(() => {});
     logServerDiagnostic("warn", "account-secret-token");
