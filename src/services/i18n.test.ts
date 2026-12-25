@@ -1566,6 +1566,15 @@ describe('app localization', () => {
 });
 
 
+describe('Gemini provider failure localization', () => {
+  it('localizes curated provider diagnostics while retaining their HTTP and RPC status codes', () => {
+    const diagnostic = 'Gemini provider failure (HTTP 429, RESOURCE_EXHAUSTED). The project's Gemini quota or request-rate limit is exhausted. Check Google AI quota and billing, then retry after the quota window resets.';
+    expect(translateText(diagnostic, 'ru')).toBe(
+      'Ошибка провайдера Gemini (HTTP 429, RESOURCE_EXHAUSTED). Квота Gemini или ограничение частоты запросов проекта исчерпаны. Проверьте квоты Google AI и оплату, затем повторите запрос после сброса квоты.'
+    );
+  });
+});
+
 describe('new financial header copy localization', () => {
   it('keeps shared financial header copy localized in Russian', () => {
     const copy = ["Portfolio key indicators","Post-sale balance floor","Allocated Equity","Margin Risk","Fees & accrued interest","of total debt"];
