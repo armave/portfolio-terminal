@@ -316,7 +316,6 @@ nextSocket.addEventListener('error', () => {
     providerRetryAt = 0;
     clearReconnect();
     clearHeartbeat();
-    const previousSocket = socket;
     socket = null;
     connectPromise = null;
     transport.dispose(1000, 'Account stream stopped');

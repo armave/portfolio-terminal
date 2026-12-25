@@ -406,7 +406,6 @@ nextSocket.addEventListener('error', () => {
     marketPaused = false;
     clearReconnect();
     clearHeartbeat();
-    const previousSocket = socket;
     socket = null;
     connectPromise = null;
     transport.dispose(1000, 'Quote stream stopped');
