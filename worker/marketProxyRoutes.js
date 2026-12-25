@@ -8,6 +8,7 @@ const GEMINI_PROVIDER_STATUS_CODES = new Set([
     "INVALID_ARGUMENT", "UNAUTHENTICATED", "PERMISSION_DENIED", "NOT_FOUND",
     "RESOURCE_EXHAUSTED", "DEADLINE_EXCEEDED", "INTERNAL", "UNAVAILABLE", "UNKNOWN"
 ]);
+/** @type {Readonly<Record<number, string>>} */
 const GEMINI_PROVIDER_STATUS_BY_HTTP = Object.freeze({
     400: "INVALID_ARGUMENT",
     401: "UNAUTHENTICATED",
@@ -20,6 +21,7 @@ const GEMINI_PROVIDER_STATUS_BY_HTTP = Object.freeze({
     503: "UNAVAILABLE",
     504: "DEADLINE_EXCEEDED"
 });
+/** @type {Readonly<Record<string, string>>} */
 const GEMINI_FAILURE_GUIDANCE = Object.freeze({
     INVALID_ARGUMENT: "Google rejected the request format. Check the selected model and request configuration.",
     UNAUTHENTICATED: "Google rejected the configured API key. Verify the GEMINI_KEY Worker secret and the Google Cloud project that owns the key.",
@@ -312,12 +314,14 @@ export async function handleMarketProxyRoute(request, env, url, action, symbol, 
             for (let attempt = 0; attempt <= GEMINI_RETRY_DELAYS_MS.length; attempt += 1) {
                 const controller = new AbortController();
                 let timeoutId;
+                let didTimeout = false;
                 /** @type {Response | null} */
                 let upstream = null;
                 try {
-                    timeoutId = setTimeout(() => controller.abort(
-                        new Error("Gemini upstream request timed out.")
-                    ), GEMINI_UPSTREAM_TIMEOUT_MS);
+                    timeoutId = setTimeout(() => {
+                        didTimeout = true;
+                        controller.abort(new Error("Gemini upstream request timed out."));
+                    }, GEMINI_UPSTREAM_TIMEOUT_MS);
                     upstream = await dependencies.fetch(
                         "https://generativelanguage.googleapis.com/v1beta/" + model + ":generateContent",
                         {
@@ -339,7 +343,7 @@ export async function handleMarketProxyRoute(request, env, url, action, symbol, 
                         new Error("Gemini upstream response was unsuccessful."));
                 } catch (error) {
                     lastResponse = null;
-                    lastFailureCode = "NETWORK_ERROR";
+                    lastFailureCode = didTimeout ? "DEADLINE_EXCEEDED" : "NETWORK_ERROR";
                     dependencies.logServerDiagnostic("error", "gemini_provider_failed", error);
                 } finally {
                     if (timeoutId !== undefined) clearTimeout(timeoutId);
