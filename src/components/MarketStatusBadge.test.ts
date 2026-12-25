@@ -1,6 +1,7 @@
 import { readStylesheet } from '../ui/stylesheetTestUtils';
 import { readFileSync } from 'node:fs';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { createSharedUiClockRegistry, type SharedUiClockEnvironment } from '../ui/useSharedUiClock';
 import { loadRussianTranslations, setAppLanguage } from '../services/i18n';
 import {
   getMarketStatusLabel,
@@ -15,13 +16,57 @@ import {
   getEffectiveMarketStatusCountdown,
   getCalendarMarketStatus,
   isCurrentMarketStatusRequest,
-  normalizeMarketSessionStatus
+  normalizeMarketSessionStatus,
+  createMarketStatusRefreshScheduler,
+  type MarketStatusRefreshEnvironment
 } from './MarketStatusBadge';
 
 beforeAll(() => loadRussianTranslations());
 beforeEach(() => setAppLanguage('en'));
 
 const workspaceStyles = readStylesheet();
+
+function createVisibilityTimerEnvironment() {
+  let now = 1_000;
+  let visible = true;
+  let nextIntervalId = 0;
+  const intervals = new Map<number, { callback: () => void; intervalMs: number }>();
+  const visibilityListeners = new Set<() => void>();
+
+  const environment: SharedUiClockEnvironment & MarketStatusRefreshEnvironment = {
+    now: () => now,
+    isVisible: () => visible,
+    setInterval: (callback, intervalMs) => {
+      const intervalId = ++nextIntervalId;
+      intervals.set(intervalId, { callback, intervalMs });
+      return intervalId;
+    },
+    clearInterval: (intervalId) => {
+      intervals.delete(intervalId);
+    },
+    addVisibilityChangeListener: (listener) => {
+      visibilityListeners.add(listener);
+    },
+    removeVisibilityChangeListener: (listener) => {
+      visibilityListeners.delete(listener);
+    }
+  };
+
+  return {
+    environment,
+    intervals,
+    visibilityListeners,
+    setNow: (value: number): void => { now = value; },
+    setVisible: (value: boolean): void => {
+      visible = value;
+      for (const listener of [...visibilityListeners]) listener();
+    },
+    fireIntervals: (): void => {
+      for (const interval of [...intervals.values()]) interval.callback();
+    }
+  };
+}
+
 
 describe('US-equities market status presentation', () => {
   it('centers the market status row across the full mobile workspace width', () => {
@@ -306,4 +351,103 @@ describe('US-equities market status presentation', () => {
     const phoneStyles = styles.slice(styles.lastIndexOf('@media (max-width: 639px)'));
     expect(phoneStyles).toMatch(/\.workspace-header-status\s*\{[^}]*justify-content:\s*center;/);
   });
+  it('pauses countdown ticks while hidden and resumes them through the shared UI clock', () => {
+    const fixture = createVisibilityTimerEnvironment();
+    const registry = createSharedUiClockRegistry(fixture.environment);
+    const ticks: number[] = [];
+    const source = readFileSync(new URL('./MarketStatusBadge.tsx', import.meta.url), 'utf8');
+    expect(source).toContain('useSharedUiClock(1_000, hasAuthenticatedSession)');
+    expect(source).toContain('const now = new Date(nowMs);');
+
+    const unsubscribe = registry.subscribe(1_000, (value) => ticks.push(value));
+    expect(fixture.intervals.size).toBe(1);
+    const queuedTick = [...fixture.intervals.values()][0].callback;
+
+    fixture.setVisible(false);
+    expect(fixture.intervals.size).toBe(0);
+    fixture.setNow(2_000);
+    queuedTick();
+    fixture.fireIntervals();
+    expect(ticks).toEqual([]);
+
+    fixture.setVisible(true);
+    expect(ticks).toEqual([2_000]);
+    expect(fixture.intervals.size).toBe(1);
+    fixture.setNow(3_000);
+    fixture.fireIntervals();
+    expect(ticks).toEqual([2_000, 3_000]);
+
+    unsubscribe();
+    expect(fixture.intervals.size).toBe(0);
+    expect(fixture.visibilityListeners.size).toBe(0);
+  });
+
+  it('clears the periodic market-status interval while hidden and refreshes/re-arms when visible', () => {
+    const fixture = createVisibilityTimerEnvironment();
+    let authenticated = true;
+    let refreshCount = 0;
+    const scheduler = createMarketStatusRefreshScheduler(
+      () => { refreshCount += 1; },
+      () => authenticated,
+      fixture.environment
+    );
+
+    scheduler.start();
+    expect(fixture.intervals.size).toBe(1);
+    expect([...fixture.intervals.values()].map((interval) => interval.intervalMs)).toEqual([5 * 60 * 1_000]);
+    fixture.fireIntervals();
+    expect(refreshCount).toBe(1);
+
+    fixture.setVisible(false);
+    expect(fixture.intervals.size).toBe(0);
+    expect(refreshCount).toBe(1);
+
+    fixture.setVisible(true);
+    expect(fixture.intervals.size).toBe(1);
+    expect(refreshCount).toBe(2);
+    fixture.fireIntervals();
+    expect(refreshCount).toBe(3);
+
+    scheduler.dispose();
+    expect(fixture.intervals.size).toBe(0);
+    expect(fixture.visibilityListeners.size).toBe(0);
+  });
+
+  it('does not leak refresh intervals after sign-out or component unmount', () => {
+    const fixture = createVisibilityTimerEnvironment();
+    let authenticated = true;
+    let refreshCount = 0;
+    const scheduler = createMarketStatusRefreshScheduler(
+      () => { refreshCount += 1; },
+      () => authenticated,
+      fixture.environment
+    );
+    const source = readFileSync(new URL('./MarketStatusBadge.tsx', import.meta.url), 'utf8');
+
+    scheduler.start();
+    expect(fixture.intervals.size).toBe(1);
+    authenticated = false;
+    scheduler.stop();
+    expect(fixture.intervals.size).toBe(0);
+
+    fixture.setVisible(false);
+    fixture.setVisible(true);
+    expect(fixture.intervals.size).toBe(0);
+    expect(refreshCount).toBe(0);
+
+    authenticated = true;
+    scheduler.start();
+    expect(fixture.intervals.size).toBe(1);
+    scheduler.dispose();
+    expect(fixture.intervals.size).toBe(0);
+    expect(fixture.visibilityListeners.size).toBe(0);
+    fixture.setVisible(false);
+    fixture.setVisible(true);
+    expect(fixture.intervals.size).toBe(0);
+
+    expect(source).toContain('refreshScheduler.stop();');
+    expect(source).toContain('refreshScheduler.start();');
+    expect(source).toContain('refreshScheduler.dispose();');
+  });
+
 });
