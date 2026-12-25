@@ -37,8 +37,7 @@ export function createFreedomStreamProxy(dependencies) {
   const {
     getBrokerStreamStub,
     ensureBrokerStreamCooldownMigrated,
-    fetchWithTimeout,
-    logServerDiagnostic
+    fetchWithTimeout
   } = dependencies;
 
 async function createFreedomDiagnosticSessionDirect(env) {
