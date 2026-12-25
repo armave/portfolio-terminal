@@ -3693,7 +3693,7 @@ describe('news proxy validation', () => {
 
 
 describe('Worker request hardening', () => {
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
   const authed = (url, init = {}) => new Request(url, {
     ...init,
@@ -3778,7 +3778,6 @@ describe('Worker request hardening', () => {
     expect(body).not.toContain('provider-secret');
     expect(body).not.toContain('AAPL');
     expect(fetchMock).toHaveBeenCalledTimes(3);
-    vi.useRealTimers();
   });
 
   it('rejects invalid Gemini payloads, oversized prompts, and unapproved models', async () => {
@@ -4298,8 +4297,34 @@ describe('Freedom broker Net Assets report Worker action', () => {
         delete: async (key) => values.delete(key)
       })
     };
+    const brokerValues = new Map();
+    const brokerStorage = {
+      get: async (key) => brokerValues.get(key),
+      put: async (key, value) => brokerValues.set(key, value),
+      delete: async (key) => brokerValues.delete(key),
+      list: async () => new Map(),
+      transaction: async (callback) => callback({
+        get: async (key) => brokerValues.get(key),
+        put: async (key, value) => brokerValues.set(key, value),
+        delete: async (key) => brokerValues.delete(key)
+      })
+    };
     const internalSecret = 'broker-report-test-marker-' + 'x'.repeat(40);
     const store = new PortfolioStateDO({ storage }, { TENANT_INTERNAL_AUTH_SECRET: internalSecret });
+    const brokerStore = new BrokerStreamDO({ storage: brokerStorage }, {
+      TENANT_INTERNAL_AUTH_SECRET: internalSecret
+    });
+    const brokerStub = {
+      fetch: async (request) => {
+        const url = new URL(request.url);
+        if (url.pathname === '/internal/freedom-tradenet-cooldown/migration' && request.method === 'GET') {
+          return new Response(JSON.stringify({ ok: true, migrated: true }), {
+            status: 200, headers: { 'Content-Type': 'application/json' }
+          });
+        }
+        return brokerStore.fetch(request);
+      }
+    };
     const stateStub = {
       fetch: async (request) => {
         if (new URL(request.url).pathname === '/api/auth/verify') {
@@ -4315,6 +4340,10 @@ describe('Freedom broker Net Assets report Worker action', () => {
         PORTFOLIO_STATE_DO: {
           idFromName: vi.fn(() => 'portfolio_state'),
           get: vi.fn(() => stateStub)
+        },
+        BROKER_STREAM_DO: {
+          idFromName: vi.fn(() => 'broker_stream'),
+          get: vi.fn(() => brokerStub)
         },
         TENANT_INTERNAL_AUTH_SECRET: internalSecret,
         FREEDOM_PUBLIC_KEY: 'test-public-key',
@@ -4370,6 +4399,16 @@ describe('Freedom broker Net Assets report Worker action', () => {
       date_end: '2026-12-22',
       time_period: '23:59:59',
       type: 'account_at_end'
+    });
+
+    const historyResponse = await worker.fetch(new Request(
+      'https://worker.test/?action=freedom-net-assets-history',
+      { headers: { 'X-App-Auth': 'admin-session' } }
+    ), harness.env);
+    expect(historyResponse.status).toBe(200);
+    expect(await historyResponse.json()).toMatchObject({
+      ok: true,
+      observations: [{ reportDate: '2026-12-22', netAssets: 8237.33 }]
     });
   });
 
