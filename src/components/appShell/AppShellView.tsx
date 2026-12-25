@@ -12,6 +12,7 @@ import { getAppLanguage, translateText } from '../../services/i18n';
 import { AppModalHost } from './AppModalHost';
 import type { AppShellState } from './useAppShellState';
 
+const MemoTickerTabs = memo(TickerTabs);
 const MemoSummaryMetricsGrid = lazy(() =>
   import('../../components/SummaryMetricsGrid').then(({ SummaryMetricsGrid }) => ({
     default: memo(SummaryMetricsGrid)
