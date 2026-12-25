@@ -33,6 +33,39 @@ export function createFreedomStreamTicketHandlers(dependencies, proxy) {
     if (!["freedom-account-stream-ticket", "freedom-market-depth-stream-ticket", "freedom-quote-stream-ticket"].includes(action || "")) {
       return null;
     }
+    /** @type {string} */
+    let requestedSymbol = "";
+    /** @type {string[]} */
+    let symbols = [];
+
+    if (action === "freedom-account-stream-ticket") {
+      if (!accountId || accountRole !== "admin") {
+        return jsonError("An administrator portfolio account is required for private account updates.", 403, corsHeaders);
+      }
+    } else if (action === "freedom-market-depth-stream-ticket") {
+      if (!accountId || accountRole !== "admin") {
+        return jsonError("An administrator account is required for Market Depth.", 403, corsHeaders);
+      }
+      const rawSymbol = url.searchParams.get("symbol") || "";
+      const normalized = rawSymbol.trim().toUpperCase();
+      requestedSymbol = normalized && !normalized.includes(".") ? `${normalized}.US` : normalized;
+      if (!/^[A-Z0-9.^=-]{1,32}$/.test(requestedSymbol)) {
+        return jsonError("Provide one valid ticker for Market Depth.", 400, corsHeaders);
+      }
+    } else {
+      const rawSymbols = url.searchParams.get("symbols") || "";
+      if (!validSymbolList(rawSymbols)) {
+        return jsonError("Provide 1–10 valid ticker symbols for the quote stream.", 400, corsHeaders);
+      }
+      if (!accountId || !["admin", "guest"].includes(accountRole)) {
+        return jsonError("An authenticated portfolio account is required for the quote stream.", 401, corsHeaders);
+      }
+      symbols = [...new Set(rawSymbols.split(",").map(value => {
+        const normalized = value.trim().toUpperCase();
+        return normalized && !normalized.includes(".") ? normalized + ".US" : normalized;
+      }))];
+    }
+
     const streamStub = getBrokerStreamStub(env);
     if (!streamStub) {
       return jsonError("BROKER_STREAM_DO binding is missing.", 500, corsHeaders);
@@ -41,9 +74,6 @@ export function createFreedomStreamTicketHandlers(dependencies, proxy) {
     if (sessionUnavailable) return sessionUnavailable;
 
     if (action === "freedom-account-stream-ticket") {
-      if (!accountId || accountRole !== "admin") {
-        return jsonError("An administrator portfolio account is required for private account updates.", 403, corsHeaders);
-      }
       const ticketResponse = await streamStub.fetch(new Request(
         "https://broker-stream.internal/internal/freedom-account-stream-ticket",
         {
@@ -59,10 +89,14 @@ export function createFreedomStreamTicketHandlers(dependencies, proxy) {
       const ticketPayload = /** @type {Record<string, unknown> | null} */ (
         await ticketResponse.json().catch(() => null)
       );
-      if (!ticketResponse.ok || ticketPayload?.ok !== true || typeof ticketPayload.ticket !== "string") {
+      const validTicket = typeof ticketPayload?.ticket === "string" && /^[a-f0-9]{64}$/i.test(ticketPayload.ticket);
+      if (!ticketResponse.ok || ticketPayload?.ok !== true || !validTicket) {
+        const upstreamFailure = !ticketResponse.ok;
         return jsonError(
-          typeof ticketPayload?.error === "string" ? ticketPayload.error : "Could not create an account stream ticket.",
-          ticketResponse.status || 502,
+          upstreamFailure && typeof ticketPayload?.error === "string"
+            ? ticketPayload.error
+            : "Could not create an account stream ticket.",
+          upstreamFailure ? ticketResponse.status || 502 : 502,
           corsHeaders
         );
       }
@@ -76,15 +110,6 @@ export function createFreedomStreamTicketHandlers(dependencies, proxy) {
     }
 
     if (action === "freedom-market-depth-stream-ticket") {
-      if (!accountId || accountRole !== "admin") {
-        return jsonError("An administrator account is required for Market Depth.", 403, corsHeaders);
-      }
-      const rawSymbol = url.searchParams.get("symbol") || "";
-      const normalized = rawSymbol.trim().toUpperCase();
-      const requestedSymbol = normalized && !normalized.includes(".") ? `${normalized}.US` : normalized;
-      if (!/^[A-Z0-9.^=-]{1,32}$/.test(requestedSymbol)) {
-        return jsonError("Provide one valid ticker for Market Depth.", 400, corsHeaders);
-      }
       const ticketResponse = await streamStub.fetch(new Request(
         "https://broker-stream.internal/internal/freedom-market-depth-stream-ticket",
         {
@@ -101,11 +126,14 @@ export function createFreedomStreamTicketHandlers(dependencies, proxy) {
       const ticketPayload = /** @type {Record<string, unknown> | null} */ (
         await ticketResponse.json().catch(() => null)
       );
-      if (!ticketResponse.ok || ticketPayload?.ok !== true ||
-          typeof ticketPayload.ticket !== "string" || typeof ticketPayload.symbol !== "string") {
+      const validTicket = typeof ticketPayload?.ticket === "string" && /^[a-f0-9]{64}$/i.test(ticketPayload.ticket);
+      if (!ticketResponse.ok || ticketPayload?.ok !== true || !validTicket || ticketPayload.symbol !== requestedSymbol) {
+        const upstreamFailure = !ticketResponse.ok;
         return jsonError(
-          typeof ticketPayload?.error === "string" ? ticketPayload.error : "Could not create a Market Depth stream ticket.",
-          ticketResponse.status || 502,
+          upstreamFailure && typeof ticketPayload?.error === "string"
+            ? ticketPayload.error
+            : "Could not create a Market Depth stream ticket.",
+          upstreamFailure ? ticketResponse.status || 502 : 502,
           corsHeaders
         );
       }
@@ -118,17 +146,6 @@ export function createFreedomStreamTicketHandlers(dependencies, proxy) {
       }), { headers: { ...corsHeaders, "Cache-Control": "no-store" } });
     }
 
-    const rawSymbols = url.searchParams.get("symbols") || "";
-    if (!validSymbolList(rawSymbols)) {
-      return jsonError("Provide 1–10 valid ticker symbols for the quote stream.", 400, corsHeaders);
-    }
-    if (!accountId || !["admin", "guest"].includes(accountRole)) {
-      return jsonError("An authenticated portfolio account is required for the quote stream.", 401, corsHeaders);
-    }
-    const symbols = [...new Set(rawSymbols.split(",").map(value => {
-      const normalized = value.trim().toUpperCase();
-      return normalized && !normalized.includes(".") ? normalized + ".US" : normalized;
-    }))];
     const ticketResponse = await streamStub.fetch(new Request(
       "https://broker-stream.internal/internal/freedom-quote-stream-ticket",
       {
@@ -145,10 +162,14 @@ export function createFreedomStreamTicketHandlers(dependencies, proxy) {
     const ticketPayload = /** @type {Record<string, unknown> | null} */ (
       await ticketResponse.json().catch(() => null)
     );
-    if (!ticketResponse.ok || ticketPayload?.ok !== true || typeof ticketPayload.ticket !== "string") {
+    const validTicket = typeof ticketPayload?.ticket === "string" && /^[a-f0-9]{64}$/i.test(ticketPayload.ticket);
+    if (!ticketResponse.ok || ticketPayload?.ok !== true || !validTicket) {
+      const upstreamFailure = !ticketResponse.ok;
       return jsonError(
-        typeof ticketPayload?.error === "string" ? ticketPayload.error : "Could not create a quote stream ticket.",
-        ticketResponse.status || 502,
+        upstreamFailure && typeof ticketPayload?.error === "string"
+          ? ticketPayload.error
+          : "Could not create a quote stream ticket.",
+        upstreamFailure ? ticketResponse.status || 502 : 502,
         corsHeaders
       );
     }

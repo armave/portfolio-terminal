@@ -32,6 +32,7 @@ describe("Freedom stream ticket routes", () => {
       const response = await h.handlers.handleFreedomStreamTicketRoute(request, {}, new URL(request.url), action, "guest", "g1", {});
       expect(response?.status).toBe(403);
     }
+    expect(h.proxy.ensureFreedomTradeNetSession).not.toHaveBeenCalled();
     expect(h.stub.fetch).not.toHaveBeenCalled();
   });
 
@@ -40,6 +41,7 @@ describe("Freedom stream ticket routes", () => {
     const request = new Request("https://worker.test/?action=freedom-quote-stream-ticket&symbols=AAPL,INVALID%20TICKER,MSFT");
     const response = await h.handlers.handleFreedomStreamTicketRoute(request, {}, new URL(request.url), "freedom-quote-stream-ticket", "guest", "g1", {});
     expect(response?.status).toBe(400);
+    expect(h.proxy.ensureFreedomTradeNetSession).not.toHaveBeenCalled();
     expect(h.stub.fetch).not.toHaveBeenCalled();
   });
 
@@ -70,6 +72,7 @@ describe("Freedom stream ticket routes", () => {
     const request = new Request("https://worker.test/?action=freedom-account-stream-ticket&batchProtocolVersion=1");
     const response = await h.handlers.handleFreedomStreamTicketRoute(request, {}, new URL(request.url), "freedom-account-stream-ticket", "admin", "admin-7", {});
     expect(response?.status).toBe(200);
+    expect(h.proxy.ensureFreedomTradeNetSession).toHaveBeenCalledOnce();
     expect(response?.headers.get("Cache-Control")).toBe("no-store");
     expect(await response?.json()).toMatchObject({ ok: true, ticket: responsePayload.ticket, events: ["portfolio", "orders"] });
     const forwarded = new URL(stub.fetch.mock.calls[0][0].url);
@@ -144,6 +147,7 @@ describe("Freedom stream ticket routes", () => {
     const invalidRole = new Request("https://worker.test/?action=freedom-quote-stream-ticket&symbols=AAPL");
     const invalidRoleResponse = await h.handlers.handleFreedomStreamTicketRoute(invalidRole, {}, new URL(invalidRole.url), "freedom-quote-stream-ticket", "member", "member-1", {});
     expect(invalidRoleResponse?.status).toBe(401);
+    expect(h.proxy.ensureFreedomTradeNetSession).not.toHaveBeenCalled();
     expect(stub.fetch).not.toHaveBeenCalled();
   });
 
@@ -154,6 +158,7 @@ describe("Freedom stream ticket routes", () => {
       const response = await h.handlers.handleFreedomStreamTicketRoute(request, {}, new URL(request.url), action, "admin", "", {});
       expect(response?.status).toBe(403);
     }
+    expect(h.proxy.ensureFreedomTradeNetSession).not.toHaveBeenCalled();
     expect(h.stub.fetch).not.toHaveBeenCalled();
   });
 
@@ -183,8 +188,15 @@ describe("Freedom stream ticket routes", () => {
     const incomplete = createHarness({ stub: incompleteStub });
     const depthRequest = new Request("https://worker.test/?action=freedom-market-depth-stream-ticket&symbol=AAPL");
     const depthResponse = await incomplete.handlers.handleFreedomStreamTicketRoute(depthRequest, {}, new URL(depthRequest.url), "freedom-market-depth-stream-ticket", "admin", "admin-1", {});
-    expect(depthResponse?.status).toBe(200);
+    expect(depthResponse?.status).toBe(502);
     expect((await depthResponse?.json()).error).toBe("Could not create a Market Depth stream ticket.");
+
+    const missingTicketStub = { fetch: vi.fn(async () => Response.json({ ok: true })) };
+    const missingTicket = createHarness({ stub: missingTicketStub });
+    const accountRequest = new Request("https://worker.test/?action=freedom-account-stream-ticket");
+    const accountResponse = await missingTicket.handlers.handleFreedomStreamTicketRoute(accountRequest, {}, new URL(accountRequest.url), "freedom-account-stream-ticket", "admin", "admin-1", {});
+    expect(accountResponse?.status).toBe(502);
+    expect((await accountResponse?.json()).error).toBe("Could not create an account stream ticket.");
   });
 
   it("returns the original successful WebSocket upgrade response without buffering it", async () => {
