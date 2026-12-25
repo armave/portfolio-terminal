@@ -230,8 +230,7 @@ describe('broker cashflow matching edge cases', () => {
       type: 'cashflow_currency_mismatch',
       brokerValue: 100,
       appValue: 100,
-      brokerCurrency: undefined,
-      appCurrency: undefined
+      currency: 'USD'
     }));
     expect(currencyMismatch.matchedCashflowCount).toBe(0);
   });
