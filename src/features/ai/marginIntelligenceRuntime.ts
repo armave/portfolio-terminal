@@ -24,7 +24,7 @@ import {
   type MarginIntelligenceState
 } from './marginIntelligenceState';
 
-const MARGIN_INTELLIGENCE_GEMINI_TIMEOUT_MS = 40_000;
+const MARGIN_INTELLIGENCE_GEMINI_TIMEOUT_MS = 55_000;
 
 interface MarginIntelligenceRequestDetail {
   ticker?: string;

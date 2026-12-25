@@ -1,7 +1,7 @@
 // @ts-check
 import { ALLOWED_GEMINI_MODELS, isValidDateOnly, jsonError, normalizeGeminiModel } from "./httpSecurity.js";
 const MAX_PROMPT_LENGTH = 12_000;
-const GEMINI_UPSTREAM_TIMEOUT_MS = 10_000;
+const GEMINI_UPSTREAM_TIMEOUT_MS = 15_000;
 const GEMINI_RETRY_DELAYS_MS = Object.freeze([1_000, 2_000]);
 const RETRYABLE_GEMINI_STATUS_CODES = new Set([408, 429, 500, 502, 503, 504]);
 const GEMINI_PROVIDER_STATUS_CODES = new Set([
@@ -121,6 +121,9 @@ function providerRetryAfterSeconds(error) {
  *     freshness: "fresh" | "stale"
  *   }}>,
  *   logServerDiagnostic: (level: string, event: string, error: unknown) => void,
+ *   recordProviderMetric?: (metric: "provider_request" | "provider_failure", fields: {
+ *     provider: "gemini", durationMs: number, success: boolean
+ *   }) => void,
  *   userAgent: string
  * }} MarketProxyDependencies
  */
@@ -312,6 +315,8 @@ export async function handleMarketProxyRoute(request, env, url, action, symbol, 
             const model = rawModel.startsWith("models/") ? rawModel : "models/" + rawModel;
             let tryNextModel = false;
             for (let attempt = 0; attempt <= GEMINI_RETRY_DELAYS_MS.length; attempt += 1) {
+                const attemptStartedAt = Date.now();
+                let attemptSucceeded = false;
                 const controller = new AbortController();
                 let timeoutId;
                 let didTimeout = false;
@@ -341,6 +346,7 @@ export async function handleMarketProxyRoute(request, env, url, action, symbol, 
                         // The response body was received but was not valid JSON.
                     }
                     if (upstream.ok && data) {
+                        attemptSucceeded = true;
                         return new Response(JSON.stringify(data), { status: 200, headers: corsHeaders });
                     }
                     lastResponse = upstream;
@@ -355,6 +361,18 @@ export async function handleMarketProxyRoute(request, env, url, action, symbol, 
                     dependencies.logServerDiagnostic("error", "gemini_provider_failed", error);
                 } finally {
                     if (timeoutId !== undefined) clearTimeout(timeoutId);
+                    try {
+                        dependencies.recordProviderMetric?.(
+                            attemptSucceeded ? "provider_request" : "provider_failure",
+                            {
+                                provider: "gemini",
+                                durationMs: Math.max(0, Date.now() - attemptStartedAt),
+                                success: attemptSucceeded
+                            }
+                        );
+                    } catch {
+                        // Observability must never change provider request outcomes.
+                    }
                 }
 
                 const retryable = lastResponse === null ||

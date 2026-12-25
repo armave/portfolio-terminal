@@ -24,6 +24,7 @@ function marketSetup(overrides = {}) {
     fetch: vi.fn(async () => new Response('{"candidates":[{"content":{"parts":[{"text":"ok"}]}}]}')),
     withProviderCache: vi.fn(async (_provider, _key, fetcher) => fetcher()),
     logServerDiagnostic: vi.fn(),
+    recordProviderMetric: vi.fn(),
     userAgent: "Worker route tests",
     ...overrides
   };
@@ -229,6 +230,55 @@ describe("Worker market proxy routes", () => {
     await expect(response.json()).resolves.toMatchObject({
       candidates: [{ content: { parts: [{ text: "recovered" }] } }]
     });
+  });
+
+  it("aborts each Gemini upstream attempt after 15 seconds and records safe attempt durations", async () => {
+    vi.useFakeTimers();
+    const url = new URL("https://worker.test/?action=gemini");
+    /** @type {AbortSignal[]} */
+    const requestSignals = [];
+    /** @type {number[]} */
+    const requestStartedAt = [];
+    const deps = marketSetup({ fetch: vi.fn((_input, init) => new Promise((_resolve, reject) => {
+      const signal = init.signal;
+      requestSignals.push(signal);
+      requestStartedAt.push(Date.now());
+      if (signal.aborted) {
+        reject(signal.reason);
+        return;
+      }
+      signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+    })) });
+    const responsePromise = handleMarketProxyRoute(new Request(url, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: '{"prompt":"test"}'
+    }), { GEMINI_KEY: "key" }, url, "gemini", "", cors, deps);
+
+    await vi.waitFor(() => expect(deps.fetch).toHaveBeenCalledOnce(), { timeout: 1_000 });
+    const remainingAttemptBudget = 15_000 - (Date.now() - requestStartedAt[0]);
+    expect(remainingAttemptBudget).toBeGreaterThan(1);
+    await vi.advanceTimersByTimeAsync(remainingAttemptBudget - 1);
+    expect(requestSignals[0].aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(requestSignals[0].aborted).toBe(true);
+    await vi.runAllTimersAsync();
+
+    const response = await responsePromise;
+    expect(response.status).toBe(502);
+    await expect(response.json()).resolves.toMatchObject({
+      error: expect.stringContaining("Gemini provider failure (HTTP 502, DEADLINE_EXCEEDED).")
+    });
+    expect(deps.fetch).toHaveBeenCalledTimes(3);
+    expect(requestSignals).toHaveLength(3);
+    expect(requestSignals.every((signal) => signal.aborted)).toBe(true);
+    expect(deps.recordProviderMetric).toHaveBeenCalledTimes(3);
+    for (const [metric, fields] of deps.recordProviderMetric.mock.calls) {
+      expect(metric).toBe("provider_failure");
+      expect(fields).toEqual({
+        provider: "gemini",
+        durationMs: 15_000,
+        success: false
+      });
+    }
   });
 
   it("retries transient Gemini failures with bounded backoff without leaking provider content", async () => {
