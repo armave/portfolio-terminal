@@ -1,7 +1,4 @@
-import {
-  buildNetAssetsObservedPlotBounds,
-  buildNetAssetsPeriodBounds
-} from '../domain/portfolioNetAssetsChart';
+import { buildNetAssetsPeriodBounds } from '../domain/portfolioNetAssetsChart';
 import type { BrokerNetAssetsObservation } from '../types/portfolio';
 import type { PortfolioPerformancePeriodPreference } from '../services/storage';
 import { getAppLanguage } from '../services/i18n';
@@ -77,15 +74,30 @@ export function clamp(value: number, minimum: number, maximum: number): number {
 
 export function rangeForPreference(
   preference: PortfolioPerformancePeriodPreference,
-  observations: readonly Pick<BrokerNetAssetsObservation, 'timestamp'>[]
+  observations: readonly Pick<BrokerNetAssetsObservation, 'timestamp'>[],
+  now = Date.now()
 ): NetAssetsRangeBounds | null {
-  const periodBounds = buildNetAssetsPeriodBounds(preference);
+  const periodBounds = buildNetAssetsPeriodBounds(preference, now);
   if (!periodBounds || observations.length === 0) return null;
-  return buildNetAssetsObservedPlotBounds(
-    periodBounds,
-    observations[0].timestamp,
-    observations[observations.length - 1].timestamp
-  );
+
+  // Derive the plotted domain from actual observations inside this exact
+  // period. Do not let the calendar window create empty chart space before
+  // the first report or after the latest report.
+  const timestamps = observations
+    .map(observation => observation.timestamp)
+    .filter(timestamp =>
+      Number.isSafeInteger(timestamp) &&
+      timestamp > 0 &&
+      timestamp >= periodBounds.startAt &&
+      timestamp <= periodBounds.endAt
+    )
+    .sort((left, right) => left - right);
+  if (timestamps.length === 0) return null;
+
+  return {
+    startAt: timestamps[0],
+    endAt: timestamps[timestamps.length - 1]
+  };
 }
 
 export function mapTimestampToNavigatorX(timestamp: number, bounds: NetAssetsRangeBounds): number {
