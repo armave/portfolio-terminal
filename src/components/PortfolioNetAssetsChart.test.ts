@@ -26,6 +26,16 @@ describe('Portfolio Net Assets chart formatting', () => {
     expect(chartSource).toContain('formatUtcDate(bounds.endAt)');
   });
 
+  it('keeps historical coverage and range navigation collapsed until requested', () => {
+    const chartSource = readFileSync(new URL('./PortfolioNetAssetsChart.tsx', import.meta.url), 'utf8');
+    expect(chartSource).toContain("import { InfoDisclosure } from './InfoDisclosure'");
+    expect(chartSource).toContain("label('Historical coverage')");
+    expect(chartSource).toContain('<InfoDisclosure label={label(\'Historical range navigator\')}');
+    expect(chartSource).toContain('data-testid="net-assets-range-navigator"');
+    expect(chartSource).toContain('data-testid="net-assets-observed-range"');
+    expect(chartSource).not.toContain('open={true}');
+  });
+
   it('uses UTC date-only input values and a stable 30-day custom range', () => {
     const now = Date.UTC(2026, 11, 24, 19, 30);
     expect(utcDateInputValue(now)).toBe('2026-12-24');
