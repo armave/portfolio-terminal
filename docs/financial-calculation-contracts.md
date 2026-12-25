@@ -433,3 +433,16 @@ Backfill uses the New York U.S.-equity trading calendar, runs newest missing dat
 
 Historical FX conversion remains disabled. The current implementation accepts USD reports only and does not combine unlike currencies.
 
+
+
+## 17. Broker-sourced performance returns
+
+The performance report may use the validated `brokerNetAssetsHistory` series as its valuation input. When at least two valid TradeNet observations are stored, that broker series takes precedence over `performanceValuations`; the report does not splice broker totals together with app-derived valuation estimates. Broker observations remain distinct persisted evidence and must pass the existing USD, `account_at_end`, report-date and `23:59:59` validation contract in section 16.
+
+A complete cashflow-history baseline is still required. The report locates the earliest stored performance valuation snapshot marked `cashflowHistoryComplete` and uses only broker report observations at or after that baseline. At least two such broker observations are required. If the baseline is absent or fewer than two broker observations remain after it, performance is unavailable; the report does not fall back to app-derived estimates on this broker-observation path. This prevents apparently precise TWR/MWR values from being calculated over an interval where external cashflow history is not verified.
+
+When fewer than two validated broker observations exist, the existing `performanceValuations` path remains available under its existing rules: at least two observations, continuous verified cashflow coverage from the first complete baseline, one consistent valuation source, and one consistent currency. Mixed broker/app-derived valuation snapshots and mixed currencies remain unavailable rather than being silently combined.
+
+For either eligible source, the established time-weighted and money-weighted return functions remain the calculation methods. External cashflows are mapped separately from valuation points; trade-settlement cash legs are not reclassified as external contributions. The income/cost summary remains a separate explanatory result and is not added a second time to TWR/MWR. Ambiguous, incomplete, invalid-amount or mixed-currency cashflow evidence continues to make the affected calculation unavailable or provisional under the existing adapters; no missing amount is converted to zero and no FX conversion is inferred.
+
+Broker observation timestamps are stable date-only keys (UTC midnight for the report date), not an inferred wall-clock observation time. The broker cut remains the explicit New York `23:59:59` report period, while `receivedAt` records when the observation reached the system. Receipt time must never be substituted for the broker's as-of cut or used to shift the report date.
