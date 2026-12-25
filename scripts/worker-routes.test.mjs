@@ -3,7 +3,7 @@ import { handleAuthRoute, handleHealthRoute } from "../worker/authRoutes.js";
 import { handleMarketProxyRoute } from "../worker/marketProxyRoutes.js";
 
 const cors = { "Content-Type": "application/json", "X-Test-Cors": "enabled" };
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
 
 function authSetup(overrides = {}) {
   const stub = { fetch: vi.fn(async () => new Response('{"ok":true}', { status: 200 })) };
@@ -213,15 +213,72 @@ describe("Worker market proxy routes", () => {
       "gemini", "", cors, marketSetup());
     expect(bad.status).toBe(400);
   });
-  it("tries Gemini fallbacks but never returns provider response content", async () => {
+  it("retries transient Gemini failures with bounded backoff without leaking provider content", async () => {
+    vi.useFakeTimers();
     const url = new URL("https://worker.test/?action=gemini");
-    const deps = marketSetup({ fetch: vi.fn(async () => new Response('{"error":"provider secret"}', { status: 503 })) });
+    const deps = marketSetup({ fetch: vi.fn()
+      .mockResolvedValueOnce(new Response('{"error":"provider secret"}', { status: 503 }))
+      .mockResolvedValueOnce(new Response('{"error":"provider secret"}', { status: 503 }))
+      .mockResolvedValueOnce(new Response('{"candidates":[{"content":{"parts":[{"text":"recovered"}]}}]}')) });
+    const responsePromise = handleMarketProxyRoute(new Request(url, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: '{"prompt":"test"}'
+    }), { GOOGLE_API_KEY: "key" }, url, "gemini", "", cors, deps);
+    await vi.runAllTimersAsync();
+    const response = await responsePromise;
+    expect(response.status).toBe(200);
+    expect(deps.fetch).toHaveBeenCalledTimes(3);
+    const requestedUrls = deps.fetch.mock.calls.map(([input]) => String(input));
+    expect(requestedUrls).toEqual([
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent",
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent",
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent"
+    ]);
+    await expect(response.json()).resolves.toMatchObject({
+      candidates: [{ content: { parts: [{ text: "recovered" }] } }]
+    });
+  });
+
+  it("honors a longer Gemini Retry-After instead of retrying early", async () => {
+    const url = new URL("https://worker.test/?action=gemini");
+    const deps = marketSetup({ fetch: vi.fn(async () => new Response('{"error":"provider secret"}', {
+      status: 429, headers: { "Retry-After": "30" }
+    })) });
     const response = await handleMarketProxyRoute(new Request(url, {
       method: "POST", headers: { "Content-Type": "application/json" }, body: '{"prompt":"test"}'
     }), { GOOGLE_API_KEY: "key" }, url, "gemini", "", cors, deps);
-    expect(response.status).toBe(503);
-    expect(deps.fetch).toHaveBeenCalledTimes(3);
-    await expect(response.json()).resolves.toEqual({ error: "Gemini provider is temporarily unavailable." });
+    expect(response.status).toBe(429);
+    expect(response.headers.get("Retry-After")).toBe("30");
+    expect(deps.fetch).toHaveBeenCalledOnce();
+    await expect(response.json()).resolves.toEqual({
+      error: "Gemini provider is rate limited; retry after the indicated interval."
+    });
+  });
+
+  it("fails fast for Gemini authorization errors without trying model fallbacks", async () => {
+    const url = new URL("https://worker.test/?action=gemini");
+    const deps = marketSetup({ fetch: vi.fn(async () => new Response('{"error":"private auth detail"}', { status: 403 })) });
+    const response = await handleMarketProxyRoute(new Request(url, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: '{"prompt":"test"}'
+    }), { GOOGLE_API_KEY: "key" }, url, "gemini", "", cors, deps);
+    expect(response.status).toBe(403);
+    expect(deps.fetch).toHaveBeenCalledOnce();
+    await expect(response.json()).resolves.toEqual({
+      error: "Gemini provider authorization failed. Check the configured API key and model access."
+    });
+  });
+
+  it("uses an allowlisted Gemini model fallback only when the requested model is unavailable", async () => {
+    const url = new URL("https://worker.test/?action=gemini");
+    const deps = marketSetup({ fetch: vi.fn()
+      .mockResolvedValueOnce(new Response('{"error":"model not found"}', { status: 404 }))
+      .mockResolvedValueOnce(new Response('{"candidates":[{"content":{"parts":[{"text":"fallback"}]}}]}')) });
+    const response = await handleMarketProxyRoute(new Request(url, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: '{"prompt":"test","model":"gemini-3.8-flash"}'
+    }), { GOOGLE_API_KEY: "key" }, url, "gemini", "", cors, deps);
+    expect(response.status).toBe(200);
+    expect(deps.fetch).toHaveBeenCalledTimes(2);
+    expect(String(deps.fetch.mock.calls[1][0])).toContain("/models/gemini-3.1-flash-lite:generateContent");
   });
   it("validates and caches Finnhub quote requests and preserves Retry-After", async () => {
     const noSymbol = new URL("https://worker.test/?action=provider-quote");
