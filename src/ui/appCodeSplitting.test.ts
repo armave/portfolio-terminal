@@ -58,8 +58,8 @@ describe('on-demand application code splitting', () => {
     expect(app).toContain("import { lazy, memo, Suspense } from 'preact/compat';");
     for (const [component, moduleName] of components) {
       expect(app, component).toContain(`const ${component} = lazy(() =>`);
-      expect(app, component).toContain(`import('./components/${moduleName}')`);
-      expect(app, component).not.toContain(`import { ${component} } from './components/${moduleName}'`);
+      expect(app, component).toContain(`import('../../components/${moduleName}')`);
+      expect(app, component).not.toContain(`import { ${component} } from '../../components/${moduleName}'`);
     }
     expect(app.match(/<Suspense\b/g)?.length ?? 0).toBeGreaterThanOrEqual(5);
     expect(app).toContain('Preparing balance');
@@ -84,7 +84,7 @@ describe('on-demand application code splitting', () => {
     ] as const;
 
     for (const [component, moduleName] of modules) {
-      expect(app, component).toContain(`import('./components/${moduleName}')`);
+      expect(app, component).toContain(`import('../../components/${moduleName}')`);
       expect(app, component).not.toContain(`import('./components/SummaryMetricsGrid').then(({ ${component} })`);
     }
     expect(summary).toContain("import { MarginMarketTools } from './MarginMarketTools';");
@@ -105,8 +105,8 @@ describe('on-demand application code splitting', () => {
 
     for (const [component, moduleName] of components) {
       expect(app, component).toContain(`const ${component} = lazy(() =>`);
-      expect(app, component).toContain(`import('./components/${moduleName}')`);
-      expect(app, component).not.toContain(`import { ${component} } from './components/${moduleName}'`);
+      expect(app, component).toContain(`import('../../components/${moduleName}')`);
+      expect(app, component).not.toContain(`import { ${component} } from '../../components/${moduleName}'`);
     }
     expect(app.match(/<Suspense fallback=\{null\}>/g)?.length ?? 0).toBeGreaterThanOrEqual(components.length);
   });
