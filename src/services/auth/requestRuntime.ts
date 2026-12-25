@@ -1,7 +1,7 @@
 import { DEFAULT_REQUEST_TIMEOUT_MS, fetchAndConsumeWithTimeout } from '../requestTimeout';
 import type { AuthRuntimeCacheState } from './cache';
 
-export interface AuthRequestOptions {
+interface AuthRequestOptions {
   method?: 'GET' | 'POST';
   body?: Record<string, unknown>;
   token?: string;
