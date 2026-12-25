@@ -9476,4 +9476,29 @@ describe('Worker request dispatcher helpers', () => {
     ]);
   });
 
+  it('assigns the legacy admin identity when the account store is not configured', async () => {
+    const dependencies = {
+      getPortfolioStateStub: vi.fn(() => null),
+      constantTimeSecretEquals: vi.fn(async () => true),
+      validateTenantRoutePolicy: vi.fn(() => null),
+      validSymbolList: vi.fn(() => true),
+      enforceAccountRateLimit: vi.fn(async () => null),
+      handleFreedomStreamTicketRoute: vi.fn(async () => null)
+    };
+    const request = new Request('https://worker.test/');
+
+    const result = await authorizeWorkerRequest(request, { GATEWAY_SECRET: 'bootstrap' }, {
+      corsHeaders,
+      incomingUrl: new URL(request.url),
+      tenantRoutePolicy
+    }, dependencies);
+
+    expect(result).not.toBeInstanceOf(Response);
+    expect(result).toMatchObject({
+      accountRole: 'admin',
+      accountId: 'legacy-admin'
+    });
+  });
+
+
 });
