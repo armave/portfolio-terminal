@@ -6,12 +6,11 @@ import { isRecord, normalizeAuthUser, normalizeStartupBundle } from './normaliza
 export function createStartupBundleRuntime(args: {
   dependencies: AuthTransportRuntimeDependencies;
   fetchImpl: typeof fetch;
-  now: () => number;
   warn: (...args: unknown[]) => void;
   state: AuthRuntimeCacheState;
   rememberCurrentUser: (token: string, user: AuthUser) => void;
 }) {
-  const { dependencies, fetchImpl, now, warn, state, rememberCurrentUser } = args;
+  const { dependencies, fetchImpl, warn, state, rememberCurrentUser } = args;
 
   const requestStartupResource = (
     path: string,

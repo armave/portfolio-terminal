@@ -37,9 +37,9 @@ describe('auth user directory runtime', () => {
   });
 
   it('does not let a response populate a directory cache after invalidation', async () => {
-    let resolveDirectory: ((value: { users: AuthUser[] }) => void) | null = null;
+    const pending = { resolve: (_value: { users: AuthUser[] }): void => undefined };
     const authRequest = vi.fn(() => new Promise<{ users: AuthUser[] }>((resolve) => {
-      resolveDirectory = resolve;
+      pending.resolve = resolve;
     })) as unknown as AuthRequest;
     const cache = createAuthCacheRuntime(() => 100);
     const directory = createUserDirectoryRuntime({
@@ -53,7 +53,7 @@ describe('auth user directory runtime', () => {
 
     const pending = directory.listUsers();
     cache.invalidateUserDirectoryCache('account-a');
-    resolveDirectory?.({ users: [user] });
+    pending.resolve({ users: [user] });
     await expect(pending).resolves.toEqual([user]);
     expect(directory.getCachedUsers()).toBeNull();
   });

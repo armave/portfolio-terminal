@@ -95,7 +95,6 @@ export function createAuthTransportRuntime(dependencies: AuthTransportRuntimeDep
   const startup = createStartupBundleRuntime({
     dependencies,
     fetchImpl,
-    now,
     warn,
     state: cache.state,
     rememberCurrentUser: cache.rememberCurrentUser
