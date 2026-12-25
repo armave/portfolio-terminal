@@ -1,3 +1,4 @@
+import { readAppShellSource } from '../components/appShell/sourceContractTestUtils';
 import { readStylesheet } from './stylesheetTestUtils';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
@@ -12,7 +13,7 @@ function getTableHeaderTags(source: string): string[] {
 
 describe('Stage 10 accessibility wiring', () => {
   it('keeps manual portfolio sync in Settings and removes the guest Balance refresh action', () => {
-    const app = readSource('../App.tsx');
+    const app = readAppShellSource();
     const ticker = readSource('../components/TickerTab.tsx');
     const desk = readSource('../components/CashCushionDesk.tsx');
     const settings = readSource('../components/SettingsDesk.tsx');
@@ -306,7 +307,7 @@ describe('Stage 10 accessibility wiring', () => {
   });
 
   it('makes the Margin projection table a named keyboard-scrollable region', () => {
-    const source = readSource('../App.tsx');
+    const source = readAppShellSource();
     expect(source).toContain('<TableScrollRegion');
     expect(source).toContain("label={translateText('Portfolio projection by date', getAppLanguage())}");
     expect(source).toContain('id="projectionTableContainer"');

@@ -1,3 +1,4 @@
+import { readAppShellSource } from './appShell/sourceContractTestUtils';
 import { readStylesheet } from '../ui/stylesheetTestUtils';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
@@ -186,7 +187,7 @@ describe('portfolio metric quote updates', () => {
     expect(selectedRiskSummary).not.toContain('id="boardDailyQuote"');
     expect(selectedRiskSummary).toContain('portfolio-micro-summary--basis-only');
     expect(source).not.toContain("detail={translateText(quoteFreshness, getAppLanguage())}");
-    const app = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
+    const app = readAppShellSource();
     expect(app).toContain('board-ticker-identity justify-center');
     expect(app).not.toContain('board-ticker-identity md:justify-start justify-center');
     expect(styles).toMatch(/\.board-ticker-identity--compact-quote\s*\{[^}]*justify-content:\s*center/s);
@@ -478,7 +479,7 @@ describe('cross-device financial header hierarchy', () => {
     const accountContextStart = singleTickerView.indexOf('class="ticker-account-context"');
     const riskToolsStart = singleTickerView.indexOf('id="tickerRiskTools"');
     const scenarioOutlook = scenarioOutlookSource;
-    const appSource = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
+    const appSource = readAppShellSource();
     const summaryMount = appSource.indexOf('<MemoSummaryMetricsGrid');
     const scenarioMount = appSource.indexOf('<MemoMarginScenarioOutlook');
     const projectionsMount = appSource.indexOf('<MemoProjectionsTable');
@@ -695,7 +696,7 @@ describe('Combined admin dashboard calculation efficiency', () => {
 
 describe('selected Margin navigation and progressive disclosure', () => {
   const marginSource = readSummaryComponentSources();
-  const appSource = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
+  const appSource = readAppShellSource();
   const browserSmokeSource = readFileSync(new URL('../../scripts/browser-smoke.mjs', import.meta.url), 'utf8');
 
   it('keeps all six internal destinations active and synchronized with scrolling', () => {
@@ -804,7 +805,7 @@ describe('Margin navigation interaction latency', () => {
 describe('selected ticker quote header disclosure', () => {
   it('keeps turnover visible while quote source and freshness are disclosed on demand', () => {
     const componentSource = quoteHeaderSource;
-    const appSource = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
+    const appSource = readAppShellSource();
     const styles = readStylesheet();
 
     expect(appSource).toContain('aria-expanded={quoteProviderDetailsOpen}');

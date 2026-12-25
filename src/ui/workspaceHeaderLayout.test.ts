@@ -1,8 +1,8 @@
+import { readAppShellSource } from '../components/appShell/sourceContractTestUtils';
 import { readStylesheet } from './stylesheetTestUtils';
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-const appSource = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
+const appSource = readAppShellSource();
 const stylesheet = readStylesheet();
 
 describe('workspace header vertical alignment', () => {

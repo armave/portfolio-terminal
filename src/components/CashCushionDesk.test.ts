@@ -1,3 +1,4 @@
+import { readAppShellSource } from './appShell/sourceContractTestUtils';
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -406,7 +407,7 @@ describe('Balance cache-first history retention', () => {
 
 describe('Balance cache-first rendering wiring', () => {
   const deskSource = readCashCushionComponentSources().replace(/\r\n/g, '\n');
-  const appSource = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  const appSource = readAppShellSource().replace(/\r\n/g, '\n');
   const brokerDataSource = readFileSync(new URL('../services/portfolioBrokerDataRuntime.ts', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 
   it('uses the saved broker snapshot before showing a blocking first-load state', () => {

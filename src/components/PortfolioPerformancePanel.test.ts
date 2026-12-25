@@ -1,3 +1,4 @@
+import { readAppShellSource } from './appShell/sourceContractTestUtils';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { buildMonthlyTrendGeometry, translatePortfolioPerformanceText } from './PortfolioPerformancePanel';
@@ -37,7 +38,7 @@ describe('Portfolio Performance panel integration', () => {
   });
 
   it('keeps account-wide performance history visible on every admin Margin desk only', () => {
-    const source = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
+    const source = readAppShellSource();
     expect(source).toContain('shouldShowPortfolioPerformanceHistory');
     expect(source).toContain('activeDeskView,\n    permissions.isAdmin');
     expect(source).toContain('{showPortfolioPerformanceHistory && (');

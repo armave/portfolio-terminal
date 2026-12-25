@@ -1,3 +1,4 @@
+import { readAppShellSource } from '../components/appShell/sourceContractTestUtils';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { readStylesheet, readStylesheetEntry, readStylesheetModules } from './stylesheetTestUtils';
@@ -12,7 +13,7 @@ describe('stylesheet architecture and shared policies', () => {
     const entry = readStylesheetEntry();
     const modules = readStylesheetModules();
     const paths = modules.map(module => module.path);
-    const appSource = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
+    const appSource = readAppShellSource();
     const settingsSource = readFileSync(new URL('../components/SettingsDesk.tsx', import.meta.url), 'utf8');
 
     expect(entry).toContain('@import "tailwindcss";');
