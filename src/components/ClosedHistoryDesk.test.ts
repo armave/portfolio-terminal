@@ -2,7 +2,6 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { getTablePaginationRange } from '../ui/useTablePagination';
 import { areBrokerExecutionHistoriesEqual } from './ClosedHistoryDesk';
-import type { FreedomExecutedTrade } from '../types/freedomTrade';
 import { ClosedHistoryFilterBar } from './ClosedHistoryFilterBar';
 import { ClosedHistorySummaryCards } from './ClosedHistorySummaryCards';
 

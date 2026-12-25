@@ -1,5 +1,5 @@
 import { lazy, memo, Suspense } from 'preact/compat';
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useMemo, useRef, useState } from 'preact/hooks';
 import { useSharedUiClock } from '../ui/useSharedUiClock';
 import type { PortfolioState } from '../types/portfolio';
 import { useActiveView, usePortfolioSelector } from '../store/portfolioStore';
