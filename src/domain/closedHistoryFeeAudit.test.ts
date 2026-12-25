@@ -117,4 +117,185 @@ describe('Closed History fee correction audit', () => {
     expect(result.rejectedCount).toBe(0);
     expect(result.transactionEvents[1].historyFeeCorrection?.before.cashflowAllocations).toBeNull();
   });
+  it('rejects malformed journal history and retains changed rows without a unique previous trade', () => {
+    expect(() => buildClosedHistoryFeeAuditUpdate(
+      [{ ...sale, id: '' }] as unknown as typeof sale[],
+      [before],
+      [after],
+      cashflows
+    )).toThrow('Portfolio transaction event history is malformed.');
+
+    const { id: _missingId, ...anonymous } = before;
+    const unknown = { ...after, id: 'unknown-trade' };
+    const result = buildClosedHistoryFeeAuditUpdate(
+      [sale],
+      [],
+      [unknown, anonymous],
+      cashflows,
+      1_800_000_000_000
+    );
+    expect(result.rejectedCount).toBe(2);
+    expect(result.rejectedTradeIds).toEqual(['unknown-trade', 'row:1']);
+    expect(result.closedTrades).toEqual([unknown, anonymous]);
+
+    const duplicatedPrevious = buildClosedHistoryFeeAuditUpdate(
+      [sale],
+      [before, { ...before, netProfit: 90 }],
+      [{ ...after, netProfit: 90 }],
+      cashflows
+    );
+    expect(duplicatedPrevious.rejectedCount).toBeGreaterThan(0);
+  });
+
+  it('rejects invalid allocation evidence, duplicate candidate IDs and preserves canonical rows', () => {
+    const invalidAllocation: ClosedTrade = {
+      ...after,
+      marginFeeAllocations: { 'cashflow-1': -1 }
+    };
+    const invalid = buildClosedHistoryFeeAuditUpdate(
+      [sale], [before], [invalidAllocation], cashflows, 1_800_000_000_000
+    );
+    expect(invalid.rejectedCount).toBe(1);
+    expect(invalid.closedTrades[0]).toEqual(before);
+    expect(invalid.appendedCount).toBe(0);
+
+    const duplicate = buildClosedHistoryFeeAuditUpdate(
+      [sale], [before], [after, { ...after, netProfit: 95 }], cashflows, 1_800_000_000_000
+    );
+    expect(duplicate.appendedCount).toBe(0);
+    expect(duplicate.transactionEvents).toEqual([sale]);
+    expect(duplicate.closedTrades).toEqual([before]);
+    expect(duplicate.rejectedCount).toBeGreaterThan(0);
+  });
+
+  it('normalizes legacy allocations and rejects malformed after-state allocation totals', () => {
+    const legacyBefore = {
+      ...before,
+      marginInterest: 0,
+      marginFee: 0,
+      marginFeeAllocations: Object.fromEntries(
+        Array.from({ length: 501 }, (_, index) => ['legacy-' + index, 0])
+      )
+    } as ClosedTrade;
+    const result = buildClosedHistoryFeeAuditUpdate(
+      [sale], [legacyBefore], [after], cashflows, 1_800_000_000_000
+    );
+    expect(result.appendedCount).toBe(1);
+    expect(result.transactionEvents[1].historyFeeCorrection?.before.cashflowAllocations).toEqual([]);
+
+    const malformedAfter = {
+      ...after,
+      marginFeeAllocations: { 'cashflow-1': 0.4, 'cashflow-2': 0.4 }
+    };
+    const rejected = buildClosedHistoryFeeAuditUpdate(
+      [sale], [before], [malformedAfter], cashflows, 1_800_000_000_000
+    );
+    expect(rejected.rejectedCount).toBe(1);
+    expect(rejected.closedTrades[0]).toEqual(before);
+  });
+
+  it('detects invalid correction links, journal deltas, cashflow references and revision lineage', () => {
+    const result = buildClosedHistoryFeeAuditUpdate(
+      [sale], [before], [after], cashflows, 1_800_000_000_000
+    );
+    const correction = result.transactionEvents[1];
+    const feeCorrection = correction.historyFeeCorrection;
+    if (!feeCorrection) throw new Error('Expected a fee correction event.');
+
+    const invalidLink = verifyClosedHistoryFeeCorrectionParity(
+      [sale, { ...correction, relatedEventId: 'different-sale' }],
+      result.closedTrades,
+      cashflows
+    );
+    expect(invalidLink.discrepancies).toContain('closed-trade-1:invalid-sale-link-or-balance-delta');
+
+    const balanceDelta = verifyClosedHistoryFeeCorrectionParity(
+      [sale, { ...correction, cashDelta: 1 }],
+      result.closedTrades,
+      cashflows
+    );
+    expect(balanceDelta.discrepancies).toContain('closed-trade-1:invalid-sale-link-or-balance-delta');
+
+    const missingCashflow = verifyClosedHistoryFeeCorrectionParity(
+      [sale, {
+        ...correction,
+        historyFeeCorrection: {
+          ...feeCorrection,
+          after: {
+            ...feeCorrection.after,
+            cashflowAllocations: [{ cashflowId: 'missing-cashflow', amount: 1 }]
+          }
+        }
+      }],
+      result.closedTrades,
+      cashflows
+    );
+    expect(missingCashflow.discrepancies).toContain('closed-trade-1:cashflow-allocation-mismatch');
+
+    const brokenRevision = verifyClosedHistoryFeeCorrectionParity(
+      [sale, {
+        ...correction,
+        historyFeeCorrection: { ...feeCorrection, revisionOfEventId: 'missing-revision' }
+      }],
+      result.closedTrades,
+      cashflows
+    );
+    expect(brokenRevision.discrepancies).toContain('closed-trade-1:broken-revision-chain');
+
+    const ambiguous = verifyClosedHistoryFeeCorrectionParity(
+      result.transactionEvents,
+      [result.closedTrades[0], result.closedTrades[0]],
+      cashflows
+    );
+    expect(ambiguous.discrepancies).toContain('closed-trade-1:ambiguous-canonical-trade-id');
+
+    const mismatchedSnapshot = verifyClosedHistoryFeeCorrectionParity(
+      result.transactionEvents,
+      [{ ...after, netProfit: 0 }],
+      cashflows
+    );
+    expect(mismatchedSnapshot.discrepancies).toContain('closed-trade-1:canonical-after-state-mismatch');
+  });
+
+  it('reports competing correction heads and handles equal-time reset ordering', () => {
+    const first = buildClosedHistoryFeeAuditUpdate(
+      [sale], [before], [after], cashflows, 1_800_000_000_000
+    );
+    const alternative: ClosedTrade = {
+      ...after,
+      feesAndCommissions: 5,
+      totalCommissions: 5,
+      marginFee: 1,
+      marginInterest: 1,
+      marginFeeAllocations: { 'cashflow-1': 0.5, 'cashflow-2': 0.5 },
+      netProfit: 95,
+      netRealizedGain: 95
+    };
+    const second = buildClosedHistoryFeeAuditUpdate(
+      [sale], [before], [alternative], cashflows, 1_800_000_000_100
+    );
+    const competing = verifyClosedHistoryFeeCorrectionParity(
+      [sale, first.transactionEvents[1], second.transactionEvents[1]],
+      [alternative],
+      cashflows
+    );
+    expect(competing.discrepancies).toContain('closed-trade-1:competing-revision-heads');
+
+    const resetAtSameTime = createPortfolioTransactionEvent({
+      type: 'portfolio.reset',
+      effectiveAt: Date.parse('2026-01-04T12:00:00.000Z')
+    }, {
+      eventId: 'reset-at-correction-time',
+      actor: { type: 'user', id: 'admin' },
+      source: 'user-reset',
+      recordedAt: 1_800_000_000_000
+    }, 1_800_000_000_000);
+    const afterReset = verifyClosedHistoryFeeCorrectionParity(
+      [...first.transactionEvents, resetAtSameTime],
+      [],
+      []
+    );
+    expect(afterReset.matches).toBe(true);
+  });
+
 });
