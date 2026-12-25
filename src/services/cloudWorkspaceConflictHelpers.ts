@@ -1,4 +1,6 @@
 import type { CloudSyncDiagnostic, CloudSyncDiagnosticReason } from './cloudSyncDiagnostics';
+import { reconcileCloudStateSnapshots } from './cloudSnapshotReconciliation';
+import type { CloudStateRecord } from './cloudWorkspaceSyncHelpers';
 import { getCloudErrorMessage, isRecord } from './cloudWorkspaceSyncHelpers';
 
 type CloudSyncOperation = 'pull' | 'push' | 'reconcile';
