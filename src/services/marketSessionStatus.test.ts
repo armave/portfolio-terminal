@@ -3,6 +3,7 @@ import {
   clearMarketSessionStatusSnapshot,
   getMarketDataSessionResolution,
   getMarketDepthAvailability,
+  isMarketDepthDisabled,
   getQuoteStreamPauseResolution,
   isMarketDataSessionClosed,
   setMarketSessionStatusLoading,
@@ -51,6 +52,13 @@ describe('shared market-session source selection', () => {
       source: 'calendar',
       providerStatusFresh: false
     });
+  });
+
+  it('disables the depth action only for confirmed market closure', () => {
+    expect(isMarketDepthDisabled('closed')).toBe(true);
+    expect(isMarketDepthDisabled('available')).toBe(false);
+    expect(isMarketDepthDisabled('checking')).toBe(false);
+    expect(isMarketDepthDisabled('unavailable')).toBe(false);
   });
 
   it('notifies mounted depth controls when market-status lifecycle changes', () => {
