@@ -213,6 +213,24 @@ describe("Worker market proxy routes", () => {
       "gemini", "", cors, marketSetup());
     expect(bad.status).toBe(400);
   });
+  it("retries transient Gemini network failures before returning a successful response", async () => {
+    vi.useFakeTimers();
+    const url = new URL("https://worker.test/?action=gemini");
+    const deps = marketSetup({ fetch: vi.fn()
+      .mockRejectedValueOnce(new Error("private network detail"))
+      .mockResolvedValueOnce(new Response('{"candidates":[{"content":{"parts":[{"text":"recovered"}]}}]}')) });
+    const responsePromise = handleMarketProxyRoute(new Request(url, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: '{"prompt":"test"}'
+    }), { GOOGLE_API_KEY: "key" }, url, "gemini", "", cors, deps);
+    await vi.runAllTimersAsync();
+    const response = await responsePromise;
+    expect(response.status).toBe(200);
+    expect(deps.fetch).toHaveBeenCalledTimes(2);
+    await expect(response.json()).resolves.toMatchObject({
+      candidates: [{ content: { parts: [{ text: "recovered" }] } }]
+    });
+  });
+
   it("retries transient Gemini failures with bounded backoff without leaking provider content", async () => {
     vi.useFakeTimers();
     const url = new URL("https://worker.test/?action=gemini");
