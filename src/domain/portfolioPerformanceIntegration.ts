@@ -18,7 +18,7 @@ import type {
   PortfolioPerformanceValuationSnapshot,
   PortfolioState
 } from '../types/portfolio';
-import { isBrokerNetAssetsObservation } from './brokerNetAssetsHistory';
+import { getBrokerReportCutTimestamp, isBrokerNetAssetsObservation } from './brokerNetAssetsHistory';
 import {
   mapAttributionItemFlows,
   mapExternalCashFlows,
@@ -69,17 +69,33 @@ function resolveValuationSource(
   return sources.values().next().value;
 }
 
+type BrokerPerformanceObservation = {
+  observation: BrokerNetAssetsObservation;
+  timestamp: number;
+};
+
+function toBrokerPerformanceObservations(
+  observations: readonly BrokerNetAssetsObservation[]
+): BrokerPerformanceObservation[] {
+  const result: BrokerPerformanceObservation[] = [];
+  for (const observation of observations) {
+    const timestamp = getBrokerReportCutTimestamp(observation.reportDate);
+    if (timestamp !== null) result.push({ observation, timestamp });
+  }
+  return result;
+}
+
 function buildBrokerSourceCoverage(
   observations: readonly BrokerNetAssetsObservation[],
   cashflowHistoryComplete: boolean,
-  usableObservations: readonly BrokerNetAssetsObservation[] = observations
+  usableObservations: readonly BrokerPerformanceObservation[] = toBrokerPerformanceObservations(observations)
 ): NonNullable<PortfolioPerformanceReport['sourceCoverage']> {
   const latestObservation = observations[observations.length - 1];
   return {
     valuationSource: 'broker',
     provider: 'tradenet-broker-report',
     brokerObservationCount: observations.length,
-    brokerObservedAt: latestObservation?.timestamp ?? null,
+    brokerObservedAt: latestObservation ? getBrokerReportCutTimestamp(latestObservation.reportDate) : null,
     brokerReceivedAt: latestObservation?.receivedAt ?? null,
     cashflowHistoryComplete,
     currentObservations: usableObservations.length,
@@ -111,10 +127,12 @@ export function buildPortfolioPerformanceReport(
 
   // Two or more validated TradeNet reports take precedence as a pure broker
   // series. The baseline remains separate evidence: broker reports do not prove
-  // that cashflow history is complete.
+  // that cashflow history is complete. Their persisted timestamps are date keys,
+  // so compare against the actual DST-aware New York end-of-day cut instead.
+  const brokerPerformanceObservations = toBrokerPerformanceObservations(brokerObservations);
   if (brokerObservations.length >= 2) {
     const usableBrokerObservations = completeCashflowBaseline
-      ? brokerObservations.filter(observation => observation.timestamp >= completeCashflowBaseline.timestamp)
+      ? brokerPerformanceObservations.filter(observation => observation.timestamp >= completeCashflowBaseline.timestamp)
       : [];
     if (!completeCashflowBaseline) {
       return {
@@ -140,8 +158,8 @@ export function buildPortfolioPerformanceReport(
     }
 
     const currency = 'USD';
-    const valuations: PerformanceValuationPoint[] = usableBrokerObservations.map(observation => ({
-      timestamp: observation.timestamp,
+    const valuations: PerformanceValuationPoint[] = usableBrokerObservations.map(({ observation, timestamp }) => ({
+      timestamp,
       equity: observation.netAssets,
       currency,
       quality: 'current'

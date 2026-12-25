@@ -10,6 +10,49 @@ function isValidBrokerReportDate(value: unknown): value is string {
   return Number.isFinite(timestamp) && new Date(timestamp).toISOString().slice(0, 10) === value;
 }
 
+const NEW_YORK_REPORT_DATE_TIME_FORMATTER = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'America/New_York',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hourCycle: 'h23'
+});
+
+/**
+ * Resolve the provider's 23:59:59 America/New_York report cut as an epoch
+ * instant. Persisted observations retain their UTC-midnight date key; only
+ * time-based performance calculations use this DST-aware instant.
+ */
+export function getBrokerReportCutTimestamp(reportDate: string): number | null {
+  if (!isValidBrokerReportDate(reportDate)) return null;
+
+  // Noon UTC is safely inside the same New York calendar date and therefore
+  // yields that date's standard/daylight offset, including DST transitions.
+  const referenceTimestamp = Date.parse(reportDate + 'T12:00:00.000Z');
+  const parts = NEW_YORK_REPORT_DATE_TIME_FORMATTER.formatToParts(new Date(referenceTimestamp));
+  const values = new Map(parts.map(part => [part.type, part.value]));
+  const year = Number(values.get('year'));
+  const month = Number(values.get('month'));
+  const day = Number(values.get('day'));
+  const hour = Number(values.get('hour'));
+  const minute = Number(values.get('minute'));
+  const second = Number(values.get('second'));
+  if (![year, month, day, hour, minute, second].every(Number.isInteger)) return null;
+
+  // Build the formatted New York wall-clock value as UTC to calculate the
+  // signed UTC offset without relying on the host machine's local timezone.
+  const localWallClockAsUtc = new Date(0);
+  localWallClockAsUtc.setUTCFullYear(year, month - 1, day);
+  localWallClockAsUtc.setUTCHours(hour, minute, second, 0);
+  const utcOffsetMs = localWallClockAsUtc.getTime() - referenceTimestamp;
+  const reportCutWallClockAsUtc = Date.parse(reportDate + 'T23:59:59.000Z');
+  const timestamp = reportCutWallClockAsUtc - utcOffsetMs;
+  return Number.isSafeInteger(timestamp) ? timestamp : null;
+}
+
 /**
  * Resolve the history backfill horizon without letting newer performance captures
  * truncate older broker-report history. Existing valuations may extend the range

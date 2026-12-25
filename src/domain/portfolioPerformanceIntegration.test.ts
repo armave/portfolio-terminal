@@ -872,6 +872,47 @@ describe('broker Net Assets performance valuations', () => {
     }
   });
 
+  it('uses the New York report cut for same-day baselines and external cashflows across DST', () => {
+    const baselineAt = Date.parse('2026-03-09T16:00:00.000Z');
+    const flowAt = Date.parse('2026-03-10T15:00:00.000Z');
+    const report = buildPortfolioPerformanceReport({
+      performanceValuations: [snapshot(baselineAt, 1_000, true)],
+      brokerNetAssetsHistory: [
+        brokerObservation(Date.parse('2026-03-09T12:00:00.000Z'), 1_000),
+        brokerObservation(Date.parse('2026-03-10T12:00:00.000Z'), 1_200)
+      ],
+      transactionEvents: [{
+        id: 'broker-deposit-dst-day',
+        schemaVersion: 1,
+        type: 'cash.deposit',
+        actor: { type: 'broker' },
+        source: 'freedom-tradenet-cashflow',
+        effectiveAt: flowAt,
+        recordedAt: flowAt,
+        currency: 'USD',
+        externalCashFlowAmount: 100,
+        grossAmount: 100,
+        externalReferenceId: 'broker-deposit-dst-day'
+      }],
+      cashflows: []
+    });
+
+    const expectedStart = Date.parse('2026-03-10T03:59:59.000Z');
+    const expectedEnd = Date.parse('2026-03-11T03:59:59.000Z');
+    expect(report).toMatchObject({
+      status: 'available',
+      source: 'broker',
+      startAt: expectedStart,
+      endAt: expectedEnd,
+      observationCount: 2
+    });
+    expect(report.sourceCoverage?.brokerObservedAt).toBe(expectedEnd);
+    expect(report.timeWeighted?.status).toBe('available');
+    if (report.timeWeighted?.status === 'available') {
+      expect(report.timeWeighted.value.totalReturn).toBeCloseTo(0.1, 10);
+    }
+  });
+
   it('does not calculate returns from broker reports without a verified cashflow baseline', () => {
     const report = buildPortfolioPerformanceReport({
       performanceValuations: [snapshot(BASE, 1_000, false)],
