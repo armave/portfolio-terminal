@@ -24,8 +24,8 @@ function getGeminiRetryDelayMs(response, fallbackDelayMs) {
         if (!Number.isFinite(retryAt)) return fallbackDelayMs;
         retryAfterMs = Math.max(0, retryAt - Date.now());
     }
-    // Keep the request within the browser's 40-second budget. A longer provider
-    // delay is returned to the caller instead of being ignored or shortened.
+    // Keep the request within the browser's 40-second budget. Longer provider
+    // delays are surfaced to the caller instead of being ignored or shortened.
     return retryAfterMs > 2_000 ? null : Math.max(fallbackDelayMs, retryAfterMs);
 }
 
@@ -239,10 +239,18 @@ export async function handleMarketProxyRoute(request, env, url, action, symbol, 
                 : 502;
             const responseHeaders = { ...corsHeaders };
             const retryAfter = lastResponse?.headers.get("Retry-After");
-            if (retryAfter && /^\d+(?:\.\d+)?$/.test(retryAfter.trim())) {
-                const seconds = Number(retryAfter);
-                if (Number.isFinite(seconds) && seconds > 0) {
-                    responseHeaders["Retry-After"] = String(Math.min(60, Math.ceil(seconds)));
+            if (retryAfter && retryAfter.length <= 128) {
+                const value = retryAfter.trim();
+                if (/^\d+(?:\.\d+)?$/.test(value)) {
+                    const seconds = Number(value);
+                    if (Number.isFinite(seconds) && seconds > 0) {
+                        responseHeaders["Retry-After"] = String(Math.ceil(seconds));
+                    }
+                } else {
+                    const retryAt = Date.parse(value);
+                    if (Number.isFinite(retryAt)) {
+                        responseHeaders["Retry-After"] = new Date(retryAt).toUTCString();
+                    }
                 }
             }
             const message = status === 401 || status === 403
